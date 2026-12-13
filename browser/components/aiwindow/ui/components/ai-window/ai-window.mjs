@@ -74,6 +74,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   STARTER_LAYOUTS:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  sidebarLayout:
+    "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   STARTER_SOURCE:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   JourneyManager:
@@ -119,6 +121,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowTelemetry.sys.mjs",
   ResumeActivity:
     "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs",
+  SmartActionsToolbar:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
   JOURNEY_DISMISSED_TOPIC:
     "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs",
   JOURNEY_RESUMED_TOPIC:
@@ -1512,6 +1516,11 @@ export class AIWindow extends MozLitElement {
     const isCurrent = () =>
       !abortController.signal.aborted && selectedTab === this.#getCurrentTab();
 
+    const toolbarWin = this.#topChromeWindow;
+    const toolbarPlan =
+      this.mode === MODE.SIDEBAR
+        ? lazy.SmartActionsToolbar.sidebarStarterPlan(toolbarWin)
+        : null;
     const matchesSidebarJourney = this.#sidebarJourneysEnabled;
     if (clear) {
       // Keep a journey chip so it doesn’t blink if it still matches.
@@ -1524,7 +1533,7 @@ export class AIWindow extends MozLitElement {
       );
     }
 
-    const layout =
+    let layout =
       this.mode === MODE.SIDEBAR
         ? lazy.STARTER_LAYOUTS.sidebar
         : lazy.STARTER_LAYOUTS.fullpage;
@@ -1544,37 +1553,42 @@ export class AIWindow extends MozLitElement {
       let sidebarJourney = null;
       let resolvingJourney = null;
       if (this.mode === MODE.SIDEBAR && gBrowser) {
-        const { contextWebsites } = this.#smartbar.getCurrentContextData();
-        const contextTabs = contextWebsites.map(contextWebsite => ({
-          title: contextWebsite.label,
-          url: contextWebsite.url,
-        }));
+        if (toolbarPlan.source === "actions") {
+          layout = lazy.sidebarLayout(toolbarPlan.actionCount);
+          sidebarStartersPromise = this.#toolbarStarters(
+            toolbarWin,
+            selectedTab
+          );
+        } else if (toolbarPlan.source === "static") {
+          sidebarStarters = [];
+        } else {
+          const { contextWebsites } = this.#smartbar.getCurrentContextData();
+          const contextTabs = contextWebsites.map(contextWebsite => ({
+            title: contextWebsite.label,
+            url: contextWebsite.url,
+          }));
+          const memoriesEnabled =
+            this.#memoriesToggled ?? this.#memoriesIconShown;
+          startersKey = JSON.stringify({ contextTabs, memoriesEnabled });
+          sidebarStarters = this.#sidebarStarterCache.get(startersKey);
 
-        // Get memories setting from user preferences
-        const memoriesEnabled =
-          this.#memoriesToggled ?? this.#memoriesIconShown;
-        startersKey = JSON.stringify({
-          contextTabs,
-          memoriesEnabled,
-        });
-        sidebarStarters = this.#sidebarStarterCache.get(startersKey);
-
-        if (!sidebarStarters) {
-          sidebarStartersPromise = lazy
-            .generateConversationStartersSidebar(
-              contextTabs,
-              2,
-              memoriesEnabled,
-              this.conversationId,
-              abortController.signal
-            )
-            .catch(e => {
-              lazy.log.error(
-                "[Prompts] Failed to generate sidebar starters:",
-                e
-              );
-              return [];
-            });
+          if (!sidebarStarters) {
+            sidebarStartersPromise = lazy
+              .generateConversationStartersSidebar(
+                contextTabs,
+                2,
+                memoriesEnabled,
+                this.conversationId,
+                abortController.signal
+              )
+              .catch(e => {
+                lazy.log.error(
+                  "[Prompts] Failed to generate sidebar starters:",
+                  e
+                );
+                return [];
+              });
+          }
         }
 
         if (matchesSidebarJourney) {
@@ -1620,7 +1634,7 @@ export class AIWindow extends MozLitElement {
         if (sidebarStartersPromise) {
           sidebarStarters = await sidebarStartersPromise;
 
-          if (sidebarStarters?.length) {
+          if (sidebarStarters?.length && startersKey !== null) {
             this.#sidebarStarterCache.delete(startersKey);
             if (
               this.#sidebarStarterCache.size >= MAX_SIDEBAR_STARTER_CACHE_KEYS
@@ -1785,6 +1799,42 @@ export class AIWindow extends MozLitElement {
     } catch (e) {
       lazy.log.error("[Prompts] Failed to match sidebar journeys:", e);
       return noMatch;
+    }
+  }
+
+  /**
+   * @param {ChromeWindow} win
+   * @param {MozTabbrowserTab} tab
+   * @returns {Promise<object[]>} The Suggestions Bar's actions for the tab's
+   *   page as starters, which run the action when clicked.
+   */
+  async #toolbarStarters(win, tab) {
+    try {
+      const actions = await lazy.SmartActionsToolbar.actionsForSidebar(
+        win,
+        tab
+      );
+      return await Promise.all(
+        actions.map(async action => ({
+          text:
+            action.label ??
+            (
+              await win.document.l10n.formatMessages([
+                { id: action.l10nId, args: action.l10nArgs },
+              ])
+            )[0].attributes.find(attribute => attribute.name == "label").value,
+          type: "action",
+          iconSrc: action.iconSrc,
+          popup: action.popup,
+          run: action.run,
+        }))
+      );
+    } catch (e) {
+      lazy.log.error(
+        "[Prompts] Failed to get the Suggestions Bar's actions:",
+        e
+      );
+      return [];
     }
   }
 
@@ -2758,6 +2808,10 @@ export class AIWindow extends MozLitElement {
    * @private
    */
   #handlePromptSelected = event => {
+    if (event.detail.type === "action") {
+      event.detail.run();
+      return;
+    }
     if (event.detail.type === "resume") {
       this.#handleResumePromptSelected(event.detail);
       return;
