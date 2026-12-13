@@ -9229,6 +9229,13 @@ Maybe<ScrollMetadata> nsLayoutUtils::GetRootMetadata(
     if (isRootContent && rootScrollContainerFrame) {
       scrollPortSize = rootScrollContainerFrame->GetScrollPortRect().Size();
     }
+    // The metadata sends the pending scroll updates of the root scroll
+    // container frame to APZ. Notify the frame, so that it removes these
+    // updates and calculates its next relative scroll updates from the
+    // position that APZ has.
+    if (rootScrollContainerFrame) {
+      aBuilder->AddScrollContainerFrameToNotify(rootScrollContainerFrame);
+    }
     return Some(nsLayoutUtils::ComputeScrollMetadata(
         frame, rootScrollContainerFrame, content, frame,
         aBuilder->ToReferenceFrame(frame), aLayerManager,
