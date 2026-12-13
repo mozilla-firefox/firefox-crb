@@ -2633,6 +2633,12 @@
   value: @IS_ANDROID@
   mirror: always
 
+# If true, pages with EME content can be bfcached.
+- name: docshell.shistory.bfcache.allow_eme_content
+  type: bool
+  value: false
+  mirror: always
+
 # If true, pages with MSE content can be bfcached.
 - name: docshell.shistory.bfcache.allow_mse_content
   type: bool

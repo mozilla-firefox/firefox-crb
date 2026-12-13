@@ -168,7 +168,7 @@ class nsPIDOMWindowInner : public mozIDOMWindow {
   /**
    * Return if any MediaKeys instances are associated with this window.
    */
-  bool HasActiveMediaKeysInstance();
+  bool HasActiveMediaKeysInstance() const;
 
   mozilla::dom::Performance* GetPerformance();
 
