@@ -18,13 +18,14 @@ from types import SimpleNamespace
 
 import mozpack.path as mozpath
 from mach.decorators import Command, CommandArgument, SubCommand
+from mach.logging import BUILD_ERROR
 from mach.main import Mach
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 from mozversioncontrol import get_repository_object
 
 from mozbuild import build_commands
 from mozbuild.controller.clobber import Clobberer
-from mozbuild.util import construct_log_filename
+from mozbuild.util import construct_log_filename, is_running_under_coding_agent
 
 
 # FIXME: use itertools.batched when moving to python 3.12
@@ -181,6 +182,31 @@ TOOLS_CHECKER_LIST_EMPTY = 9
 TOOLS_GRADLE_FAILED = 10
 
 
+class _AgentTerminalFilter(logging.Filter):
+    """Limits the terminal output to errors and clang-tidy results.
+
+    While `in_build` is set (the nested export build), only errors go through.
+    """
+
+    ALLOWED_ACTIONS = {
+        "build_output",
+        "static-analysis",
+        "warning_summary",
+        "write_output",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.in_build = False
+
+    def filter(self, record):
+        if record.levelno >= BUILD_ERROR:
+            return True
+        return not self.in_build and (
+            getattr(record, "action", None) in self.ALLOWED_ACTIONS
+        )
+
+
 @Command(
     "clang-tidy",
     category="devenv",
@@ -308,19 +334,42 @@ def check(
     command_context.activate_virtualenv()
     command_context.log_manager.enable_unstructured()
 
-    with _recording_resource_usage(command_context):
-        return _check(
-            command_context,
-            patterns,
-            jobs,
-            verbose,
-            checks,
-            fix,
-            header_filter,
-            output,
-            format,
-            outgoing,
+    agent_filter = None
+    terminal_handler = command_context.log_manager.terminal_handler
+    if not verbose and is_running_under_coding_agent() and terminal_handler:
+        command_context.log(
+            logging.WARNING,
+            "static-analysis",
+            {},
+            "AI agent detected. Terminal output limited to clang-tidy results and "
+            "errors. Use --verbose for the full output.",
         )
+        agent_filter = _AgentTerminalFilter()
+        terminal_handler.addFilter(agent_filter)
+
+    try:
+        with _recording_resource_usage(command_context):
+            return _check(
+                command_context,
+                patterns,
+                jobs,
+                verbose,
+                checks,
+                fix,
+                header_filter,
+                output,
+                format,
+                outgoing,
+                agent_filter,
+            )
+    finally:
+        if agent_filter:
+            for handler in {
+                terminal_handler,
+                command_context.log_manager.terminal_handler,
+            }:
+                if handler:
+                    handler.removeFilter(agent_filter)
 
 
 def _check(
@@ -334,6 +383,7 @@ def _check(
     output,
     format,
     outgoing,
+    agent_filter=None,
 ):
     from mozbuild.controller.building import (
         StaticAnalysisFooter,
@@ -355,7 +405,13 @@ def _check(
         return rc
 
     with _timed_phase(command_context, "Running the export tiers"):
-        rc = _build_export(command_context, jobs=jobs, verbose=verbose)
+        if agent_filter:
+            agent_filter.in_build = True
+        try:
+            rc = _build_export(command_context, jobs=jobs, verbose=verbose)
+        finally:
+            if agent_filter:
+                agent_filter.in_build = False
     if rc != 0:
         return rc
 

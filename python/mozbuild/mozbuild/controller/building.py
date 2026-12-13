@@ -764,6 +764,8 @@ class OutputManager(LoggingMixin):
         self._handler.setFormatter(log_manager.terminal_formatter)
         old = log_manager.replace_terminal_handler(self._handler)
         self._handler.level = old.level
+        for f in old.filters:
+            self._handler.addFilter(f)
 
         if os.environ.get("MACH_NO_TERMINAL_FOOTER", None):
             footer = None
