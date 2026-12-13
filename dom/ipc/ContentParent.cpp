@@ -2908,9 +2908,7 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
       ("FOG transport enabled: %s",
        StaticPrefs::telemetry_fog_enable_fog_transport() ? "true" : "false"));
   if (StaticPrefs::telemetry_fog_enable_fog_transport()) {
-    // `EnsureRuntimeMetricsRegistered` is called here to ensure it has been run
-    // at least once before child processes call `FOGData`, which subsequently
-    // call `EnsureRuntimeMetricsRegistered` off the main thread.
+    // Load runtime metrics before the child starts sending FOG data.
     glean::JOG::EnsureRuntimeMetricsRegistered();
 
     // Set up FOGTransport
