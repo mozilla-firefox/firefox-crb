@@ -1521,7 +1521,8 @@ export class AIWindow extends MozLitElement {
       this.mode === MODE.SIDEBAR
         ? lazy.SmartActionsToolbar.sidebarStarterPlan(toolbarWin)
         : null;
-    const matchesSidebarJourney = this.#sidebarJourneysEnabled;
+    const matchesSidebarJourney =
+      this.#sidebarJourneysEnabled && !toolbarPlan?.offersJourneys;
     if (clear) {
       // Keep a journey chip so it doesn’t blink if it still matches.
       this.#renderStarterPrompts(
@@ -2820,13 +2821,26 @@ export class AIWindow extends MozLitElement {
     this.onQuickPromptClicked(event.detail.text, true);
   };
 
-  #handleResumePromptSelected(resumePrompt) {
+  #handleResumePromptSelected(resumePrompt, options) {
     if (this.#isGeneratingResumeActivityConversation) {
       return;
     }
 
-    this.#generateResumeActivityConversation(resumePrompt).catch(e =>
+    this.#generateResumeActivityConversation(resumePrompt, options).catch(e =>
       lazy.log.error("[Prompts] Resume-activity generation failed:", e)
+    );
+  }
+
+  /**
+   * Picks up a journey the Suggestions Bar offered for the page beside the
+   * sidebar, as the sidebar's own journey starter does.
+   *
+   * @param {{memory: object, content: object}} journey
+   */
+  resumeJourney({ memory, content }) {
+    this.#handleResumePromptSelected(
+      { memory, content, text: content.headline },
+      { fromToolbar: true }
     );
   }
 
@@ -2914,8 +2928,14 @@ export class AIWindow extends MozLitElement {
    *
    * @param {object} resumePrompt - The clicked resume-activity prompt,
    *   carrying the raw memory/content the generator needs.
+   * @param {object} [options]
+   * @param {boolean} [options.fromToolbar] - Whether the Suggestions Bar
+   *   offered the journey rather than the sidebar.
    */
-  async #generateResumeActivityConversation(resumePrompt) {
+  async #generateResumeActivityConversation(
+    resumePrompt,
+    { fromToolbar = false } = {}
+  ) {
     const conversationAtClick = this.#conversation;
     const pageTab = this.mode === MODE.SIDEBAR ? this.#getCurrentTab() : null;
     const pageUrl = this.#smartbar.getContextPageUrl();
@@ -2936,7 +2956,7 @@ export class AIWindow extends MozLitElement {
         await this.#refreshHasMemories();
         // The chip can outlive its memory, history, the pref or the opt-in.
         const journey =
-          this.#sidebarJourneysEnabled &&
+          (fromToolbar || this.#sidebarJourneysEnabled) &&
           this.#memoriesOptedIn &&
           (await lazy.JourneyManager.refreshJourneySuggestion(
             resumePrompt.memory.id,
@@ -3019,7 +3039,9 @@ export class AIWindow extends MozLitElement {
         uiType: "tab-group-confirmation",
         toolCallId: `resume-activity-${resumePrompt.memory.id}`,
         isResumeActivity: true,
-        ...(this.sidebarJourneysPref && { journeyId: resumePrompt.memory.id }),
+        ...((fromToolbar || this.sidebarJourneysPref) && {
+          journeyId: resumePrompt.memory.id,
+        }),
         properties: {
           actionType: "open_tabs",
           tabGroupLabel: formatResumeTabGroupLabel(resumePrompt.text),

@@ -15,7 +15,10 @@ import {
   watchSuggestion,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
 import { KINDS } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsKinds.sys.mjs";
-import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
+import {
+  pageDocumentKey,
+  pageInfo,
+} from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
 
 /**
  * @import { PageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs"
@@ -26,11 +29,116 @@ const lazy = XPCOMUtils.declareLazy({
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  AIWindowUI:
+    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  JourneyManager:
+    "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs",
   MonitorPanel:
     "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+  ResumeActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+  console: () =>
+    console.createInstance({
+      logModule: "SmartActionsLocal",
+      maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
+    }),
+  memoriesFromConversation: {
+    pref: "browser.smartwindow.memories.generateFromConversation",
+  },
+  memoriesFromHistory: {
+    pref: "browser.smartwindow.memories.generateFromHistory",
+  },
 });
+
+/**
+ * The journey matching each browser's page, by the document it matched for.
+ *
+ * @type {WeakMap<MozBrowser, {
+ *   key: string, journey: ?object,
+ *   previewIcons?: Array<{iconSrc: string}>
+ * }>}
+ */
+const pageJourneys = new WeakMap();
+
+/**
+ * @returns {boolean} Whether the toolbar offers to pick up a journey matching
+ *   the page, which needs memories and the resume activity feature.
+ */
+export function offersJourneys() {
+  return (
+    (lazy.memoriesFromConversation || lazy.memoriesFromHistory) &&
+    (lazy.NimbusFeatures.smartWindow.getVariable("resumeActivity") ?? true)
+  );
+}
+
+/**
+ * @param {string} memoryId
+ * @param {MozTabbrowserTab} tab
+ * @returns {boolean} Whether the journey was dismissed, snoozed or resumed
+ *   into the tab, so isn't offered there.
+ */
+function isJourneyHidden(memoryId, tab) {
+  return (
+    lazy.ResumeActivity.getJourneysResumedIn(tab).has(memoryId) ||
+    lazy.ResumeActivity.isMemoryDismissed(memoryId) ||
+    lazy.JourneyManager.isStoredJourneySuppressed(memoryId)
+  );
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @param {(browser: MozBrowser) => void} onChange - Called once a journey
+ *   matches the page, which takes a history lookup.
+ * @returns {?ToolbarAction} Picks up the journey the page belongs to, in the
+ *   sidebar.
+ */
+function journeyAction(browser, onChange) {
+  if (!offersJourneys()) {
+    return null;
+  }
+  const win = browser.documentGlobal;
+  const tab = win.gBrowser.getTabForBrowser(browser);
+  const key = pageDocumentKey(browser);
+  let entry = pageJourneys.get(browser);
+  if (entry?.key !== key) {
+    entry = { key, journey: null };
+    pageJourneys.set(browser, entry);
+    const excludeIds = new Set([
+      ...lazy.ResumeActivity.getJourneysResumedIn(tab),
+      ...lazy.ResumeActivity.getDismissedMemoryIds(),
+    ]);
+    lazy.JourneyManager.suggestJourneyForUrls(
+      [browser.currentURI.specIgnoringRef],
+      { excludeIds }
+    )
+      .then(journey => {
+        if (journey && pageJourneys.get(browser) === entry) {
+          entry.journey = journey;
+          entry.previewIcons = journey.content.previewTabs.map(({ url }) => ({
+            iconSrc: `page-icon:${url}`,
+          }));
+          onChange(browser);
+        }
+      })
+      .catch(error => lazy.console.error("Failed to match a journey:", error));
+  }
+  const { journey } = entry;
+  if (!journey || isJourneyHidden(journey.memory.id, tab)) {
+    return null;
+  }
+  return {
+    type: "resume",
+    label: journey.content.headline,
+    l10nId: "suggestions-bar-resume-journey",
+    l10nArgs: { headline: journey.content.headline },
+    iconSrc: "chrome://browser/skin/history.svg",
+    previewIcons: entry.previewIcons,
+    run: () => lazy.AIWindowUI.resumeJourneyInSidebar(win, journey),
+  };
+}
 
 /**
  * @param {MozBrowser} browser
@@ -190,6 +298,7 @@ export function localActions(browser, onChange) {
   const info = pageInfo(browser, onChange);
   return [
     backToResultsAction(browser),
+    journeyAction(browser, onChange),
     smartPageAction(browser, info, onChange),
     watchAction(browser, info),
     info.steps &&
