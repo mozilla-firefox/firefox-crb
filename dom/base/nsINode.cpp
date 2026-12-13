@@ -4726,6 +4726,9 @@ already_AddRefed<nsINode> nsINode::CloneAndAdopt(
         if (auto* input = HTMLInputElement::FromNode(aNode)) {
           input->CreateShadowTreeBeforeLayoutIfNeeded(
               HTMLInputElement::FromFrameConstruction::No);
+        } else if (auto* slot = HTMLSlotElement::FromNode(aNode)) {
+          static_cast<HTMLSlotElement*>(clone.get())
+              ->CloneManualAssignmentsFrom(*slot);
         }
 
         // Clone the Shadow DOM
@@ -4734,6 +4737,7 @@ already_AddRefed<nsINode> nsINode::CloneAndAdopt(
           ShadowRootInit init;
           // FIXME: Do we need to copy other stuff to the static doc ShadowRoot?
           init.mMode = originalShadowRoot->Mode();
+          init.mSlotAssignment = originalShadowRoot->SlotAssignment();
           RefPtr<ShadowRoot> newShadowRoot =
               clone->AsElement()->AttachShadowWithoutNameChecks(
                   init, Nothing(),
