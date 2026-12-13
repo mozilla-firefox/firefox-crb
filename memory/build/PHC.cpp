@@ -1619,6 +1619,7 @@ void PHC::PageFree(void* aPtr) MOZ_EXCLUDES(mMutex) {
   StackTrace freeStack;
   if (IsDisabledOnCurrentThread()) {
     // PHC is disabled on this thread. Leave the stack empty.
+    freeStack.Clear();
   } else {
     // Disable on this thread *before* getting the stack trace.
     disable.emplace();
