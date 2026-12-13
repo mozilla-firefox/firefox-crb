@@ -408,6 +408,15 @@ export class SuggestionRequests {
   }
 
   /**
+   * @param {?string} page
+   * @returns {Promise<void>} Resolves once the page's request settles or is
+   *   dropped.
+   */
+  settled(page) {
+    return this.#entries.get(page)?.settled ?? Promise.resolve();
+  }
+
+  /**
    * Cancels and drops the page's request.
    *
    * @param {?string} page
