@@ -395,6 +395,41 @@ suggestions-bar-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
 
+## Experimental items at the top of the toolbar menu for the Suggestions Bar,
+## the row of suggested actions under the address bar, for trying out its
+## suggestions and sharing what the assistant answered. They show only while
+## its experimental features are on, and the first ones, which say where an
+## action came from and copy it, only when the menu opens on one of the bar’s
+## buttons.
+
+# Shown on an action the browser offers from what it already knows about the
+# page, without sending the page anywhere.
+suggestions-bar-menu-from-local =
+    .label = Found on this device
+# Shown on an action the assistant suggested after reading the page.
+suggestions-bar-menu-from-model =
+    .label = Suggested by { -smart-window-brand-name }
+suggestions-bar-menu-copy-action =
+    .label = Copy action details
+    .accesskey = i
+suggestions-bar-menu-auto-suggest =
+    .label = Suggest on every page
+    .accesskey = n
+suggestions-bar-menu-local-actions =
+    .label = Show actions found on this device
+    .accesskey = h
+# Prompt settings for the Suggestions Bar. Checkboxes use the untranslated
+# placeholder name, such as {page_text}.
+suggestions-bar-menu-prompt =
+    .label = Prompt
+    .accesskey = t
+suggestions-bar-menu-suggest-again =
+    .label = Suggest again
+    .accesskey = a
+suggestions-bar-menu-copy-details =
+    .label = Copy debugging details
+    .accesskey = d
+
 ## Smart Window digest modal
 ## The dialog that holds the digest form.
 
