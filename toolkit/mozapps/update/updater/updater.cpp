@@ -848,6 +848,9 @@ static int ensure_copy(const NS_tchar* path, const NS_tchar* dest) {
          path, dest, GetLastError()));
     return WRITE_ERROR_FILE_COPY;
   }
+  if (!flush_path(dest, FlushKind::Copy)) {
+    return WRITE_ERROR_FILE_COPY;
+  }
   return OK;
 #else
   struct NS_tstat_t ss;
@@ -908,6 +911,11 @@ static int ensure_copy(const NS_tchar* path, const NS_tchar* dest) {
 
       written += chunkWritten;
     }
+  }
+
+  if (!flush_file(outfile, dest, FlushKind::Copy)) {
+    free(buffer);
+    return WRITE_ERROR_FILE_COPY;
   }
 
   if (outfile.Close() != 0) {
