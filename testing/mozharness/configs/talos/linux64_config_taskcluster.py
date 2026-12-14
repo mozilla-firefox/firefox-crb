@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 
 PYTHON = sys.executable
-VENV_PATH = f"{os.getcwd()}/build/venv"
+VENV_PATH = f"{Path.cwd()}/build/venv"
 
 exes = {
     "python": PYTHON,
 }
-ABS_WORK_DIR = str(Path(os.getcwd(), "build"))
+ABS_WORK_DIR = str(Path.cwd() / "build")
 INSTALLER_PATH = str(Path(ABS_WORK_DIR, "installer.tar.xz"))
 
 config = {
