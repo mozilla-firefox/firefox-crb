@@ -21,6 +21,7 @@ AllowCompilerWarnings()
 
 # Accept arm, armv7, etc.
 DEFINES['XZ_DEC_ARM'] = 1
+DEFINES['XZ_DEC_ARM64'] = 1
 # Accept x86, x86_64, i386, i686, etc.
 DEFINES['XZ_DEC_X86'] = 1
 
