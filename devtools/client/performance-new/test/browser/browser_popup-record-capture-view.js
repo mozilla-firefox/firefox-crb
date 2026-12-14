@@ -85,6 +85,10 @@ add_task(async function test_in_private_window() {
     expectedUrl: FRONTEND_BASE_URL,
   });
 
+  // Capturing opened the profile in the main window, which took the focus. The
+  // popup can't reliably open in the private window until it's focused again.
+  await SimpleTest.promiseFocus(privateWindow);
+
   // Now, let's check for "web-developer" preset. This will open up the frontend
   // with "active-tab" view query string. Frontend will understand and open the active tab view for it.
   await openPopupAndAssertUrlForPreset({
