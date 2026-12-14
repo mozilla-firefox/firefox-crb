@@ -340,3 +340,15 @@ smartwindow-digest-form-save =
     .label = Save changes
 smartwindow-digest-form-error-description = Enter what you want this digest to cover.
 smartwindow-digest-form-error-url = Enter a valid website address.
+
+## Saved memories confirmation card
+## Shown after the assistant saves one or more memories from a chat.
+
+smartwindow-nl-memory-row-delete-button =
+    .tooltiptext = Delete this memory
+
+smartwindow-nl-memory-row-edit-button =
+    .tooltiptext = Edit this memory
+
+smartwindow-nl-memory-row-input =
+    .aria-label = Memory text

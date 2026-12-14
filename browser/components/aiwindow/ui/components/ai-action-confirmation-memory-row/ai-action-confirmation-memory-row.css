@@ -1,0 +1,89 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+:host {
+  display: block;
+}
+
+.memory-row {
+  display: flex;
+  min-width: 0;
+  padding-block: var(--space-small);
+  padding-inline: var(--space-small);
+  position: relative;
+
+  /* A blurred block of the card colour dissolves the end of the first line
+   * under the buttons instead of clipping it. Painted before
+   * .memory-row-actions, which is why the buttons stay on top. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block-start: var(--space-xxsmall);
+    inset-inline-end: calc(-1 * var(--space-xsmall));
+    block-size: calc(var(--size-item-medium) + var(--space-xsmall));
+    inline-size: calc(var(--size-item-xlarge) + var(--size-item-medium));
+    background: var(--ai-action-confirmation-background-color, var(--background-color-box));
+    filter: blur(6.5px);
+    opacity: 0;
+
+    @media (forced-colors) {
+      display: none;
+    }
+  }
+
+  &:hover::before,
+  &:focus-within::before {
+    opacity: 1;
+  }
+}
+
+.memory-row-label {
+  color: var(--text-color-deemphasized);
+  display: -webkit-box;
+  flex: 1 1 auto;
+  font-size: var(--font-size-small);
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* The buttons overlay the end of the label so that the text keeps its full
+ * width and does not reflow when they appear. */
+.memory-row-actions {
+  display: flex;
+  inset-block-start: var(--space-xsmall);
+  inset-inline-end: var(--space-small);
+  opacity: 0;
+  position: absolute;
+
+  .memory-row:hover &,
+  .memory-row:focus-within & {
+    opacity: 1;
+  }
+}
+
+.memory-row-action {
+  flex-shrink: 0;
+  --button-border-radius: var(--border-radius-circle);
+
+  @media not (forced-colors) {
+    --button-background-color-ghost-hover: color-mix(in srgb, var(--color-violet-desaturated-60) 16%, transparent);
+  }
+}
+
+.memory-row-input {
+  font-size: var(--font-size-small);
+  --input-border-radius: var(--border-radius-large);
+  --textarea-field-sizing: content;
+
+  @media not (forced-colors) {
+    --input-background-color: light-dark(var(--color-violet-desaturated-0), var(--color-violet-desaturated-80));
+    /* --input-border is composed at the root, so the colour has to be set here
+     * rather than through --input-border-color. */
+    --input-border: var(--border-width) solid light-dark(var(--color-violet-desaturated-30), var(--color-violet-desaturated-50));
+    --input-text-color: var(--text-color-deemphasized);
+  }
+}

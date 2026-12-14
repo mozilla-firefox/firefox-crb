@@ -5,6 +5,7 @@
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import "chrome://browser/content/aiwindow/components/ai-action-confirmation.mjs";
 import "chrome://browser/content/aiwindow/components/ai-action-confirmation-tab-row.mjs";
+import "chrome://browser/content/aiwindow/components/ai-action-confirmation-memory-row.mjs";
 
 export default {
   title: "Domain-specific UI Widgets/AI Window/AI Action Confirmation",
@@ -19,6 +20,19 @@ smart-window-closed-tabs-label =
        *[other] Closed { $count } tabs
     }
 smart-window-closed-and-restored-label = Closed and restored tabs
+smartwindow-nl-saved-memories-label =
+    { $count ->
+        [one] Saved { $count } memory
+       *[other] Saved { $count } memories
+    }
+smartwindow-nl-memory-row-edit-button =
+    .aria-label = Edit this memory
+    .tooltiptext = Edit this memory
+smartwindow-nl-memory-row-delete-button =
+    .aria-label = Delete this memory
+    .tooltiptext = Delete this memory
+smartwindow-nl-memory-row-input =
+    .aria-label = Memory text
   `,
   },
   argTypes: {
@@ -93,4 +107,50 @@ AfterUndo.args = {
   canUndo: false,
   isExpanded: false,
   items: EXAMPLE_TABS.slice(0, 3),
+};
+
+const EXAMPLE_MEMORIES = [
+  { id: "m1", memorySummary: "you're sewing a quilt for your sister" },
+  { id: "m2", memorySummary: "you're sewing a quilt for your sister" },
+  {
+    id: "m3",
+    memorySummary:
+      "you prefer creating patterns with freeform techniques over software",
+  },
+];
+
+const MemoryTemplate = ({ labelL10nArgs, canUndo, isExpanded, items }) => html`
+  <div
+    style="max-width: 320px;
+           --ai-action-confirmation-icon-image: url('chrome://browser/content/aiwindow/assets/memories-on.svg');"
+  >
+    <ai-action-confirmation
+      labelL10nId="smartwindow-nl-saved-memories-label"
+      .labelL10nArgs=${labelL10nArgs}
+      .canUndo=${canUndo}
+      .isExpanded=${isExpanded}
+      .items=${items}
+      .rowTemplate=${memory => html`
+        <ai-action-confirmation-memory-row
+          .memory=${memory}
+        ></ai-action-confirmation-memory-row>
+      `}
+    ></ai-action-confirmation>
+  </div>
+`;
+
+export const SavedMemories = MemoryTemplate.bind({});
+SavedMemories.args = {
+  labelL10nArgs: { count: EXAMPLE_MEMORIES.length },
+  canUndo: true,
+  isExpanded: true,
+  items: EXAMPLE_MEMORIES,
+};
+
+export const SavedMemoriesCollapsed = MemoryTemplate.bind({});
+SavedMemoriesCollapsed.args = {
+  labelL10nArgs: { count: EXAMPLE_MEMORIES.length },
+  canUndo: true,
+  isExpanded: false,
+  items: EXAMPLE_MEMORIES,
 };
