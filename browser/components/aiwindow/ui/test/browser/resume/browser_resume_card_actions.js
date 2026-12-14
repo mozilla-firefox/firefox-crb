@@ -71,6 +71,29 @@ describe("Resume card actions", () => {
       );
     });
 
+    it("stays in other windows when dismissed without sidebar journeys", async () => {
+      const otherWin = await openAIWindow();
+      onTestFinished(() => BrowserTestUtils.closeWindow(otherWin));
+      const { section: otherSection } = await waitForResumeCard(
+        await openOnlyAIWindowTab(otherWin)
+      );
+
+      const dismissed = TestUtils.topicObserved(
+        "smartwindow-journey-dismissed"
+      );
+      await clickResumeCardMenuItem(card, "aiwindow-resume-card-dismiss-menu");
+      await dismissed;
+
+      await waitForNoCards(
+        section,
+        "Wait for the dismissed card to be removed"
+      );
+      Assert.ok(
+        otherSection.shadowRoot.querySelector("smartwindow-resume-card"),
+        "Without sidebar journeys, the other window keeps its card"
+      );
+    });
+
     it("opens every preview tab as a group in its window", async () => {
       const openAndGroupTabs = sandbox
         .stub(ToolTabActions, "openAndGroupTabs")
