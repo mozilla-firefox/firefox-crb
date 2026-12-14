@@ -1492,6 +1492,12 @@ class TreeMetadataEmitter(LoggingMixin):
                 )
                 srcs = list(obj.files)
                 if isinstance(obj, UnifiedSources) and obj.have_unified_mapping:
+                    if src_group["static"] and not obj.source_include_dir:
+                        raise SandboxValidationError(
+                            "UNIFIED_SOURCES needs a source directory in "
+                            'COMPILE_FLAGS["BASE_INCLUDES"] or LOCAL_INCLUDES.',
+                            context,
+                        )
                     srcs = sorted(dict(obj.unified_source_mapping).keys())
                 ctxt_sources[variable][canonical_suffix] += srcs
                 yield obj
