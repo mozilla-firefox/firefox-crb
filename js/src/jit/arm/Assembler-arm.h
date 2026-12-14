@@ -275,6 +275,7 @@ static constexpr Register RegExpExecTestStringReg = CallTempReg1;
 static constexpr Register RegExpSearcherRegExpReg = CallTempReg0;
 static constexpr Register RegExpSearcherStringReg = CallTempReg1;
 static constexpr Register RegExpSearcherLastIndexReg = CallTempReg2;
+static constexpr Register RegExpUseGlobalModeCache = CallTempReg3;
 
 // Register used by the bailout tail and bailout stubs during stack
 // reconstruction.
