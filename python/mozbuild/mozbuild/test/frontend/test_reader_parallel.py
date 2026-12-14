@@ -7,6 +7,7 @@ import multiprocessing
 import os
 import tempfile
 import unittest
+from io import BytesIO
 from unittest import mock
 
 import mozpack.path as mozpath
@@ -17,6 +18,8 @@ from mozbuild.frontend.context import VARIABLES, Context
 from mozbuild.frontend.reader import (
     BuildReader,
     BuildReaderError,
+    _ContextPickler,
+    _ContextUnpickler,
 )
 from mozbuild.frontend.sandbox import CodeCache
 from mozbuild.test.common import MockConfig
@@ -186,6 +189,25 @@ class TestParallelBuildReader(unittest.TestCase):
                 self.assertEqual(
                     sorted(p for p, _ in CodeCache(path)._cached), all_paths
                 )
+
+    def test_context_pickler_shared(self):
+        shared = [[i] for i in range(300)]
+        shared.insert(5, shared[0])
+        new = ["new"]
+        obj = [shared[0], shared[150], shared[300], new, new]
+        data = BytesIO()
+        pickler = _ContextPickler(data, shared)
+        pickler.dump(obj)
+        pickler.dump(obj)
+        data.seek(0)
+        for _ in range(2):
+            result = _ContextUnpickler(data, shared).load()
+            self.assertIs(result[0], shared[0])
+            self.assertIs(result[1], shared[150])
+            self.assertIs(result[2], shared[300])
+            self.assertEqual(result[3], new)
+            self.assertIsNot(result[3], new)
+            self.assertIs(result[4], result[3])
 
     def test_worker_context(self):
         for methods, method, expected in (
