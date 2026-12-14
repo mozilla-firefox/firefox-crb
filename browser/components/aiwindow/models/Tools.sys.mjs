@@ -1665,7 +1665,7 @@ export async function addMemory(
  *   The row that was written: `uuid` identifies this one version, `slug` the
  *   page across every version of it.
  */
-async function persistAITabPage(
+export async function persistAITabPage(
   { metadata, surface },
   conversation,
   isModification
