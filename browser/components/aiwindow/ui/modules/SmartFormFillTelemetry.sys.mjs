@@ -2,6 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  enqueueEventTelemetry:
+    "moz-src:///browser/components/aiwindow/models/TelemetryUtils.sys.mjs",
+});
+
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").ClassificationResponse} ClassificationResponse */
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").ClassifyFieldsRequestBody} ClassifyFieldsRequestBody */
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").GenerateFormValuesRequestBody} GenerateFormValuesRequestBody */
@@ -698,6 +705,11 @@ export class SmartFormFillTelemetry {
       prompt_version: modelInfo.promptVersion,
       threshold,
     });
+
+    lazy.enqueueEventTelemetry(
+      { flowId, page: request.page },
+      { type: "smartFormFill", event: "formFillInvoked" }
+    );
 
     return { flowId, startTime: ChromeUtils.now() };
   }
