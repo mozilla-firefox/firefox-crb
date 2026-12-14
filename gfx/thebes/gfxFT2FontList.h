@@ -255,6 +255,13 @@ class gfxFT2FontList final : public gfxPlatformFontList {
   void FindFontsInDir(const nsCString& aDir, FontNameCache* aFNC)
       MOZ_REQUIRES(mLock);
 
+  bool FindAndAddFamiliesLocked(
+      FontVisibilityProvider* aFontVisibilityProvider,
+      mozilla::StyleGenericFontFamily aGeneric, const nsACString& aFamily,
+      nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
+      gfxFontStyle* aStyle = nullptr, nsAtom* aLanguage = nullptr,
+      gfxFloat aDevToCssSize = 1.0) MOZ_REQUIRES(mLock) override;
+
   FontFamily GetDefaultFontForPlatform(
       FontVisibilityProvider* aFontVisibilityProvider,
       const gfxFontStyle* aStyle, nsAtom* aLanguage = nullptr)

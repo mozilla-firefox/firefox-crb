@@ -1901,6 +1901,44 @@ searchDone:
   return fe.forget();
 }
 
+bool gfxFT2FontList::FindAndAddFamiliesLocked(
+    FontVisibilityProvider* aFontVisibilityProvider,
+    StyleGenericFontFamily aGeneric, const nsACString& aFamily,
+    nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
+    gfxFontStyle* aStyle, nsAtom* aLanguage, gfxFloat aDevToCssSize) {
+  if (gfxPlatformFontList::FindAndAddFamiliesLocked(
+          aFontVisibilityProvider, aGeneric, aFamily, aOutput, aFlags, aStyle,
+          aLanguage, aDevToCssSize)) {
+    return true;
+  }
+
+#if defined(MOZ_WIDGET_ANDROID)
+  // Android's fonts.xml makes the generic names usable as family names, and
+  // Chrome matches a quoted "serif" etc. against them.
+  if (aGeneric != StyleGenericFontFamily::None) {
+    return false;
+  }
+  StyleGenericFontFamily generic;
+  if (aFamily.LowerCaseEqualsLiteral("serif")) {
+    generic = StyleGenericFontFamily::Serif;
+  } else if (aFamily.LowerCaseEqualsLiteral("sans-serif")) {
+    generic = StyleGenericFontFamily::SansSerif;
+  } else if (aFamily.LowerCaseEqualsLiteral("monospace")) {
+    generic = StyleGenericFontFamily::Monospace;
+  } else {
+    return false;
+  }
+  AutoTArray<FamilyAndGeneric, 4> families;
+  AddGenericFonts(aFontVisibilityProvider, generic, aLanguage, families);
+  for (const FamilyAndGeneric& f : families) {
+    aOutput->AppendElement(FamilyAndGeneric(f.mFamily));
+  }
+  return !families.IsEmpty();
+#else
+  return false;
+#endif
+}
+
 FontFamily gfxFT2FontList::GetDefaultFontForPlatform(
     FontVisibilityProvider* aFontVisibilityProvider, const gfxFontStyle* aStyle,
     nsAtom* aLanguage) {
