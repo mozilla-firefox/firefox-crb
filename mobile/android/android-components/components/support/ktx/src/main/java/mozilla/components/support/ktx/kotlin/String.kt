@@ -547,3 +547,21 @@ fun String.toWellFormed(): String {
     }
     return result?.toString() ?: this
 }
+
+/**
+ * Checks whether this [String] is a valid WebAuthn Relying Party ID (`rpId`).
+ *
+ * Per the WebAuthn specification, an `rpId` must be a valid lowercase domain host string without a scheme, port, path,
+ * or whitespace (e.g., `accounts.firefox.com`).
+ */
+fun String.isValidWebAuthnRpId(): Boolean {
+    return isNotBlank() &&
+        !contains("://") &&
+        !contains("/") &&
+        !contains(":") &&
+        !any { it.isWhitespace() } &&
+        this == lowercase() &&
+        contains(".") &&
+        !startsWith(".") &&
+        !endsWith(".")
+}
