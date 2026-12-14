@@ -1,0 +1,33 @@
+<!doctype html>
+<title>Gamepad.timestamp is non-negative and non-decreasing (virtual gamepad)</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepad-timestamp">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {index, gamepad} = await addVirtualGamepad(t, service);
+  assert_greater_than_equal(gamepad.timestamp, 0,
+      'timestamp should be a non-negative DOMHighResTimeStamp');
+  let lastTimestamp = gamepad.timestamp;
+
+  // Delivery of the new state to this window's Gamepad snapshot is
+  // asynchronous relative to newButtonEvent()/newAxisMoveEvent()'s own
+  // promise, so poll for it rather than assuming it lands synchronously.
+  await service.newButtonEvent(index, 1, true, true);
+  await pollUntil(t, () => navigator.getGamepads()[gamepad.index].buttons[1].pressed);
+  let updated = navigator.getGamepads()[gamepad.index];
+  assert_greater_than_equal(updated.timestamp, lastTimestamp,
+      'timestamp should not decrease after a button press');
+  lastTimestamp = updated.timestamp;
+
+  await service.newAxisMoveEvent(index, 0, 0.5);
+  await pollUntil(t, () => navigator.getGamepads()[gamepad.index].axes[0] === 0.5);
+  updated = navigator.getGamepads()[gamepad.index];
+  assert_greater_than_equal(updated.timestamp, lastTimestamp,
+      'timestamp should not decrease after an axis move');
+}, 'Gamepad.timestamp never decreases, and button/axis state reflects input');
+</script>
