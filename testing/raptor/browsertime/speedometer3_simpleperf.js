@@ -3,7 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { logTest, logTask } = require("./utils/profiling");
-const { pullJitMarkerFiles } = require("./utils/simpleperf");
+const {
+  pullJitMarkerFiles,
+  startChromiumSimpleperf,
+  startChromiumTrace,
+} = require("./utils/simpleperf");
 
 module.exports = logTest(
   "speedometer 3 test",
@@ -67,52 +71,72 @@ module.exports = logTest(
       // profile; if missed, the markers end up assigned to the main (i.e. wrong)
       // thread.
 
-      await commands.navigate(url);
+      const chromium = context.options.browser === "chrome";
+      const directory = suite.toLowerCase();
+      if (chromium) {
+        await commands.measure.start(url);
+      } else {
+        await commands.navigate(url);
+      }
 
-      await commands.simpleperf.start(
-        ["-nb"],
-        undefined,
-        `${suite.toLowerCase()}`
-      );
-
-      // Start benchmark. Run the sp3 test suite iteration_count iterations
-      await commands.measure.start(url);
-
-      context.log.info(
-        `Running ${suite} for ${iteration_count} internal iterations`
-      );
-      await commands.js.runAndWait(`this.benchmarkClient.start();`);
-
-      // Wait for iterations of test suite to finish. Error if timeout exceeded
+      let stopProfiling;
+      let stopTracing;
+      const errors = [];
       let data_exists = false;
-      let starttime = await commands.js.run(`return performance.now();`);
-      while (
-        !data_exists &&
-        (await commands.js.run(`return performance.now();`)) - starttime <
-          page_timeout
-      ) {
-        let wait_time = 3000;
+      try {
+        if (chromium) {
+          const capture = await startChromiumSimpleperf(context, directory);
+          stopProfiling = capture.stop;
+          stopTracing = await startChromiumTrace(commands, capture.destination);
+        } else {
+          await commands.simpleperf.start(["-nb"], undefined, directory);
+          stopProfiling = () => commands.simpleperf.stop();
+          await commands.measure.start(url);
+        }
         context.log.info(
-          "Waiting %d ms for data from speedometer...",
-          wait_time
+          `Running ${suite} for ${iteration_count} internal iterations`
         );
-        await commands.wait.byTime(wait_time);
-        data_exists = await commands.js.run(
-          "return !(this.benchmarkClient._isRunning)"
+        await commands.js.runAndWait(`this.benchmarkClient.start();`);
+
+        const starttime = await commands.js.run(`return performance.now();`);
+        while (
+          !data_exists &&
+          (await commands.js.run(`return performance.now();`)) - starttime <
+            page_timeout
+        ) {
+          await commands.wait.byTime(3000);
+          data_exists = await commands.js.run(`
+            const client = this.benchmarkClient;
+            return typeof client.hasFinished === "function"
+              ? client.hasFinished()
+              : !client._isRunning;
+          `);
+        }
+      } catch (error) {
+        errors.push(error);
+      }
+      const captureResults = await Promise.allSettled([
+        stopTracing?.(),
+        stopProfiling?.(),
+      ]);
+      for (const result of captureResults) {
+        if (result.status === "rejected") {
+          context.log.error(result.reason);
+          errors.push(result.reason);
+        }
+      }
+      if (errors.length) {
+        throw errors[0];
+      }
+      if (!chromium) {
+        await pullJitMarkerFiles(
+          context,
+          commands,
+          `${directory}-${context.index}`
         );
       }
-      await commands.simpleperf.stop();
-      await pullJitMarkerFiles(
-        context,
-        commands,
-        `${suite.toLowerCase()}-${context.index}`
-      );
 
-      if (
-        !data_exists &&
-        (await commands.js.run(`return performance.now();`)) - starttime >=
-          page_timeout
-      ) {
+      if (!data_exists) {
         context.log.error("Benchmark timed out. Aborting...");
         return false;
       }

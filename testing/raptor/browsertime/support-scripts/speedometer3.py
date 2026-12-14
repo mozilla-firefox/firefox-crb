@@ -4,7 +4,7 @@
 
 import filters
 from base_python_support import BasePythonSupport
-from cmdline import FIREFOX_APPS
+from cmdline import FIREFOX_APPS, SIMPLEPERF_APPS
 from logger.logger import RaptorLogger
 from utils import flatten
 
@@ -51,7 +51,7 @@ class Speedometer3Support(BasePythonSupport):
 
             # For correctness (should not affect functionality), set
             # test["apps"] to apps that work with Simpleperf profiling.
-            test["apps"] = "fenix, geckoview"
+            test["apps"] = ", ".join(SIMPLEPERF_APPS)
             self.profiling = True
 
     def handle_result(self, bt_result, raw_result, **kwargs):
