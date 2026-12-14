@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import mozilla.appservices.places.BookmarkRoot
 import mozilla.components.browser.state.action.MediaSessionAction
+import mozilla.components.browser.state.action.PictureInPictureAction
 import mozilla.components.browser.state.action.SearchAction
 import mozilla.components.browser.state.action.WebExtensionAction
 import mozilla.components.browser.state.search.SearchAccessPoint
@@ -1519,6 +1520,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
             components.core.store.state.tabs.forEach {
                 it.mediaSessionState?.controller?.stop()
             }
+            components.core.store.dispatch(PictureInPictureAction.CloseWindowAction)
 
             components.core.store.state.findActiveMediaTab()?.let {
                 components.core.store.dispatch(MediaSessionAction.DeactivatedMediaSessionAction(it.id))
