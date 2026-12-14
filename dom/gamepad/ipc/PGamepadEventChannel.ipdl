@@ -6,6 +6,8 @@ include "mozilla/dom/GamepadMessageUtils.h";
 include GamepadEventTypes;
 
 using mozilla::dom::GamepadHandle from "mozilla/dom/GamepadHandle.h";
+using mozilla::dom::GamepadHapticEffectType from "mozilla/dom/GamepadHapticActuatorBinding.h";
+using mozilla::dom::GamepadHapticsResult from "mozilla/dom/GamepadHapticActuatorBinding.h";
 
 namespace mozilla {
 namespace dom {
@@ -15,18 +17,35 @@ protocol PGamepadEventChannel {
   parent:
     async __delete__();
 
+    // TODO(bug 2062259): VibrateHaptic, LightIndicatorColor, PlayHaptic and
+    // ResetHaptic hand back their result out-of-band via aPromiseID and the
+    // ReplyGamepadPromise/ReplyGamepadHapticsResult child messages. They
+    // should use `returns` and let callers chain off the MozPromise instead,
+    // which lets the reply messages go away.
+
     [Tainted] async VibrateHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
                                   double aIntensity, double aDuration, [NoTaint=passback] uint32_t aPromiseID);
     [Tainted] async StopVibrateHaptic(GamepadHandle aHandle);
     [Tainted] async LightIndicatorColor(GamepadHandle aHandle, uint32_t aLightColorIndex,
                                         [NoTaint=allvalid] uint8_t aRed, [NoTaint=allvalid] uint8_t aGreen,
                                         [NoTaint=allvalid] uint8_t aBlue, [NoTaint=passback] uint32_t aPromiseID);
+    [Tainted] async PlayHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
+                               [NoTaint=allvalid] GamepadHapticEffectType aEffectType,
+                               [NoTaint=allvalid] uint64_t aDuration,
+                               [NoTaint=allvalid] uint64_t aStartDelay,
+                               [NoTaint=allvalid] double aStrongMagnitude,
+                               [NoTaint=allvalid] double aWeakMagnitude,
+                               [NoTaint=passback] uint32_t aPromiseID);
+    [Tainted] async ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
+                                [NoTaint=passback] uint32_t aPromiseID);
     async RequestAllGamepads()
         returns (GamepadAdded[] gamepads);
 
   child:
     async GamepadUpdate(GamepadChangeEvent aGamepadEvent);
     async ReplyGamepadPromise(uint32_t aPromiseID);
+    async ReplyGamepadHapticsResult(uint32_t aPromiseID,
+                                    GamepadHapticsResult aResult);
 };
 
 }
