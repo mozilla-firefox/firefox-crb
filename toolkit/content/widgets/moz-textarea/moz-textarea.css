@@ -9,4 +9,5 @@
 #input {
   padding-block: var(--space-small);
   resize: var(--textarea-resize, none);
+  field-sizing: var(--textarea-field-sizing, fixed);
 }
