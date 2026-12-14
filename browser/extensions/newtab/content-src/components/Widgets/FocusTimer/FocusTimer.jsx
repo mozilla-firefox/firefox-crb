@@ -64,27 +64,6 @@ export const formatTime = seconds => {
   return `${minutes}:${secs}`;
 };
 
-/**
- * Validates that the inputs in the timer only allow numerical digits (0-9)
- *
- * @param input - The character being input
- * @returns boolean - true if valid numeric input, false otherwise
- */
-export const isNumericValue = input => {
-  // Check for null/undefined input or non-numeric characters
-  return input && /^\d+$/.test(input);
-};
-
-/**
- * Validates if adding a new digit would exceed the 2-character limit
- *
- * @param currentValue - The current value in the field
- * @returns boolean - true if at 2-character limit, false otherwise
- */
-export const isAtMaxLength = currentValue => {
-  return currentValue.length >= 2;
-};
-
 // Drop this if the spinbutton is ever replaced with a native control.
 /**
  * Validates whether the next state of the Nova spinbutton is acceptable.
@@ -155,7 +134,6 @@ export const FocusTimer = ({
   const [progress, setProgress] = useState(0);
 
   const activeMinutesRef = useRef(null);
-  const activeSecondsRef = useRef(null);
   const arcRef = useRef(null);
 
   const timerType = useSelector(state => state.TimerWidget.timerType);
@@ -165,20 +143,9 @@ export const FocusTimer = ({
   const initialTimerDuration = timerData[timerType].initialDuration;
 
   const prefs = useSelector(state => state.Prefs.values);
-  // @nova-cleanup(remove-conditional): Remove novaEnabled and this check; always use resolveWidgetSize directly after Nova ships
-  const novaEnabled = true;
-  const isSmallSize = novaEnabled
-    ? false
-    : !isMaximized && widgetsMayBeMaximized;
   const timerWidget = WIDGET_REGISTRY.find(w => w.id === "focusTimer");
-  let widgetSize;
-  if (novaEnabled) {
-    widgetSize = resolveWidgetSize(timerWidget, prefs);
-  } else {
-    widgetSize = isSmallSize ? "small" : "medium";
-  }
+  const widgetSize = resolveWidgetSize(timerWidget, prefs);
 
-  // @nova-cleanup(remove-conditional): Inline these for Nova-only after Nova ships
   // Nova spinbutton works in whole minutes; ceil to the next minute so a 4:38
   // remainder reads as "5 minutes" via aria-valuenow / accessible name.
   const minutesValue = Math.max(1, Math.ceil((timeLeft || duration) / 60));
@@ -290,10 +257,9 @@ export const FocusTimer = ({
     // animate the progress circle to turn solid green
     setProgress(1);
 
-    // Classic mode and reduced-motion users skip the animation, so
-    // run the completion handler inline so the auto-toggle still fires.
-    // @nova-cleanup(remove-conditional): replace with `if (!triggerCelebration())`.
-    if (!(novaEnabled && triggerCelebration())) {
+    // Reduced-motion users skip the animation, so run the completion
+    // handler inline so the auto-toggle still fires.
+    if (!triggerCelebration()) {
       handleCelebrationComplete();
     }
   };
@@ -350,44 +316,6 @@ export const FocusTimer = ({
       }
     }
   }, [progress, isRunning]);
-
-  // set timer function
-  const setTimerDuration = () => {
-    const minutesEl = activeMinutesRef.current;
-    const secondsEl = activeSecondsRef.current;
-
-    const minutesText = minutesEl.innerText.trim() || "0";
-    const secondsText = secondsEl.innerText.trim() || "0";
-
-    let minutes = parseInt(minutesText || "0", 10);
-    let seconds = parseInt(secondsText || "0", 10);
-
-    // Set a limit of 99 minutes
-    minutes = Math.min(minutes, 99);
-    // Set a limit of 59 seconds
-    seconds = Math.min(seconds, 59);
-
-    const totalSeconds = minutes * 60 + seconds;
-
-    if (
-      !Number.isNaN(totalSeconds) &&
-      totalSeconds > 0 &&
-      totalSeconds !== duration
-    ) {
-      dispatch(
-        ac.AlsoToMain({
-          type: at.WIDGETS_TIMER_SET_DURATION,
-          data: { timerType, duration: totalSeconds },
-        })
-      );
-
-      recordUserAction(USER_ACTION_TYPES.TIMER_SET, {
-        source: WIDGET_SOURCES.WIDGET,
-        legacy: true,
-      });
-    }
-    handleTimerInteraction();
-  };
 
   // Pause timer function
   const toggleTimer = () => {
@@ -510,54 +438,6 @@ export const FocusTimer = ({
     ]
   );
 
-  const handleKeyDown = e => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      setTimerDuration(e);
-      handleTimerInteraction();
-    }
-
-    if (e.key === "Tab") {
-      setTimerDuration(e);
-      handleTimerInteraction();
-    }
-  };
-
-  const handleBeforeInput = e => {
-    const input = e.data;
-    const values = e.target.innerText.trim();
-
-    // only allow numerical digits 0–9 for time input
-    if (!isNumericValue(input)) {
-      e.preventDefault();
-      return;
-    }
-
-    const selection = window.getSelection();
-    const selectedText = selection.toString();
-
-    // if entire value is selected, replace it with the new input
-    if (selectedText === values) {
-      e.preventDefault(); // prevent default typing
-      e.target.innerText = input;
-
-      // Places the caret at the end of the content-editable text
-      // This is a known problem with content-editable where the caret
-      const range = document.createRange();
-      range.selectNodeContents(e.target);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return;
-    }
-
-    // only allow 2 values each for minutes and seconds
-    if (isAtMaxLength(values)) {
-      e.preventDefault();
-    }
-  };
-
   const handleFocus = e => {
     if (isRunning) {
       // calculated to get the new baseline of the timer when it starts or resumes
@@ -621,8 +501,6 @@ export const FocusTimer = ({
     [dispatch, recordUserAction]
   );
 
-  // @nova-cleanup(remove-conditional): Keep this function. Its only classic
-  // caller is the legacy body removed below; no change needed here.
   const setTimerMinutes = useCallback(
     nextMinutes => {
       const clamped = Math.max(1, Math.min(99, nextMinutes));
@@ -646,8 +524,6 @@ export const FocusTimer = ({
     [dispatch, duration, timerType, recordUserAction, handleTimerInteraction]
   );
 
-  // @nova-cleanup(remove-conditional): Keep this function; it drives the Nova
-  // spinbutton. No change needed here.
   const commitSpinbuttonDuration = useCallback(() => {
     const el = activeMinutesRef.current;
     if (!el) {
@@ -784,32 +660,28 @@ export const FocusTimer = ({
 
   return timerData ? (
     <article
-      // @nova-cleanup(remove-conditional): Remove novaEnabled check; always apply col-4 and size class after Nova ships
-      className={`focus-timer widget ${novaEnabled ? `col-4 ${widgetSize}-widget` : ""} ${isSmallSize ? "is-small" : ""} ${isMaximized ? "is-maximized" : ""}${isComplete ? " is-complete" : ""}${isCelebrating ? " is-celebrating" : ""}${hasProgressed && !isComplete ? " is-active" : ""}`}
+      className={`focus-timer widget col-4 ${widgetSize}-widget ${isMaximized ? "is-maximized" : ""}${isComplete ? " is-complete" : ""}${isCelebrating ? " is-celebrating" : ""}${hasProgressed && !isComplete ? " is-active" : ""}`}
       ref={el => {
         impressionRef(el);
         widgetCelebrationRef.current = el;
       }}
     >
-      {
-        // @nova-cleanup(remove-conditional): drop the `novaEnabled &&` guard.
-        novaEnabled && isCelebrating && celebrationFrame ? (
-          <WidgetCelebration
-            classNamePrefix="focus-timer-celebration"
-            celebrationFrame={celebrationFrame}
-            celebrationId={celebrationId}
-            gradientStops={FOCUS_TIMER_CELEBRATION_GRADIENT_STOPS}
-            headlineL10nId={
-              timerType === "focus"
-                ? "newtab-widget-timer-celebration-heading-focus"
-                : "newtab-widget-timer-celebration-heading-break"
-            }
-            illustrationSrc={null}
-            onComplete={handleCelebrationComplete}
-            subheadL10nId={celebrationSubheadL10nId}
-          />
-        ) : null
-      }
+      {isCelebrating && celebrationFrame ? (
+        <WidgetCelebration
+          classNamePrefix="focus-timer-celebration"
+          celebrationFrame={celebrationFrame}
+          celebrationId={celebrationId}
+          gradientStops={FOCUS_TIMER_CELEBRATION_GRADIENT_STOPS}
+          headlineL10nId={
+            timerType === "focus"
+              ? "newtab-widget-timer-celebration-heading-focus"
+              : "newtab-widget-timer-celebration-heading-break"
+          }
+          illustrationSrc={null}
+          onComplete={handleCelebrationComplete}
+          subheadL10nId={celebrationSubheadL10nId}
+        />
+      ) : null}
       <div className="newtab-widget-timer-notification-title-wrapper">
         <h2 data-l10n-id="newtab-widget-timer-notification-title"></h2>
         <div className="focus-timer-context-menu-wrapper">
@@ -845,8 +717,6 @@ export const FocusTimer = ({
               learnMoreL10nId="newtab-widget-timer-menu-learn-more"
               onLearnMore={handleTimerInteraction}
               sizeSubmenu={
-                // @nova-cleanup(remove-conditional): Remove the `novaEnabled &&` check; keep widgetsMayBeMaximized
-                novaEnabled &&
                 widgetsMayBeMaximized && (
                   <SizeSubmenu
                     submenuId="focus-timer-size-submenu"
@@ -860,280 +730,149 @@ export const FocusTimer = ({
           </panel-list>
         </div>
       </div>
-      {
-        // @nova-cleanup(remove-conditional): Remove this branch and the legacy block below; keep only the Nova body
-        novaEnabled ? (
-          <>
-            {/*
-             * Clicking anywhere inside the circle (including the ring) toggles
-             * the timer. The moz-button inside still owns focus and the
-             * accessible name; its click handler stops propagation so the
-             * wrapper handler doesn't double-fire.
-             */}
-            <div
-              role="progress"
-              className={`progress-circle-wrapper${isComplete ? " is-complete" : ""}${hasProgressed ? " is-active" : ""}`}
-              onClick={toggleTimer}
-            >
-              <div
-                className={`progress-circle-background${timerType === "break" ? "-break" : ""}`}
-              />
-              <div
-                className={`progress-circle ${timerType === "focus" ? "focus-visible" : "focus-hidden"}`}
-                ref={timerType === "focus" ? arcRef : null}
-              />
-              <div
-                className={`progress-circle ${timerType === "break" ? "break-visible" : "break-hidden"}`}
-                ref={timerType === "break" ? arcRef : null}
-              />
-              <div
-                className={`progress-circle-complete${isComplete ? " visible" : ""}`}
-              />
-              {progress > 0 && progress < 1 && (
-                <div
-                  className={`progress-circle-cap-rotator is-${timerType}`}
-                  style={{ "--progress-angle": `${progress * 360}deg` }}
-                  aria-hidden="true"
-                >
-                  <div className="progress-circle-cap" />
-                </div>
-              )}
-              <moz-button
-                className="focus-timer-play-button"
-                type="icon ghost"
-                iconsrc={`resource://content-accessible/media/${isRunning ? "pause" : "play"}-fill.svg`}
+      {/*
+       * Clicking anywhere inside the circle (including the ring) toggles
+       * the timer. The moz-button inside still owns focus and the
+       * accessible name; its click handler stops propagation so the
+       * wrapper handler doesn't double-fire.
+       */}
+      <div
+        role="progress"
+        className={`progress-circle-wrapper${isComplete ? " is-complete" : ""}${hasProgressed ? " is-active" : ""}`}
+        onClick={toggleTimer}
+      >
+        <div
+          className={`progress-circle-background${timerType === "break" ? "-break" : ""}`}
+        />
+        <div
+          className={`progress-circle ${timerType === "focus" ? "focus-visible" : "focus-hidden"}`}
+          ref={timerType === "focus" ? arcRef : null}
+        />
+        <div
+          className={`progress-circle ${timerType === "break" ? "break-visible" : "break-hidden"}`}
+          ref={timerType === "break" ? arcRef : null}
+        />
+        <div
+          className={`progress-circle-complete${isComplete ? " visible" : ""}`}
+        />
+        {progress > 0 && progress < 1 && (
+          <div
+            className={`progress-circle-cap-rotator is-${timerType}`}
+            style={{ "--progress-angle": `${progress * 360}deg` }}
+            aria-hidden="true"
+          >
+            <div className="progress-circle-cap" />
+          </div>
+        )}
+        <moz-button
+          className="focus-timer-play-button"
+          type="icon ghost"
+          iconsrc={`resource://content-accessible/media/${isRunning ? "pause" : "play"}-fill.svg`}
+          data-l10n-id={
+            isRunning
+              ? "newtab-widget-timer-pause-aria"
+              : "newtab-widget-timer-start-aria"
+          }
+          data-l10n-args={JSON.stringify({ minutes: minutesValue })}
+          onClick={e => {
+            e.stopPropagation();
+            toggleTimer();
+          }}
+        />
+      </div>
+
+      <div className="focus-timer-body">
+        <div className="focus-timer-time-slot">
+          {bodyShowsRunningLayout && (
+            <div className="focus-timer-time-display">
+              <span className="focus-timer-time-text">
+                {formatTime(timeLeft)}
+              </span>
+              <span
+                className="focus-timer-time-mode"
                 data-l10n-id={
-                  isRunning
-                    ? "newtab-widget-timer-pause-aria"
-                    : "newtab-widget-timer-start-aria"
+                  timerType === "focus"
+                    ? "newtab-widget-timer-running-focus"
+                    : "newtab-widget-timer-running-break"
                 }
-                data-l10n-args={JSON.stringify({ minutes: minutesValue })}
-                onClick={e => {
-                  e.stopPropagation();
-                  toggleTimer();
-                }}
               />
             </div>
-
-            <div className="focus-timer-body">
-              <div className="focus-timer-time-slot">
-                {bodyShowsRunningLayout && (
-                  <div className="focus-timer-time-display">
-                    <span className="focus-timer-time-text">
-                      {formatTime(timeLeft)}
-                    </span>
-                    <span
-                      className="focus-timer-time-mode"
-                      data-l10n-id={
-                        timerType === "focus"
-                          ? "newtab-widget-timer-running-focus"
-                          : "newtab-widget-timer-running-break"
-                      }
-                    />
-                  </div>
-                )}
-                {!bodyShowsRunningLayout && (
-                  <div className="focus-timer-time-row">
-                    <moz-button
-                      className="focus-timer-minute-decrement"
-                      type="icon ghost"
-                      iconsrc="chrome://global/skin/icons/minus.svg"
-                      data-l10n-id="newtab-widget-timer-decrease-min"
-                      aria-controls="focus-timer-spinbutton"
-                      tabindex="-1"
-                      onClick={() => setTimerMinutes(minutesFloor - 1)}
-                    />
-                    <span
-                      id="focus-timer-spinbutton"
-                      className="focus-timer-spinbutton"
-                      role="spinbutton"
-                      aria-valuemin={1}
-                      aria-valuemax={99}
-                      aria-valuenow={minutesValue}
-                      data-l10n-id="newtab-widget-timer-spinbutton-name"
-                      data-l10n-args={JSON.stringify({
-                        minutes: minutesValue,
-                      })}
-                      contentEditable="true"
-                      suppressContentEditableWarning={true}
-                      tabIndex={0}
-                      onKeyDown={handleSpinKeyDown}
-                      onBeforeInput={handleSpinBeforeInput}
-                      onFocus={handleFocus}
-                      onBlur={commitSpinbuttonDuration}
-                      ref={activeMinutesRef}
-                    >
-                      {formatTime(timeLeft)}
-                    </span>
-                    <moz-button
-                      className="focus-timer-minute-increment"
-                      type="icon ghost"
-                      iconsrc="chrome://global/skin/icons/plus.svg"
-                      data-l10n-id="newtab-widget-timer-increase-min"
-                      aria-controls="focus-timer-spinbutton"
-                      tabindex="-1"
-                      onClick={() => setTimerMinutes(minutesFloor + 1)}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="focus-timer-bottom-slot">
-                {bodyShowsRunningLayout && widgetSize === "large" && (
-                  <moz-button
-                    className="focus-timer-reset-button"
-                    type="icon"
-                    iconsrc="chrome://newtab/content/data/content/assets/arrow-clockwise-16.svg"
-                    data-l10n-id="newtab-widget-timer-reset"
-                    onClick={resetTimer}
-                  />
-                )}
-                {showModeGroup && (
-                  <moz-segmented-control
-                    data-l10n-id="newtab-widget-timer-mode-group"
-                    value={timerType}
-                    ref={modeGroupRef}
-                  >
-                    <moz-segmented-control-item
-                      value="focus"
-                      data-l10n-id="newtab-widget-timer-mode-focus"
-                    />
-                    <moz-segmented-control-item
-                      value="break"
-                      data-l10n-id="newtab-widget-timer-mode-break"
-                    />
-                  </moz-segmented-control>
-                )}
-              </div>
+          )}
+          {!bodyShowsRunningLayout && (
+            <div className="focus-timer-time-row">
+              <moz-button
+                className="focus-timer-minute-decrement"
+                type="icon ghost"
+                iconsrc="chrome://global/skin/icons/minus.svg"
+                data-l10n-id="newtab-widget-timer-decrease-min"
+                aria-controls="focus-timer-spinbutton"
+                tabindex="-1"
+                onClick={() => setTimerMinutes(minutesFloor - 1)}
+              />
+              <span
+                id="focus-timer-spinbutton"
+                className="focus-timer-spinbutton"
+                role="spinbutton"
+                aria-valuemin={1}
+                aria-valuemax={99}
+                aria-valuenow={minutesValue}
+                data-l10n-id="newtab-widget-timer-spinbutton-name"
+                data-l10n-args={JSON.stringify({
+                  minutes: minutesValue,
+                })}
+                contentEditable="true"
+                suppressContentEditableWarning={true}
+                tabIndex={0}
+                onKeyDown={handleSpinKeyDown}
+                onBeforeInput={handleSpinBeforeInput}
+                onFocus={handleFocus}
+                onBlur={commitSpinbuttonDuration}
+                ref={activeMinutesRef}
+              >
+                {formatTime(timeLeft)}
+              </span>
+              <moz-button
+                className="focus-timer-minute-increment"
+                type="icon ghost"
+                iconsrc="chrome://global/skin/icons/plus.svg"
+                data-l10n-id="newtab-widget-timer-increase-min"
+                aria-controls="focus-timer-spinbutton"
+                tabindex="-1"
+                onClick={() => setTimerMinutes(minutesFloor + 1)}
+              />
             </div>
-          </>
-        ) : (
-          <>
-            <div className="focus-timer-tabs">
-              <div className="focus-timer-tabs-buttons">
-                <moz-button
-                  type={timerType === "focus" ? "default" : "ghost"}
-                  data-l10n-id="newtab-widget-timer-mode-focus"
-                  size="small"
-                  onClick={() => toggleType("focus")}
-                />
-                <moz-button
-                  type={timerType === "break" ? "default" : "ghost"}
-                  data-l10n-id="newtab-widget-timer-mode-break"
-                  size="small"
-                  onClick={() => toggleType("break")}
-                />
-              </div>
-            </div>
-            <div
-              role="progress"
-              className={`progress-circle-wrapper ${
-                !showSystemNotifications && !timerData[timerType].isRunning
-                  ? "is-small"
-                  : ""
-              }`}
+          )}
+        </div>
+
+        <div className="focus-timer-bottom-slot">
+          {bodyShowsRunningLayout && widgetSize === "large" && (
+            <moz-button
+              className="focus-timer-reset-button"
+              type="icon"
+              iconsrc="chrome://newtab/content/data/content/assets/arrow-clockwise-16.svg"
+              data-l10n-id="newtab-widget-timer-reset"
+              onClick={resetTimer}
+            />
+          )}
+          {showModeGroup && (
+            <moz-segmented-control
+              data-l10n-id="newtab-widget-timer-mode-group"
+              value={timerType}
+              ref={modeGroupRef}
             >
-              <div
-                className={`progress-circle-background${timerType === "break" ? "-break" : ""}`}
+              <moz-segmented-control-item
+                value="focus"
+                data-l10n-id="newtab-widget-timer-mode-focus"
               />
-
-              <div
-                className={`progress-circle ${timerType === "focus" ? "focus-visible" : "focus-hidden"}`}
-                ref={timerType === "focus" ? arcRef : null}
+              <moz-segmented-control-item
+                value="break"
+                data-l10n-id="newtab-widget-timer-mode-break"
               />
-
-              <div
-                className={`progress-circle ${timerType === "break" ? "break-visible" : "break-hidden"}`}
-                ref={timerType === "break" ? arcRef : null}
-              />
-
-              <div
-                className={`progress-circle-complete${progress === 1 ? " visible" : ""}`}
-              />
-              <div role="timer" className="progress-circle-label">
-                <EditableTimerFields
-                  minutesRef={activeMinutesRef}
-                  secondsRef={activeSecondsRef}
-                  onKeyDown={handleKeyDown}
-                  onBeforeInput={handleBeforeInput}
-                  onFocus={handleFocus}
-                  timeLeft={timeLeft}
-                  onBlur={() => setTimerDuration()}
-                />
-              </div>
-            </div>
-
-            <div className="set-timer-controls-wrapper">
-              <div className={`focus-timer-controls timer-running`}>
-                <moz-button
-                  {...(!isRunning ? { type: "primary" } : {})}
-                  iconsrc={`resource://content-accessible/media/${isRunning ? "pause" : "play"}-fill.svg`}
-                  data-l10n-id={
-                    isRunning
-                      ? "newtab-widget-timer-label-pause"
-                      : "newtab-widget-timer-label-play"
-                  }
-                  onClick={toggleTimer}
-                />
-                {isRunning && (
-                  <moz-button
-                    type="icon ghost"
-                    iconsrc="chrome://newtab/content/data/content/assets/arrow-clockwise-16.svg"
-                    data-l10n-id="newtab-widget-timer-reset"
-                    onClick={resetTimer}
-                  />
-                )}
-              </div>
-            </div>
-            {!showSystemNotifications && !timerData[timerType].isRunning && (
-              <p
-                className="timer-notification-status"
-                data-l10n-id="newtab-widget-timer-notification-warning"
-              ></p>
-            )}
-          </>
-        )
-      }
+            </moz-segmented-control>
+          )}
+        </div>
+      </div>
     </article>
   ) : null;
 };
 /* eslint-enable complexity, max-statements */
-
-function EditableTimerFields({
-  minutesRef,
-  secondsRef,
-  tabIndex = 0,
-  ...props
-}) {
-  return (
-    <>
-      <span
-        contentEditable="true"
-        suppressContentEditableWarning={true}
-        ref={minutesRef}
-        className="timer-set-minutes"
-        onKeyDown={props.onKeyDown}
-        onBeforeInput={props.onBeforeInput}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
-        tabIndex={tabIndex}
-      >
-        {formatTime(props.timeLeft).split(":")[0]}
-      </span>
-      :
-      <span
-        contentEditable="true"
-        suppressContentEditableWarning={true}
-        ref={secondsRef}
-        className="timer-set-seconds"
-        onKeyDown={props.onKeyDown}
-        onBeforeInput={props.onBeforeInput}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
-        tabIndex={tabIndex}
-      >
-        {formatTime(props.timeLeft).split(":")[1]}
-      </span>
-    </>
-  );
-}

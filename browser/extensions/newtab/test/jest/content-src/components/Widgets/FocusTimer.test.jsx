@@ -9,8 +9,6 @@ import { INITIAL_STATE, reducers } from "common/Reducers.sys.mjs";
 import { actionTypes as at } from "common/Actions.mjs";
 import {
   FocusTimer,
-  isNumericValue,
-  isAtMaxLength,
   isValidSpinbuttonInput,
 } from "content-src/components/Widgets/FocusTimer/FocusTimer";
 
@@ -687,70 +685,6 @@ describe("<FocusTimer>", () => {
       expect(dispatch).toHaveBeenCalledTimes(1);
       const [[action]] = dispatch.mock.calls;
       expect(action.type).toBe(at.OPEN_LINK);
-    });
-  });
-
-  // Tests for the focus timer input. It should only allow numbers
-  describe("isNumericValue", () => {
-    it("should return true for single digit numbers", () => {
-      expect(isNumericValue("0")).toBe(true);
-      expect(isNumericValue("1")).toBe(true);
-      expect(isNumericValue("5")).toBe(true);
-      expect(isNumericValue("9")).toBe(true);
-    });
-
-    it("should return true for multi-digit numbers", () => {
-      expect(isNumericValue("10")).toBe(true);
-      expect(isNumericValue("25")).toBe(true);
-      expect(isNumericValue("99")).toBe(true);
-    });
-
-    it("should return false for non-numeric characters", () => {
-      expect(isNumericValue("a")).toBe(false);
-      expect(isNumericValue("Z")).toBe(false);
-      expect(isNumericValue("!")).toBe(false);
-      expect(isNumericValue("@")).toBe(false);
-      expect(isNumericValue(" ")).toBe(false);
-    });
-
-    it("should return false for special characters", () => {
-      expect(isNumericValue("-")).toBe(false);
-      expect(isNumericValue("+")).toBe(false);
-      expect(isNumericValue(".")).toBe(false);
-      expect(isNumericValue(",")).toBe(false);
-    });
-
-    it("should return false for mixed alphanumeric strings", () => {
-      expect(isNumericValue("1a")).toBe(false);
-      expect(isNumericValue("a1")).toBe(false);
-      expect(isNumericValue("5x")).toBe(false);
-    });
-
-    it("should return false for empty string", () => {
-      expect(isNumericValue(" ")).toBe(false);
-    });
-  });
-
-  // Tests for the 2-character limit (enforces max 99 minutes, 59 seconds)
-  describe("isAtMaxLength", () => {
-    it("should return false for empty string", () => {
-      expect(isAtMaxLength("")).toBe(false);
-    });
-
-    it("should return false for single character", () => {
-      expect(isAtMaxLength("5")).toBe(false);
-      expect(isAtMaxLength("9")).toBe(false);
-    });
-
-    it("should return true for 2 characters", () => {
-      expect(isAtMaxLength("25")).toBe(true);
-      expect(isAtMaxLength("99")).toBe(true);
-      expect(isAtMaxLength("00")).toBe(true);
-    });
-
-    it("should return true for more than 2 characters", () => {
-      expect(isAtMaxLength("123")).toBe(true);
-      expect(isAtMaxLength("999")).toBe(true);
     });
   });
 
