@@ -66,6 +66,13 @@ void GetURLSpecFromChannel(nsITimedChannel* aChannel, nsAString& aSpec) {
   CopyUTF8toUTF16(spec, aSpec);
 }
 
+// How long paint-timed entries wait for presentation feedback before they are
+// queued without a presentation time.
+TimeDuration PresentationFeedbackTimeout() {
+  return TimeDuration::FromMilliseconds(
+      StaticPrefs::dom_performance_presentation_time_feedback_timeout_ms());
+}
+
 bool MatchesNameAndType(PerformanceEntry* aEntry, const nsAString& aName,
                         const Optional<nsAString>& aEntryType) {
   return aEntry && aEntry->GetName()->Equals(aName) &&
@@ -285,12 +292,23 @@ void PerformanceMainThread::QueuePaintTimedEntry(PerformanceEntry* aEntry) {
   // Entries reported for one paint are grouped, which stands in for mark
   // paint timing steps 14 to 18: each entry already holds its paint timing
   // info, and navigation ids are not implemented.
-  if (mPendingPaintTimedEntries.IsEmpty() ||
-      mPendingPaintTimedEntries.LastElement().mTransactionId !=
-          transactionId ||
+  //
+  // An image entry can reuse the paint timing info of an earlier paint, whose
+  // presentation feedback may already have arrived. That feedback is kept, so
+  // such an entry gets a group of its own that does not wait for another one.
+  const bool presented =
+      aEntry->GetPaintTimingInfo()->HasPresentationFeedback();
+  if (presented || mPendingPaintTimedEntries.IsEmpty() ||
+      mPendingPaintTimedEntries.LastElement().mTransactionId != transactionId ||
       mPendingPaintTimedEntries.LastElement().mFlushTime) {
-    mPendingPaintTimedEntries.AppendElement(
-        PendingPaintTimedEntries{transactionId});
+    PendingPaintTimedEntries* group = mPendingPaintTimedEntries.AppendElement(
+        PendingPaintTimedEntries{transactionId, TimeStamp::Now()});
+    group->mEntries.AppendElement(aEntry);
+    if (presented) {
+      ResolvePaintTimedEntries(*group, TimeStamp());
+    }
+    SchedulePaintTimedEntriesFlush();
+    return;
   }
   mPendingPaintTimedEntries.LastElement().mEntries.AppendElement(aEntry);
 }
@@ -324,41 +342,68 @@ void PerformanceMainThread::NotifyPaintTimedEntriesPresented(
   //
   // This is done whenever the time is read, see
   // PaintTimingInfo::CoarsenedPresentationTime.
-  const DOMHighResTimeStamp now = NowUnclamped();
   for (PendingPaintTimedEntries& group : mPendingPaintTimedEntries) {
-    if (group.mFlushTime || (aTransactionId.IsValid() &&
-                             group.mTransactionId > aTransactionId)) {
+    if (group.mFlushTime ||
+        (aTransactionId.IsValid() && group.mTransactionId > aTransactionId)) {
       continue;
     }
-
-    //     2. Wait until the current high resolution time is paintTimingInfo's
-    //        implementation-defined presentation time.
-    //
-    // This wait also applies when cross-origin isolated, since the estimate
-    // can be in the future. Comparing against the current time before time
-    // precision reduction is enough for presentationTime not to exceed
-    // performance.now() once the entry is observable, as that reduction never
-    // reorders times.
-    DOMHighResTimeStamp flushTime = now;
-    for (PerformanceEntry* entry : group.mEntries) {
-      PaintTimingInfo* info = entry->GetPaintTimingInfo();
-      info->SetPresentationFeedback(aPresentationTime);
-      if (Maybe<DOMHighResTimeStamp> presentationTime =
-              info->CoarsenedPresentationTime(this)) {
-        flushTime = std::max(flushTime, *presentationTime);
-      }
-    }
-    group.mFlushTime = Some(flushTime);
+    ResolvePaintTimedEntries(group, aPresentationTime);
   }
 
   SchedulePaintTimedEntriesFlush();
 }
 
+void PerformanceMainThread::NotifyPaintTimedEntriesRevoked(
+    layers::TransactionId aTransactionId) {
+  for (PendingPaintTimedEntries& group : mPendingPaintTimedEntries) {
+    if (!group.mFlushTime && group.mTransactionId == aTransactionId) {
+      ResolvePaintTimedEntries(group, TimeStamp());
+    }
+  }
+  SchedulePaintTimedEntriesFlush();
+}
+
+void PerformanceMainThread::ResolvePaintTimedEntries(
+    PendingPaintTimedEntries& aGroup, const TimeStamp& aPresentationTime) {
+  MOZ_ASSERT(!aGroup.mFlushTime);
+  //     2. Wait until the current high resolution time is paintTimingInfo's
+  //        implementation-defined presentation time.
+  //
+  // This wait also applies when cross-origin isolated, since the estimate
+  // can be in the future. Comparing against the current time before time
+  // precision reduction is enough for presentationTime not to exceed
+  // performance.now() once the entry is observable, as that reduction never
+  // reorders times.
+  DOMHighResTimeStamp flushTime = NowUnclamped();
+  for (PerformanceEntry* entry : aGroup.mEntries) {
+    PaintTimingInfo* info = entry->GetPaintTimingInfo();
+    info->SetPresentationFeedback(aPresentationTime);
+    if (Maybe<DOMHighResTimeStamp> presentationTime =
+            info->CoarsenedPresentationTime(this)) {
+      flushTime = std::max(flushTime, *presentationTime);
+    }
+  }
+  aGroup.mFlushTime = Some(flushTime);
+}
+
 void PerformanceMainThread::SchedulePaintTimedEntriesFlush() {
-  if (mPendingPaintTimedEntries.IsEmpty() ||
-      !mPendingPaintTimedEntries[0].mFlushTime) {
+  if (mPendingPaintTimedEntries.IsEmpty()) {
+    if (mPaintTimedEntriesFlushTimer) {
+      mPaintTimedEntriesFlushTimer->Cancel();
+      mPaintTimedEntriesFlushTimer = nullptr;
+    }
     return;
   }
+
+  // Groups are flushed in order, so only the first one matters. If it is
+  // still waiting for presentation feedback, wake up when that wait times
+  // out.
+  const PendingPaintTimedEntries& first = mPendingPaintTimedEntries[0];
+  const double delay = first.mFlushTime
+                           ? *first.mFlushTime - NowUnclamped()
+                           : (first.mCreationTime +
+                              PresentationFeedbackTimeout() - TimeStamp::Now())
+                                 .ToMilliseconds();
 
   // https://w3c.github.io/paint-timing/#mark-paint-timing
   // 21.4. Queue a global task on the performance timeline task source given
@@ -366,7 +411,6 @@ void PerformanceMainThread::SchedulePaintTimedEntriesFlush() {
   //
   // A timer callback is such a task; it also implements the wait of step
   // 21.3.2.
-  const double delay = *mPendingPaintTimedEntries[0].mFlushTime - NowUnclamped();
   const uint32_t delayMs = delay > 0 ? uint32_t(ceil(delay)) : 0;
 
   nsIGlobalObject* global = GetRelevantGlobal();
@@ -380,7 +424,8 @@ void PerformanceMainThread::SchedulePaintTimedEntriesFlush() {
   NS_NewTimerWithFuncCallback(
       getter_AddRefs(mPaintTimedEntriesFlushTimer),
       PaintTimedEntriesFlushTimerCallback, this, delayMs,
-      nsITimer::TYPE_ONE_SHOT, "PerformanceMainThread::FlushPaintTimedEntries"_ns,
+      nsITimer::TYPE_ONE_SHOT,
+      "PerformanceMainThread::FlushPaintTimedEntries"_ns,
       global->SerialEventTarget());
 }
 
@@ -393,11 +438,23 @@ void PerformanceMainThread::PaintTimedEntriesFlushTimerCallback(
 }
 
 void PerformanceMainThread::FlushReadyPaintTimedEntries() {
-  const DOMHighResTimeStamp now = NowUnclamped();
+  const TimeStamp now = TimeStamp::Now();
+
+  // Stop waiting for presentation feedback that is not going to arrive, for
+  // example because the tab was hidden, the refresh driver got throttled, the
+  // compositor was lost, or the transaction was never sent.
+  for (PendingPaintTimedEntries& group : mPendingPaintTimedEntries) {
+    if (!group.mFlushTime &&
+        now - group.mCreationTime >= PresentationFeedbackTimeout()) {
+      ResolvePaintTimedEntries(group, TimeStamp());
+    }
+  }
+
+  const DOMHighResTimeStamp nowMs = NowUnclamped();
   while (!mPendingPaintTimedEntries.IsEmpty()) {
     const Maybe<DOMHighResTimeStamp>& flushTime =
         mPendingPaintTimedEntries[0].mFlushTime;
-    if (!flushTime || *flushTime > now) {
+    if (!flushTime || *flushTime > nowMs) {
       break;
     }
     nsTArray<RefPtr<PerformanceEntry>> entries =
@@ -581,11 +638,10 @@ void PerformanceMainThread::FinalizeContainerTimingEntries() {
     // stands in for the spec's per-record paintTimingInfo and the emit-frame
     // paintTimingInfo stands in for lastNewPaintedAreaPaintTimingInfo.
     RefPtr<PerformanceContainerTiming> containerEntry =
-        new PerformanceContainerTiming(this, containerRoot, record.mIdentifier,
-                                       intersectionRect, sizeInPixels,
-                                       record.mFirstPaintTimingInfo,
-                                       paintTimingInfo,
-                                       record.mLastNewPaintedAreaElement);
+        new PerformanceContainerTiming(
+            this, containerRoot, record.mIdentifier, intersectionRect,
+            sizeInPixels, record.mFirstPaintTimingInfo, paintTimingInfo,
+            record.mLastNewPaintedAreaElement);
     QueuePaintTimedEntry(containerEntry);
 
     record.ClearPendingChanges();
