@@ -1712,6 +1712,324 @@ void SharedContextWebgl::ResetPathVertexBuffer() {
 // How much to downscale blur inputs.
 #define BLUR_ACCEL_DOWNSCALE_ITERS 2
 
+RefPtr<WebGLProgram> SharedContextWebgl::CompileProgram(
+    const char* aVertexSource, const char* aFragmentSource) {
+  RefPtr<WebGLShader> vsId = mWebgl->CreateShader(LOCAL_GL_VERTEX_SHADER);
+  mWebgl->ShaderSource(*vsId, aVertexSource);
+  mWebgl->CompileShader(*vsId);
+  if (!mWebgl->GetCompileResult(*vsId).success) {
+    return nullptr;
+  }
+  RefPtr<WebGLShader> fsId = mWebgl->CreateShader(LOCAL_GL_FRAGMENT_SHADER);
+  mWebgl->ShaderSource(*fsId, aFragmentSource);
+  mWebgl->CompileShader(*fsId);
+  if (!mWebgl->GetCompileResult(*fsId).success) {
+    return nullptr;
+  }
+  RefPtr<WebGLProgram> program = mWebgl->CreateProgram();
+  mWebgl->AttachShader(*program, *vsId);
+  mWebgl->AttachShader(*program, *fsId);
+  mWebgl->BindAttribLocation(*program, 0, "a_vertex");
+  mWebgl->LinkProgram(*program);
+  if (!mWebgl->GetLinkResult(*program).success) {
+    return nullptr;
+  }
+  return program;
+}
+
+template <class T, size_t N>
+bool SharedContextWebgl::InitUniform(const RefPtr<WebGLProgram>& aProgram,
+                                     const char* aName,
+                                     ShaderUniform<T, N>& aUniform) {
+  aUniform.mLocation = GetUniformLocation(aProgram, aName);
+  return aUniform.mLocation.isSome();
+}
+
+bool SharedContextWebgl::CreateImageProgram() {
+  auto vsSource =
+      "attribute vec3 a_vertex;\n"
+      "uniform vec2 u_viewport;\n"
+      "uniform vec4 u_clipbounds;\n"
+      "uniform float u_aa;\n"
+      "uniform vec2 u_transform[3];\n"
+      "uniform vec2 u_texmatrix[3];\n"
+      "varying vec2 v_cliptc;\n"
+      "varying vec2 v_texcoord;\n"
+      "varying vec4 v_clipdist;\n"
+      "varying vec4 v_dist;\n"
+      "varying float v_alpha;\n"
+      "void main() {\n"
+      "   vec2 scale = vec2(dot(u_transform[0], u_transform[0]),\n"
+      "                     dot(u_transform[1], u_transform[1]));\n"
+      "   vec2 invScale = u_aa * inversesqrt(scale + 1.0e-6);\n"
+      "   scale *= invScale;\n"
+      "   vec2 extrude = a_vertex.xy +\n"
+      "                  invScale * (2.0 * a_vertex.xy - 1.0);\n"
+      "   vec2 vertex = u_transform[0] * extrude.x +\n"
+      "                 u_transform[1] * extrude.y +\n"
+      "                 u_transform[2];\n"
+      "   gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
+      "   v_cliptc = vertex / u_viewport;\n"
+      "   v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
+      "                     u_clipbounds.zw - vertex);\n"
+      "   v_texcoord = u_texmatrix[0] * extrude.x +\n"
+      "                u_texmatrix[1] * extrude.y +\n"
+      "                u_texmatrix[2];\n"
+      "   float noAA = 1.0 - u_aa;\n"
+      "   v_dist = vec4(extrude, 1.0 - extrude) * scale.xyxy + 0.5 + noAA;\n"
+      "   v_alpha = min(a_vertex.z,\n"
+      "                 min(scale.x, 1.0) * min(scale.y, 1.0) + noAA);\n"
+      "}\n";
+  auto fsSource =
+      "precision mediump float;\n"
+      "uniform vec4 u_texbounds;\n"
+      "uniform vec4 u_color;\n"
+      "uniform bool u_texmode;\n"
+      "uniform float u_swizzle;\n"
+      "uniform sampler2D u_sampler;\n"
+      "uniform sampler2D u_clipmask;\n"
+      "varying highp vec2 v_cliptc;\n"
+      "varying highp vec2 v_texcoord;\n"
+      "varying vec4 v_clipdist;\n"
+      "varying vec4 v_dist;\n"
+      "varying float v_alpha;\n"
+      "void main() {\n"
+      "   vec4 color = u_color;\n"
+      "   if (u_texmode) {\n"
+      "     highp vec2 tc = clamp(v_texcoord, u_texbounds.xy,\n"
+      "                           u_texbounds.zw);\n"
+      "     vec4 image = texture2D(u_sampler, tc);\n"
+      "     color *= mix(image, image.rrrr, u_swizzle);\n"
+      "   }\n"
+      "   float clip = texture2D(u_clipmask, v_cliptc).r;\n"
+      "   vec4 dist = min(v_dist, v_clipdist);\n"
+      "   dist.xy = min(dist.xy, dist.zw);\n"
+      "   float aa = clamp(min(dist.x, dist.y), 0.0, v_alpha);\n"
+      "   gl_FragColor = clip * aa * color;\n"
+      "}\n";
+  RefPtr<WebGLProgram> program = CompileProgram(vsSource, fsSource);
+  if (!program) {
+    return false;
+  }
+  ImageProgram prog;
+  ShaderUniform<int32_t, 1> sampler;
+  ShaderUniform<int32_t, 1> clipMask;
+  if (!(InitUniform(program, "u_viewport", prog.mViewport) &&
+        InitUniform(program, "u_aa", prog.mAA) &&
+        InitUniform(program, "u_transform", prog.mTransform) &&
+        InitUniform(program, "u_texmatrix", prog.mTexMatrix) &&
+        InitUniform(program, "u_texbounds", prog.mTexBounds) &&
+        InitUniform(program, "u_swizzle", prog.mSwizzle) &&
+        InitUniform(program, "u_color", prog.mColor) &&
+        InitUniform(program, "u_clipbounds", prog.mClipBounds) &&
+        InitUniform(program, "u_texmode", prog.mTexMode) &&
+        InitUniform(program, "u_sampler", sampler) &&
+        InitUniform(program, "u_clipmask", clipMask))) {
+    return false;
+  }
+  mWebgl->UseProgram(program);
+  UniformData(sampler.mLocation, Array<int32_t, 1>{0});
+  UniformData(clipMask.mLocation, Array<int32_t, 1>{1});
+  prog.mProgram = program;
+  mImageProgram = std::move(prog);
+  return true;
+}
+
+bool SharedContextWebgl::CreateBlurProgram() {
+  auto vsSource =
+      "#version 300 es\n"
+      "uniform vec2 u_viewport;\n"
+      "uniform vec4 u_clipbounds;\n"
+      "uniform vec4 u_transform;\n"
+      "uniform vec4 u_texmatrix;\n"
+      "uniform vec4 u_texbounds;\n"
+      "uniform vec2 u_offsetscale;\n"
+      "uniform float u_sigma;\n"
+      "in vec3 a_vertex;\n"
+      "out vec2 v_cliptc;\n"
+      "out vec2 v_texcoord;\n"
+      "out vec4 v_texbounds;\n"
+      "out vec4 v_clipdist;\n"
+      "flat out vec2 v_gauss_coeffs;\n"
+      "flat out ivec2 v_support;\n"
+      "void calculate_gauss_coeffs(float sigma) {\n"
+      "  v_gauss_coeffs = vec2(1.0 / (sqrt(2.0 * 3.14159265) * sigma),\n"
+      "                        exp(-0.5 / (sigma * sigma)));\n"
+      "  vec3 gauss_coeff = vec3(v_gauss_coeffs,\n"
+      "                           v_gauss_coeffs.y * v_gauss_coeffs.y);\n"
+      "  float gauss_coeff_total = gauss_coeff.x;\n"
+      "  for (int i = 1; i <= v_support.x; i += 2) {\n"
+      "    gauss_coeff.xy *= gauss_coeff.yz;\n"
+      "    float gauss_coeff_subtotal = gauss_coeff.x;\n"
+      "    gauss_coeff.xy *= gauss_coeff.yz;\n"
+      "    gauss_coeff_subtotal += gauss_coeff.x;\n"
+      "    gauss_coeff_total += 2.0 * gauss_coeff_subtotal;\n"
+      "  }\n"
+      "  v_gauss_coeffs.x /= gauss_coeff_total;\n"
+      "}\n"
+      "void main() {\n"
+      "  vec2 vertex = u_transform.xy * a_vertex.xy + u_transform.zw;\n"
+      "  gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
+      "  v_cliptc = vertex / u_viewport;\n"
+      "  v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
+      "                    u_clipbounds.zw - vertex);\n"
+      "  v_texcoord = u_texmatrix.xy * a_vertex.xy + u_texmatrix.zw;\n"
+      "  vec4 texbounds = vec4(v_texcoord - u_texbounds.xy,\n"
+      "                        u_texbounds.zw - v_texcoord);\n"
+      "  v_texbounds = u_offsetscale.x != 0.0 ?\n"
+      "     vec4(texbounds.xz / u_offsetscale.x, texbounds.yw) :\n"
+      "     vec4(texbounds.yw / u_offsetscale.y, texbounds.xz);\n"
+      "  v_support.x = " MOZ_STRINGIFY(BLUR_ACCEL_RADIUS(u_sigma)) ";\n"
+      "  calculate_gauss_coeffs(u_sigma);\n"
+      "}\n";
+  auto fsSource =
+      "#version 300 es\n"
+      "precision mediump float;\n"
+      "uniform vec4 u_color;\n"
+      "uniform float u_swizzle;\n"
+      "uniform highp vec4 u_texbounds;\n"
+      "uniform highp vec2 u_offsetscale;\n"
+      "uniform sampler2D u_sampler;\n"
+      "uniform sampler2D u_clipmask;\n"
+      "in highp vec2 v_cliptc;\n"
+      "in highp vec2 v_texcoord;\n"
+      "in highp vec4 v_texbounds;\n"
+      "in highp vec4 v_clipdist;\n"
+      "flat in highp vec2 v_gauss_coeffs;\n"
+      "flat in ivec2 v_support;\n"
+      "out vec4 out_FragColor;\n"
+      "void main() {\n"
+      "  highp vec3 gauss_coeff = vec3(v_gauss_coeffs,\n"
+      "                                v_gauss_coeffs.y * v_gauss_coeffs.y);\n"
+      "  bvec4 inside = greaterThanEqual(v_texbounds, vec4(0.0));\n"
+      "  vec4 avg_color = texture(u_sampler, v_texcoord) *\n"
+      "                   (all(inside.xy) ? gauss_coeff.x : 0.0);\n"
+      "  int support = min(v_support.x,\n"
+      "                    " MOZ_STRINGIFY(BLUR_ACCEL_RADIUS_MAX) ");\n"
+      "  for (int i = 1; i <= support; i += 2) {\n"
+      "    gauss_coeff.xy *= gauss_coeff.yz;\n"
+      "    float gauss_coeff_subtotal = gauss_coeff.x;\n"
+      "    gauss_coeff.xy *= gauss_coeff.yz;\n"
+      "    gauss_coeff_subtotal += gauss_coeff.x;\n"
+      "    float gauss_ratio = gauss_coeff.x / gauss_coeff_subtotal;\n"
+      "    vec4 curbounds = v_texbounds.xyxy + vec4(-1.0, 1.0, 1.0, -1.0) * float(i);\n"
+      "    bvec4 inside0 = greaterThanEqual(curbounds.xyxy, vec4(0.0, 0.0, 1.0, -1.0));\n"
+      "    bvec4 inside1 = greaterThanEqual(curbounds.zwzw, vec4(0.0, 0.0, -1.0, 1.0));\n"
+      "    vec2 weights0 =\n"
+      "      (all(inside0.xy) ? vec2(1.0, gauss_ratio) : vec2(gauss_ratio, 1.0)) -\n"
+      "        (all(inside0.zw) ? 0.0 : gauss_ratio);\n"
+      "    vec2 weights1 =\n"
+      "      (all(inside1.xy) ? vec2(1.0, gauss_ratio) : vec2(gauss_ratio, 1.0)) -\n"
+      "        (all(inside1.zw) ? 0.0 : gauss_ratio);\n"
+      "    vec2 tc0 = v_texcoord - u_offsetscale * (float(i) + weights0.y);\n"
+      "    vec2 tc1 = v_texcoord + u_offsetscale * (float(i) + weights1.y);\n"
+      "    avg_color += gauss_coeff_subtotal * (\n"
+      "      texture(u_sampler, tc0) * weights0.x +\n"
+      "      texture(u_sampler, tc1) * weights1.x);\n"
+      "  }\n"
+      "  float clip = texture(u_clipmask, v_cliptc).r;\n"
+      "  vec2 dist = min(v_clipdist.xy, v_clipdist.zw);\n"
+      "  float aa = clamp(min(dist.x, dist.y), 0.0, 1.0);\n"
+      "  out_FragColor = clip * aa * u_color * float(all(inside.zw)) *\n"
+      "                  mix(avg_color, avg_color.rrrr, u_swizzle);\n"
+      "}\n";
+  RefPtr<WebGLProgram> program = CompileProgram(vsSource, fsSource);
+  if (!program) {
+    return false;
+  }
+  BlurProgram prog;
+  ShaderUniform<int32_t, 1> sampler;
+  ShaderUniform<int32_t, 1> clipMask;
+  if (!(InitUniform(program, "u_viewport", prog.mViewport) &&
+        InitUniform(program, "u_transform", prog.mTransform) &&
+        InitUniform(program, "u_texmatrix", prog.mTexMatrix) &&
+        InitUniform(program, "u_texbounds", prog.mTexBounds) &&
+        InitUniform(program, "u_offsetscale", prog.mOffsetScale) &&
+        InitUniform(program, "u_sigma", prog.mSigma) &&
+        InitUniform(program, "u_color", prog.mColor) &&
+        InitUniform(program, "u_swizzle", prog.mSwizzle) &&
+        InitUniform(program, "u_clipbounds", prog.mClipBounds) &&
+        InitUniform(program, "u_sampler", sampler) &&
+        InitUniform(program, "u_clipmask", clipMask))) {
+    return false;
+  }
+  mWebgl->UseProgram(program);
+  UniformData(sampler.mLocation, Array<int32_t, 1>{0});
+  UniformData(clipMask.mLocation, Array<int32_t, 1>{1});
+  prog.mProgram = program;
+  mBlurProgram = std::move(prog);
+  return true;
+}
+
+bool SharedContextWebgl::CreateFilterProgram() {
+  auto vsSource =
+      "uniform vec2 u_viewport;\n"
+      "uniform vec4 u_clipbounds;\n"
+      "uniform vec4 u_transform;\n"
+      "uniform vec4 u_texmatrix;\n"
+      "attribute vec3 a_vertex;\n"
+      "varying vec2 v_cliptc;\n"
+      "varying vec2 v_texcoord;\n"
+      "varying vec4 v_clipdist;\n"
+      "void main() {\n"
+      "  vec2 vertex = u_transform.xy * a_vertex.xy + u_transform.zw;\n"
+      "  gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
+      "  v_cliptc = vertex / u_viewport;\n"
+      "  v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
+      "                    u_clipbounds.zw - vertex);\n"
+      "  v_texcoord = u_texmatrix.xy * a_vertex.xy + u_texmatrix.zw;\n"
+      "}\n";
+  auto fsSource =
+      "precision mediump float;\n"
+      "uniform vec4 u_texbounds;\n"
+      "uniform mat4 u_colormatrix;\n"
+      "uniform vec4 u_coloroffset;\n"
+      "uniform sampler2D u_sampler;\n"
+      "uniform sampler2D u_clipmask;\n"
+      "varying highp vec2 v_cliptc;\n"
+      "varying highp vec2 v_texcoord;\n"
+      "varying vec4 v_clipdist;\n"
+      "bool check_bounds(vec2 tc) {\n"
+      "  return all(greaterThanEqual(\n"
+      "             vec4(tc, u_texbounds.zw), vec4(u_texbounds.xy, tc)));\n"
+      "}\n"
+      "void main() {\n"
+      "  vec4 color = check_bounds(v_texcoord) ?\n"
+      "      texture2D(u_sampler, v_texcoord) : vec4(0.0);\n"
+      "  if (color.a != 0.0) color.rgb /= color.a;\n"
+      "  color = clamp(u_colormatrix * color + u_coloroffset, 0.0, 1.0);\n"
+      "  color.rgb *= color.a;\n"
+      "  float clip = texture2D(u_clipmask, v_cliptc).r;\n"
+      "  vec2 dist = min(v_clipdist.xy, v_clipdist.zw);\n"
+      "  float aa = clamp(min(dist.x, dist.y), 0.0, 1.0);\n"
+      "  gl_FragColor = clip * aa * color;\n"
+      "}\n";
+  RefPtr<WebGLProgram> program = CompileProgram(vsSource, fsSource);
+  if (!program) {
+    return false;
+  }
+  FilterProgram prog;
+  ShaderUniform<int32_t, 1> sampler;
+  ShaderUniform<int32_t, 1> clipMask;
+  if (!(InitUniform(program, "u_viewport", prog.mViewport) &&
+        InitUniform(program, "u_transform", prog.mTransform) &&
+        InitUniform(program, "u_texmatrix", prog.mTexMatrix) &&
+        InitUniform(program, "u_texbounds", prog.mTexBounds) &&
+        InitUniform(program, "u_colormatrix", prog.mColorMatrix) &&
+        InitUniform(program, "u_coloroffset", prog.mColorOffset) &&
+        InitUniform(program, "u_clipbounds", prog.mClipBounds) &&
+        InitUniform(program, "u_sampler", sampler) &&
+        InitUniform(program, "u_clipmask", clipMask))) {
+    return false;
+  }
+  mWebgl->UseProgram(program);
+  UniformData(sampler.mLocation, Array<int32_t, 1>{0});
+  UniformData(clipMask.mLocation, Array<int32_t, 1>{1});
+  prog.mProgram = program;
+  mFilterProgram = std::move(prog);
+  return true;
+}
+
 // Attempts to create all shaders and resources to be used for drawing commands.
 // Returns whether or not this succeeded.
 bool SharedContextWebgl::CreateShaders() {
@@ -1731,337 +2049,9 @@ bool SharedContextWebgl::CreateShaders() {
     attribDesc.normalized = false;
     mWebgl->VertexAttribPointer(0, attribDesc);
   }
-  if (!mImageProgram) {
-    auto vsSource =
-        "attribute vec3 a_vertex;\n"
-        "uniform vec2 u_viewport;\n"
-        "uniform vec4 u_clipbounds;\n"
-        "uniform float u_aa;\n"
-        "uniform vec2 u_transform[3];\n"
-        "uniform vec2 u_texmatrix[3];\n"
-        "varying vec2 v_cliptc;\n"
-        "varying vec2 v_texcoord;\n"
-        "varying vec4 v_clipdist;\n"
-        "varying vec4 v_dist;\n"
-        "varying float v_alpha;\n"
-        "void main() {\n"
-        "   vec2 scale = vec2(dot(u_transform[0], u_transform[0]),\n"
-        "                     dot(u_transform[1], u_transform[1]));\n"
-        "   vec2 invScale = u_aa * inversesqrt(scale + 1.0e-6);\n"
-        "   scale *= invScale;\n"
-        "   vec2 extrude = a_vertex.xy +\n"
-        "                  invScale * (2.0 * a_vertex.xy - 1.0);\n"
-        "   vec2 vertex = u_transform[0] * extrude.x +\n"
-        "                 u_transform[1] * extrude.y +\n"
-        "                 u_transform[2];\n"
-        "   gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
-        "   v_cliptc = vertex / u_viewport;\n"
-        "   v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
-        "                     u_clipbounds.zw - vertex);\n"
-        "   v_texcoord = u_texmatrix[0] * extrude.x +\n"
-        "                u_texmatrix[1] * extrude.y +\n"
-        "                u_texmatrix[2];\n"
-        "   float noAA = 1.0 - u_aa;\n"
-        "   v_dist = vec4(extrude, 1.0 - extrude) * scale.xyxy + 0.5 + noAA;\n"
-        "   v_alpha = min(a_vertex.z,\n"
-        "                 min(scale.x, 1.0) * min(scale.y, 1.0) + noAA);\n"
-        "}\n";
-    auto fsSource =
-        "precision mediump float;\n"
-        "uniform vec4 u_texbounds;\n"
-        "uniform vec4 u_color;\n"
-        "uniform bool u_texmode;\n"
-        "uniform float u_swizzle;\n"
-        "uniform sampler2D u_sampler;\n"
-        "uniform sampler2D u_clipmask;\n"
-        "varying highp vec2 v_cliptc;\n"
-        "varying highp vec2 v_texcoord;\n"
-        "varying vec4 v_clipdist;\n"
-        "varying vec4 v_dist;\n"
-        "varying float v_alpha;\n"
-        "void main() {\n"
-        "   vec4 color = u_color;\n"
-        "   if (u_texmode) {\n"
-        "     highp vec2 tc = clamp(v_texcoord, u_texbounds.xy,\n"
-        "                           u_texbounds.zw);\n"
-        "     vec4 image = texture2D(u_sampler, tc);\n"
-        "     color *= mix(image, image.rrrr, u_swizzle);\n"
-        "   }\n"
-        "   float clip = texture2D(u_clipmask, v_cliptc).r;\n"
-        "   vec4 dist = min(v_dist, v_clipdist);\n"
-        "   dist.xy = min(dist.xy, dist.zw);\n"
-        "   float aa = clamp(min(dist.x, dist.y), 0.0, v_alpha);\n"
-        "   gl_FragColor = clip * aa * color;\n"
-        "}\n";
-    RefPtr<WebGLShader> vsId = mWebgl->CreateShader(LOCAL_GL_VERTEX_SHADER);
-    mWebgl->ShaderSource(*vsId, vsSource);
-    mWebgl->CompileShader(*vsId);
-    if (!mWebgl->GetCompileResult(*vsId).success) {
-      return false;
-    }
-    RefPtr<WebGLShader> fsId = mWebgl->CreateShader(LOCAL_GL_FRAGMENT_SHADER);
-    mWebgl->ShaderSource(*fsId, fsSource);
-    mWebgl->CompileShader(*fsId);
-    if (!mWebgl->GetCompileResult(*fsId).success) {
-      return false;
-    }
-    mImageProgram = mWebgl->CreateProgram();
-    mWebgl->AttachShader(*mImageProgram, *vsId);
-    mWebgl->AttachShader(*mImageProgram, *fsId);
-    mWebgl->BindAttribLocation(*mImageProgram, 0, "a_vertex");
-    mWebgl->LinkProgram(*mImageProgram);
-    if (!mWebgl->GetLinkResult(*mImageProgram).success) {
-      return false;
-    }
-    mImageProgramViewport = GetUniformLocation(mImageProgram, "u_viewport");
-    mImageProgramAA = GetUniformLocation(mImageProgram, "u_aa");
-    mImageProgramTransform = GetUniformLocation(mImageProgram, "u_transform");
-    mImageProgramTexMatrix = GetUniformLocation(mImageProgram, "u_texmatrix");
-    mImageProgramTexBounds = GetUniformLocation(mImageProgram, "u_texbounds");
-    mImageProgramSwizzle = GetUniformLocation(mImageProgram, "u_swizzle");
-    mImageProgramColor = GetUniformLocation(mImageProgram, "u_color");
-    mImageProgramSampler = GetUniformLocation(mImageProgram, "u_sampler");
-    mImageProgramClipMask = GetUniformLocation(mImageProgram, "u_clipmask");
-    mImageProgramClipBounds = GetUniformLocation(mImageProgram, "u_clipbounds");
-    mImageProgramTexMode = GetUniformLocation(mImageProgram, "u_texmode");
-    if (!mImageProgramViewport || !mImageProgramAA || !mImageProgramTransform ||
-        !mImageProgramTexMatrix || !mImageProgramTexBounds ||
-        !mImageProgramSwizzle || !mImageProgramColor || !mImageProgramSampler ||
-        !mImageProgramClipMask || !mImageProgramClipBounds ||
-        !mImageProgramTexMode) {
-      return false;
-    }
-    mWebgl->UseProgram(mImageProgram);
-    UniformData(LOCAL_GL_INT, mImageProgramSampler, Array<int32_t, 1>{0});
-    UniformData(LOCAL_GL_INT, mImageProgramClipMask, Array<int32_t, 1>{1});
-  }
-  if (!mBlurProgram) {
-    auto vsSource =
-        "#version 300 es\n"
-        "uniform vec2 u_viewport;\n"
-        "uniform vec4 u_clipbounds;\n"
-        "uniform vec4 u_transform;\n"
-        "uniform vec4 u_texmatrix;\n"
-        "uniform vec4 u_texbounds;\n"
-        "uniform vec2 u_offsetscale;\n"
-        "uniform float u_sigma;\n"
-        "in vec3 a_vertex;\n"
-        "out vec2 v_cliptc;\n"
-        "out vec2 v_texcoord;\n"
-        "out vec4 v_texbounds;\n"
-        "out vec4 v_clipdist;\n"
-        "flat out vec2 v_gauss_coeffs;\n"
-        "flat out ivec2 v_support;\n"
-        "void calculate_gauss_coeffs(float sigma) {\n"
-        "  v_gauss_coeffs = vec2(1.0 / (sqrt(2.0 * 3.14159265) * sigma),\n"
-        "                        exp(-0.5 / (sigma * sigma)));\n"
-        "  vec3 gauss_coeff = vec3(v_gauss_coeffs,\n"
-        "                           v_gauss_coeffs.y * v_gauss_coeffs.y);\n"
-        "  float gauss_coeff_total = gauss_coeff.x;\n"
-        "  for (int i = 1; i <= v_support.x; i += 2) {\n"
-        "    gauss_coeff.xy *= gauss_coeff.yz;\n"
-        "    float gauss_coeff_subtotal = gauss_coeff.x;\n"
-        "    gauss_coeff.xy *= gauss_coeff.yz;\n"
-        "    gauss_coeff_subtotal += gauss_coeff.x;\n"
-        "    gauss_coeff_total += 2.0 * gauss_coeff_subtotal;\n"
-        "  }\n"
-        "  v_gauss_coeffs.x /= gauss_coeff_total;\n"
-        "}\n"
-        "void main() {\n"
-        "  vec2 vertex = u_transform.xy * a_vertex.xy + u_transform.zw;\n"
-        "  gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
-        "  v_cliptc = vertex / u_viewport;\n"
-        "  v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
-        "                    u_clipbounds.zw - vertex);\n"
-        "  v_texcoord = u_texmatrix.xy * a_vertex.xy + u_texmatrix.zw;\n"
-        "  vec4 texbounds = vec4(v_texcoord - u_texbounds.xy,\n"
-        "                        u_texbounds.zw - v_texcoord);\n"
-        "  v_texbounds = u_offsetscale.x != 0.0 ?\n"
-        "     vec4(texbounds.xz / u_offsetscale.x, texbounds.yw) :\n"
-        "     vec4(texbounds.yw / u_offsetscale.y, texbounds.xz);\n"
-        "  v_support.x = " MOZ_STRINGIFY(BLUR_ACCEL_RADIUS(u_sigma)) ";\n"
-        "  calculate_gauss_coeffs(u_sigma);\n"
-        "}\n";
-    auto fsSource =
-        "#version 300 es\n"
-        "precision mediump float;\n"
-        "uniform vec4 u_color;\n"
-        "uniform float u_swizzle;\n"
-        "uniform highp vec4 u_texbounds;\n"
-        "uniform highp vec2 u_offsetscale;\n"
-        "uniform sampler2D u_sampler;\n"
-        "uniform sampler2D u_clipmask;\n"
-        "in highp vec2 v_cliptc;\n"
-        "in highp vec2 v_texcoord;\n"
-        "in highp vec4 v_texbounds;\n"
-        "in highp vec4 v_clipdist;\n"
-        "flat in highp vec2 v_gauss_coeffs;\n"
-        "flat in ivec2 v_support;\n"
-        "out vec4 out_FragColor;\n"
-        "void main() {\n"
-        "  highp vec3 gauss_coeff = vec3(v_gauss_coeffs,\n"
-        "                                v_gauss_coeffs.y * v_gauss_coeffs.y);\n"
-        "  bvec4 inside = greaterThanEqual(v_texbounds, vec4(0.0));\n"
-        "  vec4 avg_color = texture(u_sampler, v_texcoord) *\n"
-        "                   (all(inside.xy) ? gauss_coeff.x : 0.0);\n"
-        "  int support = min(v_support.x,\n"
-        "                    " MOZ_STRINGIFY(BLUR_ACCEL_RADIUS_MAX) ");\n"
-        "  for (int i = 1; i <= support; i += 2) {\n"
-        "    gauss_coeff.xy *= gauss_coeff.yz;\n"
-        "    float gauss_coeff_subtotal = gauss_coeff.x;\n"
-        "    gauss_coeff.xy *= gauss_coeff.yz;\n"
-        "    gauss_coeff_subtotal += gauss_coeff.x;\n"
-        "    float gauss_ratio = gauss_coeff.x / gauss_coeff_subtotal;\n"
-        "    vec4 curbounds = v_texbounds.xyxy + vec4(-1.0, 1.0, 1.0, -1.0) * float(i);\n"
-        "    bvec4 inside0 = greaterThanEqual(curbounds.xyxy, vec4(0.0, 0.0, 1.0, -1.0));\n"
-        "    bvec4 inside1 = greaterThanEqual(curbounds.zwzw, vec4(0.0, 0.0, -1.0, 1.0));\n"
-        "    vec2 weights0 =\n"
-        "      (all(inside0.xy) ? vec2(1.0, gauss_ratio) : vec2(gauss_ratio, 1.0)) -\n"
-        "        (all(inside0.zw) ? 0.0 : gauss_ratio);\n"
-        "    vec2 weights1 =\n"
-        "      (all(inside1.xy) ? vec2(1.0, gauss_ratio) : vec2(gauss_ratio, 1.0)) -\n"
-        "        (all(inside1.zw) ? 0.0 : gauss_ratio);\n"
-        "    vec2 tc0 = v_texcoord - u_offsetscale * (float(i) + weights0.y);\n"
-        "    vec2 tc1 = v_texcoord + u_offsetscale * (float(i) + weights1.y);\n"
-        "    avg_color += gauss_coeff_subtotal * (\n"
-        "      texture(u_sampler, tc0) * weights0.x +\n"
-        "      texture(u_sampler, tc1) * weights1.x);\n"
-        "  }\n"
-        "  float clip = texture(u_clipmask, v_cliptc).r;\n"
-        "  vec2 dist = min(v_clipdist.xy, v_clipdist.zw);\n"
-        "  float aa = clamp(min(dist.x, dist.y), 0.0, 1.0);\n"
-        "  out_FragColor = clip * aa * u_color * float(all(inside.zw)) *\n"
-        "                  mix(avg_color, avg_color.rrrr, u_swizzle);\n"
-        "}\n";
-    RefPtr<WebGLShader> vsId = mWebgl->CreateShader(LOCAL_GL_VERTEX_SHADER);
-    mWebgl->ShaderSource(*vsId, vsSource);
-    mWebgl->CompileShader(*vsId);
-    if (!mWebgl->GetCompileResult(*vsId).success) {
-      return false;
-    }
-    RefPtr<WebGLShader> fsId = mWebgl->CreateShader(LOCAL_GL_FRAGMENT_SHADER);
-    mWebgl->ShaderSource(*fsId, fsSource);
-    mWebgl->CompileShader(*fsId);
-    if (!mWebgl->GetCompileResult(*fsId).success) {
-      return false;
-    }
-    mBlurProgram = mWebgl->CreateProgram();
-    mWebgl->AttachShader(*mBlurProgram, *vsId);
-    mWebgl->AttachShader(*mBlurProgram, *fsId);
-    mWebgl->BindAttribLocation(*mBlurProgram, 0, "a_vertex");
-    mWebgl->LinkProgram(*mBlurProgram);
-    if (!mWebgl->GetLinkResult(*mBlurProgram).success) {
-      return false;
-    }
-    mBlurProgramViewport = GetUniformLocation(mBlurProgram, "u_viewport");
-    mBlurProgramTransform = GetUniformLocation(mBlurProgram, "u_transform");
-    mBlurProgramTexMatrix = GetUniformLocation(mBlurProgram, "u_texmatrix");
-    mBlurProgramTexBounds = GetUniformLocation(mBlurProgram, "u_texbounds");
-    mBlurProgramOffsetScale = GetUniformLocation(mBlurProgram, "u_offsetscale");
-    mBlurProgramSigma = GetUniformLocation(mBlurProgram, "u_sigma");
-    mBlurProgramColor = GetUniformLocation(mBlurProgram, "u_color");
-    mBlurProgramSwizzle = GetUniformLocation(mBlurProgram, "u_swizzle");
-    mBlurProgramSampler = GetUniformLocation(mBlurProgram, "u_sampler");
-    mBlurProgramClipMask = GetUniformLocation(mBlurProgram, "u_clipmask");
-    mBlurProgramClipBounds = GetUniformLocation(mBlurProgram, "u_clipbounds");
-    if (!mBlurProgramViewport || !mBlurProgramTransform ||
-        !mBlurProgramTexMatrix || !mBlurProgramTexBounds ||
-        !mBlurProgramOffsetScale || !mBlurProgramSigma || !mBlurProgramColor ||
-        !mBlurProgramSwizzle || !mBlurProgramSampler || !mBlurProgramClipMask ||
-        !mBlurProgramClipBounds) {
-      return false;
-    }
-    mWebgl->UseProgram(mBlurProgram);
-    UniformData(LOCAL_GL_INT, mBlurProgramSampler, Array<int32_t, 1>{0});
-    UniformData(LOCAL_GL_INT, mBlurProgramClipMask, Array<int32_t, 1>{1});
-  }
-  if (!mFilterProgram) {
-    auto vsSource =
-        "uniform vec2 u_viewport;\n"
-        "uniform vec4 u_clipbounds;\n"
-        "uniform vec4 u_transform;\n"
-        "uniform vec4 u_texmatrix;\n"
-        "attribute vec3 a_vertex;\n"
-        "varying vec2 v_cliptc;\n"
-        "varying vec2 v_texcoord;\n"
-        "varying vec4 v_clipdist;\n"
-        "void main() {\n"
-        "  vec2 vertex = u_transform.xy * a_vertex.xy + u_transform.zw;\n"
-        "  gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
-        "  v_cliptc = vertex / u_viewport;\n"
-        "  v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
-        "                    u_clipbounds.zw - vertex);\n"
-        "  v_texcoord = u_texmatrix.xy * a_vertex.xy + u_texmatrix.zw;\n"
-        "}\n";
-    auto fsSource =
-        "precision mediump float;\n"
-        "uniform vec4 u_texbounds;\n"
-        "uniform mat4 u_colormatrix;\n"
-        "uniform vec4 u_coloroffset;\n"
-        "uniform sampler2D u_sampler;\n"
-        "uniform sampler2D u_clipmask;\n"
-        "varying highp vec2 v_cliptc;\n"
-        "varying highp vec2 v_texcoord;\n"
-        "varying vec4 v_clipdist;\n"
-        "bool check_bounds(vec2 tc) {\n"
-        "  return all(greaterThanEqual(\n"
-        "             vec4(tc, u_texbounds.zw), vec4(u_texbounds.xy, tc)));\n"
-        "}\n"
-        "void main() {\n"
-        "  vec4 color = check_bounds(v_texcoord) ?\n"
-        "      texture2D(u_sampler, v_texcoord) : vec4(0.0);\n"
-        "  if (color.a != 0.0) color.rgb /= color.a;\n"
-        "  color = clamp(u_colormatrix * color + u_coloroffset, 0.0, 1.0);\n"
-        "  color.rgb *= color.a;\n"
-        "  float clip = texture2D(u_clipmask, v_cliptc).r;\n"
-        "  vec2 dist = min(v_clipdist.xy, v_clipdist.zw);\n"
-        "  float aa = clamp(min(dist.x, dist.y), 0.0, 1.0);\n"
-        "  gl_FragColor = clip * aa * color;\n"
-        "}\n";
-    RefPtr<WebGLShader> vsId = mWebgl->CreateShader(LOCAL_GL_VERTEX_SHADER);
-    mWebgl->ShaderSource(*vsId, vsSource);
-    mWebgl->CompileShader(*vsId);
-    if (!mWebgl->GetCompileResult(*vsId).success) {
-      return false;
-    }
-    RefPtr<WebGLShader> fsId = mWebgl->CreateShader(LOCAL_GL_FRAGMENT_SHADER);
-    mWebgl->ShaderSource(*fsId, fsSource);
-    mWebgl->CompileShader(*fsId);
-    if (!mWebgl->GetCompileResult(*fsId).success) {
-      return false;
-    }
-    mFilterProgram = mWebgl->CreateProgram();
-    mWebgl->AttachShader(*mFilterProgram, *vsId);
-    mWebgl->AttachShader(*mFilterProgram, *fsId);
-    mWebgl->BindAttribLocation(*mFilterProgram, 0, "a_vertex");
-    mWebgl->LinkProgram(*mFilterProgram);
-    if (!mWebgl->GetLinkResult(*mFilterProgram).success) {
-      return false;
-    }
-    mFilterProgramViewport = GetUniformLocation(mFilterProgram, "u_viewport");
-    mFilterProgramTransform = GetUniformLocation(mFilterProgram, "u_transform");
-    mFilterProgramTexMatrix = GetUniformLocation(mFilterProgram, "u_texmatrix");
-    mFilterProgramTexBounds = GetUniformLocation(mFilterProgram, "u_texbounds");
-    mFilterProgramColorMatrix =
-        GetUniformLocation(mFilterProgram, "u_colormatrix");
-    mFilterProgramColorOffset =
-        GetUniformLocation(mFilterProgram, "u_coloroffset");
-    mFilterProgramSampler = GetUniformLocation(mFilterProgram, "u_sampler");
-    mFilterProgramClipMask = GetUniformLocation(mFilterProgram, "u_clipmask");
-    mFilterProgramClipBounds =
-        GetUniformLocation(mFilterProgram, "u_clipbounds");
-    if (!mFilterProgramViewport || !mFilterProgramTransform ||
-        !mFilterProgramTexMatrix || !mFilterProgramTexBounds ||
-        !mFilterProgramColorMatrix || !mFilterProgramColorOffset ||
-        !mFilterProgramSampler || !mFilterProgramClipMask ||
-        !mFilterProgramClipBounds) {
-      return false;
-    }
-    mWebgl->UseProgram(mFilterProgram);
-    UniformData(LOCAL_GL_INT, mFilterProgramSampler, Array<int32_t, 1>{0});
-    UniformData(LOCAL_GL_INT, mFilterProgramClipMask, Array<int32_t, 1>{1});
-  }
-  return true;
+  return (mImageProgram.mProgram || CreateImageProgram()) &&
+         (mBlurProgram.mProgram || CreateBlurProgram()) &&
+         (mFilterProgram.mProgram || CreateFilterProgram());
 }
 
 void SharedContextWebgl::EnableScissor(const IntRect& aRect, bool aForce) {
@@ -2995,8 +2985,7 @@ inline Range<const webgl::UniformDataVal> AsUniformDataVal(
 }
 
 template <class T, size_t N>
-inline void SharedContextWebgl::UniformData(GLenum aFuncElemType,
-                                            const Maybe<uint32_t>& aLoc,
+inline void SharedContextWebgl::UniformData(const Maybe<uint32_t>& aLoc,
                                             const Array<T, N>& aData) {
   // We currently always pass false for transpose. If in the future we need
   // support for transpose then caching needs to take that in to account.
@@ -3005,13 +2994,11 @@ inline void SharedContextWebgl::UniformData(GLenum aFuncElemType,
 }
 
 template <class T, size_t N>
-void SharedContextWebgl::MaybeUniformData(GLenum aFuncElemType,
-                                          const Maybe<uint32_t>& aLoc,
-                                          const Array<T, N>& aData,
-                                          Maybe<Array<T, N>>& aCached) {
-  if (aCached.isNothing() || !(*aCached == aData)) {
-    aCached = Some(aData);
-    UniformData(aFuncElemType, aLoc, aData);
+void SharedContextWebgl::SetUniform(ShaderUniform<T, N>& aUniform,
+                                    const Array<T, N>& aData) {
+  if (aUniform.mValue.isNothing() || !(*aUniform.mValue == aData)) {
+    aUniform.mValue = Some(aData);
+    UniformData(aUniform.mLocation, aData);
   }
 }
 
@@ -3023,12 +3010,11 @@ void SharedContextWebgl::SetProgram(const RefPtr<WebGLProgram>& aProgram) {
 }
 
 void SharedContextWebgl::SetImageProgram(bool aTexMode) {
-  SetProgram(mImageProgram);
+  SetProgram(mImageProgram.mProgram);
   // For the image program, the texture mode must be specified toggle texture
   // sampling.
   Array<int32_t, 1> texModeData = {aTexMode ? 1 : 0};
-  MaybeUniformData(LOCAL_GL_BOOL, mImageProgramTexMode, texModeData,
-                   mImageProgramUniformState.mTexMode);
+  SetUniform(mImageProgram.mTexMode, texModeData);
 }
 
 void SharedContextWebgl::SetSolidColorProgram() {
@@ -3229,18 +3215,13 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
       // solid color shader with supplied transform.
       SetSolidColorProgram();
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
-                       SizeToArray(mViewportSize),
-                       mImageProgramUniformState.mViewport);
+      SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
 
       // Generated paths provide their own AA as vertex alpha.
       Array<float, 1> aaData = {aParams.mVertexRange ? 0.0f : 1.0f};
-      MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
-                       mImageProgramUniformState.mAA);
+      SetUniform(mImageProgram.mAA, aaData);
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds,
-                       GetClipAABoundsData(),
-                       mImageProgramUniformState.mClipBounds);
+      SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
 
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
       Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
@@ -3248,11 +3229,9 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
         xform *= rectXform;
       }
       Array<float, 6> xformData = MatrixToArray(xform);
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
-                       mImageProgramUniformState.mTransform);
+      SetUniform(mImageProgram.mTransform, xformData);
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, colorData,
-                       mImageProgramUniformState.mColor);
+      SetUniform(mImageProgram.mColor, colorData);
 
       // Finally draw the colored rectangle.
       DrawQuadOrTriangles(aParams.mVertexRange);
@@ -3416,9 +3395,7 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
       // Switch to the image shader and set up relevant transforms.
       SetImageProgram();
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
-                       SizeToArray(mViewportSize),
-                       mImageProgramUniformState.mViewport);
+      SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
 
       // AA is not supported for OP_SOURCE. Generated paths provide their own
       // AA as vertex alpha.
@@ -3426,12 +3403,9 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
           mLastCompositionOp == CompositionOp::OP_SOURCE || aParams.mVertexRange
               ? 0.0f
               : 1.0f};
-      MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
-                       mImageProgramUniformState.mAA);
+      SetUniform(mImageProgram.mAA, aaData);
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds,
-                       GetClipAABoundsData(),
-                       mImageProgramUniformState.mClipBounds);
+      SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
 
       DeviceColor color =
           mLastCompositionOp == CompositionOp::OP_CLEAR
@@ -3448,14 +3422,11 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
         xform *= rectXform;
       }
       Array<float, 6> xformData = MatrixToArray(xform);
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
-                       mImageProgramUniformState.mTransform);
+      SetUniform(mImageProgram.mTransform, xformData);
 
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, colorData,
-                       mImageProgramUniformState.mColor);
+      SetUniform(mImageProgram.mColor, colorData);
 
-      MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramSwizzle, swizzleData,
-                       mImageProgramUniformState.mSwizzle);
+      SetUniform(mImageProgram.mSwizzle, swizzleData);
 
       // Start binding the WebGL state for the texture.
       BindTexture2D(tex);
@@ -3470,8 +3441,7 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
                          float(bounds.x - offset.x) / backingSizeF.width,
                          float(bounds.y - offset.y) / backingSizeF.height);
       Array<float, 6> uvData = MatrixToArray(uvMatrix);
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTexMatrix, uvData,
-                       mImageProgramUniformState.mTexMatrix);
+      SetUniform(mImageProgram.mTexMatrix, uvData);
 
       // Clamp sampling to within the bounds of the backing texture subrect.
       Array<float, 4> texBounds = {
@@ -3498,8 +3468,7 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
         default:
           break;
       }
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramTexBounds, texBounds,
-                       mImageProgramUniformState.mTexBounds);
+      SetUniform(mImageProgram.mTexBounds, texBounds);
 
       // Ensure we use nearest filtering when no antialiasing is requested.
       if (UseNearestFilter(surfacePattern)) {
@@ -3678,11 +3647,9 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
   }
 
   // Switch to the filter shader and set up relevant transforms.
-  SetProgram(mFilterProgram);
+  SetProgram(mFilterProgram.mProgram);
 
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mFilterProgramViewport,
-                   SizeToArray(viewportSize),
-                   mFilterProgramUniformState.mViewport);
+  SetUniform(mFilterProgram.mViewport, SizeToArray(viewportSize));
 
   Rect xformRect;
   if (needTarget) {
@@ -3695,8 +3662,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
   }
   Array<float, 4> xformData = {xformRect.width, xformRect.height, xformRect.x,
                                xformRect.y};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mFilterProgramTransform, xformData,
-                   mFilterProgramUniformState.mTransform);
+  SetUniform(mFilterProgram.mTransform, xformData);
 
   Rect clipRect;
   if (needTarget) {
@@ -3710,8 +3676,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
   clipRect.Inflate(0.5f);
   Array<float, 4> clipData = {clipRect.x, clipRect.y, clipRect.XMost(),
                               clipRect.YMost()};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mFilterProgramClipBounds, clipData,
-                   mFilterProgramUniformState.mClipBounds);
+  SetUniform(mFilterProgram.mClipBounds, clipData);
 
   // The color matrix maps RGBA -> RGBA. However, the input color is in BGRA,
   // and the output color must be in BGRA. Swap row 1 with row 3 as well as
@@ -3721,12 +3686,10 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
       aColorMatrix._23, aColorMatrix._22, aColorMatrix._21, aColorMatrix._24,
       aColorMatrix._13, aColorMatrix._12, aColorMatrix._11, aColorMatrix._14,
       aColorMatrix._43, aColorMatrix._42, aColorMatrix._41, aColorMatrix._44};
-  MaybeUniformData(LOCAL_GL_FLOAT_MAT4, mFilterProgramColorMatrix, colorMatData,
-                   mFilterProgramUniformState.mColorMatrix);
+  SetUniform(mFilterProgram.mColorMatrix, colorMatData);
   Array<float, 4> colorOffData = {aColorMatrix._53, aColorMatrix._52,
                                   aColorMatrix._51, aColorMatrix._54};
-  MaybeUniformData(LOCAL_GL_FLOAT_MAT4, mFilterProgramColorOffset, colorOffData,
-                   mFilterProgramUniformState.mColorOffset);
+  SetUniform(mFilterProgram.mColorOffset, colorOffData);
 
   // Start binding the WebGL state for the texture.
   BindTexture2D(tex);
@@ -3740,8 +3703,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
                xformRect.height / backingSizeF.height);
   Array<float, 4> uvData = {uvXform.width, uvXform.height, uvXform.x,
                             uvXform.y};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mFilterProgramTexMatrix, uvData,
-                   mFilterProgramUniformState.mTexMatrix);
+  SetUniform(mFilterProgram.mTexMatrix, uvData);
 
   // Bounds for inclusion testing. These are not offset by half a pixel because
   // they are not used for clamping, but rather denote pixel thresholds.
@@ -3751,8 +3713,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
       bounds.XMost() / backingSizeF.width,
       bounds.YMost() / backingSizeF.height,
   };
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mFilterProgramTexBounds, texBounds,
-                   mFilterProgramUniformState.mTexBounds);
+  SetUniform(mFilterProgram.mTexBounds, texBounds);
 
   RefPtr<WebGLTexture> prevClipMask;
   if (needTarget) {
@@ -3868,11 +3829,9 @@ bool SharedContextWebgl::BlurRectPass(
   }
 
   // Switch to the blur shader and set up relevant transforms.
-  SetProgram(mBlurProgram);
+  SetProgram(mBlurProgram.mProgram);
 
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mBlurProgramViewport,
-                   SizeToArray(viewportSize),
-                   mBlurProgramUniformState.mViewport);
+  SetUniform(mBlurProgram.mViewport, SizeToArray(viewportSize));
 
   Rect xformRect;
   if (needTarget) {
@@ -3887,8 +3846,7 @@ bool SharedContextWebgl::BlurRectPass(
   }
   Array<float, 4> xformData = {xformRect.width, xformRect.height, xformRect.x,
                                xformRect.y};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mBlurProgramTransform, xformData,
-                   mBlurProgramUniformState.mTransform);
+  SetUniform(mBlurProgram.mTransform, xformData);
 
   Rect clipRect;
   if (needTarget) {
@@ -3902,8 +3860,7 @@ bool SharedContextWebgl::BlurRectPass(
   clipRect.Inflate(0.5f);
   Array<float, 4> clipData = {clipRect.x, clipRect.y, clipRect.XMost(),
                               clipRect.YMost()};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mBlurProgramClipBounds, clipData,
-                   mBlurProgramUniformState.mClipBounds);
+  SetUniform(mBlurProgram.mClipBounds, clipData);
 
   DeviceColor color =
       needTarget ? DeviceColor(1, 1, 1, 1)
@@ -3911,10 +3868,8 @@ bool SharedContextWebgl::BlurRectPass(
                                     aOptions.mAlpha);
   Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
   Array<float, 1> swizzleData = {format == SurfaceFormat::A8 ? 1.0f : 0.0f};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mBlurProgramColor, colorData,
-                   mBlurProgramUniformState.mColor);
-  MaybeUniformData(LOCAL_GL_FLOAT, mBlurProgramSwizzle, swizzleData,
-                   mBlurProgramUniformState.mSwizzle);
+  SetUniform(mBlurProgram.mColor, colorData);
+  SetUniform(mBlurProgram.mSwizzle, swizzleData);
 
   // Start binding the WebGL state for the texture.
   BindTexture2D(tex);
@@ -3930,8 +3885,7 @@ bool SharedContextWebgl::BlurRectPass(
                xformRect.height / backingSizeF.height);
   Array<float, 4> uvData = {uvXform.width, uvXform.height, uvXform.x,
                             uvXform.y};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mBlurProgramTexMatrix, uvData,
-                   mBlurProgramUniformState.mTexMatrix);
+  SetUniform(mBlurProgram.mTexMatrix, uvData);
 
   // Bounds for inclusion testing. These are not offset by half a pixel because
   // they are not used for clamping, but rather denote pixel thresholds.
@@ -3941,18 +3895,15 @@ bool SharedContextWebgl::BlurRectPass(
       bounds.XMost() / backingSizeF.width,
       bounds.YMost() / backingSizeF.height,
   };
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mBlurProgramTexBounds, texBounds,
-                   mBlurProgramUniformState.mTexBounds);
+  SetUniform(mBlurProgram.mTexBounds, texBounds);
 
   Array<float, 1> sigmaData = {aHorizontal ? aSigma.x : aSigma.y};
-  MaybeUniformData(LOCAL_GL_FLOAT, mBlurProgramSigma, sigmaData,
-                   mBlurProgramUniformState.mSigma);
+  SetUniform(mBlurProgram.mSigma, sigmaData);
 
   Array<float, 2> offsetScale =
       aHorizontal ? Array<float, 2>{1.0f / backingSizeF.width, 0.0f}
                   : Array<float, 2>{0.0f, 1.0f / backingSizeF.height};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mBlurProgramOffsetScale, offsetScale,
-                   mBlurProgramUniformState.mOffsetScale);
+  SetUniform(mBlurProgram.mOffsetScale, offsetScale);
 
   RefPtr<WebGLTexture> prevClipMask;
   if (needTarget) {
@@ -5030,22 +4981,16 @@ already_AddRefed<TextureHandle> SharedContextWebgl::DrawStrokeMask(
   // Set up the solid color shader to draw a simple opaque mask.
   SetSolidColorProgram();
 
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
-                   SizeToArray(texBounds.Size()),
-                   mImageProgramUniformState.mViewport);
+  SetUniform(mImageProgram.mViewport, SizeToArray(texBounds.Size()));
   Array<float, 1> aaData = {0.0f};
-  MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
-                   mImageProgramUniformState.mAA);
+  SetUniform(mImageProgram.mAA, aaData);
   Array<float, 4> clipData = {-0.5f, -0.5f, float(texBounds.width) + 0.5f,
                               float(texBounds.height) + 0.5f};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
-                   mImageProgramUniformState.mClipBounds);
+  SetUniform(mImageProgram.mClipBounds, clipData);
   Array<float, 4> colorData = {1.0f, 1.0f, 1.0f, 1.0f};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, colorData,
-                   mImageProgramUniformState.mColor);
+  SetUniform(mImageProgram.mColor, colorData);
   Array<float, 6> xformData = {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
-                   mImageProgramUniformState.mTransform);
+  SetUniform(mImageProgram.mTransform, xformData);
 
   // Ensure the current clip mask is ignored.
   RefPtr<WebGLTexture> prevClipMask = mLastClipMask;
