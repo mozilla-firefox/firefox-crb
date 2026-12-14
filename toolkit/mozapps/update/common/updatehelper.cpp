@@ -230,7 +230,9 @@ BOOL WriteSecureIDFile(LPCWSTR patchDirPath) {
     return FALSE;
   }
 
-  fclose(idFile);
+  if (fclose(idFile) != 0) {
+    return FALSE;
+  }
 
   return TRUE;
 }
