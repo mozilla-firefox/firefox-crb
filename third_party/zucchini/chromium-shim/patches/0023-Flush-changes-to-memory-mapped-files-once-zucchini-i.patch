@@ -12,13 +12,19 @@ issue where the kernel skipped recomputing per-page code signatures for the
 modified files. When code later tried to load these patched libraries, the
 kernel would detect signature mismatches and kill the process, causing Firefox
 to crash when launched after a zucchini-based update.
+
+On POSIX, msync alone doesn't make macOS ask the drive to write its cache
+through to permanent storage, so also call File::Flush(). It uses
+fcntl(F_FULLFSYNC) with an fsync() fallback on macOS, and fdatasync() on Linux.
+Filesystems that can't flush report ENOTSUP or EINVAL; we log that and treat
+it as a success.
 ---
  base/files/memory_mapped_file.h         |  6 +++++
- base/files/memory_mapped_file_posix.cc  | 27 +++++++++++++++++++
+ base/files/memory_mapped_file_posix.cc  | 40 +++++++++++++++++++
  base/files/memory_mapped_file_win.cc    | 22 +++++++++++++++
  components/zucchini/mapped_file.cc      | 10 +++++++
  components/zucchini/mapped_file.h       |  6 +++++
- 5 files changed, 71 insertions(+)
+ 5 files changed, 84 insertions(+)
 
 diff --git a/base/files/memory_mapped_file.h b/base/files/memory_mapped_file.h
 index 542403c713af..44ee14dec8f5 100644
@@ -38,7 +44,7 @@ index 542403c713af..44ee14dec8f5 100644
    // Given the arbitrarily aligned memory region [start, size], returns the
    // boundaries of the region aligned to the granularity specified by the OS,
 diff --git a/base/files/memory_mapped_file_posix.cc b/base/files/memory_mapped_file_posix.cc
-index be5084bb429a..e6f624cc9eaa 100644
+index be5084bb429a..d574f0f74ede 100644
 --- a/base/files/memory_mapped_file_posix.cc
 +++ b/base/files/memory_mapped_file_posix.cc
 @@ -85,9 +85,18 @@ bool MemoryMappedFile::MapFileRegionToMemory(
@@ -60,7 +66,7 @@ index be5084bb429a..e6f624cc9eaa 100644
      DPLOG(ERROR) << "mmap " << file_.GetPlatformFile();
      return false;
    }
-@@ -107,4 +116,22 @@ void MemoryMappedFile::CloseHandles() {
+@@ -107,4 +116,35 @@ void MemoryMappedFile::CloseHandles() {
    length_ = 0;
  }
  
@@ -77,8 +83,21 @@ index be5084bb429a..e6f624cc9eaa 100644
 +  bool success = msync(data_, length_, MS_SYNC | MS_INVALIDATE) == 0;
 +  if (!success) {
 +    PLOG(ERROR) << "msync failed";
++    return false;
 +  }
-+  return success;
++
++  // msync doesn't ask the storage device to write its cache through on macOS,
++  // so also flush the file. This uses F_FULLFSYNC on macOS. Filesystems that
++  // can't flush report ENOTSUP or EINVAL, which we accept.
++  if (!file_.Flush()) {
++    int error = errno;
++    if (error != ENOTSUP && error != EINVAL) {
++      PLOG(ERROR) << "Flush failed";
++      return false;
++    }
++    PLOG(WARNING) << "Flush is not supported";
++  }
++  return true;
 +}
 +#endif  // MOZ_ZUCCHINI
 +
