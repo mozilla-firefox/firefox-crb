@@ -51,6 +51,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://newtab/lib/Widgets/WidgetsMerinoResult.sys.mjs",
 });
 
+import { newtabLocale } from "resource://newtab/lib/NewtabAudience.sys.mjs";
 import {
   actionTypes as at,
   actionCreators as ac,
@@ -192,14 +193,7 @@ export class PictureOfTheDayFeed {
     const result = await this.merino.fetchPictureOfTheDay({
       source: "newtab",
       endpointUrl,
-      /**
-       * @backward-compat { version 164 }
-       * Bug 2098563 renamed Services.locale.appLocaleAsBCP47 as .appLocale
-       */
-      acceptLanguage:
-        // @ts-expect-error
-        // eslint-disable-next-line mozilla/valid-services-property
-        Services.locale.appLocale ?? Services.locale.appLocaleAsBCP47,
+      acceptLanguage: newtabLocale(),
       timeoutMs: this.merinoTimeoutMs,
     });
     const { data, error } = result;
