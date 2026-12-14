@@ -13,8 +13,11 @@
 #  endif
 #endif
 
-#if defined(XP_MACOSX)
+#if !defined(XP_WIN)
 #  include <fcntl.h>
+#endif
+
+#if defined(XP_MACOSX)
 #  include <os/log.h>
 #  include <sys/stat.h>
 #endif
@@ -598,6 +601,34 @@ bool EnvHasValue(const char* name) {
   return (val && *val);
 }
 
+#ifndef XP_WIN
+// Asks the OS to write the data and metadata of the file or directory open as
+// aFd through to the storage device. On macOS, aDriveCache false skips flushing
+// the drive's write cache.
+static FlushResult FlushDescriptorToDisk(int aFd,
+                                         [[maybe_unused]] bool aDriveCache,
+                                         int& aError) {
+#  ifdef XP_MACOSX
+  // fsync does not flush the drive's write cache on macOS, F_FULLFSYNC does.
+  if (aDriveCache) {
+    if (fcntl(aFd, F_FULLFSYNC) == 0) {
+      return FlushResult::Flushed;
+    }
+    if (errno != ENOTSUP && errno != EINVAL) {
+      aError = errno;
+      return FlushResult::Failed;
+    }
+  }
+#  endif
+  if (fsync(aFd) != 0) {
+    aError = errno;
+    return (aError == ENOTSUP || aError == EINVAL) ? FlushResult::Unsupported
+                                                   : FlushResult::Failed;
+  }
+  return FlushResult::Flushed;
+}
+#endif
+
 FlushResult FlushFileToDisk(FILE* aFile, int& aError) {
   aError = 0;
   // The OS flush must come after fflush, which hands the last buffered data
@@ -618,23 +649,23 @@ FlushResult FlushFileToDisk(FILE* aFile, int& aError) {
     return aError == ERROR_INVALID_FUNCTION ? FlushResult::Unsupported
                                             : FlushResult::Failed;
   }
+  return FlushResult::Flushed;
 #else
-  int fd = fileno(aFile);
-#  ifdef XP_MACOSX
-  // fsync does not flush the drive's write cache on macOS, F_FULLFSYNC does.
-  if (fcntl(fd, F_FULLFSYNC) == 0) {
-    return FlushResult::Flushed;
-  }
-  if (errno != ENOTSUP && errno != EINVAL) {
+  return FlushDescriptorToDisk(fileno(aFile), true, aError);
+#endif
+}
+
+#ifndef XP_WIN
+FlushResult FlushDirectoryToDisk(const char* aPath, bool aDriveCache,
+                                 int& aError) {
+  aError = 0;
+  int fd = open(aPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (fd < 0) {
     aError = errno;
     return FlushResult::Failed;
   }
-#  endif
-  if (fsync(fd) != 0) {
-    aError = errno;
-    return (aError == ENOTSUP || aError == EINVAL) ? FlushResult::Unsupported
-                                                   : FlushResult::Failed;
-  }
-#endif
-  return FlushResult::Flushed;
+  FlushResult result = FlushDescriptorToDisk(fd, aDriveCache, aError);
+  close(fd);
+  return result;
 }
+#endif

@@ -41,4 +41,20 @@ enum class FlushKind {
 [[nodiscard]] bool flush_path(const NS_tchar* aPath, FlushKind aKind);
 #endif
 
+/**
+ * Syncs the directory at aPath through to the storage device, which makes the
+ * files created, renamed or removed in it durable. NTFS journals these changes,
+ * so this does nothing on Windows, except when a test makes it fail with
+ * MOZ_TEST_DIR_SYNC_FAIL. A file system that does not support syncing
+ * directories counts as success.
+ *
+ * @return false if the entries of aPath may not be durable.
+ */
+[[nodiscard]] bool sync_dir(const NS_tchar* aPath);
+
+/**
+ * Like sync_dir, for aPath and every directory below it.
+ */
+[[nodiscard]] bool sync_dir_tree(const NS_tchar* aPath);
+
 #endif
