@@ -18,7 +18,6 @@ from mozbuild.frontend.context import VARIABLES, Context
 from mozbuild.frontend.reader import (
     BuildReader,
     BuildReaderError,
-    _ContextPickler,
 )
 from mozbuild.frontend.sandbox import CodeCache
 from mozbuild.test.common import MockConfig
@@ -250,16 +249,42 @@ class TestParallelBuildReader(unittest.TestCase):
                         "A directory should not be added to DIRS twice", str(e)
                     )
 
+    def test_error_before_outside_path(self):
+        """The error in a/a1 comes before the directory outside of the source
+        directory that is listed after a."""
+        for method in START_METHODS:
+            for split_time in (BuildReader.PARALLEL_READ_SPLIT_TIME, 0):
+                with self.subTest(method=method, split_time=split_time):
+                    e = self.assertSameError(
+                        "reader-parallel-outside-error", method, split_time
+                    )
+                    self.assertEqual(
+                        e.actual_file,
+                        mozpath.join(
+                            data_path, "reader-parallel-outside-error", "a/a1/moz.build"
+                        ),
+                    )
+
+    def test_outside_path_in_split_subtree(self):
+        """With a split time of 0, the worker reading a/a1 leaves the
+        directory outside of the source directory to another worker."""
+        for method in START_METHODS:
+            with self.subTest(method=method):
+                e = self.assertSameError("reader-parallel-split-outside", method, 0)
+                self.assertIn(
+                    "Attempting to process file outside of allowed paths", str(e)
+                )
+
     @unittest.skipUnless("fork" in START_METHODS, "Mocks need to be in the workers")
     def test_worker_exception(self):
         """Exceptions in workers that aren't errors in moz.build files
         propagate as they are."""
-
-        def dump(self, obj):
-            raise RuntimeError("Unexpected error in a worker")
-
         reader = self.reader("reader-parallel")
-        with mock.patch.object(_ContextPickler, "dump", dump):
+        with mock.patch.object(
+            BuildReader,
+            "_read_subtree",
+            side_effect=RuntimeError("Unexpected error in a worker"),
+        ):
             with self.assertRaisesRegex(RuntimeError, "Unexpected error in a worker"):
                 self.read_parallel(reader, "fork")
 
