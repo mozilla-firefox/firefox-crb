@@ -336,6 +336,8 @@ run-if = [
 ]
 reason = "Windows only test"
 
+["marStageFailureCompleteCopyFlush.js"]
+
 ["marStageFailureCompleteFlush.js"]
 
 ["marStageFailurePartial.js"]
@@ -345,6 +347,12 @@ reason = "Windows only test"
 ["marStageFailurePartialZucchini.js"]
 
 ["marStageSuccessComplete.js"]
+
+["marStageSuccessCompleteReadOnlyFile_win.js"]
+run-if = [
+  "os == 'win'",
+]
+reason = "Windows only test"
 
 ["marStageSuccessPartial.js"]
 
