@@ -49,8 +49,10 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
+import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.searchbar.TopSearchBar
+import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.toShortUrl
@@ -75,11 +77,13 @@ private val SearchResultsPadding = 16.dp
  * The top-level Composable for the Tab Search feature within the Tab Manager.
  *
  * @param state The current snapshot of [TabSearchState].
+ * @param isPrivate Whether private tabs are being searched.
  * @param onAction Invoked to pass upwards a [TabsTrayAction] in response to a UI event.
  */
 @Composable
 fun TabSearchScreen(
     state: TabSearchState,
+    isPrivate: Boolean,
     onAction: (TabsTrayAction) -> Unit,
 ) {
     val searchBarState = rememberSearchBarState()
@@ -106,7 +110,16 @@ fun TabSearchScreen(
                 expanded = expanded,
                 onExpandedChange = { expanded = it },
                 placeholder = {
-                    Text(stringResource(id = R.string.tab_manager_search_bar_placeholder))
+                    Text(
+                        stringResource(
+                            id =
+                                if (isPrivate) {
+                                    R.string.tab_manager_search_bar_placeholder_private
+                                } else {
+                                    R.string.tab_manager_search_bar_placeholder
+                                }
+                        )
+                    )
                 },
                 leadingIcon = {
                     IconButton(
@@ -342,7 +355,21 @@ private fun TabSearchScreenPreview(@PreviewParameter(TabSearchParameterProvider:
     FirefoxTheme {
         TabSearchScreen(
             state = store.state.tabSearchState,
+            isPrivate = false,
             onAction = store::dispatch,
+        )
+    }
+}
+
+/** Preview for the tab search screen when searching private tabs. */
+@FlexibleWindowPreview
+@Composable
+private fun TabSearchScreenPrivatePreview() {
+    FirefoxTheme(theme = Theme.Private) {
+        TabSearchScreen(
+            state = TabSearchState(),
+            isPrivate = true,
+            onAction = {},
         )
     }
 }

@@ -388,6 +388,7 @@ class TabManagementFragment : Fragment() {
             entry<TabManagerNavDestination.TabSearch> {
                 TabSearchScreen(
                     state = state.tabSearchState,
+                    isPrivate = state.selectedPage == Page.PrivateTabs,
                     onAction = tabsTrayStore::dispatch,
                 )
             }
