@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import sys
 import types
 from pathlib import Path
@@ -208,7 +207,7 @@ def test_setup_applies_testvars_cleans_stale_results_and_closes_tabs(
     )
     case.setUp()
 
-    assert sorted(os.listdir(results_dir)) == ["keep.txt"]
+    assert sorted(p.name for p in results_dir.iterdir()) == ["keep.txt"]
     assert case._run_local is True
     assert case.pages_to_load() == 7
     assert case.iterations() == 2
@@ -259,7 +258,7 @@ def test_teardown_uploads_files_to_upload_dir_and_cleans_dmd(
     case.tearDown()
 
     case.cleanup_dmd.assert_called_once_with()
-    assert sorted(os.listdir(upload)) == [
+    assert sorted(p.name for p in upload.iterdir()) == [
         "memory-report-Start-0.json.gz",
         "perfherder-data.json",
     ]
@@ -281,7 +280,7 @@ def test_teardown_uploads_results_even_when_perf_data_creation_fails(
     with pytest.raises(RuntimeError, match="boom"):
         case.tearDown()
 
-    assert os.listdir(upload) == ["memory-report-Start-0.json.gz"]
+    assert [p.name for p in upload.iterdir()] == ["memory-report-Start-0.json.gz"]
     assert not (results_dir / "perfherder-data.json").exists()
 
 
@@ -308,11 +307,11 @@ def test_cleanup_dmd_moves_dmd_files_and_fixes_stacks_except_on_windows(
 
     case.cleanup_dmd()
 
-    assert sorted(os.listdir(results_dir)) == [
+    assert sorted(p.name for p in results_dir.iterdir()) == [
         "dmd-Start-0-1.json.gz",
         "dmd-Start-0-2.json.gz",
     ]
-    assert "other.txt" in os.listdir(tmp_dir)
+    assert (tmp_dir / "other.txt").exists()
     if fixes:
         assert fake_dmd.fixStackTraces.call_count == 2
         path, zipped, opener = fake_dmd.fixStackTraces.call_args[0]
@@ -427,7 +426,7 @@ def test_do_dmd_gives_up_after_240_sleeps_and_removes_incomplete_reports(
 
     assert atc.time.sleep.call_count == 240
     case.logger.error.assert_called_once_with("Incomplete memory reports leftover.")
-    assert os.listdir(tmp_dir) == [
+    assert [p.name for p in tmp_dir.iterdir()] == [
         "incomplete-unified-memory-report-Other-2-99.json.gz"
     ]
 
