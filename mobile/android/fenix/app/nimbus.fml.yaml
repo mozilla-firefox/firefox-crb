@@ -811,6 +811,18 @@ features:
           pref: "extensions.webcompat.disabled_interventions.2060611"
           branch: "default"
 
+  html-fragment-fast-path:
+    description: "Parsing innerHTML and DOMParser input in a small subset of HTML without the full HTML parser"
+    contacts:
+      - jjaschke@mozilla.com
+    variables:
+      enabled:
+        description: Whether the HTML fragment parsing fast path is enabled
+        type: Option<Boolean>
+        gecko-pref:
+          pref: "dom.html_fragment_fast_path.enabled"
+          branch: "default"
+
   pki:
     no-lint: [MISSING_CONTACTS]
     description: Certificate verification configuration

@@ -3527,7 +3527,7 @@
 # HTML parser.
 - name: dom.html_fragment_fast_path.enabled
   type: bool
-  value: @IS_NIGHTLY_BUILD@
+  value: true
   mirror: always
 
 # The dom.fragment_parsing metrics time one in 2 to the power of this many

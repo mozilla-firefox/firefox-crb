@@ -6894,3 +6894,17 @@ trustedTypesReadinessTelemetry:
       description: >-
         Whether the security.trusted_types_readiness metric is recorded at
         document destruction.
+
+htmlFragmentFastPath:
+  description: >-
+    Parsing innerHTML and DOMParser input in a small subset of HTML without the
+    full HTML parser.
+  owner: jjaschke@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: dom.html_fragment_fast_path.enabled
+      description: Whether the HTML fragment parsing fast path is enabled.
