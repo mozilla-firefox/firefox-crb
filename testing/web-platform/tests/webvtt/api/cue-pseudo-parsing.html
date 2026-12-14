@@ -13,6 +13,17 @@ test_valid_selector('::cue(v)');
 test_valid_selector('::cue(*)');
 test_valid_selector('::cue(.loud)');
 test_valid_selector('video::cue');
+test_valid_selector('video::cue(b)');
+test_valid_selector('::cue(#id)');
+test_valid_selector('::cue(:lang(en))');
+test_valid_selector('::cue(:is(b, i))');
+test_valid_selector('::cue(b, .loud, v[voice])');
+
+// The argument can be any selector.
+test_valid_selector('::cue(i b)');
+test_valid_selector('::cue(c > b)');
+
+test_invalid_selector('::cue()');
 
 // ::cue is not one of the CSS Level 2 pseudo-elements, so the legacy
 // single-colon syntax does not apply to it.

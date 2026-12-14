@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, specificity of the argument of ::cue()</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="specificity_argument.tentative-ref.html">
+<meta name="assert" content="The argument of ::cue() does not add specificity, so the later of two ::cue() rules wins.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(b.x.y) { color: red; }
+::cue(b) { color: lime; }
+::cue(#foo, i.x.y) { color: red; }
+::cue(i) { color: lime; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_specificity.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>
