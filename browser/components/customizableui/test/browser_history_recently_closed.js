@@ -357,6 +357,15 @@ add_task(async function testRecentlyClosedRestoreAllTabs() {
       `Closed tab group in closed window tab #${index} has correct URL`
     );
   });
+  // A restored remote tab gets its URL once its content process has handled
+  // the restore, which can be slow when that process is still starting.
+  await TestUtils.waitForCondition(
+    () =>
+      closedTabInClosedWindowUrls.every(url =>
+        gBrowser.tabs.some(t => t.linkedBrowser.currentURI.spec == url)
+      ),
+    "Waiting for restored tabs' URLs"
+  );
   closedTabInClosedWindowUrls.forEach(expectedUrl => {
     ok(
       gBrowser.tabs.some(
