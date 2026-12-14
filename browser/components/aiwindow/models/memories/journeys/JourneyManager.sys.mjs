@@ -19,8 +19,15 @@ const MAX_NUM_MEMORIES_FOR_JOURNEY_GENERATION = 6;
 // Max number of URLs to include per memory in journey prompts and suggestions.
 export const MAX_NUM_URLS_PER_MEMORY = 10;
 
+// Lets every surface drop a journey dismissed in another one.
+export const JOURNEY_DISMISSED_TOPIC = "smartwindow-journey-dismissed";
+
 // Max number of messages to include per conversation in journey prompts.
 export const MAX_MESSAGES_PER_CONVERSATION_FOR_JOURNEY_PROMPT = 3;
+
+// Resolved journeys by memory id, so a journey resolves once for all its pages.
+const _pageJourneyCache = new Map();
+let _observingPageJourneyChanges = false;
 
 let _savedLoadPromptDescriptor = null;
 let _savedGetConversationsByIdDescriptor = null;
@@ -57,7 +64,11 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  canFilterUrlsBySummary:
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
   getHistorySourceIdsFromMemory:
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
+  isHistoryAvailable:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
   resolveUrlsForMemories:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
@@ -75,12 +86,95 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/ChatEnums.sys.mjs",
   JourneyStore:
     "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs",
+  isAllowedURLProtocol:
+    "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",
+  MemoryStore:
+    "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs",
+  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "JourneyManager",
       maxLogLevelPref: "browser.smartwindow.memories.logLevel",
     }),
 });
+
+function invalidatePageJourney(memoryId) {
+  const entry = _pageJourneyCache.get(memoryId);
+  if (entry) {
+    entry.stale = true;
+    _pageJourneyCache.delete(memoryId);
+  }
+}
+
+// MemoryStore doesn’t say which memory changed, so drop every resolved journey.
+function clearPageJourneyCache() {
+  for (const memoryId of [..._pageJourneyCache.keys()]) {
+    invalidatePageJourney(memoryId);
+  }
+}
+
+function onHistoryRemoved(events) {
+  for (const event of events) {
+    if (event.type == "history-cleared") {
+      clearPageJourneyCache();
+      return;
+    }
+    const spec = pageSpec(event.url);
+    for (const [memoryId, entry] of _pageJourneyCache) {
+      // A journey still resolving can’t tell if it read the removed page.
+      if (!entry.settled || entry.result?.specs.has(spec)) {
+        invalidatePageJourney(memoryId);
+      }
+    }
+  }
+}
+
+// History keeps some pages with their fragment and some without.
+function pageUrlHashes(url) {
+  return [
+    lazy.PlacesUtils.history.hashURL(url),
+    lazy.PlacesUtils.history.hashURL(pageSpec(url)),
+  ];
+}
+
+function getPageJourney(memoryId) {
+  const entry = _pageJourneyCache.get(memoryId);
+  if (entry?.retryAt <= ChromeUtils.now()) {
+    _pageJourneyCache.delete(memoryId);
+    return null;
+  }
+  return entry;
+}
+
+function pageSpec(url) {
+  return Services.io.newURI(url).specIgnoringRef;
+}
+
+/**
+ * @param {{specs: Set<string>}|null} [result] - A resolved page journey
+ * @param {Set<string>} specs - Page URLs without their fragment
+ * @returns {boolean} Whether one of the pages is a journey page.
+ */
+function matchesPages(result, specs) {
+  return !!result && !result.specs.isDisjointFrom(specs);
+}
+
+/**
+ * @param {object} memory
+ * @param {JourneyMetadata} journey
+ * @param {Array<{url: string, title: string}>} urls - The journey’s pages
+ * @returns {object} The suggestion to resume the journey
+ */
+function toJourneySuggestion(memory, { headline, status }, urls) {
+  return {
+    memory,
+    content: {
+      headline,
+      status,
+      previewTabs: urls.map(({ url, title }) => ({ url, title })),
+    },
+  };
+}
 
 /** Provides suggestions and conversations for resuming journeys. */
 export const JourneyManager = {
@@ -127,6 +221,17 @@ export const JourneyManager = {
       metadata.dismissed ||
       (metadata.dismissed_until !== null && metadata.dismissed_until > now)
     );
+  },
+
+  /**
+   * Journeys with loaded store.
+   *
+   * @param {string} memoryId
+   * @returns {boolean} Whether the stored journey is suppressed.
+   */
+  isStoredJourneySuppressed(memoryId) {
+    const journey = lazy.JourneyStore.getIfLoaded(memoryId);
+    return !!journey && this.isJourneySuppressed(journey);
   },
 
   /**
@@ -332,31 +437,18 @@ export const JourneyManager = {
     excludeIds = new Set(),
     limit = MAX_NUM_JOURNEY_SUGGESTIONS,
   } = {}) {
-    if (!this._isJourneyLocaleSupported()) {
-      return [];
-    }
-
     try {
-      const journeysByMemoryId = new Map(
-        (await lazy.JourneyStore.getAll())
-          .filter(journey => !this.isJourneySuppressed(journey))
-          .map(journey => [journey.memory_id, journey])
-      );
-      if (!journeysByMemoryId.size) {
-        return [];
-      }
-
-      const memories = this._selectTopJourneyMemories(
-        this._getJourneyTypeMemories(
-          await lazy.MemoriesManager.getAllMemories({
-            includeSoftDeleted: false,
-          }),
-          excludeIds
-        ).filter(memory => journeysByMemoryId.has(memory.id)),
+      // Some memories resolve to no pages, so take extra.
+      const stored = (await this._getStoredJourneys(excludeIds)).slice(
+        0,
         limit * 2
       );
-
-      return (await this._attachUrlsToMemories(memories))
+      const journeysByMemoryId = new Map(
+        stored.map(({ memory, journey }) => [memory.id, journey])
+      );
+      return (
+        await this._attachUrlsToMemories(stored.map(({ memory }) => memory))
+      )
         .filter(({ urls }) => !!urls.length)
         .map(({ memory, urls }) => {
           const { headline, status } = journeysByMemoryId.get(memory.id);
@@ -384,6 +476,214 @@ export const JourneyManager = {
   },
 
   /**
+   * History is a quick first check, and a page matches once it’s one of the
+   * journey’s pages.
+   *
+   * @param {Array<string>} urls
+   * @param {object} [options]
+   * @param {Set<string>} [options.excludeIds] - Journey (memory) ids to skip.
+   * @returns {Promise<{candidates: Array<string>, ready: object|null}>}
+   *   Ids of matching or still resolving journeys, newest first, and the
+   *   newest match once nothing newer is still resolving.
+   */
+  async matchJourneysForUrls(urls, { excludeIds = new Set() } = {}) {
+    const { matches, specs } = await this._findJourneysForUrls(
+      urls,
+      excludeIds
+    );
+    const candidates = [];
+    let ready = null;
+    let resolving = false;
+    for (const { memory, journey } of matches) {
+      const cached = getPageJourney(memory.id);
+      if (!cached?.settled) {
+        candidates.push(memory.id);
+        resolving = true;
+      } else if (matchesPages(cached.result, specs)) {
+        candidates.push(memory.id);
+        if (!ready && !resolving) {
+          ready = toJourneySuggestion(memory, journey, cached.result.urls);
+        }
+      }
+    }
+    return { candidates, ready };
+  },
+
+  /**
+   * @param {Array<string>} urls
+   * @param {object} [options]
+   * @param {Set<string>} [options.excludeIds] - Journey (memory) ids to skip.
+   * @returns {Promise<object|null>} The most recent matching suggestion.
+   */
+  async suggestJourneyForUrls(urls, { excludeIds = new Set() } = {}) {
+    const { matches, specs } = await this._findJourneysForUrls(
+      urls,
+      excludeIds
+    );
+    for (const match of matches) {
+      const result = await this._resolvePageJourney(match);
+      if (matchesPages(result, specs)) {
+        return toJourneySuggestion(match.memory, match.journey, result.urls);
+      }
+    }
+    return null;
+  },
+
+  /**
+   * Rechecks a shown suggestion, as its memory, history or page can change.
+   *
+   * @param {string} memoryId
+   * @param {Array<string>} urls - The pages the suggestion shows for
+   * @returns {Promise<object|null>} The current suggestion, or null.
+   */
+  async refreshJourneySuggestion(memoryId, urls) {
+    const { matches, specs } = await this._findJourneysForUrls(urls, new Set());
+    const match = matches.find(({ memory }) => memory.id === memoryId);
+    const result = match && (await this._resolvePageJourney(match));
+    return matchesPages(result, specs)
+      ? toJourneySuggestion(match.memory, match.journey, result.urls)
+      : null;
+  },
+
+  /**
+   * @param {Array<string>} urls
+   * @param {Set<string>} excludeIds - Journey (memory) ids to skip.
+   * @returns {Promise<{matches: Array<object>, specs: Set<string>}>}
+   *   Journeys whose history has one of the pages, newest first, and the
+   *   pages without their fragment.
+   */
+  async _findJourneysForUrls(urls, excludeIds) {
+    const noMatch = { matches: [], specs: new Set() };
+    const pageUrls = urls.filter(url => lazy.isAllowedURLProtocol(url));
+    if (!pageUrls.length) {
+      return noMatch;
+    }
+    const stored = await this._getStoredJourneys(excludeIds);
+    if (!stored.length || !(await this._canMatchPages())) {
+      return noMatch;
+    }
+    const hashes = new Set(pageUrls.flatMap(pageUrlHashes));
+    const specs = new Set(pageUrls.map(pageSpec));
+    const matches = stored.filter(
+      ({ memory }) =>
+        lazy
+          .getHistorySourceIdsFromMemory(memory)
+          .some(hash => hashes.has(hash)) ||
+        // History only has the URLs it kept, so also check resolved pages.
+        matchesPages(getPageJourney(memory.id)?.result, specs)
+    );
+    return { matches, specs };
+  },
+
+  /**
+   * @param {Set<string>} [excludeIds] - Journey (memory) ids to skip.
+   * @returns {Promise<Array<{memory: object, journey: JourneyMetadata}>>}
+   *   Eligible stored journeys, most recent first.
+   */
+  async _getStoredJourneys(excludeIds = new Set()) {
+    if (!this._isJourneyLocaleSupported()) {
+      return [];
+    }
+
+    const journeysByMemoryId = new Map(
+      (await lazy.JourneyStore.getAll())
+        .filter(journey => !this.isJourneySuppressed(journey))
+        .map(journey => [journey.memory_id, journey])
+    );
+    if (!journeysByMemoryId.size) {
+      return [];
+    }
+
+    const memories = this._getJourneyTypeMemories(
+      await lazy.MemoriesManager.getAllMemories({ includeSoftDeleted: false }),
+      excludeIds
+    ).filter(memory => journeysByMemoryId.has(memory.id));
+    return this._selectTopJourneyMemories(memories, memories.length).map(
+      memory => ({ memory, journey: journeysByMemoryId.get(memory.id) })
+    );
+  },
+
+  /**
+   * Only the history index can filter unrelated pages out of a session.
+   *
+   * @returns {Promise<boolean>}
+   */
+  async _canMatchPages() {
+    return lazy.isHistoryAvailable() && lazy.canFilterUrlsBySummary();
+  },
+
+  /**
+   * @param {{memory: object}} match
+   * @returns {Promise<{urls: Array<object>, specs: Set<string>}|null>} The
+   *   preview tabs and all journey pages without fragment, or null without any.
+   */
+  _resolvePageJourney({ memory }) {
+    const cached = getPageJourney(memory.id);
+    if (cached) {
+      return cached.promise;
+    }
+
+    // Resolved preview tabs go stale once memories or history change.
+    if (!_observingPageJourneyChanges) {
+      Services.obs.addObserver(
+        clearPageJourneyCache,
+        lazy.MemoryStore.MEMORY_STORE_CHANGED
+      );
+      lazy.PlacesUtils.observers.addListener(
+        ["page-removed", "history-cleared"],
+        onHistoryRemoved
+      );
+      _observingPageJourneyChanges = true;
+    }
+
+    const entry = { settled: false, stale: false, result: null };
+    // A failed resolve is retried, but not on every page.
+    const retryLater = () => {
+      entry.retryAt = ChromeUtils.now() + JOURNEY_GENERATION_RETRY_DELAY_MS;
+      return null;
+    };
+    entry.promise = this._attachUrlsToMemories([memory], {
+      unfilteredFallback: false,
+      // Every related page matches, not just the preview tabs.
+      limit: Infinity,
+    })
+      .then(filtered => {
+        // The history index stopped filtering since the match.
+        if (!filtered) {
+          return retryLater();
+        }
+        const [{ urls }] = filtered;
+        if (!urls.length) {
+          return null;
+        }
+        return {
+          urls: urls
+            .slice(-MAX_NUM_URLS_PER_MEMORY)
+            .map(({ url, title }) => ({ url, title })),
+          specs: new Set(urls.map(({ url }) => pageSpec(url))),
+        };
+      })
+      .catch(e => {
+        lazy.console.warn("Resolving a page journey failed:", e);
+        return retryLater();
+      })
+      .then(async result => {
+        if (entry.stale) {
+          // The memory may have changed or be gone too.
+          const match = (await this._getStoredJourneys()).find(
+            ({ memory: current }) => current.id === memory.id
+          );
+          return match ? this._resolvePageJourney(match) : null;
+        }
+        entry.settled = true;
+        entry.result = result;
+        return result;
+      });
+    _pageJourneyCache.set(memory.id, entry);
+    return entry.promise;
+  },
+
+  /**
    * Retrieves the URLs to reopen from a journey suggestion.
    *
    * @param {object} journeySuggestion - Journey suggestion data, object returned by suggestJourneysToResume()
@@ -400,10 +700,18 @@ export const JourneyManager = {
    * @returns {Promise<boolean>} False if no stored journey matches the suggestion
    */
   async dismiss(journeySuggestion) {
-    return lazy.JourneyStore.addOrUpdateJourney({
+    const dismissed = await lazy.JourneyStore.addOrUpdateJourney({
       memoryId: journeySuggestion.memory.id,
       dismissed: true,
     });
+    if (dismissed) {
+      Services.obs.notifyObservers(
+        null,
+        JOURNEY_DISMISSED_TOPIC,
+        journeySuggestion.memory.id
+      );
+    }
+    return dismissed;
   },
 
   /**
@@ -414,10 +722,18 @@ export const JourneyManager = {
    * @returns {Promise<boolean>} False if no stored journey matches the suggestion
    */
   async dismissUntil(journeySuggestion, until) {
-    return lazy.JourneyStore.addOrUpdateJourney({
+    const dismissed = await lazy.JourneyStore.addOrUpdateJourney({
       memoryId: journeySuggestion.memory.id,
       dismissed_until: until,
     });
+    if (dismissed) {
+      Services.obs.notifyObservers(
+        null,
+        JOURNEY_DISMISSED_TOPIC,
+        journeySuggestion.memory.id
+      );
+    }
+    return dismissed;
   },
 
   /**
@@ -643,16 +959,26 @@ export const JourneyManager = {
    * in visit order.
    *
    * @param {Array<object>} memories - Memories carrying history place hashes.
-   * @returns {Promise<Array<{memory: object, urls: Array<object>}>>}
+   * @param {object} [options] - Also see resolveUrlsForMemories.
+   * @param {number} [options.limit] - Most recent URLs to keep per memory.
+   * @returns {Promise<Array<{memory: object, urls: Array<object>}>|null>} Null
+   *   without unfilteredFallback when the URLs can’t be filtered.
    */
-  async _attachUrlsToMemories(memories) {
+  async _attachUrlsToMemories(
+    memories,
+    { limit = MAX_NUM_URLS_PER_MEMORY, ...resolveOptions } = {}
+  ) {
     if (!memories.length) {
       return [];
     }
 
     const urlsByHash = await lazy.resolveUrlsForMemories(memories, {
       filterBySummary: true,
+      ...resolveOptions,
     });
+    if (!urlsByHash) {
+      return null;
+    }
     return memories.map(memory => ({
       memory,
       urls: lazy
@@ -660,7 +986,7 @@ export const JourneyManager = {
         .map(urlHash => urlsByHash.get(urlHash))
         .filter(Boolean)
         .sort((a, b) => a.lastVisitDate - b.lastVisitDate)
-        .slice(-MAX_NUM_URLS_PER_MEMORY),
+        .slice(-limit),
     }));
   },
 
