@@ -46,6 +46,20 @@ const lazy = XPCOMUtils.declareLazy({
  */
 let tokenToKeywords = new Map();
 
+/**
+ * @type {Map<string, string[]>}
+ */
+let activeTokensToKeywords = null;
+
+let prefObserver = {
+  onPrefChanged(pref) {
+    if (pref.startsWith("searchmode.")) {
+      activeTokensToKeywords = null;
+    }
+  },
+};
+let observerAdded = false;
+
 export var UrlbarTokenizer = {
   async loadL10nRestrictKeywords() {
     let l10nKeywords = await lazy.gFluentStrings.formatValues(
@@ -75,16 +89,37 @@ export var UrlbarTokenizer = {
     }
   },
 
+  loadActiveL10nRestrictKeywords() {
+    if (!observerAdded) {
+      lazy.UrlbarPrefs.addObserver(prefObserver);
+      observerAdded = true;
+    }
+
+    let activeSearchMode = UrlbarShared.LOCAL_SEARCH_MODES.filter(m =>
+      lazy.UrlbarPrefs.get(m.pref)
+    );
+
+    activeTokensToKeywords = new Map();
+    for (let mode of activeSearchMode) {
+      activeTokensToKeywords.set(
+        mode.restrict,
+        tokenToKeywords.get(mode.restrict)
+      );
+    }
+  },
+
   /**
    * Gets the cached localized restrict keywords. If keywords are not cached
    * fetch the localized keywords first and then return the keywords.
    */
-  async getL10nRestrictKeywords() {
+  async getActiveL10nRestrictKeywords() {
     if (tokenToKeywords.size === 0) {
       await this.loadL10nRestrictKeywords();
     }
-
-    return tokenToKeywords;
+    if (!activeTokensToKeywords) {
+      this.loadActiveL10nRestrictKeywords();
+    }
+    return activeTokensToKeywords;
   },
 
   /**

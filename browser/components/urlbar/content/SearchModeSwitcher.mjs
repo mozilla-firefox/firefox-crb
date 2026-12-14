@@ -539,14 +539,9 @@ export class SearchModeSwitcher {
     }
 
     if (this.#input.sapName == "urlbar") {
-      // After the settings redesign we no longer use the prefs to hide local
-      // search modes. Hence when the settings redesign is enabled we show
-      // all local search modes regardless of the prefs.
       this.#engines = this.#engines.concat(
-        UrlbarShared.LOCAL_SEARCH_MODES.filter(
-          engine =>
-            UrlbarPrefs.get("browser.settings-redesign.enabled") ||
-            UrlbarPrefs.get(engine.pref)
+        UrlbarShared.LOCAL_SEARCH_MODES.filter(engine =>
+          UrlbarPrefs.get(engine.pref)
         )
       );
     }

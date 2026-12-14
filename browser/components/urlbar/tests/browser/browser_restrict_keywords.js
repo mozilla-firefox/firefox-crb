@@ -105,6 +105,28 @@ add_task(async function test_search_restrict_keyword_results() {
   }
 });
 
+add_task(
+  async function test_search_restrict_keyword_results_actions_disabled() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.urlbar.searchmode.actions", false]],
+    });
+
+    for (const restrictToken of RESTRICT_TOKENS_TO_TEST) {
+      if (restrictToken == UrlbarShared.RESTRICT_TOKENS.ACTION) {
+        let { restrictResult } = await getRestrictKeywordResult(
+          window,
+          restrictToken
+        );
+        Assert.ok(!restrictResult, "No @actions result when actions are off.");
+      } else {
+        await assertRestrictKeywordResult(window, restrictToken);
+      }
+    }
+
+    await SpecialPowers.popPrefEnv();
+  }
+);
+
 add_task(async function test_search_restrict_keyword_results_es_en_locales() {
   let spanishEnglishKeywords = new Map([
     ["*", ["Marcadores", "Bookmarks"]],
@@ -113,7 +135,10 @@ add_task(async function test_search_restrict_keyword_results_es_en_locales() {
     [">", ["Acciones", "Actions"]],
   ]);
 
-  let tokenizerStub = sinon.stub(UrlbarTokenizer, "getL10nRestrictKeywords");
+  let tokenizerStub = sinon.stub(
+    UrlbarTokenizer,
+    "getActiveL10nRestrictKeywords"
+  );
   tokenizerStub.resolves(spanishEnglishKeywords);
 
   for (const restrictToken of RESTRICT_TOKENS_TO_TEST) {

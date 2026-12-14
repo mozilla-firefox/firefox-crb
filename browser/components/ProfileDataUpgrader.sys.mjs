@@ -1158,6 +1158,14 @@ export let ProfileDataUpgrader = {
       Services.prefs.clearUserPref("browser.ipProtection.l10nGateVersion");
     }
 
+    if (existingDataVersion < 187) {
+      // Bug 2091967: browser.urlbar.shortcuts.* prefs that had no effect
+      // when the settings redesign was enabled are removed.
+      for (let mode of ["bookmarks", "tabs", "history", "actions"]) {
+        Services.prefs.clearUserPref(`browser.urlbar.shortcuts.${mode}`);
+      }
+    }
+
     // Update the migration version.
     Services.prefs.setIntPref("browser.migration.version", newVersion);
   },

@@ -16,8 +16,8 @@ autofill and Firefox Suggest, and the smartbar shows most address bar results.
 
 These preferences affect only the address bar:
 
-- `browser.urlbar.shortcuts.bookmarks`, `browser.urlbar.shortcuts.tabs` and
-  `browser.urlbar.shortcuts.history`
+- `browser.urlbar.searchmode.bookmarks`, `browser.urlbar.searchmode.tabs`,
+  `browser.urlbar.searchmode.history`, and `browser.urlbar.searchmode.actions`
 - `browser.urlbar.showSearchTerms.enabled`
 - `browser.urlbar.accessibility.tabToSearch.announceResults`
 - `browser.urlbar.dnsResolveSingleWordsAfterSearch`
@@ -42,19 +42,24 @@ Some search bars read a different preference, or ignore one:
 
 These preferences are exposed through the Firefox UI.
 
-browser.urlbar.shortcuts.bookmarks (boolean, default: true)
+browser.urlbar.searchmode.bookmarks (boolean, default: true)
 
-: Whether to show the bookmark search shortcut button in the view.
+: Whether the bookmarks filter for the urlbar is available.
   Can be controlled from Search Preferences.
 
-browser.urlbar.shortcuts.tabs (boolean, default: true)
+browser.urlbar.searchmode.tabs (boolean, default: true)
 
-: Whether to show the tabs search shortcut button in the view.
+: Whether the tabs filter for the urlbar is available.
   Can be controlled from Search Preferences.
 
-browser.urlbar.shortcuts.history (boolean, default: true)
+browser.urlbar.searchmode.history (boolean, default: true)
 
-: Whether to show the history search shortcut button in the view.
+: Whether the history filter for the urlbar is available.
+  Can be controlled from Search Preferences.
+
+browser.urlbar.searchmode.actions (boolean, default: true)
+
+: Whether the actions filter for the urlbar is available.
   Can be controlled from Search Preferences.
 
 browser.urlbar.showSearchSuggestionsFirst (boolean, default: true)

@@ -745,11 +745,12 @@ pref("browser.urlbar.showSearchTerms.featureGate", false);
 // a default search engine results page.
 pref("browser.urlbar.showSearchTerms.enabled", true);
 
-// Whether the urlbar displays one-offs to filter searches to history,
-// bookmarks, or tabs.
-pref("browser.urlbar.shortcuts.bookmarks", true);
-pref("browser.urlbar.shortcuts.tabs", true);
-pref("browser.urlbar.shortcuts.history", true);
+// Whether modes to filter urlbar searches to history,
+// bookmarks, tabs, or actions are available
+pref("browser.urlbar.searchmode.bookmarks", true);
+pref("browser.urlbar.searchmode.tabs", true);
+pref("browser.urlbar.searchmode.history", true);
+pref("browser.urlbar.searchmode.actions", true);
 
 // Controls when to DNS resolve single word search strings, after they were
 // searched for. If the string is resolved as a valid host, show a

@@ -46,7 +46,7 @@ add_setup(async function setup() {
     set: [
       ["browser.urlbar.quickactions.enabled", true],
       ["browser.urlbar.secondaryActions.featureGate", true],
-      ["browser.urlbar.shortcuts.quickactions", true],
+      ["browser.urlbar.searchmode.quickactions", true],
     ],
   });
 });
