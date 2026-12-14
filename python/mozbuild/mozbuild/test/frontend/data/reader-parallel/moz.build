@@ -12,4 +12,7 @@ def Library(name):
 with Files("**"):
     BUG_COMPONENT = ("Firefox Build System", "General")
 
+XPIDL_MODULE = "top"
+export("XPIDL_MODULE")
+
 DIRS += ["a", "b"]
