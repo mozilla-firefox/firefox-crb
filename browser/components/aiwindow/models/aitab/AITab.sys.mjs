@@ -109,7 +109,7 @@ const SAVE_FAILED_RESULT = Object.freeze({
  * display. Not sent to the viewer, which only receives the surface.
  *
  * @typedef {object} AITabMetadata
- * @property {string} id - Slug of `title` (see `#slugify`), or the slug being
+ * @property {string} id - Slug of `title` (see `slugify`), or the slug being
  *   revised when this generation modified an existing page.
  * @property {string} [convId] - Id of the chat that owns the page being
  *   revised, which keeps it whichever chat asked for the revision. Absent for
@@ -510,7 +510,7 @@ export class AITab {
 
     let slug;
     try {
-      slug = await lazy.AITabStore.reserveSlug(AITab.#slugify(slugSuggestion));
+      slug = await lazy.AITabStore.reserveSlug(AITab.slugify(slugSuggestion));
     } catch (error) {
       lazy.console.error("Could not reserve an AI Tab slug", error);
       return SAVE_FAILED_RESULT;
@@ -691,7 +691,7 @@ export class AITab {
 
     /** @type {AITabMetadata} */
     const metadata = {
-      id: prior ? prior.page.slug : AITab.#slugify(title),
+      id: prior ? prior.page.slug : AITab.slugify(title),
       convId: prior?.page.convId,
       pageType: effectivePageType,
       toolConvId: toolConversation.id,
@@ -1183,7 +1183,7 @@ export class AITab {
    * @param {string} title
    * @returns {string}
    */
-  static #slugify(title) {
+  static slugify(title) {
     const slug = title
       .slice(0, 60)
       .toLowerCase()
