@@ -41,7 +41,10 @@ import {
  *
  * @typedef {object} AITabRow
  * @property {string} uuid - Identifier for this version.
- * @property {string} convId - Conversation that owns the page.
+ * @property {string} convId - Conversation that owns the page. For chat-created
+ *   Smart Pages this is the user's chat conversation; for page types that
+ *   declare `ownsConversation` in AITabPageTypes (such as RESEARCH), this is a
+ *   dedicated backing conversation deleted alongside the page.
  * @property {string|null} toolConvId - Conversation used to generate the page.
  * @property {string} slug - URL identifier shared across versions.
  * @property {number} version - Sequential version number.
@@ -238,12 +241,13 @@ class AITabStore extends SQLiteStoreBase {
    * UNIQUE constraint on that index means a slug belongs to exactly one
    * conversation, so this cannot reach another tab's rows.
    *
-   * The conversation each row names in `tool_conv_id` lives in a different
-   * database file, so nothing cascades from here: callers must also delete it
-   * through `ConversationStore.deleteConversationById`, using an id read off
-   * the page before this call takes the row that carries it. Delete the pages
-   * first — a conversation left without pages is unreachable, whereas pages
-   * left without a conversation still load by slug.
+   * The conversations each row names in `tool_conv_id` (and `conv_id` for page
+   * types that declare `ownsConversation` in AITabPageTypes, such as RESEARCH)
+   * live in a different database file, so nothing cascades from here: prefer
+   * `AITab.deletePage` so those backing conversations, history entries, and
+   * `ai:` storage are cleaned up together. Delete the pages first — a
+   * conversation left without pages is unreachable, whereas pages left without
+   * a conversation still load by slug.
    *
    * @param {string} slug
    */

@@ -206,9 +206,9 @@ export class AgentUI {
     // TODO: bug 2101655 - Replace this direct start with the research setup
     // card. List the window's http(s) tabs (isAllowedURLProtocol, titles
     // through sanitizeUntrustedContent) in ai-website-confirmation, keep the
-    // tabs the user confirms, ask Research.generateQuestions, then call
-    // startReport with { topic, tabs, answers, conversation } when the last
-    // answer comes in.
+    // tabs the user confirms, ask ResearchAgent.generateQuestions, then call
+    // startReport with { topic, tabs, answers, appliedMemories, conversation }
+    // when the last answer comes in.
     lazy.ResearchAgent.startReport({ topic, conversation }).catch(error =>
       lazy.console.error("Research failed to start", error)
     );

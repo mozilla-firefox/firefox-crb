@@ -4,6 +4,7 @@
 
 import {
   MAX_TOPIC_LENGTH,
+  RESEARCH_STATUS,
   RESEARCH_STEP_CODES,
   Research,
   cleanString,
@@ -12,6 +13,11 @@ import {
   isAbortError,
   normalizeTabs,
 } from "moz-src:///browser/components/aiwindow/models/agents/Research.sys.mjs";
+import {
+  MAX_MEMORIES,
+  MAX_MEMORY_LENGTH,
+} from "moz-src:///browser/components/aiwindow/models/agents/ResearchSetup.sys.mjs";
+import { sanitizeRunInput } from "moz-src:///browser/components/aiwindow/models/agents/ResearchStore.sys.mjs";
 import { EventEmitter } from "resource://gre/modules/EventEmitter.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -24,16 +30,31 @@ export {
   MAX_PAGE_CONTENT_CHARS,
   MAX_REPORT_SOURCES,
   RESEARCH_DECISIONS,
+  RESEARCH_STATUS,
   RESEARCH_STEP_CODES,
-  RESEARCH_PROMPTS,
   normalizeTabs,
   formatClarifyingAnswers,
   Research,
 } from "moz-src:///browser/components/aiwindow/models/agents/Research.sys.mjs";
 
+export {
+  MAX_QUESTIONS,
+  MAX_QUESTION_OPTIONS,
+  MAX_MEMORIES,
+  MAX_MEMORY_LENGTH,
+  MEMORIES_TIMEOUT_MS,
+  QUESTIONS_TIMEOUT_MS,
+  ResearchSetup,
+  normalizeClarifyingQuestions,
+} from "moz-src:///browser/components/aiwindow/models/agents/ResearchSetup.sys.mjs";
+
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  ResearchSetup:
+    "moz-src:///browser/components/aiwindow/models/agents/ResearchSetup.sys.mjs",
+  ResearchStore:
+    "moz-src:///browser/components/aiwindow/models/agents/ResearchStore.sys.mjs",
   log: () =>
     console.createInstance({
       logModule: "ResearchAgent",
@@ -46,14 +67,6 @@ export const RESEARCH_UPDATE_EVENT = "research:update";
 export const PREF_RESEARCH_ENABLED = "browser.smartwindow.research.enabled";
 
 const SHUTDOWN_TOPIC = "quit-application-shutdown";
-
-export const RESEARCH_STATUS = Object.freeze({
-  CREATING: "creating",
-  RUNNING: "running",
-  READY: "ready",
-  FAILED: "failed",
-  STOPPED: "stopped",
-});
 
 /**
  * Thrown when startReport or retry is called while at the active report limit.
@@ -69,7 +82,8 @@ export class ResearchLimitError extends Error {
 }
 
 /**
- * Thrown when startReport or retry is called while the research pref is off.
+ * Thrown when startReport, generateQuestions, or retry is called while the
+ * research pref is off.
  */
 export class ResearchDisabledError extends Error {
   constructor() {
@@ -80,8 +94,8 @@ export class ResearchDisabledError extends Error {
 }
 
 /**
- * Thrown when startReport or retry is called while Smart Window is blocked
- * by AI Controls.
+ * Thrown when startReport, generateQuestions, or retry is called while Smart
+ * Window is blocked by AI Controls.
  */
 export class ResearchBlockedError extends Error {
   constructor() {
@@ -146,8 +160,28 @@ export class ResearchBlockedError extends Error {
  * @property {string} reportUrl - Viewer URL (about:smartpage?page=...) once ready.
  * @property {boolean} dismissed - Whether the status bar was dismissed.
  * @property {?string} error - Error message when status is failed, else null.
- * @property {string[]} appliedMemories - Memories applied to this report.
+ * @property {string[]} appliedMemories - Memories applied during setup.
  */
+
+function normalizeAppliedMemories(memories) {
+  if (!Array.isArray(memories)) {
+    return [];
+  }
+  const seen = new Set();
+  const normalized = [];
+  for (const item of memories) {
+    const cleaned = cleanString(item).slice(0, MAX_MEMORY_LENGTH);
+    if (!cleaned || seen.has(cleaned)) {
+      continue;
+    }
+    seen.add(cleaned);
+    normalized.push(cleaned);
+    if (normalized.length >= MAX_MEMORIES) {
+      break;
+    }
+  }
+  return normalized;
+}
 
 function cloneReport(record) {
   if (!record) {
@@ -166,12 +200,13 @@ function cloneReport(record) {
 
 /**
  * Parent-process manager for Research Agent runs, matching MonitorAgent's
- * singleton manager convention.
+ * singleton manager and IndexedDB store conventions.
  *
  * Exposes the contract shared with Smart Window frontend surfaces (smartbar
- * /research command, status bar, and Tasks page):
- *   - startReport({ topic, tabs, answers, context, conversation })
- *   - stop(reportId)
+ * /research command, clarifying setup card, status bar, and Tasks page):
+ *   - generateQuestions({ topic, tabs, context, useMemories, signal })
+ *   - startReport({ topic, tabs, answers, context, conversation, appliedMemories })
+ *   - stop(reportId) / stopReport(reportId)
  *   - retry(reportId)
  *   - dismiss(reportId)
  *   - getReport(reportId)
@@ -190,6 +225,8 @@ class ResearchAgentService {
   #controllers = new Map();
   /** @type {Map<string, Promise<void>>} */
   #activePromises = new Map();
+  #loaded = false;
+  #loadPromise = null;
   #depsOverride = null;
   #maxActiveReports = MAX_ACTIVE_REPORTS;
   #isBlockedFn = null;
@@ -225,6 +262,16 @@ class ResearchAgentService {
   }
 
   /**
+   * Hydrates persisted reports from ResearchStore and reconciles any runs that
+   * were interrupted by a browser restart.
+   *
+   * @returns {Promise<void>}
+   */
+  async init() {
+    await this.#ensureLoaded();
+  }
+
+  /**
    * Cancels all in-flight research reports when Smart Window is blocked by
    * AI Controls.
    *
@@ -257,21 +304,36 @@ class ResearchAgentService {
   }
 
   /**
+   * Phase 1 setup: runs a read-only local memories lookup and a single
+   * stateless inference call to generate 0-2 clarifying questions for the
+   * `<ai-clarifying-question>` card.
+   *
+   * @param {object} [options]
+   * @param {string} [options.topic] - User's research topic.
+   * @param {ResearchTabInput[]} [options.tabs] - User-selected http(s) tabs.
+   * @param {string} [options.context] - Recent conversation context.
+   * @param {boolean} [options.useMemories=true] - Whether local memories may
+   *   inform setup questions.
+   * @param {number} [options.timeoutMs] - Deadline for setup generation.
+   * @param {AbortSignal} [options.signal] - External cancellation signal.
+   * @returns {Promise<{questions: object[], appliedMemories: string[]}>}
+   */
+  async generateQuestions(options = {}) {
+    this.#assertEnabledAndUnblocked();
+    return lazy.ResearchSetup.generateQuestions({
+      ...options,
+      deps: options?.deps ?? this.#depsOverride,
+    });
+  }
+
+  /**
    * Number of research reports currently in creating or running status.
    *
-   * @returns {number}
+   * @returns {Promise<number>}
    */
-  countActiveReports() {
-    let active = 0;
-    for (const report of this.#reports.values()) {
-      if (
-        report.status === RESEARCH_STATUS.CREATING ||
-        report.status === RESEARCH_STATUS.RUNNING
-      ) {
-        active++;
-      }
-    }
-    return active;
+  async countActiveReports() {
+    await this.#ensureLoaded();
+    return this.#countActiveReportsSync();
   }
 
   /**
@@ -285,6 +347,8 @@ class ResearchAgentService {
    * @param {Array<ResearchAnswerInput|string>} [options.answers]
    * @param {string} [options.context]
    * @param {object} [options.conversation]
+   * @param {string[]} [options.appliedMemories] - Setup memories applied in
+   *   Phase 1 (recorded for card transparency; not injected into Phase 2).
    * @returns {Promise<{reportId: string, id: string}>}
    */
   async startReport({
@@ -293,6 +357,7 @@ class ResearchAgentService {
     answers = [],
     context = "",
     conversation = null,
+    appliedMemories = [],
   } = {}) {
     this.#assertEnabledAndUnblocked();
 
@@ -301,8 +366,10 @@ class ResearchAgentService {
       throw new Error("startReport requires a non-empty topic.");
     }
 
+    await this.#ensureLoaded();
     this.#assertWithinActiveLimit();
 
+    const normalizedMemories = normalizeAppliedMemories(appliedMemories);
     const reportId = crypto.randomUUID();
     const now = Date.now();
     /** @type {ResearchReportRecord} */
@@ -326,7 +393,7 @@ class ResearchAgentService {
       reportUrl: "",
       dismissed: false,
       error: null,
-      appliedMemories: [],
+      appliedMemories: normalizedMemories,
     };
 
     const runInput = {
@@ -334,11 +401,13 @@ class ResearchAgentService {
       tabs: normalizeTabs(tabs),
       answers: Array.isArray(answers) ? [...answers] : [],
       context: cleanString(context),
+      appliedMemories: normalizedMemories,
       conversation,
     };
 
     this.#reports.set(reportId, record);
     this.#runInputs.set(reportId, runInput);
+    await this.#persistRecord(record);
     this.#launchRun(reportId, record, runInput);
 
     return { reportId, id: reportId };
@@ -352,6 +421,7 @@ class ResearchAgentService {
    * @returns {Promise<boolean>} True if an active run was stopped.
    */
   async stop(reportId, reason = "Stopped by user") {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (
       !record ||
@@ -375,8 +445,20 @@ class ResearchAgentService {
       code: RESEARCH_STEP_CODES.STOPPED,
       timestamp: now,
     });
+    await this.#persistRecord(record);
     this.#emitUpdate(record);
     return true;
+  }
+
+  /**
+   * Alias for `stop()` matching `startReport` / `getReport` / `deleteReport`.
+   *
+   * @param {string} reportId
+   * @param {string} [reason]
+   * @returns {Promise<boolean>} True if an active run was stopped.
+   */
+  async stopReport(reportId, reason = "Stopped by user") {
+    return this.stop(reportId, reason);
   }
 
   /**
@@ -387,6 +469,7 @@ class ResearchAgentService {
    * @returns {Promise<{reportId: string, id: string}>}
    */
   async retry(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     const runInput = this.#runInputs.get(reportId);
     if (!record || !runInput) {
@@ -421,6 +504,7 @@ class ResearchAgentService {
     record.dismissed = false;
     record.error = null;
 
+    await this.#persistRecord(record);
     this.#launchRun(reportId, record, runInput);
     return { reportId, id: reportId };
   }
@@ -429,14 +513,16 @@ class ResearchAgentService {
    * Dismisses the status bar for a report until its next status change.
    *
    * @param {string} reportId
-   * @returns {boolean}
+   * @returns {Promise<boolean>}
    */
-  dismiss(reportId) {
+  async dismiss(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (!record) {
       return false;
     }
     record.dismissed = true;
+    await this.#persistRecord(record);
     this.#emitUpdate(record);
     return true;
   }
@@ -446,31 +532,34 @@ class ResearchAgentService {
    * internal registry state.
    *
    * @param {string} reportId
-   * @returns {?ResearchReportRecord}
+   * @returns {Promise<?ResearchReportRecord>}
    */
-  getReport(reportId) {
+  async getReport(reportId) {
+    await this.#ensureLoaded();
     return cloneReport(this.#reports.get(reportId));
   }
 
   /**
    * Lists defensive snapshots of known reports, newest first.
    *
-   * @returns {ResearchReportRecord[]}
+   * @returns {Promise<ResearchReportRecord[]>}
    */
-  listReports() {
+  async listReports() {
+    await this.#ensureLoaded();
     return [...this.#reports.values()]
       .sort((a, b) => b.startedAt - a.startedAt)
       .map(cloneReport);
   }
 
   /**
-   * Deletes a report from the registry and removes any persisted Smart Page
-   * along with its backing tool conversation.
+   * Deletes a report from the registry and IndexedDB store, and removes any
+   * persisted Smart Page along with its backing conversations.
    *
    * @param {string} reportId
    * @returns {Promise<boolean>}
    */
   async deleteReport(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (!record) {
       return false;
@@ -484,6 +573,12 @@ class ResearchAgentService {
     this.#reports.delete(reportId);
     this.#runInputs.delete(reportId);
     this.#activePromises.delete(reportId);
+
+    await lazy.ResearchStore.deleteReport(reportId).catch(error => {
+      lazy.log.warn(
+        `Could not delete report ${reportId} from ResearchStore: ${error.message ?? error}`
+      );
+    });
 
     if (slug) {
       await this.#cleanupPersistedReport(reportId, slug);
@@ -504,6 +599,7 @@ class ResearchAgentService {
    * @returns {Promise<?ResearchReportRecord>}
    */
   async waitForReport(reportId) {
+    await this.#ensureLoaded();
     const promise = this.#activePromises.get(reportId);
     if (promise) {
       await promise;
@@ -521,19 +617,141 @@ class ResearchAgentService {
     this.#isBlockedFn = isBlockedFn;
   }
 
-  _resetForTesting() {
+  /**
+   * Clears in-memory state and closes ResearchStore without deleting its
+   * IndexedDB database, simulating a browser restart in tests.
+   *
+   * @returns {Promise<void>}
+   */
+  async _unloadForTesting() {
     for (const controller of this.#controllers.values()) {
-      controller.abort(new DOMException("Reset for testing", "AbortError"));
+      controller.abort(new DOMException("Unloaded for testing", "AbortError"));
     }
+    const pending = [...this.#activePromises.values()];
     this.#controllers.clear();
     this.#activePromises.clear();
     this.#reports.clear();
     this.#runInputs.clear();
+    this.#loaded = false;
+    this.#loadPromise = null;
+    this.#detachObservers();
+    if (pending.length) {
+      await Promise.allSettled(pending);
+    }
+    await lazy.ResearchStore.close();
+  }
+
+  /**
+   * Resets all in-memory state, test overrides, and deletes ResearchStore's
+   * IndexedDB database.
+   *
+   * @returns {Promise<void>}
+   */
+  async _resetForTesting() {
+    await this._unloadForTesting();
     this.#depsOverride = null;
     this.#maxActiveReports = MAX_ACTIVE_REPORTS;
     this.#isBlockedFn = null;
-    this.#detachObservers();
     this.#emitter = new EventEmitter();
+    await lazy.ResearchStore.destroyDatabase();
+  }
+
+  async #ensureLoaded() {
+    if (this.#loaded) {
+      return;
+    }
+    if (this.#loadPromise) {
+      await this.#loadPromise;
+      return;
+    }
+
+    this.#loadPromise = (async () => {
+      let storedEntries = [];
+      try {
+        storedEntries = await lazy.ResearchStore.listReports();
+      } catch (error) {
+        lazy.log.warn(
+          `Could not load reports from ResearchStore: ${error.message ?? error}`
+        );
+      }
+
+      const interruptedToSave = [];
+      const now = Date.now();
+      for (const entry of storedEntries) {
+        const { runInput, ...record } = entry;
+        const normalizedInput = sanitizeRunInput(
+          runInput,
+          record.topic,
+          true
+        ) ?? {
+          topic: record.topic,
+          tabs: [],
+          answers: [],
+          context: "",
+          appliedMemories: [...record.appliedMemories],
+        };
+
+        if (
+          record.status === RESEARCH_STATUS.CREATING ||
+          record.status === RESEARCH_STATUS.RUNNING
+        ) {
+          record.status = RESEARCH_STATUS.STOPPED;
+          record.phase = RESEARCH_STEP_CODES.STOPPED;
+          record.finishedAt = now;
+          record.durationMs = Math.max(0, now - record.startedAt);
+          record.dismissed = false;
+          record.progressLog.push({
+            code: RESEARCH_STEP_CODES.STOPPED,
+            data: { interrupted: true },
+            timestamp: now,
+          });
+          interruptedToSave.push(record);
+        }
+
+        this.#reports.set(record.reportId, record);
+        this.#runInputs.set(record.reportId, normalizedInput);
+      }
+
+      this.#loaded = true;
+      for (const record of interruptedToSave) {
+        await this.#persistRecord(record);
+      }
+    })().finally(() => {
+      this.#loadPromise = null;
+    });
+
+    await this.#loadPromise;
+  }
+
+  async #persistRecord(record) {
+    if (this.#reports.get(record.reportId) !== record) {
+      return;
+    }
+    const rawInput = this.#runInputs.get(record.reportId) ?? null;
+    const payload = {
+      ...cloneReport(record),
+      runInput: sanitizeRunInput(rawInput, record.topic, true),
+    };
+    try {
+      await lazy.ResearchStore.saveReport(payload);
+    } catch (error) {
+      lazy.log.warn(
+        `Could not persist report ${record.reportId} to ResearchStore: ${error.message ?? error}`
+      );
+    }
+  }
+
+  #countActiveReportsSync() {
+    let active = 0;
+    for (const report of this.#reports.values()) {
+      if (
+        report.status === RESEARCH_STATUS.CREATING ||
+        report.status === RESEARCH_STATUS.RUNNING
+      ) {
+        active++;
+      }
+    }
+    return active;
   }
 
   #assertEnabledAndUnblocked() {
@@ -546,7 +764,7 @@ class ResearchAgentService {
   }
 
   #assertWithinActiveLimit() {
-    const activeCount = this.countActiveReports();
+    const activeCount = this.#countActiveReportsSync();
     if (activeCount >= this.#maxActiveReports) {
       throw new ResearchLimitError(activeCount, this.#maxActiveReports);
     }
@@ -640,7 +858,7 @@ class ResearchAgentService {
       tabs: runInput.tabs,
       answers: runInput.answers,
       context: runInput.context,
-      conversation: runInput.conversation,
+      conversation: runInput.conversation ?? null,
       signal: controller.signal,
       deps: this.#depsOverride ? { ...this.#depsOverride } : null,
       onProgress: event => {
@@ -661,6 +879,7 @@ class ResearchAgentService {
           data: event.data,
           timestamp: event.timestamp,
         });
+        this.#persistRecord(record);
         this.#emitUpdate(record);
       },
     });
@@ -685,6 +904,7 @@ class ResearchAgentService {
       record.finishedAt = now;
       record.durationMs = Math.max(0, now - record.startedAt);
       record.dismissed = false;
+      await this.#persistRecord(record);
       this.#emitUpdate(record);
     } catch (error) {
       if (
@@ -701,6 +921,7 @@ class ResearchAgentService {
           record.finishedAt = now;
           record.durationMs = Math.max(0, now - record.startedAt);
           record.dismissed = false;
+          await this.#persistRecord(record);
           this.#emitUpdate(record);
         }
         return;
@@ -718,6 +939,7 @@ class ResearchAgentService {
         timestamp: now,
       });
       lazy.log.error(`Research report ${reportId} failed: ${record.error}`);
+      await this.#persistRecord(record);
       this.#emitUpdate(record);
     }
   }
@@ -731,8 +953,12 @@ export const ResearchAgent = new ResearchAgentService();
 
 // Bound module-level helpers so callers can import either `ResearchAgent` or
 // individual functions.
+export const generateQuestions = options =>
+  ResearchAgent.generateQuestions(options);
 export const startReport = options => ResearchAgent.startReport(options);
-export const stop = reportId => ResearchAgent.stop(reportId);
+export const stop = (reportId, reason) => ResearchAgent.stop(reportId, reason);
+export const stopReport = (reportId, reason) =>
+  ResearchAgent.stopReport(reportId, reason);
 export const retry = reportId => ResearchAgent.retry(reportId);
 export const dismiss = reportId => ResearchAgent.dismiss(reportId);
 export const getReport = reportId => ResearchAgent.getReport(reportId);

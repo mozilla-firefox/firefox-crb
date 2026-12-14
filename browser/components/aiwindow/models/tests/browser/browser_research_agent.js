@@ -112,22 +112,22 @@ async function respondToResearchIteration(
   { queries, resultIds, notes, decision, nextQuery = "", reason = "done" }
 ) {
   const queriesCall = await mockEngine.captureRequest({
-    purpose: PURPOSES.MONITOR,
+    purpose: PURPOSES.RESEARCH,
   });
   queriesCall.respond(JSON.stringify({ queries }));
 
   const pageSelCall = await mockEngine.captureRequest({
-    purpose: PURPOSES.MONITOR,
+    purpose: PURPOSES.RESEARCH,
   });
   pageSelCall.respond(JSON.stringify({ result_ids: resultIds }));
 
   const notesCall = await mockEngine.captureRequest({
-    purpose: PURPOSES.MONITOR,
+    purpose: PURPOSES.RESEARCH,
   });
   notesCall.respond(notes);
 
   const nextStepCall = await mockEngine.captureRequest({
-    purpose: PURPOSES.MONITOR,
+    purpose: PURPOSES.RESEARCH,
   });
   nextStepCall.respond(
     JSON.stringify({
@@ -159,7 +159,7 @@ add_setup(async function () {
   const aiWin = await AIWindowTestUtils.openAIWindow();
   gAIWindow = aiWin;
   registerCleanupFunction(async () => {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     await BrowserTestUtils.closeWindow(aiWin);
     gAIWindow = null;
   });
@@ -204,7 +204,7 @@ add_task(async function test_normalization_and_helpers() {
 
 add_task(
   async function test_end_to_end_real_extraction_and_aitab_persistence() {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     const mockEngine = new MockEngineManager();
     const { urls, stop } = servePages({
       "/tab-notes.html": `<!DOCTYPE html><html><head><title>Backpacking Gear List</title></head>
@@ -244,17 +244,42 @@ add_task(
           { url: urls["/tab-notes.html"], title: "Backpacking Gear List" },
         ],
         answers: [{ question: "Capacity?", text: "2-person" }],
+        appliedMemories: ["Prefers gear under 2 pounds"],
       });
       Assert.ok(handle.reportId, "startReport returns a reportId");
 
-      const { notesReq } = await respondToResearchIteration(mockEngine, {
-        queries: ["ultralight 2p rain tents under 400"],
-        resultIds: ["result_1"],
-        notes:
-          "AlpineLite 2P weighs 29oz and passed 40mph rain tests [result_1].",
-        decision: RESEARCH_DECISIONS.FINISH,
-        reason: "Sufficient evidence gathered.",
-      });
+      const { queriesReq, pageSelReq, notesReq, nextStepReq } =
+        await respondToResearchIteration(mockEngine, {
+          queries: ["ultralight 2p rain tents under 400"],
+          resultIds: ["result_1"],
+          notes:
+            "AlpineLite 2P weighs 29oz and passed 40mph rain tests [result_1].",
+          decision: RESEARCH_DECISIONS.FINISH,
+          reason: "Sufficient evidence gathered.",
+        });
+
+      Assert.ok(
+        queriesReq.args[0].content.includes("web search queries"),
+        "Search queries step loaded its Remote Settings system prompt"
+      );
+      Assert.ok(
+        pageSelReq.args[0].content.includes("result ids"),
+        "Page selection step loaded its Remote Settings system prompt"
+      );
+      Assert.ok(
+        notesReq.args[0].content.includes("factual research notes"),
+        "Notes step loaded its Remote Settings system prompt"
+      );
+      Assert.ok(
+        nextStepReq.args[0].content.includes("next_query"),
+        "Next step planner loaded its Remote Settings system prompt"
+      );
+
+      // Phase 1 appliedMemories stay on the report metadata and never enter Phase 2 prompts.
+      Assert.ok(
+        !queriesReq.args[1].content.includes("Prefers gear under 2 pounds"),
+        "Phase 1 appliedMemories are not injected into Phase 2 search prompts"
+      );
 
       const notesUserPrompt = notesReq.args[1].content;
       Assert.ok(
@@ -316,14 +341,14 @@ add_task(
       Assert.ok(toolConvId, "Persisted Smart Page references a toolConvId");
 
       // Verify defensive cloning on getReport.
-      const snapshot = ResearchAgent.getReport(handle.reportId);
+      const snapshot = await ResearchAgent.getReport(handle.reportId);
       snapshot.status = "mutated";
       snapshot.sources.push({
         id: "fake",
         url: "https://example.invalid",
         title: "Fake",
       });
-      const fresh = ResearchAgent.getReport(handle.reportId);
+      const fresh = await ResearchAgent.getReport(handle.reportId);
       Assert.equal(
         fresh.status,
         RESEARCH_STATUS.READY,
@@ -333,6 +358,30 @@ add_task(
         fresh.sources.length,
         report.sources.length,
         "Mutating getReport sources array does not mutate internal state"
+      );
+      Assert.deepEqual(
+        fresh.appliedMemories,
+        ["Prefers gear under 2 pounds"],
+        "appliedMemories are preserved on the report record"
+      );
+
+      // Verify ResearchStore persistence survives a simulated restart.
+      await ResearchAgent._unloadForTesting();
+      const restored = await ResearchAgent.getReport(handle.reportId);
+      Assert.equal(
+        restored.status,
+        RESEARCH_STATUS.READY,
+        "Completed report survives restart via ResearchStore"
+      );
+      Assert.equal(
+        restored.slug,
+        report.slug,
+        "Restored report preserves Smart Page slug"
+      );
+      Assert.deepEqual(
+        restored.appliedMemories,
+        ["Prefers gear under 2 pounds"],
+        "Restored report preserves appliedMemories"
       );
 
       // Verify the dedicated backing research conversation is persisted.
@@ -356,14 +405,20 @@ add_task(
         "retry() rejects when report status is READY"
       );
       Assert.equal(
-        ResearchAgent.getReport(handle.reportId).slug,
+        (await ResearchAgent.getReport(handle.reportId)).slug,
         report.slug,
         "Rejected retry() leaves report slug intact"
       );
 
-      // Verify deleteReport removes the AITabStore row, toolConvId, and convId.
+      // Verify deleteReport removes the ResearchStore entry, AITabStore row, toolConvId, and convId.
       const deleted = await ResearchAgent.deleteReport(handle.reportId);
       Assert.ok(deleted, "deleteReport returns true for known report");
+      await ResearchAgent._unloadForTesting();
+      Assert.strictEqual(
+        await ResearchAgent.getReport(handle.reportId),
+        null,
+        "Deleted report stays deleted across restart"
+      );
       Assert.strictEqual(
         await AITabStore.getBySlug(report.slug),
         null,
@@ -385,13 +440,13 @@ add_task(
       BrowserTestUtils.removeTab(tab);
       await stop();
       await mockEngine.cleanupMocks();
-      ResearchAgent._resetForTesting();
+      await ResearchAgent._resetForTesting();
     }
   }
 );
 
 add_task(async function test_multi_iteration_cap_and_prompt_sanitization() {
-  ResearchAgent._resetForTesting();
+  await ResearchAgent._resetForTesting();
   const mockEngine = new MockEngineManager();
   const { urls, stop } = servePages({
     "/injected.html": `<!DOCTYPE html><html><head><title>Tent Spec</title></head>
@@ -512,13 +567,13 @@ add_task(async function test_multi_iteration_cap_and_prompt_sanitization() {
     searchStub.restore();
     await stop();
     await mockEngine.cleanupMocks();
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
   }
 });
 
 add_task(
   async function test_pref_gating_active_limit_and_ai_controls_kill_switch() {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     const mockEngine = new MockEngineManager();
     const { urls, stop } = servePages({
       "/page.html":
@@ -549,7 +604,7 @@ add_task(
       const first = await ResearchAgent.startReport({
         topic: "First active report",
       });
-      await mockEngine.captureRequest({ purpose: PURPOSES.MONITOR });
+      await mockEngine.captureRequest({ purpose: PURPOSES.RESEARCH });
 
       await Assert.rejects(
         ResearchAgent.startReport({ topic: "Second active report" }),
@@ -563,8 +618,8 @@ add_task(
       });
 
       await TestUtils.waitForCondition(
-        () =>
-          ResearchAgent.getReport(first.reportId)?.status ===
+        async () =>
+          (await ResearchAgent.getReport(first.reportId))?.status ===
           RESEARCH_STATUS.STOPPED,
         "In-flight report is stopped when Smart Window is blocked by AI Controls"
       );
@@ -580,13 +635,13 @@ add_task(
       searchStub.restore();
       await stop();
       await mockEngine.cleanupMocks();
-      ResearchAgent._resetForTesting();
+      await ResearchAgent._resetForTesting();
     }
   }
 );
 
 add_task(async function test_stop_and_retry_isolation() {
-  ResearchAgent._resetForTesting();
+  await ResearchAgent._resetForTesting();
   const mockEngine = new MockEngineManager();
   const { urls, stop } = servePages({
     "/retry-page.html": `<!DOCTYPE html><html><head><title>Retry Source</title></head>
@@ -609,25 +664,25 @@ add_task(async function test_stop_and_retry_isolation() {
       topic: "Best portable solar chargers",
     });
 
-    // Hold the first run mid-flight on query generation, then stop it.
+    // Hold the first run mid-flight on query generation, then stop it via stopReport.
     await mockEngine.captureRequest({
-      purpose: PURPOSES.MONITOR,
+      purpose: PURPOSES.RESEARCH,
     });
-    const engine = mockEngine.engines.get(PURPOSES.MONITOR);
+    const engine = mockEngine.engines.get(PURPOSES.RESEARCH);
     Assert.equal(
       engine.runRequests.size,
       1,
       "First run has an in-flight engine request"
     );
-    const stopped = await ResearchAgent.stop(handle.reportId);
-    Assert.ok(stopped, "stop() returns true for an active run");
+    const stopped = await ResearchAgent.stopReport(handle.reportId);
+    Assert.ok(stopped, "stopReport() returns true for an active run");
     Assert.equal(
       engine.runRequests.size,
       0,
-      "stop() aborts the in-flight engine request"
+      "stopReport() aborts the in-flight engine request"
     );
     Assert.equal(
-      ResearchAgent.getReport(handle.reportId).status,
+      (await ResearchAgent.getReport(handle.reportId)).status,
       RESEARCH_STATUS.STOPPED,
       "Report status transitions to stopped"
     );
@@ -665,6 +720,97 @@ add_task(async function test_stop_and_retry_isolation() {
     searchStub.restore();
     await stop();
     await mockEngine.cleanupMocks();
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
   }
 });
+
+add_task(
+  async function test_interrupted_run_recovers_and_retries_after_restart() {
+    await ResearchAgent._resetForTesting();
+    const mockEngine = new MockEngineManager();
+    const { urls, stop } = servePages({
+      "/recovered-page.html": `<!DOCTYPE html><html><head><title>Recovered Source</title></head>
+      <body><article><p>Recovered content after restart.</p></article></body></html>`,
+    });
+    const searchStub = sinon
+      .stub(ExaSearchProvider.prototype, "search")
+      .resolves({
+        results: [
+          {
+            url: urls["/recovered-page.html"],
+            title: "Recovered Source",
+            snippet: "Recovered snippet",
+          },
+        ],
+      });
+
+    try {
+      const handle = await ResearchAgent.startReport({
+        topic: "Best compact espresso grinders",
+        answers: [{ question: "Power?", text: "Manual hand grinder" }],
+        context: "Travel coffee setup",
+        appliedMemories: ["Drinks pour-over and espresso"],
+      });
+
+      // Wait until the first run reaches query generation, then simulate a browser restart.
+      await mockEngine.captureRequest({ purpose: PURPOSES.RESEARCH });
+      await ResearchAgent._unloadForTesting();
+
+      const restored = await ResearchAgent.getReport(handle.reportId);
+      Assert.equal(
+        restored.status,
+        RESEARCH_STATUS.STOPPED,
+        "Interrupted in-flight run is reconciled to stopped on startup"
+      );
+      Assert.ok(
+        restored.progressLog.some(
+          entry =>
+            entry.code === RESEARCH_STEP_CODES.STOPPED &&
+            entry.data?.interrupted === true
+        ),
+        "Reconciled progressLog records interrupted stop entry"
+      );
+      Assert.deepEqual(
+        restored.appliedMemories,
+        ["Drinks pour-over and espresso"],
+        "Reconciled report preserves appliedMemories"
+      );
+
+      // Retry after restart replays persisted answers & context from ResearchStore.
+      await ResearchAgent.retry(handle.reportId);
+      const { queriesReq } = await respondToResearchIteration(mockEngine, {
+        queries: ["compact manual espresso grinders travel"],
+        resultIds: ["result_1"],
+        notes: "Recovered content after restart [result_1].",
+        decision: RESEARCH_DECISIONS.FINISH,
+        reason: "Done.",
+      });
+      Assert.ok(
+        queriesReq.args[1].content.includes("Manual hand grinder"),
+        "Post-restart retry preserved clarifying answers from ResearchStore"
+      );
+      Assert.ok(
+        queriesReq.args[1].content.includes("Travel coffee setup"),
+        "Post-restart retry preserved conversation context from ResearchStore"
+      );
+
+      const aitabCall = await mockEngine.captureRequest({
+        purpose: MODEL_FEATURES.AITAB,
+      });
+      aitabCall.respond(JSON.stringify(GENERATED_RESEARCH_SURFACE));
+
+      const completed = await ResearchAgent.waitForReport(handle.reportId);
+      Assert.equal(
+        completed.status,
+        RESEARCH_STATUS.READY,
+        "Post-restart retried report finishes cleanly"
+      );
+      await ResearchAgent.deleteReport(handle.reportId);
+    } finally {
+      searchStub.restore();
+      await stop();
+      await mockEngine.cleanupMocks();
+      await ResearchAgent._resetForTesting();
+    }
+  }
+);

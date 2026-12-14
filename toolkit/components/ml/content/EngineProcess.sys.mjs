@@ -260,6 +260,19 @@ export const FEATURES = {
   "agent-monitor-setup": {
     engineId: "agent-monitor-setup-engine",
   },
+  // see browser/components/aiwindow/models/agents/Research.sys.mjs
+  "agent-research-search-queries": {
+    engineId: "agent-research-search-queries-engine",
+  },
+  "agent-research-page-selection": {
+    engineId: "agent-research-page-selection-engine",
+  },
+  "agent-research-notes": {
+    engineId: "agent-research-notes-engine",
+  },
+  "agent-research-next-step": {
+    engineId: "agent-research-next-step-engine",
+  },
   // see browser/components/aiwindow/models/search/SearchAgent.sys.mjs
   "search-answer-generation": {
     engineId: "smart-openai",

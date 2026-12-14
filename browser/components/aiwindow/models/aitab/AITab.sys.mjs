@@ -169,6 +169,68 @@ export class AITab {
   }
 
   /**
+   * Stores a generated Smart Page. A new page gets a slug of its own and
+   * belongs to `conversation`; a modification is written as the next version
+   * of the slug it revised, keeps the chat that owns it, and prunes older
+   * versions. Also mirrors the page into AIStorage for its `ai:` origin.
+   *
+   * @param {AITabResult} result - From AITab.generateAITab.
+   * @param {ChatConversation|Conversation} conversation - The conversation
+   *   that owns the page (a user chat or a page-owned backing conversation).
+   * @param {boolean} [isModification=false] - Whether `result` revises a
+   *   stored page.
+   * @returns {Promise<object>} The row that was written to AITabStore.
+   */
+  static async persistPage(
+    { metadata, surface },
+    conversation,
+    isModification = false
+  ) {
+    const { context, convId, pageType, toolConvId, ...pageMetadata } = metadata;
+    const page = {
+      convId: convId ?? conversation.id,
+      toolConvId,
+      slug: metadata.id,
+      pageType,
+      title: metadata.title,
+      context,
+      components: { metadata: pageMetadata, surface },
+    };
+
+    const stored = isModification
+      ? await lazy.AITabStore.edit(page)
+      : await lazy.AITabStore.create(page);
+
+    if (isModification) {
+      // Nothing loads an older version yet, so keeping them would leave behind
+      // a full copy of the page once per revision. Best-effort: the version
+      // just written is already the one that resolves by slug, so a failed
+      // prune leaves a stale row rather than a broken page.
+      await lazy.AITabStore.deleteVersionsBefore(
+        stored.slug,
+        stored.version
+      ).catch(e =>
+        lazy.console.error("AITab could not prune old versions", e.message)
+      );
+    }
+
+    if (!isModification) {
+      await lazy.AIStorage.clear(stored.slug).catch(e =>
+        lazy.console.error("AITab could not clear the ai: origin", e.message)
+      );
+    }
+
+    await lazy.AIStorage.putPage(stored.slug, {
+      title: page.title,
+      components: page.components,
+    }).catch(e =>
+      lazy.console.error("AITab could not store the page", e.message)
+    );
+
+    return stored;
+  }
+
+  /**
    * Deletes every version of a stored page, the conversation that generated
    * it and its history entries.
    *

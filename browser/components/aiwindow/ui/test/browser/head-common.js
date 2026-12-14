@@ -314,6 +314,32 @@ const MOCK_RS_RECORDS = [
       ].join("\n"),
       version: "v1.0",
     },
+    ...[
+      "agent-research-search-queries",
+      "agent-research-page-selection",
+      "agent-research-notes",
+      "agent-research-next-step",
+    ].flatMap(feature => [
+      {
+        kind: "params",
+        feature,
+        model: "test-model",
+        service_type: "agent",
+        purpose: "research",
+        parameters: {},
+        modules: [{ name: "system-instructions", version: "1.0" }],
+        version: promptRecordVersion(feature),
+        is_default: true,
+      },
+      {
+        kind: "module",
+        feature,
+        module: "system-instructions",
+        model: "generic",
+        prompts: `Test system prompt for ${feature}.`,
+        version: "1.0",
+      },
+    ]),
     {
       kind: "module",
       feature: "browser-context",

@@ -639,3 +639,61 @@ add_task(async function test_conversation_runs_name_their_flow() {
     await SpecialPowers.popPrefEnv();
   }
 });
+
+add_task(async function test_research_features_resolve_purpose_and_model() {
+  const researchFeatures = [
+    MODEL_FEATURES.AGENT_RESEARCH_SEARCH_QUERIES,
+    MODEL_FEATURES.AGENT_RESEARCH_PAGE_SELECTION,
+    MODEL_FEATURES.AGENT_RESEARCH_NOTES,
+    MODEL_FEATURES.AGENT_RESEARCH_NEXT_STEP,
+  ];
+  const createEngineSpy = sinon.spy(openAIEngine, "_createEngine");
+  await SpecialPowers.pushPrefEnv({
+    set: [[PREF_MODEL_CHOICE, "1"]],
+    clear: [[PREF_MODEL], [PREF_ENDPOINT], [PREF_CUSTOM_ENDPOINT]],
+  });
+
+  try {
+    // 1. Pinned model from RS params record wins for preset users.
+    _setRemoteClientForTesting({
+      get: async () => [
+        CHAT_RECORD,
+        ...researchFeatures.map(feature =>
+          paramsRecord(feature, "test-research-model", {
+            service_type: SERVICE_TYPES.AGENT,
+            purpose: PURPOSES.RESEARCH,
+          })
+        ),
+      ],
+    });
+    for (const feature of researchFeatures) {
+      const conv = await buildConversation(feature);
+      const options = createEngineSpy.lastCall.args[0];
+      Assert.equal(
+        conv.engine.model,
+        "test-research-model",
+        `${feature} uses its pinned RS model`
+      );
+      Assert.equal(options.featureId, feature);
+      Assert.equal(options.serviceType, SERVICE_TYPES.AGENT);
+      Assert.equal(options.purpose, PURPOSES.RESEARCH);
+    }
+
+    // 2. Generic RS record falls back to CHAT model via MODEL_SOURCE_FEATURES.
+    Assert.equal(
+      await modelFor(MODEL_FEATURES.AGENT_RESEARCH_NOTES, [
+        CHAT_RECORD,
+        paramsRecord(MODEL_FEATURES.AGENT_RESEARCH_NOTES, "generic", {
+          service_type: SERVICE_TYPES.AGENT,
+          purpose: PURPOSES.RESEARCH,
+        }),
+      ]),
+      "test-chat-model",
+      "Generic research record falls back to the chat model"
+    );
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    createEngineSpy.restore();
+    _clearRemoteClientForTesting();
+  }
+});
