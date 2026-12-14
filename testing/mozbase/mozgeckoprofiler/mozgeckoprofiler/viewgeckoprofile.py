@@ -41,7 +41,7 @@ class ViewGeckoProfile:
         self.httpd = None
         self.host = "127.0.0.1"
         self.port = None
-        self.oldcwd = os.getcwd()
+        self.oldcwd = Path.cwd()
 
     def setup_http_server(self):
         # pick a free port
