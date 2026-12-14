@@ -66,6 +66,7 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/Services.h"
 #include "mozilla/a11y/AccTypes.h"
+#include "mozilla/a11y/BatchedPerfMetrics.h"
 #include "mozilla/dom/ARIANotifyMixinBinding.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/DOMStringList.h"
@@ -1709,8 +1710,7 @@ mozilla::Monitor& nsAccessibilityService::GetAndroidMonitor() {
 bool nsAccessibilityService::Init(uint64_t aCacheDomains, uint32_t aConsumer) {
   AUTO_PROFILER_MARKER_UNTYPED("nsAccessibilityService::Init", A11Y, {});
   // DO NOT ADD CODE ABOVE HERE: THIS CODE IS MEASURING TIMINGS.
-  PerfStats::AutoMetricRecording<
-      PerfStats::Metric::A11Y_AccessibilityServiceInit>
+  AutoSingleBatchedMetric<PerfStats::Metric::A11Y_AccessibilityServiceInit>
       autoRecording;
   // DO NOT ADD CODE ABOVE THIS BLOCK: THIS CODE IS MEASURING TIMINGS.
 

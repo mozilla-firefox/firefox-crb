@@ -23,6 +23,7 @@
 #include "mozilla/PresShell.h"
 #include "mozilla/ProfilerMarkers.h"
 #include "mozilla/ScrollContainerFrame.h"
+#include "mozilla/a11y/BatchedPerfMetrics.h"
 #include "mozilla/a11y/DocAccessibleChild.h"
 #include "mozilla/a11y/Role.h"
 #include "mozilla/dom/AncestorIterator.h"
@@ -1908,7 +1909,7 @@ void DocAccessible::NotifyOfLoading(bool aIsReloading) {
 
 void DocAccessible::DoInitialUpdate() {
   AUTO_PROFILER_MARKER_UNTYPED("DocAccessible::DoInitialUpdate", A11Y, {});
-  PerfStats::AutoMetricRecording<PerfStats::Metric::A11Y_DoInitialUpdate>
+  AutoSingleBatchedMetric<PerfStats::Metric::A11Y_DoInitialUpdate>
       autoRecording;
   // DO NOT ADD CODE ABOVE THIS BLOCK: THIS CODE IS MEASURING TIMINGS.
 
