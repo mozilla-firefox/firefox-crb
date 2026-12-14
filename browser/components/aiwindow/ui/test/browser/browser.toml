@@ -168,6 +168,8 @@ skip-if = [
 
 ["browser_aiwindow_smartbar.js"]
 
+["browser_aiwindow_smartbar_a11y.js"]
+
 ["browser_aiwindow_smartbar_ask.js"]
 
 ["browser_aiwindow_smartbar_autofill.js"]

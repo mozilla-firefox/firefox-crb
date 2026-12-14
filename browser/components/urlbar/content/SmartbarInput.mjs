@@ -83,10 +83,6 @@ const MAX_INPUT_LENGTH = 32000;
 // changes with intent detection.
 const DEFAULT_SMARTBAR_ACTION = "chat";
 
-let getBoundsWithoutFlushing = element =>
-  element.documentGlobal.windowUtils.getBoundsWithoutFlushing(element);
-let px = number => number.toFixed(2) + "px";
-
 /**
  * A tab used as chat context.
  *
@@ -136,6 +132,7 @@ export class SmartbarInput extends UrlbarInputBase {
       <html:div class="urlbar-background"></html:div>
       <html:website-chip-container class="smartbar-context-chips-header" hidden="true"></html:website-chip-container>
       <html:div class="urlbar-input-container"
+            role="presentation"
             pageproxystate="invalid">
         <html:moz-urlbar-slot name="remote-control-box" />
 
@@ -229,20 +226,6 @@ ${
     return SmartbarInput.fragment;
   }
 
-  #canOpenPopover = false;
-  #popoverBlockerCount = 0;
-  #popoverAnchorUpdateKey = {};
-
-  /**
-   * The container the popover anchors to, which also reserves the space the
-   * bar leaves behind while it is in the top layer.
-   *
-   * @type {Element}
-   */
-  get #popoverAnchor() {
-    return this.parentNode;
-  }
-
   #scrollAnimationId = null;
   #smartbarAction = "";
   #smartbarActionPending = false;
@@ -314,18 +297,12 @@ ${
     this.view.panel.addEventListener("scroll", this);
 
     this.browserWindow.addEventListener("customizationstarting", this);
-    this.browserWindow.addEventListener("aftercustomization", this);
 
     // The context chips show the titles and icons of tabs.
     this.browserWindow.gBrowser.tabContainer.addEventListener(
       "TabAttrModified",
       this
     );
-
-    // Expanding requires a parent toolbar, and us not being read-only.
-    this.#canOpenPopover = !!this.closest("toolbar");
-
-    this.#updatePopoverAnchor();
   }
 
   sapDisconnectedCallback() {
@@ -337,7 +314,6 @@ ${
     }
 
     this.browserWindow.removeEventListener("customizationstarting", this);
-    this.browserWindow.removeEventListener("aftercustomization", this);
 
     this.browserWindow.gBrowser.tabContainer.removeEventListener(
       "TabAttrModified",
@@ -1501,67 +1477,6 @@ ${
     this.setValue(val, { allowTrim: true });
   }
 
-  async #updatePopoverAnchor() {
-    if (!this.#canOpenPopover) {
-      return;
-    }
-    if (document.fullscreenElement) {
-      // Toolbars are hidden in DOM fullscreen mode, so we can't get proper
-      // layout information and need to retry after leaving that mode.
-      this.browserWindow.addEventListener(
-        "fullscreen",
-        () => {
-          this.#updatePopoverAnchor();
-        },
-        { once: true }
-      );
-      return;
-    }
-    await this.#measurePopoverAnchor();
-  }
-
-  #openPopover() {
-    if (!this.#canOpenPopover || this.hasAttribute("expanded")) {
-      // Do not expand if the Urlbar does not support being expanded or it is
-      // already expanded.
-      return;
-    }
-    if (!this.view.isOpen) {
-      return;
-    }
-
-    this.setAttribute("expanded", "true");
-
-    // Enable the animation only after the first extend call to ensure it
-    // doesn't run when opening a new window.
-    if (!this.hasAttribute("popover-animate")) {
-      window.promiseDocumentFlushed(() => {
-        window.requestAnimationFrame(() => {
-          this.setAttribute("popover-animate", "true");
-        });
-      });
-    }
-  }
-
-  #closePopover() {
-    // If reduce motion is enabled, we want to collapse the Urlbar here so the
-    // user sees only sees two states: not expanded, and expanded with the view
-    // open.
-    if (!this.hasAttribute("expanded") || this.view.isOpen) {
-      return;
-    }
-
-    this.removeAttribute("expanded");
-  }
-
-  updatePopover() {
-    if (this.view.isOpen) {
-      this.#openPopover();
-    } else {
-      this.#closePopover();
-    }
-  }
-
   /**
    * The smartbar's pageproxystate attribute is managed directly by the AI
    * Window (see ai-window.mjs), not through this method as the address bar
@@ -1602,61 +1517,6 @@ ${
   };
 
   // Private methods below.
-
-  #releasePopoverAnchor() {
-    try {
-      this.hidePopover();
-    } catch (ex) {
-      // No big deal if not a popover already.
-    }
-    this.#popoverAnchorUpdateKey = {};
-  }
-
-  incrementPopoverBlockerCount() {
-    this.#popoverBlockerCount++;
-    if (this.#popoverBlockerCount == 1) {
-      this.#releasePopoverAnchor();
-    }
-  }
-
-  decrementPopoverBlockerCount() {
-    if (this.#popoverBlockerCount > 0) {
-      this.#popoverBlockerCount--;
-    }
-    if (this.#popoverBlockerCount === 0) {
-      this.#updatePopoverAnchor();
-    }
-  }
-
-  async #measurePopoverAnchor() {
-    this.#releasePopoverAnchor();
-
-    // When this method gets called a second time before the first call
-    // finishes, we need to disregard the first one.
-    let updateKey = {};
-    this.#popoverAnchorUpdateKey = updateKey;
-    await window.promiseDocumentFlushed(() => {});
-    await new Promise(resolve => {
-      window.requestAnimationFrame(() => {
-        if (this.#popoverAnchorUpdateKey != updateKey || !this.isConnected) {
-          return;
-        }
-
-        this.#popoverAnchor.style.setProperty(
-          "--urlbar-container-height",
-          px(getBoundsWithoutFlushing(this.#popoverAnchor).height)
-        );
-
-        if (this.#popoverBlockerCount) {
-          return;
-        }
-
-        this.showPopover();
-
-        resolve();
-      });
-    });
-  }
 
   /**
    * Sets the input field value.
@@ -2722,20 +2582,7 @@ ${
   }
 
   _on_customizationstarting() {
-    this.incrementPopoverBlockerCount();
     this.blur();
-  }
-
-  _on_aftercustomization() {
-    this.decrementPopoverBlockerCount();
-    this.#updatePopoverAnchor();
-  }
-
-  uiDensityChanged() {
-    if (this.#popoverBlockerCount) {
-      return;
-    }
-    this.#updatePopoverAnchor();
   }
 
   /**
