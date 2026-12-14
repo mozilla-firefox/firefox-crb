@@ -2132,8 +2132,8 @@ void DrawTargetWebgl::ClearRect(const Rect& aRect) {
     // to avoid transform issues.
     containsViewport = clipped->Size() == Size(GetSize());
     DrawRect(*clipped, GetClearPattern(),
-             DrawOptions(1.0f, CompositionOp::OP_CLEAR), Nothing(), nullptr,
-             false);
+             DrawOptions(1.0f, CompositionOp::OP_CLEAR),
+             {.mTransformed = false});
   } else if (RectInsidePrecisionLimits(xformRect)) {
     // If the rect transform won't stress precision, then just use it.
     DrawRect(aRect, GetClearPattern(),
@@ -2238,7 +2238,7 @@ void DrawTargetWebgl::CopySurface(SourceSurface* aSurface,
   SurfacePattern pattern(aSurface, ExtendMode::CLAMP, matrix,
                          SamplingFilter::POINT, samplingRect);
   DrawRect(Rect(destRect), pattern, DrawOptions(1.0f, CompositionOp::OP_SOURCE),
-           Nothing(), nullptr, false, false);
+           {.mTransformed = false, .mClipped = false});
 }
 
 void DrawTargetWebgl::PushClip(const Path* aPath) {
@@ -2452,11 +2452,7 @@ bool SharedContextWebgl::SupportsPattern(const Pattern& aPattern) {
 
 bool DrawTargetWebgl::DrawRect(const Rect& aRect, const Pattern& aPattern,
                                const DrawOptions& aOptions,
-                               Maybe<DeviceColor> aMaskColor,
-                               RefPtr<TextureHandle>* aHandle,
-                               bool aTransformed, bool aClipped,
-                               bool aAccelOnly, bool aForceUpdate,
-                               const StrokeOptions* aStrokeOptions) {
+                               const DrawRectParams& aParams) {
   // If there is nothing to draw, then don't draw...
   if (aRect.IsEmpty() || mSkia->IsClipEmpty()) {
     return true;
@@ -2471,17 +2467,16 @@ bool DrawTargetWebgl::DrawRect(const Rect& aRect, const Pattern& aPattern,
   // active, if it is possible to continue drawing into the layer, then don't
   // accelerate the drawing request.
   if (mWebglValid || (mSkiaLayer && !mLayerDepth &&
-                      (aAccelOnly || !SupportsLayering(aOptions)))) {
+                      (aParams.mAccelOnly || !SupportsLayering(aOptions)))) {
     // If we get here, either the WebGL context is being directly drawn to
     // or we are going to flush the Skia layer to it before doing so. The shared
     // context still needs to be claimed and prepared for drawing. If this
     // fails, we just fall back to drawing with Skia below.
-    if (SupportsDrawOptions(aOptions, aRect) && PrepareContext(aClipped)) {
+    if (SupportsDrawOptions(aOptions, aRect) &&
+        PrepareContext(aParams.mClipped)) {
       // The shared context is claimed and the framebuffer is now valid, so try
       // accelerated drawing.
-      return mSharedContext->DrawRectAccel(
-          aRect, aPattern, aOptions, aMaskColor, aHandle, aTransformed,
-          aClipped, aAccelOnly, aForceUpdate, aStrokeOptions);
+      return mSharedContext->DrawRectAccel(aRect, aPattern, aOptions, aParams);
     }
   }
 
@@ -2489,9 +2484,8 @@ bool DrawTargetWebgl::DrawRect(const Rect& aRect, const Pattern& aPattern,
   // it for drawing. The only thing we can do at this point is fall back to
   // drawing with Skia. If the request explicitly requires accelerated drawing,
   // then draw nothing before returning failure.
-  if (!aAccelOnly) {
-    DrawRectFallback(aRect, aPattern, aOptions, aMaskColor, aTransformed,
-                     aClipped, aStrokeOptions);
+  if (!aParams.mAccelOnly) {
+    DrawRectFallback(aRect, aPattern, aOptions, aParams);
   }
   return false;
 }
@@ -2499,35 +2493,33 @@ bool DrawTargetWebgl::DrawRect(const Rect& aRect, const Pattern& aPattern,
 void DrawTargetWebgl::DrawRectFallback(const Rect& aRect,
                                        const Pattern& aPattern,
                                        const DrawOptions& aOptions,
-                                       Maybe<DeviceColor> aMaskColor,
-                                       bool aTransformed, bool aClipped,
-                                       const StrokeOptions* aStrokeOptions) {
+                                       const DrawRectParams& aParams) {
   // Invalidate the WebGL target and prepare the Skia target for drawing.
   MarkSkiaChanged(aOptions);
 
-  if (aTransformed) {
+  if (aParams.mTransformed) {
     // If transforms are requested, then just translate back to FillRect.
-    if (aMaskColor) {
-      mSkia->Mask(ColorPattern(*aMaskColor), aPattern, aOptions);
-    } else if (aStrokeOptions) {
-      mSkia->StrokeRect(aRect, aPattern, *aStrokeOptions, aOptions);
+    if (aParams.mMaskColor) {
+      mSkia->Mask(ColorPattern(*aParams.mMaskColor), aPattern, aOptions);
+    } else if (aParams.mStrokeOptions) {
+      mSkia->StrokeRect(aRect, aPattern, *aParams.mStrokeOptions, aOptions);
     } else {
       mSkia->FillRect(aRect, aPattern, aOptions);
     }
-  } else if (aClipped) {
+  } else if (aParams.mClipped) {
     // If no transform was requested but clipping is still required, then
     // temporarily reset the transform before translating to FillRect.
     mSkia->SetTransform(Matrix());
-    if (aMaskColor) {
+    if (aParams.mMaskColor) {
       auto surfacePattern = static_cast<const SurfacePattern&>(aPattern);
       if (surfacePattern.mSamplingRect.IsEmpty()) {
-        mSkia->MaskSurface(ColorPattern(*aMaskColor), surfacePattern.mSurface,
-                           aRect.TopLeft(), aOptions);
+        mSkia->MaskSurface(ColorPattern(*aParams.mMaskColor),
+                           surfacePattern.mSurface, aRect.TopLeft(), aOptions);
       } else {
-        mSkia->Mask(ColorPattern(*aMaskColor), aPattern, aOptions);
+        mSkia->Mask(ColorPattern(*aParams.mMaskColor), aPattern, aOptions);
       }
-    } else if (aStrokeOptions) {
-      mSkia->StrokeRect(aRect, aPattern, *aStrokeOptions, aOptions);
+    } else if (aParams.mStrokeOptions) {
+      mSkia->StrokeRect(aRect, aPattern, *aParams.mStrokeOptions, aOptions);
     } else {
       mSkia->FillRect(aRect, aPattern, aOptions);
     }
@@ -3092,21 +3084,11 @@ void SharedContextWebgl::DrawQuadOrTriangles(const PathVertexRange* aRange) {
   }
 }
 
-// Common rectangle and pattern drawing function shared by many DrawTarget
-// commands. If aMaskColor is specified, the provided surface pattern will be
-// treated as a mask. If aHandle is specified, then the surface pattern's
-// texture will be cached in the supplied handle, as opposed to using the
-// surface's user data. If aTransformed or aClipped are false, then transforms
-// and/or clipping will be disabled. If aAccelOnly is specified, then this
-// function will return before it would have otherwise drawn without
-// acceleration. If aForceUpdate is specified, then the provided texture handle
-// will be respecified with the provided surface.
-bool SharedContextWebgl::DrawRectAccel(
-    const Rect& aRect, const Pattern& aPattern, const DrawOptions& aOptions,
-    Maybe<DeviceColor> aMaskColor, RefPtr<TextureHandle>* aHandle,
-    bool aTransformed, bool aClipped, bool aAccelOnly, bool aForceUpdate,
-    const StrokeOptions* aStrokeOptions, const PathVertexRange* aVertexRange,
-    const Matrix* aRectXform, uint8_t aBlendStage) {
+bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
+                                       const Pattern& aPattern,
+                                       const DrawOptions& aOptions,
+                                       const DrawRectParams& aParams,
+                                       uint8_t aBlendStage) {
   // If the rect or clip rect is empty, then there is nothing to draw.
   if (aRect.IsEmpty() || mClipRect.IsEmpty()) {
     return true;
@@ -3118,14 +3100,14 @@ bool SharedContextWebgl::DrawRectAccel(
   // careful to override any pattern limits, as the caller ensures the pattern
   // is otherwise a supported type.
   if (SupportsDrawOptions(aOptions) == SupportsDrawOptionsStatus::No ||
-      (!aForceUpdate && !SupportsPattern(aPattern)) || aStrokeOptions ||
+      (!aParams.mForceUpdate && !SupportsPattern(aPattern)) ||
+      aParams.mStrokeOptions ||
       (!mTargetHandle && !mCurrentTarget->MarkChanged())) {
     // If only accelerated drawing was requested, bail out without software
     // drawing fallback.
-    if (!aAccelOnly) {
-      MOZ_ASSERT(!aVertexRange);
-      mCurrentTarget->DrawRectFallback(aRect, aPattern, aOptions, aMaskColor,
-                                       aTransformed, aClipped, aStrokeOptions);
+    if (!aParams.mAccelOnly) {
+      MOZ_ASSERT(!aParams.mVertexRange);
+      mCurrentTarget->DrawRectFallback(aRect, aPattern, aOptions, aParams);
     }
     return false;
   }
@@ -3133,9 +3115,7 @@ bool SharedContextWebgl::DrawRectAccel(
   if (!aBlendStage) {
     if (uint8_t numStages = RequiresMultiStageBlend(aOptions)) {
       for (uint8_t stage = 1; stage <= numStages; ++stage) {
-        if (!DrawRectAccel(aRect, aPattern, aOptions, aMaskColor, aHandle,
-                           aTransformed, aClipped, aAccelOnly, aForceUpdate,
-                           aStrokeOptions, aVertexRange, aRectXform, stage)) {
+        if (!DrawRectAccel(aRect, aPattern, aOptions, aParams, stage)) {
           return false;
         }
       }
@@ -3147,13 +3127,13 @@ bool SharedContextWebgl::DrawRectAccel(
   // rectXform only applies to the rect, but should not apply to the pattern,
   // as it might inadvertently alter the pattern.
   Matrix rectXform = currentTransform;
-  if (aRectXform) {
-    rectXform.PreMultiply(*aRectXform);
+  if (aParams.mRectXform) {
+    rectXform.PreMultiply(*aParams.mRectXform);
   }
 
-  if (aOptions.mCompositionOp == CompositionOp::OP_SOURCE && aClipped &&
-      (aVertexRange ||
-       !(aTransformed
+  if (aOptions.mCompositionOp == CompositionOp::OP_SOURCE && aParams.mClipped &&
+      (aParams.mVertexRange ||
+       !(aParams.mTransformed
              ? rectXform.PreservesAxisAlignedRectangles() &&
                    rectXform.TransformBounds(aRect).Contains(mClipAARect)
              : aRect.IsEqualEdges(Rect(mClipRect)) ||
@@ -3164,22 +3144,22 @@ bool SharedContextWebgl::DrawRectAccel(
     return DrawRectAccel(Rect(mClipRect), ColorPattern(DeviceColor(0, 0, 0, 0)),
                          DrawOptions(1.0f, CompositionOp::OP_SOURCE,
                                      aOptions.mAntialiasMode),
-                         Nothing(), nullptr, false, aClipped, aAccelOnly) &&
+                         {.mTransformed = false,
+                          .mClipped = aParams.mClipped,
+                          .mAccelOnly = aParams.mAccelOnly}) &&
            DrawRectAccel(aRect, aPattern,
                          DrawOptions(aOptions.mAlpha, CompositionOp::OP_ADD,
                                      aOptions.mAntialiasMode),
-                         aMaskColor, aHandle, aTransformed, aClipped,
-                         aAccelOnly, aForceUpdate, aStrokeOptions, aVertexRange,
-                         aRectXform);
+                         aParams);
   }
   if (aOptions.mCompositionOp == CompositionOp::OP_CLEAR &&
-      aPattern.GetType() == PatternType::SURFACE && !aMaskColor) {
+      aPattern.GetType() == PatternType::SURFACE && !aParams.mMaskColor) {
     // If the surface being drawn with clear is not a mask, then its contents
     // needs to be ignored. Just use a color pattern instead.
+    DrawRectParams params = aParams;
+    params.mMaskColor = Nothing();
     return DrawRectAccel(aRect, ColorPattern(DeviceColor(1, 1, 1, 1)), aOptions,
-                         Nothing(), aHandle, aTransformed, aClipped, aAccelOnly,
-                         aForceUpdate, aStrokeOptions, aVertexRange,
-                         aRectXform);
+                         params);
   }
 
   // Set up the scissor test to reflect the clipping rectangle, if supplied.
@@ -3194,7 +3174,7 @@ bool SharedContextWebgl::DrawRectAccel(
   // Now try to actually draw the pattern...
   switch (aPattern.GetType()) {
     case PatternType::COLOR: {
-      if (!aVertexRange) {
+      if (!aParams.mVertexRange) {
         // Only an uncached draw if not using the vertex cache.
         mCurrentTarget->mProfile.OnUncachedDraw();
       }
@@ -3204,13 +3184,13 @@ bool SharedContextWebgl::DrawRectAccel(
             aOptions.mCompositionOp == CompositionOp::OP_OVER) ||
            aOptions.mCompositionOp == CompositionOp::OP_SOURCE ||
            aOptions.mCompositionOp == CompositionOp::OP_CLEAR) &&
-          !aStrokeOptions && !aVertexRange && !HasClipMask() &&
+          !aParams.mStrokeOptions && !aParams.mVertexRange && !HasClipMask() &&
           mClipAARect.IsEqualEdges(Rect(mClipRect))) {
         // Certain color patterns can be mapped to scissored clears. The
         // composition op must effectively overwrite the destination, and the
         // transform must map to an axis-aligned integer rectangle.
         if (Maybe<IntRect> intRect =
-                IsAlignedRect(aTransformed, rectXform, aRect)) {
+                IsAlignedRect(aParams.mTransformed, rectXform, aRect)) {
           // Only use a clear if the area is larger than a quarter or the
           // viewport.
           if (intRect->Area() >=
@@ -3250,7 +3230,7 @@ bool SharedContextWebgl::DrawRectAccel(
                        mImageProgramUniformState.mViewport);
 
       // Generated paths provide their own AA as vertex alpha.
-      Array<float, 1> aaData = {aVertexRange ? 0.0f : 1.0f};
+      Array<float, 1> aaData = {aParams.mVertexRange ? 0.0f : 1.0f};
       MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
                        mImageProgramUniformState.mAA);
 
@@ -3260,7 +3240,7 @@ bool SharedContextWebgl::DrawRectAccel(
 
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
       Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
-      if (aTransformed) {
+      if (aParams.mTransformed) {
         xform *= rectXform;
       }
       Array<float, 6> xformData = MatrixToArray(xform);
@@ -3271,7 +3251,7 @@ bool SharedContextWebgl::DrawRectAccel(
                        mImageProgramUniformState.mColor);
 
       // Finally draw the colored rectangle.
-      DrawQuadOrTriangles(aVertexRange);
+      DrawQuadOrTriangles(aParams.mVertexRange);
       success = true;
       break;
     }
@@ -3284,8 +3264,8 @@ bool SharedContextWebgl::DrawRectAccel(
               ? surfacePattern.mSurface->GetUnderlyingSurface()
               : nullptr;
       RefPtr<TextureHandle> handle =
-          aHandle
-              ? aHandle->get()
+          aParams.mHandle
+              ? aParams.mHandle->get()
               : (underlyingSurface
                      ? static_cast<TextureHandle*>(
                            underlyingSurface->GetUserData(&mTextureHandleKey))
@@ -3332,23 +3312,24 @@ bool SharedContextWebgl::DrawRectAccel(
       }
       // If drawing a pre-transformed vertex range, then we need to ensure the
       // user-space pattern is still transformed to screen-space.
-      if (aVertexRange && !aTransformed) {
+      if (aParams.mVertexRange && !aParams.mTransformed) {
         invMatrix *= currentTransform;
       }
       if (!invMatrix.Invert()) {
         break;
       }
-      if (aRectXform) {
-        // If there is aRectXform, it must be applied to the source rectangle to
-        // generate the proper input coordinates for the inverse pattern matrix.
-        invMatrix.PreMultiply(*aRectXform);
+      if (aParams.mRectXform) {
+        // If there is aParams.mRectXform, it must be applied to the source
+        // rectangle to generate the proper input coordinates for the inverse
+        // pattern matrix.
+        invMatrix.PreMultiply(*aParams.mRectXform);
       }
 
       RefPtr<WebGLTexture> tex;
       IntRect bounds;
       IntSize backingSize;
       if (handle) {
-        if (aForceUpdate) {
+        if (aParams.mForceUpdate) {
           RefPtr<DataSourceSurface> data = underlyingSurface->GetDataSurface();
           if (!data || !UploadSurfaceToHandle(data, offset, handle)) {
             break;
@@ -3370,8 +3351,8 @@ bool SharedContextWebgl::DrawRectAccel(
         bounds = IntRect(offset, texSize);
         // Count reusing a snapshot texture (no readback) as a cache hit.
         mCurrentTarget->mProfile.OnCacheHit();
-        if (aHandle) {
-          *aHandle = handle;
+        if (aParams.mHandle) {
+          *aParams.mHandle = handle;
         }
       } else {
         // If we get here, we need a data surface for a texture upload.
@@ -3384,7 +3365,8 @@ bool SharedContextWebgl::DrawRectAccel(
         // from a shared texture page.
         handle = AllocateTextureHandle(
             mCurrentTarget, format, texSize,
-            !aForceUpdate && surfacePattern.mExtendMode == ExtendMode::CLAMP,
+            !aParams.mForceUpdate &&
+                surfacePattern.mExtendMode == ExtendMode::CLAMP,
             false,
             mTargetHandle
                 ? mTargetHandle->GetBackingTexture()->GetWebGLTexture().get()
@@ -3394,8 +3376,8 @@ bool SharedContextWebgl::DrawRectAccel(
         }
         // Link the handle to the surface's user data.
         handle->SetSamplingOffset(offset);
-        if (aHandle) {
-          *aHandle = handle;
+        if (aParams.mHandle) {
+          *aParams.mHandle = handle;
         } else {
           handle->SetSurface(underlyingSurface);
           underlyingSurface->AddUserData(&mTextureHandleKey, handle.get(),
@@ -3423,9 +3405,10 @@ bool SharedContextWebgl::DrawRectAccel(
       // a mask color and a texture with multiple channels, assume subpixel
       // blending. If we encounter the source op here, then assume the surface
       // is opaque (non-opaque is handled above) and emulate it with over.
-      SetBlendState(aOptions.mCompositionOp,
-                    format != SurfaceFormat::A8 ? aMaskColor : Nothing(),
-                    aBlendStage);
+      SetBlendState(
+          aOptions.mCompositionOp,
+          format != SurfaceFormat::A8 ? aParams.mMaskColor : Nothing(),
+          aBlendStage);
       // Switch to the image shader and set up relevant transforms.
       SetImageProgram();
 
@@ -3436,7 +3419,7 @@ bool SharedContextWebgl::DrawRectAccel(
       // AA is not supported for OP_SOURCE. Generated paths provide their own
       // AA as vertex alpha.
       Array<float, 1> aaData = {
-          mLastCompositionOp == CompositionOp::OP_SOURCE || aVertexRange
+          mLastCompositionOp == CompositionOp::OP_SOURCE || aParams.mVertexRange
               ? 0.0f
               : 1.0f};
       MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
@@ -3450,14 +3433,14 @@ bool SharedContextWebgl::DrawRectAccel(
           mLastCompositionOp == CompositionOp::OP_CLEAR
               ? DeviceColor(1, 1, 1, 1)
               : PremultiplyColor(
-                    aMaskColor && format != SurfaceFormat::A8
-                        ? DeviceColor::Mask(1.0f, aMaskColor->a)
-                        : aMaskColor.valueOr(DeviceColor(1, 1, 1, 1)),
+                    aParams.mMaskColor && format != SurfaceFormat::A8
+                        ? DeviceColor::Mask(1.0f, aParams.mMaskColor->a)
+                        : aParams.mMaskColor.valueOr(DeviceColor(1, 1, 1, 1)),
                     aOptions.mAlpha);
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
       Array<float, 1> swizzleData = {format == SurfaceFormat::A8 ? 1.0f : 0.0f};
       Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
-      if (aTransformed) {
+      if (aParams.mTransformed) {
         xform *= rectXform;
       }
       Array<float, 6> xformData = MatrixToArray(xform);
@@ -3520,7 +3503,7 @@ bool SharedContextWebgl::DrawRectAccel(
       }
 
       // Finally draw the image rectangle.
-      DrawQuadOrTriangles(aVertexRange);
+      DrawQuadOrTriangles(aParams.mVertexRange);
 
       // Restore the default linear filter if overridden.
       if (UseNearestFilter(surfacePattern)) {
@@ -3813,7 +3796,7 @@ bool DrawTargetWebgl::FilterSurface(const Matrix5x4& aColorMatrix,
                                    Matrix::Translation(aDest));
       return mSharedContext->DrawRectAccel(
           Rect(aDest, Size(resultHandle->GetSize())), filterPattern, aOptions,
-          Nothing(), &resultHandle, true, true, true);
+          {.mHandle = &resultHandle, .mAccelOnly = true});
     }
   }
   return false;
@@ -4153,7 +4136,7 @@ bool DrawTargetWebgl::BlurSurface(float aSigma, SourceSurface* aSurface,
         maskPattern.mSamplingRect = sourceRect;
       }
       return DrawRect(Rect(aDest, Size(sourceRect.Size())), maskPattern,
-                      aOptions, maskColor);
+                      aOptions, {.mMaskColor = maskColor});
     }
     // For large blurs, attempt to downscale the input texture so that
     // the blur radius can also be reduced to help performance.
@@ -4186,7 +4169,9 @@ bool DrawTargetWebgl::BlurSurface(float aSigma, SourceSurface* aSurface,
               blurPattern,
               DrawOptions(aOptions.mAlpha, aOptions.mCompositionOp,
                           AntialiasMode::DEFAULT),
-              maskColor, &resultHandle, true, true, true);
+              {.mMaskColor = maskColor,
+               .mHandle = &resultHandle,
+               .mAccelOnly = true});
         }
       }
     }
@@ -4209,7 +4194,10 @@ bool DrawTargetWebgl::BlurSurface(float aSigma, SourceSurface* aSurface,
                                  Matrix::Translation(blurOrigin));
       return mSharedContext->DrawRectAccel(
           Rect(blurOrigin, Size(resultHandle->GetSize())), blurPattern,
-          aOptions, maskColor, &resultHandle, true, true, true);
+          aOptions,
+          {.mMaskColor = maskColor,
+           .mHandle = &resultHandle,
+           .mAccelOnly = true});
     }
   }
   return false;
@@ -4274,8 +4262,10 @@ already_AddRefed<TextureHandle> SharedContextWebgl::ResolveFilterInputAccel(
         // If the pattern is transform-invariant and the rect clips to
         // the viewport, just clip drawing to the viewport to avoid
         // transform issues.
-        if (DrawRectAccel(*clipped, aPattern, aOptions, Nothing(), nullptr,
-                          false, false, true)) {
+        if (DrawRectAccel(*clipped, aPattern, aOptions,
+                          {.mTransformed = false,
+                           .mClipped = false,
+                           .mAccelOnly = true})) {
           return handle.forget();
         }
         return nullptr;
@@ -4283,8 +4273,8 @@ already_AddRefed<TextureHandle> SharedContextWebgl::ResolveFilterInputAccel(
     }
     if (RectInsidePrecisionLimits(xformRect)) {
       if (SupportsPattern(aPattern)) {
-        if (DrawRectAccel(NarrowToFloat(rect), aPattern, aOptions, Nothing(),
-                          nullptr, true, true, true)) {
+        if (DrawRectAccel(NarrowToFloat(rect), aPattern, aOptions,
+                          {.mAccelOnly = true})) {
           return handle.forget();
         }
         return nullptr;
@@ -4292,8 +4282,8 @@ already_AddRefed<TextureHandle> SharedContextWebgl::ResolveFilterInputAccel(
       if (aPattern.GetType() == PatternType::LINEAR_GRADIENT) {
         if (Maybe<SurfacePattern> surface =
                 aDT->LinearGradientToSurface(xformRect, aPattern)) {
-          if (DrawRectAccel(NarrowToFloat(rect), *surface, aOptions, Nothing(),
-                            nullptr, true, true, true)) {
+          if (DrawRectAccel(NarrowToFloat(rect), *surface, aOptions,
+                            {.mAccelOnly = true})) {
             return handle.forget();
           }
           return nullptr;
@@ -4472,7 +4462,7 @@ bool DrawTargetWebgl::TryFillRectAccel(const RectDouble& aRect,
       // If the pattern is transform-invariant and the rect clips to the
       // viewport, just clip drawing to the viewport to avoid transform
       // issues.
-      DrawRect(*clipped, aPattern, aOptions, Nothing(), nullptr, false);
+      DrawRect(*clipped, aPattern, aOptions, {.mTransformed = false});
       return true;
     }
   }
@@ -4486,8 +4476,8 @@ bool DrawTargetWebgl::TryFillRectAccel(const RectDouble& aRect,
   if (aPattern.GetType() == PatternType::LINEAR_GRADIENT) {
     if (Maybe<SurfacePattern> surface =
             LinearGradientToSurface(xformRect, aPattern)) {
-      return DrawRect(NarrowToFloat(aRect), *surface, aOptions, Nothing(),
-                      nullptr, true, true, true);
+      return DrawRect(NarrowToFloat(aRect), *surface, aOptions,
+                      {.mAccelOnly = true});
     }
   }
   return false;
@@ -5082,8 +5072,10 @@ bool SharedContextWebgl::DrawWGRPath(
     // location.
     mCurrentTarget->mProfile.OnCacheHit();
     return DrawRectAccel(Rect(aIntBounds.TopLeft(), Size(1, 1)), aPattern,
-                         aOptions, Nothing(), nullptr, false, true, true, false,
-                         nullptr, &aEntry->GetVertexRange());
+                         aOptions,
+                         {.mTransformed = false,
+                          .mAccelOnly = true,
+                          .mVertexRange = &aEntry->GetVertexRange()});
   }
 
   // printf_stderr("Generating... verbs %d, points %d\n",
@@ -5219,8 +5211,11 @@ bool SharedContextWebgl::DrawWGRPath(
       SurfacePattern maskPattern(nullptr, ExtendMode::CLAMP,
                                  Matrix::Translation(aQuantBounds.TopLeft()),
                                  SamplingFilter::GOOD);
-      return DrawRectAccel(aQuantBounds, maskPattern, aOptions, aColor, &handle,
-                           false, true, true);
+      return DrawRectAccel(aQuantBounds, maskPattern, aOptions,
+                           {.mMaskColor = aColor,
+                            .mHandle = &handle,
+                            .mTransformed = false,
+                            .mAccelOnly = true});
     }
   } else {
     // Remember the vertex range in the cache entry so that it can be
@@ -5232,8 +5227,10 @@ bool SharedContextWebgl::DrawWGRPath(
     // Finally, draw the uploaded vertex data.
     mCurrentTarget->mProfile.OnCacheMiss();
     return DrawRectAccel(Rect(aIntBounds.TopLeft(), Size(1, 1)), aPattern,
-                         aOptions, Nothing(), nullptr, false, true, true, false,
-                         nullptr, &vertexRange);
+                         aOptions,
+                         {.mTransformed = false,
+                          .mAccelOnly = true,
+                          .mVertexRange = &vertexRange});
   }
   // If we failed to draw the vertex data for some reason, then fall back
   // to the texture rasterization path.
@@ -5369,8 +5366,11 @@ bool SharedContextWebgl::DrawPathAccel(
         (realOrigin - entry->GetOrigin()) + entry->GetBounds().TopLeft();
     SurfacePattern pathPattern(nullptr, ExtendMode::CLAMP,
                                Matrix::Translation(offset), filter);
-    return DrawRectAccel(quantBounds, pathPattern, aOptions, shadowColor,
-                         &handle, false, true, true);
+    return DrawRectAccel(quantBounds, pathPattern, aOptions,
+                         {.mMaskColor = shadowColor,
+                          .mHandle = &handle,
+                          .mTransformed = false,
+                          .mAccelOnly = true});
   }
 
   if (mPathVertexCapacity > 0 && !handle && entry && !aShadow &&
@@ -5521,8 +5521,10 @@ bool SharedContextWebgl::DrawPathAccel(
       // valid texture handle after this, then link it to the entry.
       // Otherwise, we might have to fall back to software drawing the
       // path, so unlink it from the entry.
-      if (DrawRectAccel(quantBounds, pathPattern, aOptions, shadowColor,
-                        &handle, false, true) &&
+      if (DrawRectAccel(quantBounds, pathPattern, aOptions,
+                        {.mMaskColor = shadowColor,
+                         .mHandle = &handle,
+                         .mTransformed = false}) &&
           handle) {
         if (entry) {
           entry->Link(handle, patternOffset);
@@ -5634,7 +5636,7 @@ void DrawTargetWebgl::Mask(const Pattern& aSource, const Pattern& aMask,
                              ? maskPattern.mSamplingRect
                              : maskPattern.mSurface->GetRect();
   DrawRect(maskPattern.mMatrix.TransformBounds(Rect(samplingRect)), maskPattern,
-           aOptions, Some(sourceColor));
+           aOptions, {.mMaskColor = Some(sourceColor)});
 }
 
 void DrawTargetWebgl::MaskSurface(const Pattern& aSource, SourceSurface* aMask,
@@ -5649,7 +5651,7 @@ void DrawTargetWebgl::MaskSurface(const Pattern& aSource, SourceSurface* aMask,
         aMask, ExtendMode::CLAMP,
         Matrix::Translation(aOffset + aMask->GetRect().TopLeft()));
     DrawRect(Rect(aOffset, Size(aMask->GetSize())), pattern, aOptions,
-             Some(sourceColor));
+             {.mMaskColor = Some(sourceColor)});
   }
 }
 
@@ -5819,9 +5821,9 @@ bool DrawTargetWebgl::StrokeLineAccel(const Point& aStart, const Point& aEnd,
     Matrix lineXform(dirX.x, dirX.y, dirY.x, dirY.y, start.x - 0.5f * dirY.x,
                      start.y - 0.5f * dirY.y);
     if (PrepareContext() &&
-        mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
-                                      Nothing(), nullptr, true, true, true,
-                                      false, nullptr, nullptr, &lineXform)) {
+        mSharedContext->DrawRectAccel(
+            Rect(0, 0, 1, 1), aPattern, aOptions,
+            {.mAccelOnly = true, .mRectXform = &lineXform})) {
       return true;
     }
   }
@@ -6344,8 +6346,10 @@ bool SharedContextWebgl::DrawGlyphsAccel(ScaledFont* aFont,
     SurfacePattern pattern(nullptr, ExtendMode::CLAMP,
                            Matrix::Translation(intBounds.TopLeft()));
     if (DrawRectAccel(Rect(intBounds), pattern, aOptions,
-                      useBitmaps ? Nothing() : Some(color), &handle, false,
-                      true, true)) {
+                      {.mMaskColor = useBitmaps ? Nothing() : Some(color),
+                       .mHandle = &handle,
+                       .mTransformed = false,
+                       .mAccelOnly = true})) {
       return true;
     }
   } else {
@@ -6399,8 +6403,9 @@ bool SharedContextWebgl::DrawGlyphsAccel(ScaledFont* aFont,
         SurfacePattern pattern(textSurface, ExtendMode::CLAMP,
                                Matrix::Translation(intBounds.TopLeft()));
         if (DrawRectAccel(Rect(intBounds), pattern, aOptions,
-                          useBitmaps ? Nothing() : Some(color), &handle, false,
-                          true) &&
+                          {.mMaskColor = useBitmaps ? Nothing() : Some(color),
+                           .mHandle = &handle,
+                           .mTransformed = false}) &&
             handle) {
           // If drawing succeeded, then the text surface was uploaded to
           // a texture handle. Assign it to the glyph cache entry.
@@ -6528,9 +6533,10 @@ bool DrawTargetWebgl::FlushFromSkia() {
     // If the Skia target is clear, then there is no need to use a snapshot.
     // Directly clear the WebGL target instead.
     if (mIsClear) {
-      if (!DrawRect(Rect(GetRect()), GetClearPattern(),
-                    DrawOptions(1.0f, CompositionOp::OP_SOURCE), Nothing(),
-                    nullptr, false, false, true)) {
+      if (!DrawRect(
+              Rect(GetRect()), GetClearPattern(),
+              DrawOptions(1.0f, CompositionOp::OP_SOURCE),
+              {.mTransformed = false, .mClipped = false, .mAccelOnly = true})) {
         mWebglValid = false;
         return false;
       }
@@ -6563,8 +6569,12 @@ bool DrawTargetWebgl::FlushFromSkia() {
     SurfacePattern pattern(skiaSnapshot, ExtendMode::CLAMP);
     // If there is a layer, blend the snapshot with the WebGL context.
     if (!DrawRect(Rect(GetRect()), pattern,
-                  DrawOptions(1.0f, CompositionOp::OP_OVER), Nothing(),
-                  &mSnapshotTexture, false, false, true, true)) {
+                  DrawOptions(1.0f, CompositionOp::OP_OVER),
+                  {.mHandle = &mSnapshotTexture,
+                   .mTransformed = false,
+                   .mClipped = false,
+                   .mAccelOnly = true,
+                   .mForceUpdate = true})) {
       // If accelerated drawing failed for some reason, then leave the Skia
       // target unchanged.
       mWebglValid = false;
@@ -6670,7 +6680,7 @@ void DrawTargetWebgl::EndFrame() {
     // acceleration.
     IntRect corner = IntRect(mSize.width - 16, 0, 16, 16).Intersect(GetRect());
     DrawRect(Rect(corner), ColorPattern(DeviceColor(0.0f, 1.0f, 0.0f, 1.0f)),
-             DrawOptions(), Nothing(), nullptr, false, false);
+             DrawOptions(), {.mTransformed = false, .mClipped = false});
   }
   mProfile.EndFrame();
   // Ensure we're not somehow using more than the allowed texture memory.
