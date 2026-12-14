@@ -7,6 +7,7 @@
 
 #include <utility>
 
+#include "mozilla/a11y/BatchedPerfMetrics.h"
 #include "mozilla/a11y/PDocAccessibleParent.h"
 #include "mozilla/a11y/RemoteAccessible.h"
 #include "mozilla/dom/BrowserBridgeParent.h"
@@ -96,6 +97,7 @@ class DocAccessibleParent : public RemoteAccessible,
   void MarkAsShutdown() {
     MOZ_ASSERT(mChildDocs.IsEmpty());
     MOZ_ASSERT(mAccessibles.Count() == 0);
+    MOZ_ASSERT(mPerformanceData.IsEmpty());
     mShutdown = true;
   }
 
@@ -456,6 +458,15 @@ class DocAccessibleParent : public RemoteAccessible,
   bool mIsCaretAtEndOfLine;
   LayoutDeviceIntRect mCaretRect;
   nsTArray<TextRangeData> mTextSelections;
+
+  /**
+   * The durations for this document, or null once it is shut down.
+   */
+  nsTArray<TimeDuration>* PerformanceData() {
+    return mShutdown ? nullptr : &mPerformanceData;
+  }
+
+  nsTArray<TimeDuration> mPerformanceData;
 
   static uint64_t sMaxDocID;
   static nsTHashMap<nsUint64HashKey, DocAccessibleParent*>& LiveDocs() {

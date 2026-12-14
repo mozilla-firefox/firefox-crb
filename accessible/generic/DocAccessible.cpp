@@ -693,6 +693,8 @@ void DocAccessible::Shutdown() {
 
   HyperTextAccessible::Shutdown();
 
+  SubmitAccumulatedMetrics(std::move(mPerformanceData));
+
   MOZ_ASSERT(GetAccService());
   GetAccService()->NotifyOfDocumentShutdown(this, mDocumentNode);
   mDocumentNode = nullptr;
@@ -1798,9 +1800,8 @@ void DocAccessible::ProcessInvalidationList() {
 void DocAccessible::ProcessQueuedCacheUpdates(uint64_t aInitialDomains) {
   AUTO_PROFILER_MARKER_UNTYPED("DocAccessible::ProcessQueuedCacheUpdates", A11Y,
                                {});
-  PerfStats::AutoMetricRecording<
-      PerfStats::Metric::A11Y_ProcessQueuedCacheUpdate>
-      autoRecording;
+  AutoAccumulatedBatchedMetric<PerfStats::Metric::A11Y_ProcessQueuedCacheUpdate>
+      autoRecording(PerformanceData());
   // DO NOT ADD CODE ABOVE THIS BLOCK: THIS CODE IS MEASURING TIMINGS.
 
   nsTArray<CacheData> data;
