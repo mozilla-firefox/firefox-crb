@@ -752,6 +752,15 @@ export const AIWindowUI = {
    *
    * @private
    */
+  /**
+   * @param {Window} win
+   * @returns {boolean} Whether the open sidebar shows its conversation
+   *   starters, which it doesn't once its chat has started.
+   */
+  sidebarShowsStarters(win) {
+    return !!this._getSidebarAiWindow(win)?.showStarters;
+  },
+
   _getSidebarAiWindow(win) {
     if (!this.isSidebarOpen(win)) {
       return null;

@@ -43,12 +43,23 @@ function starterLayout(maxItems, reserved, dynamic) {
   });
 }
 
+const SIDEBAR_DYNAMIC = Object.freeze({
+  sources: [STARTER_SOURCE.SIDEBAR_LLM, STARTER_SOURCE.STATIC],
+  // Model starters replace static ones rather than mix.
+  exclusive: true,
+});
+
+/**
+ * @param {number} maxItems
+ * @returns {StarterLayout} The sidebar's layout with room for this many
+ *   starters, as many as the Suggestions Bar's actions it shows.
+ */
+export function sidebarLayout(maxItems) {
+  return starterLayout(maxItems, [RESERVED_RESUME_SLOT], SIDEBAR_DYNAMIC);
+}
+
 export const STARTER_LAYOUTS = Object.freeze({
-  sidebar: starterLayout(MAX_SIDEBAR_STARTERS, [RESERVED_RESUME_SLOT], {
-    sources: [STARTER_SOURCE.SIDEBAR_LLM, STARTER_SOURCE.STATIC],
-    // Model starters replace static ones rather than mix.
-    exclusive: true,
-  }),
+  sidebar: sidebarLayout(MAX_SIDEBAR_STARTERS),
   fullpage: starterLayout(
     MAX_FULLPAGE_STARTERS,
     Array(MAX_RESUME_STARTERS).fill(RESERVED_RESUME_SLOT),
