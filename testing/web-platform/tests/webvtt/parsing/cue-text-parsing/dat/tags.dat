@@ -212,3 +212,43 @@ a<lang.d e>b</lang>c
 |   lang="e"
 |   "b"
 | "c"
+
+#data
+<v \t a \t\n b  >test
+#errors
+#document-fragment
+| <span>
+|   title="a b"
+|   "test"
+
+#data
+<lang  en-US >test
+#errors
+#document-fragment
+| <span>
+|   lang="en-US"
+|   "test"
+
+#data
+<lang en&#45;US>test
+#errors
+#document-fragment
+| <span>
+|   lang="en-US"
+|   "test"
+
+#data
+<v &#38;lt;Bob>test
+#errors
+#document-fragment
+| <span>
+|   title="&lt;Bob"
+|   "test"
+
+#data
+<toString>a</toString><constructor>b</constructor><__proto__>c</__proto__>
+#errors
+#document-fragment
+| "a"
+| "b"
+| "c"
