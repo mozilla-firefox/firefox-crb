@@ -18,6 +18,9 @@
 
 namespace js {
 
+// V8's kJSRegexpStaticOffsetsVectorSize counts individual offsets.
+constexpr int32_t GlobalModeCachePairCount = 64;
+
 struct MatchPair final {
   int32_t start;
   int32_t limit;
@@ -51,8 +54,7 @@ struct MatchPair final {
   }
 };
 
-// MachPairs is used as base class for VectorMatchPairs but can also be
-// stack-allocated (without a Vector) in JIT code.
+// MatchPairs can reference caller-owned storage or back a VectorMatchPairs.
 class MatchPairs {
  protected:
   /* Length of pairs_. */
@@ -62,7 +64,6 @@ class MatchPairs {
   MatchPair* pairs_;
 
  protected:
-  /* Not used directly: use VectorMatchPairs. */
   MatchPairs() : pairCount_(0), pairs_(nullptr) {}
 
  protected:
@@ -76,6 +77,9 @@ class MatchPairs {
   }
 
  public:
+  MatchPairs(MatchPair* pairs, uint32_t pairCount)
+      : pairCount_(pairCount), pairs_(pairs) {}
+
   void checkAgainst(size_t inputLength) {
 #ifdef DEBUG
     for (size_t i = 0; i < pairCount_; i++) {
