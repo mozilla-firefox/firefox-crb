@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
 import os
 import shutil
@@ -23,6 +25,7 @@ import subprocess
 import sys
 from enum import Enum
 from pathlib import Path
+from random import Random
 from typing import Optional, Union
 from urllib.parse import urlparse
 
@@ -40,6 +43,7 @@ SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 TOPSRCDIR = os.path.join(SCRIPT_DIR, "../../..")
 ANDROID_TEST = os.path.join(TOPSRCDIR, "mobile/android/test_infra")
 FENIX_TAE_JOURNEYS_CONFIG = "fenix/arm-tae-tests.yml"
+SHUFFLE_SHARD_COUNT = 24
 
 
 def setup_logging():
@@ -103,6 +107,47 @@ def setup_environment():
     ])
 
 
+def shuffle_seed(value, task_id):
+    if value == "auto":
+        if not task_id:
+            raise ValueError(
+                "Set an explicit FENIX_TAE_SHUFFLE_SEED when TASK_ID is missing"
+            )
+        digest = hashlib.sha256(task_id.encode()).digest()
+        return int.from_bytes(digest[:8], "big") >> 1
+
+    seed = int(value)
+    if not 0 <= seed < 2**63:
+        raise ValueError(
+            "FENIX_TAE_SHUFFLE_SEED must be a non-negative signed 64-bit integer"
+        )
+    return seed
+
+
+def shuffle_shards(plan, seed):
+    if not plan:
+        raise ValueError("Flank did not discover any test matrices to shuffle")
+
+    rng = Random(seed)
+    for matrix in plan.values():
+        # Canonicalize discovery output so Flank's original groups do not affect replay.
+        targets = sorted(
+            target for shard in matrix["shards"].values() for target in shard
+        )
+        if not targets or len(targets) != len(set(targets)):
+            raise ValueError(
+                "Flank must discover a non-empty set of unique test targets"
+            )
+
+        rng.shuffle(targets)
+        shard_count = min(SHUFFLE_SHARD_COUNT, len(targets))
+        matrix["shards"] = {
+            f"shard-{index}": targets[index::shard_count]
+            for index in range(shard_count)
+        }
+    return plan
+
+
 def execute_tests(
     flank_config: str,
     apk_app: Path,
@@ -163,6 +208,38 @@ def execute_tests(
     # Add androidTest APK if provided (optional) as robo test or instrumentation test
     if apk_test:
         flank_command.extend(["--test", str(apk_test)])
+
+    configured_seed = os.environ.get("FENIX_TAE_SHUFFLE_SEED")
+    if configured_seed is not None:
+        seed = shuffle_seed(configured_seed, os.environ.get("TASK_ID"))
+        logging.info("Fenix journeys shuffle seed: %s", seed)
+        flank_command.extend([
+            "--test-runner-class",
+            "androidx.test.runner.FenixTestRunner",
+            "--no-use-orchestrator",
+            "--num-flaky-test-attempts",
+            "0",
+            "--max-test-shards",
+            str(SHUFFLE_SHARD_COUNT),
+            "--environment-variables",
+            f"taeShuffleSeed={seed},efficiencyScreenshotDir=/sdcard/Download/efficiency,"
+            "clearPackageData=false,detect-leaks=true,additionalTestOutputDir=/sdcard/Download",
+        ])
+
+        exit_code = run_command([*flank_command, "--dump-shards"], "flank.log")
+        if exit_code != 0:
+            return exit_code
+
+        default_plan = Path(ANDROID_TEST) / "android_shards.json"
+        plan = shuffle_shards(
+            json.loads(default_plan.read_text(encoding="utf-8")), seed
+        )
+        shuffle_plan = (
+            Path(Worker.RESULTS_DIR.value).parent / "FirebaseShuffleShards.json"
+        )
+        shuffle_plan.parent.mkdir(parents=True, exist_ok=True)
+        shuffle_plan.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+        flank_command.extend(["--custom-sharding-json", str(shuffle_plan)])
 
     exit_code = run_command(flank_command, "flank.log")
     if exit_code == 0:
