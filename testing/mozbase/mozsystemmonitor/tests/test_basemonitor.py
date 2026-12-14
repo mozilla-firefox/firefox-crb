@@ -172,6 +172,7 @@ class TestBaseResourceMonitor(unittest.TestCase):
         monitor = BaseResourceMonitor(poll_interval=0.25)
 
         monitor.start()
+        _wait_for_measurement(monitor)
         time.sleep(1.0)
         monitor.stop()
 
