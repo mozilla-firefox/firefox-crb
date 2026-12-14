@@ -61,8 +61,9 @@ dom-deprecated-moz-orientation-change = onmozorientationchange is deprecated. Us
 dom-deprecated-moz-lock-orientation = mozLockOrientation() is deprecated. Use orientation.lock() instead.
 dom-deprecated-moz-unlock-orientation = mozUnlockOrientation() is deprecated. Use orientation.unlock() instead.
 dom-deprecated-gamepad-hand = Gamepad.hand is non-standard and deprecated.
-dom-deprecated-gamepad-haptic-actuators = Gamepad.hapticActuators is non-standard and deprecated.
+dom-deprecated-gamepad-haptic-actuators2 = Gamepad.hapticActuators is non-standard and deprecated. Use Gamepad.vibrationActuator instead.
 dom-deprecated-gamepad-pose = Gamepad.pose is non-standard and deprecated.
+dom-deprecated-gamepad-haptic-actuator-pulse = GamepadHapticActuator.pulse() is a non-standard method and is deprecated. Use GamepadHapticActuator.playEffect() instead.
 
 ## Deprecated device sensors.
 
