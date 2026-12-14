@@ -314,14 +314,14 @@ def test_download_file_etag_changed(tmp_path):
 @responses.activate
 def test_download_file_cannot_list_cache(tmp_path, monkeypatch):
     _add_file()
-    real_listdir = util.os.listdir
+    real_iterdir = util.Path.iterdir
 
-    def listdir(path):
-        if path == str(tmp_path):
+    def iterdir(self):
+        if self == tmp_path:
             raise OSError("nope")
-        return real_listdir(path)
+        return real_iterdir(self)
 
-    monkeypatch.setattr(util.os, "listdir", listdir)
+    monkeypatch.setattr(util.Path, "iterdir", iterdir)
     target = tmp_path / "file.tgz"
     util.download_file(URL, target=str(target))
     assert target.exists()

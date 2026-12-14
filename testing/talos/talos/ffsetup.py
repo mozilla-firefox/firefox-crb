@@ -159,9 +159,9 @@ class FFSetup:
         webextensions_folder = self.test_config.get("webextensions_folder", None)
         if isinstance(webextensions_folder, str):
             folder = utils.interpolate(webextensions_folder)
-            for file in os.listdir(folder):
-                if file.endswith(".xpi"):
-                    webextensions_to_install.append(str(Path(folder, file)))
+            for file in Path(folder).iterdir():
+                if file.name.endswith(".xpi"):
+                    webextensions_to_install.append(str(file))
 
         webextensions = self.test_config.get("webextensions", None)
         if isinstance(webextensions, str):
