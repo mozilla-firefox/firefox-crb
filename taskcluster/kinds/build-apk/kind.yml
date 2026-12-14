@@ -357,11 +357,11 @@ tasks:
             symbol: focus-debug(Bat)
             platform: focus-android-all/opt
 
-    fenix-android-test-debug:
+    fenix-android-test-debug: &fenix-android-test-debug
         description: 'Fenix Debug Android Test for debugging'
         dependencies:
             build-fat-aar: build-fat-aar-android-geckoview-fat-aar/opt
-        run:
+        run: &fenix-android-test-debug-run
             gradle-build-type: androidTest
             gradle-build-name: androidTest
             gradle-build: fenix
@@ -375,6 +375,19 @@ tasks:
         treeherder:
             symbol: fenix-debug(Bat)
             platform: fenix-android-all/opt
+
+    fenix-android-test-shuffled-debug:
+        <<: *fenix-android-test-debug
+        description: Build the Fenix test APK with the seeded instrumentation runner
+        run-on-projects: []
+        run:
+            <<: *fenix-android-test-debug-run
+            gradle-extra-options:
+                - -PfenixTaeShuffleRunner
+        treeherder:
+            symbol: fenix-debug(Bat-shuffled)
+            platform: fenix-android-all/opt
+            tier: 3
 
     # android-test-nightly and android-test-beta, while still being debug builds, are meant to be signed
     # with the nightly/beta key. The Firebase testing infrastructure requires both the androidTest APK
