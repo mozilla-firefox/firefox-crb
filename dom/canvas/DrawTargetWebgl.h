@@ -399,6 +399,16 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void DrawQuad();
   void DrawTriangles(const PathVertexRange& aRange);
   void DrawQuadOrTriangles(const PathVertexRange* aRange);
+  struct SurfaceTexture {
+    RefPtr<WebGLTexture> mTex;
+    // The subrect of the backing texture that should be sampled.
+    IntRect mBounds;
+    IntSize mBackingSize;
+    IntPoint mOffset;
+    SurfaceFormat mFormat;
+  };
+  Maybe<SurfaceTexture> ResolveSurfaceTexture(const SurfacePattern& aPattern,
+                                              const DrawRectParams& aParams);
   bool DrawRectAccel(const Rect& aRect, const Pattern& aPattern,
                      const DrawOptions& aOptions,
                      const DrawRectParams& aParams = {},
