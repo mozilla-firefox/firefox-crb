@@ -70,6 +70,7 @@ import org.mozilla.fenix.components.appstate.setup.checklist.SetupChecklistState
 import org.mozilla.fenix.components.appstate.setup.checklist.getSetupChecklistCollection
 import org.mozilla.fenix.components.appstate.sports.SportsWidgetState
 import org.mozilla.fenix.components.bookmarks.lastSavedFolderCache
+import org.mozilla.fenix.components.enterprise.Enterprise
 import org.mozilla.fenix.components.ipprotection.IPProtection
 import org.mozilla.fenix.components.ipprotection.IPProtectionAuthSources
 import org.mozilla.fenix.components.lens.LensImageSearch
@@ -608,6 +609,8 @@ class Components(
     }
 
     val clientUUID by lazy { ClientUuid.build(context) }
+
+    val enterprise by lazy { Enterprise(context, core.engine, core.client, applicationScope) }
 
     val ipProtection by lazy {
         IPProtection(
