@@ -92,6 +92,7 @@
 
 #include "builtin/Boolean-inl.h"
 #include "gc/BufferAllocator-inl.h"
+#include "gc/ObjectKind-inl.h"
 #include "jit/MacroAssembler-inl.h"
 #include "jit/shared/CodeGenerator-shared-inl.h"
 #include "jit/TemplateObject-inl.h"
@@ -11180,6 +11181,58 @@ void CodeGenerator::visitWasmFinishContBind(LWasmFinishContBind* lir) {
       ToRegister(lir->outputCont()), ToRegister(lir->temp0()),
       ToRegister(lir->temp1()), lir->mir()->boundBytes());
 }
+
+// Allocate an empty ContObject. The fast path bump-allocates it in the nursery,
+// copies its header from Instance::contTemplate_, and links it into the
+// nursery continuation list. Anything the fast path cannot handle goes to the
+// ContNewEmpty VM call, which uses the same allocation site.
+void CodeGenerator::visitWasmNewEmptyCont(LWasmNewEmptyCont* lir) {
+  MOZ_ASSERT(ToRegister(lir->instance()) == InstanceReg);
+  Register output = ToRegister(lir->output());
+  Register allocSite = ToRegister(lir->allocSite());
+  Register temp = ToRegister(lir->temp0());
+  Register list = ToRegister(lir->temp1());
+  const wasm::TrapSiteDesc trapSiteDesc = lir->mir()->trapSiteDesc();
+
+  // Slow path: call ContNewEmpty(instance, allocSite).
+  MOZ_ASSERT(wasm::SASigContNewEmpty.failureMode ==
+             wasm::FailureMode::FailOnNullPtr);
+  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
+    callWasmAllocFun(lir, wasm::SymbolicAddress::ContNewEmpty, {allocSite},
+                     output, trapSiteDesc);
+    masm.jump(ool.rejoin());
+  });
+  addOutOfLineCode(ool, lir->mir());
+  Label* fail = ool->entry();
+
+  masm.wasmBranchIfMustAllocateInVM(InstanceReg, allocSite, temp, fail);
+
+  // Fast path: allocate in the nursery, falling back if it is full.
+  gc::AllocKind allocKind = gc::GetGCObjectKind(&wasm::ContObject::class_);
+  masm.wasmBumpPointerAllocate(InstanceReg, output, allocSite, temp, fail,
+                               gc::Arena::thingSize(allocKind));
+
+  // Copy the shape, slots and elements from the template, and leave the
+  // fixed slots undefined (no stack yet). This reuses the list register.
+  Register templateObj = list;
+  masm.loadPtr(Address(InstanceReg, wasm::Instance::offsetOfContTemplate()),
+               templateObj);
+  masm.loadObjShapeUnsafe(templateObj, temp);
+  masm.storeObjShape(temp, output,
+                     [](MacroAssembler& masm, const Address& addr) {});
+  masm.loadPtr(Address(templateObj, NativeObject::offsetOfSlots()), temp);
+  masm.storePtr(temp, Address(output, NativeObject::offsetOfSlots()));
+  masm.loadPtr(Address(templateObj, NativeObject::offsetOfElements()), temp);
+  masm.storePtr(temp, Address(output, NativeObject::offsetOfElements()));
+  for (size_t i = 0; i < gc::GetGCKindSlots(allocKind); i++) {
+    masm.storeValue(UndefinedValue(),
+                    Address(output, NativeObject::getFixedSlotOffset(i)));
+  }
+
+  wasm::EmitAddNurseryCont(masm, InstanceReg, output, list, temp);
+
+  masm.bind(ool->rejoin());
+}
 #endif  // ENABLE_WASM_JSPI
 
 void CodeGenerator::visitWasmCallLandingPrePad(LWasmCallLandingPrePad* lir) {
@@ -21634,31 +21687,20 @@ void CodeGenerator::visitWasmRefCastConcrete(LWasmRefCastConcrete* ins) {
   }
 }
 
-void CodeGenerator::callWasmStructAllocFun(
-    LInstruction* lir, wasm::SymbolicAddress fun, Register typeDefIndex,
-    Register allocSite, Register output,
-    const wasm::TrapSiteDesc& trapSiteDesc) {
-  MOZ_ASSERT(fun == wasm::SymbolicAddress::StructNewIL_true ||
-             fun == wasm::SymbolicAddress::StructNewIL_false ||
-             fun == wasm::SymbolicAddress::StructNewOOL_true ||
-             fun == wasm::SymbolicAddress::StructNewOOL_false);
-  MOZ_ASSERT(wasm::SASigStructNewIL_true.failureMode ==
-             wasm::FailureMode::FailOnNullPtr);
-  MOZ_ASSERT(wasm::SASigStructNewIL_false.failureMode ==
-             wasm::FailureMode::FailOnNullPtr);
-  MOZ_ASSERT(wasm::SASigStructNewOOL_true.failureMode ==
-             wasm::FailureMode::FailOnNullPtr);
-  MOZ_ASSERT(wasm::SASigStructNewOOL_false.failureMode ==
-             wasm::FailureMode::FailOnNullPtr);
-
+void CodeGenerator::callWasmAllocFun(LInstruction* lir,
+                                     wasm::SymbolicAddress fun,
+                                     std::initializer_list<Register> args,
+                                     Register output,
+                                     const wasm::TrapSiteDesc& trapSiteDesc) {
   masm.Push(InstanceReg);
   int32_t framePushedAfterInstance = masm.framePushed();
   saveLive(lir);
 
   masm.setupWasmABICall(fun);
   masm.passABIArg(InstanceReg);
-  masm.passABIArg(typeDefIndex);
-  masm.passABIArg(allocSite);
+  for (Register arg : args) {
+    masm.passABIArg(arg);
+  }
   int32_t instanceOffset = masm.framePushed() - framePushedAfterInstance;
   CodeOffset offset =
       masm.callWithABI(trapSiteDesc.bytecodeOffset, fun,
@@ -21677,6 +21719,26 @@ void CodeGenerator::callWasmStructAllocFun(
 
   masm.wasmTrapOnFailedInstanceCall(output, wasm::FailureMode::FailOnNullPtr,
                                     wasm::Trap::ThrowReported, trapSiteDesc);
+}
+
+void CodeGenerator::callWasmStructAllocFun(
+    LInstruction* lir, wasm::SymbolicAddress fun, Register typeDefIndex,
+    Register allocSite, Register output,
+    const wasm::TrapSiteDesc& trapSiteDesc) {
+  MOZ_ASSERT(fun == wasm::SymbolicAddress::StructNewIL_true ||
+             fun == wasm::SymbolicAddress::StructNewIL_false ||
+             fun == wasm::SymbolicAddress::StructNewOOL_true ||
+             fun == wasm::SymbolicAddress::StructNewOOL_false);
+  MOZ_ASSERT(wasm::SASigStructNewIL_true.failureMode ==
+             wasm::FailureMode::FailOnNullPtr);
+  MOZ_ASSERT(wasm::SASigStructNewIL_false.failureMode ==
+             wasm::FailureMode::FailOnNullPtr);
+  MOZ_ASSERT(wasm::SASigStructNewOOL_true.failureMode ==
+             wasm::FailureMode::FailOnNullPtr);
+  MOZ_ASSERT(wasm::SASigStructNewOOL_false.failureMode ==
+             wasm::FailureMode::FailOnNullPtr);
+
+  callWasmAllocFun(lir, fun, {typeDefIndex, allocSite}, output, trapSiteDesc);
 }
 
 void CodeGenerator::visitWasmNewStructObject(LWasmNewStructObject* lir) {
@@ -21735,33 +21797,8 @@ void CodeGenerator::callWasmArrayAllocFun(
   MOZ_ASSERT(wasm::SASigArrayNew_false.failureMode ==
              wasm::FailureMode::FailOnNullPtr);
 
-  masm.Push(InstanceReg);
-  int32_t framePushedAfterInstance = masm.framePushed();
-  saveLive(lir);
-
-  masm.setupWasmABICall(fun);
-  masm.passABIArg(InstanceReg);
-  masm.passABIArg(numElements);
-  masm.passABIArg(typeDefIndex);
-  masm.passABIArg(allocSite);
-  int32_t instanceOffset = masm.framePushed() - framePushedAfterInstance;
-  CodeOffset offset =
-      masm.callWithABI(trapSiteDesc.bytecodeOffset, fun,
-                       mozilla::Some(instanceOffset), ABIType::General);
-  masm.storeCallPointerResult(output);
-
-  markSafepointAt(offset.offset(), lir);
-  lir->safepoint()->setFramePushedAtStackMapBase(framePushedAfterInstance);
-  lir->safepoint()->setWasmSafepointKind(WasmSafepointKind::CodegenCall);
-
-  restoreLive(lir);
-  masm.Pop(InstanceReg);
-#if JS_CODEGEN_ARM64
-  masm.syncStackPtr();
-#endif
-
-  masm.wasmTrapOnFailedInstanceCall(output, wasm::FailureMode::FailOnNullPtr,
-                                    wasm::Trap::ThrowReported, trapSiteDesc);
+  callWasmAllocFun(lir, fun, {numElements, typeDefIndex, allocSite}, output,
+                   trapSiteDesc);
 }
 
 void CodeGenerator::visitWasmNewArrayObject(LWasmNewArrayObject* lir) {
