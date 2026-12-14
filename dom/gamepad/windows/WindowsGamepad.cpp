@@ -1453,7 +1453,8 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
                              GamepadHapticEffectType, uint64_t aDuration,
                              uint64_t aStartDelay, double aStrongMagnitude,
-                             double aWeakMagnitude, uint64_t aToken) {
+                             double aWeakMagnitude, double, double,
+                             uint64_t aToken) {
   if (!gMonitorThread) {
     ResolveHapticTokenComplete(aToken);
     return;
