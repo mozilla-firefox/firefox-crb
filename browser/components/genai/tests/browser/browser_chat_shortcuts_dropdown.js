@@ -301,3 +301,65 @@ add_task(async function test_ask_dropdown_placeholder_without_provider_name() {
     await SpecialPowers.popPrefEnv();
   }
 });
+
+/**
+ * Check that switching tabs closes the bar while the feature gate is on.
+ */
+add_task(async function test_tab_switch_closes_bar() {
+  await SpecialPowers.pushPrefEnv({ set: MORE_ACTIONS_PREFS });
+
+  await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
+    const panel = await showSelectionMenu(browser);
+
+    const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+    const otherTab = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      "about:blank"
+    );
+    await hidden;
+    Assert.equal(panel.state, "closed", "Switching tabs closes the bar");
+
+    BrowserTestUtils.removeTab(otherTab);
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+/**
+ * Check that switching tabs doesn't dismiss the bar ourselves while the feature
+ * gate is off, where the bar is anchored to the browser and closes natively.
+ */
+add_task(async function test_tab_switch_does_not_hide_without_feature_gate() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS.filter(
+        ([name]) => name != "browser.highlightToSearch.featureGate"
+      ),
+      ["browser.highlightToSearch.featureGate", false],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab("data:text/plain,hi", async browser => {
+    const panel = await showSelectionMenu(browser);
+
+    const originalHide = panel.hide;
+    let hideCalls = 0;
+    panel.hide = () => {
+      hideCalls++;
+      originalHide();
+    };
+
+    const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+    const otherTab = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      "about:blank"
+    );
+    await hidden;
+    Assert.equal(hideCalls, 0, "Switching tabs doesn't hide the bar directly");
+
+    panel.hide = originalHide;
+    BrowserTestUtils.removeTab(otherTab);
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
