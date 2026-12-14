@@ -362,6 +362,8 @@ var DownloadsPanel = {
       DownloadsView.richListBox.selectedIndex = 0;
     }
 
+    DownloadsView.updatePdfDefaultButtons();
+
     this._focusPanel();
   },
 
@@ -926,6 +928,8 @@ var DownloadsView = {
       }
     }
 
+    this.updatePdfDefaultButtons();
+
     this._itemCountChanged();
   },
 
@@ -990,6 +994,12 @@ var DownloadsView = {
   // User interface event functions
 
   onDownloadClick(aEvent) {
+    // Intercept download clicks if the user would be clicking one of
+    // the "set as default PDF application" buttons instead
+    if (aEvent.target.closest(".downloadPdfDefaultButtons")) {
+      return;
+    }
+
     // Handle primary clicks in the main area only:
     if (aEvent.button == 0 && aEvent.target.closest(".downloadMainArea")) {
       let target = aEvent.target.closest("richlistitem");
@@ -1036,7 +1046,8 @@ var DownloadsView = {
     // event has already been handled by the button itself.
     if (
       aEvent.originalTarget.hasAttribute("command") ||
-      aEvent.originalTarget.hasAttribute("oncommand")
+      aEvent.originalTarget.hasAttribute("oncommand") ||
+      aEvent.target.closest?.(".downloadPdfDefaultButtons")
     ) {
       return;
     }
@@ -1052,6 +1063,22 @@ var DownloadsView = {
       if (readyToDownload) {
         goDoCommand("downloadsCmd_doDefault");
       }
+    }
+  },
+
+  updatePdfDefaultButtons() {
+    let canShow = DownloadsViewUI.canShowPdfDefaultButtons();
+    let newestPdf = canShow
+      ? this._downloads.find(d =>
+          DownloadsCommon.isFileOfType(d, "application/pdf")
+        )
+      : null;
+    for (let [download, viewItem] of this._visibleViewItems) {
+      viewItem.updatePdfDefaultButtons(
+        download == newestPdf
+          ? DownloadsViewUI.getPdfDefaultButtonState(download)
+          : { open: false, alwaysOpen: false }
+      );
     }
   },
 
@@ -1202,6 +1229,9 @@ class DownloadsViewItem extends DownloadsViewUI.DownloadElementShell {
     if (this.downloadState !== newState) {
       this.downloadState = newState;
       this._updateState();
+      if (newState == DownloadsCommon.DOWNLOAD_FINISHED) {
+        DownloadsView.updatePdfDefaultButtons();
+      }
     } else {
       this._updateStateInner();
     }
@@ -1303,6 +1333,61 @@ class DownloadsViewItem extends DownloadsViewUI.DownloadElementShell {
     // We explicitly close the panel here to give the user the feedback that
     // their click has been received, and we're handling the action.
     DownloadsPanel.hidePanel();
+  }
+
+  downloadsCmd_pdfOpenInFirefox() {
+    super.downloadsCmd_pdfOpenInFirefox();
+    DownloadsPanel.hidePanel();
+  }
+
+  downloadsCmd_pdfAlwaysOpenInFirefox() {
+    super.downloadsCmd_pdfAlwaysOpenInFirefox();
+    DownloadsPanel.hidePanel();
+  }
+
+  /**
+   * Shows or hides the "Open" / "Always open in Firefox" buttons.
+   *
+   * @param {{ open: boolean, alwaysOpen: boolean }} state
+   */
+  updatePdfDefaultButtons({ open, alwaysOpen }) {
+    if (!open && !alwaysOpen && !this._pdfDefaultButtons) {
+      return;
+    }
+    if (!this._pdfDefaultButtons) {
+      this._pdfDefaultButtons = this._createPdfDefaultButtons();
+    }
+    let [openButton, alwaysOpenButton] = this._pdfDefaultButtons.children;
+    openButton.hidden = !open;
+    alwaysOpenButton.hidden = !alwaysOpen;
+    this._pdfDefaultButtons.hidden = !open && !alwaysOpen;
+  }
+
+  _createPdfDefaultButtons() {
+    let container = document.createElement("div");
+    container.className = "downloadPdfDefaultButtons";
+    for (let [l10nId, command, type] of [
+      ["downloads-pdf-open-in-firefox", "downloadsCmd_pdfOpenInFirefox"],
+      [
+        "downloads-pdf-always-open-in-firefox",
+        "downloadsCmd_pdfAlwaysOpenInFirefox",
+        "primary",
+      ],
+    ]) {
+      let button = document.createElement("moz-button");
+      document.l10n.setAttributes(button, l10nId);
+      button.setAttribute("size", "small");
+      if (type) {
+        button.setAttribute("type", type);
+      }
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        this.doCommand(command);
+      });
+      container.append(button);
+    }
+    this.element.querySelector(".downloadContainer").append(container);
+    return container;
   }
 
   downloadsCmd_alwaysOpenSimilarFiles() {

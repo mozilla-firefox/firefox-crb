@@ -15,12 +15,15 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  DownloadUIHelper: "resource://gre/modules/DownloadUIHelper.sys.mjs",
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   DownloadsCommon:
     "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+  ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(
@@ -55,6 +58,13 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "safeBrowsingAllowOverride",
   "browser.safebrowsing.allowOverride",
   true
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "pdfjsDisabled",
+  "pdfjs.disabled",
+  false
 );
 
 import { Integration } from "resource://gre/modules/Integration.sys.mjs";
@@ -220,6 +230,40 @@ export var DownloadsViewUI = {
       download.target.size
     );
     return formatValue("downloads-size-with-units", { size, unit });
+  },
+
+  /**
+   * Whether the "set Firefox as default PDF viewer" prompt can be offered at
+   * all, independent of any particular download.
+   *
+   * @returns {boolean}
+   */
+  canShowPdfDefaultButtons() {
+    return (
+      lazy.NimbusFeatures.pdfDefaultDownloadsPanel.getVariable("enabled") &&
+      !lazy.pdfjsDisabled &&
+      lazy.ShellService.canSetAsDefaultPDFHandler &&
+      !lazy.ShellService.isDefaultHandlerFor(".pdf")
+    );
+  },
+
+  /**
+   * Which PDF default buttons to show for a download, assuming
+   * canShowPdfDefaultButtons() is true and this is the newest PDF download.
+   *
+   * @param {Download} download
+   * @returns {{ open: boolean, alwaysOpen: boolean }}
+   */
+  getPdfDefaultButtonState(download) {
+    if (!lazy.DownloadsCommon.isFileOfType(download, "application/pdf")) {
+      return { open: false, alwaysOpen: false };
+    }
+    let mimeInfo = lazy.DownloadsCommon.getMimeInfo(download);
+    return {
+      // "Open" only when a row click would launch another app.
+      open: mimeInfo?.preferredAction != Ci.nsIHandlerInfo.handleInternally,
+      alwaysOpen: true,
+    };
   },
 
   /**
@@ -1210,6 +1254,12 @@ DownloadsViewUI.DownloadElementShell = class {
         return lazy.DownloadIntegration.shouldViewDownloadInternally(
           lazy.DownloadsCommon.getMimeInfo(this.download)?.type
         );
+      case "downloadsCmd_pdfOpenInFirefox":
+      case "downloadsCmd_pdfAlwaysOpenInFirefox":
+        return lazy.DownloadsCommon.isFileOfType(
+          this.download,
+          "application/pdf"
+        );
     }
     return DownloadsViewUI.isCommandName(aCommand) && !!this[aCommand];
   }
@@ -1338,6 +1388,32 @@ DownloadsViewUI.DownloadElementShell = class {
     }
     lazy.handlerSvc.store(mimeInfo);
     lazy.DownloadsCommon.openDownload(this.download).catch(console.error);
+  }
+
+  downloadsCmd_pdfOpenInFirefox() {
+    // Open in the internal viewer for this interaction only, regardless of
+    // the preferredAction for PDFs.
+    let { source, target } = this.download;
+    lazy.DownloadUIHelper.loadFileIn(new lazy.FileUtils.File(target.path), {
+      browsingContextId: source.browsingContextId,
+      isPrivate: source.isPrivate,
+      openWhere: "tab",
+      userContextId: source.userContextId,
+    });
+  }
+
+  downloadsCmd_pdfAlwaysOpenInFirefox() {
+    let mimeInfo = lazy.DownloadsCommon.getMimeInfo(this.download);
+    if (mimeInfo) {
+      mimeInfo.preferredAction = mimeInfo.handleInternally;
+      mimeInfo.alwaysAskBeforeHandling = false;
+      lazy.handlerSvc.store(mimeInfo);
+    }
+    lazy.DownloadsCommon.openDownload(this.download, {
+      openWhere: "tab",
+    }).catch(console.error);
+    // The OS may prompt the user, so don't wait for this to settle.
+    lazy.ShellService.setAsDefaultPDFHandler(false, false).catch(console.error);
   }
 
   downloadsCmd_alwaysOpenSimilarFiles() {
