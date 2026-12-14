@@ -507,6 +507,7 @@ dependencies {
     implementation project(':components:feature-contextmenu')
     implementation project(':components:feature-customtabs')
     implementation project(':components:feature-downloads')
+    implementation project(':components:feature-enterprise')
     implementation project(':components:feature-findinpage')
     implementation project(':components:feature-fxsuggest')
     implementation project(':components:feature-importer')

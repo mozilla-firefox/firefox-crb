@@ -128,6 +128,8 @@
     <string name="preferences_debug_settings_enable_menu_customization_screen" translatable="false">Enable menu customization screen</string>
     <!-- Label for toggling Remote Crash Pull -->
     <string name="preferences_crash_pull_never_show_again" translatable="false">Never show Crash Pull</string>
+    <!-- Label for the preference that opens the debug screen of the enterprise SSO prototype -->
+    <string name="preferences_debug_settings_enterprise_sso" translatable="false">Enterprise SSO (prototype)</string>
     <!-- Label for enabling the Debug Drawer -->
     <string name="preferences_debug_settings_debug_drawer" translatable="false">Enable Debug Drawer</string>
     <!-- Label for enabling the microsurvey feature -->

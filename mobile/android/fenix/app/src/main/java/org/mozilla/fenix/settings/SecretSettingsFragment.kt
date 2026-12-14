@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.settings
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -42,6 +43,7 @@ import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.showToolbar
 import org.mozilla.fenix.ext.showToolbarWithIconButton
+import org.mozilla.fenix.settings.enterprise.EnterpriseSsoDebugActivity
 import org.mozilla.fenix.theme.FirefoxTheme
 import org.mozilla.fenix.utils.SecretSettingsPrefDefaults
 import org.mozilla.gecko.search.SearchWidgetProvider
@@ -637,6 +639,11 @@ class SecretSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFra
 
                 resources.getString(R.string.pref_key_show_debug_info) -> {
                     SecretSettingsFragmentDirections.actionSecretSettingsFragmentToDebugInfoBottomSheetFragment()
+                }
+
+                resources.getString(R.string.pref_key_enterprise_sso) -> {
+                    startActivity(Intent(requireContext(), EnterpriseSsoDebugActivity::class.java))
+                    return true
                 }
 
                 else -> return super.onPreferenceTreeClick(preference)

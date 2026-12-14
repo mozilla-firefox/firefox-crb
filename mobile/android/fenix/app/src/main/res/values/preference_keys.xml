@@ -230,6 +230,9 @@
     <!-- App icon settings-->
     <string name="pref_key_app_icon">pref_key_app_icon</string>
 
+    <!-- Enterprise SSO prototype -->
+    <string name="pref_key_enterprise_sso" translatable="false">pref_key_enterprise_sso</string>
+
     <!-- Remote Server Settings -->
     <string name="pref_key_remote_settings_server" translatable="false">pref_key_remote_settings_server</string>
     <string name="pref_key_remote_settings_server_prod" translatable="false">pref_key_remote_settings_server_prod</string>

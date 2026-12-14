@@ -48,6 +48,7 @@ projects:
     - components:feature-contextmenu
     - components:feature-customtabs
     - components:feature-downloads
+    - components:feature-enterprise
     - components:feature-findinpage
     - components:feature-fxsuggest
     - components:feature-importer

@@ -746,6 +746,17 @@
             android:name=".messaging.NotificationClickedReceiverActivity"
             android:exported="false" />
 
+        <!-- Enterprise SSO prototype. Only Secret Settings opens these activities. -->
+        <activity
+            android:name=".settings.enterprise.EnterpriseSsoDebugActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".settings.enterprise.EnterpriseSsoLoginActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false" />
+
         <activity
             android:name=".perf.StopProfilerActivity"
             android:theme="@style/StopProfilerTransparentTheme"
