@@ -701,6 +701,11 @@ latelate_variable_re = re.compile(
 # more then once.
 cached_command_results = {}
 
+# Names of the variables given to Load. Load sets them in every scope of every
+# phase, so their % defaults never apply, and ProcessVariablesAndConditionsInDict
+# leaves those defaults unexpanded in the variables dicts.
+load_variable_names = frozenset()
+
 
 def FixupPlatformCommand(cmd):
   if sys.platform == 'win32':
@@ -1229,6 +1234,9 @@ def ProcessVariablesAndConditionsInDict(the_dict, phase, variables_in,
   for key, value in the_dict.items():
     # Skip "variables", which was already processed if present.
     if key != 'variables' and isinstance(value, _str_types):
+      if (the_dict_key == 'variables' and key.endswith('%') and
+          key[:-1] in load_variable_names):
+        continue
       expanded = ExpandVariables(value, phase, variables, build_file)
       if not isinstance(expanded, _str_int_types):
         raise ValueError(
@@ -2762,6 +2770,18 @@ def SetGeneratorGlobals(generator_input_info):
 
 def Load(build_files, variables, includes, depth, generator_input_info, check,
          circular_check, duplicate_basename_check, parallel, root_targets):
+  global load_variable_names
+  load_variable_names = frozenset() if parallel else frozenset(variables)
+  try:
+    return _Load(build_files, variables, includes, depth, generator_input_info,
+                 check, circular_check, duplicate_basename_check, parallel,
+                 root_targets)
+  finally:
+    load_variable_names = frozenset()
+
+
+def _Load(build_files, variables, includes, depth, generator_input_info, check,
+          circular_check, duplicate_basename_check, parallel, root_targets):
   SetGeneratorGlobals(generator_input_info)
   # A generator can have other lists (in addition to sources) be processed
   # for rules.
