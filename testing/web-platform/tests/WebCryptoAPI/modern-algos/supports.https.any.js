@@ -396,6 +396,27 @@ test(() => {
 }, 'supports validates HKDF output length for deriveKey');
 
 test(() => {
+  const algorithm = {
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: new Uint8Array(),
+    info: new Uint8Array(),
+  };
+  assert_false(
+    SubtleCrypto.supports('deriveKey', algorithm),
+    'deriveKey without a derived key algorithm');
+  assert_false(
+    SubtleCrypto.supports('deriveKey', algorithm, undefined),
+    'deriveKey with an undefined derived key algorithm');
+  assert_false(
+    SubtleCrypto.supports('deriveKey', algorithm, null),
+    'deriveKey with a null derived key algorithm');
+  assert_false(
+    SubtleCrypto.supports('deriveKey', algorithm, 256),
+    'deriveKey with a length instead of a derived key algorithm');
+}, 'supports returns false for deriveKey without a derived key algorithm');
+
+test(() => {
   assert_false(
     SubtleCrypto.supports('importKey', {
       name: 'HMAC',
