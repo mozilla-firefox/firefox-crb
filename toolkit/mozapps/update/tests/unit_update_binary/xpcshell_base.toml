@@ -143,6 +143,8 @@ run-if = [
 ]
 reason = "Unix only test"
 
+["marFailureCompleteDirSync.js"]
+
 ["marFailureCompleteFlush.js"]
 
 ["marFailureCompleteStaleBackup.js"]
@@ -338,6 +340,8 @@ reason = "Windows only test"
 
 ["marStageFailureCompleteCopyFlush.js"]
 
+["marStageFailureCompleteDirSync.js"]
+
 ["marStageFailureCompleteFlush.js"]
 
 ["marStageFailurePartial.js"]
@@ -345,6 +349,8 @@ reason = "Windows only test"
 ["marStageFailurePartialFlush.js"]
 
 ["marStageFailurePartialZucchini.js"]
+
+["marStageFailureReplaceDirSync.js"]
 
 ["marStageSuccessComplete.js"]
 

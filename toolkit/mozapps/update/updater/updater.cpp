@@ -3274,6 +3274,22 @@ static int ProcessReplaceRequest() {
                NS_T("%s.bak/updated"), gInstallDirPath);
 #endif
 
+  // The directory where the renames below happen.
+  NS_tchar destParentDir[MAXPATHLEN];
+  NS_tsnprintf(destParentDir, sizeof(destParentDir) / sizeof(destParentDir[0]),
+               NS_T("%s"), destDir);
+  NS_tchar* destLeaf = nullptr;
+  for (NS_tchar* c = destParentDir; *c; ++c) {
+    if (*c == NS_T('/') || *c == NS_T('\\')) {
+      destLeaf = c;
+    }
+  }
+  if (!destLeaf) {
+    LOG(("ProcessReplaceRequest: destDir has no parent: " LOG_S, destDir));
+    return NO_INSTALLDIR_ERROR;
+  }
+  destLeaf[destLeaf == destParentDir ? 1 : 0] = NS_T('\0');
+
   // First try to remove the possibly existing temp directory, because if this
   // directory exists, we will fail to rename destDir.
   // No need to error check here because if this fails, we will fail in the
@@ -3318,8 +3334,14 @@ static int ProcessReplaceRequest() {
          newDir, destDir));
     copy_recursive_skiplist<0> skiplist;
     rv = ensure_copy_recursive(newDir, destDir, skiplist);
+    if (rv == OK && !sync_dir_tree(destDir)) {
+      rv = WRITE_ERROR;
+    }
   }
 #endif
+  if (rv == OK && !sync_dir(destParentDir)) {
+    rv = WRITE_ERROR;
+  }
   if (rv) {
     LOG(("Moving newDir to destDir failed, err: %d", rv));
     LOG(("Now, try to move tmpDir back to destDir"));
@@ -3537,6 +3559,12 @@ static void UpdateThreadFunc([[maybe_unused]] void* param) {
       NS_tsnprintf(updatingDir, sizeof(updatingDir) / sizeof(updatingDir[0]),
                    NS_T("%s/updating"), gWorkingDirPath);
       ensure_remove_recursive(updatingDir);
+      // Everything in the staging directory must be durable before it is
+      // reported as applied.
+      if (rv == OK && sStagedUpdate && !sync_dir_tree(gWorkingDirPath)) {
+        rv = WRITE_ERROR;
+        gSucceeded = false;
+      }
     }
   }
 
@@ -5848,6 +5876,11 @@ int DoUpdate() {
   rv = list.Draft();
   if (rv == OK) {
     rv = list.Execute();
+  }
+  // The new names must be durable before Finish removes the backups, while
+  // failing can still roll back.
+  if (rv == OK && !sStagedUpdate && !sync_dir_tree(gWorkingDirPath)) {
+    rv = WRITE_ERROR;
   }
 
   list.Finish(rv);
