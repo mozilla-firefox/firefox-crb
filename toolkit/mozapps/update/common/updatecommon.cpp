@@ -130,8 +130,13 @@ void UpdateLog::Finish() {
       written += chunkWritten;
     }
   }
+  int flushError;
+  (void)FlushFileToDisk(updateLogFP, flushError);
   fclose(updateLogFP);
   updateLogFP = nullptr;
+#else
+  int flushError;
+  (void)FlushFileToDisk(logFP, flushError);
 #endif
 
   fclose(logFP);

@@ -506,7 +506,9 @@ static void output_finish() {
       // the wrong thing for this.
       NS_tsnprintf(dstLogPath, sizeof(dstLogPath) / sizeof(dstLogPath[0]),
                    NS_T("%s\\update-elevated.log"), gPatchDirPath);
-      CopyFileW(srcLogPath, dstLogPath, false);
+      if (CopyFileW(srcLogPath, dstLogPath, false)) {
+        (void)flush_path(dstLogPath, FlushKind::Copy);
+      }
     }
   }
 #endif
