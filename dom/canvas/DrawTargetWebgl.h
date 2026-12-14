@@ -409,6 +409,13 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   };
   Maybe<SurfaceTexture> ResolveSurfaceTexture(const SurfacePattern& aPattern,
                                               const DrawRectParams& aParams);
+  void DrawColorRect(const Rect& aRect, const ColorPattern& aPattern,
+                     const DrawOptions& aOptions, const DrawRectParams& aParams,
+                     const Matrix& aRectTransform, uint8_t aBlendStage);
+  bool DrawSurfaceRect(const Rect& aRect, const SurfacePattern& aPattern,
+                       const DrawOptions& aOptions,
+                       const DrawRectParams& aParams,
+                       const Matrix& aRectTransform, uint8_t aBlendStage);
   bool DrawRectAccel(const Rect& aRect, const Pattern& aPattern,
                      const DrawOptions& aOptions,
                      const DrawRectParams& aParams = {},
