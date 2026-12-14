@@ -213,6 +213,10 @@ struct HapticDevice {
   // only; never dereferenced.  Null for IOKit-path gamepads, which can only be
   // matched by name.
   const void* mGCController = nullptr;
+  // Set for USB controllers rumbled directly through HID output reports (see
+  // GamepadRemapper::GetRumbleReport) instead of through a GCController.
+  CFTypeRefPtr<IOHIDDeviceRef> mHIDDevice;
+  RefPtr<GamepadRemapper> mRemapper;
 };
 static StaticMutex sHapticRegistryMutex;
 // vendorName of every connected GCController that currently advertises haptics.
@@ -602,14 +606,28 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
        remapper->GetButtonCount(),
        static_cast<int>(remapper->GetMappingType()));
 
-  // Report dual-rumble when a haptics-capable GCController with this product
-  // name is connected (the main-thread registry below; macOS 11+ only). If the
-  // GCController hasn't been seen yet (connect-ordering race), we report no
-  // effects here and RefreshHapticControllerNames enables them later once
-  // GameController catches up (see SetGamepadHapticEffects).
+  // USB DualShock 4 and DualSense controllers are rumbled through HID output
+  // reports, which reach this exact device even when several identical ones
+  // are connected.  Bluetooth would need the extended output reports, which
+  // switch the controller to input reports we don't parse.
+  CFStringRef transport =
+      (CFStringRef)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDTransportKey));
+  nsTArray<uint8_t> rumbleReport;
+  const bool hidRumble = transport && CFEqual(transport, CFSTR("USB")) &&
+                         remapper->GetRumbleReport(0.0, 0.0, rumbleReport);
+
+  // Otherwise report dual-rumble when a haptics-capable GCController with this
+  // product name is connected (the main-thread registry below; macOS 11+
+  // only). If the GCController hasn't been seen yet (connect-ordering race), we
+  // report no effects here and RefreshHapticControllerNames enables them later
+  // once GameController catches up (see SetGamepadHapticEffects).
   nsDependentCString name(productName);
   uint32_t supportedEffects = 0;
-  {
+  if (hidRumble) {
+    supportedEffects =
+        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+    HLOG("DeviceAdded: '%s' rumbles through HID output reports", productName);
+  } else {
     StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
     HLOG("DeviceAdded: product='%s' vendor=%04x product=%04x; %zu "
          "haptics-capable GCController(s) currently known",
@@ -638,8 +656,13 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
       supportedEffects = HapticEffectsForName(name);
       enableHapticsNow = supportedEffects != 0;
     }
-    sHapticDevices.AppendElement(
-        HapticDevice{handle, nsCString(name), supportedEffects});
+    HapticDevice hapticDevice{handle, nsCString(name), supportedEffects};
+    if (hidRumble) {
+      hapticDevice.mHIDDevice =
+          CFTypeRefPtr<IOHIDDeviceRef>::WrapUnderGetRule(device);
+      hapticDevice.mRemapper = remapper;
+    }
+    sHapticDevices.AppendElement(std::move(hapticDevice));
   }
   if (enableHapticsNow) {
     HLOG("DeviceAdded: enabling haptics post-add for '%s' (effects=0x%x)",
@@ -1413,6 +1436,21 @@ static void ResolveHaptic(uint64_t aToken, GamepadHapticsResult aResult) {
   }
 }
 
+static void WriteRumbleReport(IOHIDDeviceRef aDevice,
+                              const GamepadRemapper* aRemapper, double aStrong,
+                              double aWeak) {
+  nsTArray<uint8_t> report;
+  if (!aRemapper->GetRumbleReport(aStrong, aWeak, report)) {
+    return;
+  }
+  IOReturn result =
+      IOHIDDeviceSetReport(aDevice, kIOHIDReportTypeOutput, report[0],
+                           report.Elements(), report.Length());
+  if (result != kIOReturnSuccess) {
+    HLOG("WriteRumbleReport: IOHIDDeviceSetReport failed: 0x%x", result);
+  }
+}
+
 // One playing effect on a single gamepad. Main-thread only. Holds retained
 // CoreHaptics objects released in the destructor (no ARC).
 struct ActiveHaptic {
@@ -1428,11 +1466,19 @@ struct ActiveHaptic {
   CHHapticEngine* mRightTriggerEngine = nil;
   id<CHHapticPatternPlayer> mLeftTriggerPlayer = nil;
   id<CHHapticPatternPlayer> mRightTriggerPlayer = nil;
+  // HID output-report rumble (HapticDevice::mHIDDevice).  mHIDRumbling is set
+  // once the motors were turned on, so the destructor turns them off.
+  CFTypeRefPtr<IOHIDDeviceRef> mHIDDevice;
+  RefPtr<GamepadRemapper> mRemapper;
+  bool mHIDRumbling = false;
   nsCOMPtr<nsITimer> mTimer;
 
   ~ActiveHaptic() {
     if (mTimer) {
       mTimer->Cancel();
+    }
+    if (mHIDRumbling) {
+      WriteRumbleReport(mHIDDevice.get(), mRemapper, 0.0, 0.0);
     }
     if (@available(macOS 11.0, *)) {
       NSError* err = nil;
@@ -1643,44 +1689,102 @@ static CHHapticEngine* StartLocalityEngine(
   return engine;
 }
 
+// Rumble a gamepad through HID output reports. Main thread.
+static void PlayHIDRumble(GamepadHandle aHandle,
+                          CFTypeRefPtr<IOHIDDeviceRef>&& aDevice,
+                          RefPtr<GamepadRemapper>&& aRemapper,
+                          double aStrongMagnitude, double aWeakMagnitude,
+                          uint64_t aDuration, uint64_t aStartDelay,
+                          uint64_t aToken) {
+  ClearActiveHaptic(aHandle, GamepadHapticsResult::Preempted);
+
+  const double strong = ClampHapticMagnitude(aStrongMagnitude);
+  const double weak = ClampHapticMagnitude(aWeakMagnitude);
+  const uint32_t durationMs =
+      std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
+  const uint32_t startDelayMs =
+      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+  HLOG("PlayHIDRumble: strong=%.2f weak=%.2f duration=%u startDelay=%u", strong,
+       weak, durationMs, startDelayMs);
+
+  auto active = std::make_unique<ActiveHaptic>();
+  active->mHandle = aHandle;
+  active->mToken = aToken;
+  active->mHIDDevice = std::move(aDevice);
+  active->mRemapper = std::move(aRemapper);
+
+  auto complete = [aHandle](nsITimer*) {
+    ClearActiveHaptic(aHandle, GamepadHapticsResult::Complete);
+  };
+  if (durationMs == 0 || startDelayMs == 0) {
+    if (durationMs) {
+      active->mHIDRumbling = true;
+      WriteRumbleReport(active->mHIDDevice.get(), active->mRemapper, strong,
+                        weak);
+    }
+    NS_NewTimerWithCallback(getter_AddRefs(active->mTimer), complete,
+                            startDelayMs + durationMs, nsITimer::TYPE_ONE_SHOT,
+                            "GamepadHapticMacHID"_ns);
+  } else {
+    NS_NewTimerWithCallback(
+        getter_AddRefs(active->mTimer),
+        [aHandle, strong, weak, durationMs, complete](nsITimer*) {
+          for (UniquePtr<ActiveHaptic>& haptic : sActiveHaptics) {
+            if (haptic->mHandle == aHandle) {
+              haptic->mHIDRumbling = true;
+              WriteRumbleReport(haptic->mHIDDevice.get(), haptic->mRemapper,
+                                strong, weak);
+              NS_NewTimerWithCallback(getter_AddRefs(haptic->mTimer), complete,
+                                      durationMs, nsITimer::TYPE_ONE_SHOT,
+                                      "GamepadHapticMacHID"_ns);
+              return;
+            }
+          }
+        },
+        startDelayMs, nsITimer::TYPE_ONE_SHOT, "GamepadHapticMacHIDStart"_ns);
+  }
+  sActiveHaptics.AppendElement(std::move(active));
+}
+
 API_AVAILABLE(macos(11.0))
 static void PlayGameControllerHaptic(GamepadHandle aHandle,
+                                     const nsCString& aName,
+                                     const void* aGCController,
                                      double aStrongMagnitude,
                                      double aWeakMagnitude, double aLeftTrigger,
                                      double aRightTrigger, uint64_t aDuration,
                                      uint64_t aStartDelay, uint64_t aToken) {
-  nsCString name;
-  const void* gcController = nullptr;
-  {
-    StaticMutexAutoLock lock(sHapticRegistryMutex);
-    for (const HapticDevice& device : sHapticDevices) {
-      if (device.mHandle == aHandle) {
-        name = device.mName;
-        gcController = device.mGCController;
-        break;
-      }
-    }
-  }
-
+  // An IOKit-path gamepad can only be matched by name.  If several
+  // connected controllers share it there is no telling which one this is,
+  // so play nothing rather than rumble the wrong one.
   GCController* match = nil;
-  if (!name.IsEmpty()) {
+  bool ambiguous = false;
+  if (!aName.IsEmpty()) {
     for (GCController* controller in [GCController controllers]) {
       if (controller.haptics == nil || controller.vendorName == nil) {
         continue;
       }
-      if (gcController ? controller == gcController
-                       : name.Equals(nsDependentCString(
-                             [controller.vendorName UTF8String]))) {
+      if (aGCController) {
+        if (controller == aGCController) {
+          match = controller;
+          break;
+        }
+      } else if (aName.Equals(
+                     nsDependentCString([controller.vendorName UTF8String]))) {
+        if (match) {
+          ambiguous = true;
+          match = nil;
+          break;
+        }
         match = controller;
-        break;
       }
     }
   }
   HLOG("PlayHapticMainThread: handle name='%s' matchedController=%s "
-       "strong=%.2f weak=%.2f leftTrigger=%.2f rightTrigger=%.2f "
-       "duration=%llu startDelay=%llu",
-       name.IsEmpty() ? "(none)" : name.get(), match ? "yes" : "NO",
-       aStrongMagnitude, aWeakMagnitude, aLeftTrigger, aRightTrigger,
+       "ambiguous=%d strong=%.2f weak=%.2f leftTrigger=%.2f "
+       "rightTrigger=%.2f duration=%llu startDelay=%llu",
+       aName.IsEmpty() ? "(none)" : aName.get(), match ? "yes" : "NO",
+       ambiguous, aStrongMagnitude, aWeakMagnitude, aLeftTrigger, aRightTrigger,
        (unsigned long long)aDuration, (unsigned long long)aStartDelay);
   if (!match) {
     ResolveHaptic(aToken, GamepadHapticsResult::Complete);
@@ -1750,10 +1854,34 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
                                  double aRightTrigger, uint64_t aDuration,
                                  uint64_t aStartDelay, uint64_t aToken) {
   MOZ_ASSERT(NS_IsMainThread());
+  nsCString name;
+  const void* gcController = nullptr;
+  CFTypeRefPtr<IOHIDDeviceRef> hidDevice;
+  RefPtr<GamepadRemapper> remapper;
+  {
+    StaticMutexAutoLock lock(sHapticRegistryMutex);
+    for (const HapticDevice& device : sHapticDevices) {
+      if (device.mHandle == aHandle) {
+        name = device.mName;
+        gcController = device.mGCController;
+        hidDevice = device.mHIDDevice;
+        remapper = device.mRemapper;
+        break;
+      }
+    }
+  }
+
+  if (hidDevice) {
+    PlayHIDRumble(aHandle, std::move(hidDevice), std::move(remapper),
+                  aStrongMagnitude, aWeakMagnitude, aDuration, aStartDelay,
+                  aToken);
+    return;
+  }
+
   if (@available(macOS 11.0, *)) {
-    PlayGameControllerHaptic(aHandle, aStrongMagnitude, aWeakMagnitude,
-                             aLeftTrigger, aRightTrigger, aDuration,
-                             aStartDelay, aToken);
+    PlayGameControllerHaptic(aHandle, name, gcController, aStrongMagnitude,
+                             aWeakMagnitude, aLeftTrigger, aRightTrigger,
+                             aDuration, aStartDelay, aToken);
     return;
   }
   ResolveHaptic(aToken, GamepadHapticsResult::Complete);

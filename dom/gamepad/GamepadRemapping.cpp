@@ -12,6 +12,7 @@
 #include "mozilla/dom/GamepadRemapping.h"
 
 #include <array>
+#include <cmath>
 
 #include "mozilla/Span.h"
 #include "mozilla/dom/GamepadPlatformService.h"
@@ -20,6 +21,10 @@ namespace mozilla::dom {
 
 float NormalizeTouch(long aValue, long aMin, long aMax) {
   return (2.f * (aValue - aMin) / static_cast<float>(aMax - aMin)) - 1.f;
+}
+
+static uint8_t RumbleMagnitudeToByte(double aMagnitude) {
+  return static_cast<uint8_t>(std::lround(aMagnitude * 255.0));
 }
 
 void FetchDpadFromAxis(GamepadHandle aHandle, double dir) {
@@ -480,6 +485,19 @@ class Dualshock4Remapper final : public GamepadRemapper {
     aReport[8] = aBlue;
   }
 
+  virtual bool GetRumbleReport(double aStrong, double aWeak,
+                               nsTArray<uint8_t>& aReport) const override {
+    const size_t report_length = 32;
+    aReport.Clear();
+    aReport.InsertElementsAt(0, report_length, uint8_t(0));
+
+    aReport[0] = 0x05;  // report ID USB only
+    aReport[1] = 0x01;  // Motors only
+    aReport[4] = RumbleMagnitudeToByte(aWeak);
+    aReport[5] = RumbleMagnitudeToByte(aStrong);
+    return true;
+  }
+
   virtual uint32_t GetMaxInputReportLength() const override {
     return MAX_INPUT_LEN;
   }
@@ -692,6 +710,21 @@ class DualSenseRemapper final : public GamepadRemapper {
     aReport[45] = aRed;
     aReport[46] = aGreen;
     aReport[47] = aBlue;
+  }
+
+  virtual bool GetRumbleReport(double aStrong, double aWeak,
+                               nsTArray<uint8_t>& aReport) const override {
+    const size_t report_length = 48;
+    aReport.Clear();
+    aReport.InsertElementsAt(0, report_length, uint8_t(0));
+
+    aReport[0] = 0x02;  // Report ID (set controller state)
+    // Emulate classic rumble with the voice-coil actuators, and drive them from
+    // these values rather than from the audio haptics stream.
+    aReport[1] = 0x01 | 0x02;
+    aReport[3] = RumbleMagnitudeToByte(aWeak);
+    aReport[4] = RumbleMagnitudeToByte(aStrong);
+    return true;
   }
 
   virtual uint32_t GetMaxInputReportLength() const override {
