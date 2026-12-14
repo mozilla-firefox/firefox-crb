@@ -9,3 +9,4 @@ browser.jar:
   content/browser/controlcenter/assets/breach-alert-shield-check.svg    (content/assets/breach-alert-shield-check.svg)
   content/browser/controlcenter/assets/breach-alert-shield-cross.svg    (content/assets/breach-alert-shield-cross.svg)
   content/browser/controlcenter/assets/breach-alert-shield-warning.svg  (content/assets/breach-alert-shield-warning.svg)
+  content/browser/controlcenter/merino-manifest/manifest.json  (../../../mobile/android/android-components/components/service/merino-manifest/src/main/assets/manifest/manifest.json)
