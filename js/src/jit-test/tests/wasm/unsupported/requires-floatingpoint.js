@@ -1,4 +1,4 @@
-// |jit-test| skip-if: !getBuildConfiguration("arm"); --arm-hwcap=armv7
+// |jit-test| skip-if: !getBuildConfiguration("arm"); --arm-hwcap=idiva
 
-// Wasm should be unavailable in this configuration: armv7 without floating point.
+// Wasm should be unavailable in this configuration: no floating point.
 assertEq(typeof WebAssembly, "undefined");
