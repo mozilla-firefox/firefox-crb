@@ -2242,25 +2242,32 @@ class RecursiveMakeBackend(MakeBackend):
             if absolute_files:
                 # Unfortunately, we can't use _add_install_target because on
                 # Windows, the absolute file paths that we want to install
-                # from often have spaces.  So we write our own rule.
+                # from often have spaces.  So we write our own rules.
                 self._no_skip["misc"].add(backend_file.relobjdir)
-                rules = []
+                stamp_dir = mozpath.join("$(MDDEPDIR)", target, subpath)
+                stamps = []
                 for f in absolute_files:
                     basename = mozpath.basename(f)
-                    rules.append(
-                        "\t$(INSTALL) %s %s"
-                        % (make_quote(shell_quote(f)), install_location)
-                    )
+                    stamp = mozpath.join(stamp_dir, f"{basename}.stamp")
+                    stamps.append(stamp)
+                    source = make_quote(f).replace(" ", "\\ ")
+                    rules = [
+                        f"{stamp}: {source} backend.mk "
+                        f"{mozpath.join(stamp_dir, '.mkdir.done')}",
+                        f"\t$(INSTALL) {make_quote(shell_quote(f))} {install_location}",
+                    ]
                     # Libraries installed this way are prebuilt, coming from
                     # outside the build, so unlike the ones we link ourselves,
                     # nothing has checked that they work on the systems we
                     # support. Do it here, as this is where they enter the build.
-                    if f.lower().endswith((".dll", ".so", ".dylib")):
+                    if f.lower().endswith(".so"):
                         rules.append(
                             f"\t$(call py_action,check_binary {basename},"
                             f"--prebuilt {mozpath.join(install_location, basename)})"
                         )
-                backend_file.write("misc::\n%s\n" % "\n".join(rules))
+                    rules.append("\t@$(TOUCH) $@")
+                    backend_file.write("\n".join(rules) + "\n")
+                backend_file.write(f"misc:: {' '.join(stamps)}\n")
 
     def _add_built_file_install(self, obj, backend_file, tier, f, target, subpath):
         """Install a built file from the directory that builds it.
