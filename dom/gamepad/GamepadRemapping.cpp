@@ -451,6 +451,12 @@ class Dualshock4Remapper final : public GamepadRemapper {
     return TOUCH_EVENT_COUNT;
   }
 
+  virtual void GetButtonTypeOverrides(
+      nsTArray<GamepadButtonTypeOverride>& aOverrides) const override {
+    aOverrides.AppendElement(GamepadButtonTypeOverride(
+        DUALSHOCK_BUTTON_TOUCHPAD, GamepadButtonType::Trackpad));
+  }
+
   virtual void GetLightColorReport(
       uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
       std::vector<uint8_t>& aReport) const override {
@@ -658,6 +664,12 @@ class DualSenseRemapper final : public GamepadRemapper {
 
   virtual uint32_t GetTouchEventCount() const override {
     return TOUCH_EVENT_COUNT;
+  }
+
+  virtual void GetButtonTypeOverrides(
+      nsTArray<GamepadButtonTypeOverride>& aOverrides) const override {
+    aOverrides.AppendElement(GamepadButtonTypeOverride(
+        DUALSENSE_BUTTON_TOUCHPAD, GamepadButtonType::Trackpad));
   }
 
   virtual void GetLightColorReport(
