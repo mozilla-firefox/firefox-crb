@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.ui.efficiency.core
 
+import android.os.DeadObjectException
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
@@ -131,9 +132,46 @@ class VerbContractTest {
         }
             .exceptionOrNull()
 
-        assertSame(error, thrown)
+        assertTrue(thrown is EffLocatorFailure)
+        assertSame(error, thrown?.cause)
         assertEquals(Failure.RESOLUTION_ERROR, logger.completed.last().args["failure"])
+        assertEquals("harness", logger.completed.last().args["failureCategory"])
         assertEquals(1, host.locateCalls)
+    }
+
+    @Test
+    fun disconnectedDeviceRemainsAnInfrastructureFailureForAnOptionalAction() {
+        val logger = RecordingStepLogger()
+        val error = DeadObjectException()
+        val host =
+            FakeVerbHost(
+                TimedReporter(logger),
+                ElementResolution.Found(EspressoUiElement(onView(isRoot()))),
+                ElementResolution.Absent,
+            )
+
+        val thrown = runCatching {
+            host.require(verb = "click_if_present", selector = selector, optional = true) { throw error }
+        }
+            .exceptionOrNull()
+
+        assertTrue(thrown is EffInfraException)
+        assertSame(error, thrown?.cause)
+        assertEquals("FAIL", logger.completed.last().args["outcome"])
+        assertEquals(1, host.locateCalls)
+    }
+
+    @Test
+    fun unsupportedLookupIsAFailureAndNotAnInapplicableTest() {
+        val logger = RecordingStepLogger()
+        val host = FakeVerbHost(TimedReporter(logger), ElementResolution.Unsupported("invalid selector"))
+
+        val thrown = runCatching { host.require(verb = "verify", selector = selector) }.exceptionOrNull()
+
+        assertTrue(thrown is EffLocatorFailure)
+        assertEquals(Failure.UNSUPPORTED_STRATEGY, (thrown as EffLocatorFailure).reason)
+        assertEquals("FAIL", logger.completed.last().args["outcome"])
+        assertEquals("harness", logger.completed.last().args["failureCategory"])
     }
 
     @Test
@@ -150,7 +188,8 @@ class VerbContractTest {
         val thrown = runCatching { host.pageReady(contract, context, WaitPolicy.Immediate) }.exceptionOrNull()
 
         val facts = logger.completed.last().args
-        assertSame(error, thrown)
+        assertTrue(thrown is EffLocatorFailure)
+        assertSame(error, thrown?.cause)
         assertEquals("TestPage", facts["page"])
         assertEquals("INTERACTIVE", facts["readinessProfile"])
         assertEquals(
@@ -197,7 +236,8 @@ class VerbContractTest {
         }
             .exceptionOrNull()
 
-        assertSame(error, thrown)
+        assertTrue(thrown is EffHarnessFailure)
+        assertSame(error, thrown?.cause)
         assertEquals(Failure.ACTION_FAILED, logger.completed.last().args["failure"])
         assertTrue(logger.completed.any { it.args["resolution"] == "found" })
     }
