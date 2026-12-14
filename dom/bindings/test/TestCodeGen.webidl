@@ -948,6 +948,12 @@ interface TestInterface {
   undefined overload19(optional Dict arg = {});
   undefined overload20(optional Dict arg = {});
   undefined overload20(sequence<long> arg);
+  undefined overload21(optional long? arg = null);
+  undefined overload21((object or DOMString) arg);
+  undefined overload22(DOMString arg);
+  undefined overload22((object or long)? arg);
+  undefined overload23(DOMString arg);
+  undefined overload23((long or boolean) arg);
 
   // Variadic handling
   undefined passVariadicThirdArg(DOMString arg1, long arg2, TestInterface... arg3);
