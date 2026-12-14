@@ -33,6 +33,9 @@ class ProviderAttemptSpoolContractTest {
                     "attempts" to 3,
                     "lastObservation" to "absent",
                     "navigationEdge" to "HomePage->MainMenuPage",
+                    "failurePhase" to "arrival_readiness",
+                    "checkpointPage" to "MainMenuPage",
+                    "readinessBlockers" to listOf(mapOf("selector" to "Menu open", "observation" to "absent")),
                     "value" to "private input",
                     "cause" to "secret stack",
                 ),
@@ -64,6 +67,9 @@ class ProviderAttemptSpoolContractTest {
         assertEquals(3, records[1].getInt("attempts"))
         assertEquals("absent", records[1].getString("lastObservation"))
         assertEquals("HomePage->MainMenuPage", records[1].getString("navigationEdge"))
+        assertEquals("arrival_readiness", records[1].getString("failurePhase"))
+        assertEquals("MainMenuPage", records[1].getString("checkpointPage"))
+        assertEquals("absent", records[1].getJSONArray("readinessBlockers").getJSONObject(0).getString("observation"))
         assertFalse(records[1].has("value"))
         assertFalse(records[1].has("cause"))
         assertFalse(records[0].getJSONObject("meta").has("token"))
