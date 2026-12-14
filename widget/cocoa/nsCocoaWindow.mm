@@ -3746,7 +3746,10 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
 }
 
 - (void)quickLookWithEvent:(NSEvent*)event {
-  if (!mGeckoChild) {
+  // Look Up (three-finger tap, force click) shows dictionary definitions and
+  // other reference content, which kiosk deployments such as exams must not
+  // offer.
+  if (!mGeckoChild || gKioskMode) {
     return;
   }
 
