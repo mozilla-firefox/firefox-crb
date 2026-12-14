@@ -9582,8 +9582,8 @@ nsHttpChannel::OnStartRequest(nsIRequest* request) {
   // shutting down and we currently have connectivity, then check if there's a
   // fallback domain we can use to retry. If so we redirect to the fallback
   // domain.
-  if (NS_FAILED(mStatus) && !mCanceled && IsInternalSystemLoad(mLoadInfo) &&
-      gHttpHandler->Active()) {
+  if (NS_FAILED(mStatus) && !mCanceled && !LoadOnStartRequestCalled() &&
+      IsInternalSystemLoad(mLoadInfo) && gHttpHandler->Active()) {
     if (StaticPrefs::network_essential_domains_fallback() &&
         hasConnectivity()) {
       auto passDomainCategory = [&](nsIChannel* aRedirectedChannel) {
