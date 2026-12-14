@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import pathlib
 import shutil
 import tempfile
@@ -27,7 +26,7 @@ def patched_build_manifest(config, manifestName):
     if not pathlib.Path(manifestName).exists():
         try:
             if not pathlib.Path(manifestName).parent.exists():
-                os.makedirs(pathlib.Path(manifestName).parent)
+                pathlib.Path(manifestName).parent.mkdir(parents=True)
             f = open(manifestName, "w")
             f.close()
         except Exception as e:
