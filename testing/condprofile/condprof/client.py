@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import datetime
 import functools
-import os
 import shutil
 import tarfile
 import tempfile
@@ -201,7 +200,7 @@ def get_profile(
             logger.info("Failed to extract the tarball")
             if download_cache and Path(archive).exists():
                 logger.info("Removing cached file to attempt a new download")
-                os.remove(archive)
+                Path(archive).unlink()
             raise ProfileNotFoundError(str(e))
         finally:
             if not download_cache:
@@ -215,7 +214,7 @@ def get_profile(
         logger.info("Failed to get the profile.")
         if Path(downloaded_archive).exists():
             try:
-                os.remove(downloaded_archive)
+                Path(downloaded_archive).unlink()
             except Exception:
                 logger.error("Could not remove the file")
 

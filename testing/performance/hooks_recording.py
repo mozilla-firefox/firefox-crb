@@ -147,7 +147,7 @@ def before_runs(env):
         if output_dir:
             full_path = Path(output_dir, recording_file)
             if full_path.exists():
-                os.remove(full_path)
+                full_path.unlink()
                 print(f"Removed existing recording: {full_path}")
 
         env.set_arg("proxy-mode", "record")
