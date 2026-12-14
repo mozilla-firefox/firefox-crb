@@ -46,23 +46,27 @@ FileSystemHandleKind FileSystemFileHandle::Kind() const {
 }
 
 already_AddRefed<Promise> FileSystemFileHandle::GetFile(ErrorResult& aError) {
+  return GetFile(/* aLive */ false, aError);
+}
+
+already_AddRefed<Promise> FileSystemFileHandle::GetLiveFile(
+    ErrorResult& aError) {
+  return GetFile(/* aLive */ true, aError);
+}
+
+already_AddRefed<Promise> FileSystemFileHandle::GetFile(bool aLive,
+                                                        ErrorResult& aError) {
   RefPtr<Promise> promise = Promise::Create(GetParentObject(), aError);
   if (aError.Failed()) {
     return nullptr;
   }
 
-  mRequestHandler->GetFile(mManager, mMetadata, promise, aError);
+  mRequestHandler->GetFile(mManager, mMetadata, aLive, promise, aError);
   if (aError.Failed()) {
     return nullptr;
   }
 
   return promise.forget();
-}
-
-already_AddRefed<Promise> FileSystemFileHandle::GetLiveFile(
-    ErrorResult& aError) {
-  aError.ThrowNotSupportedError("getLiveFile() is not implemented yet");
-  return nullptr;
 }
 
 already_AddRefed<Promise> FileSystemFileHandle::CreateWritable(
