@@ -189,6 +189,18 @@ class TestCompileDBBackends(BackendTester):
             + ["-xc", "-ferror-limit=0", f"{env.topsrcdir}/foo.h"],
         )
 
+    def test_database_webidl_global_define_files(self):
+        env = self._get_environment("database")
+        backend = CompileDBBackend(env)
+        bindings_dir = mozpath.join(env.topobjdir, "dom", "bindings")
+        backend._handle_webidl_build(
+            bindings_dir, [], None, [], ["c.cpp", "a.cpp", "b.cpp"]
+        )
+        self.assertEqual(
+            list(backend._db),
+            [(bindings_dir, f, None) for f in ("a.cpp", "b.cpp", "c.cpp")],
+        )
+
     def test_clangd(self):
         """Ensure we can generate a `compile_commands.json` and that is correct.
         in order to be used by ClandBackend"""
