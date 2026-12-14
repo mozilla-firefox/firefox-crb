@@ -44,7 +44,8 @@ task-defaults:
 
     shipping-phase: promote
     shipping-product: firefox
-    run-on-releases: [nightly]
+    run-on-releases: []
+    run-on-projects: []
     scopes:
         - secrets:get:project/desktop-test-ops/gha-pat
 
