@@ -129,9 +129,9 @@ fun facts(
 
 private fun Failure.category(failure: String): String =
     when (failure) {
-        Failure.UNSUPPORTED_STRATEGY -> "inapplicable"
-        Failure.RESOLUTION_ERROR -> "infrastructure"
         Failure.CONDITION_TIMEOUT -> "timeout"
+        Failure.UNSUPPORTED_STRATEGY,
+        Failure.RESOLUTION_ERROR,
         Failure.EMPTY_SELECTOR_GROUP,
         Failure.EMPTY_READINESS_CONTRACT,
         Failure.PREDICATE_ERROR,
