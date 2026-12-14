@@ -16,12 +16,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContext
+import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContract
+import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessProfile
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.logging.StepDescriptor
 import org.mozilla.fenix.ui.efficiency.logging.StepLogger
 import org.mozilla.fenix.ui.efficiency.logging.StepResult
 import org.mozilla.fenix.ui.efficiency.logging.TestStatus
 import org.mozilla.fenix.ui.efficiency.logging.TimedReporter
+import org.mozilla.fenix.ui.efficiency.navigation.NavigationNodeId
+import org.mozilla.fenix.ui.efficiency.navigation.NavigationState
 
 class VerbContractTest {
     private val selector =
@@ -129,6 +134,32 @@ class VerbContractTest {
         assertSame(error, thrown)
         assertEquals(Failure.RESOLUTION_ERROR, logger.completed.last().args["failure"])
         assertEquals(1, host.locateCalls)
+    }
+
+    @Test
+    fun readinessLookupErrorKeepsTheCheckpointAndFinalBlockers() {
+        val logger = RecordingStepLogger()
+        val error = IllegalStateException("resolver broke")
+        val host = FakeVerbHost(TimedReporter(logger), ElementResolution.Absent, ElementResolution.Error(error))
+        val profile = PageReadinessProfile.INTERACTIVE
+        val first = selector.copy(readiness = setOf(profile))
+        val second = first.copy(value = "second", description = "second")
+        val contract = PageReadinessContract.fromSelectors(listOf(first, second))
+        val context = PageReadinessContext("TestPage", profile, NavigationState(NavigationNodeId("TestPage")))
+
+        val thrown = runCatching { host.pageReady(contract, context, WaitPolicy.Immediate) }.exceptionOrNull()
+
+        val facts = logger.completed.last().args
+        assertSame(error, thrown)
+        assertEquals("TestPage", facts["page"])
+        assertEquals("INTERACTIVE", facts["readinessProfile"])
+        assertEquals(
+            listOf(
+                mapOf("selector" to "target", "observation" to "absent"),
+                mapOf("selector" to "second", "observation" to "resolution_error"),
+            ),
+            facts["readinessBlockers"],
+        )
     }
 
     @Test
