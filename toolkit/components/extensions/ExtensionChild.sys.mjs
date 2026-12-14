@@ -23,6 +23,11 @@ const lazy = XPCOMUtils.declareLazy({
     service: "@mozilla.org/toolkit/finalizationwitness;1",
     iid: Ci.nsIFinalizationWitnessService,
   },
+  // Run a GC after this many MB of API replies. 0 turns it off.
+  GC_AFTER_REPLY_MB: {
+    pref: "extensions.webextensions.gcAfterReplyMB",
+    default: 32,
+  },
 });
 
 import { ExtensionCommon } from "resource://gre/modules/ExtensionCommon.sys.mjs";
@@ -801,6 +806,8 @@ export class ChildLocalAPIImplementation extends LocalAPIImplementation {
   }
 }
 
+let replyBytesSinceGC = 0;
+
 // We create one instance of this class for every extension context that
 // needs to use remote APIs. It uses the the JSWindowActor and
 // JSProcessActor Conduits actors (see ConduitsChild.sys.mjs) to communicate
@@ -875,7 +882,19 @@ export class ChildAPIManager {
     if ("error" in data) {
       deferred.reject(data.error);
     } else {
+      let replySize = data.result.dataSize;
       let result = data.result.deserialize(this.context.cloneScope);
+
+      // A burst of large replies can fill the extension process with
+      // garbage faster than the GC reclaims it.
+      replyBytesSinceGC += replySize;
+      if (
+        lazy.GC_AFTER_REPLY_MB > 0 &&
+        replyBytesSinceGC > lazy.GC_AFTER_REPLY_MB * 1024 * 1024
+      ) {
+        replyBytesSinceGC = 0;
+        Cu.forceGC();
+      }
 
       deferred.resolve(new NoCloneSpreadArgs(result));
     }
