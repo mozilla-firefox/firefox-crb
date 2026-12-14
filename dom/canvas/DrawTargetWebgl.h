@@ -819,6 +819,8 @@ class DrawTargetWebgl : public DrawTarget, public SupportsWeakPtr {
                 bool aTransformed = true, bool aClipped = true,
                 bool aAccelOnly = false, bool aForceUpdate = false,
                 const StrokeOptions* aStrokeOptions = nullptr);
+  bool TryFillRectAccel(const RectDouble& aRect, const Pattern& aPattern,
+                        const DrawOptions& aOptions);
   Maybe<SurfacePattern> LinearGradientToSurface(const RectDouble& aBounds,
                                                 const Pattern& aPattern);
 
