@@ -40,7 +40,7 @@ reason = "ASRouter is Firefox-only."
 requesttimeoutfactor = 2  # Slow on Windows
 
 ["test_backgroundtask_not_ephemeral_profile.js"]
-run-sequentially = ["true"] # Uses global profile directory `DefProfRt`
+requesttimeoutfactor = 2  # Slow on Windows
 
 ["test_backgroundtask_policies.js"]
 
