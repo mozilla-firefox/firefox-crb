@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 import json
 import os
+import threading
 from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
@@ -374,6 +375,111 @@ def test_mitm_nofile_limit_for_mitmdump(playback_mode, expected_calls):
             playback.start_mitmproxy("/tmp/mitmdump", "/tmp/chrome")
 
     assert fake_resource.setrlimit.call_args_list == expected_calls
+
+
+def _manifest_playback(obj_path, entries):
+    manifest_path = Path(obj_path, "pageset.manifest")
+    manifest_path.write_text(json.dumps(entries))
+    config = {
+        "playback_tool": "mitmproxy",
+        "playback_files": [str(manifest_path)],
+        "playback_version": "12.2.1",
+        "platform": mozinfo.os,
+        "run_local": True,
+        "binary": "/tmp/firefox",
+        "app": "firefox",
+        "host": "127.0.0.1",
+        "obj_path": obj_path,
+    }
+    playback = get_playback(config)
+    Path(playback.mozproxy_dir).mkdir(parents=True, exist_ok=True)
+    return playback, manifest_path
+
+
+def test_multi_file_manifest_downloads_files_in_parallel():
+    entries = [
+        {"filename": "site-b.zip", "digest": "b"},
+        {"filename": "site-a.zip", "digest": "a"},
+    ]
+    barrier = threading.Barrier(len(entries), timeout=10)
+    fetched = []
+
+    def fake_download(manifest, run_local, raptor_dir):
+        # Both downloads must run at the same time to pass the barrier.
+        barrier.wait()
+        fetched.extend(json.loads(Path(manifest).read_text()))
+
+    with tempdir() as obj_path:
+        playback, manifest_path = _manifest_playback(obj_path, entries)
+        with mock.patch(
+            "mozproxy.backends.mitm.mitm.tooltool_download", side_effect=fake_download
+        ) as download:
+            playback.download_manifest_file(str(manifest_path))
+
+    assert download.call_count == 2
+    assert sorted(fetched, key=lambda e: e["filename"]) == sorted(
+        entries, key=lambda e: e["filename"]
+    )
+    assert [Path(f.recording_path).parent.name for f in playback.playback_files] == [
+        "site-b",
+        "site-a",
+    ]
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param([{"filename": "site.zip", "digest": "0"}], id="single-entry"),
+        pytest.param(
+            [
+                {"filename": "site.zip", "digest": "0"},
+                {"filename": "SITE.zip", "digest": "1"},
+            ],
+            id="filename-collision",
+        ),
+        pytest.param(
+            [
+                {"filename": "site0.zip", "digest": "0"},
+                {"filename": "site1.zip", "digest": "0"},
+            ],
+            id="repeated-digest",
+        ),
+        pytest.param(
+            [
+                {"filename": "site0.zip", "digest": "0", "unpack": True},
+                {"filename": "site1.zip", "digest": "1"},
+            ],
+            id="unpack",
+        ),
+    ],
+)
+def test_manifest_is_passed_to_tooltool_unchanged(entries):
+    with tempdir() as obj_path:
+        playback, manifest_path = _manifest_playback(obj_path, entries)
+        with mock.patch("mozproxy.backends.mitm.mitm.tooltool_download") as download:
+            playback.download_manifest_file(str(manifest_path))
+
+    download.assert_called_once_with(str(manifest_path), True, playback.mozproxy_dir)
+    assert len(playback.playback_files) == len(entries)
+
+
+def test_multi_file_manifest_raises_when_one_download_fails():
+    entries = [{"filename": f"site{i}.zip", "digest": str(i)} for i in range(2)]
+
+    def fake_download(manifest, run_local, raptor_dir):
+        if json.loads(Path(manifest).read_text())[0]["filename"] == "site1.zip":
+            raise Exception("Command failed")
+
+    with tempdir() as obj_path:
+        playback, manifest_path = _manifest_playback(obj_path, entries)
+        with mock.patch(
+            "mozproxy.backends.mitm.mitm.tooltool_download", side_effect=fake_download
+        ), mock.patch("mozproxy.backends.mitm.mitm.LOG") as log:
+            with pytest.raises(Exception, match="Command failed"):
+                playback.download_manifest_file(str(manifest_path))
+
+    assert playback.playback_files == []
+    log.error.assert_called_once_with("tooltool download of site1.zip failed")
 
 
 if __name__ == "__main__":
