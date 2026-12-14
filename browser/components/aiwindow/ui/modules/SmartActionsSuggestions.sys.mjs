@@ -34,6 +34,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  *   took.
  * @property {?("rate_limited"|"sensitive")} [skipped] - Why the model wasn't
  *   asked.
+ * @property {string} [flowId] - Joins the request to its
+ *   firefox_ai_runtime engine_run telemetry.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -262,7 +264,7 @@ export async function generateFromPrompt(
   signal.throwIfAborted();
   const conversation = await lazy.buildConversation(
     lazy.MODEL_FEATURES.SMART_ACTIONS,
-    { maxRetries: 0 }
+    { flowId: request.flowId, maxRetries: 0 }
   );
   request.model = conversation.engine.model;
   conversation.addUserMessage(lazy.renderPrompt(template, values));

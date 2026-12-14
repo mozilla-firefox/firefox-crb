@@ -175,6 +175,7 @@ describe("Smart actions toolbar local actions", () => {
           condition: await page.win.document.l10n.formatValue(
             "suggestions-bar-watch-live-condition"
           ),
+          source: "suggestions_bar",
         },
       ],
       "Fills in what to watch for"
@@ -203,6 +204,7 @@ describe("Smart actions toolbar local actions", () => {
             "suggestions-bar-watch-price-condition",
             { price: "$129" }
           ),
+          source: "suggestions_bar",
         },
       ],
       "Fills in the price to watch for"

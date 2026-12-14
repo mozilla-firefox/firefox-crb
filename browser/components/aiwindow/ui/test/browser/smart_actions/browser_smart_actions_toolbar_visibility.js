@@ -16,6 +16,7 @@ describe("Smart actions toolbar in the toolbar menu", () => {
 
   it("never shows from its own menu and shows again from another's", async () => {
     const button = await waitForSuggestButton(page.win);
+    Services.fog.testResetFOG();
 
     await chooseVisibility(page.win, button, "never");
     Assert.ok(!Services.prefs.getBoolPref(VISIBLE_PREF), "Set to never show");
@@ -29,6 +30,16 @@ describe("Smart actions toolbar in the toolbar menu", () => {
     await chooseVisibility(page.win, reload, "always");
     Assert.ok(Services.prefs.getBoolPref(VISIBLE_PREF), "Set to always show");
     await waitForSuggestButton(page.win);
+    Assert.deepEqual(
+      Glean.smartWindow.actionsToolbarVisibility
+        .testGetValue()
+        ?.map(({ extra }) => extra),
+      [
+        { source: "toolbar_menu", visible: "false" },
+        { source: "toolbar_menu", visible: "true" },
+      ],
+      "Both choices are recorded as made from the toolbar menu"
+    );
   });
 
   it("isn't offered in a Classic window", async () => {

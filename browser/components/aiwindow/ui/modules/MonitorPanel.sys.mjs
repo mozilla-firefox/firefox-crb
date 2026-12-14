@@ -86,8 +86,10 @@ export const MonitorPanel = {
    * @param {ChromeWindow} win
    * @param {object} [options]
    * @param {string} [options.condition] What the form suggests watching for.
+   * @param {string} [options.source] Where the form was opened from, for
+   *   telemetry, as MonitorAgent.createMonitor takes it.
    */
-  showCreateForm(win, { condition } = {}) {
+  showCreateForm(win, { condition, source } = {}) {
     const doc = win?.document;
     if (!doc) {
       return;
@@ -95,11 +97,11 @@ export const MonitorPanel = {
 
     const existing = this._getOpenPanel(doc);
     if (existing) {
-      this._openCreateView(existing, win, condition);
+      this._openCreateView(existing, win, condition, source);
       return;
     }
 
-    this.showMonitorPanel(win, { create: true, condition });
+    this.showMonitorPanel(win, { create: true, condition, source });
   },
 
   /**
@@ -108,8 +110,9 @@ export const MonitorPanel = {
    * @param {boolean} [options.create] Open straight to the create form.
    * @param {string} [options.condition] What the create form suggests
    *   watching for.
+   * @param {string} [options.source] Where the create form was opened from.
    */
-  showMonitorPanel(win, { create = false, condition } = {}) {
+  showMonitorPanel(win, { create = false, condition, source } = {}) {
     const doc = win.document;
     const button = doc.getElementById(lazy.MONITOR_WIDGET_ID);
     const popupSet = doc.getElementById("mainPopupSet");
@@ -140,7 +143,7 @@ export const MonitorPanel = {
         lazy.MONITOR_AGENTS_CHANGED_TOPIC
       );
       if (create) {
-        this._openCreateView(panel, win, condition);
+        this._openCreateView(panel, win, condition, source);
       }
     };
     panel.addEventListener("popupshown", onPopupShown, { once: true });
@@ -350,7 +353,8 @@ export const MonitorPanel = {
 
   // Switching to the create view while the list is already showing animates
   // the form sliding in.
-  _openCreateView(panel, win, condition) {
+  _openCreateView(panel, win, condition, source = "toolbar_panel") {
+    panel._createSource = source;
     panel._contents.agent = { url: this._watchableUrl(win), condition };
     this._setView(panel, "create");
   },
@@ -429,7 +433,7 @@ export const MonitorPanel = {
         watchUrls,
         pageTitle: monitorName,
         schedule: this._toAgentSchedule(schedule),
-        source: "toolbar_panel",
+        source: panel._createSource,
       });
     } catch (error) {
       console.error("Failed to create monitor:", error);

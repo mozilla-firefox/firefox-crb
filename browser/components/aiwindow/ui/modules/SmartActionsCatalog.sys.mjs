@@ -31,8 +31,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {Suggestion} [suggestion] - What the model answered, for a model's
  *   action.
  * @property {boolean} [disabled] - Whether the button can't be clicked.
- * @property {() => ?Promise<void>} run - Called on click, and not again until
- *   a returned promise settles.
+ * @property {() => ?Promise<?string|void>} run - Called on click, and not
+ *   again until a returned promise settles. A chat's resolves to the id of
+ *   the chat it started.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -169,7 +170,11 @@ export function watchSuggestion(win, label, condition) {
     label,
     iconSrc: "chrome://browser/content/aiwindow/assets/agent-watch.svg",
     popup: "dialog",
-    run: () => lazy.MonitorPanel.showCreateForm(win, { condition }),
+    run: () =>
+      lazy.MonitorPanel.showCreateForm(win, {
+        condition,
+        source: "suggestions_bar",
+      }),
   };
 }
 

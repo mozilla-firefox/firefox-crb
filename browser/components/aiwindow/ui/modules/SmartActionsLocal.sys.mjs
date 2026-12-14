@@ -160,6 +160,7 @@ function watchAction(browser, info) {
       run: async () =>
         lazy.MonitorPanel.showCreateForm(win, {
           condition: await win.document.l10n.formatValue(conditionId, l10nArgs),
+          source: "suggestions_bar",
         }),
     }
   );
