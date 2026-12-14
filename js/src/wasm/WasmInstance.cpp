@@ -1866,7 +1866,8 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
 
 /* static */ void* Instance::contNew(Instance* instance, void* funcRef,
                                      void* baseFrameStub,
-                                     uint32_t paramsAreaBytes) {
+                                     uint32_t paramsAreaBytes,
+                                     gc::AllocSite* allocSite) {
   MOZ_ASSERT(SASigContNew.failureMode == FailureMode::FailOnNullPtr);
   JSContext* cx = instance->cx();
   Rooted<JSFunction*> target(cx, static_cast<JSFunction*>(funcRef));
@@ -1878,7 +1879,7 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
 
   const Code& creatorCode = instance->code();
   ContObject* cont = ContObject::create(cx, target, paramsAreaBytes,
-                                        baseFrameStub, &creatorCode);
+                                        baseFrameStub, &creatorCode, allocSite);
   return AnyRef::fromJSObjectOrNull(cont).forCompiledCode();
 }
 
@@ -2677,6 +2678,13 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
       allocSites_[i].initWasm(zone);
     }
   }
+
+#ifdef ENABLE_WASM_JSPI
+  if (codeMeta().stackSwitchingEnabled()) {
+    nurseryContsHeadAddress_ =
+        cx->wasm().contStacks().addressOfNurseryContsHead();
+  }
+#endif
 
   // Initialize function imports in the instance data
   for (size_t i = 0; i < code().funcImports().length(); i++) {
