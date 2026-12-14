@@ -213,7 +213,7 @@ void XRInputSource::Setup(XRSession* aSession, uint32_t aIndex) {
                   GamepadMappingType::Xr_standard, controllerState.numButtons,
                   controllerState.numAxes, controllerState.numHaptics,
                   // No effect enumeration support yet for WebXR.
-                  0, 0, 0);
+                  0, 0, 0, {});
   mIndex = aIndex;
 
   if (!mGripSpace) {
