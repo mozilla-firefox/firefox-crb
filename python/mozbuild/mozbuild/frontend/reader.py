@@ -1102,8 +1102,9 @@ class BuildReader:
         With ``parallel``, most moz.build files are read in worker processes.
         The same contexts are emitted in the same order, but a consumer
         modifying a context doesn't affect the reading of the directories
-        below it. The reading time in summary() is then the time this process
-        spends reading and waiting for the workers.
+        below it, nor of the GYP files of the top of the tree. The reading time
+        in summary() is then the time this process spends reading and waiting
+        for the workers.
 
         The worker processes call ``process``, a picklable function, with each
         of the contexts they read other than SubContexts, and these contexts
@@ -1497,6 +1498,16 @@ class BuildReader:
                 # deadlock.
                 self._gyp_worker_pool.shutdown()
                 self._gyp_worker_pool = pool
+                # Loading security/nss/nss.gyp takes longer than reading the
+                # subtrees, so it starts first.
+                top_gyp_processors = {}
+                for item in items:
+                    if isinstance(item, Context) and not isinstance(item, SubContext):
+                        try:
+                            processors = self._create_gyp_processors(item)
+                        except Exception as e:
+                            processors = e
+                        top_gyp_processors[id(item)] = processors
                 futures = [
                     self._submit_subtree(pool, self._pickle(read))
                     for read in self._deferred_reads
@@ -1511,7 +1522,12 @@ class BuildReader:
                         context = (
                             out.context if isinstance(out, ProcessedContext) else out
                         )
-                        if not isinstance(context, SubContext):
+                        if id(context) in top_gyp_processors:
+                            processors = top_gyp_processors[id(context)]
+                            if isinstance(processors, Exception):
+                                raise _SubtreeError() from processors
+                            self._gyp_processors += processors
+                        elif not isinstance(context, SubContext):
                             self._add_gyp_processors(context)
             except (BuildReaderError, SandboxValidationError, _SubtreeError) as e:
                 error = e
@@ -1850,7 +1866,11 @@ class BuildReader:
         return recurse_info
 
     def _add_gyp_processors(self, context):
+        self._gyp_processors += self._create_gyp_processors(context)
+
+    def _create_gyp_processors(self, context):
         curdir = mozpath.dirname(context.main_path)
+        gyp_processors = []
 
         for target_dir in context.get("GYP_DIRS", []):
             gyp_dir = context["GYP_DIRS"][target_dir]
@@ -1887,7 +1907,8 @@ class BuildReader:
                 action_overrides,
                 non_unified_sources,
             )
-            self._gyp_processors.append(gyp_processor)
+            gyp_processors.append(gyp_processor)
+        return gyp_processors
 
     def _find_relevant_mozbuilds(self, paths):
         """Given a set of filesystem paths, find all relevant moz.build files.

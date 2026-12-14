@@ -98,6 +98,14 @@ class TestParallelBuildReader(unittest.TestCase):
             code_cache=code_cache,
         )
 
+    def gyp_reader(self):
+        return BuildReader(
+            MockConfig(
+                mozpath.join(data_path, "reader-parallel-gyp"),
+                extra_substs={"CC_TYPE": "clang", "OS_TARGET": "Linux"},
+            )
+        )
+
     def start_method(self, method):
         """Makes the reader use the given multiprocessing start method."""
         return mock.patch.object(
@@ -182,24 +190,84 @@ class TestParallelBuildReader(unittest.TestCase):
                     sorted(p for p, _ in CodeCache(path)._cached), all_paths
                 )
 
-    def test_gyp_in_subtree(self):
-        def reader():
-            return BuildReader(
-                MockConfig(
-                    mozpath.join(data_path, "reader-parallel-gyp"),
-                    extra_substs={"CC_TYPE": "clang", "OS_TARGET": "Linux"},
-                )
-            )
-
-        serial = list(reader().read_topsrcdir())
+    def test_gyp(self):
+        serial = list(self.gyp_reader().read_topsrcdir())
         self.assertEqual(
             [c.relobjdir for c in serial],
-            ["", "a", "a/b", "a/b/out/test_b", "a/b/out/test_d"],
+            [
+                "",
+                "a",
+                "a/b",
+                "a/top/test_b",
+                "a/top/test_d",
+                "a/b/out/test_b",
+                "a/b/out/test_d",
+            ],
         )
         for method in START_METHODS:
             with self.subTest(method=method):
-                contexts = self.read_parallel(reader(), method)
+                calls = []
+
+                def create_gyp_processors(self, context):
+                    processors = create(self, context)
+                    calls.extend(("gyp", context.relobjdir) for _ in processors)
+                    return processors
+
+                def submit_subtree(self, pool, read):
+                    calls.append(("subtree",))
+                    return submit(self, pool, read)
+
+                create = BuildReader._create_gyp_processors
+                submit = BuildReader._submit_subtree
+                with mock.patch.object(
+                    BuildReader, "_create_gyp_processors", create_gyp_processors
+                ), mock.patch.object(BuildReader, "_submit_subtree", submit_subtree):
+                    contexts = self.read_parallel(self.gyp_reader(), method)
                 self.assertEqual(describe(contexts), describe(serial))
+                self.assertEqual(calls[0], ("gyp", "a"))
+
+    def test_gyp_error_after_subtree_error(self):
+        """A GYP processor created before the subtrees are read fails at the
+        turn of its context, after the error in the subtree before it."""
+        create = BuildReader._create_gyp_processors
+
+        def create_gyp_processors(self, context):
+            if context.relsrcdir == "c":
+                raise RuntimeError("GYP processor of c")
+            return create(self, context)
+
+        with mock.patch.object(
+            BuildReader, "_create_gyp_processors", create_gyp_processors
+        ):
+            for method in START_METHODS:
+                with self.subTest(method=method):
+                    e = self.assertSameError("reader-parallel-gyp-error", method, 0.05)
+                    self.assertEqual(
+                        e.actual_file,
+                        mozpath.join(
+                            data_path, "reader-parallel-gyp-error", "a/b/moz.build"
+                        ),
+                    )
+
+    def test_gyp_error(self):
+        create = BuildReader._create_gyp_processors
+
+        def create_gyp_processors(self, context):
+            if context.relsrcdir == "a":
+                raise RuntimeError("GYP processor of a")
+            return create(self, context)
+
+        with mock.patch.object(
+            BuildReader, "_create_gyp_processors", create_gyp_processors
+        ):
+            with self.assertRaises(BuildReaderError) as serial:
+                list(self.gyp_reader().read_topsrcdir())
+            self.assertIn("GYP processor of a", str(serial.exception))
+            for method in START_METHODS:
+                with self.subTest(method=method):
+                    with self.assertRaises(BuildReaderError) as parallel:
+                        self.read_parallel(self.gyp_reader(), method)
+                    self.assertEqual(str(parallel.exception), str(serial.exception))
 
     def assertSameError(self, name, method, split_time):
         with self.assertRaises(BuildReaderError) as serial:
