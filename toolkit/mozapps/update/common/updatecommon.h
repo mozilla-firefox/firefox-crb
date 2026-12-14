@@ -39,6 +39,24 @@ FILE* CreateAndOpenFile(NS_tchar* logFilePath, bool binary);
 void LogToOS(const NS_tchar* message);
 bool EnvHasValue(const char* name);
 
+enum class FlushResult {
+  Flushed,
+  // The file system does not support flushing this file. There is nothing more
+  // that we can do to make its contents durable.
+  Unsupported,
+  Failed,
+};
+
+/**
+ * Flushes the CRT buffers of aFile, then asks the OS to write the file's data
+ * and metadata through to the storage device.
+ *
+ * @param aFile  A file opened for writing.
+ * @param aError Set when the result is not FlushResult::Flushed: to errno, or
+ *               on Windows to GetLastError() if fflush succeeded.
+ */
+FlushResult FlushFileToDisk(FILE* aFile, int& aError);
+
 #define LOG_WARN(args) UpdateLog::GetPrimaryLog().WarnPrintf args
 #define LOG(args) UpdateLog::GetPrimaryLog().Printf args
 #define LogInit(FILEPATH_) UpdateLog::GetPrimaryLog().Init(FILEPATH_)
