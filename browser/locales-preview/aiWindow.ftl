@@ -400,6 +400,13 @@ suggestions-bar-jump-steps =
 suggestions-bar-back-to-results =
     .label = Back to results
     .tooltiptext = Go back to the search results this page came from
+# Offered on a page that belongs to a journey, the pages someone browsed for
+# one goal that Smart Window remembers, to reopen them and pick it up again.
+# Variables:
+#   $headline (String) - The journey's title, written by Smart Window in the
+#     user's language, like "Pick up your trip planning".
+suggestions-bar-resume-journey =
+    .tooltiptext = { $headline }
 
 ## Labels and tooltips for the Suggestions Bar's request button, which
 ## changes in place as the request state changes.
