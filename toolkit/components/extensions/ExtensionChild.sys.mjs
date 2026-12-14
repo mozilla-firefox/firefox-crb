@@ -937,9 +937,14 @@ export class ChildAPIManager {
    *
    * @param {string} path The full name of the method, e.g. "tabs.create".
    * @param {Array} args The parameters for the function.
+   * @param {object} [options] Extra options.
+   * @param {boolean} [options.alreadyLogged] Whether the parent should skip
+   *     logging the call to the activity log.
+   * @param {boolean} [options.skipIdleReset] Whether the call should not reset
+   *     the idle timer of a non-persistent background context.
    */
-  callParentFunctionNoReturn(path, args) {
-    this.conduit.sendAPICall({ childId: this.id, path, args });
+  callParentFunctionNoReturn(path, args, options) {
+    this.conduit.sendAPICall({ childId: this.id, path, args, options });
   }
 
   /**

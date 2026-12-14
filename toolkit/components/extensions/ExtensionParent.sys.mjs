@@ -1301,7 +1301,8 @@ ParentAPIManager = {
     try {
       if (
         context.isBackgroundContext &&
-        !context.extension.persistentBackground
+        !context.extension.persistentBackground &&
+        !data.options?.skipIdleReset
       ) {
         context.extension.emit("background-script-reset-idle", {
           reason: "parentapicall",
