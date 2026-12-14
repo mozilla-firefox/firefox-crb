@@ -60,6 +60,7 @@ class LegacyPermissionStore {
 
     prefs = new lazy.JSONFile({ path });
     prefs.data = {};
+    this._prefs = prefs;
 
     try {
       prefs.data = await IOUtils.readJSON(path);
@@ -106,8 +107,10 @@ class LegacyPermissionStore {
     }
 
     await this._initPromise;
-    await prefs.finalize();
-    prefs = null;
+    await this._prefs.finalize();
+    if (prefs === this._prefs) {
+      prefs = null;
+    }
     this._initPromise = null;
   }
 
@@ -210,20 +213,24 @@ class PermissionStore {
         oldStorePath,
         "permissions"
       );
-      const enumerator = await oldStore.enumerate();
-      const kvpairs = [];
-      while (enumerator.hasMoreElements()) {
-        const { key, value } = enumerator.getNext();
-        kvpairs.push([key, value]);
-      }
+      try {
+        const enumerator = await oldStore.enumerate();
+        const kvpairs = [];
+        while (enumerator.hasMoreElements()) {
+          const { key, value } = enumerator.getNext();
+          kvpairs.push([key, value]);
+        }
 
-      // NOTE: we don't add a VERSION_KEY entry explicitly here because
-      // if the database was not empty the VERSION_KEY is already set to
-      // 1 and will be copied into the new file as part of the pairs
-      // written below (along with the entries for the actual extensions
-      // permissions).
-      if (kvpairs.length) {
-        await this._store.writeMany(kvpairs);
+        // NOTE: we don't add a VERSION_KEY entry explicitly here because
+        // if the database was not empty the VERSION_KEY is already set to
+        // 1 and will be copied into the new file as part of the pairs
+        // written below (along with the entries for the actual extensions
+        // permissions).
+        if (kvpairs.length) {
+          await this._store.writeMany(kvpairs);
+        }
+      } finally {
+        await oldStore.close();
       }
 
       // NOTE: the old rkv store path used to be shared with the
@@ -291,9 +298,16 @@ class PermissionStore {
   }
 
   async uninitForTest() {
-    // Nothing special to do to unitialize, let's just
-    // make sure we're not in the middle of initialization
-    return this._initPromise;
+    if (!this._initPromise) {
+      return;
+    }
+    try {
+      await this._initPromise;
+      await this._store?.close();
+    } finally {
+      this._store = null;
+      this._initPromise = null;
+    }
   }
 }
 
@@ -579,11 +593,9 @@ export var ExtensionPermissions = {
 
   // This is meant for tests only
   async _uninit({ recreateStore = true } = {}) {
-    await store?.uninitForTest();
-    store = null;
-    if (recreateStore) {
-      store = createStore(!this._useLegacyStorageBackend);
-    }
+    const oldStore = store;
+    store = recreateStore ? createStore(!this._useLegacyStorageBackend) : null;
+    await oldStore?.uninitForTest();
   },
 
   // This is meant for tests only
