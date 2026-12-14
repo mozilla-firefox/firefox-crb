@@ -4,38 +4,45 @@
 
 add_task(async function test_backgroundtask_shouldprocessupdates() {
   // The task returns 81 if we should process updates, i.e.,
-  // !ShouldNotProcessUpdates(), <= 80 otherwise.  xpcshell itself counts as an
-  // instance, so the background task will see it and think another instance is
-  // running.  N.b.: this isn't as robust as it could be: running Firefox
-  // instances and parallel tests interact here (mostly harmlessly).
+  // !ShouldNotProcessUpdates(), <= 80 otherwise.
   //
-  // Since the behaviour under test (ShouldNotProcessUpdates()) happens at startup,
-  // we can't easily change the lock location of the background task.
+  // MOZ_TEST_UPDATE_LOCK_APP_FILE makes the background task take the update
+  // lock for this path rather than for the installation, which every other
+  // xpcshell instance (tests running in parallel) holds.
+  let lockAppFile = do_get_profile();
+  lockAppFile.append("customExePath");
+  lockAppFile.append("customExe");
+  const lockEnv = { MOZ_TEST_UPDATE_LOCK_APP_FILE: lockAppFile.path };
 
-  // `shouldprocessupdates` is an updating task, but there is another instance
-  // running, so we should not process updates.
+  let syncManager = Cc["@mozilla.org/updates/update-sync-manager;1"].getService(
+    Ci.nsIUpdateSyncManager
+  );
+  syncManager.resetLock(lockAppFile);
+
+  // `shouldprocessupdates` is an updating task, but xpcshell holds the same
+  // lock, so there is another instance running and we should not process
+  // updates.
   let exitCode = await do_backgroundtask("shouldprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
+    extraEnv: lockEnv,
   });
   Assert.equal(80, exitCode);
 
   // If we change our lock location, the background task won't see our instance
   // running.
-  let file = do_get_profile();
-  file.append("customExePath");
-  let syncManager = Cc["@mozilla.org/updates/update-sync-manager;1"].getService(
-    Ci.nsIUpdateSyncManager
-  );
-  syncManager.resetLock(file);
+  let otherLockAppFile = do_get_profile();
+  otherLockAppFile.append("otherExePath");
+  otherLockAppFile.append("otherExe");
+  syncManager.resetLock(otherLockAppFile);
 
-  // Since we've changed the xpcshell executable name, the background task won't
-  // see us and think another instance is running.  This time, there is no
+  // Since we've changed our lock location, the background task won't see us
+  // and think another instance is running.  This time, there is no
   // reason to not process updates.
   // MOZ_AGENT_ALLOW_UPDATE_PROCESSING keeps this working when the test itself
   // runs under an AI agent.
   exitCode = await do_backgroundtask("shouldprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
-    extraEnv: { MOZ_AGENT_ALLOW_UPDATE_PROCESSING: "1" },
+    extraEnv: { ...lockEnv, MOZ_AGENT_ALLOW_UPDATE_PROCESSING: "1" },
   });
   Assert.equal(81, exitCode);
 
@@ -44,6 +51,7 @@ add_task(async function test_backgroundtask_shouldprocessupdates() {
   exitCode = await do_backgroundtask("shouldprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
     extraEnv: {
+      ...lockEnv,
       CODEX_SANDBOX: "seatbelt",
       MOZ_AGENT_ALLOW_UPDATE_PROCESSING: "",
     },
@@ -60,6 +68,7 @@ add_task(async function test_backgroundtask_shouldprocessupdates() {
   exitCode = await do_backgroundtask("shouldprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
     extraEnv: {
+      ...lockEnv,
       CODEX_SANDBOX: "seatbelt",
       MOZ_AGENT_ALLOW_UPDATE_PROCESSING: "1",
     },
@@ -74,7 +83,7 @@ add_task(async function test_backgroundtask_shouldprocessupdates() {
   // to skip processing updates.
   exitCode = await do_backgroundtask("shouldprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
-    extraEnv: { MOZ_DISABLE_UPDATE_PROCESSING: "1" },
+    extraEnv: { ...lockEnv, MOZ_DISABLE_UPDATE_PROCESSING: "1" },
   });
   Assert.equal(77, exitCode);
 
@@ -82,6 +91,7 @@ add_task(async function test_backgroundtask_shouldprocessupdates() {
   // not process updates.
   exitCode = await do_backgroundtask("shouldnotprocessupdates", {
     extraArgs: ["--test-should-not-process-updates"],
+    extraEnv: lockEnv,
   });
   Assert.equal(78, exitCode);
 });
