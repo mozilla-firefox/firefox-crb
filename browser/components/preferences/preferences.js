@@ -408,12 +408,8 @@ const CONFIG_PANES = Object.freeze({
     // The gate has to be the group list rather than `visible`, which
     // SettingPane.handleVisibility only honors for top-level panes. With no
     // groups, registerPane creates neither the pane nor its category button,
-    // so about:preferences#notifications falls back to the default pane. The
-    // parent is checked too, or the pane would render orphaned without it.
-    groupIds:
-      notificationsSection.enabled && srdSectionEnabled("permissionsData")
-        ? ["websiteNotifications"]
-        : [],
+    // so about:preferences#notifications falls back to the default pane.
+    groupIds: notificationsSection.enabled ? ["websiteNotifications"] : [],
     module: "chrome://browser/content/preferences/config/notifications.mjs",
   },
   personalizeSmartWindow: {
