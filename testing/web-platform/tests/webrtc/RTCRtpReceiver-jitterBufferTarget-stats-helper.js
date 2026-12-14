@@ -12,7 +12,16 @@ async function measureDelayFromStats(t, receiver, cycles, targetDelay, tolerance
         if (emittedCount) {
           const delay = 1000 * (inboundStats.jitterBufferDelay - oldInboundStats.jitterBufferDelay) / emittedCount;
 
-          if (Math.abs(delay - targetDelay) < tolerance) {
+          // jitterBufferDelay is measured before decoding. A user agent may count
+          // the time it takes to decode a frame toward jitterBufferTarget, so widen
+          // the tolerance by the measured decode time.
+          let decodeTime = 0;
+          const decodedCount = inboundStats.framesDecoded - oldInboundStats.framesDecoded;
+          if (decodedCount) {
+            decodeTime = 1000 * (inboundStats.totalDecodeTime - oldInboundStats.totalDecodeTime) / decodedCount;
+          }
+
+          if (Math.abs(delay - targetDelay) < tolerance + decodeTime) {
             return true;
           }
         }
