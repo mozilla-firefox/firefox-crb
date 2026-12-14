@@ -25,9 +25,7 @@ class PassingBackend:
         return f"Consumed {self.consumed}"
 
 
-@unittest.skipUnless(
-    sys.platform.startswith("linux"), "config_status only uses BackendPool on Linux"
-)
+@unittest.skipIf(sys.platform == "win32", "config_status doesn't use BackendPool")
 class TestBackendPool(unittest.TestCase):
     def test_backend_failure_in_worker(self):
         pool = BackendPool([], processes=1)
