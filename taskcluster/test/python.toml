@@ -12,6 +12,8 @@ subsuite = "decision"
 
 ["test_efficiency_report.py"]
 
+["test_fenix_shuffle.py"]
+
 ["test_generate_params.py"]
 
 ["test_mach_try_auto.py"]

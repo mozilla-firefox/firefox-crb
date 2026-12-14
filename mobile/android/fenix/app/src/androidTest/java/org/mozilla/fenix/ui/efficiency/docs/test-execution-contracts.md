@@ -300,6 +300,27 @@ record the final attempt outcome
 This ordering makes resources available to class hooks and the test while ensuring that activity cleanup completes
 before environment restoration.
 
+## Replaying shuffled journeys
+
+The optional tier-3 `tae-shuffled-arm` task prints its seed in the job log and
+publishes `FirebaseShuffleShards.json` with the seeded shard assignments. A
+Taskcluster retry uses the same seed and shard assignments. Each Firebase
+shard runs its tests in one instrumentation process and writes the
+seed, original test targets, and planned order to logcat under `TAEShuffle`. The harness still
+applies its usual cleanup between tests.
+
+To replay a shard on an emulator, use the same app and test APKs, seed, and
+comma-separated list of `Target` entries from that shard's logcat.
+
+```sh
+adb shell am instrument -w -e taeShuffleSeed "$seed" -e detect-leaks true -e class "$shard_tests" \
+  org.mozilla.fenix.debug.test/androidx.test.runner.FenixTestRunner
+```
+
+The shuffled test APK is built with `-PfenixTaeShuffleRunner`. Nightly scheduling
+is controlled by `enable_fenix_tae_nightly_shuffle` in the task definition and
+defaults to off.
+
 ## Current gaps exposed by this review
 
 - MockWebServer is conditionally owned by `EfficiencyTestRule`, but `AVAILABLE` remains the default and the production
