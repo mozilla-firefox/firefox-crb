@@ -848,6 +848,10 @@ class MOZ_RAII InlinableNativeIRGenerator {
                                    bool isPossiblyWrapped);
   AttachDecision tryAttachRegExpFlag(JS::RegExpFlags flags);
   AttachDecision tryAttachRegExpMatcherSearcher(InlinableNative native);
+#ifdef NIGHTLY_BUILD
+  AttachDecision tryAttachMaybeAcquireGlobalRegExpCache();
+  AttachDecision tryAttachRegExpReleaseGlobalCache();
+#endif
   AttachDecision tryAttachRegExpSearcherLastLimit();
   AttachDecision tryAttachRegExpHasCaptureGroups();
   AttachDecision tryAttachIsRegExpPrototypeOptimizable();

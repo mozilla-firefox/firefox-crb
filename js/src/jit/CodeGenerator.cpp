@@ -3642,6 +3642,18 @@ void CodeGenerator::visitRegExpGlobalSearcher(LRegExpGlobalSearcher* lir) {
 
   masm.freeStack(RegExpReservedStack);
 }
+
+void CodeGenerator::visitMaybeAcquireGlobalRegExpCache(
+    LMaybeAcquireGlobalRegExpCache* lir) {
+  masm.maybeAcquireGlobalRegExpCache(ToRegister(lir->flags()),
+                                     ToRegister(lir->output()),
+                                     ToRegister(lir->temp0()));
+}
+
+void CodeGenerator::visitRegExpReleaseGlobalCache(
+    LRegExpReleaseGlobalCache* lir) {
+  masm.releaseRegExpGlobalCache(ToRegister(lir->temp0()));
+}
 #endif
 
 #ifdef NIGHTLY_BUILD
