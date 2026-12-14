@@ -1,4 +1,9 @@
 # Any copyright is dedicated to the Public Domain.
 # http://creativecommons.org/publicdomain/zero/1.0/
 
+GYP_DIRS += ["top"]
+GYP_DIRS["top"].input = "b/test.gyp"
+GYP_DIRS["top"].variables = {"foo": 1}
+GYP_DIRS["top"].no_chromium = True
+
 DIRS += ["b"]
