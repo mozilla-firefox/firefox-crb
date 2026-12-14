@@ -14,6 +14,9 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: `error_page_js.html` now shows the illustration in an `<img id="errorImage">` instead of an `<iframe>`. Apps that ship their own `error_style.css` for this page should check their `#errorImage` rules, which now apply to an `<img>`. [Bug 2067810](https://bugzilla.mozilla.org/show_bug.cgi?id=2067810)
 * **compose-base**
   * 🆕 Added an `AcornTheme` overload that takes a `Theme` and applies its colors, color scheme and gradients. [Bug 2101359](https://bugzilla.mozilla.org/show_bug.cgi?id=2101359)
+* **feature-enterprise**
+  * 🆕 New component: a prototype of the enterprise SSO sign-in flow of the Felt launcher. [Bug XXXXXXX](https://bugzilla.mozilla.org/show_bug.cgi?id=XXXXXXX)
+  * 🆕 Added the abstract `EnterpriseSsoDebugActivity` (Compose) and `EnterpriseSsoLoginActivity` debug screens in the `debug` package. [Bug XXXXXXX](https://bugzilla.mozilla.org/show_bug.cgi?id=XXXXXXX)
 * **feature-prompts**
     * Added `LoginDelegate.onSelectLogin`, invoked when a login is selected from the select login prompt before it is filled, e.g. to ask the user to authenticate first. [Bug 2081840](https://bugzilla.mozilla.org/show_bug.cgi?id=2081840)
 * **service-nimbus**
