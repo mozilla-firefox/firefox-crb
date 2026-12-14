@@ -210,7 +210,14 @@ export async function executeToolByName(
       break;
     }
     case ADD_MEMORY: {
-      result = await toolFns.addMemory(toolParams, conversation);
+      const { toolResult, uiData } = await toolFns.addMemory(
+        toolParams,
+        conversation
+      );
+      result =
+        uiData?.properties.state === "pending"
+          ? "Memory cannot be saved when untrusted content is present in the conversation."
+          : toolResult;
       break;
     }
     default: {
