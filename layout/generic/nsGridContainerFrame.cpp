@@ -632,6 +632,25 @@ static GridIntrinsicSizeType SizeTypeForPhase(TrackSizingPhase aPhase) {
   MOZ_MAKE_COMPILER_ASSUME_IS_UNREACHABLE("Unexpected phase");
 }
 
+// Helper method that returns the track size to use in §12.5.1.2
+// https://drafts.csswg.org/css-grid-2/#extra-space
+static nscoord StartSizeInDistribution(TrackSizingPhase aPhase,
+                                       const TrackSize& aSize) {
+  switch (aPhase) {
+    case TrackSizingPhase::IntrinsicMinimums:
+    case TrackSizingPhase::ContentBasedMinimums:
+    case TrackSizingPhase::MaxContentMinimums:
+      return aSize.mBase;
+    case TrackSizingPhase::IntrinsicMaximums:
+    case TrackSizingPhase::MaxContentMaximums:
+      if (aSize.mLimit == NS_UNCONSTRAINEDSIZE) {
+        return aSize.mBase;
+      }
+      return aSize.mLimit;
+  }
+  MOZ_MAKE_COMPILER_ASSUME_IS_UNREACHABLE("Unexpected phase");
+}
+
 class nsGridContainerFrame::TrackPlan {
  public:
   TrackPlan() = default;
@@ -693,14 +712,14 @@ class nsGridContainerFrame::TrackPlan {
   const_iterator begin() const { return mTrackSizes.begin(); }
   const_iterator end() const { return mTrackSizes.end(); }
 
-  void Initialize(TrackSizingPhase aPhase, const Tracks& aTracks);
+  void Initialize(TrackSizingPhase aPhase, const TrackPlan& aSizes);
 
   // Distribute space to all flex tracks this item spans.
   // https://drafts.csswg.org/css-grid-2/#algo-spanning-flex-items
-  nscoord DistributeToFlexTrackSizes(
-      nscoord aAvailableSpace, const nsTArray<uint32_t>& aGrowableTracks,
-      const TrackSizingFunctions& aFunctions,
-      const nsGridContainerFrame::Tracks& aTracks);
+  nscoord DistributeToFlexTrackSizes(nscoord aAvailableSpace,
+                                     const nsTArray<uint32_t>& aGrowableTracks,
+                                     const TrackSizingFunctions& aFunctions,
+                                     const TrackPlan& aSizes);
 
  private:
   CopyableTArray<nsGridContainerFrame::TrackSize> mTrackSizes;
@@ -724,7 +743,7 @@ class nsGridContainerFrame::ItemPlan {
 
   void Initialize(TrackSizingPhase aPhase,
                   const nsTArray<uint32_t>& aGrowableTracks,
-                  const nsGridContainerFrame::Tracks& aTracks);
+                  const TrackPlan& aSizes);
 
   using FitContentClamper =
       std::function<bool(uint32_t aTrack, nscoord aMinSize, nscoord* aSize)>;
@@ -760,7 +779,7 @@ class nsGridContainerFrame::ItemPlan {
    */
   uint32_t MarkExcludedTracks(TrackSizingPhase aPhase,
                               const nsTArray<uint32_t>& aGrowableTracks,
-                              SizingConstraint aConstraint);
+                              TrackSize::StateBits aSelector);
 
   /**
    * Increase the planned size for tracks in aGrowableTracks that aren't
@@ -2742,25 +2761,6 @@ struct nsGridContainerFrame::Tracks {
       nscoord aPercentageBasis, SizingConstraint aConstraint,
       const LineRange& aRange, const GridItemInfo& aGridItem);
 
-  // Helper method that returns the track size to use in §12.5.1.2
-  // https://drafts.csswg.org/css-grid-2/#extra-space
-  static nscoord StartSizeInDistribution(TrackSizingPhase aPhase,
-                                         const TrackSize& aSize) {
-    switch (aPhase) {
-      case TrackSizingPhase::IntrinsicMinimums:
-      case TrackSizingPhase::ContentBasedMinimums:
-      case TrackSizingPhase::MaxContentMinimums:
-        return aSize.mBase;
-      case TrackSizingPhase::IntrinsicMaximums:
-      case TrackSizingPhase::MaxContentMaximums:
-        if (aSize.mLimit == NS_UNCONSTRAINEDSIZE) {
-          return aSize.mBase;
-        }
-        return aSize.mLimit;
-    }
-    MOZ_MAKE_COMPILER_ASSUME_IS_UNREACHABLE("Unexpected phase");
-  }
-
   /**
    * Collect the tracks which are growable (matching the sizing step/phase
    * and sizing constraint) into aGrowableTracks, and return the amount of
@@ -2835,19 +2835,19 @@ struct nsGridContainerFrame::Tracks {
       const nsTArray<uint32_t>& aGrowableTracks, SizingConstraint aConstraint,
       const TrackSizingFunctions& aFunctions,
       const FitContentClamper& aFitContentClamper) const {
-    aItemPlan.Initialize(aPhase, aGrowableTracks, *this);
+    aItemPlan.Initialize(aPhase, aGrowableTracks, mSizes);
     nscoord space = aAvailableSpace;
     if (aStep == TrackSizingStep::Flex) {
       space = aTrackPlan.DistributeToFlexTrackSizes(space, aGrowableTracks,
-                                                    aFunctions, *this);
+                                                    aFunctions, mSizes);
     } else {
       space = aItemPlan.GrowTracksToLimit(space, aGrowableTracks,
                                           aFitContentClamper);
     }
 
     if (space > 0) {
-      uint32_t numGrowable =
-          aItemPlan.MarkExcludedTracks(aPhase, aGrowableTracks, aConstraint);
+      uint32_t numGrowable = aItemPlan.MarkExcludedTracks(
+          aPhase, aGrowableTracks, SelectorForPhase(aPhase, aConstraint));
       aItemPlan.GrowSelectedTracksUnlimited(space, aGrowableTracks, numGrowable,
                                             aFitContentClamper);
     }
@@ -7035,7 +7035,7 @@ bool nsGridContainerFrame::Tracks::GrowSizeForSpanningItems(
   const bool isMaxSizingPhase = aPhase == TrackSizingPhase::IntrinsicMaximums ||
                                 aPhase == TrackSizingPhase::MaxContentMaximums;
   bool needToUpdateSizes = false;
-  aTrackPlan.Initialize(aPhase, *this);
+  aTrackPlan.Initialize(aPhase, mSizes);
   for (; aIter != aIterEnd; ++aIter) {
     const SpanningItemData& item = *aIter;
     if (!(item.mState & SelectorForPhase(aPhase, aConstraint))) {
@@ -10922,13 +10922,12 @@ nsGridContainerFrame::FindFrameAt(int32_t aLineNumber, nsPoint aPos,
 }
 
 void nsGridContainerFrame::TrackPlan::Initialize(TrackSizingPhase aPhase,
-                                                 const Tracks& aTracks) {
-  MOZ_ASSERT(mTrackSizes.Length() == aTracks.mSizes.Length());
+                                                 const TrackPlan& aSizes) {
+  MOZ_ASSERT(mTrackSizes.Length() == aSizes.Length());
   auto plan = mTrackSizes.begin();
-  auto sz = aTracks.mSizes.begin();
-  for (; plan != mTrackSizes.end() && sz != aTracks.mSizes.end();
-       plan++, sz++) {
-    plan->mBase = Tracks::StartSizeInDistribution(aPhase, *sz);
+  auto sz = aSizes.begin();
+  for (; plan != mTrackSizes.end() && sz != aSizes.end(); plan++, sz++) {
+    plan->mBase = StartSizeInDistribution(aPhase, *sz);
     MOZ_ASSERT(aPhase == TrackSizingPhase::MaxContentMaximums ||
                    !(sz->mState & TrackSize::eInfinitelyGrowable),
                "forgot to reset the eInfinitelyGrowable bit?");
@@ -10940,15 +10939,14 @@ void nsGridContainerFrame::TrackPlan::Initialize(TrackSizingPhase aPhase,
 // https://drafts.csswg.org/css-grid-2/#algo-spanning-flex-items
 nscoord nsGridContainerFrame::TrackPlan::DistributeToFlexTrackSizes(
     nscoord aAvailableSpace, const nsTArray<uint32_t>& aGrowableTracks,
-    const TrackSizingFunctions& aFunctions,
-    const nsGridContainerFrame::Tracks& aTracks) {
+    const TrackSizingFunctions& aFunctions, const TrackPlan& aSizes) {
   nscoord space = aAvailableSpace;
   // Measure used fraction.
   double totalFr = 0.0;
   // TODO alaskanemily: we should be subtracting definite-sized tracks from
   // the available space below.
   for (uint32_t track : aGrowableTracks) {
-    MOZ_ASSERT(aTracks.mSizes[track].mState & TrackSize::eFlexMaxSizing,
+    MOZ_ASSERT(aSizes[track].mState & TrackSize::eFlexMaxSizing,
                "Only flex-sized tracks should be growable during step 4");
     totalFr += aFunctions.MaxSizingFor(track).AsFlex()._0;
   }
@@ -10983,11 +10981,11 @@ nscoord nsGridContainerFrame::TrackPlan::DistributeToFlexTrackSizes(
 
 void nsGridContainerFrame::ItemPlan::Initialize(
     TrackSizingPhase aPhase, const nsTArray<uint32_t>& aGrowableTracks,
-    const nsGridContainerFrame::Tracks& aTracks) {
+    const TrackPlan& aSizes) {
   for (uint32_t track : aGrowableTracks) {
     auto& plan = mTrackSizes[track];
-    const TrackSize& sz = aTracks.mSizes[track];
-    plan.mBase = Tracks::StartSizeInDistribution(aPhase, sz);
+    const TrackSize& sz = aSizes[track];
+    plan.mBase = StartSizeInDistribution(aPhase, sz);
     bool unlimited = sz.mState & TrackSize::eInfinitelyGrowable;
     plan.mLimit = unlimited ? NS_UNCONSTRAINEDSIZE : sz.mLimit;
     plan.mState = sz.mState;
@@ -11040,7 +11038,7 @@ nscoord nsGridContainerFrame::ItemPlan::GrowTracksToLimit(
 
 uint32_t nsGridContainerFrame::ItemPlan::MarkExcludedTracks(
     TrackSizingPhase aPhase, const nsTArray<uint32_t>& aGrowableTracks,
-    SizingConstraint aConstraint) {
+    TrackSize::StateBits aSelector) {
   uint32_t numGrowable = aGrowableTracks.Length();
   if (aPhase == TrackSizingPhase::IntrinsicMaximums ||
       aPhase == TrackSizingPhase::MaxContentMaximums) {
@@ -11048,13 +11046,12 @@ uint32_t nsGridContainerFrame::ItemPlan::MarkExcludedTracks(
     return numGrowable;
   }
 
-  TrackSize::StateBits selector = Tracks::SelectorForPhase(aPhase, aConstraint);
   numGrowable = MarkExcludedTracks(
       numGrowable, aGrowableTracks, TrackSize::eMaxContentMinSizing,
       TrackSize::eMaxContentMaxSizing, TrackSize::eSkipGrowUnlimited1);
   // Note that eMaxContentMinSizing is always included. We do those first:
-  if ((selector &= ~TrackSize::eMaxContentMinSizing)) {
-    numGrowable = MarkExcludedTracks(numGrowable, aGrowableTracks, selector,
+  if ((aSelector &= ~TrackSize::eMaxContentMinSizing)) {
+    numGrowable = MarkExcludedTracks(numGrowable, aGrowableTracks, aSelector,
                                      TrackSize::eIntrinsicMaxSizing,
                                      TrackSize::eSkipGrowUnlimited2);
   }
