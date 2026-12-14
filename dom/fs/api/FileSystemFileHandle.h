@@ -53,6 +53,8 @@ class FileSystemFileHandle final : public FileSystemHandle {
 
  private:
   ~FileSystemFileHandle() = default;
+
+  already_AddRefed<Promise> GetFile(bool aLive, ErrorResult& aError);
 };
 
 }  // namespace dom
