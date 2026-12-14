@@ -6,6 +6,7 @@ package org.mozilla.fenix.ui.efficiency.tests
 
 import org.junit.Test
 import org.mozilla.fenix.customannotations.SmokeTest
+import org.mozilla.fenix.helpers.TestAssetHelper.largeScriptBuiltPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.loremIpsumAsset
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.pageObjects.ReaderViewPage
@@ -22,6 +23,18 @@ class ReaderViewTest : BaseTest() {
     // explicitly via on.browserPage / on.mainMenu below.
     private val readerView
         get() = ReaderViewPage(composeRule)
+
+    @Test
+    fun verifyReaderModeOnLargeScriptBuiltPageTest() {
+        val largePage = mockWebServer.largeScriptBuiltPageAsset
+
+        on.browserPage.navigateToPage(largePage.url.toString())
+        on.browserPage.mozVerify(ToolbarSelectors.READER_VIEW_BUTTON, timeout = 15_000)
+        on.browserPage.mozClick(ToolbarSelectors.READER_VIEW_BUTTON)
+
+        // Only reader view shows a reading time.
+        on.browserPage.verifyPageContent(estimatedReadingTime)
+    }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/250585
     @SmokeTest
