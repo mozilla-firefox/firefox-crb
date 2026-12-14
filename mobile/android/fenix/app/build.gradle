@@ -33,6 +33,29 @@ apply from: 'benchmark.gradle'
 
 def isAppBundle = gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
 
+def efficiencyLogFormatDir = 'src/androidTest/java/org/mozilla/fenix/ui/efficiency'
+def efficiencyLogFormatSources = [
+    'core/VerbHost.kt',
+    'helpers/ActivityEnvironment.kt',
+    'helpers/ActivityLifecycleTrace.kt',
+    'helpers/ActivityStateCleaner.kt',
+    'helpers/AppDataCleaner.kt',
+    'helpers/BaseTest.kt',
+    'helpers/EfficiencyTestRule.kt',
+    'helpers/InputStateCleaner.kt',
+    'helpers/RuntimeStateCleaner.kt',
+    'helpers/ScreenDump.kt',
+    'helpers/StateProbe.kt',
+    'logging/AttemptFinalization.kt',
+    'logging/ConsoleLogger.kt',
+    'logging/EventEnvelope.kt',
+    'logging/JsonSink.kt',
+    'logging/LoggerFactory.kt',
+    'logging/StepLogger.kt',
+    'logging/TimedReporter.kt',
+    'logging/log-format.json',
+]
+
 android {
     project.maybeConfigForJetpackBenchmark(it)
     if (project.hasProperty("testBuildType")) {
@@ -198,6 +221,10 @@ android {
         }
         unitTests {
             all {
+                inputs.files(efficiencyLogFormatSources.collect { file("$efficiencyLogFormatDir/$it") })
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                systemProperty 'fenix.efficiencyLogFormatDir', efficiencyLogFormatDir
+                systemProperty 'fenix.efficiencyLogFormatSources', efficiencyLogFormatSources.join(',')
                 // We keep running into memory issues when running our tests. With this config we
                 // reserve more memory and also create a new process after every 80 test classes. This
                 // is a band-aid solution and eventually we should try to find and fix the leaks
