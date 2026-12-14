@@ -181,7 +181,7 @@ def test_temp_dirs_removed_by_clean_up(tmp_path, monkeypatch):
     monkeypatch.setattr(perftest.tempfile, "mkdtemp", lambda: str(tmp_path / "t1"))
     inst = bare(run_local=True, clean=False)
     temp = inst._get_temp_dir()
-    os.makedirs(temp)
+    Path(temp).mkdir(parents=True)
     inst._dirs_to_remove.append(str(tmp_path / "already-gone"))
     inst.clean_up()
     assert not Path(temp).exists()
