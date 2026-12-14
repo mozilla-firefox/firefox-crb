@@ -5,6 +5,7 @@
 /** @import {Store} from "resource://newtab/lib/Store.sys.mjs" */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { newtabLocale } from "resource://newtab/lib/NewtabAudience.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -125,13 +126,7 @@ export class FramedWidgetsFeed {
     const result = await this.merino.fetchFramedWidgets({
       source: "newtab",
       endpointUrl,
-      /**
-       * @backward-compat { version 164 }
-       * Bug 2098563 renamed Services.locale.appLocaleAsBCP47 as .appLocale
-       */
-      // @ts-expect-error
-      // eslint-disable-next-line mozilla/valid-services-property
-      locale: Services.locale.appLocale ?? Services.locale.appLocaleAsBCP47,
+      locale: newtabLocale(),
       timeoutMs: this.merinoTimeoutMs,
     });
     const { data, error } = result;
