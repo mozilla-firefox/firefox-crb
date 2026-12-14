@@ -20,7 +20,6 @@ import org.mozilla.fenix.downloads.listscreen.store.DownloadUIState
 import org.mozilla.fenix.downloads.listscreen.store.DownloadUIStore
 import org.mozilla.fenix.downloads.listscreen.store.FileItem
 import org.mozilla.fenix.downloads.listscreen.store.fileItem
-import org.mozilla.fenix.settings.settingssearch.PreferenceFileInformation
 
 class DownloadNavigationMiddlewareTest {
     private val navController: NavController =
@@ -114,7 +113,7 @@ class DownloadNavigationMiddlewareTest {
         store.dispatch(DownloadUIAction.SettingsIconClicked)
 
         verify {
-            navController.navigate(resId = PreferenceFileInformation.DownloadsSettingsPreferences.fragmentId)
+            navController.navigate(R.id.openDownloadsSettingsFragment, null, null)
         }
     }
 
