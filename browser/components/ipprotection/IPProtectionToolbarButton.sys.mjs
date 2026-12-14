@@ -68,6 +68,8 @@ export class IPProtectionToolbarButton {
     "confirmation-hint-ipprotection-navigated-to-excluded-site";
   static INCLUDED_CONFIRMATION_HINT_MESSAGE_ID =
     "confirmation-hint-ipprotection-navigated-to-included-site";
+  static AUTOSTART_CONFIRMATION_HINT_MESSAGE_ID =
+    "ip-protection-auto-on-confirmation-hint";
 
   // Non-default icon states rendered as always-painted overlay layers in the
   // toolbar so switching states never triggers a fresh image decode
@@ -333,7 +335,7 @@ export class IPProtectionToolbarButton {
     // Null principals reset the previous state to false if
     // the state was initially true. To avoid this, only set
     // the previous state if not a null principal.
-    if (principal && !principal.isNullPrincipal) {
+    if (principal && !principal.isNullPrincipal && isProxyActive) {
       this.#previousIsExcluded = isExcluded;
       this.#previousIsIncluded = isIncluded;
     }
@@ -390,6 +392,10 @@ export class IPProtectionToolbarButton {
    *   active.
    * Ignore the message if there is an error, or if we already showed the
    * message for a site during the VPN session.
+   *
+   * Additionally, shows a confirmation message upon launch when autostart is
+   * active. It does not show on launch if the first page seen is an excluded
+   * site, or if there is a VPN error on launch.
    *
    * @param {object} confirmationHint
    *  The current window's confirmation hint instance
@@ -452,15 +458,23 @@ export class IPProtectionToolbarButton {
         IPProtectionToolbarButton.INCLUDED_CONFIRMATION_HINT_MESSAGE_ID;
       visitedSites = this.#visitedIncludedSites;
       hideCheckmark = false;
-    } else {
+    } else if (lazy.IPPProxyManager.showConfirmationForBrowserStartup) {
+      messageId =
+        IPProtectionToolbarButton.AUTOSTART_CONFIRMATION_HINT_MESSAGE_ID;
+      hideCheckmark = false;
+    }
+    else {
       return;
     }
 
-    if (visitedSites.has(siteOrigin)) {
-      return;
+    // Only check visited sites if for inclusion/exclusion rule
+    if (!!visitedSites) {
+      if (visitedSites.has(siteOrigin)) {
+        return;
+      }
+      visitedSites.add(siteOrigin);
     }
 
-    visitedSites.add(siteOrigin);
     confirmationHint.show(toolbaritem, messageId, {
       position: "bottomright topright", // panel anchor, message anchor
       hideCheckmark,

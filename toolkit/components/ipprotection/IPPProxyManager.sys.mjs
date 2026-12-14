@@ -106,6 +106,8 @@ XPCOMUtils.defineLazyPreferenceGetter(
   Temporal.Duration.from({ seconds: 1 }).total("milliseconds")
 );
 
+const AUTOSTART_PREF = "browser.ipProtection.autoStartEnabled";
+
 export const ERRORS = Object.freeze({
   GENERIC: "generic-error",
   NETWORK: "network-error",
@@ -270,6 +272,7 @@ class IPPProxyManagerSingleton extends EventTarget {
   /** @type {{ promise: Promise<void>, controller: AbortController } | null} */
   #rotation = null;
   #activatedAt = 0;
+  #firstPageLoaded = false;
 
   #rotationTimer = 0;
   #usageRefreshAbortController = null;
@@ -382,6 +385,24 @@ class IPPProxyManagerSingleton extends EventTarget {
 
   get mode() {
     return this.#connection?.mode ?? null;
+  }
+
+  get showConfirmationForBrowserStartup() {
+    if (this.#firstPageLoaded) {
+      return false;
+    }
+
+    if (!this.isDefaultModeActive) {
+      return false;
+    }
+
+    // This function is hint a couple times while starting up, but VPN is not yet active.
+    // Do not change firstPageLoaded until after the VPN is activated, otherwise we
+    // prematurely set firstPageLoaded, and never show the message.
+    this.#firstPageLoaded = true;
+
+    let autoStartPrefIsActive = Services.prefs.getBoolPref(AUTOSTART_PREF, false);
+    return autoStartPrefIsActive;
   }
 
   /**
