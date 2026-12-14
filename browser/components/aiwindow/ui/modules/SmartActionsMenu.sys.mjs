@@ -28,6 +28,8 @@ const lazy = XPCOMUtils.declareLazy({
     service: "@mozilla.org/widget/clipboardhelper;1",
     iid: Ci.nsIClipboardHelper,
   },
+  loadSuggestionsPrompt:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parseSkippedPlaceholders:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SmartActionsToolbar:
@@ -37,6 +39,11 @@ const lazy = XPCOMUtils.declareLazy({
   experimental: { pref: PREFS.experimental },
   localActions: { pref: PREFS.localActions },
   skipPlaceholders: { pref: PREFS.skipPlaceholders },
+  console: () =>
+    console.createInstance({
+      logModule: "SmartActionsMenu",
+      maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
+    }),
 });
 
 /**
@@ -87,8 +94,8 @@ const COMMANDS = {
  *
  * @param {XULPopupElement} popup - The prompt submenu.
  */
-function fillPromptMenu(popup) {
-  const { prompt } = lazy.SmartActionsToolbar;
+async function fillPromptMenu(popup) {
+  const { prompt } = await lazy.loadSuggestionsPrompt();
   const skipped = lazy.parseSkippedPlaceholders(lazy.skipPlaceholders);
   const keys = [
     ...new Set(Array.from(prompt.matchAll(/\{#(\w+)\}/g), ([, key]) => key)),
@@ -164,7 +171,9 @@ export const SmartActionsMenu = {
       item.toggleAttribute("checked", prefs[item.dataset.pref]);
     }
     const prompts = items.querySelector("[data-prompts]");
-    fillPromptMenu(prompts);
+    fillPromptMenu(prompts).catch(error =>
+      lazy.console.error("Failed to load the prompt menu:", error)
+    );
     for (const item of items.children) {
       item.setAttribute("toolbarId", "smart-actions-toolbar");
       item.addEventListener("command", event =>
