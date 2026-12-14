@@ -1436,8 +1436,7 @@ Object {
 
 ### `activeNotifications`
 
-True when an infobar style message is displayed or when the awesomebar is
-expanded to show a message (for example onboarding tips).
+True when an infobar, chrome feature callout, window or tab dialog (spotlight), or newtab message is displayed. Or when the awesomebar is expanded to show a message (for example onboarding tips).
 
 ### `isMajorUpgrade`
 
