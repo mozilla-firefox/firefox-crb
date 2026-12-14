@@ -207,6 +207,20 @@ ai-clarifying-question-close =
 suggestions-bar =
     .aria-label = Suggestions bar
 
+## Submenu in the toolbar context menu and View > Toolbars for always or never
+## showing the Suggestions Bar, the row of suggested actions under the address
+## bar.
+
+suggestions-bar-visibility =
+    .label = Suggestions Bar
+    .accesskey = u
+suggestions-bar-always-show =
+    .label = Always Show
+    .accesskey = A
+suggestions-bar-never-show =
+    .label = Never Show
+    .accesskey = N
+
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
 ## Variables:
