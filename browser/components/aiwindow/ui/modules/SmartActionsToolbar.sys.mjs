@@ -26,6 +26,7 @@ import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/Smar
 
 const TOOLBAR_ID = "smart-actions-toolbar";
 const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
+const VISIBLE_PREF = "browser.smartwindow.actionsToolbar.visible";
 
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
@@ -95,6 +96,11 @@ const lazy = XPCOMUtils.declareLazy({
   suggestionCache: {
     pref: "browser.smartwindow.actionsToolbar.suggestionCache",
     onUpdate: forgetSuggestions,
+  },
+  // Off hides the toolbar and stops toolbar-initiated requests.
+  visible: {
+    pref: VISIBLE_PREF,
+    onUpdate: () => SmartActionsToolbar.updateAll(),
   },
 });
 
@@ -249,7 +255,7 @@ function canShow(win) {
  * @returns {boolean} Whether the toolbar follows navigation in this window.
  */
 function isActive(win) {
-  return canShow(win);
+  return lazy.visible && canShow(win);
 }
 
 /**
@@ -269,6 +275,33 @@ function runAction(doc, action, event) {
   }
   running.add(key);
   return (async () => action.run(event))().finally(() => running.delete(key));
+}
+
+/**
+ * @param {Document} doc
+ * @returns {XULElement} A submenu that always or never shows the toolbar.
+ */
+function createVisibilityMenu(doc) {
+  const menu = doc.createXULElement("menu");
+  menu.id = `toggle_${TOOLBAR_ID}`;
+  menu.setAttribute("toolbarId", TOOLBAR_ID);
+  doc.l10n.setAttributes(menu, "suggestions-bar-visibility");
+  const popup = doc.createXULElement("menupopup");
+  for (const [visible, l10nId] of [
+    [true, "suggestions-bar-always-show"],
+    [false, "suggestions-bar-never-show"],
+  ]) {
+    const item = doc.createXULElement("menuitem");
+    item.setAttribute("type", "radio");
+    item.toggleAttribute("checked", lazy.visible == visible);
+    doc.l10n.setAttributes(item, l10nId);
+    item.addEventListener("command", () =>
+      Services.prefs.setBoolPref(VISIBLE_PREF, visible)
+    );
+    popup.append(item);
+  }
+  menu.append(popup);
+  return menu;
 }
 
 /**
@@ -577,9 +610,14 @@ export const SmartActionsToolbar = {
    *
    * @param {XULPopupElement} popup - The toolbar menu, or another menu
    *   listing the toolbars.
-   * @param {Element} _before - The item the toolbars' items go before.
+   * @param {Element} before - The item the toolbars' items go before.
    */
-  fillToolbarMenu(popup, _before) {
+  fillToolbarMenu(popup, before) {
+    const win = popup.documentGlobal;
+    // Not before consent, which the toolbar needs to show.
+    if (canShow(win) && lazy.AIWindow.isEnabled) {
+      popup.insertBefore(createVisibilityMenu(win.document), before);
+    }
     if (popup.triggerNode?.closest(`#${TOOLBAR_ID}`)) {
       lazy.SmartActionsMenu.addExperimentalItems(popup);
     }
