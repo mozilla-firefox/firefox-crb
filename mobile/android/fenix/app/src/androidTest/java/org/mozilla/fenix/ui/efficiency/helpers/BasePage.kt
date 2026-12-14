@@ -33,6 +33,10 @@ import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
 import org.mozilla.fenix.helpers.TestAssetHelper
 import org.mozilla.fenix.helpers.TestHelper.mDevice
 import org.mozilla.fenix.helpers.TestHelper.packageName
+import org.mozilla.fenix.ui.efficiency.core.EffAssertionFailure
+import org.mozilla.fenix.ui.efficiency.core.EffFailure
+import org.mozilla.fenix.ui.efficiency.core.EffHarnessFailure
+import org.mozilla.fenix.ui.efficiency.core.EffLocatorFailure
 import org.mozilla.fenix.ui.efficiency.core.ElementResolution
 import org.mozilla.fenix.ui.efficiency.core.ElementState
 import org.mozilla.fenix.ui.efficiency.core.Failure
@@ -45,6 +49,7 @@ import org.mozilla.fenix.ui.efficiency.core.UiActions
 import org.mozilla.fenix.ui.efficiency.core.UiElement
 import org.mozilla.fenix.ui.efficiency.core.VerbHost
 import org.mozilla.fenix.ui.efficiency.core.WaitPolicy
+import org.mozilla.fenix.ui.efficiency.core.classifyOperationFailure
 import org.mozilla.fenix.ui.efficiency.core.driveUntil
 import org.mozilla.fenix.ui.efficiency.core.facts
 import org.mozilla.fenix.ui.efficiency.core.groupAbsent
@@ -184,7 +189,10 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             activeCheckpoint = checkpoint
             if (!navigationGraph.verifyCheckpoint(checkpoint)) {
                 failure = Failure.NOT_ARRIVED
-                assertionFailure("Failed to verify ${checkpoint.profile} readiness for ${checkpoint.state.page}")
+                throw EffAssertionFailure(
+                    failure,
+                    "Failed to verify ${checkpoint.profile} readiness for ${checkpoint.state.page}",
+                )
             }
             activeCheckpoint = null
         }
@@ -232,7 +240,10 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
                                         ),
                                 ),
                         )
-                        assertionFailure("No navigation path found from '$fromPage' to '$pageName'")
+                        throw EffHarnessFailure(
+                            Failure.NO_PATH,
+                            "No navigation path found from '$fromPage' to '$pageName'",
+                        )
                     }
             Log.i("PageNavigation", "Navigation path found from '$fromPage' to '$pageName':")
             selectedPath.edges.forEachIndexed { edgeIndex, edge ->
@@ -323,6 +334,7 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
                                 "edge" to activeEdge?.id,
                                 "edgeStepIndex" to activeStepIndex,
                                 "failurePhase" to failurePhase,
+                                "navigationFailureReason" to (t as? EffFailure)?.reason,
                                 "navigationEdge" to activeEdge?.id,
                                 "navigationStepIndex" to activeStepIndex,
                                 "navigationStepKind" to activeStepKind,
@@ -335,7 +347,7 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             dumpFailure("navigateToPage failed: $pageName")
             executingNavigationEdge = null
             executingNavigationStep = null
-            throw t
+            throw classifyOperationFailure(failure, "Navigation to '$pageName' failed", t)
         }
     }
 
@@ -386,41 +398,52 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
         val state = NavigationState(NavigationNodeId(pageName), PageStateTracker.currentFacts).normalized()
         if (!mozWaitForPageToLoad(PageReadinessContext(pageName, profile, state))) {
             dumpFailure("mozVerifyReadiness failed: $pageName profile '$profile'")
-            assertionFailure("Page '$pageName' did not satisfy readiness profile '$profile'")
+            throw EffHarnessFailure(
+                Failure.NOT_ARRIVED,
+                "Page '$pageName' did not satisfy readiness profile '$profile'",
+            )
         }
         return this
     }
 
     fun mozVerifyElementsByGroup(group: SelectorGroup): BasePage {
         val groupLabel = group.toString()
+        val selectors = selectorCatalog.selectorsIn(group)
         val present =
             groupPresent(
                 verb = "verify_group",
                 label = "${pageName}_$groupLabel",
-                selectors = selectorCatalog.selectorsIn(group),
+                selectors = selectors,
                 policy = WaitPolicy.Poll(),
                 applyPreconditions = true,
             )
         if (!present) {
             dumpFailure("mozVerifyElementsByGroup failed: $pageName group '$groupLabel'")
-            assertionFailure("Not all elements in group '$groupLabel' are present")
+            if (selectors.isEmpty()) {
+                throw EffHarnessFailure(Failure.EMPTY_SELECTOR_GROUP, "Group '$groupLabel' has no selectors")
+            }
+            throw EffAssertionFailure(Failure.NOT_ARRIVED, "Not all elements in group '$groupLabel' are present")
         }
         return this
     }
 
     fun mozVerifyElementsByGroupAbsent(group: SelectorGroup): BasePage {
         val groupLabel = group.toString()
+        val selectors = selectorCatalog.selectorsIn(group)
         val absent =
             groupAbsent(
                 verb = "verify_group_absent",
                 label = "${pageName}_$groupLabel",
-                selectors = selectorCatalog.selectorsIn(group),
+                selectors = selectors,
                 policy = WaitPolicy.Poll(),
                 applyPreconditions = false,
             )
         if (!absent) {
             dumpFailure("mozVerifyElementsByGroupAbsent failed: $pageName group '$groupLabel'")
-            assertionFailure("Not all elements in group '$groupLabel' are absent")
+            if (selectors.isEmpty()) {
+                throw EffHarnessFailure(Failure.EMPTY_SELECTOR_GROUP, "Group '$groupLabel' has no selectors")
+            }
+            throw EffAssertionFailure(Failure.STILL_PRESENT, "Not all elements in group '$groupLabel' are absent")
         }
         return this
     }
@@ -708,14 +731,31 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             val upperElement = resolveForOrdering(upper)
             val lowerElement = resolveForOrdering(lower)
             if (!Relations.isAbove(upperElement, lowerElement)) {
-                assertionFailure("'${upper.description}' is not above '${lower.description}'")
+                throw EffAssertionFailure(
+                    Failure.WRONG_STATE,
+                    "'${upper.description}' is not above '${lower.description}'",
+                )
             }
         }
     }
 
     private fun resolveForOrdering(selector: Selector): UiElement =
-        (locate(selector, applyPreconditions = false) as? ElementResolution.Found)?.element
-            ?: assertionFailure("'${selector.description}' not found for vertical-order comparison")
+        when (val resolution = locate(selector, applyPreconditions = false)) {
+            is ElementResolution.Found -> resolution.element
+            ElementResolution.Absent ->
+                throw EffAssertionFailure(
+                    Failure.NOT_FOUND,
+                    "'${selector.description}' not found for vertical-order comparison",
+                )
+            is ElementResolution.Unsupported -> throw EffLocatorFailure(Failure.UNSUPPORTED_STRATEGY, resolution.reason)
+            is ElementResolution.Error ->
+                throw classifyOperationFailure(
+                    Failure.RESOLUTION_ERROR,
+                    "'${selector.description}' lookup failed for vertical-order comparison",
+                    resolution.cause,
+                    locator = true,
+                )
+        }
 
     // --- Verbs: all the matches at once ------------------------------------------
 
@@ -1061,9 +1101,3 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             AppAndSystemHelper.assertExternalAppOpens(appPackageName)
         }
 }
-
-/**
- * Fails the current test with [message]. Returning [Nothing] lets call sites use it in expression position, the way a
- * bare `throw` would.
- */
-private fun assertionFailure(message: String, cause: Throwable? = null): Nothing = throw AssertionError(message, cause)

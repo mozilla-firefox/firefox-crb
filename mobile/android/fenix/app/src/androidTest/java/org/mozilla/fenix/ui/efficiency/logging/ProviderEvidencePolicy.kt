@@ -10,7 +10,7 @@ data class RedactedProviderEvent(
 )
 
 object ProviderEvidencePolicy {
-    const val VERSION = 4
+    const val VERSION = 5
 
     private val envelopeFields =
         setOf(
@@ -73,6 +73,8 @@ object ProviderEvidencePolicy {
                     "failureOrigins",
                     "failedCleanupStages",
                     "terminalThrowableType",
+                    "terminalFailureKind",
+                    "terminalFailureReason",
                 ),
             "stepEnd" to
                 setOf(
@@ -101,6 +103,7 @@ object ProviderEvidencePolicy {
                     "resolution",
                     "retryable",
                     "navigationEdge",
+                    "navigationFailureReason",
                     "navigationStepIndex",
                     "navigationStepKind",
                     "navigationFacts",

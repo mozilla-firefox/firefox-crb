@@ -140,6 +140,8 @@ internal class ProviderAttemptSpool(private val storage: ProviderEvidenceStorage
                         "complete" to terminal["complete"],
                         "failureOrigins" to terminal["failureOrigins"],
                         "failedCleanupStages" to terminal["failedCleanupStages"],
+                        "terminalFailureKind" to terminal["terminalFailureKind"],
+                        "terminalFailureReason" to terminal["terminalFailureReason"],
                     ),
                 "redaction" to
                     mapOf(
