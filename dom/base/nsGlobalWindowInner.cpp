@@ -3056,7 +3056,8 @@ bool nsGlobalWindowInner::HasActivePeerConnections() {
 void nsPIDOMWindowInner::AddMediaKeysInstance(MediaKeys* aMediaKeys) {
   MOZ_ASSERT(NS_IsMainThread());
   mMediaKeysInstances.AppendElement(aMediaKeys);
-  if (mWindowGlobalChild && mMediaKeysInstances.Length() == 1) {
+  if (mWindowGlobalChild && mMediaKeysInstances.Length() == 1 &&
+      !StaticPrefs::docshell_shistory_bfcache_allow_eme_content()) {
     mWindowGlobalChild->BlockBFCacheFor(BFCacheStatus::CONTAINS_EME_CONTENT);
   }
 }
@@ -3064,12 +3065,13 @@ void nsPIDOMWindowInner::AddMediaKeysInstance(MediaKeys* aMediaKeys) {
 void nsPIDOMWindowInner::RemoveMediaKeysInstance(MediaKeys* aMediaKeys) {
   MOZ_ASSERT(NS_IsMainThread());
   mMediaKeysInstances.RemoveElement(aMediaKeys);
-  if (mWindowGlobalChild && mMediaKeysInstances.IsEmpty()) {
+  if (mWindowGlobalChild && mMediaKeysInstances.IsEmpty() &&
+      !StaticPrefs::docshell_shistory_bfcache_allow_eme_content()) {
     mWindowGlobalChild->UnblockBFCacheFor(BFCacheStatus::CONTAINS_EME_CONTENT);
   }
 }
 
-bool nsPIDOMWindowInner::HasActiveMediaKeysInstance() {
+bool nsPIDOMWindowInner::HasActiveMediaKeysInstance() const {
   MOZ_ASSERT(NS_IsMainThread());
   return !mMediaKeysInstances.IsEmpty();
 }
