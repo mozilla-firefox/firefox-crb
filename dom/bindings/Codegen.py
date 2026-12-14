@@ -10108,16 +10108,40 @@ class CGMethodCall(CGThing):
             def distinguishingType(signature):
                 return distinguishingArgument(signature).type
 
+            def includesType(type, predicate):
+                if type.isUnion():
+                    # (object or long) -> [object, long]
+                    # (object or long)? -> (using unroll()) [object, long]
+                    flatMemberTypes = type.unroll().flatMemberTypes
+                    return any(predicate(t) for t in flatMemberTypes)
+                return predicate(type)
+
+            def isSupportedUnion(type):
+                # Only the union itself may be nullable, not its members.
+                if type.unroll().hasNullableType:
+                    return False
+                flatMemberTypes = type.unroll().flatMemberTypes
+                return all(
+                    t.isObject()
+                    or t.isString()
+                    or t.isEnum()
+                    or t.isNumeric()
+                    or t.isBoolean()
+                    for t in flatMemberTypes
+                )
+
             for sig in possibleSignatures:
                 # We should not have "any" args at distinguishingIndex,
                 # since we have multiple possible signatures remaining,
                 # but "any" is never distinguishable from anything else.
                 assert not distinguishingType(sig).isAny()
-                # We can't handle unions at the distinguishing index.
-                if distinguishingType(sig).isUnion():
+                argType = distinguishingType(sig)
+                if argType.isUnion() and not isSupportedUnion(argType):
                     raise TypeError(
-                        "No support for unions as distinguishing "
-                        "arguments yet: %s" % distinguishingArgument(sig).location
+                        "No support for unions with nullable members or members "
+                        "other than object, string, enum, numeric or boolean as "
+                        "distinguishing arguments yet: %s"
+                        % distinguishingArgument(sig).location
                     )
                 # We don't support variadics as the distinguishingArgument yet.
                 # If you want to add support, consider this case:
@@ -10219,22 +10243,28 @@ class CGMethodCall(CGThing):
                 null/undefined values will just fall through into our
                 unconditional conversion.
                 """
-                if type.isString() or type.isEnum():
-                    return False
-                if type.isBoolean():
-                    distinguishingTypes = (
-                        distinguishingType(s) for s in possibleSignatures
-                    )
-                    return any(
-                        t.isString() or t.isEnum() or t.isNumeric()
-                        for t in distinguishingTypes
-                    )
-                if type.isNumeric():
-                    distinguishingTypes = (
-                        distinguishingType(s) for s in possibleSignatures
-                    )
-                    return any(t.isString() or t.isEnum() for t in distinguishingTypes)
-                return True
+                return type is not fallbackType
+
+            def findUniqueSignature(predicate):
+                sigs = [
+                    s
+                    for s in possibleSignatures
+                    if includesType(distinguishingType(s), predicate)
+                ]
+                assert len(sigs) < 2
+                if len(sigs) > 0:
+                    return sigs[0]
+                return None
+
+            stringSignature = findUniqueSignature(lambda t: t.isString() or t.isEnum())
+            numericSignature = findUniqueSignature(lambda t: t.isNumeric())
+            booleanSignature = findUniqueSignature(lambda t: t.isBoolean())
+
+            fallbackSignature = stringSignature or numericSignature or booleanSignature
+            if fallbackSignature:
+                fallbackType = distinguishingType(fallbackSignature)
+            else:
+                fallbackType = None
 
             def needsNullOrUndefinedCase(type):
                 """
@@ -10314,7 +10344,7 @@ class CGMethodCall(CGThing):
                 s
                 for s in possibleSignatures
                 if (
-                    distinguishingType(s).isObject()
+                    includesType(distinguishingType(s), lambda t: t.isObject())
                     or distinguishingType(s).isNonCallbackInterface()
                 )
             ]
@@ -10367,54 +10397,31 @@ class CGMethodCall(CGThing):
 
                 caseBody.append(CGGeneric("}\n"))
 
-            # Now we only have to consider booleans, numerics, and strings.  If
-            # we only have one of them, then we can just output it.  But if not,
-            # then we need to output some of the cases conditionally: if we have
-            # a string overload, then boolean and numeric are conditional, and
-            # if not then boolean is conditional if we have a numeric overload.
-            def findUniqueSignature(filterLambda):
-                sigs = [s for s in possibleSignatures if filterLambda(s)]
-                assert len(sigs) < 2
-                if len(sigs) > 0:
-                    return sigs[0]
-                return None
-
-            stringSignature = findUniqueSignature(
-                lambda s: (
-                    distinguishingType(s).isString() or distinguishingType(s).isEnum()
-                )
-            )
-            numericSignature = findUniqueSignature(
-                lambda s: distinguishingType(s).isNumeric()
-            )
-            booleanSignature = findUniqueSignature(
-                lambda s: distinguishingType(s).isBoolean()
-            )
-
-            if stringSignature or numericSignature:
-                booleanCondition = "%s.isBoolean()"
-            else:
-                booleanCondition = None
-
-            if stringSignature:
-                numericCondition = "%s.isNumber()"
-            else:
-                numericCondition = None
-
-            def addCase(sig, condition):
+            # The string, numeric or boolean overload, in that order, is the
+            # fallback and gets the final unconditional conversion. The others
+            # get a branch on the value's type; a union taking both booleans
+            # and numbers gets one combined branch.
+            def addConditionalCase(sig, condition):
+                if not sig or sig is fallbackSignature:
+                    return
                 sigCode = getPerSignatureCall(sig, distinguishingIndex)
-                if condition:
-                    sigCode = CGIfWrapper(sigCode, condition % distinguishingArg)
-                caseBody.append(sigCode)
+                caseBody.append(CGIfWrapper(sigCode, condition))
 
-            if booleanSignature:
-                addCase(booleanSignature, booleanCondition)
-            if numericSignature:
-                addCase(numericSignature, numericCondition)
-            if stringSignature:
-                addCase(stringSignature, None)
+            booleanCondition = "%s.isBoolean()" % distinguishingArg
+            numericCondition = "%s.isNumber()" % distinguishingArg
+            if booleanSignature is numericSignature:
+                addConditionalCase(
+                    numericSignature, "%s || %s" % (booleanCondition, numericCondition)
+                )
+            else:
+                addConditionalCase(booleanSignature, booleanCondition)
+                addConditionalCase(numericSignature, numericCondition)
 
-            if not booleanSignature and not numericSignature and not stringSignature:
+            if fallbackSignature:
+                caseBody.append(
+                    getPerSignatureCall(fallbackSignature, distinguishingIndex)
+                )
+            else:
                 # Just throw; we have no idea what we're supposed to
                 # do with this.
                 caseBody.append(
