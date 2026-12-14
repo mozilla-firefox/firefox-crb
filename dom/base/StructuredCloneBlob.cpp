@@ -118,16 +118,20 @@ void StructuredCloneBlob::Deserialize(JSContext* aCx,
   }
 
   if (!aKeepData) {
-    JS::RemoveAssociatedMemory(GetWrapper(),
-                               std::exchange(mAssociatedBufferBytes, 0),
-                               JS::MemoryUse::DOMBinding);
-    mHolder.reset();
+    Discard();
   }
 
   if (!JS_WrapValue(aCx, aResult)) {
     aResult.setUndefined();
     aRv.NoteJSContextException(aCx);
   }
+}
+
+void StructuredCloneBlob::Discard() {
+  if (size_t bytes = std::exchange(mAssociatedBufferBytes, 0)) {
+    JS::RemoveAssociatedMemory(GetWrapper(), bytes, JS::MemoryUse::DOMBinding);
+  }
+  mHolder.reset();
 }
 
 /* static */

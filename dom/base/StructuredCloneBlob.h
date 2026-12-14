@@ -49,6 +49,8 @@ class StructuredCloneBlob final : public nsIMemoryReporter,
                    bool aKeepData, JS::MutableHandle<JS::Value> aResult,
                    ErrorResult& aRv);
 
+  void Discard();
+
   uint64_t DataSize() {
     return mHolder.isSome() && mHolder->HasData() ? mHolder->BufferData().Size()
                                                   : 0;
