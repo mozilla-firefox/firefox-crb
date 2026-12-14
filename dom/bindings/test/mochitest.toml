@@ -215,6 +215,9 @@ run-if = ["debug"]
 
 ["test_unforgeablesonexpando.html"]
 
+["test_union_overload_resolution.html"]
+run-if = ["debug"]
+
 ["test_usvstring.html"]
 run-if = ["debug"]
 
