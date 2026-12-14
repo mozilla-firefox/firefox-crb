@@ -390,8 +390,11 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
       DrawTargetWebgl* aDT, SurfaceFormat aFormat, const IntSize& aSize,
       bool aAllowShared = true, bool aRenderable = false,
       const WebGLTexture* aAvoid = nullptr);
+  void BindTexture2D(const RefPtr<WebGLTexture>& aTex);
+  Array<float, 4> GetClipAABoundsData() const;
   void DrawQuad();
   void DrawTriangles(const PathVertexRange& aRange);
+  void DrawQuadOrTriangles(const PathVertexRange* aRange);
   bool DrawRectAccel(const Rect& aRect, const Pattern& aPattern,
                      const DrawOptions& aOptions,
                      Maybe<DeviceColor> aMaskColor = Nothing(),
