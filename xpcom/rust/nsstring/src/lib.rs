@@ -178,6 +178,9 @@ bitflags! {
     struct ClassFlags: u16 {
         const INLINE = 1 << 0; // |this|'s buffer is inline
         const NULL_TERMINATED = 1 << 1; // |this| requires its buffer is null-terminated
+        // |this| is a mozilla::dom::MaybeLatin1String viewed as an nsACString
+        // whose data is Latin1
+        const MAYBE_LATIN1_IS_LATIN1 = 1 << 2;
     }
 }
 
@@ -1521,6 +1524,7 @@ pub mod test_helpers {
         f_literal: *mut u16,
         f_class_inline: *mut u16,
         f_class_null_terminated: *mut u16,
+        f_class_maybe_latin1_is_latin1: *mut u16,
     ) {
         *f_terminated = DataFlags::TERMINATED.bits();
         *f_voided = DataFlags::VOIDED.bits();
@@ -1530,6 +1534,7 @@ pub mod test_helpers {
         *f_literal = DataFlags::LITERAL.bits();
         *f_class_inline = ClassFlags::INLINE.bits();
         *f_class_null_terminated = ClassFlags::NULL_TERMINATED.bits();
+        *f_class_maybe_latin1_is_latin1 = ClassFlags::MAYBE_LATIN1_IS_LATIN1.bits();
     }
 
     #[no_mangle]

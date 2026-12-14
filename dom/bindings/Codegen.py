@@ -7143,6 +7143,15 @@ def getJSToNativeConversionInfo(
                 dealWithOptional=isOptional,
             )
 
+        if isMaybeLatin1(type):
+            # Latin1 JS strings are kept as Latin1 instead of being inflated to
+            # UTF-16.
+            assert not isOptional
+            return JSToNativeConversionInfo(
+                getConversionCode("${declName}"),
+                declType=CGGeneric("MaybeLatin1String"),
+            )
+
         if isOptional:
             if type.isUTF8String():
                 declType = "Optional<nsACString>"
@@ -8615,6 +8624,8 @@ def getRetvalDeclarationForType(returnType, descriptorProvider, isMember=False):
     if returnType.isDOMString() or returnType.isUSVString():
         if isMember:
             return CGGeneric("nsString"), "ref", None, None, None
+        if isMaybeLatin1(returnType):
+            return CGGeneric("MaybeLatin1String"), "ref", None, None, None
         return CGGeneric("DOMString"), "ref", None, None, None
     if returnType.isByteString() or returnType.isUTF8String():
         if isMember:
@@ -8997,6 +9008,15 @@ class CGCallGenerator(CGThing):
 
     def define(self):
         return self.cgRoot.define()
+
+
+def isMaybeLatin1(type):
+    """
+    Whether type is a [MaybeLatin1] DOMString, possibly nullable.
+    """
+    if type.nullable():
+        type = type.inner
+    return type.isDOMString() and type.maybeLatin1
 
 
 def getUnionMemberName(type):
@@ -12913,6 +12933,9 @@ def getUnionAccessorSignatureType(type, descriptorProvider):
 
     if type.isJSString():
         raise TypeError("JSString not supported in unions")
+
+    if type.isDOMString() and type.maybeLatin1:
+        return CGGeneric("const MaybeLatin1String&")
 
     if type.isDOMString() or type.isUSVString():
         return CGGeneric("const nsAString&")
@@ -20154,6 +20177,8 @@ class CGNativeMember(ClassMethod):
         # Now the outparams
         if returnType.isJSString():
             args.append(Argument("JS::MutableHandle<JSString*>", "aRetVal"))
+        elif isMaybeLatin1(returnType):
+            args.append(Argument("MaybeLatin1String&", "aRetVal"))
         elif returnType.isDOMString() or returnType.isUSVString():
             args.append(Argument("nsString&", "aRetVal"))
         elif returnType.isByteString() or returnType.isUTF8String():
@@ -20329,6 +20354,8 @@ class CGNativeMember(ClassMethod):
         if type.isDOMString() or type.isUSVString():
             if isMember:
                 declType = "nsString"
+            elif isMaybeLatin1(type):
+                declType = "MaybeLatin1String"
             else:
                 declType = "nsAString"
             return declType, True, False
@@ -22044,6 +22071,11 @@ class CallbackMember(CGNativeMember):
             "passedToJSImpl": "false",
         }
 
+        if isMaybeLatin1(self.retvalType):
+            raise TypeError(
+                "[MaybeLatin1] DOMString not supported as the return type of "
+                "a callback or a JS-implemented interface member"
+            )
         if isJSImplementedDescriptor(self.descriptorProvider):
             isCallbackReturnValue = "JSImpl"
         else:
@@ -24913,6 +24945,10 @@ class CGEventGetter(CGNativeMember):
         if type.isJSString():
             # https://bugzilla.mozilla.org/show_bug.cgi?id=1580167
             raise TypeError("JSString not supported as member of a generated event")
+        if isMaybeLatin1(type):
+            raise TypeError(
+                "[MaybeLatin1] DOMString not supported as member of a generated event"
+            )
         if (
             type.isDOMString()
             or type.isByteString()
