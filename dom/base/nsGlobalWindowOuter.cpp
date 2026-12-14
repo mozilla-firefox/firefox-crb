@@ -6633,11 +6633,8 @@ void nsGlobalWindowOuter::SetIsBackground(bool aIsBackground) {
   if (changed) {
     inner->UpdateBackgroundState();
     if (aIsBackground) {
-      // Notify gamepadManager we are at the background window,
-      // we need to stop vibrate.
       // Stop the vr telemery time spent when it switches to
       // the background window.
-      inner->StopGamepadHaptics();
       inner->StopVRActivity();
       return;
     }
