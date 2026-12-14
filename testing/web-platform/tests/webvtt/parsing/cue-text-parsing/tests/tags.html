@@ -37,6 +37,11 @@ runTests([
 {name:'e5ca35cc29404efc0ebd58aa5f6efefc86fc5287', input:'%3Cv.a%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20class%3D%22a%22%0A%7C%20%20%20title%3D%22%22%0A%7C%20%20%20%22test%22'},
 {name:'e535c486dac7dc571463b150adc55fd841bc3008', input:'%3Cv.a.b%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20class%3D%22a%20b%22%0A%7C%20%20%20title%3D%22%22%0A%7C%20%20%20%22test%22'},
 {name:'bb7abafab60a0ea63f57420759fac4093148ecc8', input:'a%3Cv.d%20e%3Eb%3C/v%3Ec', expected:'%23document-fragment%0A%7C%20%22a%22%0A%7C%20%3Cspan%3E%0A%7C%20%20%20class%3D%22d%22%0A%7C%20%20%20title%3D%22e%22%0A%7C%20%20%20%22b%22%0A%7C%20%22c%22'},
-{name:'b53365151e0b2434837d6cce15c3d51e666a813e', input:'a%3Clang.d%20e%3Eb%3C/lang%3Ec', expected:'%23document-fragment%0A%7C%20%22a%22%0A%7C%20%3Cspan%3E%0A%7C%20%20%20class%3D%22d%22%0A%7C%20%20%20lang%3D%22e%22%0A%7C%20%20%20%22b%22%0A%7C%20%22c%22'}
+{name:'b53365151e0b2434837d6cce15c3d51e666a813e', input:'a%3Clang.d%20e%3Eb%3C/lang%3Ec', expected:'%23document-fragment%0A%7C%20%22a%22%0A%7C%20%3Cspan%3E%0A%7C%20%20%20class%3D%22d%22%0A%7C%20%20%20lang%3D%22e%22%0A%7C%20%20%20%22b%22%0A%7C%20%22c%22'},
+{name:'c917dc0fd574fea35c2dbb2e86dd6fbda6bcd6b1', input:'%3Cv%20%09%20a%20%09%0A%20b%20%20%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20title%3D%22a%20b%22%0A%7C%20%20%20%22test%22'},
+{name:'872b4c9e033d9cd3abc704c62a8a6ab206dca235', input:'%3Clang%20%20en-US%20%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20lang%3D%22en-US%22%0A%7C%20%20%20%22test%22'},
+{name:'24bfea045c13278e33b3b731a7c531c9785ed281', input:'%3Clang%20en%26%2345%3BUS%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20lang%3D%22en-US%22%0A%7C%20%20%20%22test%22'},
+{name:'cc97888d463a6397faf01f67b0996cd25280ec91', input:'%3Cv%20%26%2338%3Blt%3BBob%3Etest', expected:'%23document-fragment%0A%7C%20%3Cspan%3E%0A%7C%20%20%20title%3D%22%26lt%3BBob%22%0A%7C%20%20%20%22test%22'},
+{name:'d5e44d56b5c8990b1469fa065447a8f56212045d', input:'%3CtoString%3Ea%3C/toString%3E%3Cconstructor%3Eb%3C/constructor%3E%3C__proto__%3Ec%3C/__proto__%3E', expected:'%23document-fragment%0A%7C%20%22a%22%0A%7C%20%22b%22%0A%7C%20%22c%22'}
 ]);
 </script>
