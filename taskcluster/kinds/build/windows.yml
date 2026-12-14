@@ -648,6 +648,7 @@ win32-shippable/opt:
     worker:
         max-run-time: 10800
         env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
@@ -661,6 +662,68 @@ win32-shippable/opt:
         config:
             - builds/releng_base_firefox.py
               builds/releng_base_linux_64_builds.py
+            - taskcluster_nightly.py
+    fetches:
+        toolchain:
+            - linux64-7zz
+            - linux64-clang
+            - linux64-rust-cross
+            - linux64-rust-size
+            - linux64-nasm
+            - linux64-node
+            - linux64-cbindgen
+            - linux64-dump_syms
+            - linux64-upx
+            - linux64-winchecksec
+            - linux64-wine
+            - nsis
+            - sysroot-x86_64-linux-gnu
+            - sysroot-wasm32-wasi
+            - vs
+            - onnxruntime-i686-windows-msvc
+            - winappsdk-x86-pc-windows-msvc
+
+win32-reproduced/opt:
+    description: "Win32 Reproduced"
+    use-pgo: win32-shippable/opt
+    index:
+        product: firefox
+        job-name: win32-reproduced-opt
+    stub-installer:
+        by-release-type:
+            nightly: true
+            beta: true
+            release: true
+            esr.*: false
+            default:
+                by-project:
+                    # browser/confvars.sh looks for nightly-try
+                    try: true
+                    default: false
+    shipping-phase: build
+    shipping-product: firefox
+    treeherder:
+        platform: windows2012-32-shippable/opt
+        symbol: Bpgo(repr)
+        tier: 1
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker:
+        max-run-time: 10800
+        env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
+            PERFHERDER_EXTRA_OPTIONS: repr
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    mozconfig:
+        platform: win32
+    run:
+        actions: [get-secrets, build]
+        options: [append-env-variables-from-configs]
+        script: mozharness/scripts/fx_desktop_build.py
+        secrets: true
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_linux_64_builds.py
             - taskcluster_nightly.py
     fetches:
         toolchain:
@@ -703,7 +766,63 @@ win64-shippable/opt:
     worker:
         max-run-time: 10800
         env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    mozconfig:
+        platform: win64
+    run:
+        actions: [get-secrets, build]
+        options: [append-env-variables-from-configs]
+        script: mozharness/scripts/fx_desktop_build.py
+        secrets: true
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_linux_64_builds.py
+            - taskcluster_nightly.py
+        extra-config:
+            max_build_output_timeout: 3600
+    fetches:
+        toolchain:
+            - linux64-7zz
+            - linux64-clang
+            - linux64-rust-cross
+            - linux64-rust-size
+            - linux64-nasm
+            - linux64-node
+            - linux64-cbindgen
+            - linux64-dump_syms
+            - linux64-upx
+            - linux64-winchecksec
+            - linux64-wine
+            - nsis
+            - sysroot-x86_64-linux-gnu
+            - sysroot-wasm32-wasi
+            - vs
+            - dxc-x86_64-pc-windows-msvc
+            - onnxruntime-x86_64-windows-msvc
+            - winappsdk-x86_64-pc-windows-msvc
+
+win64-reproduced/opt:
+    description: "Win64 Reproduced"
+    use-pgo: win64-shippable/opt
+    index:
+        product: firefox
+        job-name: win64-reproduced-opt
+    shipping-phase: build
+    shipping-product: firefox
+    treeherder:
+        platform: windows2012-64-shippable/opt
+        symbol: Bpgo(repr)
+        tier: 1
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        max-run-time: 10800
+        env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
+            PERFHERDER_EXTRA_OPTIONS: repr
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
     mozconfig:
@@ -1779,7 +1898,62 @@ win64-aarch64-shippable/opt:
     worker:
         max-run-time: 10800
         env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    mozconfig:
+        platform: win64-aarch64
+    run:
+        actions: [get-secrets, build]
+        options: [append-env-variables-from-configs]
+        script: mozharness/scripts/fx_desktop_build.py
+        secrets: true
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_linux_64_builds.py
+            - taskcluster_nightly.py
+        extra-config:
+            max_build_output_timeout: 3600
+    fetches:
+        toolchain:
+            - linux64-7zz
+            - linux64-clang
+            - linux64-rust-cross
+            - linux64-rust-size
+            - linux64-nasm
+            - linux64-node
+            - linux64-cbindgen
+            - linux64-dump_syms
+            - linux64-winchecksec
+            - linux64-wine
+            - nsis
+            - sysroot-x86_64-linux-gnu
+            - sysroot-wasm32-wasi
+            - vs
+            - dxc-aarch64-pc-windows-msvc
+            - winappsdk-aarch64-pc-windows-msvc
+            - onnxruntime-aarch64-windows-msvc
+
+win64-aarch64-reproduced/opt:
+    description: "AArch64 Win64 Reproduced"
+    use-pgo: win64-aarch64-shippable/opt
+    index:
+        product: firefox
+        job-name: win64-aarch64-reproduced-opt
+    shipping-phase: build
+    shipping-product: firefox
+    treeherder:
+        platform: windows2012-aarch64-shippable/opt
+        symbol: Bpgo(repr)
+        tier: 1
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        max-run-time: 10800
+        env:
+            MOZ_RUST_ARTIFACT_HASHES: "1"
+            PERFHERDER_EXTRA_OPTIONS: repr
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
     mozconfig:

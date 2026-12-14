@@ -143,3 +143,60 @@ reproducible-android-x86_64-rust-artifacts:
     artifact: target.rust-artifacts.txt
     new: build-android-x86_64-reproduced/opt
     original: build-android-x86_64-shippable/opt
+
+reproducible-win32:
+    symbol: Win32
+    new: build-win32-reproduced/opt
+    original: build-win32-shippable/opt
+
+reproducible-win32-generated-files:
+    symbol: Win32g
+    artifact: target.generated-files.tar.gz
+    new: build-win32-reproduced/opt
+    original: build-win32-shippable/opt
+    extra-args: >-
+        --exclude b/*_yamls.cached
+
+reproducible-win32-rust-artifacts:
+    symbol: Win32r
+    artifact: target.rust-artifacts.txt
+    new: build-win32-reproduced/opt
+    original: build-win32-shippable/opt
+
+reproducible-win64:
+    symbol: Win64
+    new: build-win64-reproduced/opt
+    original: build-win64-shippable/opt
+
+reproducible-win64-generated-files:
+    symbol: Win64g
+    artifact: target.generated-files.tar.gz
+    new: build-win64-reproduced/opt
+    original: build-win64-shippable/opt
+    extra-args: >-
+        --exclude b/*_yamls.cached
+
+reproducible-win64-rust-artifacts:
+    symbol: Win64r
+    artifact: target.rust-artifacts.txt
+    new: build-win64-reproduced/opt
+    original: build-win64-shippable/opt
+
+reproducible-win64-aarch64:
+    symbol: Win64-aarch64
+    new: build-win64-aarch64-reproduced/opt
+    original: build-win64-aarch64-shippable/opt
+
+reproducible-win64-aarch64-generated-files:
+    symbol: Win64-aarch64g
+    artifact: target.generated-files.tar.gz
+    new: build-win64-aarch64-reproduced/opt
+    original: build-win64-aarch64-shippable/opt
+    extra-args: >-
+        --exclude b/*_yamls.cached
+
+reproducible-win64-aarch64-rust-artifacts:
+    symbol: Win64-aarch64r
+    artifact: target.rust-artifacts.txt
+    new: build-win64-aarch64-reproduced/opt
+    original: build-win64-aarch64-shippable/opt
