@@ -9,8 +9,15 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.memories.dailyDigest.enabled", true]],
+  });
+});
+
 /**
- * Deletes every stored digest, so each test starts without any.
+ * Deletes every stored digest and their saved order, so each test starts
+ * without any.
  */
 async function deleteAllDigests() {
   const { DigestStore } = ChromeUtils.importESModule(
@@ -19,4 +26,7 @@ async function deleteAllDigests() {
   for (const { id } of await DigestStore.getDigests()) {
     await DigestStore.deleteDigest(id);
   }
+  Services.prefs.clearUserPref(
+    "browser.smartwindow.memories.digests.recentlyEnabledIds"
+  );
 }
