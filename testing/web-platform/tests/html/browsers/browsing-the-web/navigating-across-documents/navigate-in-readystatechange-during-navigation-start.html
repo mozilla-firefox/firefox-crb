@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>A document whose load is aborted by a navigation can in the readystatechange handler stop or supersede that navigation, or start navigations that it doesn't cancel.</title>
+<link rel="help" href="https://html.spec.whatwg.org/#navigate">
+<link rel="help" href="https://html.spec.whatwg.org/#abort-a-document">
+<link rel="help" href="https://html.spec.whatwg.org/#nav-stop">
+<link rel="help" href="https://html.spec.whatwg.org/#plan-to-navigate">
+<link rel="help" href="https://html.spec.whatwg.org/#navigate-to-a-javascript:-url">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="resources/pending-navigation-helpers.js"></script>
+<script>
+// Records the URL of every document that commits in |win|.
+function recordCommits(t, win) {
+  const commits = [];
+  const onMessage = event => {
+    if (event.source === win && event.data === "navigated") {
+      commits.push(win.location.href);
+    }
+  };
+  window.addEventListener("message", onMessage);
+  t.add_cleanup(() => window.removeEventListener("message", onMessage));
+  return commits;
+}
+
+// Resolves to "received" once the server got the request for |response|, or
+// to "timeout" after |ms|. The server holds the waiting fetch for 30 seconds,
+// so it is aborted to free the connection.
+function waitUntilReceivedOrTimeout(t, response, ms) {
+  const url = new URL(response.url);
+  url.searchParams.set("action", "wait");
+  const controller = new AbortController();
+  t.step_timeout(() => controller.abort(), ms);
+  return fetch(url, {signal: controller.signal})
+    .then(r => r.ok ? "received" : "timeout", () => "timeout");
+}
+
+// The navigation is the ongoing navigation before it aborts the document, so
+// script run by that abort can stop it.
+async function testWindowStopFromReadyStateChange(t, readyStateWrapper) {
+  const parserBlockingResponse = createDeferredResponse(t, "script");
+  const win = await openTestPage(t, parserBlockingResponse);
+  const originalDocument = win.document;
+  const originalURL = win.location.href;
+
+  const stopped = new Promise(resolve => {
+    originalDocument.addEventListener("readystatechange", () => {
+      readyStateWrapper(() => {
+        win.stop();
+        resolve("stopped");
+      });
+    }, {once: true});
+  });
+
+  const navigated = waitForMessage(t, win, "navigated");
+  const navigationRequest = createDeferredResponse(t, "navigation");
+  win.location.href = navigationRequest.url;
+
+  assert_equals(await Promise.race([stopped, timeout(t, 5000, "timeout")]), "stopped",
+    "Starting the navigation aborts the parser, firing readystatechange");
+
+  await navigationRequest.respond();
+  await parserBlockingResponse.respond();
+  assert_equals(await Promise.race([navigated, timeout(t, 2000, "none")]), "none",
+    "The new document never loads");
+  assert_equals(win.document, originalDocument, "The navigation did not commit");
+  assert_equals(win.location.href, originalURL, "The URL did not change");
+}
+
+// A navigation started from that readystatechange is the newer one, so it
+// supersedes the navigation that fired it.
+async function testNavigationFromReadyStateChange(t, readyStateWrapper) {
+  const parserBlockingResponse = createDeferredResponse(t, "script");
+  const win = await openTestPage(t, parserBlockingResponse);
+
+  const first = createDeferredResponse(t, "navigation");
+  const second = createDeferredResponse(t, "navigation");
+  const navigatedAgain = new Promise(resolve => {
+    win.document.addEventListener("readystatechange", () => {
+      readyStateWrapper(() => {
+        win.location.href = second.url;
+        resolve("navigated again");
+      });
+    }, {once: true});
+  });
+
+  const commits = recordCommits(t, win);
+  // Listen before navigating, so that a first navigation that wrongly commits
+  // fails the test instead of leaving it waiting.
+  const navigated = waitForMessage(t, win, "navigated");
+
+  // The first navigation is not held, so if it is wrongly not superseded it
+  // likely commits before the second is released.
+  await first.respond();
+  win.location.href = first.url;
+
+  assert_equals(await Promise.race([navigatedAgain, timeout(t, 5000, "timeout")]),
+    "navigated again", "Starting the navigation aborts the parser, firing readystatechange");
+
+  await parserBlockingResponse.respond();
+  await second.respond();
+  await navigated;
+  assert_array_equals(commits, [second.url],
+    "Only the navigation started from readystatechange commits");
+}
+
+// A form submission planned from that readystatechange is newer, so the
+// navigation that fired it must not cancel it, and it supersedes that
+// navigation once its task runs.
+async function testFormSubmissionFromReadyStateChange(t, readyStateWrapper) {
+  const parserBlockingResponse = createDeferredResponse(t, "script");
+  const win = await openTestPage(t, parserBlockingResponse);
+
+  const first = createDeferredResponse(t, "navigation");
+  const second = createDeferredResponse(t, "navigation");
+  const submitted = new Promise(resolve => {
+    win.document.addEventListener("readystatechange", () => {
+      readyStateWrapper(() => {
+        // POST keeps the query string of the held response's URL.
+        const form = win.document.createElement("form");
+        form.method = "post";
+        form.action = second.url;
+        win.document.documentElement.append(form);
+        form.submit();
+        resolve("submitted");
+      });
+    }, {once: true});
+  });
+
+  const commits = recordCommits(t, win);
+  const navigated = waitForMessage(t, win, "navigated");
+  win.location.href = first.url;
+
+  assert_equals(await Promise.race([submitted, timeout(t, 5000, "timeout")]),
+    "submitted", "Starting the navigation aborts the parser, firing readystatechange");
+  assert_equals(await waitUntilReceivedOrTimeout(t, second, 5000),
+    "received", "The form submission is not cancelled by the navigation");
+
+  // If the first navigation was wrongly not superseded, it commits now.
+  await first.respond();
+  await parserBlockingResponse.respond();
+  await second.respond();
+  await navigated;
+  assert_array_equals(commits, [second.url], "Only the form submission commits");
+}
+
+// A javascript: URL navigation started from that readystatechange is newer, so
+// the navigation that fired it must not cancel it.
+async function testJavascriptURLFromReadyStateChange(t, readyStateWrapper) {
+  const parserBlockingResponse = createDeferredResponse(t, "script");
+  const win = await openTestPage(t, parserBlockingResponse);
+
+  const ran = waitForMessage(t, win, "javascript-url-ran");
+  win.document.addEventListener("readystatechange", () => {
+    readyStateWrapper(() => {
+      win.location.href =
+        "javascript:opener.postMessage('javascript-url-ran', location.origin)";
+    });
+  }, {once: true});
+
+  const navigationRequest = createDeferredResponse(t, "navigation");
+  win.location.href = navigationRequest.url;
+
+  assert_equals(await Promise.race([ran, timeout(t, 5000, "timeout")]),
+    "javascript-url-ran", "The javascript: URL runs");
+}
+
+// The abort runs in a task of its own, so per spec a microtask queued from
+// readystatechange runs within it, while the navigation is still ongoing. Each
+// microtask variant must therefore behave like its synchronous counterpart.
+promise_test(t => testWindowStopFromReadyStateChange(t, f => f()),
+  "A window.stop() from inside readystatechange should stop a navigation");
+
+promise_test(t => testWindowStopFromReadyStateChange(t, queueMicrotask),
+  "A window.stop() started in a microtask from inside readystatechange should stop a navigation");
+
+promise_test(t => testNavigationFromReadyStateChange(t, f => f()),
+  "A navigation started in readystatechange during navigation start supersedes the navigation");
+
+promise_test(t => testNavigationFromReadyStateChange(t, queueMicrotask),
+  "A navigation started in a microtask from readystatechange during navigation start supersedes the navigation");
+
+promise_test(t => testFormSubmissionFromReadyStateChange(t, f => f()),
+  "A form submission from readystatechange during navigation start is not cancelled and supersedes the navigation");
+
+promise_test(t => testFormSubmissionFromReadyStateChange(t, queueMicrotask),
+  "A form submission in a microtask from readystatechange during navigation start is not cancelled and supersedes the navigation");
+
+promise_test(t => testJavascriptURLFromReadyStateChange(t, f => f()),
+  "A javascript: URL navigation from readystatechange during navigation start is not cancelled");
+
+promise_test(t => testJavascriptURLFromReadyStateChange(t, queueMicrotask),
+  "A javascript: URL navigation in a microtask from readystatechange during navigation start is not cancelled");
+</script>
