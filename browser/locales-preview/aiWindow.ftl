@@ -394,6 +394,18 @@ suggestions-bar-suggest-error =
 suggestions-bar-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
+# Shown instead of suggestions on a page that might be private: its title or
+# web address mentions something sensitive, like a health condition, money, a
+# legal matter, politics or religion, or has personal details, like an email
+# address or a phone or card number. Smart Window asks about such a page only
+# when this is clicked.
+suggestions-bar-suggest-sensitive =
+    .label = Ask about this page when you’re ready
+    .tooltiptext = This page might be private, so { -smart-window-brand-name } doesn’t look at it until you click
+# The button is disabled while the service asks the browser to wait.
+suggestions-bar-suggest-paused =
+    .label = Suggestions paused for now
+    .tooltiptext = { -smart-window-brand-name } will suggest next steps again soon
 
 ## Experimental items at the top of the toolbar menu for the Suggestions Bar,
 ## the row of suggested actions under the address bar, for trying out its
