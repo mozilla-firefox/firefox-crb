@@ -66,9 +66,12 @@ data class PageReadinessEvaluation(
     val satisfied: Boolean,
     val appliedRules: List<String>,
     val skippedRules: List<String>,
-    val missingSelectors: List<String>,
+    internal val unmetSelectors: List<Selector>,
     val predicateFailures: List<String>,
 ) {
+    val missingSelectors: List<String>
+        get() = unmetSelectors.map { it.description }.distinct()
+
     val hasContract: Boolean
         get() = appliedRules.isNotEmpty()
 }
@@ -120,7 +123,7 @@ class PageReadinessContract private constructor(private val rules: List<PageRead
             satisfied = satisfied,
             appliedRules = applied.map { it.name },
             skippedRules = skipped,
-            missingSelectors = missing,
+            unmetSelectors = missing,
             predicateFailures = predicateFailures,
         )
     }
@@ -154,7 +157,7 @@ private fun PageReadinessCondition.declaredSelectors(): Sequence<Selector> =
 
 private data class ConditionEvaluation(
     val satisfied: Boolean,
-    val missingSelectors: List<String>,
+    val missingSelectors: List<Selector>,
 )
 
 private fun evaluateCondition(
@@ -164,7 +167,7 @@ private fun evaluateCondition(
     when (condition) {
         is PageReadinessCondition.Visible -> {
             val visible = isVisible(condition.selector)
-            ConditionEvaluation(visible, if (visible) emptyList() else listOf(condition.selector.description))
+            ConditionEvaluation(visible, if (visible) emptyList() else listOf(condition.selector))
         }
         is PageReadinessCondition.AllOf -> {
             val children = condition.conditions.map { evaluateCondition(it, isVisible) }
