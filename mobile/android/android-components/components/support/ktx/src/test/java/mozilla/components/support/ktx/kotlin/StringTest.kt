@@ -815,6 +815,31 @@ class StringTest {
         assertEquals("\uD83D\uDE00\uFFFD", "\uD83D\uDE00\uDE00".toWellFormed())
     }
 
+    @Test
+    fun `isValidWebAuthnRpId returns true for valid domain hosts`() {
+        assertTrue("accounts.firefox.com".isValidWebAuthnRpId())
+        assertTrue("accounts.stage.mozaws.net".isValidWebAuthnRpId())
+        assertTrue("example.com".isValidWebAuthnRpId())
+        assertTrue("a.co".isValidWebAuthnRpId())
+    }
+
+    @Test
+    fun `isValidWebAuthnRpId returns false for invalid domain hosts`() {
+        assertFalse("".isValidWebAuthnRpId())
+        assertFalse("   ".isValidWebAuthnRpId())
+        assertFalse("localhost".isValidWebAuthnRpId())
+        assertFalse("Example.com".isValidWebAuthnRpId())
+        assertFalse("example..com".isValidWebAuthnRpId())
+        assertFalse(".example.com".isValidWebAuthnRpId())
+        assertFalse("example.com.".isValidWebAuthnRpId())
+        assertFalse("-foo.com".isValidWebAuthnRpId())
+        assertFalse("foo-.com".isValidWebAuthnRpId())
+        assertFalse("exa\$mple.com".isValidWebAuthnRpId())
+        assertFalse("example.com:443".isValidWebAuthnRpId())
+        assertFalse("https://example.com".isValidWebAuthnRpId())
+        assertFalse("https://example.com".isValidWebAuthnRpId())
+    }
+
     private infix fun String.shortenedShouldBecome(expect: String) {
         assertEquals(expect, this.shortened())
     }

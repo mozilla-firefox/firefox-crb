@@ -56,6 +56,9 @@ private const val MAX_VALID_PORT = 65_535
 private const val SPACE = " "
 private const val UNDERSCORE = "_"
 
+private val WEBAUTHN_RP_ID_REGEX =
+    Regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$")
+
 /**
  * Shortens URLs to be more user friendly.
  *
@@ -547,3 +550,12 @@ fun String.toWellFormed(): String {
     }
     return result?.toString() ?: this
 }
+
+/**
+ * Checks whether this [String] is a valid multi-label lowercase domain host suitable for an Android WebAuthn Relying
+ * Party ID (`rpId`).
+ *
+ * Each dot-separated label must consist of lowercase alphanumeric characters or hyphens without leading or trailing
+ * hyphens, schemes, ports, paths, or whitespace (e.g., `"accounts.firefox.com"`).
+ */
+fun String.isValidWebAuthnRpId(): Boolean = length in 1..253 && WEBAUTHN_RP_ID_REGEX.matches(this)
