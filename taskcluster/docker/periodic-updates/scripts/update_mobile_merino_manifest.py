@@ -22,6 +22,10 @@ MERINO_MANIFEST_PATH = mozpath.join(
     buildconfig.topsrcdir,
     "mobile/android/android-components/components/service/merino-manifest/src/main/assets/manifest/manifest.json",
 )
+DESKTOP_ICONS_MANIFEST_PATH = mozpath.join(
+    buildconfig.topsrcdir,
+    "browser/components/controlcenter/content/merino-icons-manifest.json",
+)
 MERINO_MANIFEST_DIFF_PATH = mozpath.join(
     os.environ.get("ARTIFACTS_DIR", "."),
     "merino_manifest.diff",
@@ -36,6 +40,28 @@ def put_content_at_file(path: str, content: str) -> None:
 
 def format_json(content: str) -> str:
     return json.dumps(json.loads(content), indent=2) + "\n"
+
+
+def generate_desktop_icons_manifest(
+    full_manifest_path: str, icons_manifest_path: str
+) -> None:
+    """Generate a minimal icons-only manifest for desktop from the full manifest."""
+    with open(full_manifest_path, encoding="utf-8") as f:
+        full_manifest = json.load(f)
+
+    icons_only = {
+        "domains": [
+            {"url": entry["url"], "icon": entry["icon"]}
+            for entry in full_manifest["domains"]
+            if entry.get("icon")
+        ]
+    }
+
+    with open(icons_manifest_path, "w", encoding="utf-8") as f:
+        json.dump(icons_only, f, separators=(",", ":"))
+        f.write("\n")
+
+    print(f"INFO: Generated desktop icons manifest at {icons_manifest_path}")
 
 
 def get_content_at_url(url: str, timeout_seconds: int) -> str:
@@ -103,6 +129,9 @@ def run(args) -> int:
             os.replace(temp_path, args.manifest_path)
             print("INFO: Manifest updated successfully.")
 
+            # Regenerate the desktop icons-only manifest
+            generate_desktop_icons_manifest(args.manifest_path, args.desktop_icons_path)
+
             return 0
         else:
             print("INFO: Manifest has not changed, no update needed.")
@@ -127,6 +156,11 @@ def parse_arguments_and_run():
         "--manifest-path",
         default=MERINO_MANIFEST_PATH,
         help="Absolute path to the manifest file.",
+    )
+    parser.add_argument(
+        "--desktop-icons-path",
+        default=DESKTOP_ICONS_MANIFEST_PATH,
+        help="Absolute path to the desktop icons-only manifest file.",
     )
     parser.add_argument(
         "--diff-path",

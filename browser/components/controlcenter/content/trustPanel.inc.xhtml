@@ -120,14 +120,17 @@
               <image id="trustpanel-graphic-image-redesign"></image>
             </hbox>
             <vbox id="trustpanel-blocker-section-redesign" class="trustpanel-card-content trustpanel-graphic-inner">
-              <label data-l10n-id="trustpanel-blocker-section-header2-redesign" data-l10n-args='{"count":0}' id="trustpanel-blocker-section-header-redesign" class="trustpanel-header"><html:span data-l10n-name="count"/></label>
+              <html:div data-l10n-id="trustpanel-blocker-section-header2-redesign" data-l10n-args='{"count":0}' id="trustpanel-blocker-section-header-redesign" class="trustpanel-header"><html:span data-l10n-name="count"></html:span></html:div>
               <label data-l10n-id="trustpanel-blocker-description-redesign" id="trustpanel-blocker-description-text-redesign"></label>
               <label data-l10n-id="trustpanel-no-trackers-header-redesign" id="trustpanel-no-trackers-header-redesign" class="trustpanel-header" hidden="true"></label>
               <label data-l10n-id="trustpanel-no-trackers-description-redesign" id="trustpanel-no-trackers-description-text-redesign" hidden="true"></label>
               <label data-l10n-id="trustpanel-etp-off-description-redesign" id="trustpanel-etp-off-description-text-redesign" hidden="true"></label>
-              <html:moz-button-group id="trustpanel-blocker-button-group-redesign">
-                <html:moz-button id="trustpanel-blocker-see-trackers-button" data-l10n-id="trustpanel-blocker-see-trackers-button" default="true" type="primary"></html:moz-button>
-              </html:moz-button-group>
+              <hbox id="trustpanel-blocker-button-container-redesign" pack="center" align="center">
+                <html:moz-button id="trustpanel-blocker-see-trackers-button" default="true" type="primary">
+                  <html:span id="trustpanel-see-trackers-label" data-l10n-id="trustpanel-blocker-see-trackers-button"></html:span>
+                  <html:span id="trustpanel-tracker-favicons"></html:span>
+                </html:moz-button>
+              </hbox>
             </vbox>
             <vbox id="trustpanel-insecure-section-redesign" class="trustpanel-card-content trustpanel-card-divided trustpanel-graphic-inner" when-connection="not-secure">
               <label data-l10n-id="trustpanel-insecure-section-header" class="trustpanel-header"></label>

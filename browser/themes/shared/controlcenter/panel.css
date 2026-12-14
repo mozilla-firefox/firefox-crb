@@ -1554,3 +1554,52 @@
 .trustpanel-report-broken-site-description {
   color: var(--text-color-deemphasized);
 }
+
+/* Tracker Favicons - slotted inside moz-button */
+#trustpanel-blocker-button-container-redesign {
+  justify-content: center;
+}
+
+#trustpanel-blocker-see-trackers-button::part(moz-button-label) {
+  display: inline-flex;
+  align-items: center;
+}
+
+#trustpanel-see-trackers-label {
+  flex-shrink: 0;
+}
+
+#trustpanel-tracker-favicons {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--space-small);
+
+  &:empty {
+    display: none;
+  }
+
+  &::after {
+    content: "";
+    width: var(--size-item-xsmall);
+    height: var(--size-item-xsmall);
+    margin-inline-start: var(--space-xsmall);
+    background-image: url("chrome://global/skin/icons/arrow-right.svg");
+    background-size: contain;
+    background-repeat: no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
+.trustpanel-tracker-favicon {
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  border-radius: var(--border-radius-circle);
+  object-fit: cover;
+  outline: 1px solid white;
+  background-color: white;
+
+  &:not(:first-child) {
+    margin-inline-start: calc(-1 * var(--space-xsmall));
+  }
+}
