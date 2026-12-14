@@ -990,6 +990,12 @@ class TestInterface : public nsISupports, public nsWrapperCache {
   void Overload19(JSContext*, const Dict&);
   void Overload20(JSContext*, const Dict&);
   void Overload20(const Sequence<int32_t>&);
+  void Overload21(const Nullable<int32_t>&);
+  void Overload21(JSContext*, const ObjectOrString&);
+  void Overload22(const nsAString&);
+  void Overload22(JSContext*, const Nullable<ObjectOrLong>&);
+  void Overload23(const nsAString&);
+  void Overload23(const LongOrBoolean&);
 
   // Variadic handling
   void PassVariadicThirdArg(const nsAString&, int32_t,
