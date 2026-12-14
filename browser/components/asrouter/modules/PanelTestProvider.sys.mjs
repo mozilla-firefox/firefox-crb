@@ -3388,6 +3388,93 @@ const MESSAGES = () => [
       "source == 'newtab' && !isMajorUpgrade && !activeNotifications && userPrefs.cfrFeatures && previousSessionEnd && !hasActiveEnterprisePolicies",
   },
   {
+    id: "TEST_ADDRESS_BAR_CALLOUT_AFTER_REFINEMENT_GOOGLE",
+    groups: ["cfr"],
+    template: "feature_callout",
+    content: {
+      id: "TEST_ADDRESS_BAR_CALLOUT_AFTER_REFINEMENT_GOOGLE",
+      template: "multistage",
+      backdrop: "transparent",
+      transitions: false,
+      disableHistoryUpdates: true,
+      screens: [
+        {
+          id: "ADDRESS_BAR_AFTER_REFINEMENT_GOOGLE_SCREEN",
+          anchors: [
+            {
+              selector: "#urlbar .urlbar-input",
+              arrow_width: "26.9",
+              no_open_on_anchor: true,
+              panel_position: {
+                offset_x: 4,
+                anchor_attachment: "rightcenter",
+                callout_attachment: "topleft",
+              },
+            },
+          ],
+          content: {
+            position: "callout",
+            width: "300px",
+            padding: 16,
+            title: {
+              raw: "Placeholder title for this callout",
+            },
+            subtitle: {
+              raw: "Placeholder body text that describes the address bar tip in a sentence.",
+            },
+            dismiss_button: {
+              action: {
+                dismiss: true,
+              },
+            },
+            page_event_listeners: [
+              {
+                params: {
+                  type: "TabSelect",
+                  selectors: "#tabbrowser-tabs",
+                },
+                action: { dismiss: true },
+              },
+              {
+                params: {
+                  type: "command",
+                  selectors:
+                    "#PlacesToolbar, #BMB_bookmarksPopup, #bookmarksMenuPopup",
+                },
+                action: { dismiss: true },
+              },
+            ],
+          },
+        },
+      ],
+    },
+    // TODO: Switch to the search refinement trigger once D338346 lands.
+    trigger: {
+      id: "defaultBrowserCheck",
+    },
+    // Frequency may change.
+    frequency: {
+      lifetime: 1,
+    },
+    targeting:
+      "'google' in searchEngines.current && 'browser.urlbar.showSearchTerms.enabled'|preferenceValue && locale in ['en-US', 'en-CA', 'en-GB', 'de', 'fr', 'it'] && region in ['US', 'GB', 'DE', 'FR', 'IT'] && !isMajorUpgrade && !activeNotifications && userPrefs.cfrFeatures && previousSessionEnd && !hasActiveEnterprisePolicies && !isFullScreen && (currentDate|date - profileAgeCreated|date) / 86400000 > 3",
+  },
+  {
+    id: "TEST_ADDRESS_BAR_CALLOUT_AFTER_REFINEMENT_GOOGLE_CONTROL",
+    groups: ["cfr"],
+    template: "action_only",
+    // TODO: Switch to the search refinement trigger once D338346 lands.
+    trigger: {
+      id: "defaultBrowserCheck",
+    },
+    // Frequency may change.
+    frequency: {
+      lifetime: 1,
+    },
+    targeting:
+      "'google' in searchEngines.current && 'browser.urlbar.showSearchTerms.enabled'|preferenceValue && locale in ['en-US', 'en-CA', 'en-GB', 'de', 'fr', 'it'] && region in ['US', 'GB', 'DE', 'FR', 'IT'] && !isMajorUpgrade && !activeNotifications && userPrefs.cfrFeatures && previousSessionEnd && !hasActiveEnterprisePolicies && !isFullScreen && (currentDate|date - profileAgeCreated|date) / 86400000 > 3",
+  },
+  {
     id: "TEST_CONTENT_ANCHOR",
     template: "feature_callout",
     content: {
