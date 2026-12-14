@@ -92,8 +92,9 @@ private constructor(
         }
 
         fun build(): NavigationGraph {
+            val edges = graph.values.flatten()
             val endpoints = buildSet {
-                graph.values.flatten().forEach { edge ->
+                edges.forEach { edge ->
                     add(edge.from)
                     add(edge.to)
                 }
@@ -104,6 +105,16 @@ private constructor(
             val unknownEndpoints = endpoints - nodeCatalog.keys
             check(unknownEndpoints.isEmpty()) {
                 "Navigation routes reference undeclared nodes: ${unknownEndpoints.sorted().joinToString()}"
+            }
+            if (declaredNodes != null) {
+                edges.forEach { edge ->
+                    check(
+                        edge.arrival != NavigationArrival.LAUNCH_REACHED ||
+                            nodeCatalog.getValue(edge.from).kind == NavigationNodeKind.ENTRY
+                    ) {
+                        "Launch-reached route '${edge.id}' must start at an entry node"
+                    }
+                }
             }
             val unknownVerifiers = checkpointVerifiers.keys - nodeCatalog.keys
             check(unknownVerifiers.isEmpty()) {
