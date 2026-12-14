@@ -9,6 +9,7 @@
 #  include <windows.h>
 #endif
 #include "archivereader.h"
+#include "flushfile.h"
 #include "updatererrors.h"
 #ifdef XP_WIN
 #  include "updatehelper.h"
@@ -256,6 +257,9 @@ int ArchiveReader::ExtractFile(const char* name, const NS_tchar* dest) {
   }
 
   int rv = ExtractItemToStream(item, fp);
+  if (rv == OK && !flush_file(fp, dest)) {
+    rv = WRITE_ERROR_EXTRACT;
+  }
 
   if (fclose(fp) != 0 && rv == OK) {
     rv = WRITE_ERROR_EXTRACT;

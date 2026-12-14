@@ -143,6 +143,8 @@ run-if = [
 ]
 reason = "Unix only test"
 
+["marFailureCompleteFlush.js"]
+
 ["marFailureCompleteStaleBackup.js"]
 
 ["marFailurePartial.js"]
@@ -331,6 +333,8 @@ run-if = [
   "os == 'win'",
 ]
 reason = "Windows only test"
+
+["marStageFailureCompleteFlush.js"]
 
 ["marStageFailurePartial.js"]
 
