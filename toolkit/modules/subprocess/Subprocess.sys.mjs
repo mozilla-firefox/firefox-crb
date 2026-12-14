@@ -92,6 +92,16 @@ export var Subprocess = {
    * security permission prompts and decisions. This option is ignored on
    * platforms that do not support it.
    *
+   * @param {number[]} [options.inheritedHandles]
+   * Extra native handles for the child to inherit, in addition to its standard
+   * streams: file descriptors on Unix, HANDLE values (as numbers) on Windows.
+   * On Unix the child gets each descriptor at the same number. The descriptors
+   * can stay close-on-exec in this process, because the child is given its own
+   * copies. On Windows the handles are added to the child's
+   * PROC_THREAD_ATTRIBUTE_HANDLE_LIST, and the caller is responsible for making
+   * them inheritable beforehand. On every platform this process's copies are
+   * closed once the launch has been attempted, whether or not it succeeded.
+   *
    * @returns {Promise<Process>}
    *
    * @throws {Error}
