@@ -67,7 +67,7 @@ public class GeckoNetworkManagerTest {
   public void tearDown() {
     GeckoNetworkManager.destroy();
     GeckoAppShell.setApplicationContext(mApplicationContext);
-    ReflectionHelpers.setStaticField(GeckoNetworkManager.class, "sIsPrivateDnsActive", false);
+    ReflectionHelpers.setStaticField(GeckoNetworkManager.class, "sIsPrivateDnsActive", null);
   }
 
   private static List<List<Object>> queuedCalls(final String name) {
@@ -83,11 +83,11 @@ public class GeckoNetworkManagerTest {
   }
 
   @Test
-  public void startWithoutNetworkReportsDown() {
+  public void startWithoutNetworkReportsNothing() {
     mockConnectivityManager();
     start();
 
-    assertEquals(statuses("down"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   private ConnectivityManager mockConnectivityManager() {
@@ -225,7 +225,7 @@ public class GeckoNetworkManagerTest {
     setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
     sendConnectivityAction();
 
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -257,7 +257,7 @@ public class GeckoNetworkManagerTest {
     registeredCallback(connectivityManager).onCapabilitiesChanged(network, suspended);
     shadowOf(Looper.getMainLooper()).idle();
 
-    assertEquals(statuses("up", "down"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("down"), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -275,11 +275,11 @@ public class GeckoNetworkManagerTest {
         replacement, connectivityManager.getNetworkCapabilities(replacement));
     shadowOf(Looper.getMainLooper()).idle();
 
-    assertEquals(statuses("up", "down", "up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("down", "up"), queuedCalls("onStatusChanged"));
   }
 
   @Test
-  public void reusedNetworkIdReportsUp() {
+  public void reusedNetworkIdStaysUp() {
     final ConnectivityManager connectivityManager = mockConnectivityManager();
     final Network network =
         setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
@@ -291,7 +291,7 @@ public class GeckoNetworkManagerTest {
     callback.onCapabilitiesChanged(network, connectivityManager.getNetworkCapabilities(network));
     waitForLostNetworkCheck();
 
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -304,7 +304,7 @@ public class GeckoNetworkManagerTest {
     registeredCallback(connectivityManager).onLost(lost);
     waitForLostNetworkCheck();
 
-    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
     assertEquals(
         Arrays.asList(
             Arrays.<Object>asList(3, "wifi", true, 0),
@@ -329,13 +329,13 @@ public class GeckoNetworkManagerTest {
   @Test
   public void replacementWithinDelayReportsChanged() {
     switchFromWifiWithinDelay(NetworkCapabilities.TRANSPORT_CELLULAR);
-    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
   }
 
   @Test
   public void sameStateReplacementWithinDelayReportsNothing() {
     switchFromWifiWithinDelay(NetworkCapabilities.TRANSPORT_WIFI);
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -357,7 +357,7 @@ public class GeckoNetworkManagerTest {
     callback.onCapabilitiesChanged(next, connectivityManager.getNetworkCapabilities(next));
     waitForLostNetworkCheck();
 
-    assertEquals(statuses("up", "changed", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("changed", "changed"), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -371,7 +371,7 @@ public class GeckoNetworkManagerTest {
     registeredCallback(connectivityManager).onBlockedStatusChanged(network, true);
     shadowOf(Looper.getMainLooper()).idle();
 
-    assertEquals(statuses("up", "down"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("down"), queuedCalls("onStatusChanged"));
     assertEquals(
         Arrays.asList(
             Arrays.<Object>asList(3, "wifi", true, 0),
@@ -390,7 +390,7 @@ public class GeckoNetworkManagerTest {
     setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
     sendConnectivityAction();
 
-    assertEquals(statuses("down", "up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -421,7 +421,7 @@ public class GeckoNetworkManagerTest {
     GeckoNetworkManager.getInstance().stop();
     start();
 
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -442,7 +442,7 @@ public class GeckoNetworkManagerTest {
         .onCapabilitiesChanged(cellular, connectivityManager.getNetworkCapabilities(cellular));
     shadowOf(Looper.getMainLooper()).idle();
 
-    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -452,15 +452,93 @@ public class GeckoNetworkManagerTest {
         setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
     start();
     final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
-    final LinkProperties linkProperties = mock(LinkProperties.class);
-    when(linkProperties.isPrivateDnsActive()).thenReturn(true);
 
-    callback.onLinkPropertiesChanged(network, linkProperties);
+    callback.onLinkPropertiesChanged(network, privateDns(true));
     assertTrue(ReflectionHelpers.callStaticMethod(GeckoNetworkManager.class, "isPrivateDnsActive"));
     callback.onLost(network);
     assertFalse(
         ReflectionHelpers.callStaticMethod(GeckoNetworkManager.class, "isPrivateDnsActive"));
-    assertEquals(statuses("up", "changed", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
+  }
+
+  private static LinkProperties privateDns(final boolean active) {
+    final LinkProperties linkProperties = mock(LinkProperties.class);
+    when(linkProperties.isPrivateDnsActive()).thenReturn(active);
+    return linkProperties;
+  }
+
+  @Test
+  public void statusGeckoQueriedIsNotReportedAsChange() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    GeckoNetworkManager.getInstance().onLinkStatusQueried(mContext, true);
+    start();
+
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
+    assertEquals(
+        Collections.singletonList(Arrays.<Object>asList(3, "wifi", true, 0)),
+        queuedCalls("onConnectionChanged"));
+  }
+
+  @Test
+  public void statusGeckoQueriedIsTheBaseline() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    GeckoNetworkManager.getInstance().onLinkStatusQueried(mContext, false);
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+
+    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void laterQueryKeepsTheBaseline() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    GeckoNetworkManager.getInstance().onLinkStatusQueried(mContext, false);
+    sendConnectivityAction();
+
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void connectionTypeChangeAfterQueryReportsChanged() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    GeckoNetworkManager.getInstance().onLinkStatusQueried(mContext, true);
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+    start();
+
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void initialPrivateDnsIsNotReportedAsChange() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+
+    callback.onLinkPropertiesChanged(network, privateDns(true));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
+
+    callback.onLinkPropertiesChanged(network, privateDns(false));
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void initialPrivateDnsIsReportedWhenGeckoReadTheDefault() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+
+    assertFalse(
+        ReflectionHelpers.callStaticMethod(GeckoNetworkManager.class, "isPrivateDnsActive"));
+    registeredCallback(connectivityManager).onLinkPropertiesChanged(network, privateDns(true));
+
+    assertEquals(statuses("changed"), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -471,11 +549,12 @@ public class GeckoNetworkManagerTest {
     when(connectivityManager.getActiveNetwork()).thenReturn(network);
     stubConnectedWifi(connectivityManager);
     start();
+    sendConnectivityAction();
 
     registeredCallback(connectivityManager).onLost(network);
     sendConnectivityAction();
 
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
   }
 
   @Test
@@ -490,10 +569,10 @@ public class GeckoNetworkManagerTest {
     registeredCallback(connectivityManager)
         .onCapabilitiesChanged(mock(Network.class), ShadowNetworkCapabilities.newInstance());
     shadowOf(Looper.getMainLooper()).idle();
-    assertEquals(Collections.emptyList(), queuedCalls("onStatusChanged"));
+    assertEquals(Collections.emptyList(), queuedCalls("onConnectionChanged"));
 
     sendConnectivityAction();
-    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(statuses(), queuedCalls("onStatusChanged"));
     assertEquals(
         Collections.singletonList(Arrays.<Object>asList(3, "wifi", true, 0x0101a8c0)),
         queuedCalls("onConnectionChanged"));
