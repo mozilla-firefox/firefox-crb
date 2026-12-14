@@ -29,6 +29,7 @@ import re
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import traceback
 import types
@@ -1125,6 +1126,7 @@ class BuildReader:
         self._shared = None
         self._process = None
         self._split_deadline = None
+        self._pool_shutdown = None
 
     def summary(self):
         return ExecutionSummary(
@@ -1173,7 +1175,13 @@ class BuildReader:
                 yield gyp_context
             self._gyp_execution_time += g.execution_time
         self._gyp_file_count += len(all_gyp_paths)
-        self._gyp_worker_pool.shutdown()
+        if sys.platform == "win32":
+            self._pool_shutdown = threading.Thread(
+                target=self._gyp_worker_pool.shutdown
+            )
+            self._pool_shutdown.start()
+        else:
+            self._gyp_worker_pool.shutdown()
 
     def all_mozbuild_paths(self):
         """Iterator over all available moz.build files.
