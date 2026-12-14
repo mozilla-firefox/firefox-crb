@@ -16,8 +16,10 @@ import {
 import {
   dependsOnOtherTabs,
   localActions,
+  offersJourneys,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
+import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview-favicons.mjs";
 
 /**
  * @import { Suggestion, SuggestionRequest, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
@@ -276,6 +278,14 @@ function refreshAfterPause() {
   pauseTimer = null;
   SmartActionsToolbar.updateAll();
 }
+
+// Dismissing, snoozing or resuming a journey anywhere hides it here.
+const JOURNEY_TOPICS = [
+  "smartwindow-journey-dismissed",
+  "smartwindow-journey-resumed",
+];
+let observingJourneys = false;
+const onJourneysChanged = () => SmartActionsToolbar.updateAll();
 
 /**
  * Drops every window's suggestions, for a change to what asking would send
@@ -599,6 +609,35 @@ function focusAvailableAction(win, buttons) {
   (available ?? win.gBrowser.selectedBrowser).focus();
 }
 
+/**
+ * @param {MozButton} button
+ * @param {ToolbarAction} action
+ */
+function updateJourneyPreview(button, action) {
+  if (button.smartAction?.previewIcons === action.previewIcons) {
+    return;
+  }
+  if (!action.previewIcons) {
+    button.replaceChildren();
+    return;
+  }
+
+  const doc = button.ownerDocument;
+  const preview = doc.createElement("span");
+  preview.className = "smart-actions-journey-preview";
+  const favicons = createPreviewFavicons(doc, action.previewIcons);
+  if (favicons) {
+    favicons.ariaHidden = "true";
+    preview.append(favicons);
+  }
+  const title = doc.createElement("span");
+  title.className = "smart-actions-journey-title";
+  title.textContent = action.label;
+  preview.append(title);
+  button.label = undefined;
+  button.replaceChildren(preview);
+}
+
 /** @type {WeakMap<Element, number>} How often each toolbar was drawn. */
 const draws = new WeakMap();
 
@@ -643,8 +682,9 @@ function render(win, actions) {
   actions.forEach((action, index) => {
     const button = buttons[index];
     button.tabIndex = lazy.toolbarKeyNav ? -1 : 0;
+    updateJourneyPreview(button, action);
     button.smartAction = action;
-    button.iconSrc = action.iconSrc;
+    button.iconSrc = action.previewIcons?.length ? undefined : action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
     button.disabled = !!action.disabled;
     if (action.l10nId) {
@@ -669,9 +709,17 @@ function render(win, actions) {
   } else if (focused && keyOf(focused.smartAction) != focusedKey) {
     // An action showing up before the focused one, like one from metadata
     // read late, moves it to the next button, and the focus follows it.
-    [...toolbar.querySelectorAll(":scope > moz-button")]
-      .find(button => keyOf(button.smartAction) == focusedKey)
-      ?.focus();
+    const replacement = [
+      ...toolbar.querySelectorAll(":scope > moz-button"),
+    ].find(button => keyOf(button.smartAction) == focusedKey);
+    replacement?.updateComplete.then(() => {
+      if (
+        doc.activeElement === focused &&
+        keyOf(replacement.smartAction) === focusedKey
+      ) {
+        replacement.focus();
+      }
+    });
   }
   return draws.get(toolbar) === draw;
 }
@@ -698,6 +746,12 @@ export const SmartActionsToolbar = {
         onSidebarStartersChanged,
         "smartwindow-sidebar-starters-changed"
       );
+    }
+    if (!observingJourneys) {
+      observingJourneys = true;
+      for (const topic of JOURNEY_TOPICS) {
+        Services.obs.addObserver(onJourneysChanged, topic);
+      }
     }
     windowStates.set(win, new ToolbarWindow(win));
     this.update(win);
@@ -818,7 +872,7 @@ export const SmartActionsToolbar = {
 
   /**
    * @param {ChromeWindow} win
-   * @returns {?{actionCount?: number}}
+   * @returns {?{actionCount?: number, offersJourneys?: boolean}}
    *   Null when the sidebar shows its own starters. Otherwise it shares the
    *   bar's suggestions, or with actionCount, takes all the bar's actions
    *   while the bar is hidden.
@@ -827,7 +881,10 @@ export const SmartActionsToolbar = {
     if (!windowStates.has(win) || !canShow(win)) {
       return null;
     }
-    return lazy.visible ? {} : { actionCount: lazy.actionCount };
+    if (lazy.visible) {
+      return { offersJourneys: lazy.showLocalActions && offersJourneys() };
+    }
+    return { actionCount: lazy.actionCount };
   },
 
   /**
@@ -861,12 +918,16 @@ export const SmartActionsToolbar = {
       local,
       state.requests.get(page)?.suggestions
     );
+    // The sidebar renders its own journey starter.
     const actions = lazy.visible
       ? modelActions(
           win,
           splitSuggestions(suggestions, suggestionCount(local)).sidebar
         )
-      : [...local, ...modelActions(win, suggestions)];
+      : [
+          ...local.filter(({ type }) => type != "resume"),
+          ...modelActions(win, suggestions),
+        ];
     const { document } = win;
     return Promise.all(
       actions.map(async action => ({
@@ -915,7 +976,7 @@ export const SmartActionsToolbar = {
         button => ({
           source: button.smartAction.source,
           type: button.smartAction.suggestion?.type ?? button.smartAction.type,
-          label: button.label,
+          label: button.label ?? button.smartAction.label,
         })
       ),
       // A prompt's answer has the suggestions.
