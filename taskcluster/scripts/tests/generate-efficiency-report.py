@@ -422,7 +422,7 @@ def render_triage(
 
 
 def generate_report(
-    artifacts, output, warnings=(), results=None, *, flank_exit_code=None
+    artifacts, output, warnings=(), results=None, *, flank_exit_code=None, attempts=None
 ):
     effpretty = load_module(EFFPRETTY)
     failures = []
@@ -437,15 +437,18 @@ def generate_report(
         failures.extend(
             read_failures(logcat, effpretty, triage=flank_exit_code is not None)
         )
+    first_failures = [
+        attempt for attempt in attempts or [] if attempt.get("firstFailure")
+    ]
     if flank_exit_code == 0:
         failures = [
             failure for failure in failures if failure["status"] == "Inapplicable"
         ]
-        if not failures:
+        if not failures and not first_failures:
             for warning in warnings:
                 logging.warning("Could not verify inapplicable outcomes: %s", warning)
             return
-        title = "Inapplicable tests"
+        title = "Firebase attempt results" if first_failures else "Inapplicable tests"
     elif any(failure["status"] == "Inapplicable" for failure in failures):
         failures.sort(key=lambda failure: failure["status"] == "Inapplicable")
         title = "Failed, incomplete, and inapplicable tests"
@@ -479,7 +482,7 @@ img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
             })
         except (OSError, ValueError) as error:
             warnings = [*warnings, str(error)]
-    if flank_exit_code is not None:
+    if flank_exit_code is not None and (flank_exit_code != 0 or failures):
         parts.extend(
             render_triage(
                 failures,
@@ -490,6 +493,24 @@ img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
                 has_flakes=output.with_name("HtmlFlakyReport.html").is_file(),
             )
         )
+    if attempts is not None:
+        parts.append(
+            '<p><a href="FirebaseAttempts.json">Firebase attempt records (JSON)</a></p>'
+        )
+    if first_failures:
+        parts.append("<h2>First failed attempts</h2><ul>")
+        for attempt in first_failures:
+            label = escape(attempt["executionId"] or attempt["matrixId"])
+            if attempt["followedBySuccess"]:
+                label += " — passed on retry"
+            evidence = " · ".join(
+                f'<a href="{escape(link["url"])}">{"Logcat" if link["kind"] == "logcat" else "JUnit results"}</a>'
+                for link in attempt["evidence"]
+            )
+            parts.append(
+                f"<li>{label} — {evidence or 'No attempt files were available'}</li>"
+            )
+        parts.append("</ul>")
     for index, root in enumerate(roots):
         url = "https://console.cloud.google.com/storage/browser/" + quote(
             root, safe="/"
@@ -500,9 +521,9 @@ img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
         )
     for warning in warnings:
         parts.append("<p>Artifact collection warning: " + escape(warning) + "</p>")
-    if not logcats:
+    if not logcats and not first_failures:
         parts.append("<p>No logcat files were available.</p>")
-    elif not failures:
+    elif logcats and not failures:
         parts.append(
             "<p>No failed or incomplete tests were recorded in the collected logs.</p>"
         )
@@ -559,23 +580,38 @@ def main():
     args = parser.parse_args()
     output = args.output or args.results.parent / "HtmlEfficiencyReport.html"
     if args.fetch:
-        if args.flank_exit_code == 0 and not junit_may_contain_skips(args.results):
-            return
+        attempts = None
+        warnings = []
+        if args.flank_exit_code is not None:
+            firebase = load_module(Path(__file__).with_name("firebase_attempts.py"))
+            attempts, warnings = firebase.publish_attempts(
+                args.results,
+                output.with_name(firebase.ARTIFACT_NAME),
+                args.flank_exit_code,
+            )
         with tempfile.TemporaryDirectory(prefix="efficiency-report-") as directory:
             artifacts = Path(directory)
-            try:
-                collector = load_module(
-                    Path(__file__).with_name("copy-artifacts-from-ftl.py")
-                )
-                warnings = collector.fetch_efficiency_artifacts(args.results, artifacts)
-            except (OSError, ValueError) as error:
-                warnings = [str(error)]
+            if args.flank_exit_code != 0 or junit_may_contain_skips(args.results):
+                try:
+                    collector = load_module(
+                        Path(__file__).with_name("copy-artifacts-from-ftl.py")
+                    )
+                    warnings.extend(
+                        collector.fetch_efficiency_artifacts(args.results, artifacts)
+                    )
+                except (OSError, ValueError) as error:
+                    warnings.append(str(error))
+            elif not any(attempt.get("firstFailure") for attempt in attempts or []):
+                for warning in warnings:
+                    logging.warning("%s", warning)
+                return
             generate_report(
                 artifacts,
                 output,
                 warnings,
                 args.results,
                 flank_exit_code=args.flank_exit_code,
+                attempts=attempts,
             )
     else:
         generate_report(args.results, output, flank_exit_code=args.flank_exit_code)
