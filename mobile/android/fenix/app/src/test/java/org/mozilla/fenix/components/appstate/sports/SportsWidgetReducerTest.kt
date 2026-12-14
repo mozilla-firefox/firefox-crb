@@ -56,9 +56,9 @@ class SportsWidgetReducerTest {
     }
 
     @Test
-    fun `GIVEN onboarding has not been dismissed yet and user is in onboarding region WHEN OnboardingDismissed is dispatched THEN don't show onboarding`() {
+    fun `GIVEN onboarding has not been dismissed yet and user is in default-on region WHEN OnboardingDismissed is dispatched THEN don't show onboarding`() {
         val initialState =
-            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInOnboardingRegion = true))
+            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInDefaultOnRegion = true))
 
         val updatedState = SportsWidgetReducer.reduce(initialState, SportsWidgetAction.OnboardingDismissed)
 
@@ -67,9 +67,9 @@ class SportsWidgetReducerTest {
     }
 
     @Test
-    fun `GIVEN onboarding has been dismissed and user is in onboarding region WHEN OnboardingDismissed is dispatched THEN don't show onboarding`() {
+    fun `GIVEN onboarding has been dismissed and user is in default-on region WHEN OnboardingDismissed is dispatched THEN don't show onboarding`() {
         val initialState =
-            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = true, isInOnboardingRegion = true))
+            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = true, isInDefaultOnRegion = true))
 
         assertTrue(initialState.sportsWidgetState.hasDismissedOnboarding)
         assertFalse(initialState.sportsWidgetState.shouldShowOnboarding)
@@ -81,48 +81,46 @@ class SportsWidgetReducerTest {
     }
 
     @Test
-    fun `GIVEN onboarding has been dismissed and user is not in onboarding region WHEN user enters onboarding region THEN don't show onboarding`() {
+    fun `GIVEN onboarding has been dismissed and user is not in default-on region WHEN user enters default-on region THEN don't show onboarding`() {
         val initialState =
-            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = true, isInOnboardingRegion = false))
+            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = true, isInDefaultOnRegion = false))
 
         val updatedState = SportsWidgetReducer.reduce(initialState, SportsWidgetAction.RegionChanged(true))
 
-        assertTrue(updatedState.sportsWidgetState.isInOnboardingRegion)
+        assertTrue(updatedState.sportsWidgetState.isInDefaultOnRegion)
         assertFalse(updatedState.sportsWidgetState.shouldShowOnboarding)
     }
 
     @Test
-    fun `GIVEN onboarding has not been dismissed and user is not in onboarding region WHEN user enters onboarding region THEN show onboarding`() {
+    fun `GIVEN onboarding has not been dismissed and user is not in default-on region WHEN user enters default-on region THEN show onboarding`() {
         val initialState =
-            AppState(
-                sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInOnboardingRegion = false)
-            )
+            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInDefaultOnRegion = false))
 
         val updatedState = SportsWidgetReducer.reduce(initialState, SportsWidgetAction.RegionChanged(true))
 
-        assertTrue(updatedState.sportsWidgetState.isInOnboardingRegion)
+        assertTrue(updatedState.sportsWidgetState.isInDefaultOnRegion)
         assertTrue(updatedState.sportsWidgetState.shouldShowOnboarding)
     }
 
     @Test
-    fun `GIVEN onboarding has not been dismissed and user is in onboarding region WHEN user leaves onboarding region THEN don't show onboarding`() {
+    fun `GIVEN onboarding has not been dismissed and user is in default-on region WHEN user leaves default-on region THEN don't show onboarding`() {
         val initialState =
-            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInOnboardingRegion = true))
+            AppState(sportsWidgetState = SportsWidgetState(hasDismissedOnboarding = false, isInDefaultOnRegion = true))
 
         val updatedState = SportsWidgetReducer.reduce(initialState, SportsWidgetAction.RegionChanged(false))
 
-        assertFalse(updatedState.sportsWidgetState.isInOnboardingRegion)
+        assertFalse(updatedState.sportsWidgetState.isInDefaultOnRegion)
         assertFalse(updatedState.sportsWidgetState.shouldShowOnboarding)
     }
 
     @Test
-    fun `WHEN onboarding has not been dismissed, user is not in onboarding region, and has Wrexham wallpaper set THEN show onboarding`() {
+    fun `WHEN onboarding has not been dismissed, user is not in default-on region, and has Wrexham wallpaper set THEN show onboarding`() {
         val state =
             AppState(
                 sportsWidgetState =
                     SportsWidgetState(
                         hasDismissedOnboarding = false,
-                        isInOnboardingRegion = false,
+                        isInDefaultOnRegion = false,
                         isWrexhamWallpaperSet = true,
                     )
             )
@@ -131,13 +129,13 @@ class SportsWidgetReducerTest {
     }
 
     @Test
-    fun `WHEN onboarding has been dismissed, user is not in onboarding region, and has Wrexham wallpaper set THEN don't show onboarding`() {
+    fun `WHEN onboarding has been dismissed, user is not in default-on region, and has Wrexham wallpaper set THEN don't show onboarding`() {
         val state =
             AppState(
                 sportsWidgetState =
                     SportsWidgetState(
                         hasDismissedOnboarding = true,
-                        isInOnboardingRegion = false,
+                        isInDefaultOnRegion = false,
                         isWrexhamWallpaperSet = true,
                     )
             )

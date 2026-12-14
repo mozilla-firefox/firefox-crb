@@ -26,12 +26,12 @@ class SportsWidgetBindingTest(private val region: String) {
     private val testDispatcher = StandardTestDispatcher()
 
     @Test
-    fun `WHEN the user enters an onboarding region for the sports widget THEN set isInOnboardingRegion to true in the app store`() =
+    fun `WHEN the user enters a default-on region for the sports widget THEN set isInDefaultOnRegion to true in the app store`() =
         runTest(testDispatcher) {
             val browserStore = createBrowserStore(homeRegion = "DE")
 
             val appStore =
-                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInOnboardingRegion = false)))
+                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInDefaultOnRegion = false)))
 
             val feature =
                 createBinding(
@@ -42,7 +42,7 @@ class SportsWidgetBindingTest(private val region: String) {
             feature.start()
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertFalse(appStore.state.sportsWidgetState.isInOnboardingRegion)
+            assertFalse(appStore.state.sportsWidgetState.isInDefaultOnRegion)
 
             browserStore.dispatch(
                 SearchAction.SetRegionAction(
@@ -55,18 +55,18 @@ class SportsWidgetBindingTest(private val region: String) {
             )
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertTrue(appStore.state.sportsWidgetState.isInOnboardingRegion)
+            assertTrue(appStore.state.sportsWidgetState.isInDefaultOnRegion)
 
             feature.stop()
         }
 
     @Test
-    fun `WHEN the user leaves an onboarding region for the sports widget THEN set isInOnboardingRegion to false in the app store`() =
+    fun `WHEN the user leaves a default-on region for the sports widget THEN set isInDefaultOnRegion to false in the app store`() =
         runTest(testDispatcher) {
             val browserStore = createBrowserStore(homeRegion = region)
 
             val appStore =
-                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInOnboardingRegion = true)))
+                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInDefaultOnRegion = true)))
 
             val feature =
                 createBinding(
@@ -77,7 +77,7 @@ class SportsWidgetBindingTest(private val region: String) {
             feature.start()
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertTrue(appStore.state.sportsWidgetState.isInOnboardingRegion)
+            assertTrue(appStore.state.sportsWidgetState.isInDefaultOnRegion)
 
             browserStore.dispatch(
                 SearchAction.SetRegionAction(
@@ -90,7 +90,7 @@ class SportsWidgetBindingTest(private val region: String) {
             )
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertFalse(appStore.state.sportsWidgetState.isInOnboardingRegion)
+            assertFalse(appStore.state.sportsWidgetState.isInDefaultOnRegion)
 
             feature.stop()
         }
@@ -101,7 +101,7 @@ class SportsWidgetBindingTest(private val region: String) {
             val browserStore = createBrowserStore(homeRegion = region)
 
             val appStore =
-                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInOnboardingRegion = true)))
+                AppStore(initialState = AppState(sportsWidgetState = SportsWidgetState(isInDefaultOnRegion = true)))
 
             val feature =
                 createBinding(
@@ -117,7 +117,7 @@ class SportsWidgetBindingTest(private val region: String) {
 
             testDispatcher.scheduler.advanceUntilIdle()
 
-            assertTrue(appStore.state.sportsWidgetState.isInOnboardingRegion)
+            assertTrue(appStore.state.sportsWidgetState.isInDefaultOnRegion)
         }
 
     private fun createBrowserStore(
@@ -151,6 +151,6 @@ class SportsWidgetBindingTest(private val region: String) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "region = {0}")
-        fun regions() = SPORTS_WIDGET_ONBOARDING_REGIONS
+        fun regions() = SPORTS_WIDGET_DEFAULT_ON_REGIONS
     }
 }
