@@ -970,7 +970,12 @@ class nsPresContext : public nsISupports,
   // aPresentationTime is null when it is unknown. An invalid aTransactionId
   // covers everything painted so far.
   void NotifyPaintTimingPresentedForSubtree(
-      TransactionId aTransactionId, const mozilla::TimeStamp& aPresentationTime);
+      TransactionId aTransactionId,
+      const mozilla::TimeStamp& aPresentationTime);
+  // Lets the paint-timed performance entries of this subtree that were painted
+  // in aTransactionId be queued, without a presentation time, as that
+  // transaction will never be composited.
+  void NotifyPaintTimingRevokedForSubtree(TransactionId aTransactionId);
 
   // Tells the parent to stop painting the previous document of this browser.
   // Deferred for an inbound view transition, see Document::Reveal.
@@ -1226,6 +1231,11 @@ class nsPresContext : public nsISupports,
     bool mIsWaitingForPreviousTransaction = false;
   };
   TransactionInvalidations* GetInvalidations(TransactionId aTransactionId);
+
+  // Calls aCallback with the existing PerformanceMainThread of this document
+  // and of every in-process subdocument.
+  template <typename Callback>
+  void ForEachPerformanceInSubtree(const Callback& aCallback);
 
   // This should be called only when we update mVisibleArea or
   // mDynamicToolbarMaxHeight or `app units per device pixels` changes.
