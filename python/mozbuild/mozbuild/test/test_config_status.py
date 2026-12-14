@@ -19,7 +19,10 @@ class FailingBackend:
 
 class PassingBackend:
     def consume(self, definitions):
-        pass
+        self.consumed = definitions
+
+    def summary(self):
+        return f"Consumed {self.consumed}"
 
 
 @unittest.skipUnless(
@@ -30,6 +33,17 @@ class TestBackendPool(unittest.TestCase):
         pool = BackendPool([], processes=1)
         with self.assertRaisesRegex(Exception, "Backend failure"):
             pool.run([PassingBackend(), FailingBackend()])
+
+    def test_backend_summaries_from_workers(self):
+        pool = BackendPool(["definition"], processes=2)
+        backends = [PassingBackend(), PassingBackend(), PassingBackend()]
+        self.assertEqual(
+            pool.run(backends),
+            {
+                backends[1]: "Consumed ['definition']",
+                backends[2]: "Consumed ['definition']",
+            },
+        )
 
 
 class TestFreezeGCSurvivors(unittest.TestCase):
