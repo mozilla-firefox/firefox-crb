@@ -245,8 +245,7 @@ def config_status(
     # `definitions` objects are unfortunately not picklable, which is a
     # requirement for "spawn" method. It's fine under "fork" method. This
     # basically excludes Windows from our optimization, we can live with it.
-    # macOS is excluded too, as forking without exec isn't safe there.
-    if len(selected_backends) > 1 and sys.platform.startswith("linux"):
+    if len(selected_backends) > 1 and sys.platform != "win32":
         # See https://github.com/python/cpython/commit/39889864c09741909da4ec489459d0197ea8f1fc
         # For why we cap the process count. There's also an overhead to setup
         # new processes, and not that many backends anyway.
