@@ -185,11 +185,16 @@ run-if = [
 ["test_dbgglobal.js"]
 
 ["test_extension_storage_actor.js"]
-run-sequentially = ["true"] # frequent timeouts in parallel
-skip-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && !opt", # Bug 1612707, Bug 1980334
-  "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # Bug 1813406
-]
+requesttimeoutfactor = 2 # test-verify takes up to 2 min in parallel chaos mode on Linux debug
+
+["test_extension_storage_actor_2.js"]
+requesttimeoutfactor = 2 # test-verify takes up to 2 min in parallel chaos mode on Linux debug
+
+["test_extension_storage_actor_3.js"]
+requesttimeoutfactor = 2 # test-verify takes up to 2 min in parallel chaos mode on Linux debug
+
+["test_extension_storage_actor_4.js"]
+requesttimeoutfactor = 2 # test-verify takes up to 2 min in parallel chaos mode on Linux debug
 
 ["test_extension_storage_actor_upgrade.js"]
 
