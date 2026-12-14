@@ -3148,6 +3148,9 @@ tab-group {
       box-shadow: var(--box-shadow-level-1);
       border-radius: var(--border-radius-circle);
       display: block;
+      #tabbrowser-tabs:not([expanded]) .tabbrowser-tab:not([visuallyselected], [multiselected]) & {
+        display: none;
+      }
       position: absolute;
       inset: auto;
       top: calc(var(--border-width) - var(--tab-close-button-overhang));
