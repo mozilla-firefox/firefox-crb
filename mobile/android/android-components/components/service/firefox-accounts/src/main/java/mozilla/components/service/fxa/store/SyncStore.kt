@@ -22,5 +22,6 @@ private fun reduce(syncState: SyncState, syncAction: SyncAction): SyncState {
         is SyncAction.UpdateAccountState -> syncState.copy(accountState = syncAction.accountState)
         is SyncAction.UpdateDeviceConstellation -> syncState.copy(constellationState = syncAction.deviceConstellation)
         is SyncAction.UpdateSyncConnectionState -> syncState.copy(syncConnectionState = syncAction.syncConnectionState)
+        is SyncAction.UpdateRecognizedIdentity -> syncState.copy(recognizedIdentity = syncAction.recognizedIdentity)
     }
 }
