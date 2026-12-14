@@ -9,11 +9,11 @@ export const PREF_REPORT_ADS_NEW_REASONS_ENABLED =
   "discoverystream.reportAds.newReasons.enabled";
 
 const LEGACY_AD_REPORT_REASONS = [
+  { l10nId: "newtab-report-ads-reason-inappropriate", value: "inappropriate" },
   {
     l10nId: "newtab-report-ads-reason-not-interested",
     value: "not_interested",
   },
-  { l10nId: "newtab-report-ads-reason-inappropriate", value: "inappropriate" },
   {
     l10nId: "newtab-report-ads-reason-seen-it-too-many-times",
     value: "seen_too_many_times",
