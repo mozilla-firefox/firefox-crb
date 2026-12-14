@@ -45,6 +45,7 @@
 
 #include "progressui.h"
 #include "archivereader.h"
+#include "flushfile.h"
 #include "readstrings.h"
 #include "updatererrors.h"
 #include "elevation_type.h"
@@ -1842,6 +1843,10 @@ class PatchFileDecoder {
   // Release resources early, returning a status code.
   [[nodiscard]] virtual int Finalize() { return OK; }
 
+  // Whether a successful Apply already flushed aDstFile through to the storage
+  // device.
+  virtual bool AppliesDurably() const { return false; }
+
  protected:
   virtual int Load(FILE* aPatchFile) = 0;
 };
@@ -1969,6 +1974,8 @@ class ZucchiniPatchFileDecoder : public PatchFileDecoder {
                           size_t aCheckedSrcBufSize, FILE* aDstFile) override;
 
   [[nodiscard]] int Finalize() override;
+
+  bool AppliesDurably() const override { return true; }
 
  protected:  // Comply with PatchFileDecoder::TryLoadAs requirements
   ZucchiniPatchFileDecoder() = default;
@@ -2393,6 +2400,11 @@ int PatchFile::ApplyPatchTo(PatchDest aDest) {
     // Manually release resources, and propagate any failure that could reflect
     // process instability (e.g. OOM).
     rv = mPatchFileDecoder->Finalize();
+  }
+
+  if (rv == OK && !mPatchFileDecoder->AppliesDurably() &&
+      !flush_file(ofile, destPath)) {
+    rv = WRITE_ERROR_PATCH_FILE;
   }
 
   if (ofile.Close() != 0 && rv == OK) {
