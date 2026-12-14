@@ -169,6 +169,26 @@ class TestPackageArtifacts(TestCase):
             with self.assertRaises((tarfile.ReadError, subprocess.CalledProcessError)):
                 LinuxArtifactJob().process_artifact(package, package + ".jar")
 
+    def test_win_package(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            package = os.path.join(tmpdir, "target.zip")
+            with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("firefox/xul.dll", b"xul" * 100000)
+                zf.writestr("firefox/omni.ja", b"omni")
+                zf.writestr("firefox/firefox.exe", b"exe")
+                zf.writestr("firefox/gmp-clearkey/0.1/clearkey.dll", b"ck")
+            WinArtifactJob().process_artifact(package, package + ".jar")
+            with zipfile.ZipFile(package + ".jar") as zf:
+                self.assertEqual(
+                    zf.namelist(),
+                    [
+                        "bin/xul.dll",
+                        "bin/firefox.exe",
+                        "bin/gmp-clearkey/0.1/clearkey.dll",
+                    ],
+                )
+                self.assertEqual(zf.read("bin/xul.dll"), b"xul" * 100000)
+
 
 class TestTestArtifactPatterns(TestCase):
     JOB_CLASSES = (
