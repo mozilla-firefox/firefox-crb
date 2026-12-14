@@ -88,11 +88,13 @@ fun SportsWidget(
         if (state.isWrexhamWallpaperSet) {
             SportsOnboardingCard(
                 onGetStartedClicked = onGetStartedClicked,
+                onDismissClicked = onRemove,
                 modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
             )
         } else {
             SportsAlternativeOnboardingCard(
                 onGetStartedClicked = onGetStartedClicked,
+                onDismissClicked = onRemove,
                 modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
             )
         }
