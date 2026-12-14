@@ -121,6 +121,13 @@ class SubtleCrypto final : public nsISupports, public nsWrapperCache {
       const ObjectOrString& unwrappedKeyAlgorithm, bool extractable,
       const Sequence<nsString>& keyUsages, ErrorResult& aRv);
 
+  static bool Supports(const GlobalObject& aGlobal, const nsAString& aOperation,
+                       const ObjectOrString& aAlgorithm,
+                       const Nullable<uint32_t>& aLength);
+  static bool Supports(const GlobalObject& aGlobal, const nsAString& aOperation,
+                       const ObjectOrString& aAlgorithm,
+                       const ObjectOrString& aAdditionalAlgorithm);
+
  private:
   nsCOMPtr<nsIGlobalObject> mParent;
 };

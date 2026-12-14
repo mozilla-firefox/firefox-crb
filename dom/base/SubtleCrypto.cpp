@@ -151,4 +151,22 @@ already_AddRefed<Promise> SubtleCrypto::UnwrapKey(
                            unwrappedKeyAlgorithm, extractable, keyUsages)
 }
 
+/* static */
+bool SubtleCrypto::Supports(const GlobalObject& aGlobal,
+                            const nsAString& aOperation,
+                            const ObjectOrString& aAlgorithm,
+                            const Nullable<uint32_t>& aLength) {
+  return WebCryptoTask::SupportsOperation(aGlobal.Context(), aOperation,
+                                          aAlgorithm, aLength);
+}
+
+/* static */
+bool SubtleCrypto::Supports(const GlobalObject& aGlobal,
+                            const nsAString& aOperation,
+                            const ObjectOrString& aAlgorithm,
+                            const ObjectOrString& aAdditionalAlgorithm) {
+  return WebCryptoTask::SupportsOperation(aGlobal.Context(), aOperation,
+                                          aAlgorithm, aAdditionalAlgorithm);
+}
+
 }  // namespace mozilla::dom

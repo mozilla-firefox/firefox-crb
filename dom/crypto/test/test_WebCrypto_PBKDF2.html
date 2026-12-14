@@ -389,6 +389,45 @@ TestArray.addTest(
       .then( doDerive, fail );
   }
 );
+
+// -----------------------------------------------------------------------------
+TestArray.addTest(
+  "supports() follows the NSS key size limit for PBKDF2 derive bits",
+  function() {
+    var alg = { name: "PBKDF2", hash: "SHA-256", salt: tv.pbkdf2_sha256.salt,
+                iterations: 1 };
+    // 0 bits returns an empty result without calling NSS.
+    this.complete(SubtleCrypto.supports("deriveBits", alg, 0) &&
+                  // 2048 bits is 256 bytes, the NSS maximum.
+                  SubtleCrypto.supports("deriveBits", alg, 2048) &&
+                  // 2056 bits is 257 bytes.
+                  !SubtleCrypto.supports("deriveBits", alg, 2056));
+  }
+);
+
+// -----------------------------------------------------------------------------
+TestArray.addTest(
+  "Derive PBKDF2 bits at the NSS key size limit",
+  function() {
+    var that = this;
+    var alg = { name: "PBKDF2", hash: "SHA-256", salt: tv.pbkdf2_sha256.salt,
+                iterations: 1 };
+    crypto.subtle.importKey("raw", tv.pbkdf2_sha256.password, "PBKDF2", false,
+                            ["deriveBits"])
+      .then(key => Promise.all([
+        // 0 bits returns an empty result without calling NSS.
+        crypto.subtle.deriveBits(alg, key, 0),
+        // 2048 bits is 256 bytes, the NSS maximum.
+        crypto.subtle.deriveBits(alg, key, 2048),
+        // 2056 bits is 257 bytes.
+        crypto.subtle.deriveBits(alg, key, 2056).then(
+          () => false, e => e.name == "OperationError"),
+      ]))
+      .then(complete(that, ([empty, max, rejected]) =>
+        empty.byteLength == 0 && max.byteLength == 256 && rejected),
+        error(that));
+  }
+);
 /* ]]>*/</script>
 </head>
 
