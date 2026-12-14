@@ -813,10 +813,13 @@ export const AIWindowUI = {
    *
    * @param {Window} win
    * @param {object} message - Options for the ai-window submitChatMessage.
+   * @returns {Promise<?string>} The id of the chat it submitted to.
    */
   async submitToNewSidebarChat(win, message) {
     await this.openSidebar(win);
-    this._getSidebarAiWindow(win)?.submitChatMessage(message);
+    const aiWindow = this._getSidebarAiWindow(win);
+    aiWindow?.submitChatMessage(message);
+    return aiWindow?.conversationId ?? null;
   },
 
   /**
