@@ -59,10 +59,8 @@ static bool UnalignedAccessesAreOK() {
   const char* flag = getenv("JS_NO_UNALIGNED_MEMCPY");
   if (flag && *flag == '1') return false;
 #  endif
-#  if defined(__x86_64__) || defined(__i386__)
+#  if defined(__x86_64__) || defined(__i386__) || defined(__arm__)
   return true;
-#  elif defined(__arm__)
-  return !ARMFlags::HasAlignmentFault();
 #  elif defined(__aarch64__)
   // This is not necessarily true but it's the best guess right now.
   return true;
