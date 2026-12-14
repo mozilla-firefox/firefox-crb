@@ -1,6 +1,9 @@
 [DEFAULT]
 scheme = "https"
-prefs = ["dom.webcrypto.encapsulation.enabled=true"]
+prefs = [
+  "dom.webcrypto.encapsulation.enabled=true",
+  "dom.webcrypto.supports.enabled=true",
+]
 support-files = [
   "file_indexedDB.html",
   "test-array.js",

@@ -383,6 +383,38 @@ TestArray.addTest(
 
 // -----------------------------------------------------------------------------
 TestArray.addTest(
+  "supports() follows the NSS key size limits for HMAC key generation",
+  function() {
+    var alg = length => ({ name: "HMAC", hash: "SHA-256", length });
+    // 7 bits rounds down to 0 bytes.
+    this.complete(!SubtleCrypto.supports("generateKey", alg(7)) &&
+                  // 8 bits is 1 byte, the minimum.
+                  SubtleCrypto.supports("generateKey", alg(8)) &&
+                  // 2055 bits rounds down to 256 bytes, the NSS maximum.
+                  SubtleCrypto.supports("generateKey", alg(2055)) &&
+                  // 2056 bits is 257 bytes.
+                  !SubtleCrypto.supports("generateKey", alg(2056)));
+  }
+);
+
+// -----------------------------------------------------------------------------
+TestArray.addTest(
+  "Generate HMAC keys at the NSS key size limits",
+  function() {
+    var that = this;
+    var generate = length => crypto.subtle.generateKey(
+      { name: "HMAC", hash: "SHA-256", length }, false, ["sign"]);
+    var rejects = length => generate(length).then(
+      () => false, e => e.name == "OperationError");
+    // 8 and 2055 bits are the limits; 7 and 2056 bits are just outside.
+    Promise.all([generate(8), generate(2055), rejects(7), rejects(2056)])
+      .then(complete(that, ([, , rejected7, rejected2056]) =>
+        rejected7 && rejected2056), error(that));
+  }
+);
+
+// -----------------------------------------------------------------------------
+TestArray.addTest(
   "Generate a 192-bit AES key",
   function() {
     var that = this;
