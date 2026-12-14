@@ -190,7 +190,6 @@ def compiler_class(compiler, host_or_target):
                         header + source,
                         flags,
                         onerror=onerror,
-                        wrapper=compiler.wrapper,
                     )
                     is not None
                 ):

@@ -246,10 +246,9 @@ def find_program(file, paths=None, allow_spaces=False):
 @imports(_from="__builtin__", _import="open")
 @imports(_import="subprocess")
 def try_invoke_compiler(
-    configure_cache, compiler, language, source, flags=None, onerror=None, wrapper=[]
+    configure_cache, compiler, language, source, flags=None, onerror=None
 ):
     compiler_path = compiler[0]
-    compiler = wrapper + compiler
     use_cache = configure_cache is not None
 
     if use_cache and compiler_path not in configure_cache.version_checked_compilers:
