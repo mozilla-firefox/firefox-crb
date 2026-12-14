@@ -1554,3 +1554,51 @@
 .trustpanel-report-broken-site-description {
   color: var(--text-color-deemphasized);
 }
+
+/* Tracker count promo section */
+#trustpanel-tracker-count-promo-redesign {
+  background: linear-gradient(var(--trustpanel-redesign-gradient-end), var(--trustpanel-redesign-gradient-end));
+  border-radius: var(--border-radius-medium);
+  padding: var(--space-medium);
+  margin-inline: var(--space-medium);
+  margin-block: var(--space-small);
+  align-items: flex-start;
+  gap: var(--space-medium);
+}
+
+#trustpanel-tracker-count-promo-icon {
+  list-style-image: url("chrome://global/skin/icons/info.svg");
+  -moz-context-properties: fill;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  fill: #161423;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  flex-shrink: 0;
+}
+
+#trustpanel-tracker-count-promo-text {
+  flex: 1;
+  color: var(--text-color);
+}
+
+#trustpanel-tracker-count-promo-text a {
+  color: var(--link-color);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#trustpanel-tracker-count-promo-close {
+  list-style-image: url("chrome://global/skin/icons/close.svg");
+  -moz-context-properties: fill;
+  fill: currentColor;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+#trustpanel-tracker-count-promo-close:hover {
+  background-color: var(--button-background-color-hover);
+  border-radius: var(--border-radius-small);
+}
