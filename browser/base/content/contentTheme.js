@@ -11,6 +11,10 @@
     return 0.2125 * r + 0.7154 * g + 0.0721 * b <= 110;
   }
 
+  function _isRgbaColor(value) {
+    return ["r", "g", "b"].every(channel => Number.isFinite(value?.[channel]));
+  }
+
   const inContentVariableMap = [
     [
       "--newtab-background-color",
@@ -42,12 +46,16 @@
       "--newtab-text-primary-color",
       {
         lwtProperty: "ntp_text",
-        processColor(rgbaChannels, element) {
-          element.toggleAttribute("lwt-newtab", !!rgbaChannels);
+        processColor(rgbaChannels, element, themeData) {
+          const background = themeData.ntp_background;
+          const hasBackground = _isRgbaColor(background);
+          element.toggleAttribute("lwt-newtab", !!rgbaChannels || hasBackground);
           if (!rgbaChannels) {
             element.toggleAttribute(
               "lwt-newtab-brighttext",
-              prefersDarkQuery.matches
+              hasBackground
+                ? _isTextColorDark(background.r, background.g, background.b)
+                : prefersDarkQuery.matches
             );
             return null;
           }
@@ -199,7 +207,7 @@
         let value = themeData[lwtProperty];
 
         if (processColor) {
-          value = processColor(value, root);
+          value = processColor(value, root, themeData);
         } else if (value) {
           const { r, g, b, a } = value;
           value = `rgba(${r}, ${g}, ${b}, ${a})`;
