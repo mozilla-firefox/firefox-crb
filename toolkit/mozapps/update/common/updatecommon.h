@@ -57,6 +57,21 @@ enum class FlushResult {
  */
 FlushResult FlushFileToDisk(FILE* aFile, int& aError);
 
+#ifndef XP_WIN
+/**
+ * Asks the OS to write the entries of the directory at aPath through to the
+ * storage device, which makes the files created, renamed or removed in it
+ * durable.
+ *
+ * @param aDriveCache Whether to also flush the drive's write cache on macOS.
+ *                    That flush is device-wide, so it can be skipped for all
+ *                    but the last of several directories on the same device.
+ * @param aError      Set to errno when the result is not FlushResult::Flushed.
+ */
+FlushResult FlushDirectoryToDisk(const char* aPath, bool aDriveCache,
+                                 int& aError);
+#endif
+
 #define LOG_WARN(args) UpdateLog::GetPrimaryLog().WarnPrintf args
 #define LOG(args) UpdateLog::GetPrimaryLog().Printf args
 #define LogInit(FILEPATH_) UpdateLog::GetPrimaryLog().Init(FILEPATH_)

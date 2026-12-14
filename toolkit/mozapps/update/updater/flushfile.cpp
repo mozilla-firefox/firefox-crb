@@ -10,22 +10,19 @@
 #include "updatecommon.h"
 
 #ifdef TEST_UPDATER
-// Returns true if a test asks for flushing the specified file to fail.
-// Matching is on the leaf name only, and exact.
-static bool test_flush_fails(const NS_tchar* path, FlushKind kind) {
-  const NS_tchar* envName = kind == FlushKind::Copy
-                                ? NS_T("MOZ_TEST_COPY_FLUSH_FAIL")
-                                : NS_T("MOZ_TEST_FLUSH_FAIL");
+// Returns true if the environment variable aEnvName holds the leaf name of
+// aPath, which is how tests ask for flushing a file or directory to fail.
+static bool test_fails(const NS_tchar* aEnvName, const NS_tchar* aPath) {
 #  ifdef XP_WIN
-  const wchar_t* failName = _wgetenv(envName);
+  const wchar_t* failName = _wgetenv(aEnvName);
 #  else
-  const char* failName = getenv(envName);
+  const char* failName = getenv(aEnvName);
 #  endif
   if (!failName || !*failName) {
     return false;
   }
-  const NS_tchar* leaf = path;
-  for (const NS_tchar* c = path; *c; ++c) {
+  const NS_tchar* leaf = aPath;
+  for (const NS_tchar* c = aPath; *c; ++c) {
     if (*c == NS_T('\\') || *c == NS_T('/')) {
       leaf = c + 1;
     }
@@ -36,7 +33,9 @@ static bool test_flush_fails(const NS_tchar* path, FlushKind kind) {
 
 bool flush_file(FILE* aFile, const NS_tchar* aPath, FlushKind aKind) {
 #ifdef TEST_UPDATER
-  if (test_flush_fails(aPath, aKind)) {
+  if (test_fails(aKind == FlushKind::Copy ? NS_T("MOZ_TEST_COPY_FLUSH_FAIL")
+                                          : NS_T("MOZ_TEST_FLUSH_FAIL"),
+                 aPath)) {
     LOG((
         "flush_file: TEST fault injection, pretending the flush failed: " LOG_S,
         aPath));
@@ -96,3 +95,88 @@ bool flush_path(const NS_tchar* aPath, FlushKind aKind) {
   return flushed;
 }
 #endif
+
+#if !defined(XP_WIN) || defined(TEST_UPDATER)
+static bool sync_one_dir(const NS_tchar* aPath,
+                         [[maybe_unused]] bool aDriveCache,
+                         [[maybe_unused]] bool& aUnsupportedLogged) {
+#  ifdef TEST_UPDATER
+  if (test_fails(NS_T("MOZ_TEST_DIR_SYNC_FAIL"), aPath)) {
+    LOG(("sync_dir: TEST fault injection, pretending the sync failed: " LOG_S,
+         aPath));
+    return false;
+  }
+#  endif
+#  ifdef XP_WIN
+  return true;
+#  else
+  int error;
+  switch (FlushDirectoryToDisk(aPath, aDriveCache, error)) {
+    case FlushResult::Flushed:
+      return true;
+    case FlushResult::Unsupported:
+      if (!aUnsupportedLogged) {
+        LOG(("sync_dir: syncing is not supported, err: %d, dir: " LOG_S, error,
+             aPath));
+        aUnsupportedLogged = true;
+      }
+      return true;
+    case FlushResult::Failed:
+      break;
+  }
+  LOG(("sync_dir: failed to sync, err: %d, dir: " LOG_S, error, aPath));
+  return false;
+#  endif
+}
+
+// Syncs the directories below aPath, but not aPath itself.
+static bool sync_dirs_below(const NS_tchar* aPath, bool& aUnsupportedLogged) {
+  NS_tDIR* dir = NS_topendir(aPath);
+  if (!dir) {
+    LOG(("sync_dir_tree: failed to open the directory: " LOG_S ", err: %d",
+         aPath, errno));
+    return false;
+  }
+  bool synced = true;
+  NS_tdirent* entry;
+  while (synced && (entry = NS_treaddir(dir)) != nullptr) {
+    if (!NS_tstrcmp(entry->d_name, NS_T(".")) ||
+        !NS_tstrcmp(entry->d_name, NS_T(".."))) {
+      continue;
+    }
+    NS_tchar childPath[MAXPATHLEN];
+    NS_tsnprintf(childPath, sizeof(childPath) / sizeof(childPath[0]),
+                 NS_T("%s/%s"), aPath, entry->d_name);
+    struct NS_tstat_t ss;
+    if (NS_tlstat(childPath, &ss) != 0) {
+      LOG(("sync_dir_tree: failed to read file status info: " LOG_S ", err: %d",
+           childPath, errno));
+      synced = false;
+    } else if (S_ISDIR(ss.st_mode)) {
+      synced = sync_dirs_below(childPath, aUnsupportedLogged) &&
+               sync_one_dir(childPath, false, aUnsupportedLogged);
+    }
+  }
+  NS_tclosedir(dir);
+  return synced;
+}
+#endif
+
+bool sync_dir(const NS_tchar* aPath) {
+#if defined(XP_WIN) && !defined(TEST_UPDATER)
+  return true;
+#else
+  bool unsupportedLogged = false;
+  return sync_one_dir(aPath, true, unsupportedLogged);
+#endif
+}
+
+bool sync_dir_tree(const NS_tchar* aPath) {
+#if defined(XP_WIN) && !defined(TEST_UPDATER)
+  return true;
+#else
+  bool unsupportedLogged = false;
+  return sync_dirs_below(aPath, unsupportedLogged) &&
+         sync_one_dir(aPath, true, unsupportedLogged);
+#endif
+}
