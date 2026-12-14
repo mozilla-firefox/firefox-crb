@@ -74,6 +74,7 @@ fun <T : VerbHost> T.require(
         // replaced threw two different errors for the two cases, and collapsing them into one
         // predicate would have made every state failure read as a missing element.
         val notFound = probe.located == null
+        val failure = if (notFound) Failure.NOT_FOUND else Failure.WRONG_STATE
         val message =
             if (notFound) {
                 "'${selector.description}' not found"
@@ -86,13 +87,14 @@ fun <T : VerbHost> T.require(
                 verbFacts(
                     verb,
                     selector,
-                    if (notFound) Failure.NOT_FOUND else Failure.WRONG_STATE,
+                    failure,
                     expectation,
                     waitFacts + dumpRef(dumpOnFailure, verb, selector),
                 ),
         )
         if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-        throw AssertionError("$message (${selector.strategy} -> ${selector.value})")
+        val detail = "$message (${selector.strategy} -> ${selector.value})"
+        throw EffAssertionFailure(failure, detail)
     }
 
     try {
@@ -100,7 +102,9 @@ fun <T : VerbHost> T.require(
         cmd.ok("$verb '${selector.description}' ok", verbFacts(verb, selector, extra = waitFacts))
         return this
     } catch (e: Throwable) {
-        if (optional) {
+        val message = "$verb '${selector.description}' failed: ${e.message ?: "exception"}"
+        val failure = classifyOperationFailure(Failure.ACTION_FAILED, message, e)
+        if (optional && e !is EffFailure && (failure is EffHarnessFailure || failure is AssertionError)) {
             val afterFailure =
                 observe(
                     selector,
@@ -123,7 +127,7 @@ fun <T : VerbHost> T.require(
             }
         }
         cmd.fail(
-            "$verb '${selector.description}' failed: ${e.message ?: "exception"}",
+            message,
             cause = e,
             facts =
                 verbFacts(
@@ -135,7 +139,7 @@ fun <T : VerbHost> T.require(
                 ),
         )
         if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-        throw e
+        throw failure
     }
 }
 
@@ -203,7 +207,7 @@ fun <T : VerbHost> T.requireAbsent(
                 ),
         )
         if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-        throw AssertionError(message)
+        throw EffAssertionFailure(if (sustain) Failure.APPEARED else Failure.STILL_PRESENT, message)
     }
     cmd.ok("'${selector.description}' absent", verbFacts(verb, selector, extra = waitFacts))
     return this
@@ -256,7 +260,13 @@ fun <T : VerbHost> T.requireAll(
     if (wait.satisfied) {
         // Outside the runCatching above: a failing action is a real error to propagate, not a
         // "the expectation was false".
-        action(all)
+        try {
+            action(all)
+        } catch (error: Throwable) {
+            val message = "$verb '${selector.description}' failed: ${error.message ?: "exception"}"
+            cmd.fail(message, cause = error, facts = verbFacts(verb, selector, Failure.ACTION_FAILED))
+            throw classifyOperationFailure(Failure.ACTION_FAILED, message, error)
+        }
         cmd.ok(
             "'${selector.description}' $expectation",
             verbFacts(verb, selector, expectation = expectation, extra = waitFacts),
@@ -278,7 +288,7 @@ fun <T : VerbHost> T.requireAll(
             ),
     )
     if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-    throw AssertionError(message)
+    throw EffAssertionFailure(Failure.COLLECTION_UNSATISFIED, message)
 }
 
 /**
@@ -335,8 +345,14 @@ fun <T : VerbHost> T.driveUntil(
             return this
         }
         if (attempt == attempts) break
-        step()
-        settle()
+        try {
+            step()
+            settle()
+        } catch (error: Throwable) {
+            val message = "$verb '${selector.description}' failed: ${error.message ?: "exception"}"
+            cmd.fail(message, cause = error, facts = verbFacts(verb, selector, Failure.ACTION_FAILED))
+            throw classifyOperationFailure(Failure.ACTION_FAILED, message, error)
+        }
     }
 
     val message = "'${selector.description}' still not $goal after $attempts $verb(s)"
@@ -359,7 +375,7 @@ fun <T : VerbHost> T.driveUntil(
             ),
     )
     if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-    throw AssertionError(message)
+    throw EffAssertionFailure(if (want) Failure.NEVER_SETTLED else Failure.STILL_PRESENT, message)
 }
 
 /**
@@ -403,7 +419,7 @@ fun <T : VerbHost> T.requireState(
                 ),
         )
         if (dumpOnFailure) dumpFailure(verb)
-        throw error
+        throw classifyOperationFailure(Failure.CONDITION_ERROR, message, error)
     }
     if (wait.satisfied) {
         cmd.ok("$description: yes", verbFacts(verb, extra = waitFacts))
@@ -417,7 +433,7 @@ fun <T : VerbHost> T.requireState(
         facts = verbFacts(verb, failure = Failure.CONDITION_TIMEOUT, expectation = description, extra = waitFacts),
     )
     if (dumpOnFailure) dumpFailure(verb)
-    throw AssertionError(message)
+    throw EffAssertionFailure(Failure.CONDITION_TIMEOUT, message)
 }
 
 /**
@@ -439,13 +455,14 @@ fun <T : VerbHost> T.reportAround(
         cmd.ok("$description: done", verbFacts(verb))
         return this
     } catch (e: Throwable) {
+        val message = "$description failed: ${e.message ?: "exception"}"
         cmd.fail(
-            "$description failed: ${e.message ?: "exception"}",
+            message,
             cause = e,
             facts = verbFacts(verb, failure = Failure.ACTION_FAILED, expectation = description),
         )
         if (dumpOnFailure) dumpFailure("$verb failed: $description")
-        throw e
+        throw classifyOperationFailure(Failure.ACTION_FAILED, message, e)
     }
 }
 
@@ -742,7 +759,7 @@ private fun VerbHost.failUnsupportedCollection(
         message,
         facts = verbFacts(verb, selector, Failure.UNSUPPORTED_STRATEGY, expectation, waitFacts),
     )
-    throw AssertionError(message)
+    throw EffLocatorFailure(Failure.UNSUPPORTED_STRATEGY, message)
 }
 
 private fun VerbHost.failCollectionPredicate(
@@ -766,7 +783,7 @@ private fun VerbHost.failCollectionPredicate(
                 waitFacts + mapOf("failurePhase" to "predicate"),
             ),
     )
-    throw error
+    throw classifyOperationFailure(Failure.PREDICATE_ERROR, message, error)
 }
 
 private fun actionWaitFacts(
@@ -1058,6 +1075,15 @@ private fun VerbHost.failLookup(
     problem: LookupProblem,
     extra: Map<String, Any?> = emptyMap(),
 ): Nothing {
+    val failure =
+        classifyOperationFailure(
+            problem.failure,
+            problem.message,
+            problem.cause,
+            locator = problem.phase == "resolve",
+        )
+    val phase = mapOf("failurePhase" to problem.phase)
+    val infrastructure = if (failure is EffInfraException) mapOf("failureCategory" to "infrastructure") else emptyMap()
     scope.fail(
         problem.message,
         cause = problem.cause,
@@ -1067,12 +1093,11 @@ private fun VerbHost.failLookup(
                 selector,
                 problem.failure,
                 expectation,
-                extra + mapOf("failurePhase" to problem.phase) + dumpRef(dumpOnFailure, verb, selector),
+                extra + phase + infrastructure + dumpRef(dumpOnFailure, verb, selector),
             ),
     )
     if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
-    problem.cause?.let { throw it }
-    throw AssertionError(problem.message)
+    throw failure
 }
 
 private fun VerbHost.verbFacts(
