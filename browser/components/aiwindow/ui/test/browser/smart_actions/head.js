@@ -88,8 +88,7 @@ function newPageUrl() {
 }
 
 function isToolbarShown(win) {
-  const toolbar = win.document.getElementById(TOOLBAR_ID);
-  return !!toolbar && !toolbar.hidden;
+  return !win.document.getElementById(TOOLBAR_ID).hidden;
 }
 
 /**
