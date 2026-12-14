@@ -175,7 +175,7 @@ class Benchmark:
         dest = pathlib.Path(benchmark_dest, benchmark_path.name)
         if hasattr(os, "symlink") and os.name != "nt":
             if not dest.exists():
-                os.symlink(benchmark_path, dest)
+                dest.symlink_to(benchmark_path)
         else:
             # Clobber the benchmark in case a recent update removed any files.
             mozfile.remove(str(dest.resolve()))

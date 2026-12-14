@@ -109,7 +109,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 if not self.browsertime_video and k == "browsertime_ffmpeg":
                     continue
                 LOG.info(f"{k}: {getattr(self, k)}")
-                LOG.info(f"{k}: {os.stat(getattr(self, k))}")
+                LOG.info(f"{k}: {pathlib.Path(getattr(self, k)).stat()}")
             except Exception as e:
                 LOG.info(f"{k}: {e}")
 

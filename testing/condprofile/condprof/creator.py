@@ -128,7 +128,7 @@ class ProfileCreator:
             Path(dir).mkdir(parents=True, exist_ok=True)
             archiver.create_archive(archive_name)
             logger.info(f"Archive created at {archive_name}")
-            statinfo = os.stat(archive_name)
+            statinfo = Path(archive_name).stat()
             logger.info(f"Current size is {statinfo.st_size}")
 
         logger.info("Extracting logs")

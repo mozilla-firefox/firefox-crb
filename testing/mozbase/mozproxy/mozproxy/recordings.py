@@ -70,17 +70,17 @@ class RecordingFile:
         for tmp_file in self._tempdir.iterdir():
             if tmp_file.name.endswith(".mp"):
                 LOG.info("Renaming %s to dump.mp file" % tmp_file.name)
-                os.rename(tmp_file, self._get_temp_path("dump.mp"))
+                tmp_file.rename(self._tempdir / "dump.mp")
             elif tmp_file.name.endswith(".json"):
                 if tmp_file.name.startswith("mitm_netlocs_"):
                     LOG.info("Renaming %s to netlocs.json file" % tmp_file.name)
-                    os.rename(tmp_file, self._get_temp_path("netlocs.json"))
+                    tmp_file.rename(self._tempdir / "netlocs.json")
                 else:
                     LOG.info("Renaming %s to metadata.json file" % tmp_file.name)
-                    os.rename(tmp_file, self._get_temp_path("metadata.json"))
+                    tmp_file.rename(self._tempdir / "metadata.json")
             elif tmp_file.name.endswith(".png"):
                 LOG.info("Renaming %s to screenshot.png file" % tmp_file.name)
-                os.rename(tmp_file, self._get_temp_path("screenshot.png"))
+                tmp_file.rename(self._tempdir / "screenshot.png")
 
     def _get_temp_path(self, file_name):
         return str(self._tempdir / file_name)

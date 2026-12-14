@@ -5,7 +5,6 @@
 import asyncio
 import contextlib
 import json
-import os
 import tarfile
 from pathlib import Path
 
@@ -146,7 +145,7 @@ def _creator(tmp_path, scenario="fake", customization="default", archive=True, *
 def test_tmp_dir_uses_moz_upload_dir_when_archive_disabled(tmp_path, monkeypatch):
     profile_creator = _creator(tmp_path, archive=False)
     assert Path(profile_creator.tmp_dir).is_dir()
-    os.rmdir(profile_creator.tmp_dir)
+    Path(profile_creator.tmp_dir).rmdir()
 
     monkeypatch.setenv("MOZ_UPLOAD_DIR", str(tmp_path / "upload"))
     profile_creator = _creator(tmp_path, archive=False)
