@@ -204,6 +204,10 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
   // Starts an inner connection for a transaction pending on an
   // origin-through-CONNECT-proxy entry, tunnelling through the wildcard
   // entry's outer connection. NS_ERROR_NOT_AVAILABLE when it does not apply.
+  already_AddRefed<HttpConnectionBase> GetOuterConnection(
+      nsHttpConnectionInfo* aCi);
+  void StartInnerConnectionSpeculatively(ConnectionEntry* aEnt,
+                                         SpeculativeTransaction* aTrans);
   [[nodiscard]] nsresult TryStartInnerConnection(
       ConnectionEntry* aEnt, PendingTransactionInfo* aPendingTransInfo);
 
