@@ -35,23 +35,23 @@ import org.mozilla.fenix.ui.efficiency.navigation.PageObjectKind
 @RunWith(AndroidJUnit4::class)
 class NavigationGraphContractTest : BaseTest() {
     @Test
-    fun graphShapeMatchesTheCharacterizedContract() {
+    fun graphKeepsZeroStepArrivalsAndParallelRoutesExplicit() {
         val diagnostics = on.navigationGraph.diagnostics()
 
-        assertEquals(54, diagnostics.pages.size)
-        assertEquals(107, diagnostics.edges.size)
+        assertEquals(diagnostics.edges.size, diagnostics.edges.map { it.routeId }.toSet().size)
+        val parallelRoutes = diagnostics.edges.groupBy { it.source to it.target }.values.filter { it.size > 1 }
+        assertTrue(parallelRoutes.flatten().all { it.variant != null })
         assertEquals(
-            setOf(
-                "AddToHomeScreenComponent->BrowserPage",
-                "AppEntry->HomePage",
-                "AppEntry->OnboardingPage",
-                "BrowserPage->ToolbarComponent",
-                "HomePage->ToolbarComponent",
-                "MainMenuPage->BrowserPage",
+            mapOf(
+                "AddToHomeScreenComponent->BrowserPage" to NavigationArrival.EDGE_COMPLETION,
+                "AppEntry->HomePage" to NavigationArrival.LAUNCH_REACHED,
+                "AppEntry->OnboardingPage" to NavigationArrival.LAUNCH_REACHED,
+                "BrowserPage->ToolbarComponent" to NavigationArrival.EDGE_COMPLETION,
+                "HomePage->ToolbarComponent" to NavigationArrival.EDGE_COMPLETION,
+                "MainMenuPage->BrowserPage" to NavigationArrival.EDGE_COMPLETION,
             ),
-            diagnostics.zeroStepEdges.map { "${it.from}->${it.to}" }.toSet(),
+            diagnostics.zeroStepEdges.associate { it.id to it.arrival },
         )
-        assertTrue(diagnostics.zeroStepEdges.all { it.arrival != NavigationArrival.ACTION })
         assertEquals(
             NavigationNodeKind.ENTRY,
             diagnostics.nodes.single { it.id == NavigationNodeId("AppEntry") }.kind,
@@ -82,6 +82,25 @@ class NavigationGraphContractTest : BaseTest() {
 
         assertIs<IllegalArgumentException>(failure)
         assertTrue(failure.message.orEmpty().contains("must declare how arrival is observed"))
+    }
+
+    @Test
+    fun productionGraphRejectsLaunchArrivalFromARegularPage() {
+        val builder =
+            NavigationGraph.Builder(
+                setOf(
+                    NavigationNode(NavigationNodeId("SourcePage"), NavigationNodeKind.PAGE),
+                    NavigationNode(NavigationNodeId("TargetPage"), NavigationNodeKind.PAGE),
+                )
+            )
+        builder.register("SourcePage", "TargetPage", emptyList(), arrival = NavigationArrival.LAUNCH_REACHED)
+        builder.registerCheckpointVerifier("SourcePage") { true }
+        builder.registerCheckpointVerifier("TargetPage") { true }
+
+        val failure = runCatching(builder::build).exceptionOrNull()
+
+        assertIs<IllegalStateException>(failure)
+        assertTrue(failure.message.orEmpty().contains("must start at an entry node"))
     }
 
     @Test

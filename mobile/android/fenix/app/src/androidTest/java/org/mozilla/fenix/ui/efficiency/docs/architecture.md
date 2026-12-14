@@ -76,7 +76,8 @@ Execution is deliberately incremental:
 6. Advance `PageStateTracker` only after the checkpoint succeeds, then continue.
 
 An action route proves arrival through the target checkpoint. A zero-step route must instead declare an
-explicit `LAUNCH_REACHED` or `EDGE_COMPLETION` arrival mode; an empty action route is rejected.
+explicit arrival mode. `LAUNCH_REACHED` starts at an entry node, and `EDGE_COMPLETION` covers transitions
+such as entering a toolbar already visible on the current page.
 
 ## Selectors, identity, and readiness
 
@@ -84,6 +85,9 @@ A `Selector` contains a strategy, values, description, typed groups, readiness m
 scroll/lifecycle metadata. `SelectorContainer` discovers concrete selector properties by reflection, so
 authors do not maintain a second `all` list. It rejects duplicate selector instances and validates the
 explicit traversal order required when a group contains several scrolling selectors.
+
+Single-element Compose actions and readiness checks use the same locator. The resolver prefers a
+displayed node in the strategy's declared tree, then checks the other tree for a displayed match.
 
 Readiness has three profiles:
 
