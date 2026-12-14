@@ -3070,6 +3070,124 @@ void SharedContextWebgl::DrawQuadOrTriangles(const PathVertexRange* aRange) {
   }
 }
 
+Maybe<SharedContextWebgl::SurfaceTexture>
+SharedContextWebgl::ResolveSurfaceTexture(const SurfacePattern& aPattern,
+                                          const DrawRectParams& aParams) {
+  // If a texture handle was supplied, or if the surface already has an
+  // assigned texture handle stashed in its used data, try to use it.
+  RefPtr<SourceSurface> underlyingSurface =
+      aPattern.mSurface ? aPattern.mSurface->GetUnderlyingSurface() : nullptr;
+  RefPtr<TextureHandle> handle =
+      aParams.mHandle
+          ? aParams.mHandle->get()
+          : (underlyingSurface
+                 ? static_cast<TextureHandle*>(
+                       underlyingSurface->GetUserData(&mTextureHandleKey))
+                 : nullptr);
+  IntSize texSize;
+  IntPoint offset;
+  SurfaceFormat format;
+  // Check if the found handle is still valid and if its sampling rect
+  // matches the requested sampling rect.
+  if (handle && handle->IsValid() &&
+      (aPattern.mSamplingRect.IsEmpty() ||
+       handle->GetSamplingRect().IsEqualEdges(aPattern.mSamplingRect)) &&
+      (aPattern.mExtendMode == ExtendMode::CLAMP ||
+       handle->GetType() == TextureHandle::STANDALONE)) {
+    texSize = handle->GetSize();
+    format = handle->GetFormat();
+    offset = handle->GetSamplingOffset();
+  } else {
+    // Otherwise, there is no handle that can be used yet, so extract
+    // information from the surface pattern.
+    handle = nullptr;
+    if (!underlyingSurface) {
+      // If there was no actual surface supplied, then we tried to draw
+      // using a texture handle, but the texture handle wasn't valid.
+      return Nothing();
+    }
+    texSize = underlyingSurface->GetSize();
+    format = underlyingSurface->GetFormat();
+    IntRect samplingRect =
+        aPattern.mSamplingRect.SafeIntersect(IntRect(IntPoint(0, 0), texSize));
+    if (!samplingRect.IsEmpty()) {
+      texSize = samplingRect.Size();
+      offset = samplingRect.TopLeft();
+    }
+  }
+
+  RefPtr<WebGLTexture> tex;
+  IntRect bounds;
+  IntSize backingSize;
+  // Reuse the handle if there is one. Otherwise, sample from the texture of a
+  // snapshot if possible, or else upload the surface to a new texture.
+  if (handle) {
+    if (aParams.mForceUpdate) {
+      RefPtr<DataSourceSurface> data = underlyingSurface->GetDataSurface();
+      if (!data || !UploadSurfaceToHandle(data, offset, handle)) {
+        return Nothing();
+      }
+      // The size of the texture may change if we update contents.
+      mUsedTextureMemory -= handle->UsedBytes();
+      handle->UpdateSize(texSize);
+      mUsedTextureMemory += handle->UsedBytes();
+      handle->SetSamplingOffset(offset);
+    } else {
+      // Count reusing a snapshot texture (no readback) as a cache hit.
+      mCurrentTarget->mProfile.OnCacheHit();
+    }
+    // If using an existing handle, move it to the front of the MRU list.
+    handle->remove();
+    mTextureHandles.insertFront(handle);
+  } else if ((tex = GetCompatibleSnapshot(underlyingSurface, &handle))) {
+    backingSize = underlyingSurface->GetSize();
+    bounds = IntRect(offset, texSize);
+    // Count reusing a snapshot texture (no readback) as a cache hit.
+    mCurrentTarget->mProfile.OnCacheHit();
+    if (aParams.mHandle) {
+      *aParams.mHandle = handle;
+    }
+  } else {
+    // If we get here, we need a data surface for a texture upload.
+    RefPtr<DataSourceSurface> data = underlyingSurface->GetDataSurface();
+    if (!data) {
+      return Nothing();
+    }
+    // There is no existing handle. Try to allocate a new one. If the
+    // surface size may change via a forced update, then don't allocate
+    // from a shared texture page.
+    handle = AllocateTextureHandle(
+        mCurrentTarget, format, texSize,
+        !aParams.mForceUpdate && aPattern.mExtendMode == ExtendMode::CLAMP,
+        false,
+        mTargetHandle
+            ? mTargetHandle->GetBackingTexture()->GetWebGLTexture().get()
+            : nullptr);
+    if (!handle || !UploadSurfaceToHandle(data, offset, handle)) {
+      return Nothing();
+    }
+    // Link the handle to the surface's user data.
+    handle->SetSamplingOffset(offset);
+    if (aParams.mHandle) {
+      *aParams.mHandle = handle;
+    } else {
+      handle->SetSurface(underlyingSurface);
+      underlyingSurface->AddUserData(&mTextureHandleKey, handle.get(), nullptr);
+    }
+  }
+  if (handle) {
+    BackingTexture* backing = handle->GetBackingTexture();
+    if (!tex) {
+      tex = backing->GetWebGLTexture();
+    }
+    bounds = bounds.IsEmpty() ? handle->GetBounds()
+                              : handle->GetBounds().SafeIntersect(
+                                    bounds + handle->GetBounds().TopLeft());
+    backingSize = backing->GetSize();
+  }
+  return Some(SurfaceTexture{tex, bounds, backingSize, offset, format});
+}
+
 bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
                                        const Pattern& aPattern,
                                        const DrawOptions& aOptions,
@@ -3240,52 +3358,6 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
     }
     case PatternType::SURFACE: {
       auto surfacePattern = static_cast<const SurfacePattern&>(aPattern);
-      // If a texture handle was supplied, or if the surface already has an
-      // assigned texture handle stashed in its used data, try to use it.
-      RefPtr<SourceSurface> underlyingSurface =
-          surfacePattern.mSurface
-              ? surfacePattern.mSurface->GetUnderlyingSurface()
-              : nullptr;
-      RefPtr<TextureHandle> handle =
-          aParams.mHandle
-              ? aParams.mHandle->get()
-              : (underlyingSurface
-                     ? static_cast<TextureHandle*>(
-                           underlyingSurface->GetUserData(&mTextureHandleKey))
-                     : nullptr);
-      IntSize texSize;
-      IntPoint offset;
-      SurfaceFormat format;
-      // Check if the found handle is still valid and if its sampling rect
-      // matches the requested sampling rect.
-      if (handle && handle->IsValid() &&
-          (surfacePattern.mSamplingRect.IsEmpty() ||
-           handle->GetSamplingRect().IsEqualEdges(
-               surfacePattern.mSamplingRect)) &&
-          (surfacePattern.mExtendMode == ExtendMode::CLAMP ||
-           handle->GetType() == TextureHandle::STANDALONE)) {
-        texSize = handle->GetSize();
-        format = handle->GetFormat();
-        offset = handle->GetSamplingOffset();
-      } else {
-        // Otherwise, there is no handle that can be used yet, so extract
-        // information from the surface pattern.
-        handle = nullptr;
-        if (!underlyingSurface) {
-          // If there was no actual surface supplied, then we tried to draw
-          // using a texture handle, but the texture handle wasn't valid.
-          break;
-        }
-        texSize = underlyingSurface->GetSize();
-        format = underlyingSurface->GetFormat();
-        IntRect samplingRect = surfacePattern.mSamplingRect.SafeIntersect(
-            IntRect(IntPoint(0, 0), texSize));
-        if (!samplingRect.IsEmpty()) {
-          texSize = samplingRect.Size();
-          offset = samplingRect.TopLeft();
-        }
-      }
-
       // We need to be able to transform from local space into texture space.
       Matrix invMatrix = surfacePattern.mMatrix;
       // Determine if the requested surface itself is offset from the underlying
@@ -3308,75 +3380,12 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
         invMatrix.PreMultiply(*aParams.mRectXform);
       }
 
-      RefPtr<WebGLTexture> tex;
-      IntRect bounds;
-      IntSize backingSize;
-      if (handle) {
-        if (aParams.mForceUpdate) {
-          RefPtr<DataSourceSurface> data = underlyingSurface->GetDataSurface();
-          if (!data || !UploadSurfaceToHandle(data, offset, handle)) {
-            break;
-          }
-          // The size of the texture may change if we update contents.
-          mUsedTextureMemory -= handle->UsedBytes();
-          handle->UpdateSize(texSize);
-          mUsedTextureMemory += handle->UsedBytes();
-          handle->SetSamplingOffset(offset);
-        } else {
-          // Count reusing a snapshot texture (no readback) as a cache hit.
-          mCurrentTarget->mProfile.OnCacheHit();
-        }
-        // If using an existing handle, move it to the front of the MRU list.
-        handle->remove();
-        mTextureHandles.insertFront(handle);
-      } else if ((tex = GetCompatibleSnapshot(underlyingSurface, &handle))) {
-        backingSize = underlyingSurface->GetSize();
-        bounds = IntRect(offset, texSize);
-        // Count reusing a snapshot texture (no readback) as a cache hit.
-        mCurrentTarget->mProfile.OnCacheHit();
-        if (aParams.mHandle) {
-          *aParams.mHandle = handle;
-        }
-      } else {
-        // If we get here, we need a data surface for a texture upload.
-        RefPtr<DataSourceSurface> data = underlyingSurface->GetDataSurface();
-        if (!data) {
-          break;
-        }
-        // There is no existing handle. Try to allocate a new one. If the
-        // surface size may change via a forced update, then don't allocate
-        // from a shared texture page.
-        handle = AllocateTextureHandle(
-            mCurrentTarget, format, texSize,
-            !aParams.mForceUpdate &&
-                surfacePattern.mExtendMode == ExtendMode::CLAMP,
-            false,
-            mTargetHandle
-                ? mTargetHandle->GetBackingTexture()->GetWebGLTexture().get()
-                : nullptr);
-        if (!handle || !UploadSurfaceToHandle(data, offset, handle)) {
-          break;
-        }
-        // Link the handle to the surface's user data.
-        handle->SetSamplingOffset(offset);
-        if (aParams.mHandle) {
-          *aParams.mHandle = handle;
-        } else {
-          handle->SetSurface(underlyingSurface);
-          underlyingSurface->AddUserData(&mTextureHandleKey, handle.get(),
-                                         nullptr);
-        }
+      Maybe<SurfaceTexture> surfaceTexture =
+          ResolveSurfaceTexture(surfacePattern, aParams);
+      if (!surfaceTexture) {
+        break;
       }
-      if (handle) {
-        BackingTexture* backing = handle->GetBackingTexture();
-        if (!tex) {
-          tex = backing->GetWebGLTexture();
-        }
-        bounds = bounds.IsEmpty() ? handle->GetBounds()
-                                  : handle->GetBounds().SafeIntersect(
-                                        bounds + handle->GetBounds().TopLeft());
-        backingSize = backing->GetSize();
-      }
+      const auto& [tex, bounds, backingSize, offset, format] = *surfaceTexture;
 
       // Cached masks can share a texture with the current filter input target.
       if (mTargetHandle &&
