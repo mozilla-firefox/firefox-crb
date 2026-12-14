@@ -5350,13 +5350,19 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
     // At this point we have a dir provider but no XPCOM directory service.  We
     // launch the update sync manager using that information so that it doesn't
     // need to ask for (and fail to find) the directory service.
-    nsCOMPtr<nsIFile> anAppFile;
-    bool persistent;
-    nsresult rv = aDirProvider.GetFile(XRE_EXECUTABLE_FILE, &persistent,
-                                       getter_AddRefs(anAppFile));
-    if (NS_FAILED(rv) || !anAppFile) {
-      // Strange, but not a reason to skip processing updates.
-      return Nothing();
+    // Tests that launch background tasks set MOZ_TEST_UPDATE_LOCK_APP_FILE to
+    // take the lock for a path of their own, so that unrelated instances of
+    // this installation (other tests running in parallel) don't count.
+    nsCOMPtr<nsIFile> anAppFile =
+        mozilla::GetFileFromEnv("MOZ_TEST_UPDATE_LOCK_APP_FILE");
+    if (!anAppFile) {
+      bool persistent;
+      nsresult rv = aDirProvider.GetFile(XRE_EXECUTABLE_FILE, &persistent,
+                                         getter_AddRefs(anAppFile));
+      if (NS_FAILED(rv) || !anAppFile) {
+        // Strange, but not a reason to skip processing updates.
+        return Nothing();
+      }
     }
 
     auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
