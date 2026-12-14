@@ -130,4 +130,10 @@ using jsid = JS::PropertyKey;
 #  define IF_DECORATORS(x, ...) __VA_ARGS__
 #endif
 
+#ifdef NIGHTLY_BUILD
+#  define IF_NIGHTLY_BUILD(x, ...) x
+#else
+#  define IF_NIGHTLY_BUILD(x, ...) __VA_ARGS__
+#endif
+
 #endif /* js_TypeDecls_h */
