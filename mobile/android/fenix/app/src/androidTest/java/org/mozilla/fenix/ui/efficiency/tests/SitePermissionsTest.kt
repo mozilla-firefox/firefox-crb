@@ -5,8 +5,6 @@
 package org.mozilla.fenix.ui.efficiency.tests
 
 import android.Manifest
-import android.content.Context
-import android.hardware.camera2.CameraManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
@@ -15,7 +13,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import mozilla.components.support.ktx.util.PromptAbuserDetector
 import org.junit.After
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,8 +45,6 @@ class SitePermissionsTest : BaseTest() {
         )
 
     @get:Rule val mockLocationUpdatesRule = MockLocationUpdatesRule()
-
-    private val cameraManager = appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
     // Without this, the second prompt in a test is suppressed as abuse and the assertion reads as a missing prompt.
     @Before
@@ -135,7 +130,7 @@ class SitePermissionsTest : BaseTest() {
     @SmokeTest
     @Test
     fun audioVideoPermissionWithoutRememberingTheDecisionTest() {
-        assumeTrue(cameraManager.cameraIdList.isNotEmpty())
+        requireCamera()
 
         on.browserPage.navigateToPage(TEST_PAGE)
         on.browserPage.mozClick(SitePermissionsSelectors.PAGE_PERMISSION_BUTTON("audioVideo", "Camera & Microphone"))

@@ -9,6 +9,7 @@ enum class TestStatus {
     PASS,
     FAIL,
     SKIP,
+    INAPPLICABLE,
 }
 
 /**
