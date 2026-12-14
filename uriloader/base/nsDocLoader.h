@@ -138,6 +138,10 @@ class nsDocLoader : public nsIDocumentLoader,
   void FireOnLocationChange(nsIWebProgress* aWebProgress, nsIRequest* aRequest,
                             nsIURI* aUri, uint32_t aFlags);
 
+  // Swap the outgoing loadgroup back to the doc loader's active one, for a
+  // navigation that never used its group.
+  void RevertNavigationLoadGroup();
+
  protected:
   explicit nsDocLoader(bool aNotifyAboutBackgroundRequests);
   virtual ~nsDocLoader();
@@ -150,6 +154,22 @@ class nsDocLoader : public nsIDocumentLoader,
   already_AddRefed<nsILoadGroup> CreateLoadGroup(uint64_t aRequestContextId);
 
   bool IsBusy();
+
+  // With docshell.navigation.new_load_group, a navigation loads in a load
+  // group of its own. BeginNavigationLoadGroup makes a new group mLoadGroup,
+  // and keeps the active document's group, where that document's requests go
+  // on loading, in mOutgoingLoadGroup. If the navigation commits,
+  // CommitNavigationLoadGroup cancels the outgoing group. If it ends without
+  // committing, the outgoing group becomes mLoadGroup again.
+  bool BeginNavigationLoadGroup(uint64_t aRequestContextId);
+  void CommitNavigationLoadGroup();
+
+  // Ends a pending navigation by cancelling its load group.
+  void CancelNavigationLoadGroup();
+
+  bool HasPendingNavigationLoadGroup() const { return !!mOutgoingLoadGroup; }
+
+  static bool HasRequests(nsILoadGroup* aLoadGroup);
 
   void SetBackgroundLoadIframe();
 
@@ -235,9 +255,16 @@ class nsDocLoader : public nsIDocumentLoader,
   // aFlushLayout is true.
   // @param aOverrideStatus An optional status to use when notifying listeners
   // of the completed load, instead of using the load group's status.
+  // @param aAbortingActiveDocumentLoad Ends the active document's load even if
+  // it still has requests.
   MOZ_CAN_RUN_SCRIPT void DocLoaderIsEmpty(
       bool aFlushLayout,
-      const mozilla::Maybe<nsresult>& aOverrideStatus = mozilla::Nothing());
+      const mozilla::Maybe<nsresult>& aOverrideStatus = mozilla::Nothing(),
+      bool aAbortingActiveDocumentLoad = false);
+
+  // A navigation is about to replace the active document while it is still
+  // loading. End that load now as aborted, not firing its load event.
+  MOZ_CAN_RUN_SCRIPT void AbortActiveDocumentLoad();
 
  protected:
   struct nsStatusInfo : public mozilla::LinkedListElement<nsStatusInfo> {
@@ -285,6 +312,10 @@ class nsDocLoader : public nsIDocumentLoader,
   ListenerArray mListenerInfoList;
 
   nsCOMPtr<nsILoadGroup> mLoadGroup;
+
+  // The active document's load group while a navigation is pending, see
+  // BeginNavigationLoadGroup.
+  nsCOMPtr<nsILoadGroup> mOutgoingLoadGroup;
 
   // We hold weak refs to all our kids
   nsTObserverArray<nsDocLoader*> mChildList;
@@ -371,6 +402,14 @@ class nsDocLoader : public nsIDocumentLoader,
     return mIsLoadingDocument || mDocumentOpenedButNotLoaded ||
            mIsLoadingJavascriptURI;
   }
+
+  // Makes mOutgoingLoadGroup mLoadGroup again. Returns the navigation's group,
+  // or null if there was no pending navigation.
+  nsCOMPtr<nsILoadGroup> RestoreOutgoingLoadGroup();
+
+  // Whether aRequest belongs to the active document while a navigation is
+  // pending.
+  bool IsOutgoingRequest(nsIRequest* aRequest) const;
 
   static mozilla::Maybe<nsLiteralCString> StatusCodeToL10nId(nsresult aStatus);
 };
