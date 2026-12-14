@@ -230,6 +230,12 @@ BOOL WriteSecureIDFile(LPCWSTR patchDirPath) {
     return FALSE;
   }
 
+  int error;
+  if (FlushFileToDisk(idFile, error) == FlushResult::Failed) {
+    fclose(idFile);
+    return FALSE;
+  }
+
   if (fclose(idFile) != 0) {
     return FALSE;
   }
@@ -486,6 +492,10 @@ BOOL WriteStatusFailure(LPCWSTR patchDirPath, int errorCode) {
   DWORD toWrite = strlen(failure);
   DWORD wrote;
   BOOL ok = WriteFile(hStatusFile, failure, toWrite, &wrote, nullptr);
+  if (ok && !FlushFileBuffers(hStatusFile) &&
+      GetLastError() != ERROR_INVALID_FUNCTION) {
+    ok = FALSE;
+  }
   CloseHandle(hStatusFile);
 
   if (!ok || wrote != toWrite) {

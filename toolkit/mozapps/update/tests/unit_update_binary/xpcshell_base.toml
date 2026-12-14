@@ -183,6 +183,8 @@ run-if = [
 ]
 reason = "Windows only test"
 
+["marFailureStatusFlush.js"]
+
 ["marFileInUseStageFailureComplete_win.js"]
 run-if = [
   "os == 'win'",

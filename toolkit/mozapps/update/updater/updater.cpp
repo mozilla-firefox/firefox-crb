@@ -491,7 +491,9 @@ static void output_finish() {
       NS_tsnprintf(dstStatusPath,
                    sizeof(dstStatusPath) / sizeof(dstStatusPath[0]),
                    NS_T("%s\\update.status"), gPatchDirPath);
-      CopyFileW(srcStatusPath, dstStatusPath, false);
+      if (CopyFileW(srcStatusPath, dstStatusPath, false)) {
+        (void)flush_path(dstStatusPath, FlushKind::Copy);
+      }
     }
 
     NS_tchar srcLogPath[MAXPATHLEN + 1] = {NS_T('\0')};
@@ -2922,6 +2924,11 @@ static bool WriteToFile(const NS_tchar* aFilename, const char* aStatus) {
 
   if (fwrite(aStatus, strlen(aStatus), 1, statusFile) != 1) {
     LOG(("WriteToFile failed to write to status file: %d", errno));
+    return false;
+  }
+
+  if (!flush_file(statusFile, statusFilePath)) {
+    LOG(("WriteToFile failed to flush status file"));
     return false;
   }
 
