@@ -3,9 +3,13 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import shutil
 import subprocess
+import tarfile
 import tempfile
+import unittest
 import zipfile
+from io import BytesIO
 from unittest import TestCase, mock
 
 import buildconfig
@@ -110,6 +114,60 @@ class TestLicensesArtifact(TestCase):
             job.process_artifact(downloaded, downloaded + ".jar")
             with zipfile.ZipFile(downloaded + ".jar") as zf:
                 self.assertEqual(zf.namelist(), ["licenses.artifact.json"])
+
+
+class TestPackageArtifacts(TestCase):
+    def _add_to_tar(self, tar, name, data, mode=0o644):
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        info.mode = mode
+        tar.addfile(info, BytesIO(data))
+
+    def _write_linux_package(self, path):
+        with tarfile.open(path, "w:xz") as tar:
+            self._add_to_tar(tar, "firefox/dependentlibs.list", b"libxul.so\n")
+            self._add_to_tar(tar, "firefox/libxul.so", b"xul" * 100000, 0o755)
+            self._add_to_tar(tar, "firefox/omni.ja", b"omni")
+            self._add_to_tar(tar, "firefox/gmp-clearkey/0.1/libclearkey.so", b"ck")
+
+    def _assert_linux_processed(self, processed):
+        with zipfile.ZipFile(processed) as zf:
+            self.assertEqual(
+                zf.namelist(),
+                [
+                    "bin/dependentlibs.list",
+                    "bin/libxul.so",
+                    "bin/gmp-clearkey/0.1/libclearkey.so",
+                ],
+            )
+            self.assertEqual(zf.read("bin/libxul.so"), b"xul" * 100000)
+            self.assertEqual(zf.getinfo("bin/libxul.so").external_attr >> 16, 0o100755)
+
+    @unittest.skipUnless(shutil.which("xz"), "needs the xz tool")
+    def test_linux_package_with_xz_tool(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            package = os.path.join(tmpdir, "target.tar.xz")
+            self._write_linux_package(package)
+            LinuxArtifactJob().process_artifact(package, package + ".jar")
+            self._assert_linux_processed(package + ".jar")
+
+    def test_linux_package_without_xz_tool(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            package = os.path.join(tmpdir, "target.tar.xz")
+            self._write_linux_package(package)
+            with mock.patch("shutil.which", return_value=None):
+                LinuxArtifactJob().process_artifact(package, package + ".jar")
+            self._assert_linux_processed(package + ".jar")
+
+    @unittest.skipUnless(shutil.which("xz"), "needs the xz tool")
+    def test_truncated_linux_package_with_xz_tool(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            package = os.path.join(tmpdir, "target.tar.xz")
+            self._write_linux_package(package)
+            with open(package, "r+b") as fh:
+                fh.truncate(os.path.getsize(package) // 2)
+            with self.assertRaises((tarfile.ReadError, subprocess.CalledProcessError)):
+                LinuxArtifactJob().process_artifact(package, package + ".jar")
 
 
 class TestTestArtifactPatterns(TestCase):
