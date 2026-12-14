@@ -282,6 +282,10 @@ class EventSourceImpl final : public nsIChannelEventSink,
   // Whether the window is frozen. May be set on main thread and read on target
   // thread.
   Atomic<bool> mFrozen;
+  // Set when Freeze() drops a live connection, so that Thaw() reconnects via
+  // the reconnection timer, which fires the spec-required error event after
+  // the page is fully resumed.
+  bool mReconnectingAfterThaw = false;
   // There are some messages are going to be dispatched when thaw.
   bool mGoingToDispatchAllMessages;
   // Whether the EventSource is run on main thread.
@@ -777,9 +781,15 @@ NS_IMETHODIMP
 EventSourceImpl::OnStopRequest(nsIRequest* aRequest, nsresult aStatusCode) {
   AssertIsOnMainThread();
 
-  if (IsClosed()) {
-    return NS_ERROR_ABORT;
+  if (IsClosed() || mFrozen) {
+    return IsClosed() ? NS_ERROR_ABORT : NS_OK;
   }
+
+  // Ignore the OnStopRequest of a connection that Freeze() cancelled and that
+  // arrives after Thaw().
+  nsresult rv = CheckHealthOfRequestCallback(aRequest);
+  NS_ENSURE_SUCCESS(rv, rv);
+
   MOZ_ASSERT(mSrc);
   // "Network errors that prevents the connection from being established in the
   //  first place (e.g. DNS errors), must cause the user agent to asynchronously
@@ -797,17 +807,16 @@ EventSourceImpl::OnStopRequest(nsIRequest* aRequest, nsresult aStatusCode) {
       mHttpChannel->GetCanceledReason(cancelReason);
     }
     if (cancelReason.EqualsLiteral("navigation")) {
-      nsresult rv = Dispatch(NewRunnableMethod("dom::EventSourceImpl::Close",
-                                               this, &EventSourceImpl::Close),
-                             NS_DISPATCH_NORMAL);
+      rv = Dispatch(NewRunnableMethod("dom::EventSourceImpl::Close", this,
+                                      &EventSourceImpl::Close),
+                    NS_DISPATCH_NORMAL);
       NS_ENSURE_SUCCESS(rv, rv);
     } else {
       // window.stop() or manual cancellation: fail the connection per spec
       // (fires onerror + CLOSED) but suppress the console error.
-      nsresult rv =
-          Dispatch(NewRunnableMethod("dom::EventSourceImpl::FailConnection",
-                                     this, &EventSourceImpl::FailConnection),
-                   NS_DISPATCH_NORMAL);
+      rv = Dispatch(NewRunnableMethod("dom::EventSourceImpl::FailConnection",
+                                      this, &EventSourceImpl::FailConnection),
+                    NS_DISPATCH_NORMAL);
       NS_ENSURE_SUCCESS(rv, rv);
     }
     return NS_OK;
@@ -824,9 +833,6 @@ EventSourceImpl::OnStopRequest(nsIRequest* aRequest, nsresult aStatusCode) {
     DispatchFailConnection();
     return NS_ERROR_ABORT;
   }
-
-  nsresult rv = CheckHealthOfRequestCallback(aRequest);
-  NS_ENSURE_SUCCESS(rv, rv);
 
   rv =
       Dispatch(NewRunnableMethod("dom::EventSourceImpl::ReestablishConnection",
@@ -1106,6 +1112,9 @@ nsresult EventSourceImpl::InitChannelAndRequestEventSource(
   }
 
   NS_ENSURE_SUCCESS(rv, rv);
+
+  nsCOMPtr<nsILoadInfo> loadInfo = channel->LoadInfo();
+  loadInfo->SetHandlingInBFCache(nsILoadInfo::BFCacheSelfManaged);
 
   mHttpChannel = do_QueryInterface(channel);
   NS_ENSURE_TRUE(mHttpChannel, NS_ERROR_NO_INTERFACE);
@@ -1399,6 +1408,17 @@ NS_IMETHODIMP EventSourceImpl::Notify(nsITimer* aTimer) {
   MOZ_ASSERT(!mHttpChannel, "the channel hasn't been cancelled!!");
 
   if (!mFrozen) {
+    // When reconnecting after a BFCache restore, fire the spec-required
+    // error event now that the page is fully resumed and pageshow has fired.
+    if (mReconnectingAfterThaw) {
+      mReconnectingAfterThaw = false;
+      SetReadyState(CONNECTING);
+      ResetDecoder();
+      RefPtr<EventSource> source = GetEventSource();
+      if (source) {
+        source->CreateAndDispatchSimpleEvent(u"error"_ns);
+      }
+    }
     nsresult rv = InitChannelAndRequestEventSource(mIsMainThread);
     if (NS_FAILED(rv)) {
       NS_WARNING("InitChannelAndRequestEventSource() failed");
@@ -1434,7 +1454,15 @@ nsresult EventSourceImpl::Thaw() {
     NS_ENSURE_SUCCESS(rv, rv);
   }
 
-  rv = InitChannelAndRequestEventSource(mIsMainThread);
+  // Reconnect asynchronously if Freeze() dropped a live connection. Thaw is
+  // called while the window is still suspended (Resume runs after
+  // ThawInternal), so opening a channel synchronously here would fail to send
+  // the request.
+  if (mReconnectingAfterThaw) {
+    rv = SetReconnectionTimeout();
+  } else {
+    rv = InitChannelAndRequestEventSource(mIsMainThread);
+  }
   NS_ENSURE_SUCCESS(rv, rv);
 
   return NS_OK;
@@ -1446,8 +1474,17 @@ nsresult EventSourceImpl::Freeze() {
     return NS_OK;
   }
 
-  MOZ_ASSERT(!mHttpChannel, "the connection hasn't been closed!!!");
   mFrozen = true;
+
+  if (mHttpChannel) {
+    mReconnectingAfterThaw = true;
+  }
+  ResetConnection();
+
+  if (mTimer) {
+    mTimer->Cancel();
+    mTimer = nullptr;
+  }
   return NS_OK;
 }
 
