@@ -150,6 +150,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
 SOURCE_HEADERS += [
     "archivereader.h",
     "crctable.h",
+    "flushfile.h",
     "progressui.h",
     "resource.h",
 ]

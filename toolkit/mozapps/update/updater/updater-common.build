@@ -10,6 +10,7 @@ if link_with_nss:
 
 srcs = [
     "archivereader.cpp",
+    "flushfile.cpp",
     "updater.cpp",
 ]
 
