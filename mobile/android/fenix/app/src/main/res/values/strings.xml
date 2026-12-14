@@ -40,6 +40,8 @@
     <string name="tab_tray_multi_select_title_empty">Select tabs</string>
     <!-- Content description for close button while in multiselect mode in tab tray -->
     <string name="tab_tray_close_multiselect_content_description">Exit multiselect mode</string>
+    <!-- Content description (not visible, for screen readers etc.) for the tab thumbnail in the tabs tray list. Selecting it opens the tab. -->
+    <string name="tab_manager_tab_thumbnail_content_description">Open tab</string>
     <!-- The header text displayed on the synced tabs page when the user is not logged into an account. -->
     <string name="tab_manager_empty_synced_tabs_page_header">Grab tabs from any device</string>
     <!-- The supplementary text displayed on the synced tabs page when the user is not logged into an account.-->
