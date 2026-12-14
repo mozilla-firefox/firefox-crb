@@ -1121,6 +1121,12 @@ export const URILoadingHelper = {
           if (!doAdopt) {
             if (aSplitView) {
               let tabToMove = aWindow.gBrowser.tabs[i];
+              if (tabToMove.pinned) {
+                // A pinned tab can't join a split view, so this is a plain
+                // switch, without pulling focus back to the split view's window.
+                aWindow.gBrowser.selectedTab = tabToMove;
+                return true;
+              }
               if (aSplitView.tabs.includes(tabToMove)) {
                 aWindow.gBrowser.selectedTab = tabToMove;
               } else {

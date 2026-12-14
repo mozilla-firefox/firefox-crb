@@ -263,6 +263,153 @@ add_task(async function test_tab_in_same_split_view_shows_switch_tab() {
   await UrlbarTestUtils.promisePopupClose(window);
 });
 
+add_task(
+  async function test_pinned_tab_is_switched_to_not_moved_to_split_view() {
+    info(
+      "Test that a pinned tab can't be moved into the split view: the result " +
+        "shows 'Switch to Tab' and picking it leaves the split view intact."
+    );
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.urlbar.secondaryActions.switchToTab", false]],
+    });
+
+    let pinnedTab = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      TEST_URL
+    );
+    gBrowser.pinTab(pinnedTab);
+    let tab2 = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      "about:opentabs"
+    );
+    let tab3 = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+
+    let splitViewCreated = BrowserTestUtils.waitForEvent(
+      gBrowser.tabContainer,
+      "SplitViewCreated"
+    );
+    gBrowser.addTabSplitView([tab2, tab3]);
+    await splitViewCreated;
+    let splitView = gBrowser.selectedTab.splitview;
+    Assert.ok(splitView, "Selected tab should be in a split view");
+
+    await UrlbarTestUtils.promiseAutocompleteResultPopup({
+      window,
+      value: "dummy_page",
+    });
+    EventUtils.synthesizeKey("KEY_ArrowDown");
+    let result = await UrlbarTestUtils.getDetailsOfResultAt(
+      window,
+      UrlbarTestUtils.getSelectedRowIndex(window)
+    );
+    Assert.equal(result.type, UrlbarShared.RESULT_TYPE.TAB_SWITCH);
+    Assert.equal(
+      document.l10n.getAttributes(
+        result.element.row.querySelector(".urlbarView-action")
+      ).id,
+      "urlbar-result-action-switch-tab",
+      "A pinned tab is offered as 'Switch to Tab'"
+    );
+
+    EventUtils.synthesizeKey("KEY_Enter");
+    await BrowserTestUtils.waitForMutationCondition(
+      pinnedTab,
+      { attributeFilter: ["selected"] },
+      () => pinnedTab.selected
+    );
+
+    Assert.equal(gBrowser.selectedTab, pinnedTab, "The pinned tab is selected");
+    Assert.deepEqual(
+      splitView.tabs,
+      [tab2, tab3],
+      "The split view keeps both of its tabs"
+    );
+    Assert.ok(splitView.isConnected, "The split view was not dissolved");
+
+    info("Cleanup");
+    splitView.close();
+    gBrowser.removeTab(tab2);
+    gBrowser.removeTab(tab3);
+    gBrowser.removeTab(pinnedTab);
+    await UrlbarTestUtils.promisePopupClose(window);
+    await SpecialPowers.popPrefEnv();
+  }
+);
+
+add_task(
+  async function test_pinned_tab_in_another_window_not_moved_to_split_view() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.urlbar.secondaryActions.switchToTab", false]],
+    });
+
+    let win1 = await BrowserTestUtils.openNewBrowserWindow();
+    let pinnedTab = await BrowserTestUtils.openNewForegroundTab(
+      win1.gBrowser,
+      TEST_URL
+    );
+    win1.gBrowser.pinTab(pinnedTab);
+    await BrowserTestUtils.openNewForegroundTab(win1.gBrowser);
+
+    let win2 = await BrowserTestUtils.openNewBrowserWindow();
+    let tab2 = await BrowserTestUtils.openNewForegroundTab(
+      win2.gBrowser,
+      "about:opentabs"
+    );
+    let tab3 = await BrowserTestUtils.openNewForegroundTab(win2.gBrowser);
+    let splitViewCreated = BrowserTestUtils.waitForEvent(
+      win2.gBrowser.tabContainer,
+      "SplitViewCreated"
+    );
+    let splitView = win2.gBrowser.addTabSplitView([tab2, tab3], { id: 1 });
+    await splitViewCreated;
+
+    await UrlbarTestUtils.promiseAutocompleteResultPopup({
+      window: win2,
+      value: "dummy_page",
+    });
+    EventUtils.synthesizeKey("KEY_ArrowDown", {}, win2);
+    let result = await UrlbarTestUtils.getDetailsOfResultAt(
+      win2,
+      UrlbarTestUtils.getSelectedRowIndex(win2)
+    );
+    Assert.equal(result.type, UrlbarShared.RESULT_TYPE.TAB_SWITCH);
+
+    let win1TabCount = win1.gBrowser.tabs.length;
+    let win2TabCount = win2.gBrowser.tabs.length;
+    EventUtils.synthesizeKey("KEY_Enter", {}, win2);
+    await BrowserTestUtils.waitForMutationCondition(
+      pinnedTab,
+      { attributeFilter: ["selected"] },
+      () => pinnedTab.selected
+    );
+
+    Assert.equal(
+      win1.gBrowser.selectedTab,
+      pinnedTab,
+      "The pinned tab is selected in its own window"
+    );
+    Assert.equal(
+      win1.gBrowser.tabs.length,
+      win1TabCount,
+      "No tab left window 1"
+    );
+    Assert.equal(
+      win2.gBrowser.tabs.length,
+      win2TabCount,
+      "No tab joined window 2"
+    );
+    Assert.deepEqual(
+      splitView.tabs,
+      [tab2, tab3],
+      "The split view keeps both of its tabs"
+    );
+
+    await BrowserTestUtils.closeWindow(win2);
+    await BrowserTestUtils.closeWindow(win1);
+    await SpecialPowers.popPrefEnv();
+  }
+);
+
 add_task(async function test_move_tab_to_split_view_from_another_window() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.urlbar.secondaryActions.switchToTab", false]],

@@ -3918,12 +3918,14 @@ export class UrlbarView {
   #setSwitchTabActionChiclet(item, result, actionNode) {
     actionNode.classList.add("urlbarView-switchToTab");
 
-    let splitview = this.input.browserWindow.gBrowser.selectedTab.splitview;
+    let { gBrowser } = this.input.browserWindow;
+    let splitview = gBrowser.selectedTab.splitview;
+    let hasResultUrl = tab =>
+      tab.linkedBrowser.currentURI.spec === result.payload.url;
     let shouldMoveTabToSplitView =
       splitview &&
-      !splitview.tabs.some(
-        tab => tab.linkedBrowser.currentURI.spec === result.payload.url
-      );
+      !splitview.tabs.some(hasResultUrl) &&
+      !gBrowser.tabs.some(tab => tab.pinned && hasResultUrl(tab));
     this.#l10nCache.setElementL10n(actionNode, {
       id: shouldMoveTabToSplitView
         ? "urlbar-result-action-move-tab-to-split-view"

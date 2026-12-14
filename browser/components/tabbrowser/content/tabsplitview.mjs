@@ -479,9 +479,13 @@ export class MozTabSplitViewWrapper extends MozXULElement {
   }
 
   /**
-   * Replace a tab in the split view with another tab
+   * Replace a tab in the split view with another tab. Does nothing if the new
+   * tab is pinned, since a pinned tab can't be part of a split view.
    */
   replaceTab(tabToReplace, newTab) {
+    if (newTab.pinned) {
+      return;
+    }
     let indexOfReplacedTab = this.tabs.indexOf(tabToReplace);
 
     // Select the adopted tab BEFORE removing the old one to prevent Firefox
