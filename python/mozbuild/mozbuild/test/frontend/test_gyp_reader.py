@@ -63,6 +63,30 @@ class TestGypProcessor(unittest.TestCase):
             ],
         )
 
+    @mock.patch.dict(os.environ)
+    def test_msvs_env(self):
+        os.environ.pop("GYP_MSVS_VERSION", None)
+        config = MockConfig(
+            mozpath.join(data_path, "gyp-msvs-env"),
+            extra_substs={"CC_TYPE": "clang-cl", "MSVS_VERSION": "2099"},
+        )
+        gyp_dir_attrs = SimpleNamespace(no_chromium=True, variables={}, root_targets=[])
+        path = mozpath.join(config.topsrcdir, "test.gyp")
+        with BuildReader(config)._gyp_worker_pool as executor:
+            # The worker starts before the variables are set in this process.
+            executor.submit(int).result()
+            processor = GypProcessor(
+                config, gyp_dir_attrs, path, "out", executor, {}, []
+            )
+            _, targets, _ = processor._gyp_loader_future.result()
+
+        self.assertEqual(os.environ["GYP_MSVS_VERSION"], "2099")
+        (target,) = targets.values()
+        self.assertEqual(
+            target["configurations"]["Default"]["defines"],
+            ["TEST_MSVS_VERSION=2099"],
+        )
+
     def test_defaults_of_given_variables(self):
         targets = self.load_targets(
             "gyp-defaults", {"CC_TYPE": "clang"}, {"given": "value"}

@@ -22,6 +22,7 @@ import gc
 import inspect
 import logging
 import marshal
+import multiprocessing
 import os
 import pickle
 import re
@@ -81,6 +82,26 @@ def log(logger, level, action, params, formatter):
 
 def _init_gyp_worker(env):
     os.environ.update(env)
+
+
+def _worker_context():
+    """Returns the multiprocessing context of the worker processes reading
+    moz.build files. Rather than spawned, they are forked from a server that
+    imported the modules they use, when forking from this process isn't the
+    start method."""
+    methods = multiprocessing.get_all_start_methods()
+    method = multiprocessing.get_start_method(allow_none=True) or methods[0]
+    if method == "fork" or "forkserver" not in methods:
+        return multiprocessing.get_context(method)
+    context = multiprocessing.get_context("forkserver")
+    context.set_forkserver_preload([
+        "__main__",
+        __name__,
+        "mozbuild.frontend.emitter",
+        "mozbuild.frontend.gyp_reader",
+        "mozbuild.backend.recursivemake",
+    ])
+    return context
 
 
 def _new_object(cls, base, value, attrs):
@@ -1481,6 +1502,7 @@ class BuildReader:
                 max_workers = min(self._max_workers, 16)
                 pool = ProcessPoolExecutor(
                     max_workers=max_workers,
+                    mp_context=_worker_context(),
                     initializer=BuildReader._init_worker,
                     initargs=(
                         self.config,

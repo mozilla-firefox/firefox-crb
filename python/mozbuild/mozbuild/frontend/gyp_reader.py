@@ -415,7 +415,8 @@ def process_gyp_result(
 
 # A version of gyp.Load that doesn't return the generator (because module objects
 # aren't Pickle-able, and we don't use it anyway).
-def load_gyp(build_files, *args):
+def load_gyp(environ, build_files, *args):
+    os.environ.update(environ)
     with resource_marker("configure", f"load {_gyp_relpath(build_files[0])}"):
         _, flat_list, targets, data = gyp.Load(build_files, *args)
     return flat_list, targets, data
@@ -456,13 +457,16 @@ class GypProcessor:
 
         # gyp expects plain str instead of unicode. The frontend code gives us
         # unicode strings, so convert them.
+        environ = {}
         if config.substs["CC_TYPE"] == "clang-cl":
             # This isn't actually used anywhere in this generator, but it's needed
-            # to override the registry detection of VC++ in gyp.
-            os.environ.update({
+            # to override the registry detection of VC++ in gyp, in the worker
+            # loading the gyp files and in this process converting their targets.
+            environ = {
                 "GYP_MSVS_OVERRIDE_PATH": "fake_path",
                 "GYP_MSVS_VERSION": config.substs["MSVS_VERSION"],
-            })
+            }
+            os.environ.update(environ)
 
         params = {
             "parallel": False,
@@ -498,7 +502,7 @@ class GypProcessor:
         str_vars = normalize(gyp_dir_attrs.variables)
         str_vars["python"] = sys.executable
         self._gyp_loader_future = executor.submit(
-            load_gyp, [path], "mozbuild", str_vars, includes, depth, params
+            load_gyp, environ, [path], "mozbuild", str_vars, includes, depth, params
         )
 
     @property
