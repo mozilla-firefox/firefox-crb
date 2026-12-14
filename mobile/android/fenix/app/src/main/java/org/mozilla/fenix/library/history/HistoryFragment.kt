@@ -365,7 +365,6 @@ class HistoryFragment :
                 }
 
                 share(shareTabs)
-                historyStore.dispatch(HistoryFragmentAction.ExitEditMode)
                 true
             }
             R.id.delete_history_multi_select -> {
