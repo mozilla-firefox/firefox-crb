@@ -22,6 +22,9 @@ def test_push_to_try(repo, monkeypatch):
 
     captured_commands = []
     captured_inputs = []
+    fake_original = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    fake_head = "llllllllllllllllllllllllllllllll"
+    fake_changes = iter([fake_original, fake_head])
 
     def fake_run(*args, **kwargs):
         cmd = args[0]
@@ -36,6 +39,8 @@ def test_push_to_try(repo, monkeypatch):
             return "1234567890123456789012345678901234567890"
         if os.path.basename(cmd[0]).startswith("hg") and cmd[1] == "--version":
             return "version 6.7"
+        if cmd[-2:] == ("--template", "change_id"):
+            return next(fake_changes)
         return ""
 
     def fake_subprocess_run(*args, **kwargs):
@@ -142,18 +147,20 @@ def test_push_to_try(repo, monkeypatch):
         ]
     else:
         assert repo.vcs == "jj"
+        resolve_change = (
+            str(tool),
+            "--quiet",
+            "--ignore-working-copy",
+            "log",
+            "--no-graph",
+            "--limit=1",
+            "--revisions",
+            "@",
+            "--template",
+            "change_id",
+        )
         expected = [
             (str(vcs._git._tool), "cinnabar", "--version"),
-            (
-                str(tool),
-                "--quiet",
-                "operation",
-                "log",
-                "--limit=1",
-                "--no-graph",
-                "--template",
-                "id.short(16)",
-            ),
             (
                 str(tool),
                 "--quiet",
@@ -172,16 +179,7 @@ def test_push_to_try(repo, monkeypatch):
                 "--template",
                 '"snapshot: prepare_try_push"',
             ),
-            (
-                str(tool),
-                "--quiet",
-                "operation",
-                "log",
-                "--limit=1",
-                "--no-graph",
-                "--template",
-                "id.short(16)",
-            ),
+            resolve_change,
             (
                 str(tool),
                 "--quiet",
@@ -190,6 +188,7 @@ def test_push_to_try(repo, monkeypatch):
                 "commit message",
                 'coalesce(@ ~ (empty() & description(exact:"") ~ bookmarks()), @-)',
             ),
+            resolve_change,
             (str(tool), "--quiet", "file", "track", "extra-file"),
             (str(tool), "--quiet", "file", "track", "other/extra-file"),
             (
@@ -199,18 +198,6 @@ def test_push_to_try(repo, monkeypatch):
                 "--limit=0",
                 "--template",
                 '"snapshot: prepare_try_push"',
-            ),
-            (
-                str(tool),
-                "--quiet",
-                "--ignore-working-copy",
-                "log",
-                "--no-graph",
-                "--limit=1",
-                "--revisions",
-                "@",
-                "--template",
-                "change_id.short()",
             ),
             (str(vcs._git._tool), "remote"),
             (
@@ -229,10 +216,16 @@ def test_push_to_try(repo, monkeypatch):
                 "--remote",
                 "mach_tryserver",
                 "--change",
-                None,
+                fake_head,
                 "--allow-empty-description",
             ),
-            (str(tool), "--quiet", "operation", "restore", ""),
+            (
+                str(tool),
+                "--quiet",
+                "edit",
+                f"coalesce(present(change_id({fake_original})) & change_id({fake_head})- & mutable(), change_id({fake_head}))",
+            ),
+            (str(tool), "--quiet", "abandon", f"change_id({fake_head})"),
             (str(tool), "--quiet", "git", "remote", "remove", "mach_tryserver"),
         ]
         expected_inputs = []
