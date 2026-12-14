@@ -92,6 +92,7 @@ class LayerManager;
 namespace dom {
 class Document;
 class Element;
+class PaintTimingInfo;
 class PerformanceMainThread;
 enum class PrefersColorSchemeOverride : uint8_t;
 }  // namespace dom
@@ -1077,6 +1078,7 @@ class nsPresContext : public nsISupports,
   bool HadNonBlankPaint() const { return mHadNonBlankPaint; }
   bool HadFirstContentfulPaint() const { return mHadFirstContentfulPaint; }
   bool HasStoppedGeneratingLCP() const;
+  bool ShouldNotifyContentfulPaint() const;
   void NotifyNonBlankPaint();
   void NotifyContentfulPaint();
   void NotifyPaintStatusReset();
@@ -1177,8 +1179,8 @@ class nsPresContext : public nsISupports,
     }
   }
 
-  mozilla::TimeStamp GetMarkPaintTimingStart() const {
-    return mMarkPaintTimingStart;
+  mozilla::dom::PaintTimingInfo* GetPaintTimingInfo() const {
+    return mPaintTimingInfo;
   }
 
   // Are we using normalized ruby-positioning metrics? This will fetch and
@@ -1323,7 +1325,8 @@ class nsPresContext : public nsISupports,
   mozilla::TimeStamp mReflowStartTime;
 
   // Defined in https://w3c.github.io/paint-timing/#mark-paint-timing step 2.
-  mozilla::TimeStamp mMarkPaintTimingStart;
+  // Replaced on every contentful paint inside a refresh tick.
+  RefPtr<mozilla::dom::PaintTimingInfo> mPaintTimingInfo;
 
   Maybe<TransactionId> mFirstContentfulPaintTransactionId;
 
