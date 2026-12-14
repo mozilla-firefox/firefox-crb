@@ -662,7 +662,7 @@ enum class ARMCapability : uint32_t {
   // Flag the use of the hardfp ABI.
   UseHardFpABI,
 
-  // Flag the use of the ARMv7 arch, otherwise ARMv6.
+  // Flag the use of the ARMv7 arch. The JIT backend is disabled without it.
   ARMv7,
 };
 
@@ -681,7 +681,7 @@ class ARMFlags final {
   // hardware flags. This method must only be called exactly once.
   //
   // If the environment variable ARMHWCAP is set then the flags are read from it
-  // instead; see ParseARMHwCapFlags.
+  // instead; see ParseARMHwCapFlagsOverride.
   static void Init();
 
   static bool IsInitialized() {

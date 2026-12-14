@@ -55,7 +55,7 @@ namespace js {
 namespace jit {
 
 // Parse the Linux kernel cpuinfo features. This is also used to parse the
-// override features which has some extensions: 'armv7', 'align' and 'hardfp'.
+// override features which has some extensions: 'align' and 'hardfp'.
 static auto ParseARMCpuFeatures(const char* features, bool override = false) {
   ARMCapabilities capabilities{};
 
@@ -101,8 +101,6 @@ static auto ParseARMCpuFeatures(const char* features, bool override = false) {
       capabilities += ARMCapability::VFPD32;
     } else if (name == "fphp") {
       capabilities += ARMCapability::FPHP;
-    } else if (name == "armv7") {
-      capabilities += ARMCapability::ARMv7;
     } else if (name == "align") {
       capabilities +=
           {ARMCapability::AlignmentFault, ARMCapability::FixupFault};
@@ -191,7 +189,7 @@ void SetARMHwCapFlagsString(const char* armHwCap) {
   gArmHwCapString = armHwCap;
 }
 
-static auto ParseARMHwCapFlags(const char* armHwCap) {
+static auto ParseARMHwCapFlagsOverride(const char* armHwCap) {
   MOZ_ASSERT(armHwCap);
 
   if (strstr(armHwCap, "help")) {
@@ -209,7 +207,6 @@ static auto ParseARMHwCapFlags(const char* armHwCap) {
         "  idivt    \n"
         "  vfpd32   \n"
         "  fphp     \n"
-        "  armv7    \n"
         "  align    - unaligned accesses will trap and be emulated\n"
 #ifdef JS_SIMULATOR_ARM
         "  nofixup  - disable emulation of unaligned accesses\n"
@@ -220,7 +217,14 @@ static auto ParseARMHwCapFlags(const char* armHwCap) {
     /*NOTREACHED*/
   }
 
-  return ParseARMCpuFeatures(armHwCap, /* override = */ true);
+  ARMCapabilities capabilities =
+      ParseARMCpuFeatures(armHwCap, /* override = */ true);
+
+  // Always include ARMv7 because it's the minimum architecture supported by the
+  // JIT backend.
+  capabilities += ARMCapability::ARMv7;
+
+  return capabilities;
 }
 
 #ifndef JS_SIMULATOR_ARM
@@ -356,9 +360,9 @@ void ARMFlags::Init() {
 
   ARMCapabilities capFlags;
   if (const char* env = getenv("ARMHWCAP")) {
-    capFlags = ParseARMHwCapFlags(env);
+    capFlags = ParseARMHwCapFlagsOverride(env);
   } else if (gArmHwCapString) {
-    capFlags = ParseARMHwCapFlags(gArmHwCapString);
+    capFlags = ParseARMHwCapFlagsOverride(gArmHwCapString);
   } else {
     capFlags = ReadARMHwCapFlags();
   }
