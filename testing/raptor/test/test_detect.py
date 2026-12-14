@@ -911,5 +911,13 @@ def test_detect_fails_without_base_results(detect_browsertime, mock_test, tmp_pa
     assert not (tmp_path / detect.DETECT_COMPARISON_FILE).exists()
 
 
+def test_get_failure_help():
+    failure_help = detect.get_failure_help()
+
+    assert "base build" in failure_help.splitlines()[0]
+    assert "public/test_info/detect-comparison.json" in failure_help
+    assert "testing/performance/common/expected_changes.yml" in failure_help
+
+
 if __name__ == "__main__":
     mozunit.main()

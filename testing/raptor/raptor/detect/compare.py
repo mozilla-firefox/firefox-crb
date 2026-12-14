@@ -11,6 +11,7 @@ from pathlib import Path
 
 from base_python_support import test_platform_from_label
 from logger.logger import RaptorLogger
+from mozperfcommon.detect import regression_help
 from mozperfcommon.expected_changes import find_expected_change, load_expected_changes
 from mozperfcommon.perfherder import PerfherderClient
 from mozperfcommon.utils import get_ci_revision, signature_key
@@ -119,6 +120,19 @@ def mark_expected_changes(comparisons, application, mode):
         )
         if expected_change:
             comparison["expected_change"] = expected_change["bug"]
+
+
+def get_failure_help():
+    """Returns what a developer should do about the regressions that failed a
+    detect mode run in CI."""
+    return regression_help(
+        "These results are significantly worse than those of the base build "
+        "that was tested in the same task.",
+        [
+            "- Check the comparison of the two builds in the log of the task, and "
+            f"in its public/test_info/{DETECT_COMPARISON_FILE} artifact"
+        ],
+    )
 
 
 def _format_number(value, fmt=".2f", suffix=""):
