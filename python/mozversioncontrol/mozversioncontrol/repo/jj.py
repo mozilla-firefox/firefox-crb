@@ -225,6 +225,16 @@ class JujutsuRepository(Repository):
             ).strip()
         )
 
+    def get_commit_message(self, rev: Optional[str] = None) -> str:
+        return self._run_read_only(
+            "log",
+            "--no-graph",
+            "--revisions",
+            f"latest({rev or self.HEAD_REVSET})",
+            "--template",
+            "description",
+        )
+
     def sparse_checkout_present(self):
         return self._run_read_only("sparse", "list").rstrip() != "."
 

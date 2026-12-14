@@ -137,6 +137,9 @@ class HgRepository(Repository):
 
         return int(newest_public_revision_time)
 
+    def get_commit_message(self, rev: Optional[str] = None) -> str:
+        return self._run("log", "-r", rev or ".", "-T", "{desc}")
+
     def sparse_checkout_present(self):
         # We assume a sparse checkout is enabled if the .hg/sparse file
         # has data. Strictly speaking, we should look for a requirement in

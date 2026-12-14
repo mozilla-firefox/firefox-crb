@@ -193,6 +193,7 @@ MACH_COMMANDS = {
     "npm": MachCommandReference("tools/mach_commands.py"),
     "npx": MachCommandReference("tools/mach_commands.py"),
     "nss-uplift": MachCommandReference("security/mach_commands.py"),
+    "open": MachCommandReference("tools/mach_commands.py"),
     "package": MachCommandReference("python/mozbuild/mozbuild/mach_commands.py"),
     "package-multi-locale": MachCommandReference(
         "python/mozbuild/mozbuild/mach_commands.py"

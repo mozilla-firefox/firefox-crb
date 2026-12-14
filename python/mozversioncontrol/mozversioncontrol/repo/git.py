@@ -187,6 +187,9 @@ class GitRepository(Repository):
     def get_commit_time(self):
         return int(self._run("log", "-1", "--format=%ct").strip())
 
+    def get_commit_message(self, rev: Optional[str] = None) -> str:
+        return self._run("log", "-1", "--format=%B", rev or "HEAD")
+
     def sparse_checkout_present(self):
         # Not yet implemented.
         return False

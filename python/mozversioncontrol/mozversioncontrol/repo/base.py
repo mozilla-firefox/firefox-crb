@@ -180,6 +180,10 @@ class Repository(abc.ABC):
         """Return the Unix time of the HEAD revision."""
 
     @abc.abstractmethod
+    def get_commit_message(self, rev: Optional[str] = None) -> str:
+        """Return the full commit message of `rev`, or of the current commit."""
+
+    @abc.abstractmethod
     def sparse_checkout_present(self):
         """Whether the working directory is using a sparse checkout.
 

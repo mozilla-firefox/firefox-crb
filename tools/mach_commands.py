@@ -4,6 +4,7 @@
 
 import argparse
 import logging
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -108,6 +109,75 @@ def busted_file(command_context, against):
         "product=%s&component=%s&blocked=1543241" % (product, component)
     )
     webbrowser.open_new_tab(uri)
+
+
+# Same patterns moz-phab uses to read and write commit messages.
+BUG_ID_RE = re.compile(r"(?:bug|b=)\s*(\d+)\b", re.IGNORECASE)
+REVISION_RE = re.compile(
+    r"^\s*Differential Revision:\s*(https://phabricator\.services\.mozilla\.com/D\d+)\s*$",
+    re.MULTILINE,
+)
+
+
+def _open_from_commit_message(command_context, rev, find_url, what):
+    import webbrowser
+
+    try:
+        message = command_context.repository.get_commit_message(rev)
+    except subprocess.CalledProcessError:
+        print(f"error: could not read the commit message of {rev}")
+        return 1
+    url = find_url(message)
+    if not url:
+        print(f"error: no {what} found in the message of {rev or 'the current commit'}")
+        return 1
+    print(f"Opening {url}")
+    webbrowser.open_new_tab(url)
+
+
+def _find_bug_url(message):
+    match = BUG_ID_RE.search(message.partition("\n")[0])
+    return match and f"https://bugzilla.mozilla.org/show_bug.cgi?id={match[1]}"
+
+
+def _find_revision_url(message):
+    match = REVISION_RE.search(message)
+    return match and match[1]
+
+
+@Command(
+    "open",
+    category="misc",
+    description="Open the bug or Phabricator revision of a commit in the browser.",
+)
+def open_default(command_context):
+    """
+    Open the Bugzilla bug or Phabricator revision referenced by a commit.
+    """
+    command_context._sub_mach(["help", "open"])
+    return 1
+
+
+@SubCommand("open", "bug", description="Open the bug named in a commit's summary line.")
+@CommandArgument(
+    "rev", nargs="?", help="Commit to read. Defaults to the current commit."
+)
+def open_bug(command_context, rev):
+    return _open_from_commit_message(command_context, rev, _find_bug_url, "bug")
+
+
+@SubCommand(
+    "open",
+    "patch",
+    description="Open the Phabricator revision linked in a commit's message.",
+)
+@CommandArgument(
+    "rev", nargs="?", help="Commit to read. Defaults to the current commit."
+)
+def open_patch(command_context, rev):
+    return _open_from_commit_message(
+        command_context, rev, _find_revision_url, "Phabricator revision"
+    )
 
 
 def pastebin_create_parser():

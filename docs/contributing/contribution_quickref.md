@@ -276,6 +276,15 @@ If you wrote several patches on top of each other:
 moz-phab submit <first_revision>::<last_revision>
 ```
 
+To open the bug or the Phabricator revision of your current commit in the browser:
+
+```shell
+./mach open bug
+./mach open patch
+```
+
+Both take an optional revision, for example `./mach open patch HEAD~1`.
+
 [More
 information on how to use Phabricator and MozPhab](https://moz-conduit.readthedocs.io/en/latest/phabricator-user.html)
 

@@ -61,6 +61,9 @@ class SrcRepository(Repository):
     def get_commit_time(self):
         pass
 
+    def get_commit_message(self, rev: Optional[str] = None) -> str:
+        return ""
+
     def sparse_checkout_present(self):
         pass
 
