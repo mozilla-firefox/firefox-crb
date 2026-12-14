@@ -37,14 +37,14 @@ Last updated: 2026-09-04.
 - **Cause:** querying the wrong Compose semantics tree. Many labels exist only in the UNMERGED tree;
   `onNodeWithText(value)` defaults to merged and returns nothing. Both regressions were this.
 - **Check:** when touching the resolution layer, PRESERVE each strategy's proven primary tree exactly
-  (text = unmerged; tag/content-desc = merged) and add the other tree only as fallback. `resolve()` now
-  tries both and picks the _displayed_ match — keep that behavior.
+  (`COMPOSE_BY_TEXT` uses unmerged; plain tags and content descriptions use merged). `Resolvers.displayed`
+  checks the other tree when the primary tree has no displayed match.
 
 ### A4. Any shared-resolution change can touch the whole suite
 
 - **Symptom:** a small tweak in `core/` — `Resolvers`, `Verbs`, `UiActions` — breaks a large, uniform
   swath of tests.
-- **Cause:** every verb funnels through shared resolution.
+- **Cause:** single-element actions and readiness checks share the locator.
 - **Check:** full efficiency-suite run before trusting ANY shared-resolution change. Reading the shape of
   the failure tells you the class: a systematic selector break fails hundreds _uniformly_; flakiness is
   _scattered_ across unrelated pages. Don't re-tune shared resolution on an unconfirmed hypothesis.

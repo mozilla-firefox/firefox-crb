@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyChild
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.hasSibling
@@ -124,18 +124,39 @@ object Resolvers {
      * merged/unmerged mismatch on COMPOSE_BY_TEXT is what broke navigation when this path was first introduced, and
      * content-description had the same latent trap.
      *
-     * Returns null for non-Compose strategies; those go through [compose]/[espresso]/[uiAutomator].
+     * If neither tree has a displayed match, return the first existing candidate so callers can distinguish a hidden
+     * node from an absent one.
      */
     fun displayed(
-        rule: AndroidComposeTestRule<*, *>,
+        rule: SemanticsNodeInteractionsProvider,
         locator: Locator,
         selector: Selector,
     ): SemanticsNodeInteraction? {
+        val matcher = composeMatcher(locator, selector) ?: return null
+        fun candidates(unmerged: Boolean): SemanticsNodeInteractionCollection {
+            val nodes = rule.onAllNodes(matcher, useUnmergedTree = unmerged)
+            return if (locator.extra == Extra.CHILD_TEXT) {
+                nodes.filter(hasAnyChild(hasText(selector.secondaryValue ?: "")))
+            } else {
+                nodes
+            }
+        }
+
         val primaryUnmerged = locator.tree == Tree.UNMERGED
-        val node =
-            composeCandidates(rule, locator, selector, primaryUnmerged)?.let { firstDisplayed(it) }
-                ?: composeCandidates(rule, locator, selector, !primaryUnmerged)?.let { firstDisplayed(it) }
-        return node
+        val primary = candidates(primaryUnmerged)
+        val primaryCount = primary.fetchSemanticsNodes().size
+        firstDisplayed(primary, primaryCount)?.let {
+            return it
+        }
+
+        val alternate = candidates(!primaryUnmerged)
+        val alternateCount = alternate.fetchSemanticsNodes().size
+        return firstDisplayed(alternate, alternateCount)
+            ?: when {
+                primaryCount > 0 -> primary[0]
+                alternateCount > 0 -> alternate[0]
+                else -> null
+            }
     }
 
     private fun composeMatcher(locator: Locator, selector: Selector): SemanticsMatcher? {
@@ -159,29 +180,14 @@ object Resolvers {
         }
     }
 
-    private fun composeCandidates(
-        rule: AndroidComposeTestRule<*, *>,
-        locator: Locator,
-        selector: Selector,
-        unmerged: Boolean,
-    ): SemanticsNodeInteractionCollection? {
-        val matcher = composeMatcher(locator, selector) ?: return null
-        val candidates = rule.onAllNodes(matcher, useUnmergedTree = unmerged)
-        return if (locator.extra == Extra.CHILD_TEXT) {
-            candidates.filter(hasAnyChild(hasText(selector.secondaryValue ?: "")))
-        } else {
-            candidates
-        }
-    }
-
-    /** The first *displayed* node in a collection, else the first node, else null. */
-    private fun firstDisplayed(collection: SemanticsNodeInteractionCollection): SemanticsNodeInteraction? {
-        val count = collection.fetchSemanticsNodes().size
-        if (count == 0) return null
+    private fun firstDisplayed(
+        collection: SemanticsNodeInteractionCollection,
+        count: Int,
+    ): SemanticsNodeInteraction? {
         for (i in 0 until count) {
             val node = collection[i]
             if (ElementState.probe(ComposeUiElement(node), ElementState.Trait.DISPLAYED)) return node
         }
-        return collection[0]
+        return null
     }
 }
