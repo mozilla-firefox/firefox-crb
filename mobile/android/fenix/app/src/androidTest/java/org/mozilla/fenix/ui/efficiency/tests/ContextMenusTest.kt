@@ -6,6 +6,7 @@ package org.mozilla.fenix.ui.efficiency.tests
 
 import mozilla.components.feature.contextmenu.R as contextMenuR
 import org.junit.Test
+import org.mozilla.fenix.R
 import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.TestAssetHelper.getGenericAsset
@@ -19,6 +20,8 @@ class ContextMenusTest : BaseTest() {
     private val openLinkInNewTab = getStringResource(contextMenuR.string.mozac_feature_contextmenu_open_link_in_new_tab)
     private val openImageInNewTab =
         getStringResource(contextMenuR.string.mozac_feature_contextmenu_open_image_in_new_tab)
+
+    private val openInTabGroup = getStringResource(R.string.contextmenu_open_in_tab_group)
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/243837
     @Critical
@@ -62,5 +65,55 @@ class ContextMenusTest : BaseTest() {
             .dismissContextMenuByTappingOutside()
             .longClickPageObjectUntilContextMenu("test_no_link_image", openImageInNewTab)
             .verifyNoLinkImageContextMenuItems(imageResource.url.toString())
+    }
+
+    @Critical
+    @Test
+    fun verifyOpenLinkInTabGroupCreatesNewGroupTest() {
+        val pageLinks = mockWebServer.getGenericAsset(4)
+        val genericPage = mockWebServer.getGenericAsset(1)
+        val groupTitle = getStringResource(R.string.create_tab_group_form_default_name, 1)
+
+        on.browserPage
+            .navigateToPage(pageLinks.url.toString())
+            .longClickPageObjectUntilContextMenu("Link 1", openInTabGroup)
+            .mozClick(BrowserPageSelectors.CONTEXT_MENU_ITEM(openInTabGroup))
+
+        on.browserPage
+            .verifySnackbarText(getStringResource(R.string.snackbar_tab_added_to_group, groupTitle))
+            .verifyUrl(pageLinks.url.toString())
+            .mozClick(BrowserPageSelectors.SNACKBAR_ACTION_BUTTON)
+
+        on.tabDrawer
+            .mozVerify(TabDrawerSelectors.TAB_ITEM_WITH_TITLE(pageLinks.title))
+            .mozVerify(TabDrawerSelectors.TAB_ITEM_WITH_TITLE(genericPage.title))
+    }
+
+    @Critical
+    @Test
+    fun verifyOpenLinkInTabGroupJoinsExistingGroupTest() {
+        val pageLinks = mockWebServer.getGenericAsset(4)
+        val groupTitle = getStringResource(R.string.create_tab_group_form_default_name, 1)
+
+        on.browserPage
+            .navigateToPage(pageLinks.url.toString())
+            .longClickPageObjectUntilContextMenu("Link 1", openInTabGroup)
+            .mozClick(BrowserPageSelectors.CONTEXT_MENU_ITEM(openInTabGroup))
+
+        on.browserPage
+            .longClickPageObjectUntilContextMenu("Link 2", openInTabGroup)
+            .mozClick(BrowserPageSelectors.CONTEXT_MENU_ITEM(openInTabGroup))
+
+        on.browserPage
+            .verifySnackbarText(getStringResource(R.string.snackbar_tab_added_to_group, groupTitle))
+            .verifyUrl(pageLinks.url.toString())
+
+        on.tabDrawer
+            .navigateToPage()
+            .verifyTabGroupFromTabGroupPage(
+                tabGroupTitle = groupTitle,
+                numberOfTabs = 3,
+                tabGroupColor = getStringResource(R.string.tab_group_color_yellow),
+            )
     }
 }
