@@ -429,6 +429,11 @@ review bot build & test analysis, and the task will run for every new Phabricato
 diff. Any supported and detected issue will be automatically reported on the
 Phabricator revision.
 
+## enable_fenix_tae_nightly_shuffle
+
+Whether the Android nightly decision on Mozilla Central includes the tier-3
+Fenix shuffled journeys task. The task can also be selected explicitly in Try.
+
 ## retrigger
 
 Whether the task can be retriggered, or if it needs to be re-run.

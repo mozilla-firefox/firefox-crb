@@ -393,7 +393,7 @@ tasks:
         treeherder:
             symbol: fenix-debug(robo-arm)
 
-    fenix-tae-arm-debug:
+    fenix-tae-arm-debug: &fenix-tae-arm-debug
         attributes:
             build-type: fenix-debug-firebase
         task-context:
@@ -418,6 +418,33 @@ tasks:
         artifact-type: memory_leaks
         treeherder:
             symbol: fenix-debug(tae-arm)
+
+    fenix-tae-shuffled-arm-debug:
+        <<: *fenix-tae-arm-debug
+        attributes:
+            build-type: fenix-debug-firebase
+            enable_fenix_tae_nightly_shuffle: false
+        description: Run shuffled Fenix journeys for order-dependence detection
+        dependencies:
+            signed-apk-debug-apk: signing-apk-fenix-debug
+            signed-apk-android-test: signing-apk-fenix-android-test-shuffled-debug
+        run-on-projects: []
+        optimization: null
+        routes: []
+        scopes: []
+        extra:
+            notify:
+                by-level:
+                    '3':
+                        enabled: false
+                    'default':
+                        enabled: false
+        worker:
+            env:
+                FENIX_TAE_SHUFFLE_SEED: auto
+        treeherder:
+            symbol: fenix-debug(tae-shuffled-arm)
+            tier: 3
 
     fenix-tae-behavior-arm-debug:
         attributes:
