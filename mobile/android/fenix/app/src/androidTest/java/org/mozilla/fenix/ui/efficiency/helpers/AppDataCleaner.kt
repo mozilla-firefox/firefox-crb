@@ -12,13 +12,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import mozilla.appservices.places.BookmarkRoot
 import mozilla.components.browser.state.action.DownloadAction
 import mozilla.components.browser.state.action.RecentlyClosedAction
 import mozilla.components.browser.state.action.UndoAction
 import mozilla.components.browser.storage.sync.PlacesHistoryStorage
+import mozilla.components.concept.storage.BookmarksStorage
 import org.mozilla.fenix.components.appstate.AppAction.CollectionsChange
 import org.mozilla.fenix.ext.components
-import org.mozilla.fenix.helpers.AppAndSystemHelper.deleteBookmarksStorage
 import org.mozilla.fenix.helpers.AppAndSystemHelper.deletePinnedSitesStorage
 import org.mozilla.fenix.helpers.TestHelper.appContext
 import org.mozilla.fenix.ui.efficiency.logging.TestLogging
@@ -48,7 +49,7 @@ object AppDataCleaner {
         listOf(
             Step("searchConfiguration") { HarnessSearchState.clear() },
             Step("preferences") { HarnessPreferenceState.clear() },
-            Step("bookmarks") { deleteBookmarksStorage() },
+            Step("bookmarks") { clearBookmarks(appContext.components.core.bookmarksStorage) },
             Step("pinnedSites") { deletePinnedSitesStorage() },
             Step("history") {
                 withContext(Dispatchers.IO) {
@@ -132,6 +133,21 @@ object AppDataCleaner {
                 )
         } catch (_: Throwable) {}
         return failed
+    }
+
+    internal suspend fun clearBookmarks(storage: BookmarksStorage) {
+        val bookmarks = storage.getTree(BookmarkRoot.Mobile.id).getOrThrow()?.children.orEmpty()
+        val failures = bookmarks.mapNotNull { storage.deleteNode(it.guid).exceptionOrNull() }
+        failures.firstOrNull()?.let { first ->
+            if (failures.size == 1) throw first
+            val combined =
+                IllegalStateException(
+                    "Failed to delete ${failures.size} bookmarks. First error was ${first::class.simpleName}: ${first.message}",
+                    first,
+                )
+            failures.drop(1).forEach(combined::addSuppressed)
+            throw combined
+        }
     }
 
     private fun Log(msg: String) = android.util.Log.i("AppDataCleaner", msg)
