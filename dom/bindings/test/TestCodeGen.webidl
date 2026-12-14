@@ -121,6 +121,9 @@ callback TestInterfaceArguments = undefined(TestInterface arg1,
                                             sequence<TestCallbackInterface?>? arg12);
 callback TestStringEnumArguments = undefined(DOMString myString, DOMString? nullString,
                                         TestEnum myEnum);
+callback TestMaybeLatin1StringArguments = undefined([MaybeLatin1] DOMString myString,
+                                                 [MaybeLatin1] DOMString? nullString,
+                                                 (long or [MaybeLatin1] DOMString) unionArg);
 callback TestObjectArguments = undefined(object anObj, object? anotherObj,
                                     ArrayBuffer buf, ArrayBuffer? buf2);
 callback TestOptionalArguments = undefined(optional DOMString aString,
@@ -488,6 +491,19 @@ interface TestInterface {
   undefined passOptionalNullableStringWithDefaultValue(optional DOMString? arg = null);
   undefined passVariadicString(DOMString... arg);
   DOMString receiveString();
+
+  // [MaybeLatin1] DOMString types
+  undefined passMaybeLatin1String([MaybeLatin1] DOMString arg);
+  undefined passNullableMaybeLatin1String([MaybeLatin1] DOMString? arg);
+  undefined passOptionalMaybeLatin1StringWithDefaultValue(optional [MaybeLatin1] DOMString arg = "abc");
+  undefined passOptionalNullableMaybeLatin1StringWithDefaultValue(optional [MaybeLatin1] DOMString? arg = null);
+  undefined passNullEmptyMaybeLatin1String([LegacyNullToEmptyString, MaybeLatin1] DOMString arg);
+  undefined passUnionWithMaybeLatin1String((long or [MaybeLatin1] DOMString) arg);
+  MaybeLatin1DOMString receiveMaybeLatin1String();
+  MaybeLatin1DOMString? receiveNullableMaybeLatin1String();
+  attribute [MaybeLatin1] DOMString maybeLatin1StringAttr;
+  (long or [MaybeLatin1] DOMString) receiveUnionWithMaybeLatin1String();
+  undefined passMaybeLatin1StringCallback(TestMaybeLatin1StringArguments arg);
 
   // ByteString types
   undefined passByteString(ByteString arg);
@@ -1484,6 +1500,7 @@ interface TestCEReactionsInterface {
 typedef [EnforceRange] octet OctetRange;
 typedef [Clamp] octet OctetClamp;
 typedef [LegacyNullToEmptyString] DOMString NullEmptyString;
+typedef [MaybeLatin1] DOMString MaybeLatin1DOMString;
 // typedef [TreatNullAs=EmptyString] JSString NullEmptyJSString;
 
 dictionary TestAttributesOnDictionaryMembers {

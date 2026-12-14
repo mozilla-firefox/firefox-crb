@@ -21,6 +21,7 @@
 #include "mozilla/RootedOwningNonNull.h"
 #include "mozilla/RootedRefPtr.h"
 #include "mozilla/dom/DOMString.h"
+#include "mozilla/dom/MaybeLatin1String.h"
 #include "nsCOMPtr.h"
 #include "nsString.h"
 #include "nsTArray.h"

@@ -56,14 +56,16 @@ MEMBER_CHECK(nsCString, mClassFlags)
 extern "C" void Rust_Test_NsStringFlags(
     uint16_t* f_terminated, uint16_t* f_voided, uint16_t* f_stringbuffer,
     uint16_t* f_owned, uint16_t* f_inline, uint16_t* f_literal,
-    uint16_t* f_class_inline, uint16_t* f_class_null_terminated);
+    uint16_t* f_class_inline, uint16_t* f_class_null_terminated,
+    uint16_t* f_class_maybe_latin1_is_latin1);
 TEST(RustNsString, NsStringFlags)
 {
   uint16_t f_terminated, f_voided, f_stringbuffer, f_owned, f_inline, f_literal,
-      f_class_inline, f_class_null_terminated;
+      f_class_inline, f_class_null_terminated, f_class_maybe_latin1_is_latin1;
   Rust_Test_NsStringFlags(&f_terminated, &f_voided, &f_stringbuffer, &f_owned,
                           &f_inline, &f_literal, &f_class_inline,
-                          &f_class_null_terminated);
+                          &f_class_null_terminated,
+                          &f_class_maybe_latin1_is_latin1);
   EXPECT_EQ(f_terminated, uint16_t(nsAString::DataFlags::TERMINATED));
   EXPECT_EQ(f_terminated, uint16_t(nsACString::DataFlags::TERMINATED));
   EXPECT_EQ(f_voided, uint16_t(nsAString::DataFlags::VOIDED));
@@ -82,6 +84,10 @@ TEST(RustNsString, NsStringFlags)
             uint16_t(nsAString::ClassFlags::NULL_TERMINATED));
   EXPECT_EQ(f_class_null_terminated,
             uint16_t(nsACString::ClassFlags::NULL_TERMINATED));
+  EXPECT_EQ(f_class_maybe_latin1_is_latin1,
+            uint16_t(nsAString::ClassFlags::MAYBE_LATIN1_IS_LATIN1));
+  EXPECT_EQ(f_class_maybe_latin1_is_latin1,
+            uint16_t(nsACString::ClassFlags::MAYBE_LATIN1_IS_LATIN1));
 }
 
 extern "C" void Rust_StringFromCpp(const nsACString* aCStr,

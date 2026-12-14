@@ -337,6 +337,14 @@ interface TestJSImplInterface {
   undefined passOptionalNullableStringWithDefaultValue(optional DOMString? arg = null);
   undefined passVariadicString(DOMString... arg);
 
+  // [MaybeLatin1] DOMString types
+  undefined passMaybeLatin1String([MaybeLatin1] DOMString arg);
+  undefined passNullableMaybeLatin1String([MaybeLatin1] DOMString? arg);
+  undefined passOptionalMaybeLatin1StringWithDefaultValue(optional [MaybeLatin1] DOMString arg = "abc");
+  undefined passOptionalNullableMaybeLatin1StringWithDefaultValue(optional [MaybeLatin1] DOMString? arg = null);
+  undefined passNullEmptyMaybeLatin1String([LegacyNullToEmptyString, MaybeLatin1] DOMString arg);
+  undefined passUnionWithMaybeLatin1String((long or [MaybeLatin1] DOMString) arg);
+
   // ByteString types
   undefined passByteString(ByteString arg);
   undefined passNullableByteString(ByteString? arg);

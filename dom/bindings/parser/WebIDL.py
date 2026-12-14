@@ -2614,6 +2614,7 @@ class IDLType(IDLObject):
         "name",
         "builtin",
         "legacyNullToEmptyString",
+        "maybeLatin1",
         "_clamp",
         "_enforceRange",
         "_allowShared",
@@ -2626,6 +2627,7 @@ class IDLType(IDLObject):
         self.name = name
         self.builtin = False
         self.legacyNullToEmptyString = False
+        self.maybeLatin1 = False
         self._clamp = False
         self._enforceRange = False
         self._allowShared = False
@@ -2639,6 +2641,7 @@ class IDLType(IDLObject):
             + hash(self._clamp)
             + hash(self._enforceRange)
             + hash(self.legacyNullToEmptyString)
+            + hash(self.maybeLatin1)
             + hash(self._allowShared)
             + hash(self._allowLarge)
         )
@@ -2651,6 +2654,7 @@ class IDLType(IDLObject):
             and self._clamp == other.hasClamp()
             and self._enforceRange == other.hasEnforceRange()
             and self.legacyNullToEmptyString == other.legacyNullToEmptyString
+            and self.maybeLatin1 == other.maybeLatin1
             and self._allowShared == other.hasAllowShared()
             and self._allowLarge == other.hasAllowLarge()
         )
@@ -3076,6 +3080,24 @@ class IDLNullableType(IDLParametrizedType):
         return IDLNullableType(self.location, self.inner.withExtendedAttributes(attrs))
 
 
+def containsMaybeLatin1(type):
+    """
+    Whether the completed type is a [MaybeLatin1] DOMString, possibly nullable,
+    or a union with such a member.
+    """
+    if type.nullable():
+        type = type.inner
+    if type.isUnion():
+        return any(containsMaybeLatin1(t) for t in type.flatMemberTypes)
+    return type.isDOMString() and type.maybeLatin1
+
+
+def rejectMaybeLatin1(type, what, locations):
+    # These are stored as nsString, so [MaybeLatin1] would have no effect.
+    if containsMaybeLatin1(type):
+        raise WebIDLError("%s cannot be [MaybeLatin1]" % what, locations)
+
+
 class IDLSequenceType(IDLParametrizedType):
     __slots__ = ("name",)
 
@@ -3086,6 +3108,7 @@ class IDLSequenceType(IDLParametrizedType):
         # Need to set self.name up front if our inner type is already complete,
         # since in that case our .complete() won't be called.
         if self.inner.isComplete():
+            rejectMaybeLatin1(self.inner, "Sequence members", [self.location])
             self.name = self.inner.name + "Sequence"
 
     def __hash__(self):
@@ -3117,6 +3140,7 @@ class IDLSequenceType(IDLParametrizedType):
             )
 
         self.inner = self.inner.complete(scope)
+        rejectMaybeLatin1(self.inner, "Sequence members", [self.location])
         self.name = self.inner.name + "Sequence"
         return self
 
@@ -3157,6 +3181,7 @@ class IDLRecordType(IDLParametrizedType):
         # Need to set self.name up front if our inner type is already complete,
         # since in that case our .complete() won't be called.
         if self.inner.isComplete():
+            rejectMaybeLatin1(self.inner, "Record values", [self.location])
             self.name = self.keyType.name + self.inner.name + "Record"
 
     def __hash__(self):
@@ -3188,6 +3213,7 @@ class IDLRecordType(IDLParametrizedType):
             )
 
         self.inner = self.inner.complete(scope)
+        rejectMaybeLatin1(self.inner, "Record values", [self.location])
         self.name = self.keyType.name + self.inner.name + "Record"
         return self
 
@@ -3277,6 +3303,7 @@ class IDLObservableArrayType(IDLParametrizedType):
                 [self.location, self.inner.location],
             )
 
+        rejectMaybeLatin1(self.inner, "ObservableArray members", [self.location])
         self.name = self.inner.name + "ObservableArray"
         return self
 
@@ -3963,6 +3990,7 @@ class IDLBuiltinType(IDLType):
         "_clamped",
         "_rangeEnforced",
         "_withLegacyNullToEmptyString",
+        "_withMaybeLatin1",
         "_withAllowShared",
         "_withAllowLarge",
     )
@@ -3977,6 +4005,7 @@ class IDLBuiltinType(IDLType):
         legacyNullToEmptyString=False,
         allowShared=False,
         allowLarge=False,
+        maybeLatin1=False,
         attrLocation=[],
     ):
         """
@@ -3994,6 +4023,7 @@ class IDLBuiltinType(IDLType):
         self._clamped = None
         self._rangeEnforced = None
         self._withLegacyNullToEmptyString = None
+        self._withMaybeLatin1 = None
         self._withAllowShared = None
         self._withAllowLarge = None
         if self.isInteger():
@@ -4018,6 +4048,14 @@ class IDLBuiltinType(IDLType):
             raise WebIDLError(
                 "Non-string types cannot be [LegacyNullToEmptyString]", attrLocation
             )
+        if maybeLatin1:
+            if not self.isDOMString():
+                raise WebIDLError(
+                    "Types other than DOMString cannot be [MaybeLatin1]", attrLocation
+                )
+            self.maybeLatin1 = True
+            self.name = "MaybeLatin1" + self.name
+            self._extendedAttrDict["MaybeLatin1"] = True
         if self.isBufferSource():
             if allowShared:
                 self._allowShared = True
@@ -4076,12 +4114,25 @@ class IDLBuiltinType(IDLType):
         if not self._withLegacyNullToEmptyString:
             self._withLegacyNullToEmptyString = IDLBuiltinType(
                 self.location,
-                self.name,
+                BuiltinTypes[self._typeTag].name,
                 self._typeTag,
                 legacyNullToEmptyString=True,
+                maybeLatin1=self.maybeLatin1,
                 attrLocation=attrLocation,
             )
         return self._withLegacyNullToEmptyString
+
+    def withMaybeLatin1(self, attrLocation):
+        if not self._withMaybeLatin1:
+            self._withMaybeLatin1 = IDLBuiltinType(
+                self.location,
+                BuiltinTypes[self._typeTag].name,
+                self._typeTag,
+                legacyNullToEmptyString=self.legacyNullToEmptyString,
+                maybeLatin1=True,
+                attrLocation=attrLocation,
+            )
+        return self._withMaybeLatin1
 
     def withAllowShared(self, attrLocation):
         if not self._withAllowShared:
@@ -4318,10 +4369,21 @@ class IDLBuiltinType(IDLType):
                         "[LegacyNullToEmptyString] must take no identifier argument",
                         [attribute.location],
                     )
-                ret = self.withLegacyNullToEmptyString([
+                ret = ret.withLegacyNullToEmptyString([
                     self.location,
                     attribute.location,
                 ])
+            elif identifier == "MaybeLatin1":
+                if not self.isDOMString():
+                    raise WebIDLError(
+                        "[MaybeLatin1] only allowed on DOMStrings",
+                        [self.location, attribute.location],
+                    )
+                if not attribute.noArguments():
+                    raise WebIDLError(
+                        "[MaybeLatin1] must take no arguments", [attribute.location]
+                    )
+                ret = ret.withMaybeLatin1([self.location, attribute.location])
             elif identifier == "AllowShared":
                 if not attribute.noArguments():
                     raise WebIDLError(
@@ -4639,9 +4701,11 @@ class IDLValue(IDLObject):
                     )
 
             return IDLValue(self.location, type, self.value)
-        elif self.type.isDOMString() and type.legacyNullToEmptyString:
-            # LegacyNullToEmptyString is a different type for resolution reasons,
-            # however once you have a value it doesn't matter
+        elif self.type.isDOMString() and (
+            type.legacyNullToEmptyString or type.maybeLatin1
+        ):
+            # LegacyNullToEmptyString and MaybeLatin1 are different types for
+            # resolution reasons, however once you have a value it doesn't matter
             return self
 
         raise NoCoercionFoundError(
@@ -5089,6 +5153,14 @@ class IDLMaplikeOrSetlikeOrIterableBase(IDLInterfaceMember):
             assert not isinstance(t, IDLTypedefType)
             assert not isinstance(t.name, IDLUnresolvedIdentifier)
             self.valueType = t
+        for t in (self.keyType, self.valueType):
+            if t:
+                rejectMaybeLatin1(
+                    t,
+                    "Key and value types of %s declarations"
+                    % self.maplikeOrSetlikeOrIterableType,
+                    [self.location],
+                )
 
     def validate(self):
         IDLInterfaceMember.validate(self)
@@ -6346,6 +6418,7 @@ class IDLArgument(IDLObjectWithIdentifier):
                 identifier == "EnforceRange"
                 or identifier == "Clamp"
                 or identifier == "LegacyNullToEmptyString"
+                or identifier == "MaybeLatin1"
                 or identifier == "AllowShared"
                 or identifier == "AllowLarge"
             ):
@@ -6429,6 +6502,22 @@ class IDLArgument(IDLObjectWithIdentifier):
                 "Dictionary members cannot be [LegacyNullToEmptyString]",
                 [self.location],
             )
+        if self.dictionaryMember:
+            rejectMaybeLatin1(self.type, "Dictionary members", [self.location])
+        if self.variadic:
+            rejectMaybeLatin1(self.type, "Variadic arguments", [self.location])
+        if (
+            self.optional
+            and not self.defaultValue
+            and not self.variadic
+            and not self.dictionaryMember
+        ):
+            innerType = self.type.inner if self.type.nullable() else self.type
+            if innerType.isDOMString() and innerType.maybeLatin1:
+                raise WebIDLError(
+                    "Optional [MaybeLatin1] arguments must have a default value",
+                    [self.location],
+                )
         if self.type.isObservableArray():
             raise WebIDLError(
                 "%s cannot have an ObservableArray type"

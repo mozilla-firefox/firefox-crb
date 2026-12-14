@@ -2015,6 +2015,24 @@ where `T` is either `Element` or an interface that inherits from `Element`. This
 should only be used to implement the algorithms for that kind of reflected IDL
 attributes.
 
+### `[MaybeLatin1]`
+
+Applies to the `DOMString` type. Arguments and return values are represented
+by `mozilla::dom::MaybeLatin1String` instead of `nsAString`/`DOMString`, so
+that a JS string with Latin1 storage reaches the callee, and a Latin1 string
+from the callee reaches JS, without being inflated to UTF-16.
+
+An optional `[MaybeLatin1] DOMString` argument must have a default value. The
+attribute is not allowed on variadic arguments, on dictionary members, on
+sequence, record or `ObservableArray` members, on the key or value type of
+`maplike`, `setlike`, `iterable` or `async_iterable` declarations, or on
+return values of callbacks and JS-implemented interfaces.
+
+In a union the attribute only takes effect when the union is an argument:
+`GetAsMaybeLatin1String()` then returns a `const MaybeLatin1String&`. An owning
+union, such as a union return value or the getter of a union-typed attribute,
+stores the member as `nsString`, so the string is always UTF-16 there.
+
 When this attribute's getter is called, it will cache the JS reflection of the
 returned value on the JS object. The C++ getter will be passed an additional
 `bool*` argument before the result argument. If this argument is not `null` then
