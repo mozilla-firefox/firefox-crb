@@ -487,7 +487,7 @@ def test_artifact_dir(monkeypatch, tmp_path):
     monkeypatch.delenv("MOZ_DEVELOPER_REPO_DIR", raising=False)
     monkeypatch.delenv("MOZ_UPLOAD_DIR", raising=False)
     inst = bare(run_local=False)
-    assert inst.artifact_dir == os.getcwd()
+    assert inst.artifact_dir == str(Path.cwd())
     monkeypatch.setenv("MOZ_UPLOAD_DIR", "/upload")
     assert inst.artifact_dir == "/upload"
     inst.config["run_local"] = True
@@ -604,7 +604,7 @@ def test_process_results_ci_with_chrome_trace_and_simpleperf(monkeypatch, tmp_pa
     inst.chrome_trace = mock.Mock()
     inst.simpleperf_profiler = mock.Mock()
     inst.process_results([])
-    assert inst.config["raptor_json_path"] == str(Path(os.getcwd(), "local.json"))
+    assert inst.config["raptor_json_path"] == str(Path.cwd() / "local.json")
     inst.chrome_trace.output_trace.assert_called_once()
     inst.chrome_trace.clean.assert_called_once()
     inst.simpleperf_profiler.symbolicate.assert_called_once()

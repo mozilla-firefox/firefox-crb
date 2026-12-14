@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 
 PYTHON = "/usr/bin/env python"
-VENV_PATH = "%s/build/venv" % os.getcwd()
-ABS_WORK_DIR = str(Path(os.getcwd(), "build"))
+VENV_PATH = f"{Path.cwd()}/build/venv"
+ABS_WORK_DIR = str(Path.cwd() / "build")
 BINARY_PATH = str(Path(ABS_WORK_DIR, "application", "firefox", "firefox-bin"))
 INSTALLER_PATH = str(Path(ABS_WORK_DIR, "installer.tar.xz"))
 
@@ -26,5 +26,5 @@ config = {
         "install",
         "run-tests",
     ],
-    "tooltool_cache": str(Path(os.getcwd(), "tooltool_cache")),
+    "tooltool_cache": str(Path.cwd() / "tooltool_cache"),
 }
