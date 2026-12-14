@@ -429,6 +429,15 @@ export class IPProtectionToolbarButton {
     let messageId;
     let visitedSites;
     let hideCheckmark;
+
+    // First checking this allows us to set `firstPageLoaded` boolean,
+    // even if we ultimately show a message for an excluded page.
+    if (lazy.IPPProxyManager.showConfirmationForBrowserStartup) {
+      messageId =
+        IPProtectionToolbarButton.AUTOSTART_CONFIRMATION_HINT_MESSAGE_ID;
+      hideCheckmark = false;
+    }
+
     if (
       this.isExceptionsFeatureEnabled &&
       status.isActive &&
@@ -458,17 +467,14 @@ export class IPProtectionToolbarButton {
         IPProtectionToolbarButton.INCLUDED_CONFIRMATION_HINT_MESSAGE_ID;
       visitedSites = this.#visitedIncludedSites;
       hideCheckmark = false;
-    } else if (lazy.IPPProxyManager.showConfirmationForBrowserStartup) {
-      messageId =
-        IPProtectionToolbarButton.AUTOSTART_CONFIRMATION_HINT_MESSAGE_ID;
-      hideCheckmark = false;
     }
-    else {
+
+    if (!messageId) {
       return;
     }
 
     // Only check visited sites if for inclusion/exclusion rule
-    if (!!visitedSites) {
+    if (visitedSites) {
       if (visitedSites.has(siteOrigin)) {
         return;
       }

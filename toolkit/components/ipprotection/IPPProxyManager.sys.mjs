@@ -288,6 +288,22 @@ class IPPProxyManagerSingleton extends EventTarget {
     this.handleProxyErrorEvent = this.#handleProxyErrorEvent.bind(this);
     this.handleEvent = this.#handleEvent.bind(this);
     this.observeOfflineStatus = this.#observeOfflineStatus.bind(this);
+
+    // This prevents a specific bug: If auto-on is turned on and then
+    // VPN is manually activate for first time since browser launch,
+    // we would mistakenly show a message.
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "autoStartPref",
+      AUTOSTART_PREF,
+      false,
+      () => {
+        // Changed mid-session, so any activation from now on isn't a startup one.
+        this.#firstPageLoaded = true;
+      }
+    );
+    // It doesn't update unless it's been called once, so call it once (and do nothing with it).
+    this.autoStartPref;
   }
 
   init() {
@@ -401,8 +417,7 @@ class IPPProxyManagerSingleton extends EventTarget {
     // prematurely set firstPageLoaded, and never show the message.
     this.#firstPageLoaded = true;
 
-    let autoStartPrefIsActive = Services.prefs.getBoolPref(AUTOSTART_PREF, false);
-    return autoStartPrefIsActive;
+    return this.autoStartPref;
   }
 
   /**
