@@ -601,6 +601,10 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   // See nsDocShellLoadState::PageSwapFired.
   bool mLoadStatePageSwapFired = false;
 
+#ifdef ANDROID
+  uint32_t mAppLinkLaunchType = 0;
+#endif
+
   // Indicates if this load is a download.
   bool mIsDownload = false;
 

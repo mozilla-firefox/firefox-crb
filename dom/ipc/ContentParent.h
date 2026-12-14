@@ -1225,7 +1225,8 @@ class ContentParent final : public PContentParent,
       mozilla::performance::pageload_event::PageloadEventData&&
           aPageLoadEventData,
       const TimeStamp& aNavigationStartTime,
-      const MaybeDiscarded<BrowsingContext>& aBrowsingContext);
+      const MaybeDiscarded<BrowsingContext>& aBrowsingContext,
+      const MaybeDiscarded<WindowContext>& aWindowContext);
   mozilla::ipc::IPCResult RecvRecordOrigin(const uint32_t& aMetricId,
                                            const nsACString& aOrigin);
   mozilla::ipc::IPCResult RecvReportContentBlockingLog(
@@ -1519,8 +1520,7 @@ class ContentParent final : public PContentParent,
   void RecordAndroidAppLinkTelemetry(
       mozilla::performance::pageload_event::PageloadEventData*
           aPageLoadEventData,
-      const TimeStamp& aNavStartTime,
-      CanonicalBrowsingContext* aBrowsingContext);
+      const TimeStamp& aNavStartTime, uint32_t aAppLinkLaunchType);
 
  private:
   // If you add strong pointers to cycle collected objects here, be sure to

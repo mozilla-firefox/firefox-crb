@@ -238,6 +238,7 @@ nsDocShellLoadState::nsDocShellLoadState(
       // the original state.
       mSpeculativeListener = originalState->TakeSpeculativeListener();
       MOZ_ASSERT(mSpeculativeChannelId.isSome() == !!mSpeculativeListener);
+      mAppLinkLaunchType = originalState->mAppLinkLaunchType;
     } else {
       if (!nsContentUtils::IsProcessSpecificIdFrom(mLoadIdentifier,
                                                    cp->ChildID())) {
@@ -388,6 +389,7 @@ nsDocShellLoadState::nsDocShellLoadState(const nsDocShellLoadState& aOther)
       mForceMediaDocument(aOther.mForceMediaDocument),
       mHttpsUpgradeTelemetry(aOther.mHttpsUpgradeTelemetry),
       mNavigationAPIState(aOther.mNavigationAPIState),
+      mAppLinkLaunchType(aOther.mAppLinkLaunchType),
       mIsInitialAboutBlankHandlingProhibited(
           aOther.mIsInitialAboutBlankHandlingProhibited) {
   MOZ_DIAGNOSTIC_ASSERT(

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.has("beforeunload")) {
+    addEventListener("beforeunload", () => {});
+  }
+  addEventListener("load", () => {
+    new BroadcastChannel("applink").postMessage(location.href);
+    const click = params.get("click");
+    if (click) {
+      setTimeout(() => {
+        const link = document.createElement("a");
+        link.href = click;
+        document.body.append(link);
+        link.click();
+      });
+    }
+  });
+</script>
+<body></body>
