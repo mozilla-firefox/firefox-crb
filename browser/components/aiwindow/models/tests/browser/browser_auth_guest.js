@@ -3,6 +3,9 @@
 
 "use strict";
 
+const { AccessService } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
+);
 const { GuestAuthProviderImpl } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/auth/GuestAuthProviderImpl.sys.mjs"
 );
@@ -228,6 +231,7 @@ add_task(async function test_signIn_fetch_guests_disabled() {
         const showUnavailable = sb
           .stub(ToUSpotlight, "showUnavailable")
           .resolves(true);
+        const reportError = sb.spy(AccessService, "reportError");
         try {
           const impl = new GuestAuthProviderImpl();
           let fallbacks = 0;
@@ -245,8 +249,14 @@ add_task(async function test_signIn_fetch_guests_disabled() {
             showUnavailable.calledOnce,
             "The unavailable Spotlight is shown"
           );
+          Assert.deepEqual(
+            reportError.returnValues,
+            ["guest_kill_switch"],
+            "The kill switch is reported to AccessService"
+          );
         } finally {
           sb.restore();
+          AccessService.reportSuccess();
         }
       }
     );
