@@ -59,6 +59,26 @@ class TestGypProcessor(unittest.TestCase):
             ],
         )
 
+    def test_defaults_of_given_variables(self):
+        config = MockConfig(
+            mozpath.join(data_path, "gyp-defaults"), extra_substs={"CC_TYPE": "clang"}
+        )
+        gyp_dir_attrs = SimpleNamespace(
+            no_chromium=True, variables={"given": "value"}, root_targets=[]
+        )
+        path = mozpath.join(config.topsrcdir, "test.gyp")
+        with BuildReader(config)._gyp_worker_pool as executor:
+            processor = GypProcessor(
+                config, gyp_dir_attrs, path, "out", executor, {}, []
+            )
+            _, targets, _ = processor._gyp_loader_future.result()
+
+        (target,) = targets.values()
+        self.assertEqual(
+            target["configurations"]["Default"]["defines"],
+            ["GIVEN=value", "DEFAULT=default"],
+        )
+
 
 class TestGypRootTargets(unittest.TestCase):
     def processed_libraries(self, root_targets):
