@@ -27,8 +27,8 @@ import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview
  */
 
 const TOOLBAR_ID = "smart-actions-toolbar";
-const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 const VISIBLE_PREF = "browser.smartwindow.actionsToolbar.visible";
+const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
 
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
@@ -65,6 +65,9 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "SmartActionsToolbar",
       maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
     }),
+  getCustomPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   // How many buttons show in all, so their labels fit.
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
   // Asks for suggestions on eligible new pages without a click.
@@ -76,13 +79,6 @@ const lazy = XPCOMUtils.declareLazy({
   toolbarKeyNav: {
     pref: "browser.toolbars.keyboard_navigation",
     onUpdate: () => SmartActionsToolbar.updateAll(),
-  },
-  // Template for the selected chat model, which answers with JSON actions that
-  // each have a type, a label and an optional detail.
-  // TODO: Bug 2093449 - review the page content the default prompt includes
-  prompt: {
-    pref: PROMPT_PREF,
-    onUpdate: forgetSuggestions,
   },
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
@@ -284,7 +280,7 @@ const JOURNEY_TOPICS = [
   "smartwindow-journey-dismissed",
   "smartwindow-journey-resumed",
 ];
-let observingJourneys = false;
+let observingChanges = false;
 const onJourneysChanged = () => SmartActionsToolbar.updateAll();
 
 /**
@@ -416,7 +412,6 @@ async function requestSuggestions(tab, signal, request) {
   const local = shownLocalActions(tab.linkedBrowser);
   return lazy.generateFromPrompt(
     tab,
-    SmartActionsToolbar.prompt,
     suggestionTypes(tab.documentGlobal, local),
     // While the bar shows, enough for an open sidebar's starters too.
     suggestionCount(local) + (lazy.visible ? lazy.MAX_SIDEBAR_STARTERS : 0),
@@ -738,17 +733,6 @@ function render(win, actions) {
 
 export const SmartActionsToolbar = {
   /**
-   * @returns {string} The prompt template, using the default for an empty
-   *   override.
-   */
-  get prompt() {
-    return (
-      lazy.prompt ||
-      Services.prefs.getDefaultBranch("").getStringPref(PROMPT_PREF)
-    );
-  },
-
-  /**
    * @param {ChromeWindow} win
    */
   init(win) {
@@ -759,8 +743,9 @@ export const SmartActionsToolbar = {
         "smartwindow-sidebar-starters-changed"
       );
     }
-    if (!observingJourneys) {
-      observingJourneys = true;
+    if (!observingChanges) {
+      observingChanges = true;
+      Services.prefs.addObserver(CUSTOM_PROMPTS_PREF, forgetSuggestions);
       for (const topic of JOURNEY_TOPICS) {
         Services.obs.addObserver(onJourneysChanged, topic);
       }
@@ -967,6 +952,9 @@ export const SmartActionsToolbar = {
     const state = windowStates.get(win);
     const toolbar = win.document.getElementById(TOOLBAR_ID);
     const request = state?.requests.get(state.page);
+    const customPrompt = lazy.getCustomPrompt(
+      lazy.MODEL_FEATURES.SMART_ACTIONS
+    );
     return {
       page: state?.page,
       pageInfo: pageInfo(win.gBrowser.selectedBrowser, redrawWindow),
@@ -980,17 +968,17 @@ export const SmartActionsToolbar = {
       // A prompt's answer has the suggestions.
       request: request && {
         ...request,
-        settings: { skipPlaceholders: lazy.skipPlaceholders },
+        settings: {
+          prompt: customPrompt ? "custom" : "default",
+          skipPlaceholders: lazy.skipPlaceholders,
+        },
         suggestions: "answer" in request ? undefined : request.suggestions,
       },
       prefs: {
         autoSuggest: lazy.autoSuggest,
         localActions: lazy.showLocalActions,
         actionCount: lazy.actionCount,
-        prompt:
-          lazy.prompt && Services.prefs.prefHasUserValue(PROMPT_PREF)
-            ? lazy.prompt
-            : "default",
+        prompt: customPrompt || "default",
       },
     };
   },
