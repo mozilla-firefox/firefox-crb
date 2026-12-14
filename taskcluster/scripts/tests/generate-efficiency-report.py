@@ -38,6 +38,16 @@ BLOCKER_OBSERVATIONS = {
     "transient_error": "transient selector lookup error",
     "unsupported": "unsupported selector strategy",
 }
+ASSERTION_DETAILS = {
+    "not_found": "The expected element did not appear.",
+    "wrong_state": "The element did not satisfy the expected state.",
+    "still_present": "The element was expected to disappear but remained visible.",
+    "appeared": "An element that was expected to stay absent appeared.",
+    "never_settled": "The element did not settle into the expected state before the wait expired.",
+    "collection_unsatisfied": "The collection did not satisfy the expected conditions.",
+    "condition_timeout": "The condition did not become true within the wait window.",
+    "not_arrived": "The expected page or element group did not become ready.",
+}
 
 
 def load_module(path):
@@ -100,6 +110,20 @@ def record_triage_event(failure, payload):
     failure["failed_step"] = event
 
 
+def finish_test(current, failures, *, interrupted=False):
+    if current is None or current["status"] == "Failed":
+        return
+    outcome = (current.get("terminal") or {}).get("outcome")
+    if outcome == "INAPPLICABLE" and not current.get("app_crash"):
+        current["status"] = "Inapplicable"
+        failures.append(current)
+    elif current["status"] == "Skipped" and outcome == "FAIL":
+        current["status"] = "Failed"
+        failures.append(current)
+    elif interrupted and current["status"] == "Incomplete":
+        failures.append(current)
+
+
 def read_failures(logcat, effpretty, *, triage=False):
     failures = []
     current = None
@@ -115,8 +139,18 @@ def read_failures(logcat, effpretty, *, triage=False):
                 )
                 if marker:
                     action, name = marker.groups()
+                    if action in {"ignored", "assumption failed"} and triage:
+                        if (
+                            current
+                            and current["name"] == name
+                            and current["status"] == "Incomplete"
+                        ):
+                            current["status"] = "Skipped"
+                        continue
                     if action in {"ignored", "assumption failed", "finished"}:
                         if current and current["name"] == name:
+                            if action == "finished":
+                                finish_test(current, failures)
                             current = None
                         continue
                     if (
@@ -124,8 +158,7 @@ def read_failures(logcat, effpretty, *, triage=False):
                         or current is None
                         or current["name"] != name
                     ):
-                        if current and current["status"] == "Incomplete":
-                            failures.append(current)
+                        finish_test(current, failures, interrupted=True)
                         current = {
                             "name": name,
                             "lines": [],
@@ -158,8 +191,7 @@ def read_failures(logcat, effpretty, *, triage=False):
             shot = SHOT.search(payload) if kind == "structured" else None
             if shot:
                 current["screenshots"].append(shot[1])
-    if current and current["status"] == "Incomplete":
-        failures.append(current)
+    finish_test(current, failures, interrupted=True)
     return failures
 
 
@@ -176,6 +208,22 @@ def read_flaky_test_names(results):
         if case.get("flaky") == "true":
             flaky.add(name)
     return {name for name in flaky if names[name] == 1}
+
+
+def junit_may_contain_skips(results):
+    try:
+        report = ElementTree.parse(results / "FullJUnitReport.xml")
+    except (OSError, ElementTree.ParseError):
+        return True
+    suites = list(report.iter("testsuite"))
+    return (
+        not suites
+        or any(
+            suite.get("skipped") != "0" or suite.get("disabled", "0") != "0"
+            for suite in suites
+        )
+        or next(report.iter("skipped"), None) is not None
+    )
 
 
 def readiness_detail(step, phase="Page readiness"):
@@ -235,8 +283,30 @@ def test_triage(failure):
     terminal = failure.get("terminal") or {}
     origins = terminal.get("failureOrigins") or []
     step = failure.get("failed_step") or {}
+    kind = terminal.get("terminalFailureKind")
+    reason = terminal.get("terminalFailureReason")
+    if not isinstance(reason, str):
+        reason = None
+    assertion_detail = ASSERTION_DETAILS.get(
+        reason, "A test check reported a failed assertion."
+    )
     if failure.get("app_crash"):
         return "App crash", "AndroidRuntime reported a crash in the test's app process."
+    if failure["status"] == "Inapplicable":
+        detail = (
+            "This test requires a camera on the device."
+            if reason == "camera_unavailable"
+            else "A required capability was unavailable in this configuration."
+        )
+        return "Inapplicable", detail
+    if kind == "infrastructure":
+        detail = {
+            "device_connection_lost": "The device connection was lost during the attempt.",
+            "camera_service_unavailable": "The device advertises a camera, but the camera service could not enumerate one.",
+        }.get(reason, "The runner reported an infrastructure error during the attempt.")
+        if "cleanup" in origins and "body" in origins:
+            detail += " Cleanup also failed."
+        return "Test infrastructure", detail
     if "setup" in origins:
         return "Harness setup", "The attempt ended during setup."
     if "cleanup" in origins and "body" not in origins:
@@ -246,20 +316,41 @@ def test_triage(failure):
     if failure["status"] == "Incomplete" and "body" not in origins:
         return "Unknown", "The available evidence did not identify a failing phase."
 
-    if step.get("verb") == "page_readiness":
+    if kind == "locator":
+        label = "Selector lookup"
+        detail = {
+            "not_found": "The required selector was missing.",
+            "unsupported_strategy": "The selector could not be queried with this lookup strategy.",
+            "resolution_error": "The selector lookup raised an error.",
+        }.get(reason, "A harness lookup failed.")
+        if step.get("verb") == "navigate":
+            detail += " " + navigation_detail(step)
+        elif step.get("failure") == reason and step.get("selector"):
+            detail += f" The selector was {step['selector']}."
+    elif kind == "assertion" and reason is not None and reason != step.get("failure"):
+        label, detail = "Test assertion", assertion_detail
+        if (
+            step.get("verb") == "navigate"
+            and step.get("navigationFailureReason") == reason
+        ):
+            detail += " " + navigation_detail(step)
+    elif step.get("verb") == "page_readiness":
         label, detail = "Harness readiness", readiness_detail(step)
     elif step.get("verb") == "navigate" or step.get("navigationEdge"):
         label, detail = "Harness navigation", navigation_detail(step)
-    elif step.get("failureCategory") == "harness":
+    elif kind == "harness" or step.get("failureCategory") == "harness":
         label, detail = "Harness step", "A harness operation reported a failure."
-    elif step.get("failureCategory") == "assertion" or terminal.get(
-        "terminalThrowableType"
-    ) in {
-        "java.lang.AssertionError",
-        "org.junit.ComparisonFailure",
-        "junit.framework.AssertionFailedError",
-    }:
-        label, detail = "Test assertion", "A test check reported a failed assertion."
+    elif (
+        kind == "assertion"
+        or step.get("failureCategory") == "assertion"
+        or terminal.get("terminalThrowableType")
+        in {
+            "java.lang.AssertionError",
+            "org.junit.ComparisonFailure",
+            "junit.framework.AssertionFailedError",
+        }
+    ):
+        label, detail = "Test assertion", assertion_detail
     else:
         label, detail = "Test failed", "The test runner recorded a failure."
     if "cleanup" in origins:
@@ -300,6 +391,10 @@ def render_triage(
         if failure["status"] == "Failed" and name in flaky_tests and names[name] == 1:
             label = "Passed after retry"
             action = "Review the first failed attempt."
+        elif label == "Inapplicable":
+            action = "Use a configuration that supplies the required capability."
+        elif label == "Test infrastructure":
+            action = "Check the device and runner logs."
         elif label == "Unknown":
             action = "Inspect the Treeherder job log."
         phase = (failure.get("failed_step") or {}).get("failurePhase")
@@ -344,17 +439,33 @@ def generate_report(
         failures.extend(
             read_failures(logcat, effpretty, triage=flank_exit_code is not None)
         )
+    if flank_exit_code == 0:
+        failures = [
+            failure for failure in failures if failure["status"] == "Inapplicable"
+        ]
+        if not failures:
+            for warning in warnings:
+                logging.warning("Could not verify inapplicable outcomes: %s", warning)
+            return
+        title = "Inapplicable tests"
+    elif any(failure["status"] == "Inapplicable" for failure in failures):
+        failures.sort(key=lambda failure: failure["status"] == "Inapplicable")
+        title = "Failed, incomplete, and inapplicable tests"
+    else:
+        title = "Failed and incomplete tests"
     parts = [
-        """<!doctype html><html lang="en"><meta charset="utf-8">
+        f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Failed and incomplete tests</title>
+<title>{title}</title>"""
+        """
 <style>
 body { margin: 1rem; font-family: sans-serif; overflow-wrap: anywhere; }
 section { margin-block: 2rem; }
 .log-and-screenshot { display: flex; gap: 1rem; align-items: start; }
 pre { flex: 1; min-inline-size: 0; margin: 0; overflow: auto; white-space: pre; line-height: 1.5; }
 img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
-</style><body><h1>Failed and incomplete tests</h1>"""
+</style><body>"""
+        f"<h1>{title}</h1>"
     ]
     results = results or artifacts
     matrix_file = results / "matrix_ids.json"
@@ -399,7 +510,7 @@ img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
         )
     if len(failures) > MAX_FAILURES:
         parts.append(
-            f"<p>Showing the first {MAX_FAILURES} of {len(failures)} failed or incomplete tests; remaining tests omitted to limit file size.</p>"
+            f"<p>Showing the first {MAX_FAILURES} of {len(failures)} reported tests; remaining tests omitted to limit file size.</p>"
         )
     for index, failure in enumerate(failures[:MAX_FAILURES], 1):
         parts.append(
@@ -437,7 +548,7 @@ img { inline-size: 30%; max-inline-size: 360px; block-size: auto; }
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     parser = argparse.ArgumentParser(
-        description="Report up to 25 failed or incomplete tests with logs and screenshots."
+        description="Report failed, incomplete, or inapplicable tests with diagnostics."
     )
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--output", type=Path)
@@ -450,6 +561,8 @@ def main():
     args = parser.parse_args()
     output = args.output or args.results.parent / "HtmlEfficiencyReport.html"
     if args.fetch:
+        if args.flank_exit_code == 0 and not junit_may_contain_skips(args.results):
+            return
         with tempfile.TemporaryDirectory(prefix="efficiency-report-") as directory:
             artifacts = Path(directory)
             try:

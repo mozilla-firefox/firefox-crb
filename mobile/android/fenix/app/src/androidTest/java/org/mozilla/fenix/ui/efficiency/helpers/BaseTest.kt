@@ -4,6 +4,8 @@
 
 package org.mozilla.fenix.ui.efficiency.helpers
 
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
 import android.util.Log
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule as AndroidComposeTestRuleV2
@@ -25,6 +27,7 @@ import org.mozilla.fenix.helpers.IdlingResourceHelper.unregisterAllIdlingResourc
 import org.mozilla.fenix.helpers.TestHelper.appContext
 import org.mozilla.fenix.helpers.TestHelper.exitMenu
 import org.mozilla.fenix.helpers.perf.DetectMemoryLeaksRule
+import org.mozilla.fenix.ui.efficiency.core.EffInapplicable
 import org.mozilla.fenix.ui.efficiency.logging.AttemptFinalization
 import org.mozilla.fenix.ui.efficiency.logging.DiagnosticFaultInjection
 import org.mozilla.fenix.ui.efficiency.logging.TestLogging
@@ -151,6 +154,7 @@ abstract class BaseTest(
                     finalFailure = t
                 } finally {
                     attemptFinalization.finishCleanup()
+                    finalFailure = attemptFinalization.failureAfterCleanup(finalFailure)
                     try {
                         reporter.record(
                             "attemptEnd",
@@ -401,10 +405,17 @@ abstract class BaseTest(
             }
 
             override fun skipped(e: org.junit.AssumptionViolatedException, description: Description) {
-                attemptFinalization.recordBody(TestStatus.SKIP)
-                installedReporter().testEnd(description.displayName, TestStatus.SKIP)
+                val status = if (e is EffInapplicable) TestStatus.INAPPLICABLE else TestStatus.SKIP
+                attemptFinalization.recordBody(status)
+                installedReporter().testEnd(description.displayName, status)
             }
         }
+
+    protected fun requireCamera() {
+        requireUsableCamera(appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            appContext.getSystemService(CameraManager::class.java)?.cameraIdList
+        }
+    }
 
     /**
      * Leak detection for every efficiency test, gated on the `detect-leaks` runner argument.
