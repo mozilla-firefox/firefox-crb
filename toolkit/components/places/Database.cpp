@@ -1444,6 +1444,13 @@ nsresult Database::InitSchema(bool* aDatabaseMigrated) {
 
       // Firefox 162 uses schema version 89
 
+      if (currentSchemaVersion < 90) {
+        rv = MigrateV90Up();
+        NS_ENSURE_SUCCESS(rv, rv);
+      }
+
+      // Firefox 164 uses schema version 90
+
       // Schema Upgrades must add migration code here.
       // >>> IMPORTANT! <<<
       // NEVER MIX UP SYNC AND ASYNC EXECUTION IN MIGRATORS, YOU MAY LOCK THE
@@ -2497,6 +2504,17 @@ nsresult Database::MigrateV88Up() {
 nsresult Database::MigrateV89Up() {
   return mMainConn->ExecuteSimpleSQL(
       CREATE_IDX_MOZ_ICONS_TO_PAGES_ICON("favicons."));
+}
+
+nsresult Database::MigrateV90Up() {
+  // Copying icons across pages used to copy all the versions of an icon, so
+  // some databases accumulated millions of relations that can't be returned.
+  // Removing them is too expensive for a synchronous migration, so it's done
+  // in the background, in small chunks, by PlacesExpiration, which removes
+  // this key once done.
+  return mMainConn->ExecuteSimpleSQL(
+      "INSERT OR REPLACE INTO moz_meta (key, value) "
+      "VALUES ('favicons/remove_shadowed_relations', 1)"_ns);
 }
 
 int64_t Database::CreateMobileRoot() {
