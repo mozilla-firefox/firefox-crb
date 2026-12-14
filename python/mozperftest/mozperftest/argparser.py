@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import copy
 import inspect
-import os
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
@@ -166,7 +165,6 @@ class PerftestArgumentParser(ArgumentParser):
             self, usage=self.__doc__, conflict_handler="resolve", **kwargs
         )
         # XXX see if this list will vary depending on the flavor & app
-        self.oldcwd = os.getcwd()
         self.app = app
         if not self.app and build_obj:
             if conditions.is_android(build_obj):

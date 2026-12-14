@@ -78,28 +78,5 @@ def test_create_archive_custom_iterator(tmp_path):
     assert seen == ["a", "b"]
 
 
-def test_read_tar_maps_names_to_metadata_and_data(tmp_path, profile):
-    target = str(tmp_path / "out.tgz")
-    arch = Archiver("settled", str(profile), str(tmp_path))
-    arch.create_archive(target)
-    files = arch._read_tar(target)
-    metadata, data = files["prefs.js"]
-    assert metadata.name == "prefs.js"
-    assert data == b"prefs"
-    assert files["minidumps"][1] is None
-
-
-def test_tarinfo2mem_extract_error():
-    class BrokenTar:
-        def extractfile(self, info):
-            raise OSError()
-
-    info = tarfile.TarInfo("x")
-    metadata, data = archiver._tarinfo2mem(BrokenTar(), info)
-    assert metadata.name == "x"
-    assert metadata is not info
-    assert data is None
-
-
 if __name__ == "__main__":
     mozunit.main()

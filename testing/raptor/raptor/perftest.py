@@ -210,7 +210,6 @@ class Perftest(metaclass=ABCMeta):
         self.browser_name = None
         self.browser_version = None
 
-        self.raptor_venv = str(Path.cwd() / "raptor-venv")
         self.installerpath = installerpath
         self.playback = None
         self.benchmark = None
@@ -221,7 +220,6 @@ class Perftest(metaclass=ABCMeta):
         self.simpleperf_profiler = None
         self.perf_profiler = None
         self.device = None
-        self.runtime_error = None
         self.profile_class = profile_class or app
         # Use the `chromium` profile class for custom-car
         if app in ["custom-car"]:

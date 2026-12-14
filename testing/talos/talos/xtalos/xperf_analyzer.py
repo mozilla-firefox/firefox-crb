@@ -381,9 +381,6 @@ class XPerfEvent:
     def set_attr(self, attr):
         self.attr = attr
 
-    def get_attr(self):
-        return self.attr
-
     def set_whiteboard(self, data):
         self.whiteboard = data
 
@@ -434,9 +431,6 @@ class EventExpression(metaclass=ABCMeta):
 
     def set_attr(self, attr):
         self.attr = attr
-
-    def get_attr(self):
-        return self.attr
 
     def get_field_index(self, key, field):
         return self.attr.get_field_index(key, field)
@@ -1138,9 +1132,6 @@ if __name__ == "__main__":
         # This is merely sample code for running analyses.
 
         with XPerfFile(**vars(args)) as etl:
-
-            def null_output(attr):
-                pass
 
             def structured_output(attr):
                 print(f"Results: [{attr.get_results()!r}]")

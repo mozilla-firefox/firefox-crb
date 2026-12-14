@@ -60,9 +60,6 @@ class Metadata(MachLogger):
     def get_tags(self):
         return self._tags
 
-    def update_options(self, name, options):
-        self.options[name].update(options)
-
     def get_options(self, name):
         return self.options[name]
 

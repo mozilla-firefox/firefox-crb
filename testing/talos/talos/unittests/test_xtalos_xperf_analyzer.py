@@ -312,7 +312,6 @@ def test_event_matches_own_name_and_converts_timestamp():
     evt = XPerfEvent("Foo")
     attr = _StubAttr({"Foo": {"TimeStamp": 1}})
     evt.set_attr(attr)
-    assert evt.get_attr() is attr
     assert evt.do_match(["Bar", "5"]) is False
     assert evt.do_match(["Foo", "2500"]) is True
     assert evt.get_timestamp() == 2.5
@@ -333,7 +332,6 @@ def test_nth_delegates_and_rejects_foreign_event():
     nth = Nth(2, inner)
     attr = _StubAttr({})
     nth.set_attr(attr)
-    assert nth.get_attr() is attr
     nth.set_whiteboard({XPerfEvent.EVENT_DATA_PID: 1})
     assert nth.get_whiteboard() == {XPerfEvent.EVENT_DATA_PID: 1}
     inner.timestamp = 7.0

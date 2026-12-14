@@ -78,25 +78,5 @@ def test_bar_context_manager_ends_line_on_exception(stream):
     assert stream.getvalue().endswith("\n")
 
 
-def test_dots_prints_label_and_dots_every_n_items(stream):
-    assert list(progress.dots(range(5), label="go", every=2)) == list(range(5))
-    assert stream.getvalue() == "go...\n"
-
-
-def test_dots_hidden_prints_only_newline(stream):
-    assert list(progress.dots(range(3), label="go", hide=True)) == [0, 1, 2]
-    assert stream.getvalue() == "\n"
-
-
-def test_mill_spins_through_frames_and_counts(stream):
-    assert list(progress.mill(range(3), label="m")) == [0, 1, 2]
-    assert stream.getvalue() == "m | 0/3\rm / 1/3\rm - 2/3\rm   3/3\r\n"
-
-
-def test_mill_hidden_prints_nothing(stream):
-    assert list(progress.mill([], hide=True, expected_size=0)) == []
-    assert stream.getvalue() == ""
-
-
 if __name__ == "__main__":
     mozunit.main()

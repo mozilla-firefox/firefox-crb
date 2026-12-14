@@ -27,9 +27,6 @@ from redo import retry
 from requests.packages.urllib3.util.retry import Retry
 
 RETRY_SLEEP = 10
-API_ROOT = "https://firefox-ci-tc.services.mozilla.com/api/index/v1"
-MULTI_REVISION_ROOT = f"{API_ROOT}/namespaces"
-MULTI_TASK_ROOT = f"{API_ROOT}/tasks"
 ON_TRY = "MOZ_AUTOMATION" in os.environ
 DOWNLOAD_TIMEOUT = 30
 PERF_METRICS_MATCHER = re.compile(r"(perfMetrics.*)")
@@ -446,22 +443,6 @@ def convert_day(day):
         datetime.strptime(day, "%Y.%m.%d")
 
     return day
-
-
-def get_revision_namespace_url(route, day="yesterday"):
-    """Builds a URL to obtain all the namespaces of a given build route for a single day."""
-    day = convert_day(day)
-    return f"""{MULTI_REVISION_ROOT}/{route}.{day}.revision"""
-
-
-def get_multi_tasks_url(route, revision, day="yesterday"):
-    """Builds a URL to obtain all the tasks of a given build route for a single day.
-
-    If previous is true, then we get builds from the previous day,
-    otherwise, we look at the current day.
-    """
-    day = convert_day(day)
-    return f"""{MULTI_TASK_ROOT}/{route}.{day}.revision.{revision}"""
 
 
 def strtobool(val):

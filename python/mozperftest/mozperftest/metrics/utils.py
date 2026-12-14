@@ -51,23 +51,6 @@ def has_callable_method(obj, method_name):
     return False
 
 
-def open_file(path):
-    """Opens a file and returns its contents.
-
-    :param path str: Path to the file, if it's a
-        JSON, then a dict will be returned, otherwise,
-        the raw contents (not split by line) will be
-        returned.
-    :return dict/str: Returns a dict for JSON data, and
-        a str for any other type.
-    """
-    print(f"Reading {path}")
-    with open(path) as f:
-        if pathlib.Path(path).suffix == ".json":
-            return json.load(f)
-        return f.read()
-
-
 def write_json(data, path, file):
     """Writes data to a JSON file.
 

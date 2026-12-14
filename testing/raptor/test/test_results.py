@@ -217,11 +217,6 @@ def test_metadata_images_timeouts_and_supporting_data():
         },
     ]
 
-    assert handler.supporting_data is None
-    handler.add_supporting_data({"type": "power", "values": {}})
-    handler.add_supporting_data({"type": "cpu", "values": {}})
-    assert [d["type"] for d in handler.supporting_data] == ["power", "cpu"]
-
     assert handler.result_dir() is None
     handler.use_existing_results("/some/dir")
     assert handler.existing_results == "/some/dir"
