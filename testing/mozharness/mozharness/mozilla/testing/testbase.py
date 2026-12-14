@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import ssl
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -250,8 +251,7 @@ class TestingMixin(
             # Check if the URL exists. If not, use none to allow mozcrash to auto-check for symbols
             try:
                 if symbols_url:
-                    self._urlopen(symbols_url, timeout=120)
-                    self.symbols_url = symbols_url
+                    self.symbols_url = self._query_existing_symbols_url(symbols_url)
             except Exception as ex:
                 self.warning(
                     "Cannot open symbols url %s (installer url: %s): %s"
@@ -268,6 +268,24 @@ class TestingMixin(
             )
 
         return self.symbols_url
+
+    def _query_existing_symbols_url(self, symbols_url):
+        """Return symbols_url if it exists. Multi-locale artifact builds
+        publish the archive in public/build/ but not in public/build/en-US/,
+        so on a 404 for an en-US URL return the public/build/ URL instead."""
+        try:
+            self._urlopen(symbols_url, timeout=120)
+            return symbols_url
+        except urllib.error.HTTPError as ex:
+            parts = urlparse(symbols_url)
+            if ex.code != 404 or "/build/en-US/" not in parts.path:
+                raise
+        fallback_url = parts._replace(
+            path=parts.path.replace("/build/en-US/", "/build/")
+        ).geturl()
+        self.info(f"{symbols_url} not found, trying {fallback_url}")
+        self._urlopen(fallback_url, timeout=120)
+        return fallback_url
 
     def query_gtest_symbols_url(self):
         """Return the URL of the symbols for the gtest libxul, or None if the
