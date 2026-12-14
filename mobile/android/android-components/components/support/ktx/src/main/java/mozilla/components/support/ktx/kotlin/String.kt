@@ -42,6 +42,8 @@ private val re =
         val phoneish = "^\\s*tel:\\S?\\d+\\S*\\s*$".toRegex(IGNORE_CASE)
         val emailish = "^\\s*mailto:\\w+\\S*\\s*$".toRegex(IGNORE_CASE)
         val geoish = "^\\s*geo:\\S*\\d+\\S*\\s*$".toRegex(IGNORE_CASE)
+        val WEBAUTHN_RP_ID_REGEX =
+            Regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$")
     }
 
 private const val MAILTO = "mailto:"
@@ -55,6 +57,7 @@ private const val FILE_PREFIX = "file://"
 private const val MAX_VALID_PORT = 65_535
 private const val SPACE = " "
 private const val UNDERSCORE = "_"
+private const val MAX_WEBAUTHN_RP_ID_LENGTH = 253
 
 /**
  * Shortens URLs to be more user friendly.
@@ -547,3 +550,19 @@ fun String.toWellFormed(): String {
     }
     return result?.toString() ?: this
 }
+
+/**
+ * Checks whether this [String] is a valid WebAuthn Relying Party ID (RP ID).
+ *
+ * A valid RP ID must be a lowercase ASCII domain host of up to 253 characters containing at least two dot-separated
+ * labels:
+ * - Preceding labels must be 1–63 characters of lowercase letters (`a-z`), digits (`0-9`), or hyphens (`-`), and cannot
+ *   start or end with a hyphen.
+ * - The final (top-level) label must be either 2–63 lowercase letters (`a-z`) or a Punycode label starting with `xn--`
+ *   followed by 1–59 lowercase letters, digits, or hyphens (not ending in a hyphen).
+ *
+ * IP addresses (e.g. `10.0.0.1`), TLDs containing digits (e.g. `example.c0m`), single-label hosts (e.g. `localhost`),
+ * schemes, ports, and paths are rejected.
+ */
+fun String.isValidWebAuthnRpId(): Boolean =
+    length in 1..MAX_WEBAUTHN_RP_ID_LENGTH && re.WEBAUTHN_RP_ID_REGEX.matches(this)
