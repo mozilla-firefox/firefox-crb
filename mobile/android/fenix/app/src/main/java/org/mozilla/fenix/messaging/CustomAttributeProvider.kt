@@ -78,6 +78,7 @@ object CustomAttributeProvider : JexlAttributeProvider {
         return JSONObject(
             mapOf(
                 "is_default_browser" to Browsers.isDefaultBrowser(context),
+                "has_firefox_default_browser" to Browsers.all(context).isFirefoxDefaultBrowser,
                 "date_string" to formatter.format(now.time),
                 "number_of_app_launches" to settings.numberOfAppLaunches,
                 "adjust_campaign" to settings.adjustCampaignId,
