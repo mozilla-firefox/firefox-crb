@@ -21,31 +21,35 @@ data_path = mozpath.join(mozpath.abspath(mozpath.dirname(__file__)), "data")
 
 @unittest.skipIf(sys.platform.startswith("win"), "Uses a POSIX shell in gyp")
 class TestGypProcessor(unittest.TestCase):
-    @mock.patch.dict(os.environ)
-    def test_env_does_not_leak(self):
-        os.environ.pop("CC", None)
-        os.environ.pop("CFLAGS", None)
-        config = MockConfig(
-            mozpath.join(data_path, "gyp-env"),
-            extra_substs={
-                "CC_TYPE": "clang",
-                "CC": ["/path/to/clang", "--target=x86_64-linux-android26"],
-                "CC_BASE_FLAGS": ["-fno-foo"],
-            },
+    def load_targets(self, name, substs, variables):
+        config = MockConfig(mozpath.join(data_path, name), extra_substs=substs)
+        gyp_dir_attrs = SimpleNamespace(
+            no_chromium=True, variables=variables, root_targets=[]
         )
-        gyp_dir_attrs = SimpleNamespace(no_chromium=True, variables={}, root_targets=[])
         path = mozpath.join(config.topsrcdir, "test.gyp")
         with BuildReader(config)._gyp_worker_pool as executor:
             processor = GypProcessor(
                 config, gyp_dir_attrs, path, "out", executor, {}, []
             )
-            # The variables must not be set in the calling process, as they
-            # would be inherited by unrelated subprocesses (bug 2072855).
-            self.assertNotIn("CC", os.environ)
-            self.assertNotIn("CFLAGS", os.environ)
-
             _, targets, _ = processor._gyp_loader_future.result()
+        return targets
 
+    @mock.patch.dict(os.environ)
+    def test_env_does_not_leak(self):
+        os.environ.pop("CC", None)
+        os.environ.pop("CFLAGS", None)
+        targets = self.load_targets(
+            "gyp-env",
+            {
+                "CC_TYPE": "clang",
+                "CC": ["/path/to/clang", "--target=x86_64-linux-android26"],
+                "CC_BASE_FLAGS": ["-fno-foo"],
+            },
+            {},
+        )
+
+        # The variables must not be set in the calling process, as they
+        # would be inherited by unrelated subprocesses (bug 2072855).
         self.assertNotIn("CC", os.environ)
         self.assertNotIn("CFLAGS", os.environ)
 
@@ -57,6 +61,16 @@ class TestGypProcessor(unittest.TestCase):
                 "TEST_CC=/path/to/clang --target=x86_64-linux-android26",
                 "TEST_CFLAGS=-fno-foo",
             ],
+        )
+
+    def test_defaults_of_given_variables(self):
+        targets = self.load_targets(
+            "gyp-defaults", {"CC_TYPE": "clang"}, {"given": "value"}
+        )
+        (target,) = targets.values()
+        self.assertEqual(
+            target["configurations"]["Default"]["defines"],
+            ["GIVEN=value", "DEFAULT=default"],
         )
 
 
