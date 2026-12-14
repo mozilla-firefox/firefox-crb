@@ -515,17 +515,20 @@ const MODEL_SOURCE_FEATURES = new Map([
   [MODEL_FEATURES.AITAB, MODEL_FEATURES.CHAT],
   [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION, MODEL_FEATURES.CHAT],
   [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION_STARTER, MODEL_FEATURES.CHAT],
+  [MODEL_FEATURES.TITLE_GENERATION, MODEL_FEATURES.CHAT],
 ]);
 
 /**
  * Resolve the model a feature runs inference on. A generic record for a
- * feature in MODEL_SOURCE_FEATURES takes the model its source feature resolves
- * to.
+ * feature in MODEL_SOURCE_FEATURES takes the model its source feature ran on,
+ * or else the model its source feature resolves to.
  *
  * @param {string} feature
  * @param {object} config - The feature's selected config record.
  * @param {object} [opts]
  * @param {string} [opts.modelChoiceIdOverride]
+ * @param {string} [opts.sourceModel] - Model the source feature ran on, such
+ *   as the chat engine's model for the conversation being titled.
  * @returns {Promise<string>}
  */
 async function resolveInferenceModel(feature, config, opts = {}) {
@@ -533,6 +536,9 @@ async function resolveInferenceModel(feature, config, opts = {}) {
   const sourceFeature = MODEL_SOURCE_FEATURES.get(feature);
   if (model !== GENERIC_MODEL_NAME || !sourceFeature) {
     return model;
+  }
+  if (opts.sourceModel) {
+    return opts.sourceModel;
   }
   const sourceConfig = await selectFeatureConfig(sourceFeature, {
     modelChoiceIdOverride: opts.modelChoiceIdOverride,

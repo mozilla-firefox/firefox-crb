@@ -520,6 +520,7 @@ add_task(async function test_model_source_leaves_other_features_alone() {
     paramsRecord(monitor, "test-monitor-model-a"),
     paramsRecord(MODEL_FEATURES.AITAB, "generic"),
     paramsRecord(MODEL_FEATURES.TITLE_GENERATION, "generic"),
+    paramsRecord(MODEL_FEATURES.TAB_GROUP_NAMING, "generic"),
   ];
 
   try {
@@ -540,6 +541,11 @@ add_task(async function test_model_source_leaves_other_features_alone() {
     );
     Assert.equal(
       await modelFor(MODEL_FEATURES.TITLE_GENERATION, records),
+      "test-chat-model",
+      "A generic title generation record gets the chat model"
+    );
+    Assert.equal(
+      await modelFor(MODEL_FEATURES.TAB_GROUP_NAMING, records),
       "generic",
       "A feature without a model source keeps its record's model"
     );

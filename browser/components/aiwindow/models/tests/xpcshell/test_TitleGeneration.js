@@ -13,6 +13,7 @@ const { AuthProvider } = ChromeUtils.importESModule(
 const {
   openAIEngine,
   MODEL_FEATURES,
+  FEATURE_MAJOR_VERSIONS,
   _setRemoteClientForTesting,
   _clearRemoteClientForTesting,
 } = ChromeUtils.importESModule(
@@ -39,7 +40,7 @@ const MODEL = "test-model";
 const FAKE_RECORDS = [
   {
     feature: MODEL_FEATURES.TITLE_GENERATION,
-    version: "2.0",
+    version: `${FEATURE_MAJOR_VERSIONS[MODEL_FEATURES.TITLE_GENERATION]}.0`,
     model: MODEL,
     is_default: true,
     parameters: {},
@@ -480,5 +481,53 @@ add_task(async function test_generateChatTitle_long_message() {
     );
   } finally {
     sb.restore();
+  }
+});
+
+add_task(async function test_generateChatTitle_runs_on_chat_model() {
+  Services.prefs.clearUserPref(PREF_MODEL);
+  const cases = [
+    {
+      recordModel: "generic",
+      chatModel: "mistral-small-2603",
+      expected: "mistral-small-2603",
+    },
+    {
+      recordModel: "generic",
+      chatModel: "gemini-3.1-flash-lite",
+      expected: "gemini-3.1-flash-lite",
+    },
+    {
+      recordModel: "qwen38-flash-next",
+      chatModel: "mistral-small-2603",
+      expected: "qwen38-flash-next",
+    },
+  ];
+
+  for (const { recordModel, chatModel, expected } of cases) {
+    const sb = sinon.createSandbox();
+    try {
+      _setRemoteClientForTesting({
+        get: sb.stub().resolves([{ ...FAKE_RECORDS[0], model: recordModel }]),
+      });
+      const build = sb
+        .stub(openAIEngine, "build")
+        .resolves({ run: sb.stub().resolves({ finalOutput: "Title" }) });
+      sb.stub(AuthProvider, "getToken").resolves(null);
+
+      const title = await generateChatTitle("hello", null, undefined, null, {
+        model: chatModel,
+        modelChoiceId: "3",
+      });
+
+      Assert.equal(title, "Title", "Title comes from the engine");
+      Assert.equal(
+        build.firstCall.args[0].model,
+        expected,
+        `A ${recordModel} title record with chat model ${chatModel} runs on ${expected}`
+      );
+    } finally {
+      sb.restore();
+    }
   }
 });
