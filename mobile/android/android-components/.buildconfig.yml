@@ -515,6 +515,12 @@ projects:
     publish: true
     upstream_dependencies:
     - components:tooling-lint
+  components:concept-audio-cache:
+    description: An abstract definition of a cache for synthesized audio.
+    path: components/concept/audio-cache
+    publish: true
+    upstream_dependencies:
+    - components:tooling-lint
   components:concept-awesomebar:
     description: An abstract definition of an awesomebar component.
     path: components/concept/awesomebar
@@ -670,6 +676,25 @@ projects:
     - components:support-ktx
     - components:support-test
     - components:support-utils
+    - components:tooling-lint
+  components:concept-tts-media:
+    description: An abstract definition of media session integration for text-to-speech
+      playback.
+    path: components/concept/tts-media
+    publish: true
+    upstream_dependencies:
+    - components:tooling-lint
+  components:concept-tts-playback:
+    description: An abstract definition of text-to-speech playback.
+    path: components/concept/tts-playback
+    publish: true
+    upstream_dependencies:
+    - components:tooling-lint
+  components:concept-tts-voice:
+    description: An abstract definition of text-to-speech voices.
+    path: components/concept/tts-voice
+    publish: true
+    upstream_dependencies:
     - components:tooling-lint
   components:feature-accounts:
     description: Component for tying an account manager with the tabs feature to facilitate
@@ -2038,6 +2063,13 @@ projects:
     - components:support-test-fakes
     - components:support-utils
     - components:tooling-lint
+  components:lib-audio-cache:
+    description: An implementation of concept-audio-cache for Listen to Page.
+    path: components/lib/audio-cache
+    publish: true
+    upstream_dependencies:
+    - components:concept-audio-cache
+    - components:tooling-lint
   components:lib-auth:
     description: A component for various kinds of authentication mechanisms.
     path: components/lib/auth
@@ -2272,6 +2304,33 @@ projects:
     - components:support-ktx
     - components:support-test
     - components:support-utils
+    - components:tooling-lint
+  components:lib-tts-engine:
+    description: A text-to-speech engine for Listen to Page.
+    path: components/lib/tts-engine
+    publish: true
+    upstream_dependencies:
+    - components:tooling-lint
+  components:lib-tts-media:
+    description: Media session integration for Listen to Page text-to-speech playback.
+    path: components/lib/tts-media
+    publish: true
+    upstream_dependencies:
+    - components:concept-tts-media
+    - components:tooling-lint
+  components:lib-tts-playback:
+    description: An implementation of concept-tts-playback for Listen to Page.
+    path: components/lib/tts-playback
+    publish: true
+    upstream_dependencies:
+    - components:concept-tts-playback
+    - components:tooling-lint
+  components:lib-tts-voice:
+    description: An implementation of concept-tts-voice for Listen to Page.
+    path: components/lib/tts-voice
+    publish: true
+    upstream_dependencies:
+    - components:concept-tts-voice
     - components:tooling-lint
   components:samples-acorn-components:
     description: A simple application demonstrating the Acorn Design System components
