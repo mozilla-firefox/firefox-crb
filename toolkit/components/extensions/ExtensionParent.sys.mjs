@@ -1335,6 +1335,8 @@ ParentAPIManager = {
             );
 
             reply({ result: holder });
+            // The reply has been sent, so the data isn't needed anymore.
+            holder.discard();
           },
           error => {
             error = context.normalizeError(error);
