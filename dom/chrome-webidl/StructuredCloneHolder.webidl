@@ -42,4 +42,10 @@ interface StructuredCloneHolder {
    */
   [Throws]
   any deserialize(object global, optional boolean keepData = false);
+
+  /**
+   * Discards the structured clone data without deserializing it. The holder
+   * can no longer be deserialized or cloned afterwards.
+   */
+  undefined discard();
 };
