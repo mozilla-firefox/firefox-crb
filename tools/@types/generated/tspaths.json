@@ -442,9 +442,6 @@
       "chrome://browser/content/profiles/profile-card.mjs": [
         "../../../browser/components/profiles/content/profile-card.mjs"
       ],
-      "chrome://browser/content/profiles/profiles-theme-card.mjs": [
-        "../../../browser/components/profiles/content/profiles-theme-card.mjs"
-      ],
       "chrome://browser/content/screenshots/fileHelpers.mjs": [
         "../../../browser/components/screenshots/fileHelpers.mjs"
       ],
