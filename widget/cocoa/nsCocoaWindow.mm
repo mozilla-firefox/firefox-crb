@@ -3700,6 +3700,24 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
   [nsMenuBarX::sNativeEventTarget menuItemHit:aSender];
 }
 
+// macOS adds "Show Writing Tools" (Apple Intelligence) to the Edit menu, and
+// the menu item, or a key equivalent the user assigns to it, sends
+// showWritingTools: up the responder chain. Writing Tools can rewrite text in a
+// form field, which kiosk deployments such as exams must not offer, so in kiosk
+// mode ChildView takes the action and does nothing. Otherwise it claims not to
+// respond, so the action goes on to whatever handles it further up the chain:
+// NSResponder only declares this method, so there is no super implementation
+// to call.
+- (void)showWritingTools:(id)aSender {
+}
+
+- (BOOL)respondsToSelector:(SEL)aSelector {
+  if (aSelector == @selector(showWritingTools:)) {
+    return gKioskMode;
+  }
+  return [super respondsToSelector:aSelector];
+}
+
 - (void)unmarkText {
   NS_ENSURE_TRUE_VOID(mTextInputHandler);
   mTextInputHandler->CommitIMEComposition();
