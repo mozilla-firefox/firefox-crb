@@ -271,10 +271,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
                 title = toolbarTitle,
                 contentDescription = getString(R.string.settings_search_button_content_description),
                 iconResId = iconsR.drawable.mozac_ic_search_24,
-                onClick = {
-                    SettingsSearch.opened.record()
-                    findNavController().navigate(R.id.action_settingsFragment_to_settingsSearchFragment)
-                },
+                onClick = ::onSearchIconClicked,
             )
         } else {
             showToolbar(toolbarTitle)
@@ -705,6 +702,15 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
                 setToDefaultPromptRequestLauncher,
             )
             true
+        }
+    }
+
+    @VisibleForTesting
+    internal fun onSearchIconClicked() {
+        val navController = view?.findNavController() ?: return
+        if (navController.currentDestination?.id == R.id.settingsFragment) {
+            SettingsSearch.opened.record()
+            navController.navigate(SettingsFragmentDirections.actionSettingsFragmentToSettingsSearchFragment())
         }
     }
 

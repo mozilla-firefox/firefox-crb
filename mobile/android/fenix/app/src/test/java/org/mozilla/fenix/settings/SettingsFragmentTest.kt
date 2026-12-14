@@ -32,13 +32,17 @@ import mozilla.components.service.fxrelay.eligibility.RelayState
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.GleanMetrics.SettingsSearch
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.getPreferenceKey
+import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.settings.account.AccountUiView
 import org.mozilla.fenix.utils.Settings
 import org.robolectric.Robolectric
@@ -47,6 +51,9 @@ import org.robolectric.android.controller.ActivityController
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsFragmentTest {
+    @get:Rule
+    val gleanTestRule = FenixGleanTestRule(testContext)
+
     private val settingsFragment = SettingsFragment()
     private lateinit var activityController: ActivityController<FragmentActivity>
 
@@ -153,6 +160,38 @@ class SettingsFragmentTest {
             ),
             directions[1],
         )
+    }
+
+    @Test
+    fun `GIVEN current destination is settingsFragment WHEN the search icon is clicked THEN navigate to settings search and record opened`() {
+        val navController = mockNavControllerAt(R.id.settingsFragment)
+
+        settingsFragment.onSearchIconClicked()
+
+        verify(exactly = 1) {
+            navController.navigate(SettingsFragmentDirections.actionSettingsFragmentToSettingsSearchFragment())
+        }
+        assertEquals(1, SettingsSearch.opened.testGetValue()?.size)
+    }
+
+    @Test
+    fun `GIVEN current destination is settingsSearchFragment WHEN the search icon is clicked THEN do not navigate`() {
+        val navController = mockNavControllerAt(R.id.settingsSearchFragment)
+
+        settingsFragment.onSearchIconClicked()
+
+        verify(exactly = 0) { navController.navigate(any<NavDirections>()) }
+        assertNull(SettingsSearch.opened.testGetValue())
+    }
+
+    private fun mockNavControllerAt(destinationId: Int): NavController {
+        val navController: NavController = mockk(relaxed = true)
+        val destination: NavDestination = mockk()
+        every { destination.id } returns destinationId
+        every { navController.currentDestination } returns destination
+        Navigation.setViewNavController(activityController.get().findViewById(android.R.id.content), navController)
+        activityController.start()
+        return navController
     }
 
     @OptIn(ExperimentalCoroutinesApi::class) // advanceUntilIdle
