@@ -14,7 +14,11 @@ from mozpack.manifests import InstallManifest
 from mozunit import main
 
 from mozbuild.backend import get_backend_class
-from mozbuild.backend.recursivemake import RecursiveMakeBackend, RecursiveMakeTraversal
+from mozbuild.backend.recursivemake import (
+    RecursiveMakeBackend,
+    RecursiveMakeTraversal,
+    _makefile_content,
+)
 from mozbuild.backend.test_manifest import TestManifestBackend
 from mozbuild.frontend.emitter import TreeMetadataEmitter
 from mozbuild.frontend.reader import BuildReader
@@ -288,6 +292,32 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(len(lines), 10)
 
         self.assertTrue(lines[0].startswith("# THIS FILE WAS AUTOMATICALLY"))
+
+    def test_missing_makefile_in_substitution(self):
+        topsrcdir = "/src"
+        topobjdir = "/obj/@srcdir@"
+        srcdir = mozpath.join(topsrcdir, "dir2")
+        objdir = mozpath.join(topobjdir, "dir2")
+        self.assertEqual(
+            _makefile_content(
+                {},
+                mozpath.join(srcdir, "Makefile.in"),
+                mozpath.join(objdir, "Makefile"),
+                topsrcdir,
+                topobjdir,
+                stub=True,
+            ),
+            "# THIS FILE WAS AUTOMATICALLY GENERATED. DO NOT MODIFY BY HAND.\n"
+            "DEPTH := ..\n"
+            f"topobjdir := {topobjdir}\n"
+            f"topsrcdir := {topsrcdir}\n"
+            f"srcdir := {srcdir}\n"
+            f"srcdir_rel := {mozpath.relpath(srcdir, objdir)}\n"
+            "relativesrcdir := dir2\n"
+            "include $(DEPTH)/config/autoconf.mk\n"
+            "\n"
+            "include $(topsrcdir)/config/recurse.mk\n",
+        )
 
     def test_backend_mk(self):
         """Ensure backend.mk file is written out properly."""
