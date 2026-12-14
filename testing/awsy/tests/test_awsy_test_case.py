@@ -304,6 +304,11 @@ def test_cleanup_dmd_moves_dmd_files_and_fixes_stacks_except_on_windows(
         "other.txt",
     ):
         (tmp_dir / name).write_text("x")
+    # A report with the same name in the cwd must be left alone.
+    cwd = tmp_dir.parent / "cwd"
+    cwd.mkdir()
+    (cwd / "unified-memory-report-Start-0.json.gz").write_text("x")
+    monkeypatch.chdir(cwd)
 
     case.cleanup_dmd()
 
@@ -312,6 +317,8 @@ def test_cleanup_dmd_moves_dmd_files_and_fixes_stacks_except_on_windows(
         "dmd-Start-0-2.json.gz",
     ]
     assert (tmp_dir / "other.txt").exists()
+    assert not (tmp_dir / "unified-memory-report-Start-0.json.gz").exists()
+    assert (cwd / "unified-memory-report-Start-0.json.gz").exists()
     if fixes:
         assert fake_dmd.fixStackTraces.call_count == 2
         path, zipped, opener = fake_dmd.fixStackTraces.call_args[0]

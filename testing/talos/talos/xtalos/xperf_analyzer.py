@@ -992,7 +992,7 @@ class XPerfFile:
         if self.csv_fd:
             self.csv_fd.close()
         if not self.csvout and not self.keepcsv:
-            os.remove(self.csvfile)
+            Path(self.csvfile).unlink()
 
     def load(self):
         if not self.csvfile:
