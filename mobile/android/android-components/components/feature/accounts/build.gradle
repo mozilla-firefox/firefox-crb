@@ -32,6 +32,7 @@ dependencies {
     implementation project(':components:support-ktx')
     implementation project(':components:support-webextensions')
 
+    implementation libs.androidx.credentials
     implementation libs.androidx.work.runtime
     implementation libs.kotlinx.coroutines
 
@@ -40,6 +41,7 @@ dependencies {
     testImplementation ComponentsDependencies.mozilla_appservices_full_megazord_libsForTests
     testImplementation libs.androidx.test.junit
     testImplementation libs.kotlinx.coroutines.test
+    testImplementation libs.kotlin.test
     testImplementation libs.robolectric
 }
 
