@@ -121,6 +121,27 @@ function pixelAt(x, y) {
   const [r, g, b] = canvas.getContext("2d").getImageData(0, 0, 1, 1).data;
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+/**
+ * Content cannot make an element that ::cue() matches: the pseudo option of
+ * createElement() is chrome-only, and getComputedStyle() does not take an
+ * argument for ::cue().
+ */
+add_task(async function testContentCannotReachCueNodes() {
+  const style = document.createElement("style");
+  style.textContent = "::cue(b) { color: rgb(1, 2, 3); }";
+  document.head.appendChild(style);
+  const container = document.createElement("div");
+  const element = document.createElement("b", { pseudo: "::cue" });
+  container.append(element);
+  document.body.appendChild(container);
+  is(getComputedStyle(element).color, getComputedStyle(container).color,
+     "::cue(b) does not match a b element that content creates with the pseudo option");
+  is(getComputedStyle(container, "::cue(b)").length, 0,
+     "getComputedStyle() returns an empty style for ::cue() with an argument");
+  container.remove();
+  style.remove();
+});
 </script>
 </body>
 </html>
