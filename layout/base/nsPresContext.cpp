@@ -2531,22 +2531,38 @@ void nsPresContext::NotifyPaintTimingPresentedForSubtree(
     return;
   }
 
+  ForEachPerformanceInSubtree([&](PerformanceMainThread& aPerf) {
+    aPerf.NotifyPaintTimedEntriesPresented(aTransactionId, aPresentationTime);
+  });
+}
+
+void nsPresContext::NotifyPaintTimingRevokedForSubtree(
+    TransactionId aTransactionId) {
+  if (!StaticPrefs::dom_performance_presentation_time_enabled()) {
+    return;
+  }
+
+  ForEachPerformanceInSubtree([&](PerformanceMainThread& aPerf) {
+    aPerf.NotifyPaintTimedEntriesRevoked(aTransactionId);
+  });
+}
+
+template <typename Callback>
+void nsPresContext::ForEachPerformanceInSubtree(const Callback& aCallback) {
   if (nsGlobalWindowInner* window =
           nsGlobalWindowInner::Cast(mDocument->GetInnerWindow())) {
     if (auto* perf = static_cast<PerformanceMainThread*>(
             window->GetPerformanceIfExists())) {
-      perf->NotifyPaintTimedEntriesPresented(aTransactionId, aPresentationTime);
+      aCallback(*perf);
     }
   }
 
-  mDocument->EnumerateSubDocuments(
-      [&aTransactionId, &aPresentationTime](dom::Document& aSubDoc) {
-        if (nsPresContext* pc = aSubDoc.GetPresContext()) {
-          pc->NotifyPaintTimingPresentedForSubtree(aTransactionId,
-                                                   aPresentationTime);
-        }
-        return CallState::Continue;
-      });
+  mDocument->EnumerateSubDocuments([&aCallback](dom::Document& aSubDoc) {
+    if (nsPresContext* pc = aSubDoc.GetPresContext()) {
+      pc->ForEachPerformanceInSubtree(aCallback);
+    }
+    return CallState::Continue;
+  });
 }
 
 already_AddRefed<nsITimer> nsPresContext::CreateTimer(

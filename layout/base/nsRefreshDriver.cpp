@@ -2851,6 +2851,7 @@ void nsRefreshDriver::RevokeTransactionId(
   nsPresContext* pc = GetPresContext();
   if (pc) {
     pc->NotifyRevokingDidPaint(aTransactionId);
+    pc->NotifyPaintTimingRevokedForSubtree(aTransactionId);
   }
   // Remove aTransactionId from the set of outstanding transactions since we're
   // no longer waiting on it to be completed, but don't revert
