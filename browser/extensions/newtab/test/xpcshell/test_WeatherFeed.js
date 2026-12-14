@@ -714,15 +714,12 @@ function setupFetchHelperHarness(sandbox, outcomes, hourlyOutcomes = null) {
 
   const feed = new WeatherFeed();
 
-  // When testing hourly retries, enable the forecast widget so _fetchHelper
+  // When testing hourly retries, enable a large weather widget so _fetchHelper
   // calls fetchHourlyForecasts inside its Promise.all.
-  // weather.display and widgets.system.weatherForecast.enabled are the two
-  // flags _fetchHelper checks to decide whether to call fetchHourlyForecasts.
   const prefValues =
     hourlyOutcomes !== null
       ? {
-          "weather.display": "detailed",
-          "widgets.system.weatherForecast.enabled": true,
+          "widgets.system.weather.enabled": true,
           "widgets.weather.size": "large",
         }
       : {};
@@ -923,8 +920,7 @@ add_task(async function test_fetchHelper_small_size_skips_hourly() {
       return {
         Prefs: {
           values: {
-            "weather.display": "detailed",
-            "widgets.system.weatherForecast.enabled": true,
+            "widgets.system.weather.enabled": true,
             "widgets.weather.size": "small",
           },
         },
@@ -964,8 +960,7 @@ add_task(async function test_fetchHelper_unset_size_skips_hourly() {
       return {
         Prefs: {
           values: {
-            "weather.display": "detailed",
-            "widgets.system.weatherForecast.enabled": true,
+            "widgets.system.weather.enabled": true,
             "widgets.weather.size": "",
           },
         },
@@ -1192,8 +1187,7 @@ const GEOLOCATION_SUCCESS = {
   },
 };
 const FORECAST_PREFS = {
-  "weather.display": "detailed",
-  "widgets.system.weatherForecast.enabled": true,
+  "widgets.system.weather.enabled": true,
   "widgets.weather.size": "large",
 };
 
