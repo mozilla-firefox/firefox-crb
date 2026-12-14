@@ -142,7 +142,7 @@ void RegisterRuntimeMetrics(bool aForce) {
 // static
 void JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
   auto lock = sHasTriedToLoadJogfile.Lock();
-  if (lock) {
+  if (*lock) {
     return;
   }
   RegisterRuntimeMetrics(aForce);
@@ -152,7 +152,7 @@ void JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
 // static
 bool JOG::AreRuntimeMetricsComprehensive() {
   auto lock = sHasTriedToLoadJogfile.Lock();
-  return lock && sFoundAndLoadedJogfile;
+  return *lock && sFoundAndLoadedJogfile;
 }
 
 // static
