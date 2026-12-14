@@ -4,17 +4,8 @@
     "",
     "Consumers: effpretty (renders the console stream), efftriage (diagnoses failures from the",
     "structured stream), effverify (grades runs), and mission-control (dispatch, history, impact).",
-    "None of them are in this repository, and none of them can fail this repository's CI --- so a",
-    "rewording here is invisible until someone notices their tooling has quietly stopped working.",
-    "",
-    "That is not hypothetical. On 2026-08-21 a refactor reworded eight of efftriage's thirteen",
-    "matchers at once and nothing failed: tests green, runs green, triage silently explaining",
-    "nothing. One rule had already died the same way on 2026-08-13.",
-    "",
-    "So this file is the contract. Nothing in THIS repository asserts the code still matches it --- the contract tests live in testops-tools (tae-conversion/tests/harness_contract_tests.py) and only run when somebody runs that",
-    "suite, so a break lands green here and goes red later. Moving them in needs a gradle config change. Until then: if you change the harness's output, change this file in",
-    "the same commit and tell the consumers.",
-    "pass."
+    "Fenix's EfficiencyLogFormatContractTest checks the producer against this file in CI.",
+    "If you intentionally change the output, update this contract in the same commit and coordinate with consumers."
   ],
 
   "version": 3,
@@ -135,6 +126,7 @@
         "not_found",
         "wrong_state",
         "action_failed",
+        "disappeared_during_action",
         "still_present",
         "appeared",
         "never_settled",
