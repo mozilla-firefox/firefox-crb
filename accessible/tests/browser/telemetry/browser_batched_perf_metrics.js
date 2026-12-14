@@ -17,11 +17,24 @@ loadScripts(
  * Reported from an idle task right after DoInitialUpdate, so the next
  * document adds a sample.
  */
-const METRICS = ["perfDoInitialUpdate"];
+const INITIAL_UPDATE_METRICS = ["perfDoInitialUpdate"];
 
 /**
- * Navigating away builds the next document's accessibility tree, which reports
- * its initial update.
+ * Totalled per document and reported from an idle task after the document's
+ * accessibility tree shuts down.
+ */
+const SHUTDOWN_METRICS = [
+  "perfProcessQueuedCacheUpdate",
+  "perfSendCache",
+  "perfRecvCache",
+];
+
+const METRICS = [...INITIAL_UPDATE_METRICS, ...SHUTDOWN_METRICS];
+
+/**
+ * Navigating away shuts down this document's accessibility tree, which reports
+ * its totals, and builds the next document's tree, which reports its initial
+ * update.
  */
 addAccessibleTask(`<p id="p">hello</p>`, async function (browser) {
   // Service init runs before this task starts, so it is not tested here.

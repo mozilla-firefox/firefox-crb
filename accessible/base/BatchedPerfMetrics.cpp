@@ -43,8 +43,10 @@ static void Accumulate(detail::MetricIndex aIndex, TimeDuration aDuration) {
   case detail::perfStatsMetric:                                \
     glean::a11y::gleanMetric.AccumulateRawDuration(aDuration); \
     return;
+    GLEAN_PERFSTATS_ACCUMULATED_METRIC_MAP(DO_GLEAN_ACCUMULATION)
     GLEAN_PERFSTATS_SINGLE_METRIC_MAP(DO_GLEAN_ACCUMULATION)
 #undef DO_GLEAN_ACCUMULATION
+    case detail::kAccumulatedMetricCount:
     case detail::kMetricCount:
       break;
   }
@@ -53,6 +55,19 @@ static void Accumulate(detail::MetricIndex aIndex, TimeDuration aDuration) {
 
 void detail::SubmitMetricWhenIdle(MetricIndex aIndex, TimeDuration aDuration) {
   SubmitWhenIdle([aIndex, aDuration]() { Accumulate(aIndex, aDuration); });
+}
+
+void SubmitAccumulatedMetrics(nsTArray<TimeDuration>&& aTotals) {
+  if (aTotals.IsEmpty()) {
+    return;
+  }
+  SubmitWhenIdle([totals = std::move(aTotals)]() {
+    for (size_t i = 0; i < totals.Length(); ++i) {
+      if (!totals[i].IsZero()) {
+        Accumulate(static_cast<detail::MetricIndex>(i), totals[i]);
+      }
+    }
+  });
 }
 
 }  // namespace mozilla::a11y

@@ -847,14 +847,17 @@ mozilla::ipc::IPCResult DocAccessibleParent::RecvCache(
     const mozilla::a11y::CacheUpdateType& aUpdateType,
     nsTArray<CacheData>&& aData) {
   AUTO_PROFILER_MARKER_TEXT("DocAccessibleParent::RecvCache", A11Y, {}, ""_ns);
-  PerfStats::AutoMetricRecording<PerfStats::Metric::A11Y_RecvCache>
-      autoRecording;
-  // DO NOT ADD CODE ABOVE THIS BLOCK: THIS CODE IS MEASURING TIMINGS.
-
   ACQUIRE_ANDROID_LOCK
   if (mShutdown) {
     return IPC_OK();
   }
+
+  // The observers notified below can run script, so hold a strong reference
+  // to this document.
+  RefPtr<DocAccessibleParent> self = this;
+  AutoAccumulatedBatchedMetric<PerfStats::Metric::A11Y_RecvCache> autoRecording(
+      PerformanceData());
+  // DO NOT ADD CODE ABOVE THIS BLOCK: THIS CODE IS MEASURING TIMINGS.
 
   for (auto& entry : aData) {
     RemoteAccessible* remote = GetAccessible(entry.ID());
@@ -1162,6 +1165,11 @@ void DocAccessibleParent::Destroy() {
   }
 
   mShutdown = true;
+  // Submit any performance data we've accumulated so it isn't lost. The only
+  // other place mShutdown is set is MarkAsShutdown() on a newly constructed
+  // actor before any data can be recorded, so if mShutdown was already true
+  // above, any data has already been submitted.
+  SubmitAccumulatedMetrics(std::move(mPerformanceData));
 
 #ifdef ANDROID
   if (FocusMgr() && FocusMgr()->IsFocusedRemoteDoc(this)) {
