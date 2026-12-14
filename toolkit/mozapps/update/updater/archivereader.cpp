@@ -257,7 +257,9 @@ int ArchiveReader::ExtractFile(const char* name, const NS_tchar* dest) {
 
   int rv = ExtractItemToStream(item, fp);
 
-  fclose(fp);
+  if (fclose(fp) != 0 && rv == OK) {
+    rv = WRITE_ERROR_EXTRACT;
+  }
   return rv;
 }
 
