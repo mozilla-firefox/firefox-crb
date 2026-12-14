@@ -1914,6 +1914,11 @@ def target_tasks_snap_upstream_tasks(full_task_graph, parameters, graph_config):
 @register_target_task("nightly-android")
 def target_tasks_nightly_android(full_task_graph, parameters, graph_config):
     def filter(task, parameters):
+        if task.label == "ui-test-apk-fenix-tae-shuffled-arm-debug":
+            return parameters["project"] == "mozilla-central" and task.attributes.get(
+                "enable_fenix_tae_nightly_shuffle", False
+            )
+
         # geckoview
         if task.attributes.get(
             "shipping_product"
