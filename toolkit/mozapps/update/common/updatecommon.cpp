@@ -19,6 +19,7 @@
 #  include <sys/stat.h>
 #endif
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdarg.h>
 
@@ -595,4 +596,45 @@ void LogToOS(const NS_tchar* message) {
 bool EnvHasValue(const char* name) {
   const char* val = getenv(name);
   return (val && *val);
+}
+
+FlushResult FlushFileToDisk(FILE* aFile, int& aError) {
+  aError = 0;
+  // The OS flush must come after fflush, which hands the last buffered data
+  // over to the OS.
+  if (fflush(aFile) != 0) {
+    aError = errno;
+    return FlushResult::Failed;
+  }
+
+#ifdef XP_WIN
+  HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(aFile)));
+  if (handle == INVALID_HANDLE_VALUE) {
+    aError = ERROR_INVALID_HANDLE;
+    return FlushResult::Failed;
+  }
+  if (!FlushFileBuffers(handle)) {
+    aError = static_cast<int>(GetLastError());
+    return aError == ERROR_INVALID_FUNCTION ? FlushResult::Unsupported
+                                            : FlushResult::Failed;
+  }
+#else
+  int fd = fileno(aFile);
+#  ifdef XP_MACOSX
+  // fsync does not flush the drive's write cache on macOS, F_FULLFSYNC does.
+  if (fcntl(fd, F_FULLFSYNC) == 0) {
+    return FlushResult::Flushed;
+  }
+  if (errno != ENOTSUP && errno != EINVAL) {
+    aError = errno;
+    return FlushResult::Failed;
+  }
+#  endif
+  if (fsync(fd) != 0) {
+    aError = errno;
+    return (aError == ENOTSUP || aError == EINVAL) ? FlushResult::Unsupported
+                                                   : FlushResult::Failed;
+  }
+#endif
+  return FlushResult::Flushed;
 }
