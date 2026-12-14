@@ -12829,9 +12829,8 @@ bool Document::CanSavePresentation(nsIRequest* aNewRequest,
     ret = false;
   }
 
-  // Don't save presentations for documents containing MSE content, to
-  // reduce memory usage.
-  if (ContainsMSEContent()) {
+  if (!StaticPrefs::docshell_shistory_bfcache_allow_mse_content() &&
+      ContainsMSEContent()) {
     MOZ_LOG(gPageCacheLog, mozilla::LogLevel::Verbose,
             ("Save of %s blocked due to MSE use", uri.get()));
     aBFCacheCombo |= BFCacheStatus::CONTAINS_MSE_CONTENT;
@@ -22317,7 +22316,12 @@ void Document::GetConnectedShadowRoots(
 }
 
 void Document::AddMediaElementWithMSE() {
-  if (mMediaElementWithMSECount++ == 0) {
+  ++mMediaElementWithMSECount;
+  if (StaticPrefs::docshell_shistory_bfcache_allow_mse_content()) {
+    return;
+  }
+
+  if (mMediaElementWithMSECount == 1) {
     if (WindowGlobalChild* wgc = GetWindowGlobalChild()) {
       wgc->BlockBFCacheFor(BFCacheStatus::CONTAINS_MSE_CONTENT);
     }
@@ -22326,7 +22330,12 @@ void Document::AddMediaElementWithMSE() {
 
 void Document::RemoveMediaElementWithMSE() {
   MOZ_ASSERT(mMediaElementWithMSECount > 0);
-  if (--mMediaElementWithMSECount == 0) {
+  --mMediaElementWithMSECount;
+  if (StaticPrefs::docshell_shistory_bfcache_allow_mse_content()) {
+    return;
+  }
+
+  if (mMediaElementWithMSECount == 0) {
     if (WindowGlobalChild* wgc = GetWindowGlobalChild()) {
       wgc->UnblockBFCacheFor(BFCacheStatus::CONTAINS_MSE_CONTENT);
     }
