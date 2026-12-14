@@ -5,10 +5,7 @@
 package org.mozilla.fenix.ui.efficiency.tests
 
 import android.Manifest
-import android.content.Context
-import android.hardware.camera2.CameraManager
 import mozilla.components.feature.contextmenu.R as contextMenuR
-import org.junit.Assume
 import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
@@ -144,10 +141,7 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
     @SmokeTest
     @Test
     fun scanQRCodeToOpenAWebpageTest() {
-        // Same guard as the legacy test: with no camera the scanner cannot be exercised at all, so the
-        // test is skipped rather than failed.
-        val cameraManager = appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        Assume.assumeTrue(cameraManager.cameraIdList.isNotEmpty())
+        requireCamera()
 
         on.searchBar
             .navigateToPage()
@@ -492,9 +486,7 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
     @RequiresDeniedRuntimePermission(Manifest.permission.CAMERA)
     @Test
     fun verifyQRScanningCameraAccessDialogTest() {
-        // Same guard as legacy: with no camera the flow cannot be exercised, so skip rather than fail.
-        val cameraManager = appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        Assume.assumeTrue(cameraManager.cameraIdList.isNotEmpty())
+        requireCamera()
 
         appContext.components.settings.setCameraPermissionNeededState = true
 

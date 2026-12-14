@@ -26,13 +26,14 @@ class ProviderAttemptSpoolContractTest {
                 mapOf(
                     "scopeType" to "CMD",
                     "outcome" to "FAIL",
-                    "verb" to "click",
+                    "verb" to "navigate",
                     "selectorId" to "menu.open",
                     "backend" to "COMPOSE",
                     "timeoutMs" to 5_000,
                     "attempts" to 3,
                     "lastObservation" to "absent",
                     "navigationEdge" to "HomePage->MainMenuPage",
+                    "navigationFailureReason" to "resolution_error",
                     "failurePhase" to "arrival_readiness",
                     "checkpointPage" to "MainMenuPage",
                     "readinessBlockers" to listOf(mapOf("selector" to "Menu open", "observation" to "absent")),
@@ -52,6 +53,8 @@ class ProviderAttemptSpoolContractTest {
                     "complete" to true,
                     "failureOrigins" to listOf("body"),
                     "failedCleanupStages" to emptyList<String>(),
+                    "terminalFailureKind" to "locator",
+                    "terminalFailureReason" to "resolution_error",
                 ),
             )
         )
@@ -60,24 +63,30 @@ class ProviderAttemptSpoolContractTest {
         val bytes = storage.events.getValue(key).toByteArray()
         val records = bytes.decodeToString().lineSequence().filter(String::isNotBlank).map(::JSONObject).toList()
         assertEquals(listOf("testStart", "stepEnd", "attemptEnd"), records.map { it.getString("type") })
-        assertEquals("click", records[1].getString("verb"))
+        assertEquals("navigate", records[1].getString("verb"))
         assertEquals("menu.open", records[1].getString("selectorId"))
         assertEquals("COMPOSE", records[1].getString("backend"))
         assertEquals(5_000, records[1].getInt("timeoutMs"))
         assertEquals(3, records[1].getInt("attempts"))
         assertEquals("absent", records[1].getString("lastObservation"))
         assertEquals("HomePage->MainMenuPage", records[1].getString("navigationEdge"))
+        assertEquals("resolution_error", records[1].getString("navigationFailureReason"))
         assertEquals("arrival_readiness", records[1].getString("failurePhase"))
         assertEquals("MainMenuPage", records[1].getString("checkpointPage"))
         assertEquals("absent", records[1].getJSONArray("readinessBlockers").getJSONObject(0).getString("observation"))
         assertFalse(records[1].has("value"))
         assertFalse(records[1].has("cause"))
         assertFalse(records[0].getJSONObject("meta").has("token"))
+        assertEquals("locator", records[2].getString("terminalFailureKind"))
+        assertEquals("resolution_error", records[2].getString("terminalFailureReason"))
 
         val manifest = storage.manifests.getValue(key)
         assertEquals("complete", manifest["status"])
         assertEquals(3, manifest["eventCount"])
         assertEquals(true, manifest["sequenceContiguous"])
+        val terminal = manifest["terminal"] as Map<*, *>
+        assertEquals("locator", terminal["terminalFailureKind"])
+        assertEquals("resolution_error", terminal["terminalFailureReason"])
         val inventory = manifest["evidenceInventory"] as Map<*, *>
         val entry = (inventory["files"] as List<*>).single() as Map<*, *>
         assertEquals(bytes.size.toLong(), entry["sizeBytes"])
