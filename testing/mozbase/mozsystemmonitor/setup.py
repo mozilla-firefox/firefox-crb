@@ -6,7 +6,7 @@ import os
 
 from setuptools import setup
 
-PACKAGE_VERSION = "2.0.0"
+PACKAGE_VERSION = "2.1.0"
 
 try:
     pwd = os.path.dirname(os.path.abspath(__file__))
