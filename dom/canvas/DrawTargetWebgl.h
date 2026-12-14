@@ -405,6 +405,19 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   // Draws triangles generated from a path stored in the path vertex buffer if
   // there is a vertex range, or otherwise a simple filled rectangle.
   void DrawQuadOrTriangles(const PathVertexRange* aRange);
+  struct SurfaceTexture {
+    RefPtr<WebGLTexture> mTex;
+    // The subrect of the backing texture that should be sampled.
+    IntRect mBounds;
+    IntSize mBackingSize;
+    IntPoint mOffset;
+    SurfaceFormat mFormat;
+  };
+  // Finds or creates the texture containing the contents of a surface pattern,
+  // and determines which subrect of its backing texture should be sampled.
+  // Returns nothing if no usable texture could be found or created.
+  Maybe<SurfaceTexture> ResolveSurfaceTexture(const SurfacePattern& aPattern,
+                                              const DrawRectParams& aParams);
   // Common rectangle and pattern drawing function shared by many DrawTarget
   // commands. See DrawRectParams for the supported options. If mTransformed or
   // mClipped are false, then transforms and/or clipping will be disabled. If
