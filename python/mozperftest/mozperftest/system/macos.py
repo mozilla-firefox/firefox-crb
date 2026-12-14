@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import os
 import platform
 import shutil
 import subprocess
@@ -65,10 +64,9 @@ class MacosDevice(Layer):
         # browse the mounted volume, to look for the app.
         found = False
         try:
-            for f in os.listdir(str(mount)):
-                if not f.endswith(".app"):
+            for app in mount.iterdir():
+                if not app.name.endswith(".app"):
                     continue
-                app = mount / f
                 shutil.copytree(str(app), str(target))
                 found = True
                 break

@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import shutil
 import tarfile
@@ -75,14 +74,14 @@ class TestClient(unittest.TestCase):
     def test_cache(self):
         download_dir = Path("~/.condprof-cache").expanduser()
         if download_dir.exists():
-            num_elmts = len(os.listdir(download_dir))
+            num_elmts = len(list(download_dir.iterdir()))
         else:
             num_elmts = 0
 
         get_profile(self.target, "win64", "settled", "default")
 
         # grabbing a profile should generate two files
-        self.assertEqual(len(os.listdir(download_dir)), num_elmts + 2)
+        self.assertEqual(len(list(download_dir.iterdir())), num_elmts + 2)
 
         # we do at least two network calls when getting a file,
         # a HEAD and a GET and possibly a TC secret
@@ -95,7 +94,7 @@ class TestClient(unittest.TestCase):
         get_profile(self.target, "win64", "settled", "default")
 
         # grabbing a profile should not download new stuff
-        self.assertEqual(len(os.listdir(download_dir)), num_elmts + 2)
+        self.assertEqual(len(list(download_dir.iterdir())), num_elmts + 2)
 
         # and do a single extra HEAD call, everything else is cached,
         # even the TC secret
