@@ -128,6 +128,7 @@ pub struct GenerateBundlesSync<P, B> {
     current_metasource: usize,
     resource_ids: Vec<ResourceId>,
     state: State,
+    locale_has_bundle: bool,
 }
 
 impl<P, B> GenerateBundlesSync<P, B> {
@@ -142,6 +143,7 @@ impl<P, B> GenerateBundlesSync<P, B> {
             current_metasource: 0,
             resource_ids,
             state: State::Empty,
+            locale_has_bundle: false,
         }
     }
 }
@@ -247,6 +249,7 @@ where
 
                     if bundle.is_some() {
                         // The bundle was successfully generated.
+                        self.locale_has_bundle = true;
                         return bundle;
                     }
 
@@ -272,9 +275,10 @@ where
                     continue;
                 }
 
-                if let Err(idx) = solver_result {
-                    // Since there are no more metasources, and there is an error,
-                    // report it instead of ignoring it.
+                if let (Err(idx), false) = (solver_result, self.locale_has_bundle) {
+                    // Since there are no more metasources left, no bundle was generated
+                    // for this locale. Given there is an error, report it instead of
+                    // ignoring it.
                     self.reg.shared.provider.report_errors(vec![
                         L10nRegistryError::MissingResource {
                             locale: self.state.get_locale().clone(),
@@ -294,6 +298,7 @@ where
             // backwards.
             let last_metasource_idx = metasources.len() - 1;
             self.current_metasource = last_metasource_idx;
+            self.locale_has_bundle = false;
 
             let solver = SerialProblemSolver::new(
                 self.resource_ids.len(),
