@@ -5,12 +5,19 @@
 import bz2
 import gzip
 import stat
+import sys
 import tarfile
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from io import BytesIO
 
 from .files import BaseFile, File
 
 # 2016-01-01T00:00:00+0000
 DEFAULT_MTIME = 1451606400
+
+TAR_CHUNK_SIZE = 1000
+TAR_LARGE_FILE_SIZE = 1024 * 1024
 
 
 # Python 3.9 contains this change:
@@ -45,7 +52,63 @@ class TarInfo(tarfile.TarInfo):
         return tarfile.TarInfo._create_header(info, format, encoding, errors)
 
 
-def create_tar_from_files(fp, files):
+def _tar_header(archive_path, f):
+    ti = TarInfo(archive_path)
+    ti.mode = f.mode or 0o0644
+    ti.type = tarfile.REGTYPE
+
+    if not ti.isreg():
+        raise ValueError("not a regular file: %s" % f)
+
+    # Disallow setuid and setgid bits. This is an arbitrary restriction.
+    # However, since we set uid/gid to root:root, setuid and setgid
+    # would be a glaring security hole if the archive were
+    # uncompressed as root.
+    if ti.mode & (stat.S_ISUID | stat.S_ISGID):
+        raise ValueError("cannot add file with setuid or setgid set: %s" % f)
+
+    # Set uid, gid, username, and group as deterministic values.
+    ti.uid = 0
+    ti.gid = 0
+    ti.uname = ""
+    ti.gname = ""
+
+    # Set mtime to a constant value.
+    ti.mtime = DEFAULT_MTIME
+
+    ti.size = f.size()
+    # The format is explicitly set to tarfile.GNU_FORMAT, because this default format
+    # has been changed in Python 3.8.
+    return ti.tobuf(tarfile.GNU_FORMAT, tarfile.ENCODING, "surrogateescape"), ti.size
+
+
+def _write_tar_member_data(fp, f, size):
+    tarfile.copyfileobj(f.open(), fp, size)
+    padding = -size % tarfile.BLOCKSIZE
+    fp.write(tarfile.NUL * padding)
+    return size + padding
+
+
+def _tar_members(entries):
+    """Return the tar members of the given (archive path, file) pairs, as a
+    list of bytes, and of (file, size) for the contents of large files, which
+    are better read by the process writing the archive than sent to it."""
+    members = []
+    buf = BytesIO()
+    for archive_path, f in entries:
+        header, size = _tar_header(archive_path, f)
+        buf.write(header)
+        if size > TAR_LARGE_FILE_SIZE:
+            members.append(buf.getvalue())
+            members.append((f, size))
+            buf = BytesIO()
+        else:
+            _write_tar_member_data(buf, f, size)
+    members.append(buf.getvalue())
+    return members
+
+
+def create_tar_from_files(fp, files, processes=1):
     """Create a tar file deterministically.
 
     Receives a dict mapping names of files in the archive to local filesystem
@@ -56,44 +119,56 @@ def create_tar_from_files(fp, files):
 
     Only regular files can be written.
 
+    With ``processes`` greater than 1, the files are read and their headers
+    created in up to that many processes, in chunks written in order. The
+    output doesn't depend on the number of processes. The ``BaseFile``
+    instances must then be picklable.
+
     FUTURE accept a filename argument (or create APIs to write files)
     """
-    # The format is explicitly set to tarfile.GNU_FORMAT, because this default format
-    # has been changed in Python 3.8.
-    with tarfile.open(
-        name="", mode="w", fileobj=fp, dereference=True, format=tarfile.GNU_FORMAT
-    ) as tf:
-        for archive_path, f in sorted(files.items()):
-            if not isinstance(f, BaseFile):
-                f = File(f)
+    entries = [
+        (archive_path, f if isinstance(f, BaseFile) else File(f))
+        for archive_path, f in sorted(files.items())
+    ]
+    chunks = [
+        entries[i : i + TAR_CHUNK_SIZE] for i in range(0, len(entries), TAR_CHUNK_SIZE)
+    ]
+    processes = min(processes, len(chunks))
+    if sys.platform == "win32":
+        # The most processes ProcessPoolExecutor supports on Windows.
+        processes = min(processes, 61)
 
-            ti = TarInfo(archive_path)
-            ti.mode = f.mode or 0o0644
-            ti.type = tarfile.REGTYPE
+    size = 0
+    if processes <= 1:
+        for archive_path, f in entries:
+            header, file_size = _tar_header(archive_path, f)
+            fp.write(header)
+            size += len(header)
+            size += _write_tar_member_data(fp, f, file_size)
+    else:
+        with ProcessPoolExecutor(max_workers=processes) as executor:
+            # Bound the number of chunks held in memory, as they can be produced
+            # faster than they are compressed.
+            pending = deque()
+            remaining = iter(chunks)
+            while True:
+                for chunk in remaining:
+                    pending.append(executor.submit(_tar_members, chunk))
+                    if len(pending) >= processes * 2:
+                        break
+                if not pending:
+                    break
+                for member in pending.popleft().result():
+                    if isinstance(member, bytes):
+                        fp.write(member)
+                        size += len(member)
+                    else:
+                        size += _write_tar_member_data(fp, *member)
 
-            if not ti.isreg():
-                raise ValueError("not a regular file: %s" % f)
-
-            # Disallow setuid and setgid bits. This is an arbitrary restriction.
-            # However, since we set uid/gid to root:root, setuid and setgid
-            # would be a glaring security hole if the archive were
-            # uncompressed as root.
-            if ti.mode & (stat.S_ISUID | stat.S_ISGID):
-                raise ValueError("cannot add file with setuid or setgid set: %s" % f)
-
-            # Set uid, gid, username, and group as deterministic values.
-            ti.uid = 0
-            ti.gid = 0
-            ti.uname = ""
-            ti.gname = ""
-
-            # Set mtime to a constant value.
-            ti.mtime = DEFAULT_MTIME
-
-            ti.size = f.size()
-            # tarfile wants to pass a size argument to read(). So just
-            # wrap/buffer in a proper file object interface.
-            tf.addfile(ti, f.open())
+    # The end of archive marker, padded as tarfile.TarFile.close does.
+    end = tarfile.BLOCKSIZE * 2
+    end += -(size + end) % tarfile.RECORDSIZE
+    fp.write(tarfile.NUL * end)
 
 
 def create_tar_gz_from_files(fp, files, filename=None, compresslevel=9):
@@ -118,7 +193,9 @@ def create_tar_gz_from_files(fp, files, filename=None, compresslevel=9):
         create_tar_from_files(gf, files)
 
 
-def create_tar_zst_from_files(fp, files, filename=None, compresslevel=9, threads=1):
+def create_tar_zst_from_files(
+    fp, files, filename=None, compresslevel=9, threads=1, processes=1
+):
     """Create a tar.zst file deterministically from files.
 
     This is a glorified wrapper around ``create_tar_from_files`` that
@@ -131,7 +208,7 @@ def create_tar_zst_from_files(fp, files, filename=None, compresslevel=9, threads
 
     cctx = zstandard.ZstdCompressor(level=compresslevel, threads=threads)
     with cctx.stream_writer(writer=fp) as compressor:
-        create_tar_from_files(compressor, files)
+        create_tar_from_files(compressor, files, processes=processes)
 
 
 class _BZ2Proxy:

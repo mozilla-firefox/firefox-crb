@@ -142,6 +142,34 @@ class TestArchive(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+    def test_create_tar_processes(self):
+        d = tempfile.mkdtemp()
+        try:
+            files = {}
+            for i in range(2500):
+                name = "dir%d/%s%04d" % (i % 7, "long" * (i % 40), i)
+                files[name] = GeneratedFile(b"x" * (i % 1500))
+            large = os.path.join(d, "large")
+            with open(large, "wb") as fh:
+                fh.write(os.urandom(2 * 1024 * 1024 + 3))
+            os.chmod(large, MODE_STANDARD)
+            files["dir3/large"] = large
+
+            outputs = []
+            for processes in (1, 3):
+                tp = os.path.join(d, "test%d.tar" % processes)
+                with open(tp, "wb") as fh:
+                    create_tar_from_files(fh, files, processes=processes)
+                outputs.append(file_hash(tp))
+
+            self.assertEqual(outputs[0], outputs[1])
+            with tarfile.open(tp, "r") as tf:
+                self.assertEqual(tf.getnames(), sorted(files))
+                with open(large, "rb") as fh:
+                    self.assertEqual(tf.extractfile("dir3/large").read(), fh.read())
+        finally:
+            shutil.rmtree(d)
+
     def test_create_tar_gz_basic(self):
         d = tempfile.mkdtemp()
         try:
