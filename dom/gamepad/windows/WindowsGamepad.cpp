@@ -541,7 +541,7 @@ class WindowsGamepadService {
                         uint64_t aDuration, uint64_t aStartDelay,
                         uint64_t aToken);
   void StopHapticEffect(GamepadHandle aGamepadHandle, uint64_t aToken);
-  size_t WriteOutputReport(const std::vector<uint8_t>& aReport);
+  size_t WriteOutputReport(const nsTArray<uint8_t>& aReport);
   static void XInputMessageLoopOnceCallback(nsITimer* aTimer, void* aClosure);
   static void DevicesChangeCallback(nsITimer* aTimer, void* aService);
 
@@ -1648,7 +1648,7 @@ void WindowsGamepadService::SetLightIndicatorColor(
     return;
   }
 
-  std::vector<uint8_t> report;
+  nsTArray<uint8_t> report;
   remapper->GetLightColorReport(aRed, aGreen, aBlue, report);
   WriteOutputReport(report);
 }
@@ -1828,9 +1828,8 @@ void WindowsGamepadService::StopHapticEffect(GamepadHandle aGamepadHandle,
 }
 
 size_t WindowsGamepadService::WriteOutputReport(
-    const std::vector<uint8_t>& aReport) {
-  DCHECK(static_cast<const void*>(aReport.data()));
-  DCHECK_GE(aReport.size(), 1U);
+    const nsTArray<uint8_t>& aReport) {
+  DCHECK(!aReport.IsEmpty());
   if (!mHidHandle) return 0;
 
   nsAutoHandle eventHandle(::CreateEvent(nullptr, FALSE, FALSE, nullptr));
@@ -1841,8 +1840,8 @@ size_t WindowsGamepadService::WriteOutputReport(
   // if the write takes too long.
   DWORD bytesWritten = 0;
   BOOL writeSuccess =
-      ::WriteFile(mHidHandle, static_cast<const void*>(aReport.data()),
-                  aReport.size(), &bytesWritten, &overlapped);
+      ::WriteFile(mHidHandle, static_cast<const void*>(aReport.Elements()),
+                  aReport.Length(), &bytesWritten, &overlapped);
   if (!writeSuccess) {
     DWORD error = ::GetLastError();
     if (error == ERROR_IO_PENDING) {

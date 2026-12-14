@@ -12,7 +12,6 @@
 #include "mozilla/dom/GamepadRemapping.h"
 
 #include <array>
-#include <vector>
 
 #include "mozilla/Span.h"
 #include "mozilla/dom/GamepadPlatformService.h"
@@ -468,12 +467,11 @@ class Dualshock4Remapper final : public GamepadRemapper {
         DUALSHOCK_BUTTON_TOUCHPAD, GamepadButtonType::Trackpad));
   }
 
-  virtual void GetLightColorReport(
-      uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
-      std::vector<uint8_t>& aReport) const override {
+  virtual void GetLightColorReport(uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
+                                   nsTArray<uint8_t>& aReport) const override {
     const size_t report_length = 32;
-    aReport.resize(report_length);
-    aReport.assign(report_length, 0);
+    aReport.Clear();
+    aReport.InsertElementsAt(0, report_length, uint8_t(0));
 
     aReport[0] = 0x05;  // report ID USB only
     aReport[1] = 0x02;  // LED only
@@ -683,12 +681,11 @@ class DualSenseRemapper final : public GamepadRemapper {
         DUALSENSE_BUTTON_TOUCHPAD, GamepadButtonType::Trackpad));
   }
 
-  virtual void GetLightColorReport(
-      uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
-      std::vector<uint8_t>& aReport) const override {
+  virtual void GetLightColorReport(uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
+                                   nsTArray<uint8_t>& aReport) const override {
     const size_t report_length = 48;
-    aReport.resize(report_length);
-    aReport.assign(report_length, 0);
+    aReport.Clear();
+    aReport.InsertElementsAt(0, report_length, uint8_t(0));
 
     aReport[0] = 0x02;  // Report ID (set controller state)
     aReport[2] = 0x04;  // Enable RGB LED section
