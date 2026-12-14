@@ -120,7 +120,7 @@ nsDataDocumentContentPolicy::ShouldLoad(nsIURI* aContentLocation,
         nsAutoCString targetSpec;
         aContentLocation->GetAsciiSpec(targetSpec);
         nsScriptSecurityManager::ReportError(
-            "ExternalDataError", sourceSpec, targetSpec,
+            "security-external-data-error"_ns, sourceSpec, targetSpec,
             requestingPrincipal->OriginAttributesRef().IsPrivateBrowsing());
       }
     } else if ((contentType == ExtContentPolicy::TYPE_IMAGE ||
