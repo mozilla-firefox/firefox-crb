@@ -1153,7 +1153,8 @@ nsDOMWindowUtils::SendNativeTouchpadPan(
 }
 
 NS_IMETHODIMP nsDOMWindowUtils::AttachGtkIMEEmulator(
-    nsIGtkIMContextEmulator* aEmulator, nsIGtkIMETester** aTester) {
+    nsIGtkIMContextEmulator* aEmulator, JSContext* aCx,
+    nsIGtkIMETester** aTester) {
   MOZ_ASSERT(aEmulator);
 
   nsPresContext* presContext = GetPresContext();
@@ -1166,7 +1167,8 @@ NS_IMETHODIMP nsDOMWindowUtils::AttachGtkIMEEmulator(
     return NS_ERROR_FAILURE;
   }
 
-  nsCOMPtr<nsIGtkIMETester> tester = widget->AttachGtkIMEEmulator(aEmulator);
+  nsCOMPtr<nsIGtkIMETester> tester =
+      widget->AttachGtkIMEEmulator(aEmulator, aCx);
   if (NS_WARN_IF(!tester)) {
     return NS_ERROR_FAILURE;
   }
