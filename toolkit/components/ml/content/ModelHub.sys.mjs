@@ -2163,7 +2163,9 @@ export class ModelHub {
 
     let fileObject;
     try {
-      fileObject = await (await lazy.OPFS.getFileHandle(filePath)).getFile();
+      fileObject = await (
+        await lazy.OPFS.getFileHandle(filePath)
+      ).getLiveFile();
     } catch (error) {
       lazy.MLTelemetry.setFailedStep(error, "model-cache");
       throw error;
