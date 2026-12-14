@@ -1947,4 +1947,21 @@ class SettingsTest {
 
         assertEquals(listOf(false, true), values)
     }
+
+    @Test
+    fun `GIVEN the user has not set the Wrexham widget visibility THEN it defaults to whether the user is eligible`() {
+        assertFalse(settings.showHomepageWrexhamWidget)
+
+        settings.isWrexhamWidgetDefaultOn = true
+
+        assertTrue(settings.showHomepageWrexhamWidget)
+    }
+
+    @Test
+    fun `GIVEN the user has hidden the Wrexham widget WHEN the user is eligible THEN the widget stays hidden`() {
+        settings.showHomepageWrexhamWidget = false
+        settings.isWrexhamWidgetDefaultOn = true
+
+        assertFalse(settings.showHomepageWrexhamWidget)
+    }
 }

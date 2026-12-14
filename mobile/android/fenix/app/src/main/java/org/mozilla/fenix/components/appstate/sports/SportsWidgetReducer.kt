@@ -35,7 +35,7 @@ internal object SportsWidgetReducer {
 
             is SportsWidgetAction.RegionChanged ->
                 state.copy(
-                    sportsWidgetState = state.sportsWidgetState.copy(isInOnboardingRegion = action.isInOnboardingRegion)
+                    sportsWidgetState = state.sportsWidgetState.copy(isInDefaultOnRegion = action.isInDefaultOnRegion)
                 )
 
             SportsWidgetAction.FetchMatches,

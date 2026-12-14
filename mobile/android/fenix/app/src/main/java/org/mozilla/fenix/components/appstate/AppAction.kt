@@ -773,9 +773,9 @@ sealed class AppAction : Action {
         /**
          * Dispatched when the user's region changes.
          *
-         * @property isInOnboardingRegion Whether the user is in a region that should be onboarded to the sports widget.
+         * @property isInDefaultOnRegion Whether the user is in a region where the sports widget is shown by default.
          */
-        data class RegionChanged(val isInOnboardingRegion: Boolean) : SportsWidgetAction()
+        data class RegionChanged(val isInDefaultOnRegion: Boolean) : SportsWidgetAction()
 
         /** Dispatched when the user dismisses the sports widget onboarding. */
         data object OnboardingDismissed : SportsWidgetAction()

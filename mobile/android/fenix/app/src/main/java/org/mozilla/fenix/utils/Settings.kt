@@ -2803,6 +2803,13 @@ class Settings(
     var showHomepageWrexhamWidget by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_show_homepage_wrexham_widget),
+            default = { isWrexhamWidgetDefaultOn },
+        )
+
+    /** Indicates if the user should have the Homepage Wrexham Widget shown by default. */
+    var isWrexhamWidgetDefaultOn by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_wrexham_widget_default_on),
             default = false,
         )
 
