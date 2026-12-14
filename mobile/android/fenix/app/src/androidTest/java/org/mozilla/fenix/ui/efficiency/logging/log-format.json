@@ -164,8 +164,12 @@
       "timedOut": "whether the expected condition missed its deadline",
       "lastObservation": "typed summary of the final fresh observation",
       "failureCategory": "assertion, harness, infrastructure, timeout, or inapplicable",
+      "failurePhase": "verb-specific failure phase; navigation uses identity_check, planning, source_readiness, edge_effect, edge_step, or arrival_readiness",
       "screen": "page tracked when the verb ran",
-      "navigationEdge": "route executing when the verb ran, when applicable"
+      "navigationEdge": "route executing when the verb ran, when applicable",
+      "navigationStepKind": "type of the failed route step, without its input values",
+      "checkpointPage": "page being verified when a navigation readiness checkpoint failed",
+      "readinessBlockers": "up to four unmet selectors from the final readiness sample, each with a selector description and the observed result"
     }
   },
 
