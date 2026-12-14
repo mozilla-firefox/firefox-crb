@@ -546,8 +546,8 @@ enum class AssembleResult {
 #ifdef NIGHTLY_BUILD
     // TODO: Support unicode in global mode cache (see Bug 2102416)
     global_cache_mode =
-        JS::Prefs::experimental_regexp_global_mode_cache() && re->global() &&
-                !re->unicode() && !re->unicodeSets()
+        IsRegExpGlobalModeCacheEnabled() && re->global() && !re->unicode() &&
+                !re->unicodeSets()
             ? v8::internal::regexp::GlobalCacheMode::Enabled
             : v8::internal::regexp::GlobalCacheMode::Disabled;
 #endif
