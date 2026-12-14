@@ -1,0 +1,44 @@
+Flush memory-mapped files to the storage device on POSIX
+
+On POSIX, MemoryMappedFile::Flush() only called msync(MS_SYNC). On macOS, that
+writes the pages to the drive but doesn't ask the drive to write its cache
+through to permanent storage, so the patched file can still be lost or
+zero-filled after a power cut.
+
+Call File::Flush() after msync. It uses fcntl(F_FULLFSYNC) with an fsync()
+fallback on macOS, and fdatasync() on Linux. Filesystems that can't flush
+report ENOTSUP or EINVAL; we log that and treat it as a success.
+---
+ base/files/memory_mapped_file_posix.cc | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/base/files/memory_mapped_file_posix.cc b/base/files/memory_mapped_file_posix.cc
+index 0c2cc1ac3e1ce..587e6fd607de6 100644
+--- a/base/files/memory_mapped_file_posix.cc
++++ b/base/files/memory_mapped_file_posix.cc
+@@ -133,8 +133,21 @@ bool MemoryMappedFile::Flush() {
+   bool success = msync(data_, length_, MS_SYNC | MS_INVALIDATE) == 0;
+   if (!success) {
+     PLOG(ERROR) << "msync failed";
++    return false;
++  }
++
++  // msync doesn't ask the storage device to write its cache through on macOS,
++  // so also flush the file. This uses F_FULLFSYNC on macOS. Filesystems that
++  // can't flush report ENOTSUP or EINVAL, which we accept.
++  if (!file_.Flush()) {
++    int error = errno;
++    if (error != ENOTSUP && error != EINVAL) {
++      PLOG(ERROR) << "Flush failed";
++      return false;
++    }
++    PLOG(WARNING) << "Flush is not supported";
+   }
+-  return success;
++  return true;
+ }
+ #endif  // MOZ_ZUCCHINI
+ 
+-- 
+2.53.0
+
