@@ -1218,6 +1218,15 @@ export const SearchService = new (class SearchService {
   }
 
   /**
+   * Whether a separate default engine is used for private browsing.
+   *
+   * @returns {boolean}
+   */
+  get separatePrivateDefault() {
+    return this.#separatePrivateDefault;
+  }
+
+  /**
    * This is a nsITimerCallback for the timerManager notification that is
    * registered for handling updates to search engines. Only OpenSearch engines
    * have these updates and hence, only those are handled here.
