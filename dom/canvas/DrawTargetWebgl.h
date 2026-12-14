@@ -819,6 +819,11 @@ class DrawTargetWebgl : public DrawTarget, public SupportsWeakPtr {
                 bool aTransformed = true, bool aClipped = true,
                 bool aAccelOnly = false, bool aForceUpdate = false,
                 const StrokeOptions* aStrokeOptions = nullptr);
+  // Attempts to draw a filled rect directly, either with a supported pattern or
+  // with a linear gradient converted to a surface. Returns false if the caller
+  // needs to fall back to drawing the rect as a path.
+  bool TryFillRectAccel(const RectDouble& aRect, const Pattern& aPattern,
+                        const DrawOptions& aOptions);
   Maybe<SurfacePattern> LinearGradientToSurface(const RectDouble& aBounds,
                                                 const Pattern& aPattern);
 
