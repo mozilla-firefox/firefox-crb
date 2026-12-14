@@ -211,6 +211,7 @@ class RenderThread final {
   /// Can only be called from the render thread.
   void UpdateAndRender(wr::WindowId aWindowId, const VsyncId& aStartId,
                        const TimeStamp& aStartTime,
+                       const TimeStamp& aOutputTime,
                        const wr::FrameReadyParams& aParams,
                        const Maybe<gfx::IntSize>& aReadbackSize,
                        const Maybe<wr::ImageFormat>& aReadbackFormat,
@@ -273,7 +274,8 @@ class RenderThread final {
   /// Should always be paired with a call to `WebRenderAPI::GenerateFrame` that
   /// has `tracked` set to true.
   void IncPendingFrameCount(wr::WindowId aWindowId, const VsyncId& aStartId,
-                            const TimeStamp& aStartTime);
+                            const TimeStamp& aStartTime,
+                            const TimeStamp& aOutputTime);
   /// Can be called from any thread.
   void DecPendingFrameBuildCount(wr::WindowId aWindowId);
   void DecPendingFrameCount(wr::WindowId aWindowId);
@@ -531,6 +533,7 @@ class RenderThread final {
   struct PendingFrameInfo {
     TimeStamp mStartTime;
     VsyncId mStartId;
+    TimeStamp mOutputTime;
   };
 
   struct WindowInfo {
