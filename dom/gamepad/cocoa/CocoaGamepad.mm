@@ -1693,17 +1693,13 @@ static CHHapticEngine* StartLocalityEngine(
 static void PlayHIDRumble(GamepadHandle aHandle,
                           CFTypeRefPtr<IOHIDDeviceRef>&& aDevice,
                           RefPtr<GamepadRemapper>&& aRemapper,
-                          double aStrongMagnitude, double aWeakMagnitude,
-                          uint64_t aDuration, uint64_t aStartDelay,
-                          uint64_t aToken) {
+                          const GamepadHapticEffect& aEffect, uint64_t aToken) {
   ClearActiveHaptic(aHandle, GamepadHapticsResult::Preempted);
 
-  const double strong = ClampHapticMagnitude(aStrongMagnitude);
-  const double weak = ClampHapticMagnitude(aWeakMagnitude);
-  const uint32_t durationMs =
-      std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
-  const uint32_t startDelayMs =
-      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+  const double strong = aEffect.StrongMagnitude();
+  const double weak = aEffect.WeakMagnitude();
+  const uint32_t durationMs = aEffect.DurationMs();
+  const uint32_t startDelayMs = aEffect.StartDelayMs();
   HLOG("PlayHIDRumble: strong=%.2f weak=%.2f duration=%u startDelay=%u", strong,
        weak, durationMs, startDelayMs);
 
@@ -1750,10 +1746,8 @@ API_AVAILABLE(macos(11.0))
 static void PlayGameControllerHaptic(GamepadHandle aHandle,
                                      const nsCString& aName,
                                      const void* aGCController,
-                                     double aStrongMagnitude,
-                                     double aWeakMagnitude, double aLeftTrigger,
-                                     double aRightTrigger, uint64_t aDuration,
-                                     uint64_t aStartDelay, uint64_t aToken) {
+                                     const GamepadHapticEffect& aEffect,
+                                     uint64_t aToken) {
   // An IOKit-path gamepad can only be matched by name.  If several
   // connected controllers share it there is no telling which one this is,
   // so play nothing rather than rumble the wrong one.
@@ -1782,10 +1776,11 @@ static void PlayGameControllerHaptic(GamepadHandle aHandle,
   }
   HLOG("PlayHapticMainThread: handle name='%s' matchedController=%s "
        "ambiguous=%d strong=%.2f weak=%.2f leftTrigger=%.2f "
-       "rightTrigger=%.2f duration=%llu startDelay=%llu",
+       "rightTrigger=%.2f duration=%u startDelay=%u",
        aName.IsEmpty() ? "(none)" : aName.get(), match ? "yes" : "NO",
-       ambiguous, aStrongMagnitude, aWeakMagnitude, aLeftTrigger, aRightTrigger,
-       (unsigned long long)aDuration, (unsigned long long)aStartDelay);
+       ambiguous, aEffect.StrongMagnitude(), aEffect.WeakMagnitude(),
+       aEffect.LeftTrigger(), aEffect.RightTrigger(), aEffect.DurationMs(),
+       aEffect.StartDelayMs());
   if (!match) {
     ResolveHaptic(aToken, GamepadHapticsResult::Complete);
     return;
@@ -1803,12 +1798,10 @@ static void PlayGameControllerHaptic(GamepadHandle aHandle,
   // A new effect preempts whatever is currently playing on this gamepad.
   ClearActiveHaptic(aHandle, GamepadHapticsResult::Preempted);
 
-  const double strong = ClampHapticMagnitude(aStrongMagnitude);
-  const double weak = ClampHapticMagnitude(aWeakMagnitude);
-  const uint32_t durationMs =
-      std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
-  const uint32_t startDelayMs =
-      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+  const double strong = aEffect.StrongMagnitude();
+  const double weak = aEffect.WeakMagnitude();
+  const uint32_t durationMs = aEffect.DurationMs();
+  const uint32_t startDelayMs = aEffect.StartDelayMs();
 
   auto active = std::make_unique<ActiveHaptic>();
   active->mHandle = aHandle;
@@ -1825,14 +1818,12 @@ static void PlayGameControllerHaptic(GamepadHandle aHandle,
   NSSet* locs = match.haptics.supportedLocalities;
   if ([locs containsObject:GCHapticsLocalityLeftTrigger] &&
       [locs containsObject:GCHapticsLocalityRightTrigger]) {
-    const double leftTrigger = ClampHapticMagnitude(aLeftTrigger);
-    const double rightTrigger = ClampHapticMagnitude(aRightTrigger);
     active->mLeftTriggerEngine = StartLocalityEngine(
-        match.haptics, GCHapticsLocalityLeftTrigger, leftTrigger, durationMs,
-        startDelayMs, &active->mLeftTriggerPlayer);
+        match.haptics, GCHapticsLocalityLeftTrigger, aEffect.LeftTrigger(),
+        durationMs, startDelayMs, &active->mLeftTriggerPlayer);
     active->mRightTriggerEngine = StartLocalityEngine(
-        match.haptics, GCHapticsLocalityRightTrigger, rightTrigger, durationMs,
-        startDelayMs, &active->mRightTriggerPlayer);
+        match.haptics, GCHapticsLocalityRightTrigger, aEffect.RightTrigger(),
+        durationMs, startDelayMs, &active->mRightTriggerPlayer);
   }
 
   // CoreHaptics emits no completion event, so a timer is the single source of
@@ -1849,10 +1840,9 @@ static void PlayGameControllerHaptic(GamepadHandle aHandle,
   sActiveHaptics.AppendElement(std::move(active));
 }
 
-static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
-                                 double aWeakMagnitude, double aLeftTrigger,
-                                 double aRightTrigger, uint64_t aDuration,
-                                 uint64_t aStartDelay, uint64_t aToken) {
+static void PlayHapticMainThread(GamepadHandle aHandle,
+                                 const GamepadHapticEffect& aEffect,
+                                 uint64_t aToken) {
   MOZ_ASSERT(NS_IsMainThread());
   nsCString name;
   const void* gcController = nullptr;
@@ -1872,16 +1862,13 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
   }
 
   if (hidDevice) {
-    PlayHIDRumble(aHandle, std::move(hidDevice), std::move(remapper),
-                  aStrongMagnitude, aWeakMagnitude, aDuration, aStartDelay,
+    PlayHIDRumble(aHandle, std::move(hidDevice), std::move(remapper), aEffect,
                   aToken);
     return;
   }
 
   if (@available(macOS 11.0, *)) {
-    PlayGameControllerHaptic(aHandle, name, gcController, aStrongMagnitude,
-                             aWeakMagnitude, aLeftTrigger, aRightTrigger,
-                             aDuration, aStartDelay, aToken);
+    PlayGameControllerHaptic(aHandle, name, gcController, aEffect, aToken);
     return;
   }
   ResolveHaptic(aToken, GamepadHapticsResult::Complete);
@@ -2020,35 +2007,23 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
 
 // The handle and index are only used to look up the device on the main thread;
 // they never index memory, so they are untainted here. They must be untainted
-// before capture because Tainted<> cannot be copied into a lambda.  Trigger
-// magnitudes only apply to trigger-rumble, so they are zeroed for dual-rumble.
+// before capture because Tainted<> cannot be copied into a lambda.
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType aEffectType,
-                             uint64_t aDuration, uint64_t aStartDelay,
-                             double aStrongMagnitude, double aWeakMagnitude,
-                             double aLeftTrigger, double aRightTrigger,
+                             const GamepadHapticEffect& aEffect,
                              uint64_t aToken) {
   const GamepadHandle handle = MOZ_NO_VALIDATE(
       aHandle, "Only used for a device lookup on the main thread.");
   const uint32_t hapticIndex = MOZ_NO_VALIDATE(
       aHapticIndex, "Only used to reject non-zero actuator indices.");
-  if (aEffectType != GamepadHapticEffectType::Trigger_rumble) {
-    aLeftTrigger = 0.0;
-    aRightTrigger = 0.0;
-  }
   NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "PlayGamepadHapticEffect",
-      [handle, hapticIndex, aDuration, aStartDelay, aStrongMagnitude,
-       aWeakMagnitude, aLeftTrigger, aRightTrigger, aToken] {
+      "PlayGamepadHapticEffect", [handle, hapticIndex, aEffect, aToken] {
         // A standard gamepad exposes a single haptic actuator, at index 0.
         if (hapticIndex != 0) {
           ResolveHaptic(aToken, GamepadHapticsResult::Complete);
           return;
         }
-        PlayHapticMainThread(handle, aStrongMagnitude, aWeakMagnitude,
-                             aLeftTrigger, aRightTrigger, aDuration,
-                             aStartDelay, aToken);
+        PlayHapticMainThread(handle, aEffect, aToken);
       }));
 }
 

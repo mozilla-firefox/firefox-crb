@@ -16,6 +16,7 @@ EXPORTS.mozilla.dom += [
     "GamepadButton.h",
     "GamepadHandle.h",
     "GamepadHapticActuator.h",
+    "GamepadHapticEffect.h",
     "GamepadLightIndicator.h",
     "GamepadManager.h",
     "GamepadMonitoring.h",

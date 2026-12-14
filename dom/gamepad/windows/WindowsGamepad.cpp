@@ -536,10 +536,7 @@ class WindowsGamepadService {
                               const uint8_t& aRed, const uint8_t& aGreen,
                               const uint8_t& aBlue);
   void PlayHapticEffect(GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
-                        double aStrongMagnitude, double aWeakMagnitude,
-                        double aLeftTrigger, double aRightTrigger,
-                        uint64_t aDuration, uint64_t aStartDelay,
-                        uint64_t aToken);
+                        const GamepadHapticEffect& aEffect, uint64_t aToken);
   void StopHapticEffect(GamepadHandle aGamepadHandle, uint64_t aToken);
   size_t WriteOutputReport(const nsTArray<uint8_t>& aReport);
   static void XInputMessageLoopOnceCallback(nsITimer* aTimer, void* aClosure);
@@ -1802,11 +1799,10 @@ void WindowsGamepadService::OnHapticTimer(GamepadHandle aGamepadHandle,
   }
 }
 
-void WindowsGamepadService::PlayHapticEffect(
-    GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
-    double aStrongMagnitude, double aWeakMagnitude, double aLeftTrigger,
-    double aRightTrigger, uint64_t aDuration, uint64_t aStartDelay,
-    uint64_t aToken) {
+void WindowsGamepadService::PlayHapticEffect(GamepadHandle aGamepadHandle,
+                                             uint32_t aHapticIndex,
+                                             const GamepadHapticEffect& aEffect,
+                                             uint64_t aToken) {
   MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
@@ -1834,14 +1830,12 @@ void WindowsGamepadService::PlayHapticEffect(
   // A new effect preempts any effect currently playing on this actuator.
   CancelActiveHaptic(gamepad, GamepadHapticsResult::Preempted);
 
-  gamepad.mHapticStrong = ClampHapticMagnitude(aStrongMagnitude);
-  gamepad.mHapticWeak = ClampHapticMagnitude(aWeakMagnitude);
-  gamepad.mHapticLeftTrigger = ClampHapticMagnitude(aLeftTrigger);
-  gamepad.mHapticRightTrigger = ClampHapticMagnitude(aRightTrigger);
-  gamepad.mHapticDurationMs = static_cast<uint32_t>(
-      std::min<uint64_t>(aDuration, kMaxHapticDurationMs));
-  const uint32_t startDelayMs = static_cast<uint32_t>(
-      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs));
+  gamepad.mHapticStrong = aEffect.StrongMagnitude();
+  gamepad.mHapticWeak = aEffect.WeakMagnitude();
+  gamepad.mHapticLeftTrigger = aEffect.LeftTrigger();
+  gamepad.mHapticRightTrigger = aEffect.RightTrigger();
+  gamepad.mHapticDurationMs = aEffect.DurationMs();
+  const uint32_t startDelayMs = aEffect.StartDelayMs();
 
   gamepad.mActiveHapticToken = aToken;
   gamepad.mHasActiveHaptic = true;
@@ -2112,14 +2106,10 @@ static void ResolveHapticTokenComplete(uint64_t aToken) {
 // The handle and index are only used to look up the target device on the
 // monitor thread; they never index memory, so they are untainted here. They
 // must be untainted before capture because Tainted<> cannot be copied into a
-// lambda.  Trigger magnitudes only apply to trigger-rumble, so they are zeroed
-// for dual-rumble (the XInput path ignores them).
+// lambda.  The XInput path ignores the trigger magnitudes.
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType aEffectType,
-                             uint64_t aDuration, uint64_t aStartDelay,
-                             double aStrongMagnitude, double aWeakMagnitude,
-                             double aLeftTrigger, double aRightTrigger,
+                             const GamepadHapticEffect& aEffect,
                              uint64_t aToken) {
   if (!gMonitorThread) {
     ResolveHapticTokenComplete(aToken);
@@ -2130,23 +2120,16 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
   const uint32_t hapticIndex = MOZ_NO_VALIDATE(
       aHapticIndex,
       "Only used for a device-list lookup on the monitor thread.");
-  if (aEffectType != GamepadHapticEffectType::Trigger_rumble) {
-    aLeftTrigger = 0.0;
-    aRightTrigger = 0.0;
-  }
   gMonitorThread->Dispatch(
-      NS_NewRunnableFunction(
-          "PlayGamepadHapticEffect",
-          [handle, hapticIndex, aDuration, aStartDelay, aStrongMagnitude,
-           aWeakMagnitude, aLeftTrigger, aRightTrigger, aToken]() {
-            if (gService) {
-              gService->PlayHapticEffect(
-                  handle, hapticIndex, aStrongMagnitude, aWeakMagnitude,
-                  aLeftTrigger, aRightTrigger, aDuration, aStartDelay, aToken);
-            } else {
-              ResolveHapticTokenComplete(aToken);
-            }
-          }),
+      NS_NewRunnableFunction("PlayGamepadHapticEffect",
+                             [handle, hapticIndex, aEffect, aToken]() {
+                               if (gService) {
+                                 gService->PlayHapticEffect(handle, hapticIndex,
+                                                            aEffect, aToken);
+                               } else {
+                                 ResolveHapticTokenComplete(aToken);
+                               }
+                             }),
       NS_DISPATCH_NORMAL);
 }
 
