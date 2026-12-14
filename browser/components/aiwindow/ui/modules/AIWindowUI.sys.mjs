@@ -796,6 +796,19 @@ export const AIWindowUI = {
   },
 
   /**
+   * Opens the sidebar on a new chat and picks up a journey there, as its
+   * journey starter does.
+   *
+   * @param {Window} win
+   * @param {{memory: object, content: object}} journey - The suggestion to
+   *   resume the journey.
+   */
+  async resumeJourneyInSidebar(win, journey) {
+    await this.openSidebar(win);
+    await this._getSidebarAiWindow(win)?.resumeJourney(journey);
+  },
+
+  /**
    * Opens the sidebar on a new chat and submits a message to it.
    *
    * @param {Window} win
