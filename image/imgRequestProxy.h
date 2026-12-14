@@ -8,11 +8,13 @@
 
 #include "IProgressObserver.h"
 #include "imgIRequest.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/PreloaderBase.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/gfx/Rect.h"
 #include "nsCOMPtr.h"
+#include "nsIDeferrableRequest.h"
 #include "nsIPrincipal.h"
 #include "nsISupportsPriority.h"
 #include "nsITimedChannel.h"
@@ -42,7 +44,8 @@ class imgRequestProxy : public mozilla::PreloaderBase,
                         public imgIRequest,
                         public mozilla::image::IProgressObserver,
                         public nsISupportsPriority,
-                        public nsITimedChannel {
+                        public nsITimedChannel,
+                        public nsIDeferrableRequest {
  protected:
   virtual ~imgRequestProxy();
 
@@ -57,6 +60,7 @@ class imgRequestProxy : public mozilla::PreloaderBase,
   NS_DECL_IMGIREQUEST
   NS_DECL_NSIREQUEST
   NS_DECL_NSISUPPORTSPRIORITY
+  NS_DECL_NSIDEFERRABLEREQUEST
   // nsITimedChannel declared below
 
   imgRequestProxy();
@@ -242,6 +246,17 @@ class imgRequestProxy : public mozilla::PreloaderBase,
   // interfaces as image loads proceed.
   bool mPendingNotify : 1;
   bool mValidating : 1;
+
+  enum class LoadNotificationState : uint8_t {
+    Ready,
+    Defer,
+    Pending,
+    PendingWithLastPart
+  };
+  LoadNotificationState mLoadNotificationState : 2;
+
+  // Restored when the deferred notifications are resumed.
+  mozilla::Maybe<int32_t> mPriorityBeforeDeferral;
 };
 
 inline nsISupports* ToSupports(imgRequestProxy* p) {
