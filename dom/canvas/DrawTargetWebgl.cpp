@@ -2740,10 +2740,7 @@ bool SharedContextWebgl::UploadSurfaceToHandle(
     const RefPtr<TextureHandle>& aHandle, bool aZero) {
   BackingTexture* backing = aHandle->GetBackingTexture();
   RefPtr<WebGLTexture> tex = backing->GetWebGLTexture();
-  if (mLastTexture != tex) {
-    mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, tex);
-    mLastTexture = tex;
-  }
+  BindTexture2D(tex);
   bool needZero = true;
   if (!backing->IsInitialized()) {
     backing->MarkInitialized();
@@ -3056,6 +3053,28 @@ void SharedContextWebgl::SetSolidColorProgram() {
   }
 }
 
+static inline Array<float, 6> MatrixToArray(const Matrix& aMatrix) {
+  return {aMatrix._11, aMatrix._12, aMatrix._21,
+          aMatrix._22, aMatrix._31, aMatrix._32};
+}
+
+static inline Array<float, 2> SizeToArray(const IntSize& aSize) {
+  return {float(aSize.width), float(aSize.height)};
+}
+
+Array<float, 4> SharedContextWebgl::GetClipAABoundsData() const {
+  return {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
+          mClipAARect.XMost() + 0.5f, mClipAARect.YMost() + 0.5f};
+}
+
+inline void SharedContextWebgl::BindTexture2D(
+    const RefPtr<WebGLTexture>& aTex) {
+  if (mLastTexture != aTex) {
+    mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, aTex);
+    mLastTexture = aTex;
+  }
+}
+
 inline void SharedContextWebgl::DrawQuad() {
   mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLE_FAN, 0, 4, 1);
 }
@@ -3063,6 +3082,14 @@ inline void SharedContextWebgl::DrawQuad() {
 void SharedContextWebgl::DrawTriangles(const PathVertexRange& aRange) {
   mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLES, GLint(aRange.mOffset),
                               GLsizei(aRange.mLength), 1);
+}
+
+void SharedContextWebgl::DrawQuadOrTriangles(const PathVertexRange* aRange) {
+  if (aRange) {
+    DrawTriangles(*aRange);
+  } else {
+    DrawQuad();
+  }
 }
 
 // Common rectangle and pattern drawing function shared by many DrawTarget
@@ -3218,9 +3245,8 @@ bool SharedContextWebgl::DrawRectAccel(
       // solid color shader with supplied transform.
       SetSolidColorProgram();
 
-      Array<float, 2> viewportData = {float(mViewportSize.width),
-                                      float(mViewportSize.height)};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
+      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
+                       SizeToArray(mViewportSize),
                        mImageProgramUniformState.mViewport);
 
       // Generated paths provide their own AA as vertex alpha.
@@ -3228,12 +3254,8 @@ bool SharedContextWebgl::DrawRectAccel(
       MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
                        mImageProgramUniformState.mAA);
 
-      // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel
-      // boundary.
-      Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
-                                  mClipAARect.XMost() + 0.5f,
-                                  mClipAARect.YMost() + 0.5f};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
+      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds,
+                       GetClipAABoundsData(),
                        mImageProgramUniformState.mClipBounds);
 
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
@@ -3241,8 +3263,7 @@ bool SharedContextWebgl::DrawRectAccel(
       if (aTransformed) {
         xform *= rectXform;
       }
-      Array<float, 6> xformData = {xform._11, xform._12, xform._21,
-                                   xform._22, xform._31, xform._32};
+      Array<float, 6> xformData = MatrixToArray(xform);
       MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
                        mImageProgramUniformState.mTransform);
 
@@ -3250,14 +3271,7 @@ bool SharedContextWebgl::DrawRectAccel(
                        mImageProgramUniformState.mColor);
 
       // Finally draw the colored rectangle.
-      if (aVertexRange) {
-        // If there's a vertex range, then we need to draw triangles within from
-        // generated from a path stored in the path vertex buffer.
-        DrawTriangles(*aVertexRange);
-      } else {
-        // Otherwise we're drawing a simple filled rectangle.
-        DrawQuad();
-      }
+      DrawQuadOrTriangles(aVertexRange);
       success = true;
       break;
     }
@@ -3415,9 +3429,8 @@ bool SharedContextWebgl::DrawRectAccel(
       // Switch to the image shader and set up relevant transforms.
       SetImageProgram();
 
-      Array<float, 2> viewportData = {float(mViewportSize.width),
-                                      float(mViewportSize.height)};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
+      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
+                       SizeToArray(mViewportSize),
                        mImageProgramUniformState.mViewport);
 
       // AA is not supported for OP_SOURCE. Generated paths provide their own
@@ -3429,12 +3442,8 @@ bool SharedContextWebgl::DrawRectAccel(
       MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
                        mImageProgramUniformState.mAA);
 
-      // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel
-      // boundary.
-      Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
-                                  mClipAARect.XMost() + 0.5f,
-                                  mClipAARect.YMost() + 0.5f};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
+      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds,
+                       GetClipAABoundsData(),
                        mImageProgramUniformState.mClipBounds);
 
       DeviceColor color =
@@ -3451,8 +3460,7 @@ bool SharedContextWebgl::DrawRectAccel(
       if (aTransformed) {
         xform *= rectXform;
       }
-      Array<float, 6> xformData = {xform._11, xform._12, xform._21,
-                                   xform._22, xform._31, xform._32};
+      Array<float, 6> xformData = MatrixToArray(xform);
       MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
                        mImageProgramUniformState.mTransform);
 
@@ -3463,10 +3471,7 @@ bool SharedContextWebgl::DrawRectAccel(
                        mImageProgramUniformState.mSwizzle);
 
       // Start binding the WebGL state for the texture.
-      if (mLastTexture != tex) {
-        mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, tex);
-        mLastTexture = tex;
-      }
+      BindTexture2D(tex);
 
       // Set up the texture coordinate matrix to map from the input rectangle to
       // the backing texture subrect.
@@ -3477,8 +3482,7 @@ bool SharedContextWebgl::DrawRectAccel(
                          1.0f / backingSizeF.height,
                          float(bounds.x - offset.x) / backingSizeF.width,
                          float(bounds.y - offset.y) / backingSizeF.height);
-      Array<float, 6> uvData = {uvMatrix._11, uvMatrix._12, uvMatrix._21,
-                                uvMatrix._22, uvMatrix._31, uvMatrix._32};
+      Array<float, 6> uvData = MatrixToArray(uvMatrix);
       MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTexMatrix, uvData,
                        mImageProgramUniformState.mTexMatrix);
 
@@ -3516,14 +3520,7 @@ bool SharedContextWebgl::DrawRectAccel(
       }
 
       // Finally draw the image rectangle.
-      if (aVertexRange) {
-        // If there's a vertex range, then we need to draw triangles within from
-        // generated from a path stored in the path vertex buffer.
-        DrawTriangles(*aVertexRange);
-      } else {
-        // Otherwise we're drawing a simple filled rectangle.
-        DrawQuad();
-      }
+      DrawQuadOrTriangles(aVertexRange);
 
       // Restore the default linear filter if overridden.
       if (UseNearestFilter(surfacePattern)) {
@@ -3696,9 +3693,8 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
   // Switch to the filter shader and set up relevant transforms.
   SetProgram(mFilterProgram);
 
-  Array<float, 2> viewportData = {float(viewportSize.width),
-                                  float(viewportSize.height)};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mFilterProgramViewport, viewportData,
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mFilterProgramViewport,
+                   SizeToArray(viewportSize),
                    mFilterProgramUniformState.mViewport);
 
   Rect xformRect;
@@ -3746,10 +3742,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
                    mFilterProgramUniformState.mColorOffset);
 
   // Start binding the WebGL state for the texture.
-  if (mLastTexture != tex) {
-    mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, tex);
-    mLastTexture = tex;
-  }
+  BindTexture2D(tex);
 
   // Set up the texture coordinate matrix to map from the input rectangle to
   // the backing texture subrect.
@@ -3890,9 +3883,8 @@ bool SharedContextWebgl::BlurRectPass(
   // Switch to the blur shader and set up relevant transforms.
   SetProgram(mBlurProgram);
 
-  Array<float, 2> viewportData = {float(viewportSize.width),
-                                  float(viewportSize.height)};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mBlurProgramViewport, viewportData,
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mBlurProgramViewport,
+                   SizeToArray(viewportSize),
                    mBlurProgramUniformState.mViewport);
 
   Rect xformRect;
@@ -3938,10 +3930,7 @@ bool SharedContextWebgl::BlurRectPass(
                    mBlurProgramUniformState.mSwizzle);
 
   // Start binding the WebGL state for the texture.
-  if (mLastTexture != tex) {
-    mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, tex);
-    mLastTexture = tex;
-  }
+  BindTexture2D(tex);
 
   // Set up the texture coordinate matrix to map from the input rectangle to
   // the backing texture subrect.
@@ -5047,9 +5036,8 @@ already_AddRefed<TextureHandle> SharedContextWebgl::DrawStrokeMask(
   // Set up the solid color shader to draw a simple opaque mask.
   SetSolidColorProgram();
 
-  Array<float, 2> viewportData = {float(texBounds.width),
-                                  float(texBounds.height)};
-  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport,
+                   SizeToArray(texBounds.Size()),
                    mImageProgramUniformState.mViewport);
   Array<float, 1> aaData = {0.0f};
   MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
@@ -6761,10 +6749,7 @@ already_AddRefed<SourceSurface> SharedContextWebgl::ImportSurfaceDescriptor(
 
   BackingTexture* backing = handle->GetBackingTexture();
   RefPtr<WebGLTexture> tex = backing->GetWebGLTexture();
-  if (mLastTexture != tex) {
-    mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, tex);
-    mLastTexture = tex;
-  }
+  BindTexture2D(tex);
   if (!backing->IsInitialized()) {
     backing->MarkInitialized();
     InitTexParameters(tex);
