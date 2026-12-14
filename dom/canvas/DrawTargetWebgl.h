@@ -66,6 +66,29 @@ class PathCacheEntry;
 struct PathVertexRange;
 enum class AAStrokeMode;
 
+// Optional parameters for drawing a rect with DrawRect and DrawRectAccel.
+struct DrawRectParams {
+  // If specified, the supplied surface pattern is treated as a mask.
+  Maybe<DeviceColor> mMaskColor;
+  // If specified, the surface pattern's texture is cached in this handle,
+  // as opposed to using the surface's user data.
+  RefPtr<TextureHandle>* mHandle = nullptr;
+  // Whether the current transform applies to the rect.
+  bool mTransformed = true;
+  // Whether the current clip applies to the rect.
+  bool mClipped = true;
+  // Fail instead of drawing without acceleration.
+  bool mAccelOnly = false;
+  // Respecify the texture handle with the supplied surface.
+  bool mForceUpdate = false;
+  const StrokeOptions* mStrokeOptions = nullptr;
+  // If specified, draw the triangles of a path in the path vertex buffer
+  // instead of a simple rect.
+  const PathVertexRange* mVertexRange = nullptr;
+  // Applies to the rect only, and not to the pattern.
+  const Matrix* mRectXform = nullptr;
+};
+
 // SharedContextWebgl stores most of the actual WebGL state that may be used by
 // any number of DrawTargetWebgl's that use it. Foremost, it holds the actual
 // WebGL client context, programs, and buffers for mapping to WebGL.
@@ -397,13 +420,7 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void DrawQuadOrTriangles(const PathVertexRange* aRange);
   bool DrawRectAccel(const Rect& aRect, const Pattern& aPattern,
                      const DrawOptions& aOptions,
-                     Maybe<DeviceColor> aMaskColor = Nothing(),
-                     RefPtr<TextureHandle>* aHandle = nullptr,
-                     bool aTransformed = true, bool aClipped = true,
-                     bool aAccelOnly = false, bool aForceUpdate = false,
-                     const StrokeOptions* aStrokeOptions = nullptr,
-                     const PathVertexRange* aVertexRange = nullptr,
-                     const Matrix* aRectXform = nullptr,
+                     const DrawRectParams& aParams = {},
                      uint8_t aBlendStage = 0);
 
   already_AddRefed<WebGLTexture> GetFilterInputTexture(
@@ -812,16 +829,10 @@ class DrawTargetWebgl : public DrawTarget, public SupportsWeakPtr {
 
   void DrawRectFallback(const Rect& aRect, const Pattern& aPattern,
                         const DrawOptions& aOptions,
-                        Maybe<DeviceColor> aMaskColor = Nothing(),
-                        bool aTransform = true, bool aClipped = true,
-                        const StrokeOptions* aStrokeOptions = nullptr);
+                        const DrawRectParams& aParams = {});
   bool DrawRect(const Rect& aRect, const Pattern& aPattern,
                 const DrawOptions& aOptions,
-                Maybe<DeviceColor> aMaskColor = Nothing(),
-                RefPtr<TextureHandle>* aHandle = nullptr,
-                bool aTransformed = true, bool aClipped = true,
-                bool aAccelOnly = false, bool aForceUpdate = false,
-                const StrokeOptions* aStrokeOptions = nullptr);
+                const DrawRectParams& aParams = {});
   bool TryFillRectAccel(const RectDouble& aRect, const Pattern& aPattern,
                         const DrawOptions& aOptions);
   Maybe<SurfacePattern> LinearGradientToSurface(const RectDouble& aBounds,
