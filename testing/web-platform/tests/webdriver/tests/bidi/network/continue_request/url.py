@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from webdriver.bidi.modules.script import ContextTarget
@@ -117,3 +119,104 @@ async def test_navigation(
     remove_before_request_sent_listener()
     remove_response_completed_listener()
     remove_response_started_listener()
+
+
+SUBRESOURCE_SCRIPTS = {
+    "fetch": """
+        async ({url}) => {
+            const response = await fetch(url);
+            return await response.text();
+        }
+    """,
+    "xhr": """
+        ({url}) => new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", url);
+            xhr.onload = () => resolve(xhr.responseText);
+            xhr.onerror = () => reject(new Error("XHR failed"));
+            xhr.send();
+        })
+    """,
+    "script": """
+        ({url}) => new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = url;
+            script.onload = () => resolve("loaded");
+            script.onerror = () => reject(new Error("script failed"));
+            document.head.appendChild(script);
+        })
+    """,
+}
+
+
+@pytest.mark.parametrize(
+    "resource_type, blocked_path, redirect_path, expected",
+    [
+        (
+            "fetch",
+            "/webdriver/tests/bidi/network/support/empty.txt",
+            "/webdriver/tests/bidi/network/support/other.txt",
+            "other\n",
+        ),
+        (
+            "xhr",
+            "/webdriver/tests/bidi/network/support/empty.txt",
+            "/webdriver/tests/bidi/network/support/other.txt",
+            "other\n",
+        ),
+        (
+            "script",
+            "/webdriver/tests/bidi/network/support/empty.js",
+            "/webdriver/tests/bidi/network/support/empty.js?redirected",
+            "loaded",
+        ),
+    ],
+)
+async def test_subresource(
+    bidi_session,
+    top_context,
+    url,
+    setup_network_test,
+    add_intercept,
+    wait_for_event,
+    wait_for_future_safe,
+    resource_type,
+    blocked_path,
+    redirect_path,
+    expected,
+):
+    blocked_url = url(blocked_path)
+    redirect_url = url(redirect_path)
+
+    await setup_network_test(
+        events=[BEFORE_REQUEST_SENT_EVENT], contexts=[top_context["context"]]
+    )
+
+    await add_intercept(
+        phases=["beforeRequestSent"],
+        url_patterns=[{"type": "string", "pattern": blocked_url}],
+    )
+
+    on_before_request_sent = wait_for_event(BEFORE_REQUEST_SENT_EVENT)
+    load = asyncio.ensure_future(
+        bidi_session.script.call_function(
+            function_declaration=SUBRESOURCE_SCRIPTS[resource_type],
+            arguments=[
+                {
+                    "type": "object",
+                    "value": [["url", {"type": "string", "value": blocked_url}]],
+                }
+            ],
+            await_promise=True,
+            target=ContextTarget(top_context["context"]),
+        )
+    )
+    event = await wait_for_future_safe(on_before_request_sent)
+    assert event["isBlocked"] is True
+
+    await bidi_session.network.continue_request(
+        request=event["request"]["request"], url=redirect_url
+    )
+
+    result = await asyncio.wait_for(load, timeout=10)
+    assert result["value"] == expected
