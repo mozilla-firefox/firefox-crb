@@ -123,18 +123,22 @@ async function test_ntp_theme(theme, isBrightText) {
         } have lwt-newtab-brighttext attribute`
       );
 
-      if (hasNtpColors) {
+      if (background) {
         is(
           content.getComputedStyle(doc.body).backgroundColor,
           background,
           "New tab page background should be set."
         );
+      }
+      if (card_background) {
         is(
           content.getComputedStyle(doc.querySelector(".top-site-outer .tile"))
             .backgroundColor,
           card_background,
           "New tab page card background should be set."
         );
+      }
+      if (color) {
         is(
           content.getComputedStyle(doc.querySelector(wrapperClass)).color,
           color,
@@ -263,6 +267,34 @@ async function do_test_support_ntp_colors() {
           },
         },
         true,
+        url
+      );
+
+      // Without ntp_text, brighttext follows the ntp_background luminance
+      // rather than prefers-color-scheme.
+      await waitForDarkMode(false);
+      await test_ntp_theme(
+        {
+          colors: {
+            frame: ACCENT_COLOR,
+            tab_background_text: TEXT_COLOR,
+            ntp_background: "#00008b",
+          },
+        },
+        true,
+        url
+      );
+
+      await waitForDarkMode(false);
+      await test_ntp_theme(
+        {
+          colors: {
+            frame: ACCENT_COLOR,
+            tab_background_text: TEXT_COLOR,
+            ntp_background: "#add8e6",
+          },
+        },
+        false,
         url
       );
 
