@@ -57,6 +57,10 @@ const DIR_RESOURCES =
   AppConstants.platform == "macosx" ? DIR_CONTENTS + "Resources/" : "";
 const TEST_FILE_SUFFIX = AppConstants.platform == "macosx" ? "_mac" : "";
 const FILE_COMPLETE_MAR = "complete" + TEST_FILE_SUFFIX + ".mar";
+const FILE_COMPLETE_ARM64_BCJ_MAR =
+  "complete_arm64_bcj" + TEST_FILE_SUFFIX + ".mar";
+const FILE_COMPLETE_X86_BCJ_MAR =
+  "complete_x86_bcj" + TEST_FILE_SUFFIX + ".mar";
 const FILE_PARTIAL_MAR = "partial" + TEST_FILE_SUFFIX + ".mar";
 const FILE_PARTIAL_ZUCCHINI_MAR =
   "partial_zucchini" + TEST_FILE_SUFFIX + ".mar";

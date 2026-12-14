@@ -340,6 +340,10 @@ reason = "Windows only test"
 
 ["marSuccessComplete.js"]
 
+["marSuccessCompleteArm64Bcj.js"]
+
+["marSuccessCompleteX86Bcj.js"]
+
 ["marSuccessPartial.js"]
 
 ["marSuccessPartialStaleDraft.js"]
