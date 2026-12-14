@@ -1278,12 +1278,28 @@ class WasmSources(BaseSources):
 class UnifiedSources(BaseSources):
     """Represents files to be compiled in a unified fashion during the build."""
 
-    __slots__ = ("have_unified_mapping", "unified_source_mapping")
+    __slots__ = (
+        "have_unified_mapping",
+        "source_include_dir",
+        "unified_source_mapping",
+    )
 
     def __init__(self, context, static_files, generated_files, canonical_suffix):
         BaseSources.__init__(
             self, context, static_files, generated_files, canonical_suffix
         )
+
+        if context["COMPILE_FLAGS"]["BASE_INCLUDES"]:
+            self.source_include_dir = mozpath.dirname(context.main_path)
+        else:
+            self.source_include_dir = next(
+                (
+                    p.full_path
+                    for p in context.get("LOCAL_INCLUDES", [])
+                    if isinstance(p, SourcePath)
+                ),
+                None,
+            )
 
         unified_build = context.config.substs.get("ENABLE_UNIFIED_BUILD", False)
         files_per_unified_file = (
