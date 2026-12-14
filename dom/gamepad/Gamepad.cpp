@@ -6,6 +6,7 @@
 
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/dom/GamepadBinding.h"
+#include "mozilla/dom/GamepadManager.h"
 #include "nsPIDOMWindow.h"
 #include "nsTArray.h"
 #include "nsVariant.h"
@@ -140,6 +141,17 @@ void Gamepad::SetTouchEvent(uint32_t aTouchIndex,
       touchState.touchId, [&] { return mTouchIdHashValue++; });
   mTouchEvents[aTouchIndex]->SetTouchState(touchState);
   UpdateTimestamp();
+}
+
+void Gamepad::HandleVisibilityHidden() {
+  mVibrationActuator->HandleVisibilityHidden();
+  // The actuators don't track legacy pulse() effects; VR controllers have
+  // always had those stopped here.
+  if (mHandle.GetKind() == GamepadHandleKind::VR) {
+    if (RefPtr<GamepadManager> gamepadManager = GamepadManager::GetService()) {
+      gamepadManager->StopHaptics(mHandle);
+    }
+  }
 }
 
 void Gamepad::SyncState(Gamepad* aOther) {
