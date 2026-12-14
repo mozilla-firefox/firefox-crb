@@ -71,6 +71,52 @@ def get_partner_config(partner_url_config, github_token):
     return partner_config
 
 
+def resolve_partner_repack_config(config, partners, manifest_url, parameters):
+    kind = "release-partner-repack"
+    config = get_partner_config_subset(config, partners, [kind])
+    entries_to_resolve = []
+    for _, partner, subpartner, entry in get_partner_config_entries(config):
+        if "platforms" in entry and "locales" in entry:
+            continue
+        entries_to_resolve.append((partner, subpartner, entry))
+
+    if not entries_to_resolve:
+        return config
+
+    manifest = get_partner_config_by_url(
+        manifest_url,
+        kind,
+        get_token(parameters),
+        partner_subset=sorted({partner for partner, _, _ in entries_to_resolve}),
+    )
+    for partner, subpartner, entry in entries_to_resolve:
+        name = f"{partner}/{subpartner}"
+        manifest_entry = manifest.get(partner, {}).get(subpartner)
+        if not manifest_entry:
+            raise ValueError(f"Partner repack {name} is not in the manifest")
+        for field in ("platforms", "locales"):
+            if field not in manifest_entry:
+                raise ValueError(f"The manifest does not configure {field} for {name}")
+            if field not in entry:
+                continue
+            values = entry[field]
+            if (
+                not isinstance(values, list)
+                or not values
+                or not all(isinstance(value, str) for value in values)
+            ):
+                raise ValueError(
+                    f"{field} for {name} must be a nonempty list of strings"
+                )
+            unknown = sorted(set(values) - set(manifest_entry[field]))
+            if unknown:
+                raise ValueError(
+                    f"{name} does not configure these {field}: {', '.join(unknown)}"
+                )
+        config[kind][partner][subpartner] = manifest_entry | entry
+    return config
+
+
 def index_partner_publication_config(config, previous_graph_ids):
     if not isinstance(config, dict) or config.keys() - {
         "release-partner-repack",
@@ -365,10 +411,15 @@ def get_flavors(graph_config, param):
                 "description": (
                     "Resolved partner configuration. For Firefox push and ship, "
                     "send the full configuration for the phase with a graph_id "
-                    "on each entry. An empty object selects no partner builds."
+                    "on each entry. An empty object selects no partner builds. "
+                    "Partner repack promotion fills in missing platforms and locales "
+                    "from the manifest."
                 ),
                 "properties": {
-                    "release-partner-repack": {"type": "object"},
+                    "release-partner-repack": {
+                        "type": "object",
+                        "x-resolves-platforms-and-locales": True,
+                    },
                     "release-partner-attribution": {"type": "object"},
                     "release-eme-free-repack": {"type": "object"},
                 },
@@ -609,6 +660,15 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     partner_config = input.get("release_partner_config") or previous_partner_config
     if selected_partner_config is not None:
         partner_config = selected_partner_config
+    elif (
+        partner_config and release_promotion_flavor == "promote_firefox_partner_repack"
+    ):
+        partner_config = resolve_partner_repack_config(
+            partner_config,
+            input.get("release_partners"),
+            partner_url_config["release-partner-repack"],
+            parameters,
+        )
     elif not partner_config and any([
         release_enable_partner_repack,
         release_enable_partner_attribution,
