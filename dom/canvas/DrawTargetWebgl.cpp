@@ -4474,8 +4474,9 @@ Maybe<SurfacePattern> DrawTargetWebgl::LinearGradientToSurface(
   return Nothing();
 }
 
-void DrawTargetWebgl::FillRect(const Rect& aRect, const Pattern& aPattern,
-                               const DrawOptions& aOptions) {
+bool DrawTargetWebgl::TryFillRectAccel(const RectDouble& aRect,
+                                       const Pattern& aPattern,
+                                       const DrawOptions& aOptions) {
   RectDouble xformRect = TransformDouble(aRect);
   if (aPattern.GetType() == PatternType::COLOR) {
     if (Maybe<Rect> clipped = RectClippedToViewport(xformRect)) {
@@ -4483,23 +4484,30 @@ void DrawTargetWebgl::FillRect(const Rect& aRect, const Pattern& aPattern,
       // viewport, just clip drawing to the viewport to avoid transform
       // issues.
       DrawRect(*clipped, aPattern, aOptions, Nothing(), nullptr, false);
-      return;
+      return true;
     }
   }
-  if (RectInsidePrecisionLimits(xformRect)) {
-    if (SupportsPattern(aPattern)) {
-      DrawRect(aRect, aPattern, aOptions);
-      return;
+  if (!RectInsidePrecisionLimits(xformRect)) {
+    return false;
+  }
+  if (SupportsPattern(aPattern)) {
+    DrawRect(NarrowToFloat(aRect), aPattern, aOptions);
+    return true;
+  }
+  if (aPattern.GetType() == PatternType::LINEAR_GRADIENT) {
+    if (Maybe<SurfacePattern> surface =
+            LinearGradientToSurface(xformRect, aPattern)) {
+      return DrawRect(NarrowToFloat(aRect), *surface, aOptions, Nothing(),
+                      nullptr, true, true, true);
     }
-    if (aPattern.GetType() == PatternType::LINEAR_GRADIENT) {
-      if (Maybe<SurfacePattern> surface =
-              LinearGradientToSurface(xformRect, aPattern)) {
-        if (DrawRect(aRect, *surface, aOptions, Nothing(), nullptr, true, true,
-                     true)) {
-          return;
-        }
-      }
-    }
+  }
+  return false;
+}
+
+void DrawTargetWebgl::FillRect(const Rect& aRect, const Pattern& aPattern,
+                               const DrawOptions& aOptions) {
+  if (TryFillRectAccel(WidenToDouble(aRect), aPattern, aOptions)) {
+    return;
   }
 
   if (!mWebglValid) {
@@ -4689,34 +4697,9 @@ void DrawTargetWebgl::Fill(const Path* aPath, const Pattern& aPattern,
   const SkPath& skiaPath = static_cast<const PathSkia*>(aPath)->GetPath();
   SkRect skiaRect = SkRect::MakeEmpty();
   // Draw the path as a simple rectangle with a supported pattern when possible.
-  if (skiaPath.isRect(&skiaRect)) {
-    RectDouble rect = SkRectToRectDouble(skiaRect);
-    RectDouble xformRect = TransformDouble(rect);
-    if (aPattern.GetType() == PatternType::COLOR) {
-      if (Maybe<Rect> clipped = RectClippedToViewport(xformRect)) {
-        // If the pattern is transform-invariant and the rect clips to the
-        // viewport, just clip drawing to the viewport to avoid transform
-        // issues.
-        DrawRect(*clipped, aPattern, aOptions, Nothing(), nullptr, false);
-        return;
-      }
-    }
-
-    if (RectInsidePrecisionLimits(xformRect)) {
-      if (SupportsPattern(aPattern)) {
-        DrawRect(NarrowToFloat(rect), aPattern, aOptions);
-        return;
-      }
-      if (aPattern.GetType() == PatternType::LINEAR_GRADIENT) {
-        if (Maybe<SurfacePattern> surface =
-                LinearGradientToSurface(xformRect, aPattern)) {
-          if (DrawRect(NarrowToFloat(rect), *surface, aOptions, Nothing(),
-                       nullptr, true, true, true)) {
-            return;
-          }
-        }
-      }
-    }
+  if (skiaPath.isRect(&skiaRect) &&
+      TryFillRectAccel(SkRectToRectDouble(skiaRect), aPattern, aOptions)) {
+    return;
   }
 
   DrawPath(aPath, aPattern, aOptions);
