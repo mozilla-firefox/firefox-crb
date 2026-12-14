@@ -1966,9 +1966,11 @@ class TestRecursiveMakeBackend(BackendTester):
         # The files only need to exist for the moz.build to be read, and *.pdb
         # is ignored tree-wide, so create them in the objdir rather than
         # checking them in.
+        pdb = mozpath.join(env.topobjdir, "with space", "libfoo.pdb")
+        dll = mozpath.join(env.topobjdir, "libfoo.dll")
         so = mozpath.join(env.topobjdir, "libfoo.so")
-        pdb = mozpath.join(env.topobjdir, "libfoo.pdb")
-        for path in (so, pdb):
+        os.makedirs(mozpath.dirname(pdb))
+        for path in (pdb, dll, so):
             open(path, "a").close()
 
         self._consume("final-target-files-absolute", RecursiveMakeBackend, env=env)
@@ -1976,15 +1978,27 @@ class TestRecursiveMakeBackend(BackendTester):
         backend_path = mozpath.join(env.topobjdir, "backend.mk")
         lines = [l.strip() for l in open(backend_path).readlines()[2:]]
 
+        escaped_pdb = pdb.replace(" ", "\\ ")
+        deps = "backend.mk $(DEPTH)/config.status $(MDDEPDIR)/dist/bin/.mkdir.done"
         expected = [
-            # Debug information is installed, but there is nothing to check.
-            f"$(INSTALL) {pdb} $(DEPTH)/dist/bin/",
+            f"$(MDDEPDIR)/dist/bin/libfoo.dll.stamp: {dll} {deps}",
+            f"$(INSTALL) {dll} $(DEPTH)/dist/bin/",
+            "@$(TOUCH) $@",
+            f"$(MDDEPDIR)/dist/bin/libfoo.so.stamp: {so} {deps}",
             f"$(INSTALL) {so} $(DEPTH)/dist/bin/",
             "$(call py_action,check_binary libfoo.so,--prebuilt "
             "$(DEPTH)/dist/bin/libfoo.so)",
+            "@$(TOUCH) $@",
+            # Debug information is installed, but there is nothing to check.
+            f"$(MDDEPDIR)/dist/bin/libfoo.pdb.stamp: {escaped_pdb} {deps}",
+            f"$(INSTALL) '{pdb}' $(DEPTH)/dist/bin/",
+            "@$(TOUCH) $@",
+            "misc:: $(MDDEPDIR)/dist/bin/libfoo.dll.stamp "
+            "$(MDDEPDIR)/dist/bin/libfoo.so.stamp "
+            "$(MDDEPDIR)/dist/bin/libfoo.pdb.stamp",
         ]
 
-        found = [str for str in lines if "libfoo." in str]
+        found = [str for str in lines if "libfoo." in str or str == "@$(TOUCH) $@"]
         self.assertEqual(found, expected)
 
     def test_final_target_files_directory_wildcard(self):
