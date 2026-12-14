@@ -21,7 +21,7 @@ interface nsIDeferrableRequest : nsISupports
    * Whether this request should actually be deferred when entering BFCache.
    * For channels this is whether nsILoadInfo.handlingInBFCache is
    * BFCacheDefer; a request that is not deferred keeps its document out of
-   * BFCache.
+   * BFCache unless its consumer handles the transition itself.
    */
   [noscript, notxpcom] boolean shouldBeDeferred();
 
