@@ -304,7 +304,8 @@ def main():
         flank_config=args.flank_config,
         test_type=instrumentation_type,
         artifact_type=args.artifact_type,
-        efficiency_report=args.efficiency_report and exit_code != 0,
+        efficiency_report=args.efficiency_report
+        and (exit_code != 0 or args.flank_config == FENIX_TAE_JOURNEYS_CONFIG),
         flank_exit_code=exit_code,
     )
 
