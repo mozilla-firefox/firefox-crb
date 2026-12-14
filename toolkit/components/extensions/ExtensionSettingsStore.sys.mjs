@@ -119,6 +119,12 @@ async function reloadFile(saveChanges) {
 
 // Checks that the store is ready and that the requested type exists.
 function ensureType(type) {
+  if (_store.finalized) {
+    throw new Error(
+      "The ExtensionSettingsStore was accessed after it was finalized at shutdown."
+    );
+  }
+
   if (!_store.dataReady) {
     throw new Error(
       "The ExtensionSettingsStore was accessed before the initialize promise resolved."
@@ -392,6 +398,7 @@ export var ExtensionSettingsStore = {
     if (!_store.data[type][key]) {
       // The setting for this key does not exist. Set the initial value.
       let initialValue = await initialValueCallback(callbackArgument);
+      ensureType(type);
       _store.data[type][key] = {
         initialValue,
         precedenceList: [],
@@ -408,6 +415,7 @@ export var ExtensionSettingsStore = {
     if (foundIndex === -1) {
       // No item for this extension, so add a new one.
       let addon = await lazy.AddonManager.getAddonByID(id);
+      ensureType(type);
       keyInfo.precedenceList.push({
         id,
         installDate: addon.installDate.valueOf(),
@@ -668,6 +676,11 @@ export var ExtensionSettingsStore = {
 ExtensionParent.apiManager.on("uninstall-complete", async (type, { id }) => {
   // Catch any settings that were not properly removed during "uninstall".
   await ExtensionSettingsStore.initialize();
+  // A finalized store can no longer be read or written; settings left behind
+  // stay in the file (bug 2105558).
+  if (_store.finalized) {
+    return;
+  }
   for (let type in _store.data) {
     // prefs settings must be handled by ExtensionPreferencesManager.
     if (type === "prefs") {
