@@ -178,6 +178,7 @@ class WebExtensionDescriptorActor extends Actor {
       const listener = {
         onLocationChange: () => {
           this._browser.webProgress.removeProgressListener(listener);
+          this._fallbackDocumentListener = null;
           resolve();
         },
         QueryInterface: ChromeUtils.generateQI([
@@ -186,6 +187,10 @@ class WebExtensionDescriptorActor extends Actor {
         ]),
       };
 
+      // The web progress only holds a weak reference to its listeners, so the
+      // actor holds the listener until the fallback document has loaded, as
+      // otherwise a GC happening in between would drop it.
+      this._fallbackDocumentListener = listener;
       this._browser.webProgress.addProgressListener(
         listener,
         Ci.nsIWebProgress.NOTIFY_LOCATION
