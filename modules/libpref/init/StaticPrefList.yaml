@@ -10252,6 +10252,14 @@
   mirror: always
   set_spidermonkey_pref: startup
   fuzzing_safe: false
+
+  # Experimental support for regular expression global mode cache in JavaScript.
+- name: javascript.options.experimental.regexp_global_mode_cache
+  type: bool
+  value: false
+  mirror: always
+  set_spidermonkey_pref: startup
+
 #endif  // NIGHTLY_BUILD
 
   # Experimental support for RegExp Buffer Boundaries in JavaScript.
