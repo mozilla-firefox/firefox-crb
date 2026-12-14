@@ -15,6 +15,9 @@ import org.mozilla.fenix.R
  * @property secondaryBreadcrumbResourceId The secondary breadcrumb of the item as a resource id.
  * @property categoryHeaderResourceId The category header of the item as a resource id.
  * @property fragmentId The fragment ID of the fragment where the item is displayed.
+ * @property navigationGraphId The ID of the nested navigation graph holding [fragmentId], when [fragmentId] is not its
+ *   start destination. The graph has to be entered before navigating to [fragmentId], which can't be reached directly
+ *   from outside of it.
  */
 sealed class PreferenceFileInformation(
     val xmlResourceId: Int? = null,
@@ -22,6 +25,7 @@ sealed class PreferenceFileInformation(
     val secondaryBreadcrumbResourceId: Int = 0,
     val categoryHeaderResourceId: Int,
     val fragmentId: Int,
+    val navigationGraphId: Int? = null,
 ) {
 
     /** Represents the main "General" settings screen. */
@@ -66,7 +70,8 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.default_search_engine_preferences,
             topBreadcrumbResourceId = R.string.preferences_default_search_engine,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.search_engine_graph,
+            fragmentId = R.id.defaultEngineFragment,
+            navigationGraphId = R.id.search_engine_graph,
         )
 
     /** Represents the "Downloads" settings screen. */
@@ -111,7 +116,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.save_logins_preferences,
             topBreadcrumbResourceId = R.string.preferences_passwords_save_logins_2,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.savedLogins,
+            fragmentId = R.id.saveLoginSettingFragment,
         )
 
     /** Represents the "Search Settings" settings screen. */
