@@ -3186,6 +3186,224 @@ SharedContextWebgl::ResolveSurfaceTexture(const SurfacePattern& aPattern,
   return Some(SurfaceTexture{tex, bounds, backingSize, offset, format});
 }
 
+void SharedContextWebgl::DrawColorRect(const Rect& aRect,
+                                       const ColorPattern& aPattern,
+                                       const DrawOptions& aOptions,
+                                       const DrawRectParams& aParams,
+                                       const Matrix& aRectTransform,
+                                       uint8_t aBlendStage) {
+  if (!aParams.mVertexRange) {
+    // Only an uncached draw if not using the vertex cache.
+    mCurrentTarget->mProfile.OnUncachedDraw();
+  }
+  DeviceColor color = PremultiplyColor(aPattern.mColor, aOptions.mAlpha);
+  if (((color.a == 1.0f && aOptions.mCompositionOp == CompositionOp::OP_OVER) ||
+       aOptions.mCompositionOp == CompositionOp::OP_SOURCE ||
+       aOptions.mCompositionOp == CompositionOp::OP_CLEAR) &&
+      !aParams.mStrokeOptions && !aParams.mVertexRange && !HasClipMask() &&
+      mClipAARect.IsEqualEdges(Rect(mClipRect))) {
+    // Certain color patterns can be mapped to scissored clears. The
+    // composition op must effectively overwrite the destination, and the
+    // transform must map to an axis-aligned integer rectangle.
+    if (Maybe<IntRect> intRect =
+            IsAlignedRect(aParams.mTransformed, aRectTransform, aRect)) {
+      // Only use a clear if the area is larger than a quarter or the
+      // viewport.
+      if (intRect->Area() >=
+          (mViewportSize.width / 2) * (mViewportSize.height / 2)) {
+        if (!intRect->Contains(mClipRect)) {
+          EnableScissor(intRect->Intersect(mClipRect));
+        }
+        if (aOptions.mCompositionOp == CompositionOp::OP_CLEAR) {
+          color = PremultiplyColor(mCurrentTarget->GetClearPattern().mColor);
+        }
+        mWebgl->ClearColor(color.b, color.g, color.r, color.a);
+        mWebgl->Clear(LOCAL_GL_COLOR_BUFFER_BIT);
+        return;
+      }
+    }
+  }
+  // Map the composition op to a WebGL blend mode, if possible.
+  Maybe<DeviceColor> blendColor;
+  if (aOptions.mCompositionOp == CompositionOp::OP_SOURCE ||
+      aOptions.mCompositionOp == CompositionOp::OP_CLEAR) {
+    // The source operator can support clipping and AA by emulating it with
+    // the over op. Supply the color with blend state, and set the shader
+    // color to white, to avoid needing dual-source blending.
+    blendColor = Some(color);
+    // Both source and clear operators should output a mask from the shader.
+    color = DeviceColor(1, 1, 1, 1);
+  }
+  SetBlendState(aOptions.mCompositionOp, blendColor, aBlendStage);
+  // Since it couldn't be mapped to a scissored clear, we need to use the
+  // solid color shader with supplied transform.
+  SetSolidColorProgram();
+
+  SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
+
+  // Generated paths provide their own AA as vertex alpha.
+  Array<float, 1> aaData = {aParams.mVertexRange ? 0.0f : 1.0f};
+  SetUniform(mImageProgram.mAA, aaData);
+
+  SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
+
+  Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
+  Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
+  if (aParams.mTransformed) {
+    xform *= aRectTransform;
+  }
+  Array<float, 6> xformData = MatrixToArray(xform);
+  SetUniform(mImageProgram.mTransform, xformData);
+
+  SetUniform(mImageProgram.mColor, colorData);
+
+  // Finally draw the colored rectangle.
+  DrawQuadOrTriangles(aParams.mVertexRange);
+}
+
+bool SharedContextWebgl::DrawSurfaceRect(const Rect& aRect,
+                                         const SurfacePattern& aPattern,
+                                         const DrawOptions& aOptions,
+                                         const DrawRectParams& aParams,
+                                         const Matrix& aRectTransform,
+                                         uint8_t aBlendStage) {
+  const Matrix& currentTransform = mCurrentTarget->GetTransform();
+  // We need to be able to transform from local space into texture space.
+  Matrix invMatrix = aPattern.mMatrix;
+  // Determine if the requested surface itself is offset from the underlying
+  // surface.
+  if (aPattern.mSurface) {
+    invMatrix.PreTranslate(aPattern.mSurface->GetRect().TopLeft());
+  }
+  // If drawing a pre-transformed vertex range, then we need to ensure the
+  // user-space pattern is still transformed to screen-space.
+  if (aParams.mVertexRange && !aParams.mTransformed) {
+    invMatrix *= currentTransform;
+  }
+  if (!invMatrix.Invert()) {
+    return false;
+  }
+  if (aParams.mRectXform) {
+    // If there is aParams.mRectXform, it must be applied to the source
+    // rectangle to generate the proper input coordinates for the inverse
+    // pattern matrix.
+    invMatrix.PreMultiply(*aParams.mRectXform);
+  }
+
+  Maybe<SurfaceTexture> surfaceTexture =
+      ResolveSurfaceTexture(aPattern, aParams);
+  if (!surfaceTexture) {
+    return false;
+  }
+  const auto& [tex, bounds, backingSize, offset, format] = *surfaceTexture;
+
+  // Cached masks can share a texture with the current filter input target.
+  if (mTargetHandle &&
+      tex == mTargetHandle->GetBackingTexture()->GetWebGLTexture()) {
+    return false;
+  }
+
+  // Map the composition op to a WebGL blend mode, if possible. If there is
+  // a mask color and a texture with multiple channels, assume subpixel
+  // blending. If we encounter the source op here, then assume the surface
+  // is opaque (non-opaque is handled above) and emulate it with over.
+  SetBlendState(aOptions.mCompositionOp,
+                format != SurfaceFormat::A8 ? aParams.mMaskColor : Nothing(),
+                aBlendStage);
+  // Switch to the image shader and set up relevant transforms.
+  SetImageProgram();
+
+  SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
+
+  // AA is not supported for OP_SOURCE. Generated paths provide their own
+  // AA as vertex alpha.
+  Array<float, 1> aaData = {mLastCompositionOp == CompositionOp::OP_SOURCE ||
+                                    aParams.mVertexRange
+                                ? 0.0f
+                                : 1.0f};
+  SetUniform(mImageProgram.mAA, aaData);
+
+  SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
+
+  DeviceColor color =
+      mLastCompositionOp == CompositionOp::OP_CLEAR
+          ? DeviceColor(1, 1, 1, 1)
+          : PremultiplyColor(
+                aParams.mMaskColor && format != SurfaceFormat::A8
+                    ? DeviceColor::Mask(1.0f, aParams.mMaskColor->a)
+                    : aParams.mMaskColor.valueOr(DeviceColor(1, 1, 1, 1)),
+                aOptions.mAlpha);
+  Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
+  Array<float, 1> swizzleData = {format == SurfaceFormat::A8 ? 1.0f : 0.0f};
+  Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
+  if (aParams.mTransformed) {
+    xform *= aRectTransform;
+  }
+  Array<float, 6> xformData = MatrixToArray(xform);
+  SetUniform(mImageProgram.mTransform, xformData);
+
+  SetUniform(mImageProgram.mColor, colorData);
+
+  SetUniform(mImageProgram.mSwizzle, swizzleData);
+
+  // Start binding the WebGL state for the texture.
+  BindTexture2D(tex);
+
+  // Set up the texture coordinate matrix to map from the input rectangle to
+  // the backing texture subrect.
+  Size backingSizeF(backingSize);
+  Matrix uvMatrix(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
+  uvMatrix *= invMatrix;
+  uvMatrix *=
+      Matrix(1.0f / backingSizeF.width, 0.0f, 0.0f, 1.0f / backingSizeF.height,
+             float(bounds.x - offset.x) / backingSizeF.width,
+             float(bounds.y - offset.y) / backingSizeF.height);
+  Array<float, 6> uvData = MatrixToArray(uvMatrix);
+  SetUniform(mImageProgram.mTexMatrix, uvData);
+
+  // Clamp sampling to within the bounds of the backing texture subrect.
+  Array<float, 4> texBounds = {
+      (bounds.x + 0.5f) / backingSizeF.width,
+      (bounds.y + 0.5f) / backingSizeF.height,
+      (bounds.XMost() - 0.5f) / backingSizeF.width,
+      (bounds.YMost() - 0.5f) / backingSizeF.height,
+  };
+  switch (aPattern.mExtendMode) {
+    case ExtendMode::REPEAT:
+      texBounds[0] = -1e16f;
+      texBounds[1] = -1e16f;
+      texBounds[2] = 1e16f;
+      texBounds[3] = 1e16f;
+      break;
+    case ExtendMode::REPEAT_X:
+      texBounds[0] = -1e16f;
+      texBounds[2] = 1e16f;
+      break;
+    case ExtendMode::REPEAT_Y:
+      texBounds[1] = -1e16f;
+      texBounds[3] = 1e16f;
+      break;
+    default:
+      break;
+  }
+  SetUniform(mImageProgram.mTexBounds, texBounds);
+
+  // Ensure we use nearest filtering when no antialiasing is requested.
+  if (UseNearestFilter(aPattern)) {
+    SetTexFilter(tex, false);
+  }
+
+  // Finally draw the image rectangle.
+  DrawQuadOrTriangles(aParams.mVertexRange);
+
+  // Restore the default linear filter if overridden.
+  if (UseNearestFilter(aPattern)) {
+    SetTexFilter(tex, true);
+  }
+
+  return true;
+}
+
 bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
                                        const Pattern& aPattern,
                                        const DrawOptions& aOptions,
@@ -3271,231 +3489,21 @@ bool SharedContextWebgl::DrawRectAccel(const Rect& aRect,
     DisableScissor();
   }
 
-  bool success = false;
-
   // Now try to actually draw the pattern...
   switch (aPattern.GetType()) {
-    case PatternType::COLOR: {
-      if (!aParams.mVertexRange) {
-        // Only an uncached draw if not using the vertex cache.
-        mCurrentTarget->mProfile.OnUncachedDraw();
-      }
-      DeviceColor color = PremultiplyColor(
-          static_cast<const ColorPattern&>(aPattern).mColor, aOptions.mAlpha);
-      if (((color.a == 1.0f &&
-            aOptions.mCompositionOp == CompositionOp::OP_OVER) ||
-           aOptions.mCompositionOp == CompositionOp::OP_SOURCE ||
-           aOptions.mCompositionOp == CompositionOp::OP_CLEAR) &&
-          !aParams.mStrokeOptions && !aParams.mVertexRange && !HasClipMask() &&
-          mClipAARect.IsEqualEdges(Rect(mClipRect))) {
-        // Certain color patterns can be mapped to scissored clears. The
-        // composition op must effectively overwrite the destination, and the
-        // transform must map to an axis-aligned integer rectangle.
-        if (Maybe<IntRect> intRect =
-                IsAlignedRect(aParams.mTransformed, rectXform, aRect)) {
-          // Only use a clear if the area is larger than a quarter or the
-          // viewport.
-          if (intRect->Area() >=
-              (mViewportSize.width / 2) * (mViewportSize.height / 2)) {
-            if (!intRect->Contains(mClipRect)) {
-              EnableScissor(intRect->Intersect(mClipRect));
-            }
-            if (aOptions.mCompositionOp == CompositionOp::OP_CLEAR) {
-              color =
-                  PremultiplyColor(mCurrentTarget->GetClearPattern().mColor);
-            }
-            mWebgl->ClearColor(color.b, color.g, color.r, color.a);
-            mWebgl->Clear(LOCAL_GL_COLOR_BUFFER_BIT);
-            success = true;
-            break;
-          }
-        }
-      }
-      // Map the composition op to a WebGL blend mode, if possible.
-      Maybe<DeviceColor> blendColor;
-      if (aOptions.mCompositionOp == CompositionOp::OP_SOURCE ||
-          aOptions.mCompositionOp == CompositionOp::OP_CLEAR) {
-        // The source operator can support clipping and AA by emulating it with
-        // the over op. Supply the color with blend state, and set the shader
-        // color to white, to avoid needing dual-source blending.
-        blendColor = Some(color);
-        // Both source and clear operators should output a mask from the shader.
-        color = DeviceColor(1, 1, 1, 1);
-      }
-      SetBlendState(aOptions.mCompositionOp, blendColor, aBlendStage);
-      // Since it couldn't be mapped to a scissored clear, we need to use the
-      // solid color shader with supplied transform.
-      SetSolidColorProgram();
-
-      SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
-
-      // Generated paths provide their own AA as vertex alpha.
-      Array<float, 1> aaData = {aParams.mVertexRange ? 0.0f : 1.0f};
-      SetUniform(mImageProgram.mAA, aaData);
-
-      SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
-
-      Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
-      Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
-      if (aParams.mTransformed) {
-        xform *= rectXform;
-      }
-      Array<float, 6> xformData = MatrixToArray(xform);
-      SetUniform(mImageProgram.mTransform, xformData);
-
-      SetUniform(mImageProgram.mColor, colorData);
-
-      // Finally draw the colored rectangle.
-      DrawQuadOrTriangles(aParams.mVertexRange);
-      success = true;
-      break;
-    }
-    case PatternType::SURFACE: {
-      auto surfacePattern = static_cast<const SurfacePattern&>(aPattern);
-      // We need to be able to transform from local space into texture space.
-      Matrix invMatrix = surfacePattern.mMatrix;
-      // Determine if the requested surface itself is offset from the underlying
-      // surface.
-      if (surfacePattern.mSurface) {
-        invMatrix.PreTranslate(surfacePattern.mSurface->GetRect().TopLeft());
-      }
-      // If drawing a pre-transformed vertex range, then we need to ensure the
-      // user-space pattern is still transformed to screen-space.
-      if (aParams.mVertexRange && !aParams.mTransformed) {
-        invMatrix *= currentTransform;
-      }
-      if (!invMatrix.Invert()) {
-        break;
-      }
-      if (aParams.mRectXform) {
-        // If there is aParams.mRectXform, it must be applied to the source
-        // rectangle to generate the proper input coordinates for the inverse
-        // pattern matrix.
-        invMatrix.PreMultiply(*aParams.mRectXform);
-      }
-
-      Maybe<SurfaceTexture> surfaceTexture =
-          ResolveSurfaceTexture(surfacePattern, aParams);
-      if (!surfaceTexture) {
-        break;
-      }
-      const auto& [tex, bounds, backingSize, offset, format] = *surfaceTexture;
-
-      // Cached masks can share a texture with the current filter input target.
-      if (mTargetHandle &&
-          tex == mTargetHandle->GetBackingTexture()->GetWebGLTexture()) {
-        return false;
-      }
-
-      // Map the composition op to a WebGL blend mode, if possible. If there is
-      // a mask color and a texture with multiple channels, assume subpixel
-      // blending. If we encounter the source op here, then assume the surface
-      // is opaque (non-opaque is handled above) and emulate it with over.
-      SetBlendState(
-          aOptions.mCompositionOp,
-          format != SurfaceFormat::A8 ? aParams.mMaskColor : Nothing(),
-          aBlendStage);
-      // Switch to the image shader and set up relevant transforms.
-      SetImageProgram();
-
-      SetUniform(mImageProgram.mViewport, SizeToArray(mViewportSize));
-
-      // AA is not supported for OP_SOURCE. Generated paths provide their own
-      // AA as vertex alpha.
-      Array<float, 1> aaData = {
-          mLastCompositionOp == CompositionOp::OP_SOURCE || aParams.mVertexRange
-              ? 0.0f
-              : 1.0f};
-      SetUniform(mImageProgram.mAA, aaData);
-
-      SetUniform(mImageProgram.mClipBounds, GetClipAABoundsData());
-
-      DeviceColor color =
-          mLastCompositionOp == CompositionOp::OP_CLEAR
-              ? DeviceColor(1, 1, 1, 1)
-              : PremultiplyColor(
-                    aParams.mMaskColor && format != SurfaceFormat::A8
-                        ? DeviceColor::Mask(1.0f, aParams.mMaskColor->a)
-                        : aParams.mMaskColor.valueOr(DeviceColor(1, 1, 1, 1)),
-                    aOptions.mAlpha);
-      Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
-      Array<float, 1> swizzleData = {format == SurfaceFormat::A8 ? 1.0f : 0.0f};
-      Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
-      if (aParams.mTransformed) {
-        xform *= rectXform;
-      }
-      Array<float, 6> xformData = MatrixToArray(xform);
-      SetUniform(mImageProgram.mTransform, xformData);
-
-      SetUniform(mImageProgram.mColor, colorData);
-
-      SetUniform(mImageProgram.mSwizzle, swizzleData);
-
-      // Start binding the WebGL state for the texture.
-      BindTexture2D(tex);
-
-      // Set up the texture coordinate matrix to map from the input rectangle to
-      // the backing texture subrect.
-      Size backingSizeF(backingSize);
-      Matrix uvMatrix(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
-      uvMatrix *= invMatrix;
-      uvMatrix *= Matrix(1.0f / backingSizeF.width, 0.0f, 0.0f,
-                         1.0f / backingSizeF.height,
-                         float(bounds.x - offset.x) / backingSizeF.width,
-                         float(bounds.y - offset.y) / backingSizeF.height);
-      Array<float, 6> uvData = MatrixToArray(uvMatrix);
-      SetUniform(mImageProgram.mTexMatrix, uvData);
-
-      // Clamp sampling to within the bounds of the backing texture subrect.
-      Array<float, 4> texBounds = {
-          (bounds.x + 0.5f) / backingSizeF.width,
-          (bounds.y + 0.5f) / backingSizeF.height,
-          (bounds.XMost() - 0.5f) / backingSizeF.width,
-          (bounds.YMost() - 0.5f) / backingSizeF.height,
-      };
-      switch (surfacePattern.mExtendMode) {
-        case ExtendMode::REPEAT:
-          texBounds[0] = -1e16f;
-          texBounds[1] = -1e16f;
-          texBounds[2] = 1e16f;
-          texBounds[3] = 1e16f;
-          break;
-        case ExtendMode::REPEAT_X:
-          texBounds[0] = -1e16f;
-          texBounds[2] = 1e16f;
-          break;
-        case ExtendMode::REPEAT_Y:
-          texBounds[1] = -1e16f;
-          texBounds[3] = 1e16f;
-          break;
-        default:
-          break;
-      }
-      SetUniform(mImageProgram.mTexBounds, texBounds);
-
-      // Ensure we use nearest filtering when no antialiasing is requested.
-      if (UseNearestFilter(surfacePattern)) {
-        SetTexFilter(tex, false);
-      }
-
-      // Finally draw the image rectangle.
-      DrawQuadOrTriangles(aParams.mVertexRange);
-
-      // Restore the default linear filter if overridden.
-      if (UseNearestFilter(surfacePattern)) {
-        SetTexFilter(tex, true);
-      }
-
-      success = true;
-      break;
-    }
+    case PatternType::COLOR:
+      DrawColorRect(aRect, static_cast<const ColorPattern&>(aPattern), aOptions,
+                    aParams, rectXform, aBlendStage);
+      return true;
+    case PatternType::SURFACE:
+      return DrawSurfaceRect(aRect,
+                             static_cast<const SurfacePattern&>(aPattern),
+                             aOptions, aParams, rectXform, aBlendStage);
     default:
       gfxWarning() << "Unknown DrawTargetWebgl::DrawRect pattern type: "
                    << (int)aPattern.GetType();
-      break;
+      return false;
   }
-
-  return success;
 }
 
 // Get an appropriate input texture for a given surface within the source rect.
