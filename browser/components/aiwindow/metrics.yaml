@@ -2416,9 +2416,11 @@ smart_window:
   llmaj_based_telemetry:
     type: event
     description: |
-      Privacy preserving LLM as judge-based chat telemetry for Smart Window.
+      Privacy preserving LLM as judge-based telemetry for Smart Window: chat
+      conversations and Smart Form Fill pages.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2035338
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2105254
     data_reviews:
       - https://phabricator.services.mozilla.com/D297374
     data_sensitivity:
@@ -2431,6 +2433,12 @@ smart_window:
       model: *model
       turn_number: *turn_number
       chat_version: *chat_version
+      subject_id:
+        type: string
+        description: >
+          Id of what was judged when it is not a chat, to join the record to
+          the judged feature's own events. For Smart Form Fill it is the
+          flow_id of the form_fill_* events.
       judge_model:
         type: string
         description: >
