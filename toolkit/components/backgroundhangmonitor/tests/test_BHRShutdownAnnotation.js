@@ -22,12 +22,21 @@ function captureNextGeckoHang(matchFn) {
   });
 }
 
-function induceMainThreadHang() {
-  executeSoon(() => {
+// BHR ignores a hang when its timer fires late, as it can on a loaded
+// machine, so keep hanging the main thread until hangPromise resolves.
+async function induceMainThreadHangUntil(hangPromise) {
+  let hang = null;
+  hangPromise.then(h => (hang = h));
+  for (;;) {
+    // Give pending hang reports time to reach the main thread.
+    await new Promise(resolve => do_timeout(500, resolve));
+    if (hang) {
+      return hang;
+    }
     let start = Date.now();
     // eslint-disable-next-line no-empty
     while (Date.now() - start < 1000) {}
-  });
+  }
 }
 
 function annotationKeys(hang) {
@@ -63,8 +72,7 @@ add_task(async function test_ImpendingShutdown_annotation() {
   let hangPromise = captureNextGeckoHang(hang =>
     annotationKeys(hang).has("ShutdownImpending")
   );
-  induceMainThreadHang();
-  let keys = annotationKeys(await hangPromise);
+  let keys = annotationKeys(await induceMainThreadHangUntil(hangPromise));
 
   ok(
     keys.has("ShutdownImpending"),
@@ -84,8 +92,7 @@ add_task(async function test_ShutdownConfirmed_annotation() {
   let hangPromise = captureNextGeckoHang(hang =>
     annotationKeys(hang).has("ShutdownImpending")
   );
-  induceMainThreadHang();
-  let keys = annotationKeys(await hangPromise);
+  let keys = annotationKeys(await induceMainThreadHangUntil(hangPromise));
 
   ok(
     keys.has("ShutdownImpending"),
