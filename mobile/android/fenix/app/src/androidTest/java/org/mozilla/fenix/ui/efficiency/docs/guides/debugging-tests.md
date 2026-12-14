@@ -56,7 +56,7 @@ A conversion is done only when the **named** test:
   StrictMode `penaltyDeath` crash locally (but passes on Firebase) = Espresso's failure-handler screenshot
   tripping StrictMode. `BaseTest` disables screenshot capture; presence probes are exception-safe (return
   false, never throw). Don't reintroduce a throwing presence check.
-- **A shared-resolution change breaks many tests uniformly (A4).** Editing `resolve()` / a shared selector
+- **A shared-resolution change breaks many tests uniformly (A4).** Editing `Resolvers` or a shared selector
   touches every test that uses it. Re-run the WHOLE class (or suite) after any shared change; a _uniform_
   mass failure = systematic selector break, _scattered_ failures = flakiness. Don't re-tune shared
   resolution on an unconfirmed hypothesis.
