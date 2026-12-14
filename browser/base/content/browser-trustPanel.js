@@ -25,6 +25,10 @@ ChromeUtils.defineESModuleGetters(this, {
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
   TrustPanelTrackerLogs:
     "moz-src:///browser/components/controlcenter/TrustPanelTrackerLogs.sys.mjs",
+  MerinoManifest:
+    "moz-src:///browser/components/controlcenter/MerinoManifest.sys.mjs",
+  MerinoManifestProvider:
+    "moz-src:///browser/components/controlcenter/MerinoManifest.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
 });
@@ -275,6 +279,7 @@ class TrustPanel {
   #smartblockEmbedTogglesShown = false;
   #closingReason = null;
   #shownAt = null;
+  #topTrackersWithFavicons = [];
 
   #blockers = {
     SocialTracking,
@@ -1126,7 +1131,7 @@ class TrustPanel {
     // trust panel's count:
     this.#updateToolbarTrackerCount();
 
-    this.#updateBlockerView();
+    await this.#updateBlockerView();
   }
 
   #computeTrackerCount(log) {
@@ -1136,6 +1141,58 @@ class TrustPanel {
         "undefined"
     );
     return logEntriesToCount.length;
+  }
+
+  async #getTopBlockedTrackersWithFavicons(log, limit = 3) {
+    const blockedHosts = new Set();
+
+    for (const [origin, actions] of Object.entries(log)) {
+      if (
+        typeof privacyMetricsStatsCategories[identifyType(actions)] ===
+        "undefined"
+      ) {
+        continue;
+      }
+
+      try {
+        const host = MerinoManifestProvider.stripCommonPrefixes(origin);
+        if (host) {
+          blockedHosts.add(host);
+        }
+      } catch {
+        continue;
+      }
+    }
+
+    const trackersWithManifestData = await Promise.all(
+      Array.from(blockedHosts).map(async host => {
+        try {
+          const entry = await MerinoManifest.getManifestEntry(host);
+          if (!entry || !entry.icon) {
+            return null;
+          }
+          return {
+            host,
+            iconUrl: entry.icon,
+            rank: entry.rank,
+          };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    // Deduplicate by iconUrl to avoid showing the same company logo multiple times
+    const uniqueTrackers = new Map();
+    for (const tracker of trackersWithManifestData.filter(t => t !== null)) {
+      if (!uniqueTrackers.has(tracker.iconUrl)) {
+        uniqueTrackers.set(tracker.iconUrl, tracker);
+      }
+    }
+
+    return Array.from(uniqueTrackers.values())
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, limit);
   }
 
   #updateToolbarTrackerCount() {
@@ -1255,7 +1312,7 @@ class TrustPanel {
     }
   }
 
-  #updateBlockerView() {
+  async #updateBlockerView() {
     let blocked = [];
     let detected = [];
     for (let blocker of Object.values(this.#blockers)) {
@@ -1267,6 +1324,20 @@ class TrustPanel {
     }
 
     const count = this.#getCumulativeTrackerCount();
+
+    if (this.#isRedesign && count > 0) {
+      try {
+        const contentBlockingLog = JSON.parse(
+          gBrowser.selectedBrowser.getContentBlockingLog()
+        );
+        this.#topTrackersWithFavicons =
+          await this.#getTopBlockedTrackersWithFavicons(contentBlockingLog);
+      } catch {
+        this.#topTrackersWithFavicons = [];
+      }
+    } else {
+      this.#topTrackersWithFavicons = [];
+    }
 
     this.#addButtons("trustpanel-blocked", blocked, true);
     this.#addButtons("trustpanel-detected", detected, false);
@@ -1347,6 +1418,42 @@ class TrustPanel {
           etpOff || !hasTrackers
         );
       }
+
+      this.#updateTrackerFavicons();
+    }
+  }
+
+  #updateTrackerFavicons() {
+    if (!this.#isRedesign) {
+      return;
+    }
+
+    const faviconContainer = document.getElementById(
+      "trustpanel-tracker-favicons"
+    );
+    if (!faviconContainer) {
+      return;
+    }
+
+    while (faviconContainer.firstChild) {
+      faviconContainer.firstChild.remove();
+    }
+
+    // Only show favicons if we have at least 2 recognizable logos
+    if (
+      !this.#topTrackersWithFavicons ||
+      this.#topTrackersWithFavicons.length < 2
+    ) {
+      return;
+    }
+
+    for (const tracker of this.#topTrackersWithFavicons) {
+      const img = document.createElement("img");
+      img.src = tracker.iconUrl;
+      img.className = "trustpanel-tracker-favicon";
+      img.title = tracker.host;
+      img.alt = "";
+      faviconContainer.appendChild(img);
     }
   }
 
