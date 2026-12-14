@@ -422,6 +422,9 @@ export class LoginAutoCompleteResult {
       this.#rows.push(
         new LoginsFooterAutocompleteItem(hostname, telemetryEventData)
       );
+    } else if (!lazy.LoginHelper.enabled && autocompleteItems) {
+      // Only passkey items are provided when the password manager is disabled.
+      this.#rows.push(...autocompleteItems.map(adaptExternalAutocompleteItem));
     }
 
     // Determine the result code and default index.

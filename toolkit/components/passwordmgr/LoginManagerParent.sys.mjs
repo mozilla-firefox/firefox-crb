@@ -750,6 +750,17 @@ export class LoginManagerParent extends JSWindowActorParent {
     // Note: previousResult is a regular object, not an
     // nsIAutoCompleteResult.
 
+    if (!lazy.LoginHelper.enabled) {
+      return {
+        logins: [],
+        autocompleteItems: await this.#webAuthnAutocompleteItems(
+          formOrigin,
+          scenarioName,
+          isWebAuthn
+        ),
+      };
+    }
+
     // Cancel if the primary password prompt is already showing or we unsuccessfully prompted for it too recently.
     if (!Services.logins.isLoggedIn) {
       if (Services.logins.uiBusy) {
@@ -865,19 +876,13 @@ export class LoginManagerParent extends JSWindowActorParent {
       );
     }
 
-    // This check is only used to init webauthn in tests, which causes
-    // intermittent like Bug 1890419.
-    if (LoginManagerParent._webAuthnAutoComplete) {
-      autocompleteItems.push(
-        ...(await lazy.WebAuthnFeature.autocompleteItemsAsync(
-          this._overrideBrowsingContextId ??
-            this.getRootBrowser().browsingContext.id,
-          formOrigin,
-          scenarioName,
-          isWebAuthn
-        ))
-      );
-    }
+    autocompleteItems.push(
+      ...(await this.#webAuthnAutocompleteItems(
+        formOrigin,
+        scenarioName,
+        isWebAuthn
+      ))
+    );
 
     return {
       generatedPassword,
@@ -886,6 +891,21 @@ export class LoginManagerParent extends JSWindowActorParent {
       logins: jsLogins,
       willAutoSaveGeneratedPassword,
     };
+  }
+
+  async #webAuthnAutocompleteItems(formOrigin, scenarioName, isWebAuthn) {
+    // This check is only used to init webauthn in tests, which causes
+    // intermittent like Bug 1890419.
+    if (!LoginManagerParent._webAuthnAutoComplete) {
+      return [];
+    }
+    return lazy.WebAuthnFeature.autocompleteItemsAsync(
+      this._overrideBrowsingContextId ??
+        this.getRootBrowser().browsingContext.id,
+      formOrigin,
+      scenarioName,
+      isWebAuthn
+    );
   }
 
   /**

@@ -889,6 +889,49 @@ This tests the login manager in a secure setting using https. A similar test fil
     let credential = await webauthnPromise;
     is(credential.type, "public-key", "received a webauthn credential");
   });
+
+  add_named_task("webauthn with password manager disabled", async () => {
+    await SpecialPowers.pushPrefEnv({ set: [["signon.rememberSignons", false]] });
+    const form = setContentForTask(`<form id="form1" action="https://autocomplete">
+    <input type="text" name="uname" autocomplete="username webauthn">
+    <input type="password" name="pword" autocomplete="current-password webauthn">
+  </form>`);
+
+    let authenticatorId = await addVirtualAuthenticator();
+    addCredential(authenticatorId, document.domain);
+
+    let challenge = crypto.getRandomValues(new Uint8Array(16));
+    let publicKey = { challenge, rpId: document.domain };
+    let webauthnPromise = navigator.credentials.get({ publicKey, mediation: "conditional" });
+
+    let shown = false;
+    const labelsPromise = popupBy().then(labels => {
+      shown = true;
+      return labels;
+    });
+    await SimpleTest.promiseWaitForCondition(() => {
+      if (!shown) {
+        form.uname.blur();
+        form.uname.focus();
+      }
+      return shown;
+    }, "Wait for the passkey popup on the username field");
+
+    const labels = await labelsPromise;
+    ok(labels.length, "Popup has passkey entries");
+    ok(!labels.some(l => l.includes("Manage Passwords")), "No Manage Passwords footer");
+
+    form.pword.focus();
+    await popupByArrowDown();
+
+    synthesizeKey("KEY_ArrowDown");
+    synthesizeKey("KEY_Enter");
+    await untilAutocompletePopupClosed();
+
+    let credential = await webauthnPromise;
+    is(credential.type, "public-key", "received a webauthn credential");
+    await SpecialPowers.popPrefEnv();
+  });
 </script>
 </pre>
 </body>

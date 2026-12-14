@@ -118,7 +118,16 @@ const observer = {
       return;
     }
 
-    if (!lazy.LoginHelper.enabled) {
+    // Passkey autocomplete remains available when saving logins is disabled.
+    if (
+      !lazy.LoginHelper.enabled &&
+      !(
+        (aEvent.type == "focusin" &&
+          aEvent.composedTarget.getAutocompleteInfo?.()?.credentialType ==
+            "webauthn") ||
+        aEvent.type == "mousedown"
+      )
+    ) {
       return;
     }
 
@@ -2013,6 +2022,7 @@ export class LoginManagerChild extends JSWindowActorChild {
    */
   #fetchLoginsFromParentAndFillForm(form) {
     if (!lazy.LoginHelper.enabled) {
+      this.#prepareWebAuthnFields(form);
       return;
     }
 
@@ -2142,6 +2152,28 @@ export class LoginManagerChild extends JSWindowActorChild {
     lazy.LoginRecipesContent.cacheRecipes(formOrigin, doc.defaultView, recipes);
 
     this._fillForm(form, loginsFound, recipes, { autofillForm, importable });
+  }
+
+  /**
+   * Make text fields with the "webauthn" credential type offer passkeys when
+   * the password manager is disabled.
+   *
+   * @param {LoginForm} form
+   */
+  #prepareWebAuthnFields(form) {
+    for (const field of form.elements) {
+      if (
+        !HTMLInputElement.isInstance(field) ||
+        field.hasBeenTypePassword ||
+        !this.#isWebAuthnCredentials(field.getAutocompleteInfo()) ||
+        this.#interestedInputs.includes(field)
+      ) {
+        continue;
+      }
+      this.markAsAutoCompletableField(field);
+      field.addEventListener("focusin", observer);
+      field.addEventListener("mousedown", observer);
+    }
   }
 
   /**
@@ -3245,7 +3277,11 @@ export class LoginManagerChild extends JSWindowActorChild {
       return false;
     }
 
-    if (!lazy.LoginHelper.enabled) {
+    if (
+      !lazy.LoginHelper.enabled &&
+      !input.hasBeenTypePassword &&
+      !this.#isWebAuthnCredentials(input.getAutocompleteInfo())
+    ) {
       return false;
     }
 
