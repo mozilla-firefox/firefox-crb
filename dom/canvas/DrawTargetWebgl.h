@@ -427,6 +427,18 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   // Returns nothing if no usable texture could be found or created.
   Maybe<SurfaceTexture> ResolveSurfaceTexture(const SurfacePattern& aPattern,
                                               const DrawRectParams& aParams);
+  // Draws a rect using the solid color shader, or a scissored clear when the
+  // rect and composition op allow it. aRectTransform is the transform that
+  // applies to the rect.
+  void DrawColorRect(const Rect& aRect, const ColorPattern& aPattern,
+                     const DrawOptions& aOptions, const DrawRectParams& aParams,
+                     const Matrix& aRectTransform, uint8_t aBlendStage);
+  // Draws a rect using the image shader with the texture of a surface pattern.
+  // aRectTransform is the transform that applies to the rect.
+  bool DrawSurfaceRect(const Rect& aRect, const SurfacePattern& aPattern,
+                       const DrawOptions& aOptions,
+                       const DrawRectParams& aParams,
+                       const Matrix& aRectTransform, uint8_t aBlendStage);
   // Common rectangle and pattern drawing function shared by many DrawTarget
   // commands. See DrawRectParams for the supported options. If mTransformed or
   // mClipped are false, then transforms and/or clipping will be disabled. If
