@@ -17,7 +17,6 @@ support-files = [
 ["test_backgroundupdate_actions.js"]
 
 ["test_backgroundupdate_exitcodes.js"]
-run-sequentially = ["true"] # perma-fail in parallel
 
 ["test_backgroundupdate_glean.js"]
 
