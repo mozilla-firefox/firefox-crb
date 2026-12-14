@@ -14,15 +14,11 @@ import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.compose.ui.test.longClick as composeLongClick
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.longClick
@@ -33,6 +29,7 @@ import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
 import org.mozilla.fenix.helpers.TestAssetHelper
 import org.mozilla.fenix.helpers.TestHelper.mDevice
 import org.mozilla.fenix.helpers.TestHelper.packageName
+import org.mozilla.fenix.ui.efficiency.core.ComposeUiElement
 import org.mozilla.fenix.ui.efficiency.core.EffAssertionFailure
 import org.mozilla.fenix.ui.efficiency.core.EffFailure
 import org.mozilla.fenix.ui.efficiency.core.EffHarnessFailure
@@ -891,20 +888,8 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             expectation = "long-clickable",
             policy = policy,
             dumpOnFailure = false,
-            action = { element ->
-                // TEXT_MERGED re-fetches by text instead of using the located node: the merged node can
-                // be the whole row, and the gesture has to land on the text itself.
-                if (selector.strategy == SelectorStrategy.COMPOSE_BY_TEXT_MERGED) {
-                    composeRule.waitUntil(TestAssetHelper.waitingTime) {
-                        composeRule.onAllNodesWithText(selector.value).fetchSemanticsNodes().isNotEmpty()
-                    }
-                    composeRule.onNodeWithText(selector.value).performTouchInput {
-                        composeLongClick(durationMillis = 5000)
-                    }
-                } else {
-                    UiActions.longClick(element)
-                }
-            },
+            predicate = { it !is ComposeUiElement || ElementState.probe(it, ElementState.Trait.DISPLAYED) },
+            action = { UiActions.longClick(it) },
         )
 
     fun mozSetSliderValue(selector: Selector, value: Float) =
