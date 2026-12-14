@@ -149,6 +149,8 @@ reason = "Unix only test"
 
 ["marFailurePartial.js"]
 
+["marFailurePartialFlush.js"]
+
 ["marFailurePartialStaleBackup.js"]
 
 ["marFailurePartialZucchini.js"]
@@ -338,6 +340,8 @@ reason = "Windows only test"
 
 ["marStageFailurePartial.js"]
 
+["marStageFailurePartialFlush.js"]
+
 ["marStageFailurePartialZucchini.js"]
 
 ["marStageSuccessComplete.js"]
@@ -369,6 +373,8 @@ reason = "Windows only test"
 ["marSuccessPartialWhileBackgroundTaskRunning.js"]
 
 ["marSuccessPartialZucchini.js"]
+
+["marSuccessPartialZucchiniNoDoubleFlush.js"]
 
 ["marSuccessPartialZucchiniWhileBackgroundTaskRunning.js"]
 
