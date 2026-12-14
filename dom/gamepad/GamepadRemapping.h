@@ -192,11 +192,6 @@ class GamepadRemapper {
   virtual ~GamepadRemapper() = default;
 };
 
-struct GamepadRemappingData {
-  GamepadId id;
-  RefPtr<GamepadRemapper> remapping;
-};
-
 already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
                                                      const uint16_t aProductId,
                                                      bool& aUsingDefault);
