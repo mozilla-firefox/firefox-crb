@@ -212,16 +212,21 @@ class AutoFile {
 
   FILE* get() { return mFile; }
 
+  // Closes the file, if any, and returns the result of fclose (0 if there was
+  // no file). Callers that wrote to the file must check it, because fclose
+  // writes out the last buffered data.
+  [[nodiscard]] int Close() {
+    FILE* file = mFile;
+    mFile = nullptr;
+    return file ? fclose(file) : 0;
+  }
+
  private:
   FILE* mFile;
 
   void close() {
-    if (mFile != nullptr) {
-      int rv = fclose(mFile);
-      if (rv != 0) {
-        LOG(("File close did not execute successfully"));
-      }
-      mFile = nullptr;
+    if (Close() != 0) {
+      LOG(("File close did not execute successfully"));
     }
   }
 };
@@ -902,6 +907,13 @@ static int ensure_copy(const NS_tchar* path, const NS_tchar* dest) {
 
       written += chunkWritten;
     }
+  }
+
+  if (outfile.Close() != 0) {
+    LOG(("ensure_copy: failed to close the file: " LOG_S ", err: %d", dest,
+         errno));
+    free(buffer);
+    return WRITE_ERROR_FILE_COPY;
   }
 
   rv = NS_tchmod(dest, ss.st_mode);
@@ -2383,6 +2395,12 @@ int PatchFile::ApplyPatchTo(PatchDest aDest) {
     rv = mPatchFileDecoder->Finalize();
   }
 
+  if (ofile.Close() != 0 && rv == OK) {
+    LOG(("failed to close the new file: " LOG_S ", err: %d", mFileRelPath.get(),
+         errno));
+    rv = WRITE_ERROR_PATCH_FILE;
+  }
+
   // Go ahead and do a bit of cleanup now to minimize runtime overhead.
   // Release the patch decoder and any resources it holds (such as
   // memory-mapped patch files in zucchini) so they don't accumulate
@@ -2884,6 +2902,11 @@ static bool WriteToFile(const NS_tchar* aFilename, const char* aStatus) {
 
   if (fwrite(aStatus, strlen(aStatus), 1, statusFile) != 1) {
     LOG(("WriteToFile failed to write to status file: %d", errno));
+    return false;
+  }
+
+  if (statusFile.Close() != 0) {
+    LOG(("WriteToFile failed to close status file: %d", errno));
     return false;
   }
 
