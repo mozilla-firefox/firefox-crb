@@ -13,8 +13,9 @@
 //! [`ProfileGuard`] is a mutex named after the profile alone. Only the first
 //! helper to serve a profile takes it, whichever installation it belongs to.
 //!
-//! Note: currently, the helpers are not revived on system restarts. Firefox needs to
-//! readd these helpers on first launch for the system login session.
+//! Helpers do not survive the end of the Windows session. Firefox registers a
+//! startup entry that runs the helper with --start at login, which starts
+//! a helper for every profile recorded for the installation.
 
 use std::ffi::OsStr;
 use std::hash::Hasher;
@@ -320,7 +321,7 @@ fn object_name_for(install: &Path, kind: &str, scope: Scope) -> String {
 /// Canonicalizing does the folding but needs the path to exist. An unresolvable
 /// path is therefore not an error; it keys off its literal spelling instead,
 /// lowercased to approximate the case folding it missed.
-fn path_key(path: &Path) -> String {
+pub fn path_key(path: &Path) -> String {
     match path.canonicalize() {
         Ok(canonical) => canonical.to_string_lossy().into_owned(),
         Err(_) => path.to_string_lossy().to_lowercase(),
