@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.messaging
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
@@ -22,6 +23,7 @@ import org.mozilla.fenix.components.metrics.UtmParams.Companion.UTM_SOURCE
 import org.mozilla.fenix.components.metrics.UtmParams.Companion.UTM_TERM
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.onboarding.MARKETING_CHANNEL_ID
+import org.mozilla.fenix.utils.canShowAddSearchWidgetPrompt
 import org.mozilla.fenix.utils.isLargeScreenSize
 
 /** Custom attributes that the messaging framework will use to evaluate if message is eligible to be shown. */
@@ -93,6 +95,7 @@ object CustomAttributeProvider : JexlAttributeProvider {
                 "are_marketing_notifications_enabled" to
                     NotificationManagerCompat.from(context).isNotificationChannelEnabled(MARKETING_CHANNEL_ID),
                 "search_widget_is_installed" to settings.searchWidgetInstalled,
+                "is_pin_search_widget_supported" to canShowAddSearchWidgetPrompt(AppWidgetManager.getInstance(context)),
                 "android_version" to Build.VERSION.SDK_INT,
                 "is_fxa_signed_in" to settings.signedInFxaAccount,
                 "fxa_connected_devices" to
