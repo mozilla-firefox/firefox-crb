@@ -2939,7 +2939,7 @@ where
             let selector_pseudo = selector.pseudo_element()?;
             // The element here is used to get the active view transition (for
             // view-transition-class), so passing the originating element is fine here.
-            if !pseudo.matches(selector_pseudo, &element) {
+            if !pseudo.matches(selector_pseudo, &element, None) {
                 return None;
             }
             matching_mode = MatchingMode::ForStatelessPseudoElement;
@@ -4666,7 +4666,7 @@ pub extern "C" fn Servo_ResolvePseudoStyle(
     )
     .expect("ResolvePseudoStyle with a non-pseudo?");
 
-    let matching_fn = |pseudo: &PseudoElement| pseudo_element.matches(pseudo, &element);
+    let matching_fn = |pseudo: &PseudoElement| pseudo_element.matches(pseudo, &element, None);
 
     let global_style_data = &*GLOBAL_STYLE_DATA;
     let guard = global_style_data.shared_lock.read();
@@ -7310,7 +7310,7 @@ pub extern "C" fn Servo_ResolveStyleLazily(
     );
 
     let matching_fn = |pseudo_selector: &PseudoElement| match pseudo_element {
-        Some(ref p) => p.matches(pseudo_selector, &element),
+        Some(ref p) => p.matches(pseudo_selector, &element, None),
         _ => false,
     };
 
