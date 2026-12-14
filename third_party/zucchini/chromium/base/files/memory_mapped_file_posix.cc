@@ -133,8 +133,21 @@ bool MemoryMappedFile::Flush() {
   bool success = msync(data_, length_, MS_SYNC | MS_INVALIDATE) == 0;
   if (!success) {
     PLOG(ERROR) << "msync failed";
+    return false;
   }
-  return success;
+
+  // msync doesn't ask the storage device to write its cache through on macOS,
+  // so also flush the file. This uses F_FULLFSYNC on macOS. Filesystems that
+  // can't flush report ENOTSUP or EINVAL, which we accept.
+  if (!file_.Flush()) {
+    int error = errno;
+    if (error != ENOTSUP && error != EINVAL) {
+      PLOG(ERROR) << "Flush failed";
+      return false;
+    }
+    PLOG(WARNING) << "Flush is not supported";
+  }
+  return true;
 }
 #endif  // MOZ_ZUCCHINI
 
