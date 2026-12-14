@@ -1,0 +1,49 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+.sw-prompt-favicons {
+  align-items: center;
+  display: inline-flex;
+  margin-inline-end: var(--space-xsmall);
+  vertical-align: middle;
+}
+
+.sw-prompt-favicon,
+.sw-prompt-favicon-overflow {
+  /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+  border: 1.5px solid var(--button-background-color);
+  block-size: 14px;
+  inline-size: 14px;
+  /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
+  border-radius: var(--border-radius-xsmall);
+  margin-inline-end: calc(-1 * var(--space-xsmall));
+}
+
+.sw-prompt-favicons > :last-child {
+  margin-inline-end: 0;
+}
+
+.sw-prompt-favicon {
+  background-color: var(--button-background-color);
+  color: var(--button-text-color);
+  object-fit: contain;
+  -moz-context-properties: fill;
+  fill: var(--icon-color);
+}
+
+.sw-prompt-favicon-overflow {
+  --sw-prompt-favicon-overflow-background-color: light-dark(var(--color-gray-20), var(--color-gray-70));
+
+  align-items: center;
+  background-color: var(--sw-prompt-favicon-overflow-background-color);
+  color: var(--text-color);
+  display: inline-flex;
+  font-size: var(--font-size-small);
+  justify-content: center;
+
+  @media (forced-colors) {
+    background-color: var(--background-color-canvas);
+    color: var(--text-color);
+  }
+}
