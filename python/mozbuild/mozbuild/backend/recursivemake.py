@@ -909,27 +909,11 @@ class RecursiveMakeBackend(MakeBackend):
                 current = None
             return current, all_subdirs, []
 
-        # build everything in parallel, including static dirs
-        # Because of bug 925236 and possible other unknown race conditions,
-        # don't parallelize the libs tier.
-        def libs_filter(current, subdirs):
-            if should_skip("libs", current) or current.startswith("subtiers/"):
-                current = None
-            return current, [], subdirs.dirs + subdirs.tests
-
-        # Because of bug 925236 and possible other unknown race conditions,
-        # don't parallelize the tools tier. There aren't many directories for
-        # this tier anyways.
-        def tools_filter(current, subdirs):
-            if should_skip("tools", current) or current.startswith("subtiers/"):
-                current = None
-            return current, [], subdirs.dirs + subdirs.tests
-
         filters = [
             ("export", parallel_filter),
-            ("libs", libs_filter),
+            ("libs", parallel_filter),
             ("misc", parallel_filter),
-            ("tools", tools_filter),
+            ("tools", parallel_filter),
             ("check", parallel_filter),
         ]
 
