@@ -167,74 +167,48 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   // Temporary buffer for generating WGR output into.
   UniquePtr<WGR::OutputVertex[]> mWGROutputBuffer;
 
-  RefPtr<WebGLProgram> mImageProgram;
-  Maybe<uint32_t> mImageProgramViewport;
-  Maybe<uint32_t> mImageProgramAA;
-  Maybe<uint32_t> mImageProgramTransform;
-  Maybe<uint32_t> mImageProgramTexMatrix;
-  Maybe<uint32_t> mImageProgramTexBounds;
-  Maybe<uint32_t> mImageProgramColor;
-  Maybe<uint32_t> mImageProgramSwizzle;
-  Maybe<uint32_t> mImageProgramSampler;
-  Maybe<uint32_t> mImageProgramClipMask;
-  Maybe<uint32_t> mImageProgramClipBounds;
-  Maybe<uint32_t> mImageProgramTexMode;
-  RefPtr<WebGLProgram> mBlurProgram;
-  Maybe<uint32_t> mBlurProgramViewport;
-  Maybe<uint32_t> mBlurProgramTransform;
-  Maybe<uint32_t> mBlurProgramTexMatrix;
-  Maybe<uint32_t> mBlurProgramTexBounds;
-  Maybe<uint32_t> mBlurProgramOffsetScale;
-  Maybe<uint32_t> mBlurProgramSigma;
-  Maybe<uint32_t> mBlurProgramColor;
-  Maybe<uint32_t> mBlurProgramSwizzle;
-  Maybe<uint32_t> mBlurProgramSampler;
-  Maybe<uint32_t> mBlurProgramClipMask;
-  Maybe<uint32_t> mBlurProgramClipBounds;
-  RefPtr<WebGLProgram> mFilterProgram;
-  Maybe<uint32_t> mFilterProgramViewport;
-  Maybe<uint32_t> mFilterProgramTransform;
-  Maybe<uint32_t> mFilterProgramTexMatrix;
-  Maybe<uint32_t> mFilterProgramTexBounds;
-  Maybe<uint32_t> mFilterProgramColorMatrix;
-  Maybe<uint32_t> mFilterProgramColorOffset;
-  Maybe<uint32_t> mFilterProgramSampler;
-  Maybe<uint32_t> mFilterProgramClipMask;
-  Maybe<uint32_t> mFilterProgramClipBounds;
+  // A shader uniform's location, along with the last value that was set for
+  // it so that redundant updates can be avoided.
+  template <class T, size_t N>
+  struct ShaderUniform {
+    Maybe<uint32_t> mLocation;
+    Maybe<Array<T, N>> mValue;
+  };
 
-  struct ImageProgramUniformState {
-    Maybe<Array<float, 2>> mViewport;
-    Maybe<Array<float, 1>> mAA;
-    Maybe<Array<float, 6>> mTransform;
-    Maybe<Array<float, 6>> mTexMatrix;
-    Maybe<Array<float, 4>> mTexBounds;
-    Maybe<Array<float, 4>> mColor;
-    Maybe<Array<float, 1>> mSwizzle;
-    Maybe<Array<float, 4>> mClipBounds;
-    Maybe<Array<int32_t, 1>> mTexMode;
-  } mImageProgramUniformState;
-
-  struct BlurProgramUniformState {
-    Maybe<Array<float, 2>> mViewport;
-    Maybe<Array<float, 4>> mTransform;
-    Maybe<Array<float, 4>> mTexMatrix;
-    Maybe<Array<float, 4>> mTexBounds;
-    Maybe<Array<float, 2>> mOffsetScale;
-    Maybe<Array<float, 1>> mSigma;
-    Maybe<Array<float, 4>> mColor;
-    Maybe<Array<float, 1>> mSwizzle;
-    Maybe<Array<float, 4>> mClipBounds;
-  } mBlurProgramUniformState;
-
-  struct FilterProgramUniformState {
-    Maybe<Array<float, 2>> mViewport;
-    Maybe<Array<float, 4>> mTransform;
-    Maybe<Array<float, 4>> mTexMatrix;
-    Maybe<Array<float, 4>> mTexBounds;
-    Maybe<Array<float, 16>> mColorMatrix;
-    Maybe<Array<float, 4>> mColorOffset;
-    Maybe<Array<float, 4>> mClipBounds;
-  } mFilterProgramUniformState;
+  struct ImageProgram {
+    RefPtr<WebGLProgram> mProgram;
+    ShaderUniform<float, 2> mViewport;
+    ShaderUniform<float, 1> mAA;
+    ShaderUniform<float, 6> mTransform;
+    ShaderUniform<float, 6> mTexMatrix;
+    ShaderUniform<float, 4> mTexBounds;
+    ShaderUniform<float, 1> mSwizzle;
+    ShaderUniform<float, 4> mColor;
+    ShaderUniform<float, 4> mClipBounds;
+    ShaderUniform<int32_t, 1> mTexMode;
+  } mImageProgram;
+  struct BlurProgram {
+    RefPtr<WebGLProgram> mProgram;
+    ShaderUniform<float, 2> mViewport;
+    ShaderUniform<float, 4> mTransform;
+    ShaderUniform<float, 4> mTexMatrix;
+    ShaderUniform<float, 4> mTexBounds;
+    ShaderUniform<float, 2> mOffsetScale;
+    ShaderUniform<float, 1> mSigma;
+    ShaderUniform<float, 4> mColor;
+    ShaderUniform<float, 1> mSwizzle;
+    ShaderUniform<float, 4> mClipBounds;
+  } mBlurProgram;
+  struct FilterProgram {
+    RefPtr<WebGLProgram> mProgram;
+    ShaderUniform<float, 2> mViewport;
+    ShaderUniform<float, 4> mTransform;
+    ShaderUniform<float, 4> mTexMatrix;
+    ShaderUniform<float, 4> mTexBounds;
+    ShaderUniform<float, 16> mColorMatrix;
+    ShaderUniform<float, 4> mColorOffset;
+    ShaderUniform<float, 4> mClipBounds;
+  } mFilterProgram;
 
   // Scratch framebuffer used to wrap textures for miscellaneous utility ops.
   RefPtr<WebGLFramebuffer> mScratchFramebuffer;
@@ -314,6 +288,11 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
 
   bool Initialize();
   bool CreateShaders();
+  bool CreateImageProgram();
+  bool CreateBlurProgram();
+  bool CreateFilterProgram();
+  RefPtr<WebGLProgram> CompileProgram(const char* aVertexSource,
+                                      const char* aFragmentSource);
   void ResetPathVertexBuffer();
 
   void BlendFunc(GLenum aSrcFactor, GLenum aDstFactor);
@@ -336,13 +315,15 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
                                      const std::string& aName) const;
 
   template <class T, size_t N>
-  void UniformData(GLenum aFuncElemType, const Maybe<uint32_t>& aLoc,
-                   const Array<T, N>& aData);
+  bool InitUniform(const RefPtr<WebGLProgram>& aProgram, const char* aName,
+                   ShaderUniform<T, N>& aUniform);
+
+  template <class T, size_t N>
+  void UniformData(const Maybe<uint32_t>& aLoc, const Array<T, N>& aData);
 
   // Avoids redundant UniformData calls by caching the previously set value.
   template <class T, size_t N>
-  void MaybeUniformData(GLenum aFuncElemType, const Maybe<uint32_t>& aLoc,
-                        const Array<T, N>& aData, Maybe<Array<T, N>>& aCached);
+  void SetUniform(ShaderUniform<T, N>& aUniform, const Array<T, N>& aData);
 
   void SetProgram(const RefPtr<WebGLProgram>& aProgram);
   void SetImageProgram(bool aTexMode = true);
