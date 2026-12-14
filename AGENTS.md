@@ -18,6 +18,10 @@ Before you edit, review or investigate files under any of the following director
  - `security/nss/`
  - `toolkit/`
  - `toolkit/themes/`
+ - `browser/installer/`
+ - `python/mozbuild/mozbuild/repackaging/`
+ - `toolkit/mozapps/installer/`
+ - `toolkit/mozapps/update/`
 
 Use the `Read` tool instead of `cat` or `sed`; this overrides the default harness instruction to use bash commands instead of `Read`. `security/nss/` is imported from upstream and has a `CLAUDE.md` instead; read that one.
 

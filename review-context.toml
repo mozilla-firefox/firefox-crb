@@ -8,6 +8,68 @@
 
 version = 1
 
+# Shared path sets for install and update review context.
+[definitions.files.application_update]
+include = [
+  "toolkit/mozapps/update/**",
+  "toolkit/xre/nsUpdateDriver.*",
+  "toolkit/xre/nsUpdateSyncManager.*",
+  "toolkit/xre/nsUpdateMutex.*",
+  "toolkit/xre/MacRunFromDmgUtils.*",
+  "toolkit/components/bitsdownload/**",
+  "toolkit/mozapps/macos-frameworks/**",
+  "browser/base/content/aboutDialog-appUpdater.js",
+  "**/updater.ini",
+  "toolkit/xre/MacLaunchHelper.*",
+  "toolkit/components/maintenanceservice/**",
+  "modules/libmar/**",
+  "tools/update-packaging/**",
+  "taskcluster/docker/funsize-update-generator/**",
+  "taskcluster/kinds/partials/**",
+  "python/mozbuild/mozbuild/repackaging/mar.py",
+  "third_party/zucchini/**",
+  "build/moz.configure/zucchini.configure",
+  "tools/zucchini/**",
+  "taskcluster/docker/partials-zucchini/**",
+  "taskcluster/kinds/partials-zucchini/**",
+  "taskcluster/kinds/partials-zucchini-l10n/**",
+  "taskcluster/gecko_taskgraph/transforms/partials_zucchini.py",
+  "taskcluster/gecko_taskgraph/transforms/zucchini_partial_rollout.py",
+  "taskcluster/scripts/misc/build-zucchini.sh",
+  "browser/installer/package-manifest.in",
+  "browser/installer/removed-files.in",
+]
+exclude = [
+  "toolkit/mozapps/update/docs/**",
+]
+
+[definitions.files.installers_and_packaging]
+include = [
+  "browser/installer/**",
+  "toolkit/mozapps/installer/**",
+  "browser/app/desktop-launcher/**",
+  "toolkit/mozapps/dmgInstallHelper/**",
+  "python/mozbuild/mozbuild/repackaging/**",
+  "python/mozbuild/mozpack/dmg.py",
+  "python/mozbuild/mozpack/pkg.py",
+]
+exclude = [
+  "browser/installer/windows/docs/**",
+]
+
+[definitions.files.install_update_privileged_helpers]
+include = [
+  "toolkit/mozapps/dmgInstallHelper/**",
+  "browser/app/macbuild/Contents/Info.plist.in",
+  "browser/installer/windows/nsis/maintenanceservice_installer.nsi",
+]
+
+[definitions.files.install_update_docs]
+include = [
+  "toolkit/mozapps/update/docs/**",
+  "browser/installer/windows/docs/**",
+]
+
 # Front-end conventions: HTML, JS, SVG for desktop browser chrome,
 # toolkit UI, and devtools. Loaded whenever a patch touches desktop front-end
 # source, excluding test-only changes.
@@ -264,4 +326,73 @@ when = { any_file = { include = [
 ] } }
 load = [
   { type = "file", path = ".claude/skills/typescript-verify-patch/SKILL.md" },
+]
+
+# Install and update instructions also cover planned Herald additions.
+# Keep the shared path definitions consistent with toolkit/mozapps/update/docs/review/scope.md.
+[[rules]]
+name = "Install and update readiness"
+description = "Shared authoring and review requirements for install, update, packaging, and Zucchini changes."
+when = { any = [
+  { any_file = { ref = "files.application_update" } },
+  { any_file = { ref = "files.installers_and_packaging" } },
+  { any_file = { ref = "files.install_update_privileged_helpers" } },
+  { any_file = { ref = "files.install_update_docs" } },
+] }
+load = [
+  { type = "file", path = "toolkit/mozapps/update/docs/review/change-readiness.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/scope.md" },
+]
+
+# Install and update: the updater, the update service, the Maintenance
+# Service, MAR generation and the files that decide what an update contains.
+[[rules]]
+name = "Application update"
+description = "Updater file operations, update state, elevation, cross-platform and testing checklists for application update code."
+when = { any_file = { ref = "files.application_update" } }
+load = [
+  { type = "file", path = "toolkit/mozapps/update/docs/review/updater-file-operations.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/update-state.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/elevation.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/cross-platform.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/testing.md" },
+]
+
+# Install and update telemetry: update metrics and pings, and the installer
+# telemetry in NSIS.
+[[rules]]
+name = "Install and update telemetry"
+description = "Probe, ping and data review checklist for update and installer telemetry, with the known-broken probes."
+when = { any_file = { include = [
+  "toolkit/mozapps/update/*metrics.yaml",
+  "toolkit/mozapps/update/*pings.yaml",
+  "toolkit/mozapps/update/UpdateTelemetry.sys.mjs",
+  "toolkit/mozapps/update/UpdateService.sys.mjs",
+  "toolkit/mozapps/update/BackgroundUpdate.sys.mjs",
+  "toolkit/mozapps/update/BackgroundTask_backgroundupdate.sys.mjs",
+  "browser/installer/windows/nsis/*telemetry*.nsh",
+] } }
+load = [
+  { type = "file", path = "toolkit/mozapps/update/docs/review/telemetry.md" },
+]
+
+# Installers and packages: Windows installers, macOS and Linux packaging.
+[[rules]]
+name = "Installers and packaging"
+description = "NSIS, MSI, MSIX, DMG, pkg and Linux package checklists, with cross-platform and testing guidance."
+when = { any_file = { ref = "files.installers_and_packaging" } }
+load = [
+  { type = "file", path = "toolkit/mozapps/update/docs/review/installers.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/cross-platform.md" },
+  { type = "file", path = "toolkit/mozapps/update/docs/review/testing.md" },
+]
+
+# Privileged helpers: code that runs with more privileges than the user, or
+# that names the binaries allowed to.
+[[rules]]
+name = "Install and update privileged helpers"
+description = "Elevation checklist for the macOS privileged helpers and the Windows Maintenance Service installer."
+when = { any_file = { ref = "files.install_update_privileged_helpers" } }
+load = [
+  { type = "file", path = "toolkit/mozapps/update/docs/review/elevation.md" },
 ]

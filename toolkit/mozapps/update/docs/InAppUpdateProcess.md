@@ -31,7 +31,8 @@ The error codes used for failure status can be found
 ## Documentation
 
 - [MAR files](MarFiles.md)
-- {doc}`Update pings </toolkit/components/telemetry/obsolete/collection/update-ping>`
+- [Glean `update` ping](https://dictionary.telemetry.mozilla.org/apps/firefox_desktop/pings/update), defined in `toolkit/mozapps/update/shared_pings.yaml`
+- {doc}`Legacy Telemetry update ping (removed) </toolkit/components/telemetry/obsolete/collection/update-ping>`
 
 ## Detailed Update Steps
 
@@ -44,9 +45,9 @@ The error codes used for failure status can be found
     1. The URL used to download the update XML requires some variable
        substitution and communicates to the server information about the
        system and the currently installed version of Firefox:
-       `https://aus5.mozilla.org/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/%CHANNEL%/%OS_VERSION%(noBug1296630v1)(nowebsense)/%SYSTEM_CAPABILITIES%/%DISTRIBUTION%/%DISTRIBUTION_VERSION%/update.xml`
+       `https://aus5.mozilla.org/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/%CHANNEL%/%OS_VERSION%/%SYSTEM_CAPABILITIES%/%DISTRIBUTION%/%DISTRIBUTION_VERSION%/update.xml`
        On my system, this becomes:
-       `https://aus5.mozilla.org/update/6/Firefox/61.0a1/20180419100148/WINNT_x86_64-msvc-x64/en-US/nightly/Windows_NT 10.0.0.0.16299.371 (x64)(noBug1296630v1)(nowebsense)/ISET:SSE4_2,MEM:32676/default/default/update.xml`
+       `https://aus5.mozilla.org/update/6/Firefox/61.0a1/20180419100148/WINNT_x86_64-msvc-x64/en-US/nightly/Windows_NT 10.0.0.0.16299.371 (x64)/ISET:SSE4_2,MEM:32676/default/default/update.xml`
 
     2. Balrog uses this information to determine what XML data to send
        in response. Common criteria used in making this decision
@@ -69,10 +70,10 @@ The error codes used for failure status can be found
 
 02. If an update is available, Firefox downloads the update MAR file.
 
-    1. Currently, downloads are performed using
-       `nsIIncrementalDownloader`, but ideally we would use a less-special
-       restartable downloader ([Bug
-       1348087](https://bugzilla.mozilla.org/show_bug.cgi?id=1348087))
+    1. On Windows, downloads are performed using BITS when it's
+       available (controlled by the pref `app.update.BITS.enabled`).
+       Otherwise, and on other platforms, they're performed using
+       `nsIIncrementalDownload`.
     2. Files are stored in the "update directory" (see Definitions,
        above)
     3. If Firefox is closed before download completes, the download
@@ -81,8 +82,9 @@ The error codes used for failure status can be found
        "downloading"
 
 03. When the download completes, the MAR file stays in the [update
-    directory](#update-directory). The signature/file integrity is
-    not yet verified.
+    directory](#update-directory). Firefox only checks that the file
+    size matches the size in the update XML. The MAR signature is not
+    verified yet.
 
     1. The action taken now differs depending on whether update staging
        is enabled (controlled by the pref:
@@ -109,7 +111,8 @@ The error codes used for failure status can be found
           Maintenance Service is not available, the update status file
           will now contain either "pending" (on Windows) or "pending-elevate" (on Mac).
 
-04. Update ping sent with reason="ready".
+04. The Glean `update` ping is sent with reason "ready". If staging is
+    enabled, this happens once staging has finished.
 
 05. Firefox waits to be closed so that the update can be installed.
 
@@ -124,7 +127,8 @@ The error codes used for failure status can be found
        doorhanger delay is 12 hours)
 
 06. When Firefox next launches, it reads the update status file very
-    early in startup. Upon discovering one of the "pending" statuses, it
+    early in startup. Upon discovering one of the "pending" statuses
+    (other than "pending-elevate") or one of the "applied" statuses, it
     launches the updater and exits. This updater process will be running
     without privilege elevation.
 
@@ -172,7 +176,7 @@ The error codes used for failure status can be found
 
     1. On update success:
 
-       1. An update ping (with reason="success") is sent
+       1. The Glean `update` ping is sent with reason "success"
        2. Firefox reads the XML file out of the [update
           directory](#update-directory) and, if it indicates that a
           particular URL should be shown after that update, it does so.

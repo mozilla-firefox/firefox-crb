@@ -22,6 +22,7 @@ extensions/formautofill/docs/index
 extensions/newtab/docs/index
 components/aboutwelcome/docs/index
 installer/windows/installer/index
+installers/index
 components/attribution/docs/index
 /toolkit/mozapps/defaultagent/default-browser-agent/index
 components/migration/docs/index

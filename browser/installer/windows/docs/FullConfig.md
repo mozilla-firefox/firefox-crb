@@ -32,9 +32,15 @@ For options that accept `true` or `false`, `=true` can be left off to get the sa
 
   If this is set, then `InstallDirectoryPath` will be ignored.
 
+`/D=[path]`
+
+: The standard NSIS option for the install location. It has to be the last option on the command line, and the path must not be quoted, even if it contains spaces. `/InstallDirectoryPath` and `/InstallDirectoryName` take precedence over it. Unlike the other options, `/D=` on its own doesn't enable silent mode, and it's not available for use in .ini files.
+
+  If Firefox from the same channel is already installed and none of `/InstallDirectoryPath`, `/InstallDirectoryName` or `/D=` is given, the installer uses the existing installation's directory.
+
 `/TaskbarShortcut={true,false}`
 
-: Set to `false` to disable pinning a shortcut to the taskbar. `true` by default.
+: Set to `false` to disable pinning a shortcut to the taskbar. The default depends on the Windows version: it's `true` on builds of Windows 10 and 11 that allow the installer to pin without showing a system prompt, and `false` on newer builds that show one.
 
 `/DesktopShortcut={true,false}`
 
@@ -57,7 +63,7 @@ For options that accept `true` or `false`, `=true` can be left off to get the sa
 
 `/MaintenanceService={true,false}`
 
-: Set to `false` to disable installing the Mozilla Maintenance Service. This will effectively prevent users from installing Firefox updates if they do not have write permissions to the installation directory. `true` by default.
+: Set to `false` to disable installing the Mozilla Maintenance Service. This will effectively prevent users from installing Firefox updates if they do not have write permissions to the installation directory. `true` by default when the installer runs with administrator privileges, otherwise `false`. Installing the service requires elevation, so setting this to `true` makes the installer request it.
 
 `/RemoveDistributionDir={true,false}`
 
@@ -78,7 +84,7 @@ For options that accept `true` or `false`, `=true` can be left off to get the sa
 
 `/INI=[absolute path to .ini file]`
 
-: Read configuration from an .ini file. All settings should be placed into one section, called `[Install]`, and use the standard INI syntax. All settings are optional; they can be included or left out in any combination. Order does not matter.
+: Read configuration from an .ini file. Use an absolute path. Relative paths aren't resolved against the directory that contains the installer, so they generally won't be found. If the file doesn't exist, it's ignored, and the installer doesn't switch to silent mode because of it. All settings should be placed into one section, called `[Install]`, and use the standard INI syntax. All settings are optional. They can be included or left out in any combination. Order does not matter.
 
   The available settings in the .ini file are the same as the command line options, except for `/S` and `/INI` (of course). They should be set with the same syntax described above for command line use.
 

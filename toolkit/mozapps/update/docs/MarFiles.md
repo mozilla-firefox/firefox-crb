@@ -245,6 +245,64 @@ that certificate was generated from `mycert` in
     directory:
     `cd .. && mv -f temp/partial_mac.mar toolkit/mozapps/update/tests/data/partial_mac.mar && rm -rf temp`
 
+### Recompress Entries with a BCJ Filter
+
+Recompress every entry of `complete.mar` or `complete_mac.mar` to make
+`complete_arm64_bcj.mar` or `complete_arm64_bcj_mac.mar`, or use `--x86` instead
+of `--arm64` for `complete_x86_bcj.mar` or `complete_x86_bcj_mac.mar`.
+
+1.  Use the in-tree `<obj>/dist/host/bin/mar` and `<obj>/dist/bin/signmar`,
+    with absolute paths to the checkout and object directory:
+
+    ```sh
+    SRC=/path/to/mozilla/repo
+    OBJ=/path/to/objdir
+    MAR="$OBJ/dist/host/bin/mar"
+    SIGNMAR="$OBJ/dist/bin/signmar"
+    ```
+
+    On macOS, also run `export DYLD_LIBRARY_PATH="$OBJ/dist/bin"`.
+    Use xz 5.4.0 or later for `--arm64`. Unlike the Python MAR tool's
+    `mar -J -c`, which compresses entries without a BCJ filter, the in-tree
+    `mar -c` stores the pre-compressed files unchanged.
+2.  In a temporary working directory, list the original entries and extract
+    them into a separate directory:
+
+    ```sh
+    "$MAR" -t "$SRC/toolkit/mozapps/update/tests/data/complete.mar"
+    mkdir original recompressed
+    (cd original && "$MAR" -x "$SRC/toolkit/mozapps/update/tests/data/complete.mar")
+    ```
+
+    Save the entry order and modes from the listing. After the header, each
+    line is `SIZE MODE NAME`. The extracted entries are still xz-compressed.
+3.  Recompress each entry into the matching path under `recompressed`,
+    creating parent directories as needed. For example:
+
+    ```sh
+    xz -dc original/precomplete | xz --compress --arm64 --lzma2 --format=xz --check=crc64 > recompressed/precomplete
+    ```
+
+    Run `chmod <mode> recompressed/<entry>` with each entry's mode from the
+    listing, including `0755` for executable entries.
+4.  From `recompressed`, repack the entries in their original listing order:
+
+    ```sh
+    "$MAR" -H xpcshell-test -V '*' -c ../complete_arm64_bcj_unsigned.mar <entries in mar -t order>
+    ```
+
+5.  From the temporary working directory, sign and verify using the test
+    certificate described in [Rename Files](#rename-files):
+
+    ```sh
+    "$SIGNMAR" -d "$SRC/modules/libmar/tests/unit/data" -n mycert -s complete_arm64_bcj_unsigned.mar complete_arm64_bcj.mar
+    "$SIGNMAR" -D "$SRC/toolkit/mozapps/update/updater/xpcshellCertificate.der" -v complete_arm64_bcj.mar
+    ```
+
+6.  Extract the signed MAR into another directory with `"$MAR" -x`, then
+    run `xz -lvv <extracted entry>`. Check that the filter column shows
+    `--arm64 --lzma2` (or `--x86 --lzma2`).
+
 ### Generate Zucchini Partials
 
 In this example, we will generate partial MARs using Zucchini rather than

@@ -2,7 +2,7 @@
 
 The main role of the Firefox installer is to get a user running Firefox as quickly and reliably as possible, while taking all necessary steps to make Firefox an integrated part of the system.
 
-It turns out that the only platform where we need an installer in order to accomplish all of that is Windows. So we only develop and ship and installer for Windows, and on other platforms we distribute a package in a non-executable format typical of applications distributed on that platform.
+Windows is the only platform where we develop our own installer to accomplish all of that. On other platforms we distribute Firefox in the package formats typical for that platform: on macOS a disk image and an Installer package (`.pkg`), and on Linux a tarball and several kinds of packages. See {doc}`/browser/installers/index` for all of them.
 
 Currently, the installers are built on the [NSIS](http://nsis.sourceforge.net/Main_Page) installer framework. This is a Windows-only framework which compiles scripts written in its custom language (along with some native plugins) into an executable installer.
 

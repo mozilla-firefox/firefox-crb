@@ -2,9 +2,9 @@
 
 ## How to build the installers
 
-The easiest way to build an installer in your local tree is to run `mach package`. The finished installers will be in `$OBJDIR/dist`. You have to have a build of the application already done before that will work, but [artifact builds](https://developer.mozilla.org/en-US/docs/Mozilla/Developer_guide/Build_Instructions/Artifact_builds) are supported, so that can save you a lot of time if you're only doing installer work.
+The easiest way to build an installer in your local tree is to run `mach package`. The finished installers will be in `$OBJDIR/dist`. You have to have a build of the application already done before that will work, but {doc}`artifact builds </contributing/build/artifact_builds>` are supported, so that can save you a lot of time if you're only doing installer work.
 
-You'll also need to be on a Windows machine; the installer build depends on tools that aren't available for other platforms.
+The build has to target Windows. It needs `makensis` from NSIS 3.0b1 or later, and `mach` can bootstrap it (the `nsis` toolchain, which uses NSIS 3.07). On a Windows host, `makensis` must be a 32-bit program. It also needs 7-Zip (`7zz`), and UPX for x86 and x86-64 builds, which `mach` can also bootstrap.
 
 ### Stub installer
 
@@ -34,12 +34,14 @@ Both the full and stub installers are built through a similar process, which is 
 Most of this procedure is done by the `nsis_stage` and `nsis_build` actions in {searchfox}`python/mozbuild/mozbuild/action <python/mozbuild/mozbuild/action>`. The uninstaller, the maintenance service installer and the test stub are declared in {searchfox}`browser/installer/windows/moz.build <browser/installer/windows/moz.build>`, `setup.exe` in {searchfox}`browser/installer/windows/Makefile.in <browser/installer/windows/Makefile.in>`, and the rest happens in the {searchfox}`mach repackage <mozilla-central/rev/2b9779c59390ecc47be7a70d99753653d8eb5afc:python/mozbuild/mozbuild/mach_commands.py#2166>` command.
 
 0. A prerequisite is for the application to be in a packaged state, so `mach package` first creates a release-style package and puts it in `$OBJDIR/dist/firefox`.
-1. `nsis_stage` copies all required files into the instgen directory. This includes .nsi and .nsh script files, plugin DLL files, image and icon files, and the 7-zip SFX module and its configuration files.
+1. `nsis_stage` copies all required files into the instgen directory. This includes .nsi and .nsh script files, plugin DLL files, image and icon files, and the 7-zip SFX configuration files (`app.tag` and `stub.tag`). The 7-zip SFX module itself isn't staged. It's used directly from `other-licenses/7zstub/firefox/`.
 2. `nsis_build` compiles the NSIS scripts, resulting in setup.exe and setup-stub.exe (if building the stub is enabled).
-3. The 7-zip SFX module is run through UPX.
+3. The 7-zip SFX module is run through UPX. This is skipped for AArch64 builds, since UPX doesn't support ARM64 binaries, and for local builds where UPX isn't available.
 4. The application files and the full installer setup.exe are compressed together into one 7-zip file.
 5. The stub installer is compressed into its own 7-zip file.
-6. The (UPX-packed) 7-zip SFX module, the correct configuration data, and the 7-zip file containing the application files and setup.exe are concatenated together. This results in the final full installer.
-7. The (still UPX-packed) 7-zip SFX module, the correct configuration data, and the 7-zip file containing the stub installer are concatenated together. This results in the final stub installer.
+6. The (possibly UPX-packed) 7-zip SFX module, the correct configuration data, and the 7-zip file containing the application files and setup.exe are concatenated together. This results in the final full installer.
+7. The same 7-zip SFX module, the correct configuration data, and the 7-zip file containing the stub installer are concatenated together. This results in the final stub installer.
+
+On Mozilla automation infrastructure, steps 3 to 7 don't run in the build task. The build produces `setup.exe` and `setup-stub.exe`, and the installers are assembled later by `mach repackage installer` in the `repackage` tasks, from the signed `setup.exe` and the signed package.
 
 If this is an official build running on Mozilla automation infrastructure, then after this the installers will be signed, like other build products. Release engineering owns that process, it's not within the scope of this documentation.

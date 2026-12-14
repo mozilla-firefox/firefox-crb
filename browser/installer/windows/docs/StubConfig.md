@@ -4,13 +4,13 @@ The stub installer doesn't offer many options to the user, most of its configura
 
 ## Architecture
 
-The stub installer automatically selects whether to install a 32-bit or a 64-bit build of Firefox. 64-bit will be selected only if these conditions all pass:
+The stub installer automatically selects whether to install a 32-bit x86, a 64-bit x86, or an AArch64 build of Firefox. AArch64 is always selected if it's the native architecture of the machine. 64-bit x86 will be selected only if these conditions all pass:
 
-1. The operating system is a 64-bit build.
+1. The operating system is a 64-bit x86 build.
 2. The system has enough physical memory installed. Currently an amount strictly greater than 2 GB is required (that is, exactly 2 GB is not considered enough).
 3. No third-party software that is incompatible with the 64-bit build is present on the system.
 
-If any of the above conditions is not satisfied, a 32-bit build is installed.
+If any of the above conditions is not satisfied, a 32-bit build is installed. Partner builds of the stub also fall back to 32-bit if their `partner.ini` file has a download URL for 32-bit but not for the selected architecture.
 
 ## Scope
 
@@ -18,7 +18,7 @@ We support creating the installation in either a machine or a per-user scope. Th
 
 ## Install Location
 
-The user doesn't have any control over the install location used by the stub. To determine the location that will be used, first the stub looks for any existing installations of the same channel of Firefox. If it finds one of those and the architecture of that installation is the same as the one that's been selected for the new one, then the path for the new install will be set to the same as that install, effectively overwriting it. This allows the stub to be used as a repair method for broken installations. If there isn't any existing installation fitting those criteria, then a hard-coded default is selected based on the architecture, scope, and channel.
+The user doesn't have any control over the install location used by the stub. To determine the location that will be used, first the stub looks for any existing installations of the same channel of Firefox. If it finds one of those, then the path for the new install will be set to the same as that install, effectively overwriting it, even if that installation is for a different architecture. This allows the stub to be used as a repair method for broken installations. If there isn't any existing installation, then a hard-coded default is selected based on the architecture, scope, and channel. If the stub can't write to the selected directory, it falls back to a per-user directory under the local application data folder.
 
 ## Profile Cleanup
 
@@ -28,7 +28,7 @@ There are two variations of the profile cleanup prompt that can be shown to the 
 
 This is the procedure that determines when one of the two cleanup prompts is shown:
 
-1. Look for the current default Firefox profile. If there are no profiles or none is set as the default, don't show either prompt.
+1. Look for the default Firefox profile for this installation in `installs.ini`. If there isn't one, look for the old-style default profile in `profiles.ini`. If no default profile is found, don't show either prompt.
 2. Look for an existing installation by searching the registry for any copies of Firefox that are registered for potential file type associations. If none exist, show the reinstall prompt.
 3. Check if the existing installation is for the same channel that's being installed now. If not, don't show either prompt.
-4. Check the version of Firefox that the default profile we found in step 1 was last used with. This information comes from the profile's compatibility.ini file. If that version is more than 2 versions behind the current version, show the paveover prompt. Otherwise, don't show either prompt. Information about the current version is taken from [https://product-details.mozilla.org/1.0/firefox_versions.json](https://product-details.mozilla.org/1.0/firefox_versions.json).
+4. Check the version of Firefox that the default profile we found in step 1 was last used with. This information comes from the profile's compatibility.ini file. If that version is more than 2 versions behind the current version, show the paveover prompt. Otherwise, don't show either prompt. Information about the current version is taken from [https://product-details.mozilla.org/1.0/firefox_versions.json](https://product-details.mozilla.org/1.0/firefox_versions.json). If that request fails or doesn't finish within about half a second, the stub uses its own version instead.
