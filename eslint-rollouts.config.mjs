@@ -389,19 +389,6 @@ export default [
     },
   },
   {
-    // TODO(bug 2103886): give these a specific type instead of `object` in
-    // `@type`.
-    name: "rollout-jsdoc-type-object-bug2103886",
-    files: [
-      "toolkit/components/extensions/Extension.sys.mjs",
-      "toolkit/components/extensions/ExtensionCommon.sys.mjs",
-      "toolkit/components/extensions/Schemas.sys.mjs",
-    ],
-    rules: {
-      "jsdoc/no-restricted-syntax": "off",
-    },
-  },
-  {
     // TODO(bug 2103967): give these a specific type instead of `object` in
     // `@type`.
     name: "rollout-jsdoc-type-object-bug2103967",
