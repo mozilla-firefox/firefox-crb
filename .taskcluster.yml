@@ -554,6 +554,11 @@ tasks:
                                             GECKO_HEAD_REF: '${ref}'
                                             GECKO_HEAD_REV: '${headRev}'
                                             GECKO_REPOSITORY_TYPE: git
+                                            RUN_TASK_SECRETS:
+                                                $json:
+                                                    - type: github-repo-token
+                                                      app: read
+                                                      repo: '${baseRepoUrl}'
                                             REPOSITORIES: {$json: {gecko: "Mozilla Firefox"}}
                                             TASKCLUSTER_CACHES: /builds/worker/checkouts
                                             TASKCLUSTER_VOLUMES: /builds/worker/artifacts

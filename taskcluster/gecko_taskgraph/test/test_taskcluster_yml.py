@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
 import pprint
 import unittest
 
@@ -126,6 +127,24 @@ class TestTaskclusterYml(unittest.TestCase):
             ":branch:development/code-review/D4242",
             task["scopes"],
         )
+
+    def test_github_push_requests_repo_token(self):
+        for repo in (
+            "https://github.com/mozilla-firefox/firefox-crb",
+            "https://github.com/mozilla-firefox/firefox-dev-secure",
+        ):
+            with self.subTest(repo=repo):
+                context = self.github_push_context(
+                    {"email": "someone@mozilla.com"},
+                    repository={"html_url": repo, "name": repo.rsplit("/", 1)[1]},
+                )
+                rendered = jsone.render(self.taskcluster_yml, context)
+                env = rendered["tasks"][0]["payload"]["env"]
+                self.assertEqual(env["GECKO_BASE_REPOSITORY"], repo)
+                self.assertEqual(
+                    json.loads(env["RUN_TASK_SECRETS"]),
+                    [{"type": "github-repo-token", "app": "read", "repo": repo}],
+                )
 
     def test_cron(self):
         context = {
