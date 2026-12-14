@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import itertools
 import os
 import shutil
 import subprocess
@@ -46,7 +47,9 @@ class TestJobserver(unittest.TestCase):
     def _jobserver(self, jobs, version=(4, 4), makeflags=""):
         with mock.patch.object(
             jobserver, "make_version", return_value=version
-        ), mock.patch.dict(os.environ, {"MAKEFLAGS": makeflags}):
+        ), mock.patch.dict(
+            os.environ, {"MAKEFLAGS": makeflags, "MOZ_SHARED_JOBSERVER": "0"}
+        ):
             with jobserver.jobserver(jobs, "make") as flags:
                 return flags, self._tokens(flags)
 
@@ -127,7 +130,7 @@ class TestJobserver(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="job server") as tmp:
             with mock.patch.object(jobserver.tempfile, "tempdir", tmp):
                 with self.assertRaisesRegex(OSError, "contains whitespace"):
-                    with jobserver._fifo(4):
+                    with jobserver._fifo(4, 3):
                         pass
             self.assertEqual(os.listdir(tmp), [])
 
@@ -148,7 +151,9 @@ class TestJobserver(unittest.TestCase):
                     "sub:\n"
                     "\t@echo $(MAKEFLAGS)\n"
                 )
-            with mock.patch.dict(os.environ, {"MAKEFLAGS": ""}):
+            with mock.patch.dict(
+                os.environ, {"MAKEFLAGS": "", "MOZ_SHARED_JOBSERVER": "0"}
+            ):
                 with jobserver.jobserver(4, make) as flags:
                     result = subprocess.run(
                         [make, "-f", makefile],
@@ -163,7 +168,9 @@ class TestJobserver(unittest.TestCase):
 
     def test_jobserver_without_make(self):
         with mock.patch.object(jobserver, "make_version") as make_version:
-            with mock.patch.dict(os.environ, {"MAKEFLAGS": ""}):
+            with mock.patch.dict(
+                os.environ, {"MAKEFLAGS": "", "MOZ_SHARED_JOBSERVER": "0"}
+            ):
                 with jobserver.jobserver(4) as flags:
                     tokens = self._tokens(flags)
         make_version.assert_not_called()
@@ -182,6 +189,32 @@ class TestJobserver(unittest.TestCase):
             self.assertRegex(flags, r"^s -j4 --jobserver-auth=\S+$")
             self.assertNotIn("3,4", flags)
             self.assertEqual(tokens, 3)
+
+    def test_jobserver_shared(self):
+        with tempfile.TemporaryDirectory() as state, mock.patch.object(
+            jobserver, "cpu_count", return_value=8
+        ), mock.patch.dict(
+            os.environ,
+            {"MAKEFLAGS": "", "MOZBUILD_STATE_PATH": state},
+        ):
+            os.environ.pop("MOZ_SHARED_JOBSERVER", None)
+            path = os.path.join(state, "jobserver")
+            with jobserver.jobserver(4) as flags:
+                tokens = 0
+                deadline = time.monotonic() + 10
+                while tokens < 3 and time.monotonic() < deadline:
+                    try:
+                        tokens += self._tokens(flags)
+                    except BlockingIOError:
+                        pass
+                    time.sleep(0.01)
+                with jobserver.SharedPool(path, 7) as pool:
+                    holdings = pool.holdings()
+            with jobserver.SharedPool(path, 7) as pool:
+                after = pool.holdings()
+        self.assertEqual(tokens, 3)
+        self.assertEqual(list(holdings.values()), [3])
+        self.assertEqual(after, {})
 
 
 class TestSharedPool(unittest.TestCase):
@@ -246,6 +279,191 @@ class TestSharedPool(unittest.TestCase):
                 time.sleep(0.05)
             self.assertEqual([pool.acquire(), pool.acquire()], [True, True])
             self.assertEqual(os.listdir(os.path.join(self.path, "holders")), [pool.id])
+
+    def test_shared_pool_builds(self):
+        script = textwrap.dedent(
+            """
+            import os
+            import sys
+            import threading
+            import time
+            from unittest import mock
+
+            from mozbuild.controller import jobserver
+
+            log, count = sys.argv[1], int(sys.argv[2])
+
+
+            def client(auth):
+                if sys.platform == "win32":
+                    import ctypes
+                    from ctypes import wintypes
+
+                    kernel32 = ctypes.WinDLL("kernel32")
+                    kernel32.OpenSemaphoreW.restype = wintypes.HANDLE
+                    kernel32.WaitForSingleObject.argtypes = (
+                        wintypes.HANDLE,
+                        wintypes.DWORD,
+                    )
+                    kernel32.ReleaseSemaphore.argtypes = (
+                        wintypes.HANDLE,
+                        wintypes.LONG,
+                        ctypes.c_void_p,
+                    )
+                    handle = kernel32.OpenSemaphoreW(0x1F0003, False, auth)
+                    return (
+                        lambda: kernel32.WaitForSingleObject(handle, 0) == 0,
+                        lambda: kernel32.ReleaseSemaphore(handle, 1, None),
+                    )
+                fd = os.open(auth[len("fifo:") :], os.O_RDWR | os.O_NONBLOCK)
+
+                def take():
+                    try:
+                        return bool(os.read(fd, 1))
+                    except BlockingIOError:
+                        return False
+
+                return take, lambda: os.write(fd, b"+")
+
+
+            lock = threading.Lock()
+            remaining = [count]
+            intervals = []
+
+
+            def worker(take, put):
+                while True:
+                    with lock:
+                        if not remaining[0]:
+                            return
+                    if not take():
+                        time.sleep(0.005)
+                        continue
+                    with lock:
+                        if not remaining[0]:
+                            put()
+                            return
+                        remaining[0] -= 1
+                    start = time.monotonic()
+                    time.sleep(0.05)
+                    intervals.append((start, time.monotonic()))
+                    put()
+
+
+            with mock.patch.object(jobserver, "cpu_count", return_value=4):
+                with jobserver.jobserver(4) as flags:
+                    take, put = client(flags.split("--jobserver-auth=")[1].split()[0])
+                    threads = [
+                        threading.Thread(target=worker, args=(take, put))
+                        for _ in range(3)
+                    ]
+                    for t in threads:
+                        t.start()
+                    for t in threads:
+                        t.join()
+            with open(log, "w") as fh:
+                for start, end in intervals:
+                    fh.write(f"{start} {end}\\n")
+            """
+        )
+        env = {
+            **os.environ,
+            "MAKEFLAGS": "",
+            "MOZ_SHARED_JOBSERVER": "1",
+            "MOZBUILD_STATE_PATH": self.path,
+        }
+        logs = [os.path.join(self.path, f"{n}.log") for n in ("a", "b")]
+        builds = [
+            subprocess.Popen([sys.executable, "-c", script, log, "20"], env=env)
+            for log in logs
+        ]
+        self.assertEqual([b.wait(timeout=60) for b in builds], [0, 0])
+        events = []
+        for log in logs:
+            with open(log, encoding="utf-8") as fh:
+                for line in fh:
+                    start, end = map(float, line.split())
+                    events += [(start, 1), (end, -1)]
+        running = peak = 0
+        for _, change in sorted(events, key=lambda e: (e[0], e[1])):
+            running += change
+            peak = max(peak, running)
+        self.assertEqual(len(events), 80)
+        self.assertIn(peak, (2, 3))
+        with jobserver.SharedPool(os.path.join(self.path, "jobserver"), 3) as pool:
+            self.assertEqual(pool.holdings(), {})
+
+
+class FakeTokens:
+    def __init__(self):
+        self.count = 0
+
+    def take(self):
+        if not self.count:
+            return False
+        self.count -= 1
+        return True
+
+    def put(self):
+        self.count += 1
+
+
+class TestBroker(unittest.TestCase):
+    def setUp(self):
+        self.tokens = FakeTokens()
+        self.pool = mock.Mock()
+        self.pool.acquire.return_value = True
+        self.broker = jobserver._Broker(self.tokens, self.pool, 2)
+
+    def test_broker_fills_when_empty(self):
+        for _ in range(3):
+            self.broker.step()
+            self.tokens.take()
+        self.assertEqual(self.pool.acquire.call_count, 2)
+        self.assertEqual(self.broker.held, 2)
+        self.pool.release.assert_not_called()
+
+    def test_broker_returns_idle_token(self):
+        self.broker.step()
+        self.broker.step()
+        self.assertEqual(self.tokens.count, 1)
+        self.pool.release.assert_not_called()
+        self.broker.step()
+        self.assertEqual(self.tokens.count, 0)
+        self.assertEqual(self.broker.held, 0)
+        self.pool.release.assert_called_once_with()
+
+    def test_broker_cooldown(self):
+        for _ in range(3):
+            self.broker.step()
+        for _ in range(jobserver._Broker.COOLDOWN_STEPS):
+            self.broker.step()
+        self.assertEqual(self.pool.acquire.call_count, 1)
+        self.broker.step()
+        self.assertEqual(self.pool.acquire.call_count, 2)
+
+    def test_broker_pool_empty(self):
+        self.pool.acquire.return_value = False
+        self.broker.step()
+        self.assertEqual((self.tokens.count, self.broker.held), (0, 0))
+
+    def test_broker_release_error(self):
+        self.broker.step()
+        self.broker.step()
+        self.pool.release.side_effect = OSError
+        with self.assertRaises(OSError):
+            self.broker.step()
+        self.assertEqual((self.tokens.count, self.broker.held), (1, 1))
+
+    def test_brokered_step_error(self):
+        self.pool.acquire.side_effect = itertools.chain(
+            [OSError()], itertools.repeat(True)
+        )
+        with jobserver._brokered(self.tokens, self.pool, 1, interval=0.001):
+            deadline = time.monotonic() + 10
+            while self.pool.acquire.call_count < 2 and time.monotonic() < deadline:
+                time.sleep(0.001)
+        self.assertGreaterEqual(self.pool.acquire.call_count, 2)
 
 
 class TestRunClientMk(unittest.TestCase):
