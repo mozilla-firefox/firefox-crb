@@ -98,7 +98,7 @@ object StateProbe {
                             runBlocking {
                                 appContext.components.core.bookmarksStorage
                                     .getTree(BookmarkRoot.Mobile.id)
-                                    .getOrNull()
+                                    .getOrThrow()
                                     ?.children
                                     ?.size ?: 0
                             }
