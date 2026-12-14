@@ -291,6 +291,9 @@ class Http3Session final : public Http3SessionBase,
                                     WebTransportStreamType aStreamType,
                                     uint64_t* aStreamId);
   void CloseStream(Http3StreamBase* aStream, nsresult aResult) override;
+  // Takes aStream's id out of mStreamIdHash and keeps the idle connection
+  // bookkeeping that TryActivating relies on in step with it.
+  void RemoveStreamId(Http3StreamBase* aStream, nsresult aResult);
   void CloseStreamInternal(Http3StreamBase* aStream, nsresult aResult);
   void ForgetTunnelStream(Http3StreamBase* aStream,
                           nsAHttpTransaction* aTransaction) override;
