@@ -4,9 +4,21 @@
 
 package org.mozilla.fenix.ui.efficiency.logging
 
+import android.hardware.camera2.CameraAccessException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.AssumptionViolatedException
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+import org.mozilla.fenix.ui.efficiency.core.EffHarnessFailure
+import org.mozilla.fenix.ui.efficiency.core.EffInapplicable
+import org.mozilla.fenix.ui.efficiency.core.EffInfraException
+import org.mozilla.fenix.ui.efficiency.core.EffLocatorFailure
+import org.mozilla.fenix.ui.efficiency.core.Failure
+import org.mozilla.fenix.ui.efficiency.helpers.requireUsableCamera
 
 class AttemptFinalizationContractTest {
     @Test
@@ -80,5 +92,112 @@ class AttemptFinalizationContractTest {
         assertEquals("SKIP", fields["bodyOutcome"])
         assertEquals(true, fields["complete"])
         assertEquals(emptyList<String>(), fields["failureOrigins"])
+    }
+
+    @Test
+    fun explicitCapabilityFailureIsInapplicableAndJUnitTreatsItAsAnAssumption() {
+        val finalization = AttemptFinalization()
+        var skipped: AssumptionViolatedException? = null
+        val watcher =
+            object : TestWatcher() {
+                override fun skipped(e: AssumptionViolatedException, description: Description) {
+                    skipped = e
+                    finalization.recordBody(TestStatus.INAPPLICABLE)
+                }
+            }
+        val statement =
+            watcher.apply(
+                object : Statement() {
+                    override fun evaluate() {
+                        requireUsableCamera(hasCameraFeature = false) {
+                            throw AssertionError("A device without the camera feature should not be probed")
+                        }
+                    }
+                },
+                Description.EMPTY,
+            )
+        val failure = runCatching { statement.evaluate() }.exceptionOrNull()
+        finalization.finishCleanup()
+
+        val fields = finalization.terminalFields("test", finalization.failureAfterCleanup(failure))
+
+        assertTrue(failure is EffInapplicable)
+        assertSame(failure, skipped)
+        assertEquals("INAPPLICABLE", fields["outcome"])
+        assertEquals("INAPPLICABLE", fields["bodyOutcome"])
+        assertEquals("inapplicable", fields["terminalFailureKind"])
+        assertEquals("camera_unavailable", fields["terminalFailureReason"])
+        assertEquals(true, fields["complete"])
+        assertEquals(emptyList<String>(), fields["failureOrigins"])
+    }
+
+    @Test
+    fun advertisedCameraWithNoServiceOrIdsFailsAsInfrastructure() {
+        listOf(null, emptyArray<String>()).forEach { ids ->
+            val failure = runCatching { requireUsableCamera(hasCameraFeature = true) { ids } }.exceptionOrNull()
+            assertTrue(failure is EffInfraException)
+            val finalization = AttemptFinalization()
+            finalization.recordBody(TestStatus.FAIL)
+            finalization.finishCleanup()
+
+            val fields = finalization.terminalFields("test", failure)
+
+            assertEquals("FAIL", fields["outcome"])
+            assertEquals("infrastructure", fields["terminalFailureKind"])
+            assertEquals("camera_service_unavailable", fields["terminalFailureReason"])
+        }
+    }
+
+    @Test
+    fun disconnectedCameraServicePreservesItsCause() {
+        val disconnected = CameraAccessException(CameraAccessException.CAMERA_DISCONNECTED)
+        val failure = runCatching {
+            requireUsableCamera(hasCameraFeature = true) { throw disconnected }
+        }
+            .exceptionOrNull()
+
+        assertTrue(failure is EffInfraException)
+        assertSame(disconnected, failure?.cause)
+    }
+
+    @Test
+    fun advertisedUsableCameraMeetsTheRequirement() {
+        requireUsableCamera(hasCameraFeature = true) { arrayOf("0") }
+    }
+
+    @Test
+    fun aCleanupFailureTurnsAnInapplicableAttemptIntoAFailure() {
+        val finalization = AttemptFinalization()
+        val inapplicable = EffInapplicable("camera_unavailable", "This test requires a camera")
+        finalization.recordBody(TestStatus.INAPPLICABLE)
+        finalization.recordCleanupFailure("appData")
+        finalization.finishCleanup()
+        val failure = finalization.failureAfterCleanup(inapplicable)
+
+        val fields = finalization.terminalFields("test", failure)
+
+        assertTrue(failure is EffHarnessFailure)
+        assertSame(inapplicable, failure?.cause)
+        assertEquals("FAIL", fields["outcome"])
+        assertEquals("INAPPLICABLE", fields["bodyOutcome"])
+        assertEquals("harness", fields["terminalFailureKind"])
+        assertEquals(listOf("cleanup"), fields["failureOrigins"])
+    }
+
+    @Test
+    fun resolutionFailuresCarryTheTypedReasonInTheTerminalRecord() {
+        val finalization = AttemptFinalization()
+        finalization.recordBody(TestStatus.FAIL)
+        finalization.finishCleanup()
+
+        val fields =
+            finalization.terminalFields(
+                "test",
+                EffLocatorFailure(Failure.RESOLUTION_ERROR, "Selector lookup raised an error"),
+            )
+
+        assertEquals("FAIL", fields["outcome"])
+        assertEquals("locator", fields["terminalFailureKind"])
+        assertEquals(Failure.RESOLUTION_ERROR, fields["terminalFailureReason"])
     }
 }

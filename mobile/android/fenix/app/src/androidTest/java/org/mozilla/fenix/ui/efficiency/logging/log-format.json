@@ -118,7 +118,15 @@
     "_scope_type_comment": "Step records use scopeType for STEP/CMD/LOC. The top-level type remains the domain record identity stepEnd; using type for both fields caused the scope to overwrite the record identity before version 3.",
     "scope_types": ["STEP", "CMD", "LOC"],
     "outcomes": ["OK", "FAIL", "SKIP"],
-    "test_statuses": ["PASS", "FAIL", "SKIP"],
+    "test_statuses": ["PASS", "FAIL", "SKIP", "INAPPLICABLE"],
+    "terminal_failure_kinds": [
+      "assertion",
+      "locator",
+      "harness",
+      "infrastructure",
+      "inapplicable"
+    ],
+    "_terminal_failure_comment": "attemptEnd may include terminalFailureKind and terminalFailureReason. Reasons are stable codes, such as wrong_state or camera_unavailable. INAPPLICABLE identifies an explicit unmet capability and maps to a JUnit assumption skip.",
     "dump_layers": ["compose", "uiautomator"],
 
     "failure_vocabulary": {
@@ -165,6 +173,7 @@
       "lastObservation": "typed summary of the final fresh observation",
       "failureCategory": "assertion, harness, infrastructure, timeout, or inapplicable",
       "failurePhase": "verb-specific failure phase; navigation uses identity_check, planning, source_readiness, edge_effect, edge_step, or arrival_readiness",
+      "navigationFailureReason": "typed reason from the failure caught by navigate, when available",
       "screen": "page tracked when the verb ran",
       "navigationEdge": "route executing when the verb ran, when applicable",
       "navigationStepKind": "type of the failed route step, without its input values",
