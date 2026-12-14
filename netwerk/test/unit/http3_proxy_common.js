@@ -369,7 +369,8 @@ async function test_connect_udp_refused() {
   let h3Port = Services.env.get("MOZHTTP3_PORT");
 
   // The inner connection path this exercises is only on by default in
-  // Nightly.
+  // Nightly, and needs Happy Eyeballs for the outer proxy connection too.
+  Services.prefs.setBoolPref("network.http.happy_eyeballs_proxy_enabled", true);
   Services.prefs.setBoolPref(
     "network.http.happy_eyeballs_tunnel_enabled",
     true
@@ -391,6 +392,7 @@ async function test_connect_udp_refused() {
     "network.http.http3.alt-svc-mapping-for-testing"
   );
   Services.prefs.clearUserPref("network.http.happy_eyeballs_tunnel_enabled");
+  Services.prefs.clearUserPref("network.http.happy_eyeballs_proxy_enabled");
 }
 
 async function test_http_connect_fallback() {
