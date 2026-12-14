@@ -525,7 +525,6 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
         TRRService::Get()->IsExcludedFromTRR(
             host, nsIDNSService::GetTRRModeFromFlags(flags))) {
       flags |= nsIDNSService::RESOLVE_DISABLE_TRR;
-      flags |= nsIDNSService::RESOLVE_DISABLE_NATIVE_HTTPS_QUERY;
       excludedFromTRR = true;
 
       if (!aTrrServer.IsEmpty()) {
@@ -1272,10 +1271,6 @@ nsresult nsHostResolver::NameLookup(nsHostRecord* rec) {
         NS_FAILED(rv)))) {
     if (!rec->IsAddrRecord()) {
       if (!IsNativeHTTPSEnabled()) {
-        return NS_ERROR_UNKNOWN_HOST;
-      }
-
-      if (rec->flags & nsIDNSService::RESOLVE_DISABLE_NATIVE_HTTPS_QUERY) {
         return NS_ERROR_UNKNOWN_HOST;
       }
     }

@@ -519,24 +519,24 @@ add_task(
       "got correct answer"
     );
 
-    // Adding "service.com" into excluded-domains should fail
-    // native HTTPS query.
+    // Excluded domains are no longer exempt from the native HTTPS query.
     Services.prefs.setCharPref("network.trr.excluded-domains", "service.com");
     listener = new Listener();
-    try {
-      Services.dns.asyncResolve(
-        "service.com",
-        Ci.nsIDNSService.RESOLVE_TYPE_HTTPSSVC,
-        0,
-        null,
-        listener,
-        mainThread,
-        defaultOriginAttributes
-      );
-      Assert.ok(false, "asyncResolve should fail");
-    } catch (e) {
-      Assert.equal(e.result, Cr.NS_ERROR_UNKNOWN_HOST);
-    }
+    Services.dns.asyncResolve(
+      "service.com",
+      Ci.nsIDNSService.RESOLVE_TYPE_HTTPSSVC,
+      0,
+      null,
+      listener,
+      mainThread,
+      defaultOriginAttributes
+    );
+    [, inRecord, inStatus] = await listener;
+    equal(inStatus, Cr.NS_OK);
+    Assert.ok(
+      !inRecord.QueryInterface(Ci.nsIDNSHTTPSSVCRecord).IsTRR(),
+      "resolved by Native"
+    );
   }
 );
 

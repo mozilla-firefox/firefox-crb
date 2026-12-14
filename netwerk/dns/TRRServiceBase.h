@@ -91,7 +91,6 @@ class TRRServiceBase : public nsIProxyConfigChangedCallback {
   // so a stale lookup can't overwrite the result of a newer one.
   Atomic<uint32_t, Relaxed> mTRRConnectionInfoGeneration{0};
   DataMutex<RefPtr<nsHttpConnectionInfo>> mDefaultTRRConnectionInfo;
-  bool mNativeHTTPSQueryEnabled{false};
 
   Mutex mLock{"TRRService"};
   nsTHashMap<nsCString, bool> mHttp3FirstServers MOZ_GUARDED_BY(mLock);

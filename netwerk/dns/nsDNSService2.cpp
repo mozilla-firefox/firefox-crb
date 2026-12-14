@@ -862,17 +862,8 @@ nsDNSService::Init() {
       do_GetService("@mozilla.org/network/oblivious-http-service;1"));
 
   mTrrService = new TRRService();
-  bool httpsEnabled;
-  {
-    MutexAutoLock lock(mLock);
-    httpsEnabled = mResolver->IsNativeHTTPSEnabled();
-  }
-  if (NS_FAILED(mTrrService->Init(httpsEnabled))) {
+  if (NS_FAILED(mTrrService->Init())) {
     mTrrService = nullptr;
-  }
-
-  if (mTrrService && httpsEnabled) {
-    mTrrService->ReadEtcHostsFile();
   }
 
   return NS_OK;

@@ -170,7 +170,7 @@ bool TRRService::CheckCaptivePortalIsPassed() {
   return result;
 }
 
-nsresult TRRService::Init(bool aNativeHTTPSQueryEnabled) {
+nsresult TRRService::Init() {
   MOZ_ASSERT(NS_IsMainThread(), "wrong thread");
   if (mInitialized) {
     return NS_OK;
@@ -189,7 +189,6 @@ nsresult TRRService::Init(bool aNativeHTTPSQueryEnabled) {
 
   sTRRServicePtr = this;
 
-  mNativeHTTPSQueryEnabled = aNativeHTTPSQueryEnabled;
   ReadPrefs(nullptr);
   mConfirmation.HandleEvent(ConfirmationEvent::Init);
 

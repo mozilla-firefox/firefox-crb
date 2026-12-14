@@ -161,9 +161,8 @@ void TRRServiceBase::OnTRRModeChange() {
   }
 
   static bool readHosts = false;
-  // When native HTTPS query is enabled, we need to read etc/hosts.
   if ((mMode == nsIDNSService::MODE_TRRFIRST ||
-       mMode == nsIDNSService::MODE_TRRONLY || mNativeHTTPSQueryEnabled) &&
+       mMode == nsIDNSService::MODE_TRRONLY) &&
       !readHosts) {
     readHosts = true;
     ReadEtcHostsFile();

@@ -38,7 +38,7 @@ class TRRService : public TRRServiceBase,
   TRRService();
   static TRRService* Get();
 
-  nsresult Init(bool aNativeHTTPSQueryEnabled);
+  nsresult Init();
   nsresult Start();
   bool Enabled(nsIRequest::TRRMode aRequestMode = nsIRequest::TRR_DEFAULT_MODE);
   bool IsConfirmed() { return mConfirmation.State() == CONFIRM_OK; }
