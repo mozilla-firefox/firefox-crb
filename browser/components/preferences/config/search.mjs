@@ -50,6 +50,10 @@ Preferences.addAll([
     type: "bool",
     inverted: true,
   },
+  { id: "browser.urlbar.searchmode.bookmarks", type: "bool" },
+  { id: "browser.urlbar.searchmode.tabs", type: "bool" },
+  { id: "browser.urlbar.searchmode.history", type: "bool" },
+  { id: "browser.urlbar.searchmode.actions", type: "bool" },
 
   // Suggest Section.
   { id: "browser.urlbar.suggest.bookmark", type: "bool" },
@@ -1052,8 +1056,8 @@ Preferences.addSetting(
     }
 
     /**
-     * Curates the configuration for the list of search modes for display in
-     * the group box.
+     * Curates the configuration for the list of local search modes for display
+     * in the group box.
      */
     async makeSearchModesList() {
       let l10nNames = await this.getL10nNames();
@@ -1077,6 +1081,12 @@ Preferences.addSetting(
         // Add the restrict token as a keyword option as well.
         keywords += `, ${searchMode.restrict}`;
 
+        let toggleId = `toggleSearchmode-${searchMode.telemetryLabel}`;
+        maybeMakeSetting({
+          id: toggleId,
+          pref: "browser.urlbar." + searchMode.pref,
+        });
+
         configs.push({
           id,
           control: "moz-box-item",
@@ -1087,6 +1097,14 @@ Preferences.addSetting(
             description: keywords,
             layout: "medium-icon",
           },
+          items: [
+            {
+              id: toggleId,
+              l10nId: "search-enable-engine",
+              control: "moz-toggle",
+              slot: "actions",
+            },
+          ],
         });
       }
 

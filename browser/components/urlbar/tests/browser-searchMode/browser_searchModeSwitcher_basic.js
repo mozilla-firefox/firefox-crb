@@ -826,3 +826,30 @@ add_task(async function test_local_search_mode_shortcuts() {
   popup.hide();
   await popupHidden;
 });
+
+add_task(async function test_local_search_modes_hidden_by_prefs() {
+  let hidden = ["searchmode.bookmarks", "searchmode.history"];
+  await SpecialPowers.pushPrefEnv({
+    set: hidden.map(pref => ["browser.urlbar." + pref, false]),
+  });
+
+  let popup = await UrlbarTestUtils.openSearchModeSwitcher(window);
+  for (let mode of UrlbarShared.LOCAL_SEARCH_MODES) {
+    if (hidden.includes(mode.pref)) {
+      Assert.ok(
+        !popup.querySelector(`[data-restrict="${mode.restrict}"]`),
+        `${mode.telemetryLabel} is hidden`
+      );
+    } else {
+      Assert.ok(
+        popup.querySelector(`[data-restrict="${mode.restrict}"]`),
+        `${mode.telemetryLabel} is present`
+      );
+    }
+  }
+
+  let popupHidden = UrlbarTestUtils.searchModeSwitcherPopupClosed(window);
+  popup.hide();
+  await popupHidden;
+  await SpecialPowers.popPrefEnv();
+});

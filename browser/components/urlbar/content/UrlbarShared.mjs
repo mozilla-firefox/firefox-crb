@@ -452,7 +452,7 @@ export const UrlbarShared = {
     "view-source:",
   ],
 
-  // Search mode objects corresponding to the local shortcuts in the view, in
+  // Search mode objects corresponding to the local search modes in the popup, in
   // order they appear.  Pref names are relative to the `browser.urlbar` branch.
   get LOCAL_SEARCH_MODES() {
     return /** @type {LocalSearchMode[]} */ ([
@@ -460,7 +460,7 @@ export const UrlbarShared = {
         source: this.RESULT_SOURCE.BOOKMARKS,
         restrict: this.RESTRICT_TOKENS.BOOKMARK,
         icon: "chrome://browser/skin/bookmark.svg",
-        pref: "shortcuts.bookmarks",
+        pref: "searchmode.bookmarks",
         telemetryLabel: "bookmarks",
         uiLabel: "urlbar-searchmode-bookmarks4",
       },
@@ -468,7 +468,7 @@ export const UrlbarShared = {
         source: this.RESULT_SOURCE.TABS,
         restrict: this.RESTRICT_TOKENS.OPENPAGE,
         icon: "chrome://browser/skin/open-tabs.svg",
-        pref: "shortcuts.tabs",
+        pref: "searchmode.tabs",
         telemetryLabel: "tabs",
         uiLabel: "urlbar-searchmode-tabs4",
         keyId: "key_searchTabs",
@@ -477,7 +477,7 @@ export const UrlbarShared = {
         source: this.RESULT_SOURCE.HISTORY,
         restrict: this.RESTRICT_TOKENS.HISTORY,
         icon: "chrome://browser/skin/history.svg",
-        pref: "shortcuts.history",
+        pref: "searchmode.history",
         telemetryLabel: "history",
         uiLabel: "urlbar-searchmode-history4",
       },
@@ -485,7 +485,7 @@ export const UrlbarShared = {
         source: this.RESULT_SOURCE.ACTIONS,
         restrict: this.RESTRICT_TOKENS.ACTION,
         icon: "chrome://browser/skin/lightning-bolt.svg",
-        pref: "shortcuts.actions",
+        pref: "searchmode.actions",
         telemetryLabel: "actions",
         uiLabel: "urlbar-searchmode-actions4",
       },

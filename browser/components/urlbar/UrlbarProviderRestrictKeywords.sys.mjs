@@ -58,7 +58,8 @@ export class UrlbarProviderRestrictKeywords extends UrlbarProvider {
    */
   async startQuery(queryContext, addCallback) {
     let instance = this.queryInstance;
-    let tokenToKeyword = await lazy.UrlbarTokenizer.getL10nRestrictKeywords();
+    let tokenToKeyword =
+      await lazy.UrlbarTokenizer.getActiveL10nRestrictKeywords();
 
     if (instance != this.queryInstance) {
       return;

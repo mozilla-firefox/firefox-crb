@@ -43,7 +43,8 @@ export class UrlbarProviderRestrictKeywordsAutofill extends UrlbarProvider {
   }
 
   async #getLowerCaseTokenToKeywords() {
-    let tokenToKeywords = await lazy.UrlbarTokenizer.getL10nRestrictKeywords();
+    let tokenToKeywords =
+      await lazy.UrlbarTokenizer.getActiveL10nRestrictKeywords();
 
     this.#lowerCaseTokenToKeywords = new Map(
       [...tokenToKeywords].map(([token, keywords]) => [

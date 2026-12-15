@@ -26,7 +26,10 @@ add_setup(async function () {
     [">", ["Azioni", "Actions"]],
   ]);
 
-  let tokenizerStub = sinon.stub(UrlbarTokenizer, "getL10nRestrictKeywords");
+  let tokenizerStub = sinon.stub(
+    UrlbarTokenizer,
+    "getActiveL10nRestrictKeywords"
+  );
   tokenizerStub.resolves(italianEnglishKeywords);
 
   registerCleanupFunction(async function () {

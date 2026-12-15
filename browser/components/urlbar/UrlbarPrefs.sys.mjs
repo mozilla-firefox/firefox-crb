@@ -485,6 +485,12 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // is searched for instead of being visited as a URL with user info.
   ["searchEmailAddresses", false],
 
+  // Whether each local search mode is available.
+  ["searchmode.bookmarks", true],
+  ["searchmode.tabs", true],
+  ["searchmode.history", true],
+  ["searchmode.actions", true],
+
   // Whether the search button declines to be the target of the toolbar tab
   // stop in front of the input.
   ["searchModeSwitcher.skipTabStop", false],
@@ -505,12 +511,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
 
   // Alternative switch to tab implementation using secondaryActions.
   ["secondaryActions.switchToTab", false],
-
-  // Whether to show each local search shortcut button in the view.
-  ["shortcuts.bookmarks", true],
-  ["shortcuts.tabs", true],
-  ["shortcuts.history", true],
-  ["shortcuts.actions", true],
 
   // Boolean to determine if the providers defined in `exposureResults`
   // should be displayed in search results. This can be set by a
@@ -1566,7 +1566,7 @@ class Preferences {
    */
   _getPrefValue(pref) {
     switch (pref) {
-      case "shortcuts.actions": {
+      case "searchmode.actions": {
         return this.get("scotchBonnet.enableOverride") && this._readPref(pref);
       }
       case "newtabFeatureGate": {
