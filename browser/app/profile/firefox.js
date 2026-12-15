@@ -476,13 +476,18 @@ pref("browser.urlbar.ipc.chromeMessagePassing", false);
 #ifdef NIGHTLY_BUILD
 pref("browser.urlbar.newtab.featureGate", true);
 #else
-pref("browser.urlbar.newtab.featureGate", false);
+  pref("browser.urlbar.newtab.featureGate", false);
 #endif
 pref("browser.urlbar.newtab.variantA", false);
 pref("browser.urlbar.newtab.variantB", false);
 
 // Feature gate for the <moz-urlbar> on about:privatebrowsing.
+#ifdef NIGHTLY_BUILD
+pref("browser.urlbar.aboutprivatebrowsing.featureGate", true);
+#else
 pref("browser.urlbar.aboutprivatebrowsing.featureGate", false);
+#endif
+
 
 // Enable a certain level of urlbar logging to the Browser Console. See
 // ConsoleInstance.webidl.
