@@ -103,3 +103,95 @@ fewer threads and less memory.
   blocks of the hot functions away from them adds stubs to the cold paths:
   about 350,000 for libxul, against about 1,300 with `-split-functions` off.
   They didn't make a measurable difference on Speedometer 3.
+
+## BOLT in CI
+
+The Linux x86-64 and AArch64 Nightly builds that use the PGO profile (the
+shippable builds) are configured with `--enable-bolt`. Collecting a profile and
+optimizing libxul happen in different tasks, so that the build doesn't run the
+training: a build optimizes its libxul with the profile collected on an
+earlier mozilla-central build. In the diagram, each frame is a task, blue
+boxes are the steps it runs, and the amber pill is the Taskcluster index.
+
+```{mermaid}
+:caption: The bolt-profile task of a mozilla-central build profiles its libxul, and later builds optimize their libxul with that profile.
+
+---
+config:
+  flowchart:
+    wrappingWidth: 400
+---
+%% wrappingWidth works around https://github.com/mermaid-js/mermaid/issues/5785,
+%% which makes Firefox drop labels containing long words.
+flowchart TD
+    subgraph build["build-linux64-shippable, on mozilla-central"]
+        link["Link libxul<br/><i>PGO, --emit-relocs</i>"]
+        optimize["mach bolt-optimize<br/><i>with the profile the decision task picked</i>"]
+        package["Package<br/>Crash symbols"]
+    end
+    subgraph profile["bolt-profile-linux64-shippable, same push"]
+        instrument["llvm-bolt -instrument"]
+        train["profileserver.py<br/><i>PGO training corpus</i>"]
+        merge["merge-fdata<br/>Conversion to YAML"]
+    end
+    index(["Index<br/>gecko.v2.mozilla-central.latest<br/>.firefox.linux64-bolt-profile"])
+    subgraph later["build-linux64-shippable, later push on any branch"]
+        link2["Link libxul"]
+        optimize2["mach bolt-optimize<br/><i>-infer-stale-profile</i>"]
+        package2["Package<br/>Crash symbols"]
+    end
+    link -- "1: libxul.so" --> optimize
+    optimize -- "2: optimized libxul.so" --> package
+    optimize -- "3: libxul.so.prebolt.tar.zst" --> instrument
+    package -- "4: target.tar.xz" --> train
+    instrument -- "5: instrumented libxul.so" --> train
+    train -- "6: libxul.PID.fdata" --> merge
+    merge -- "7: libxul.yaml.xz" --> index
+    index -- "8: libxul.yaml.xz" --> optimize2
+    link2 -- "libxul.so" --> optimize2
+    optimize2 -- "optimized libxul.so" --> package2
+    classDef step fill:#dbeafe,stroke:#1e40af,color:#1a1a1a
+    classDef store fill:#fef3c7,stroke:#92400e,color:#1a1a1a
+    class link,optimize,package,instrument,train,merge,link2,optimize2,package2 step
+    class index store
+```
+
+1. The build links libxul, and {searchfox}`build/moz-automation.mk` runs
+   `mach bolt-optimize --profile-task` before packaging.
+2. `bolt-optimize` downloads the profile of the `bolt-profile` task that the
+   index pointed to when the decision task ran, and rewrites libxul with it,
+   updating the debug info, so that the package and the crash symbols get the
+   optimized libxul. Without a profile, libxul isn't optimized.
+3. `bolt-optimize` also uploads the libxul it started from, without debug
+   info, as `libxul.so.prebolt.tar.zst`.
+4. On mozilla-central, the `bolt-profile` task fetches the package of the
+   build, and puts that libxul in it, through
+   {searchfox}`taskcluster/scripts/misc/run-bolt-profile.sh`.
+5. `mach bolt-profile` instruments libxul and runs Firefox headless on the PGO
+   training corpus.
+6. Each Firefox process writes its own profile.
+7. `merge-fdata` merges them, and the result is converted to the YAML format
+   and published as `libxul.yaml.xz`, which the index points to.
+8. Later builds, on mozilla-central or any other branch, download it. The
+   `use-bolt-profile` key of their build task names the index, which the
+   decision task resolves to a task ID passed in `MOZ_BOLT_PROFILE_TASK_ID`, so
+   that all the builds of a push, such as the shippable and reproduced ones,
+   use the same profile, and the task definition records it. Their
+   libxul differs from the profiled one, and `-infer-stale-profile` matches
+   the profile to it using the hash of each basic block that the YAML format
+   records.
+
+Unlike PGO profiles, BOLT profiles describe machine code, so each architecture
+has its own `bolt-profile` task and index. The AArch64 build is cross-compiled
+on x86-64, where `llvm-bolt` optimizes its libxul, but the
+`bolt-profile-linux64-aarch64-shippable` task runs the training on an AArch64
+worker, with the `llvm-bolt` of the AArch64 clang toolchain, and publishes to
+`gecko.v2.mozilla-central.latest.firefox.linux64-aarch64-bolt-profile`.
+
+## Performance
+
+With a profile from an earlier push, BOLT reduces the taken branches of the
+training run by about 27% on x86-64 and 35% on AArch64. On Speedometer 3, it
+improved the score by 2.3% on x86-64, measured with Raptor, and by 6.2% on
+AArch64, measured by alternating runs of headless Firefox with and without
+BOLT on an AArch64 build worker, as CI has no AArch64 Linux performance tests.
