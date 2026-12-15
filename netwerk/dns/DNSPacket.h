@@ -76,6 +76,14 @@ class DNSPacket {
   // already resolved by the recursive resolver.
   bool CnameIsHTTPSAlias() const { return mCnameIsHTTPSAlias; }
 
+  // The PRIVACY RESPONSE value (draft-fernandez-dnsop-client-side-adox-signal)
+  // reported by the resolver in the last Decode() call, if the response
+  // carried it.
+  Maybe<uint8_t> PrivacyResponse() const { return mPrivacyResponse; }
+  // Whether the resolver reported in the last Decode() call that the data was
+  // obtained over authenticated connections.
+  bool PrivacyAuthenticated() const { return mPrivacyAuthenticated; }
+
   nsresult FillBuffer(std::function<int(unsigned char response[MAX_SIZE])>&&);
 
   static nsresult ParseHTTPS(uint16_t aRDLen, struct SVCB& aParsed,
@@ -114,6 +122,8 @@ class DNSPacket {
   nsresult mStatus = NS_OK;
   Maybe<nsCString> mOriginHost;
   bool mCnameIsHTTPSAlias = false;
+  Maybe<uint8_t> mPrivacyResponse;
+  bool mPrivacyAuthenticated = false;
 };
 
 }  // namespace net
