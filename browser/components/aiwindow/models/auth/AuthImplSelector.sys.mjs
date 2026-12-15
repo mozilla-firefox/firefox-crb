@@ -70,12 +70,19 @@ export class AuthImplSelector extends EventTarget {
     }
   };
 
+  #onFxaStateChanged = () => {
+    if (FxaSignedInWatcher.signedIn) {
+      GuestAuthProviderImpl.clearRefusal();
+    }
+    this.#onSelectionInputChanged();
+  };
+
   constructor() {
     super();
     Services.prefs.addObserver(PREF_AUTH_IMPL, this.#onSelectionInputChanged);
     FxaSignedInWatcher.addEventListener(
       "FxaSignedInWatcher:StateChanged",
-      this.#onSelectionInputChanged
+      this.#onFxaStateChanged
     );
   }
 
@@ -96,6 +103,14 @@ export class AuthImplSelector extends EventTarget {
    */
   get providerName() {
     return this.#impl?.providerName ?? null;
+  }
+
+  /**
+   * @returns {AuthProviderImpl|null} The current impl, or null if none has
+   *   been chosen yet. Does not trigger the selection.
+   */
+  get currentImpl() {
+    return this.#impl;
   }
 
   /**
