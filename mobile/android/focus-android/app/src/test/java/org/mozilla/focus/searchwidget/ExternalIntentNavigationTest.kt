@@ -229,6 +229,42 @@ internal class ExternalIntentNavigationTest {
         assertEquals(0, browserStore.state.allTabs.size)
         assertEquals(Screen.Home(), appStore.state.screen)
     }
+
+    @Test
+    fun `GIVEN a null bundle WHEN extracting navigation extras THEN return null`() {
+        assertNull(ExternalIntentNavigation.extractNavigationExtras(null))
+    }
+
+    @Test
+    fun `GIVEN a bundle without navigation extras WHEN extracting navigation extras THEN return null`() {
+        val bundle =
+            Bundle().apply {
+                putString("android.intent.extra.TEXT", "a".repeat(1024))
+                putBoolean(IntentReceiverActivity.SEARCH_WIDGET_EXTRA, false)
+            }
+
+        assertNull(ExternalIntentNavigation.extractNavigationExtras(bundle))
+    }
+
+    @Test
+    fun `GIVEN a bundle with navigation and unrelated extras WHEN extracting navigation extras THEN keep only the navigation extras`() {
+        val bundle =
+            Bundle().apply {
+                putString(BaseVoiceSearchActivity.SPEECH_PROCESSING, "test")
+                putBoolean(IntentReceiverActivity.SEARCH_WIDGET_EXTRA, true)
+                putBoolean(Performance.EXTRA_IS_PERFORMANCE_TEST, true)
+                putString("android.intent.extra.TEXT", "a".repeat(1024))
+            }
+
+        val result = ExternalIntentNavigation.extractNavigationExtras(bundle)
+
+        assertNotNull(result)
+        assertEquals(3, result.size())
+        assertEquals("test", result.getString(BaseVoiceSearchActivity.SPEECH_PROCESSING))
+        assertTrue(result.getBoolean(IntentReceiverActivity.SEARCH_WIDGET_EXTRA))
+        assertTrue(result.getBoolean(Performance.EXTRA_IS_PERFORMANCE_TEST))
+        assertFalse(result.containsKey("android.intent.extra.TEXT"))
+    }
 }
 
 /** Shadow of [Performance] that will have [processIntentIfPerformanceTest] always return `true`. */

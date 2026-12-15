@@ -43,6 +43,26 @@ object ExternalIntentNavigation {
     }
 
     /**
+     * Returns a [Bundle] containing only the extras of [bundle] used by [handleAppNavigation], or null if there are
+     * none. Use this instead of keeping a reference to the full external intent extras, which can be arbitrarily large.
+     */
+    fun extractNavigationExtras(bundle: Bundle?): Bundle? {
+        if (bundle == null) return null
+
+        val result = Bundle()
+        bundle.getString(BaseVoiceSearchActivity.SPEECH_PROCESSING)?.let {
+            result.putString(BaseVoiceSearchActivity.SPEECH_PROCESSING, it)
+        }
+        if (bundle.getBoolean(IntentReceiverActivity.SEARCH_WIDGET_EXTRA, false)) {
+            result.putBoolean(IntentReceiverActivity.SEARCH_WIDGET_EXTRA, true)
+        }
+        if (bundle.getBoolean(Performance.EXTRA_IS_PERFORMANCE_TEST, false)) {
+            result.putBoolean(Performance.EXTRA_IS_PERFORMANCE_TEST, true)
+        }
+        return result.takeUnless { it.isEmpty }
+    }
+
+    /**
      * Handle the app being opened with no specified destination. This can show the onboarding or the app's home screen.
      */
     @VisibleForTesting

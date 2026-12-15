@@ -319,7 +319,8 @@ open class MainActivity : EdgeToEdgeActivity() {
         components.appStore.dispatch(AppAction.ResetHomeAccessPoint)
 
         if (components.appStore.state.screen is Screen.Locked) {
-            components.appStore.dispatch(AppAction.Lock(intent.extras))
+            val navigationExtras = ExternalIntentNavigation.extractNavigationExtras(intent.extras)
+            components.appStore.dispatch(AppAction.Lock(navigationExtras))
         } else if (settings.getAppLaunchCount() == 0) {
             setSplashScreenPreDrawListener(intent)
         } else {
