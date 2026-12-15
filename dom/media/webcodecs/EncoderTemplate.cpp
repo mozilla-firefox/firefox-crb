@@ -1120,7 +1120,6 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessFlushMessage(
                        // promise in mPendingFlushPromises is handled there.
                        // Otherwise, the promise is going to be rejected by
                        // CloseInternal() below.
-                       self->mProcessingMessage = nullptr;
                        self->CloseInternal(
                            NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
                      });
