@@ -850,6 +850,23 @@ class nsIWidget : public nsSupportsWeakReference {
   virtual bool IsCloaked() const { return false; }
 
   /**
+   * Restores a minimized window without showing it, so the window can paint
+   * again and the OS preview of it gets updated. The window may briefly
+   * become active and send size mode changes until
+   * EndMinimizedPreviewRefresh() minimizes it again. If this returns true, it
+   * must be followed by EndMinimizedPreviewRefresh().
+   *
+   * @returns True if the window was restored, false if not because it isn't
+   *          minimized or if restoring is not supported by the platform.
+   */
+  virtual bool BeginMinimizedPreviewRefresh() { return false; }
+
+  /**
+   * Minimizes the window again after BeginMinimizedPreviewRefresh().
+   */
+  virtual void EndMinimizedPreviewRefresh() {}
+
+  /**
    * Suppress animations that are applied to a window by OS.
    */
   virtual void SuppressAnimation(bool aSuppress) {}

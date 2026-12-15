@@ -4875,3 +4875,18 @@ nsDOMWindowUtils::SetMicroTaskLevel(uint32_t aLevel) {
   ccjs->SetMicroTaskLevel(aLevel);
   return NS_OK;
 }
+
+NS_IMETHODIMP
+nsDOMWindowUtils::BeginMinimizedPreviewRefresh(bool* aResult) {
+  nsCOMPtr<nsIWidget> widget = GetWidget();
+  *aResult = widget && widget->BeginMinimizedPreviewRefresh();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsDOMWindowUtils::EndMinimizedPreviewRefresh() {
+  if (nsCOMPtr<nsIWidget> widget = GetWidget()) {
+    widget->EndMinimizedPreviewRefresh();
+  }
+  return NS_OK;
+}
