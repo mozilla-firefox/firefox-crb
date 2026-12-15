@@ -44,6 +44,17 @@ class SyncedTabsInSidebar extends SidebarPage {
   #collapsedWindows = new Set();
 
   /**
+   * Remote favicons of pinned tabs that failed to load, such as those whose
+   * server refuses requests without the user's cookies.
+   *
+   * @type {Set<string>}
+   */
+  #failedIcons = new Set();
+
+  /** @type {Set<string>} */
+  #checkedIcons = new Set();
+
+  /**
    * Keys of the tab groups the user has expanded, as "clientId:groupId". A
    * collapsed group doesn't render its tab list.
    *
@@ -543,7 +554,7 @@ class SyncedTabsInSidebar extends SidebarPage {
     }
     const windows = this.groupTabItemsByWindow(tabItems);
     if (windows.length < 2) {
-      return this.tabSectionsTemplate(clientId, tabItems, tabGroups);
+      return this.windowTabsTemplate(clientId, tabItems, tabGroups);
     }
     return repeat(
       windows,
@@ -552,10 +563,88 @@ class SyncedTabsInSidebar extends SidebarPage {
         this.windowTemplate(
           `${clientId}:${windowId}`,
           index + 1,
-          this.tabSectionsTemplate(clientId, items, tabGroups),
+          this.windowTabsTemplate(clientId, items, tabGroups),
           items
         )
     );
+  }
+
+  /**
+   * A window's pinned tabs, as a row of favicons, followed by its other tabs.
+   *
+   * @param {string} clientId
+   * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} tabGroups
+   * @returns {TemplateResult}
+   */
+  windowTabsTemplate(clientId, tabItems, tabGroups) {
+    const pinnedItems = tabItems.filter(item => item.pinned);
+    return html`${when(pinnedItems.length, () =>
+      this.pinnedTabsTemplate(pinnedItems)
+    )}${this.tabSectionsTemplate(
+      clientId,
+      tabItems.filter(item => !item.pinned),
+      tabGroups
+    )}`;
+  }
+
+  /**
+   * @param {Array} tabItems
+   * @returns {TemplateResult}
+   */
+  pinnedTabsTemplate(tabItems) {
+    return html`<div
+      class="pinned-tabs"
+      role="group"
+      data-l10n-id="sidebar-syncedtabs-pinned-tabs"
+      .syncedTabItems=${tabItems}
+    >
+      ${tabItems.map(
+        item =>
+          html`<moz-button
+            type="icon ghost"
+            .iconSrc=${this.#getPinnedIconSrc(item)}
+            title=${item.title}
+            @click=${e => this.#openPinnedTab(e, item.url)}
+            @auxclick=${e => e.button == 1 && this.#openPinnedTab(e, item.url)}
+          ></moz-button>`
+      )}
+    </div>`;
+  }
+
+  /**
+   * The tab's remote favicon, or the one this device has for its URL if the
+   * remote favicon fails to load. A failed load is only noticed through a
+   * separate image, as the button's image is in its shadow DOM.
+   *
+   * @param {object} item
+   * @param {string} item.icon
+   * @param {string} item.url
+   * @returns {string}
+   */
+  #getPinnedIconSrc({ icon, url }) {
+    if (!icon || this.#failedIcons.has(icon)) {
+      return `page-icon:${url}`;
+    }
+    if (!this.#checkedIcons.has(icon)) {
+      this.#checkedIcons.add(icon);
+      const image = new Image();
+      image.addEventListener("error", () => {
+        this.#failedIcons.add(icon);
+        this.requestUpdate();
+      });
+      image.src = icon;
+    }
+    return icon;
+  }
+
+  #openPinnedTab(e, url) {
+    this.topWindow.openTrustedLinkIn(
+      url,
+      lazy.BrowserUtils.whereToOpenLink(e, false, true)
+    );
+    Glean.sidebar.link.synced_tabs.add(1);
+    this.treeView.resetSelection();
   }
 
   /**
