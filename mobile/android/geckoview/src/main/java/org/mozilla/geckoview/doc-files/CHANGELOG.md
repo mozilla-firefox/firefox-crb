@@ -49,6 +49,7 @@ exclude: true
 - Added [`IPProtectionController.init(String)`][162.7], which takes an [`IPProtectionController.SignedOutAuth`][162.8]: [`SIGNED_OUT_AUTH_NONE`][162.9] or [`SIGNED_OUT_AUTH_GPI`][162.10]. [`IPProtectionController.init()`][162.11] initializes with `SIGNED_OUT_AUTH_NONE`. ([bug 2052469]({{bugzilla}}2052469))
 - ⚠️ Removed `GeckoRuntimeSettings.setIpProtectionAuthProvider`, `getIpProtectionAuthProvider`, `GeckoRuntimeSettings.IpProtectionAuthProvider`, `IP_PROTECTION_AUTH_PROVIDER_FXA` and `IP_PROTECTION_AUTH_PROVIDER_GPI`. Pass the auth provider used while no account is signed in to [`IPProtectionController.init(String)`][162.7] instead. ([bug 2052469]({{bugzilla}}2052469))
 - Added [`IPProtectionController.Delegate.onCurrentAuthProviderChanged`][162.12], called with [`CURRENT_AUTH_PROVIDER_FXA`][162.13], [`CURRENT_AUTH_PROVIDER_GPI`][162.14] or `null` when the auth provider the IP protection service uses changes. ([bug 2089076]({{bugzilla}}2089076))
+- Added [`RuntimeTranslation.translateText`][162.15] to translate text that is not part of a page, returning a [`TextTranslation`][162.16], and [`RuntimeTranslation.prepareTextTranslation`][162.17] to know the languages it would use and the size of the models to download first, returning a [`PreparedTextTranslation`][162.18]. Added [`TranslationsException.ERROR_SAME_LANGUAGE`][162.19] for text that is already in the language it would be translated to. ([bug 2088572]({{bugzilla}}2088572))
 
 [162.1]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.html#setKeepActive(boolean)
 [162.2]: {{javadoc_uri}}/GeckoRuntimeSettings.Builder.html#creditCardSecurityCodeEnabled(boolean)
@@ -64,6 +65,11 @@ exclude: true
 [162.12]: {{javadoc_uri}}/IPProtectionController.Delegate.html#onCurrentAuthProviderChanged(java.lang.String)
 [162.13]: {{javadoc_uri}}/IPProtectionController.html#CURRENT_AUTH_PROVIDER_FXA
 [162.14]: {{javadoc_uri}}/IPProtectionController.html#CURRENT_AUTH_PROVIDER_GPI
+[162.15]: {{javadoc_uri}}/TranslationsController.RuntimeTranslation.html#translateText(java.lang.String,java.lang.String,java.lang.String)
+[162.16]: {{javadoc_uri}}/TranslationsController.RuntimeTranslation.TextTranslation.html
+[162.17]: {{javadoc_uri}}/TranslationsController.RuntimeTranslation.html#prepareTextTranslation(java.lang.String,java.lang.String,java.lang.String)
+[162.18]: {{javadoc_uri}}/TranslationsController.RuntimeTranslation.PreparedTextTranslation.html
+[162.19]: {{javadoc_uri}}/TranslationsController.TranslationsException.html#ERROR_SAME_LANGUAGE
 
 ## v161
 - Added [`Autocomplete.CreditCard.securityCode`][161.1] and
@@ -2176,4 +2182,4 @@ to allow adding gecko profiler markers.
 [65.24]: {{javadoc_uri}}/CrashReporter.html#sendCrashReport(android.content.Context,android.os.Bundle,java.lang.String)
 [65.25]: {{javadoc_uri}}/GeckoResult.html
 
-[api-version]: c7d95c3f7a1f23a2e55066c79b43dfe99d306bbd
+[api-version]: 7e083df7479b061a4517c4add192076d14aa1ca1
