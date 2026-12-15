@@ -320,3 +320,38 @@ promise_test(async t => {
     assert_equals(dequeueCount, 1);
   }
 }, 'reset() and close() fire dequeue when decodeQueueSize drops to 0');
+
+promise_test(async t => {
+  const validConfig = {codec: 'vp8', codedWidth: 64, codedHeight: 64};
+  const {supported} = await VideoDecoder.isConfigSupported(validConfig);
+  assert_implements_optional(supported, 'vp8 unsupported');
+
+  const decoder = new VideoDecoder({
+    output: frame => frame.close(),
+    error: t.unreached_func('unexpected error after reset()'),
+  });
+  t.add_cleanup(() => {
+    if (decoder.state !== 'closed') {
+      decoder.close();
+    }
+  });
+
+  // A chunk without data can fail as soon as the decoder starts processing it.
+  // The dequeue event of the chunk is then queued before the task that reports
+  // the error, so the handler resets the decoder after the error is found and
+  // before it is reported.
+  const reconfiguredFlush = new Promise(resolve => {
+    decoder.ondequeue = () => {
+      decoder.ondequeue = null;
+      decoder.reset();
+      decoder.configure(validConfig);
+      resolve(decoder.flush());
+    };
+  });
+  decoder.configure(validConfig);
+  decoder.decode(new EncodedVideoChunk(
+      {type: 'key', timestamp: 0, data: new Uint8Array(0)}));
+
+  await reconfiguredFlush;
+  assert_equals(decoder.state, 'configured');
+}, 'reset() in the dequeue handler cancels the error of a failed decode()');
