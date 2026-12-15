@@ -438,6 +438,7 @@ module.exports = {
         "toolkit/themes/shared/menu.css",
         "toolkit/themes/shared/toolbar.css",
         "toolkit/themes/shared/toolbarbutton.css",
+        "toolkit/themes/shared/tree/tree.css",
       ],
       rules: {
         "stylelint-plugin-mozilla/use-design-tokens": [

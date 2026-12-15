@@ -33,7 +33,6 @@ tab-groups-list {
   hr {
     width: -moz-available;
     margin: var(--panel-separator-padding);
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     border-width: 1px 0 0 0;
     border-style: solid;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */

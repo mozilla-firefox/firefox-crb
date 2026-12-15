@@ -8,7 +8,6 @@
 html|canvas#screen {
   border-style: solid;
   /* Values tied to monitor-border.png slice */
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   border-width: 12px 11px;
   border-image: url("chrome://browser/skin/monitor-border.png") 12 11 stretch;
 }

@@ -15,14 +15,17 @@ splitter {
   justify-content: center;
   cursor: ew-resize;
   @media (-moz-platform: macos) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
     min-width: 9px;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
     min-height: 9px;
   }
   @media (-moz-platform: windows) or (-moz-platform: linux) {
-    border-width: 0 1px;
+    border-width: 0 var(--border-width);
     border-style: solid;
     border-inline-start-color: ThreeDHighlight;
     border-inline-end-color: ThreeDShadow;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
     min-width: 6px;
     background-color: ThreeDFace;
   }
@@ -48,9 +51,10 @@ splitter[orient="vertical"] {
   cursor: ns-resize;
 
   @media (-moz-platform: windows) or (-moz-platform: linux) {
-    border-width: 1px 0;
+    border-width: var(--border-width) 0;
     border-top-color: ThreeDHighlight;
     border-bottom-color: ThreeDShadow;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
     min-height: 6px;
   }
 }
@@ -66,5 +70,6 @@ splitter[orient="vertical"][state="collapsed"][substate="after"] {
 }
 
 splitter[disabled] {
+  /* Override resize cursor */
   cursor: default !important;
 }
