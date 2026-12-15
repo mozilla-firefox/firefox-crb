@@ -6,15 +6,13 @@ import {
   html,
   nothing,
   classMap,
+  guard,
   ifDefined,
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
-
-// The favicon cluster shows at most this many icons; beyond that, the
-// last slot becomes a "+N" overflow badge instead of an icon.
-const MAX_VISIBLE_FAVICONS = 3;
+import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview-favicons.mjs";
 
 /**
  * A component for displaying conversation starter prompts.
@@ -170,48 +168,6 @@ export class SmartWindowPrompts extends MozLitElement {
   }
 
   /**
-   * Renders a decorative favicon cluster for a prompt's previewIcons, if
-   * any. Shows up to MAX_VISIBLE_FAVICONS icons; beyond that, the last
-   * slot becomes a "+N" badge for the remaining count.
-   *
-   * @param {Array<{iconSrc: string}>} [previewIcons]
-   */
-  #renderFavicons(previewIcons) {
-    if (!previewIcons?.length) {
-      return nothing;
-    }
-
-    const showOverflow = previewIcons.length > MAX_VISIBLE_FAVICONS;
-    const visibleIcons = previewIcons.slice(
-      0,
-      showOverflow ? MAX_VISIBLE_FAVICONS - 1 : MAX_VISIBLE_FAVICONS
-    );
-    const overflowCount = previewIcons.length - visibleIcons.length;
-
-    return html`
-      <span class="sw-prompt-favicons">
-        ${visibleIcons.map(
-          icon => html`
-            <img
-              class="sw-prompt-favicon"
-              src=${icon.iconSrc}
-              alt=""
-              @error=${e => {
-                e.target.src = "chrome://global/skin/icons/defaultFavicon.svg";
-              }}
-            />
-          `
-        )}
-        ${showOverflow
-          ? html`<span class="sw-prompt-favicon-overflow"
-              >+${overflowCount}</span
-            >`
-          : nothing}
-      </span>
-    `;
-  }
-
-  /**
    * Renders a non-interactive placeholder pill shown in a starter slot
    * while its real content is still loading.
    */
@@ -273,7 +229,9 @@ export class SmartWindowPrompts extends MozLitElement {
         @focusin=${this.#hasInteracted}
         aria-label=${swPrompt.text}
       >
-        ${this.#renderFavicons(swPrompt.previewIcons)}${swPrompt.text}
+        ${guard([swPrompt.previewIcons], () =>
+          createPreviewFavicons(this.ownerDocument, swPrompt.previewIcons)
+        )}${swPrompt.text}
       </moz-button>
     `;
 
