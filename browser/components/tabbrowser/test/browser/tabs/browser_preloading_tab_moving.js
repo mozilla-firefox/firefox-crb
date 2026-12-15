@@ -26,6 +26,10 @@ async function openWinWithPreloadBrowser(options = {}) {
   return newWin;
 }
 
+// Web progress only holds weak references to its listeners, so this keeps
+// them alive until they are removed.
+const gProgressListeners = new Set();
+
 async function promiseNewTabLoadedInBrowser(browser) {
   let url = browser.documentGlobal.BROWSER_NEW_TAB_URL;
   if (browser.currentURI.spec != url) {
@@ -35,6 +39,7 @@ async function promiseNewTabLoadedInBrowser(browser) {
         onLocationChange(aWebProgress, aRequest, aLocationURI) {
           if (!url || aLocationURI.spec == url) {
             browser.removeProgressListener(progressListener);
+            gProgressListeners.delete(progressListener);
             resolve();
           }
         },
@@ -44,6 +49,7 @@ async function promiseNewTabLoadedInBrowser(browser) {
           Ci.nsIWebProgressListener,
         ]),
       };
+      gProgressListeners.add(progressListener);
       browser.addProgressListener(
         progressListener,
         Ci.nsIWebProgress.NOTIFY_ALL
