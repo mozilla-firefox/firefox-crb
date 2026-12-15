@@ -2760,8 +2760,10 @@ package org.mozilla.geckoview {
     method @HandlerThread @NonNull public static GeckoResult<TranslationsController.RuntimeTranslation.TranslationSupport> listSupportedLanguages();
     method @HandlerThread @NonNull public static GeckoResult<Void> manageLanguageModel(@NonNull TranslationsController.RuntimeTranslation.ModelManagementOptions);
     method @HandlerThread @NonNull public static GeckoResult<List<String>> preferredLanguages();
+    method @HandlerThread @NonNull public static GeckoResult<TranslationsController.RuntimeTranslation.PreparedTextTranslation> prepareTextTranslation(@NonNull String, @Nullable String, @Nullable String);
     method @HandlerThread @NonNull public static GeckoResult<Void> setLanguageSettings(@NonNull String, @NonNull String);
     method @HandlerThread @NonNull public static GeckoResult<Void> setNeverTranslateSpecifiedSite(@NonNull Boolean, @NonNull String);
+    method @HandlerThread @NonNull public static GeckoResult<TranslationsController.RuntimeTranslation.TextTranslation> translateText(@NonNull String, @Nullable String, @Nullable String);
     field public static final String ALL = "all";
     field public static final String ALWAYS = "always";
     field public static final String CACHE = "cache";
@@ -2801,6 +2803,20 @@ package org.mozilla.geckoview {
   }
 
   @Retention(value=RetentionPolicy.SOURCE) public static interface TranslationsController.RuntimeTranslation.OperationLevel {
+  }
+
+  public static class TranslationsController.RuntimeTranslation.PreparedTextTranslation {
+    ctor public PreparedTextTranslation(@NonNull String, @NonNull String, long);
+    field public final long downloadSize;
+    field @NonNull public final String fromLanguage;
+    field @NonNull public final String toLanguage;
+  }
+
+  public static class TranslationsController.RuntimeTranslation.TextTranslation {
+    ctor public TextTranslation(@NonNull String, @NonNull String, @NonNull String);
+    field @NonNull public final String fromLanguage;
+    field @NonNull public final String toLanguage;
+    field @NonNull public final String translatedText;
   }
 
   public static class TranslationsController.RuntimeTranslation.TranslationSupport {
@@ -2871,6 +2887,7 @@ package org.mozilla.geckoview {
     field public static final int ERROR_MODEL_COULD_NOT_RETRIEVE = -7;
     field public static final int ERROR_MODEL_DOWNLOAD_REQUIRED = -11;
     field public static final int ERROR_MODEL_LANGUAGE_REQUIRED = -10;
+    field public static final int ERROR_SAME_LANGUAGE = -13;
     field public static final int ERROR_UNKNOWN = -1;
     field public final int code;
   }

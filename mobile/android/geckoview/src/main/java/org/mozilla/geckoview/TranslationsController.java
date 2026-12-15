@@ -85,6 +85,11 @@ public class TranslationsController {
     private static final String GET_TRANSLATE_PAIR_DOWNLOAD_SIZE =
         "GeckoView:Translations:GetTranslateDownloadSize";
 
+    private static final String PREPARE_TEXT_TRANSLATION_EVENT =
+        "GeckoView:Translations:PrepareTextTranslation";
+
+    private static final String TRANSLATE_TEXT_EVENT = "GeckoView:Translations:TranslateText";
+
     /**
      * Checks if the device can use the supplied model binary files for translations.
      *
@@ -243,6 +248,99 @@ public class TranslationsController {
         @NonNull final SessionTranslation.TranslationPair pair) {
       ThreadUtils.assertOnHandlerThread();
       return checkPairDownloadSize(pair.fromLanguage, pair.toLanguage);
+    }
+
+    /**
+     * Resolves the languages {@link #translateText(String, String, String)} would use for the text,
+     * and how much needs to be downloaded for them, without translating it. This lets the app
+     * confirm a download before translating, for example when the device has a metered connection.
+     *
+     * <p>Fails with {@link TranslationsException#ERROR_LANGUAGE_NOT_SUPPORTED} when a language
+     * cannot be translated, and with {@link TranslationsException#ERROR_SAME_LANGUAGE} when the
+     * text is already in the language it would be translated to.
+     *
+     * @param text the text to translate
+     * @param fromLanguage BCP 47 language tag of the text, or null to detect it
+     * @param toLanguage BCP 47 language tag to translate the text to, or null to use the user's top
+     *     preferred language that can be translated to
+     * @return a GeckoResult with the languages and download size, or a {@link
+     *     TranslationsException}.
+     */
+    @HandlerThread
+    public static @NonNull GeckoResult<PreparedTextTranslation> prepareTextTranslation(
+        @NonNull final String text,
+        @Nullable final String fromLanguage,
+        @Nullable final String toLanguage) {
+      ThreadUtils.assertOnHandlerThread();
+      if (DEBUG) {
+        Log.d(LOGTAG, "Preparing a text translation.");
+      }
+      return EventDispatcher.getInstance()
+          .queryBundle(PREPARE_TEXT_TRANSLATION_EVENT, textBundle(text, fromLanguage, toLanguage))
+          .map(PreparedTextTranslation::fromBundle, RuntimeTranslation::toTextTranslationException);
+    }
+
+    /**
+     * Translates text that is not part of a page, for example text shared with the application by
+     * another one. Any required models are downloaded before translating, see {@link
+     * #prepareTextTranslation(String, String, String)} to know their size first.
+     *
+     * <p>Fails with {@link TranslationsException#ERROR_LANGUAGE_NOT_SUPPORTED} when a language
+     * cannot be translated, and with {@link TranslationsException#ERROR_SAME_LANGUAGE} when the
+     * text is already in the language it would be translated to.
+     *
+     * @param text the text to translate
+     * @param fromLanguage BCP 47 language tag of the text, or null to detect it
+     * @param toLanguage BCP 47 language tag to translate the text to, or null to use the user's top
+     *     preferred language that can be translated to
+     * @return a GeckoResult with the translated text and the languages that were used, or a {@link
+     *     TranslationsException}.
+     */
+    @HandlerThread
+    public static @NonNull GeckoResult<TextTranslation> translateText(
+        @NonNull final String text,
+        @Nullable final String fromLanguage,
+        @Nullable final String toLanguage) {
+      ThreadUtils.assertOnHandlerThread();
+      if (DEBUG) {
+        Log.d(LOGTAG, "Requesting a text translation.");
+      }
+      return EventDispatcher.getInstance()
+          .queryBundle(TRANSLATE_TEXT_EVENT, textBundle(text, fromLanguage, toLanguage))
+          .map(TextTranslation::fromBundle, RuntimeTranslation::toTextTranslationException);
+    }
+
+    private static @NonNull GeckoBundle textBundle(
+        @NonNull final String text,
+        @Nullable final String fromLanguage,
+        @Nullable final String toLanguage) {
+      final GeckoBundle bundle = new GeckoBundle(3);
+      bundle.putString("text", text);
+      bundle.putString("sourceLanguage", fromLanguage);
+      bundle.putString("targetLanguage", toLanguage);
+      return bundle;
+    }
+
+    private static @NonNull Throwable toTextTranslationException(
+        @NonNull final Throwable exception) {
+      final String exceptionData =
+          exception instanceof EventDispatcher.QueryException
+              ? ((EventDispatcher.QueryException) exception).data.toString()
+              : "";
+      final int code;
+      if (exceptionData.startsWith("ENGINE_DEACTIVATED")) {
+        code = TranslationsException.ERROR_ENGINE_DEACTIVATED;
+      } else if (exceptionData.startsWith("LANGUAGE_NOT_SUPPORTED")) {
+        code = TranslationsException.ERROR_LANGUAGE_NOT_SUPPORTED;
+      } else if (exceptionData.startsWith("SAME_LANGUAGE")) {
+        code = TranslationsException.ERROR_SAME_LANGUAGE;
+      } else {
+        code = TranslationsException.ERROR_COULD_NOT_TRANSLATE;
+      }
+      final TranslationsException translationsException = new TranslationsException(code);
+      translationsException.initCause(
+          exceptionData.isEmpty() ? exception : new Exception(exceptionData));
+      return translationsException;
     }
 
     /**
@@ -680,6 +778,100 @@ public class TranslationsController {
           Log.w(LOGTAG, "Could not deserialize LanguageModel object: " + e);
           return null;
         }
+      }
+    }
+
+    /** The result of {@link #prepareTextTranslation(String, String, String)}. */
+    public static class PreparedTextTranslation {
+      /** BCP 47 language tag the text would be translated from. */
+      public final @NonNull String fromLanguage;
+
+      /** BCP 47 language tag the text would be translated to. */
+      public final @NonNull String toLanguage;
+
+      /** Size in bytes of the models to download before translating, 0 when none are needed. */
+      public final long downloadSize;
+
+      /**
+       * Constructor for a prepared text translation.
+       *
+       * @param fromLanguage BCP 47 language tag the text would be translated from.
+       * @param toLanguage BCP 47 language tag the text would be translated to.
+       * @param downloadSize size in bytes of the models to download before translating.
+       */
+      public PreparedTextTranslation(
+          @NonNull final String fromLanguage,
+          @NonNull final String toLanguage,
+          final long downloadSize) {
+        this.fromLanguage = fromLanguage;
+        this.toLanguage = toLanguage;
+        this.downloadSize = downloadSize;
+      }
+
+      @Override
+      public String toString() {
+        return "PreparedTextTranslation {"
+            + "fromLanguage="
+            + fromLanguage
+            + ", toLanguage="
+            + toLanguage
+            + ", downloadSize="
+            + downloadSize
+            + '}';
+      }
+
+      /* package */
+      static @NonNull PreparedTextTranslation fromBundle(final GeckoBundle bundle) {
+        return new PreparedTextTranslation(
+            bundle.getString("sourceLanguage", ""),
+            bundle.getString("targetLanguage", ""),
+            bundle.getLong("downloadSize", 0L));
+      }
+    }
+
+    /** The result of {@link #translateText(String, String, String)}. */
+    public static class TextTranslation {
+      /** BCP 47 language tag the text was translated from. */
+      public final @NonNull String fromLanguage;
+
+      /** BCP 47 language tag the text was translated to. */
+      public final @NonNull String toLanguage;
+
+      /** The translated text. */
+      public final @NonNull String translatedText;
+
+      /**
+       * Constructor for a text translation.
+       *
+       * @param fromLanguage BCP 47 language tag the text was translated from.
+       * @param toLanguage BCP 47 language tag the text was translated to.
+       * @param translatedText the translated text.
+       */
+      public TextTranslation(
+          @NonNull final String fromLanguage,
+          @NonNull final String toLanguage,
+          @NonNull final String translatedText) {
+        this.fromLanguage = fromLanguage;
+        this.toLanguage = toLanguage;
+        this.translatedText = translatedText;
+      }
+
+      @Override
+      public String toString() {
+        return "TextTranslation {"
+            + "fromLanguage="
+            + fromLanguage
+            + ", toLanguage="
+            + toLanguage
+            + '}';
+      }
+
+      /* package */
+      static @NonNull TextTranslation fromBundle(final GeckoBundle bundle) {
+        return new TextTranslation(
+            bundle.getString("sourceLanguage", ""),
+            bundle.getString("targetLanguage", ""),
+            bundle.getString("translatedText", ""));
       }
     }
 
@@ -1422,6 +1614,9 @@ public class TranslationsController {
      */
     public static final int ERROR_ENGINE_DEACTIVATED = -12;
 
+    /** The text is already in the language it would be translated to. */
+    public static final int ERROR_SAME_LANGUAGE = -13;
+
     /** Translation exception error codes. */
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(
@@ -1437,7 +1632,8 @@ public class TranslationsController {
           ERROR_MODEL_COULD_NOT_DOWNLOAD,
           ERROR_MODEL_LANGUAGE_REQUIRED,
           ERROR_MODEL_DOWNLOAD_REQUIRED,
-          ERROR_ENGINE_DEACTIVATED
+          ERROR_ENGINE_DEACTIVATED,
+          ERROR_SAME_LANGUAGE
         })
     public @interface Code {}
 
