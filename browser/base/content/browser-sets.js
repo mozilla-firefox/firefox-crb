@@ -268,13 +268,13 @@ document.addEventListener(
             ZoomManager.toggleZoom();
             break;
           case "cmd_gestureRotateLeft":
-            gGestureSupport.rotate(event.sourceEvent);
+            GestureSupport.forWindow(window)?.rotate(event.sourceEvent);
             break;
           case "cmd_gestureRotateRight":
-            gGestureSupport.rotate(event.sourceEvent);
+            GestureSupport.forWindow(window)?.rotate(event.sourceEvent);
             break;
           case "cmd_gestureRotateEnd":
-            gGestureSupport.rotateEnd();
+            GestureSupport.forWindow(window)?.rotateEnd();
             break;
           case "Browser:OpenLocation":
             openLocation(event);

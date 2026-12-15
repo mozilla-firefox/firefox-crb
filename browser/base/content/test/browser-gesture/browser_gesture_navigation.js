@@ -1,5 +1,9 @@
 "use strict";
 
+const { HistorySwipeAnimation } = ChromeUtils.importESModule(
+  "moz-src:///browser/modules/GestureSupport.sys.mjs"
+);
+
 add_setup(async () => {
   // Disable window occlusion. See bug 1733955 / bug 1779559.
   if (navigator.platform.indexOf("Win") == 0) {
@@ -12,16 +16,19 @@ add_setup(async () => {
 add_task(async () => {
   // Open a new browser window to make sure there is no navigation history.
   const newBrowser = await BrowserTestUtils.openNewBrowserWindow({});
+  // The gesture support gets initialized in the window's idle tasks.
+  await newBrowser.gBrowserInit.idleTasksFinished.promise;
+  let gestureSupport = GestureSupport.forWindow(newBrowser);
 
   let event = {
     direction: SimpleGestureEvent.DIRECTION_LEFT,
   };
-  ok(!newBrowser.gGestureSupport._shouldDoSwipeGesture(event));
+  ok(!gestureSupport._shouldDoSwipeGesture(event));
 
   event = {
     direction: SimpleGestureEvent.DIRECTION_RIGHT,
   };
-  ok(!newBrowser.gGestureSupport._shouldDoSwipeGesture(event));
+  ok(!gestureSupport._shouldDoSwipeGesture(event));
 
   await BrowserTestUtils.closeWindow(newBrowser);
 });
@@ -59,16 +66,9 @@ add_task(async () => {
   // Open a new browser window and load two pages so that the browser can go
   // back but can't go forward.
   const newWindow = await BrowserTestUtils.openNewBrowserWindow({});
-
-  // gHistroySwipeAnimation gets initialized in a requestIdleCallback so we need
-  // to wait for the initialization.
-  await TestUtils.waitForCondition(() => {
-    return (
-      // There's no explicit notification for the initialization, so we wait
-      // until `isLTR` matches the browser locale state.
-      newWindow.gHistorySwipeAnimation.isLTR != Services.locale.isAppLocaleRTL
-    );
-  });
+  // The gesture support gets initialized in the window's idle tasks.
+  await newWindow.gBrowserInit.idleTasksFinished.promise;
+  let gestureSupport = GestureSupport.forWindow(newWindow);
 
   BrowserTestUtils.startLoadingURIString(
     newWindow.gBrowser.selectedBrowser,
@@ -93,7 +93,7 @@ add_task(async () => {
     "MozSwipeGestureMayStart",
     SimpleGestureEvent.DIRECTION_LEFT
   );
-  newWindow.gGestureSupport._shouldDoSwipeGesture(event);
+  gestureSupport._shouldDoSwipeGesture(event);
 
   // Assuming we are on LTR environment.
   is(
@@ -106,7 +106,7 @@ add_task(async () => {
     "MozSwipeGestureMayStart",
     SimpleGestureEvent.DIRECTION_RIGHT
   );
-  newWindow.gGestureSupport._shouldDoSwipeGesture(event);
+  gestureSupport._shouldDoSwipeGesture(event);
   is(
     event.allowedDirections,
     SimpleGestureEvent.DIRECTION_LEFT,
@@ -124,8 +124,12 @@ add_task(async () => {
   // Open a new browser window and load two pages so that the browser can go
   // back but can't go forward.
   const newWindow = await BrowserTestUtils.openNewBrowserWindow({});
+  // The gesture support gets initialized in the window's idle tasks.
+  await newWindow.gBrowserInit.idleTasksFinished.promise;
+  let gestureSupport = GestureSupport.forWindow(newWindow);
+  let historySwipeAnimation = HistorySwipeAnimation.forWindow(newWindow);
 
-  if (!newWindow.gHistorySwipeAnimation._isSupported()) {
+  if (!historySwipeAnimation._isSupported()) {
     await BrowserTestUtils.closeWindow(newWindow);
     return;
   }
@@ -135,25 +139,25 @@ add_task(async () => {
       "MozSwipeGestureMayStart",
       SimpleGestureEvent.DIRECTION_LEFT
     );
-    newWindow.gGestureSupport.handleEvent(event);
+    gestureSupport.handleEvent(event);
 
     event = createSimpleGestureEvent(
       "MozSwipeGestureStart",
       SimpleGestureEvent.DIRECTION_LEFT
     );
-    newWindow.gGestureSupport.handleEvent(event);
+    gestureSupport.handleEvent(event);
 
     event = createSimpleGestureEvent(
       "MozSwipeGestureUpdate",
       SimpleGestureEvent.DIRECTION_LEFT
     );
-    newWindow.gGestureSupport.handleEvent(event);
+    gestureSupport.handleEvent(event);
 
     event = createSimpleGestureEvent(
       "MozSwipeGestureUpdate",
       SimpleGestureEvent.DIRECTION_LEFT
     );
-    newWindow.gGestureSupport.handleEvent(event);
+    gestureSupport.handleEvent(event);
 
     if (sendEnd) {
       sendSwipeEnd();
@@ -164,18 +168,8 @@ add_task(async () => {
       "MozSwipeGestureEnd",
       SimpleGestureEvent.DIRECTION_LEFT
     );
-    newWindow.gGestureSupport.handleEvent(event);
+    gestureSupport.handleEvent(event);
   }
-
-  // gHistroySwipeAnimation gets initialized in a requestIdleCallback so we need
-  // to wait for the initialization.
-  await TestUtils.waitForCondition(() => {
-    return (
-      // There's no explicit notification for the initialization, so we wait
-      // until `isLTR` matches the browser locale state.
-      newWindow.gHistorySwipeAnimation.isLTR != Services.locale.isAppLocaleRTL
-    );
-  });
 
   BrowserTestUtils.startLoadingURIString(
     newWindow.gBrowser.selectedBrowser,
@@ -206,10 +200,7 @@ add_task(async () => {
 
   // The transition to fully stopped shouldn't have had enough time yet to
   // become fully stopped.
-  ok(
-    newWindow.gHistorySwipeAnimation._isStoppingAnimation,
-    "should be stopping anim"
-  );
+  ok(historySwipeAnimation._isStoppingAnimation, "should be stopping anim");
 
   // Start another swipe.
   sendSwipeSequence(/* sendEnd = */ false);
@@ -221,7 +212,7 @@ add_task(async () => {
 
   // We should have started a new swipe, ie we shouldn't be stopping.
   ok(
-    !newWindow.gHistorySwipeAnimation._isStoppingAnimation,
+    !historySwipeAnimation._isStoppingAnimation,
     "should not be stopping anim"
   );
 

@@ -41,6 +41,7 @@ ChromeUtils.defineESModuleGetters(this, {
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
   FullZoom: "moz-src:///browser/components/tabbrowser/FullZoom.sys.mjs",
+  GestureSupport: "moz-src:///browser/modules/GestureSupport.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   LightweightThemeConsumer:
     "resource://gre/modules/LightweightThemeConsumer.sys.mjs",
@@ -226,11 +227,6 @@ XPCOMUtils.defineLazyScriptGetter(
   this,
   "gTrustPanelHandler",
   "chrome://browser/content/browser-trustPanel.js"
-);
-XPCOMUtils.defineLazyScriptGetter(
-  this,
-  ["gGestureSupport", "gHistorySwipeAnimation"],
-  "chrome://browser/content/browser-gestureSupport.js"
 );
 XPCOMUtils.defineLazyScriptGetter(
   this,
@@ -2399,7 +2395,7 @@ var XULBrowserWindow = {
 
     if (!gMultiProcessBrowser) {
       // Bug 1108553 - Cannot rotate images with e10s
-      gGestureSupport.restoreRotationState();
+      GestureSupport.forWindow(window)?.restoreRotationState();
     }
 
     // See bug 358202, when tabs are switched during a drag operation,

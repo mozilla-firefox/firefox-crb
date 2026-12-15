@@ -120,8 +120,8 @@ category browser-window-idle-tasks chrome://browser/content/browser.js#gReduceMo
 category browser-window-idle-tasks chrome://browser/content/browser.js#Win7Features Win7Features.onOpenWindow
 category browser-window-idle-tasks chrome://browser/content/browser-sync.js gSync.init
 category browser-window-idle-tasks moz-src:///browser/modules/BrowserThumbnails.sys.mjs BrowserThumbnails.init
-category browser-window-idle-tasks chrome://browser/content/browser-gestureSupport.js#gGestureSupport gGestureSupport.init
-category browser-window-idle-tasks chrome://browser/content/browser-gestureSupport.js#gHistorySwipeAnimation gHistorySwipeAnimation.init
+category browser-window-idle-tasks moz-src:///browser/modules/GestureSupport.sys.mjs#GestureSupport GestureSupport.init
+category browser-window-idle-tasks moz-src:///browser/modules/GestureSupport.sys.mjs#HistorySwipeAnimation HistorySwipeAnimation.init
 category browser-window-idle-tasks moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs NewTabPagePreloading.maybeCreatePreloadedBrowser
 category browser-window-idle-tasks chrome://browser/content/browser-graphics-utils.js gGfxUtils.init
 category browser-window-idle-tasks moz-src:///browser/components/profiles/BrowserProfiles.sys.mjs BrowserProfiles.init
@@ -158,8 +158,8 @@ category browser-window-unload chrome://browser/content/browser-fullScreenAndPoi
 category browser-window-unload chrome://browser/content/browser-addons.js#gExtensionsNotifications gExtensionsNotifications.uninit
 category browser-window-unload chrome://browser/content/browser-places.js#PlacesToolbarHelper PlacesToolbarHelper.uninit
 category browser-window-unload chrome://browser/content/browser-places.js#BookmarkingUI BookmarkingUI.uninit
-category browser-window-unload chrome://browser/content/browser-gestureSupport.js#gGestureSupport gGestureSupport.uninit
-category browser-window-unload chrome://browser/content/browser-gestureSupport.js#gHistorySwipeAnimation gHistorySwipeAnimation.uninit
+category browser-window-unload moz-src:///browser/modules/GestureSupport.sys.mjs#GestureSupport GestureSupport.uninit
+category browser-window-unload moz-src:///browser/modules/GestureSupport.sys.mjs#HistorySwipeAnimation HistorySwipeAnimation.uninit
 category browser-window-unload chrome://browser/content/browser-sync.js gSync.uninit
 
 # Teardown for `browser-window-delayed-startup` consumers. Fired only when the

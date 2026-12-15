@@ -2,6 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+const { HistorySwipeAnimation } = ChromeUtils.importESModule(
+  "moz-src:///browser/modules/GestureSupport.sys.mjs"
+);
+
 function test() {
   waitForExplicitFinish();
 
@@ -11,11 +15,12 @@ function test() {
     gBrowser.removeTab(tab);
   });
 
-  ok(gHistorySwipeAnimation, "gHistorySwipeAnimation exists.");
+  let historySwipeAnimation = HistorySwipeAnimation.forWindow(window);
+  ok(historySwipeAnimation, "HistorySwipeAnimation exists for the window.");
 
-  if (!gHistorySwipeAnimation._isSupported()) {
+  if (!historySwipeAnimation._isSupported()) {
     is(
-      gHistorySwipeAnimation.active,
+      historySwipeAnimation.active,
       false,
       "History swipe animation is not " +
         "active when not supported by the platform."
@@ -24,10 +29,8 @@ function test() {
     return;
   }
 
-  gHistorySwipeAnimation.init();
-
   is(
-    gHistorySwipeAnimation.active,
+    historySwipeAnimation.active,
     true,
     "History swipe animation support " +
       "was successfully initialized when supported."
@@ -36,14 +39,15 @@ function test() {
   test0();
 
   function test0() {
-    // Test uninit of gHistorySwipeAnimation.
+    // Test uninit of HistorySwipeAnimation.
     // This test MUST be the last one to execute.
-    gHistorySwipeAnimation.uninit();
+    HistorySwipeAnimation.uninit(window);
     is(
-      gHistorySwipeAnimation.active,
+      historySwipeAnimation.active,
       false,
       "History swipe animation support was successfully uninitialized"
     );
+    registerCleanupFunction(() => HistorySwipeAnimation.init(window));
     finish();
   }
 }

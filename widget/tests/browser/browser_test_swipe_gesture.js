@@ -1,5 +1,9 @@
 "use strict";
 
+const { HistorySwipeAnimation } = ChromeUtils.importESModule(
+  "moz-src:///browser/modules/GestureSupport.sys.mjs"
+);
+
 Services.scriptloader.loadSubScript(
   "chrome://mochitests/content/browser/gfx/layers/apz/test/mochitest/apz_test_utils.js",
   this
@@ -65,10 +69,10 @@ add_task(async () => {
 
   // Check both getComputedStyle instead of element.style.opacity because we use a transition on the opacity.
   let computedOpacity = window
-    .getComputedStyle(gHistorySwipeAnimation._prevBox)
+    .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
     .getPropertyValue("opacity");
   is(computedOpacity, "1", "opacity of prevbox is 1");
-  let opacity = gHistorySwipeAnimation._prevBox.style.opacity;
+  let opacity = HistorySwipeAnimation.forWindow(window)._prevBox.style.opacity;
   is(opacity, "", "opacity style isn't explicitly set");
 
   const isTranslatingIcon =
@@ -83,7 +87,7 @@ add_task(async () => {
   if (isTranslatingIcon != 0) {
     isnot(
       window
-        .getComputedStyle(gHistorySwipeAnimation._prevBox)
+        .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
         .getPropertyValue("translate"),
       "none",
       "translate of prevbox is not `none` during gestures"
@@ -118,10 +122,10 @@ add_task(async () => {
   // The element.style opacity will be 0 because we set it to 0 on successful navigation, however
   // we have a tranisition on it so the computed style opacity will still be 1 because the transition hasn't started yet.
   computedOpacity = window
-    .getComputedStyle(gHistorySwipeAnimation._prevBox)
+    .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
     .getPropertyValue("opacity");
   Assert.equal(computedOpacity, 1, "computed opacity of prevbox is 1");
-  opacity = gHistorySwipeAnimation._prevBox.style.opacity;
+  opacity = HistorySwipeAnimation.forWindow(window)._prevBox.style.opacity;
   Assert.equal(opacity, 0, "element.style opacity of prevbox 0");
 
   if (isTranslatingIcon) {
@@ -129,7 +133,7 @@ add_task(async () => {
     // some amount of translate.
     isnot(
       window
-        .getComputedStyle(gHistorySwipeAnimation._prevBox)
+        .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
         .getPropertyValue("translate"),
       "none",
       "translate of prevbox is not `none` during the opacity transition"
@@ -193,10 +197,10 @@ add_task(async () => {
 
   // Check both getComputedStyle instead of element.style.opacity because we use a transition on the opacity.
   let computedOpacity = window
-    .getComputedStyle(gHistorySwipeAnimation._prevBox)
+    .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
     .getPropertyValue("opacity");
   is(computedOpacity, "1", "opacity of prevbox is 1");
-  let opacity = gHistorySwipeAnimation._prevBox.style.opacity;
+  let opacity = HistorySwipeAnimation.forWindow(window)._prevBox.style.opacity;
   is(opacity, "", "opacity style isn't explicitly set");
 
   await panLeftToRightEnd(tab.linkedBrowser, 100, 100, 1.8);
@@ -227,10 +231,10 @@ add_task(async () => {
   // The element.style opacity will be 0 because we set it to 0 on successful navigation, however
   // we have a tranisition on it so the computed style opacity will still be 1 because the transition hasn't started yet.
   computedOpacity = window
-    .getComputedStyle(gHistorySwipeAnimation._prevBox)
+    .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
     .getPropertyValue("opacity");
   Assert.equal(computedOpacity, 1, "computed opacity of prevbox is 1");
-  opacity = gHistorySwipeAnimation._prevBox.style.opacity;
+  opacity = HistorySwipeAnimation.forWindow(window)._prevBox.style.opacity;
   Assert.equal(opacity, 0, "element.style opacity of prevbox 0");
 
   // Make sure the gesture triggered going back to the previous page.
@@ -312,10 +316,11 @@ add_task(async () => {
     // The element.style opacity will be 0 because we set it to 0 on successful navigation, however
     // we have a tranisition on it so the computed style opacity will still be 1 because the transition hasn't started yet.
     let computedOpacity = window
-      .getComputedStyle(gHistorySwipeAnimation._prevBox)
+      .getComputedStyle(HistorySwipeAnimation.forWindow(window)._prevBox)
       .getPropertyValue("opacity");
     Assert.equal(computedOpacity, 1, "computed opacity of prevbox is 1");
-    let opacity = gHistorySwipeAnimation._prevBox.style.opacity;
+    let opacity =
+      HistorySwipeAnimation.forWindow(window)._prevBox.style.opacity;
     Assert.equal(opacity, 0, "element.style opacity of prevbox 0");
 
     // Make sure the gesture triggered going back to the previous page.
@@ -393,15 +398,15 @@ add_task(async () => {
   ok(gBrowser.webNavigation.canGoForward);
 
   while (
-    gHistorySwipeAnimation._prevBox != null ||
-    gHistorySwipeAnimation._nextBox != null
+    HistorySwipeAnimation.forWindow(window)._prevBox != null ||
+    HistorySwipeAnimation.forWindow(window)._nextBox != null
   ) {
     await new Promise(r => requestAnimationFrame(r));
   }
 
   ok(
-    gHistorySwipeAnimation._prevBox == null &&
-      gHistorySwipeAnimation._nextBox == null
+    HistorySwipeAnimation.forWindow(window)._prevBox == null &&
+      HistorySwipeAnimation.forWindow(window)._nextBox == null
   );
 
   BrowserTestUtils.removeTab(tab);
@@ -573,14 +578,18 @@ add_task(async () => {
 
   await panLeftToRightBegin(tab.linkedBrowser, 100, 100, 100);
 
-  Assert.notEqual(gHistorySwipeAnimation._prevBox, null, "should have prevbox");
+  Assert.notEqual(
+    HistorySwipeAnimation.forWindow(window)._prevBox,
+    null,
+    "should have prevbox"
+  );
   let transitionCancelPromise = new Promise(resolve => {
-    gHistorySwipeAnimation._prevBox.addEventListener(
+    HistorySwipeAnimation.forWindow(window)._prevBox.addEventListener(
       "transitioncancel",
       event => {
         if (
           event.propertyName == "opacity" &&
-          event.target == gHistorySwipeAnimation._prevBox
+          event.target == HistorySwipeAnimation.forWindow(window)._prevBox
         ) {
           resolve();
         }
@@ -589,12 +598,12 @@ add_task(async () => {
     );
   });
   let transitionStartPromise = new Promise(resolve => {
-    gHistorySwipeAnimation._prevBox.addEventListener(
+    HistorySwipeAnimation.forWindow(window)._prevBox.addEventListener(
       "transitionstart",
       event => {
         if (
           event.propertyName == "opacity" &&
-          event.target == gHistorySwipeAnimation._prevBox
+          event.target == HistorySwipeAnimation.forWindow(window)._prevBox
         ) {
           resolve();
         }
@@ -615,8 +624,8 @@ add_task(async () => {
 
   await TestUtils.waitForCondition(() => {
     return (
-      gHistorySwipeAnimation._prevBox == null &&
-      gHistorySwipeAnimation._nextBox == null
+      HistorySwipeAnimation.forWindow(window)._prevBox == null &&
+      HistorySwipeAnimation.forWindow(window)._nextBox == null
     );
   });
 
@@ -632,14 +641,18 @@ add_task(async () => {
 
   await panRightToLeftBegin(tab.linkedBrowser, 100, 100, 100);
 
-  Assert.notEqual(gHistorySwipeAnimation._nextBox, null, "should have nextbox");
+  Assert.notEqual(
+    HistorySwipeAnimation.forWindow(window)._nextBox,
+    null,
+    "should have nextbox"
+  );
   transitionCancelPromise = new Promise(resolve => {
-    gHistorySwipeAnimation._nextBox.addEventListener(
+    HistorySwipeAnimation.forWindow(window)._nextBox.addEventListener(
       "transitioncancel",
       event => {
         if (
           event.propertyName == "opacity" &&
-          event.target == gHistorySwipeAnimation._nextBox
+          event.target == HistorySwipeAnimation.forWindow(window)._nextBox
         ) {
           resolve();
         }
@@ -647,12 +660,12 @@ add_task(async () => {
     );
   });
   transitionStartPromise = new Promise(resolve => {
-    gHistorySwipeAnimation._nextBox.addEventListener(
+    HistorySwipeAnimation.forWindow(window)._nextBox.addEventListener(
       "transitionstart",
       event => {
         if (
           event.propertyName == "opacity" &&
-          event.target == gHistorySwipeAnimation._nextBox
+          event.target == HistorySwipeAnimation.forWindow(window)._nextBox
         ) {
           resolve();
         }
@@ -672,8 +685,8 @@ add_task(async () => {
 
   await TestUtils.waitForCondition(() => {
     return (
-      gHistorySwipeAnimation._nextBox == null &&
-      gHistorySwipeAnimation._prevBox == null
+      HistorySwipeAnimation.forWindow(window)._nextBox == null &&
+      HistorySwipeAnimation.forWindow(window)._prevBox == null
     );
   });
 
@@ -715,7 +728,7 @@ add_task(async () => {
   // Make sure that our gesture support stuff has been initialized in the new
   // browser window.
   await TestUtils.waitForCondition(() => {
-    return newWin.gHistorySwipeAnimation.active;
+    return HistorySwipeAnimation.forWindow(newWin)?.active;
   });
 
   // Try to navigate backward.
@@ -1181,7 +1194,7 @@ add_task(async () => {
 
   // The above pan event should invoke a SwipeGestureStart event immediately so
   // that the swipe-to-navigation icon box should be uncollapsed to show it.
-  ok(!gHistorySwipeAnimation._prevBox.collapsed);
+  ok(!HistorySwipeAnimation.forWindow(window)._prevBox.collapsed);
 
   // Finish the pan gesture, i.e. sending a pan-end event, otherwise a new
   // pan-start event in the next will also generate a pan-interrupt event which
@@ -1307,11 +1320,11 @@ add_task(async () => {
   await panLeftToRightBegin(tab.linkedBrowser, 100, 100, 1);
 
   ok(
-    !gHistorySwipeAnimation._prevBox.collapsed,
+    !HistorySwipeAnimation.forWindow(window)._prevBox.collapsed,
     "The icon box for the previous navigation should NOT be collapsed"
   );
   ok(
-    gHistorySwipeAnimation._nextBox.collapsed,
+    HistorySwipeAnimation.forWindow(window)._nextBox.collapsed,
     "The icon box for the next navigation should be collapsed"
   );
 
@@ -1329,11 +1342,11 @@ add_task(async () => {
   );
 
   ok(
-    gHistorySwipeAnimation._prevBox.collapsed,
+    HistorySwipeAnimation.forWindow(window)._prevBox.collapsed,
     "The icon box for the previous navigation should be collapsed"
   );
   ok(
-    gHistorySwipeAnimation._nextBox.collapsed,
+    HistorySwipeAnimation.forWindow(window)._nextBox.collapsed,
     "The icon box for the next navigation should be collapsed"
   );
 
@@ -1731,7 +1744,7 @@ add_task(async () => {
   // Make sure that our gesture support stuff has been initialized in the new
   // browser window.
   await TestUtils.waitForCondition(() => {
-    return newWin.gHistorySwipeAnimation.active;
+    return HistorySwipeAnimation.forWindow(newWin)?.active;
   });
 
   ok(newWin.gBrowser.webNavigation.canGoBack);

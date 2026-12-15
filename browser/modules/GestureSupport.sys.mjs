@@ -16,7 +16,39 @@
 const BACK_COMMAND = "Browser:BackOrBackDuplicate";
 const FORWARD_COMMAND = "Browser:ForwardOrForwardDuplicate";
 
-var gGestureSupport = new (class GestureSupport {
+/**
+ * Handles the simple gesture events of a browser window. Each window has its
+ * own instance, created by `init`; use `GestureSupport.forWindow(window)` to
+ * get it.
+ */
+export class GestureSupport {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    let instance = new GestureSupport(window);
+    GestureSupport.#instances.set(window, instance);
+    instance.#toggleListeners(true);
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    GestureSupport.#instances.get(window)?.#toggleListeners(false);
+    GestureSupport.#instances.delete(window);
+  }
+
+  /**
+   * @param {Window} window
+   * @returns {GestureSupport|undefined}
+   */
+  static forWindow(window) {
+    return GestureSupport.#instances.get(window);
+  }
+
   #window;
   #currentRotation = 0;
   #lastRotateDelta = 0;
@@ -44,20 +76,6 @@ var gGestureSupport = new (class GestureSupport {
    */
   constructor(window) {
     this.#window = window;
-  }
-
-  /**
-   * Add the mouse gesture event listeners.
-   */
-  init() {
-    this.#toggleListeners(true);
-  }
-
-  /**
-   * Remove the mouse gesture event listeners.
-   */
-  uninit() {
-    this.#toggleListeners(false);
   }
 
   /**
@@ -240,8 +258,8 @@ var gGestureSupport = new (class GestureSupport {
       return false;
     }
 
-    const leftCommand = this.getCommand(aEvent, ["swipe", "left"]);
-    const rightCommand = this.getCommand(aEvent, ["swipe", "right"]);
+    const leftCommand = GestureSupport.getCommand(aEvent, ["swipe", "left"]);
+    const rightCommand = GestureSupport.getCommand(aEvent, ["swipe", "right"]);
 
     if (!GestureSupport.#swipeNavigatesHistory(leftCommand, rightCommand)) {
       return false;
@@ -268,10 +286,13 @@ var gGestureSupport = new (class GestureSupport {
       return false;
     }
 
-    let { gHistorySwipeAnimation } = this.#window;
-    let canGoBack = gHistorySwipeAnimation.canGoBack();
-    let canGoForward = gHistorySwipeAnimation.canGoForward();
-    let isLTR = gHistorySwipeAnimation.isLTR;
+    let historySwipeAnimation = HistorySwipeAnimation.forWindow(this.#window);
+    if (!historySwipeAnimation) {
+      return false;
+    }
+    let canGoBack = historySwipeAnimation.canGoBack();
+    let canGoForward = historySwipeAnimation.canGoForward();
+    let isLTR = historySwipeAnimation.isLTR;
 
     if (
       (leftCommand == BACK_COMMAND && canGoBack) ||
@@ -304,18 +325,18 @@ var gGestureSupport = new (class GestureSupport {
    *         othwerwise.
    */
   #setupSwipeGesture() {
-    let { gHistorySwipeAnimation } = this.#window;
-    gHistorySwipeAnimation.startAnimation();
+    let historySwipeAnimation = HistorySwipeAnimation.forWindow(this.#window);
+    historySwipeAnimation?.startAnimation();
 
     this.#doUpdate = aEvent => {
-      gHistorySwipeAnimation.updateAnimation({
+      historySwipeAnimation?.updateAnimation({
         event: aEvent,
         delta: aEvent.delta,
       });
     };
 
     this.#doEnd = () => {
-      gHistorySwipeAnimation.swipeEndEventReceived();
+      historySwipeAnimation?.swipeEndEventReceived();
 
       this.#doUpdate = () => {};
       this.#doEnd = () => {};
@@ -356,7 +377,7 @@ var gGestureSupport = new (class GestureSupport {
    *         found.
    */
   #doAction(aEvent, aGesture) {
-    let command = this.getCommand(aEvent, aGesture);
+    let command = GestureSupport.getCommand(aEvent, aGesture);
     return command && this.#doCommand(aEvent, command);
   }
 
@@ -369,7 +390,7 @@ var gGestureSupport = new (class GestureSupport {
    * @param aGesture
    *        Array of gesture name parts (to be joined by periods)
    */
-  getCommand(aEvent, aGesture) {
+  static getCommand(aEvent, aGesture) {
     // Create an array of pressed keys in a fixed order so that a command for
     // "meta" is preferred over "ctrl" when both buttons are pressed (and a
     // command for both don't exist)
@@ -485,7 +506,7 @@ var gGestureSupport = new (class GestureSupport {
     // be interpreted differently for rtl/ltr (but not other commands), which
     // seems more brittle (have to keep all the places in sync) and more code.
     // So we'll just live with presenting the wrong semantics in the prefs.
-    if (!this.#window.gHistorySwipeAnimation.isLTR) {
+    if (!HistorySwipeAnimation.forWindow(this.#window)?.isLTR) {
       if (dir == "right") {
         dir = "left";
       } else if (dir == "left") {
@@ -507,7 +528,7 @@ var gGestureSupport = new (class GestureSupport {
    *        The direction for the swipe event
    */
   #coordinateSwipeEventWithAnimation(aEvent, aDir) {
-    this.#window.gHistorySwipeAnimation.stopAnimation();
+    HistorySwipeAnimation.forWindow(this.#window)?.stopAnimation();
     this.#processSwipeEvent(aEvent, aDir);
   }
 
@@ -545,8 +566,8 @@ var gGestureSupport = new (class GestureSupport {
    *        The MozRotateGestureUpdate event triggering this call
    */
   rotate(aEvent) {
-    let { content, ImageDocument } = this.#window;
-    if (!ImageDocument.isInstance(content.document)) {
+    let { content } = this.#window;
+    if (!this.#window.ImageDocument.isInstance(content.document)) {
       return;
     }
 
@@ -568,8 +589,8 @@ var gGestureSupport = new (class GestureSupport {
    * Perform a rotation end for ImageDocuments
    */
   rotateEnd() {
-    let { content, ImageDocument } = this.#window;
-    if (!ImageDocument.isInstance(content.document)) {
+    let { content } = this.#window;
+    if (!this.#window.ImageDocument.isInstance(content.document)) {
       return;
     }
 
@@ -648,14 +669,14 @@ var gGestureSupport = new (class GestureSupport {
    * image
    */
   restoreRotationState() {
-    let { content, gMultiProcessBrowser, ImageDocument } = this.#window;
+    let { content, gMultiProcessBrowser } = this.#window;
 
     // Bug 1108553 - Cannot rotate images in stand-alone image documents with e10s
     if (gMultiProcessBrowser) {
       return;
     }
 
-    if (!ImageDocument.isInstance(content.document)) {
+    if (!this.#window.ImageDocument.isInstance(content.document)) {
       return;
     }
 
@@ -680,10 +701,10 @@ var gGestureSupport = new (class GestureSupport {
    * Removes the transition rule by removing the completeRotation class
    */
   #clearCompleteRotation = () => {
-    let { content, ImageDocument } = this.#window;
+    let { content } = this.#window;
     let contentElement =
       content.document &&
-      ImageDocument.isInstance(content.document) &&
+      this.#window.ImageDocument.isInstance(content.document) &&
       content.document.body &&
       content.document.body.firstElementChild;
     if (!contentElement) {
@@ -695,10 +716,16 @@ var gGestureSupport = new (class GestureSupport {
       this.#clearCompleteRotation
     );
   };
-})(window);
+}
 
-// History Swipe Animation Support (bug 678392)
-var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
+/**
+ * History Swipe Animation Support (bug 678392). Each window has its own
+ * instance, created by `init`; use `HistorySwipeAnimation.forWindow(window)`
+ * to get it.
+ */
+export class HistorySwipeAnimation {
+  static #instances = new WeakMap();
+
   #window;
   #icon = null;
   #container = null;
@@ -734,13 +761,17 @@ var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
   /**
    * Initializes the support for history swipe animations, if it is supported
    * by the platform/configuration.
+   *
+   * @param {Window} window
    */
-  init() {
-    let { document } = this.#window;
-    this.isLTR = document.documentElement.matches(":-moz-locale-dir(ltr)");
-    this._isStoppingAnimation = false;
+  static init(window) {
+    let instance = new HistorySwipeAnimation(window);
+    HistorySwipeAnimation.#instances.set(window, instance);
 
-    if (!this._isSupported()) {
+    let { document } = window;
+    instance.isLTR = document.documentElement.matches(":-moz-locale-dir(ltr)");
+
+    if (!instance._isSupported()) {
       return;
     }
 
@@ -753,21 +784,36 @@ var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
       return;
     }
 
-    this.#icon = document.getElementById("swipe-nav-icon");
-    this.#initPrefValues();
-    this.#addPrefObserver();
-    this.active = true;
+    instance.#icon = document.getElementById("swipe-nav-icon");
+    instance.#initPrefValues();
+    instance.#addPrefObserver();
+    instance.active = true;
   }
 
   /**
    * Uninitializes the support for history swipe animations.
+   *
+   * @param {Window} window
    */
-  uninit() {
-    this.#removePrefObserver();
-    this.active = false;
-    this.isLTR = false;
-    this.#icon = null;
-    this.#removeBoxes();
+  static uninit(window) {
+    let instance = HistorySwipeAnimation.#instances.get(window);
+    if (!instance) {
+      return;
+    }
+    instance.#removePrefObserver();
+    instance.active = false;
+    instance.isLTR = false;
+    instance.#icon = null;
+    instance.#removeBoxes();
+    HistorySwipeAnimation.#instances.delete(window);
+  }
+
+  /**
+   * @param {Window} window
+   * @returns {HistorySwipeAnimation|undefined}
+   */
+  static forWindow(window) {
+    return HistorySwipeAnimation.#instances.get(window);
   }
 
   /**
@@ -829,10 +875,7 @@ var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
       return "";
     }
     const direction = aSwipeUpdate.delta < 0 == this.isLTR ? "right" : "left";
-    return this.#window.gGestureSupport.getCommand(aSwipeUpdate.event, [
-      "swipe",
-      direction,
-    ]);
+    return GestureSupport.getCommand(aSwipeUpdate.event, ["swipe", direction]);
   }
 
   #willGoBack(aSwipeUpdate) {
@@ -1091,4 +1134,4 @@ var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
       Services.prefs.removeObserver(pref, this);
     }
   }
-})(window);
+}
