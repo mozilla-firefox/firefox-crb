@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.store.BrowserStore
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
@@ -28,6 +29,7 @@ class TranslateTextActivityToggle(
     private val translationsEnabledSettings: TranslationsEnabledSettings,
     private val scope: CoroutineScope,
     private val isFeatureEnabled: Boolean,
+    private val recordExposure: () -> Unit = {},
 ) : DefaultLifecycleObserver {
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -38,22 +40,28 @@ class TranslateTextActivityToggle(
                     browserStore.stateFlow.map { it.translationEngine.isEngineSupported }.filterNotNull(),
                     translationsEnabledSettings.isEnabled,
                 ) { isEngineSupported, isEnabled ->
-                    isFeatureEnabled && isEngineSupported && isEnabled
+                    isEngineSupported && isEnabled
                 }
                 .distinctUntilChanged()
-                .collect { setActivityEnabled(it) }
+                .onEach { isOffered -> if (isOffered) recordExposure() }
+                .collect { isOffered -> setActivityEnabled(isFeatureEnabled && isOffered) }
         }
     }
 
     private fun setActivityEnabled(isEnabled: Boolean) {
-        context.packageManager.setComponentEnabledSetting(
-            ComponentName(context, TranslateTextActivity::class.java),
-            if (isEnabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            },
-            PackageManager.DONT_KILL_APP,
-        )
+        setTranslateTextActivityEnabled(context, isEnabled)
     }
+}
+
+/** Enables or disables [TranslateTextActivity], and with it the entry Android shows for it in other apps. */
+internal fun setTranslateTextActivityEnabled(context: Context, isEnabled: Boolean) {
+    context.packageManager.setComponentEnabledSetting(
+        ComponentName(context, TranslateTextActivity::class.java),
+        if (isEnabled) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        },
+        PackageManager.DONT_KILL_APP,
+    )
 }

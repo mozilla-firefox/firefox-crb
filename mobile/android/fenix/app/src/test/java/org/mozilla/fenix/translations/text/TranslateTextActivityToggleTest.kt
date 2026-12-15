@@ -35,8 +35,16 @@ class TranslateTextActivityToggleTest {
         browserStore: BrowserStore,
         settings: TranslationsEnabledSettings = TranslationsEnabledSettings.inMemory(isEnabledInitial = true),
         isFeatureEnabled: Boolean = true,
+        recordExposure: () -> Unit = {},
     ) {
-        TranslateTextActivityToggle(testContext, browserStore, settings, backgroundScope, isFeatureEnabled)
+        TranslateTextActivityToggle(
+                testContext,
+                browserStore,
+                settings,
+                backgroundScope,
+                isFeatureEnabled,
+                recordExposure,
+            )
             .onCreate(lifecycleOwner)
         runCurrent()
     }
@@ -56,7 +64,7 @@ class TranslateTextActivityToggleTest {
     }
 
     @Test
-    fun `WHEN the feature flag is off THEN the activity is disabled`() = runTest {
+    fun `WHEN the feature is off THEN the activity is disabled`() = runTest {
         startToggle(
             BrowserStore(BrowserState(translationEngine = TranslationsBrowserState(isEngineSupported = true))),
             isFeatureEnabled = false,
@@ -90,5 +98,28 @@ class TranslateTextActivityToggleTest {
         runCurrent()
 
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, componentState())
+    }
+
+    @Test
+    fun `WHEN the feature could be offered THEN the exposure is recorded even if the feature is off`() = runTest {
+        var exposures = 0
+        startToggle(
+            BrowserStore(BrowserState(translationEngine = TranslationsBrowserState(isEngineSupported = true))),
+            isFeatureEnabled = false,
+            recordExposure = { exposures++ },
+        )
+
+        assertEquals(1, exposures)
+    }
+
+    @Test
+    fun `WHEN the engine is not supported THEN the exposure is not recorded`() = runTest {
+        var exposures = 0
+        startToggle(
+            BrowserStore(BrowserState(translationEngine = TranslationsBrowserState(isEngineSupported = false))),
+            recordExposure = { exposures++ },
+        )
+
+        assertEquals(0, exposures)
     }
 }
