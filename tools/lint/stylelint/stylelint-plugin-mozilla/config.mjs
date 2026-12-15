@@ -559,6 +559,7 @@ export const propertyConfig = {
   },
   "border-width": {
     validTypes: [BorderWidth],
+    shorthand: true,
   },
   "border-color": {
     validTypes: [BorderColor],
