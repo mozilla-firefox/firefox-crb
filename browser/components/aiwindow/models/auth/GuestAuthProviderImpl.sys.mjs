@@ -5,22 +5,42 @@
  */
 
 import { AuthProviderImpl } from "moz-src:///browser/components/aiwindow/models/auth/AuthProviderImpl.sys.mjs";
+import { MLPAErrors } from "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const PREF_TOKEN = "browser.smartwindow.auth.guest.token";
 const PREF_MODE = "browser.smartwindow.auth.guest.mode";
+const PREF_REFUSAL = "browser.smartwindow.auth.guest.refusal";
 const VERIFY_PATH = "/verify/v1/guest";
 const SUCCESS_PATH = "/verify/v1/guest/success";
 const REFRESH_PATH = "/verify/v1/guest/refresh";
-
-const MLPA_ERROR_GUEST_CAP_REACHED = 12;
-const MLPA_ERROR_GUESTS_DISABLED = 15;
 
 const REFRESH_REFRESHED = "refreshed";
 const REFRESH_REJECTED = "rejected";
 const REFRESH_TRANSIENT = "transient";
 
+/**
+ * @typedef {object} GuestRefusals
+ *  Why MLPA refuses guest access, so the user has to sign in to a Mozilla
+ *  account instead.
+ * @property {string} GUESTS_DISABLED
+ *  Guest access is turned off for every guest.
+ * @property {string} MAX_GUESTS
+ *  MLPA gave out all the guest identities it allows. Only blocks new guests.
+ */
+export const GuestRefusals = Object.freeze({
+  GUESTS_DISABLED: "guests_disabled",
+  MAX_GUESTS: "max_guests",
+});
+
+const REFUSAL_CODES = new Map([
+  [MLPAErrors.GUESTS_DISABLED, GuestRefusals.GUESTS_DISABLED],
+  [MLPAErrors.GUEST_CAP_REACHED, GuestRefusals.MAX_GUESTS],
+]);
+
 const lazy = XPCOMUtils.declareLazy({
+  AccessService:
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   openAIEngine:
@@ -29,9 +49,14 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/ToUSpotlight.sys.mjs",
   token: {
     pref: PREF_TOKEN,
+    onUpdate: () => lazy.AccessService.recomputeState(),
   },
   mode: {
     pref: PREF_MODE,
+  },
+  refusal: {
+    pref: PREF_REFUSAL,
+    default: "",
   },
 });
 
@@ -44,6 +69,44 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
 
   static cleanup() {
     Services.prefs.clearUserPref(PREF_TOKEN);
+  }
+
+  /**
+   * Why MLPA last refused guest access, kept until a guest token is issued
+   * again or the user signs in to a Mozilla account.
+   *
+   * @returns {?string} A value from GuestRefusals, or null
+   */
+  static get refusal() {
+    return Object.values(GuestRefusals).includes(lazy.refusal)
+      ? lazy.refusal
+      : null;
+  }
+
+  static clearRefusal() {
+    Services.prefs.clearUserPref(PREF_REFUSAL);
+  }
+
+  /**
+   * Records the refusal an MLPA error code reports, if it is one.
+   *
+   * @param {number|string|undefined} errorCode
+   */
+  static #recordRefusal(errorCode) {
+    const refusal = REFUSAL_CODES.get(errorCode);
+    if (refusal) {
+      Services.prefs.setStringPref(PREF_REFUSAL, refusal);
+    }
+  }
+
+  /**
+   * Stores a new guest token, which means guest access works again.
+   *
+   * @param {string} token
+   */
+  static #setToken(token) {
+    GuestAuthProviderImpl.clearRefusal();
+    Services.prefs.setStringPref(PREF_TOKEN, token);
   }
 
   get providerName() {
@@ -62,9 +125,10 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
 
     if (
       ((status === 401 || status === 404) &&
-        error === MLPA_ERROR_GUESTS_DISABLED) ||
-      (status === 403 && error === MLPA_ERROR_GUEST_CAP_REACHED)
+        error === MLPAErrors.GUESTS_DISABLED) ||
+      (status === 403 && error === MLPAErrors.GUEST_CAP_REACHED)
     ) {
+      GuestAuthProviderImpl.#recordRefusal(error);
       this.#fallBack("token_rejected");
       return false;
     }
@@ -134,11 +198,16 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     if (!response.ok) {
       console.error(`Guest token refresh failed: ${response.status}`);
       const errorCode = await GuestAuthProviderImpl.#parseErrorCode(response);
+      lazy.AccessService.reportError({
+        status: response.status,
+        error: errorCode,
+      });
+      GuestAuthProviderImpl.#recordRefusal(errorCode);
       if (
         response.status === 401 ||
         (response.status === 403 &&
-          errorCode === MLPA_ERROR_GUEST_CAP_REACHED) ||
-        (response.status === 404 && errorCode === MLPA_ERROR_GUESTS_DISABLED)
+          errorCode === MLPAErrors.GUEST_CAP_REACHED) ||
+        (response.status === 404 && errorCode === MLPAErrors.GUESTS_DISABLED)
       ) {
         return REFRESH_REJECTED;
       }
@@ -158,7 +227,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     if (token !== lazy.token) {
       return REFRESH_TRANSIENT;
     }
-    Services.prefs.setStringPref(PREF_TOKEN, newToken);
+    GuestAuthProviderImpl.#setToken(newToken);
     return REFRESH_REFRESHED;
   }
 
@@ -184,6 +253,10 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
   }
 
   async isSignedIn() {
+    return this.signedIn;
+  }
+
+  get signedIn() {
     return !!lazy.token;
   }
 
@@ -222,11 +295,13 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
       headers: { Accept: "application/json" },
     });
     if (!response.ok) {
-      if (
-        response.status === 404 &&
-        (await GuestAuthProviderImpl.#parseErrorCode(response)) ===
-          MLPA_ERROR_GUESTS_DISABLED
-      ) {
+      const errorCode = await GuestAuthProviderImpl.#parseErrorCode(response);
+      lazy.AccessService.reportError({
+        status: response.status,
+        error: errorCode,
+      });
+      GuestAuthProviderImpl.#recordRefusal(errorCode);
+      if (response.status === 404 && errorCode === MLPAErrors.GUESTS_DISABLED) {
         this.#fallBack("other");
       }
       throw new Error(`Guest token request failed: ${response.status}`);
@@ -235,7 +310,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     const token = GuestAuthProviderImpl.#parseTokenResponse(
       await response.json()
     );
-    Services.prefs.setStringPref(PREF_TOKEN, token);
+    GuestAuthProviderImpl.#setToken(token);
     return true;
   }
 
@@ -308,7 +383,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
       return false;
     }
 
-    Services.prefs.setStringPref(PREF_TOKEN, token);
+    GuestAuthProviderImpl.#setToken(token);
 
     if (
       Services.prefs.getBoolPref(

@@ -392,3 +392,27 @@ add_task(async function test_nimbus_guestMode() {
     "Unenrolling restores the guest mode pref"
   );
 });
+
+add_task(async function test_fxa_sign_in_clears_guest_refusal() {
+  await select({ fxa: false });
+  Services.prefs.setStringPref(
+    "browser.smartwindow.auth.guest.refusal",
+    "guests_disabled"
+  );
+  Assert.equal(GuestAuthProviderImpl.refusal, "guests_disabled");
+
+  setSignedIn(false);
+  Assert.equal(
+    GuestAuthProviderImpl.refusal,
+    "guests_disabled",
+    "The refusal is kept while signed out"
+  );
+
+  setSignedIn(true);
+  Assert.equal(
+    GuestAuthProviderImpl.refusal,
+    null,
+    "Signing in to a Mozilla account clears the refusal"
+  );
+  setSignedIn(false);
+});
