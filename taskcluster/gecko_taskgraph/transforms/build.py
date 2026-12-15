@@ -7,13 +7,16 @@ kind.
 """
 
 import copy
+import functools
 import logging
 import re
 
 from mozbuild.artifact_builds import JOB_CHOICES as ARTIFACT_JOBS
 from mozilla_taskgraph.util.attributes import release_level
+from taskcluster.exceptions import TaskclusterRestFailure
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
+from taskgraph.util.taskcluster import find_task_id
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -298,6 +301,32 @@ def use_profile_data(config, jobs):
                 )
             )
 
+        yield job
+
+
+@functools.cache
+def find_bolt_profile_task(index_path):
+    try:
+        return find_task_id(index_path)
+    except (KeyError, TaskclusterRestFailure) as e:
+        if isinstance(e, TaskclusterRestFailure) and e.status_code != 404:
+            raise
+        # Builds without a profile leave libxul unoptimized, which shouldn't
+        # fail the decision task, notably on branches that don't enable BOLT.
+        logger.warning(f"No BOLT profile in {index_path}: {e}")
+        return ""
+
+
+@transforms.add
+def use_bolt_profile(config, jobs):
+    """Pick the profile at decision time, so that all the builds of a push use
+    the same one, and the task definition records it."""
+    for job in jobs:
+        index_path = job.pop("use-bolt-profile", None)
+        if index_path and not job["attributes"].get("artifact-build"):
+            job["worker"].setdefault("env", {})["MOZ_BOLT_PROFILE_TASK_ID"] = (
+                find_bolt_profile_task(index_path)
+            )
         yield job
 
 

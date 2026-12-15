@@ -191,6 +191,8 @@ def _train(bolt, extended_corpus, bolt_args):
         os.replace(bolt.original, bolt.libxul)
         with contextlib.suppress(FileNotFoundError):
             os.remove(wrapper)
+        if (upload_path := os.environ.get("UPLOAD_PATH")) and os.path.exists(log):
+            shutil.copy(log, mozpath.join(upload_path, "bolt-training.log"))
 
     profiles = glob.glob(mozpath.join(instr_dir, "libxul*.fdata"))
     profiles = [p for p in profiles if os.path.getsize(p)]
@@ -201,6 +203,35 @@ def _train(bolt, extended_corpus, bolt_args):
             [bolt.tool("MERGE_FDATA", "merge-fdata")] + profiles, stdout=fh
         )
     return nodebug
+
+
+def _download_profile(task_id, output):
+    import lzma
+
+    import requests
+    from redo import retry
+
+    root_url = os.environ.get(
+        "TASKCLUSTER_ROOT_URL", "https://firefox-ci-tc.services.mozilla.com"
+    )
+    url = (
+        f"{root_url}/api/queue/v1/task/{task_id}/artifacts/public/build/libxul.yaml.xz"
+    )
+
+    def download():
+        print(f"Downloading {url}")
+        with requests.get(url, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            r.raw.decode_content = True
+            with lzma.open(r.raw) as src, open(output, "wb") as fh:
+                shutil.copyfileobj(src, fh)
+
+    retry(
+        download,
+        attempts=5,
+        sleeptime=10,
+        retry_exceptions=(requests.RequestException, lzma.LZMAError, EOFError),
+    )
 
 
 @Command(
@@ -264,6 +295,17 @@ def bolt_profile(
     ".yaml profile collected on an earlier build is matched to this build.",
 )
 @CommandArgument(
+    "--profile-task",
+    help="Download the profile from this bolt-profile task. When empty, leave "
+    "libxul as is.",
+)
+@CommandArgument(
+    "--save-original",
+    metavar="PATH",
+    help="Save libxul before optimization, without debug info, in a .tar.zst "
+    "archive for the bolt-profile task.",
+)
+@CommandArgument(
     "--no-debug-info",
     action="store_true",
     help="Drop the debug info instead of updating it, which needs about 30GB "
@@ -277,12 +319,33 @@ def bolt_profile(
 def bolt_optimize(
     command_context,
     profile=None,
+    profile_task=None,
+    save_original=None,
     no_debug_info=False,
     bolt_args=None,
 ):
     bolt = Bolt(command_context)
     if not bolt.check():
         return 1
+    if save_original:
+        import tarfile
+
+        import zstandard
+
+        stripped = mozpath.join(bolt.workdir, "libxul.so.stripped")
+        bolted = bolt.is_bolted(bolt.libxul)
+        bolt.strip(bolt.original if bolted else bolt.libxul, stripped)
+        with open(save_original, "wb") as fh:
+            with zstandard.ZstdCompressor(threads=-1).stream_writer(fh) as zfh:
+                with tarfile.open(fileobj=zfh, mode="w|") as tar:
+                    tar.add(stripped, arcname="prebolt/libxul.so")
+        os.remove(stripped)
+    if profile_task is not None:
+        if not profile_task:
+            print("No BOLT profile; libxul is not optimized.")
+            return 0
+        profile = mozpath.join(bolt.workdir, "libxul.yaml")
+        _download_profile(profile_task, profile)
     profile = profile or bolt.fdata
     if not os.path.exists(profile):
         print(f"{profile} does not exist. Run ./mach bolt-profile first.")
