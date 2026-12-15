@@ -2087,8 +2087,8 @@ projects:
     - components:support-utils
     - components:tooling-lint
   components:lib-audio-cache-disk:
-    description: An implementation of concept-audio-cache that keeps audio in the app
-      cache directory.
+    description: An implementation of concept-audio-cache that keeps audio in the
+      app cache directory.
     path: components/lib/audio-cache-disk
     publish: false
     upstream_dependencies:
@@ -2334,6 +2334,12 @@ projects:
     path: components/lib/tts-engine-android
     publish: false
     upstream_dependencies:
+    - components:concept-audio-cache
+    - components:concept-base
+    - components:concept-fetch
+    - components:concept-tts-voice
+    - components:support-base
+    - components:support-test
     - components:tooling-lint
   components:lib-tts-media-media3:
     description: An implementation of concept-tts-media based on the Media3 MediaSession.
@@ -2348,14 +2354,6 @@ projects:
     publish: false
     upstream_dependencies:
     - components:concept-tts-playback
-    - components:tooling-lint
-  components:lib-tts-voice-android:
-    description: An implementation of concept-tts-voice based on the Android
-      TextToSpeech engine.
-    path: components/lib/tts-voice-android
-    publish: false
-    upstream_dependencies:
-    - components:concept-tts-voice
     - components:tooling-lint
   components:samples-acorn-components:
     description: A simple application demonstrating the Acorn Design System components

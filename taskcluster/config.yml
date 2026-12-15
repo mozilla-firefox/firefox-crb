@@ -381,7 +381,6 @@ treeherder:
         'lib-tts-engine-android': 'lib-tts-engine-android'
         'lib-tts-media-media3': 'lib-tts-media-media3'
         'lib-tts-playback-media3': 'lib-tts-playback-media3'
-        'lib-tts-voice-android': 'lib-tts-voice-android'
         'samples-acorn-components': 'samples-acorn-components'
         'samples-compose-browser': 'samples-compose-browser'
         'samples-crash': 'samples-crash'
