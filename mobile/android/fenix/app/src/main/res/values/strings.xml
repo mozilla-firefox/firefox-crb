@@ -322,6 +322,26 @@
     <!-- Content description for the translate toolbar action that closes the translations toolbar. -->
     <string name="translation_toolbar_close_action">Dismiss message</string>
 
+    <!-- Text translation -->
+    <!-- Label of the action the app adds to the menu Android shows for text selected in other apps. It opens a dialog with the translation of the selected text. The brand name is written out because Android cannot fill in a placeholder for this label. -->
+    <string name="translate_text_action" tools:ignore="BrandUsage">Translate with Firefox</string>
+    <!-- Title of the text translation dialog, shown once the text selected in another app has been translated. This is only a snippet of text, not a page.
+         %1$s is the name of the language the text was translated from. (For example: English)
+         %2$s is the name of the language the text was translated to. (For example: French) -->
+    <string name="translate_text_dialog_title">Translated from %1$s to %2$s</string>
+    <!-- Message of the text translation dialog when the language of the text selected in another app could not be translated. -->
+    <string name="translate_text_dialog_language_not_supported">Sorry, we don’t support translations from this language yet.</string>
+    <!-- Message of the text translation dialog when the text selected in another app is already in the language it would be translated to. A dropdown below it lets the user pick the language of the text, in case it was detected wrongly. -->
+    <string name="translate_text_dialog_same_language">This text is already in your language.</string>
+    <!-- Message of the text translation dialog when translations are turned off in the AI controls settings. -->
+    <string name="translate_text_dialog_turned_off">Translations are turned off. You can turn them back on in Settings under AI controls.</string>
+    <!-- Button of the text translation dialog that copies the translated text to the clipboard. -->
+    <string name="translate_text_dialog_copy">Copy</string>
+    <!-- Button of the text translation dialog that replaces the text selected in the other app with its translation. -->
+    <string name="translate_text_dialog_replace">Replace</string>
+    <!-- Button of the text translation dialog that closes it. -->
+    <string name="translate_text_dialog_close">Close</string>
+
     <!-- Page summaries -->
     <!-- Toolbar title for the Page summaries settings fragment -->
     <string name="preferences_page_summaries">Page summaries</string>
