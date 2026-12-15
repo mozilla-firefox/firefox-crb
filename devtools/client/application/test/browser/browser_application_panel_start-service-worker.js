@@ -34,6 +34,8 @@ add_task(async function () {
     const button = container.querySelector(".js-start-button");
     return button && !button.disabled;
   });
+  let statusEl = container.querySelector(".js-worker-status");
+  is(statusEl.textContent, "Stopped");
 
   info("Click the button and wait for the worker to start");
   const button = container.querySelector(".js-start-button");
@@ -41,10 +43,20 @@ add_task(async function () {
 
   info("Wait until status 'Running' is displayed");
   await waitUntil(() => {
-    const statusEl = container.querySelector(".js-worker-status");
+    statusEl = container.querySelector(".js-worker-status");
     return statusEl && statusEl.textContent === "Running";
   });
   ok(true, "Worker status is 'Running'");
+
+  // We have to wait for the target to be fully instantiated before unregistering the
+  // service workers, otherwise we may intermittently fail on ServiceWorkerShutdownBlocker
+  const { targetCommand } = commands;
+  await waitFor(async () => {
+    const targets = await targetCommand.getAllTargets([
+      targetCommand.TYPES.SERVICE_WORKER,
+    ]);
+    return targets.length == 1;
+  }, "Wait for the service worker to be registered in the frontend");
 
   await unregisterAllWorkers(commands.client, doc);
 
