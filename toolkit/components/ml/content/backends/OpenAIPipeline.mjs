@@ -112,6 +112,7 @@ export class OpenAIPipeline {
    * @param {boolean} args.isDone - Whether this is the final progress update
    * @param {string|null} [args.finishReason] - The `finish_reason` the stream
    *   ended with, or null if it never sent one. Only set on the final update.
+   * @param {string} [args.reasoning] - The reasoning text of this update
    */
   #sendProgress(args) {
     const {
@@ -123,10 +124,12 @@ export class OpenAIPipeline {
       toolCalls,
       usage,
       finishReason,
+      reasoning,
     } = args;
     port?.postMessage({
       text: content,
       ...(toolCalls ? { toolCalls } : {}),
+      ...(reasoning ? { reasoning } : {}),
       ...(isDone && { done: true, finalOutput: content }),
       ok: true,
     });
@@ -139,6 +142,7 @@ export class OpenAIPipeline {
         ...(toolCalls ? { toolCalls } : {}),
         ...(usage ? { usage } : {}),
         ...(isDone ? { finishReason: finishReason ?? null } : {}),
+        ...(reasoning ? { reasoning } : {}),
       },
       type: Progress.ProgressType.INFERENCE,
       statusText: isDone
@@ -249,6 +253,7 @@ export class OpenAIPipeline {
     );
 
     let streamOutput = "";
+    let reasoningOutput = "";
     let toolAcc = new Map();
     let sawToolCallsFinish = false;
     let finishReason = null;
@@ -272,6 +277,8 @@ export class OpenAIPipeline {
           chunkKind = "content";
         } else if (delta.tool_calls) {
           chunkKind = "tool_calls";
+        } else if (delta.reasoning_content) {
+          chunkKind = "reasoning";
         } else if (chunk?.usage) {
           chunkKind = "usage";
         }
@@ -286,12 +293,21 @@ export class OpenAIPipeline {
         // Normal text tokens
         if (delta.content) {
           streamOutput += delta.content;
+        }
+
+        // Models with thinking enabled may send reasoning tokens.
+        if (delta.reasoning_content) {
+          reasoningOutput += delta.reasoning_content;
+        }
+
+        if (delta.content || delta.reasoning_content) {
           this.#sendProgress({
-            content: delta.content,
+            content: delta.content ?? "",
             requestId,
             inferenceProgressCallback,
             port,
             isDone: false,
+            reasoning: delta.reasoning_content,
           });
         }
 
@@ -353,6 +369,7 @@ export class OpenAIPipeline {
       metrics: [],
       // Null for a stream cut off before a finish_reason.
       finishReason,
+      ...(reasoningOutput ? { reasoning: reasoningOutput } : {}),
       ...(sawToolCallsFinish
         ? { toolCalls: this.#finalizeToolCalls(toolAcc) }
         : {}),
@@ -394,6 +411,7 @@ export class OpenAIPipeline {
     const message = completion.choices[0].message;
     const output = message.content || "";
     const toolCalls = message.tool_calls || null;
+    const reasoning = message.reasoning_content || null;
     // Backend-specific data carried alongside the message, e.g. the `citations`
     // Exa returns on its answer service. Only surfaced here: it has no
     // equivalent on the streaming path, where the deltas carry content alone.
@@ -407,6 +425,7 @@ export class OpenAIPipeline {
       isDone: true,
       toolCalls,
       finishReason: completion.choices[0].finish_reason,
+      ...(reasoning ? { reasoning } : {}),
     });
 
     return {
@@ -415,6 +434,7 @@ export class OpenAIPipeline {
       finishReason: completion.choices[0].finish_reason ?? null,
       usage: completion.usage ?? null,
       ...(toolCalls ? { toolCalls } : {}),
+      ...(reasoning ? { reasoning } : {}),
       ...(providerSpecificFields ? { providerSpecificFields } : {}),
     };
   }

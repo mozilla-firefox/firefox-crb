@@ -196,7 +196,8 @@ async function recordEngineRunOf(task) {
  * know exactly what the engine was sent and when.
  *
  * @param {object} [script]
- * @param {string[]} [script.chunks] - The content deltas of the answer.
+ * @param {Array<string | {content?: string, reasoning_content?: string}>} [script.chunks]
+ *   The answer text or delta fields to send in each chunk.
  * @param {number} [script.chunkDelayMs] - The pause before each delta of a
  *   streamed answer.
  * @param {object | null} [script.usage] - The usage reported with the answer.
@@ -225,6 +226,9 @@ function startScriptedOpenAI({
     }
 
     const body = JSON.parse(readRequestBody(request) || "{}");
+    const deltas = chunks.map(chunk =>
+      typeof chunk === "string" ? { content: chunk } : chunk
+    );
     const completion = (extra = {}) => ({
       id: "chatcmpl-scripted",
       object: body.stream ? "chat.completion.chunk" : "chat.completion",
@@ -234,6 +238,8 @@ function startScriptedOpenAI({
     });
 
     if (!body.stream) {
+      const content = deltas.map(delta => delta.content).join("");
+      const reasoning = deltas.map(delta => delta.reasoning_content).join("");
       response.setHeader("Content-Type", "application/json", false);
       response.write(
         JSON.stringify(
@@ -242,7 +248,11 @@ function startScriptedOpenAI({
               {
                 index: 0,
                 finish_reason: "stop",
-                message: { role: "assistant", content: chunks.join("") },
+                message: {
+                  role: "assistant",
+                  content,
+                  ...(reasoning ? { reasoning_content: reasoning } : {}),
+                },
               },
             ],
             ...(usage ? { usage } : {}),
@@ -259,14 +269,14 @@ function startScriptedOpenAI({
       completion({ choices: [{ index: 0, delta: content, finish_reason }] });
 
     (async () => {
-      for (const [index, content] of chunks.entries()) {
+      for (const [index, fields] of deltas.entries()) {
         if (index === cutOffAfter) {
           response.finish();
           return;
         }
         // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
         await new Promise(resolve => setTimeout(resolve, chunkDelayMs));
-        send(delta({ role: "assistant", content }));
+        send(delta({ role: "assistant", ...fields }));
       }
       send(delta({}, "stop"));
       if (usage) {

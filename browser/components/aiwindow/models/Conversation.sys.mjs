@@ -352,7 +352,10 @@ export class Conversation {
         bodyOrContent.tool_calls
       ) {
         msg.tool_calls = bodyOrContent.tool_calls;
-        msg.content = "";
+        msg.content = bodyOrContent.text ?? "";
+        if (bodyOrContent.reasoning_content) {
+          msg.reasoning_content = bodyOrContent.reasoning_content;
+        }
       }
 
       if (msg.role === "tool") {
@@ -400,7 +403,7 @@ export class Conversation {
    * @param {(text: string, message: Message, parserState: ReturnType<typeof createParserState>) => void} [onModelTextChunk=this.handleChunk.bind(this)]
    *   The handler for raw text from each model chunk.
    * @param {number} [requestStartTime] - The request's start time from `ChromeUtils.now()`.
-   * @returns {Promise<{pendingToolCalls, fullResponseText, usage, finishReason, currentMessage, timeToFirstOutputChunk: number | null}>}
+   * @returns {Promise<{pendingToolCalls, fullResponseText, fullReasoningText, usage, finishReason, currentMessage, timeToFirstOutputChunk: number | null}>}
    *   `finishReason` is the stream's final `finish_reason`, or null if none
    *   arrived.
    *   `timeToFirstOutputChunk` is the wait in milliseconds for the first
@@ -415,6 +418,7 @@ export class Conversation {
     const parserState = createParserState();
     let pendingToolCalls = null;
     let fullResponseText = "";
+    let fullReasoningText = "";
     let usage = null;
     let finishReason = null;
     let timeToFirstOutputChunk = null;
@@ -435,6 +439,9 @@ export class Conversation {
         fullResponseText += chunk.text;
         onModelTextChunk(chunk.text, currentMessage, parserState);
       }
+      if (chunk.reasoning) {
+        fullReasoningText += chunk.reasoning;
+      }
       if (chunk?.toolCalls?.length) {
         pendingToolCalls = chunk.toolCalls;
       }
@@ -452,6 +459,7 @@ export class Conversation {
     return {
       pendingToolCalls,
       fullResponseText,
+      fullReasoningText,
       usage,
       finishReason,
       currentMessage,

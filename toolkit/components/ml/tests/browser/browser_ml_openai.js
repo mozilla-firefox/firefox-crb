@@ -227,6 +227,54 @@ add_task(async function test_openai_request_succeeds_after_cancellation() {
   }
 });
 
+add_task(async function test_openai_forwards_reasoning_content() {
+  const { cleanup } = await setup();
+  const { server: mockServer, port } = startScriptedOpenAI({
+    chunks: [
+      { reasoning_content: "Think" },
+      { content: "Hi", reasoning_content: "ing." },
+      "!",
+    ],
+  });
+  try {
+    const engineInstance = await createEngine({
+      featureId: "about-inference",
+      taskName: "text-generation",
+      backend: "openai",
+      modelId: "scripted-model",
+      apiKey: "test-key",
+      baseURL: `http://localhost:${port}/v1`,
+      maxRetries: 0,
+    });
+    const args = [{ role: "user", content: "Say hi" }];
+    const chunks = await collectChunksBounded(
+      engineInstance.runWithGenerator({
+        args,
+        streamOptions: { enabled: true },
+      }),
+      STREAM_TURN_TIMEOUT_MS
+    );
+    Assert.deepEqual(
+      chunks
+        .filter(chunk => chunk.text || chunk.reasoning)
+        .map(({ text, reasoning }) => ({ text, reasoning })),
+      [
+        { text: "", reasoning: "Think" },
+        { text: "Hi", reasoning: "ing." },
+        { text: "!", reasoning: undefined },
+      ],
+      "Text and reasoning from the same delta arrive in one progress update"
+    );
+
+    const result = await engineInstance.run({ args });
+    Assert.equal(result.reasoning, "Thinking.", "Reasoning");
+  } finally {
+    await EngineProcess.destroyMLEngine();
+    await cleanup();
+    await stopMockOpenAI(mockServer);
+  }
+});
+
 /**
  * Test that createEngine successfully talks to the OpenAI client.
  */
