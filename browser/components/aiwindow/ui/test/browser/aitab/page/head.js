@@ -44,6 +44,14 @@ function useAITabGenerationChat() {
   return page;
 }
 
+/**
+ * Submits a chat prompt and answers its page-generation tool call.
+ *
+ * @param {object} context - Owns the chat tab and mock engines.
+ * @param {string} prompt - User's chat request.
+ * @param {object} toolParams - Model's generate_page arguments.
+ * @param {string} title - Generated page's heading.
+ */
 async function submitAITabPrompt(context, prompt, toolParams, title) {
   const browser = context.chatTab.linkedBrowser;
   await typeInSmartbar(browser, prompt);
@@ -52,10 +60,19 @@ async function submitAITabPrompt(context, prompt, toolParams, title) {
     toolName: "generate_page",
     toolParams,
   });
-  await context.engine.respondTo({
+  const generation = await context.engine.captureRequest({
     purpose: "aitab",
-    response: JSON.stringify(makeAITabSurface(title)),
   });
+  const instructions = toolParams.focus ?? toolParams.modify_instructions;
+  const generationUserMessage = generation.request.args.findLast(
+    message => message.role === "user"
+  )?.content;
+  if (!generationUserMessage?.includes(instructions)) {
+    throw new Error(
+      "The page-generation request does not contain the expected instructions"
+    );
+  }
+  generation.respond(JSON.stringify(makeAITabSurface(title)));
   if (toolParams.modify_slug) {
     await context.engine.respondTo({
       purpose: "chat",
@@ -68,16 +85,28 @@ async function submitAITabPrompt(context, prompt, toolParams, title) {
   );
 }
 
-async function createTestAITab(context, title) {
-  await submitAITabPrompt(
-    context,
-    `Create a page about Lisbon hotels with the heading "${title}".`,
-    {
+/**
+ * Creates a page through the chat and returns its viewer URL.
+ *
+ * @param {object} context - Owns the chat tab and mock engines.
+ * @param {string} title - Generated page's heading.
+ * @param {object} [options] - Custom chat and tool inputs.
+ * @param {string} [options.prompt] - User's chat request.
+ * @param {object} [options.toolParams] - Model's generate_page arguments.
+ * @returns {Promise<string>} The generated page's viewer URL.
+ */
+async function createTestAITab(
+  context,
+  title,
+  {
+    prompt = `Create a page about Lisbon hotels with the heading "${title}".`,
+    toolParams = {
       raw_content: "Compare hotels in Lisbon for a weekend visit.",
       focus: title,
     },
-    title
-  );
+  } = {}
+) {
+  await submitAITabPrompt(context, prompt, toolParams, title);
   await context.engine.respondTo({
     purpose: "title-generation",
     response: "Lisbon hotels",

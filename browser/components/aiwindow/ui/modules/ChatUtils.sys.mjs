@@ -5,6 +5,8 @@
 
 const lazy = XPCOMUtils.declareLazy({
   CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
+  GET_PAGE_CONTENT:
+    "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
 });
 
 import { MESSAGE_ROLE, TOOL_RESULT_TYPE } from "./AIWindowConstants.sys.mjs";
@@ -407,5 +409,40 @@ export function normalizeChatLog(chat) {
       tokens: normalizeTokens(msg.tokens),
       toolUIData: normalizeToolUIData(msg.toolUIData),
     })),
+  };
+}
+
+/**
+ * Builds feedback reports with and without page-reading tool messages.
+ *
+ * @param {ChatMessage[]} messages
+ * @returns {{withPageContent: object, withoutPageContent: object|null}}
+ */
+export function buildChatLogPayload(messages) {
+  // Build a version of the log without page content by dropping:
+  // - tool result messages that are get_page_content responses (the raw page text)
+  // - assistant messages whose only tool call was get_page_content (the request to fetch it)
+  const withoutPageContent = messages.filter(msg => {
+    if (
+      msg.role === MESSAGE_ROLE.TOOL &&
+      msg.content?.name === lazy.GET_PAGE_CONTENT
+    ) {
+      return false;
+    }
+    if (msg.content?.body?.tool_calls?.length) {
+      const remaining = msg.content.body.tool_calls.filter(
+        tc => tc.function?.name !== lazy.GET_PAGE_CONTENT
+      );
+      if (!remaining.length) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const hasPageContent = withoutPageContent.length < messages.length;
+  return {
+    withPageContent: { log: messages },
+    withoutPageContent: hasPageContent ? { log: withoutPageContent } : null,
   };
 }
