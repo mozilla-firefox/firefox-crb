@@ -43,15 +43,18 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
 });
 
+const OPTIONS_MARKUP = `
+  <menuitem data-command="suggestAgain" data-l10n-id="suggestions-bar-refresh"/>
+  <menuitem data-command="hide" data-l10n-id="suggestions-bar-hide"/>
+  <menuitem type="checkbox" data-pref="experimental"
+            data-l10n-id="suggestions-bar-experimental"/>`;
+
 /**
  * Items with data-for show only for a button whose action has that source, or
  * any source for "action". The prompt submenu offers a checkbox for each
  * optional section of the prompt.
  */
-const MARKUP = `
-  <menuitem data-command="suggestAgain"
-            data-l10n-id="suggestions-bar-refresh"/>
-  <menuseparator/>
+const EXPERIMENTAL_MARKUP = `
   <menuitem data-for="local" disabled="true" role="note"
             data-l10n-id="suggestions-bar-menu-from-local"/>
   <menuitem data-for="model" disabled="true" role="note"
@@ -82,13 +85,13 @@ function copyJSON(value) {
 }
 
 const COMMANDS = {
+  suggestAgain: win => lazy.SmartActionsToolbar.suggestAgain(win),
   copyAction: (_win, { action, label }) =>
     copyJSON({
       source: action.source,
       ...(action.suggestion ?? { type: action.type, label }),
     }),
   copyDetails: win => copyJSON(lazy.SmartActionsToolbar.debugDetails(win)),
-  suggestAgain: win => lazy.SmartActionsToolbar.suggestAgain(win),
 };
 
 /**
@@ -119,8 +122,9 @@ function fillPromptMenu(popup) {
  * @param {XULElement} item - The chosen item.
  * @param {?{ action: ToolbarAction, label: string }} shown - What the button
  *   the menu opened on showed then.
+ * @param {object} commands - The menu's command handlers.
  */
-function onCommand(win, item, shown) {
+function onCommand(win, item, shown, commands) {
   const { command, pref, placeholder } = item.dataset;
   if (pref) {
     Services.prefs.setBoolPref(PREFS[pref], item.hasAttribute("checked"));
@@ -136,24 +140,27 @@ function onCommand(win, item, shown) {
       [...skipped].join(",")
     );
   } else if (command) {
-    COMMANDS[command](win, shown);
+    commands[command](win, shown);
   }
 }
 
 export const SmartActionsMenu = {
   /**
-   * Adds the experimental items to the top of the toolbar menu, if they're
-   * on, marked with toolbarId like the toolbar toggles, so the menu removes
-   * them when it opens again.
+   * Builds the bar's options and any experimental items.
    *
-   * @param {XULPopupElement} popup - The toolbar menu, opened on the toolbar.
+   * @param {XULPopupElement} popup - The bar's menu, opened on the bar.
+   * @param {() => void} hide - Hides the bar.
+   * @returns {DocumentFragment} The menu items.
    */
-  addExperimentalItems(popup) {
-    if (!prefValues.experimental) {
-      return;
-    }
+  createOptionsItems(popup, hide) {
     const win = popup.documentGlobal;
-    const items = win.MozXULElement.parseXULToFragment(MARKUP);
+    const items = win.MozXULElement.parseXULToFragment(OPTIONS_MARKUP);
+    if (prefValues.experimental) {
+      items.append(
+        popup.ownerDocument.createXULElement("menuseparator"),
+        win.MozXULElement.parseXULToFragment(EXPERIMENTAL_MARKUP)
+      );
+    }
     const button = popup.triggerNode?.closest("moz-button");
     // Read now, since the button's action can change while the menu is open.
     const shown = button && { action: button.smartAction, label: button.label };
@@ -166,13 +173,15 @@ export const SmartActionsMenu = {
       item.toggleAttribute("checked", prefValues[item.dataset.pref]);
     }
     const prompts = items.querySelector("[data-prompts]");
-    fillPromptMenu(prompts);
+    if (prompts) {
+      fillPromptMenu(prompts);
+    }
+    const commands = { ...COMMANDS, hide };
     for (const item of items.children) {
-      item.setAttribute("toolbarId", "smart-actions-toolbar");
       item.addEventListener("command", event =>
-        onCommand(win, event.target, shown)
+        onCommand(win, event.target, shown, commands)
       );
     }
-    popup.prepend(items);
+    return items;
   },
 };
