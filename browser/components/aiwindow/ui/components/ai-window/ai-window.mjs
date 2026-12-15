@@ -3330,7 +3330,7 @@ export class AIWindow extends MozLitElement {
       message_seq: messageCount,
       request_id: lastAssistantMessage?.parentMessageId,
       intent: "chat",
-      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
+      tokens: this.#conversation?.turnUsage?.completion_tokens ?? 0,
       memories: lastAssistantMessage?.memoriesApplied?.length ?? 0,
       latency,
       duration,
@@ -3372,7 +3372,7 @@ export class AIWindow extends MozLitElement {
       request_id: lastUserMessage?.id,
       detected_intent: "chat",
       intent: "chat",
-      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
+      tokens: this.#conversation?.turnUsage?.completion_tokens ?? 0,
       memories: lastUserMessage?.memoriesApplied?.length ?? 0,
     });
   }

@@ -578,7 +578,8 @@ Object.assign(Chat, {
     // later re-entry on the same turn (openSidebarAndContinue -> fetchWithHistory)
     // sees it, we block a repeat search_the_web so the handoff can't re-trigger
     // itself in a loop; the model stays free to answer or call another tool.
-    const searchExecuted = conversation._searchExecutedTurn === currentTurn;
+    const isSearchHandoffReentry =
+      conversation._searchExecutedTurn === currentTurn;
 
     // search_the_web may reach the search provider a limited number of times
     // per response. Once a call is refused for that, the model must answer, so
@@ -616,6 +617,11 @@ Object.assign(Chat, {
       return stream;
     };
 
+    if (!isSearchHandoffReentry) {
+      conversation.turnUsage = null;
+      conversation.lastTurnTools = null;
+    }
+
     while (true) {
       /** @type {ToolCall[] | null} */
       let pendingToolCalls = null;
@@ -627,7 +633,6 @@ Object.assign(Chat, {
       );
       const turnStart = ChromeUtils.now();
       try {
-        this.lastUsage = null;
         const response = await conversation.receiveResponse(
           streamModelResponse(),
           { signal }
@@ -646,8 +651,23 @@ Object.assign(Chat, {
           toolCalls: pendingToolCalls,
         });
 
-        if (response.usage) {
-          this.lastUsage = response.usage;
+        const { usage } = response;
+        if (usage) {
+          if (!conversation.turnUsage) {
+            conversation.turnUsage = {
+              prompt_tokens: 0,
+              completion_tokens: 0,
+              total_tokens: 0,
+              prompt_tokens_details: { cached_tokens: 0 },
+            };
+          }
+
+          conversation.turnUsage.prompt_tokens += usage.prompt_tokens ?? 0;
+          conversation.turnUsage.completion_tokens +=
+            usage.completion_tokens ?? 0;
+          conversation.turnUsage.total_tokens += usage.total_tokens ?? 0;
+          conversation.turnUsage.prompt_tokens_details.cached_tokens +=
+            usage.prompt_tokens_details?.cached_tokens ?? 0;
         }
       } catch (err) {
         console.error("fetchWithHistory streaming error:", err);
@@ -805,7 +825,7 @@ Object.assign(Chat, {
         let blockedBody;
         // A search handoff already ran this turn. Block a repeat search so
         // openSidebarAndContinue cannot re-trigger the handoff in a loop.
-        if (toolName === SEARCH_THE_WEB && searchExecuted) {
+        if (toolName === SEARCH_THE_WEB && isSearchHandoffReentry) {
           blockedError = "duplicate_search";
           blockedBody =
             "ERROR: search_the_web tool call error: You have already searched this turn. Respond to the user with what you found and ask if they want you to search again.";
