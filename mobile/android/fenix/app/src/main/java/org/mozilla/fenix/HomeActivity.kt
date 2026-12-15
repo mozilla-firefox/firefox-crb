@@ -296,7 +296,8 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
             browserStore = components.core.store,
             translationsEnabledSettings = TranslationsEnabledSettings.dataStore(this),
             scope = lifecycleScope,
-            isFeatureEnabled = FeatureFlags.translateTextAction,
+            isFeatureEnabled = FxNimbus.features.translationsTextAction.value().enabled,
+            recordExposure = { FxNimbus.features.translationsTextAction.recordExposure() },
         )
     }
 
