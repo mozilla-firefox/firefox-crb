@@ -279,6 +279,13 @@ def use_profile_data(config, jobs):
         else:
             name = use_pgo
         dependencies = f"generate-profile-{name}"
+        # The context-sensitive profile only matches the code of the build it
+        # was collected for.
+        if (
+            name == job["name"]
+            and f"generate-cs-profile-{name}" in config.kind_dependencies_tasks
+        ):
+            dependencies = f"generate-cs-profile-{name}"
         job.setdefault("dependencies", {})["generate-profile"] = dependencies
         job.setdefault("fetches", {})["generate-profile"] = ["profdata.tar.xz"]
         job["worker"]["env"].update({"TASKCLUSTER_PGO_PROFILE_USE": "1"})
