@@ -59,6 +59,21 @@ def tokens(command_context, args):
 
 @SubCommand(
     "theme",
+    "merge-nova-overrides",
+    description="Merge *.nova.tokens.json and inline nova token values into the base token files, then check the merge is value-neutral with Nova on.",
+    parser=parser("merge_nova"),
+)
+def merge_nova(command_context, **kwargs):
+    module = load("merge_nova")
+    try:
+        return module.run(command_context.topsrcdir, argparse.Namespace(**kwargs))
+    except module.MergeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+
+@SubCommand(
+    "theme",
     "contrast",
     description="Check the contrast of text, borders and outlines against the background behind them, across states.",
     parser=parser("contrast"),
