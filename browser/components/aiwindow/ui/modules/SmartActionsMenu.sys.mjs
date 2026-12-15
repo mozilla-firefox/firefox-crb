@@ -166,7 +166,10 @@ export const SmartActionsMenu = {
     }
     const button = popup.triggerNode?.closest("moz-button");
     // Read now, since the button's action can change while the menu is open.
-    const shown = button && { action: button.smartAction, label: button.label };
+    const shown = button && {
+      action: button.smartAction,
+      label: button.label ?? button.smartAction.label,
+    };
     const source = shown?.action.source;
     for (const item of items.querySelectorAll("[data-for]")) {
       const { for: shownFor } = item.dataset;
