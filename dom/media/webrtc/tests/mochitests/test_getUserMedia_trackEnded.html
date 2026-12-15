@@ -42,18 +42,24 @@
         // (Bug 1274221)
         stream = new MediaStream([].concat(s.getTracks(), s.getTracks())
                                    .map(t => t.clone())).clone();
+        ok(stream instanceof MediaStream,
+           "clone() makes a stream in the parent realm");
+        stream.getTracks().forEach(t => {
+          ok(t instanceof iframe.contentWindow.MediaStreamTrack,
+             "clone() does not hoist tracks into the stream's realm");
+          ok(!(t instanceof MediaStreamTrack),
+             "clone() does not hoist tracks into the stream's realm");
+        });
         var allTracksEnded = Promise.all(stream.getTracks().map(t => {
           info("Set up ended handler for track " + t.id);
-          return haveEvent(t, "ended", wait(50000))
-            .then(event => {
-              info("ended handler invoked for track " + t.id);
-              is(event.target, t, "Target should be correct");
-            }, e => e ? Promise.reject(e)
-                      : ok(false, "ended event never raised for track " + t.id));
+          return haveNoEvent(t, "ended",
+                             waitUntil(() => t.readyState == "ended"));
         }));
         stream.getTracks().forEach(t =>
           is(t.readyState, "live",
              "Non-ended track should have readyState 'live'"));
+        // Tracks that are not transferred belong to the iframe's global and
+        // die with its document, so they end without an ended event.
         iframe.srcdoc = "";
         info("iframe has been reset. Waiting for tracks to end.");
         return allTracksEnded;
