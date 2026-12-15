@@ -73,7 +73,6 @@ TEST_HARNESS_FILES.gtest += [
 ]
 LOCAL_INCLUDES += [
     "../../mp4",
-    "/toolkit/components/telemetry/tests/gtest",
 ]
 
 FINAL_LIBRARY = "xul-gtest"
