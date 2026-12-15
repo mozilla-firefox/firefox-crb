@@ -287,3 +287,69 @@ promise_test(async t => {
   await decoder.flush();
   assert_equals(decoder.state, 'configured');
 }, 'reset() aborts in-flight failing configure() and allows reconfiguration');
+
+promise_test(async t => {
+  const validConfig = {
+    codec: 'opus',
+    sampleRate: 48000,
+    numberOfChannels: 2,
+  };
+  const {supported} = await AudioDecoder.isConfigSupported(validConfig);
+  assert_implements_optional(supported, 'opus unsupported');
+
+  const decoder = new AudioDecoder(getDefaultCodecInit(t));
+  t.add_cleanup(() => {
+    if (decoder.state !== 'closed') {
+      decoder.close();
+    }
+  });
+
+  // Unsupported codec queues an async NotSupportedError; synchronous reset()
+  // must cancel it so the subsequent valid configure() succeeds.
+  decoder.configure({codec: 'bogus', sampleRate: 48000, numberOfChannels: 2});
+  decoder.reset();
+  assert_equals(decoder.state, 'unconfigured');
+
+  decoder.configure(validConfig);
+  await decoder.flush();
+  assert_equals(decoder.state, 'configured');
+}, 'reset() cancels queued unsupported configure() error and allows reconfiguration');
+
+promise_test(async t => {
+  const validConfig = {
+    codec: 'opus',
+    sampleRate: 48000,
+    numberOfChannels: 2,
+  };
+  const {supported} = await AudioDecoder.isConfigSupported(validConfig);
+  assert_implements_optional(supported, 'opus unsupported');
+
+  const decoder = new AudioDecoder({
+    output: data => data.close(),
+    error: t.unreached_func('unexpected error after reset()'),
+  });
+  t.add_cleanup(() => {
+    if (decoder.state !== 'closed') {
+      decoder.close();
+    }
+  });
+
+  // A chunk without data can fail as soon as the decoder starts processing it.
+  // The dequeue event of the chunk is then queued before the task that reports
+  // the error, so the handler resets the decoder after the error is found and
+  // before it is reported.
+  const reconfiguredFlush = new Promise(resolve => {
+    decoder.ondequeue = () => {
+      decoder.ondequeue = null;
+      decoder.reset();
+      decoder.configure(validConfig);
+      resolve(decoder.flush());
+    };
+  });
+  decoder.configure(validConfig);
+  decoder.decode(new EncodedAudioChunk(
+      {type: 'key', timestamp: 0, data: new Uint8Array(0)}));
+
+  await reconfiguredFlush;
+  assert_equals(decoder.state, 'configured');
+}, 'reset() in the dequeue handler cancels the error of a failed decode()');
