@@ -8,6 +8,7 @@
 
 #include "ContentEventHandler.h"
 #include "WritingModes.h"
+#include "mozilla/AppShutdown.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/AsyncEventDispatcher.h"
 #include "mozilla/AutoRestore.h"
@@ -1949,6 +1950,16 @@ void IMEContentObserver::IMENotificationSender::Dispatch(
         return;
       }
     }
+  }
+  if (NS_WARN_IF(AppShutdown::IsInOrBeyond(
+          ShutdownPhase::AppShutdownConfirmed))) [[unlikely]] {
+    MOZ_LOG_FMT(
+        sIMECOLog, LogLevel::Error,
+        "{} IMENotificationSender::Dispatch() failed to dispatch into current "
+        "thread because the process has started the shutdown process",
+        static_cast<void*>(this));
+    mIsEnqueued = false;
+    return;
   }
   NS_DispatchToCurrentThread(this);
 }
