@@ -5,6 +5,7 @@
 #ifndef DOM_MEDIA_SYNCTRACKSOURCEPROXY_H_
 #define DOM_MEDIA_SYNCTRACKSOURCEPROXY_H_
 
+#include "GraphTrackHolder.h"
 #include "MediaStreamTrack.h"
 
 namespace mozilla::dom {
@@ -13,7 +14,8 @@ namespace mozilla::dom {
  * The MediaStreamTrack::SourceProxy of a main-thread MediaStreamTrack, which
  * reaches the real source synchronously. While the track is connected, the
  * proxy is the track's keep-alive sink of the real source, forwards between the
- * two, and owns the graph track that the MediaStreamTrack borrows.
+ * two, and owns the GraphTrackHolder of the graph track that the
+ * MediaStreamTrack borrows.
  */
 class SyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy,
                                    public MediaStreamTrackSource::Sink {
@@ -61,13 +63,9 @@ class SyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy,
   explicit SyncTrackSourceProxy(MediaStreamTrackSource* aSource);
   ~SyncTrackSourceProxy();
 
-  // Creates the graph track and port forwarding aInputTrack, in aGraph.
-  void CreateGraphTrack(mozilla::MediaTrack* aInputTrack,
-                        MediaTrackGraph* aGraph);
-
-  // Destroys the graph track and port. The track borrowing the graph track must
-  // have been disconnected, which is the case when it has ended.
-  void DestroyGraphTrack();
+  // Shuts the holder down. The track borrowing its graph track must have
+  // disconnected, which is the case when it has ended.
+  void ShutdownHolder();
 
   // Unregisters from the real source if connected. Idempotent.
   void DetachFromSource();
@@ -76,12 +74,10 @@ class SyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy,
   // DetachFromSource().
   RefPtr<MediaStreamTrackSource> mSource;
   WeakPtr<MediaStreamTrack> mTrack;
-  // The graph track that our track borrows, and the port feeding it. Null
-  // before ConnectSource() for a new track, whose graph track it creates, and
-  // if our track was ended from the start. Set by Clone() for a clone. Null
-  // after DisconnectSource().
-  RefPtr<ProcessedMediaTrack> mGraphTrack;
-  RefPtr<MediaInputPort> mPort;
+  // Owns the graph track that our track borrows. Null before ConnectSource()
+  // for a new track, whose holder it creates, and if our track was ended from
+  // the start. Set by Clone() for a clone. Null after DisconnectSource().
+  RefPtr<GraphTrackHolder> mHolder;
   // Whether we are registered with the real source as the sink of our track.
   bool mConnected = false;
 };

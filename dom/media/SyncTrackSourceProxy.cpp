@@ -43,7 +43,7 @@ SyncTrackSourceProxy::SyncTrackSourceProxy(MediaStreamTrackSource* aSource)
 
 SyncTrackSourceProxy::~SyncTrackSourceProxy() {
   MOZ_ASSERT(!mConnected, "The track disconnects before releasing its proxy");
-  DestroyGraphTrack();
+  ShutdownHolder();
 }
 
 ProcessedMediaTrack* SyncTrackSourceProxy::ConnectSource(
@@ -54,28 +54,19 @@ ProcessedMediaTrack* SyncTrackSourceProxy::ConnectSource(
   mTrack = aTrack;
   mSource->RegisterSink(this);
   mConnected = true;
-  if (!mGraphTrack) {
+  if (!mHolder) {
     mozilla::MediaTrack* inputTrack = mSource->Track();
     MOZ_ASSERT(!inputTrack->IsDestroyed(),
                "A new track is created while its input track is live");
-    CreateGraphTrack(inputTrack, inputTrack->Graph());
+    mHolder = GraphTrackHolder::Create(inputTrack, inputTrack->Graph());
   }
-  return mGraphTrack;
-}
-
-void SyncTrackSourceProxy::CreateGraphTrack(mozilla::MediaTrack* aInputTrack,
-                                            MediaTrackGraph* aGraph) {
-  MOZ_ASSERT(NS_IsMainThread());
-  MOZ_ASSERT(!mGraphTrack);
-  mGraphTrack = aGraph->CreateForwardedInputTrack(
-      aInputTrack->mType, mozilla::MediaTrack::Flag::EnableCanonicals);
-  mPort = mGraphTrack->AllocateInputPort(aInputTrack);
+  return mHolder->GraphTrack();
 }
 
 void SyncTrackSourceProxy::DisconnectSource() {
   MOZ_ASSERT(NS_IsMainThread());
   mTrack = nullptr;
-  DestroyGraphTrack();
+  ShutdownHolder();
   DetachFromSource();
 }
 
@@ -92,11 +83,12 @@ RefPtr<MediaStreamTrack::SourceProxy> SyncTrackSourceProxy::Clone() {
     source = mSource;
   }
   RefPtr<SyncTrackSourceProxy> proxy = Create(source);
-  // Without a graph track our track has ended, and so will the clone. The
-  // graph of our graph track is alive, unlike that of an input track that may
-  // have been destroyed.
-  if (mGraphTrack) {
-    proxy->CreateGraphTrack(source->Track(), mGraphTrack->Graph());
+  // Without a holder our track has ended, and so will the clone. The graph of
+  // our graph track is alive, unlike that of an input track that may have been
+  // destroyed.
+  if (mHolder) {
+    proxy->mHolder = GraphTrackHolder::Create(source->Track(),
+                                              mHolder->GraphTrack()->Graph());
   }
   return proxy;
 }
@@ -153,13 +145,11 @@ nsresult SyncTrackSourceProxy::TakePhoto(
   return mSource->TakePhoto(aCallback);
 }
 
-void SyncTrackSourceProxy::DestroyGraphTrack() {
+void SyncTrackSourceProxy::ShutdownHolder() {
   MOZ_ASSERT(NS_IsMainThread());
-  if (mGraphTrack) {
-    mPort->Destroy();
-    mGraphTrack->Destroy();
-    mPort = nullptr;
-    mGraphTrack = nullptr;
+  if (mHolder) {
+    mHolder->Shutdown();
+    mHolder = nullptr;
   }
 }
 
