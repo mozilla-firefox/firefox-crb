@@ -10,6 +10,7 @@
 #include "mozilla/Atomics.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/SyncRunnable.h"
+#include "mozilla/TextUtils.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/PContent.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
@@ -126,6 +127,7 @@ void AltSvcMapping::ProcessHeader(
     nsAutoCString npnToken;
     int32_t portno = originPort;
     bool clearEntry = false;
+    bool invalidPort = false;
     SupportedAlpnRank alpnRank = SupportedAlpnRank::NOT_SUPPORTED;
 
     for (uint32_t pairIndex = 0;
@@ -149,8 +151,19 @@ void AltSvcMapping::ProcessHeader(
 
         int32_t colonIndex = currentValue.FindChar(':');
         if (colonIndex >= 0) {
-          portno =
-              atoi(PromiseFlatCString(currentValue).get() + colonIndex + 1);
+          const nsDependentCSubstring portStr =
+              Substring(currentValue, colonIndex + 1);
+          nsresult rv = NS_ERROR_ILLEGAL_VALUE;
+          if (!portStr.IsEmpty() &&
+              std::all_of(portStr.BeginReading(), portStr.EndReading(),
+                          mozilla::IsAsciiDigit<char>)) {
+            portno = portStr.ToInteger(&rv);
+          }
+          invalidPort = NS_FAILED(rv);
+          if (invalidPort) {
+            LOG(("Alt Svc ignoring invalid port '%s'",
+                 PromiseFlatCString(portStr).get()));
+          }
         } else {
           colonIndex = 0;
         }
@@ -170,6 +183,10 @@ void AltSvcMapping::ProcessHeader(
            originPort, suffix.get()));
       gHttpHandler->AltServiceCache()->ClearHostMapping(originHost, originPort,
                                                         originAttributes);
+      continue;
+    }
+
+    if (invalidPort) {
       continue;
     }
 
