@@ -20,3 +20,12 @@ support-files = [
 ["browser_resume_section_telemetry.js"]
 
 ["browser_smartwindow_resume_section.js"]
+
+["browser_smartwindow_sidebar_resume.js"]
+support-files = ["head_sidebar_resume.js"]
+
+["browser_smartwindow_sidebar_resume_actions.js"]
+support-files = ["head_sidebar_resume.js"]
+
+["browser_smartwindow_sidebar_resume_dismiss.js"]
+support-files = ["head_sidebar_resume.js"]
