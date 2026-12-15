@@ -961,7 +961,8 @@ translations:
       action:
         description: |
           How the other app asked for the translation: "process_text" for the menu Android shows
-          for selected text, "translate" for a translate request.
+          for selected text, "translate" for a translate request, "send" for text shared with the
+          app.
         type: string
       source_language_chosen:
         description: |

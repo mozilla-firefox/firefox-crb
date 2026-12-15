@@ -30,8 +30,9 @@ import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /**
- * Translates text selected in another app, from the menu Android shows for selected text ([Intent.ACTION_PROCESS_TEXT])
- * or from an [Intent.ACTION_TRANSLATE] request. Enabled by [TranslateTextActivityToggle].
+ * Translates text selected in another app, from the menu Android shows for selected text
+ * ([Intent.ACTION_PROCESS_TEXT]), from an [Intent.ACTION_TRANSLATE] request, or shared with [Intent.ACTION_SEND] for
+ * the apps whose text selection menu leaves out other apps' actions. Enabled by [TranslateTextActivityToggle].
  */
 class TranslateTextActivity : AppCompatActivity() {
 
@@ -52,7 +53,8 @@ class TranslateTextActivity : AppCompatActivity() {
         val text =
             when (safeIntent.action) {
                     Intent.ACTION_PROCESS_TEXT -> safeIntent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
-                    Intent.ACTION_TRANSLATE -> safeIntent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+                    Intent.ACTION_TRANSLATE,
+                    Intent.ACTION_SEND -> safeIntent.getCharSequenceExtra(Intent.EXTRA_TEXT)
                     else -> null
                 }
                 ?.toString()
@@ -123,7 +125,11 @@ class TranslateTextActivity : AppCompatActivity() {
     }
 
     private fun requestAction(action: String?): String =
-        if (action == Intent.ACTION_PROCESS_TEXT) "process_text" else "translate"
+        when (action) {
+            Intent.ACTION_PROCESS_TEXT -> "process_text"
+            Intent.ACTION_SEND -> "send"
+            else -> "translate"
+        }
 
     private fun confirmDownload(viewModel: TranslateTextViewModel, alwaysDownload: Boolean) {
         if (alwaysDownload) {

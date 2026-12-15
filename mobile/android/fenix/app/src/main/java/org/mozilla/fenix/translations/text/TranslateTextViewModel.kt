@@ -65,8 +65,8 @@ enum class TranslateTextFailure {
  *
  * @param translationsRuntime The runtime translating the text.
  * @param text The text to translate.
- * @param requestAction How the other app asked for the translation, recorded in telemetry: "process_text" or
- *   "translate".
+ * @param requestAction How the other app asked for the translation, recorded in telemetry: "process_text", "translate"
+ *   or "send".
  * @param isOnline Returns whether the device has a working internet connection.
  * @param needsDownloadConsent Returns whether the user has to agree before language models are downloaded, as the
  *   device has a metered connection.
