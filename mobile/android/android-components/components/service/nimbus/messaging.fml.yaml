@@ -168,6 +168,16 @@ objects:
           targeting expressions. The message will not be
           shown if any of the expressions are `true`.
         default: [ ]
+      block-on-dismiss:
+        type: Boolean
+        description: >
+          Whether dismissing the message blocks it, so that it is no longer shown.
+          Set to `false` for a message that may be shown again after it is
+          dismissed, and use `exclude-if-any` with a query on the
+          `messaging.<message-id>.dismissed` event to decide when, e.g.
+          `'messaging.<message-id>.dismissed'|eventLastSeen('Days') < 7`.
+          Clicking any action of the message always blocks it.
+        default: true
       message-action:
         type: Option<MessageAction>
         description: An unused `MessageAction` to avoid a faulty `nimbus-fml lint` failure.
