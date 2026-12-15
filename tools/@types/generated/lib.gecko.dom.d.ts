@@ -33883,6 +33883,8 @@ interface StructuredCloneHolder {
     readonly dataSize: number;
     /** <!-- binding_to(idl, method, WEBIDL_StructuredCloneHolder_deserialize) --> */
     deserialize(global: any, keepData?: boolean): any;
+    /** <!-- binding_to(idl, method, WEBIDL_StructuredCloneHolder_discard) --> */
+    discard(): void;
 }
 
 declare var StructuredCloneHolder: {
