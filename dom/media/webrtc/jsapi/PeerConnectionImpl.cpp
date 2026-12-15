@@ -4873,18 +4873,24 @@ nsresult PeerConnectionImpl::SetTargetForDefaultLocalAddressLookup() {
   }
 
   nsCString remoteIp;
-  nsresult rv = httpChannelInternal->GetRemoteAddress(remoteIp);
-  if (NS_FAILED(rv) || remoteIp.IsEmpty()) {
-    CSFLogError(LOGTAG, "%s: Failed to get remote IP address: %d", __FUNCTION__,
-                (int)rv);
-    return rv;
+  int32_t remotePort = 0;
+  if (Preferences::GetBool("media.peerconnection.ice.loopback", false)) {
+    // Fall back to loopback if GetRemoteAddress fails; this happens sometimes
+    // on CI, and it is unclear why.
+    remoteIp = "127.0.0.1";
+    remotePort = 443;
   }
 
-  int32_t remotePort;
-  rv = httpChannelInternal->GetRemotePort(&remotePort);
+  nsresult rv = httpChannelInternal->GetRemotePort(&remotePort);
   if (NS_FAILED(rv)) {
     CSFLogError(LOGTAG, "%s: Failed to get remote port number: %d",
                 __FUNCTION__, (int)rv);
+  }
+
+  rv = httpChannelInternal->GetRemoteAddress(remoteIp);
+  if (NS_FAILED(rv) && remoteIp.IsEmpty()) {
+    CSFLogError(LOGTAG, "%s: Failed to get remote IP address: %d", __FUNCTION__,
+                (int)rv);
     return rv;
   }
 
