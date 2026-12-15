@@ -16,24 +16,49 @@
 const BACK_COMMAND = "Browser:BackOrBackDuplicate";
 const FORWARD_COMMAND = "Browser:ForwardOrForwardDuplicate";
 
-var gGestureSupport = {
-  _currentRotation: 0,
-  _lastRotateDelta: 0,
-  _rotateMomentumThreshold: 0.75,
+var gGestureSupport = new (class GestureSupport {
+  #window;
+  #currentRotation = 0;
+  #lastRotateDelta = 0;
+
+  static #ROTATE_MOMENTUM_THRESHOLD = 0.75;
+
+  static #GESTURE_EVENTS = [
+    "SwipeGestureMayStart",
+    "SwipeGestureStart",
+    "SwipeGestureUpdate",
+    "SwipeGestureEnd",
+    "SwipeGesture",
+    "MagnifyGestureStart",
+    "MagnifyGestureUpdate",
+    "MagnifyGesture",
+    "RotateGestureStart",
+    "RotateGestureUpdate",
+    "RotateGesture",
+    "TapGesture",
+    "PressTapGesture",
+  ];
+
+  /**
+   * @param {Window} window The browser window that receives the gestures.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
 
   /**
    * Add the mouse gesture event listeners.
    */
   init() {
-    this._toggleListeners(true);
-  },
+    this.#toggleListeners(true);
+  }
 
   /**
    * Remove the mouse gesture event listeners.
    */
   uninit() {
-    this._toggleListeners(false);
-  },
+    this.#toggleListeners(false);
+  }
 
   /**
    * Add or remove mouse gesture event listeners.
@@ -41,31 +66,16 @@ var gGestureSupport = {
    * @param aAddListener
    *        True to add listeners and false to remove them.
    */
-  _toggleListeners(aAddListener) {
-    const gestureEvents = [
-      "SwipeGestureMayStart",
-      "SwipeGestureStart",
-      "SwipeGestureUpdate",
-      "SwipeGestureEnd",
-      "SwipeGesture",
-      "MagnifyGestureStart",
-      "MagnifyGestureUpdate",
-      "MagnifyGesture",
-      "RotateGestureStart",
-      "RotateGestureUpdate",
-      "RotateGesture",
-      "TapGesture",
-      "PressTapGesture",
-    ];
-
-    for (let event of gestureEvents) {
+  #toggleListeners(aAddListener) {
+    let { tabbox } = this.#window.gBrowser;
+    for (let event of GestureSupport.#GESTURE_EVENTS) {
       if (aAddListener) {
-        gBrowser.tabbox.addEventListener("Moz" + event, this, true);
+        tabbox.addEventListener("Moz" + event, this, true);
       } else {
-        gBrowser.tabbox.removeEventListener("Moz" + event, this, true);
+        tabbox.removeEventListener("Moz" + event, this, true);
       }
     }
-  },
+  }
 
   /**
    * Dispatch events based on the type of mouse gesture event. For now, make
@@ -75,7 +85,7 @@ var gGestureSupport = {
    * @param aEvent
    *        The gesture event to handle
    */
-  handleEvent: function GS_handleEvent(aEvent) {
+  handleEvent(aEvent) {
     if (
       !Services.prefs.getBoolPref(
         "dom.debug.propagate_gesture_events_through_content"
@@ -98,45 +108,45 @@ var gGestureSupport = {
         break;
       case "MozSwipeGestureStart":
         aEvent.preventDefault();
-        this._setupSwipeGesture();
+        this.#setupSwipeGesture();
         break;
       case "MozSwipeGestureUpdate":
         aEvent.preventDefault();
-        this._doUpdate(aEvent);
+        this.#doUpdate(aEvent);
         break;
       case "MozSwipeGestureEnd":
         aEvent.preventDefault();
-        this._doEnd(aEvent);
+        this.#doEnd(aEvent);
         break;
       case "MozSwipeGesture":
         aEvent.preventDefault();
-        this.onSwipe(aEvent);
+        this.#onSwipe(aEvent);
         break;
       case "MozMagnifyGestureStart":
         aEvent.preventDefault();
-        this._setupGesture(aEvent, "pinch", def(25, 0), "out", "in");
+        this.#setupGesture(aEvent, "pinch", def(25, 0), "out", "in");
         break;
       case "MozRotateGestureStart":
         aEvent.preventDefault();
-        this._setupGesture(aEvent, "twist", def(25, 0), "right", "left");
+        this.#setupGesture(aEvent, "twist", def(25, 0), "right", "left");
         break;
       case "MozMagnifyGestureUpdate":
       case "MozRotateGestureUpdate":
         aEvent.preventDefault();
-        this._doUpdate(aEvent);
+        this.#doUpdate(aEvent);
         break;
       case "MozTapGesture":
         aEvent.preventDefault();
-        this._doAction(aEvent, ["tap"]);
+        this.#doAction(aEvent, ["tap"]);
         break;
       case "MozRotateGesture":
         aEvent.preventDefault();
-        this._doAction(aEvent, ["twist", "end"]);
+        this.#doAction(aEvent, ["twist", "end"]);
         break;
       /* case "MozPressTapGesture":
         break; */
     }
-  },
+  }
 
   /**
    * Called at the start of "pinch" and "twist" gestures to setup all of the
@@ -153,16 +163,10 @@ var gGestureSupport = {
    * @param aDec
    *        Command to trigger for decreasing motion (without gesture name)
    */
-  _setupGesture: function GS__setupGesture(
-    aEvent,
-    aGesture,
-    aPref,
-    aInc,
-    aDec
-  ) {
+  #setupGesture(aEvent, aGesture, aPref, aInc, aDec) {
     // Try to load user-set values from preferences
     for (let [pref, def] of Object.entries(aPref)) {
-      aPref[pref] = this._getPref(aGesture + "." + pref, def);
+      aPref[pref] = GestureSupport.#getPref(aGesture + "." + pref, def);
     }
 
     // Keep track of the total deltas and latching behavior
@@ -171,7 +175,7 @@ var gGestureSupport = {
     let isLatched = false;
 
     // Create the update function here to capture closure state
-    this._doUpdate = function GS__doUpdate(updateEvent) {
+    this.#doUpdate = updateEvent => {
       // Update the offset with new event data
       offset += updateEvent.delta;
 
@@ -182,7 +186,7 @@ var gGestureSupport = {
         // initial motion; or we're latched and going the opposite way
         let sameDir = (latchDir ^ offset) >= 0;
         if (!aPref.latched || isLatched ^ sameDir) {
-          this._doAction(updateEvent, [aGesture, offset > 0 ? aInc : aDec]);
+          this.#doAction(updateEvent, [aGesture, offset > 0 ? aInc : aDec]);
 
           // We must be getting latched or leaving it, so just toggle
           isLatched = !isLatched;
@@ -194,8 +198,8 @@ var gGestureSupport = {
     };
 
     // The start event also contains deltas, so handle an update right away
-    this._doUpdate(aEvent);
-  },
+    this.#doUpdate(aEvent);
+  }
 
   /**
    * Checks whether a swipe gesture event can navigate the browser history or
@@ -207,17 +211,14 @@ var gGestureSupport = {
    *        the command registered as `browser.gesture.swipe.right`.
    * @return true if the swipe event may navigate the history, false othwerwise.
    */
-  _swipeNavigatesHistory: function GS__swipeNavigatesHistory(
-    leftCommand,
-    rightCommand
-  ) {
+  static #swipeNavigatesHistory(leftCommand, rightCommand) {
     return (
       leftCommand == BACK_COMMAND ||
       leftCommand == FORWARD_COMMAND ||
       rightCommand == BACK_COMMAND ||
       rightCommand == FORWARD_COMMAND
     );
-  },
+  }
 
   /**
    * Checks whether we want to start a swipe for aEvent and sets
@@ -228,7 +229,9 @@ var gGestureSupport = {
    * @return true if we're willing to start a swipe for this event, false
    *         otherwise.
    */
-  _shouldDoSwipeGesture: function GS__shouldDoSwipeGesture(aEvent) {
+  _shouldDoSwipeGesture(aEvent) {
+    let { document, gMultiProcessBrowser } = this.#window;
+
     // A cropped mini window frames one specific region of one page, so it has
     // no business navigating: its back/forward buttons are hidden and their
     // keys disabled. Swipes run the command directly rather than through the
@@ -237,23 +240,23 @@ var gGestureSupport = {
       return false;
     }
 
-    const leftCommand = this._getCommand(aEvent, ["swipe", "left"]);
-    const rightCommand = this._getCommand(aEvent, ["swipe", "right"]);
+    const leftCommand = this.getCommand(aEvent, ["swipe", "left"]);
+    const rightCommand = this.getCommand(aEvent, ["swipe", "right"]);
 
-    if (!this._swipeNavigatesHistory(leftCommand, rightCommand)) {
+    if (!GestureSupport.#swipeNavigatesHistory(leftCommand, rightCommand)) {
       return false;
     }
 
     let isVerticalSwipe = false;
     if (aEvent.direction == aEvent.DIRECTION_UP) {
-      if (gMultiProcessBrowser || window.content.pageYOffset > 0) {
+      if (gMultiProcessBrowser || this.#window.content.pageYOffset > 0) {
         return false;
       }
       isVerticalSwipe = true;
     } else if (aEvent.direction == aEvent.DIRECTION_DOWN) {
       if (
         gMultiProcessBrowser ||
-        window.content.pageYOffset < window.content.scrollMaxY
+        this.#window.content.pageYOffset < this.#window.content.scrollMaxY
       ) {
         return false;
       }
@@ -265,6 +268,7 @@ var gGestureSupport = {
       return false;
     }
 
+    let { gHistorySwipeAnimation } = this.#window;
     let canGoBack = gHistorySwipeAnimation.canGoBack();
     let canGoForward = gHistorySwipeAnimation.canGoForward();
     let isLTR = gHistorySwipeAnimation.isLTR;
@@ -288,7 +292,7 @@ var gGestureSupport = {
     }
 
     return canGoBack || canGoForward;
-  },
+  }
 
   /**
    * Sets up swipe gestures. This includes setting up swipe animations for the
@@ -299,23 +303,24 @@ var gGestureSupport = {
    * @return true if swipe gestures could successfully be set up, false
    *         othwerwise.
    */
-  _setupSwipeGesture: function GS__setupSwipeGesture() {
+  #setupSwipeGesture() {
+    let { gHistorySwipeAnimation } = this.#window;
     gHistorySwipeAnimation.startAnimation();
 
-    this._doUpdate = function GS__doUpdate(aEvent) {
+    this.#doUpdate = aEvent => {
       gHistorySwipeAnimation.updateAnimation({
         event: aEvent,
         delta: aEvent.delta,
       });
     };
 
-    this._doEnd = function GS__doEnd() {
+    this.#doEnd = () => {
       gHistorySwipeAnimation.swipeEndEventReceived();
 
-      this._doUpdate = function () {};
-      this._doEnd = function () {};
+      this.#doUpdate = () => {};
+      this.#doEnd = () => {};
     };
-  },
+  }
 
   /**
    * Generator producing the powerset of the input array where the first result
@@ -325,7 +330,7 @@ var gGestureSupport = {
    *        Source array containing any number of elements
    * @yield Array that is a subset of the input array from full set to empty
    */
-  _power: function* GS__power(aArray) {
+  static *#power(aArray) {
     // Create a bitmask based on the length of the array
     let num = 1 << aArray.length;
     while (--num >= 0) {
@@ -337,7 +342,7 @@ var gGestureSupport = {
         return aPrev;
       }, []);
     }
-  },
+  }
 
   /**
    * Determine what action to do for the gesture based on which keys are
@@ -350,10 +355,10 @@ var gGestureSupport = {
    * @return Name of the executed command. Returns null if no command is
    *         found.
    */
-  _doAction: function GS__doAction(aEvent, aGesture) {
-    let command = this._getCommand(aEvent, aGesture);
-    return command && this._doCommand(aEvent, command);
-  },
+  #doAction(aEvent, aGesture) {
+    let command = this.getCommand(aEvent, aGesture);
+    return command && this.#doCommand(aEvent, command);
+  }
 
   /**
    * Determine what action to do for the gesture based on which keys are
@@ -364,7 +369,7 @@ var gGestureSupport = {
    * @param aGesture
    *        Array of gesture name parts (to be joined by periods)
    */
-  _getCommand: function GS__getCommand(aEvent, aGesture) {
+  getCommand(aEvent, aGesture) {
     // Create an array of pressed keys in a fixed order so that a command for
     // "meta" is preferred over "ctrl" when both buttons are pressed (and a
     // command for both don't exist)
@@ -376,13 +381,13 @@ var gGestureSupport = {
     }
 
     // Try each combination of key presses in decreasing order for commands
-    for (let subCombo of this._power(keyCombos)) {
+    for (let subCombo of GestureSupport.#power(keyCombos)) {
       // Convert a gesture and pressed keys into the corresponding command
       // action where the preference has the gesture before "shift" before
       // "alt" before "ctrl" before "meta" all separated by periods
       let command;
       try {
-        command = this._getPref(aGesture.concat(subCombo).join("."));
+        command = GestureSupport.#getPref(aGesture.concat(subCombo).join("."));
       } catch (e) {}
 
       if (command) {
@@ -390,7 +395,7 @@ var gGestureSupport = {
       }
     }
     return null;
-  },
+  }
 
   /**
    * Execute the specified command.
@@ -400,7 +405,8 @@ var gGestureSupport = {
    * @param aCommand
    *        Name of the command found for the event's keys and gesture.
    */
-  _doCommand: function GS__doCommand(aEvent, aCommand) {
+  #doCommand(aEvent, aCommand) {
+    let { document } = this.#window;
     let node = document.getElementById(aCommand);
     if (node) {
       if (node.getAttribute("disabled") != "true") {
@@ -409,7 +415,7 @@ var gGestureSupport = {
           "command",
           true,
           true,
-          window,
+          this.#window,
           0,
           aEvent.ctrlKey,
           aEvent.altKey,
@@ -422,26 +428,27 @@ var gGestureSupport = {
         node.dispatchEvent(cmdEvent);
       }
     } else {
-      goDoCommand(aCommand);
+      this.#window.goDoCommand(aCommand);
     }
-  },
+  }
 
   /**
    * Handle continual motion events.  This function will be set by
-   * _setupGesture or _setupSwipe.
+   * #setupGesture or #setupSwipeGesture.
    *
    * @param aEvent
    *        The continual motion update event to handle
    */
-  _doUpdate() {},
+  #doUpdate = () => {};
 
   /**
-   * Handle gesture end events.  This function will be set by _setupSwipe.
+   * Handle gesture end events.  This function will be set by
+   * #setupSwipeGesture.
    *
    * @param aEvent
    *        The gesture end event to handle
    */
-  _doEnd() {},
+  #doEnd = () => {};
 
   /**
    * Convert the swipe gesture into a browser action based on the direction.
@@ -449,15 +456,15 @@ var gGestureSupport = {
    * @param aEvent
    *        The swipe event to handle
    */
-  onSwipe: function GS_onSwipe(aEvent) {
+  #onSwipe(aEvent) {
     // Figure out which one (and only one) direction was triggered
     for (let dir of ["UP", "RIGHT", "DOWN", "LEFT"]) {
       if (aEvent.direction == aEvent["DIRECTION_" + dir]) {
-        this._coordinateSwipeEventWithAnimation(aEvent, dir);
+        this.#coordinateSwipeEventWithAnimation(aEvent, dir);
         break;
       }
     }
-  },
+  }
 
   /**
    * Process a swipe event based on the given direction.
@@ -467,26 +474,26 @@ var gGestureSupport = {
    * @param aDir
    *        The direction for the swipe event
    */
-  processSwipeEvent: function GS_processSwipeEvent(aEvent, aDir) {
+  #processSwipeEvent(aEvent, aDir) {
     let dir = aDir.toLowerCase();
     // This is a bit of a hack. Ideally we would like our pref names to not
     // associate a direction (eg left) with a history action (eg back), and
     // instead name them something like HistoryLeft/Right and then intercept
     // that in this file and turn it into the back or forward command, but
-    // that involves sending whether we are in LTR or not into _doAction and
-    // _getCommand and then having them recognize that these command needs to
+    // that involves sending whether we are in LTR or not into #doAction and
+    // getCommand and then having them recognize that these command needs to
     // be interpreted differently for rtl/ltr (but not other commands), which
     // seems more brittle (have to keep all the places in sync) and more code.
     // So we'll just live with presenting the wrong semantics in the prefs.
-    if (!gHistorySwipeAnimation.isLTR) {
+    if (!this.#window.gHistorySwipeAnimation.isLTR) {
       if (dir == "right") {
         dir = "left";
       } else if (dir == "left") {
         dir = "right";
       }
     }
-    this._doAction(aEvent, ["swipe", dir]);
-  },
+    this.#doAction(aEvent, ["swipe", dir]);
+  }
 
   /**
    * Coordinates the swipe event with the swipe animation, if any.
@@ -499,11 +506,10 @@ var gGestureSupport = {
    * @param aDir
    *        The direction for the swipe event
    */
-  _coordinateSwipeEventWithAnimation:
-    function GS__coordinateSwipeEventWithAnimation(aEvent, aDir) {
-      gHistorySwipeAnimation.stopAnimation();
-      this.processSwipeEvent(aEvent, aDir);
-    },
+  #coordinateSwipeEventWithAnimation(aEvent, aDir) {
+    this.#window.gHistorySwipeAnimation.stopAnimation();
+    this.#processSwipeEvent(aEvent, aDir);
+  }
 
   /**
    * Get a gesture preference or use a default if it doesn't exist
@@ -513,7 +519,7 @@ var gGestureSupport = {
    * @param aDef
    *        Default value if the preference doesn't exist
    */
-  _getPref: function GS__getPref(aPref, aDef) {
+  static #getPref(aPref, aDef) {
     // Preferences branch under which all gestures preferences are stored
     const branch = "browser.gesture.";
 
@@ -530,7 +536,7 @@ var gGestureSupport = {
     } catch (e) {
       return aDef;
     }
-  },
+  }
 
   /**
    * Perform rotation for ImageDocuments
@@ -539,33 +545,35 @@ var gGestureSupport = {
    *        The MozRotateGestureUpdate event triggering this call
    */
   rotate(aEvent) {
-    if (!ImageDocument.isInstance(window.content.document)) {
+    let { content, ImageDocument } = this.#window;
+    if (!ImageDocument.isInstance(content.document)) {
       return;
     }
 
-    let contentElement = window.content.document.body.firstElementChild;
+    let contentElement = content.document.body.firstElementChild;
     if (!contentElement) {
       return;
     }
     // If we're currently snapping, cancel that snap
     if (contentElement.classList.contains("completeRotation")) {
-      this._clearCompleteRotation();
+      this.#clearCompleteRotation();
     }
 
-    this.rotation = Math.round(this.rotation + aEvent.delta);
-    contentElement.style.transform = "rotate(" + this.rotation + "deg)";
-    this._lastRotateDelta = aEvent.delta;
-  },
+    this.#rotation = Math.round(this.#rotation + aEvent.delta);
+    contentElement.style.transform = "rotate(" + this.#rotation + "deg)";
+    this.#lastRotateDelta = aEvent.delta;
+  }
 
   /**
    * Perform a rotation end for ImageDocuments
    */
   rotateEnd() {
-    if (!ImageDocument.isInstance(window.content.document)) {
+    let { content, ImageDocument } = this.#window;
+    if (!ImageDocument.isInstance(content.document)) {
       return;
     }
 
-    let contentElement = window.content.document.body.firstElementChild;
+    let contentElement = content.document.body.firstElementChild;
     if (!contentElement) {
       return;
     }
@@ -575,13 +583,13 @@ var gGestureSupport = {
     // The reason that 360 is allowed here is because when rotating between
     // 315 and 360, setting rotate(0deg) will cause it to rotate the wrong
     // direction around--spinning wildly.
-    if (this.rotation <= 45) {
+    if (this.#rotation <= 45) {
       transitionRotation = 0;
-    } else if (this.rotation > 45 && this.rotation <= 135) {
+    } else if (this.#rotation > 45 && this.#rotation <= 135) {
       transitionRotation = 90;
-    } else if (this.rotation > 135 && this.rotation <= 225) {
+    } else if (this.#rotation > 135 && this.#rotation <= 225) {
       transitionRotation = 180;
-    } else if (this.rotation > 225 && this.rotation <= 315) {
+    } else if (this.#rotation > 225 && this.#rotation <= 315) {
       transitionRotation = 270;
     } else {
       transitionRotation = 360;
@@ -590,36 +598,36 @@ var gGestureSupport = {
     // If we're going fast enough, and we didn't already snap ahead of rotation,
     // then snap ahead of rotation to simulate momentum
     if (
-      this._lastRotateDelta > this._rotateMomentumThreshold &&
-      this.rotation > transitionRotation
+      this.#lastRotateDelta > GestureSupport.#ROTATE_MOMENTUM_THRESHOLD &&
+      this.#rotation > transitionRotation
     ) {
       transitionRotation += 90;
     } else if (
-      this._lastRotateDelta < -1 * this._rotateMomentumThreshold &&
-      this.rotation < transitionRotation
+      this.#lastRotateDelta < -1 * GestureSupport.#ROTATE_MOMENTUM_THRESHOLD &&
+      this.#rotation < transitionRotation
     ) {
       transitionRotation -= 90;
     }
 
     // Only add the completeRotation class if it is is necessary
-    if (transitionRotation != this.rotation) {
+    if (transitionRotation != this.#rotation) {
       contentElement.classList.add("completeRotation");
       contentElement.addEventListener(
         "transitionend",
-        this._clearCompleteRotation
+        this.#clearCompleteRotation
       );
     }
 
     contentElement.style.transform = "rotate(" + transitionRotation + "deg)";
-    this.rotation = transitionRotation;
-  },
+    this.#rotation = transitionRotation;
+  }
 
   /**
    * Gets the current rotation for the ImageDocument
    */
-  get rotation() {
-    return this._currentRotation;
-  },
+  get #rotation() {
+    return this.#currentRotation;
+  }
 
   /**
    * Sets the current rotation for the ImageDocument
@@ -628,74 +636,107 @@ var gGestureSupport = {
    *        The new value to take.  Can be any value, but it will be bounded to
    *        0 inclusive to 360 exclusive.
    */
-  set rotation(aVal) {
-    this._currentRotation = aVal % 360;
-    if (this._currentRotation < 0) {
-      this._currentRotation += 360;
+  set #rotation(aVal) {
+    this.#currentRotation = aVal % 360;
+    if (this.#currentRotation < 0) {
+      this.#currentRotation += 360;
     }
-  },
+  }
 
   /**
    * When the location/tab changes, need to reload the current rotation for the
    * image
    */
   restoreRotationState() {
+    let { content, gMultiProcessBrowser, ImageDocument } = this.#window;
+
     // Bug 1108553 - Cannot rotate images in stand-alone image documents with e10s
     if (gMultiProcessBrowser) {
       return;
     }
 
-    if (!ImageDocument.isInstance(window.content.document)) {
+    if (!ImageDocument.isInstance(content.document)) {
       return;
     }
 
-    let contentElement = window.content.document.body.firstElementChild;
+    let contentElement = content.document.body.firstElementChild;
     let transformValue =
-      window.content.window.getComputedStyle(contentElement).transform;
+      content.window.getComputedStyle(contentElement).transform;
 
     if (transformValue == "none") {
-      this.rotation = 0;
+      this.#rotation = 0;
       return;
     }
 
     // transformValue is a rotation matrix--split it and do mathemagic to
     // obtain the real rotation value
     transformValue = transformValue.split("(")[1].split(")")[0].split(",");
-    this.rotation = Math.round(
+    this.#rotation = Math.round(
       Math.atan2(transformValue[1], transformValue[0]) * (180 / Math.PI)
     );
-  },
+  }
 
   /**
    * Removes the transition rule by removing the completeRotation class
    */
-  _clearCompleteRotation() {
+  #clearCompleteRotation = () => {
+    let { content, ImageDocument } = this.#window;
     let contentElement =
-      window.content.document &&
-      ImageDocument.isInstance(window.content.document) &&
-      window.content.document.body &&
-      window.content.document.body.firstElementChild;
+      content.document &&
+      ImageDocument.isInstance(content.document) &&
+      content.document.body &&
+      content.document.body.firstElementChild;
     if (!contentElement) {
       return;
     }
     contentElement.classList.remove("completeRotation");
     contentElement.removeEventListener(
       "transitionend",
-      this._clearCompleteRotation
+      this.#clearCompleteRotation
     );
-  },
-};
+  };
+})(window);
 
 // History Swipe Animation Support (bug 678392)
-var gHistorySwipeAnimation = {
-  active: false,
-  isLTR: false,
+var gHistorySwipeAnimation = new (class HistorySwipeAnimation {
+  #window;
+  #icon = null;
+  #container = null;
+  #canGoBack = false;
+  #canGoForward = false;
+  #lastVisibleBox = null;
+  #lastVisibleTranslate = "";
+  #translateStartPosition = 0;
+  #translateEndPosition = 0;
+  #minRadius = -1;
+  #maxRadius = -1;
+
+  static #PREFS = [
+    "browser.swipe.navigation-icon-start-position",
+    "browser.swipe.navigation-icon-end-position",
+    "browser.swipe.navigation-icon-min-radius",
+    "browser.swipe.navigation-icon-max-radius",
+  ];
+
+  active = false;
+  isLTR = false;
+  _prevBox = null;
+  _nextBox = null;
+  _isStoppingAnimation = false;
+
+  /**
+   * @param {Window} window The browser window that shows the animation.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
 
   /**
    * Initializes the support for history swipe animations, if it is supported
    * by the platform/configuration.
    */
-  init: function HSA_init() {
+  init() {
+    let { document } = this.#window;
     this.isLTR = document.documentElement.matches(":-moz-locale-dir(ltr)");
     this._isStoppingAnimation = false;
 
@@ -712,22 +753,22 @@ var gHistorySwipeAnimation = {
       return;
     }
 
-    this._icon = document.getElementById("swipe-nav-icon");
-    this._initPrefValues();
-    this._addPrefObserver();
+    this.#icon = document.getElementById("swipe-nav-icon");
+    this.#initPrefValues();
+    this.#addPrefObserver();
     this.active = true;
-  },
+  }
 
   /**
    * Uninitializes the support for history swipe animations.
    */
-  uninit: function HSA_uninit() {
-    this._removePrefObserver();
+  uninit() {
+    this.#removePrefObserver();
     this.active = false;
     this.isLTR = false;
-    this._icon = null;
-    this._removeBoxes();
-  },
+    this.#icon = null;
+    this.#removeBoxes();
+  }
 
   /**
    * Starts the swipe animation.
@@ -735,24 +776,24 @@ var gHistorySwipeAnimation = {
    * @param aIsVerticalSwipe
    *        Whether we're dealing with a vertical swipe or not.
    */
-  startAnimation: function HSA_startAnimation() {
+  startAnimation() {
     // old boxes can still be around (if completing fade out for example), we
     // always want to remove them and recreate them because they can be
     // attached to an old browser stack that's no longer in use.
-    this._removeBoxes();
+    this.#removeBoxes();
     this._isStoppingAnimation = false;
-    this._canGoBack = this.canGoBack();
-    this._canGoForward = this.canGoForward();
+    this.#canGoBack = this.canGoBack();
+    this.#canGoForward = this.canGoForward();
     if (this.active) {
-      this._addBoxes();
+      this.#addBoxes();
     }
     this.updateAnimation({ event: null, delta: 0 });
-  },
+  }
 
   /**
    * Stops the swipe animation.
    */
-  stopAnimation: function HSA_stopAnimation() {
+  stopAnimation() {
     if (!this.isAnimationRunning() || this._isStoppingAnimation) {
       return;
     }
@@ -763,10 +804,10 @@ var gHistorySwipeAnimation = {
       box = this._prevBox;
     } else if (!this._nextBox.collapsed) {
       box = this._nextBox;
-    } else if (this._lastVisibleBox) {
-      box = this._lastVisibleBox;
+    } else if (this.#lastVisibleBox) {
+      box = this.#lastVisibleBox;
       box.collapsed = false;
-      box.style.translate = this._lastVisibleTranslate;
+      box.style.translate = this.#lastVisibleTranslate;
       isCancelPath = true;
     }
     if (box != null) {
@@ -776,33 +817,33 @@ var gHistorySwipeAnimation = {
         : "opacity 0.35s 0.35s cubic-bezier(.25,.1,0.25,1)";
       box.addEventListener("transitionend", this, true);
       box.style.opacity = 0;
-      window.getComputedStyle(box).opacity;
+      this.#window.getComputedStyle(box).opacity;
     } else {
       this._isStoppingAnimation = false;
-      this._removeBoxes();
+      this.#removeBoxes();
     }
-  },
+  }
 
-  _swipeCommand: function HSA_swipeCommand(aSwipeUpdate) {
+  #swipeCommand(aSwipeUpdate) {
     if (!aSwipeUpdate.event || aSwipeUpdate.delta == 0) {
       return "";
     }
     const direction = aSwipeUpdate.delta < 0 == this.isLTR ? "right" : "left";
-    return gGestureSupport._getCommand(aSwipeUpdate.event, [
+    return this.#window.gGestureSupport.getCommand(aSwipeUpdate.event, [
       "swipe",
       direction,
     ]);
-  },
+  }
 
-  _willGoBack: function HSA_willGoBack(aSwipeUpdate) {
-    return this._swipeCommand(aSwipeUpdate) == BACK_COMMAND && this._canGoBack;
-  },
+  #willGoBack(aSwipeUpdate) {
+    return this.#swipeCommand(aSwipeUpdate) == BACK_COMMAND && this.#canGoBack;
+  }
 
-  _willGoForward: function HSA_willGoForward(aSwipeUpdate) {
+  #willGoForward(aSwipeUpdate) {
     return (
-      this._swipeCommand(aSwipeUpdate) == FORWARD_COMMAND && this._canGoForward
+      this.#swipeCommand(aSwipeUpdate) == FORWARD_COMMAND && this.#canGoForward
     );
-  },
+  }
 
   /**
    * Updates the animation between two pages in history.
@@ -814,7 +855,7 @@ var gHistorySwipeAnimation = {
    *        the gesture. History navigation will be triggered if the absolute
    *        value of `delta` is greater than or equal to 0.25.
    */
-  updateAnimation: function HSA_updateAnimation(aSwipeUpdate) {
+  updateAnimation(aSwipeUpdate) {
     if (!this.isAnimationRunning() || this._isStoppingAnimation) {
       return;
     }
@@ -826,16 +867,16 @@ var gHistorySwipeAnimation = {
 
     // Compute the icon position based on preferences.
     let translate =
-      this.translateStartPosition +
-      progress * (this.translateEndPosition - this.translateStartPosition);
+      this.#translateStartPosition +
+      progress * (this.#translateEndPosition - this.#translateStartPosition);
     if (!this.isLTR) {
       translate = -translate;
     }
 
     // Compute the icon radius based on preferences.
     const radius =
-      this.minRadius + progress * (this.maxRadius - this.minRadius);
-    if (this._willGoBack(aSwipeUpdate)) {
+      this.#minRadius + progress * (this.#maxRadius - this.#minRadius);
+    if (this.#willGoBack(aSwipeUpdate)) {
       this._prevBox.collapsed = false;
       this._nextBox.collapsed = true;
       this._prevBox.style.translate = `${translate}px 0px`;
@@ -853,7 +894,7 @@ var gHistorySwipeAnimation = {
       } else {
         this._prevBox.querySelector("svg").classList.remove("will-navigate");
       }
-    } else if (this._willGoForward(aSwipeUpdate)) {
+    } else if (this.#willGoForward(aSwipeUpdate)) {
       // The intention is to go forward.
       this._nextBox.collapsed = false;
       this._prevBox.collapsed = true;
@@ -873,54 +914,54 @@ var gHistorySwipeAnimation = {
     } else {
       // Preserve a fade target for the aVal == 0 cancel-collapse path.
       if (!this._prevBox.collapsed) {
-        this._lastVisibleBox = this._prevBox;
-        this._lastVisibleTranslate = this._prevBox.style.translate;
+        this.#lastVisibleBox = this._prevBox;
+        this.#lastVisibleTranslate = this._prevBox.style.translate;
       } else if (!this._nextBox.collapsed) {
-        this._lastVisibleBox = this._nextBox;
-        this._lastVisibleTranslate = this._nextBox.style.translate;
+        this.#lastVisibleBox = this._nextBox;
+        this.#lastVisibleTranslate = this._nextBox.style.translate;
       }
       this._prevBox.collapsed = true;
       this._nextBox.collapsed = true;
       this._prevBox.style.translate = "none";
       this._nextBox.style.translate = "none";
     }
-  },
+  }
 
   /**
    * Checks whether the history swipe animation is currently running or not.
    *
    * @return true if the animation is currently running, false otherwise.
    */
-  isAnimationRunning: function HSA_isAnimationRunning() {
-    return !!this._container;
-  },
+  isAnimationRunning() {
+    return Boolean(this.#container);
+  }
 
   /**
    * Checks if there is a page in the browser history to go back to.
    *
    * @return true if there is a previous page in history, false otherwise.
    */
-  canGoBack: function HSA_canGoBack() {
-    return gBrowser.webNavigation.canGoBack;
-  },
+  canGoBack() {
+    return this.#window.gBrowser.webNavigation.canGoBack;
+  }
 
   /**
    * Checks if there is a page in the browser history to go forward to.
    *
    * @return true if there is a next page in history, false otherwise.
    */
-  canGoForward: function HSA_canGoForward() {
-    return gBrowser.webNavigation.canGoForward;
-  },
+  canGoForward() {
+    return this.#window.gBrowser.webNavigation.canGoForward;
+  }
 
   /**
    * Used to notify the history swipe animation that the OS sent a swipe end
    * event and that we should navigate to the page that the user swiped to, if
    * any. This will also result in the animation overlay to be torn down.
    */
-  swipeEndEventReceived: function HSA_swipeEndEventReceived() {
+  swipeEndEventReceived() {
     this.stopAnimation();
-  },
+  }
 
   /**
    * Checks to see if history swipe animations are supported by this
@@ -928,73 +969,75 @@ var gHistorySwipeAnimation = {
    *
    * return true if supported, false otherwise.
    */
-  _isSupported: function HSA__isSupported() {
-    return window.matchMedia("(-moz-swipe-animation-enabled)").matches;
-  },
+  _isSupported() {
+    return this.#window.matchMedia("(-moz-swipe-animation-enabled)").matches;
+  }
 
-  handleEvent: function HSA_handleEvent(aEvent) {
+  handleEvent(aEvent) {
     switch (aEvent.type) {
       case "transitionend":
-        this._completeFadeOut();
+        this.#completeFadeOut();
         break;
     }
-  },
+  }
 
-  _completeFadeOut: function HSA__completeFadeOut() {
+  #completeFadeOut() {
     if (!this._isStoppingAnimation) {
       // The animation was restarted in the middle of our stopping fade out
       // tranistion, so don't do anything.
       return;
     }
     this._isStoppingAnimation = false;
-    gHistorySwipeAnimation._removeBoxes();
-  },
+    this.#removeBoxes();
+  }
 
   /**
    * Adds the boxes that contain the arrows used during the swipe animation.
    */
-  _addBoxes: function HSA__addBoxes() {
-    let browserStack = gBrowser.getPanel().querySelector(".browserStack");
-    this._container = this._createElement(
+  #addBoxes() {
+    let browserStack = this.#window.gBrowser
+      .getPanel()
+      .querySelector(".browserStack");
+    this.#container = this.#createElement(
       "historySwipeAnimationContainer",
       "stack"
     );
-    browserStack.appendChild(this._container);
+    browserStack.appendChild(this.#container);
 
-    this._prevBox = this._createElement(
+    this._prevBox = this.#createElement(
       "historySwipeAnimationPreviousArrow",
       "box"
     );
     this._prevBox.collapsed = true;
-    this._container.appendChild(this._prevBox);
-    let icon = this._icon.cloneNode(true);
+    this.#container.appendChild(this._prevBox);
+    let icon = this.#icon.cloneNode(true);
     icon.classList.add("swipe-nav-icon");
     this._prevBox.appendChild(icon);
 
-    this._nextBox = this._createElement(
+    this._nextBox = this.#createElement(
       "historySwipeAnimationNextArrow",
       "box"
     );
     this._nextBox.collapsed = true;
-    this._container.appendChild(this._nextBox);
-    icon = this._icon.cloneNode(true);
+    this.#container.appendChild(this._nextBox);
+    icon = this.#icon.cloneNode(true);
     icon.classList.add("swipe-nav-icon");
     this._nextBox.appendChild(icon);
-  },
+  }
 
   /**
    * Removes the boxes.
    */
-  _removeBoxes: function HSA__removeBoxes() {
+  #removeBoxes() {
     this._prevBox = null;
     this._nextBox = null;
-    this._lastVisibleBox = null;
-    this._lastVisibleTranslate = "";
-    if (this._container) {
-      this._container.remove();
+    this.#lastVisibleBox = null;
+    this.#lastVisibleTranslate = "";
+    if (this.#container) {
+      this.#container.remove();
     }
-    this._container = null;
-  },
+    this.#container = null;
+  }
 
   /**
    * Creates an element with a given identifier and tag name.
@@ -1005,57 +1048,47 @@ var gHistorySwipeAnimation = {
    *        The name of the tag to create the element for.
    * @return the newly created element.
    */
-  _createElement: function HSA__createElement(aID, aTagName) {
-    let element = document.createXULElement(aTagName);
+  #createElement(aID, aTagName) {
+    let element = this.#window.document.createXULElement(aTagName);
     element.id = aID;
     return element;
-  },
+  }
 
   observe(subj, topic) {
     switch (topic) {
       case "nsPref:changed":
-        this._initPrefValues();
+        this.#initPrefValues();
     }
-  },
+  }
 
-  _initPrefValues: function HSA__initPrefValues() {
-    this.translateStartPosition = Services.prefs.getIntPref(
+  #initPrefValues() {
+    this.#translateStartPosition = Services.prefs.getIntPref(
       "browser.swipe.navigation-icon-start-position",
       0
     );
-    this.translateEndPosition = Services.prefs.getIntPref(
+    this.#translateEndPosition = Services.prefs.getIntPref(
       "browser.swipe.navigation-icon-end-position",
       0
     );
-    this.minRadius = Services.prefs.getIntPref(
+    this.#minRadius = Services.prefs.getIntPref(
       "browser.swipe.navigation-icon-min-radius",
       -1
     );
-    this.maxRadius = Services.prefs.getIntPref(
+    this.#maxRadius = Services.prefs.getIntPref(
       "browser.swipe.navigation-icon-max-radius",
       -1
     );
-  },
+  }
 
-  _addPrefObserver: function HSA__addPrefObserver() {
-    [
-      "browser.swipe.navigation-icon-start-position",
-      "browser.swipe.navigation-icon-end-position",
-      "browser.swipe.navigation-icon-min-radius",
-      "browser.swipe.navigation-icon-max-radius",
-    ].forEach(pref => {
+  #addPrefObserver() {
+    for (let pref of HistorySwipeAnimation.#PREFS) {
       Services.prefs.addObserver(pref, this);
-    });
-  },
+    }
+  }
 
-  _removePrefObserver: function HSA__removePrefObserver() {
-    [
-      "browser.swipe.navigation-icon-start-position",
-      "browser.swipe.navigation-icon-end-position",
-      "browser.swipe.navigation-icon-min-radius",
-      "browser.swipe.navigation-icon-max-radius",
-    ].forEach(pref => {
+  #removePrefObserver() {
+    for (let pref of HistorySwipeAnimation.#PREFS) {
       Services.prefs.removeObserver(pref, this);
-    });
-  },
-};
+    }
+  }
+})(window);
