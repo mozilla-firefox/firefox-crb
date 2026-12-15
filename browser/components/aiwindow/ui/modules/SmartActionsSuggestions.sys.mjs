@@ -25,6 +25,11 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  *   the answer.
  * @property {Suggestion[]} [suggestions] - The answer.
  * @property {string} [error] - Why the request failed.
+ * @property {?string} [model] - The model asked.
+ * @property {?string} [answer] - The model's answer as it came, with any
+ *   suggestions that were dropped.
+ * @property {number} [durationMs] - How long reading the page and asking
+ *   took.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -156,6 +161,8 @@ const PROMPT_VALUES = {
  * @param {AbortSignal} signal
  * @param {Set<string>} skipped - Placeholders to leave empty, including can_
  *   ones such as can_watch.
+ * @param {SuggestionRequest} request - Gets the model asked and its whole
+ *   answer.
  * @returns {Promise<Suggestion[]>}
  */
 export async function generateFromPrompt(
@@ -164,7 +171,8 @@ export async function generateFromPrompt(
   types,
   count,
   signal,
-  skipped
+  skipped,
+  request
 ) {
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
@@ -205,6 +213,7 @@ export async function generateFromPrompt(
   signal.throwIfAborted();
   // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
   const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT);
+  request.model = conversation.engine.model;
   conversation.addUserMessage(lazy.renderPrompt(template, values));
   const result = await conversation.run({
     token: await lazy.AuthProvider.getToken(),
@@ -228,6 +237,7 @@ export async function generateFromPrompt(
       }),
     },
   });
+  request.answer = result?.finalOutput ?? null;
   const actions = lazy.parseAndExtractJSON(result, {})?.actions;
   return Array.isArray(actions)
     ? actions.filter(
