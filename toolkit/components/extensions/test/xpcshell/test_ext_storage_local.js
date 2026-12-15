@@ -85,3 +85,32 @@ add_task(async function test_storage_local_file_get_bytes_in_use() {
     test_get_bytes_in_use("local", false)
   );
 });
+
+add_task(
+  {
+    pref_set: [[ExtensionStorageIDB.BACKEND_ENABLED_PREF, true]],
+  },
+  async function test_storage_local_idb_onChanged_right_after_addListener() {
+    const extension = ExtensionTestUtils.loadExtension({
+      manifest: {
+        permissions: ["storage"],
+      },
+      async background() {
+        const onChanged = new Promise(resolve =>
+          browser.storage.onChanged.addListener(resolve)
+        );
+        await browser.storage.local.set({ key: "value" });
+        const changes = await onChanged;
+        browser.test.sendMessage("newValue", changes.key.newValue);
+      },
+    });
+
+    await extension.startup();
+    equal(
+      await extension.awaitMessage("newValue"),
+      "value",
+      "The context gets its own change"
+    );
+    await extension.unload();
+  }
+);
