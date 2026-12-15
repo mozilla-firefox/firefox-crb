@@ -36,6 +36,15 @@ const lazy = XPCOMUtils.declareLazy({
 });
 
 /**
+ * @param {"refresh"|"issue"} target The kind of MLPA request
+ * @returns {string} The path prefix of the MLPA mock routes when the mock
+ *   error pref sets a code for target, otherwise an empty string
+ */
+function mockPathPrefix(target) {
+  return lazy.openAIEngine.mlpaMockError[target] ? "/mock" : "";
+}
+
+/**
  * AuthProviderImpl that obtains a guest token from MLPA, without an account.
  */
 export class GuestAuthProviderImpl extends AuthProviderImpl {
@@ -118,14 +127,18 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     let response;
     try {
       const origin = new URL(lazy.openAIEngine.endpoint).origin;
-      response = await fetch(`${origin}${REFRESH_PATH}`, {
-        method: "POST",
-        credentials: "omit",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      response = await fetch(
+        `${origin}${mockPathPrefix("refresh")}${REFRESH_PATH}`,
+        {
+          method: "POST",
+          credentials: "omit",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+            ...lazy.openAIEngine.mockErrorHeaders("refresh"),
+          },
+        }
+      );
     } catch (error) {
       console.error("Error refreshing the guest token:", error);
       return REFRESH_TRANSIENT;
@@ -201,10 +214,17 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
 
     const origin = new URL(lazy.openAIEngine.endpoint).origin;
     const state = crypto.randomUUID();
-    const url = `${origin}${VERIFY_PATH}?state=${encodeURIComponent(state)}`;
+    const prefix = mockPathPrefix("issue");
+    const url = `${origin}${prefix}${VERIFY_PATH}?state=${encodeURIComponent(state)}`;
 
     if (lazy.mode === "tab") {
-      return this.#signInWithTab(browser, url, origin, state);
+      return this.#signInWithTab(
+        browser,
+        url,
+        origin,
+        `${prefix}${SUCCESS_PATH}`,
+        state
+      );
     }
     try {
       return await this.#signInWithFetch(url);
@@ -219,7 +239,10 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
   async #signInWithFetch(url) {
     const response = await fetch(url, {
       credentials: "omit",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...lazy.openAIEngine.mockErrorHeaders("issue"),
+      },
     });
     if (!response.ok) {
       if (
@@ -239,7 +262,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     return true;
   }
 
-  async #signInWithTab(browser, url, origin, state) {
+  async #signInWithTab(browser, url, origin, successPath, state) {
     const guestBrowser = await new Promise(resolve => {
       browser.documentGlobal.openLinkIn(url, "tab", {
         private: false,
@@ -272,7 +295,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
           if (
             !webProgress.isTopLevel ||
             location.prePath !== origin ||
-            location.filePath !== SUCCESS_PATH
+            location.filePath !== successPath
           ) {
             return;
           }
