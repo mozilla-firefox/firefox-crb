@@ -1260,7 +1260,7 @@ export class BaseContent extends React.PureComponent {
             aria-hidden="true"
           />
           <ErrorBoundary>
-            <Search showLogo={false} {...props.Search} />
+            <Search {...props.Search} />
           </ErrorBoundary>
         </>
       );
