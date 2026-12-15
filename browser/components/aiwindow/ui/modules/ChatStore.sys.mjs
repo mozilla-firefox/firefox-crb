@@ -67,6 +67,7 @@ export {
 } from "./AIWindowConstants.sys.mjs";
 
 import {
+  AIWINDOW_TOPIC,
   CURRENT_SCHEMA_VERSION,
   DB_FILE_NAME,
   PREF_BRANCH,
@@ -218,6 +219,11 @@ class ChatStore extends SQLiteStoreBase {
       });
 
     this.#queueDatabaseSizeRecord();
+    Services.obs.notifyObservers(
+      null,
+      AIWINDOW_TOPIC.CONVERSATION_SAVED,
+      conversation.id
+    );
   }
 
   #toMessageRow(convId, m) {
