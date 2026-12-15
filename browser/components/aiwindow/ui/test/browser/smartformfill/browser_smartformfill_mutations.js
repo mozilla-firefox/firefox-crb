@@ -16,6 +16,7 @@ describe("Smart Form Fill mutations", () => {
     browser = testContext.win.gBrowser.selectedBrowser;
 
     await promiseNavigateAndLoad(browser, MUTATION_TEST_URL);
+    await waitForSidebarReady(testContext.win);
 
     const initialFormData = await waitForFocusedForm(
       browser,
@@ -146,24 +147,19 @@ describe("Smart Form Fill mutations", () => {
 
   it("removes an empty form before registering new fields", async () => {
     const actor = getSmartFormFillActor(browser);
-    const receiveMessageSpy = sinon.spy(actor, "receiveMessage");
-    onTestFinished(() => receiveMessageSpy.restore());
+    const removed = waitForFormFillMessage(
+      actor,
+      "SmartFormFill:FormUpdate",
+      data =>
+        Array.isArray(data) &&
+        data.every(formData => formData.id !== initialFormId)
+    );
 
     await SpecialPowers.spawn(browser, [], () => {
       content.document.querySelector("#profile-form").replaceChildren();
     });
 
-    await TestUtils.waitForCondition(
-      () =>
-        receiveMessageSpy.getCalls().some(({ args: [{ data, name }] }) => {
-          return (
-            name === "SmartFormFill:FormUpdate" &&
-            Array.isArray(data) &&
-            data.every(formData => formData.id !== initialFormId)
-          );
-        }),
-      "Smart Form Fill should report that the emptied form was removed"
-    );
+    await removed;
 
     await SpecialPowers.spawn(browser, [], () => {
       const form = content.document.querySelector("#profile-form");
