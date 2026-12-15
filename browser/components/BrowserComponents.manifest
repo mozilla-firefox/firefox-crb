@@ -71,7 +71,7 @@ category browser-window-load moz-src:///browser/modules/PrivateBrowsingUI.sys.mj
 category browser-window-load moz-src:///browser/modules/WindowLock.sys.mjs WindowLock.initWindow
 #endif
 category browser-window-load moz-src:///browser/components/taskbartabs/TaskbarTabsChrome.sys.mjs TaskbarTabsChrome.init
-category browser-window-load chrome://browser/content/browser-pageActions.js BrowserPageActions.init
+category browser-window-load moz-src:///browser/modules/BrowserPageActions.sys.mjs BrowserPageActions.init
 category browser-window-load chrome://browser/content/browser-toolbarKeyNav.js ToolbarKeyboardNavigator.init
 category browser-window-load moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.initWindow
 
@@ -130,7 +130,7 @@ category browser-window-idle-tasks moz-src:///browser/components/downloads/Downl
 category browser-window-location-change chrome://browser/content/browser-places.js BookmarkingUI.onLocationChange
 category browser-window-location-change chrome://browser/content/browser-sitePermissionPanel.js gPermissionPanel.onLocationChange
 category browser-window-location-change chrome://browser/content/browser-siteProtections.js gProtectionsHandler.onLocationChange
-category browser-window-location-change chrome://browser/content/browser-pageActions.js BrowserPageActions.onLocationChange
+category browser-window-location-change moz-src:///browser/modules/BrowserPageActions.sys.mjs BrowserPageActions.onLocationChange
 category browser-window-location-change moz-src:///browser/components/urlbar/UrlbarProviderSearchTips.sys.mjs UrlbarProviderSearchTips.onLocationChange
 category browser-window-location-change moz-src:///browser/components/urlbar/ActionsProviderContextualSearch.sys.mjs ActionsProviderContextualSearch.onLocationChange
 category browser-window-location-change resource:///actors/AboutReaderParent.sys.mjs AboutReaderParent.onLocationChange
