@@ -67,6 +67,10 @@ class TabDescriptorActor extends Actor {
   constructor(connection, browser) {
     super(connection, tabDescriptorSpec);
     this._browser = browser;
+    // Progress listeners of the pending navigateTo calls. Web progress objects
+    // only keep weak references to their listeners, so this keeps them alive
+    // until their navigation completes.
+    this._navigationListeners = new Set();
   }
 
   form() {
@@ -318,6 +322,7 @@ class TabDescriptorActor extends Actor {
         "nsISupportsWeakReference",
       ]),
     };
+    this._navigationListeners.add(listener);
     this._browser.addProgressListener(
       listener,
       Ci.nsIWebProgress.NOTIFY_STATE_WINDOW
@@ -329,6 +334,7 @@ class TabDescriptorActor extends Actor {
     await deferred.promise;
 
     logger.debug(`navigateTo completed (${navigationInfo})`);
+    this._navigationListeners.delete(listener);
     this._browser.removeProgressListener(
       listener,
       Ci.nsIWebProgress.NOTIFY_STATE_WINDOW
