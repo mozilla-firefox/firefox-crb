@@ -86,5 +86,17 @@
         data-l10n-id="webrtc-minimize"
       />
     </div>
+    <webrtc-indicator-message-bar
+      id="revamp-indicator"
+      iconsrc="chrome://browser/skin/notification-icons/screen.svg"
+    >
+      <span id="revamp-message" slot="message" />
+      <moz-button
+        id="revamp-stop-sharing"
+        slot="actions"
+        type="primary"
+        data-l10n-id="webrtc-indicator-revamp-stop-sharing"
+      />
+    </webrtc-indicator-message-bar>
   </body>
 </html>

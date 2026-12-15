@@ -5,19 +5,50 @@
 const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
-const { AppConstants } = ChromeUtils.importESModule(
-  "resource://gre/modules/AppConstants.sys.mjs"
-);
-const { showStreamSharingMenu, webrtcUI } = ChromeUtils.importESModule(
-  "resource:///modules/webrtcUI.sys.mjs"
-);
 
-XPCOMUtils.defineLazyServiceGetter(
-  this,
-  "gScreenManager",
-  "@mozilla.org/gfx/screenmanager;1",
-  Ci.nsIScreenManager
-);
+const lazy = XPCOMUtils.declareLazy({
+  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+  ScreenManager: {
+    service: "@mozilla.org/gfx/screenmanager;1",
+    iid: Ci.nsIScreenManager,
+  },
+  showStreamSharingMenu: "resource:///modules/webrtcUI.sys.mjs",
+  webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
+});
+
+// Gap between the revamped indicator and the edges of the screen.
+const SCREEN_EDGE_MARGIN = 16;
+
+/**
+ * Defines the revamped indicator's message bar, whose close button minimizes
+ * the indicator, like the old indicator's minimize button.
+ */
+function defineIndicatorMessageBar() {
+  // customElements.js only lazy-loads moz-message-bar after DOMContentLoaded.
+  document.createElement("moz-message-bar");
+  let MozMessageBar = customElements.get("moz-message-bar");
+  let { html } = ChromeUtils.importESModule(
+    "chrome://global/content/vendor/lit.all.mjs",
+    { global: "current" }
+  );
+  class IndicatorMessageBar extends MozMessageBar {
+    closeButtonTemplate() {
+      return html`
+        <moz-button
+          type="icon ghost"
+          class="close"
+          data-l10n-id="webrtc-minimize"
+          @click=${() => window.minimize()}
+        ></moz-button>
+      `;
+    }
+  }
+  customElements.define("webrtc-indicator-message-bar", IndicatorMessageBar);
+}
+document.addEventListener("DOMContentLoaded", defineIndicatorMessageBar, {
+  once: true,
+});
 
 /**
  * Public function called by webrtcUI to update the indicator
@@ -68,11 +99,15 @@ const WebRTCIndicator = {
       false
     );
 
+    this.revamp = lazy.NimbusFeatures.screenSharing.getVariable("enabled");
+    this.updateWindowAttr("revamp", this.revamp);
+
     this.hideGlobalIndicator =
       Services.prefs.getBoolPref("privacy.webrtc.hideGlobalIndicator", false) ||
-      Services.appinfo.isWayland;
+      Services.appinfo.isWayland ||
+      (this.revamp && lazy.AppConstants.platform == "macosx");
 
-    if (this.hideGlobalIndicator || webrtcUI.sharingOnlyThroughOsPicker) {
+    if (this.hideGlobalIndicator || lazy.webrtcUI.sharingOnlyThroughOsPicker) {
       this.setVisibility(false);
     }
   },
@@ -112,9 +147,9 @@ const WebRTCIndicator = {
     // state updates as window movement caused by the user.
     this.updatingIndicatorState = true;
 
-    let showCameraIndicator = webrtcUI.showCameraIndicator;
-    let showMicrophoneIndicator = webrtcUI.showMicrophoneIndicator;
-    let showScreenSharingIndicator = webrtcUI.showScreenSharingIndicator;
+    let showCameraIndicator = lazy.webrtcUI.showCameraIndicator;
+    let showMicrophoneIndicator = lazy.webrtcUI.showMicrophoneIndicator;
+    let showScreenSharingIndicator = lazy.webrtcUI.showScreenSharingIndicator;
     if (this.statusBar) {
       let statusMenus = new Map([
         ["Camera", showCameraIndicator],
@@ -134,14 +169,18 @@ const WebRTCIndicator = {
       }
     }
 
-    // Hide the indicator if there are no mute toggles to show, and either
-    // nothing is shared or every share already has macOS's own stop controls.
+    // The revamped indicator only shows for window and screen shares. The old
+    // one hides if there are no mute toggles to show, and either nothing is
+    // shared or every share already has macOS's own stop controls.
     // Otherwise show it, unless the pref or Wayland keeps it hidden.
-    if (
-      !this.showGlobalMuteToggles &&
-      (!webrtcUI.showScreenSharingIndicator ||
-        webrtcUI.sharingOnlyThroughOsPicker)
-    ) {
+    let sharingScreen = showScreenSharingIndicator.startsWith("Screen");
+    let sharingWindow = showScreenSharingIndicator.startsWith("Window");
+    let shouldShow = this.revamp
+      ? sharingScreen || sharingWindow
+      : this.showGlobalMuteToggles ||
+        (!!showScreenSharingIndicator &&
+          !lazy.webrtcUI.sharingOnlyThroughOsPicker);
+    if (!shouldShow) {
       this.setVisibility(false);
     } else if (!this.hideGlobalIndicator) {
       this.setVisibility(true);
@@ -152,14 +191,12 @@ const WebRTCIndicator = {
       this.updateWindowAttr("sharingaudio", showMicrophoneIndicator);
     }
 
-    let sharingScreen = showScreenSharingIndicator.startsWith("Screen");
     this.updateWindowAttr("sharingscreen", sharingScreen);
 
     let sharingTab = showScreenSharingIndicator.startsWith("Browser");
 
     // We special-case sharing a window, because we want to have a slightly
     // different UI if we're sharing a browser window.
-    let sharingWindow = showScreenSharingIndicator.startsWith("Window");
     this.updateWindowAttr("sharingwindow", sharingWindow);
 
     let sharingBrowserWindow = false;
@@ -167,7 +204,7 @@ const WebRTCIndicator = {
     if (sharingWindow) {
       // Get the active window streams and see if any of them are "scary".
       // If so, then we're sharing a browser window.
-      let activeStreams = webrtcUI.getActiveStreams(
+      let activeStreams = lazy.webrtcUI.getActiveStreams(
         false /* camera */,
         false /* microphone */,
         false /* screen */,
@@ -204,6 +241,51 @@ const WebRTCIndicator = {
     }
     displayShare.setAttribute("aria-labelledby", labelledBy);
 
+    this.resizeAndPosition(sharingScreen);
+
+    if (this.revamp) {
+      this.updateRevampMessage(sharingScreen);
+    }
+
+    this.updatingIndicatorState = false;
+  },
+
+  getDisplayStream(sharingScreen) {
+    return lazy.webrtcUI
+      .getActiveStreams(
+        false /* camera */,
+        false /* microphone */,
+        sharingScreen /* screen */,
+        false /* tab */,
+        !sharingScreen /* window */
+      )
+      .at(-1);
+  },
+
+  async updateRevampMessage(sharingScreen) {
+    let displayStream = this.getDisplayStream(sharingScreen);
+    if (!displayStream) {
+      return;
+    }
+    let origin = lazy.webrtcUI.getHostOrExtensionName(null, displayStream.uri);
+    let message = document.getElementById("revamp-message");
+    document.l10n.setAttributes(
+      message,
+      sharingScreen
+        ? "webrtc-indicator-revamp-sharing-screen"
+        : "webrtc-indicator-revamp-sharing-window",
+      { origin }
+    );
+
+    await customElements.whenDefined("webrtc-indicator-message-bar");
+    await document.l10n.translateElements([message]);
+    await document.getElementById("revamp-indicator").updateComplete;
+    this.updatingIndicatorState = true;
+    this.resizeAndPosition(sharingScreen);
+    this.updatingIndicatorState = false;
+  },
+
+  resizeAndPosition(sharingScreen) {
     if (window.windowState != window.STATE_MINIMIZED) {
       // Resize and ensure the window position is correct
       // (sizeToContent messes with our position).
@@ -215,7 +297,7 @@ const WebRTCIndicator = {
       // On Linux GTK, the style of window we're using by default is resizable. We
       // workaround this by setting explicit limits on the height and width of the
       // window.
-      if (AppConstants.platform == "linux") {
+      if (lazy.AppConstants.platform == "linux") {
         let { width, height } = window.windowUtils.getBoundsWithoutFlushing(
           document.documentElement
         );
@@ -227,11 +309,13 @@ const WebRTCIndicator = {
       this.ensureOnScreen();
 
       if (!this.positionCustomized) {
-        this.centerOnLatestBrowser();
+        if (this.revamp) {
+          this.placeInScreenCorner(sharingScreen);
+        } else {
+          this.centerOnLatestBrowser();
+        }
       }
     }
-
-    this.updatingIndicatorState = false;
   },
 
   /**
@@ -254,7 +338,7 @@ const WebRTCIndicator = {
    * very top of the content area.
    */
   centerOnLatestBrowser() {
-    let activeStreams = webrtcUI.getActiveStreams(
+    let activeStreams = lazy.webrtcUI.getActiveStreams(
       true /* camera */,
       true /* microphone */,
       true /* screen */,
@@ -285,6 +369,46 @@ const WebRTCIndicator = {
         (browserRect.width - windowWidth) / 2,
       browserWindow.mozInnerScreenY + browserRect.top
     );
+  },
+
+  placeInScreenCorner(sharingScreen) {
+    let { width, height } = window.windowUtils.getBoundsWithoutFlushing(
+      document.documentElement
+    );
+
+    // We can't tell which display is shared, so use the one with the browser
+    // that's sharing it. Bug 2103076 will place the indicator over the shared
+    // window or screen instead.
+    let browserWindow =
+      this.getDisplayStream(sharingScreen)?.browser?.documentGlobal ?? window;
+    let area = this.getAvailScreenRect(browserWindow);
+    window.moveTo(
+      Math.max(area.left, area.right - width - SCREEN_EDGE_MARGIN),
+      Math.max(area.top, area.bottom - height - SCREEN_EDGE_MARGIN)
+    );
+  },
+
+  getAvailScreenRect(win) {
+    // screenForRect expects desktop pixels.
+    let cssToDesktop = win.devicePixelRatio / win.desktopToDeviceScale;
+    let screen = lazy.ScreenManager.screenForRect(
+      win.screenX * cssToDesktop,
+      win.screenY * cssToDesktop,
+      win.outerWidth * cssToDesktop,
+      win.outerHeight * cssToDesktop
+    );
+    let scaleFactor = screen.contentsScaleFactor / screen.defaultCSSScaleFactor;
+    let left = {};
+    let top = {};
+    let width = {};
+    let height = {};
+    screen.GetAvailRectDisplayPix(left, top, width, height);
+    return {
+      left: left.value * scaleFactor,
+      top: top.value * scaleFactor,
+      right: (left.value + width.value) * scaleFactor,
+      bottom: (top.value + height.value) * scaleFactor,
+    };
   },
 
   handleEvent(event) {
@@ -342,7 +466,10 @@ const WebRTCIndicator = {
   onLoad() {
     this.loaded = true;
 
-    if (AppConstants.platform == "macosx" || AppConstants.platform == "win") {
+    if (
+      lazy.AppConstants.platform == "macosx" ||
+      lazy.AppConstants.platform == "win"
+    ) {
       this.statusBar = Cc["@mozilla.org/widget/systemstatusbar;1"].getService(
         Ci.nsISystemStatusBar
       );
@@ -392,7 +519,8 @@ const WebRTCIndicator = {
     // indicators are bound to this window).
     if (
       !this.showGlobalMuteToggles &&
-      (webrtcUI.showCameraIndicator || webrtcUI.showMicrophoneIndicator)
+      (lazy.webrtcUI.showCameraIndicator ||
+        lazy.webrtcUI.showMicrophoneIndicator)
     ) {
       event.preventDefault();
       this.setVisibility(false);
@@ -407,14 +535,14 @@ const WebRTCIndicator = {
       // This only includes the camera and microphone streams if the user
       // has the global mute toggles enabled, since these toggles visually
       // associate the indicator with those streams.
-      let activeStreams = webrtcUI.getActiveStreams(
+      let activeStreams = lazy.webrtcUI.getActiveStreams(
         this.showGlobalMuteToggles /* camera */,
         this.showGlobalMuteToggles /* microphone */,
         true /* screen */,
         true /* tab */,
         true /* window */
       );
-      webrtcUI.stopSharingStreams(
+      lazy.webrtcUI.stopSharingStreams(
         activeStreams,
         this.showGlobalMuteToggles /* camera */,
         this.showGlobalMuteToggles /* microphone */,
@@ -438,8 +566,9 @@ const WebRTCIndicator = {
 
   onClick(event) {
     switch (event.target.id) {
-      case "stop-sharing": {
-        let activeStreams = webrtcUI.getActiveStreams(
+      case "stop-sharing":
+      case "revamp-stop-sharing": {
+        let activeStreams = lazy.webrtcUI.getActiveStreams(
           false /* camera */,
           false /* microphone */,
           true /* screen */,
@@ -456,7 +585,7 @@ const WebRTCIndicator = {
         // devices like camera or microphone. This is why we need to
         // tell stopSharingStreams explicitly which device type we want
         // to stop.
-        webrtcUI.stopSharingStreams(
+        lazy.webrtcUI.stopSharingStreams(
           activeStreams,
           false /* camera */,
           false /* microphone */,
@@ -497,7 +626,7 @@ const WebRTCIndicator = {
         baseWin.visibility = false;
       }
 
-      showStreamSharingMenu(window, event, true);
+      lazy.showStreamSharingMenu(window, event, true);
     }
   },
 
@@ -513,7 +642,7 @@ const WebRTCIndicator = {
   },
 
   onCommand(event) {
-    webrtcUI.showSharingDoorhanger(event.target.stream, event);
+    lazy.webrtcUI.showSharingDoorhanger(event.target.stream, event);
   },
 
   /**

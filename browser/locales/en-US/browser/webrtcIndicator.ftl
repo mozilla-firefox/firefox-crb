@@ -46,6 +46,15 @@ webrtc-camera-muted =
 webrtc-minimize =
     .title = Minimize indicator
 
+## Floating box shown while a window or the whole screen is being shared.
+## Variables:
+##   $origin (String): the host of the site, or the name of the extension, that the window or screen is shared with (e.g. meet.google.com)
+
+webrtc-indicator-revamp-sharing-window = { $origin } is sharing this window
+webrtc-indicator-revamp-sharing-screen = { $origin } is sharing this screen
+webrtc-indicator-revamp-stop-sharing =
+    .label = Stop sharing
+
 ## These strings will display as a tooltip on supported systems where we show
 ## device sharing state in the OS notification area. We do not use these strings
 ## on macOS, as global menu bar items do not have native tooltips.
