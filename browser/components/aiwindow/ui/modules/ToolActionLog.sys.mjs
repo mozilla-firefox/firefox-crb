@@ -234,10 +234,15 @@ export function getActionLogChipsForTool(toolName, body, args) {
  * @param {object} body - tool result body
  * @param {object} [args] - parsed tool call args
  * @param {ActionLogLabelLink} [link] - optional link embedded in the label
- * @returns {{ labelL10nId?: string, labelL10nArgs?: object, label?: string, link?: ActionLogLabelLink, items: Array<ActionLogChip> }}
+ * @returns {{ labelL10nId?: string, labelL10nArgs?: object, label?: string, detailL10nId?: string, detailL10nArgs?: object, link?: ActionLogLabelLink, items: Array<ActionLogChip> }}
  */
 export function buildActionLogRow(toolName, label, body, args, link) {
   const row = { items: getActionLogChipsForTool(toolName, body, args) };
+
+  if (toolName === SEARCH_THE_WEB && typeof args?.query === "string") {
+    row.detailL10nId = "action-log-query-detail";
+    row.detailL10nArgs = { query: args.query };
+  }
 
   if (link?.href) {
     row.link = link;

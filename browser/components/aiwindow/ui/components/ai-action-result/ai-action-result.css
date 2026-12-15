@@ -196,6 +196,17 @@
   }
 }
 
+.action-result-expanded-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.action-result-expanded-row-detail {
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
 .action-result-expanded-row-header {
   align-items: center;
   display: flex;
