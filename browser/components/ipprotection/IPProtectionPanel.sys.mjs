@@ -205,6 +205,7 @@ export class IPProtectionPanel {
   #panelView = null;
   #headerButtons = [];
   #locationsClosedByKeyboard = false;
+  #isAcceptingAutoStartPrompt = false;
   #locationsKeyListener = e => {
     if (
       e.code !== "Tab" &&
@@ -1332,6 +1333,7 @@ export class IPProtectionPanel {
       BANDWIDTH_WARNING_DISMISSED_PREF,
       this.handlePrefChange
     );
+    Services.prefs.addObserver(AUTOSTART_PREF, this.handlePrefChange);
   }
 
   #removePrefObserver() {
@@ -1344,6 +1346,7 @@ export class IPProtectionPanel {
       BANDWIDTH_WARNING_DISMISSED_PREF,
       this.handlePrefChange
     );
+    Services.prefs.removeObserver(AUTOSTART_PREF, this.handlePrefChange);
   }
 
   #handlePrefChange(_subject, _topic, data) {
@@ -1358,6 +1361,13 @@ export class IPProtectionPanel {
         if (!this.#shouldShowBandwidthWarning()) {
           this.setState({ bandwidthWarning: false });
         }
+        return;
+      case AUTOSTART_PREF:
+        if (this.#isAcceptingAutoStartPrompt || !this.state.autoStartPrompt) {
+          return;
+        }
+        Services.prefs.setBoolPref(AUTOSTART_PROMPT_DISMISSED_PREF, true);
+        this.setState({ autoStartPrompt: null });
         return;
       case UPGRADE_NOT_AVAILABLE_PREF:
         this.setState({
@@ -1614,7 +1624,12 @@ export class IPProtectionPanel {
     } else if (event.type == "IPProtection:DismissSiteInclusionPrompt") {
       this.setState({ showSiteInclusionPrompt: false });
     } else if (event.type == "IPProtection:EnableAutoStart") {
-      Services.prefs.setBoolPref(AUTOSTART_PREF, true);
+      this.#isAcceptingAutoStartPrompt = true;
+      try {
+        Services.prefs.setBoolPref(AUTOSTART_PREF, true);
+      } finally {
+        this.#isAcceptingAutoStartPrompt = false;
+      }
       Services.prefs.setBoolPref(AUTOSTART_PROMPT_ACCEPTED_PREF, true);
       this.setState({ autoStartPrompt: "success" });
     } else if (event.type == "IPProtection:DismissAutoStartPrompt") {

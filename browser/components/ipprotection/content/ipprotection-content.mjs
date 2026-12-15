@@ -819,13 +819,20 @@ export default class IPProtectionContentElement extends MozLitElement {
       ? this.messageBarTemplate()
       : null;
 
+    const autoStartPrompt = Services.prefs.getBoolPref(
+      "browser.ipProtection.features.autoStart",
+      false
+    )
+      ? this.autoStartPromptTemplate()
+      : null;
+
     if (this.state.isSiteInclusionsEnabled) {
       return html`
         ${topMessageBar} ${this.statusCardTemplate()}
         ${this.locationSelectionButtonTemplate()}
         <div class="vpn-bottom-content">
           ${bottomMessageBar} ${this.bandwidthUsageTemplate()}
-          ${this.autoStartPromptTemplate()}
+          ${autoStartPrompt}
           ${this.siteInclusionPromptTemplate()}
           ${this.siteRulesSettingsLinkTemplate()} ${this.footerTemplate()}
         </div>
@@ -837,7 +844,7 @@ export default class IPProtectionContentElement extends MozLitElement {
       ${this.locationSelectionButtonTemplate()} ${bottomMessageBar}
       ${this.bandwidthUsageTemplate()} ${this.exclusionToggleTemplate()}
       <div class="vpn-bottom-content">
-        ${this.autoStartPromptTemplate()} ${this.footerTemplate()}
+        ${autoStartPrompt} ${this.footerTemplate()}
       </div>
     `;
   }

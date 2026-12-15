@@ -666,3 +666,67 @@ add_task(async function test_auto_start_prompt_not_shown() {
   await SpecialPowers.popPrefEnv();
   await SpecialPowers.popPrefEnv();
 });
+
+/**
+ * Tests that after accepting the auto-start prompt, the success message is
+ * hidden on the next render once auto-start is turned back off.
+ */
+add_task(async function test_auto_start_success_hidden_when_disabled() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.ipProtection.features.autoStart", true],
+      ["browser.ipProtection.autoStartEnabled", false],
+      ["browser.ipProtection.autoStartPromptAccepted", false],
+      ["browser.ipProtection.autoStartPromptDismissed", false],
+    ],
+  });
+
+  let content = await openPanel({ isProtectionEnabled: false, error: "" });
+  await BrowserTestUtils.waitForMutationCondition(
+    content.shadowRoot,
+    { childList: true, subtree: true },
+    () => content.autoStartPromptEl
+  );
+  Assert.ok(content.autoStartPromptEl, "Prompt should be shown initially");
+
+  let enabled = BrowserTestUtils.waitForEvent(
+    document,
+    "IPProtection:EnableAutoStart"
+  );
+  content.autoStartPromptButtonEl.click();
+  await enabled;
+  await content.updateComplete;
+
+  Assert.ok(
+    Services.prefs.getBoolPref("browser.ipProtection.autoStartEnabled"),
+    "Auto-start should be turned on"
+  );
+  Assert.equal(
+    content.autoStartPromptEl.getAttribute("data-l10n-id"),
+    "ip-protection-auto-on-promo-success",
+    "Prompt should switch to the success message"
+  );
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.ipProtection.autoStartEnabled", false]],
+  });
+  await content.updateComplete;
+
+  Assert.equal(
+    content.state.autoStartPrompt,
+    null,
+    "Panel state should clear the auto-start prompt"
+  );
+  Assert.ok(
+    !content.autoStartPromptEl,
+    "Success message should not be rendered once the enabled pref is off"
+  );
+  Assert.ok(
+    Services.prefs.getBoolPref("browser.ipProtection.autoStartPromptDismissed"),
+    "Prompt should be recorded as dismissed"
+  );
+
+  await closePanel();
+  await SpecialPowers.popPrefEnv();
+  await SpecialPowers.popPrefEnv();
+});
