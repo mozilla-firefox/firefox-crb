@@ -25,6 +25,22 @@ inline StringRef getFilename(const SourceManager &SM, SourceLocation Loc) {
   return SM.getFilename(Loc);
 }
 
+inline SmallString<1024> getAbsoluteFilename(const SourceManager &SM,
+                                             SourceLocation Loc) {
+  SmallString<1024> FileName = getFilename(SM, Loc);
+  if (!llvm::sys::path::has_root_name(FileName) &&
+      !llvm::sys::path::has_root_directory(FileName)) {
+    StringRef PhysicalName = SM.getFilename(SM.getExpansionLoc(Loc));
+    if (!PhysicalName.empty() && PhysicalName != FileName.str()) {
+      SmallString<1024> Resolved = llvm::sys::path::parent_path(PhysicalName);
+      llvm::sys::path::append(Resolved, FileName);
+      FileName = std::move(Resolved);
+    }
+  }
+  llvm::sys::fs::make_absolute(FileName);
+  return FileName;
+}
+
 template <class T>
 inline bool ASTIsInSystemHeader(const ASTContext &AC, const T &D) {
   auto &SourceManager = AC.getSourceManager();
@@ -179,8 +195,7 @@ inline bool isIgnoredPathForImplicitConversion(const Decl *Declaration) {
   Declaration = Declaration->getCanonicalDecl();
   SourceLocation Loc = Declaration->getLocation();
   const SourceManager &SM = Declaration->getASTContext().getSourceManager();
-  SmallString<1024> FileName = getFilename(SM, Loc);
-  llvm::sys::fs::make_absolute(FileName);
+  SmallString<1024> FileName = getAbsoluteFilename(SM, Loc);
   llvm::sys::path::reverse_iterator Begin = llvm::sys::path::rbegin(FileName),
                                     End = llvm::sys::path::rend(FileName);
   for (; Begin != End; ++Begin) {
@@ -199,8 +214,7 @@ inline bool isIgnoredPathForImplicitConversion(const Decl *Declaration) {
 inline bool isIgnoredPathForSprintfLiteral(const CallExpr *Call,
                                            const SourceManager &SM) {
   SourceLocation Loc = Call->getBeginLoc();
-  SmallString<1024> FileName = getFilename(SM, Loc);
-  llvm::sys::fs::make_absolute(FileName);
+  SmallString<1024> FileName = getAbsoluteFilename(SM, Loc);
   llvm::sys::path::reverse_iterator Begin = llvm::sys::path::rbegin(FileName),
                                     End = llvm::sys::path::rend(FileName);
   for (; Begin != End; ++Begin) {
