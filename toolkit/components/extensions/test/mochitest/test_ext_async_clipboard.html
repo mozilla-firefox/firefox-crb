@@ -39,21 +39,29 @@ function shared() {
  *
  * This is needed because Services.clipboard.emptyClipboard() does not clear the actual system clipboard.
  */
-function clearClipboard() {
+async function clearClipboard() {
   if (AppConstants.platform == "android") {
     // On android, this clears the actual system clipboard
     SpecialPowers.Services.clipboard.emptyClipboard(SpecialPowers.Services.clipboard.kGlobalClipboard);
     return;
   }
-  // Need to do this hack on other platforms to clear the actual system clipboard
-  let transf = SpecialPowers.Cc["@mozilla.org/widget/transferable;1"]
-    .createInstance(SpecialPowers.Ci.nsITransferable);
-  transf.init(null);
-  // Empty transferables may cause crashes, so just add an unknown type.
-  const TYPE = "text/x-moz-place-empty";
-  transf.addDataFlavor(TYPE);
-  transf.setTransferData(TYPE, {});
-  SpecialPowers.Services.clipboard.setData(transf, null, SpecialPowers.Services.clipboard.kGlobalClipboard);
+  // Need to do this hack on other platforms to clear the actual system clipboard.
+  // It runs in the parent process, as the parent drops the unknown flavors a
+  // content process puts on the clipboard: the empty transferable left would
+  // only give up clipboard ownership, which on Wayland leaves the previous
+  // text on the clipboard.
+  await SpecialPowers.spawnChrome([], () => {
+    let transf = Cc["@mozilla.org/widget/transferable;1"]
+      .createInstance(Ci.nsITransferable);
+    transf.init(null);
+    // Empty transferables may cause crashes, so just add an unknown type.
+    const TYPE = "text/x-moz-place-empty";
+    let data = Cc["@mozilla.org/supports-string;1"]
+      .createInstance(Ci.nsISupportsString);
+    transf.addDataFlavor(TYPE);
+    transf.setTransferData(TYPE, data);
+    Services.clipboard.setData(transf, null, Services.clipboard.kGlobalClipboard);
+  });
 }
 
 // Test that without enough permissions, we are NOT allowed to use writeText, write, read or readText in background script
@@ -337,9 +345,7 @@ add_task(async function test_contentscript_clipboard_nocontents_readtext() {
     },
   };
 
-  await SimpleTest.promiseClipboardChange("", () => {
-    clearClipboard();
-  }, "text/x-moz-place-empty");
+  await SimpleTest.promiseClipboardChange("", clearClipboard, "text/plain");
   let extension = ExtensionTestUtils.loadExtension(extensionData);
   await extension.startup();
   let win = window.open("https://example.com/tests/toolkit/components/extensions/test/mochitest/file_sample.html");
@@ -380,9 +386,7 @@ add_task(async function test_contentscript_clipboard_nocontents_read() {
     },
   };
 
-  await SimpleTest.promiseClipboardChange("", () => {
-    clearClipboard();
-  }, "text/x-moz-place-empty");
+  await SimpleTest.promiseClipboardChange("", clearClipboard, "text/plain");
   let extension = ExtensionTestUtils.loadExtension(extensionData);
   await extension.startup();
   let win = window.open("https://example.com/tests/toolkit/components/extensions/test/mochitest/file_sample.html");

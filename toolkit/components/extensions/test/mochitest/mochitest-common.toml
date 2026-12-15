@@ -108,7 +108,6 @@ skip-if = [
 ["test_ext_async_clipboard.html"]
 skip-if = [
   "os == 'android'", # Bug 1845607
-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", #  Bug 1857067
 ]
 
 ["test_ext_background_canvas.html"]
