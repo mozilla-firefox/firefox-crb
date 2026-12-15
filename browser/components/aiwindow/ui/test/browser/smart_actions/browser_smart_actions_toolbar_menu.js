@@ -100,8 +100,8 @@ describe("Smart actions toolbar menu", () => {
     );
     Assert.deepEqual(
       details.request.settings,
-      { skipPlaceholders: "page_text,page_anchors" },
-      "Says what the prompt left out when it was asked"
+      { prompt: "custom", skipPlaceholders: "page_text,page_anchors" },
+      "Says which prompt it asked with and what that left out"
     );
     Assert.ok(
       details.request.answer.includes("Dropped as an unknown type"),
