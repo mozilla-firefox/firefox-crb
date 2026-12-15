@@ -163,6 +163,12 @@
   transform: scaleX(-1);
 }
 
+.downloadPdfDefaultButtons {
+  display: flex;
+  gap: var(--space-small);
+  margin-block-start: var(--space-small);
+}
+
 /*** Blocked subview ***/
 #downloadsPanel-blockedSubview-title {
   font-weight: var(--font-weight-heading);
