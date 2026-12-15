@@ -386,6 +386,8 @@ add_task(async function test_run_monitor_waits_for_late_content() {
 add_task(async function test_run_multiple_urls_monitor() {
   // create mock LLM endpoint
   const mockEngineManager = new MockEngineManager();
+  const longLink = `https://example.com/product?tracking=${"x".repeat(10000)}`;
+  const otherLink = "https://example.com/product?id=2";
 
   // serve two simple HTML pages with prices in the body
   const { url: url1, server: server1 } = serveHTML(`
@@ -396,6 +398,7 @@ add_task(async function test_run_multiple_urls_monitor() {
         <title>Product Page 1</title>
       </head>
       <body>
+        <p><a href="${longLink}">First product</a></p>
         <div>The price is $299</div>
       </body>
     </html>
@@ -408,6 +411,7 @@ add_task(async function test_run_multiple_urls_monitor() {
         <title>Product Page 2</title>
       </head>
       <body>
+        <p><a href="${otherLink}">Second product</a></p>
         <div>The price is $399</div>
       </body>
     </html>
@@ -425,7 +429,11 @@ add_task(async function test_run_multiple_urls_monitor() {
       1,
       "The monitor was created"
     );
-    await MonitorAgent._waitForSnapshotForTesting(monitor.id);
+    const snapshot = await MonitorAgent._waitForSnapshotForTesting(monitor.id);
+    Assert.ok(
+      snapshot.pageContent.includes(longLink),
+      "The snapshot keeps the original link target"
+    );
 
     // run the monitor now and check that the extracted page content is included in the prompt sent to the mock LLM
     const runPromise = MonitorAgent.runNow(monitor.id);
@@ -463,12 +471,21 @@ add_task(async function test_run_multiple_urls_monitor() {
       serializedRequest.includes("Check if any product price is below $300."),
       "The monitor model request includes the user prompt"
     );
+    Assert.ok(
+      !serializedRequest.includes("tracking="),
+      "The request omits the long query from both the current page and the snapshot"
+    );
+    const tokens = Array.from(
+      serializedRequest.matchAll(/\[Second product\]\((§url_token: [^§]+§)\)/g),
+      match => match[1]
+    );
+    Assert.equal(tokens.length, 2, "Both copies retain the link label");
+    Assert.equal(tokens[0], tokens[1], "Both copies use the same token");
 
     // respond to the mock LLM with a conditionMet result
     respond(
       JSON.stringify({
-        explanation:
-          "The first product was below $300, so the condition was met.",
+        explanation: `Only the first product was below $300. See ${tokens[0]}.`,
         conditionMet: true,
       })
     );
@@ -483,7 +500,8 @@ add_task(async function test_run_multiple_urls_monitor() {
     Assert.equal(savedMonitor.history[0].conditionMet, true);
     Assert.equal(
       savedMonitor.history[0].resultExplanation,
-      "The first product was below $300, so the condition was met."
+      `Only the first product was below $300. See ${otherLink}.`,
+      "The history restores the original URL in the explanation"
     );
   } finally {
     await new Promise(resolve => server1.stop(resolve));
