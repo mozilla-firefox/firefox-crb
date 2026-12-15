@@ -262,6 +262,41 @@ def test_output_writes_results_to_upload_dir(tmp_path, monkeypatch, linux):
     assert data["os"] == {"name": "Linux", "platform_version": "6.1.0"}
 
 
+def test_output_writes_results_to_given_path(tmp_path, monkeypatch, linux):
+    upload_parent = tmp_path / "build"
+    upload_parent.mkdir()
+    monkeypatch.setenv("MOZ_UPLOAD_DIR", str(upload_parent / "upload"))
+    default = upload_parent / "raptor.json"
+    default.write_text("seed")
+    target = tmp_path / "elsewhere" / "nested" / "run 1.json"
+    out = make_output()
+    out.summarized_results = summarized()
+    out.summarize_screenshots([
+        {"test_name": "t", "page_cycle": 1, "screenshot": "data:x"}
+    ])
+
+    assert out.output(["raptor-tp6-test"], str(target)) == (True, 1)
+
+    data = json.loads(target.read_text())
+    assert data["suites"][0]["name"] == "raptor-tp6-test.alias"
+    assert default.read_text() == "seed"
+    assert "data:x" in (upload_parent / "screenshots.html").read_text()
+
+
+def test_output_screenshots_only_does_not_create_given_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOZ_UPLOAD_DIR", str(tmp_path / "upload"))
+    target = tmp_path / "elsewhere" / "run.json"
+    out = make_output()
+    out.summarize_screenshots([
+        {"test_name": "t", "page_cycle": 1, "screenshot": "data:x"}
+    ])
+
+    assert out.output(["t"], str(target)) == (False, 0)
+
+    assert not target.parent.exists()
+    assert "data:x" in (tmp_path / "screenshots.html").read_text()
+
+
 def test_output_missing_test_name_fails(in_tmp, mock_log):
     """Check that output reports failure when a suite matches no requested test name."""
     out = make_output(app="geckoview")

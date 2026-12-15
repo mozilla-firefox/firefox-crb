@@ -400,6 +400,28 @@ def test_raptor_summarize_and_output_failures(monkeypatch):
     validate.assert_called_once_with(output, 2)
 
 
+OUTPUT_PATH_CASES = [
+    ({}, None),
+    ({"raptor_json_path": "/out/run.json"}, "/out/run.json"),
+]
+
+
+@pytest.mark.parametrize("config, expected", OUTPUT_PATH_CASES)
+def test_raptor_summarize_and_output_passes_output_path(monkeypatch, config, expected):
+    output_cls = mock.MagicMock()
+    output = output_cls.return_value
+    output.output.return_value = (True, 1)
+    monkeypatch.setattr(results, "RaptorOutput", output_cls)
+
+    handler = RaptorResultsHandler(app="firefox")
+    handler.results = [{}]
+    monkeypatch.setattr(
+        handler, "_validate_treeherder_data", mock.Mock(return_value=True)
+    )
+    assert handler.summarize_and_output(config, [], ["t"]) is True
+    output.output.assert_called_once_with(["t"], expected)
+
+
 def test_browsertime_handler_init_creates_root(tmp_path, bt_handler):
     """Check that the browsertime handler creates its root results directory."""
     handler = bt_handler()
@@ -906,6 +928,18 @@ def test_summarize_and_output_existing_results(tmp_path, bt_handler, mock_bt_out
     write_bt_json(handler, test, [make_raw_result(extras=[{"t": {"fcp": 1}}])])
     assert handler.summarize_and_output({"run_local": True}, [test], ["t"]) is True
     assert handler.results[0]["measurements"] == {"fcp": [1]}
+
+
+@pytest.mark.parametrize("config, expected", OUTPUT_PATH_CASES)
+def test_summarize_and_output_passes_output_path(
+    bt_handler, mock_bt_output, config, expected
+):
+    handler = bt_handler(gecko_profile=True)
+    test = make_test(custom_data="true", subtest_unit="score")
+    write_bt_json(handler, test, [make_raw_result(extras=[{"b": {"s": [1, 2]}}])])
+
+    assert handler.summarize_and_output({"run_local": True, **config}, [test], ["t"])
+    mock_bt_output.return_value.output.assert_called_once_with(["t"], expected)
 
 
 def test_summarize_and_output_power(bt_handler, mock_bt_output):

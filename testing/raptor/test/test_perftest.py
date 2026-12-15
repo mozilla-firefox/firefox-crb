@@ -577,15 +577,15 @@ def test_run_tests_runtime_error_exits(crashes, critical_calls):
 
 
 def test_process_results_local_with_gecko_profiler(monkeypatch):
-    """Check that local results go to raptor.json and gecko profiles are symbolicated."""
+    """Check that the --output path is kept and gecko profiles are symbolicated."""
     monkeypatch.delenv("MOZ_DEVELOPER_REPO_DIR", raising=False)
-    inst = bare(run_local=True, gecko_profile=True)
+    inst = bare(run_local=True, gecko_profile=True, raptor_json_path="/out/run.json")
     inst._test_names = ["a"]
     inst.page_count = [3]
     inst.gecko_profiler = mock.Mock()
     inst.results_handler.summarize_and_output.return_value = True
     assert inst.process_results(["t"]) is True
-    assert inst.config["raptor_json_path"] == str(Path(perftest.here, "raptor.json"))
+    assert inst.config["raptor_json_path"] == "/out/run.json"
     assert inst.config["page_count"] == [3]
     inst.results_handler.summarize_and_output.assert_called_once_with(
         inst.config, ["t"], ["a"]
@@ -595,7 +595,7 @@ def test_process_results_local_with_gecko_profiler(monkeypatch):
 
 
 def test_process_results_ci_with_chrome_trace_and_simpleperf(monkeypatch, tmp_path):
-    """Check that CI results go to local.json and chrome trace and simpleperf finish."""
+    """Check that CI runs set no results path and chrome trace and simpleperf finish."""
     monkeypatch.chdir(tmp_path)
     inst = bare(
         app="chrome", run_local=False, gecko_profile=False, extra_profiler_run=True
@@ -604,7 +604,7 @@ def test_process_results_ci_with_chrome_trace_and_simpleperf(monkeypatch, tmp_pa
     inst.chrome_trace = mock.Mock()
     inst.simpleperf_profiler = mock.Mock()
     inst.process_results([])
-    assert inst.config["raptor_json_path"] == str(Path(os.getcwd(), "local.json"))
+    assert "raptor_json_path" not in inst.config
     inst.chrome_trace.output_trace.assert_called_once()
     inst.chrome_trace.clean.assert_called_once()
     inst.simpleperf_profiler.symbolicate.assert_called_once()

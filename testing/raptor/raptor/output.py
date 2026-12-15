@@ -209,8 +209,12 @@ class PerftestOutput(metaclass=ABCMeta):
 
         return
 
-    def output(self, test_names):
-        """output to file and perfherder data json"""
+    def output(self, test_names, results_path=None):
+        """output to file and perfherder data json
+
+        `results_path` overrides the default location of the results file.
+        """
+        results_override = results_path
         if os.getenv("MOZ_UPLOAD_DIR"):
             # i.e. testing/mozharness/build/raptor.json locally; in production it will
             # be at /tasks/task_*/build/ (where it will be picked up by mozharness later
@@ -221,6 +225,8 @@ class PerftestOutput(metaclass=ABCMeta):
         else:
             results_path = Path.cwd() / "raptor.json"
             screenshot_path = Path.cwd() / "screenshots.html"
+        if results_override:
+            results_path = Path(results_override)
 
         success = True
         if self.summarized_results == {}:
@@ -259,6 +265,8 @@ class PerftestOutput(metaclass=ABCMeta):
                     success = False
                     LOG.error(f"no summarized raptor results found for {tname}")
 
+            if results_override:
+                results_path.parent.mkdir(parents=True, exist_ok=True)
             with open(results_path, "w") as f:
                 for result in self.summarized_results:
                     f.write(f"{result}\n")

@@ -17,6 +17,7 @@ from cmdline import (
     APPS,
     _PrintTests,
     absolute_binary_argv,
+    absolute_output_argv,
     create_parser,
     default_desktop_binary,
     parse_args,
@@ -297,6 +298,21 @@ def test_install_extension_reaches_config(ConcretePerftest):
 
 
 @mock.patch("perftest.Perftest.build_browser_profile", new=mock.MagicMock())
+def test_output_reaches_config(ConcretePerftest):
+    parser = create_parser()
+    args = parser.parse_args([
+        "--test",
+        "test-page-1",
+        "--binary",
+        "invalid/path",
+        "--output",
+        "out/run.json",
+    ])
+    perftest = ConcretePerftest(**vars(args))
+    assert perftest.config["raptor_json_path"] == "out/run.json"
+
+
+@mock.patch("perftest.Perftest.build_browser_profile", new=mock.MagicMock())
 def test_install_extra_extensions_flattens_csv(ConcretePerftest):
     parser = create_parser()
     args = parser.parse_args([
@@ -460,6 +476,71 @@ def test_absolute_binary_argv_unchanged(binary):
     assert absolute_binary_argv(argv, binary) == argv
 
 
+def test_absolute_output_argv_unchanged_without_output():
+    argv = ["-t", "sp3"]
+    assert absolute_output_argv(argv, None) == argv
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["-t", "sp3", "--output", "my results/run 1.json"],
+        ["-t", "sp3", "--output=my results/run 1.json"],
+    ],
+)
+def test_absolute_output_argv_relative_path_stays_in_caller_directory(
+    argv, tmp_path, monkeypatch
+):
+    caller = tmp_path / "caller"
+    child = tmp_path / "child"
+    caller.mkdir()
+    child.mkdir()
+    monkeypatch.chdir(caller)
+    expected = str(Path.cwd() / "my results" / "run 1.json")
+    result = absolute_output_argv(argv, "my results/run 1.json")
+    monkeypatch.chdir(child)
+    assert result == argv + ["--output", expected]
+    args, _ = create_parser().parse_known_args(result)
+    assert args.raptor_json_path == expected
+
+
+def test_absolute_output_argv_keeps_absolute_path(tmp_path, monkeypatch):
+    target = str(tmp_path / "out" / "run.json")
+    argv = ["-t", "sp3", "--output", target]
+    child = tmp_path / "child"
+    child.mkdir()
+    monkeypatch.chdir(tmp_path)
+    result = absolute_output_argv(argv, target)
+    monkeypatch.chdir(child)
+    assert result == argv + ["--output", target]
+    args, _ = create_parser().parse_known_args(result)
+    assert args.raptor_json_path == target
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
+def test_absolute_output_argv_keeps_symlink_component(tmp_path, monkeypatch):
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    monkeypatch.chdir(tmp_path)
+    expected = str(Path.cwd() / "link" / "run.json")
+    assert absolute_output_argv([], "link/run.json") == ["--output", expected]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive-relative paths")
+def test_absolute_output_argv_drive_relative_path_stays_in_caller_directory(
+    tmp_path, monkeypatch
+):
+    caller = tmp_path / "caller"
+    child = tmp_path / "child"
+    caller.mkdir()
+    child.mkdir()
+    monkeypatch.chdir(caller)
+    expected = Path.cwd() / "run.json"
+    result = absolute_output_argv([], f"{expected.drive}run.json")
+    monkeypatch.chdir(child)
+    assert Path(result[-1]) == expected
+
+
 @pytest.fixture
 def fake_binary(filedir):
     return str(Path(filedir, "fake_binary.exe"))
@@ -527,6 +608,54 @@ def test_verify_options_debug_mode_locally(fake_binary):
     parser, args = _parse("--binary", fake_binary, "--debug-mode", "--run-local")
     verify_options(parser, args)
     assert args.debug_mode
+
+
+def test_output_defaults_to_none():
+    _, args = _parse()
+    assert args.raptor_json_path is None
+
+
+@pytest.mark.parametrize(
+    "argv", [["--output", "out/run 1.json"], ["--output=out/run 1.json"]]
+)
+def test_output_accepts_both_flag_spellings(argv):
+    _, args = _parse(*argv)
+    assert args.raptor_json_path == "out/run 1.json"
+
+
+@pytest.mark.parametrize(
+    "value", ["", ".", "..", "results/", "report.json/", "report.json/.", "out/.."]
+)
+def test_output_rejects_value_that_cannot_name_a_file(capsys, value):
+    with pytest.raises(SystemExit) as exc:
+        _parse(f"--output={value}")
+    assert exc.value.code == 2
+    assert "is not a file path" in capsys.readouterr().err
+
+
+def test_verify_options_output_rejects_existing_directory(
+    capsys, fake_binary, tmp_path
+):
+    parser, args = _parse(
+        "--binary", fake_binary, "--run-local", "--output", str(tmp_path)
+    )
+    _assert_parser_error(capsys, parser, args, "is a directory")
+
+
+def test_verify_options_output_rejected_in_ci(capsys, fake_binary, tmp_path):
+    parser, args = _parse(
+        "--binary", fake_binary, "--output", str(tmp_path / "run.json")
+    )
+    _assert_parser_error(
+        capsys, parser, args, "--output is only supported for local runs"
+    )
+
+
+def test_verify_options_output_accepted_locally(fake_binary, tmp_path):
+    target = str(tmp_path / "run.json")
+    parser, args = _parse("--binary", fake_binary, "--run-local", "--output", target)
+    verify_options(parser, args)
+    assert args.raptor_json_path == target
 
 
 def test_verify_options_visualmetrics_enables_video(fake_binary):

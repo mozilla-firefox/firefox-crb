@@ -122,6 +122,7 @@ class Perftest(metaclass=ABCMeta):
         power_test=False,
         install_extensions=None,
         test_names=None,
+        raptor_json_path=None,
         **kwargs,
     ):
         self._remote_test_root = None
@@ -179,6 +180,7 @@ class Perftest(metaclass=ABCMeta):
             "screenshot_on_failure": screenshot_on_failure,
             "power_test": power_test,
             "install_extensions": install_extensions or [],
+            "raptor_json_path": raptor_json_path,
         }
 
         self.firefox_android_apps = FIREFOX_ANDROID_APPS
@@ -624,13 +626,6 @@ class Perftest(metaclass=ABCMeta):
         self.check_for_crashes()
 
     def process_results(self, tests):
-        # when running locally output results in build/raptor.json; when running
-        # in production output to a local.json to be turned into tc job artifact
-        raptor_json_path = str(Path(self.artifact_dir, "raptor.json"))
-        if not self.config.get("run_local", False):
-            raptor_json_path = str(Path.cwd() / "local.json")
-
-        self.config["raptor_json_path"] = raptor_json_path
         self.config["artifact_dir"] = self.artifact_dir
         self.config["page_count"] = self.page_count
         res = self.results_handler.summarize_and_output(

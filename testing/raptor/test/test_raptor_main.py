@@ -47,7 +47,8 @@ RUNNER_ARGS = (
     "install_extensions test_bytecode_cache chimera detect_mode base_binary "
     "project verbose fission "
     "extra_summary_methods benchmark_repository benchmark_revision benchmark_branch "
-    "page_timeout clean screenshot_on_failure power_test simpleperf perfherder_extra_options"
+    "page_timeout clean screenshot_on_failure power_test simpleperf perfherder_extra_options "
+    "raptor_json_path"
 ).split()
 
 
@@ -169,6 +170,11 @@ def test_main_passes_args_to_test_list(run_main):
     args = make_args()
     r = run_main(args)
     r.get_tests.assert_called_once_with(args, raptor_main.mozinfo.os)
+
+
+def test_main_passes_output_path_to_runner(run_main):
+    r = run_main(make_args(raptor_json_path="/out/run.json"))
+    assert r.desktop.call_args.kwargs["raptor_json_path"] == "/out/run.json"
 
 
 def test_main_parses_prefs_and_environment(run_main):

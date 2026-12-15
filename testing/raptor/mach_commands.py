@@ -431,9 +431,10 @@ def run_raptor(command_context, **kwargs):
             argv.append(arg)
         if arg.startswith("raptor"):
             in_mach = False
-    from raptor.cmdline import absolute_binary_argv
+    from raptor.cmdline import absolute_binary_argv, absolute_output_argv
 
     argv = absolute_binary_argv(argv, kwargs.get("binary"))
+    argv = absolute_output_argv(argv, kwargs.get("raptor_json_path"))
 
     raptor = command_context._spawn(RaptorRunner)
 

@@ -137,6 +137,7 @@ def main(args=sys.argv[1:]):
             power_test=args.power_test,
             simpleperf=args.simpleperf,
             test_names=raptor_test_names,
+            raptor_json_path=args.raptor_json_path,
         )
     except Exception:
         traceback.print_exc()

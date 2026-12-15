@@ -342,7 +342,9 @@ class RaptorResultsHandler(PerftestResultsHandler):
             output.summarize_supporting_data()
             sup_success, out_sup_perfdata = output.output_supporting_data(test_names)
 
-        success, out_perfdata = output.output(test_names)
+        success, out_perfdata = output.output(
+            test_names, test_config.get("raptor_json_path")
+        )
 
         validate_success = True
         if not self.gecko_profile:
@@ -1272,7 +1274,9 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
             return False
 
         self.summarized_results = output.summarized_results
-        success, out_perfdata = output.output(test_names)
+        success, out_perfdata = output.output(
+            test_names, test_config.get("raptor_json_path")
+        )
 
         if len(self.failed_vismets) > 0:
             LOG.critical(

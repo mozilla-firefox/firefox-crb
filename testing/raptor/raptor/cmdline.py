@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 import argparse
+import ntpath
 import os
 import shutil
 import sys
@@ -137,6 +138,34 @@ def absolute_binary_argv(argv, binary):
     if not binary or not os.path.isabs(binary):  # noqa: PTH117
         return argv
     return argv + ["--binary", binary]
+
+
+def absolute_output_argv(argv, raptor_json_path):
+    """Append `--output <absolute path>` to argv when `raptor_json_path` is set.
+
+    mozharness starts Raptor in another working directory, so the path is made
+    absolute here. argparse keeps the last value, so this overrides any earlier
+    spelling of the option.
+    """
+    if not raptor_json_path:
+        return argv
+    path = Path(raptor_json_path)
+    if path.drive and not path.root:
+        # Path.absolute() leaves a drive-relative path such as C:name relative
+        # on Python 3.10 and 3.11.
+        absolute = ntpath.abspath(path)
+    else:
+        absolute = str(path.absolute())
+    return argv + ["--output", absolute]
+
+
+def output_file(value):
+    """argparse type for --output: reject a value that cannot name a file."""
+    # Path.name drops a trailing separator, so a directory spelling such as
+    # "results/" would pass.
+    if os.path.basename(value) in ("", ".", ".."):  # noqa: PTH119
+        raise argparse.ArgumentTypeError(f"{value!r} is not a file path")
+    return value
 
 
 def print_all_activities():
@@ -388,6 +417,17 @@ def create_parser(mach_interface=False):
         "--test-url-params",
         dest="test_url_params",
         help="Parameters to add to the test_url query string",
+    )
+    add_arg(
+        "--output",
+        dest="raptor_json_path",
+        type=output_file,
+        default=None,
+        metavar="FILE",
+        help="Write the summarized results JSON of a local run to FILE. By default "
+        "it is written to raptor.json next to MOZ_UPLOAD_DIR "
+        "(testing/mozharness/build/raptor.json for a mach run), or in the current "
+        "working directory when MOZ_UPLOAD_DIR is not set.",
     )
     add_arg(
         "--print-tests",
@@ -690,6 +730,14 @@ def verify_options(parser, args):  # noqa: PLR0912
     # Debug-mode is disabled in CI (check for attribute in case of mach_interface issues)
     if hasattr(args, "run_local") and (not args.run_local and args.debug_mode):
         parser.error("Cannot run debug mode in CI")
+
+    raptor_json_path = getattr(args, "raptor_json_path", None)
+    if raptor_json_path is not None:
+        if Path(raptor_json_path).is_dir():
+            parser.error(f"--output must be a file, {raptor_json_path} is a directory")
+        # mozharness copies the default raptor.json to perfherder-data.json in CI
+        if hasattr(args, "run_local") and not args.run_local:
+            parser.error("--output is only supported for local runs")
 
     # make sure that browsertime_video is set if visual metrics are requested
     if args.browsertime_visualmetrics and not args.browsertime_video:
