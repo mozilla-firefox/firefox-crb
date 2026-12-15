@@ -2241,6 +2241,37 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
 
 nsSizeMode nsWindow::SizeMode() { return mFrameState->GetSizeMode(); }
 
+static void SetWindowCloaked(HWND aWnd, bool aCloak) {
+  BOOL cloak = aCloak;
+  ::DwmSetWindowAttribute(aWnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+}
+
+bool nsWindow::BeginMinimizedPreviewRefresh() {
+  if (!mWnd || mIsRefreshingMinimizedPreview ||
+      mFrameState->GetSizeMode() != nsSizeMode_Minimized) {
+    return false;
+  }
+  mIsRefreshingMinimizedPreview = true;
+  // A minimized window doesn't paint, so the OS keeps showing the last frame
+  // as its preview. Restore it while it's cloaked to let it paint again
+  // without it being seen or stealing focus.
+  SetWindowCloaked(mWnd, true);
+  ::ShowWindow(mWnd, SW_SHOWNOACTIVATE);
+  return true;
+}
+
+void nsWindow::EndMinimizedPreviewRefresh() {
+  if (!mIsRefreshingMinimizedPreview) {
+    return;
+  }
+  mIsRefreshingMinimizedPreview = false;
+  if (!mWnd) {
+    return;
+  }
+  ::ShowWindow(mWnd, SW_SHOWMINNOACTIVE);
+  SetWindowCloaked(mWnd, false);
+}
+
 nsString DoGetWorkspaceID(HWND aWnd) {
   nsString ret;
   RefPtr<IVirtualDesktopManager> desktopManager = gVirtualDesktopManager;
