@@ -56,6 +56,8 @@ object GeckoTranslationUtils {
 
                 TranslationsException.ERROR_ENGINE_DEACTIVATED -> TranslationError.EngineDeactivatedError(this)
 
+                TranslationsException.ERROR_SAME_LANGUAGE -> TranslationError.SameLanguageError(this)
+
                 else -> TranslationError.UnknownError(this)
             }
         } else {

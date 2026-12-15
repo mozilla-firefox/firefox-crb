@@ -44,6 +44,45 @@ interface TranslationsRuntime {
     ): Unit = onError(UnsupportedOperationException(unsupportedError))
 
     /**
+     * Resolves the languages [translateText] would use for the text, and how much needs to be downloaded for them,
+     * without translating it.
+     *
+     * @param text The text to translate.
+     * @param fromLanguage The language of the text, or null to detect it.
+     * @param toLanguage The language to translate the text to, or null to use the user's preferred language.
+     * @param onSuccess Callback invoked with the languages and the size of the models to download.
+     * @param onError Callback invoked if the text cannot be translated, for example with
+     *   [TranslationError.SameLanguageError] when it is already in the language it would be translated to.
+     */
+    fun prepareTextTranslation(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (PreparedTextTranslation) -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(unsupportedError))
+
+    /**
+     * Translates text that is not part of a page. Any required language models are downloaded first, see
+     * [prepareTextTranslation] to know their size beforehand.
+     *
+     * An example use case is translating text another app shared with this one.
+     *
+     * @param text The text to translate.
+     * @param fromLanguage The language of the text, or null to detect it.
+     * @param toLanguage The language to translate the text to, or null to use the user's preferred language.
+     * @param onSuccess Callback invoked with the translated text and the languages that were used.
+     * @param onError Callback invoked if an issue occurred when translating.
+     */
+    fun translateText(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (TextTranslation) -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(unsupportedError))
+
+    /**
      * Aggregates the states of complete models downloaded. Note, this function does not aggregate the cache or state of
      * incomplete models downloaded.
      *

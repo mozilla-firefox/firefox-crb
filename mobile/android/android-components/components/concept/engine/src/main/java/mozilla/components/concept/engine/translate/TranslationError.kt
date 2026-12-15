@@ -119,6 +119,14 @@ sealed class TranslationError(
         TranslationError(errorName = "language-not-supported", displayError = true, cause = cause)
 
     /**
+     * The text is already in the language it would be translated to.
+     *
+     * @param cause The original throwable before it was converted into this error state.
+     */
+    class SameLanguageError(override val cause: Throwable?) :
+        TranslationError(errorName = "same-language", displayError = true, cause = cause)
+
+    /**
      * A non-specific issue occurred when trying to update the language model with the engine. Usually will have a
      * [cause] of [ModelCouldNotRetrieveError], [ModelCouldNotDeleteError], [ModelCouldNotDownloadError],
      * [ModelLanguageRequiredError], or [ModelDownloadRequiredError].

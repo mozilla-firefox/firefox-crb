@@ -75,6 +75,8 @@ import mozilla.components.concept.engine.serviceworker.ServiceWorkerDelegate
 import mozilla.components.concept.engine.translate.LanguageModel
 import mozilla.components.concept.engine.translate.LanguageSetting
 import mozilla.components.concept.engine.translate.ModelManagementOptions
+import mozilla.components.concept.engine.translate.PreparedTextTranslation
+import mozilla.components.concept.engine.translate.TextTranslation
 import mozilla.components.concept.engine.translate.TranslationSupport
 import mozilla.components.concept.engine.translate.TranslationsRuntime
 import mozilla.components.concept.engine.utils.EngineVersion
@@ -1021,6 +1023,40 @@ class GeckoEngine(
         onError: (Throwable) -> Unit,
     ) {
         runtimeTranslationAccessor.getTranslationsPairDownloadSize(
+            fromLanguage = fromLanguage,
+            toLanguage = toLanguage,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    /** See [Engine.prepareTextTranslation]. */
+    override fun prepareTextTranslation(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (PreparedTextTranslation) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        runtimeTranslationAccessor.prepareTextTranslation(
+            text = text,
+            fromLanguage = fromLanguage,
+            toLanguage = toLanguage,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    /** See [Engine.translateText]. */
+    override fun translateText(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (TextTranslation) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        runtimeTranslationAccessor.translateText(
+            text = text,
             fromLanguage = fromLanguage,
             toLanguage = toLanguage,
             onSuccess = onSuccess,
