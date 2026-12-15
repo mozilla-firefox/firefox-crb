@@ -2249,6 +2249,23 @@ interface nsIDOMWindowUtils : nsISupports {
   // Get/Set microtask level. If you don't know how microtasks work both in the
   // specification and Gecko, please don't use this.
   attribute unsigned long microTaskLevel;
+
+  /**
+   * Restores a minimized window without showing it, so it can paint again and
+   * the OS preview of the window gets updated. The window may briefly become
+   * active and send size mode changes until endMinimizedPreviewRefresh()
+   * minimizes it again. If this returns true, it must be followed by
+   * endMinimizedPreviewRefresh().
+   *
+   * @returns True if the window was restored, false if not because it isn't
+   *          minimized or if restoring is not supported by the platform.
+   */
+  boolean beginMinimizedPreviewRefresh();
+
+  /**
+   * Minimizes the window again after beginMinimizedPreviewRefresh().
+   */
+  void endMinimizedPreviewRefresh();
 };
 
 /**
