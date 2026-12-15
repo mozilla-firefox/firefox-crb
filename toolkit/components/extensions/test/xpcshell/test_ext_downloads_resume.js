@@ -15,6 +15,7 @@ const port = server.identity.primaryPort;
 const url = `http://localhost:${port}/file_download.txt`;
 
 let requestCount = 0;
+let partFilePath;
 server.registerPathHandler("/file_download.txt", async (request, response) => {
   response.setHeader("Last-Modified", "Thu, 1 Jan 2009 00:00:00 GMT", false);
   response.setHeader("Content-Type", "text/plain", false);
@@ -28,22 +29,35 @@ server.registerPathHandler("/file_download.txt", async (request, response) => {
     let downloadPromise = waitForDownload();
     response.write(TEST_DATA.slice(0, PARTIAL_LEN));
     let download = await downloadPromise;
+    partFilePath = download.target.partFilePath;
     await waitForCreatedPartFile(download);
     response.finish();
   } else {
     // When downloads.resume() is called for the incomplete download
     // from above, we should receive a Range request.
     equal(++requestCount, 2, "Second request should be a Range request");
-    equal(request.getHeader("Range"), `bytes=${PARTIAL_LEN}-`, "Range ok");
+    response.processAsync();
+    // The first response ended before its Content-Length, which failed the
+    // download with NETWORK_FAILED. On failure, the BackgroundFileSaver drops
+    // the data its background thread hadn't written yet, so on a slow machine
+    // the part file can be shorter than PARTIAL_LEN, and the download resumes
+    // from the end of the part file.
+    let { size } = await IOUtils.stat(partFilePath);
+    ok(
+      size == 0 || size == PARTIAL_LEN,
+      `The part file has either none or all of the received data: ${size}`
+    );
+    equal(request.getHeader("Range"), `bytes=${size}-`, "Range ok");
     response.setStatusLine(request.httpVersion, 206, "Partial Content");
     response.setHeader(
       "Content-Range",
-      `${PARTIAL_LEN}-${TOTAL_LEN - 1}/${TOTAL_LEN}`,
+      `${size}-${TOTAL_LEN - 1}/${TOTAL_LEN}`,
       false
     );
-    let data = TEST_DATA.slice(PARTIAL_LEN);
+    let data = TEST_DATA.slice(size);
     response.setHeader("Content-Length", "" + data.length, false);
     response.write(data);
+    response.finish();
   }
 });
 
