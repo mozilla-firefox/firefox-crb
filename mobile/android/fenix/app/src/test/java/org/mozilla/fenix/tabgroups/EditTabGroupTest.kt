@@ -4,16 +4,24 @@
 
 package org.mozilla.fenix.tabgroups
 
+import android.view.View
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,9 +30,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import mozilla.components.compose.base.theme.Theme
+import mozilla.components.support.test.robolectric.testContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.R
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.BOTTOM_SHEET_COLOR_LIST
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.EDIT_BOTTOM_SHEET_SAVE
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.GROUP_NAME
@@ -65,6 +75,73 @@ class EditTabGroupTest {
         TabGroupTheme.entries.forEach { entry ->
             composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `WHEN the color picker is shown THEN the colors are exposed as a labelled collection`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        val columnCount = COLOR_PICKER_MAX_ITEMS_PER_ROW
+        val rowCount = (TabGroupTheme.entries.size + columnCount - 1) / columnCount
+
+        composeTestRule
+            .onNodeWithContentDescription(testContext.getString(R.string.create_tab_group_color_label))
+            .assert(
+                SemanticsMatcher("is a $rowCount x $columnCount collection of all colors") { node ->
+                    val collectionInfo = node.config[SemanticsProperties.CollectionInfo]
+                    collectionInfo.rowCount == rowCount && collectionInfo.columnCount == columnCount
+                }
+            )
+
+        TabGroupTheme.entries.forEachIndexed { index, entry ->
+            val expectedRow = index / columnCount
+            val expectedColumn = index % columnCount
+            composeTestRule
+                .onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(
+                    SemanticsMatcher("is at row $expectedRow, column $expectedColumn") { node ->
+                        val itemInfo = node.config[SemanticsProperties.CollectionItemInfo]
+                        itemInfo.rowIndex == expectedRow && itemInfo.columnIndex == expectedColumn
+                    }
+                )
+        }
+    }
+
+    @Test
+    fun `WHEN the color picker is shown THEN accessibility services get each color's grid position`() {
+        lateinit var view: View
+        composeTestRule.setContent {
+            view = LocalView.current
+            ComposableUnderTest()
+        }
+
+        val columnCount = COLOR_PICKER_MAX_ITEMS_PER_ROW
+        TabGroupTheme.entries.forEachIndexed { index, entry ->
+            val nodeId = composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}").fetchSemanticsNode().id
+            val itemInfo = composeTestRule.runOnIdle {
+                view.accessibilityNodeProvider.createAccessibilityNodeInfo(nodeId)!!.collectionItemInfo
+            }
+            assertEquals(index / columnCount, itemInfo.rowIndex, "row of ${entry.name}")
+            assertEquals(index % columnCount, itemInfo.columnIndex, "column of ${entry.name}")
+        }
+    }
+
+    @Test
+    fun `WHEN a color is clicked THEN it is selected and the previous color is unselected`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsSelected()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsNotSelected()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").performClick()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsNotSelected()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsSelected()
     }
 
     @Test
