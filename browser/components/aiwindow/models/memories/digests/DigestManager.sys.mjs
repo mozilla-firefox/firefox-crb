@@ -10,12 +10,16 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AITAB_PAGE_TYPES:
+    "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  ChatConversation:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs",
   DIGEST_EXCLUDED_DOMAINS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_LOOKBACK_MS:
@@ -94,6 +98,8 @@ const MAX_NUM_SEARCH_RESULTS_PER_DIGEST = 10;
 const MAX_NUM_DOMAIN_RESULTS_PER_DIGEST = 6;
 // Max number of domain results from one site placed before open web results.
 const MAX_NUM_DOMAIN_RESULTS_PER_SITE = 3;
+// Max number of report pages kept per digest; older pages are deleted.
+const MAX_NUM_REPORTS_PER_DIGEST = 30;
 
 // Digest failed LLM call retry params
 const DIGEST_SUGGESTION_MAX_ATTEMPTS = 3;
@@ -113,18 +119,19 @@ const EDITABLE_FIELDS = new Set([
 const MAX_DIGEST_SLUG_LENGTH = 60;
 
 /**
- * Create a slug for a digest's first AI tab page: its title's slug followed
- * by the current UTC date and time, as `title-YYYYMMDD-HHMMSS`.
+ * Create an AITab slug candidate for a digest.
+ *
+ * A slug contains its title's slug followed by the current
+ * UTC date and time, as `title-YYYYMMDD-HHMMSS`.
  *
  * The title part is shortened so the whole slug fits
  * {@link MAX_DIGEST_SLUG_LENGTH}, and only hyphens join the parts, so
  * AITab.slugify leaves the slug unchanged.
  *
  * @param {string} title - Digest title.
- * @returns {Promise<string>} The reserved slug. The caller releases it with
- *   AITabStore.releaseSlug.
+ * @returns {string}
  */
-async function createDigestSlug(title) {
+function digestSlugCandidate(title) {
   const time = new Date()
     .toISOString()
     .slice(0, 19)
@@ -133,7 +140,19 @@ async function createDigestSlug(title) {
   const base = lazy.AITab.slugify(title)
     .slice(0, MAX_DIGEST_SLUG_LENGTH - time.length - 1)
     .replace(/-+$/, "");
-  return lazy.AITabStore.reserveSlug(`${base}-${time}`);
+  return `${base}-${time}`;
+}
+
+/**
+ * Create and reserve a slug for a digest's first AI tab page, derived from
+ * {@link digestSlugCandidate}.
+ *
+ * @param {string} title - Digest title.
+ * @returns {Promise<string>} The reserved slug. The caller releases it with
+ *   AITabStore.releaseSlug.
+ */
+async function createDigestSlug(title) {
+  return lazy.AITabStore.reserveSlug(digestSlugCandidate(title));
 }
 
 /**
@@ -675,6 +694,126 @@ export const DigestManager = {
       `Recent content for a report about: ${digest.title.trim()}`,
       `Scope of the report, which decides what content to find: ${digest.description.trim()}`,
     ].join("\n");
+  },
+
+  /**
+   * Pull new content for a digest and generate its report.
+   *
+   * A pull with no content still counts as a run, so the digest is not run
+   * again before its next scheduled time. Each report's page is added to the
+   * digest's ai_tab_slug, replacing the slug suggested for the first page if
+   * there is one. ai_tab_slug keeps the {@link MAX_NUM_REPORTS_PER_DIGEST}
+   * newest; older pages are deleted.
+   *
+   * @param {string} id - Digest ID
+   * @returns {Promise<object|null>} The stored page (see AITab.persistPage),
+   *   or null if no digest has that id, no content was found, or the report
+   *   could not be generated.
+   * @throws {Error} Errors from {@link DigestManager._fetchDigestContent}.
+   */
+  async generateDigestReport(id) {
+    const digest = await this.getDigestById(id);
+    if (!digest) {
+      return null;
+    }
+
+    // Taken before the search, so the next run's search covers anything
+    // published while this one ran
+    const lastRunTime = Date.now();
+    const runUpdates = {
+      last_run_time: lastRunTime,
+      next_run_time:
+        digest.status === lazy.DIGEST_STATUS.ENABLED && digest.schedule
+          ? this.computeNextRunTime(digest.schedule, lastRunTime)
+          : null,
+    };
+    const results = await this._fetchDigestContent(digest);
+    if (!results.length) {
+      lazy.console.debug(`No new content for digest report with id ${id}`);
+      await lazy.DigestStore.updateDigest(id, runUpdates);
+      return null;
+    }
+
+    const page = await this._createDigestReportAITab(digest, results);
+    if (!page) {
+      return null;
+    }
+
+    // If a slug suggestion exists, the new page replaces its entry in the ai_tab_slug array.
+    const aiTabSlugs = [
+      ...digest.ai_tab_slug.filter(({ ran_at }) => ran_at !== null),
+      { slug: page.slug, ran_at: lastRunTime },
+    ];
+    const keptAITabSlugs = aiTabSlugs.slice(-MAX_NUM_REPORTS_PER_DIGEST);
+    await lazy.DigestStore.updateDigest(id, {
+      ...runUpdates,
+      ai_tab_slug: keptAITabSlugs,
+      unread: true,
+    });
+
+    for (const { slug } of aiTabSlugs.slice(0, -keptAITabSlugs.length)) {
+      try {
+        await lazy.AITab.deletePage(slug);
+      } catch (error) {
+        lazy.console.error("Could not delete an old digest report", error);
+      }
+    }
+    return page;
+  },
+
+  /**
+   * Generate a digest report from search results and store it as an AI tab
+   * page.
+   *
+   * Use a prevalidated slug exists (ran_at === null), otherwise create a new one with {@link digestSlugCandidate}.
+   *
+   * @param {Digest} digest
+   * @param {SearchResult[]} results - From
+   *   {@link DigestManager._fetchDigestContent}.
+   * @returns {Promise<object|null>} The stored page, or null if generation
+   *   failed.
+   */
+  async _createDigestReportAITab(digest, results) {
+    const conversation = new lazy.ChatConversation({});
+
+    // Add source content URLs to the appropriate conversation ledgers
+    const urls = results.map(result => result.url);
+    conversation.addSeenUrls(urls);
+    conversation.addSerpUrlsForAnonymousFetch(urls);
+
+    // The digest description is derived from memories, which are private, and
+    // the results are untrusted web content
+    conversation.securityProperties.setPrivateData();
+    conversation.securityProperties.setUntrustedInput();
+    conversation.securityProperties.commit();
+
+    // Generate the AI Tab
+    // Note, the Digest page type uses the Digest system prompt instructions addendum.
+    // This does not use vanilla AI Tab prompts.
+    const result = await lazy.AITab.generateAITab(
+      {
+        rawContent: results
+          .map(({ title, url, snippet }) => `${title}\n${url}\n${snippet}`)
+          .join("\n\n"),
+        focus: digest.description,
+        pageType: lazy.AITAB_PAGE_TYPES.DIGEST,
+        howInitiated: "digest",
+        slugSuggestion:
+          digest.ai_tab_slug.find(({ ran_at }) => ran_at === null)?.slug ??
+          digestSlugCandidate(digest.title),
+      },
+      conversation
+    );
+    if (result.error) {
+      lazy.console.error(
+        "Digest report generation failed",
+        result.code,
+        result.error
+      );
+      return null;
+    }
+
+    return result.stored;
   },
 
   /**
