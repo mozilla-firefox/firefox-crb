@@ -1116,6 +1116,49 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertNotIn("MOZ_UNIFIED_BUILD", single)
         self.assertIn('#include "c.cpp"', single)
 
+    def test_unified_file_includes(self):
+        env = self._get_environment("stub0")
+        backend = RecursiveMakeBackend(env)
+        source_include_dir = mozpath.join(env.topsrcdir, "a")
+        objdir = mozpath.join(env.topobjdir, "a", "b")
+        external = mozpath.join(env.topsrcdir + "-external", "z.cpp")
+        sources = [
+            mozpath.join(source_include_dir, "b", "x.cpp"),
+            mozpath.join(env.topsrcdir, "y.cpp"),
+            mozpath.join(objdir, "generated.cpp"),
+            external,
+        ]
+        backend._write_unified_files(
+            [("Unified0.cpp", sources)],
+            objdir,
+            source_include_dir=source_include_dir,
+        )
+
+        with open(mozpath.join(objdir, "Unified0.cpp"), encoding="utf-8") as fh:
+            includes = [l for l in fh.read().splitlines() if l.startswith("#include")]
+        self.assertEqual(
+            includes,
+            [
+                '#include "b/x.cpp"',
+                '#include "../y.cpp"',
+                '#include "generated.cpp"',
+                f'#include "{mozpath.relpath(external, objdir)}"',
+            ],
+        )
+
+    def test_unified_sources_includes(self):
+        env = self._consume("unified-sources", RecursiveMakeBackend)
+
+        with open(
+            mozpath.join(env.topobjdir, "Unified_cpp_0.cpp"),
+            encoding="utf-8",
+        ) as fh:
+            includes = [l for l in fh.read().splitlines() if l.startswith("#include")]
+        self.assertEqual(
+            includes,
+            ['#include "bar.cpp"', '#include "foo.cpp"', '#include "sub/baz.cpp"'],
+        )
+
     def test_webidl_build_writes_cppsrcs(self):
         """Ensure _handle_webidl_build writes the unified variable into
         webidlsrcs.mk and CPPSRCS lines into dom/bindings/backend.mk, so that
