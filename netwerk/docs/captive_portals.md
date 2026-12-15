@@ -24,7 +24,7 @@ The [CaptivePortalService](https://searchfox.org/firefox-main/source/netwerk/bas
     - A captive portal was previously detected, but has been unlocked by the user. This state might cause the browser to increase the frequency of the captive portal checks.
 - LOCKED_PORTAL
     - A captive portal was detected, and internet connectivity is not currently available.
-    - A [captive portal notification bar](https://searchfox.org/firefox-main/source/browser/base/content/browser-captivePortal.js) might be displayed to the user.
+    - A [captive portal notification bar](https://searchfox.org/firefox-main/source/browser/modules/CaptivePortalWatcher.sys.mjs) might be displayed to the user.
 
 The Captive portal service uses [CaptiveDetect.sys.mjs](https://searchfox.org/firefox-main/source/toolkit/components/captivedetect/CaptiveDetect.sys.mjs) to perform the checks, which in turn uses XMLHttpRequest.
 This request needs to be exempted from HTTPS upgrades, DNS over HTTPS, and many new browser features in order to function as expected.

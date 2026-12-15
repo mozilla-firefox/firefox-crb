@@ -297,6 +297,12 @@ ChromeUtils.defineLazyGetter(this, "gProfiles", () => {
   );
   return BrowserProfiles.forWindow(window);
 });
+ChromeUtils.defineLazyGetter(this, "CaptivePortalWatcher", () => {
+  let { CaptivePortalWatcher } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/CaptivePortalWatcher.sys.mjs"
+  );
+  return CaptivePortalWatcher.forWindow(window);
+});
 
 // lazy service getters
 
