@@ -17,9 +17,9 @@ Subclass `UrlbarInputBase` and define your own custom element, as
 {searchfox}`SearchbarInput.mjs <browser/components/urlbar/content/SearchbarInput.mjs>`
 does for `<moz-searchbar>`. Put behavior that belongs to your element alone in
 the base class's hooks (`sapInit`, `sapConnectedCallback`,
-`sapDisconnectedCallback`, `handleEmptyValueNavigation`) or in overrides of
-`initContextMenuItems` rather than in `sapName` checks in the base. The
-New Tab search bar predates this and still runs on `<moz-urlbar>`
+`sapDisconnectedCallback`, `sapBeforeLoad`, `handleEmptyValueNavigation`) or
+in overrides of `initContextMenuItems` rather than in `sapName` checks in the
+base. The New Tab search bar predates this and still runs on `<moz-urlbar>`
 ([Bug 2077531](https://bugzilla.mozilla.org/show_bug.cgi?id=2077531)).
 
 Whatever creates the element has to set its `sap-name` attribute. Without it,
