@@ -13,6 +13,8 @@ import mozilla.components.browser.engine.gecko.translate.GeckoTranslationUtils.m
 import mozilla.components.concept.engine.translate.LanguageModel
 import mozilla.components.concept.engine.translate.LanguageSetting
 import mozilla.components.concept.engine.translate.ModelManagementOptions
+import mozilla.components.concept.engine.translate.PreparedTextTranslation
+import mozilla.components.concept.engine.translate.TextTranslation
 import mozilla.components.concept.engine.translate.TranslationError
 import mozilla.components.concept.engine.translate.TranslationSupport
 import org.mozilla.geckoview.GeckoResult
@@ -55,6 +57,42 @@ interface RuntimeTranslationAccessor {
         fromLanguage: String,
         toLanguage: String,
         onSuccess: (Long) -> Unit,
+        onError: (TranslationError) -> Unit,
+    )
+
+    /**
+     * Resolves the languages and download size of a text translation. Corresponds to
+     * [org.mozilla.geckoview.TranslationsController.RuntimeTranslation.prepareTextTranslation].
+     *
+     * @param text The text to translate.
+     * @param fromLanguage The BCP-47 language code of the text, or null to detect it.
+     * @param toLanguage The BCP-47 language code to translate to, or null to use the user's preferred language.
+     * @param onSuccess Callback invoked with the [PreparedTextTranslation].
+     * @param onError Callback invoked if the operation fails.
+     */
+    fun prepareTextTranslation(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (PreparedTextTranslation) -> Unit,
+        onError: (TranslationError) -> Unit,
+    )
+
+    /**
+     * Translates text that is not part of a page. Corresponds to
+     * [org.mozilla.geckoview.TranslationsController.RuntimeTranslation.translateText].
+     *
+     * @param text The text to translate.
+     * @param fromLanguage The BCP-47 language code of the text, or null to detect it.
+     * @param toLanguage The BCP-47 language code to translate to, or null to use the user's preferred language.
+     * @param onSuccess Callback invoked with the [TextTranslation].
+     * @param onError Callback invoked if the operation fails.
+     */
+    fun translateText(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (TextTranslation) -> Unit,
         onError: (TranslationError) -> Unit,
     )
 
@@ -290,6 +328,44 @@ internal class DefaultRuntimeTranslationAccessor : RuntimeTranslationAccessor {
             ),
             onSuccess,
             onError,
+        )
+    }
+
+    override fun prepareTextTranslation(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (PreparedTextTranslation) -> Unit,
+        onError: (TranslationError) -> Unit,
+    ) {
+        val geckoResult =
+            TranslationsController.RuntimeTranslation.prepareTextTranslation(text, fromLanguage, toLanguage).map {
+                it?.let { PreparedTextTranslation(it.fromLanguage, it.toLanguage, it.downloadSize) }
+            }
+
+        handleGeckoResult(
+            geckoResult,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    override fun translateText(
+        text: String,
+        fromLanguage: String?,
+        toLanguage: String?,
+        onSuccess: (TextTranslation) -> Unit,
+        onError: (TranslationError) -> Unit,
+    ) {
+        val geckoResult =
+            TranslationsController.RuntimeTranslation.translateText(text, fromLanguage, toLanguage).map {
+                it?.let { TextTranslation(it.fromLanguage, it.toLanguage, it.translatedText) }
+            }
+
+        handleGeckoResult(
+            geckoResult,
+            onSuccess = onSuccess,
+            onError = onError,
         )
     }
 
