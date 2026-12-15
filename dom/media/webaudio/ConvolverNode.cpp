@@ -192,7 +192,7 @@ void ConvolverNodeEngine::ProcessBlock(AudioNodeTrack* aTrack, GraphTime aFrom,
         aTrack->ScheduleCheckForInactive();
         RefPtr<PlayingRefChanged> refchanged =
             new PlayingRefChanged(aTrack, PlayingRefChanged::RELEASE);
-        aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+        aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
       }
       aOutput->SetNull(WEBAUDIO_BLOCK_SIZE);
       return;
@@ -201,7 +201,7 @@ void ConvolverNodeEngine::ProcessBlock(AudioNodeTrack* aTrack, GraphTime aFrom,
     if (mRemainingLeftOutput <= 0) {
       RefPtr<PlayingRefChanged> refchanged =
           new PlayingRefChanged(aTrack, PlayingRefChanged::ADDREF);
-      aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+      aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
     }
 
     // Use mVolume as a flag to detect whether AllocateReverbInput() gets

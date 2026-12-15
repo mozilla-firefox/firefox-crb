@@ -161,9 +161,9 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
   /**
    * This runs every time we need to sync state from the media graph thread
    * to the main thread. It runs as a regular main thread task posted by
-   * EnsureStableStateEventPosted.
+   * EnsureMainThreadUpdatePosted.
    */
-  void RunInStableState();
+  void RunMainThreadUpdate();
   /**
    * Append a control message to the message queue. The message is tail
    * dispatched, so it runs on the graph thread once the current main thread
@@ -291,9 +291,9 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
 
   /**
    * Ensure there is an event posted to the main thread to run
-   * RunInStableState. mMonitor must be held.
+   * RunMainThreadUpdate. mMonitor must be held.
    */
-  void EnsureStableStateEventPosted() MOZ_REQUIRES(mMonitor);
+  void EnsureMainThreadUpdatePosted() MOZ_REQUIRES(mMonitor);
   /**
    * Set the canonicals' current time and hand the update runnables queued
    * since the last update to the main thread through mUpdateRunnables.
@@ -891,7 +891,7 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
    * to control shutdown.
    * Shutdown is tricky because it can happen in two different ways:
    * 1) Shutdown due to inactivity. RunThread() detects that it has no
-   * pending messages and no tracks, and exits. The next RunInStableState()
+   * pending messages and no tracks, and exits. The next RunMainThreadUpdate()
    * checks if there are new pending messages from the main thread (true only
    * if new track creation raced with shutdown); if there are, it revives
    * RunThread(), otherwise it commits to shutting down the graph. New track
@@ -900,7 +900,7 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
    * object.
    * 2) Forced shutdown at application shutdown, completion of a non-realtime
    * graph, or document unload. A flag is set, RunThread() detects the flag
-   * and exits, the next RunInStableState() detects the flag, and dispatches
+   * and exits, the next RunMainThreadUpdate() detects the flag, and dispatches
    * the async event to Shutdown() the graph's threads. However the graph
    * object is not deleted. New messages for the graph are processed
    * synchronously on the main thread if necessary. When the last track is
@@ -918,11 +918,11 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
     // all "graph thread only" state in this class can be used safely
     // on the main thread.
     // RunThread() has exited and we're waiting for the next
-    // RunInStableState(), at which point we can clean up the main-thread
+    // RunMainThreadUpdate(), at which point we can clean up the main-thread
     // side of the graph.
     LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP,
-    // RunInStableState() posted a ShutdownRunnable, and we're waiting for it
-    // to shut down the graph thread(s).
+    // RunMainThreadUpdate() posted a ShutdownRunnable, and we're waiting for
+    // it to shut down the graph thread(s).
     LIFECYCLE_WAITING_FOR_THREAD_SHUTDOWN,
     // Graph threads have shut down but we're waiting for remaining tracks
     // to be destroyed. Only happens during application shutdown and on
@@ -973,10 +973,10 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
 
   /**
    * True when we have posted an event to the main thread to run
-   * RunInStableState() and the event hasn't run yet.
+   * RunMainThreadUpdate() and the event hasn't run yet.
    * Accessed on both main and MTG thread, mMonitor must be held.
    */
-  bool mPostedRunInStableStateEvent MOZ_GUARDED_BY(mMonitor);
+  bool mPostedMainThreadUpdate MOZ_GUARDED_BY(mMonitor);
 
   /**
    * The JSContext of the graph thread.  Set under mMonitor on only the graph
@@ -990,7 +990,7 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
 
   /**
    * True from when TailDispatchMessage sets mLifecycleState to
-   * LIFECYCLE_RUNNING, until RunInStableState has determined that
+   * LIFECYCLE_RUNNING, until RunMainThreadUpdate has determined that
    * mLifecycleState is > LIFECYCLE_RUNNING.
    */
   Atomic<bool> mGraphDriverRunning;
