@@ -25,7 +25,7 @@ let gReauthCalls = [];
 
 add_setup(async () => {
   const { LoginHelper } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginHelper.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs"
   );
   const original = LoginHelper.requestReauth;
   LoginHelper.requestReauth = async (...args) => {

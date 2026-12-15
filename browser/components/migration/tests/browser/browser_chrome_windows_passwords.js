@@ -7,7 +7,7 @@ const { ChromeProfileMigrator } = ChromeUtils.importESModule(
   "moz-src:///browser/components/migration/ChromeProfileMigrator.sys.mjs"
 );
 const { LoginCSVImport } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginCSVImport.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginCSVImport.sys.mjs"
 );
 
 const TEST_FILE_PATH = getTestFilePath("dummy_file.csv");

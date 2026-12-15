@@ -7,7 +7,7 @@ const { SafariProfileMigrator } = ChromeUtils.importESModule(
   "moz-src:///browser/components/migration/SafariProfileMigrator.sys.mjs"
 );
 const { LoginCSVImport } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginCSVImport.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginCSVImport.sys.mjs"
 );
 const { MigrationWizardChild } = ChromeUtils.importESModule(
   "moz-src:///browser/components/migration/MigrationWizardChild.sys.mjs"

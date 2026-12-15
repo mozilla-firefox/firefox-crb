@@ -12,7 +12,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://gre/modules/InlineSpellCheckerContent.sys.mjs",
   LoginHelperDOM:
     "moz-src:///toolkit/components/passwordmgr/shared/LoginHelperDOM.sys.mjs",
-  LoginManagerChild: "resource://gre/modules/LoginManagerChild.sys.mjs",
+  LoginManagerChild:
+    "moz-src:///toolkit/components/passwordmgr/LoginManagerChild.sys.mjs",
   SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
   SpellCheckHelper: "resource://gre/modules/InlineSpellChecker.sys.mjs",
 });

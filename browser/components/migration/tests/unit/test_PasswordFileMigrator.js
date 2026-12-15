@@ -7,7 +7,7 @@ const { PasswordFileMigrator } = ChromeUtils.importESModule(
   "moz-src:///browser/components/migration/FileMigrators.sys.mjs"
 );
 const { LoginCSVImport } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginCSVImport.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginCSVImport.sys.mjs"
 );
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"

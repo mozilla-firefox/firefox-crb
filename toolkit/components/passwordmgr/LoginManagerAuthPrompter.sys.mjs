@@ -18,7 +18,7 @@ XPCOMUtils.defineLazyServiceGetter(
 /* eslint-disable block-scoped-var, no-var */
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
 });
 
 const LoginInfo = Components.Constructor(

@@ -15,14 +15,14 @@ const lazy = {};
 
 ChromeUtils.defineLazyGetter(lazy, "LoginRelatedRealmsParent", () => {
   const { LoginRelatedRealmsParent } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginRelatedRealms.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginRelatedRealms.sys.mjs"
   );
   return new LoginRelatedRealmsParent();
 });
 
 ChromeUtils.defineLazyGetter(lazy, "PasswordRulesManager", () => {
   const { PasswordRulesManagerParent } = ChromeUtils.importESModule(
-    "resource://gre/modules/PasswordRulesManager.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/PasswordRulesManager.sys.mjs"
   );
   return new PasswordRulesManagerParent();
 });
@@ -33,12 +33,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ChromeMigrationUtils:
     "moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs",
   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
   MigrationUtils:
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   WebAuthnFeature: "resource://gre/modules/WebAuthnFeature.sys.mjs",
-  PasswordGenerator: "resource://gre/modules/shared/PasswordGenerator.sys.mjs",
+  PasswordGenerator:
+    "moz-src:///toolkit/components/passwordmgr/shared/PasswordGenerator.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
@@ -1583,7 +1584,7 @@ export class LoginManagerParent extends JSWindowActorParent {
   static get recipeParentPromise() {
     if (!gRecipeManager) {
       const { LoginRecipesParent } = ChromeUtils.importESModule(
-        "resource://gre/modules/LoginRecipes.sys.mjs"
+        "moz-src:///toolkit/components/passwordmgr/LoginRecipes.sys.mjs"
       );
       gRecipeManager = new LoginRecipesParent({
         defaults: Services.prefs.getStringPref("signon.recipes.path"),

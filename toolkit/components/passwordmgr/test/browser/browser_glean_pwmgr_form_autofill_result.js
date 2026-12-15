@@ -8,7 +8,7 @@
 "use strict";
 
 const { AUTOFILL_RESULT } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginManagerChild.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginManagerChild.sys.mjs"
 );
 const gAutofillLabels = Object.values(AUTOFILL_RESULT);
 

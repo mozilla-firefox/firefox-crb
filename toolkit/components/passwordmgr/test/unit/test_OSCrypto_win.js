@@ -7,7 +7,7 @@
 // Globals
 
 ChromeUtils.defineESModuleGetters(this, {
-  OSCrypto: "resource://gre/modules/OSCrypto_win.sys.mjs",
+  OSCrypto: "moz-src:///toolkit/components/passwordmgr/OSCrypto_win.sys.mjs",
 });
 
 let crypto = new OSCrypto();

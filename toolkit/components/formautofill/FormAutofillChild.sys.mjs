@@ -16,7 +16,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   adaptExternalAutocompleteItem: "resource://gre/modules/FillHelpers.sys.mjs",
   ProfileAutoCompleteResult:
     "resource://autofill/ProfileAutoCompleteResult.sys.mjs",
-  InsecurePasswordUtils: "resource://gre/modules/InsecurePasswordUtils.sys.mjs",
+  InsecurePasswordUtils:
+    "moz-src:///toolkit/components/passwordmgr/InsecurePasswordUtils.sys.mjs",
   FieldDetail:
     "moz-src:///toolkit/components/formautofill/shared/FieldScanner.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",

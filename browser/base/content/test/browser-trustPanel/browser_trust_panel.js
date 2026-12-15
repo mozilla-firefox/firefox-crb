@@ -10,7 +10,8 @@
 /* import-globals-from ../../../../base/content/browser-siteProtections.js */
 
 ChromeUtils.defineESModuleGetters(this, {
-  BreachAlertStorage: "resource://gre/modules/BreachAlertStore.sys.mjs",
+  BreachAlertStorage:
+    "moz-src:///toolkit/components/passwordmgr/BreachAlertStore.sys.mjs",
   ContentBlockingAllowList:
     "moz-src:///toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",

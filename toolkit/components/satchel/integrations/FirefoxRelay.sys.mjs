@@ -5,7 +5,7 @@
 import {
   OptInFeature,
   ParentAutocompleteOption,
-} from "resource://gre/modules/LoginHelper.sys.mjs";
+} from "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { TelemetryUtils } from "resource://gre/modules/TelemetryUtils.sys.mjs";
 import { showConfirmation } from "resource://gre/modules/FillHelpers.sys.mjs";

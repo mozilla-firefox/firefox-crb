@@ -440,10 +440,12 @@ let JSWINDOWACTORS = {
 
   LoginManager: {
     parent: {
-      esModuleURI: "resource://gre/modules/LoginManagerParent.sys.mjs",
+      esModuleURI:
+        "moz-src:///toolkit/components/passwordmgr/LoginManagerParent.sys.mjs",
     },
     child: {
-      esModuleURI: "resource://gre/modules/LoginManagerChild.sys.mjs",
+      esModuleURI:
+        "moz-src:///toolkit/components/passwordmgr/LoginManagerChild.sys.mjs",
       events: {
         "form-submission-detected": { createActor: false },
         "before-form-submission": { createActor: false },

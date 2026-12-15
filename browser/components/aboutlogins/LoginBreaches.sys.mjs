@@ -14,7 +14,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BreachAlertsData:
     "moz-src:///toolkit/components/passwordmgr/BreachAlertsData.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
 });
 
 XPCOMUtils.defineLazyPreferenceGetter(

@@ -51,11 +51,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FormLikeFactory: "resource://gre/modules/FormLikeFactory.sys.mjs",
   FormScenarios: "resource://gre/modules/FormScenarios.sys.mjs",
   FORM_SUBMISSION_REASON: "resource://gre/actors/FormHandlerChild.sys.mjs",
-  InsecurePasswordUtils: "resource://gre/modules/InsecurePasswordUtils.sys.mjs",
-  LoginAutoCompleteResult: "resource://gre/modules/LoginAutoComplete.sys.mjs",
-  LoginFormFactory: "resource://gre/modules/shared/LoginFormFactory.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
-  LoginRecipesContent: "resource://gre/modules/LoginRecipes.sys.mjs",
+  InsecurePasswordUtils:
+    "moz-src:///toolkit/components/passwordmgr/InsecurePasswordUtils.sys.mjs",
+  LoginAutoCompleteResult:
+    "moz-src:///toolkit/components/passwordmgr/LoginAutoComplete.sys.mjs",
+  LoginFormFactory:
+    "moz-src:///toolkit/components/passwordmgr/shared/LoginFormFactory.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
+  LoginRecipesContent:
+    "moz-src:///toolkit/components/passwordmgr/LoginRecipes.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(

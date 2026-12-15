@@ -27,7 +27,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   CreditCardStorageMigrator:
     "resource://autofill/AutofillStorageMigrator.sys.mjs",
   JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
   Passports: "resource://autofill/PassportStorage.sys.mjs",
   RustAutofillAddressesAdapter:

@@ -4,7 +4,7 @@ var { MigrationUtils } = ChromeUtils.importESModule(
   "moz-src:///browser/components/migration/MigrationUtils.sys.mjs"
 );
 var { LoginHelper } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginHelper.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs"
 );
 var { NetUtil } = ChromeUtils.importESModule(
   "resource://gre/modules/NetUtil.sys.mjs"

@@ -12,7 +12,7 @@ import { adaptExternalAutocompleteItem } from "resource://gre/modules/FillHelper
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
 });
 XPCOMUtils.defineLazyServiceGetter(
   lazy,

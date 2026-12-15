@@ -9,7 +9,7 @@
 
 import { LoginOriginUtils } from "moz-src:///toolkit/components/passwordmgr/shared/LoginOriginUtils.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { NewPasswordModel } from "resource://gre/modules/shared/NewPasswordModel.sys.mjs";
+import { NewPasswordModel } from "moz-src:///toolkit/components/passwordmgr/shared/NewPasswordModel.sys.mjs";
 
 class LoginHelperDOM {
   static inputTypeIsCompatibleWithUsername(input) {

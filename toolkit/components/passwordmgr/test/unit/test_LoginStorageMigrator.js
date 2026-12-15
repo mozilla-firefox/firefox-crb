@@ -14,7 +14,7 @@
 "use strict";
 
 const { LoginStorageMigrator } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginStorageMigrator.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginStorageMigrator.sys.mjs"
 );
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"

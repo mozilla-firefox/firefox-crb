@@ -13,7 +13,7 @@
 "use strict";
 
 const { LoginManagerRustStorage } = ChromeUtils.importESModule(
-  "resource://gre/modules/storage-rust.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/storage-rust.sys.mjs"
 );
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"

@@ -31,7 +31,7 @@ MOZ_SRC_FILES += [
     "shared/LoginOriginUtils.sys.mjs",
 ]
 
-EXTRA_JS_MODULES += [
+MOZ_SRC_FILES += [
     "BreachAlertStore.sys.mjs",
     "crypto-SDR.sys.mjs",
     "InsecurePasswordUtils.sys.mjs",
@@ -51,7 +51,7 @@ EXTRA_JS_MODULES += [
     "storage-rust.sys.mjs",
 ]
 
-EXTRA_JS_MODULES.shared += [
+MOZ_SRC_FILES += [
     "shared/LoginFormFactory.sys.mjs",
     "shared/NewPasswordModel.sys.mjs",
     "shared/PasswordGenerator.sys.mjs",
@@ -59,7 +59,7 @@ EXTRA_JS_MODULES.shared += [
 ]
 
 if CONFIG["OS_TARGET"] != "Android":
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "CSV.sys.mjs",
         "LoginCSVImport.sys.mjs",
         "LoginExport.sys.mjs",
@@ -67,12 +67,12 @@ if CONFIG["OS_TARGET"] != "Android":
     ]
 
 if CONFIG["OS_TARGET"] == "WINNT":
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "OSCrypto_win.sys.mjs",
     ]
 
 if CONFIG["MOZ_BUILD_APP"] == "browser" or CONFIG["MOZ_SUITE"]:
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "LoginManagerContextMenu.sys.mjs",
     ]
 

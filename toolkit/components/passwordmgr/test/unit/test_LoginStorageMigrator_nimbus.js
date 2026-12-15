@@ -10,7 +10,7 @@ const { NimbusTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/NimbusTestUtils.sys.mjs"
 );
 const { LoginStorageMigrator } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginStorageMigrator.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginStorageMigrator.sys.mjs"
 );
 
 const FEATURE_ID = "logins-rust-storage";

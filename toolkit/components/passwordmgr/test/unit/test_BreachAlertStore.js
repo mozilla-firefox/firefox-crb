@@ -4,7 +4,7 @@
 "use strict";
 
 const { BreachAlertStorage } = ChromeUtils.importESModule(
-  "resource://gre/modules/BreachAlertStore.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/BreachAlertStore.sys.mjs"
 );
 
 let breachAlertStorage;

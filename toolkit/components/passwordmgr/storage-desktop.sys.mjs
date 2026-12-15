@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { LoginManagerStorage_json } from "resource://gre/modules/storage-json.sys.mjs";
-import { LoginManagerRustStorage } from "resource://gre/modules/storage-rust.sys.mjs";
-import { LoginStorageMigrator } from "resource://gre/modules/LoginStorageMigrator.sys.mjs";
+import { LoginManagerStorage_json } from "moz-src:///toolkit/components/passwordmgr/storage-json.sys.mjs";
+import { LoginManagerRustStorage } from "moz-src:///toolkit/components/passwordmgr/storage-rust.sys.mjs";
+import { LoginStorageMigrator } from "moz-src:///toolkit/components/passwordmgr/LoginStorageMigrator.sys.mjs";
 
 // The class name of the error that aborted initialization. XPCOM exceptions
 // all construct "Exception"; their `name` carries the result code instead.

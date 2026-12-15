@@ -97,7 +97,7 @@ Services.prefs
   // Touch the recipeParentPromise lazy getter so we don't get
   // `this._recipeManager is undefined` errors during tests.
   const { LoginManagerParent } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginManagerParent.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginManagerParent.sys.mjs"
   );
   void LoginManagerParent.recipeParentPromise;
 }

@@ -9,7 +9,7 @@
 
 import { ChromeMigrationUtils } from "moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs";
 
-import { OSCrypto } from "resource://gre/modules/OSCrypto_win.sys.mjs";
+import { OSCrypto } from "moz-src:///toolkit/components/passwordmgr/OSCrypto_win.sys.mjs";
 
 /**
  * These constants should match those from Chromium.

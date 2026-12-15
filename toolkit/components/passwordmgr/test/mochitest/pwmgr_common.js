@@ -17,7 +17,7 @@ LoginTestUtils.setAssertReporter(
 );
 
 const { LoginHelper } = SpecialPowers.ChromeUtils.importESModule(
-  "resource://gre/modules/LoginHelper.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs"
 );
 
 const { LENGTH: GENERATED_PASSWORD_LENGTH, REGEX: GENERATED_PASSWORD_REGEX } =
@@ -1019,7 +1019,7 @@ SimpleTest.registerCleanupFunction(() => {
   runInParent(async function cleanupParent() {
     // eslint-disable-next-line no-shadow
     const { LoginManagerParent } = ChromeUtils.importESModule(
-      "resource://gre/modules/LoginManagerParent.sys.mjs"
+      "moz-src:///toolkit/components/passwordmgr/LoginManagerParent.sys.mjs"
     );
 
     // Remove all logins and disabled hosts

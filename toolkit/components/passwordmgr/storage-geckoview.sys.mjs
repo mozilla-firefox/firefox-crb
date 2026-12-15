@@ -6,7 +6,7 @@
  * LoginManagerStorage implementation for GeckoView
  */
 
-import { LoginManagerStorage_json } from "resource://gre/modules/storage-json.sys.mjs";
+import { LoginManagerStorage_json } from "moz-src:///toolkit/components/passwordmgr/storage-json.sys.mjs";
 
 const lazy = {};
 

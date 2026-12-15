@@ -496,7 +496,7 @@ add_task(async function test_context_menu_open_management() {
  */
 add_task(async function test_context_menu_dismissed_before_logins_arrive() {
   const { LoginManagerContextMenu } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginManagerContextMenu.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginManagerContextMenu.sys.mjs"
   );
   const findLogins = LoginManagerContextMenu._findLogins;
   let releaseLogins;

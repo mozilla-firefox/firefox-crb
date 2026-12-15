@@ -11,8 +11,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   FXA_PWDMGR_HOST: "resource://gre/modules/FxAccountsCommon.sys.mjs",
   FXA_PWDMGR_REALM: "resource://gre/modules/FxAccountsCommon.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
-  LoginStore: "resource://gre/modules/LoginStore.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
+  LoginStore: "moz-src:///toolkit/components/passwordmgr/LoginStore.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "logger", () => {

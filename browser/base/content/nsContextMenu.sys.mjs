@@ -19,9 +19,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   GenAI: "moz-src:///browser/components/genai/GenAI.sys.mjs",
   LinkPreview: "moz-src:///browser/components/genai/LinkPreview.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
   LoginManagerContextMenu:
-    "resource://gre/modules/LoginManagerContextMenu.sys.mjs",
+    "moz-src:///toolkit/components/passwordmgr/LoginManagerContextMenu.sys.mjs",
   MiniWindowManager:
     "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
@@ -395,7 +395,7 @@ export class nsContextMenu {
     this.window.InlineSpellCheckerUI.uninit();
     if (
       Cu.isESModuleLoaded(
-        "resource://gre/modules/LoginManagerContextMenu.sys.mjs"
+        "moz-src:///toolkit/components/passwordmgr/LoginManagerContextMenu.sys.mjs"
       )
     ) {
       lazy.LoginManagerContextMenu.clearLoginsFromMenu(this.document);

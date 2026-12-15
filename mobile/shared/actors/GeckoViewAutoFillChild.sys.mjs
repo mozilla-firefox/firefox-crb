@@ -9,7 +9,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   FormLikeFactory: "resource://gre/modules/FormLikeFactory.sys.mjs",
-  LoginManagerChild: "resource://gre/modules/LoginManagerChild.sys.mjs",
+  LoginManagerChild:
+    "moz-src:///toolkit/components/passwordmgr/LoginManagerChild.sys.mjs",
 });
 
 export class GeckoViewAutoFillChild extends GeckoViewActorChild {

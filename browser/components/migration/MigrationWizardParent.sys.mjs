@@ -23,7 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/migration/FirefoxProfileMigrator.sys.mjs",
   InternalTestingProfileMigrator:
     "moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs",
-  LoginCSVImport: "resource://gre/modules/LoginCSVImport.sys.mjs",
+  LoginCSVImport:
+    "moz-src:///toolkit/components/passwordmgr/LoginCSVImport.sys.mjs",
   MigrationWizardConstants:
     "chrome://browser/content/migration/migration-wizard-constants.mjs",
   PasswordFileMigrator:

@@ -14,9 +14,10 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   LoginBreaches:
     "moz-src:///browser/components/aboutlogins/LoginBreaches.sys.mjs",
-  LoginCSVImport: "resource://gre/modules/LoginCSVImport.sys.mjs",
-  LoginExport: "resource://gre/modules/LoginExport.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginCSVImport:
+    "moz-src:///toolkit/components/passwordmgr/LoginCSVImport.sys.mjs",
+  LoginExport: "moz-src:///toolkit/components/passwordmgr/LoginExport.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
   MigrationUtils:
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",

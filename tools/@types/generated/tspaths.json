@@ -5824,17 +5824,11 @@
       "resource://gre/modules/Bookmarks.sys.mjs": [
         "../../../toolkit/components/places/Bookmarks.sys.mjs"
       ],
-      "resource://gre/modules/BreachAlertStore.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/BreachAlertStore.sys.mjs"
-      ],
       "resource://gre/modules/BrowserTelemetryUtils.sys.mjs": [
         "../../../toolkit/modules/BrowserTelemetryUtils.sys.mjs"
       ],
       "resource://gre/modules/BrowserUtils.sys.mjs": [
         "../../../toolkit/modules/BrowserUtils.sys.mjs"
-      ],
-      "resource://gre/modules/CSV.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/CSV.sys.mjs"
       ],
       "resource://gre/modules/CanonicalJSON.sys.mjs": [
         "../../../toolkit/modules/CanonicalJSON.sys.mjs"
@@ -6250,9 +6244,6 @@
       "resource://gre/modules/InlineSpellCheckerContent.sys.mjs": [
         "../../../toolkit/modules/InlineSpellCheckerContent.sys.mjs"
       ],
-      "resource://gre/modules/InsecurePasswordUtils.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/InsecurePasswordUtils.sys.mjs"
-      ],
       "resource://gre/modules/Integration.sys.mjs": [
         "../../../toolkit/modules/Integration.sys.mjs"
       ],
@@ -6283,45 +6274,6 @@
       "resource://gre/modules/LogManager.sys.mjs": [
         "../../../toolkit/modules/LogManager.sys.mjs"
       ],
-      "resource://gre/modules/LoginAutoComplete.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginAutoComplete.sys.mjs"
-      ],
-      "resource://gre/modules/LoginCSVImport.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginCSVImport.sys.mjs"
-      ],
-      "resource://gre/modules/LoginExport.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginExport.sys.mjs"
-      ],
-      "resource://gre/modules/LoginHelper.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginHelper.sys.mjs"
-      ],
-      "resource://gre/modules/LoginManager.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginManager.sys.mjs"
-      ],
-      "resource://gre/modules/LoginManagerChild.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginManagerChild.sys.mjs"
-      ],
-      "resource://gre/modules/LoginManagerContextMenu.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginManagerContextMenu.sys.mjs"
-      ],
-      "resource://gre/modules/LoginManagerParent.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginManagerParent.sys.mjs"
-      ],
-      "resource://gre/modules/LoginManagerPrompter.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginManagerPrompter.sys.mjs"
-      ],
-      "resource://gre/modules/LoginRecipes.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginRecipes.sys.mjs"
-      ],
-      "resource://gre/modules/LoginRelatedRealms.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginRelatedRealms.sys.mjs"
-      ],
-      "resource://gre/modules/LoginStorageMigrator.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginStorageMigrator.sys.mjs"
-      ],
-      "resource://gre/modules/LoginStore.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/LoginStore.sys.mjs"
-      ],
       "resource://gre/modules/MatchURLFilters.sys.mjs": [
         "../../../toolkit/components/extensions/MatchURLFilters.sys.mjs"
       ],
@@ -6349,9 +6301,6 @@
       "resource://gre/modules/NewTabUtils.sys.mjs": [
         "../../../toolkit/modules/NewTabUtils.sys.mjs"
       ],
-      "resource://gre/modules/OSCrypto_win.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/OSCrypto_win.sys.mjs"
-      ],
       "resource://gre/modules/OSKeyStore.sys.mjs": [
         "../../../toolkit/modules/OSKeyStore.sys.mjs"
       ],
@@ -6372,9 +6321,6 @@
       ],
       "resource://gre/modules/PageThumbs.sys.mjs": [
         "../../../toolkit/components/thumbnails/PageThumbs.sys.mjs"
-      ],
-      "resource://gre/modules/PasswordRulesManager.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/PasswordRulesManager.sys.mjs"
       ],
       "resource://gre/modules/PermissionsUtils.sys.mjs": [
         "../../../toolkit/modules/PermissionsUtils.sys.mjs"
@@ -6735,24 +6681,6 @@
       ],
       "resource://gre/modules/shared/Constants.ios.mjs": [
         "../../../toolkit/components/formautofill/Constants.ios.mjs"
-      ],
-      "resource://gre/modules/shared/LoginFormFactory.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/shared/LoginFormFactory.sys.mjs"
-      ],
-      "resource://gre/modules/shared/NewPasswordModel.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/shared/NewPasswordModel.sys.mjs"
-      ],
-      "resource://gre/modules/shared/PasswordGenerator.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/shared/PasswordGenerator.sys.mjs"
-      ],
-      "resource://gre/modules/shared/PasswordRulesParser.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs"
-      ],
-      "resource://gre/modules/storage-json.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/storage-json.sys.mjs"
-      ],
-      "resource://gre/modules/storage-rust.sys.mjs": [
-        "../../../toolkit/components/passwordmgr/storage-rust.sys.mjs"
       ],
       "resource://gre/modules/subprocess/subprocess_common.sys.mjs": [
         "../../../toolkit/modules/subprocess/subprocess_common.sys.mjs"

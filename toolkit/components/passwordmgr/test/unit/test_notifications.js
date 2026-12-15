@@ -196,7 +196,7 @@ add_task(async function test_notifications() {
 
 add_task(async function test_notifications_gated_by_isActive() {
   const { LoginManager } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginManager.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginManager.sys.mjs"
   );
 
   // LoginManagerStorage is a static singleton — all LoginManager instances

@@ -232,7 +232,7 @@ add_task(
 
 async function getJsonStorage() {
   const { LoginManager } = ChromeUtils.importESModule(
-    "resource://gre/modules/LoginManager.sys.mjs"
+    "moz-src:///toolkit/components/passwordmgr/LoginManager.sys.mjs"
   );
   const lm = new LoginManager();
   await lm.initializationPromise;

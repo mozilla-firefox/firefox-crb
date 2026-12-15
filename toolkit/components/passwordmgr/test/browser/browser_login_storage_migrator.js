@@ -15,10 +15,10 @@ const { LoginManagerStorage } = ChromeUtils.importESModule(
   "resource://passwordmgr/passwordstorage.sys.mjs"
 );
 const { LoginManagerRustStorage } = ChromeUtils.importESModule(
-  "resource://gre/modules/storage-rust.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/storage-rust.sys.mjs"
 );
 const { LoginStorageMigrator } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginStorageMigrator.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginStorageMigrator.sys.mjs"
 );
 
 const PREF_ENABLED = "signon.storage.rust.enabled";

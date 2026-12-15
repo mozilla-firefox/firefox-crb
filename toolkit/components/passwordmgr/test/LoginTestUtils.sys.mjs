@@ -84,7 +84,7 @@ export const LoginTestUtils = {
 
   resetGeneratedPasswordsCache() {
     let { LoginManagerParent } = ChromeUtils.importESModule(
-      "resource://gre/modules/LoginManagerParent.sys.mjs"
+      "moz-src:///toolkit/components/passwordmgr/LoginManagerParent.sys.mjs"
     );
     LoginManagerParent.getGeneratedPasswordsByPrincipalOrigin().clear();
   },
@@ -491,7 +491,7 @@ LoginTestUtils.testData = {
 LoginTestUtils.recipes = {
   getRecipeParent() {
     let { LoginManagerParent } = ChromeUtils.importESModule(
-      "resource://gre/modules/LoginManagerParent.sys.mjs"
+      "moz-src:///toolkit/components/passwordmgr/LoginManagerParent.sys.mjs"
     );
     if (!LoginManagerParent.recipeParentPromise) {
       return null;

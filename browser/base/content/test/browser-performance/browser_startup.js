@@ -100,7 +100,7 @@ const startupPhases = {
     denylist: {
       modules: new Set([
         "resource://gre/modules/AsyncPrefs.sys.mjs",
-        "resource://gre/modules/LoginManagerContextMenu.sys.mjs",
+        "moz-src:///toolkit/components/passwordmgr/LoginManagerContextMenu.sys.mjs",
         "resource://pdf.js/PdfStreamConverter.sys.mjs",
       ]),
     },

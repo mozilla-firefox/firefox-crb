@@ -5,10 +5,11 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
-  PasswordGenerator: "resource://gre/modules/shared/PasswordGenerator.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
+  PasswordGenerator:
+    "moz-src:///toolkit/components/passwordmgr/shared/PasswordGenerator.sys.mjs",
   PasswordRulesParser:
-    "resource://gre/modules/shared/PasswordRulesParser.sys.mjs",
+    "moz-src:///toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
 });
 

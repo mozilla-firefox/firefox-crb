@@ -55,7 +55,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PassportRecord:
     "moz-src:///toolkit/components/formautofill/shared/PassportRecord.sys.mjs",
   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
-  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  LoginHelper: "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs",
 });
 
 // The primary password prompt is the one passwordmgr shows for the same NSS

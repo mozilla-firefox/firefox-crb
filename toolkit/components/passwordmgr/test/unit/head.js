@@ -13,10 +13,10 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
 const { LoginRecipesContent, LoginRecipesParent } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginRecipes.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginRecipes.sys.mjs"
 );
 const { LoginHelper } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginHelper.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs"
 );
 const { FileTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/FileTestUtils.sys.mjs"

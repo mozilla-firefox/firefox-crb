@@ -7,7 +7,7 @@ const UI_VERSION = 157;
 const NIGHTLY_ONLY_DATA_MIGRATION = 158;
 
 const { LoginHelper } = ChromeUtils.importESModule(
-  "resource://gre/modules/LoginHelper.sys.mjs"
+  "moz-src:///toolkit/components/passwordmgr/LoginHelper.sys.mjs"
 );
 const { FormAutofillUtils } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
