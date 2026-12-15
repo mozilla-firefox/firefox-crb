@@ -253,6 +253,10 @@ class EncoderTemplate : public DOMEventTargetHelper {
   template <typename Func>
   void QueueATask(const char* aName, Func&& aSteps);
 
+  // Queue a task that closes the encoder with aResult, unless the encoder is
+  // reset or closed before the task runs.
+  void QueueErrorTask(const char* aName, const nsresult& aResult);
+
   MessageProcessedResult ProcessConfigureMessage(
       RefPtr<ConfigureMessage> aMessage);
 
