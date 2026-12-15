@@ -11,6 +11,7 @@ import {
   GET_NAVIGATION_INFO,
   SEARCH_THE_WEB,
   GENERATE_AITAB,
+  LEGACY_GENERATE_AITAB,
   isAITabModification,
 } from "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs";
 
@@ -58,35 +59,41 @@ function urlListChips(items, getLabel) {
 }
 
 /**
+ * The action log rows of a Smart Page tool call.
+ *
+ * @type {{ label: ActionLogLabel, pendingLabel: ActionLogLabel }}
+ */
+const AITAB_ACTION_LOG_CONFIG = {
+  label: (body, args) => {
+    if (!body?.page) {
+      return {
+        l10nId: isAITabModification(args?.modify_slug)
+          ? "smartwindow-aitab-updating-an-aitab-failed"
+          : "smartwindow-aitab-creating-an-aitab-failed",
+      };
+    }
+    return {
+      l10nId: isAITabModification(args?.modify_slug)
+        ? "smartwindow-aitab-updated-an-aitab"
+        : "smartwindow-aitab-created-an-aitab",
+    };
+  },
+  pendingLabel: args => ({
+    l10nId: isAITabModification(args?.modify_slug)
+      ? "smartwindow-aitab-updating"
+      : "smartwindow-aitab-creating",
+  }),
+};
+
+/**
  * UI metadata used by the action log - keyed by tool name
  *
  * @type {Map<string, { show: boolean, label: ActionLogLabel, pendingLabel: ActionLogLabel }>}
  */
 const TOOL_ACTION_LOG_CONFIG = new Map([
-  [
-    GENERATE_AITAB,
-    {
-      label: (body, args) => {
-        if (!body?.page) {
-          return {
-            l10nId: isAITabModification(args?.modify_slug)
-              ? "smartwindow-aitab-updating-an-aitab-failed"
-              : "smartwindow-aitab-creating-an-aitab-failed",
-          };
-        }
-        return {
-          l10nId: isAITabModification(args?.modify_slug)
-            ? "smartwindow-aitab-updated-an-aitab"
-            : "smartwindow-aitab-created-an-aitab",
-        };
-      },
-      pendingLabel: args => ({
-        l10nId: isAITabModification(args?.modify_slug)
-          ? "smartwindow-aitab-updating"
-          : "smartwindow-aitab-creating",
-      }),
-    },
-  ],
+  [GENERATE_AITAB, AITAB_ACTION_LOG_CONFIG],
+  // A conversation saved before the tool was renamed keeps its row.
+  [LEGACY_GENERATE_AITAB, AITAB_ACTION_LOG_CONFIG],
   [
     GET_OPEN_TABS,
     {

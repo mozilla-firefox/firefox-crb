@@ -4,7 +4,7 @@
 "use strict";
 
 // End-to-end page generation with only the LLM mocked: the chat model calls the
-// generate_page tool through Chat.fetchWithHistory, and the source pages are
+// create_smart_page tool through Chat.fetchWithHistory, and the source pages are
 // served over HTTP and read through the real GetPageContent, so this covers
 // tool dispatch, extraction, prompt assembly, page validation, metadata
 // derivation and storage.
@@ -84,12 +84,12 @@ function servePage() {
 }
 
 /**
- * Have the chat model call generate_page. Answer the generation request before
+ * Have the chat model call create_smart_page. Answer the generation request before
  * awaiting the tool's result.
  *
  * @param {MockEngineManager} mockEngine
  * @param {ChatConversation} conversation
- * @param {object} toolParams - The generate_page arguments.
+ * @param {object} toolParams - The create_smart_page arguments.
  */
 function generatePage(mockEngine, conversation, toolParams) {
   return callTool(mockEngine, conversation, {
@@ -99,7 +99,7 @@ function generatePage(mockEngine, conversation, toolParams) {
 }
 
 /**
- * The page a successful generate_page call stored.
+ * The page a successful create_smart_page call stored.
  *
  * @param {{body: object|string}} result - What `generatePage()` resolved with.
  */

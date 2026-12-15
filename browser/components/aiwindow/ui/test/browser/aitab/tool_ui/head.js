@@ -66,7 +66,7 @@ function useAITabToolUIWindow({ windowPerTest = false, prefs = [] } = {}) {
 
 /**
  * Asks the chat for a page about the source page and answers with a
- * generate_page tool call.
+ * create_smart_page tool call.
  *
  * @param {Window} win - The AI Window whose selected tab hosts the chat.
  * @param {MockEngineManager} mockEngine - The mock answering the chat request.
@@ -86,7 +86,7 @@ async function startAITabGeneration(win, mockEngine) {
       {
         id: "aitab-call",
         function: {
-          name: "generate_page",
+          name: "create_smart_page",
           arguments: JSON.stringify({
             url_list: [SOURCE_URL],
             focus: "Lisbon hotels",
