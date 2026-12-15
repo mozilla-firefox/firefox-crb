@@ -10,6 +10,8 @@ import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContext
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContract
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessEvaluation
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
+import org.mozilla.fenix.ui.efficiency.helpers.SwipeDirection
+import org.mozilla.fenix.ui.efficiency.helpers.opposite
 import org.mozilla.fenix.ui.efficiency.logging.TimedReporter
 
 /**
@@ -361,6 +363,39 @@ fun <T : VerbHost> T.driveUntil(
     if (dumpOnFailure) dumpFailure("$verb failed: ${selector.description}")
     throw AssertionError(message)
 }
+
+/**
+ * Bring [selector] into view when it may lie on either side of the current position: [driveUntil] in [primary] up to
+ * [maxSwipes] times, and on a miss reverse and go up to twice as far (to cross back past the start). Both passes reuse
+ * the same [driveUntil] scroll loop - its presence check, settle and reporting - so a target found on the reverse pass
+ * still succeeds and only a target found on neither throws (from the reverse pass, which alone dumps the screen).
+ *
+ * @return the receiver
+ */
+fun <T : VerbHost> T.driveUntilEitherDirection(
+    verb: String,
+    selector: Selector,
+    primary: SwipeDirection,
+    maxSwipes: Int,
+    probe: (UiElement) -> Boolean = { ElementState.probe(it, ElementState.Trait.DISPLAYED) },
+    settle: () -> Unit = {},
+    step: (SwipeDirection) -> Unit,
+): T =
+    try {
+        driveUntil(verb, selector, maxSwipes, want = true, probe = probe, settle = settle) { step(primary) }
+    } catch (_: AssertionError) {
+        driveUntil(
+            verb,
+            selector,
+            maxSwipes * 2,
+            want = true,
+            dumpOnFailure = true,
+            probe = probe,
+            settle = settle,
+        ) {
+            step(primary.opposite())
+        }
+    }
 
 /**
  * Poll a condition with no selector behind it - the soft keyboard being up, a foreign package coming to the

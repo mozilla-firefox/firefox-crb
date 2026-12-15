@@ -107,17 +107,28 @@ class SettingsAddonsManagerPage(composeRule: AndroidComposeTestRule<HomeActivity
     }
 
     /**
-     * Opens the detail screen for the installed [addonTitle], toggles it off, and returns to the add-ons manager list.
-     * Mirrors the legacy openDetailedMenuForAddon + disableExtension + waitUntilSnackbarGone + goBack flow.
+     * Opens the detail screen for the installed [addonTitle] and drives its enable/disable toggle to [enabled], then
+     * returns to the add-ons manager list. Reads the switch first and taps only when it is not already in the requested
+     * state - a blind toggle would flip the wrong way if the starting state changed (e.g. across a restart) - then
+     * verifies the switch ends up in [enabled] before going back. Enabling and disabling drive the same
+     * `enable_switch`, so one helper covers both. Mirrors the legacy openDetailedMenuForAddon +
+     * enableExtension/disableExtension + waitUntilSnackbarGone + goBack flow.
      */
-    fun disableInstalledExtension(addonTitle: String): SettingsAddonsManagerPage {
-        mozVerify(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle))
+    fun toggleInstalledExtension(addonTitle: String, enabled: Boolean): SettingsAddonsManagerPage {
+        mozVerify(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle), applyPreconditions = true)
         mozClick(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle))
         mozVerify(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
-        mozClick(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
-        // The "extension disabled" snackbar overlays the toolbar; wait it out before navigating back,
-        // mirroring the legacy waitUntilSnackbarGone.
-        mozWaitUntilAbsent(BrowserPageSelectors.SNACKBAR)
+        if (mozIsElementChecked(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE) != enabled) {
+            mozClick(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
+            // The enabled/disabled snackbar overlays the toolbar; wait it out before navigating back,
+            // mirroring the legacy waitUntilSnackbarGone.
+            mozWaitUntilAbsent(BrowserPageSelectors.SNACKBAR)
+        }
+        if (enabled) {
+            mozVerifyElementIsChecked(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
+        } else {
+            mozVerifyElementIsNotChecked(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
+        }
         mozClick(SettingsAddonsManagerSelectors.NAVIGATE_BACK_TOOLBAR_BUTTON)
         return this
     }
