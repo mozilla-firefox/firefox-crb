@@ -212,6 +212,7 @@ import org.mozilla.fenix.theme.ThemeManager
 import org.mozilla.fenix.theme.getTheme
 import org.mozilla.fenix.translations.TranslationsAIControllableFeatureRegistrar
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
+import org.mozilla.fenix.translations.text.TranslateTextActivityToggle
 import org.mozilla.fenix.utils.AccessibilityUtils.announcePrivateModeForAccessibility
 import org.mozilla.fenix.utils.Settings
 import org.mozilla.fenix.utils.changeAppLauncherIcon
@@ -287,6 +288,16 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 scope = lifecycleScope,
             )
         }
+    }
+
+    private val translateTextActivityToggle by lazy {
+        TranslateTextActivityToggle(
+            context = applicationContext,
+            browserStore = components.core.store,
+            translationsEnabledSettings = TranslationsEnabledSettings.dataStore(this),
+            scope = lifecycleScope,
+            isFeatureEnabled = FeatureFlags.translateTextAction,
+        )
     }
 
     private val defaultPinnedSitesBinding by lazy {
@@ -696,6 +707,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
             tabGroupsToolbarHighlightBinding,
             components.core.summarizationSettingsBinding,
             translationsAIControllableFeatureRegistrar,
+            translateTextActivityToggle,
             ipProtectionPrompter,
             privacyReportNotificationScheduler,
         )

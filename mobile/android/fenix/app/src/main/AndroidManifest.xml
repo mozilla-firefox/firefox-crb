@@ -700,6 +700,24 @@
             android:excludeFromRecents="true"
             />
 
+        <activity
+            android:name=".translations.text.TranslateTextActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AppCompat.Translucent">
+            <intent-filter android:label="@string/translate_text_action">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.TRANSLATE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity android:name=".widget.LensSearchActivity"
             android:theme="@style/Theme.LensCamera"
             android:taskAffinity=""
