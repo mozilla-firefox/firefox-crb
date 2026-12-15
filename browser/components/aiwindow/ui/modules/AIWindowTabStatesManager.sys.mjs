@@ -3,6 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+import { AIWINDOW_EVENT } from "moz-src:///browser/components/aiwindow/ui/modules/AIWindowConstants.sys.mjs";
 import { getKeepSidebarOpenState } from "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs";
 
 const SIDEBAR_EMPTY_CLOSE_COUNT_PREF =
@@ -91,6 +92,8 @@ export class AIWindowTabStatesManager {
    * Promise that resolves when the initial sidebar restore is complete
    */
   #restorePromise;
+
+  #sidebarSelectionId = 0;
 
   constructor(win) {
     this.#init(win);
@@ -233,6 +236,8 @@ export class AIWindowTabStatesManager {
       this.#onAIWindowConnected
     );
 
+    this.#window.addEventListener(AIWINDOW_EVENT.READY, this.#onAIWindowReady);
+
     this.#window.addEventListener(
       "ai-window:opened-conversation",
       this.#onConversationOpened
@@ -254,12 +259,12 @@ export class AIWindowTabStatesManager {
     );
 
     this.#window.addEventListener(
-      "ai-window:context-chips-changed",
+      AIWINDOW_EVENT.CONTEXT_CHIPS_CHANGED,
       this.#onContextChipsChanged
     );
 
     this.#window.addEventListener(
-      "ai-window:sidebar-toggle",
+      AIWINDOW_EVENT.SIDEBAR_TOGGLE,
       this.#onSidebarToggle
     );
 
@@ -289,6 +294,11 @@ export class AIWindowTabStatesManager {
     );
 
     this.#window.removeEventListener(
+      AIWINDOW_EVENT.READY,
+      this.#onAIWindowReady
+    );
+
+    this.#window.removeEventListener(
       "ai-window:opened-conversation",
       this.#onConversationOpened
     );
@@ -309,12 +319,12 @@ export class AIWindowTabStatesManager {
     );
 
     this.#window.removeEventListener(
-      "ai-window:context-chips-changed",
+      AIWINDOW_EVENT.CONTEXT_CHIPS_CHANGED,
       this.#onContextChipsChanged
     );
 
     this.#window.removeEventListener(
-      "ai-window:sidebar-toggle",
+      AIWINDOW_EVENT.SIDEBAR_TOGGLE,
       this.#onSidebarToggle
     );
 
@@ -409,12 +419,19 @@ export class AIWindowTabStatesManager {
     }
 
     const tab = event.target;
+    const selectionId = ++this.#sidebarSelectionId;
     const tabUrl = tab.linkedBrowser?.currentURI?.spec ?? "";
 
     // AI Window tab doesn't need sidebar
     if (tabUrl === lazy.AIWINDOW_URL) {
       lazy.AIWindowUI.restoreMemoriesState(this.#window, tab);
       lazy.AIWindowUI.closeSidebar(this.#window);
+      this.#dispatchSidebarPolicyApplied(
+        tab,
+        "tab-select",
+        tabUrl,
+        selectionId
+      );
       return;
     }
 
@@ -427,7 +444,10 @@ export class AIWindowTabStatesManager {
     // then hand off to #onTabRestoring rather than opening a fresh empty conversation
     if (!tabState?.state?.conversationId) {
       await Promise.resolve();
-      if (this.#window?.gBrowser.selectedTab !== tab) {
+      if (
+        this.#window?.gBrowser.selectedTab !== tab ||
+        selectionId !== this.#sidebarSelectionId
+      ) {
         return;
       }
       if (
@@ -450,10 +470,40 @@ export class AIWindowTabStatesManager {
         EMPTY_SMARTBAR_INPUT_STATE
       );
       lazy.AIWindowUI.closeSidebar(this.#window);
-      return;
+    } else {
+      await this.#openSidebarForTab(tab, tabState);
     }
 
-    await this.#openSidebarForTab(tab, tabState);
+    this.#dispatchSidebarPolicyApplied(tab, "tab-select", tabUrl, selectionId);
+  }
+
+  /**
+   * Reports the visibility decision for a tab, including an already closed sidebar.
+   *
+   * @param {MozTabbrowserTab} tab - The tab whose sidebar policy ran.
+   * @param {"tab-select"|"location-change"} source - What triggered the decision.
+   * @param {string} pageUrl - The page the decision applies to.
+   * @param {number} selectionId - The selection when the policy began.
+   */
+  #dispatchSidebarPolicyApplied(tab, source, pageUrl, selectionId) {
+    const win = this.#window;
+    if (
+      win?.gBrowser.selectedTab !== tab ||
+      selectionId !== this.#sidebarSelectionId ||
+      tab.linkedBrowser?.currentURI?.spec !== pageUrl
+    ) {
+      return;
+    }
+    win.dispatchEvent(
+      new win.CustomEvent("ai-window:sidebar-policy-applied", {
+        detail: {
+          tab,
+          source,
+          pageUrl,
+          isOpen: lazy.AIWindowUI.isSidebarOpen(win),
+        },
+      })
+    );
   }
 
   /**
@@ -505,24 +555,22 @@ export class AIWindowTabStatesManager {
    * @private
    */
   async #openSidebarForTab(tab, tabState) {
+    const selectionId = this.#sidebarSelectionId;
     let conversation = tabState.state?.conversation ?? null;
 
     if (tabState?.state?.conversationId && !conversation) {
       conversation = await this.#computeConversation(tab, tabState);
 
       // Bail if the user switched tabs while we were awaiting the DB lookup.
-      if (this.#window?.gBrowser.selectedTab !== tab) {
+      if (
+        this.#window?.gBrowser.selectedTab !== tab ||
+        selectionId !== this.#sidebarSelectionId
+      ) {
         return;
       }
     }
 
     lazy.AIWindowUI.openSidebar(this.#window, conversation);
-    this.#updateSidebarState(tabState);
-
-    lazy.AIWindowUI.updateSidebarModel(
-      this.#window,
-      this.#resolveTabModelChoice(tabState)
-    );
   }
 
   /**
@@ -680,6 +728,9 @@ export class AIWindowTabStatesManager {
     if (!tabState.state?.conversationId) {
       this.#getTabState(tab, { conversationId });
     }
+    if (mode === "sidebar") {
+      return;
+    }
     const { input } = tabState.state;
 
     const storedConversationId =
@@ -706,26 +757,49 @@ export class AIWindowTabStatesManager {
         tabState.state.input ?? EMPTY_SMARTBAR_INPUT_STATE
       );
     }
-
-    // Update the sidebar input and model when the sidebar ai-window connects
-    if (mode === "sidebar" && selectedTab === tab) {
-      this.#updateSidebarState(tabState);
-      lazy.AIWindowUI.updateSidebarModel(
-        this.#window,
-        this.#resolveTabModelChoice(tabState)
-      );
-    }
   };
 
-  #updateSidebarState(tabState) {
+  /** @param {AIWindowStateEvent} event The Smart Window readiness event. */
+  #onAIWindowReady = event => {
+    const { mode, tab } = event.detail;
+    if (mode !== "sidebar" || tab !== this.#window.gBrowser.selectedTab) {
+      return;
+    }
+
+    const tabState = this.#getTabState(tab);
+    this.#updateSidebarState(tab, tabState);
+  };
+
+  #updateSidebarState(tab, tabState) {
+    const win = this.#window;
+    if (
+      tab !== win.gBrowser.selectedTab ||
+      !lazy.AIWindowUI.isSidebarOpen(win)
+    ) {
+      return;
+    }
+    const browser = win.document.getElementById(lazy.AIWindowUI.BROWSER_ID);
+    if (!lazy.AIWindowUI.findAiWindow(browser)?.smartbar) {
+      return;
+    }
+
     lazy.AIWindowUI.updateSidebarInput(
-      this.#window,
+      win,
       tabState?.state?.input ?? EMPTY_SMARTBAR_INPUT_STATE
     );
     lazy.AIWindowUI.updateSidebarContextChips(
-      this.#window,
+      win,
       tabState?.state?.contextChips,
       tabState?.state?.removedImplicitContextChip
+    );
+    lazy.AIWindowUI.updateSidebarModel(
+      win,
+      this.#resolveTabModelChoice(tabState)
+    );
+    win.dispatchEvent(
+      new win.CustomEvent("ai-window:sidebar-tab-state-applied", {
+        detail: { tab },
+      })
     );
   }
 
@@ -998,8 +1072,9 @@ export class AIWindowTabStatesManager {
           this.#window,
           currentTabState?.state?.conversation ?? null
         );
+      } else {
+        this.#updateSidebarState(tab, currentTabState);
       }
-      this.#updateSidebarState(currentTabState);
     } else {
       this.#updateEmptyCloseCount(
         currentTabState?.state?.conversation ?? null,
@@ -1087,6 +1162,8 @@ export class AIWindowTabStatesManager {
         }
 
         const tab = this.#window.gBrowser.selectedTab;
+        const selectionId = this.#sidebarSelectionId;
+        const pageUrl = locationURI.spec;
         let tabState = this.#tabStates.get(tab);
 
         lazy.AIWindowUI.updateNewChatContent(this.#window, true);
@@ -1096,7 +1173,7 @@ export class AIWindowTabStatesManager {
         }
 
         // If the new URL is going away from fullpage mode
-        const isAiWindowUrl = locationURI.spec === lazy.AIWINDOW_URL;
+        const isAiWindowUrl = pageUrl === lazy.AIWINDOW_URL;
 
         if (!isAiWindowUrl) {
           lazy.SmartWindowTelemetry.recordUriLoad();
@@ -1122,15 +1199,18 @@ export class AIWindowTabStatesManager {
             input: EMPTY_SMARTBAR_INPUT_STATE,
           });
           await this.#openSidebarForTab(tab, tabState);
-          return;
-        }
-
-        if (!isAiWindowUrl && lazy.AIWindowUI.isSidebarOpen(this.#window)) {
+        } else if (!isAiWindowUrl && isSidebarOpen) {
           lazy.AIWindowUI.updateSidebarInput(
             this.#window,
             tabState.state.input ?? EMPTY_SMARTBAR_INPUT_STATE
           );
         }
+        this.#dispatchSidebarPolicyApplied(
+          tab,
+          "location-change",
+          pageUrl,
+          selectionId
+        );
       },
 
       onStateChange() {},
