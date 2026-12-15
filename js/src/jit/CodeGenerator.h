@@ -129,6 +129,11 @@ class CodeGenerator final : public CodeGeneratorSpecific {
   void visitOutOfLineCallPostWriteElementBarrier(
       OutOfLineCallPostWriteElementBarrier* ool);
 
+  // Call a wasm GC allocation builtin taking the instance and then `args`.
+  void callWasmAllocFun(LInstruction* lir, wasm::SymbolicAddress fun,
+                        std::initializer_list<Register> args, Register output,
+                        const wasm::TrapSiteDesc& trapSiteDesc);
+
   void callWasmStructAllocFun(LInstruction* lir, wasm::SymbolicAddress fun,
                               Register typeDefData, Register allocSite,
                               Register output,

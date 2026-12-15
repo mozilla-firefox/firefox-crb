@@ -1386,7 +1386,8 @@ size_t ContStackAllocator::sizeOfNonHeap() const {
 }
 
 // A nursery continuation is not finalized, so track it to free its stack if it
-// dies there. Every allocation path must do this.
+// dies there. Every allocation path must do this (see
+// CodeGenerator::visitWasmNewEmptyCont for the inline one).
 static void TrackIfInNursery(JSContext* cx, ContObject* cont) {
   if (IsInsideNursery(cont)) {
     cx->wasm().contStacks().addNurseryCont(cont);
@@ -1425,8 +1426,9 @@ UniqueContStack ContObject::takeResumeBase(JSContext* cx) {
 }
 
 /* static */
-ContObject* ContObject::createEmpty(JSContext* cx) {
-  Rooted<ContObject*> cont(cx, NewBuiltinClassInstance<ContObject>(cx));
+ContObject* ContObject::createEmpty(JSContext* cx, gc::AllocSite* site) {
+  Rooted<ContObject*> cont(
+      cx, NewBuiltinClassInstance<ContObject>(cx, {.site = site}));
   if (!cont) {
     ReportOutOfMemory(cx);
     return nullptr;
@@ -1995,6 +1997,24 @@ void EmitPrepareResume(MacroAssembler& masm, Register cont, Register output,
                output);
   masm.loadPtr(Address(output, offsetof(wasm::SwitchTarget, unboundParamsArea)),
                output);
+}
+
+void EmitAddNurseryCont(MacroAssembler& masm, Register instance, Register cont,
+                        Register scratch1, Register scratch2) {
+  Label noOldHead;
+  masm.loadPtr(
+      Address(instance, wasm::Instance::offsetOfNurseryContsHeadAddress()),
+      scratch1);
+  masm.loadPtr(Address(scratch1, 0), scratch2);
+  masm.storeValue(JS::PrivateValue(nullptr),
+                  Address(cont, wasm::ContObject::offsetOfNurseryPrev()));
+  masm.storePrivateValue(
+      scratch2, Address(cont, wasm::ContObject::offsetOfNurseryNext()));
+  masm.branchTestPtr(Assembler::Zero, scratch2, scratch2, &noOldHead);
+  masm.storePrivateValue(
+      cont, Address(scratch2, wasm::ContObject::offsetOfNurseryPrev()));
+  masm.bind(&noOldHead);
+  masm.storePtr(cont, Address(scratch1, 0));
 }
 
 // Unlink cont from the nursery continuation list, as its stack is being taken.
