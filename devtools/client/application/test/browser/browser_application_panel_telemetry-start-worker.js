@@ -40,6 +40,14 @@ add_task(async function () {
     Glean.devtoolsMain.startWorkerApplication.testGetValue().length
   );
 
+  const { targetCommand } = commands;
+  await waitFor(async () => {
+    const targets = await targetCommand.getAllTargets([
+      targetCommand.TYPES.SERVICE_WORKER,
+    ]);
+    return targets.length == 1;
+  }, "Wait for the service worker to be registered in the frontend");
+
   // clean up and close the tab
   await unregisterAllWorkers(commands.client, doc);
   info("Closing the tab.");
