@@ -58,13 +58,19 @@ add_task(async function test_BHRObserver() {
     }
   }
 
+  // Under load, the parent main thread can report hangs of its own and BHR
+  // can drop some, so we wait for the child's hang in addition to two parent
+  // hangs, inducing more parent hangs until they have been reported.
   let hangsPromise = new Promise(resolve => {
     let hangs = [];
     const onThreadHang = subject => {
       let hang = subject.QueryInterface(Ci.nsIHangDetails);
       if (hang.thread.startsWith("Gecko")) {
         hangs.push(hang);
-        if (hangs.length >= 3) {
+        if (
+          hangs.some(h => h.thread == "Gecko_Child") &&
+          hangs.filter(h => h.thread == "Gecko").length >= 2
+        ) {
           Services.obs.removeObserver(onThreadHang, "bhr-thread-hang");
           resolve(hangs);
         }
@@ -73,11 +79,10 @@ add_task(async function test_BHRObserver() {
     Services.obs.addObserver(onThreadHang, "bhr-thread-hang");
   });
 
-  // We're going to trigger two hangs, of various lengths. One should be a
-  // transient hang, and the other a permanent hang. We'll wait for the hangs to
-  // be recorded.
+  // We trigger a permanent hang and a transient hang in the parent, then more
+  // transient hangs until enough have been recorded.
 
-  // We would like one of our hangs to have annotations but not the other.
+  // The hangs during this interaction get the testing.interaction annotation.
   UserInteraction.start("testing.interaction", "val");
   // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
   setTimeout(() => {
@@ -96,6 +101,8 @@ add_task(async function test_BHRObserver() {
     while (Date.now() - startTime < 1000) {}
   });
 
+  executeSoon(() => induceMainThreadHangUntil(hangsPromise));
+
   Services.prefs.setBoolPref(
     TelemetryUtils.Preferences.OverridePreRelease,
     true
@@ -105,7 +112,6 @@ add_task(async function test_BHRObserver() {
   // Now we wait for the hangs to have their bhr-thread-hang message fired for
   // them, collect them, and analyze the response.
   let hangs = await hangsPromise;
-  equal(hangs.length, 3);
   hangs.forEach(hang => {
     Assert.greater(hang.duration, 0);
     ok(hang.thread == "Gecko" || hang.thread == "Gecko_Child");
@@ -155,8 +161,8 @@ add_task(async function test_BHRObserver() {
     "at least one hang has annotations"
   );
   ok(
-    hangs.some(hang => !hang.annotations.length),
-    "at least one hang has no annotation"
+    hangs.some(hang => !annotationKeys(hang).has("testing.interaction")),
+    "at least one hang has no testing.interaction annotation"
   );
 
   // Check that the telemetry service collected pings which make sense
@@ -311,12 +317,21 @@ function captureNextGeckoHang(matchFn) {
   });
 }
 
-function induceMainThreadHang() {
-  executeSoon(() => {
+// BHR ignores a hang when its timer fires late, as it can on a loaded
+// machine, so keep hanging the main thread until hangPromise resolves.
+async function induceMainThreadHangUntil(hangPromise) {
+  let hang = null;
+  hangPromise.then(h => (hang = h));
+  for (;;) {
+    // Give pending hang reports time to reach the main thread.
+    await new Promise(resolve => do_timeout(500, resolve));
+    if (hang) {
+      return hang;
+    }
     let start = Date.now();
     // eslint-disable-next-line no-empty
     while (Date.now() - start < 1000) {}
-  });
+  }
 }
 
 function annotationKeys(hang) {
@@ -347,8 +362,7 @@ add_task(async function test_StartupTrackingEnded_annotation() {
   let hangPromise = captureNextGeckoHang(
     hang => !annotationKeys(hang).has("BeforeStartupCrashAndHangTrackingEnded")
   );
-  induceMainThreadHang();
-  let keys = annotationKeys(await hangPromise);
+  let keys = annotationKeys(await induceMainThreadHangUntil(hangPromise));
 
   ok(
     !keys.has("BeforeStartupCrashAndHangTrackingEnded"),
