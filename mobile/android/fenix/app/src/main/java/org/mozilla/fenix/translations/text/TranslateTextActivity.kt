@@ -23,6 +23,7 @@ import mozilla.components.concept.engine.translate.findLanguage
 import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.utils.toSafeIntent
 import org.mozilla.fenix.Config
+import org.mozilla.fenix.GleanMetrics.Translations
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.isOnline
 import org.mozilla.fenix.theme.FirefoxTheme
@@ -32,6 +33,9 @@ import org.mozilla.fenix.theme.FirefoxTheme
  * or from an [Intent.ACTION_TRANSLATE] request. Enabled by [TranslateTextActivityToggle].
  */
 class TranslateTextActivity : AppCompatActivity() {
+
+    private var isDialogShown = false
+    private var isActionRecorded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +63,7 @@ class TranslateTextActivity : AppCompatActivity() {
             TranslateTextViewModel.Factory(
                 translationsRuntime = components.core.engine,
                 text = text,
+                requestAction = requestAction(safeIntent.action),
                 isOnline = { getSystemService<ConnectivityManager>()?.isOnline() == true },
                 needsDownloadConsent = ::needsDownloadConsent,
             )
@@ -69,6 +74,7 @@ class TranslateTextActivity : AppCompatActivity() {
             store.dispatch(TranslationsAction.InitTranslationsBrowserState)
         }
 
+        isDialogShown = true
         setContent {
             FirefoxTheme {
                 val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,10 +91,12 @@ class TranslateTextActivity : AppCompatActivity() {
                     onRetry = viewModel::retry,
                     onConfirmDownload = { alwaysDownload -> confirmDownload(viewModel, alwaysDownload) },
                     onCopy = {
+                        recordAction("copy")
                         getSystemService<ClipboardManager>()?.setPrimaryClip(ClipData.newPlainText(null, it))
                         finish()
                     },
                     onReplace = {
+                        recordAction("replace")
                         setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, it))
                         finish()
                     },
@@ -98,11 +106,27 @@ class TranslateTextActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // Records closing the dialog with the Close button, the back button, or by tapping outside it.
+        if (isDialogShown && isFinishing && !isActionRecorded) {
+            recordAction("close")
+        }
+        super.onDestroy()
+    }
+
+    private fun requestAction(action: String?): String =
+        if (action == Intent.ACTION_PROCESS_TEXT) "process_text" else "translate"
+
     private fun confirmDownload(viewModel: TranslateTextViewModel, alwaysDownload: Boolean) {
         if (alwaysDownload) {
             components.settings.ignoreTranslationsDataSaverWarning = true
         }
         viewModel.confirmDownload()
+    }
+
+    private fun recordAction(item: String) {
+        isActionRecorded = true
+        Translations.textTranslationAction.record(Translations.TextTranslationActionExtra(item))
     }
 
     private fun needsDownloadConsent(): Boolean {

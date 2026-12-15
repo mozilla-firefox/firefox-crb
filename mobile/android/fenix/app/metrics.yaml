@@ -952,6 +952,95 @@ translations:
     notification_emails:
       - android-probes@mozilla.com
     expires: never
+  text_translation_requested:
+    type: event
+    description: |
+      The user requested a translation of text selected in another app, from the menu Android
+      shows for selected text or from a translate request of another app.
+    extra_keys:
+      action:
+        description: |
+          How the other app asked for the translation: "process_text" for the menu Android shows
+          for selected text, "translate" for a translate request.
+        type: string
+      source_language_chosen:
+        description: |
+          Whether the user chose the language to translate from, after its language could not be
+          detected or is not supported.
+        type: boolean
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+  text_translation_success:
+    type: event
+    description: |
+      The text selected in another app was translated.
+    extra_keys:
+      from_language:
+        description: |
+          A string containing the BCP 47 code of the language the text was translated from.
+          For example "es", "fr", and all other translations engine "from" language codes.
+        type: string
+      to_language:
+        description: |
+          A string containing the BCP 47 code of the language the text was translated to.
+          For example "en", "de", and all other translations engine "to" language codes.
+        type: string
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+  text_translation_failed:
+    type: event
+    description: |
+      The text selected in another app could not be translated.
+    extra_keys:
+      error:
+        description: |
+          A string containing the name of the error that occurred, as predefined in
+          TranslationError. For example language-not-supported, could-not-translate or
+          engine-deactivated.
+        type: string
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+  text_translation_action:
+    type: event
+    description: |
+      A button of the dialog translating text selected in another app was tapped.
+    extra_keys:
+      item:
+        description: |
+          A string containing the name of the button: "copy", "replace" or "close". Closing the
+          dialog with the back button, by tapping outside it, or by cancelling the language
+          download is also recorded as "close". Leaving it for another app is not recorded.
+        type: string
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088572
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
 splash_screen:
   first_launch_extended:
     type: event
