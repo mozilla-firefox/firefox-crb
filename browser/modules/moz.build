@@ -44,6 +44,9 @@ with Files("test/unit/test_SitePermissions.js"):
 with Files("AboutNewTab.sys.mjs"):
     BUG_COMPONENT = ("Firefox", "New Tab Page")
 
+with Files("BrowserPageActions.sys.mjs"):
+    BUG_COMPONENT = ("Firefox", "Toolbars and Customization")
+
 with Files("BrowserWindowTracker.sys.mjs"):
     BUG_COMPONENT = ("Firefox", "General")
 
@@ -150,6 +153,7 @@ EXTRA_JS_MODULES += [
 ]
 
 MOZ_SRC_FILES += [
+    "BrowserPageActions.sys.mjs",
     "BrowserThumbnails.sys.mjs",
     "CanvasPermissionPromptHelper.sys.mjs",
     "ContextId.sys.mjs",

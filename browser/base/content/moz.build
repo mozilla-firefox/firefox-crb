@@ -134,9 +134,6 @@ with Files("*menu*"):
 with Files("browser-gestureSupport.js"):
     BUG_COMPONENT = ("Core", "Widget")
 
-with Files("browser-pageActions.js"):
-    BUG_COMPONENT = ("Firefox", "Toolbars and Customization")
-
 with Files("browser-places.js"):
     BUG_COMPONENT = ("Firefox", "Bookmarks & History")
 
