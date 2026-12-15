@@ -108,7 +108,8 @@ class SettingsSearchMiddlewareTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             coVerify { recentSearchesRepository.addRecentSearchItem(testItem) }
-            verify { navController.navigate(testItem.preferenceFileInformation.fragmentId, any()) }
+            verify { navController.navigate(testItem.preferenceFileInformation.fragmentId, any(), null) }
+            verify(exactly = 0) { navController.navigate(any<Int>()) }
         }
 
     @Test
