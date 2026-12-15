@@ -17,6 +17,7 @@ pluginManagement {
     includeBuild("../gradle/plugins/conventions")
     includeBuild("plugins/dependencies")
     includeBuild("plugins/publicsuffixlist")
+    includeBuild("plugins/settings-generator")
     includeBuild("../gradle/plugins/nimbus-gradle-plugin")
 }
 
