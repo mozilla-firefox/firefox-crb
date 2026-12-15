@@ -651,8 +651,7 @@ void DecoderTemplate<DecoderType>::ConfigureDecoderAgent() {
                  self->QueueATask(
                      "Error during configure",
                      [self = RefPtr{self}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                       self->CloseInternal(
-                           NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
+                       self->CloseInternal(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
                      });
                  return;
                }
