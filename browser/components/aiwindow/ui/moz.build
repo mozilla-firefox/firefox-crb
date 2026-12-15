@@ -96,6 +96,7 @@ MOZ_SRC_FILES += [
     "modules/MonitorUIUtils.sys.mjs",
     "modules/ResumeActivity.sys.mjs",
     "modules/SmartActionsCatalog.sys.mjs",
+    "modules/SmartActionsGlean.sys.mjs",
     "modules/SmartActionsKinds.sys.mjs",
     "modules/SmartActionsLocal.sys.mjs",
     "modules/SmartActionsMenu.sys.mjs",

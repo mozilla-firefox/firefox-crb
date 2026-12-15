@@ -3015,8 +3015,8 @@ smart_window:
         type: string
         description: >
           Surface the request came from: in_line_chat (chat card),
-          toolbar_panel, about_page (about:smartwindowtasks) or unknown.
-          Tests record test.
+          toolbar_panel, about_page (about:smartwindowtasks), suggestions_bar
+          (a watch the Suggestions Bar offered) or unknown. Tests record test.
       chat_id: *chat_id
       message_seq: *message_seq
       monitors: &agentic_action_monitors
@@ -4421,3 +4421,193 @@ smart_window:
     notification_emails: *emails
     expires: never
     extra_keys: *aitab_complete_extra_keys
+
+  # Suggestions Bar
+  actions_toolbar_request:
+    type: event
+    description: |
+      Recorded when the Suggestions Bar finishes asking the model for a page's
+      suggestions, or decides not to ask.
+    bugs: &actions_toolbar_bugs
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104004
+    data_reviews: &actions_toolbar_data_reviews
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104004
+    data_sensitivity:
+      - interaction
+      - web_activity
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      automatic:
+        type: boolean
+        description: >
+          Whether it asked on its own rather than for a click
+      duration_ms:
+        type: quantity
+        unit: ms
+        description: >
+          How long reading the page and asking took, 0 when it didn't ask
+      flow_id:
+        type: string
+        description: >
+          Joins the firefox.ai.runtime engine_run event of the request, which
+          has its model, tokens, HTTP status and outcome. A skipped request
+          has none
+      page_kind: &actions_toolbar_page_kind
+        type: string
+        description: >
+          What the page declares it is, like recipe, product or event, or
+          none
+      prompt_version:
+        type: string
+        description: >
+          The Remote Settings version of the prompt. Empty for a custom prompt
+          or when the model wasn't asked.
+      result:
+        type: string
+        description: >
+          suggested, empty (an answer without suggestions), error, aborted
+          (the page was left first) or skipped
+      skip_reason:
+        type: string
+        description: >
+          Why it didn't ask, when skipped: rate_limited (MLPA asked to wait)
+          or sensitive (the page's title or URL looks sensitive)
+      suggestions:
+        type: quantity
+        unit: count
+        description: >
+          How many usable suggestions the answer had
+
+  actions_toolbar_shown:
+    type: event
+    description: |
+      Recorded when the Suggestions Bar shows a different set of buttons for
+      the page, like the button asking for suggestions and then the
+      suggestions themselves.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+      - web_activity
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      cached:
+        type: boolean
+        description: >
+          Whether the model's suggestions are ones asked for on an earlier
+          view of the page, rather than a new request
+      count: &actions_toolbar_count
+        type: quantity
+        unit: count
+        description: >
+          How many buttons show
+      ids:
+        type: string
+        description: >
+          Comma-separated id of each button in order: its Fluent id for an
+          action found on the device or the button asking for suggestions,
+          and for a model's suggestion the first 4 hex digits of the SHA-256
+          of its label, trimmed and lowercased, so common suggestions can be
+          counted without their text
+      page_kind: *actions_toolbar_page_kind
+      sources:
+        type: string
+        description: >
+          Comma-separated source of each button in order: local (found on the
+          device), model, or suggest (the button asking for suggestions)
+      types:
+        type: string
+        description: >
+          Comma-separated type of each button in order, like chat, search,
+          smart_page, watch or jump, or suggest
+
+  actions_toolbar_click:
+    type: event
+    description: |
+      Recorded when a Suggestions Bar button is clicked.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+      - web_activity
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      chat_id: *chat_id
+      count: *actions_toolbar_count
+      id:
+        type: string
+        description: >
+          The button's id, as in actions_toolbar_shown's ids
+      page_kind: *actions_toolbar_page_kind
+      position: *position
+      source:
+        type: string
+        description: >
+          local, model or suggest, as in actions_toolbar_shown's sources
+      type:
+        type: string
+        description: >
+          The button's type, as in actions_toolbar_shown's types
+
+  actions_toolbar_visibility:
+    type: event
+    description: |
+      Recorded when the Suggestions Bar is set to always or never show.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      source:
+        type: string
+        description: >
+          Which control set it, toolbar_menu, options_menu or sidebar_menu, or
+          other for Settings and anything else changing the pref
+      visible:
+        type: boolean
+        description: >
+          Whether the bar now shows
+
+  actions_toolbar_auto_suggest:
+    type: boolean
+    lifetime: application
+    description: |
+      Whether the Suggestions Bar asks for a page's suggestions on its own, as
+      set by the `browser.smartwindow.actionsToolbar.autoSuggest` pref.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+
+  actions_toolbar_enabled:
+    type: boolean
+    lifetime: application
+    description: |
+      Whether the Suggestions Bar is available in Smart Windows, as set by the
+      `browser.smartwindow.actionsToolbar.enabled` pref.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+
+  actions_toolbar_visible:
+    type: boolean
+    lifetime: application
+    description: |
+      Whether the user has the Suggestions Bar set to always show, as set by
+      the `browser.smartwindow.actionsToolbar.visible` pref.
+    bugs: *actions_toolbar_bugs
+    data_reviews: *actions_toolbar_data_reviews
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never

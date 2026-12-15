@@ -32,8 +32,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   action.
  * @property {boolean} [disabled] - Whether the button can't be clicked.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
- * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
- *   defers another activation until a returned promise settles.
+ * @property {(event?: MouseEvent) => ?Promise<?string|void>} run - Runs the
+ *   action and defers another activation until a returned promise settles. A
+ *   chat's promise resolves to the id of the chat it started.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -211,6 +212,7 @@ export function watchSuggestion(
         condition:
           condition ??
           (await win.document.l10n.formatValue(conditionId, l10nArgs)),
+        source: "suggestions_bar",
       }),
   };
 }

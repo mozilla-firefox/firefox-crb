@@ -816,6 +816,7 @@ export const AIWindowUI = {
    * @param {object} message - Options for the ai-window submitChatMessage.
    * @param {object} [options]
    * @param {boolean} [options.continueChat] - Whether to reuse the sidebar's chat.
+   * @returns {Promise<?string>} The id of the chat.
    */
   async submitToSidebarChat(win, message, { continueChat = true } = {}) {
     if (!continueChat || !this.isSidebarOpen(win)) {
@@ -832,6 +833,7 @@ export const AIWindowUI = {
     ) {
       aiWindow.submitChatMessage(message);
     }
+    return aiWindow?.conversationId ?? null;
   },
 
   /**
