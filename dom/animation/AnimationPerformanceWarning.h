@@ -61,9 +61,6 @@ struct AnimationPerformanceWarning {
   Maybe<CopyableTArray<int32_t>> mParams;
 
   bool ToLocalizedString(nsAString& aLocalizedString) const;
-  template <uint32_t N>
-  nsresult ToLocalizedStringWithIntParams(const char* aKey,
-                                          nsAString& aLocalizedString) const;
 
   bool operator==(const AnimationPerformanceWarning& aOther) const {
     return mType == aOther.mType && mParams == aOther.mParams;

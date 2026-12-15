@@ -4,73 +4,78 @@
 
 #include "AnimationPerformanceWarning.h"
 
+#include <iterator>
+
 #include "nsContentUtils.h"
 
 namespace mozilla {
 
-template <uint32_t N>
-nsresult AnimationPerformanceWarning::ToLocalizedStringWithIntParams(
-    const char* aKey, nsAString& aLocalizedString) const {
-  AutoTArray<nsString, N> strings;
+struct AnimationPerformanceWarningMessage {
+  AnimationPerformanceWarning::Type mType;
+  const char* mL10nId;
+  // Names of the integer parameters stored in mParams, in order.
+  const char* mArgNames[6];
+};
 
-  MOZ_DIAGNOSTIC_ASSERT(mParams->Length() == N);
-  for (size_t i = 0, n = mParams->Length(); i < n; i++) {
-    strings.AppendElement()->AppendInt((*mParams)[i]);
-  }
-
-  return nsContentUtils::FormatLocalizedString(
-      PropertiesFile::LAYOUT_PROPERTIES, aKey, strings, aLocalizedString);
-}
+static constexpr AnimationPerformanceWarningMessage kWarningMessages[] = {
+    {AnimationPerformanceWarning::Type::ContentTooLarge,
+     "layout-compositor-animation-warning-content-too-large",
+     {"frameWidth", "frameHeight", "viewportLimitWidth", "viewportLimitHeight",
+      "absoluteLimitWidth", "absoluteLimitHeight"}},
+    {AnimationPerformanceWarning::Type::ContentTooLargeArea,
+     "layout-compositor-animation-warning-content-too-large-area",
+     {"frameArea", "limitArea"}},
+    {AnimationPerformanceWarning::Type::NonScalingStroke,
+     "layout-compositor-animation-warning-non-scaling-stroke",
+     {}},
+    {AnimationPerformanceWarning::Type::TransformSVG,
+     "layout-compositor-animation-warning-transform-svg",
+     {}},
+    {AnimationPerformanceWarning::Type::TransformFrameInactive,
+     "layout-compositor-animation-warning-transform-frame-inactive",
+     {}},
+    {AnimationPerformanceWarning::Type::TransformIsBlockedByImportantRules,
+     "layout-compositor-animation-warning-transform-blocked-by-important-rules",
+     {}},
+    {AnimationPerformanceWarning::Type::OpacityFrameInactive,
+     "layout-compositor-animation-warning-opacity-frame-inactive",
+     {}},
+    {AnimationPerformanceWarning::Type::HasRenderingObserver,
+     "layout-compositor-animation-warning-has-rendering-observer",
+     {}},
+    {AnimationPerformanceWarning::Type::HasCurrentColor,
+     "layout-compositor-animation-warning-has-current-color",
+     {}},
+    {AnimationPerformanceWarning::Type::MaybeAnchorOrAncestorOf,
+     "layout-compositor-animation-warning-maybe-anchor-or-ancestor-of",
+     {}},
+};
 
 bool AnimationPerformanceWarning::ToLocalizedString(
     nsAString& aLocalizedString) const {
-  const char* key = nullptr;
+  MOZ_ASSERT(mType != Type::None, "Uninitialized type shouldn't be used");
 
-  switch (mType) {
-    case Type::ContentTooLarge:
-      MOZ_ASSERT(mParams && mParams->Length() == 6,
-                 "Parameter's length should be 6 for ContentTooLarge2");
+  for (const AnimationPerformanceWarningMessage& message : kWarningMessages) {
+    if (message.mType != mType) {
+      continue;
+    }
 
-      return NS_SUCCEEDED(ToLocalizedStringWithIntParams<6>(
-          "CompositorAnimationWarningContentTooLarge2", aLocalizedString));
-    case Type::ContentTooLargeArea:
-      MOZ_ASSERT(mParams && mParams->Length() == 2,
-                 "Parameter's length should be 2 for ContentTooLargeArea");
+    AutoTArray<intl::FluentArg, 6> args;
+    for (size_t i = 0; i < std::size(message.mArgNames) && message.mArgNames[i];
+         ++i) {
+      MOZ_DIAGNOSTIC_ASSERT(mParams && i < mParams->Length(),
+                            "Missing parameter for warning");
+      args.EmplaceBack(nsDependentCString(message.mArgNames[i]), (*mParams)[i]);
+    }
+    MOZ_ASSERT(args.Length() == (mParams ? mParams->Length() : 0),
+               "Unexpected number of parameters");
 
-      return NS_SUCCEEDED(ToLocalizedStringWithIntParams<2>(
-          "CompositorAnimationWarningContentTooLargeArea", aLocalizedString));
-    case Type::NonScalingStroke:
-      key = "CompositorAnimationWarningNonScalingStroke";
-      break;
-    case Type::TransformSVG:
-      key = "CompositorAnimationWarningTransformSVG";
-      break;
-    case Type::TransformFrameInactive:
-      key = "CompositorAnimationWarningTransformFrameInactive";
-      break;
-    case Type::TransformIsBlockedByImportantRules:
-      key = "CompositorAnimationWarningTransformIsBlockedByImportantRules";
-      break;
-    case Type::OpacityFrameInactive:
-      key = "CompositorAnimationWarningOpacityFrameInactive";
-      break;
-    case Type::HasRenderingObserver:
-      key = "CompositorAnimationWarningHasRenderingObserver";
-      break;
-    case Type::HasCurrentColor:
-      key = "CompositorAnimationWarningHasCurrentColor";
-      break;
-    case Type::MaybeAnchorOrAncestorOf:
-      key = "CompositorAnimationWarningMaybeAnchorOrAncestorOf";
-      break;
-    case Type::None:
-      MOZ_ASSERT_UNREACHABLE("Uninitialized type shouldn't be used");
-      return false;
+    return NS_SUCCEEDED(nsContentUtils::FormatFluentString(
+        dom::FluentResourceFile::LAYOUT, nsDependentCString(message.mL10nId),
+        args, aLocalizedString));
   }
 
-  nsresult rv = nsContentUtils::GetLocalizedString(
-      PropertiesFile::LAYOUT_PROPERTIES, key, aLocalizedString);
-  return NS_SUCCEEDED(rv);
+  return false;
 }
 
 }  // namespace mozilla
