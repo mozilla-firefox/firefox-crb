@@ -31,3 +31,4 @@ skip-if(Android) load 2077866.html
 skip-if(Android) pref(dom.webgpu.enabled,true) load 2089166.html
 skip-if(Android) load video-decoder-flush-error-reset-configure.html
 skip-if(Android) load video-encoder-flush-error-reset-configure.html
+skip-if(Android) load audio-encoder-encode-error-flush.html
