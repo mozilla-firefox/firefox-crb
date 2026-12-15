@@ -15,6 +15,8 @@ runNetworkTest(async () => {
   await pushPrefs(
       // Enable mDNS, since there are some checks we want to run with that
       ['media.peerconnection.ice.obfuscate_host_addresses', true],
+      // Force RFC8828 mode 1, since mDNS requires using real IP addresses
+      ['media.peerconnection.ice.force_RFC8828_mode_1', true],
       // The above triggers warning about 5 ICE servers
       ['media.peerconnection.treat_warnings_as_errors', false],
   );
