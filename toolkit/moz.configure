@@ -1737,7 +1737,6 @@ with only_when("--enable-compile-environment"):
                     + ["-pie", "-o", path]
                     + extra_toolchain_flags
                     + linker_ldflags,
-                    wrapper=c_compiler.wrapper,
                     onerror=lambda: None,
                 )
                 is not None
@@ -3079,6 +3078,7 @@ with only_when(requires_wasm_sandboxing & compile_environment):
 
     wasm_cc = compiler("C", wasm, other_compiler=c_compiler)
     check_wasm_compiler(wasm_cc, "C")
+    check_compiler_wrappers(wasm_cc, "wasm C compiler", "wasm_c_wrappers")
 
     @depends(wasm_cc, wasi_sysroot_flags)
     def wasm_cc_with_flags(wasm_cc, wasi_sysroot_flags):
@@ -3094,6 +3094,7 @@ with only_when(requires_wasm_sandboxing & compile_environment):
         other_c_compiler=c_compiler,
     )
     check_wasm_compiler(wasm_cxx, "C++")
+    check_compiler_wrappers(wasm_cxx, "wasm C++ compiler", "wasm_cxx_wrappers")
 
     @depends(wasm_cxx, wasi_sysroot_flags)
     def wasm_cxx_with_flags(wasm_cxx, wasi_sysroot_flags):
