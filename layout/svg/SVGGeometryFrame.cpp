@@ -969,6 +969,8 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
     unused = recorder->Finish();
     recorder->Transform(Matrix::Scaling(cssToDev.scale, cssToDev.scale)
                             .PostTranslate(offset.x, offset.y));
+    const MatrixScales scales = transform.ScaleFactors();
+    recorder->SetDeviceScale(std::min(scales.xScale, scales.yScale));
     return recorder;
   };
 

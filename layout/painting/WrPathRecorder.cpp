@@ -90,6 +90,11 @@ void WrPathRecorder::Transform(const gfx::Matrix& aTransform) {
   }
 }
 
+void WrPathRecorder::SetDeviceScale(float aScale) {
+  const float outset = 1.0f / aScale;
+  mAntialiasOutset = std::isfinite(outset) && outset > 0.0f ? outset : 1.0f;
+}
+
 wr::LayoutRect WrPathRecorder::ClipRect(float aOutset) const {
   // Path clips are positioned by a rect that also clips their content.
   // Inflate it so that it does not clip the path's anti-aliasing.
@@ -100,7 +105,7 @@ wr::LayoutRect WrPathRecorder::ClipRect(float aOutset) const {
     const float auPerPx = float(AppUnitsPerCSSPixel());
     return std::floor(aValue * auPerPx) / auPerPx;
   };
-  const float outset = aOutset + 1.0f;
+  const float outset = aOutset + mAntialiasOutset;
   return wr::LayoutRect{
       wr::LayoutPoint{alignDown(mMin.x - outset), alignDown(mMin.y - outset)},
       wr::LayoutPoint{mMax.x + outset, mMax.y + outset}};
