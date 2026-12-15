@@ -201,6 +201,7 @@ TabEngine.prototype = {
           return tab;
         }),
         tabGroups: rustClient.tabGroups,
+        windows: rustClient.windows,
         lastModified: rustClient.lastModified / 1000,
         ...remoteClient,
       };

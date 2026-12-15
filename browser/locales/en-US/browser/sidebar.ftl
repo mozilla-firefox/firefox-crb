@@ -361,6 +361,44 @@ sidebar-syncedtabs-context-copy-tab-group-links =
 #   $copyNumber (Number) - The number of this copy.
 sidebar-syncedtabs-duplicate-tab-group-name = { $groupName } ({ $copyNumber })
 
+# Heading in the synced tabs panel options menu for the group of
+# tab sorting options, which appear directly beneath this heading.
+sidebar-syncedtabs-sort-by-heading =
+  .label = Sort by
+
+# Sort option that lists each device's tabs in the order they appear on that
+# device, grouped by window and tab group.
+sidebar-syncedtabs-sort-option-order =
+  .label = Tab order
+  .accesskey = T
+
+# Sort option that lists each device's tabs by most recent activity, newest
+# first.
+sidebar-syncedtabs-sort-option-recency =
+  .label = Recently active
+  .accesskey = R
+
+# Accessible name for the row of pinned tabs, shown as icons, from a window
+# of another device in the synced tabs panel.
+sidebar-syncedtabs-pinned-tabs =
+  .aria-label = Pinned tabs
+
+# Heading shown above the tabs of the most recently used window of another
+# device in the synced tabs panel.
+# Variables:
+#   $winID (Number) - The position of the window in that device's windows,
+#                     ordered by most recent use.
+sidebar-syncedtabs-current-window-header =
+  .heading = Window { $winID } (current)
+
+# Heading shown above the tabs of a window of another device in the synced
+# tabs panel.
+# Variables:
+#   $winID (Number) - The position of the window in that device's windows,
+#                     ordered by most recent use.
+sidebar-syncedtabs-window-header =
+  .heading = Window { $winID }
+
 ## Context for closing synced tabs when hovering over the items
 
 # Context for hovering over the close tab button that will

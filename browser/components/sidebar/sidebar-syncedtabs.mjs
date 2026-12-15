@@ -29,8 +29,30 @@ import { SidebarPage } from "./sidebar-page.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/sidebar/sidebar-tab-group.mjs";
 
+const SORT_OPTION_PREF = "sidebar.syncedTabs.sortOption";
+
 class SyncedTabsInSidebar extends SidebarPage {
-  controller = new lazy.SyncedTabsController(this, { showTabGroups: true });
+  controller = new lazy.SyncedTabsController(this, {
+    sortOption: Services.prefs.getStringPref(SORT_OPTION_PREF, "tabStripOrder"),
+  });
+
+  /**
+   * Keys of the windows the user has collapsed, as "clientId:windowId".
+   *
+   * @type {Set<string>}
+   */
+  #collapsedWindows = new Set();
+
+  /**
+   * Remote favicons of pinned tabs that failed to load, such as those whose
+   * server refuses requests without the user's cookies.
+   *
+   * @type {Set<string>}
+   */
+  #failedIcons = new Set();
+
+  /** @type {Set<string>} */
+  #checkedIcons = new Set();
 
   /**
    * Keys of the tab groups the user has expanded, as "clientId:groupId". A
@@ -44,11 +66,14 @@ class SyncedTabsInSidebar extends SidebarPage {
     cards: { all: ".sidebar-panel-scrollable-content > moz-card" },
     tabGroups: { all: "sidebar-tab-group" },
     lists: { all: "sidebar-tab-list" },
+    windowCards: { all: ".window-card" },
+    menuButton: ".menu-button",
     searchTextbox: "moz-input-search",
   };
 
   constructor() {
     super();
+    this.handlePopupEvent = this.handlePopupEvent.bind(this);
     this.onSearchQuery = this.onSearchQuery.bind(this);
     this.onSecondaryAction = this.onSecondaryAction.bind(this);
     this.treeView = new lazy.SidebarTreeView(this, { multiSelect: false });
@@ -66,6 +91,16 @@ class SyncedTabsInSidebar extends SidebarPage {
     );
     this.addContextMenuListeners();
     this.addSidebarFocusedListeners();
+    const { document: doc } = this.topWindow;
+    this._menu = doc.getElementById("sidebar-synced-tabs-menu");
+    this._menuSortByOrder = doc.getElementById(
+      "sidebar-synced-tabs-sort-by-order"
+    );
+    this._menuSortByRecency = doc.getElementById(
+      "sidebar-synced-tabs-sort-by-recency"
+    );
+    this._menu.addEventListener("command", this);
+    this._menu.addEventListener("popuphidden", this.handlePopupEvent);
   }
 
   disconnectedCallback() {
@@ -78,6 +113,8 @@ class SyncedTabsInSidebar extends SidebarPage {
     });
     this.removeContextMenuListeners();
     this.removeSidebarFocusedListeners();
+    this._menu.removeEventListener("command", this);
+    this._menu.removeEventListener("popuphidden", this.handlePopupEvent);
   }
 
   #setContextMenuItemsVisibility(
@@ -180,6 +217,18 @@ class SyncedTabsInSidebar extends SidebarPage {
           "sidebar-syncedtabs-context-copy-tab-group-links",
           { linkCount: this.#getTabGroupLinks(header).length }
         );
+      } else if (header.classList.contains("window-card")) {
+        const openAllSelector = "#sidebar-synced-tabs-context-open-all-in-tabs";
+        this.#setContextMenuItemsVisibility(
+          contextMenu,
+          [openAllSelector],
+          [
+            ...openInTabItemSelectors,
+            ...tabItemSelectors,
+            ...deviceItemSelectors.filter(s => s !== openAllSelector),
+            ...tabGroupItemSelectors,
+          ]
+        );
       } else {
         // Show the context menu items device ones and hide the tab-row ones
         this.#setContextMenuItemsVisibility(
@@ -239,7 +288,14 @@ class SyncedTabsInSidebar extends SidebarPage {
         );
         break;
       case "sidebar-synced-tabs-context-connect-another-device":
+      case "sidebar-synced-tabs-menu-connect-another-device":
         this.topWindow.gSync.openConnectAnotherDevice("syncedtabs-sidebar");
+        break;
+      case "sidebar-synced-tabs-sort-by-order":
+        this.#changeSortOption("tabStripOrder");
+        break;
+      case "sidebar-synced-tabs-sort-by-recency":
+        this.#changeSortOption("recency");
         break;
       case "sidebar-synced-tabs-context-manage-this-device":
         this.topWindow.gSync.openDevicesManagementPage("syncedtabs-sidebar");
@@ -329,12 +385,53 @@ class SyncedTabsInSidebar extends SidebarPage {
     }
   }
 
+  #changeSortOption(sortOption) {
+    this.treeView.resetSelection();
+    Services.prefs.setStringPref(SORT_OPTION_PREF, sortOption);
+    this.controller.setSortOption(sortOption);
+  }
+
+  openMenu(e) {
+    const menuPos = this.sidebarController.positionStart
+      ? "after_start"
+      : "after_end";
+    this._menu.openPopup(e.target, menuPos, 0, 0, false, false, e);
+    this.menuButton.setAttribute("aria-expanded", true);
+  }
+
+  // We should let moz-button handle this, see bug 1875374.
+  handlePopupEvent(e) {
+    if (e.type == "popuphidden") {
+      this.menuButton.setAttribute("aria-expanded", false);
+    }
+  }
+
+  willUpdate() {
+    this._menuSortByOrder.toggleAttribute(
+      "checked",
+      this.controller.sortOption == "tabStripOrder"
+    );
+    this._menuSortByRecency.toggleAttribute(
+      "checked",
+      this.controller.sortOption == "recency"
+    );
+  }
+
   handleSidebarFocusedEvent() {
     this.searchTextbox?.focus();
   }
 
   #onCardToggle() {
     this.dispatchEvent(new CustomEvent("folder-toggle"));
+  }
+
+  #onWindowToggle(e, key) {
+    if (e.newState === "closed") {
+      this.#collapsedWindows.add(key);
+    } else {
+      this.#collapsedWindows.delete(key);
+    }
+    this.#onCardToggle();
   }
 
   #onTabGroupToggle(e, key) {
@@ -434,15 +531,187 @@ class SyncedTabsInSidebar extends SidebarPage {
       @keydown=${this.keydownHandler}
       @toggle=${this.#onCardToggle}
     >
-      ${repeat(
-        this.groupTabItems(tabItems, tabGroups),
-        ({ key }) => key,
-        ({ group, groupId, items }) =>
-          group
-            ? this.tabGroupTemplate(`${clientId}:${groupId}`, group, items)
-            : this.tabListTemplate(items)
-      )}
+      ${this.deviceTabsTemplate(clientId, tabItems, tabGroups)}
     </moz-card>`;
+  }
+
+  /**
+   * The tabs of a device. In tab strip order they are split by window, when
+   * there is more than one, and by tab group. Otherwise, and while searching,
+   * they are a flat list.
+   *
+   * @param {string} clientId
+   * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} tabGroups
+   * @returns {TemplateResult|DirectiveResult}
+   */
+  deviceTabsTemplate(clientId, tabItems, tabGroups) {
+    if (
+      this.controller.sortOption !== "tabStripOrder" ||
+      this.controller.searchQuery
+    ) {
+      return this.tabListTemplate(tabItems);
+    }
+    const windows = this.groupTabItemsByWindow(tabItems);
+    if (windows.length < 2) {
+      return this.windowTabsTemplate(clientId, tabItems, tabGroups);
+    }
+    return repeat(
+      windows,
+      ({ windowId }) => windowId,
+      ({ windowId, items }, index) =>
+        this.windowTemplate(
+          `${clientId}:${windowId}`,
+          index + 1,
+          this.windowTabsTemplate(clientId, items, tabGroups),
+          items
+        )
+    );
+  }
+
+  /**
+   * A window's pinned tabs, as a row of favicons, followed by its other tabs.
+   *
+   * @param {string} clientId
+   * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} tabGroups
+   * @returns {TemplateResult}
+   */
+  windowTabsTemplate(clientId, tabItems, tabGroups) {
+    const pinnedItems = tabItems.filter(item => item.pinned);
+    return html`${when(pinnedItems.length, () =>
+      this.pinnedTabsTemplate(pinnedItems)
+    )}${this.tabSectionsTemplate(
+      clientId,
+      tabItems.filter(item => !item.pinned),
+      tabGroups
+    )}`;
+  }
+
+  /**
+   * @param {Array} tabItems
+   * @returns {TemplateResult}
+   */
+  pinnedTabsTemplate(tabItems) {
+    return html`<div
+      class="pinned-tabs"
+      role="group"
+      data-l10n-id="sidebar-syncedtabs-pinned-tabs"
+      .syncedTabItems=${tabItems}
+    >
+      ${tabItems.map(
+        item =>
+          html`<moz-button
+            type="icon ghost"
+            .iconSrc=${this.#getPinnedIconSrc(item)}
+            title=${item.title}
+            @click=${e => this.#openPinnedTab(e, item.url)}
+            @auxclick=${e => e.button == 1 && this.#openPinnedTab(e, item.url)}
+          ></moz-button>`
+      )}
+    </div>`;
+  }
+
+  /**
+   * The tab's remote favicon, or the one this device has for its URL if the
+   * remote favicon fails to load. A failed load is only noticed through a
+   * separate image, as the button's image is in its shadow DOM.
+   *
+   * @param {object} item
+   * @param {string} item.icon
+   * @param {string} item.url
+   * @returns {string}
+   */
+  #getPinnedIconSrc({ icon, url }) {
+    if (!icon || this.#failedIcons.has(icon)) {
+      return `page-icon:${url}`;
+    }
+    if (!this.#checkedIcons.has(icon)) {
+      this.#checkedIcons.add(icon);
+      const image = new Image();
+      image.addEventListener("error", () => {
+        this.#failedIcons.add(icon);
+        this.requestUpdate();
+      });
+      image.src = icon;
+    }
+    return icon;
+  }
+
+  #openPinnedTab(e, url) {
+    this.topWindow.openTrustedLinkIn(
+      url,
+      lazy.BrowserUtils.whereToOpenLink(e, false, true)
+    );
+    Glean.sidebar.link.synced_tabs.add(1);
+    this.treeView.resetSelection();
+  }
+
+  /**
+   * The template shown for a window within a device. Windows are numbered in
+   * order of recent use, so the first one is the device's current window.
+   *
+   * @param {string} key
+   *   Identifies the window across updates, as "clientId:windowId".
+   * @param {number} winID
+   *   The window's number, counting from 1.
+   * @param {TemplateResult|DirectiveResult} content
+   * @param {Array} tabItems
+   * @returns {TemplateResult}
+   */
+  windowTemplate(key, winID, content, tabItems) {
+    return html`<moz-card
+      type="accordion"
+      class="window-card"
+      .syncedTabItems=${tabItems}
+      .expanded=${!this.#collapsedWindows.has(key)}
+      data-l10n-id=${winID === 1
+        ? "sidebar-syncedtabs-current-window-header"
+        : "sidebar-syncedtabs-window-header"}
+      data-l10n-args=${JSON.stringify({ winID })}
+      @keydown=${this.keydownHandler}
+      @toggle=${e => this.#onWindowToggle(e, key)}
+    >
+      ${content}
+    </moz-card>`;
+  }
+
+  /**
+   * Runs of ungrouped tabs and tab groups, keeping their order.
+   *
+   * @param {string} clientId
+   * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} tabGroups
+   * @returns {DirectiveResult}
+   */
+  tabSectionsTemplate(clientId, tabItems, tabGroups) {
+    return repeat(
+      this.groupTabItems(tabItems, tabGroups),
+      ({ key }) => key,
+      ({ group, groupId, items }) =>
+        group
+          ? this.tabGroupTemplate(`${clientId}:${groupId}`, group, items)
+          : this.tabListTemplate(items)
+    );
+  }
+
+  /**
+   * Split a device's tab items by window, keeping the order in which windows
+   * first appear.
+   *
+   * @param {Array} tabItems
+   * @returns {Array<{windowId: string, items: Array}>}
+   */
+  groupTabItemsByWindow(tabItems) {
+    const windows = new Map();
+    for (const item of tabItems) {
+      const windowId = item.windowId ?? "";
+      if (!windows.has(windowId)) {
+        windows.set(windowId, { windowId, items: [] });
+      }
+      windows.get(windowId).items.push(item);
+    }
+    return [...windows.values()];
   }
 
   /**
@@ -674,6 +943,10 @@ class SyncedTabsInSidebar extends SidebarPage {
     const messageCard = this.controller.getMessageCard();
     return html`
       ${this.stylesheet()}
+      <link
+        rel="stylesheet"
+        href="chrome://browser/content/sidebar/sidebar-syncedtabs.css"
+      />
       <div class="sidebar-panel">
         <div class="options-container">
           <moz-input-search
@@ -681,6 +954,15 @@ class SyncedTabsInSidebar extends SidebarPage {
             data-l10n-attrs="placeholder"
             @MozInputSearch:search=${this.onSearchQuery}
           ></moz-input-search>
+          <moz-button
+            class="menu-button"
+            @click=${this.openMenu}
+            data-l10n-id="sidebar-options-menu-button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            type="icon ghost"
+            iconsrc="chrome://global/skin/icons/more.svg"
+          ></moz-button>
         </div>
         <div class="sidebar-panel-scrollable-content" tabindex="-1">
           ${when(
