@@ -1537,6 +1537,51 @@ class ScriptMixin(PlatformMixin):
     def _on_sigterm(self, signum, frame):
         self.received_sigterm = True
 
+    def _log_processes_on_timeout(self):
+        """Log the running processes, so that a command killed for not
+        producing output leaves a record of what it was stuck on."""
+        try:
+            import psutil
+        except ImportError:
+            self.info("psutil is not available, not listing the running processes")
+            return
+        now = time.time()
+        attrs = ["pid", "ppid", "name", "status", "create_time", "cmdline"]
+        procs = {p.pid: p.info for p in psutil.process_iter(attrs)}
+        children = {}
+        for pid, info in procs.items():
+            ppid = info["ppid"]
+            parent = ppid if ppid in procs and ppid != pid else None
+            children.setdefault(parent, []).append(pid)
+        logged = set()
+
+        def log_tree(pid, depth):
+            if pid in logged:
+                return
+            logged.add(pid)
+            info = procs[pid]
+            cmdline = " ".join(" ".join(info["cmdline"] or []).split()) or info["name"]
+            created = info["create_time"]
+            elapsed = f"{int(now - created)}s" if created else "?"
+            wchan = ""
+            if sys.platform.startswith("linux"):
+                try:
+                    wchan = Path(f"/proc/{pid}/wchan").read_text().strip()
+                except OSError:
+                    pass
+                wchan = f" wchan={wchan}" if wchan not in ("", "0") else ""
+            self.info(
+                f"{'  ' * depth}{pid} {info['status']} {elapsed}{wchan} {cmdline}"
+            )
+            for child in sorted(children.get(pid, [])):
+                log_tree(child, depth + 1)
+
+        self.info("Processes running at the time of the timeout:")
+        for pid in sorted(children.get(None, [])):
+            log_tree(pid, 0)
+        for pid in sorted(procs):
+            log_tree(pid, 0)
+
     def run_command(  # noqa: PLR0912, PLR0913
         self,
         command,
@@ -1683,6 +1728,7 @@ class ScriptMixin(PlatformMixin):
                         "Automation Error: mozharness timed out after "
                         f"{output_timeout} seconds running {command}"
                     )
+                    self._log_processes_on_timeout()
                     p.kill()
             else:
                 for line in iter(p.stdout.readline, b""):
