@@ -1646,6 +1646,18 @@ nsWindow* nsWindow::GetParentWindowBase(bool aIncludeOwner) {
  *
  **************************************************************/
 
+// Cloak (or uncloak) the window.
+//
+// (DWMWA_CLOAK is effectively orthogonal to any cloaking done by the shell to
+// implement virtual desktops; we don't have to worry about accidentally forcing
+// something on another desktop to become visible.)
+static bool SetWindowCloaked(HWND aWnd, bool aCloak) {
+  BOOL cloak = aCloak;
+  HRESULT hr =
+      ::DwmSetWindowAttribute(aWnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+  return SUCCEEDED(hr);
+}
+
 void nsWindow::Show(bool aState) {
   if (aState && mIsShowingPreXULSkeletonUI) {
     // The first time we decide to actually show the window is when we decide
@@ -1693,15 +1705,6 @@ void nsWindow::Show(bool aState) {
         // top level windows:
         syncInvalidate = true;
 
-        // Cloak (or uncloak) the window.
-        //
-        // (DWMWA_CLOAK is effectively orthogonal to any cloaking done by the
-        // shell to implement virtual desktops; we don't have to worry about
-        // accidentally forcing something on another desktop to become visible.)
-        constexpr static const auto CloakWindow = [](HWND hwnd, BOOL state) {
-          ::DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &state, sizeof(state));
-        };
-
         // Clear the window using a theme-appropriate color.
         constexpr static const auto ClearWindow = [](HWND hwnd) {
           // default background color from current theme
@@ -1748,7 +1751,7 @@ void nsWindow::Show(bool aState) {
           // has been set "visible" at least once, it doesn't have a backing
           // surface, so we can't draw anything to it! To work around this, we
           // cloak the window before "showing" it.
-          CloakWindow(mWnd, TRUE);
+          SetWindowCloaked(mWnd, true);
         }
 
         // Set the cursor before showing the window to avoid the default wait
@@ -1784,7 +1787,7 @@ void nsWindow::Show(bool aState) {
           // actually exists, so we can draw to it. Fill it with the theme's
           // background color before uncloaking it to complete the Show().
           ClearWindow(mWnd);
-          CloakWindow(mWnd, FALSE);
+          SetWindowCloaked(mWnd, false);
           // bug 1833841: Initialize mWorkspaceId asynchronously so that we
           // don't try to update it synchronously on WM_CLOSE. Calling
           // GetWindowDesktopId() is very slow and doing it can cause WM_CLOSE
@@ -2240,6 +2243,34 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
 }
 
 nsSizeMode nsWindow::SizeMode() { return mFrameState->GetSizeMode(); }
+
+bool nsWindow::BeginMinimizedPreviewRefresh() {
+  if (!mWnd || !mIsVisible || mIsRefreshingMinimizedPreview ||
+      mFrameState->GetSizeMode() != nsSizeMode_Minimized) {
+    return false;
+  }
+  // A minimized window doesn't paint, so the OS keeps showing the last frame
+  // as its preview. Restore it while it's cloaked to let it paint again
+  // without it being seen or stealing focus. If cloaking fails, restore it
+  // anyway: a brief flash is better than a preview that keeps showing private
+  // content.
+  (void)NS_WARN_IF(!SetWindowCloaked(mWnd, true));
+  mIsRefreshingMinimizedPreview = true;
+  ::ShowWindow(mWnd, SW_SHOWNOACTIVATE);
+  return true;
+}
+
+void nsWindow::EndMinimizedPreviewRefresh() {
+  if (!mIsRefreshingMinimizedPreview) {
+    return;
+  }
+  mIsRefreshingMinimizedPreview = false;
+  if (!mWnd) {
+    return;
+  }
+  ::ShowWindow(mWnd, SW_SHOWMINNOACTIVE);
+  SetWindowCloaked(mWnd, false);
+}
 
 nsString DoGetWorkspaceID(HWND aWnd) {
   nsString ret;
