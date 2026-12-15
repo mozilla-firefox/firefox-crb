@@ -55,15 +55,15 @@ function renderMultistage(ready) {
         data.event === "CLICK_BUTTON" &&
         data.event_context.source === "primary_button"
       ) {
-        // Strip chatWithoutPageContent; if the toggle is unchecked it
-        // replaces chat so only the user's chosen version is sent.
+        // Submit only the selected chat version and omit the tool conversation
+        // when page sharing is disabled.
         const { chatWithoutPageContent, ...feedbackDataToSend } =
           CONFIG.feedbackData;
-        if (
-          chatWithoutPageContent &&
-          data.event_context.contentToggleState === false
-        ) {
-          feedbackDataToSend.chat = chatWithoutPageContent;
+        if (data.event_context.contentToggleState === false) {
+          if (chatWithoutPageContent) {
+            feedbackDataToSend.chat = chatWithoutPageContent;
+          }
+          delete feedbackDataToSend.tool_conversation;
         }
         data.event_context.smart_window_user_feedback_data = feedbackDataToSend;
       }

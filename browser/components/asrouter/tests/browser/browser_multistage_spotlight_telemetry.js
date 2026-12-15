@@ -188,6 +188,150 @@ add_task(async function feedback_data_only_sent_on_primary_button_submit() {
   sandbox.restore();
 });
 
+async function submitToolConversationFeedback({ sharePages }) {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.newtabpage.activity-stream.telemetry", true]],
+  });
+  const baseMessage = (await PanelTestProvider.getMessages()).find(
+    m => m.id === "MULTISTAGE_SPOTLIGHT_MESSAGE"
+  );
+  const feedbackData = {
+    metadata: { model: "test-model", turn_count: 1 },
+    tool_conversation: {
+      log: [
+        {
+          id: "internal-message-id",
+          role: 2,
+          content: { body: "Generate a Smart Page." },
+        },
+        { role: 0, content: "Compare these hotels." },
+        { role: 1, content: '{"title":"Hotel comparison"}' },
+      ],
+    },
+  };
+  const message = {
+    ...baseMessage,
+    content: {
+      ...baseMessage.content,
+      write_in_microsurvey: true,
+      feedbackData,
+    },
+  };
+  message.content.screens[0].content.primary_button.action = {
+    dismiss: true,
+    collectContentToggleState: true,
+  };
+  message.content.screens[0].content.tiles = [
+    {
+      type: "content-toggle",
+      data: {
+        id: "page-content-toggle",
+        visible: true,
+        label: { raw: "Share the pages referenced in this chat" },
+      },
+    },
+  ];
+  const browser = BrowserWindowTracker.getTopWindow().gBrowser.selectedBrowser;
+  const impression = Promise.withResolvers();
+  const submitted = Promise.withResolvers();
+  const onSubmit = () => {
+    if (
+      Glean.microsurvey.event.testGetValue() !== "CLICK_BUTTON" ||
+      Glean.microsurvey.eventSource.testGetValue() !== "primary_button"
+    ) {
+      Assert.equal(
+        Glean.microsurveySmartWindow.toolConversation.testGetValue(),
+        null,
+        "Opening the modal must not submit conversation content before the user submits feedback"
+      );
+      Assert.equal(
+        Glean.microsurveySmartWindow.userFeedbackData.testGetValue(),
+        null,
+        "Feedback metadata is recorded only when the user submits feedback"
+      );
+      Assert.ok(
+        !Glean.microsurvey.eventContext
+          .testGetValue()
+          ?.includes("Generate a Smart Page."),
+        "Pre-submit events must not contain conversation content in event_context"
+      );
+      if (Glean.microsurvey.event.testGetValue() === "IMPRESSION") {
+        impression.resolve();
+      }
+      GleanPings.microsurvey.testBeforeNextSubmit(onSubmit);
+      return;
+    }
+    submitted.resolve({
+      toolConversation:
+        Glean.microsurveySmartWindow.toolConversation.testGetValue(),
+      userFeedbackData:
+        Glean.microsurveySmartWindow.userFeedbackData.testGetValue(),
+      eventContext: Glean.microsurvey.eventContext.testGetValue(),
+    });
+  };
+  GleanPings.microsurvey.testBeforeNextSubmit(onSubmit);
+
+  try {
+    await showAndWaitForDialog({ message, browser }, async win => {
+      await impression.promise;
+      await TestUtils.waitForCondition(() =>
+        win.document.querySelector(".content-toggle-label input")
+      );
+      if (!sharePages) {
+        await waitForClick(".content-toggle-label input", win);
+      }
+      await waitForClick('button[value="primary_button"]', win);
+      await submitted.promise;
+    });
+    return submitted.promise;
+  } finally {
+    GleanPings.microsurvey.testBeforeNextSubmit(() => {});
+    await SpecialPowers.popPrefEnv();
+  }
+}
+
+add_task(async function tool_conversation_sent_when_page_sharing_enabled() {
+  const ping = await submitToolConversationFeedback({ sharePages: true });
+  Assert.deepEqual(
+    ping.toolConversation,
+    {
+      log: [
+        { role: 2, content: '{"body":"Generate a Smart Page."}' },
+        { role: 0, content: "Compare these hotels." },
+        { role: 1, content: '{"title":"Hotel comparison"}' },
+      ],
+    },
+    "Tool conversation is normalized and recorded when page sharing is enabled"
+  );
+  Assert.deepEqual(
+    ping.userFeedbackData,
+    { metadata: { model: "test-model", turn_count: 1 } },
+    "Keep highly sensitive conversation content out of the technical session metadata metric"
+  );
+  Assert.ok(
+    !ping.eventContext?.includes("Generate a Smart Page."),
+    "Avoid duplicating sensitive conversation content in the generic event_context metric"
+  );
+});
+
+add_task(async function tool_conversation_omitted_when_page_sharing_disabled() {
+  const ping = await submitToolConversationFeedback({ sharePages: false });
+  Assert.equal(
+    ping.toolConversation,
+    null,
+    "Tool conversation is omitted entirely when page sharing is disabled"
+  );
+  Assert.deepEqual(
+    ping.userFeedbackData,
+    { metadata: { model: "test-model", turn_count: 1 } },
+    "Technical session metadata is still recorded when page sharing is disabled"
+  );
+  Assert.ok(
+    !ping.eventContext?.includes("Generate a Smart Page."),
+    "Disabling page sharing also keeps conversation content out of event_context"
+  );
+});
+
 add_task(async function feedback_chat_selection_based_on_content_toggle() {
   let baseMessage = (await PanelTestProvider.getMessages()).find(
     m => m.id === "MULTISTAGE_SPOTLIGHT_MESSAGE"
