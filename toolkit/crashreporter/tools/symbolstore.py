@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 from optparse import OptionParser
@@ -832,6 +833,93 @@ class Dumper:
 # logic to determine what files to extract symbols from.
 
 
+PDBSTR_TIMEOUT = 300
+
+
+def graceful_read_file(path):
+    """Read a binary file and return its contents. If an error is hit,
+    return the error as text instead of failing. This avoids a crash when
+    simply trying to gather information for debugging issues with this script.
+    """
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        return f"<{e.strerror}>"
+    return data.decode("utf-8", "replace").replace("\0", " ").strip()
+
+
+def list_dir(path):
+    """Read a directory listing. If it cannot be read, return nothing
+    rather than failing. This avoids a crash when simply trying to gather
+    information for debugging issues with this script."""
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
+def describe_processes(stuck_pid):
+    """Describe the `stuck_pid` given and any wine processes: their threads,
+    the system call each one is in and their open files. This is used to help
+    debug hangs in this script."""
+    if not os.path.isdir("/proc"):
+        return "no /proc to read the process state from"
+    lines = []
+    detailed = []
+    for pid in sorted(int(p) for p in list_dir("/proc") if p.isdigit()):
+        base = f"/proc/{pid}"
+        comm = graceful_read_file(base + "/comm")
+        cmdline = graceful_read_file(base + "/cmdline")
+        if pid == stuck_pid or re.search(r"wine|\.exe", comm + " " + cmdline, re.I):
+            detailed.append((pid, comm, cmdline))
+    for pid, comm, cmdline in detailed:
+        base = f"/proc/{pid}"
+        stat = graceful_read_file(base + "/stat").rpartition(")")[2].split()
+        ppid = stat[1] if len(stat) > 1 else "?"
+        lines.append(f"--- {pid} ppid={ppid} {comm}: {cmdline[:300]}")
+        for tid in list_dir(base + "/task"):
+            task = f"{base}/task/{tid}"
+            stat = graceful_read_file(task + "/stat").rpartition(")")[2].split()
+            lines.append(
+                f"  thread {tid} {graceful_read_file(task + '/comm')}"
+                f" state={stat[0] if stat else '?'}"
+                f" wchan={graceful_read_file(task + '/wchan')}"
+                f" syscall={graceful_read_file(task + '/syscall')}"
+            )
+        for fd in list_dir(base + "/fd"):
+            try:
+                target = os.readlink(f"{base}/fd/{fd}")
+            except OSError as e:
+                target = f"<{e.strerror}>"
+            lines.append(f"  fd {fd} -> {target}")
+    if hasattr(os, "getuid"):
+        server_root = f"/tmp/.wine-{os.getuid()}"
+        for name in list_dir(server_root):
+            server = os.path.join(server_root, name)
+            lines.append(f"--- {server}: {' '.join(list_dir(server))}")
+    gdb = shutil.which("gdb")
+    if gdb:
+        for pid, comm, _ in detailed:
+            if pid != stuck_pid and comm != "wineserver":
+                continue
+            lines.append(f"--- gdb backtrace of {pid} {comm}")
+            try:
+                lines.append(
+                    subprocess.run(
+                        [gdb, "-p", str(pid), "-batch", "-ex", "thread apply all bt"],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        timeout=60,
+                        check=False,
+                    ).stdout.decode("utf-8", "replace")
+                )
+            except (OSError, subprocess.SubprocessError) as e:
+                lines.append(f"<{e}>")
+    return "\n".join(lines)
+
+
 def locate_pdb(path):
     """Given a path to a binary, attempt to locate the matching pdb file with simple heuristics:
     * Look for a pdb file with the same base name next to the binary
@@ -904,16 +992,40 @@ class Dumper_Win32(Dumper):
                 cmd = [wine, pdbstr]
             else:
                 cmd = [pdbstr]
-            subprocess.call(
-                cmd
-                + [
-                    "-w",
-                    "-p:" + os.path.basename(pdb_file),
-                    "-i:" + os.path.basename(stream_output_path),
-                    "-s:srcsrv",
-                ],
-                cwd=os.path.dirname(stream_output_path),
-            )
+            with tempfile.TemporaryFile() as output:
+                proc = subprocess.Popen(
+                    cmd
+                    + [
+                        "-w",
+                        "-p:" + os.path.basename(pdb_file),
+                        "-i:" + os.path.basename(stream_output_path),
+                        "-s:srcsrv",
+                    ],
+                    cwd=os.path.dirname(stream_output_path),
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
+                try:
+                    proc.wait(timeout=PDBSTR_TIMEOUT)
+                except subprocess.TimeoutExpired:
+                    state = describe_processes(proc.pid)
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    output.seek(0)
+                    pdbstr_output = output.read().decode("utf-8", "replace")
+                    raise RuntimeError(
+                        f"pdbstr timed out after {PDBSTR_TIMEOUT} seconds while"
+                        f" processing {pdb_file}\n"
+                        f"pdbstr output:\n{pdbstr_output}\n"
+                        f"process state:\n{state}"
+                    )
+                output.seek(0)
+                sys.stdout.flush()
+                sys.stdout.buffer.write(output.read())
+                sys.stdout.flush()
             # clean up all the .stream files when done
             os.remove(stream_output_path)
         return result

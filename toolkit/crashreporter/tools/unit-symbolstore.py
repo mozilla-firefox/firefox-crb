@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import buildconfig
 import mozpack.path as mozpath
@@ -376,10 +376,9 @@ if host_platform() == "WINNT":
 if target_platform() == "WINNT":
 
     class TestSourceServer(HelperMixin, unittest.TestCase):
-        @patch("subprocess.call")
         @patch("subprocess.Popen")
         @patch.dict("buildconfig.substs._dict", {"PDBSTR": "pdbstr"})
-        def test_HGSERVER(self, mock_Popen, mock_call):
+        def test_HGSERVER(self, mock_Popen):
             """
             Test that HGSERVER gets set correctly in the source server index.
             """
@@ -404,17 +403,17 @@ if target_platform() == "WINNT":
                 ("http://example.com/repo", ""),
             ]
             # And mock the call to pdbstr to capture the srcsrv stream data.
-            global srcsrv_stream
             srcsrv_stream = None
 
             def mock_pdbstr(args, cwd="", **kwargs):
-                for arg in args:
-                    if arg.startswith("-i:"):
-                        global srcsrv_stream
-                        srcsrv_stream = open(os.path.join(cwd, arg[3:])).read()
-                return 0
+                nonlocal srcsrv_stream
+                if "pdbstr" in args:
+                    for arg in args:
+                        if arg.startswith("-i:"):
+                            srcsrv_stream = open(os.path.join(cwd, arg[3:])).read()
+                return DEFAULT
 
-            mock_call.side_effect = mock_pdbstr
+            mock_Popen.side_effect = mock_pdbstr
             d = symbolstore.GetPlatformSpecificDumper(
                 dump_syms="dump_syms",
                 symbol_path=symbolpath,
@@ -435,10 +434,9 @@ if target_platform() == "WINNT":
             self.assertEqual(len(hgserver), 1)
             self.assertEqual(hgserver[0].split("=")[1], "http://example.com/repo")
 
-        @patch("subprocess.call")
         @patch("subprocess.Popen")
         @patch.dict("buildconfig.substs._dict", {"PDBSTR": "pdbstr"})
-        def test_pdb_next_to_binary(self, mock_Popen, mock_call):
+        def test_pdb_next_to_binary(self, mock_Popen):
             """
             Test that pdbstr is run against the PDB next to the binary rather
             than against one in the current directory.
@@ -463,10 +461,11 @@ if target_platform() == "WINNT":
             pdbstr_calls = []
 
             def mock_pdbstr(args, cwd="", **kwargs):
-                pdbstr_calls.append((args, cwd))
-                return 0
+                if "pdbstr" in args:
+                    pdbstr_calls.append((args, cwd))
+                return DEFAULT
 
-            mock_call.side_effect = mock_pdbstr
+            mock_Popen.side_effect = mock_pdbstr
             d = symbolstore.GetPlatformSpecificDumper(
                 dump_syms="dump_syms",
                 symbol_path=symbolpath,
