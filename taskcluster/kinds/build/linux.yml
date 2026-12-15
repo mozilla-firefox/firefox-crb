@@ -1893,6 +1893,7 @@ linux64-aarch64-shippable/opt:
         job-name: linux64-aarch64-opt
         type: shippable
     attributes:
+        reproducible: true
         shippable: true
         enable-full-crashsymbols: true
         skip-verify-test-packaging: true
