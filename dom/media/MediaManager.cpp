@@ -1525,6 +1525,7 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
  public:
   GetUserMediaStreamTask(
       const MediaStreamConstraints& aConstraints,
+      const MediaStreamConstraints& aTrackConstraints,
       MozPromiseHolder<MediaManager::StreamPromise>&& aHolder,
       uint64_t aWindowID, RefPtr<GetUserMediaWindowListener> aWindowListener,
       RefPtr<DeviceListener> aAudioDeviceListener,
@@ -1533,6 +1534,7 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
       enum CallerType aCallerType, bool aShouldFocusSource)
       : GetUserMediaTask(aWindowID, aPrincipalInfo, aCallerType),
         mConstraints(aConstraints),
+        mTrackConstraints(aTrackConstraints),
         mHolder(std::move(aHolder)),
         mWindowListener(std::move(aWindowListener)),
         mAudioDeviceListener(std::move(aAudioDeviceListener)),
@@ -1729,6 +1731,7 @@ class GetUserMediaStreamTask final : public GetUserMediaTask {
   // Constraints derived from those passed to getUserMedia() but adjusted for
   // preferences, defaults, and security
   const MediaStreamConstraints mConstraints;
+  const MediaStreamConstraints mTrackConstraints;
 
   MozPromiseHolder<MediaManager::StreamPromise> mHolder;
   // GetUserMediaWindowListener with which DeviceListeners are registered
@@ -1826,7 +1829,7 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
       MOZ_ASSERT(MediaManager::IsOn(mConstraints.mAudio));
       RefPtr<MediaStreamTrack> domTrack = new dom::AudioStreamTrack(
           window, track, audioTrackSource, dom::MediaStreamTrackState::Live,
-          false, GetInvariant(mConstraints.mAudio));
+          false, GetInvariant(mTrackConstraints.mAudio));
       domStream->AddTrackInternal(domTrack);
     }
   }
@@ -1842,7 +1845,7 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
     MOZ_ASSERT(MediaManager::IsOn(mConstraints.mVideo));
     RefPtr<MediaStreamTrack> domTrack = new dom::VideoStreamTrack(
         window, track, videoTrackSource, dom::MediaStreamTrackState::Live,
-        false, GetInvariant(mConstraints.mVideo));
+        false, GetInvariant(mTrackConstraints.mVideo));
     domStream->AddTrackInternal(domTrack);
     switch (mVideoDevice->GetMediaSource()) {
       case MediaSourceEnum::Browser:
@@ -2967,13 +2970,28 @@ static void ReduceConstraint(
  */
 RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
     nsPIDOMWindowInner* aWindow,
-    const MediaStreamConstraints& aConstraintsPassedIn,
-    CallerType aCallerType) {
+    const MediaStreamConstraints& aConstraintsPassedIn, CallerType aCallerType,
+    IsDisplayMedia aIsDisplayMedia) {
   MOZ_ASSERT(NS_IsMainThread());
   MOZ_ASSERT(aWindow);
   uint64_t windowID = aWindow->WindowID();
 
   MediaStreamConstraints c(aConstraintsPassedIn);  // use a modifiable copy
+
+  if (aIsDisplayMedia == IsDisplayMedia::Yes) {
+    // We ask for "screen" sharing.
+    //
+    // If this is a privileged call or permission is disabled, this gives us
+    // full screen sharing by default, which is useful for internal testing.
+    //
+    // If this is a non-priviliged call, the code below changes it to "window".
+    auto& vc = c.mVideo.IsMediaTrackConstraints()
+                   ? c.mVideo.GetAsMediaTrackConstraints()
+                   : c.mVideo.SetAsMediaTrackConstraints();
+    vc.mMediaSource.Reset();
+    vc.mMediaSource.Construct().AssignASCII(
+        dom::GetEnumString(MediaSourceEnum::Screen));
+  }
 
   if (sHasMainThreadShutdown) {
     return StreamPromise::CreateAndReject(
@@ -3294,9 +3312,13 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
           })
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [self, windowID, c, windowListener, placeholderListener, hasAudio,
-           hasVideo, askPermission, prefs, isSecure, isHandlingUserInput,
-           callID, principalInfo, aCallerType, resistFingerprinting, audioType,
+          [self, windowID, c,
+           trackConstraints(aIsDisplayMedia == IsDisplayMedia::Yes
+                                ? aConstraintsPassedIn
+                                : c),
+           windowListener, placeholderListener, hasAudio, hasVideo,
+           askPermission, prefs, isSecure, isHandlingUserInput, callID,
+           principalInfo, aCallerType, resistFingerprinting, audioType,
            forceFakes](RefPtr<LocalMediaDeviceSetRefCnt> aDevices) mutable {
             LOG("GetUserMedia: starting post enumeration promise2 success "
                 "callback!");
@@ -3353,9 +3375,10 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
 
             // Pass callbacks and listeners along to GetUserMediaStreamTask.
             auto task = MakeRefPtr<GetUserMediaStreamTask>(
-                c, std::move(holder), windowID, std::move(windowListener),
-                std::move(audioListener), std::move(videoListener), prefs,
-                principalInfo, aCallerType, focusSource);
+                c, trackConstraints, std::move(holder), windowID,
+                std::move(windowListener), std::move(audioListener),
+                std::move(videoListener), prefs, principalInfo, aCallerType,
+                focusSource);
 
             // It is time to ask for user permission, prime voice processing
             // now. Use a local lambda to enable a guard pattern.
