@@ -199,9 +199,7 @@ char (&ArraySizeHelper(const T (&array)[N]))[N];
 
 #define ZONE_NAME __func__
 
-#if defined(JS_CODEGEN_ARM)
-#  define kUnalignedReadSupported !js::jit::ARMFlags::HasAlignmentFault
-#elif defined(JS_CODEGEN_MIPS64)
+#if defined(JS_CODEGEN_MIPS64) || defined(JS_CODEGEN_NONE)
 #  define kUnalignedReadSupported false
 #else
 #  define kUnalignedReadSupported true
