@@ -32,6 +32,7 @@
 
 class nsIDNSHTTPSSVCRecord;
 class nsIEventTarget;
+class nsIInputChannelThrottleQueue;
 class nsIInputStream;
 class nsIOutputStream;
 class nsIRequestContext;
@@ -135,6 +136,8 @@ class nsHttpTransaction final : public nsAHttpTransaction,
     mDoNotResetIPFamilyPreference = true;
   }
   void DisableHttp3(bool aAllowRetryHTTPSRR) override;
+  // Also rebuilds the request stream when nothing of it was sent yet, so
+  // HTTP/1 doesn't send the header flattened by Init().
   void RemoveAltSvcUsedHeader();
   void Deactivate();
 
@@ -311,6 +314,9 @@ class nsHttpTransaction final : public nsAHttpTransaction,
     mReuseOnRestart = reuseOk;
   }
 
+  // Wraps aHeaders and mRequestBody into mRequestStream.
+  nsresult BuildRequestStream(nsIInputStream* aHeaders);
+
   // Called right after we parsed the response head.  Checks for connection
   // based authentication schemes in reponse headers for WWW and Proxy
   // authentication. If such is found in any of them, NS_HTTP_STICKY_CONNECTION
@@ -451,6 +457,16 @@ class nsHttpTransaction final : public nsAHttpTransaction,
   nsCString mReqHeaderBuf;  // flattened request headers
   nsCOMPtr<nsIInputStream> mRequestStream;
   int64_t mRequestSize{0};
+  // What BuildRequestStream() needs to rebuild mRequestStream after
+  // mRequestHead changes.
+  nsCOMPtr<nsIInputStream> mRequestBody;
+  nsCOMPtr<nsIInputChannelThrottleQueue> mThrottleQueue;
+  uint64_t mRequestBodyLength{0};
+  // The arguments Init() gave ConvertRequestHeadToString, for
+  // RemoveAltSvcUsedHeader() to flatten mRequestHead again. Unlike
+  // mHasRequestBody, mRequestHeadHasBody stays true for an empty body.
+  bool mRequestHeadHasBody{false};
+  bool mRequestHeadUsingConnect{false};
 
   RefPtr<nsAHttpConnection> mConnection;
   RefPtr<nsHttpConnectionInfo> mConnInfo;
