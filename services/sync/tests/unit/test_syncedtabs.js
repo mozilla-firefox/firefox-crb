@@ -410,6 +410,106 @@ add_task(async function test_duplicateTabsScopedToTabGroup() {
   );
 });
 
+add_task(async function test_clientWithWindows() {
+  await configureClients({
+    guid_desktop: {
+      clientName: "My Desktop",
+      tabs: [
+        {
+          urlHistory: ["http://foo.com/"],
+          lastUsed: 1655745700,
+          windowId: "window-1",
+          index: 2,
+          pinned: true,
+        },
+        {
+          urlHistory: ["http://bar.com/"],
+          lastUsed: 1655745600,
+        },
+      ],
+      windows: new Map([
+        ["window-1", { id: "window-1", index: 2, lastUsed: 0 }],
+      ]),
+    },
+  });
+
+  let [desktop] = await SyncedTabs.getTabClients();
+  deepEqual(desktop.windows, { "window-1": { id: "window-1", index: 2 } });
+  deepEqual(
+    desktop.tabs.map(({ windowId, index, pinned }) => ({
+      windowId,
+      index,
+      pinned,
+    })),
+    [
+      { windowId: "window-1", index: 2, pinned: true },
+      { windowId: "", index: 0, pinned: false },
+    ]
+  );
+});
+
+add_task(async function test_duplicateTabsScopedToWindow() {
+  await configureClients({
+    guid_desktop: {
+      clientName: "My Desktop",
+      tabs: [
+        { urlHistory: ["http://foo.com/"], lastUsed: 100, windowId: "w1" },
+        { urlHistory: ["http://foo.com/"], lastUsed: 200, windowId: "w1" },
+        { urlHistory: ["http://foo.com/"], lastUsed: 300, windowId: "w2" },
+      ],
+      fxaDeviceId: 1,
+    },
+  });
+
+  const summarize = ({ tabs }) =>
+    tabs.map(({ windowId, lastUsed }) => ({ windowId, lastUsed }));
+
+  let [client] = await SyncedTabs.getTabClients(null, {
+    scopeDupesToWindow: true,
+  });
+  deepEqual(
+    summarize(client),
+    [
+      { windowId: "w1", lastUsed: 200 },
+      { windowId: "w2", lastUsed: 300 },
+    ],
+    "Duplicates are only removed within the same window"
+  );
+
+  const { getFxAccountsSingleton } = ChromeUtils.importESModule(
+    "resource://gre/modules/FxAccounts.sys.mjs"
+  );
+  const fxaDevice = getFxAccountsSingleton().device;
+  const originalCache = fxaDevice._deviceListCache;
+  fxaDevice._deviceListCache = {
+    devices: [{ id: 1, availableCommands: {} }],
+  };
+  registerCleanupFunction(() => {
+    fxaDevice._deviceListCache = originalCache;
+  });
+  let tabs = await SyncedTabs.createRecentTabsList(
+    [
+      {
+        ...client,
+        tabs: [
+          ...client.tabs,
+          { url: "http://foo.com/", lastUsed: 400, windowId: "w2" },
+        ],
+      },
+    ],
+    10,
+    { removeDeviceDupes: true, scopeDupesToWindow: true }
+  );
+  deepEqual(
+    tabs.map(({ windowId, lastUsed }) => ({ windowId, lastUsed })),
+    [
+      { windowId: "w2", lastUsed: 400 },
+      { windowId: "w1", lastUsed: 200 },
+    ],
+    "createRecentTabsList scopes duplicates to windows too"
+  );
+});
+
 add_task(async function test_clientsTabUpdatedName() {
   // See the "fxAccounts" object in the MockEngine above for the device list
   await configureClients({
