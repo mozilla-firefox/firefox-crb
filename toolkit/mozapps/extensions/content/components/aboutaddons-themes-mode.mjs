@@ -2,10 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html } from "chrome://global/content/vendor/lit.all.mjs";
+import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
+const { LightweightThemeManager } = ChromeUtils.importESModule(
+  "resource://gre/modules/LightweightThemeManager.sys.mjs"
+);
+
 const PREF_SYSTEM_USES_DARK = "ui.systemUsesDarkTheme";
+const THEME_UPDATE_TOPIC = "lightweight-theme-styling-update";
 
 const ICON_LIGHT = "chrome://global/skin/icons/sun.svg";
 const ICON_DARK = "chrome://global/skin/icons/moon.svg";
@@ -17,6 +22,7 @@ const ICON_DEVICE = "chrome://global/skin/icons/local-host.svg";
 export class ThemeAppearanceMode extends MozLitElement {
   static properties = {
     value: { type: String },
+    themeFollowsDevice: { state: true },
   };
 
   #prefObserver = {
@@ -24,20 +30,34 @@ export class ThemeAppearanceMode extends MozLitElement {
     QueryInterface: ChromeUtils.generateQI(["nsIObserver"]),
   };
 
+  #themeObserver = {
+    observe: () => this.#updateFromTheme(),
+    QueryInterface: ChromeUtils.generateQI(["nsIObserver"]),
+  };
+
   constructor() {
     super();
     this.value = "device";
+    this.themeFollowsDevice = true;
   }
 
   connectedCallback() {
     super.connectedCallback();
     this.#updateFromPref();
+    this.#updateFromTheme();
     Services.prefs.addObserver(PREF_SYSTEM_USES_DARK, this.#prefObserver);
+    Services.obs.addObserver(this.#themeObserver, THEME_UPDATE_TOPIC);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     Services.prefs.removeObserver(PREF_SYSTEM_USES_DARK, this.#prefObserver);
+    Services.obs.removeObserver(this.#themeObserver, THEME_UPDATE_TOPIC);
+  }
+
+  #updateFromTheme() {
+    this.themeFollowsDevice =
+      LightweightThemeManager.themeFollowsSystemColorScheme;
   }
 
   #updateFromPref() {
@@ -101,6 +121,12 @@ export class ThemeAppearanceMode extends MozLitElement {
           .iconSrc=${ICON_DEVICE}
         ></moz-segmented-control-item>
       </moz-segmented-control>
+      ${this.themeFollowsDevice
+        ? nothing
+        : html`<moz-message-bar
+            type="info"
+            data-l10n-id="themes-mode-unsupported-theme"
+          ></moz-message-bar>`}
     `;
   }
 }

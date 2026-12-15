@@ -9,3 +9,7 @@
 moz-segmented-control {
   width: -moz-available;
 }
+
+moz-message-bar {
+  margin-block-start: var(--space-small);
+}

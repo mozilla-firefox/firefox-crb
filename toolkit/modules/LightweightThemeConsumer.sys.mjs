@@ -356,12 +356,7 @@ LightweightThemeConsumer.prototype = {
 
     let updateGlobalThemeData = true;
     const useDarkTheme = (() => {
-      let supportsDarkTheme =
-        !!themeData.darkTheme ||
-        !themeData.theme ||
-        themeData.theme.id == DEFAULT_THEME_ID;
-
-      if (!supportsDarkTheme) {
+      if (!manager.supportsLightAndDark(themeData)) {
         return false;
       }
 
