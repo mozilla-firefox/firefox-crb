@@ -662,18 +662,13 @@ static int nr_ice_get_default_address(nr_ice_ctx *ctx, int ip_version, nr_transp
     }
 
     r = R_BAD_ARGS;
-    if (!remote_addr) {
-      r_log(LOG_GENERIC, LOG_WARNING, "Default routing table lookup addr is unset. Trying some fallback options.");
-    } else if (!nr_transport_addr_is_loopback(remote_addr) || ctx->flags & NR_ICE_CTX_FLAGS_ALLOW_LOOPBACK) {
+    if (remote_addr && (!nr_transport_addr_is_loopback(remote_addr) || ctx->flags & NR_ICE_CTX_FLAGS_ALLOW_LOOPBACK)) {
       r = nr_ice_try_routing_table_lookup(ctx, &addr_any, remote_addr, addrp);
-      if (r) {
-        r_log(LOG_GENERIC, LOG_WARNING, "Default routing table lookup failed. Trying some fallback options. r=%d", r);
-      }
     } else {
-      r_log(LOG_GENERIC, LOG_WARNING, "Default routing table lookup addr is unsuitable (loopback). Trying some fallback options.");
+      r_log(LOG_GENERIC, LOG_WARNING, "Default routing table lookup addr is %s.", remote_addr ? "unsuitable (loopback?)" : "unset");
     }
 
-    if (r) {
+    if (r && !(ctx->flags & NR_ICE_CTX_FLAGS_ONLY_DEFAULT_ADDRS)) {
       for (uint16_t port : {53, 3478, 5349, 443}) {
         nr_transport_addr fallback_lookup_addr;
         if (r = nr_ice_get_routing_table_lookup_addr(ip_version, port, &fallback_lookup_addr)) {
