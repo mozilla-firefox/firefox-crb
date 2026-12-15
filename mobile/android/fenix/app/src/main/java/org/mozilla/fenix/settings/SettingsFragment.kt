@@ -219,6 +219,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
 
         findPreference<Preference>(getPreferenceKey(R.string.pref_key_ai_controls))?.isVisible =
             requireComponents.settings.aiControlsFeatureFlagEnabled
+
+        setupEmailMaskPreference(requireComponents.settings, requireComponents)
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {

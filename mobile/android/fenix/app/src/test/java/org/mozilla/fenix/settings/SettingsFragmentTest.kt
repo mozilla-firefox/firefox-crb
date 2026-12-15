@@ -540,6 +540,19 @@ class SettingsFragmentTest {
         assertFalse(preference.isVisible)
     }
 
+    @Test
+    fun `GIVEN relay eligibility is Eligible WHEN fragment is created THEN email mask preference is visible before onResume`() {
+        every { testContext.components.settings.isEmailMaskFeatureEnabled } returns true
+        every { testContext.components.relayEligibilityStore } returns
+            RelayEligibilityStore(RelayState(Eligible.Premium))
+        val settingsFragment = SettingsFragment()
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).create().get()
+
+        activity.supportFragmentManager.beginTransaction().add(settingsFragment, "test").commitNow()
+
+        assertTrue(settingsFragment.requirePreference<Preference>(R.string.pref_key_email_masks).isVisible)
+    }
+
     @OptIn(ExperimentalAndroidComponentsApi::class)
     @Test
     fun `WHEN ip protection feature is available for the user THEN preference is visible`() {
