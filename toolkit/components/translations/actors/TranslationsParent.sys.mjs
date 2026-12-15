@@ -2345,6 +2345,33 @@ export class TranslationsParent extends JSWindowActorParent {
   static mockedPlatform = null;
 
   /**
+   * Returns whether the website language list was saved as empty.
+   *
+   * LocaleService supplies the same localized website language defaults for
+   * an empty list and an unset pref. The raw pref distinguishes them because
+   * clearing the list saves an empty string and the pref defaults to "und".
+   * When the list was cleared, we use only the app locale from LocaleService.
+   *
+   * @returns {boolean}
+   */
+  static #hasClearedWebsiteLanguages() {
+    return Services.prefs.getStringPref(ACCEPT_LANGUAGES_PREF, "und") === "";
+  }
+
+  /**
+   * Returns whether the raw website language pref has its default value, "und".
+   *
+   * The list from LocaleService doesn't tell us whether English came from the
+   * defaults. We check the pref so that, in non-English app locales, we only
+   * remove English when it comes from the defaults.
+   *
+   * @returns {boolean}
+   */
+  static #usesDefaultWebsiteLanguages() {
+    return Services.prefs.getStringPref(ACCEPT_LANGUAGES_PREF, "und") === "und";
+  }
+
+  /**
    * The "Accept-Language" values that the localizer or user has indicated for
    * the preferences for the web. https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Accept-Language
    *
@@ -2357,16 +2384,22 @@ export class TranslationsParent extends JSWindowActorParent {
     if (!TranslationsParent.#webContentLanguages) {
       TranslationsParent.#webContentLanguages = new Set();
 
-      for (const locale of Services.locale.acceptLanguages) {
+      // LocaleService returns the defaults when the pref has been cleared to empty.
+      // In this situation, Translations should explicitly fall back to the app locale,
+      // rather than using the default list returned by LocaleService.
+      const locales = TranslationsParent.#hasClearedWebsiteLanguages()
+        ? []
+        : Services.locale.acceptLanguages;
+
+      for (const locale of locales) {
         TranslationsParent.#webContentLanguages.add(
           new Intl.Locale(locale).baseName
         );
       }
 
-      const prefValue = Services.prefs.getStringPref(ACCEPT_LANGUAGES_PREF, "");
       const appLocale = Services.locale.appLocale;
       if (
-        (!prefValue || prefValue === "und") &&
+        TranslationsParent.#usesDefaultWebsiteLanguages() &&
         appLocale !== "en" &&
         !appLocale.startsWith("en-")
       ) {
@@ -2482,15 +2515,7 @@ export class TranslationsParent extends JSWindowActorParent {
     }
 
     /**
-     * This one pref is special and requires its own observer.
-     * through Services.prefs.
-     *
-     * We cannot make a lazy pref getter for this pref, because
-     * it needs to be retrieved using Ci.nsIPrefLocalizedString
-     * which defineLazyPreferenceGetter does not currently support.
-     *
-     * Retrieving the pref with Ci.nsIPrefLocalizedString allows
-     * its default value to be pulled from a properties file.
+     * Observe the website language pref to invalidate the cached languages.
      *
      * @see {TranslationsParent.getWebContentLanguages}
      */
