@@ -27,8 +27,10 @@
 #include "mozilla/dom/WorkerScope.h"
 #include "mozilla/gfx/gfxVars.h"
 #include "mozilla/layers/ImageBridgeChild.h"
-#include "mozilla/webgpu/CanvasContext.h"
-#include "mozilla/webgpu/Instance.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/CanvasContext.h"
+#  include "mozilla/webgpu/Instance.h"
+#endif
 #include "nsContentUtils.h"
 #include "nsIPermissionManager.h"
 #include "nsProxyRelease.h"
@@ -199,12 +201,17 @@ void OffscreenCanvas::GetContext(
       contextType = CanvasContextType::WebGL2;
       break;
     case OffscreenRenderingContextId::Webgpu:
+#ifdef MOZ_WEBGPU
       if (!webgpu::Instance::PrefEnabled() || !gfx::gfxVars::AllowWebGPU()) {
         aResult.SetNull();
         return;
       }
       contextType = CanvasContextType::WebGPU;
       break;
+#else
+      aResult.SetNull();
+      return;
+#endif
     default:
       MOZ_ASSERT_UNREACHABLE("Unhandled canvas type!");
       aResult.SetNull();
@@ -286,10 +293,12 @@ void OffscreenCanvas::GetContext(
       aResult.SetValue().SetAsWebGLRenderingContext() = *webgl;
       break;
     }
+#ifdef MOZ_WEBGPU
     case CanvasContextType::WebGPU:
       aResult.SetValue().SetAsGPUCanvasContext() =
           *static_cast<webgpu::CanvasContext*>(mCurrentContext.get());
       break;
+#endif
     default:
       MOZ_ASSERT_UNREACHABLE("Unhandled canvas type!");
       aResult.SetNull();

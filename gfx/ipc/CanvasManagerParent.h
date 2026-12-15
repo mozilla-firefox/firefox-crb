@@ -39,7 +39,9 @@ class CanvasManagerParent final : public PCanvasManagerParent {
   void ActorDestroy(ActorDestroyReason aWhy) override;
 
   already_AddRefed<dom::PWebGLParent> AllocPWebGLParent();
+#ifdef MOZ_WEBGPU
   already_AddRefed<webgpu::PWebGPUParent> AllocPWebGPUParent();
+#endif
   already_AddRefed<layers::PCanvasParent> AllocPCanvasParent();
 
   mozilla::ipc::IPCResult RecvInitialize(const uint32_t& aId);

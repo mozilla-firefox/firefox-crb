@@ -28,7 +28,6 @@ DIRS += [
     "battery",
     "cache",
     "canvas",
-    "webgpu",
     "chrome-webidl",
     "clients",
     "closewatcher",
@@ -111,6 +110,8 @@ DIRS += [
     "navigation",
 ]
 
+if CONFIG["MOZ_WEBGPU"]:
+    DIRS += ["webgpu"]
 
 TEST_DIRS += [
     "tests",

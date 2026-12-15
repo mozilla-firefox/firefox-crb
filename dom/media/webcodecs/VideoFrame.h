@@ -190,10 +190,12 @@ class VideoFrame final : public nsISupports,
   const gfx::IntRect& NativeVisibleRect() const { return mVisibleRect; }
   already_AddRefed<layers::Image> GetImage() const;
 
+#ifdef MOZ_WEBGPU
   // Track a WebGPU ExternalTexture as being imported from this video frame.
   // This ensures it will be correctly expired when the video frame is closed.
   void TrackWebGPUExternalTexture(
       WeakPtr<webgpu::ExternalTexture> aExternalTexture);
+#endif
 
   nsCString ToString() const;
 
@@ -284,9 +286,11 @@ class VideoFrame final : public nsISupports,
   // The following are used to help monitoring mResource release.
   RefPtr<media::ShutdownWatcher> mShutdownWatcher = nullptr;
 
+#ifdef MOZ_WEBGPU
   // WebGPU external textures that were imported from this video frame. We must
   // call `Expire()` on them when the video frame is closed.
   nsTArray<WeakPtr<webgpu::ExternalTexture>> mWebGPUExternalTextures;
+#endif
 };
 
 struct VideoFrameData {

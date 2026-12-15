@@ -15,7 +15,9 @@
 #include "mozilla/layers/ActiveResource.h"
 #include "mozilla/layers/CanvasChild.h"
 #include "mozilla/layers/CompositorManagerChild.h"
-#include "mozilla/webgpu/WebGPUChild.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/WebGPUChild.h"
+#endif
 
 namespace mozilla::gfx {
 
@@ -206,6 +208,7 @@ RefPtr<layers::CanvasChild> CanvasManagerChild::GetCanvasChild() {
   return mCanvasChild;
 }
 
+#ifdef MOZ_WEBGPU
 RefPtr<webgpu::WebGPUChild> CanvasManagerChild::GetWebGPUChild() {
   if (PWebGPUChild* actor = LoneManagedOrNullAsserts(ManagedPWebGPUChild())) {
     return static_cast<webgpu::WebGPUChild*>(actor);
@@ -217,6 +220,7 @@ RefPtr<webgpu::WebGPUChild> CanvasManagerChild::GetWebGPUChild() {
   }
   return actor;
 }
+#endif
 
 layers::ActiveResourceTracker* CanvasManagerChild::GetActiveResourceTracker() {
   if (!mActiveResourceTracker) {

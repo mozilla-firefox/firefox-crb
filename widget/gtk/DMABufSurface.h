@@ -14,7 +14,9 @@
 #include "mozilla/Mutex.h"
 #include "mozilla/Span.h"
 #include "mozilla/gfx/Types.h"
-#include "mozilla/webgpu/ffi/wgpu.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/ffi/wgpu.h"
+#endif
 #include "mozilla/widget/BufferSurface.h"
 #include "mozilla/widget/DMABufFormats.h"
 #include "mozilla/widget/va_drmcommon.h"
@@ -228,10 +230,12 @@ class DMABufSurfaceRGBA final : public DMABufSurface {
   static already_AddRefed<DMABufSurfaceRGBA> CreateDMABufSurface(
       mozilla::gl::GLContext* aGLContext, GLuint aSrcTexture,
       mozilla::gfx::IntSize aSize, int32_t aFOURCCFormat);
+#ifdef MOZ_WEBGPU
   static already_AddRefed<DMABufSurface> CreateDMABufSurface(
       RefPtr<mozilla::gfx::FileHandleWrapper>&& aFd,
       const mozilla::webgpu::ffi::WGPUDMABufInfo& aDMABufInfo, int aWidth,
       int aHeight);
+#endif
 
   bool Serialize(mozilla::layers::SurfaceDescriptor& aOutDescriptor) override;
 
@@ -289,9 +293,11 @@ class DMABufSurfaceRGBA final : public DMABufSurface {
                     const mozilla::widget::DRMFormat* aFormat);
 
   bool Create(const mozilla::layers::SurfaceDescriptor& aDesc) override;
+#ifdef MOZ_WEBGPU
   bool Create(RefPtr<mozilla::gfx::FileHandleWrapper>&& aFd,
               const mozilla::webgpu::ffi::WGPUDMABufInfo& aDMABufInfo,
               int aWidth, int aHeight);
+#endif
   bool Create(mozilla::gl::GLContext* aGLContext, GLuint aSrcTexture,
               mozilla::gfx::IntSize aSize, int32_t aFOURCCFormat);
 

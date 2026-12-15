@@ -14,7 +14,9 @@
 #include "mozilla/dom/CanvasRenderingContext2D.h"
 #include "mozilla/dom/OffscreenCanvasRenderingContext2D.h"
 #include "mozilla/glean/DomCanvasMetrics.h"
-#include "mozilla/webgpu/CanvasContext.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/CanvasContext.h"
+#endif
 #include "nsContentUtils.h"
 #include "nsDOMJSUtils.h"
 #include "nsIScriptContext.h"
@@ -142,7 +144,12 @@ CanvasRenderingContextHelper::CreateContextHelper(
       // TODO
       // Telemetry::Accumulate(Telemetry::CANVAS_WEBGPU_USED, 1);
 
+#ifdef MOZ_WEBGPU
       ret = new webgpu::CanvasContext();
+#else
+      MOZ_ASSERT_UNREACHABLE("WebGPU is disabled");
+      return nullptr;
+#endif
 
       break;
 

@@ -5,7 +5,9 @@
 include "mozilla/layers/LayersMessageUtils.h";
 include protocol PCanvas;
 include protocol PWebGL;
+#ifdef MOZ_WEBGPU
 include protocol PWebGPU;
+#endif
 
 using mozilla::ipc::ActorId from "mozilla/ipc/ProtocolUtils.h";
 using mozilla::layers::RemoteTextureOwnerId from "mozilla/layers/LayersTypes.h";
@@ -26,7 +28,9 @@ sync protocol PCanvasManager
 {
   manages PCanvas;
   manages PWebGL;
+#ifdef MOZ_WEBGPU
   manages PWebGPU;
+#endif
 
 parent:
   async PCanvas();
@@ -34,8 +38,10 @@ parent:
   // Actor that represents one WebGL context.
   async PWebGL();
 
+#ifdef MOZ_WEBGPU
   // Actor that represents one WebGPU context.
   async PWebGPU();
+#endif
 
   // Set the local manager ID for the canvas manager.
   async Initialize(uint32_t aManagerId);
