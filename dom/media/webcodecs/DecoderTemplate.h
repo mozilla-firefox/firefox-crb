@@ -197,6 +197,10 @@ class DecoderTemplate : public DOMEventTargetHelper {
   template <typename Func>
   void QueueATask(const char* aName, Func&& aSteps);
 
+  // Queue a task that closes the decoder with aResult, unless the decoder is
+  // reset or closed before the task runs.
+  void QueueErrorTask(const char* aName, const nsresult& aResult);
+
   MessageProcessedResult ProcessConfigureMessage(
       UniquePtr<ControlMessage>& aMessage);
   // Replaces the DecoderAgent with one for the ConfigureMessage being
