@@ -320,7 +320,7 @@ fn object_name_for(install: &Path, kind: &str, scope: Scope) -> String {
 /// Canonicalizing does the folding but needs the path to exist. An unresolvable
 /// path is therefore not an error; it keys off its literal spelling instead,
 /// lowercased to approximate the case folding it missed.
-fn path_key(path: &Path) -> String {
+pub fn path_key(path: &Path) -> String {
     match path.canonicalize() {
         Ok(canonical) => canonical.to_string_lossy().into_owned(),
         Err(_) => path.to_string_lossy().to_lowercase(),

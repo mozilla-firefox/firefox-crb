@@ -12,18 +12,20 @@
 mod lifecycle;
 mod preferences;
 mod pushconnection;
+mod registry;
 mod widestring;
 
 use std::env;
 use std::fs::File;
 use std::io::{self, BufRead, ErrorKind};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::str::FromStr;
 use std::thread;
 use std::time;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 use mozbuild::config::MOZ_APP_NAME;
 
@@ -51,11 +53,17 @@ const LAST_PLATFORM_DIR_STR: &str = "LastPlatformDir=";
 #[derive(Parser)]
 #[command(name = PROGRAM, about, disable_version_flag = true)]
 struct Args {
-    /// Firefox profile directory this helper serves.
-    #[arg(long, value_name = "PATH", required_unless_present = "stop")]
+    /// Firefox profile directory this helper serves. With --stop, only this
+    /// profile's helper is asked to exit.
+    #[arg(long, value_name = "PATH")]
     profile: Option<PathBuf>,
 
-    /// Ask this profile's helper to exit, rather than starting one.
+    /// Start a helper for every profile recorded for this installation.
+    #[arg(long, conflicts_with_all = ["stop", "profile"])]
+    start: bool,
+
+    /// Ask this profile's helper to exit, rather than starting one. Without
+    /// --profile, every helper of this installation is asked to exit.
     #[arg(long)]
     stop: bool,
 }
@@ -376,6 +384,49 @@ fn run(profile: &Path, firefox_path: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Starts a helper for every profile recorded for the installation this binary
+/// belongs to, then returns without waiting for them. A profile that already has
+/// a helper is declined by that helper's own `ProfileGuard`.
+fn start_all(executable: &Path) -> ExitCode {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let Some(install) = executable.parent() else {
+        eprintln!("{PROGRAM}: this binary has no parent directory");
+        return ExitCode::FAILURE;
+    };
+
+    let profiles = match registry::recorded_profiles(install) {
+        Ok(profiles) => profiles,
+        Err(message) => {
+            eprintln!("{PROGRAM}: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let mut failed = false;
+    for profile in profiles {
+        println!("Starting helper for {}", profile.display());
+        let result = Command::new(executable)
+            .arg("--profile")
+            .arg(&profile)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+        if let Err(error) = result {
+            eprintln!(
+                "{PROGRAM}: could not start a helper for {}: {error}",
+                profile.display()
+            );
+            failed = true;
+        }
+    }
+
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
 
@@ -394,10 +445,14 @@ fn main() -> ExitCode {
         };
     }
 
-    let profile = args
-        .profile
-        .as_deref()
-        .expect("clap requires --profile unless --stop is given");
+    let profile = match (args.profile.as_deref(), args.start) {
+        (Some(profile), _) => profile,
+        (None, true) => return start_all(&executable),
+        (None, false) => {
+            let _ = Args::command().print_help();
+            return ExitCode::FAILURE;
+        }
+    };
 
     if let Err(message) = check_profile(profile) {
         eprintln!("{PROGRAM}: {message}");
@@ -425,8 +480,6 @@ mod tests {
 
     use std::ffi::OsStr;
 
-    use clap::CommandFactory;
-
     /// clap's own check for a malformed derive: duplicate names, unreachable
     /// arguments, and the like. Cheap, and it fails at build time rather than
     /// on the first user who passes the wrong flag.
@@ -452,20 +505,56 @@ mod tests {
         assert!(error.starts_with("no such directory:"), "{error}");
     }
 
-    /// Starting has no default profile, so it must refuse rather than guess.
-    /// A bare `--stop` is the exception, covered by
-    /// `stop_without_a_profile_is_allowed`.
+    /// A bare run asks for nothing, so it must not read as a start of every
+    /// profile. main prints the options instead.
     #[test]
-    fn starting_requires_a_profile() {
-        assert!(Args::try_parse_from([PROGRAM]).is_err());
+    fn a_bare_run_requests_nothing() {
+        let args = Args::try_parse_from([PROGRAM]).unwrap();
+
+        assert_eq!(args.profile, None);
+        assert!(!args.start);
+        assert!(!args.stop);
     }
 
-    /// Starting is the default, so an absent --stop must never read as a stop.
+    /// A bare --start is the start-everything spelling.
     #[test]
-    fn stop_is_off_unless_asked_for() {
+    fn start_without_a_profile_is_allowed() {
+        let args = Args::try_parse_from([PROGRAM, "--start"]).unwrap();
+
+        assert!(args.start);
+        assert!(!args.stop);
+        assert_eq!(args.profile, None);
+    }
+
+    #[test]
+    fn start_takes_no_value() {
+        assert!(Args::try_parse_from([PROGRAM, "--start=yes"]).is_err());
+    }
+
+    /// Starting and stopping are opposites, so asking for both is a mistake.
+    #[test]
+    fn start_and_stop_conflict() {
+        assert!(Args::try_parse_from([PROGRAM, "--start", "--stop"]).is_err());
+    }
+
+    /// --start covers every recorded profile, so naming one as well would be
+    /// ambiguous. Rejecting it keeps main from dropping the --start unnoticed.
+    #[test]
+    fn start_and_profile_conflict() {
+        assert!(
+            Args::try_parse_from([PROGRAM, "--start", "--profile", r"c:\profiles\a"]).is_err()
+        );
+    }
+
+    /// Naming a profile starts its helper, which is how Firefox invokes the
+    /// helper, so neither --start nor --stop may be required alongside it.
+    #[test]
+    fn a_profile_alone_is_neither_start_nor_stop() {
         let args = Args::try_parse_from([PROGRAM, "--profile", r"c:\profiles\a"]).unwrap();
 
+        assert!(!args.start);
         assert!(!args.stop);
+        assert_eq!(args.profile, Some(PathBuf::from(r"c:\profiles\a")));
     }
 
     #[test]
@@ -478,7 +567,7 @@ mod tests {
     }
 
     /// A bare --stop is the stop-everything spelling, so it must parse without
-    /// a profile rather than being rejected the way a bare start is.
+    /// a profile, just as a bare --start is the start-everything spelling.
     #[test]
     fn stop_without_a_profile_is_allowed() {
         let args = Args::try_parse_from([PROGRAM, "--stop"]).unwrap();
