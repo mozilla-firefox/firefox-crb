@@ -901,6 +901,14 @@ export class Tabbrowser {
       : [this.#selectedBrowser];
   }
 
+  /**
+   * Creates the browser for the tab the window starts with and links the two.
+   * The browser's remote type comes from a tab the window adopts, else from the
+   * window's opener, else from the first URI the window loads. When that URI is
+   * still waiting on the session store, it falls back to the privileged about
+   * process. This can't wait for the URI, since `selectedBrowser` has to exist
+   * from the start.
+   */
   #setupInitialBrowserAndTab() {
     // See browser.js for the meaning of window.arguments.
     // Bug 1485961 covers making this more sane.
@@ -3744,6 +3752,16 @@ export class Tabbrowser {
     return b;
   }
 
+  /**
+   * Makes the tab's browser lazy by defining stand-ins on it for the properties
+   * in `#browserBindingProperties`. The stand-ins answer what they can from the
+   * tab and the session store's data for it, e.g. `currentURI` and
+   * `contentTitle`. Any other property, and a reload, inserts the browser first,
+   * which removes the stand-ins. On Nightly, an insertion through a property
+   * logs a message to the browser console.
+   *
+   * @param {MozTabbrowserTab} aTab
+   */
   #createLazyBrowser(aTab) {
     let browser = aTab.linkedBrowser;
 
@@ -3815,7 +3833,7 @@ export class Tabbrowser {
               lazy.SessionStore.getLazyTabValue(aTab, "url") || "about:blank";
             return ChromeUtils.predictRemoteTypeForURI(url, {
               window: this.documentGlobal,
-              userContextId: aTab.getAttribute("usercontextid"),
+              userContextId: aTab.userContextId,
             });
           };
           break;
@@ -3860,6 +3878,18 @@ export class Tabbrowser {
     this.#insertBrowser(tab);
   }
 
+  /**
+   * Does the work of `insertBrowser`: puts the tab's browser in the document,
+   * gives the tab its panel id and progress listener, and fires
+   * `TabBrowserInserted` on the tab. Does nothing for a tab that already has a
+   * panel, or in a closed window.
+   *
+   * @param {MozTabbrowserTab} aTab
+   * @param {boolean} [aInsertedOnTabCreation]
+   *   True when the tab is created with its browser, false when a lazy tab gets
+   *   its browser later, e.g. when it is first selected. Passed on in the
+   *   event's detail.
+   */
   #insertBrowser(aTab, aInsertedOnTabCreation) {
     // If browser is already inserted or window is closed don't do anything.
     if (aTab.linkedPanel || this.documentGlobal.closed) {
@@ -3948,7 +3978,7 @@ export class Tabbrowser {
     }
 
     if (aTab.userContextId) {
-      browser.setAttribute("usercontextid", aTab.userContextId);
+      browser.setAttribute("usercontextid", String(aTab.userContextId));
     }
 
     browser.browsingContext.isAppTab = aTab.pinned;
@@ -3970,6 +4000,18 @@ export class Tabbrowser {
     }
   }
 
+  /**
+   * Whether `discardBrowser` may discard the tab. It may not for the selected
+   * tab, a closing tab, a tab in a closing window, or a browser that is
+   * disconnected or not remote. Otherwise this runs the page's beforeunload
+   * handlers, spinning the event loop until they finish, but never shows the
+   * leave page prompt they can ask for. Unless `aForceDiscard` is set, a
+   * handler that would show it, or an open tab dialog, prevents the discard.
+   *
+   * @param {MozTabbrowserTab} aTab
+   * @param {boolean} aForceDiscard
+   * @returns {boolean}
+   */
   #mayDiscardBrowser(aTab, aForceDiscard) {
     let browser = aTab.linkedBrowser;
     let action = aForceDiscard ? "unload" : "dontUnload";
@@ -5240,6 +5282,20 @@ export class Tabbrowser {
     return null;
   }
 
+  /**
+   * Parses `uriString`, the URI a new tab opens with, and works out what its
+   * browser starts with. A lazy browser starts as about:blank, unless
+   * `uriString` is about:blank or about:opentabs. The returned
+   * `lazyBrowserURI` then holds the URI, which the tab registers as a
+   * switch-to-tab candidate and stores for the session store to load once
+   * the browser is inserted.
+   *
+   * @param {string} [uriString]
+   *   Defaults to about:blank.
+   * @param {boolean} [createLazyBrowser]
+   * @returns {{uri: nsIURI|null, uriIsAboutBlank: boolean, lazyBrowserURI: nsIURI|undefined, uriString: string}}
+   *   `uri` is null when `uriString` doesn't parse, for fixup to deal with later.
+   */
   #determineURIToLoad(uriString, createLazyBrowser) {
     uriString = uriString || "about:blank";
     let aURIObject = null;
@@ -6512,6 +6568,18 @@ export class Tabbrowser {
     );
   }
 
+  /**
+   * Closes the tabs, asking the user first if `warnAboutClosingTabs` wants to,
+   * then shows a hint that says how many closed.
+   *
+   * @param {Element} aConfirmationAnchor
+   *   What the hint points at.
+   * @param {MozTabbrowserTab[]} tabs
+   * @param {number} aCloseTabs
+   *   The `closingTabsEnum` value for the warning.
+   * @param {object} [options]
+   *   Passed on to `removeTabs`.
+   */
   #removeDuplicateTabs(aConfirmationAnchor, tabs, aCloseTabs, options) {
     if (!tabs.length) {
       return;
@@ -7332,6 +7400,18 @@ export class Tabbrowser {
     return closed;
   }
 
+  /**
+   * Whether the tab's page or one of its frames has a beforeunload handler.
+   * Callers check this to skip `permitUnload`, which for a remote browser
+   * spins the event loop for a round trip to the content process. Reports
+   * false for a browser with no content process, i.e. one that isn't remote or
+   * has no frame loader. For a non-remote browser, `permitUnload` runs
+   * synchronously in the parent process, so `#beginRemoveTab` calls it
+   * without asking.
+   *
+   * @param {MozTabbrowserTab} aTab
+   * @returns {boolean}
+   */
   static #hasBeforeUnload(aTab) {
     let browser = aTab.linkedBrowser;
     if (browser.isRemoteBrowser && browser.frameLoader) {
@@ -7615,6 +7695,16 @@ export class Tabbrowser {
     return Tabbrowser.isTab(item) ? item : null;
   }
 
+  /**
+   * Finishes closing a tab that `#beginRemoveTab` started: selects another tab
+   * if it was selected, then removes the tab, its browser and its panel. It runs
+   * once the closing animation ends, or right away when there is none. If the
+   * tab's closing closes the window, this first finishes closing every other
+   * closing tab, and closes the window last. Does nothing for a tab that isn't
+   * being closed, so a second call is harmless.
+   *
+   * @param {MozTabbrowserTab} aTab
+   */
   _endRemoveTab(aTab) {
     let endRemoveArgs = Tabbrowser.#endRemoveArgs.get(aTab);
     if (!endRemoveArgs) {
@@ -7848,6 +7938,15 @@ export class Tabbrowser {
     }
   }
 
+  /**
+   * Does the work of `explicitUnloadTabs` for tabs it has filtered and marked
+   * as unloading, and records the `tabExplicitUnload` telemetry event.
+   *
+   * @param {MozTabbrowserTab[]} tabs
+   * @param {object} options
+   * @param {boolean} options.openTabIfNeeded
+   * @returns {Promise<void>}
+   */
   async #explicitUnloadTabs(tabs, { openTabIfNeeded }) {
     let unloadBlocked = await this.runBeforeUnloadForTabs(tabs);
     if (unloadBlocked) {
@@ -8048,6 +8147,12 @@ export class Tabbrowser {
     return tab;
   }
 
+  /**
+   * Moves the selection off the tab, if it is selected, to the tab that
+   * `_findTabToBlurTo` picks.
+   *
+   * @param {MozTabbrowserTab} aTab
+   */
   #blurTab(aTab) {
     this.selectedTab = this._findTabToBlurTo(aTab);
   }
@@ -8336,6 +8441,19 @@ export class Tabbrowser {
     otherBrowser.webProgress.addProgressListener(filter, notifyAll);
   }
 
+  /**
+   * Swaps the docshells of the tab's browser and `aOtherBrowser`, along with
+   * their permanent keys and the URIs they registered as open tabs, and gives the
+   * tab a new progress listener and audible change handler for its new browsing
+   * context. Inserts the tab's browser first if the tab is lazy. Works while
+   * either window's browser area is hidden, e.g. in customize mode.
+   *
+   * @param {MozTabbrowserTab} aOurTab
+   * @param {MozBrowser} aOtherBrowser
+   *   May be in another window.
+   * @param {number} [aStateFlags]
+   *   The other browser's progress state flags, for the new progress listener.
+   */
   #swapBrowserDocShells(aOurTab, aOtherBrowser, aStateFlags) {
     // aOurTab's browser needs to be inserted now if it hasn't already.
     this.#insertBrowser(aOurTab);
@@ -8400,6 +8518,13 @@ export class Tabbrowser {
     aOurTab.registerAudibleChangeHandler();
   }
 
+  /**
+   * Swaps the URIs the two browsers registered with the address bar's open tabs
+   * provider, so that switch-to-tab results follow the content.
+   *
+   * @param {MozBrowser} aOurBrowser
+   * @param {MozBrowser} aOtherBrowser
+   */
   static #swapRegisteredOpenURIs(aOurBrowser, aOtherBrowser) {
     // Swap the registeredOpenURI properties of the two browsers
     let tmp = aOurBrowser.registeredOpenURI;
@@ -10913,6 +11038,11 @@ export class Tabbrowser {
     }
   }
 
+  /**
+   * Adds the listeners that keep tabs in step with their browsers: closing a
+   * tab when its page closes the window, title changes, tab-modal prompts,
+   * crashes, audio and autoplay state, and process switches.
+   */
   #setupEventListeners() {
     this.tabpanels.addEventListener("select", event => {
       if (event.target == this.tabpanels) {
