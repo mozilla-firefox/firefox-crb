@@ -472,6 +472,38 @@ ml-perf-embeddings-batch-native:
             --output $MOZ_FETCHES_DIR/../artifacts
             toolkit/components/ml/tests/browser/browser_ml_embeddings_batch_perf.js
 
+ml-perf-embeddings-de-en-wasm: &ml-perf-embeddings-de-en
+    description: Run English and German embeddings model perf tests (wasm ONNX backend)
+    treeherder:
+        symbol: perftest(ml-perf-emb-de-en-w)
+        tier: 2
+    attributes:
+        batch: false
+        cron: false
+    run-on-projects: [mozilla-central]
+    worker:
+        env:
+            MOZ_ML_BACKENDS: onnx
+    run:
+        command: >-
+            mkdir -p $MOZ_FETCHES_DIR/../artifacts &&
+            cd $MOZ_FETCHES_DIR &&
+            python3 python/mozperftest/mozperftest/runner.py
+            --mochitest-binary ${MOZ_FETCHES_DIR}/firefox/firefox-bin
+            --flavor mochitest
+            --output $MOZ_FETCHES_DIR/../artifacts
+            toolkit/components/ml/tests/browser/browser_ml_de_en_embeddings_perf.js
+
+ml-perf-embeddings-de-en-native:
+    <<: *ml-perf-embeddings-de-en
+    description: Run English and German embeddings model perf tests (native ONNX backend)
+    treeherder:
+        symbol: perftest(ml-perf-emb-de-en-n)
+        tier: 2
+    worker:
+        env:
+            MOZ_ML_BACKENDS: onnx-native
+
 speech-recognition-perf:
     fetches:
         fetch:

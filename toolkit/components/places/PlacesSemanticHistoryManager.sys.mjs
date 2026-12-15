@@ -17,6 +17,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   embeddingsGeneratorFactory:
     "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   PlacesSemanticHistoryDatabase:
@@ -81,6 +82,8 @@ const ENABLED_REGIONS_DEFAULT = [
   ["PH", ["en-*"]],
   ["US", ["en-*"]],
   ["FR", ["en-*", "fr-*"]],
+  ["DE", ["en-*", "de-*"]],
+  ["AT", ["en-*", "de-*"]],
 ];
 const FAILSAFE_THROTTLE_ID = "failsafe";
 const SOFT_THROTTLE_ID = "soft";
@@ -226,12 +229,14 @@ class PlacesSemanticHistoryManager {
       return;
     }
 
+    // May be null when no embedding engine is available on this system.
     this.embedder = lazy.embeddingsGeneratorFactory.forPlaces();
     this.semanticDB = new lazy.PlacesSemanticHistoryDatabase({
-      embeddingSize: this.embedder.embeddingSize,
+      embeddingSize: this.embedder?.embeddingSize,
       fileName: "places_semantic.sqlite",
     });
     this.qualifiedForSemanticSearch =
+      !!this.embedder &&
       this.embedder.isEnoughPhysicalMemoryAvailable() &&
       this.embedder.isEnoughCpuCoresAvailable();
 
@@ -249,7 +254,7 @@ class PlacesSemanticHistoryManager {
     );
 
     this.#rowLimit = rowLimit;
-    this.#embeddingSize = this.embedder.embeddingSize;
+    this.#embeddingSize = this.embedder?.embeddingSize;
     this.#samplingAttrib = samplingAttrib;
     this.#changeThresholdCount = changeThresholdCount;
     this.#distanceThreshold = distanceThreshold;
@@ -296,6 +301,13 @@ class PlacesSemanticHistoryManager {
         Services.prefs.clearUserPref("places.semanticHistory.initialized");
       } else if (!wasInitialized) {
         Services.prefs.setBoolPref("places.semanticHistory.initialized", true);
+      }
+
+      // Not part of isAvailable: the check also fails when the inference
+      // process can't start, which must not remove the database files.
+      if (isAvailable && !(await this.embedder.canLoadRequiredEngine())) {
+        lazy.logger.info("The embedding engine can't run on this system");
+        this.qualifiedForSemanticSearch = false;
       }
     })();
   }
@@ -380,6 +392,9 @@ class PlacesSemanticHistoryManager {
       return true;
     }
     let conn = await this.getConnection();
+    if (!conn) {
+      return false;
+    }
 
     // Count how many embeddings we currently have.
     const [row] = await conn.execute(
@@ -856,7 +871,10 @@ class PlacesSemanticHistoryManager {
       try {
         batchTensors = await this.embedder.embedMany(
           rowsToAdd.map(r => r.content),
-          { purpose: "semantic-history:index-history" }
+          {
+            purpose: "semantic-history:index-history",
+            textType: lazy.EMBEDDING_TEXT_TYPE.PAGE_TITLE,
+          }
         );
         batchTensors = this.#convertTensor(batchTensors, rowsToAdd.length);
       } catch (ex) {
@@ -1107,6 +1125,7 @@ class PlacesSemanticHistoryManager {
     try {
       tensor = await this.embedder.embed(searchText, {
         purpose: "semantic-history:embed-query",
+        textType: lazy.EMBEDDING_TEXT_TYPE.QUERY,
       });
       tensor = this.#convertTensor(tensor, 1);
     } catch (ex) {

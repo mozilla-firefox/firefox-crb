@@ -1028,6 +1028,27 @@ Performance tests running through Mochitest for ML Models
 **Latency for the ML Autofill model (default single-model and opt-in two-engine)**
 ::::
 
+::::{dropdown} browser_ml_de_en_embeddings_perf.js
+:class-container: anchor-id-browser-ml-de-en-embeddings-perf-js
+
+
+:owner: GenAI Team
+:name: browser_ml_de_en_embeddings_perf.js
+:Default options:
+
+::
+
+ --perfherder
+ --perfherder-metrics name:engine-creation-time,unit:ms,shouldAlert:False, name:engine-run-time,unit:ms,shouldAlert:False, name:memory-before-run,unit:MiB,shouldAlert:False, name:memory-after-run,unit:MiB,shouldAlert:False, name:peak-memory,unit:MiB,shouldAlert:False
+ --verbose
+ --ml-services
+ --manifest perftest.toml
+ --manifest-flavor browser-chrome
+ --try-platform linux, mac, win
+
+**Latency, memory and a basic accuracy check of the English and German embeddings model**
+::::
+
 ::::{dropdown} browser_ml_embeddings_batch_perf.js
 :class-container: anchor-id-browser-ml-embeddings-batch-perf-js
 

@@ -20,6 +20,12 @@ const { UrlbarTestUtils } = ChromeUtils.importESModule(
 const { getPlacesSemanticHistoryManager } = ChromeUtils.importESModule(
   "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs"
 );
+const { EXAMPLE_STATIC_EMBEDDING_FORCE } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs"
+);
+const { EngineProcess } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EngineProcess.sys.mjs"
+);
 const { MLPerfTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/MLPerfTestUtils.sys.mjs"
 );
@@ -249,9 +255,16 @@ async function searchOnce() {
 
 add_setup(async function () {
   UrlbarTestUtils.init(this);
-  await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.featureGate", true]],
-  });
+  const prefs = [["places.semanticHistory.featureGate", true]];
+  // Places only ships contextual embeddings on onnx-native, so machines
+  // without the native ONNX runtime keep measuring static embeddings.
+  if (!(await EngineProcess.requestIsNativeOnnxRuntimeAvailable())) {
+    prefs.push([
+      "browser.ml.embedGen.preferredEmbeddingEngines",
+      JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE),
+    ]);
+  }
+  await SpecialPowers.pushPrefEnv({ set: prefs });
 
   semanticManager = createSemanticManager();
   Assert.ok(

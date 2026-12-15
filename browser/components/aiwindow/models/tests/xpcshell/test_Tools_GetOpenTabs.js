@@ -197,12 +197,15 @@ add_task(async function test_getOpenTabs_topic_triggers_embedding() {
   ).BrowserWindowTracker;
 
   const sb = sinon.createSandbox();
-  // The embeddings for the 'topic' and example0 (which moves to 40 when ranked by recency)
+  // The embeddings for the 'topic' and example0 (which moves to 39 when ranked by recency)
   // are the same, the rest or orthogonal
   const embedStub = sb
     .stub(_embeddingFunctions, "embedTexts")
-    .callsFake(async texts => {
-      return texts.map((_, i) => (i === 0 || i === 40 ? [1, 0, 0] : [0, 1, 0]));
+    .callsFake(async (texts, { textType }) => {
+      if (textType === "query") {
+        return [[1, 0, 0]];
+      }
+      return texts.map((_, i) => (i === 39 ? [1, 0, 0] : [0, 1, 0]));
     });
   try {
     const tabs = [];
@@ -219,7 +222,15 @@ add_task(async function test_getOpenTabs_topic_triggers_embedding() {
       { topic: "bears" },
       makeConversation()
     );
-    Assert.ok(embedStub.calledOnce, "embedTexts called when topic provided");
+    Assert.ok(
+      embedStub.calledTwice,
+      "embedTexts called for the topic and the titles"
+    );
+    Assert.deepEqual(
+      embedStub.args.map(([, options]) => options.textType).sort(),
+      ["pageTitle", "query"],
+      "The topic is embedded as a query and the titles as page titles"
+    );
     Assert.equal(returnedTabs[0].url, "https://example0.com"); // ranked first by similarity
   } finally {
     sb.restore();

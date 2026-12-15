@@ -34,6 +34,8 @@ support-files = [
 
 ["browser_ml_cluster_algos.js"]
 
+["browser_ml_de_en_embeddings_local.js"]
+
 ["browser_ml_embeddings_generator.js"]
 
 ["browser_ml_engine_creation_interceptor.js"]

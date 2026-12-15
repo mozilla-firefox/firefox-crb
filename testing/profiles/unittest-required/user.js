@@ -161,8 +161,8 @@ user_pref("places.database.lastMaintenance", 2147483647);
 // download ML models.
 user_pref("places.semanticHistory.featureGate", false);
 // Smart Window enables semantic history, and contextual embeddings would then
-// download their model.
-user_pref("places.semanticHistory.embeddingType", "static");
+// download their model, so Places uses static embeddings on every platform.
+user_pref("browser.ml.embedGen.preferredEmbeddingEngines", "[{{\"featureId\":\"simple-text-embedder\",\"supportedRegions\":[[\"*\",[\"*\"]]],\"backends_supported\":[\"best-onnx\"],\"backends_supported_places\":[\"static-embeddings\"],\"embeddingDimension\":384}}]");
 // Disable all recommended Remote Protocol preferences for Gecko tests.
 // The prefs recommended by Remote Protocol are typically geared towards
 // consumer automation; not vendor testing.

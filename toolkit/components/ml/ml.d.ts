@@ -65,6 +65,7 @@ type UntypedEngineRequest = {
 export type EngineRequests = EnsureAllFeatures<{
   "about-inference": UntypedEngineRequest;
   "link-preview": UntypedEngineRequest;
+  "moz-embeddings-de-en": UntypedEngineRequest;
   "pdfjs-alt-text": UntypedEngineRequest;
   "simple-text-embedder": UntypedEngineRequest;
   "smart-intent": UntypedEngineRequest;
@@ -105,6 +106,7 @@ export type EngineRequests = EnsureAllFeatures<{
 export type EngineFeatureIds =
   | "about-inference"
   | "link-preview"
+  | "moz-embeddings-de-en"
   | "pdfjs-alt-text"
   | "simple-text-embedder"
   | "smart-intent"
@@ -134,6 +136,7 @@ type BasicEngineOptions = Partial<{
 export type EngineCreateOptions = EnsureAllFeatures<{
   "about-inference": BasicEngineOptions;
   "link-preview": BasicEngineOptions;
+  "moz-embeddings-de-en": BasicEngineOptions;
   "pdfjs-alt-text": BasicEngineOptions;
   "simple-text-embedder": BasicEngineOptions;
   "smart-intent": BasicEngineOptions;
@@ -486,6 +489,7 @@ export type EngineResponses = EnsureAllFeatures<{
   "about-inference": UntypedEngineResponse;
   chat: ChatEngineResponse;
   "link-preview": UntypedEngineResponse;
+  "moz-embeddings-de-en": UntypedEngineResponse;
   "pdfjs-alt-text": UntypedEngineResponse;
   "simple-text-embedder": UntypedEngineResponse;
   "smart-intent": UntypedEngineResponse;
