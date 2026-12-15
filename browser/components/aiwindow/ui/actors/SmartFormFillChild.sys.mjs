@@ -174,7 +174,9 @@ export class SmartFormFillChild extends JSWindowActorChild {
       this.#onFieldOutcomes.bind(this),
       this.#onFieldsFilled.bind(this)
     );
-    this.#registerAutocompleteFields();
+    if (!this.#destroyed) {
+      this.#registerAutocompleteFields();
+    }
   }
 
   /**
@@ -185,9 +187,13 @@ export class SmartFormFillChild extends JSWindowActorChild {
    * undefined>}
    */
   async receiveMessage({ data, name }) {
+    if (this.#destroyed) {
+      return null;
+    }
+
     if (
-      !this.#smartFormFillDocument &&
-      this.document.readyState !== "loading"
+      this.#documentPreparationPromise ||
+      (!this.#smartFormFillDocument && this.document.readyState !== "loading")
     ) {
       await this.#prepareDocument();
     }
@@ -204,8 +210,16 @@ export class SmartFormFillChild extends JSWindowActorChild {
         this.#smartFormFillDocument.stopFilling();
         return undefined;
 
-      case "SmartFormFill:GetFocusedForm":
-        return this.#smartFormFillDocument.getFocusedForm();
+      case "SmartFormFill:GetFocusedForm": {
+        const formDocument = this.#smartFormFillDocument;
+        const pendingUpdate = formDocument.formUpdateSettled;
+        if (pendingUpdate) {
+          await pendingUpdate;
+        }
+        return this.#smartFormFillDocument === formDocument
+          ? formDocument.getFocusedForm()
+          : null;
+      }
 
       case "SmartFormFill:RefreshAutocomplete":
         this.#refreshAutocomplete();

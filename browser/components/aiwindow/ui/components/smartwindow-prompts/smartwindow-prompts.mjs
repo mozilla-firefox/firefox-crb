@@ -14,6 +14,18 @@ import "chrome://global/content/elements/moz-button.mjs";
 // The favicon cluster shows at most this many icons; beyond that, the
 // last slot becomes a "+N" overflow badge instead of an icon.
 const MAX_VISIBLE_FAVICONS = 3;
+const FOLLOW_UP_QTY = 2;
+
+/**
+ * @param {object} message - The assistant reply.
+ * @returns {string[]} The follow-ups shown when search results do not take precedence.
+ */
+export function getFollowUpSuggestions(message) {
+  const { webSearchQueries = [], followUpSuggestions = [] } = message;
+  return webSearchQueries.length
+    ? []
+    : followUpSuggestions.slice(0, FOLLOW_UP_QTY);
+}
 
 /**
  * A component for displaying conversation starter prompts.
