@@ -15,9 +15,6 @@ media_sniffer:
     type: labeled_counter
     description: >
       ISOBMFF brand pattern used to identify MP4 in media sniffer
-
-      This metric was generated to correspond to the Legacy Telemetry
-      categorical histogram MEDIA_SNIFFER_MP4_BRAND_PATTERN.
     labels:
       - ftyp_mp4
       - ftyp_avc
@@ -38,4 +35,3 @@ media_sniffer:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: h#MEDIA_SNIFFER_MP4_BRAND_PATTERN

@@ -222,9 +222,6 @@ media:
     type: custom_distribution
     description: >
       Media decoder backend (0=WMF Software, 1=DXVA2D3D9, 2=DXVA2D3D11)
-
-      This metric was generated to correspond to the Legacy Telemetry enumerated
-      histogram MEDIA_DECODER_BACKEND_USED.
     range_min: 0
     range_max: 10
     bucket_count: 11
@@ -237,4 +234,3 @@ media:
       - gfx-telemetry-alerts@mozilla.com
       - rhunt@mozilla.com
     expires: never
-    telemetry_mirror: MEDIA_DECODER_BACKEND_USED

@@ -395,7 +395,6 @@ media.playback:
       - vp9
       - av1
       - hevc
-    telemetry_mirror: MEDIA_DEVICE_HARDWARE_DECODING_SUPPORT
   not_supported_video_per_mime_type:
     type: labeled_counter
     description:
@@ -624,8 +623,6 @@ media:
     description: >
       The number of times a document hierarchy contained at least one
       HTMLMediaElement.
-      This metric was generated to correspond to the Legacy Telemetry
-      scalar media.element_in_page_count.
     bugs:
       - https://bugzil.la/1476456
       - https://bugzil.la/1499803
@@ -639,7 +636,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: MEDIA_ELEMENT_IN_PAGE_COUNT
 
   mkv_content_count:
     type: counter
@@ -701,8 +697,6 @@ media:
     description: >
       Record whether hardware decoding is supported for the specific video
       codec. The key is the type of video codec, eg. video/vp9.
-      This metric was generated to correspond to the Legacy Telemetry
-      scalar media.video_hardware_decoding_support.
     metadata:
       permit_non_commutative_operations_over_ipc: true
     bugs:
@@ -716,7 +710,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: MEDIA_VIDEO_HARDWARE_DECODING_SUPPORT
 
   video_hd_hardware_decoding_support:
     type: labeled_boolean
@@ -724,8 +717,6 @@ media:
       Record whether hardware decoding is supported for the specific video
       codec, this only records video in HD (1280*720) or higher resultion.
       The key is the type of video codec, eg. video/vp9.
-      This metric was generated to correspond to the Legacy Telemetry
-      scalar media.video_hd_hardware_decoding_support.
     metadata:
       permit_non_commutative_operations_over_ipc: true
     bugs:
@@ -739,7 +730,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: MEDIA_VIDEO_HD_HARDWARE_DECODING_SUPPORT
 
   error:
     type: dual_labeled_counter
@@ -778,9 +768,6 @@ media:
     type: timing_distribution
     description: >
       Total time spent playing video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1261955
@@ -797,7 +784,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_PLAY_TIME_MS
 
   media_play_time:
     type: labeled_timing_distribution
@@ -805,9 +791,6 @@ media:
       Total time spent playing media in milliseconds, keyed by its content
       (Audio and video, audio only, video only, audio and video but audio
       inaudible, audio and video but audio muted).
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram MEDIA_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1678373
@@ -816,16 +799,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: MEDIA_PLAY_TIME_MS
 
   audible_play_time_percent:
     type: labeled_custom_distribution
     description: >
       Percentage of time spent playing media with an audible audio track,
       regardless of the volume. Keyed by audio-only or video presence.
-
-      This metric was generated to correspond to the Legacy Telemetry linear
-      histogram AUDIBLE_PLAY_TIME_PERCENT.
     range_min: 1
     range_max: 100
     bucket_count: 50
@@ -837,16 +816,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: AUDIBLE_PLAY_TIME_PERCENT
 
   muted_play_time_percent:
     type: labeled_custom_distribution
     description: >
       Percentage of time spent playing media that has an audio track, with the
       audio muted. Keyed by audio-only or video presence.
-
-      This metric was generated to correspond to the Legacy Telemetry linear
-      histogram MUTED_PLAY_TIME_PERCENT.
     range_min: 1
     range_max: 100
     bucket_count: 50
@@ -858,15 +833,11 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: MUTED_PLAY_TIME_PERCENT
 
   video_visible_play_time:
     type: labeled_timing_distribution
     description: >
       Total time spent playing visible video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_VISIBLE_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1723799
@@ -875,15 +846,11 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_VISIBLE_PLAY_TIME_MS
 
   video_hidden_play_time:
     type: timing_distribution
     description: >
       Total time spent playing video while element is hidden, in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_HIDDEN_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1285419
@@ -896,7 +863,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_HIDDEN_PLAY_TIME_MS
 
   video_hidden_play_time_percentage:
     type: labeled_custom_distribution
@@ -907,9 +873,6 @@ media:
       accumulate all percentages. This is reported whenever the decoder stops.
       (eg. pausing media, encountering an error, changing to a new resource,
       page goes to the bf-cached or page gets discarded)
-
-      This metric was generated to correspond to the Legacy Telemetry linear
-      histogram VIDEO_HIDDEN_PLAY_TIME_PERCENTAGE.
     range_min: 1
     range_max: 100
     bucket_count: 50
@@ -925,15 +888,11 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_HIDDEN_PLAY_TIME_PERCENTAGE
 
   video_hdr_play_time:
     type: timing_distribution
     description: >
       Total time spent playing HDR video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_HDR_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1777264
@@ -943,15 +902,11 @@ media:
       - media-alerts@mozilla.com
       - bwerth@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_HDR_PLAY_TIME_MS
 
   video_encrypted_play_time:
     type: timing_distribution
     description: >
       Total time spent playing encrypted video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_ENCRYPTED_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1662212
@@ -962,15 +917,11 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_ENCRYPTED_PLAY_TIME_MS
 
   video_clearkey_play_time:
     type: timing_distribution
     description: >
       Total time spent playing Clearkey encrypted video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_CLEARKEY_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1662212
@@ -981,15 +932,11 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_CLEARKEY_PLAY_TIME_MS
 
   video_widevine_play_time:
     type: timing_distribution
     description: >
       Total time spent playing Widevine encrypted video in milliseconds.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_WIDEVINE_PLAY_TIME_MS.
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1662212
@@ -1000,16 +947,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_WIDEVINE_PLAY_TIME_MS
 
   video_dropped_frames_proportion:
     type: custom_distribution
     description: >
       Percentage of frames decoded frames dropped between starting and stopping
       a video
-
-      This metric was generated to correspond to the Legacy Telemetry linear
-      histogram VIDEO_DROPPED_FRAMES_PROPORTION.
     range_min: 1
     range_max: 100
     bucket_count: 50
@@ -1024,16 +967,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_DROPPED_FRAMES_PROPORTION
 
   video_dropped_frames_proportion_exponential:
     type: custom_distribution
     description: >
       Ratio of dropped frames per total decoded frames scaled by 10,000 between
       starting and stopping a video
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_DROPPED_FRAMES_PROPORTION_EXPONENTIAL.
     range_min: 1
     range_max: 10000
     bucket_count: 100
@@ -1051,16 +990,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_DROPPED_FRAMES_PROPORTION_EXPONENTIAL
 
   video_dropped_decoded_frames_proportion_exponential:
     type: custom_distribution
     description: >
       Ratio of decoder dropped frames per total decoded frames scaled by 10,000
       between starting and stopping a video
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_DROPPED_DECODED_FRAMES_PROPORTION_EXPONENTIAL.
     range_min: 1
     range_max: 10000
     bucket_count: 100
@@ -1072,16 +1007,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_DROPPED_DECODED_FRAMES_PROPORTION_EXPONENTIAL
 
   video_dropped_sink_frames_proportion_exponential:
     type: custom_distribution
     description: >
       Ratio of sink dropped frames per total decoded frames scaled by 10,000
       between starting and stopping a video
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram VIDEO_DROPPED_SINK_FRAMES_PROPORTION_EXPONENTIAL.
     range_min: 1
     range_max: 10000
     bucket_count: 100
@@ -1093,17 +1024,12 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_DROPPED_SINK_FRAMES_PROPORTION_EXPONENTIAL
 
   video_dropped_compositor_frames_proportion_exponential:
     type: custom_distribution
     description: >
       Ratio of compositor dropped frames per total decoded frames scaled by
       10,000 between starting and stopping a video
-
-      This metric was generated to correspond to the Legacy Telemetry
-      exponential histogram
-      VIDEO_DROPPED_COMPOSITOR_FRAMES_PROPORTION_EXPONENTIAL.
     range_min: 1
     range_max: 10000
     bucket_count: 100
@@ -1115,7 +1041,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: VIDEO_DROPPED_COMPOSITOR_FRAMES_PROPORTION_EXPONENTIAL
 
   codec_used:
     type: labeled_counter
@@ -1123,9 +1048,6 @@ media:
       Count of use of audio/video codecs in HTMLMediaElements and WebAudio.
       Those with 'resource' prefix are approximate; report based on HTTP
       ContentType or sniffing. Those with 'webaudio' prefix are for WebAudio.
-
-      This metric was generated to correspond to the Legacy Telemetry count
-      histogram MEDIA_CODEC_USED.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     data_reviews:
@@ -1133,7 +1055,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: h#MEDIA_CODEC_USED
 
   mse_source_buffer_type:
     type: labeled_counter
@@ -1141,9 +1062,6 @@ media:
       Count the actual or possible (because we don't support some of them for
       now) usage amount for each media mime type used in MSE. We collect this
       data in MediaSource's `AddSourceBuffer()` and `IsTypeSupported()`.
-
-      This metric was generated to correspond to the Legacy Telemetry
-      categorical histogram MSE_SOURCE_BUFFER_TYPE.
     labels:
       - VideoHevc
       - VideoWebm
@@ -1163,7 +1081,6 @@ media:
     notification_emails:
       - media-alerts@mozilla.com
     expires: never
-    telemetry_mirror: h#MSE_SOURCE_BUFFER_TYPE
 
   capture_stream_usage:
     type: labeled_counter
