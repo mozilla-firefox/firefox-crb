@@ -9,8 +9,8 @@
       },
       "filled": {
         "value": {
-          "light": "{color.green.70}",
-          "dark": "{color.green.40}",
+          "light": "{color.green.50}",
+          "dark": "{color.green.20}",
           "forcedColors": "AccentColor"
         }
       }
@@ -19,7 +19,11 @@
   "border": {
     "color": {
       "@base": {
-        "value": "{border.color.@base}"
+        "value": {
+          "light": "rgba(21, 20, 26, 0.4)",
+          "dark": "rgba(251, 251, 254, 0.4)",
+          "forcedColors": "CanvasText"
+        }
       },
       "filled": {
         "value": {
@@ -30,7 +34,7 @@
       }
     },
     "radius": {
-      "value": "{border.radius.small}"
+      "value": "{border.radius.circle}"
     },
     "width": {
       "value": "1px"
@@ -43,31 +47,25 @@
   },
   "padding": {
     "block": {
-      "value": "0"
+      "value": "1px"
     },
     "inline": {
-      "value": {
-        "default": "{space.xsmall}",
-        "nova": {
-          "comment": "This calculation with rem values cannot be expressed in Figma",
-          "value": "calc({space.xsmall} + {space.xxsmall})"
-        }
-      }
+      "ignoreFigma": "This calculation with rem values cannot be expressed in Figma",
+      "value": "calc({space.xsmall} + {space.xxsmall})"
     }
   },
   "text": {
     "color": {
       "@base": {
         "value": {
-          "default": "{text.color.deemphasized}",
+          "default": "{text.color.@base}",
           "forcedColors": "CanvasText"
         }
       },
       "filled": {
         "value": {
-          "light": "{color.white.@base}",
-          "dark": "{color.gray.100}",
-          "forcedColors": "AccentColorText"
+          "forcedColors": "AccentColorText",
+          "default": "{button.text.color.primary.@base}"
         }
       }
     }
