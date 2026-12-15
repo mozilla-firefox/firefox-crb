@@ -64,7 +64,7 @@
       {
         "id": "GeneratedWidgetManifest",
         "type": "object",
-        "description": "Represents the manifest of a generated widget, built from its widget.json.",
+        "description": "Represents the manifest of a generated widget, built from the name and description in its manifest.json.",
         "$import": "ManifestBase",
         "additionalProperties": false,
         "properties": {

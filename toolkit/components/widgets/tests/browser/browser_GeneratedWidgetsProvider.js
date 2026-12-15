@@ -42,9 +42,9 @@ async function install(files) {
   let file = ExtensionTestCommon.generateZipFile(
     {
       ...files,
-      "widget.json": JSON.stringify({
+      "manifest.json": JSON.stringify({
         name: "Test widget",
-        prompt: "A test widget",
+        description: "A test widget",
       }),
     },
     "generated-widget.zip"
