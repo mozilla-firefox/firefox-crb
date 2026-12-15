@@ -17,9 +17,15 @@
 
     addRenegotiation(test.chain,
       [
+        // Since we're restarting ICE, the candidate handlers need to be reset
         async function PC_LOCAL_SETUP_ICE_HANDLER(test) {
           await test.pcLocal.endOfTrickleIce;
           test.pcLocal.setupIceCandidateHandler(test);
+        },
+
+        async function PC_REMOTE_SETUP_ICE_HANDLER(test) {
+          await test.pcRemote.endOfTrickleIce;
+          test.pcRemote.setupIceCandidateHandler(test);
         },
 
         // causes a full, normal ice restart
