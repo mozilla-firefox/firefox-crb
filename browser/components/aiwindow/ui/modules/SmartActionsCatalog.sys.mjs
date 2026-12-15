@@ -14,7 +14,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
  * @typedef {object} ToolbarAction
- * @property {string} label - Button text.
+ * @property {string} [label] - Text supplied by the action.
+ * @property {string} [l10nId] - Fluent id for the button's text or tooltip.
  * @property {string} iconSrc - Icon shown before the label.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
  * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
