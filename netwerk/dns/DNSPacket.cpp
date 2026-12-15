@@ -13,6 +13,40 @@
 namespace mozilla {
 namespace net {
 
+// EDNS(0) PRIVACY option from draft-fernandez-dnsop-client-side-adox-signal,
+// asking the recursive resolver to use encrypted transports towards
+// authoritative servers. The option code is not yet assigned by IANA, so we use
+// the local/experimental code (RFC 6891) picked by the tdns implementation.
+static constexpr uint16_t kEDNSOptionPrivacy = 65007;
+
+// PRIVACY REQUEST (1) + PRIVACY RESPONSE (1)
+static constexpr uint16_t kEDNSOptionPrivacyDataLen = 2;
+
+// OPTION-CODE (2) + OPTION-LENGTH (2) + option data
+static constexpr uint32_t kEDNSOptionPrivacyLen = 4 + kEDNSOptionPrivacyDataLen;
+
+// PRIVACY REQUEST values
+static constexpr uint8_t kPrivacyRequestNone = 0;
+static constexpr uint8_t kPrivacyRequestStrict = 3;
+
+// The PRIVACY RESPONSE octet is the authenticated bit followed by a 7-bit
+// response value.
+static constexpr uint8_t kPrivacyResponseAuthenticated = 0x80;
+static constexpr uint8_t kPrivacyResponseValueMask = 0x7f;
+
+static const char* PrivacyResponseName(uint8_t aPrivacy) {
+  switch (aPrivacy) {
+    case 0:
+      return "CLEARTEXT";
+    case 1:
+      return "ENCRYPTED";
+    case 2:
+      return "CACHED";
+    default:
+      return "UNKNOWN";
+  }
+}
+
 static uint16_t get16bit(const unsigned char* aData, unsigned int index) {
   return (static_cast<uint16_t>(aData[index]) << 8) |
          static_cast<uint16_t>(aData[index + 1]);
@@ -409,8 +443,13 @@ nsresult DNSPacket::EncodeRequest(nsCString& aBody, const nsACString& aHost,
   aBody += '\0';
   aBody += '\0';  // NSCOUNT
 
-  char additionalRecords =
-      (aDisableECS || StaticPrefs::network_trr_padding()) ? 1 : 0;
+  uint8_t privacy = static_cast<uint8_t>(
+      std::min<uint32_t>(StaticPrefs::network_trr_secure_transport_signal(),
+                         kPrivacyRequestStrict));
+  char additionalRecords = (aDisableECS || StaticPrefs::network_trr_padding() ||
+                            privacy != kPrivacyRequestNone)
+                               ? 1
+                               : 0;
   aBody += '\0';               // ARCOUNT
   aBody += additionalRecords;  // ARCOUNT low byte for EDNS(0)
 
@@ -454,6 +493,9 @@ nsresult DNSPacket::EncodeRequest(nsCString& aBody, const nsACString& aHost,
         // 8 bytes for disabling ecs
         packetLen += 8;
       }
+      if (privacy != kPrivacyRequestNone) {
+        packetLen += kEDNSOptionPrivacyLen;
+      }
 
       // clamp the padding length, because the padding extension only allows up
       // to 2^16 - 1 bytes padding and adding too much padding wastes resources
@@ -470,6 +512,9 @@ nsresult DNSPacket::EncodeRequest(nsCString& aBody, const nsACString& aHost,
     }
     if (aDisableECS) {
       rdlen += 8;
+    }
+    if (privacy != kPrivacyRequestNone) {
+      rdlen += kEDNSOptionPrivacyLen;
     }
 
     // RDLEN      | u_int16_t    | length of all RDATA          |
@@ -494,6 +539,20 @@ nsresult DNSPacket::EncodeRequest(nsCString& aBody, const nsACString& aHost,
       aBody += '\0';
 
       // ADDRESS, minimum number of octets == nothing because zero bits
+    }
+
+    if (privacy != kPrivacyRequestNone) {
+      aBody += static_cast<char>(kEDNSOptionPrivacy >> 8);
+      aBody += static_cast<char>(kEDNSOptionPrivacy & 0xff);
+
+      aBody += '\0';                       // upper 8 bit OPTION-LENGTH
+      aBody += kEDNSOptionPrivacyDataLen;  // OPTION-LENGTH, 2 octets
+
+      // PRIVACY REQUEST
+      aBody += static_cast<char>(privacy);
+
+      // PRIVACY RESPONSE, should be 0 in queries
+      aBody += '\0';
     }
 
     if (padding) {
@@ -663,6 +722,8 @@ nsresult DNSPacket::DecodeInternal(
 
   aCname.Truncate();
   mCnameIsHTTPSAlias = false;
+  mPrivacyResponse.reset();
+  mPrivacyAuthenticated = false;
 
   // Reset any type record accumulated by a previous decode of this packet.
   aTypeResult = mozilla::AsVariant(Nothing());
@@ -1059,6 +1120,23 @@ nsresult DNSPacket::DecodeInternal(
             }
 
             LOG(("OPT: code: %u len:%u", optCode, optLen));
+
+            if (optCode == kEDNSOptionPrivacy) {
+              if (optLen != kEDNSOptionPrivacyDataLen) {
+                LOG(("Ignoring malformed PRIVACY option, len: %u", optLen));
+              } else {
+                uint8_t response = aBuffer[index + offset + 1];
+                mPrivacyResponse = Some(response & kPrivacyResponseValueMask);
+                mPrivacyAuthenticated =
+                    response & kPrivacyResponseAuthenticated;
+                LOG(("PRIVACY option for %s: %u (%s) authenticated: %d",
+                     host.get(), *mPrivacyResponse,
+                     PrivacyResponseName(*mPrivacyResponse),
+                     mPrivacyAuthenticated));
+              }
+              offset += optLen;
+              continue;
+            }
 
             if (optCode != 15) {
               offset += optLen;

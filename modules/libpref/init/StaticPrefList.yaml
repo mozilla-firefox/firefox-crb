@@ -17001,6 +17001,19 @@
   value: 128
   mirror: always
 
+# Controls the EDNS(0) PRIVACY option
+# (draft-fernandez-dnsop-client-side-adox-signal) that asks the recursive
+# resolver to use encrypted transports towards the authoritative servers.
+# 0 - NONE, do not send the option
+# 1 - OPPORTUNISTIC, the resolver may fall back to cleartext after a failed
+#     encrypted attempt
+# 2 - OPPORTUNISTIC-NO-FALLBACK, the resolver must never fall back to cleartext
+# 3 - STRICT, the resolver must only use authenticated encrypted transports
+- name: network.trr.secure_transport_signal
+  type: RelaxedAtomicUint32
+  value: 0
+  mirror: always
+
 # Whether to skip the NS check for the blocked host.
 # Note this is used for test only.
 - name: network.trr.skip-check-for-blocked-host
