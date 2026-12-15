@@ -7,6 +7,7 @@ const lazy = XPCOMUtils.declareLazy({
   CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
   GET_PAGE_CONTENT:
     "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
+  GENERATE_AITAB: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
 });
 
 import { MESSAGE_ROLE, TOOL_RESULT_TYPE } from "./AIWindowConstants.sys.mjs";
@@ -413,34 +414,88 @@ export function normalizeChatLog(chat) {
 }
 
 /**
- * Builds feedback reports with and without page-reading tool messages.
+ * Removes page-reading calls and inline page content from a feedback tool call.
+ *
+ * @param {object} toolCall - Tool call recorded in an assistant message.
+ * @returns {object|null} Original or redacted call, or null to omit the call.
+ */
+function removePageContentFromToolCall(toolCall) {
+  if (toolCall.function?.name === lazy.GET_PAGE_CONTENT) {
+    return null;
+  }
+  if (toolCall.function?.name !== lazy.GENERATE_AITAB) {
+    return toolCall;
+  }
+
+  const toolArguments = parseJSONOrNull(toolCall.function.arguments);
+  if (
+    !toolArguments ||
+    typeof toolArguments !== "object" ||
+    Array.isArray(toolArguments)
+  ) {
+    return null;
+  }
+  if (!Object.hasOwn(toolArguments, "raw_content")) {
+    return toolCall;
+  }
+
+  delete toolArguments.raw_content;
+  return {
+    ...toolCall,
+    function: {
+      ...toolCall.function,
+      arguments: JSON.stringify(toolArguments),
+    },
+  };
+}
+
+/**
+ * Builds feedback reports with and without page content in tool messages.
  *
  * @param {ChatMessage[]} messages
  * @returns {{withPageContent: object, withoutPageContent: object|null}}
  */
 export function buildChatLogPayload(messages) {
-  // Build a version of the log without page content by dropping:
-  // - tool result messages that are get_page_content responses (the raw page text)
-  // - assistant messages whose only tool call was get_page_content (the request to fetch it)
-  const withoutPageContent = messages.filter(msg => {
+  let hasPageContent = false;
+  const withoutPageContent = [];
+
+  for (const message of messages) {
     if (
-      msg.role === MESSAGE_ROLE.TOOL &&
-      msg.content?.name === lazy.GET_PAGE_CONTENT
+      message.role === MESSAGE_ROLE.TOOL &&
+      message.content?.name === lazy.GET_PAGE_CONTENT
     ) {
-      return false;
+      hasPageContent = true;
+      continue;
     }
-    if (msg.content?.body?.tool_calls?.length) {
-      const remaining = msg.content.body.tool_calls.filter(
-        tc => tc.function?.name !== lazy.GET_PAGE_CONTENT
-      );
-      if (!remaining.length) {
-        return false;
+
+    const toolCalls = message.content?.body?.tool_calls;
+    if (!toolCalls?.length) {
+      withoutPageContent.push(message);
+      continue;
+    }
+
+    const remainingToolCalls = [];
+    for (const toolCall of toolCalls) {
+      const filteredToolCall = removePageContentFromToolCall(toolCall);
+      if (filteredToolCall !== toolCall) {
+        hasPageContent = true;
+      }
+      if (filteredToolCall) {
+        remainingToolCalls.push(filteredToolCall);
       }
     }
-    return true;
-  });
 
-  const hasPageContent = withoutPageContent.length < messages.length;
+    if (remainingToolCalls.length) {
+      withoutPageContent.push({
+        ...message,
+        content: {
+          ...message.content,
+          body: { ...message.content.body, tool_calls: remainingToolCalls },
+        },
+      });
+    }
+  }
+
   return {
     withPageContent: { log: messages },
     withoutPageContent: hasPageContent ? { log: withoutPageContent } : null,

@@ -27,6 +27,7 @@ export class AITabChild extends JSWindowActorChild {
         });
         break;
       case "AITab:RecordView":
+      case "AITab:Feedback":
         this.sendAsyncMessage(event.type, event.detail);
         break;
       default:

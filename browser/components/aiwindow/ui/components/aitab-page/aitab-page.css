@@ -12,9 +12,11 @@
   --aitab-sheet-background-image: radial-gradient(ellipse 100% 240px at 50% calc(100% + 38px), var(--aitab-footer-bloom), 25%, transparent);
   --aitab-sheet-radius: 128px;
   --aitab-sheet-padding-block-end: 96px;
+  --aitab-feedback-heading-color: light-dark(var(--color-violet-70), var(--color-violet-10));
 
   @media (forced-colors) {
     --aitab-sheet-background-image: none;
+    --aitab-feedback-heading-color: var(--text-color);
   }
 }
 
@@ -55,6 +57,29 @@
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: max(120px, (100% - 1170px) / 2);
   }
+}
+
+.aitab-feedback {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-large);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  margin-block-start: var(--aitab-section-vertical-gap);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline: var(--aitab-section-horizontal-padding);
+}
+
+.aitab-feedback__h2 {
+  color: var(--aitab-feedback-heading-color);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font-size: var(--aitab-heading-5);
+  margin: 0;
+}
+
+.aitab-feedback__button-wrapper {
+  display: flex;
+  gap: var(--space-small);
 }
 
 aitab-footer {
