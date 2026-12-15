@@ -209,6 +209,7 @@ class IntentReceiverActivity : Activity() {
             components.intentProcessors.externalDeepLinkIntentProcessor +
             components.intentProcessors.webNotificationsIntentProcessor +
             components.intentProcessors.passwordManagerIntentProcessor +
+            components.intentProcessors.appIconShortcutIntentProcessor +
             modeDependentProcessors +
             NewTabShortcutIntentProcessor(components.settings.enableHomepageAsNewTab) +
             UninstallShortcutIntentProcessor()

@@ -21,6 +21,7 @@ import mozilla.components.feature.webnotifications.WebNotificationIntentProcesso
 import org.mozilla.fenix.customtabs.FennecWebAppIntentProcessor
 import org.mozilla.fenix.home.intent.FennecBookmarkShortcutsIntentProcessor
 import org.mozilla.fenix.intent.ExternalDeepLinkIntentProcessor
+import org.mozilla.fenix.shortcut.AppIconShortcutIntentProcessor
 import org.mozilla.fenix.shortcut.PasswordManagerIntentProcessor
 
 /** Component group for miscellaneous components. */
@@ -98,5 +99,9 @@ class IntentProcessors(
 
     val passwordManagerIntentProcessor by lazy {
         PasswordManagerIntentProcessor()
+    }
+
+    val appIconShortcutIntentProcessor by lazy {
+        AppIconShortcutIntentProcessor()
     }
 }
