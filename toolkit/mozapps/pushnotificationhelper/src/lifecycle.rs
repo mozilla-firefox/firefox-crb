@@ -13,8 +13,9 @@
 //! [`ProfileGuard`] is a mutex named after the profile alone. Only the first
 //! helper to serve a profile takes it, whichever installation it belongs to.
 //!
-//! Note: currently, the helpers are not revived on system restarts. Firefox needs to
-//! readd these helpers on first launch for the system login session.
+//! Helpers do not survive the end of the Windows session. Firefox registers a
+//! startup entry that runs the helper with --start at login, which starts
+//! a helper for every profile recorded for the installation.
 
 use std::ffi::OsStr;
 use std::hash::Hasher;

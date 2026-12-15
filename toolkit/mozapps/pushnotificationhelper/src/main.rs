@@ -516,7 +516,8 @@ mod tests {
         assert!(!args.stop);
     }
 
-    /// A bare --start is the start-everything spelling.
+    /// A bare --start is the start-everything spelling, which is how the login
+    /// startup entry invokes the helper.
     #[test]
     fn start_without_a_profile_is_allowed() {
         let args = Args::try_parse_from([PROGRAM, "--start"]).unwrap();

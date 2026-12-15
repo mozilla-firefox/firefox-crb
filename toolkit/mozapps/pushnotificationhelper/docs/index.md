@@ -26,7 +26,7 @@ In `toolkit/mozapps/pushnotificationhelper/`:
 - `PushNotificationHelper.sys.mjs`: decides whether a helper should run, based
   on prefs.
 - `WindowsPushNotificationHelper.sys.mjs`: starts and stops the helper on
-  Windows.
+  Windows, and adds and removes its startup entry.
 - `PushNotificationHelperRegistry.sys.mjs`: records running helpers in the
   registry, so the installer can restart them after an update.
 
@@ -42,7 +42,8 @@ In `toolkit/components/push/`:
 2. If the helper is allowed and enabled (see [Preferences](#preferences)),
    `WindowsPushNotificationHelper.start()` launches
    `notification-helper.exe --profile <profile directory>` as a hidden, detached
-   process, and records it in the registry. Otherwise it asks any helper for
+   process, records it in the registry and adds the startup entry (see
+   [Starting at login](#starting-at-login)). Otherwise it asks any helper for
    this profile to stop.
 3. The helper outlives the Firefox session that started it. It checks whether
    Firefox is running with its profile. While Firefox is running, Firefox's own
@@ -64,9 +65,8 @@ In `toolkit/components/push/`:
 - `notification-helper.exe --profile <profile directory>` starts the helper for
   that profile. This is how Firefox starts it.
 - `notification-helper.exe --start` starts a helper for every profile recorded
-  for the installation (see
-  [Restarting after an update](#restarting-after-an-update)). It can't be
-  combined with `--profile` or `--stop`.
+  for the installation (see [Starting at login](#starting-at-login)). It can't
+  be combined with `--profile` or `--stop`.
 - `notification-helper.exe --stop` stops helpers (see
   [Stopping the helper](#stopping-the-helper)).
 - Without arguments, the helper writes these options to standard output and
@@ -192,7 +192,8 @@ These are the callers:
 - `WindowsPushNotificationHelper.stop()` stops the profile's helper when the
   helper is turned off. It only does so if the helper is recorded in the
   registry, so profiles that never had a helper don't launch a process on every
-  startup.
+  startup. When that leaves no helper of the installation recorded, it also
+  removes the startup entry.
 - The full installer, the stub installer and the uninstaller stop every helper
   of the installation before they check for files in use or remove files
   (`SignalPushNotificationHelperStop`).
@@ -210,8 +211,40 @@ After an update, the `PostUpdate` step of the installer starts a helper for
 every entry of its installation (`StartPushNotificationHelpers`). This runs in
 the non-elevated part of `PostUpdate`, so the helpers run as the user.
 
-Helpers aren't restarted when Windows restarts. They come back the next time
-Firefox runs with their profile.
+## Starting at login
+
+A helper ends with the Windows session, so a restart, shutdown or sign-out stops
+it. To bring helpers back without waiting for Firefox to run, Firefox adds one
+value per installation under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, named
+`<vendor>-<app name>-NotificationHelper-<install hash>`. It runs
+`notification-helper.exe --start`.
+
+Run with `--start` and no `--profile`, the helper reads the registry record
+described in [Restarting after an update](#restarting-after-an-update), and starts a
+`--profile <profile directory>` helper for every entry of its installation
+whose profile directory still exists. Then it exits. A profile that already has
+a helper is left alone, as described in [One helper per profile](#one-helper-per-profile).
+
+`WindowsPushNotificationHelper.start()` writes the value, using the same
+`WindowsLaunchOnLogin` code as Firefox's own launch on login, which also
+removes values whose executable no longer exists. `stop()`, after it stops a
+recorded helper, and `stopForProfile()` remove it when no helper of the
+installation is recorded any more, and the uninstaller removes it. The value
+follows the rules of launch on login:
+
+- If the user turned the entry off in Windows Startup Apps, it's left off, and
+  Firefox never changes the `StartupApproved\Run` key.
+- It's not written when the `DisableLaunchOnLogin` policy is set, and a value
+  from before the policy was set is removed the next time Firefox starts the
+  helper.
+- It's not written on MSIX installs, which can't write a Run value.
+- It's not written when the command is longer than the 260 characters that
+  Windows allows.
+
+`stopForProfile()` only removes the value of the current installation. The
+value of another installation stays until that installation's Firefox stops its
+helpers.
 
 ## Preferences
 
