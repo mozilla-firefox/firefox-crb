@@ -169,6 +169,7 @@
   "gUnifiedExtensions",
   "gXPInstallObserver",
   "CustomizationHandler",
+  "BrowserPageActions",
   "PointerLock",
   "FullScreen",
   "gIdentityHandler",
