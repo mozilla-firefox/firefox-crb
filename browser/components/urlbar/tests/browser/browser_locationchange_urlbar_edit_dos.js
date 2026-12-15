@@ -5,6 +5,10 @@
 
 const TEST_URL = `${TEST_BASE_URL}file_urlbar_edit_dos.html`;
 
+// Web progress only holds weak references to its listeners, so this keeps the
+// status filters, which own the listeners, alive until they are removed.
+const gStatusFilters = new Set();
+
 async function checkURLBarValueStays() {
   gURLBar.select();
   EventUtils.sendString("a");
@@ -17,6 +21,7 @@ async function checkURLBarValueStays() {
           "Should only get a same document location change"
         );
         gBrowser.selectedBrowser.removeProgressListener(filter);
+        gStatusFilters.delete(filter);
         filter = null;
         // Wait an extra tick before resolving.  We want to make sure that other
         // web progress listeners queued after this one are called before we
@@ -31,6 +36,7 @@ async function checkURLBarValueStays() {
       "@mozilla.org/appshell/component/browser-status-filter;1"
     ].createInstance(Ci.nsIWebProgress);
     filter.addProgressListener(listener, Ci.nsIWebProgress.NOTIFY_ALL);
+    gStatusFilters.add(filter);
     gBrowser.selectedBrowser.addProgressListener(filter);
   });
   is(
