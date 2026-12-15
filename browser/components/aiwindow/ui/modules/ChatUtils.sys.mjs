@@ -338,6 +338,25 @@ function normalizeContent(content) {
 }
 
 /**
+ * Prepares a tool conversation for the feedback preview and Glean recording.
+ *
+ * @param {object} conversation - Raw tool conversation with a log of messages.
+ * @returns {object|undefined} Role and string content, or undefined without a log.
+ */
+export function normalizeToolConversation(conversation) {
+  if (!Array.isArray(conversation?.log)) {
+    return undefined;
+  }
+
+  return {
+    log: conversation.log.map(({ role, content }) => ({
+      role,
+      content: typeof content === "string" ? content : JSON.stringify(content),
+    })),
+  };
+}
+
+/**
  * Prepares a chat log for the feedback preview and for recording as a Glean
  * object metric. Explicitly picks only schema-declared fields from each
  * ChatMessage to avoid schema-mismatch errors from undeclared fields, and
