@@ -28,12 +28,13 @@ describe("Before first run completes", () => {
     });
 
     it("shows first run in the same window", async () => {
-      await AIWindow.launchWindow(gBrowser.selectedBrowser);
+      const browser = gBrowser.selectedBrowser;
+      const loaded = BrowserTestUtils.browserLoaded(browser, {
+        wantLoad: FIRSTRUN_URL,
+      });
+      await AIWindow.launchWindow(browser);
 
-      await TestUtils.waitForCondition(
-        () => gBrowser.selectedBrowser.currentURI.spec === FIRSTRUN_URL,
-        "Should navigate to firstrun.html"
-      );
+      await loaded;
       Assert.equal(
         gBrowser.selectedBrowser.currentURI.spec,
         FIRSTRUN_URL,
@@ -51,6 +52,13 @@ describe("Before first run completes", () => {
       button.click();
       await viewShownPromise;
 
+      const loaded = BrowserTestUtils.browserLoaded(gBrowser.selectedBrowser, {
+        wantLoad: FIRSTRUN_URL,
+      });
+      const hidden = BrowserTestUtils.waitForPopupEvent(
+        PanelUI.panel,
+        "hidden"
+      );
       view.querySelector("#ai-window-switch-ai").click();
 
       await waitForAttribute(
@@ -59,18 +67,17 @@ describe("Before first run completes", () => {
         () => document.documentElement.hasAttribute("ai-window"),
         "Wait for the window to switch to a Smart Window"
       );
-      await TestUtils.waitForCondition(
-        () => gBrowser.selectedBrowser.currentURI.spec === FIRSTRUN_URL,
-        "Should navigate to firstrun.html"
-      );
+      await loaded;
       Assert.equal(
         gBrowser.selectedBrowser.currentURI.spec,
         FIRSTRUN_URL,
         "Switcher should load firstrun.html when firstrun not completed"
       );
-      await TestUtils.waitForCondition(
-        () => PanelUI.panel.state === "closed",
-        "Panel should close after switching"
+      await hidden;
+      Assert.equal(
+        PanelUI.panel.state,
+        "closed",
+        "Panel closes after switching"
       );
     });
 
