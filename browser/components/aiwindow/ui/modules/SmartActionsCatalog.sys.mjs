@@ -28,6 +28,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   it. The button asking for suggestions has none.
  * @property {Suggestion} [suggestion] - What the model answered, for a model's
  *   action.
+ * @property {boolean} [disabled] - Whether the button can't be clicked.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
  * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
  *   defers another activation until a returned promise settles.
