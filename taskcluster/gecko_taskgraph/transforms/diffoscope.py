@@ -9,9 +9,11 @@ defined in kind.yml
 from typing import Optional, Union
 
 from taskgraph.transforms.base import TransformSequence
-from taskgraph.util.schema import Schema
+from taskgraph.util.copy import deepcopy
+from taskgraph.util.schema import Schema, resolve_keyed_by
 from taskgraph.util.taskcluster import get_artifact_path
 
+from gecko_taskgraph.transforms.reproducible import reproduced_name
 from gecko_taskgraph.transforms.task import TaskDescriptionSchema
 
 
@@ -55,6 +57,54 @@ class DiffDescriptionSchema(Schema, kw_only=True):
 
 
 transforms = TransformSequence()
+
+
+@transforms.add
+def expand_reproducible_pairs(config, tasks):
+    """Expand each task with ``reproducible-pairs`` into one task per build
+    marked ``reproducible``, comparing it with its reproduced copy. The
+    ``{build_platform}`` placeholder in the task name is replaced with the
+    build platform of the original build. Keys of
+    the task can be keyed ``by-build-platform``, resolved against the
+    original build. The ``symbol-suffix`` is appended to the resolved
+    ``symbol``.
+    """
+    originals = sorted(
+        task.label
+        for task in config.kind_dependencies_tasks.values()
+        if task.attributes.get("reproducible")
+    )
+    for task in tasks:
+        if not task.pop("reproducible-pairs", False):
+            yield task
+            continue
+        if "{build_platform}" not in task["name"]:
+            raise Exception(
+                f"{task['name']} has `reproducible-pairs` but no `{{build_platform}}` "
+                "in its name."
+            )
+        symbol_suffix = task.pop("symbol-suffix", "")
+        for original in originals:
+            build_platform = config.kind_dependencies_tasks[original].attributes[
+                "build_platform"
+            ]
+            diff = deepcopy(task)
+            diff["name"] = task["name"].format(build_platform=build_platform)
+            diff["original"] = original
+            diff["new"] = reproduced_name(original)
+            for field in ("symbol", "artifact", "extra-args", "pre-diff-commands"):
+                resolve_keyed_by(
+                    diff,
+                    field,
+                    item_name=diff["name"],
+                    **{"build-platform": build_platform},
+                )
+                if field in diff and diff[field] is None:
+                    del diff[field]
+            diff["symbol"] += symbol_suffix
+            yield diff
+
+
 transforms.add_validate(DiffDescriptionSchema)
 
 
