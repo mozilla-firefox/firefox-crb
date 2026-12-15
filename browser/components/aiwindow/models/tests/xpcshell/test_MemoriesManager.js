@@ -629,7 +629,7 @@ add_task(async function test_generateMemoriesFromSessions_happy_path() {
         callIndex++;
         if (callIndex === 1) {
           return {
-            finalOutput: `[{"reasoning":"r","category":"Internet & Telecom","intent":"Research / Learn","memory_summary":"Researches firefox privacy","score":4,"evidence":[]}]`,
+            finalOutput: `[{"reasoning":"r","category":"Internet & Telecom","intent":"Research / Learn","memory_summary":"Researches firefox privacy","evidence":[0]}]`,
           };
         }
         if (callIndex === 2) {
@@ -857,7 +857,7 @@ add_task(
         if (callIndex === 1) {
           // Generation succeeds so there are candidates for the filter step.
           return {
-            finalOutput: `[{"reasoning":"r","category":"Internet & Telecom","intent":"Research / Learn","memory_summary":"Researches firefox privacy","score":4,"evidence":[]}]`,
+            finalOutput: `[{"reasoning":"r","category":"Internet & Telecom","intent":"Research / Learn","memory_summary":"Researches firefox privacy","evidence":[0]}]`,
           };
         }
         // Filter step fails with a non-retryable error -> swallowed by the manager.
