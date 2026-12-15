@@ -15,6 +15,7 @@ import androidx.fragment.app.testing.launchFragment
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.R as materialR
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.awaitCancellation
 import mozilla.components.concept.storage.CreditCard
@@ -526,6 +527,19 @@ class CreditCardSaveDialogFragmentTest {
 
             val fact = facts.single { it.item == CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CREATED }
             assertNull(fact.metadata)
+        }
+    }
+
+    @Test
+    fun `WHEN the prompt is shown THEN the bottom sheet width is limited by MozDialogStyle`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+
+        scenario.onFragment { fragment ->
+            val bottomSheet = fragment.requireDialog().findViewById<FrameLayout>(materialR.id.design_bottom_sheet)
+            val expectedMaxWidth =
+                fragment.resources.getDimensionPixelSize(R.dimen.mozac_feature_prompts_bottom_sheet_max_width)
+
+            assertEquals(expectedMaxWidth, BottomSheetBehavior.from(bottomSheet).maxWidth)
         }
     }
 
