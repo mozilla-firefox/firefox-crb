@@ -6,7 +6,6 @@ package org.mozilla.fenix.settings.settingssearch
 
 import android.os.Bundle
 import androidx.navigation.NavController
-import androidx.navigation.navOptions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,12 +80,7 @@ class SettingsSearchMiddleware(
                     }
                 }
                 scope.launch {
-                    val graphNavOptions =
-                        preferenceFileInformation.navigationGraphId?.let { navigationGraphId ->
-                            navController.navigate(navigationGraphId)
-                            navOptions { popUpTo(navigationGraphId) {} }
-                        }
-                    navController.navigate(preferenceFileInformation.fragmentId, bundle, graphNavOptions)
+                    navController.navigateToPreferenceFile(preferenceFileInformation, bundle)
                 }
                 next(action)
             }
