@@ -158,6 +158,7 @@ const WIDGET_FILES = {
   "manifest.json": JSON.stringify({
     manifest_version: 3,
     name: "Test weather",
+    description: "weather in Paris",
   }),
   "widget.html": "<!doctype html>",
 };
@@ -253,7 +254,7 @@ async function installGeneratedWidget({ name, prompt = name }) {
   let file = ExtensionTestCommon.generateZipFile(
     {
       "widget.html": `<!doctype html><title>${name}</title>`,
-      "widget.json": JSON.stringify({ name, prompt }),
+      "manifest.json": JSON.stringify({ name, description: prompt }),
     },
     "generated-widget.zip"
   );

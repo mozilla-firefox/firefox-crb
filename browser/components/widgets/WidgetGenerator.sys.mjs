@@ -46,7 +46,6 @@ ChromeUtils.defineLazyGetter(lazy, "StringInputStream", () =>
   )
 );
 
-const WIDGET_FILE = "widget.json";
 const WIDGET_PAGE = "widget.html";
 
 export const OUTPUT_DIRECTORY = "widget-generator";
@@ -55,7 +54,7 @@ export const OUTPUT_DIRECTORY = "widget-generator";
  * The longest prompt that GeneratedWidgetManifest in builtin_widget.json
  * accepts.
  */
-export const MAX_PROMPT_LENGTH = 2000;
+const MAX_PROMPT_LENGTH = 2000;
 
 const ENDPOINT_PREF = "browser.widgets.generated.endpoint";
 const CUSTOM_ENDPOINT_PREF = "browser.widgets.generated.customEndpoint";
@@ -78,7 +77,7 @@ const DEFAULT_PARAMETERS = Object.freeze({
  * The record version this build reads. Bump it when the tools or file checks
  * change.
  */
-export const PROMPT_MAJOR_VERSION = 2;
+export const PROMPT_MAJOR_VERSION = 3;
 
 /**
  * The codes of a WidgetGeneratorError.
@@ -108,7 +107,10 @@ export const GENERATION_ERRORS = Object.freeze({
   TOOL_ERROR: "tool_error",
   /** The model was still calling tools after the last turn. */
   TURN_LIMIT: "turn_limit",
-  /** The model's manifest.json is missing, not valid JSON or has no name. */
+  /**
+   * The model's manifest.json is missing, not valid JSON or has no name or
+   * description.
+   */
   INVALID_MANIFEST: "invalid_manifest",
   /** The model didn't write the widget page. */
   MISSING_PAGE: "missing_page",
@@ -274,7 +276,7 @@ class _WidgetGenerator {
         GENERATION_ERRORS.NO_FILES
       );
     }
-    let path = await this.#package({ prompt, files, signal });
+    let path = await this.#package({ files, signal });
     return {
       path,
       meta: {
@@ -573,18 +575,26 @@ class _WidgetGenerator {
   }
 
   /**
-   * Checks the manifest has a name and the files have a widget page.
+   * Checks the manifest has a name and a description and the files have a
+   * widget page.
    *
    * @param {object} manifest - the model's manifest
    * @param {Map<string, string>} files - the model's files, by path
-   * @throws {WidgetGeneratorError} when the name is missing or the files have
-   *   no widget.html
+   * @throws {WidgetGeneratorError} when the name or description is missing or
+   *   the files have no widget.html
    */
   #validate(manifest, files) {
     let name = manifest?.name;
     if (typeof name != "string" || !name.trim()) {
       throw new WidgetGeneratorError(
         "The widget has no name",
+        GENERATION_ERRORS.INVALID_MANIFEST
+      );
+    }
+    let description = manifest.description;
+    if (typeof description != "string" || !description.trim()) {
+      throw new WidgetGeneratorError(
+        "The widget has no description",
         GENERATION_ERRORS.INVALID_MANIFEST
       );
     }
@@ -597,31 +607,34 @@ class _WidgetGenerator {
   }
 
   /**
-   * Packages the widget's files and a widget.json with the model's name and the
-   * prompt.
+   * Packages the widget's files, with the manifest's description cut to
+   * MAX_PROMPT_LENGTH.
    *
    * @param {object} widget
-   * @param {string} widget.prompt - the request that made the widget
    * @param {Map<string, string>} widget.files - the files the model wrote, by
    *   path
    * @param {AbortSignal} [widget.signal] - checked once the zip is written
    * @returns {Promise<string>} the path of the new zip file
    */
-  async #package({ prompt, files, signal }) {
+  async #package({ files, signal }) {
     let manifest = this.#readManifest(files);
     this.#validate(manifest, files);
-    let packaged = new Map(files);
-    packaged.delete("manifest.json");
-    packaged.set(
-      WIDGET_FILE,
-      JSON.stringify({ name: manifest.name, prompt }, null, 2)
-    );
+    if (manifest.description.length > MAX_PROMPT_LENGTH) {
+      let description = manifest.description.slice(0, MAX_PROMPT_LENGTH);
+      if (/[\uD800-\uDBFF]$/.test(description)) {
+        description = description.slice(0, -1);
+      }
+      files = new Map(files).set(
+        "manifest.json",
+        JSON.stringify({ ...manifest, description }, null, 2)
+      );
+    }
     let directory = PathUtils.join(PathUtils.profileDir, OUTPUT_DIRECTORY);
     await this.#clearOutputDirectory(directory);
     await IOUtils.makeDirectory(directory);
     let path = await IOUtils.createUniqueFile(directory, "widget.zip");
     try {
-      this.#writeZip(path, packaged);
+      this.#writeZip(path, files);
       signal?.throwIfAborted();
       this.#throwIfBlocked();
     } catch (error) {
