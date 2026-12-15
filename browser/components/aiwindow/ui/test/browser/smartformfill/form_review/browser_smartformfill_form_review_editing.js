@@ -92,3 +92,42 @@ describe("Smart Form Fill form review editing", () => {
     );
   });
 });
+
+describe("Smart Form Fill form review labels", () => {
+  const formUrl = new URL("form_review/test_form_review_labels.html", FORM_URL)
+    .href;
+  const context = useFormReviewTest(formUrl);
+
+  it("uses nearby labels when the field has no explicit label", async () => {
+    const { dialog, reviewBrowser } = await openFormReview(context, "#city");
+    const expectedInputs = [
+      { label: "City / Town / Village", value: "Toronto" },
+      { label: "State / Province", value: "Ontario" },
+      { label: "ZIP", value: "M5V 2T6" },
+      { label: "Street address", value: "100 King Street" },
+      { label: "Country", value: "Canada" },
+    ];
+    await respondWithGeneratedFields(
+      context.engine,
+      expectedInputs.map(({ value }) => ({
+        action: "generate",
+        value,
+        confidence: "high",
+      }))
+    );
+    await waitForFormReviewState(reviewBrowser, FORM_REVIEW_STATES.REVIEW);
+
+    Assert.deepEqual(
+      await getFormReviewInputs(reviewBrowser),
+      expectedInputs,
+      "Review should fall back to placeholders for ambiguous or hidden nearby labels and preserve explicit labels"
+    );
+
+    const dialogClosed = waitForFormReviewClose(context.win, dialog);
+    await activateFormReviewButton(
+      reviewBrowser,
+      "ai-smart-form-fill-cancel-review-button"
+    );
+    await dialogClosed;
+  });
+});
