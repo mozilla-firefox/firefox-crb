@@ -15,6 +15,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   TelemetrySession: "resource://gre/modules/TelemetrySession.sys.mjs",
   normalizeChatLog:
     "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs",
+  normalizeToolConversation:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "telemetryClientId", () =>
@@ -221,12 +223,19 @@ export class AboutWelcomeTelemetry {
     // the dedicated metric above, in the microsurvey ping.
     delete event_context?.value;
     if (event_context?.smart_window_user_feedback_data && writeInMicrosurvey) {
-      const { chat, ...userFeedbackData } =
+      const { chat, tool_conversation, ...userFeedbackData } =
         event_context.smart_window_user_feedback_data;
       Glean.microsurveySmartWindow.userFeedbackData.set(userFeedbackData);
       const normalizedChat = lazy.normalizeChatLog(chat);
       if (normalizedChat) {
         Glean.microsurveySmartWindow.chat.set(normalizedChat);
+      }
+      const normalizedToolConversation =
+        lazy.normalizeToolConversation(tool_conversation);
+      if (normalizedToolConversation) {
+        Glean.microsurveySmartWindow.toolConversation.set(
+          normalizedToolConversation
+        );
       }
     }
     delete event_context?.smart_window_user_feedback_data;

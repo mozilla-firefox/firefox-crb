@@ -1015,6 +1015,43 @@ microsurvey:
       - microsurvey
 
 microsurvey.smart_window:
+  tool_conversation:
+    type: object
+    description: |
+      Internal machine-to-machine conversation used to generate or modify
+      the Smart Page submitted for feedback. Omitted when the user disables
+      sharing the pages referenced in the chat.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2091204
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2091204
+    data_sensitivity:
+      - highly_sensitive
+    notification_emails:
+      - firefox-ai-and-ml@mozilla.com
+    expires: never
+    send_in_pings:
+      - microsurvey
+    structure:
+      type: object
+      properties:
+        log:
+          type: array
+          description: Messages in conversation order.
+          items:
+            type: object
+            properties:
+              role:
+                type: number
+                description: >
+                  The speaker role. 0 = user, 1 = assistant, 2 = system,
+                  3 = tool.
+              content:
+                type: string
+                description: >
+                  Message text, including prompts, source content, or the
+                  JSON-encoded generated page structure.
+
   user_feedback_data:
     type: object
     description: |
