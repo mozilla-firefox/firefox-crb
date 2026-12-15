@@ -123,6 +123,45 @@ add_task(async function eyedropper_update_with_mousemove() {
   });
 });
 
+add_task(async function eyedropper_update_with_touch() {
+  await BrowserTestUtils.withNewTab(PAGE_URL, async browser => {
+    const { eyeDropper, pickedResult } = await openEyeDropper(browser);
+
+    // Touches synthesized in the parent process go through APZ, so they reach
+    // the eyedropper asynchronously. Its listener on the host runs before the
+    // one added here.
+    const host = document.querySelector(".eyedropper-host");
+    const touchAndWait = async (type, x, y) => {
+      const pointerType = type == "touchstart" ? "pointerdown" : "pointermove";
+      const pointerEvent = BrowserTestUtils.waitForEvent(host, pointerType);
+      EventUtils.synthesizeTouch(browser, x, y, { type, asyncEnabled: true });
+      await pointerEvent;
+      await checkMagnifierPosition(eyeDropper, browser, x, y);
+    };
+
+    info("Touch the page and check the displayed color");
+    await touchAndWait("touchstart", 100, 100);
+    await checkEyeDropperDisplayedColor(eyeDropper, RED);
+
+    for (const [x, y, color] of [
+      [300, 100, GREEN],
+      [100, 300, BLUE],
+      [300, 300, YELLOW],
+    ]) {
+      info(`Move the finger to (${x}, ${y}) and check the displayed color`);
+      await touchAndWait("touchmove", x, y);
+      await checkEyeDropperDisplayedColor(eyeDropper, color);
+    }
+    EventUtils.synthesizeTouch(browser, 300, 300, {
+      type: "touchend",
+      asyncEnabled: true,
+    });
+
+    EventUtils.synthesizeKey("KEY_Escape");
+    is(await pickedResult, null, "Nothing was picked");
+  });
+});
+
 add_task(async function eyedropper_pick_with_mouse() {
   await BrowserTestUtils.withNewTab(PAGE_URL, async browser => {
     await watchPageInput(browser);
