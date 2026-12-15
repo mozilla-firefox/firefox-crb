@@ -399,6 +399,27 @@ features:
         type: Boolean
         default: true
 
+  translations-text-action:
+    description: >
+      Offers translating text selected in other apps, from the menu Android shows for selected text
+      ('Translate with Firefox') and from translate requests of other apps.
+    contacts:
+      - sledru@mozilla.com
+    variables:
+      enabled:
+        description: >
+          Whether Firefox is offered to translate text selected in other apps. Translations must also be
+          enabled and supported on the device.
+        type: Boolean
+        default: false
+    defaults:
+      - channel: developer
+        value:
+          enabled: true
+      - channel: nightly
+        value:
+          enabled: true
+
   minimal-addressbar:
     no-lint: [MISSING_CONTACTS]
     description: Show a smaller height bottom addressbar with just the URL.

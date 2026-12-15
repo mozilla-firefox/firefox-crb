@@ -16,9 +16,6 @@ object FeatureFlags {
     /** Pull-to-refresh allows you to pull the web content down far enough to have the page to reload. */
     const val PULL_TO_REFRESH_ENABLED = true
 
-    /** Offers translating text selected in other apps, from the menu Android shows for selected text. */
-    val translateTextAction = Config.channel.isNightlyOrDebug
-
     /** Allows users to enable Firefox Suggest. */
     const val FX_SUGGEST = true
 

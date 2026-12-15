@@ -26,6 +26,7 @@ import org.mozilla.fenix.Config
 import org.mozilla.fenix.GleanMetrics.Translations
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.isOnline
+import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /**
@@ -39,6 +40,13 @@ class TranslateTextActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // The activity stays enabled until HomeActivity runs TranslateTextActivityToggle again.
+        if (!FxNimbus.features.translationsTextAction.value().enabled) {
+            setTranslateTextActivityEnabled(this, isEnabled = false)
+            finish()
+            return
+        }
 
         val safeIntent = intent.toSafeIntent()
         val text =
