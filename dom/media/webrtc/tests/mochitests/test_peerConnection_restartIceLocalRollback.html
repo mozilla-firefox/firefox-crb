@@ -26,6 +26,13 @@
         function PC_LOCAL_SETUP_ICE_HANDLER(test) {
           test.pcLocal.setupIceCandidateHandler(test, () => {});
         },
+
+        // We're doing an ICE restart, so this needs to be reset.
+        async function PC_REMOTE_SETUP_ICE_HANDLER(test) {
+          await test.pcRemote.endOfTrickleIce;
+          test.pcRemote.setupIceCandidateHandler(test);
+        },
+
         function PC_LOCAL_CREATE_AND_SET_OFFER(test) {
           return test.createOffer(test.pcLocal).then(offer => {
             return test.setLocalDescription(test.pcLocal,
