@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>CSS Scroll Snap 2 Test: scrollsnapchange targets when another scroller is scrolled in a scrollend listener</title>
+  <link rel="help" href="https://drafts.csswg.org/css-scroll-snap-2/#snap-events">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+</head>
+
+<body>
+  <style>
+    body {
+      margin: 0;
+    }
+
+    .scroller {
+      overflow: scroll;
+      scroll-snap-type: y mandatory;
+      width: 200px;
+      height: 200px;
+      float: left;
+    }
+
+    .snap_area {
+      height: 200px;
+      scroll-snap-align: start;
+    }
+  </style>
+  <div id="scroller_a" class="scroller">
+    <div id="a0" class="snap_area"></div>
+    <div id="a1" class="snap_area"></div>
+    <div id="a2" class="snap_area"></div>
+  </div>
+  <div id="scroller_b" class="scroller">
+    <div id="b0" class="snap_area"></div>
+    <div id="b1" class="snap_area"></div>
+    <div id="b2" class="snap_area"></div>
+  </div>
+  <script>
+    promise_test(async (t) => {
+      assert_true(window.onscrollsnapchange !== undefined,
+          "scrollsnapchange not supported");
+      assert_equals(scroller_a.scrollTop, 0, "test precondition: A is not scrolled");
+      assert_equals(scroller_b.scrollTop, 0, "test precondition: B is not scrolled");
+
+      // Let any snap event for the initial layout be dispatched before the
+      // listeners are registered.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      let b_scrollend_fired = false;
+      const b_scrollend_promise = new Promise(resolve => {
+        scroller_b.addEventListener("scrollend", () => {
+          b_scrollend_fired = true;
+          resolve();
+        }, { once: true });
+      });
+
+      let resolve_first_b_snap_event;
+      let resolve_second_b_snap_event;
+      const first_b_snap_event_promise = new Promise(resolve => {
+        resolve_first_b_snap_event = resolve;
+      });
+      const second_b_snap_event_promise = new Promise(resolve => {
+        resolve_second_b_snap_event = resolve;
+      });
+      let b_snap_event_count = 0;
+      scroller_b.addEventListener("scrollsnapchange", (evt) => {
+        b_snap_event_count++;
+        if (b_snap_event_count == 1) {
+          resolve_first_b_snap_event(evt);
+        } else if (b_snap_event_count == 2) {
+          resolve_second_b_snap_event(evt);
+        }
+      });
+
+      const a_scrollend_promise = new Promise(resolve => {
+        scroller_a.addEventListener("scrollend", t.step_func(() => {
+          assert_false(b_scrollend_fired,
+              "test precondition: scrollend is dispatched at A before B");
+          assert_equals(scroller_b.scrollTop, b1.offsetTop,
+              "B is still at B1 when A's scrollend is dispatched");
+          scroller_b.scrollTo({ top: b2.offsetTop, behavior: "instant" });
+          resolve();
+        }), { once: true });
+      });
+
+      scroller_a.scrollTo({ top: a1.offsetTop, behavior: "instant" });
+      scroller_b.scrollTo({ top: b1.offsetTop, behavior: "instant" });
+
+      await a_scrollend_promise;
+      await b_scrollend_promise;
+      assert_equals(scroller_b.scrollTop, b2.offsetTop,
+          "B ends up scrolled to B2");
+
+      const evt = await first_b_snap_event_promise;
+      assert_equals(evt.snapTargetBlock, b1,
+          "the first scrollsnapchange at B reports the target of the scroll " +
+          "that was in flight when the event was queued");
+      assert_equals(evt.snapTargetInline, null);
+
+      const second_evt = await second_b_snap_event_promise;
+      assert_equals(second_evt.snapTargetBlock, b2,
+          "the next scrollsnapchange at B reports B2");
+      assert_equals(second_evt.snapTargetInline, null);
+    }, "scrollsnapchange at B reports B1 and then B2 when A's scrollend listener scrolls B to B2");
+  </script>
+</body>
+
+</html>
