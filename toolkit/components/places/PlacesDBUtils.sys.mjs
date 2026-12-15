@@ -11,18 +11,101 @@ const CORRUPT_DB_RETAIN_DAYS = 14;
 // Seconds between maintenance runs.
 const MAINTENANCE_INTERVAL_SECONDS = 7 * 86400;
 
+// Rows added since the last optimize above which scheduleOptimize runs one.
+const OPTIMIZE_ADDED_ROWS_THRESHOLD = 1000;
+// Delay before a scheduled optimize, coalescing a sequence of inserts.
+const OPTIMIZE_DELAY_MS = 3000;
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
   PlacesPreviews: "resource://gre/modules/PlacesPreviews.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
 });
 
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "optimizeTask",
+  () =>
+    new lazy.DeferredTask(
+      () =>
+        runOptimize().catch(ex => {
+          // The blocker interrupts the statement on shutdown.
+          if (!isShuttingDown()) {
+            console.error(ex);
+          }
+        }),
+      OPTIMIZE_DELAY_MS,
+      OPTIMIZE_DELAY_MS
+    )
+);
+
+let gAddedRowsSinceOptimize = 0;
+
 function isShuttingDown() {
   return Services.startup.isInOrBeyondShutdownPhase(
     Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
   );
+}
+
+/**
+ * Updates the query planner statistics. ANALYZE can take long on large
+ * databases, so it runs on a dedicated connection that is interrupted on
+ * shutdown, then the Places connection reloads the statistics.
+ *
+ * @returns {Promise<boolean>} Whether ANALYZE ran, false if skipped because of
+ *   shutdown.
+ */
+async function runOptimize() {
+  gAddedRowsSinceOptimize = 0;
+  if (isShuttingDown()) {
+    return false;
+  }
+  let db = await lazy.Sqlite.openConnection({
+    path: PathUtils.join(PathUtils.profileDir, "places.sqlite"),
+  });
+  let shutdownClient;
+  let blocker = () => db.interrupt();
+  try {
+    // App shutdown is confirmed before Places waits for its clients, so the
+    // client is still available past this check.
+    if (isShuttingDown()) {
+      return false;
+    }
+    shutdownClient = lazy.PlacesUtils.history.shutdownClient.jsclient;
+    shutdownClient.addBlocker("PlacesDBUtils: optimize", blocker);
+    await db.execute("ATTACH :path AS favicons", {
+      path: PathUtils.join(PathUtils.profileDir, "favicons.sqlite"),
+    });
+    // Interrupting only stops the running statement.
+    if (isShuttingDown()) {
+      return false;
+    }
+    // 0x10002: run ANALYZE on tables that might benefit (0x02), including
+    // tables not queried during this connection (0x10000). No row limit
+    // (0x10): ANALYZE counts every index entry regardless, and the limit makes
+    // the statistics of indices with few distinct leading values inaccurate.
+    await db.execute("PRAGMA optimize(0x10002)");
+  } finally {
+    shutdownClient?.removeBlocker(blocker);
+    await db.close();
+  }
+  if (isShuttingDown()) {
+    return true;
+  }
+
+  // ANALYZE only loads the statistics into the connection running it. Running
+  // it on a schema table analyzes nothing but reloads them.
+  await lazy.PlacesUtils.withConnectionWrapper(
+    "PlacesDBUtils: reload statistics",
+    async conn => {
+      await conn.execute("ANALYZE main.sqlite_schema");
+      await conn.execute("ANALYZE favicons.sqlite_schema");
+    }
+  );
+  return true;
 }
 
 export var PlacesDBUtils = {
@@ -233,21 +316,32 @@ export var PlacesDBUtils = {
    *   Resolves with the logs when done.
    */
   async optimize() {
-    let logs = [];
-    return lazy.PlacesUtils.withConnectionWrapper(
-      "PlacesDBUtils: optimize",
-      async db => {
-        // 0x10012: run ANALYZE on tables that might benefit (0x02), with a row
-        // limit to keep runtime bounded (0x10), including tables not queried
-        // during this connection (0x10000).
-        await db.execute("PRAGMA optimize(0x10012)");
-        logs.push("The database has been optimized.");
-        return logs;
-      }
-    ).catch(ex => {
+    let optimized;
+    try {
+      optimized = await runOptimize();
+    } catch (ex) {
       PlacesDBUtils.clearPendingTasks();
       throw new Error("Unable to optimize the database " + ex);
-    });
+    }
+    return [
+      optimized
+        ? "The database has been optimized."
+        : "Shutting down, will not optimize the database.",
+    ];
+  },
+
+  /**
+   * Schedules an optimize once enough rows were added since the last one, so
+   * that query planner statistics are refreshed soon after large imports.
+   *
+   * @param {number} addedRows
+   *   Approximate number of rows just added to the database.
+   */
+  scheduleOptimize(addedRows) {
+    gAddedRowsSinceOptimize += addedRows;
+    if (gAddedRowsSinceOptimize >= OPTIMIZE_ADDED_ROWS_THRESHOLD) {
+      lazy.optimizeTask.arm();
+    }
   },
 
   async _getCoherenceStatements() {
@@ -1517,7 +1611,8 @@ PlacesDBUtilsIdleMaintenance.prototype = {
   observe(subject, topic) {
     switch (topic) {
       case "idle-daily": {
-        // Once a week run places.sqlite maintenance tasks.
+        // Once a week run places.sqlite maintenance tasks, which include
+        // optimize. On the other days only optimize.
         let lastMaintenance = Services.prefs.getIntPref(
           "places.database.lastMaintenance",
           0
@@ -1525,6 +1620,8 @@ PlacesDBUtilsIdleMaintenance.prototype = {
         let nowSeconds = Math.floor(Date.now() / 1000);
         if (lastMaintenance < nowSeconds - MAINTENANCE_INTERVAL_SECONDS) {
           PlacesDBUtils.maintenanceOnIdle();
+        } else {
+          lazy.optimizeTask.arm();
         }
         break;
       }
