@@ -266,7 +266,6 @@ struct EventNameMapping {
 enum class PropertiesFile : uint8_t {
   CSS_PROPERTIES,
   XUL_PROPERTIES,
-  LAYOUT_PROPERTIES,
   FORMS_PROPERTIES,
   PRINTING_PROPERTIES,
   DOM_PROPERTIES,
@@ -294,6 +293,7 @@ enum class FluentResourceFile : uint8_t {
   DOM_ACCESSIBLE,
   DOM_HTML_PARSER,
   TOOLKIT_KEYS,
+  LAYOUT,
   _COUNT
 };
 
