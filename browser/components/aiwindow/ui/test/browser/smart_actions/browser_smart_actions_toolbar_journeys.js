@@ -210,6 +210,31 @@ describe("Suggestions Bar journeys", () => {
     );
   });
 
+  it("records the journey without its title", async () => {
+    Services.fog.testResetFOG();
+
+    await loadInTab(page.tab, JOURNEY_URL);
+
+    await waitForLocalActions(page.win, [
+      [RESUME_ID, { headline: RESUME_HEADLINE }],
+    ]);
+    const shown = Glean.smartWindow.actionsToolbarShown
+      .testGetValue()
+      .map(({ extra }) => extra)
+      .find(({ ids }) => ids.includes(RESUME_ID));
+    Assert.ok(shown, "The journey is recorded as shown");
+    Assert.ok(
+      shown.types.split(",").includes("resume") &&
+        shown.sources.split(",")[shown.ids.split(",").indexOf(RESUME_ID)] ==
+          "local",
+      "As a local resume action"
+    );
+    Assert.ok(
+      !JSON.stringify(shown).includes(RESUME_HEADLINE),
+      "The journey's title isn't recorded"
+    );
+  });
+
   it("resumes the journey in the sidebar", async () => {
     await loadInTab(page.tab, JOURNEY_URL);
     await waitForLocalActions(page.win, [
