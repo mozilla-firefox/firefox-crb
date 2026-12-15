@@ -424,6 +424,7 @@ function setupEnvironment() {
       ["media.peerconnection.nat_simulator.redirect_address", ""],
       ["media.peerconnection.nat_simulator.redirect_targets", ""],
       ["media.peerconnection.treat_warnings_as_errors", true],
+      ["media.peerconnection.ice.loopback", true],
     ],
   };
 
@@ -436,22 +437,17 @@ function setupEnvironment() {
     );
   }
 
+  // TODO: mDNS is pretty busted, see
+  // https://bugzilla.mozilla.org/show_bug.cgi?id=2041035
+  dump("Disabling webrtc mDNS\n");
+  defaultMochitestPrefs.set.push([
+    "media.peerconnection.ice.obfuscate_host_addresses",
+    false,
+  ]);
+
   const abi = SpecialPowers.XPCOMABI;
   const os = SpecialPowers.OS;
   dump(`OS: ${os}, ABI: ${abi}\n`);
-  if (os === "Darwin" && abi.includes("aarch64")) {
-    // TODO: Is there a way to detect whether we're in CI or not?
-    dump("Disabling webrtc mDNS\n");
-    defaultMochitestPrefs.set.push([
-      "media.peerconnection.ice.obfuscate_host_addresses",
-      false,
-    ]);
-  } else {
-    defaultMochitestPrefs.set.push([
-      "media.peerconnection.ice.obfuscate_host_addresses",
-      true,
-    ]);
-  }
 
   // Platform codec prefs should be matched because fake H.264 GMP codec doesn't
   // produce/consume real bitstreams. [TODO] remove after bug 1509012 is fixed.
