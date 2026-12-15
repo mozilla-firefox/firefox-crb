@@ -180,7 +180,7 @@ class ScriptInfo(defaultdict):
         )
         return set(json.loads(result.stdout))
 
-    def _classify_globals(self):
+    def _classify_globals(self, parsed=None):
         """
         Analyzes the test script to find global functions, variables, and object method calls.
         Returns:
@@ -188,6 +188,7 @@ class ScriptInfo(defaultdict):
                 - undeclared_funcs (set[str]): Function names that are called directly.
                 - undeclared_vars (set[str]): Identifiers used but not declared or built-in.
                 - member_calls (dict[str, set[str]]): Object method calls (e.g., Assert.ok → {'Assert': {'ok'}}).
+                - declared_vars (set[str]): Identifiers declared via variable or function declarations.
         """
         # A set of function names that are called directly.
         # Example: add_task() → 'add_task'
@@ -243,6 +244,12 @@ class ScriptInfo(defaultdict):
                                     declared_vars.add(element["name"])
                         if "init" in decl and decl["init"]:
                             walk(decl["init"])
+                elif node_type == "FunctionDeclaration":
+                    id_node = node.get("id")
+                    if id_node and id_node.get("type") == "Identifier":
+                        declared_vars.add(id_node["name"])
+                    for child in node.values():
+                        walk(child)
                 elif node_type == "Identifier":
                     # Any usage of an identifier (variable, function, etc.)
                     used_identifiers.add(node["name"])
@@ -250,19 +257,20 @@ class ScriptInfo(defaultdict):
                     for child in node.values():
                         walk(child)
 
-        walk(self.parsed.toDict())
+        walk((parsed or self.parsed).toDict())
 
         js_builtins = self._get_node_builtins()
-        # Remove built-in objects from member_calls
+        # Remove built-in and locally declared objects from member_calls
         filtered_member_calls = {
             obj: methods
             for obj, methods in member_calls.items()
-            if obj not in js_builtins
+            if obj not in js_builtins and obj not in declared_vars
         }
         return (
-            undeclared_funcs,
+            undeclared_funcs - declared_vars,
             used_identifiers - declared_vars - js_builtins - undeclared_funcs,
             filtered_member_calls,
+            declared_vars,
         )
 
     def _get_perf_metadata_from_node(self):
@@ -271,23 +279,45 @@ class ScriptInfo(defaultdict):
         Returns:
             dict: Parsed metadata including `__function_keys__` and `__metadata_name__`.
         """
-        global_funcs, global_vars, member_calls = self._classify_globals()
+        global_funcs, global_vars, member_calls, _ = self._classify_globals()
+
+        head_content = ""
+        if self.script.suffix == ".js" and self.script.name != "head.js":
+            head_path = self.script.parent / "head.js"
+            if head_path.is_file():
+                try:
+                    raw_head = head_path.read_text()
+                    head_parsed = esprima.parseScript(raw_head)
+                    h_funcs, h_vars, h_members, h_declared = self._classify_globals(
+                        head_parsed
+                    )
+                    global_funcs = (global_funcs | h_funcs) - h_declared
+                    global_vars = (global_vars | h_vars) - h_declared
+                    for obj in list(member_calls):
+                        if obj in h_declared:
+                            del member_calls[obj]
+                    for obj, methods in h_members.items():
+                        if obj not in h_declared:
+                            member_calls.setdefault(obj, set()).update(methods)
+                    head_content = raw_head
+                except Exception:
+                    pass
+
         stub_declarations = STUB_RETURN_JS + "\n".join(
             [f"globalThis.{name} = function(){{}};" for name in sorted(global_funcs)]
             + [
                 (
                     f"globalThis.{name} = '{name}';"
                     if name.isupper()
-                    else f"globalThis.{name} = {{}};"
+                    else f"globalThis.{name} = globalThis.__perfdocsStubObject();"
                 )
                 for name in sorted(global_vars)
             ]
         )
-        for obj, funcs in member_calls.items():
-            func_defs = ", ".join(
-                f"{f}: () => globalThis.__perfdocsStubObject()" for f in sorted(funcs)
+        for obj in sorted(member_calls):
+            stub_declarations += (
+                f"\nglobalThis.{obj} = globalThis.__perfdocsStubObject();"
             )
-            stub_declarations += f"\nglobalThis.{obj} = {{ {func_defs} }};"
 
         metadata_names_json = json.dumps(METADATA_NAMES)
         inject_statements = "\n".join(
@@ -308,6 +338,7 @@ class ScriptInfo(defaultdict):
         const injectMetadata = `
 {inject_statements}
         `
+        const headCode = {json.dumps(head_content)};
         const fileCode = {json.dumps(self.script_content)};
         const stubGlobals = {json.dumps(stub_declarations)};
         const finalScript = fileCode + injectMetadata
@@ -320,6 +351,11 @@ class ScriptInfo(defaultdict):
 
         vm.createContext(context);
         vm.runInContext(stubGlobals, context);
+        if (headCode) {{
+            try {{
+                vm.runInContext(headCode, context);
+            }} catch (e) {{}}
+        }}
         vm.runInContext(finalScript, context);
 
         const metadata =
