@@ -8711,7 +8711,7 @@
 # Same as gfx.webrender.svg-path-solid, for linear and radial gradient fills.
 - name: gfx.webrender.svg-path-gradient
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
 
 # Same as gfx.webrender.svg-path-solid, for the other cases: fills of shapes
