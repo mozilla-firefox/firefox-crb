@@ -339,6 +339,8 @@ const lazy = XPCOMUtils.declareLazy({
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  getStartupSizeMode:
+    "moz-src:///browser/components/BrowserContentHandler.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
   PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
@@ -938,6 +940,13 @@ class _SessionStore {
               // We don't want to minimize and then open a window at startup.
               if (state.windows[0].sizemode == "minimized") {
                 state.windows[0].sizemode = "normal";
+              }
+            }
+
+            let startupSizeMode = lazy.getStartupSizeMode();
+            if (startupSizeMode) {
+              for (let winData of state.windows) {
+                winData.sizemode = startupSizeMode;
               }
             }
 
