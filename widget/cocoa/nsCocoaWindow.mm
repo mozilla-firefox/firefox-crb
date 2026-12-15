@@ -6324,7 +6324,10 @@ bool nsCocoaWindow::ShouldUseOffMainThreadCompositing() {
   // and texture caches.
   // Using OMTC with BasicCompositor for context menus would probably be fine
   // but isn't a well-tested configuration.
-  if (mWindowType == WindowType::Popup) {
+  // Menus and panels need one for APZ, which scrolls them by touch.
+  if (mWindowType == WindowType::Popup &&
+      (mPopupType == PopupType::Tooltip ||
+       !LookAndFeel::GetInt(LookAndFeel::IntID::TouchDeviceSupportPresent))) {
     // Use main-thread BasicLayerManager for drawing menus.
     return false;
   }
