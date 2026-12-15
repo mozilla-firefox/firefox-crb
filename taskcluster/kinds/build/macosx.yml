@@ -1055,6 +1055,7 @@ macosx64-reproduced/opt:
 macosx64-aarch64-shippable/opt:
     description: "MacOS X aarch64 Cross-compile"
     use-pgo: macosx64-aarch64-shippable/opt
+    use-cs-pgo: true
     attributes:
         enable-full-crashsymbols: true
         skip-verify-test-packaging: true
@@ -1095,6 +1096,7 @@ macosx64-aarch64-shippable/opt:
 macosx64-aarch64-reproduced/opt:
     description: "MacOS X aarch64 Reproduced"
     use-pgo: macosx64-aarch64-shippable/opt
+    use-cs-pgo: true
     shipping-phase: build
     shipping-product: firefox
     index:
