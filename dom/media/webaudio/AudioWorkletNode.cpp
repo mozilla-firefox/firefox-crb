@@ -445,7 +445,7 @@ bool WorkletNodeEngine::CallProcess(AudioNodeTrack* aTrack, JSContext* aCx,
     mKeepEngineActive = true;
     RefPtr<PlayingRefChangeHandler> refchanged =
         new PlayingRefChangeHandler(aTrack, PlayingRefChangeHandler::ADDREF);
-    aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+    aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
   }
   return true;
 }
@@ -457,7 +457,7 @@ void WorkletNodeEngine::ProduceSilence(AudioNodeTrack* aTrack,
     aTrack->ScheduleCheckForInactive();
     RefPtr<PlayingRefChangeHandler> refchanged =
         new PlayingRefChangeHandler(aTrack, PlayingRefChangeHandler::RELEASE);
-    aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+    aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
   }
   for (AudioBlock& output : aOutput) {
     output.SetNull(WEBAUDIO_BLOCK_SIZE);

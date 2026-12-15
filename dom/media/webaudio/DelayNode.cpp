@@ -71,7 +71,7 @@ class DelayNodeEngine final : public AudioNodeEngine {
       if (mLeftOverData <= 0) {
         RefPtr<PlayingRefChanged> refchanged =
             new PlayingRefChanged(aTrack, PlayingRefChanged::ADDREF);
-        aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+        aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
       }
       mLeftOverData = mBuffer.MaxDelayTicks();
     } else if (mLeftOverData > 0) {
@@ -86,7 +86,7 @@ class DelayNodeEngine final : public AudioNodeEngine {
 
         RefPtr<PlayingRefChanged> refchanged =
             new PlayingRefChanged(aTrack, PlayingRefChanged::RELEASE);
-        aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+        aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
       }
       aOutput->SetNull(WEBAUDIO_BLOCK_SIZE);
       return;
