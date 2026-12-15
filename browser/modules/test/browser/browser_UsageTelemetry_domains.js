@@ -8,6 +8,10 @@ const TELEMETRY_SUBSESSION_TOPIC = "internal-telemetry-after-subsession-split";
 // Reset internal URI counter in case URIs were opened by other tests.
 Services.obs.notifyObservers(null, TELEMETRY_SUBSESSION_TOPIC);
 
+// Web progress only holds weak references to its listeners, so this keeps the
+// status filters, which own the listeners, alive until they are removed.
+const gStatusFilters = new Set();
+
 /**
  * Waits for the web progress listener associated with this tab to fire an
  * onLocationChange for a non-error page.
@@ -28,6 +32,7 @@ function browserLocationChanged(browser) {
       onLocationChange(aWebProgress, aRequest, aURI, aFlags) {
         if (!(aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_ERROR_PAGE)) {
           browser.webProgress.removeProgressListener(filter);
+          gStatusFilters.delete(filter);
           filter.removeProgressListener(wpl);
           resolve();
         }
@@ -41,6 +46,7 @@ function browserLocationChanged(browser) {
       "@mozilla.org/appshell/component/browser-status-filter;1"
     ].createInstance(Ci.nsIWebProgress);
     filter.addProgressListener(wpl, Ci.nsIWebProgress.NOTIFY_ALL);
+    gStatusFilters.add(filter);
     browser.webProgress.addProgressListener(
       filter,
       Ci.nsIWebProgress.NOTIFY_ALL
