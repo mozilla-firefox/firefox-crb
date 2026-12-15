@@ -88,9 +88,12 @@ promotion graph IDs.
 
 ### Shared configuration and publication rules
 
-Both promotions read the current manifests unless you supply `release_partner_config`.
-Apply overrides during promotion. Publication uses the saved entries from the
-graphs you supply. See the [off-cycle repack procedure](https://moz-releng-docs.readthedocs.io/en/latest/procedures/misc-operations/off-cycle-partner-repacks-and-funnelcake.html).
+Both promotions read the current manifests unless you supply a complete
+`release_partner_config`. For repacks, you can supply just the partner and
+subpartner entries with their build numbers. If an entry is missing
+`platforms` or `locales`, the action completes it from the manifest and
+checks any platform or locale lists you supplied for that entry. Publication
+uses the saved entries from the graphs you supply. See the [off-cycle repack procedure](https://moz-releng-docs.readthedocs.io/en/latest/procedures/misc-operations/off-cycle-partner-repacks-and-funnelcake.html).
 
 All graphs must match the project, revision, Firefox version, and Firefox build
 number. Send the complete resolved `release_partner_config` for the push or ship

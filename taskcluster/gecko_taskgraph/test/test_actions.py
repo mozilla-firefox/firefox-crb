@@ -1823,6 +1823,109 @@ def test_release_promotion_partner_flavors_refresh_config_and_rebuild(
     assert upload_kind in rebuild_kinds
 
 
+@pytest.mark.parametrize(
+    "subpartner, fields, error",
+    [
+        ("acme-001", {}, None),
+        (
+            "acme-001",
+            {"platforms": ["win64-shippable"]},
+            None,
+        ),
+        (
+            "acme-001",
+            {"locales": ["en-US"]},
+            None,
+        ),
+        ("missing", {}, "acme/missing is not in the manifest"),
+        (
+            "acme-001",
+            {"platforms": ["linux64-shippable"]},
+            "does not configure these platforms: linux64-shippable",
+        ),
+        (
+            "acme-001",
+            {"locales": ["de"]},
+            "does not configure these locales: de",
+        ),
+    ],
+)
+def test_release_promotion_resolves_incomplete_partner_repack_config(
+    mocker, monkeypatch, responses, run_action, subpartner, fields, error
+):
+    kind = "release-partner-repack"
+    manifest_entry = {
+        "locales": ["en-US", "fr"],
+        "platforms": ["win32-shippable", "win64-shippable"],
+        "upload_to_candidates": True,
+        "publish_to_releases": True,
+    }
+    fetch = mocker.patch(
+        "gecko_taskgraph.actions.release_promotion.get_partner_config_by_url",
+        return_value={
+            "acme": {"acme-001": manifest_entry, "untargeted": manifest_entry}
+        },
+    )
+
+    def promote():
+        return run_partner_release_promotion(
+            mocker,
+            monkeypatch,
+            responses,
+            run_action,
+            flavor="promote_firefox_partner_repack",
+            previous_graph_ids=["decision-task-id"],
+            previous_parameters={"decision-task-id": {}},
+            input_overrides={
+                "release_partner_config": {
+                    kind: {
+                        "acme": {subpartner: {"build_number": 20261125133757, **fields}}
+                    }
+                }
+            },
+        )
+
+    if error:
+        with pytest.raises(ValueError, match=error):
+            promote()
+        return
+
+    get_partner_config, decision_parameters = promote()
+    get_partner_config.assert_not_called()
+    fetch.assert_called_once()
+    assert fetch.call_args.args[1] == kind
+    assert fetch.call_args.kwargs == {"partner_subset": ["acme"]}
+    assert decision_parameters["release_partner_config"] == {
+        kind: {
+            "acme": {
+                "acme-001": manifest_entry | {"build_number": 20261125133757} | fields
+            }
+        }
+    }
+    assert "build_number" not in manifest_entry
+
+
+def test_release_promotion_keeps_complete_partner_repack_config(
+    mocker, monkeypatch, responses, run_action
+):
+    fetch = mocker.patch(
+        "gecko_taskgraph.actions.release_promotion.get_partner_config_by_url"
+    )
+    lookup, params = run_partner_release_promotion(
+        mocker,
+        monkeypatch,
+        responses,
+        run_action,
+        flavor="promote_firefox_partner_repack",
+        previous_graph_ids=["decision-task-id"],
+        previous_parameters={"decision-task-id": {}},
+        input_overrides={"release_partner_config": PARTNER_CONFIG},
+    )
+    lookup.assert_not_called()
+    fetch.assert_not_called()
+    assert params["release_partner_config"] == PARTNER_CONFIG
+
+
 def test_explicit_partner_push_uses_saved_configuration(
     mocker, monkeypatch, responses, run_action
 ):
