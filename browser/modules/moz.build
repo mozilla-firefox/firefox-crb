@@ -157,6 +157,7 @@ MOZ_SRC_FILES += [
     "PermissionL10n.sys.mjs",
     "PrivateBrowsingUI.sys.mjs",
     "SerialDeviceSharingHelper.sys.mjs",
+    "SitePermissionPanel.sys.mjs",
     "UIDensityTelemetry.sys.mjs",
     "WindowLock.sys.mjs",
 ]
