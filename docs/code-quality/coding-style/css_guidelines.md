@@ -293,6 +293,12 @@ questions:
    *(Either from JavaScript or overridden by another CSS file)*
    **If the answer is no**, consider using a design token or inlining the
    value.
+   Colors are the exception: `use-design-tokens` accepts a base palette color
+   or a semantic token from another color category only through a custom
+   property declared in the same stylesheet, and warns on a system color
+   written directly. `no-base-design-tokens` also rejects a base palette color
+   outside a custom property definition. Declare such a property even when
+   only one rule reads it.
 2. **Is the variable value used multiple times?**
    **If the answer is no and the value isn't changed at runtime**, then
    you likely don't need a CSS variable.
