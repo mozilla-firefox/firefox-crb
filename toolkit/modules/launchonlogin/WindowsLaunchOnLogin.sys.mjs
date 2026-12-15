@@ -366,31 +366,7 @@ export var WindowsLaunchOnLogin = {
       // but to us this just means launch on login is not currently enabled.
     }
 
-    // Check whether Windows Settings has overridden the user's ability to
-    // toggle launch-on-login (the StartupApproved\Run registry key).
-    let isAllowedByPolicy = true;
-    try {
-      let wrkApproved = Cc[
-        "@mozilla.org/windows-registry-key;1"
-      ].createInstance(Ci.nsIWindowsRegKey);
-      wrkApproved.open(
-        wrkApproved.ROOT_KEY_CURRENT_USER,
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
-        wrkApproved.ACCESS_READ
-      );
-      let approvedName = this.getLaunchOnLoginRegistryName();
-      if (wrkApproved.hasValue(approvedName)) {
-        // There's very little consistency with these binary values aside from
-        // if the first byte is even it's enabled and odd is disabled. There's
-        // also no published specification.
-        isAllowedByPolicy =
-          wrkApproved.readBinaryValue(approvedName).charCodeAt(0) % 2 == 0;
-      }
-      wrkApproved.close();
-    } catch {
-      // There will be an error when the registry key doesn't exist,
-      // but to us this just means there is no policy override in place.
-    }
+    let isAllowedByPolicy = this.isStartupApproved(registryName);
 
     // Disabling Firefox in Windows Startup Apps leaves our Run value in place,
     // so the value only counts as enabled while StartupApproved allows it.
@@ -400,6 +376,101 @@ export var WindowsLaunchOnLogin = {
       (regExists && isAllowedByPolicy) ||
       !!this.getLaunchOnLoginShortcutList().length;
     return { isEnabled, isSupported: true, isAllowedByPolicy };
+  },
+
+  /**
+   * Whether the user has left the named Run value enabled in the Windows
+   * Startup Apps settings (the StartupApproved\Run registry key). That key is
+   * a user override and must never be modified.
+   *
+   * @param {string} valueName
+   *        The name of the value under `...\CurrentVersion\Run`.
+   * @returns {bool}
+   *          False only when the user has turned the value off.
+   */
+  isStartupApproved(valueName) {
+    try {
+      let wrkApproved = Cc[
+        "@mozilla.org/windows-registry-key;1"
+      ].createInstance(Ci.nsIWindowsRegKey);
+      wrkApproved.open(
+        wrkApproved.ROOT_KEY_CURRENT_USER,
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
+        wrkApproved.ACCESS_READ
+      );
+      try {
+        if (wrkApproved.hasValue(valueName)) {
+          // There's very little consistency with these binary values aside
+          // from if the first byte is even it's enabled and odd is disabled.
+          // There's also no published specification.
+          return wrkApproved.readBinaryValue(valueName).charCodeAt(0) % 2 == 0;
+        }
+      } finally {
+        wrkApproved.close();
+      }
+    } catch {
+      // There will be an error when the registry key doesn't exist,
+      // but to us this just means there is no override in place.
+    }
+    return true;
+  },
+
+  /**
+   * Writes a value under `...\CurrentVersion\Run`, and garbage collects
+   * values left behind by installs whose executable no longer exists. Does
+   * nothing when the user turned the value off in Startup Apps.
+   *
+   * @param {string} valueName
+   * @param {string} command
+   *        The command line to run at login.
+   * @returns {Promise<bool>}
+   *          Whether the value was written.
+   */
+  async writeRunValue(valueName, command) {
+    if (!this.isStartupApproved(valueName)) {
+      return false;
+    }
+    let written = false;
+    try {
+      await this.withLaunchOnLoginRegistryKey(async wrk => {
+        wrk.writeStringValue(valueName, command);
+        written = true;
+        try {
+          await this._removeLaunchOnLoginValuesForMissingExecutables(wrk);
+        } catch (e) {
+          console.error("Could not clean up Run values", e);
+        }
+      });
+    } catch (e) {
+      console.error("Could not write Windows Run value", e);
+    }
+    return written;
+  },
+
+  /**
+   * Removes a value under `...\CurrentVersion\Run`. Does nothing when the
+   * user turned the value off in Startup Apps.
+   *
+   * @param {string} valueName
+   * @returns {Promise<bool>}
+   *          Whether the value is gone.
+   */
+  async removeRunValue(valueName) {
+    if (!this.isStartupApproved(valueName)) {
+      return false;
+    }
+    let gone = true;
+    try {
+      await this.withLaunchOnLoginRegistryKey(async wrk => {
+        if (wrk.hasValue(valueName)) {
+          wrk.removeValue(valueName);
+        }
+      });
+    } catch (e) {
+      console.error("Could not remove Windows Run value", e);
+      gone = false;
+    }
+    return gone;
   },
 
   /**
@@ -433,6 +504,23 @@ export var WindowsLaunchOnLogin = {
    */
   getLaunchOnLoginRegistryNamePrefix() {
     return `${Services.appinfo.vendor}-${Services.appinfo.name}-`;
+  },
+
+  /**
+   * The Run value name of the push notification helper for this install, like
+   * "Mozilla-Firefox-NotificationHelper-71AE18FE3142402B". It shares the
+   * prefix of the launch on login value so that cleanup of values whose
+   * executable is gone covers it too.
+   */
+  getPushNotificationHelperRegistryName() {
+    let xreDirProvider = Cc["@mozilla.org/xre/directory-provider;1"].getService(
+      Ci.nsIXREDirProvider
+    );
+    return (
+      this.getLaunchOnLoginRegistryNamePrefix() +
+      "NotificationHelper-" +
+      xreDirProvider.getInstallHash()
+    );
   },
 
   /**
