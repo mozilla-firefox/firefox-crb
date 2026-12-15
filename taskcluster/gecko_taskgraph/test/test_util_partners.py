@@ -14,6 +14,8 @@ from gecko_taskgraph.util.partners import (
     fix_partner_config,
     get_partner_config_entries,
     get_partner_treeherder,
+    get_partners_to_be_published,
+    parse_config,
 )
 
 
@@ -51,6 +53,12 @@ def partner_config():
             ],
         },
     }
+
+
+@pytest.mark.parametrize("value,expected", [("true", True), ('"false"', False)])
+def test_parse_publish_to_releases(value, expected):
+    config = parse_config(f"publish_to_releases={value}")
+    assert config["publish_to_releases"] is expected
 
 
 def test_partner_config_build_numbers(partner_config):
@@ -115,6 +123,10 @@ def test_push_payload_uses_resolved_partner_config(
     repacks = partner_config["release-partner-repack"]
     repacks["acme"]["one"].update(build_number=repack_build, publish_to_releases="true")
     repacks["acme"]["unpublished"] = {"locales": ["en-US"]}
+    repacks["acme"]["candidates"] = {
+        "locales": ["en-US"],
+        "publish_to_releases": "false",
+    }
     repacks["other"]["two"]["build_number"] = 1
     partner_config["release-partner-attribution"]["configs"][0]["build_number"] = (
         attribution_build
@@ -158,6 +170,20 @@ def test_push_payload_uses_resolved_partner_config(
         }
     assert result["payload"] == expected_payload
     assert resolved_config == original
+
+
+def test_bouncer_skips_unpublished_partners(partner_config):
+    repacks = partner_config["release-partner-repack"]
+    repacks["acme"]["one"]["publish_to_releases"] = "false"
+    repacks["other"]["two"]["publish_to_releases"] = "true"
+    attribution = partner_config["release-partner-attribution"]["configs"][0]
+    attribution["publish_to_releases"] = False
+    config = FakeTransformConfig(
+        params={"release_partner_config": partner_config, "release_partners": []}
+    )
+    assert get_partners_to_be_published(config) == [
+        ("other", "two", ["win32-shippable"])
+    ]
 
 
 def test_repack_upload_uses_subpartner_build_number(partner_config, mocker):

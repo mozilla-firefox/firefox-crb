@@ -246,11 +246,16 @@ def get_partners(manifestRepo, token):
     return partners
 
 
+def should_publish_partner(entry):
+    """Only publish explicit opt-ins, including string flags from saved graphs."""
+    value = entry.get("publish_to_releases")
+    if isinstance(value, str):
+        return value.lower() == "true"
+    return value is True
+
+
 def parse_config(data):
-    """Parse a single repack.cfg file into a python dictionary.
-    data is contents of the file, in "foo=bar\nbaz=buzz" style. We do some translation on
-    locales and platforms data, otherwise passthrough
-    """
+    """Parse repack.cfg, converting locales, platforms and the publication flag."""
     ALLOWED_KEYS = (
         "locales",
         "platforms",
@@ -274,6 +279,8 @@ def parse_config(data):
                 # a list please
                 value = value.split(" ")
             config[key] = value
+    if "publish_to_releases" in config:
+        config["publish_to_releases"] = should_publish_partner(config)
     return config
 
 
@@ -445,7 +452,7 @@ def get_partner_config_to_publish(config):
     for kind in ("release-partner-repack", "release-partner-attribution"):
         selected = {kind: get_partner_config_by_kind(config, kind)}
         for _, partner, subpartner, entry in get_partner_config_entries(selected):
-            if not entry.get("publish_to_releases"):
+            if not should_publish_partner(entry):
                 continue
             publish_config = {
                 "build_number": entry["build_number"],
@@ -611,7 +618,7 @@ def _get_repack_partners(config):
 
     for partner, subconfigs in repack_partner_config.items():
         for sub_config_name, sub_config in subconfigs.items():
-            if sub_config.get("publish_to_releases"):
+            if should_publish_partner(sub_config):
                 partners.append((partner, sub_config_name, sub_config["platforms"]))
 
     return partners
@@ -624,7 +631,7 @@ def _get_attribution_partners(config):
     partners = []
 
     for entry in attribution_partner_config.get("configs", []):
-        if entry.get("publish_to_releases"):
+        if should_publish_partner(entry):
             partners.append((entry["campaign"], entry["content"], entry["platforms"]))
 
     return partners

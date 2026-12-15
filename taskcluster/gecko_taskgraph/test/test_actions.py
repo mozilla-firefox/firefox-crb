@@ -1823,6 +1823,33 @@ def test_release_promotion_partner_flavors_refresh_config_and_rebuild(
     assert upload_kind in rebuild_kinds
 
 
+def test_partner_push_rejects_unpublished_repack(
+    mocker, monkeypatch, responses, run_action
+):
+    from copy import deepcopy
+
+    config = deepcopy(PARTNER_CONFIG)
+    entry = config["release-partner-repack"]["acme"]["acme-001"]
+    entry["publish_to_releases"] = "false"
+    mocker.patch(
+        "gecko_taskgraph.actions.release_promotion.find_completed_release_push",
+        return_value="completed-push",
+    )
+    with pytest.raises(ValueError, match="No published partners selected"):
+        run_partner_release_promotion(
+            mocker,
+            monkeypatch,
+            responses,
+            run_action,
+            flavor="push_firefox_partner",
+            previous_graph_ids=["decision-task-id", "partner-promote"],
+            previous_parameters={
+                "decision-task-id": {},
+                "partner-promote": {"release_partner_config": config},
+            },
+        )
+
+
 def test_explicit_partner_push_uses_saved_configuration(
     mocker, monkeypatch, responses, run_action
 ):
