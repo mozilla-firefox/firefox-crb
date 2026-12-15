@@ -171,7 +171,7 @@ class VideoOutput : public DirectMediaTrackListener {
     if (NS_IsMainThread()) {
       mAttachment = State::Detached;
     } else {
-      aGraph->DispatchToMainThreadStableState(NS_NewRunnableFunction(
+      aGraph->DispatchToMainThreadWithUpdate(NS_NewRunnableFunction(
           "VideoOutput::NotifyRemoved",
           [this, self = RefPtr(this)] { mAttachment = State::Detached; }));
     }

@@ -348,7 +348,7 @@ class MediaTrack : public mozilla::LinkedListElement<MediaTrack> {
 
   /**
    * Queue a control message that passes aRunnable to
-   * DispatchToMainThreadStableState() on the graph thread.
+   * DispatchToMainThreadWithUpdate() on the graph thread.
    *
    * If the graph has been shut down, then the runnable will be dispatched to
    * the main thread event queue immediately.  (There are no pending updates in
@@ -1196,7 +1196,7 @@ class MediaTrackGraph {
    * Note that if called during shutdown the runnable will be ignored and
    * released on main thread.
    */
-  void DispatchToMainThreadStableState(already_AddRefed<nsIRunnable> aRunnable);
+  void DispatchToMainThreadWithUpdate(already_AddRefed<nsIRunnable> aRunnable);
   /* Called on the graph thread when the input device settings should be
    * reevaluated, for example, if the channel count of the input track should
    * be changed. */

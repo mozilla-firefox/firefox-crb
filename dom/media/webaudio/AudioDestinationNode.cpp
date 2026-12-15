@@ -232,7 +232,7 @@ class DestinationNodeEngine final : public AudioNodeEngine {
         }
       };
 
-      aTrack->Graph()->DispatchToMainThreadStableState(NS_NewRunnableFunction(
+      aTrack->Graph()->DispatchToMainThreadWithUpdate(NS_NewRunnableFunction(
           "dom::WebAudioAudibleStateChangedRunnable", r));
     }
   }

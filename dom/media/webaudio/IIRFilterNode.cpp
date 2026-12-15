@@ -50,7 +50,7 @@ class IIRFilterNodeEngine final : public AudioNodeEngine {
           RefPtr<PlayingRefChangeHandler> refchanged =
               new PlayingRefChangeHandler(aTrack,
                                           PlayingRefChangeHandler::RELEASE);
-          aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+          aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
 
           aOutput->SetNull(WEBAUDIO_BLOCK_SIZE);
           return;
@@ -63,7 +63,7 @@ class IIRFilterNodeEngine final : public AudioNodeEngine {
         RefPtr<PlayingRefChangeHandler> refchanged =
             new PlayingRefChangeHandler(aTrack,
                                         PlayingRefChangeHandler::ADDREF);
-        aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+        aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
       } else {
         WebAudioUtils::LogToDeveloperConsole(
             mWindowID, "IIRFilterChannelCountChangeWarning");
