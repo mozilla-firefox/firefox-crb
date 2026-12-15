@@ -50,6 +50,8 @@ import mozilla.components.concept.engine.translate.ModelManagementOptions
 import mozilla.components.concept.engine.translate.ModelOperation
 import mozilla.components.concept.engine.translate.ModelState
 import mozilla.components.concept.engine.translate.OperationLevel
+import mozilla.components.concept.engine.translate.PreparedTextTranslation
+import mozilla.components.concept.engine.translate.TextTranslation
 import mozilla.components.concept.engine.translate.TranslationSupport
 import mozilla.components.concept.engine.utils.EngineReleaseChannel
 import mozilla.components.concept.engine.webextension.Action
@@ -3964,6 +3966,94 @@ class GeckoEngineTest {
 
         assertTrue(onErrorCalled)
         assertFalse(onSuccessCalled)
+    }
+
+    @Test
+    fun `WHEN prepareTextTranslation is called successfully THEN onSuccess is called with the languages`() {
+        val runtime: GeckoRuntime = mock()
+        val engine =
+            GeckoEngine(testContext, runtime = runtime, runtimeTranslationAccessor = runtimeTranslationAccessor)
+
+        var prepared: PreparedTextTranslation? = null
+        var onErrorCalled = false
+        val onSuccess: (PreparedTextTranslation) -> Unit = { prepared = it }
+        val onError: (Throwable) -> Unit = { onErrorCalled = true }
+        val expected = PreparedTextTranslation(fromLanguage = "es", toLanguage = "en", downloadSize = 1234L)
+
+        `when`(
+                runtimeTranslationAccessor.prepareTextTranslation(
+                    any(),
+                    eq(null),
+                    eq(null),
+                    eq(onSuccess),
+                    eq(onError),
+                )
+            )
+            .thenAnswer { onSuccess.invoke(expected) }
+
+        engine.prepareTextTranslation(
+            text = "hola",
+            fromLanguage = null,
+            toLanguage = null,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+
+        verify(runtimeTranslationAccessor)
+            .prepareTextTranslation(
+                text = "hola",
+                fromLanguage = null,
+                toLanguage = null,
+                onSuccess = onSuccess,
+                onError = onError,
+            )
+
+        assertEquals(expected, prepared)
+        assertFalse(onErrorCalled)
+    }
+
+    @Test
+    fun `WHEN translateText is called successfully THEN onSuccess is called with the translation`() {
+        val runtime: GeckoRuntime = mock()
+        val engine =
+            GeckoEngine(testContext, runtime = runtime, runtimeTranslationAccessor = runtimeTranslationAccessor)
+
+        var translation: TextTranslation? = null
+        var onErrorCalled = false
+        val onSuccess: (TextTranslation) -> Unit = { translation = it }
+        val onError: (Throwable) -> Unit = { onErrorCalled = true }
+        val expected = TextTranslation(fromLanguage = "es", toLanguage = "en", translatedText = "hello")
+
+        `when`(
+                runtimeTranslationAccessor.translateText(
+                    any(),
+                    eq(null),
+                    eq(null),
+                    eq(onSuccess),
+                    eq(onError),
+                )
+            )
+            .thenAnswer { onSuccess.invoke(expected) }
+
+        engine.translateText(
+            text = "hola",
+            fromLanguage = null,
+            toLanguage = null,
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+
+        verify(runtimeTranslationAccessor)
+            .translateText(
+                text = "hola",
+                fromLanguage = null,
+                toLanguage = null,
+                onSuccess = onSuccess,
+                onError = onError,
+            )
+
+        assertEquals(expected, translation)
+        assertFalse(onErrorCalled)
     }
 
     @Test
