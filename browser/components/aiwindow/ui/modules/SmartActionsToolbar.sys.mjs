@@ -16,8 +16,10 @@ import {
 import {
   dependsOnOtherTabs,
   localActions,
+  offersJourneys,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
+import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview-favicons.mjs";
 
 /**
  * @import { Suggestion, SuggestionRequest, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
@@ -40,6 +42,10 @@ const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  JOURNEY_DISMISSED_TOPIC:
+    "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs",
+  JOURNEY_RESUMED_TOPIC:
+    "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs",
   MAX_SIDEBAR_STARTERS:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   parseSkippedPlaceholders:
@@ -298,6 +304,8 @@ function refreshAfterPause() {
   pauseTimer = null;
   SmartActionsToolbar.updateAll();
 }
+
+const onJourneysChanged = () => SmartActionsToolbar.updateAll();
 
 /**
  * Drops every window's suggestions, for a change to what asking would send
@@ -679,6 +687,35 @@ function focusAvailableAction(win, buttons) {
   (available ?? win.gBrowser.selectedBrowser).focus();
 }
 
+/**
+ * @param {MozButton} button
+ * @param {ToolbarAction} action
+ */
+function updateJourneyPreview(button, action) {
+  if (button.smartAction?.previewIcons === action.previewIcons) {
+    return;
+  }
+  if (!action.previewIcons) {
+    button.replaceChildren();
+    return;
+  }
+
+  const doc = button.ownerDocument;
+  const preview = doc.createElement("span");
+  preview.className = "smart-actions-journey-preview";
+  const favicons = createPreviewFavicons(doc, action.previewIcons);
+  if (favicons) {
+    favicons.ariaHidden = "true";
+    preview.append(favicons);
+  }
+  const title = doc.createElement("span");
+  title.className = "smart-actions-journey-title";
+  title.textContent = action.label;
+  preview.append(title);
+  button.label = undefined;
+  button.replaceChildren(preview);
+}
+
 /** @type {WeakMap<Element, number>} How often each toolbar was drawn. */
 const draws = new WeakMap();
 
@@ -723,8 +760,9 @@ function render(win, actions) {
   actions.forEach((action, index) => {
     const button = buttons[index];
     button.tabIndex = lazy.toolbarKeyNav ? -1 : 0;
+    updateJourneyPreview(button, action);
     button.smartAction = action;
-    button.iconSrc = action.iconSrc;
+    button.iconSrc = action.previewIcons?.length ? undefined : action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
     button.disabled = !!action.disabled;
     if (action.l10nId) {
@@ -749,9 +787,17 @@ function render(win, actions) {
   } else if (focused && keyOf(focused.smartAction) != focusedKey) {
     // An action showing up before the focused one, like one from metadata
     // read late, moves it to the next button, and the focus follows it.
-    [...toolbar.querySelectorAll(":scope > moz-button")]
-      .find(button => keyOf(button.smartAction) == focusedKey)
-      ?.focus();
+    const replacement = [
+      ...toolbar.querySelectorAll(":scope > moz-button"),
+    ].find(button => keyOf(button.smartAction) == focusedKey);
+    replacement?.updateComplete.then(() => {
+      if (
+        doc.activeElement === focused &&
+        keyOf(replacement.smartAction) === focusedKey
+      ) {
+        replacement.focus();
+      }
+    });
   }
   return draws.get(toolbar) === draw;
 }
@@ -838,6 +884,12 @@ export const SmartActionsToolbar = {
         onSidebarStartersChanged,
         "smartwindow-sidebar-starters-changed"
       );
+      for (const topic of [
+        lazy.JOURNEY_DISMISSED_TOPIC,
+        lazy.JOURNEY_RESUMED_TOPIC,
+      ]) {
+        Services.obs.addObserver(onJourneysChanged, topic);
+      }
     }
     const page = listen ? contextKey(browser) : null;
     const dropped = listen && state.requests.dropStale().has(page);
@@ -888,12 +940,20 @@ export const SmartActionsToolbar = {
 
   /**
    * @param {ChromeWindow} win
-   * @returns {?{mode: "toolbar"|"sidebar"|"never"}} How the sidebar shares
-   *   the bar's suggestions, or null when it uses its own starters.
+   * @returns {?{mode: "toolbar"|"sidebar"|"never", offersJourneys: boolean}}
+   *   How the sidebar shares the bar's suggestions and journeys, or null
+   *   when it uses its own starters.
    */
   sidebarStarterPlan(win) {
     const mode = windowStates.has(win) ? this.suggestionsMode(win) : null;
-    return mode ? { mode } : null;
+    if (!mode) {
+      return null;
+    }
+    return {
+      mode,
+      offersJourneys:
+        mode == "toolbar" && lazy.showLocalActions && offersJourneys(),
+    };
   },
 
   /**
@@ -958,15 +1018,16 @@ export const SmartActionsToolbar = {
       local,
       state.requests.get(page)?.suggestions
     );
+    // The sidebar renders its own journey starter.
     const actions = lazy.visible
       ? modelActions(
           win,
           splitSuggestions(suggestions, suggestionCount(local)).sidebar
         )
-      : chatsFirst([...local, ...modelActions(win, suggestions)]).slice(
-          0,
-          lazy.MAX_SIDEBAR_STARTERS
-        );
+      : chatsFirst([
+          ...local.filter(({ type }) => type != "resume"),
+          ...modelActions(win, suggestions),
+        ]).slice(0, lazy.MAX_SIDEBAR_STARTERS);
     // Only chats, which look like the sidebar's own starters without icons.
     const allChats = actions.every(isChat);
     const { document } = win;
@@ -1017,7 +1078,7 @@ export const SmartActionsToolbar = {
         button => ({
           source: button.smartAction.source,
           type: button.smartAction.suggestion?.type ?? button.smartAction.type,
-          label: button.label,
+          label: button.label ?? button.smartAction.label,
         })
       ),
       // A prompt's answer has the suggestions.
