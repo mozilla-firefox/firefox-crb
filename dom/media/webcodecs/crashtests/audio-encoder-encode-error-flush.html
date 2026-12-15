@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<script>
+const kConfig = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+// The encoder takes input only at the configured sample rate, so encoding
+// data at another rate fails.
+const kOtherSampleRate = 16000;
+const kFrames = 480;
+
+function finish() {
+  document.documentElement.removeAttribute("class");
+}
+
+async function boom() {
+  const encoder = new AudioEncoder({ output: () => {}, error: () => {} });
+  encoder.configure(kConfig);
+  await encoder.flush();
+
+  encoder.encode(
+    new AudioData({
+      format: "f32",
+      sampleRate: kOtherSampleRate,
+      numberOfFrames: kFrames,
+      numberOfChannels: kConfig.numberOfChannels,
+      timestamp: 0,
+      data: new Float32Array(kFrames * kConfig.numberOfChannels),
+    })
+  );
+  encoder.flush().catch(() => {});
+
+  // Keep a task queued at all times, so script runs after the encode failure
+  // is handled and before the task that closes the encoder. The flush() call
+  // there makes the encoder process the flush queued above.
+  window.onmessage = () => {
+    if (encoder.state == "closed") {
+      finish();
+      return;
+    }
+    encoder.flush().catch(() => {});
+    window.postMessage(null, "*");
+  };
+  window.postMessage(null, "*");
+}
+
+boom();
+</script>
+</html>
