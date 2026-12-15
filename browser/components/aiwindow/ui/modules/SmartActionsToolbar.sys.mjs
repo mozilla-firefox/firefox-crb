@@ -27,15 +27,21 @@ import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/Smar
 const TOOLBAR_ID = "smart-actions-toolbar";
 const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 const VISIBLE_PREF = "browser.smartwindow.actionsToolbar.visible";
+const SIDEBAR_STARTERS_PREF =
+  "browser.smartwindow.actionsToolbar.sidebarStarters";
 const OPTIONS_BUTTON_ID = "smart-actions-toolbar-options";
 const OPTIONS_MENU_ID = "smart-actions-toolbar-menu";
 
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  AIWindowUI:
+    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  MAX_SIDEBAR_STARTERS:
+    "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   parseSkippedPlaceholders:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   getGenerationBlockedUntil: () => {
@@ -73,6 +79,12 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.toolbars.keyboard_navigation",
     onUpdate: () => SmartActionsToolbar.updateAll(),
   },
+  // Whether a sidebar showing its starters takes the bar's chats, or the bar
+  // keeps its suggestions and the sidebar shows the ones after them.
+  moveChatsToSidebar: {
+    pref: "browser.smartwindow.actionsToolbar.moveChatsToSidebar",
+    onUpdate: () => SmartActionsToolbar.updateAll(),
+  },
   // Template for the selected chat model, which answers with JSON actions that
   // each have a type, a label and an optional detail.
   // TODO: Bug 2093449 - review the page content the default prompt includes
@@ -99,10 +111,16 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.smartwindow.actionsToolbar.suggestionCache",
     onUpdate: forgetSuggestions,
   },
+  // Off with the bar hidden, the sidebar shows no conversation starters at
+  // all, and asks for none.
+  sidebarStarters: {
+    pref: SIDEBAR_STARTERS_PREF,
+    onUpdate: () => refreshBarsAndSidebars(),
+  },
   // Off hides the toolbar and stops toolbar-initiated requests.
   visible: {
     pref: VISIBLE_PREF,
-    onUpdate: () => SmartActionsToolbar.updateAll(),
+    onUpdate: () => refreshBarsAndSidebars(),
   },
 });
 
@@ -140,10 +158,15 @@ class ToolbarWindow {
       },
     };
     this.onTabClose = updateIfComparing;
+    this.onSidebarToggle = () => SmartActionsToolbar.update(win);
+    win.addEventListener("ai-window:sidebar-toggle", this.onSidebarToggle);
   }
 
   /** @type {?SuggestionRequests} */
   #requests = null;
+
+  /** @type {?{page: string, suggestions: Suggestion[]}} */
+  #sidebarAllocation = null;
 
   /**
    * The window's requests for suggestions by page.
@@ -153,8 +176,41 @@ class ToolbarWindow {
   get requests() {
     return (this.#requests ??= new lazy.SuggestionRequests(
       () => lazy.suggestionCache,
-      () => SmartActionsToolbar.update(this.win)
+      (page, request) => {
+        SmartActionsToolbar.update(this.win);
+        // Only an answer is new for the sidebar: after a skip or a failure
+        // it would ask again, and be skipped or fail again.
+        if (
+          !lazy.visible &&
+          page === contextKey(this.win.gBrowser.selectedBrowser) &&
+          request?.suggestions &&
+          !request.skipped &&
+          !request.error
+        ) {
+          notifySidebar(this.win);
+        }
+      }
     ));
+  }
+
+  /**
+   * @param {string} page
+   * @param {Suggestion[]} suggestions - The model's suggestions available to
+   *   the sidebar.
+   */
+  publishSidebarAllocation(page, suggestions) {
+    const previous = this.#sidebarAllocation;
+    if (
+      previous?.page === page &&
+      previous.suggestions.length === suggestions.length &&
+      suggestions.every(
+        (suggestion, i) => suggestion === previous.suggestions[i]
+      )
+    ) {
+      return;
+    }
+    this.#sidebarAllocation = { page, suggestions };
+    notifySidebar(this.win);
   }
 
   /**
@@ -174,7 +230,6 @@ class ToolbarWindow {
       gBrowser.removeProgressListener(this.progressListener);
       gBrowser.removeTabsProgressListener(this.tabsProgressListener);
       gBrowser.tabContainer.removeEventListener("TabClose", this.onTabClose);
-      this.#requests?.clear();
     }
   }
 
@@ -184,17 +239,52 @@ class ToolbarWindow {
    */
   forget() {
     this.#requests?.clear();
+    this.#sidebarAllocation = null;
     this.page = null;
   }
 
   uninit() {
     this.#requests?.clear();
     this.followNavigation(false);
+    this.win.removeEventListener(
+      "ai-window:sidebar-toggle",
+      this.onSidebarToggle
+    );
   }
 }
 
 /** @type {WeakMap<ChromeWindow, ToolbarWindow>} */
 const windowStates = new WeakMap();
+
+let observingSidebarStarters = false;
+
+/**
+ * Takes the chats back from the sidebar when it stops showing starters, as
+ * when its chat starts, and gives them to it when it shows them again.
+ *
+ * @param {ChromeWindow} win
+ */
+function onSidebarStartersChanged(win) {
+  if (windowStates.has(win)) {
+    SmartActionsToolbar.update(win);
+  }
+}
+
+/**
+ * Lets the window's sidebar show the bar's share of the suggestions again.
+ *
+ * @param {ChromeWindow} win
+ */
+function notifySidebar(win) {
+  Services.obs.notifyObservers(win, "smartwindow-actions-changed");
+}
+
+function refreshBarsAndSidebars() {
+  SmartActionsToolbar.updateAll();
+  for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(windowStates)) {
+    notifySidebar(win);
+  }
+}
 let pauseTimer = null;
 
 function refreshAfterPause() {
@@ -366,7 +456,8 @@ async function requestSuggestions(tab, signal, request) {
     tab,
     SmartActionsToolbar.prompt,
     suggestionTypes(tab.documentGlobal, local),
-    suggestionCount(local),
+    // While the bar shows, enough for an open sidebar's starters too.
+    suggestionCount(local) + (lazy.visible ? lazy.MAX_SIDEBAR_STARTERS : 0),
     signal,
     lazy.parseSkippedPlaceholders(lazy.skipPlaceholders),
     request
@@ -383,15 +474,78 @@ function suggestionCount(local) {
 }
 
 /**
+ * @param {ToolbarAction[]} actions
+ * @returns {ToolbarAction[]} The sidebar's actions with chats first.
+ */
+function chatsFirst(actions) {
+  return [
+    ...actions.filter(isChat),
+    ...actions.filter(action => !isChat(action)),
+  ];
+}
+
+/**
+ * Splits the model's suggestions between the bar and the sidebar's starters.
+ * A sidebar showing its starters beside the bar, being a chat, takes the
+ * chats first, up to its starters, then the suggestions that don't fit in the
+ * bar. Without moveChatsToSidebar, the bar keeps its suggestions and the
+ * sidebar shows the chats too, then the suggestions after the bar's.
+ *
+ * @param {Suggestion[]} suggestions
+ * @param {number} slots - How many suggestions fit in the bar.
+ * @returns {{bar: Suggestion[], sidebar: Suggestion[]}}
+ */
+function splitSuggestions(suggestions, slots) {
+  const maxStarters = lazy.MAX_SIDEBAR_STARTERS;
+  const moveChats = lazy.moveChatsToSidebar;
+  const bar = [];
+  const chats = [];
+  const overflow = [];
+  for (const suggestion of suggestions) {
+    const chat = suggestion.type == "chat" && chats.length < maxStarters;
+    if (chat) {
+      chats.push(suggestion);
+      if (moveChats) {
+        continue;
+      }
+    }
+    if (bar.length < slots) {
+      bar.push(suggestion);
+    } else if (!chat) {
+      overflow.push(suggestion);
+    }
+  }
+  return {
+    bar,
+    sidebar: [...chats, ...overflow.slice(0, maxStarters - chats.length)],
+  };
+}
+
+/**
+ * @param {ToolbarAction} action
+ * @returns {boolean} Whether it's a model's chat, which the sidebar can start.
+ */
+function isChat(action) {
+  return action.suggestion?.type == "chat";
+}
+
+/**
  * Asks the model for the suggestions for a tab's page.
  *
  * @param {ToolbarWindow} state
  * @param {MozTabbrowserTab} tab
  * @param {boolean} [automatic] - Whether the request began without a click.
+ * @param {number} [delayMs] - How long to wait before asking, so that a page
+ *   left right away isn't asked about.
  */
-function suggest(state, tab, automatic = false) {
+function suggest(
+  state,
+  tab,
+  automatic = false,
+  delayMs = automatic ? lazy.refreshDelayMs : 0
+) {
   const { win } = state;
-  state.requests.ask(
+  const asked = state.requests.ask(
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
@@ -412,51 +566,53 @@ function suggest(state, tab, automatic = false) {
         request.durationMs = Math.round(ChromeUtils.now() - start);
       }
     },
-    automatic ? lazy.refreshDelayMs : 0
+    delayMs
   );
   SmartActionsToolbar.update(win);
+  return asked;
 }
 
 /**
  * @param {ChromeWindow} win
  * @param {ToolbarAction[]} local
  * @param {Suggestion[]} [suggestions]
- * @returns {ToolbarAction[]}
+ * @returns {Suggestion[]} The suggestions that fit the page's current actions.
  */
-function modelActions(win, local, suggestions = []) {
+function eligibleSuggestions(win, local, suggestions = []) {
   const types = suggestionTypes(win, local);
   const localJump = local.find(action => action.detail)?.detail;
+  return suggestions.filter(
+    ({ type, detail }) =>
+      types.includes(type) &&
+      !(type == "jump" && localJump && detail?.trim() == localJump)
+  );
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @param {Suggestion[]} suggestions
+ * @returns {ToolbarAction[]}
+ */
+function modelActions(win, suggestions) {
   // Built for the page shown now, so the title has had time to load.
-  return suggestions
-    .filter(
-      ({ type, detail }) =>
-        types.includes(type) &&
-        !(type == "jump" && localJump && detail?.trim() == localJump)
-    )
-    .map(suggestion => ({
-      ...ACTION_TYPES[suggestion.type].build(
-        win,
-        suggestion.label,
-        suggestion.detail?.trim() || suggestion.label
-      ),
-      source: "model",
-      suggestion,
-    }));
+  return suggestions.map(suggestion => ({
+    ...ACTION_TYPES[suggestion.type].build(
+      win,
+      suggestion.label,
+      suggestion.detail?.trim() || suggestion.label
+    ),
+    source: "model",
+    suggestion,
+  }));
 }
 
 /**
  * @param {ToolbarWindow} state
- * @param {ToolbarAction[]} local - The toolbar's local actions, which the
- *   suggestions don't repeat.
  * @param {?SuggestionRequest} request
- * @returns {ToolbarAction[]} Model actions or the request-state button.
+ * @returns {ToolbarAction} The button for the current request state.
  */
-function suggestionActions(state, local, request) {
+function requestAction(state, request) {
   const { win } = state;
-  const actions = modelActions(win, local, request?.suggestions);
-  if (actions.length) {
-    return actions;
-  }
   const loading = !!request?.loading;
   const pauseDelay = loading
     ? 0
@@ -468,14 +624,12 @@ function suggestionActions(state, local, request) {
         Math.min(pauseDelay, 0x7fffffff)
       );
     }
-    return [
-      {
-        l10nId: "suggestions-bar-suggest-paused",
-        iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
-        disabled: true,
-        run: () => {},
-      },
-    ];
+    return {
+      l10nId: "suggestions-bar-suggest-paused",
+      iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+      disabled: true,
+      run: () => {},
+    };
   }
   let l10nId = "suggestions-bar-suggest";
   if (loading) {
@@ -487,17 +641,15 @@ function suggestionActions(state, local, request) {
   } else if (request?.suggestions && !request.skipped) {
     l10nId = "suggestions-bar-suggest-empty";
   }
-  return [
-    {
-      l10nId,
-      iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
-      run: () => {
-        if (!loading) {
-          suggest(state, win.gBrowser.selectedTab);
-        }
-      },
+  return {
+    l10nId,
+    iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+    run: () => {
+      if (!loading) {
+        suggest(state, win.gBrowser.selectedTab);
+      }
     },
-  ];
+  };
 }
 
 /**
@@ -626,6 +778,13 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   init(win) {
+    if (!observingSidebarStarters) {
+      observingSidebarStarters = true;
+      Services.obs.addObserver(
+        onSidebarStartersChanged,
+        "smartwindow-sidebar-starters-changed"
+      );
+    }
     windowStates.set(win, new ToolbarWindow(win));
     addOptions(win.document);
     this.update(win);
@@ -707,8 +866,125 @@ export const SmartActionsToolbar = {
       return;
     }
     const local = shownLocalActions(browser);
-    const suggested = suggestionActions(state, local, request);
-    render(win, [...local, ...suggested.slice(0, suggestionCount(local))]);
+    const suggestions = eligibleSuggestions(win, local, request?.suggestions);
+    const slots = suggestionCount(local);
+    const { bar, sidebar } = splitSuggestions(suggestions, slots);
+    const model = lazy.AIWindowUI.sidebarShowsStarters(win)
+      ? bar
+      : suggestions.slice(0, slots);
+    const actions = [
+      ...local,
+      ...(suggestions.length
+        ? modelActions(win, model)
+        : [requestAction(state, request)]),
+    ];
+    if (!render(win, actions)) {
+      return;
+    }
+    if (request?.suggestions && !request.skipped && !request.error) {
+      state.publishSidebarAllocation(page, sidebar);
+    }
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @returns {?{none?: boolean}} Null when the sidebar shows its own
+   *   starters. Otherwise it shares the bar's suggestions, or takes the bar's
+   *   actions while the bar is hidden, up to its usual number of starters, or
+   *   with none shows no starters at all.
+   */
+  sidebarStarterPlan(win) {
+    if (!windowStates.has(win) || !canShow(win)) {
+      return null;
+    }
+    if (!lazy.visible && !lazy.sidebarStarters) {
+      return { none: true };
+    }
+    return {};
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @returns {?("toolbar"|"sidebar"|"never")} Where suggestions show, for the
+   *   sidebar menu's Suggestions submenu, or null when they can't show.
+   */
+  suggestionsMode(win) {
+    if (!canShow(win)) {
+      return null;
+    }
+    if (lazy.visible) {
+      return "toolbar";
+    }
+    return lazy.sidebarStarters ? "sidebar" : "never";
+  },
+
+  /**
+   * @param {"toolbar"|"sidebar"|"never"} mode - Where suggestions show, with
+   *   never leaving the sidebar without any conversation starters.
+   */
+  setSuggestionsMode(mode) {
+    Services.prefs.setBoolPref(SIDEBAR_STARTERS_PREF, mode != "never");
+    Services.prefs.setBoolPref(VISIBLE_PREF, mode == "toolbar");
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @param {MozTabbrowserTab} tab
+   * @returns {Promise<object[]>} The sidebar starters for the page, with the
+   *   actions they run when picked.
+   */
+  async startersForSidebar(win, tab) {
+    const state = windowStates.get(win);
+    const browser = tab.linkedBrowser;
+    const page = contextKey(browser);
+    if (!state || !page) {
+      return [];
+    }
+    const windowId = browser.innerWindowID;
+    state.requests.dropStale();
+    const request = state.requests.get(page);
+    if (request?.loading) {
+      await state.requests.settled(page);
+    } else if (!request?.suggestions || request.skipped) {
+      // Opening the sidebar asks about the page right away.
+      await suggest(state, tab, true, 0);
+    }
+    if (contextKey(browser) !== page || browser.innerWindowID !== windowId) {
+      return [];
+    }
+    const local = shownLocalActions(browser);
+    const suggestions = eligibleSuggestions(
+      win,
+      local,
+      state.requests.get(page)?.suggestions
+    );
+    const actions = lazy.visible
+      ? modelActions(
+          win,
+          splitSuggestions(suggestions, suggestionCount(local)).sidebar
+        )
+      : chatsFirst([...local, ...modelActions(win, suggestions)]).slice(
+          0,
+          lazy.MAX_SIDEBAR_STARTERS
+        );
+    // Only chats, which look like the sidebar's own starters without icons.
+    const allChats = actions.every(isChat);
+    const { document } = win;
+    return Promise.all(
+      actions.map(async action => ({
+        text:
+          action.label ??
+          (
+            await document.l10n.formatMessages([
+              { id: action.l10nId, args: action.l10nArgs },
+            ])
+          )[0].attributes.find(attribute => attribute.name == "label").value,
+        type: "action",
+        iconSrc: allChats ? undefined : action.iconSrc,
+        popup: action.popup,
+        run: () => runAction(document, action),
+      }))
+    );
   },
 
   /**
