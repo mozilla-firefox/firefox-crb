@@ -264,8 +264,10 @@ nsresult nsHttpTransaction::Init(
   // grab a weak reference to the request head
   mRequestHead = requestHead;
 
+  mRequestHeadHasBody = !!requestBody;
+  mRequestHeadUsingConnect = cinfo->UsingConnect();
   mReqHeaderBuf = nsHttp::ConvertRequestHeadToString(
-      *requestHead, !!requestBody, false, cinfo->UsingConnect());
+      *requestHead, mRequestHeadHasBody, false, mRequestHeadUsingConnect);
 
   if (LOG1_ENABLED()) {
     LOG1(("http request [\n"));
@@ -288,14 +290,6 @@ nsresult nsHttpTransaction::Init(
               NS_HTTP_ACTIVITY_SUBTYPE_REQUEST_HEADER, PR_Now(), 0, requestBuf);
         }));
   }
-
-  // Create a string stream for the request header buf (the stream holds
-  // a non-owning reference to the request header data, so we MUST keep
-  // mReqHeaderBuf around).
-  nsCOMPtr<nsIInputStream> headers;
-  rv = NS_NewByteInputStream(getter_AddRefs(headers), mReqHeaderBuf,
-                             NS_ASSIGNMENT_DEPEND);
-  if (NS_FAILED(rv)) return rv;
 
   mHasRequestBody = !!requestBody;
   // A streaming upload body has no length known up front, so a zero length
@@ -352,54 +346,29 @@ nsresult nsHttpTransaction::Init(
     requestBody = cappedRequestBody;
   }
 
-  requestContentLength += mReqHeaderBuf.Length();
-
+  mRequestBodyLength = requestContentLength;
   if (mHasRequestBody) {
-    // wrap the headers and request body in a multiplexed input stream.
-    RefPtr<nsMultiplexInputStream> multi = new nsMultiplexInputStream();
-
-    rv = multi->AppendStream(headers);
-    if (NS_FAILED(rv)) return rv;
-
-    rv = multi->AppendStream(requestBody);
-    if (NS_FAILED(rv)) return rv;
-
-    // wrap the multiplexed input stream with a buffered input stream, so
-    // that we write data in the largest chunks possible.  this is actually
-    // necessary to workaround some common server bugs (see bug 137155).
-    rv = NS_NewBufferedInputStream(getter_AddRefs(mRequestStream),
-                                   multi.forget(),
-                                   nsIOService::gDefaultSegmentSize);
-    if (NS_FAILED(rv)) return rv;
-  } else {
-    mRequestStream = headers;
+    mRequestBody = requestBody;
   }
 
+  nsCOMPtr<nsIInputChannelThrottleQueue> queue;
   nsCOMPtr<nsIThrottledInputChannel> throttled = do_QueryInterface(eventsink);
-  if (throttled) {
-    nsCOMPtr<nsIInputChannelThrottleQueue> queue;
-    rv = throttled->GetThrottleQueue(getter_AddRefs(queue));
-    // In case of failure, just carry on without throttling.
-    if (NS_SUCCEEDED(rv) && queue) {
-      nsCOMPtr<nsIAsyncInputStream> wrappedStream;
-      rv = queue->WrapStream(mRequestStream, getter_AddRefs(wrappedStream));
-      // Failure to throttle isn't sufficient reason to fail
-      // initialization
-      if (NS_SUCCEEDED(rv)) {
-        MOZ_ASSERT(wrappedStream != nullptr);
-        LOG(
-            ("nsHttpTransaction::Init %p wrapping input stream using throttle "
-             "queue %p\n",
-             this, queue.get()));
-        mRequestStream = wrappedStream;
-      }
-    }
+  // In case of failure, just carry on without throttling.
+  if (throttled && NS_SUCCEEDED(throttled->GetThrottleQueue(
+                       getter_AddRefs(queue)))) {
+    mThrottleQueue = queue;
   }
 
-  // make sure request content-length fits within js MAX_SAFE_INTEGER
-  mRequestSize = InScriptableRange(requestContentLength)
-                     ? static_cast<int64_t>(requestContentLength)
-                     : -1;
+  // Create a string stream for the request header buf (the stream holds
+  // a non-owning reference to the request header data, so we MUST keep
+  // mReqHeaderBuf around).
+  nsCOMPtr<nsIInputStream> headers;
+  rv = NS_NewByteInputStream(getter_AddRefs(headers), mReqHeaderBuf,
+                             NS_ASSIGNMENT_DEPEND);
+  if (NS_FAILED(rv)) return rv;
+
+  rv = BuildRequestStream(headers);
+  if (NS_FAILED(rv)) return rv;
 
   // create pipe for response stream
   NS_NewPipe2(getter_AddRefs(mPipeIn), getter_AddRefs(mPipeOut), true, true,
@@ -2072,6 +2041,7 @@ void nsHttpTransaction::Close(nsresult reason) {
 
   // release some resources that we no longer need
   mRequestStream = nullptr;
+  mRequestBody = nullptr;
   mReqHeaderBuf.Truncate();
   mLineBuf.Truncate();
   if (mChunkedDecoder) {
@@ -2224,7 +2194,7 @@ nsresult nsHttpTransaction::Restart() {
         MutexAutoLock lock(mLock);
         mConnInfo = ci;
       }
-      RemoveAlternateServiceUsedHeader(mRequestHead);
+      RemoveAltSvcUsedHeader();
     } else if (!mConnInfo->GetRoutedHost().IsEmpty() || mConnInfo->IsHttp3()) {
       RefPtr<nsHttpConnectionInfo> ci;
       mConnInfo->CloneAsDirectRoute(getter_AddRefs(ci));
@@ -2232,7 +2202,7 @@ nsresult nsHttpTransaction::Restart() {
         MutexAutoLock lock(mLock);
         mConnInfo = ci;
       }
-      RemoveAlternateServiceUsedHeader(mRequestHead);
+      RemoveAltSvcUsedHeader();
     }
   }
 
@@ -3213,7 +3183,7 @@ void nsHttpTransaction::DisableHttp3(bool aAllowRetryHTTPSRR) {
     // After CloneAsDirectRoute(), http3 will be disabled.
     RefPtr<nsHttpConnectionInfo> connInfo;
     mConnInfo->CloneAsDirectRoute(getter_AddRefs(connInfo));
-    RemoveAlternateServiceUsedHeader(mRequestHead);
+    RemoveAltSvcUsedHeader();
     MOZ_ASSERT(!connInfo->IsHttp3());
     {
       MutexAutoLock lock(mLock);
@@ -3233,15 +3203,83 @@ void nsHttpTransaction::DisableHttp3ForRestart() {
   // dispatched to an HTTP/3 connection or an attempt that may still race one.
   connInfo =
       connInfo->Mutate().SetHttp3Policy(Http3Policy::Disabled).Finalize();
-  RemoveAlternateServiceUsedHeader(mRequestHead);
+  RemoveAltSvcUsedHeader();
   {
     MutexAutoLock lock(mLock);
     mConnInfo.swap(connInfo);
   }
 }
 
+nsresult nsHttpTransaction::BuildRequestStream(nsIInputStream* aHeaders) {
+  nsCOMPtr<nsIInputStream> stream = aHeaders;
+  if (mRequestBody) {
+    // wrap the headers and request body in a multiplexed input stream.
+    RefPtr<nsMultiplexInputStream> multi = new nsMultiplexInputStream();
+
+    nsresult rv = multi->AppendStream(aHeaders);
+    NS_ENSURE_SUCCESS(rv, rv);
+
+    rv = multi->AppendStream(mRequestBody);
+    NS_ENSURE_SUCCESS(rv, rv);
+
+    // wrap the multiplexed input stream with a buffered input stream, so
+    // that we write data in the largest chunks possible.  this is actually
+    // necessary to workaround some common server bugs (see bug 137155).
+    rv = NS_NewBufferedInputStream(getter_AddRefs(stream), multi.forget(),
+                                   nsIOService::gDefaultSegmentSize);
+    NS_ENSURE_SUCCESS(rv, rv);
+  }
+
+  if (mThrottleQueue) {
+    nsCOMPtr<nsIAsyncInputStream> wrappedStream;
+    nsresult rv =
+        mThrottleQueue->WrapStream(stream, getter_AddRefs(wrappedStream));
+    // Failure to throttle isn't sufficient reason to fail initialization
+    if (NS_SUCCEEDED(rv)) {
+      MOZ_ASSERT(wrappedStream != nullptr);
+      LOG(
+          ("nsHttpTransaction::BuildRequestStream %p wrapping input stream "
+           "using throttle queue %p\n",
+           this, mThrottleQueue.get()));
+      stream = wrappedStream;
+    }
+  }
+
+  mRequestStream = stream;
+
+  uint64_t requestSize = mRequestBodyLength + mReqHeaderBuf.Length();
+  // make sure request content-length fits within js MAX_SAFE_INTEGER
+  mRequestSize =
+      InScriptableRange(requestSize) ? static_cast<int64_t>(requestSize) : -1;
+  return NS_OK;
+}
+
 void nsHttpTransaction::RemoveAltSvcUsedHeader() {
   RemoveAlternateServiceUsedHeader(mRequestHead);
+
+  // HTTP/1 sends mReqHeaderBuf, flattened from mRequestHead in Init(), so
+  // re-flatten it as long as no byte of the request was read, early data
+  // included.
+  if (!mRequestStream || mEarlyDataDisposition != EARLY_NONE) {
+    return;
+  }
+  nsCOMPtr<nsITellableStream> tellable = do_QueryInterface(mRequestStream);
+  MOZ_ASSERT(tellable, "BuildRequestStream only makes tellable streams");
+  int64_t pos;
+  if (NS_FAILED(tellable->Tell(&pos)) || pos != 0) {
+    return;
+  }
+  // mRequestStream reads the current mReqHeaderBuf without owning it, so keep
+  // that buffer until the new stream replaces it.
+  nsCString oldHeaderBuf = std::move(mReqHeaderBuf);
+  mReqHeaderBuf = nsHttp::ConvertRequestHeadToString(
+      *mRequestHead, mRequestHeadHasBody, false, mRequestHeadUsingConnect);
+  nsCOMPtr<nsIInputStream> headers;
+  if (NS_FAILED(NS_NewByteInputStream(getter_AddRefs(headers), mReqHeaderBuf,
+                                      NS_ASSIGNMENT_DEPEND)) ||
+      NS_FAILED(BuildRequestStream(headers))) {
+    mReqHeaderBuf = std::move(oldHeaderBuf);
+  }
 }
 
 void nsHttpTransaction::Deactivate() {
@@ -4136,7 +4174,7 @@ void nsHttpTransaction::OnBackupConnectionReady(bool aTriggeredByHTTPSRR) {
   HandleFallback(mBackupConnInfo);
   mOrigConnInfo.swap(backup);
 
-  RemoveAlternateServiceUsedHeader(mRequestHead);
+  RemoveAltSvcUsedHeader();
 
   if (mResolver) {
     if (mBackupConnInfo) {
@@ -4217,7 +4255,7 @@ void nsHttpTransaction::OnHttp3TunnelFallbackTimer() {
       mConnInfo->CreateConnectUDPFallbackConnInfo();
   if (fallbackCI) {
     mCaps |= NS_HTTP_DISALLOW_HTTP3;
-    RemoveAlternateServiceUsedHeader(mRequestHead);
+    RemoveAltSvcUsedHeader();
     MutexAutoLock lock(mLock);
     mConnInfo.swap(fallbackCI);
   } else {
