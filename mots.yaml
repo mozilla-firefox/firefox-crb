@@ -2224,6 +2224,7 @@ modules:
       - media/libyuv/**/*
       - modules/freetype2/**/*
       - modules/woff2/**/*
+      - browser/base/content/browser-graphics-utils.js
       - third_party/angle/**/*
       - third_party/khronos/**/*
       - third_party/rust/aa-stroke/**/*
