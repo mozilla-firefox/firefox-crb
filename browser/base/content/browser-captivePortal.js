@@ -2,13 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-var CaptivePortalWatcher = {
+class CaptivePortalWatcherController {
   // This is the value used to identify the captive portal notification.
-  PORTAL_NOTIFICATION_VALUE: "captive-portal-detected",
+  static #PORTAL_NOTIFICATION_VALUE = "captive-portal-detected";
+
+  #window;
+
+  #cps;
 
   // This holds a weak reference to the captive portal tab so that we
   // don't leak it if the user closes it.
-  _captivePortalTab: null,
+  #captivePortalTab = null;
 
   /**
    * If a portal is detected when we don't have focus, we first wait for focus
@@ -16,106 +20,120 @@ var CaptivePortalWatcher = {
    * is set to true while we wait so that in the unlikely event that we receive
    * another notification while waiting, we don't do things twice.
    */
-  _delayedCaptivePortalDetectedInProgress: false,
+  #delayedCaptivePortalDetectedInProgress = false;
 
   // In the situation above, this is set to true while we wait for the recheck.
   // This flag exists so that tests can appropriately simulate a recheck.
-  _waitingForRecheck: false,
+  _waitingForRecheck = false;
 
   // The "captive-portal-check-complete" observer added while we wait for the
   // recheck, removed when the window closes so that it doesn't leak it.
-  _recheckObserver: null,
+  #recheckObserver = null;
 
   // This holds a weak reference to the captive portal tab so we can close the tab
   // after successful login if we're redirected to the canonicalURL.
-  _previousCaptivePortalTab: null,
+  #previousCaptivePortalTab = null;
 
   // Stores the time at which the banner was displayed
-  _bannerDisplayTime: Date.now(),
+  #bannerDisplayTime = Date.now();
 
-  get _captivePortalNotification() {
-    return gNotificationBox.getNotificationWithValue(
-      this.PORTAL_NOTIFICATION_VALUE
+  // Set by init when the portal state is unknown, so that delayedStartup
+  // triggers a recheck.
+  #delayedRecheckPending = false;
+
+  #notificationPromise = null;
+
+  /**
+   * @param {Window} window The browser window whose captive portal
+   *   notification and tab this manages.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
+
+  get #captivePortalNotification() {
+    return this.#window.gNotificationBox.getNotificationWithValue(
+      CaptivePortalWatcherController.#PORTAL_NOTIFICATION_VALUE
     );
-  },
+  }
 
   get canonicalURL() {
     return Services.prefs.getCharPref("captivedetect.canonicalURL");
-  },
+  }
 
   init() {
     Services.obs.addObserver(this, "captive-portal-login");
     Services.obs.addObserver(this, "captive-portal-login-abort");
     Services.obs.addObserver(this, "captive-portal-login-success");
 
-    this._cps = Cc["@mozilla.org/network/captive-portal-service;1"].getService(
+    this.#cps = Cc["@mozilla.org/network/captive-portal-service;1"].getService(
       Ci.nsICaptivePortalService
     );
 
-    if (this._cps.state == this._cps.LOCKED_PORTAL) {
+    if (this.#cps.state == this.#cps.LOCKED_PORTAL) {
       // A captive portal has already been detected.
-      this._captivePortalDetected();
+      this.#captivePortalDetected();
 
       // Automatically open a captive portal tab if there's no other browser window.
       if (BrowserWindowTracker.windowCount == 1) {
         this.ensureCaptivePortalTab();
       }
-    } else if (this._cps.state == this._cps.UNKNOWN) {
+    } else if (this.#cps.state == this.#cps.UNKNOWN) {
       // We trigger a portal check after delayed startup to avoid doing a network
       // request before first paint.
-      this._delayedRecheckPending = true;
+      this.#delayedRecheckPending = true;
     }
 
     // This constant is chosen to be large enough for a portal recheck to complete,
     // and small enough that the delay in opening a tab isn't too noticeable.
-    // Please see comments for _delayedCaptivePortalDetected for more details.
+    // Please see comments for #delayedCaptivePortalDetected for more details.
     XPCOMUtils.defineLazyPreferenceGetter(
       this,
       "PORTAL_RECHECK_DELAY_MS",
       "captivedetect.portalRecheckDelayMS",
       500
     );
-  },
+  }
 
   uninit() {
     Services.obs.removeObserver(this, "captive-portal-login");
     Services.obs.removeObserver(this, "captive-portal-login-abort");
     Services.obs.removeObserver(this, "captive-portal-login-success");
 
-    this._cancelDelayedCaptivePortal();
-    this._removeRecheckObserver();
-  },
+    this.#cancelDelayedCaptivePortal();
+    this.#removeRecheckObserver();
+  }
 
   delayedStartup() {
-    if (this._delayedRecheckPending) {
-      delete this._delayedRecheckPending;
-      this._cps.recheckCaptivePortal();
+    if (this.#delayedRecheckPending) {
+      this.#delayedRecheckPending = false;
+      this.#cps.recheckCaptivePortal();
     }
-  },
+  }
 
   observe(aSubject, aTopic) {
     switch (aTopic) {
       case "captive-portal-login":
-        this._captivePortalDetected();
+        this.#captivePortalDetected();
         break;
       case "captive-portal-login-abort":
-        this._captivePortalGone(false);
+        this.#captivePortalGone(false);
         break;
       case "captive-portal-login-success":
-        this._captivePortalGone(true);
+        this.#captivePortalGone(true);
         break;
       case "delayed-captive-portal-handled":
-        this._cancelDelayedCaptivePortal();
+        this.#cancelDelayedCaptivePortal();
         break;
     }
-  },
+  }
 
   onLocationChange(browser) {
-    if (!this._previousCaptivePortalTab) {
+    if (!this.#previousCaptivePortalTab) {
       return;
     }
 
-    let tab = this._previousCaptivePortalTab.get();
+    let tab = this.#previousCaptivePortalTab.get();
     if (!tab || !tab.linkedBrowser) {
       return;
     }
@@ -132,35 +150,37 @@ var CaptivePortalWatcher = {
     // it in the callback below. A tick is added to avoid removing the tab before
     // onLocationChange handlers across browser code are executed.
     Services.tm.dispatchToMainThread(() => {
-      if (!this._previousCaptivePortalTab) {
+      if (!this.#previousCaptivePortalTab) {
         return;
       }
 
-      tab = this._previousCaptivePortalTab.get();
+      tab = this.#previousCaptivePortalTab.get();
       let canonicalURI = Services.io.newURI(this.canonicalURL);
       if (
         tab &&
         (tab.linkedBrowser.currentURI.equalsExceptRef(canonicalURI) ||
           tab.linkedBrowser.currentURI.host == "support.mozilla.org") &&
-        (this._cps.state == this._cps.UNLOCKED_PORTAL ||
-          this._cps.state == this._cps.UNKNOWN)
+        (this.#cps.state == this.#cps.UNLOCKED_PORTAL ||
+          this.#cps.state == this.#cps.UNKNOWN)
       ) {
-        gBrowser.removeTab(tab);
+        this.#window.gBrowser.removeTab(tab);
       }
     });
-  },
+  }
 
-  _captivePortalDetected() {
-    if (this._delayedCaptivePortalDetectedInProgress) {
+  #captivePortalDetected() {
+    if (this.#delayedCaptivePortalDetectedInProgress) {
       return;
     }
+
+    let { gBrowser } = this.#window;
 
     // Add an explicit permission for the last detected URI such that https-only / https-first do not
     // attempt to upgrade the URI to https when following the "open network login page" button.
     // We set explicit permissions for regular and private browsing windows to keep permissions
     // separate.
     let canonicalURI = Services.io.newURI(this.canonicalURL);
-    let isPrivate = PrivateBrowsingUtils.isWindowPrivate(window);
+    let isPrivate = PrivateBrowsingUtils.isWindowPrivate(this.#window);
     let principal = Services.scriptSecurityManager.createContentPrincipal(
       canonicalURI,
       {
@@ -186,44 +206,46 @@ var CaptivePortalWatcher = {
     // (re-)focuses a browser window, we open the tab immediately in that window
     // so they can log in before continuing to browse.
     if (win != Services.focus.activeWindow) {
-      this._delayedCaptivePortalDetectedInProgress = true;
-      window.addEventListener("activate", this, { once: true });
+      this.#delayedCaptivePortalDetectedInProgress = true;
+      this.#window.addEventListener("activate", this, { once: true });
       Services.obs.addObserver(this, "delayed-captive-portal-handled");
     }
 
-    this._showNotification();
-  },
+    this.#showNotification();
+  }
 
   /**
    * Called after we regain focus if we detect a portal while a browser window
    * doesn't have focus. Triggers a portal recheck to reaffirm state, and adds
    * the tab if needed after a short delay to allow the recheck to complete.
    */
-  _delayedCaptivePortalDetected() {
-    if (!this._delayedCaptivePortalDetectedInProgress) {
+  #delayedCaptivePortalDetected() {
+    if (!this.#delayedCaptivePortalDetectedInProgress) {
       return;
     }
 
     // Used by tests: ignore the main test window in order to enable testing of
     // the case where we have no open windows.
-    if (window.document.documentElement.getAttribute("ignorecaptiveportal")) {
+    if (
+      this.#window.document.documentElement.getAttribute("ignorecaptiveportal")
+    ) {
       return;
     }
 
     Services.obs.notifyObservers(null, "delayed-captive-portal-handled");
 
-    this._removeRecheckObserver();
+    this.#removeRecheckObserver();
 
     // Trigger a portal recheck. The user may have logged into the portal via
     // another client, or changed networks.
-    this._cps.recheckCaptivePortal();
+    this.#cps.recheckCaptivePortal();
     this._waitingForRecheck = true;
     let requestTime = Date.now();
 
-    this._recheckObserver = () => {
+    this.#recheckObserver = () => {
       let time = Date.now() - requestTime;
-      this._removeRecheckObserver();
-      if (this._cps.state != this._cps.LOCKED_PORTAL) {
+      this.#removeRecheckObserver();
+      if (this.#cps.state != this.#cps.LOCKED_PORTAL) {
         // We're free of the portal!
         return;
       }
@@ -236,29 +258,29 @@ var CaptivePortalWatcher = {
       }
     };
     Services.obs.addObserver(
-      this._recheckObserver,
+      this.#recheckObserver,
       "captive-portal-check-complete"
     );
-  },
+  }
 
-  _removeRecheckObserver() {
-    if (!this._recheckObserver) {
+  #removeRecheckObserver() {
+    if (!this.#recheckObserver) {
       return;
     }
     Services.obs.removeObserver(
-      this._recheckObserver,
+      this.#recheckObserver,
       "captive-portal-check-complete"
     );
-    this._recheckObserver = null;
+    this.#recheckObserver = null;
     this._waitingForRecheck = false;
-  },
+  }
 
-  _captivePortalGone(aSuccess) {
-    this._cancelDelayedCaptivePortal();
-    this._removeNotification();
+  #captivePortalGone(aSuccess) {
+    this.#cancelDelayedCaptivePortal();
+    this.#removeNotification();
 
     let durationInSeconds = Math.round(
-      (Date.now() - this._bannerDisplayTime) / 1000
+      (Date.now() - this.#bannerDisplayTime) / 1000
     );
 
     if (aSuccess) {
@@ -271,11 +293,11 @@ var CaptivePortalWatcher = {
       );
     }
 
-    if (!this._captivePortalTab) {
+    if (!this.#captivePortalTab) {
       return;
     }
 
-    let tab = this._captivePortalTab.get();
+    let tab = this.#captivePortalTab.get();
     let canonicalURI = Services.io.newURI(this.canonicalURL);
     if (
       tab &&
@@ -283,35 +305,35 @@ var CaptivePortalWatcher = {
       (tab.linkedBrowser.currentURI.equalsExceptRef(canonicalURI) ||
         tab.linkedBrowser.currentURI.host == "support.mozilla.org")
     ) {
-      this._previousCaptivePortalTab = null;
-      gBrowser.removeTab(tab);
+      this.#previousCaptivePortalTab = null;
+      this.#window.gBrowser.removeTab(tab);
     }
-    this._captivePortalTab = null;
-  },
+    this.#captivePortalTab = null;
+  }
 
-  _cancelDelayedCaptivePortal() {
-    if (this._delayedCaptivePortalDetectedInProgress) {
-      this._delayedCaptivePortalDetectedInProgress = false;
+  #cancelDelayedCaptivePortal() {
+    if (this.#delayedCaptivePortalDetectedInProgress) {
+      this.#delayedCaptivePortalDetectedInProgress = false;
       Services.obs.removeObserver(this, "delayed-captive-portal-handled");
-      window.removeEventListener("activate", this);
+      this.#window.removeEventListener("activate", this);
     }
-  },
+  }
 
   async handleEvent(aEvent) {
     switch (aEvent.type) {
       case "activate":
-        this._delayedCaptivePortalDetected();
+        this.#delayedCaptivePortalDetected();
         break;
       case "TabSelect": {
-        if (this._notificationPromise) {
-          await this._notificationPromise;
+        if (this.#notificationPromise) {
+          await this.#notificationPromise;
         }
-        if (!this._captivePortalTab || !this._captivePortalNotification) {
+        if (!this.#captivePortalTab || !this.#captivePortalNotification) {
           break;
         }
 
-        let tab = this._captivePortalTab.get();
-        let n = this._captivePortalNotification;
+        let tab = this.#captivePortalTab.get();
+        let n = this.#captivePortalNotification;
         if (!tab || !n) {
           break;
         }
@@ -326,15 +348,17 @@ var CaptivePortalWatcher = {
         break;
       }
     }
-  },
+  }
 
-  _showNotification() {
-    if (this._captivePortalNotification) {
+  #showNotification() {
+    if (this.#captivePortalNotification) {
       return;
     }
 
+    let { gBrowser, gNotificationBox } = this.#window;
+
     Glean.networking.captivePortalBannerDisplayed.add(1);
-    this._bannerDisplayTime = Date.now();
+    this.#bannerDisplayTime = Date.now();
 
     let buttons = [
       {
@@ -351,7 +375,7 @@ var CaptivePortalWatcher = {
     let closeHandler = aEventName => {
       if (aEventName == "dismissed") {
         let durationInSeconds = Math.round(
-          (Date.now() - this._bannerDisplayTime) / 1000
+          (Date.now() - this.#bannerDisplayTime) / 1000
         );
 
         Glean.networking.captivePortalBannerDisplayTime.dismiss.add(
@@ -365,8 +389,8 @@ var CaptivePortalWatcher = {
       gBrowser.tabContainer.removeEventListener("TabSelect", this);
     };
 
-    this._notificationPromise = gNotificationBox.appendNotification(
-      this.PORTAL_NOTIFICATION_VALUE,
+    this.#notificationPromise = gNotificationBox.appendNotification(
+      CaptivePortalWatcherController.#PORTAL_NOTIFICATION_VALUE,
       {
         label: { "l10n-id": "captive-portal-info-message" },
         priority: gNotificationBox.PRIORITY_INFO_MEDIUM,
@@ -376,20 +400,21 @@ var CaptivePortalWatcher = {
     );
 
     gBrowser.tabContainer.addEventListener("TabSelect", this);
-  },
+  }
 
-  _removeNotification() {
-    let n = this._captivePortalNotification;
+  #removeNotification() {
+    let n = this.#captivePortalNotification;
     if (!n || !n.parentNode) {
       return;
     }
     n.close();
-  },
+  }
 
   ensureCaptivePortalTab() {
+    let { gBrowser } = this.#window;
     let tab;
-    if (this._captivePortalTab) {
-      tab = this._captivePortalTab.get();
+    if (this.#captivePortalTab) {
+      tab = this.#captivePortalTab.get();
     }
 
     // If the tab is gone or going, we need to open a new one.
@@ -403,10 +428,12 @@ var CaptivePortalWatcher = {
         ),
         isCaptivePortalTab: true,
       });
-      this._captivePortalTab = Cu.getWeakReference(tab);
-      this._previousCaptivePortalTab = Cu.getWeakReference(tab);
+      this.#captivePortalTab = Cu.getWeakReference(tab);
+      this.#previousCaptivePortalTab = Cu.getWeakReference(tab);
     }
 
     gBrowser.selectedTab = tab;
-  },
-};
+  }
+}
+
+var CaptivePortalWatcher = new CaptivePortalWatcherController(window);
