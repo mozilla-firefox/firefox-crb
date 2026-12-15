@@ -1644,6 +1644,37 @@ with only_when(compile_environment & depends(target.os)(lambda os: os != "WINNT"
 
     set_config("HAVE_SINGLE_THREADED_H", check_header("sys/single_threaded.h"))
 
+
+# BOLT
+# ==============================================================
+@depends(target)
+def bolt_supported_target(target):
+    return (
+        target.kernel == "Linux"
+        and target.os == "GNU"
+        and target.cpu in ("x86_64", "aarch64")
+    )
+
+
+option(
+    "--enable-bolt",
+    help="Link libxul so that it can be optimized with BOLT after the build",
+    when=compile_environment & bolt_supported_target,
+)
+
+
+@depends(c_compiler, select_linker, when="--enable-bolt")
+def bolt(c_compiler, linker):
+    if c_compiler.type != "clang":
+        die("--enable-bolt requires clang")
+    if not linker or linker.KIND != "lld":
+        die("--enable-bolt requires --enable-linker=lld")
+    return True
+
+
+set_config("MOZ_BOLT", bolt)
+
+
 # Elfhack
 # ==============================================================
 with only_when("--enable-compile-environment"):
@@ -1795,6 +1826,7 @@ with only_when("--enable-compile-environment"):
         has_pack_relative_relocs,
         may_enable_legacy_elfhack,
         may_enable_relrhack,
+        bolt,
         when=has_elfhack,
     )
     def which_elf_hack(
@@ -1803,11 +1835,16 @@ with only_when("--enable-compile-environment"):
         has_pack_relative_relocs,
         may_enable_legacy_elfhack,
         may_enable_relrhack,
+        bolt,
     ):
         if pack_relative_relocs_flags:
             return
         if may_enable_relrhack:
-            if has_pack_relative_relocs:
+            # llvm-bolt can't rewrite a library post-processed by relrhack.
+            if bolt:
+                if may_enable_relrhack.origin != "default":
+                    die("Cannot enable relrhack with --enable-bolt")
+            elif has_pack_relative_relocs:
                 return "relr"
             elif (
                 may_enable_relrhack.origin != "default"
