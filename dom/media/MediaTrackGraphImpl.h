@@ -160,21 +160,14 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
   // Main thread only.
   /**
    * This runs every time we need to sync state from the media graph thread
-   * to the main thread while the main thread is not in the middle
-   * of a script. It runs during a "stable state" (per HTML5) or during
-   * an event posted to the main thread.
-   * The boolean affects which boolean controlling runnable dispatch is cleared
+   * to the main thread. It runs as a regular main thread task posted by
+   * EnsureStableStateEventPosted.
    */
-  void RunInStableState(bool aSourceIsMTG);
+  void RunInStableState();
   /**
-   * Ensure a runnable to run RunInStableState is posted to the appshell to
-   * run at the next stable state (per HTML5).
-   * See EnsureStableStateEventPosted.
-   */
-  void EnsureRunInStableState();
-  /**
-   * Append a control message to the message queue. This queue is drained
-   * during RunInStableState; the messages will run on the graph thread.
+   * Append a control message to the message queue. The message is tail
+   * dispatched, so it runs on the graph thread once the current main thread
+   * task has completed.
    */
   virtual void AppendMessage(UniquePtr<ControlMessageInterface> aMessage);
   /**
@@ -297,9 +290,8 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
   void SignalMainThreadCleanup();
 
   /**
-   * Ensure there is an event posted to the main thread to run RunInStableState.
-   * mMonitor must be held.
-   * See EnsureRunInStableState
+   * Ensure there is an event posted to the main thread to run
+   * RunInStableState. mMonitor must be held.
    */
   void EnsureStableStateEventPosted() MOZ_REQUIRES(mMonitor);
   /**
@@ -997,24 +989,11 @@ class MediaTrackGraphImpl : public MediaTrackGraph,
   // Main thread only
 
   /**
-   * Messages posted by the current event loop task. These are forwarded to
-   * the media graph thread during RunInStableState. We can't forward them
-   * immediately because we want all messages between stable states to be
-   * processed as an atomic batch.
-   */
-  nsTArray<nsCOMPtr<nsIRunnable>> mCurrentTaskMessageQueue;
-  /**
-   * True from when RunInStableState sets mLifecycleState to LIFECYCLE_RUNNING,
-   * until RunInStableState has determined that mLifecycleState is >
-   * LIFECYCLE_RUNNING.
+   * True from when TailDispatchMessage sets mLifecycleState to
+   * LIFECYCLE_RUNNING, until RunInStableState has determined that
+   * mLifecycleState is > LIFECYCLE_RUNNING.
    */
   Atomic<bool> mGraphDriverRunning;
-  /**
-   * True when a stable state runner has been posted to the appshell to run
-   * RunInStableState at the next stable state.
-   * Only accessed on the main thread.
-   */
-  bool mPostedRunInStableState;
   /**
    * True when processing real-time audio/video.  False when processing
    * non-realtime audio.

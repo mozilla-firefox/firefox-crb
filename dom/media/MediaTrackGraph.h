@@ -69,10 +69,9 @@ enum class AudioContextState : uint8_t;
  *
  * APIs that modify the graph or its properties are described as "control APIs".
  * These APIs are asynchronous; they queue graph changes internally and
- * those changes are processed all-at-once by the MediaTrackGraph. The
- * MediaTrackGraph monitors the main thread event loop via
- * nsIAppShell::RunInStableState to ensure that graph changes from a single
- * event loop task are always processed all together. Control APIs should only
+ * those changes are processed all-at-once by the MediaTrackGraph. Tail dispatch
+ * on the main thread ensures that graph changes from a single event loop task
+ * are always processed all together. Control APIs should only
  * be used on the main thread, currently; we may be able to relax that later.
  *
  * To allow precise synchronization of times in the control API, the
@@ -321,8 +320,9 @@ class MediaTrack : public mozilla::LinkedListElement<MediaTrack> {
 
   /**
    * Append to the message queue a control message to execute a given lambda
-   * function with no parameters.  The queue is drained during
-   * RunInStableState().  The lambda will be executed on the graph thread.
+   * function with no parameters.  The message is tail dispatched, so it is
+   * processed once the current main thread task has completed.  The lambda
+   * will be executed on the graph thread.
    * The lambda will not be executed if the graph has been forced to shut
    * down.
    **/
@@ -1188,8 +1188,7 @@ class MediaTrackGraph {
    * thread at the end of the next iteration that updates the main thread,
    * which is every iteration for a realtime graph, and throttled for an
    * offline graph. The graph thread then ensures an event is dispatched to
-   * the main thread to run it. If the main thread has queued messages for the
-   * graph, it may run the runnable sooner, in its next stable state.
+   * the main thread to run it.
    *
    * Should only be called during MediaTrackListener callbacks or during
    * ProcessedMediaTrack::ProcessInput().
