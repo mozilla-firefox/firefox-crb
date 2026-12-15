@@ -2358,8 +2358,9 @@ class TestEmitterBasic(unittest.TestCase):
     def test_symbols_file(self):
         """Test that SYMBOLS_FILE works"""
         reader = self.reader("test-symbols-file")
-        genfile, ldflags, shlib, flags = self.read_topsrcdir(reader)
+        defines, genfile, ldflags, shlib, flags = self.read_topsrcdir(reader)
         self.assertIsInstance(genfile, GeneratedFile)
+        self.assertIsInstance(defines, Defines)
         self.assertIsInstance(flags, ComputedFlags)
         self.assertIsInstance(ldflags, ComputedFlags)
         self.assertIsInstance(shlib, SharedLibrary)
@@ -2367,6 +2368,7 @@ class TestEmitterBasic(unittest.TestCase):
         # the reader method in this class sets OS_TARGET=WINNT.
         self.assertEqual(shlib.symbols_file, "libfoo.so.def")
         self.assertEqual([str(d) for d in shlib.extra_link_deps], ["!libfoo.so.def"])
+        self.assertEqual(genfile.flags, ["-DFOO"])
 
     def test_symbols_file_defines(self):
         """The defines given to the script generating a SYMBOLS_FILE can be
