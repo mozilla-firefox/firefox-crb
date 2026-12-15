@@ -1,26 +1,22 @@
 "use strict";
 
-const { TelemetryTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/TelemetryTestUtils.sys.mjs"
-);
 const LOCATION =
   "https://example.com/browser/toolkit/components/telemetry/tests/browser/";
 const CORS_LOCATION =
   "https://example.org/browser/toolkit/components/telemetry/tests/browser/";
-const MEDIA_SCALAR_NAME = "media.element_in_page_count";
 
 /**
- * 'media.element_in_page_count' is a permanant scalar, this test is used to
- * check if that scalar can be accumulated correctly under different situations.
+ * 'media.element_in_page_count' is a permanant metric, this test is used to
+ * check if that metric can be accumulated correctly under different situations.
  */
 add_task(async function start_tests() {
-  // Clean all scalars first to prevent being interfered by former test.
-  TelemetryTestUtils.getProcessScalars("parent", false, true /* clear */);
+  // Clean all metrics first to prevent being interfered by former test.
+  Services.fog.testResetFOG();
 
   await testMediaInPageScalar({
     description: "load a page with one media element",
     url: "file_media.html",
-    expectedScalarCount: 1,
+    expectedCount: 1,
   });
   await testMediaInPageScalar({
     description: "load a page with multiple media elements",
@@ -28,7 +24,7 @@ add_task(async function start_tests() {
     options: {
       createSecondMedia: true,
     },
-    expectedScalarCount: 1,
+    expectedCount: 1,
   });
   await testMediaInPageScalar({
     description: "load a page with media element created from iframe",
@@ -36,7 +32,7 @@ add_task(async function start_tests() {
     options: {
       iframeUrl: "file_media.html",
     },
-    expectedScalarCount: 1,
+    expectedCount: 1,
   });
   await testMediaInPageScalar({
     description: "load a page with media element created from CORS iframe",
@@ -45,7 +41,7 @@ add_task(async function start_tests() {
       iframeUrl: "file_media.html",
       CORSIframe: true,
     },
-    expectedScalarCount: 1,
+    expectedCount: 1,
   });
   await testMediaInPageScalar({
     description: "run multiple tabs, all loading media page",
@@ -53,7 +49,7 @@ add_task(async function start_tests() {
     options: {
       tabNums: 2,
     },
-    expectedScalarCount: 2,
+    expectedCount: 2,
   });
 });
 
@@ -61,27 +57,26 @@ async function testMediaInPageScalar({
   description,
   url,
   options,
-  expectedScalarCount,
+  expectedCount,
 } = {}) {
-  info(`media scalar should be undefined in the start`);
-  let scalars = TelemetryTestUtils.getProcessScalars("parent");
-  is(scalars[MEDIA_SCALAR_NAME], undefined, "has not created media scalar yet");
+  info(`media metric should be undefined in the start`);
+  is(
+    Glean.media.elementInPageCount.testGetValue(),
+    null,
+    "has not recorded media metric yet"
+  );
 
   info(`run test '${description}'`);
   url = LOCATION + url;
   await runMediaPage(url, options);
 
-  info(`media scalar should be increased to ${expectedScalarCount}`);
-  scalars = TelemetryTestUtils.getProcessScalars(
-    "parent",
-    false,
-    true /* clear */
-  );
+  info(`media metric should be increased to ${expectedCount}`);
   is(
-    scalars[MEDIA_SCALAR_NAME],
-    expectedScalarCount,
-    "media scalar count is correct"
+    Glean.media.elementInPageCount.testGetValue(),
+    expectedCount,
+    "media metric count is correct"
   );
+  Services.fog.testResetFOG();
   info("============= Next Testcase =============");
 }
 
