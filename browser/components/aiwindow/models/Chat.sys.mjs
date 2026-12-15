@@ -499,7 +499,8 @@ function logConversationStream(turn, action, data = null, extraText = "") {
 }
 
 /** @typedef {{modify_slug: string | undefined}} AITabToolUIArgs */
-/** @typedef {AITabToolUIArgs | undefined} ToolUIArgs */
+/** @typedef {{query: string | undefined}} SearchTheWebToolUIArgs */
+/** @typedef {AITabToolUIArgs | SearchTheWebToolUIArgs | undefined} ToolUIArgs */
 
 /**
  * Gets the necessary ToolUI args for a particular ToolUI
@@ -514,6 +515,8 @@ function getToolUIArgs(toolName, toolParams) {
   switch (toolName) {
     case GENERATE_AITAB:
       return { modify_slug: toolParams.modify_slug };
+    case SEARCH_THE_WEB:
+      return { query: toolParams.query };
     default:
       return undefined;
   }

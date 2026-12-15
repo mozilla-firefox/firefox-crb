@@ -84,6 +84,7 @@
      connector (which is centered on the left of the slot). */
   background-position: left center;
   background-repeat: no-repeat;
+  align-self: flex-start;
   flex-shrink: 0;
   height: var(--icon-size);
   width: var(--icon-size);
@@ -194,6 +195,17 @@
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     width: var(--ai-action-connector-width);
   }
+}
+
+.action-result-expanded-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.action-result-expanded-row-detail {
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
 }
 
 .action-result-expanded-row-header {
