@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 package mozilla.components.browser.engine.gecko.mediaquery
 
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 internal fun PreferredColorScheme.Companion.from(geckoValue: Int) =

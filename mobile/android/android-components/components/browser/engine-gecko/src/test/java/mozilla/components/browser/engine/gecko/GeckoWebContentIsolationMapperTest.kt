@@ -7,7 +7,7 @@ package mozilla.components.browser.engine.gecko
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import junit.framework.TestCase.assertEquals
 import mozilla.components.browser.engine.fission.GeckoWebContentIsolationMapper.intoWebContentIsolationStrategy
-import mozilla.components.concept.engine.fission.WebContentIsolationStrategy
+import mozilla.components.concept.settings.fission.WebContentIsolationStrategy
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.GeckoRuntimeSettings.STRATEGY_ISOLATE_EVERYTHING

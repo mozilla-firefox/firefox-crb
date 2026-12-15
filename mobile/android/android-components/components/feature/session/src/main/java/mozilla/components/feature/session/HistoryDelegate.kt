@@ -4,7 +4,7 @@
 
 package mozilla.components.feature.session
 
-import mozilla.components.concept.engine.history.HistoryTrackingDelegate
+import mozilla.components.concept.settings.history.HistoryTrackingDelegate
 import mozilla.components.concept.storage.HistoryStorage
 import mozilla.components.concept.storage.PageObservation
 import mozilla.components.concept.storage.PageVisit

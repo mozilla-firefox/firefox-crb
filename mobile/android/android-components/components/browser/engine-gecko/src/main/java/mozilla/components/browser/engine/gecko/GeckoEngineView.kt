@@ -20,8 +20,8 @@ import mozilla.components.browser.engine.gecko.facts.emitGeckoEngineViewFact
 import mozilla.components.browser.engine.gecko.selection.GeckoSelectionActionDelegate
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineView
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
 import mozilla.components.concept.engine.selection.SelectionActionDelegate
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.support.base.facts.Action
 import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.GeckoResult

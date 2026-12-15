@@ -35,9 +35,9 @@ import mozilla.components.browser.thumbnails.storage.ThumbnailStorage
 import mozilla.components.concept.base.crash.CrashReporting
 import mozilla.components.concept.engine.DefaultSettings
 import mozilla.components.concept.engine.Engine
-import mozilla.components.concept.engine.fission.WebContentIsolationStrategy
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
 import mozilla.components.concept.fetch.Client
+import mozilla.components.concept.settings.fission.WebContentIsolationStrategy
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.feature.automotive.CarUxRestrictionsFeature
 import mozilla.components.feature.awesomebar.provider.SessionAutocompleteProvider
 import mozilla.components.feature.customtabs.store.CustomTabsServiceStore

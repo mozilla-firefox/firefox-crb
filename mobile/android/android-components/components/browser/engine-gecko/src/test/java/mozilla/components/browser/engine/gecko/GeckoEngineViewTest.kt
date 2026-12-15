@@ -16,8 +16,8 @@ import kotlin.test.assertNotNull
 import mozilla.components.browser.engine.gecko.GeckoEngineView.Companion.DARK_COVER
 import mozilla.components.browser.engine.gecko.facts.GeckoEngineViewFacts
 import mozilla.components.browser.engine.gecko.selection.GeckoSelectionActionDelegate
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
 import mozilla.components.concept.engine.selection.SelectionActionDelegate
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.support.base.Component
 import mozilla.components.support.base.facts.processor.CollectionProcessor
 import mozilla.components.support.test.argumentCaptor

@@ -303,6 +303,7 @@ treeherder:
         'concept-llm': 'concept-llm'
         'concept-menu': 'concept-menu'
         'concept-push': 'concept-push'
+        'concept-settings': 'concept-settings'
         'concept-storage': 'concept-storage'
         'concept-storage-bookmarks': 'concept-storage-bookmarks'
         'concept-sync': 'concept-sync'

@@ -23,6 +23,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -43,6 +44,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -59,6 +61,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -79,6 +82,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-fetch-httpurlconnection
@@ -105,6 +109,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -149,6 +154,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -183,6 +189,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -222,6 +229,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -245,6 +253,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -269,6 +278,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -305,6 +315,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -362,6 +373,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -421,6 +433,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -457,6 +470,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -484,6 +498,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -541,6 +556,7 @@ projects:
     upstream_dependencies:
     - components:concept-base
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -612,6 +628,20 @@ projects:
     - components:support-base
     - components:support-test
     - components:tooling-lint
+  components:concept-settings:
+    description: An abstract definition of engine-agnostic settings.
+    path: components/concept/settings
+    publish: true
+    upstream_dependencies:
+    - components:concept-base
+    - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
+    - components:lib-publicsuffixlist
+    - components:support-base
+    - components:support-ktx
+    - components:support-utils
+    - components:tooling-lint
   components:concept-storage:
     description: An abstract definition of a browser storage layer.
     path: components/concept/storage
@@ -651,6 +681,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -691,6 +722,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -726,6 +758,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-push
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -753,6 +786,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -780,6 +814,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -801,6 +836,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -822,6 +858,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:feature-media
@@ -854,6 +891,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -893,6 +931,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -924,6 +963,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -970,6 +1010,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1009,6 +1050,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -1035,6 +1077,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1066,6 +1109,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1097,6 +1141,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -1160,6 +1205,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1207,6 +1253,7 @@ projects:
     - components:concept-firefox-accounts
     - components:concept-integrity
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -1242,6 +1289,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1273,6 +1321,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1304,6 +1353,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1326,6 +1376,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1346,6 +1397,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1376,6 +1428,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1408,6 +1461,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1449,6 +1503,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1502,6 +1557,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1525,6 +1581,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -1569,6 +1626,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1614,6 +1672,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1646,6 +1705,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -1691,6 +1751,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1724,6 +1785,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-llm
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1751,6 +1813,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -1789,6 +1852,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1863,6 +1927,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -1894,6 +1959,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -1936,6 +2002,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1955,6 +2022,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -1976,6 +2044,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2005,6 +2074,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-tabstray
@@ -2053,6 +2123,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2103,6 +2174,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2208,6 +2280,7 @@ projects:
     - components:concept-fetch
     - components:concept-integrity
     - components:concept-llm
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2339,6 +2412,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2420,6 +2494,7 @@ projects:
     - components:concept-fetch
     - components:concept-firefox-accounts
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2457,6 +2532,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -2492,6 +2568,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2519,6 +2596,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2548,6 +2626,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -2581,6 +2660,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2607,6 +2687,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2641,6 +2722,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -2679,6 +2761,7 @@ projects:
     - components:concept-engine
     - components:concept-fetch
     - components:concept-firefox-accounts
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-sync
@@ -2810,6 +2893,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2925,6 +3009,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -2942,6 +3027,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar
@@ -2962,6 +3048,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -3013,6 +3100,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -3055,6 +3143,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
@@ -3158,6 +3247,7 @@ projects:
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
+    - components:concept-settings
     - components:concept-storage
     - components:concept-storage-bookmarks
     - components:concept-toolbar

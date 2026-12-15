@@ -19,8 +19,8 @@ import mozilla.components.concept.engine.EngineSession.TrackingProtectionPolicy
 import mozilla.components.concept.engine.EngineSessionState
 import mozilla.components.concept.engine.EngineView
 import mozilla.components.concept.engine.Settings
-import mozilla.components.concept.engine.history.HistoryTrackingDelegate
 import mozilla.components.concept.engine.utils.EngineVersion
+import mozilla.components.concept.settings.history.HistoryTrackingDelegate
 import org.json.JSONObject
 
 /** WebView-based implementation of the Engine interface. */

@@ -6,9 +6,9 @@ package mozilla.components.concept.engine
 
 import android.graphics.Color
 import mozilla.components.concept.engine.EngineSession.TrackingProtectionPolicy
-import mozilla.components.concept.engine.history.HistoryTrackingDelegate
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
 import mozilla.components.concept.engine.request.RequestInterceptor
+import mozilla.components.concept.settings.history.HistoryTrackingDelegate
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.support.test.expectException
 import mozilla.components.support.test.mock
 import org.junit.Assert.assertEquals

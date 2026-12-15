@@ -11,7 +11,7 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import java.io.File
 import mozilla.components.concept.engine.Engine
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.support.ktx.android.content.PreferencesHolder
 import mozilla.components.support.ktx.android.content.booleanPreference
 import mozilla.components.support.ktx.android.content.floatPreference

@@ -1,0 +1,252 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Default values for Settings, used to generate DefaultSettings in concept-settings (scope: base) and in
+# concept-engine (all scopes). Entries are generated in the order listed here.
+
+imports:
+  base:
+    - mozilla.components.concept.settings.DohSettingsMode
+    - mozilla.components.concept.settings.HttpsOnlyMode
+    - mozilla.components.concept.settings.fission.WebContentIsolationStrategy
+    - mozilla.components.concept.settings.history.HistoryTrackingDelegate
+    - mozilla.components.concept.settings.mediaquery.PreferredColorScheme
+  engine:
+    - mozilla.components.concept.engine.EngineSession.TrackingProtectionPolicy
+    - mozilla.components.concept.engine.request.RequestInterceptor
+
+settings:
+  - name: javascriptEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: domStorageEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: webFontsEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: automaticFontSizeAdjustment
+    type: "Boolean"
+    default: 'true'
+  - name: automaticLanguageAdjustment
+    type: "Boolean"
+    default: 'true'
+  - name: mediaPlaybackRequiresUserGesture
+    type: "Boolean"
+    default: 'true'
+  - name: trackingProtectionPolicy
+    type: "TrackingProtectionPolicy?"
+    default: 'null'
+    scope: engine
+  - name: requestInterceptor
+    type: "RequestInterceptor?"
+    default: 'null'
+    scope: engine
+  - name: historyTrackingDelegate
+    type: "HistoryTrackingDelegate?"
+    default: 'null'
+  - name: userAgentString
+    type: "String?"
+    default: 'null'
+  - name: javaScriptCanOpenWindowsAutomatically
+    type: "Boolean"
+    default: 'false'
+  - name: displayZoomControls
+    type: "Boolean"
+    default: 'true'
+  - name: loadWithOverviewMode
+    type: "Boolean"
+    default: 'false'
+  - name: useWideViewPort
+    type: "Boolean?"
+    default: 'null'
+  - name: allowFileAccess
+    type: "Boolean"
+    default: 'true'
+  - name: allowFileAccessFromFileURLs
+    type: "Boolean"
+    default: 'false'
+  - name: allowUniversalAccessFromFileURLs
+    type: "Boolean"
+    default: 'false'
+  - name: allowContentAccess
+    type: "Boolean"
+    default: 'true'
+  - name: verticalScrollBarEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: horizontalScrollBarEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: remoteDebuggingEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: supportMultipleWindows
+    type: "Boolean"
+    default: 'false'
+  - name: preferredColorScheme
+    type: "PreferredColorScheme"
+    default: 'PreferredColorScheme.System'
+  - name: testingModeEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: suspendMediaWhenInactive
+    type: "Boolean"
+    default: 'false'
+  - name: pictureInPictureWindowAvailable
+    type: "Boolean"
+    default: 'false'
+  - name: firefoxRelay
+    type: "Engine.FirefoxRelayMode?"
+    default: 'null'
+    scope: engine
+  - name: fontInflationEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: fontSizeFactor
+    type: "Float?"
+    default: 'null'
+  - name: forceUserScalableContent
+    type: "Boolean"
+    default: 'false'
+  - name: loginAutofillEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: creditCardSecurityCodeEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: clearColor
+    type: "Int?"
+    default: 'null'
+  - name: enterpriseRootsEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: httpsOnlyMode
+    type: "HttpsOnlyMode"
+    default: 'HttpsOnlyMode.DISABLED'
+  - name: dohSettingsMode
+    type: "DohSettingsMode"
+    default: 'DohSettingsMode.DEFAULT'
+  - name: dohProviderUrl
+    type: "String"
+    default: '""'
+  - name: dohDefaultProviderUrl
+    type: "String?"
+    default: '""'
+  - name: dohExceptionsList
+    type: "List<String>"
+    default: 'emptyList()'
+  - name: globalPrivacyControlEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: fingerprintingProtection
+    type: "Boolean?"
+    default: 'null'
+  - name: fingerprintingProtectionPrivateBrowsing
+    type: "Boolean?"
+    default: 'null'
+  - name: fingerprintingProtectionOverrides
+    type: "String?"
+    default: 'null'
+  - name: fdlibmMathEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: baselineFingerprintingProtection
+    type: "Boolean?"
+    default: 'null'
+  - name: baselineFingerprintingProtectionOverrides
+    type: "String?"
+    default: 'null'
+  - name: queryParameterStripping
+    type: "Boolean"
+    default: 'false'
+  - name: queryParameterStrippingPrivateBrowsing
+    type: "Boolean"
+    default: 'false'
+  - name: queryParameterStrippingAllowList
+    type: "String"
+    default: '""'
+  - name: queryParameterStrippingStripList
+    type: "String"
+    default: '""'
+  - name: useContentBlockingDatabase
+    type: "Boolean"
+    default: 'false'
+  - name: emailTrackerBlockingPrivateBrowsing
+    type: "Boolean"
+    default: 'false'
+  - name: userCharacteristicPingCurrentVersion
+    type: "Int"
+    default: '0'
+  - name: webContentIsolationStrategy
+    type: "WebContentIsolationStrategy?"
+    default: 'WebContentIsolationStrategy.ISOLATE_HIGH_VALUE'
+  - name: fetchPriorityEnabled
+    type: "Boolean"
+    default: 'true'
+  - name: parallelMarkingEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: desktopModeEnabled
+    type: "Boolean"
+    provider: getDesktopMode
+    default: '{ false }'
+  - name: cookieBehaviorOptInPartitioning
+    type: "Boolean"
+    default: 'false'
+  - name: cookieBehaviorOptInPartitioningPBM
+    type: "Boolean"
+    default: 'false'
+  - name: certificateTransparencyMode
+    type: "Int?"
+    default: 'null'
+  - name: postQuantumKeyExchangeEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: dohAutoselectEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: bannedPorts
+    type: "String"
+    default: '""'
+  - name: lnaBlockingEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: lnaTrackerBlockingEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: lnaFeatureEnabled
+    type: "Boolean"
+    default: 'false'
+  - name: crliteChannel
+    type: "String?"
+    default: 'null'
+  - name: safeBrowsingV5Enabled
+    type: "Boolean?"
+    default: 'null'
+  - name: downloadDelegate
+    type: "DownloadDelegate?"
+    default: 'null'
+    scope: engine
+  - name: safeBrowsingGlobalCacheEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: safeBrowsingRealTimeEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: safeBrowsingRealTimeSimulationEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: safeBrowsingRealTimeSimulationHitProbability
+    type: "Int?"
+    default: 'null'
+  - name: safeBrowsingRealTimeSimulationCacheTTLSec
+    type: "Int?"
+    default: 'null'
+  - name: safeBrowsingRealTimeSimulationNegativeCacheEnabled
+    type: "Boolean?"
+    default: 'null'
+  - name: safeBrowsingRealTimeSimulationNegativeCacheTTLSec
+    type: "Int?"
+    default: 'null'

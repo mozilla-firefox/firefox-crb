@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 package mozilla.components.browser.engine.fission
 
-import mozilla.components.concept.engine.fission.WebContentIsolationStrategy as EngineWebContentIsolationStrategy
+import mozilla.components.concept.settings.fission.WebContentIsolationStrategy as EngineWebContentIsolationStrategy
 import org.mozilla.geckoview.GeckoRuntimeSettings.STRATEGY_ISOLATE_EVERYTHING
 import org.mozilla.geckoview.GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE
 import org.mozilla.geckoview.GeckoRuntimeSettings.STRATEGY_ISOLATE_NOTHING

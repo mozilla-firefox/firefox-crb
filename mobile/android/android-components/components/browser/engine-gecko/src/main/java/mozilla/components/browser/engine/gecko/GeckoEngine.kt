@@ -61,11 +61,8 @@ import mozilla.components.concept.engine.autofill.AddressStructure
 import mozilla.components.concept.engine.content.blocking.TrackerLog
 import mozilla.components.concept.engine.content.blocking.TrackingProtectionEvent
 import mozilla.components.concept.engine.content.blocking.TrackingProtectionExceptionStorage
-import mozilla.components.concept.engine.fission.WebContentIsolationStrategy
-import mozilla.components.concept.engine.history.HistoryTrackingDelegate
 import mozilla.components.concept.engine.ipprotection.IPProtectionDelegate
 import mozilla.components.concept.engine.ipprotection.IPProtectionHandler
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
 import mozilla.components.concept.engine.preferences.Branch
 import mozilla.components.concept.engine.preferences.BrowserPrefObserverDelegate
 import mozilla.components.concept.engine.preferences.BrowserPreference
@@ -90,6 +87,9 @@ import mozilla.components.concept.engine.webextension.WebExtensionRuntime
 import mozilla.components.concept.engine.webnotifications.WebNotificationDelegate
 import mozilla.components.concept.engine.webpush.WebPushDelegate
 import mozilla.components.concept.engine.webpush.WebPushHandler
+import mozilla.components.concept.settings.fission.WebContentIsolationStrategy
+import mozilla.components.concept.settings.history.HistoryTrackingDelegate
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 import mozilla.components.support.ktx.kotlin.isResourceUrl
 import mozilla.components.support.utils.ThreadUtils
 import org.json.JSONObject

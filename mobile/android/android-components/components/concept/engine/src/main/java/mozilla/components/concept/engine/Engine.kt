@@ -70,35 +70,9 @@ interface Engine :
         override fun hashCode() = types
     }
 
-    /** HTTPS-Only mode: Connections will be upgraded to HTTPS. */
-    enum class HttpsOnlyMode {
-        /** HTTPS-Only Mode disabled: Allow all insecure connections. */
-        DISABLED,
+    typealias HttpsOnlyMode = mozilla.components.concept.settings.HttpsOnlyMode
 
-        /**
-         * HTTPS-Only Mode enabled only in private tabs: Allow insecure connections in normal browsing, but only HTTPS
-         * in private browsing.
-         */
-        ENABLED_PRIVATE_ONLY,
-
-        /** HTTPS-Only Mode enabled: Only allow HTTPS connections. */
-        ENABLED,
-    }
-
-    /** DoH Settings Mode */
-    enum class DohSettingsMode {
-        /** DoH setting is set to "Default", corresponds to TRR_MODE_OFF (0) from GeckoView. */
-        DEFAULT,
-
-        /** DoH setting is set to "Increased", corresponds to TRR_MODE_FIRST (2) from GeckoView. */
-        INCREASED,
-
-        /** DoH setting is set to "Max", corresponds to TRR_MODE_ONLY (3) from GeckoView. */
-        MAX,
-
-        /** DoH is disabled, corresponds to TRR_MODE_DISABLED (5) from GeckoView. */
-        OFF,
-    }
+    typealias DohSettingsMode = mozilla.components.concept.settings.DohSettingsMode
 
     /** Firefox Relay feature mode for controlling the state of the integration. */
     enum class FirefoxRelayMode {

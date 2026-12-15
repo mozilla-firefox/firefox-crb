@@ -2,15 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-package mozilla.components.concept.engine
+package mozilla.components.concept.settings
 
 import kotlin.reflect.KProperty
-import mozilla.components.concept.engine.EngineSession.SafeBrowsingPolicy
-import mozilla.components.concept.engine.EngineSession.TrackingProtectionPolicy
-import mozilla.components.concept.engine.fission.WebContentIsolationStrategy
-import mozilla.components.concept.engine.history.HistoryTrackingDelegate
-import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
-import mozilla.components.concept.engine.request.RequestInterceptor
+import mozilla.components.concept.settings.fission.WebContentIsolationStrategy
+import mozilla.components.concept.settings.history.HistoryTrackingDelegate
+import mozilla.components.concept.settings.mediaquery.PreferredColorScheme
 
 /**
  * Holds settings of an engine or session. Concrete engine implementations define how these settings are applied i.e.
@@ -32,12 +29,6 @@ abstract class Settings {
 
     /** Setting to control whether the [Accept-Language] headers are altered with system locale settings. */
     open var automaticLanguageAdjustment: Boolean by UnsupportedSetting()
-
-    /** Setting to control tracking protection. */
-    open var trackingProtectionPolicy: TrackingProtectionPolicy? by UnsupportedSetting()
-
-    /** Setting to control tracking protection. */
-    open var safeBrowsingPolicy: Array<SafeBrowsingPolicy> by UnsupportedSetting()
 
     /**
      * Setting to control the cookie banner enables / disables the URL query string stripping in normal browsing mode
@@ -68,14 +59,8 @@ abstract class Settings {
      */
     open var useContentBlockingDatabase: Boolean by UnsupportedSetting()
 
-    /** Setting to intercept and override requests. */
-    open var requestInterceptor: RequestInterceptor? by UnsupportedSetting()
-
     /** Setting to provide a history delegate to the engine. */
     open var historyTrackingDelegate: HistoryTrackingDelegate? by UnsupportedSetting()
-
-    /** Setting to provide a delegate for handling download requests initiated by the engine. */
-    open var downloadDelegate: DownloadDelegate? by UnsupportedSetting()
 
     /** Setting to control the user agent string. */
     open var userAgentString: String? by UnsupportedSetting()
@@ -158,9 +143,6 @@ abstract class Settings {
     /** Setting to control whether credit card security codes (CVV) are captured from web forms. */
     open var creditCardSecurityCodeEnabled: Boolean by UnsupportedSetting()
 
-    /** Setting to control the Firefox Relay feature state. */
-    open var firefoxRelay: Engine.FirefoxRelayMode? by UnsupportedSetting()
-
     /** Setting to force the ability to scale the content */
     open var forceUserScalableContent: Boolean by UnsupportedSetting()
 
@@ -171,10 +153,10 @@ abstract class Settings {
     open var enterpriseRootsEnabled: Boolean by UnsupportedSetting()
 
     /** Setting the HTTPS-Only mode for upgrading connections to HTTPS. */
-    open var httpsOnlyMode: Engine.HttpsOnlyMode by UnsupportedSetting()
+    open var httpsOnlyMode: HttpsOnlyMode by UnsupportedSetting()
 
     /** Setting the DNS over HTTPS mode for upgrading connections to HTTPS. */
-    open var dohSettingsMode: Engine.DohSettingsMode by UnsupportedSetting()
+    open var dohSettingsMode: DohSettingsMode by UnsupportedSetting()
 
     /** The url of the current provider in the DNS over HTTPS mode */
     open var dohProviderUrl: String by UnsupportedSetting()
@@ -286,90 +268,6 @@ abstract class Settings {
 
     /** Setting to control the negative cache TTL in seconds for Safe Browsing Real-Time simulation. */
     open var safeBrowsingRealTimeSimulationNegativeCacheTTLSec: Int? by UnsupportedSetting()
-}
-
-/** [Settings] implementation used to set defaults for [Engine] and [EngineSession]. */
-data class DefaultSettings(
-    override var javascriptEnabled: Boolean = true,
-    override var domStorageEnabled: Boolean = true,
-    override var webFontsEnabled: Boolean = true,
-    override var automaticFontSizeAdjustment: Boolean = true,
-    override var automaticLanguageAdjustment: Boolean = true,
-    override var mediaPlaybackRequiresUserGesture: Boolean = true,
-    override var trackingProtectionPolicy: TrackingProtectionPolicy? = null,
-    override var requestInterceptor: RequestInterceptor? = null,
-    override var historyTrackingDelegate: HistoryTrackingDelegate? = null,
-    override var userAgentString: String? = null,
-    override var javaScriptCanOpenWindowsAutomatically: Boolean = false,
-    override var displayZoomControls: Boolean = true,
-    override var loadWithOverviewMode: Boolean = false,
-    override var useWideViewPort: Boolean? = null,
-    override var allowFileAccess: Boolean = true,
-    override var allowFileAccessFromFileURLs: Boolean = false,
-    override var allowUniversalAccessFromFileURLs: Boolean = false,
-    override var allowContentAccess: Boolean = true,
-    override var verticalScrollBarEnabled: Boolean = true,
-    override var horizontalScrollBarEnabled: Boolean = true,
-    override var remoteDebuggingEnabled: Boolean = false,
-    override var supportMultipleWindows: Boolean = false,
-    override var preferredColorScheme: PreferredColorScheme = PreferredColorScheme.System,
-    override var testingModeEnabled: Boolean = false,
-    override var suspendMediaWhenInactive: Boolean = false,
-    override var pictureInPictureWindowAvailable: Boolean = false,
-    override var firefoxRelay: Engine.FirefoxRelayMode? = null,
-    override var fontInflationEnabled: Boolean? = null,
-    override var fontSizeFactor: Float? = null,
-    override var forceUserScalableContent: Boolean = false,
-    override var loginAutofillEnabled: Boolean = false,
-    override var creditCardSecurityCodeEnabled: Boolean = false,
-    override var clearColor: Int? = null,
-    override var enterpriseRootsEnabled: Boolean = false,
-    override var httpsOnlyMode: Engine.HttpsOnlyMode = Engine.HttpsOnlyMode.DISABLED,
-    override var dohSettingsMode: Engine.DohSettingsMode = Engine.DohSettingsMode.DEFAULT,
-    override var dohProviderUrl: String = "",
-    override var dohDefaultProviderUrl: String? = "",
-    override var dohExceptionsList: List<String> = emptyList(),
-    override var globalPrivacyControlEnabled: Boolean = false,
-    override var fingerprintingProtection: Boolean? = null,
-    override var fingerprintingProtectionPrivateBrowsing: Boolean? = null,
-    override var fingerprintingProtectionOverrides: String? = null,
-    override var fdlibmMathEnabled: Boolean = false,
-    override var baselineFingerprintingProtection: Boolean? = null,
-    override var baselineFingerprintingProtectionOverrides: String? = null,
-    override var queryParameterStripping: Boolean = false,
-    override var queryParameterStrippingPrivateBrowsing: Boolean = false,
-    override var queryParameterStrippingAllowList: String = "",
-    override var queryParameterStrippingStripList: String = "",
-    override var useContentBlockingDatabase: Boolean = false,
-    override var emailTrackerBlockingPrivateBrowsing: Boolean = false,
-    override var userCharacteristicPingCurrentVersion: Int = 0,
-    override var webContentIsolationStrategy: WebContentIsolationStrategy? =
-        WebContentIsolationStrategy.ISOLATE_HIGH_VALUE,
-    override var fetchPriorityEnabled: Boolean = true,
-    override var parallelMarkingEnabled: Boolean = false,
-    val getDesktopMode: () -> Boolean = { false },
-    override var cookieBehaviorOptInPartitioning: Boolean = false,
-    override var cookieBehaviorOptInPartitioningPBM: Boolean = false,
-    override var certificateTransparencyMode: Int? = null,
-    override var postQuantumKeyExchangeEnabled: Boolean? = null,
-    override var dohAutoselectEnabled: Boolean = false,
-    override var bannedPorts: String = "",
-    override var lnaBlockingEnabled: Boolean = false,
-    override var lnaTrackerBlockingEnabled: Boolean = false,
-    override var lnaFeatureEnabled: Boolean = false,
-    override var crliteChannel: String? = null,
-    override var safeBrowsingV5Enabled: Boolean? = null,
-    override var downloadDelegate: DownloadDelegate? = null,
-    override var safeBrowsingGlobalCacheEnabled: Boolean? = null,
-    override var safeBrowsingRealTimeEnabled: Boolean? = null,
-    override var safeBrowsingRealTimeSimulationEnabled: Boolean? = null,
-    override var safeBrowsingRealTimeSimulationHitProbability: Int? = null,
-    override var safeBrowsingRealTimeSimulationCacheTTLSec: Int? = null,
-    override var safeBrowsingRealTimeSimulationNegativeCacheEnabled: Boolean? = null,
-    override var safeBrowsingRealTimeSimulationNegativeCacheTTLSec: Int? = null,
-) : Settings() {
-    override val desktopModeEnabled: Boolean
-        get() = getDesktopMode()
 }
 
 class UnsupportedSetting<T> {
