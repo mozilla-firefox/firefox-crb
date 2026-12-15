@@ -9,11 +9,20 @@ import mozilla.components.concept.engine.translate.PreparedTextTranslation
 import mozilla.components.concept.engine.translate.TextTranslation
 import mozilla.components.concept.engine.translate.TranslationError
 import mozilla.components.concept.engine.translate.TranslationsRuntime
+import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mozilla.fenix.GleanMetrics.Translations
+import org.mozilla.fenix.helpers.FenixGleanTestRule
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class TranslateTextViewModelTest {
+
+    @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
 
     /**
      * Prepares translations from [preparedFromLanguage] (or the requested language) to "en", needing [downloadSize]
@@ -73,6 +82,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -82,6 +92,9 @@ class TranslateTextViewModelTest {
         assertEquals("es", runtime.requestedFromLanguage)
         assertEquals("en", runtime.requestedToLanguage)
         assertEquals(TranslateTextState.Translating, viewModel.state.value)
+        val event = Translations.textTranslationRequested.testGetValue()!!.single()
+        assertEquals("process_text", event.extra?.get("action"))
+        assertEquals("false", event.extra?.get("source_language_chosen"))
     }
 
     @Test
@@ -91,6 +104,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -100,6 +114,9 @@ class TranslateTextViewModelTest {
         runtime.onSuccess!!.invoke(translation)
 
         assertEquals(TranslateTextState.Translated(translation), viewModel.state.value)
+        val event = Translations.textTranslationSuccess.testGetValue()!!.single()
+        assertEquals("es", event.extra?.get("from_language"))
+        assertEquals("en", event.extra?.get("to_language"))
     }
 
     @Test
@@ -109,6 +126,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -117,6 +135,8 @@ class TranslateTextViewModelTest {
         runtime.onError!!.invoke(TranslationError.LanguageNotSupportedError(null))
 
         assertEquals(TranslateTextFailure.LANGUAGE_NOT_SUPPORTED, viewModel.failure.reason)
+        val event = Translations.textTranslationFailed.testGetValue()!!.single()
+        assertEquals("language-not-supported", event.extra?.get("error"))
     }
 
     @Test
@@ -126,6 +146,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -134,6 +155,10 @@ class TranslateTextViewModelTest {
         runtime.onError!!.invoke(TranslationError.CouldNotTranslateError(null))
 
         assertEquals(TranslateTextFailure.OTHER, viewModel.failure.reason)
+        assertEquals(
+            "could-not-translate",
+            Translations.textTranslationFailed.testGetValue()!!.single().extra?.get("error"),
+        )
     }
 
     @Test
@@ -143,6 +168,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -160,6 +186,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -177,6 +204,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { false },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -194,6 +222,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "quelque",
+                "translate",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -214,6 +243,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "quelque",
+                "translate",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -225,6 +255,8 @@ class TranslateTextViewModelTest {
         assertEquals("quelque", runtime.requestedText)
         assertEquals("fr", runtime.requestedFromLanguage)
         assertEquals(TranslateTextState.Translating, viewModel.state.value)
+        val events = Translations.textTranslationRequested.testGetValue()!!
+        assertEquals(listOf("false", "true"), events.map { it.extra?.get("source_language_chosen") })
     }
 
     @Test
@@ -234,12 +266,14 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hello",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
             )
 
         assertEquals(TranslateTextFailure.SAME_LANGUAGE, viewModel.failure.reason)
+        assertEquals("same-language", Translations.textTranslationFailed.testGetValue()!!.single().extra?.get("error"))
     }
 
     @Test
@@ -249,6 +283,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { true },
                 savedStateHandle = SavedStateHandle(),
@@ -274,6 +309,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "hola",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { true },
                 savedStateHandle = SavedStateHandle(),
@@ -290,6 +326,7 @@ class TranslateTextViewModelTest {
             TranslateTextViewModel(
                 runtime,
                 "olá",
+                "process_text",
                 isOnline = { true },
                 needsDownloadConsent = { false },
                 savedStateHandle = SavedStateHandle(),
@@ -303,16 +340,17 @@ class TranslateTextViewModelTest {
     }
 
     @Test
-    fun `WHEN recreated after the process was killed THEN the picked language is kept`() {
+    fun `WHEN recreated after the process was killed THEN the picked language is kept and the request is not recorded again`() {
         val savedStateHandle = SavedStateHandle()
         val runtime = FakeTranslationsRuntime()
-        val viewModel = TranslateTextViewModel(runtime, "quelque", { true }, { false }, savedStateHandle)
+        val viewModel = TranslateTextViewModel(runtime, "quelque", "translate", { true }, { false }, savedStateHandle)
         viewModel.translateFrom("fr")
 
         val restoredRuntime = FakeTranslationsRuntime()
-        TranslateTextViewModel(restoredRuntime, "quelque", { true }, { false }, savedStateHandle)
+        TranslateTextViewModel(restoredRuntime, "quelque", "translate", { true }, { false }, savedStateHandle)
 
         assertEquals("fr", restoredRuntime.requestedFromLanguage)
+        assertEquals(2, Translations.textTranslationRequested.testGetValue()!!.size)
     }
 
     private val TranslateTextViewModel.failure

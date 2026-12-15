@@ -17,6 +17,7 @@ import mozilla.components.concept.engine.translate.TextTranslation
 import mozilla.components.concept.engine.translate.TranslationError
 import mozilla.components.concept.engine.translate.TranslationsRuntime
 import mozilla.components.support.base.log.logger.Logger
+import org.mozilla.fenix.GleanMetrics.Translations
 
 /** State of the translation of text another app shared with [TranslateTextActivity]. */
 sealed class TranslateTextState {
@@ -64,15 +65,19 @@ enum class TranslateTextFailure {
  *
  * @param translationsRuntime The runtime translating the text.
  * @param text The text to translate.
+ * @param requestAction How the other app asked for the translation, recorded in telemetry: "process_text" or
+ *   "translate".
  * @param isOnline Returns whether the device has a working internet connection.
  * @param needsDownloadConsent Returns whether the user has to agree before language models are downloaded, as the
  *   device has a metered connection.
- * @param savedStateHandle Keeps the language the user picked when the process is recreated.
+ * @param savedStateHandle Keeps the language the user picked, and whether the translation was already requested, when
+ *   the process is recreated.
  */
 @Suppress("LongParameterList")
 class TranslateTextViewModel(
     private val translationsRuntime: TranslationsRuntime,
     private val text: String,
+    private val requestAction: String,
     private val isOnline: () -> Boolean,
     private val needsDownloadConsent: () -> Boolean,
     private val savedStateHandle: SavedStateHandle,
@@ -89,7 +94,9 @@ class TranslateTextViewModel(
     val state: StateFlow<TranslateTextState> = _state.asStateFlow()
 
     init {
-        translate(fromLanguage)
+        val isRestored = savedStateHandle.get<Boolean>(REQUESTED_KEY) == true
+        savedStateHandle[REQUESTED_KEY] = true
+        translate(fromLanguage, recordRequest = !isRestored)
     }
 
     /** Translates the text again, from [fromLanguage] instead of its detected language. */
@@ -109,9 +116,17 @@ class TranslateTextViewModel(
         translate(preparedTranslation)
     }
 
-    private fun translate(fromLanguage: String?) {
+    private fun translate(fromLanguage: String?, recordRequest: Boolean = true) {
         this.fromLanguage = fromLanguage
         _state.value = TranslateTextState.Translating
+        if (recordRequest) {
+            Translations.textTranslationRequested.record(
+                Translations.TextTranslationRequestedExtra(
+                    action = requestAction,
+                    sourceLanguageChosen = fromLanguage != null,
+                )
+            )
+        }
         translationsRuntime.prepareTextTranslation(
             text = text,
             fromLanguage = fromLanguage,
@@ -132,13 +147,21 @@ class TranslateTextViewModel(
             text = text,
             fromLanguage = preparedTranslation.fromLanguage,
             toLanguage = preparedTranslation.toLanguage,
-            onSuccess = { _state.value = TranslateTextState.Translated(it) },
+            onSuccess = {
+                Translations.textTranslationSuccess.record(
+                    Translations.TextTranslationSuccessExtra(fromLanguage = it.fromLanguage, toLanguage = it.toLanguage)
+                )
+                _state.value = TranslateTextState.Translated(it)
+            },
             onError = ::onError,
         )
     }
 
     private fun onError(error: Throwable) {
         logger.error("Could not translate the text.", error)
+        Translations.textTranslationFailed.record(
+            Translations.TextTranslationFailedExtra(error = (error as? TranslationError)?.errorName ?: "unknown")
+        )
         _state.value =
             TranslateTextState.Failed(
                 reason = failureReason(error),
@@ -160,6 +183,7 @@ class TranslateTextViewModel(
     class Factory(
         private val translationsRuntime: TranslationsRuntime,
         private val text: String,
+        private val requestAction: String,
         private val isOnline: () -> Boolean,
         private val needsDownloadConsent: () -> Boolean,
     ) : ViewModelProvider.Factory {
@@ -168,6 +192,7 @@ class TranslateTextViewModel(
             return TranslateTextViewModel(
                 translationsRuntime,
                 text,
+                requestAction,
                 isOnline,
                 needsDownloadConsent,
                 extras.createSavedStateHandle(),
@@ -178,5 +203,6 @@ class TranslateTextViewModel(
 
     private companion object {
         const val FROM_LANGUAGE_KEY = "fromLanguage"
+        const val REQUESTED_KEY = "requested"
     }
 }
