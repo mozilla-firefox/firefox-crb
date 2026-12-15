@@ -37,6 +37,14 @@ class ScrollAnchorContainer final {
   static ScrollAnchorContainer* FindFor(nsIFrame* aFrame);
 
   /**
+   * Asks the scroll anchor containers whose anchor node aFrame may affect to
+   * check their anchors after the next reflow. That is the nearest scroll
+   * anchor container that has or can maintain an anchor node, and the ones
+   * below it, which leave anchoring of their contents to it.
+   */
+  static void PostPendingAdjustmentsFor(nsIFrame* aFrame);
+
+  /**
    * Returns the frame that is the selected anchor node or null if no anchor
    * is selected.
    */

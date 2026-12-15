@@ -920,8 +920,7 @@ static bool RecomputePosition(nsIFrame* aFrame) {
 
   auto postPendingScrollAnchorOrResnap = [](nsIFrame* frame) {
     if (frame->IsInScrollAnchorChain()) {
-      ScrollAnchorContainer* container = ScrollAnchorContainer::FindFor(frame);
-      frame->PresShell()->PostPendingScrollAnchorAdjustment(container);
+      ScrollAnchorContainer::PostPendingAdjustmentsFor(frame);
     }
 
     // We need to trigger re-snapping to this content if we snapped to the

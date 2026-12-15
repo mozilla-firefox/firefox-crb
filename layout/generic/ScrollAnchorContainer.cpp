@@ -72,6 +72,17 @@ ScrollAnchorContainer* ScrollAnchorContainer::FindFor(nsIFrame* aFrame) {
   return nullptr;
 }
 
+void ScrollAnchorContainer::PostPendingAdjustmentsFor(nsIFrame* aFrame) {
+  for (ScrollAnchorContainer* container = FindFor(aFrame); container;
+       container = FindFor(container->Frame())) {
+    container->Frame()->PresShell()->PostPendingScrollAnchorAdjustment(
+        container);
+    if (container->AnchorNode() || container->CanMaintainAnchor()) {
+      return;
+    }
+  }
+}
+
 ScrollContainerFrame* ScrollAnchorContainer::ScrollContainer() const {
   return Frame()->GetScrollTargetFrame();
 }

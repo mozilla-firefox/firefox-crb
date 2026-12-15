@@ -10902,10 +10902,7 @@ bool PresShell::DoReflow(nsIFrame* target, bool aInterruptible,
 
   target->SetSize(boundsRelativeToTarget.Size());
   target->DidReflow(mPresContext, nullptr);
-  if (target->IsInScrollAnchorChain()) {
-    ScrollAnchorContainer* container = ScrollAnchorContainer::FindFor(target);
-    PostPendingScrollAnchorAdjustment(container);
-  }
+  ScrollAnchorContainer::PostPendingAdjustmentsFor(target);
   if (MOZ_UNLIKELY(isBSizeLimitReflow)) {
     mPresContext->SetVisibleArea(boundsRelativeToTarget);
   }

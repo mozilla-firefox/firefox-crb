@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<title>Scroll anchoring after a suppressed movement of an anchor inside an unscrolled nested scroll container</title>
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring-1/#suppression-windows">
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring-1/#suppression-triggers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+body { margin: 0; height: 500vh; }
+#scroller { overflow: auto; height: 300px; }
+#changer, #anchor { height: 100px; }
+#anchor { position: relative; top: 0; }
+#other-scroller { overflow: auto; height: 100px; }
+#other-content { height: 300px; }
+#contained { contain: strict; height: 50px; }
+</style>
+<div id="scroller">
+  <div id="changer"></div>
+  <div id="anchor">anchor</div>
+</div>
+<div id="other-scroller">
+  <div id="other-content">
+    <div id="contained"></div>
+  </div>
+</div>
+<script>
+// #scroller is not scrolled, so it selects no anchor node, and the viewport's
+// anchor is in #anchor. #other-scroller is scrolled, so it maintains its own
+// anchor. Layout of #contained stays within #other-scroller, so it does not
+// lay out the viewport.
+test(() => {
+  const anchor = document.getElementById("anchor");
+  document.getElementById("other-scroller").scrollTop = 50;
+  document.scrollingElement.scrollTop = 150;
+  anchor.getBoundingClientRect();
+
+  // A change to `top` on the anchor suppresses the adjustment for its
+  // movement.
+  anchor.style.top = "10px";
+  document.getElementById("contained").textContent = "x";
+  assert_equals(document.scrollingElement.scrollTop, 150);
+
+  // The suppression window above ended, so this movement adjusts.
+  const before = anchor.getBoundingClientRect().top;
+  document.getElementById("changer").style.height = "200px";
+  assert_equals(document.scrollingElement.scrollTop, 250);
+  assert_equals(anchor.getBoundingClientRect().top, before);
+}, "A suppressed movement does not suppress the adjustment for a later one");
+</script>
