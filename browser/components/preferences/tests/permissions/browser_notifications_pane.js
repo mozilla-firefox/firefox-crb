@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { PlacesTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PlacesTestUtils.sys.mjs"
+);
+
 const SECTION_PREF = "browser.preferences.notifications-section.enabled";
 const CLOSED_DELIVERY_PREF = "app.backgroundNotifications.helper.available";
 const WHEN_OPEN_PREF =
@@ -23,6 +27,8 @@ const SORTED_HOSTS = [
   "beta.example.com",
   "gamma.example.org",
 ];
+const ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function addPermission(origin, capability) {
   PermissionTestUtils.add(origin, "desktop-notification", capability);
@@ -191,6 +197,12 @@ add_task(async function test_entry_card_and_deep_link() {
 });
 
 add_task(async function test_site_list() {
+  await PlacesTestUtils.addVisits("https://beta.example.com/");
+  await PlacesTestUtils.setFaviconForPage(
+    "https://beta.example.com/",
+    "https://beta.example.com/favicon.png",
+    ICON
+  );
   let { tab, win, control } = await openNotificationsPane();
 
   Assert.deepEqual(
@@ -229,6 +241,18 @@ add_task(async function test_site_list() {
     "Both column headings are weighted the same"
   );
 
+  let iconRow = getRow(control, "https://beta.example.com");
+  ok(
+    iconRow.iconSrc.startsWith("page-icon:"),
+    "A site with a cached favicon shows it"
+  );
+  let letterRow = getRow(control, "https://www.alpha.example.com");
+  let letterMark = letterRow.iconSrc;
+  ok(
+    letterMark.startsWith("data:image/png"),
+    "A site without a cached favicon shows a letter mark"
+  );
+
   info("The list excludes the same permissions the dialog excludes");
   // Granted in a private window, so it never persists.
   let privatePrincipal = Services.scriptSecurityManager.createContentPrincipal(
@@ -253,6 +277,11 @@ add_task(async function test_site_list() {
         row => row.getAttribute("value") == "https://zeta.example.com"
       )
   );
+  is(
+    getRow(control, "https://www.alpha.example.com").iconSrc,
+    letterMark,
+    "A host gets the same letter mark every time"
+  );
 
   Assert.deepEqual(
     getRows(control).map(row => row.label),
@@ -263,6 +292,7 @@ add_task(async function test_site_list() {
   PermissionTestUtils.remove(privatePrincipal, "desktop-notification");
   removePermission("https://prompt.example.com");
   removePermission("https://zeta.example.com");
+  await PlacesUtils.history.clear();
   BrowserTestUtils.removeTab(tab);
 });
 

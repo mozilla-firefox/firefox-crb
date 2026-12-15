@@ -17,6 +17,11 @@ import {
 
 /** @import { NotificationSite, NotificationState } from "chrome://browser/content/preferences/config/notification-permissions.mjs" */
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+});
+
 const FILTER_ID = "notificationsFilter";
 const LIST_ID = "notification-sites-list";
 const CLOSED_DELIVERY_ID = "closedBrowserNotifications";
@@ -31,6 +36,72 @@ const CLOSED_DELIVERY_ENABLED_PREF =
  */
 function normalize(value) {
   return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+// Firefox for Android's letter icon palette
+const PALETTE = [
+  "#9A4C00",
+  "#AB008D",
+  "#4C009C",
+  "#002E9C",
+  "#007F9C",
+  "#008602",
+  "#3E8200",
+  "#36385A",
+];
+
+/**
+ * Picks the same colour as Android's DefaultIconGenerator, which uses Kotlin's
+ * String.hashCode().
+ *
+ * @param {string} host
+ * @returns {string}
+ */
+function colorFor(host) {
+  let hash = 0;
+  for (let i = 0; i < host.length; i++) {
+    hash = (hash * 31 + host.charCodeAt(i)) | 0;
+  }
+  return PALETTE[Math.abs(hash % PALETTE.length)];
+}
+
+/**
+ * @param {string} host
+ * @returns {string}
+ */
+function letterFor(host) {
+  let firstCharacter = Array.from(host)[0];
+  return firstCharacter.toUpperCase();
+}
+
+/**
+ * Drawn on a canvas rather than built as SVG
+ *
+ * @param {string} host
+ * @param {number} size In device pixels.
+ * @returns {string} A PNG data URL.
+ */
+function letterMarkSrc(host, size) {
+  let canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  let context = canvas.getContext("2d");
+
+  context.fillStyle = colorFor(host);
+  context.beginPath();
+  context.roundRect(0, 0, size, size, size / 6);
+  context.fill();
+
+  context.fillStyle = "white";
+  let rootStyle = getComputedStyle(document.documentElement);
+  let fontWeight = rootStyle.getPropertyValue("--font-weight-semibold");
+  let fontSize = parseFloat(rootStyle.fontSize) * window.devicePixelRatio;
+  context.font = `${fontWeight} ${fontSize}px ${rootStyle.fontFamily}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(letterFor(host), size / 2, size / 2);
+
+  return canvas.toDataURL("image/png");
 }
 
 /**
@@ -200,14 +271,15 @@ Preferences.addSetting(
 
     sites = [];
     query = "";
+    hasIconByOrigin = new Map();
 
     beforeRefresh() {
       this.sites = getNotificationSites();
     }
 
-    // Every branch returns options rather than items, because setting-control
-    // merges each config into the last one and renders items in preference to
-    // options, so a config that once had items can never show options again.
+    // Always return `options`, never `items`: each config is merged into the
+    // previous one, and setting-control renders `items` whenever that key is
+    // present, so returning it once would hide `options` from then on.
     async getControlConfig() {
       if (!this.sites.length) {
         return {
@@ -218,11 +290,7 @@ Preferences.addSetting(
         };
       }
 
-      let query = normalize(this.query);
-      let matches = query
-        ? this.sites.filter(site => normalize(site.displayHost).includes(query))
-        : this.sites;
-
+      let matches = this.#matchingSites();
       if (!matches.length) {
         return {
           options: [
@@ -235,26 +303,61 @@ Preferences.addSetting(
         };
       }
 
-      // The medium-icon layout draws favicons at 24px, larger than the 16px
-      // page-icon defaults to.
-      let iconSize = Math.ceil(24 * window.devicePixelRatio);
+      await this.#lookUpMissingIcons(matches);
 
+      // Rows draw icons at 24px; ask for that many device pixels so they stay sharp.
+      let iconSize = Math.ceil(24 * window.devicePixelRatio);
+      let rows = [];
+      for (let site of matches) {
+        rows.push(this.#siteRow(site, iconSize));
+      }
+      return { options: [listHeader(true), ...rows] };
+    }
+
+    #matchingSites() {
+      let query = normalize(this.query);
+      if (!query) {
+        return this.sites;
+      }
+      return this.sites.filter(site =>
+        normalize(site.displayHost).includes(query)
+      );
+    }
+
+    async #lookUpMissingIcons(sites) {
+      let lookups = [];
+      for (let site of sites) {
+        if (!this.hasIconByOrigin.has(site.origin)) {
+          lookups.push(this.#lookUpIcon(site.origin));
+        }
+      }
+      await Promise.all(lookups);
+    }
+
+    #siteRow(site, iconSize) {
+      let iconSrc = `page-icon:${site.origin}/#size=${iconSize}`;
+      if (!this.hasIconByOrigin.get(site.origin)) {
+        iconSrc = letterMarkSrc(site.displayHost, iconSize);
+      }
       return {
-        options: [
-          listHeader(true),
-          ...matches.map(site => ({
-            key: site.origin,
-            control: "moz-box-item",
-            iconSrc: `page-icon:${site.origin}/#size=${iconSize}`,
-            controlAttrs: {
-              label: site.displayHost,
-              value: site.origin,
-              layout: "medium-icon",
-            },
-            options: rowActions(site),
-          })),
-        ],
+        key: site.origin,
+        control: "moz-box-item",
+        iconSrc,
+        controlAttrs: {
+          label: site.displayHost,
+          value: site.origin,
+          layout: "medium-icon",
+        },
+        options: rowActions(site),
       };
+    }
+
+    async #lookUpIcon(siteOrigin) {
+      let uri = Services.io.newURI(`${siteOrigin}/`);
+      let favicon = await lazy.PlacesUtils.favicons
+        .getFaviconForPage(uri)
+        .catch(() => null);
+      this.hasIconByOrigin.set(siteOrigin, !!favicon);
     }
 
     onUserClick(event) {
