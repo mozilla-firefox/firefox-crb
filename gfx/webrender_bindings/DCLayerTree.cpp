@@ -2349,9 +2349,12 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
   const bool isDRM = mRenderTextureHost->IsFromDRMSource();
 
   // When video is rendered to axis aligned integer rectangle, video scaling
-  // could be done by VideoProcessor
+  // could be done by VideoProcessor. It is skipped without hardware overlays
+  // since a swap chain of the scaled size is expensive for DWM to composite and
+  // to recreate.
   bool scaleVideoAtVideoProcessor = false;
   if (StaticPrefs::gfx_webrender_dcomp_video_vp_scaling_win_AtStartup() &&
+      mDCLayerTree->SupportsHardwareOverlays() &&
       aTransform.PreservesAxisAlignedRectangles() &&
       !aTransform.HasNegativeScaling()) {
     gfx::Size scaledSize = gfx::Size(mVideoSize) * aTransform.ScaleFactors();
