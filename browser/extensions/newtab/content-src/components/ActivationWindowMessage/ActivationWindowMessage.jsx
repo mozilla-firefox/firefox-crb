@@ -6,6 +6,8 @@ import React, { useCallback } from "react";
 import { actionTypes as at } from "common/Actions.mjs";
 import { CUSTOMIZE_PANEL_SOURCES } from "content-src/lib/constants.mjs";
 
+const ASPECT_RATIO_PATTERN = /^\d+(\.\d+)?(\s*\/\s*\d+(\.\d+)?)?$/;
+
 export function ActivationWindowMessage({
   dispatch,
   handleBlock,
@@ -20,6 +22,11 @@ export function ActivationWindowMessage({
     !!content.imageSrcDarkResponsive ||
     !!content.imageSrcNarrow ||
     !!content.imageSrcDarkNarrow;
+  const aspectRatio = String(content.imageAspectRatio ?? "").trim();
+  const imageAspectRatio =
+    !hasResponsiveImage && ASPECT_RATIO_PATTERN.test(aspectRatio)
+      ? aspectRatio
+      : null;
 
   const onDismiss = useCallback(() => {
     handleDismiss();
@@ -55,6 +62,7 @@ export function ActivationWindowMessage({
         "activation-window-message",
         !hasButtons ? "no-buttons" : "",
         hasResponsiveImage ? "bleed-image" : "",
+        imageAspectRatio ? "custom-aspect-ratio" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -68,7 +76,14 @@ export function ActivationWindowMessage({
         ></moz-button>
       </div>
       <div className="activation-window-message-inner">
-        <picture className="activation-window-message-image">
+        <picture
+          className="activation-window-message-image"
+          style={
+            imageAspectRatio
+              ? { "--image-aspect-ratio": imageAspectRatio }
+              : undefined
+          }
+        >
           {content.imageSrcDark && (
             <source
               srcSet={content.imageSrcDark}

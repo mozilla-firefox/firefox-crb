@@ -392,4 +392,46 @@ describe("<ActivationWindowMessage>", () => {
     expect(handleDismiss).not.toHaveBeenCalled();
     expect(handleBlock).not.toHaveBeenCalled();
   });
+
+  it("should apply a custom aspect ratio when imageAspectRatio is valid", () => {
+    const { container } = renderMessage({
+      content: { heading: "Test", imageAspectRatio: "16/9" },
+    });
+
+    expect(container.querySelector("aside")).toHaveClass("custom-aspect-ratio");
+    expect(
+      container
+        .querySelector("picture")
+        .style.getPropertyValue("--image-aspect-ratio")
+    ).toBe("16/9");
+  });
+
+  it("should ignore an invalid imageAspectRatio", () => {
+    const { container } = renderMessage({
+      content: { heading: "Test", imageAspectRatio: "wide" },
+    });
+
+    expect(container.querySelector("aside")).not.toHaveClass(
+      "custom-aspect-ratio"
+    );
+    expect(
+      container
+        .querySelector("picture")
+        .style.getPropertyValue("--image-aspect-ratio")
+    ).toBe("");
+  });
+
+  it("should ignore imageAspectRatio when responsive images are provided", () => {
+    const { container } = renderMessage({
+      content: {
+        heading: "Test",
+        imageAspectRatio: "16/9",
+        imageSrcResponsive: "chrome://test/responsive.png",
+      },
+    });
+
+    const aside = container.querySelector("aside");
+    expect(aside).toHaveClass("bleed-image");
+    expect(aside).not.toHaveClass("custom-aspect-ratio");
+  });
 });
