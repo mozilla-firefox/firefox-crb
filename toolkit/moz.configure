@@ -1674,6 +1674,11 @@ def bolt(c_compiler, linker):
 
 set_config("MOZ_BOLT", bolt)
 
+check_prog("LLVM_BOLT", ["llvm-bolt"], paths=clang_search_path, when="--enable-bolt")
+check_prog(
+    "MERGE_FDATA", ["merge-fdata"], paths=clang_search_path, when="--enable-bolt"
+)
+
 
 # Elfhack
 # ==============================================================
