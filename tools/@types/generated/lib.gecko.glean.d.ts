@@ -6210,6 +6210,7 @@ interface GleanImpl {
     queryStrippingParamCount: GleanCustomDistribution;
     storageAccessGrantedCount: Record<"Navigation"|"Navigation_CT"|"Opener"|"OpenerAfterUI"|"OpenerAfterUI_CT"|"Opener_CT"|"Redirect"|"RedirectTracker"|"RedirectTracker_CT"|"Redirect_CT"|"StorageAccessAPI"|"StorageAccessAPI_CT"|"StorageGranted"|"StorageGranted_CT", GleanCounter>;
     storageAccessRemainingDays: GleanCustomDistribution;
+    stripOnShareCopyChoice: Record<"highlight_original"|"highlight_stripped"|"link_original"|"link_stripped"|"urlbar_original"|"urlbar_stripped", GleanCounter>;
     stripOnShareLengthDecrease: GleanCustomDistribution;
     stripOnShareParamsRemoved: GleanCustomDistribution;
     tpAllowlistBaselineEnabled: GleanBoolean;

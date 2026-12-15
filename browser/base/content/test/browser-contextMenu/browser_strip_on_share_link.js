@@ -313,6 +313,90 @@ add_task(async function testDefaultCleanCopyWithNothingToStrip() {
   });
 });
 
+// Bug 2062769 - Tests
+
+// When cleaning is the default, "Copy Link" is counted as a stripped copy and
+// "Copy Original Link" as an original copy.
+add_task(async function testDefaultCleanCopyTelemetry() {
+  let validUrl = "https://www.example.com/?stripParam=1234";
+  let shortenedUrl = "https://www.example.com/";
+
+  Services.fog.testResetFOG();
+
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: shortenedUrl,
+    canStrip: true,
+    itemToActivate: "#context-stripOnShareLink",
+  });
+
+  assertCopyChoice(1, 0);
+
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: validUrl,
+    canStrip: true,
+    itemToActivate: "#context-copyOriginalLink",
+  });
+
+  assertCopyChoice(1, 1);
+});
+
+// When cleaning is the default and there is nothing to strip, the standard
+// "Copy Link" is not counted.
+add_task(async function testDefaultCleanCopyWithNothingToStripTelemetry() {
+  let validUrl = "https://www.example.com/";
+
+  Services.fog.testResetFOG();
+
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: validUrl,
+    canStrip: false,
+    itemToActivate: "#context-copylink",
+  });
+
+  assertCopyChoice(0, 0);
+});
+
+// When cleaning is not the default, "Copy Clean Link" is not counted.
+add_task(async function testExplicitCleanCopyTelemetry() {
+  let validUrl = "https://www.example.com/?stripParam=1234";
+  let shortenedUrl = "https://www.example.com/";
+
+  Services.fog.testResetFOG();
+
+  await testStripOnShare({
+    originalURI: validUrl,
+    strippedURI: shortenedUrl,
+    prefEnabled: true,
+    useTestList: false,
+    expectedDisabled: false,
+  });
+
+  assertCopyChoice(0, 0);
+});
+
+/**
+ * Asserts the link labels of the stripOnShareCopyChoice counter.
+ *
+ * @param {number} expectedStripped - Expected value of link_stripped.
+ * @param {number} expectedOriginal - Expected value of link_original.
+ */
+function assertCopyChoice(expectedStripped, expectedOriginal) {
+  let copyChoice = Glean.contentblocking.stripOnShareCopyChoice;
+  Assert.equal(
+    copyChoice.link_stripped.testGetValue() ?? 0,
+    expectedStripped,
+    `stripOnShareCopyChoice.link_stripped should be ${expectedStripped}`
+  );
+  Assert.equal(
+    copyChoice.link_original.testGetValue() ?? 0,
+    expectedOriginal,
+    `stripOnShareCopyChoice.link_original should be ${expectedOriginal}`
+  );
+}
+
 /**
  * Opens a new tab, opens the context menu and checks the menu item.
  * Checks that the stripped version of the url is copied to the clipboard.

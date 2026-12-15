@@ -449,6 +449,29 @@ contentblocking:
       - emz@mozilla.com
     expires: never
 
+  strip_on_share_copy_choice:
+    type: labeled_counter
+    description: >
+      Counts which copy option was used while
+      privacy.query_stripping.strip_on_share.default_clean_copy is enabled.
+      `*_stripped` is the default Copy Link that copied a stripped URL; `*_original` is
+      "Copy Original Link".
+    labels:
+      - link_stripped
+      - link_original
+      - highlight_stripped
+      - highlight_original
+      - urlbar_stripped
+      - urlbar_original
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2062769
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2062769
+    notification_emails:
+      - emz@mozilla.com
+      - dmehic@mozilla.com
+    expires: never
+
   cookie_behavior:
     type: custom_distribution
     description: >

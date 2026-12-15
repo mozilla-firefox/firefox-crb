@@ -4500,6 +4500,7 @@ ${
       ) &&
       this.#canStrip()
     ) {
+      Glean.contentblocking.stripOnShareCopyChoice.urlbar_stripped.add(1);
       return this.#stripURI().displaySpec;
     }
     return this._getSelectedValueForClipboard();
@@ -4642,6 +4643,7 @@ ${
     copyOriginal.id = "copy-original";
 
     copyOriginal.addEventListener("command", () => {
+      Glean.contentblocking.stripOnShareCopyChoice.urlbar_original.add(1);
       lazy.ClipboardHelper.copyString(this._getSelectedValueForClipboard());
     });
 

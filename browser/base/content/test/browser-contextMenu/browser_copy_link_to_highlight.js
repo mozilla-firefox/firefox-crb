@@ -485,6 +485,117 @@ add_task(async function defaultCleanCopyWithExistingHighlight() {
   await SpecialPowers.popPrefEnv();
 });
 
+// Bug 2062769 - Tests
+
+const ORIGINAL_HIGHLIGHT_URL =
+  "https://www.example.com/?stripParam=1234#:~:text=eiusmod%20tempor%20incididunt&text=labore";
+const CLEAN_HIGHLIGHT_URL =
+  "https://www.example.com/#:~:text=eiusmod%20tempor%20incididunt&text=labore";
+
+// When cleaning is the default, the clean "Copy Link to Highlight" is counted
+// as a stripped copy.
+add_task(async function defaultCleanCopyTelemetry() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  Services.fog.testResetFOG();
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    runTests: async ({ copyCleanLinkToHighlight }) => {
+      await SimpleTest.promiseClipboardChange(CLEAN_HIGHLIGHT_URL, async () => {
+        await TestUtils.waitForCondition(
+          () => !copyCleanLinkToHighlight.disabled,
+          "Waiting for copyCleanLinkToHighlight to become enabled"
+        );
+        copyCleanLinkToHighlight
+          .closest("menupopup")
+          .activateItem(copyCleanLinkToHighlight);
+      });
+    },
+  });
+
+  assertCopyChoice(1, 0);
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// When cleaning is the default, "Copy Original Link to Highlight" is counted
+// as an original copy.
+add_task(async function defaultCleanCopyOriginalLinkTelemetry() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  Services.fog.testResetFOG();
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    runTests: async ({ copyOriginalLinkToHighlight }) => {
+      await SimpleTest.promiseClipboardChange(
+        ORIGINAL_HIGHLIGHT_URL,
+        async () => {
+          await TestUtils.waitForCondition(
+            () => !copyOriginalLinkToHighlight.disabled,
+            "Waiting for copyOriginalLinkToHighlight to become enabled"
+          );
+          copyOriginalLinkToHighlight
+            .closest("menupopup")
+            .activateItem(copyOriginalLinkToHighlight);
+        }
+      );
+    },
+  });
+
+  assertCopyChoice(0, 1);
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// When cleaning is not the default, "Copy Clean Link to Highlight" is not
+// counted.
+add_task(async function explicitCleanCopyTelemetry() {
+  Services.fog.testResetFOG();
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    runTests: async ({ copyCleanLinkToHighlight }) => {
+      await SimpleTest.promiseClipboardChange(CLEAN_HIGHLIGHT_URL, async () => {
+        await TestUtils.waitForCondition(
+          () => !copyCleanLinkToHighlight.disabled,
+          "Waiting for copyCleanLinkToHighlight to become enabled"
+        );
+        copyCleanLinkToHighlight
+          .closest("menupopup")
+          .activateItem(copyCleanLinkToHighlight);
+      });
+    },
+  });
+
+  assertCopyChoice(0, 0);
+});
+
+/**
+ * Asserts the highlight labels of the stripOnShareCopyChoice counter.
+ *
+ * @param {number} expectedStripped - Expected value of highlight_stripped.
+ * @param {number} expectedOriginal - Expected value of highlight_original.
+ */
+function assertCopyChoice(expectedStripped, expectedOriginal) {
+  let copyChoice = Glean.contentblocking.stripOnShareCopyChoice;
+  Assert.equal(
+    copyChoice.highlight_stripped.testGetValue() ?? 0,
+    expectedStripped,
+    `stripOnShareCopyChoice.highlight_stripped should be ${expectedStripped}`
+  );
+  Assert.equal(
+    copyChoice.highlight_original.testGetValue() ?? 0,
+    expectedOriginal,
+    `stripOnShareCopyChoice.highlight_original should be ${expectedOriginal}`
+  );
+}
+
 /**
  * Creates a document which contains a contenteditable element with some content.
  * Additionally selects the editable content.
