@@ -16474,6 +16474,20 @@
   value: true
   mirror: always
 
+# Controls the EDNS(0) PRIVACY option
+# (draft-fernandez-dnsop-client-side-adox-signal) that asks the recursive
+# resolver to use encrypted transports towards the authoritative servers.
+# Only sent on TRR requests, which use an encrypted transport.
+# 0 - NONE, do not send the option
+# 1 - OPPORTUNISTIC, the resolver may fall back to cleartext after a failed
+#     encrypted attempt
+# 2 - OPPORTUNISTIC-NO-FALLBACK, the resolver must never fall back to cleartext
+# 3 - STRICT, the resolver must only use authenticated encrypted transports
+- name: network.dns.secure_transport_signal
+  type: RelaxedAtomicUint32
+  value: 0
+  mirror: always
+
 # When true, the OnLookupComplete will be dispatched with increased priority
 - name: network.dns.high_priority_dispatch
   type: RelaxedAtomicBool

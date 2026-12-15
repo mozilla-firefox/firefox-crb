@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/net/DNSPacket.h"
 
 using namespace mozilla;
@@ -21,6 +22,149 @@ void AssertDnsPadding(uint32_t PaddingLength, unsigned int WithPadding,
   ASSERT_EQ(Preferences::SetBool("network.trr.padding", false), NS_OK);
   ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, DisableEcn), NS_OK);
   ASSERT_EQ(buf.Length(), WithoutPadding);
+}
+
+TEST(TestDNSPacket, PrivacyRequest)
+{
+  DNSPacket encoder;
+  nsCString buf;
+  auto host = "a.de"_ns;
+  auto cleanup = MakeScopeExit([] {
+    Preferences::ClearUser("network.dns.secure_transport_signal");
+    Preferences::ClearUser("network.trr.padding");
+    Preferences::ClearUser("network.trr.padding.length");
+  });
+
+  ASSERT_EQ(Preferences::SetBool("network.trr.padding", false), NS_OK);
+
+  ASSERT_EQ(Preferences::SetUint("network.dns.secure_transport_signal", 0),
+            NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, false), NS_OK);
+  ASSERT_EQ(buf.Length(), 22u);
+
+  // OPT RR header (11 bytes) plus the 6 byte option
+  ASSERT_EQ(Preferences::SetUint("network.dns.secure_transport_signal", 1),
+            NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, false), NS_OK);
+  ASSERT_EQ(buf.Length(), 39u);
+  ASSERT_EQ(uint8_t(buf[33]), 0xfd);  // OPTION-CODE 65007
+  ASSERT_EQ(uint8_t(buf[34]), 0xef);
+  ASSERT_EQ(uint8_t(buf[35]), 0);  // OPTION-LENGTH 2
+  ASSERT_EQ(uint8_t(buf[36]), 2);
+  ASSERT_EQ(uint8_t(buf[37]), 1);  // PRIVACY REQUEST OPPORTUNISTIC
+  ASSERT_EQ(uint8_t(buf[38]), 0);  // PRIVACY RESPONSE
+
+  ASSERT_EQ(Preferences::SetUint("network.dns.secure_transport_signal", 2),
+            NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, false), NS_OK);
+  ASSERT_EQ(buf.Length(), 39u);
+  ASSERT_EQ(uint8_t(buf[37]), 2);  // OPPORTUNISTIC-NO-FALLBACK
+  ASSERT_EQ(uint8_t(buf[38]), 0);
+
+  ASSERT_EQ(Preferences::SetUint("network.dns.secure_transport_signal", 3),
+            NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, false), NS_OK);
+  ASSERT_EQ(buf.Length(), 39u);
+  ASSERT_EQ(uint8_t(buf[37]), 3);  // STRICT
+  ASSERT_EQ(uint8_t(buf[38]), 0);
+
+  // Out of range values are clamped to STRICT
+  ASSERT_EQ(Preferences::SetUint("network.dns.secure_transport_signal", 7),
+            NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, false), NS_OK);
+  ASSERT_EQ(buf.Length(), 39u);
+  ASSERT_EQ(uint8_t(buf[37]), 3);
+
+  // The option is appended after the ECS option
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, true), NS_OK);
+  ASSERT_EQ(buf.Length(), 47u);
+  ASSERT_EQ(uint8_t(buf[41]), 0xfd);
+  ASSERT_EQ(uint8_t(buf[42]), 0xef);
+  ASSERT_EQ(uint8_t(buf[44]), 2);
+  ASSERT_EQ(uint8_t(buf[45]), 3);
+  ASSERT_EQ(uint8_t(buf[46]), 0);
+
+  // With padding enabled the packet is still padded to the block size
+  ASSERT_EQ(Preferences::SetBool("network.trr.padding", true), NS_OK);
+  ASSERT_EQ(Preferences::SetUint("network.trr.padding.length", 128), NS_OK);
+  ASSERT_EQ(encoder.EncodeRequest(buf, host, 1, true), NS_OK);
+  ASSERT_EQ(buf.Length(), 128u);
+}
+
+// Decodes an A response for a.de whose OPT record carries aOptions.
+static nsresult DecodeWithOptions(DNSPacket& aPacket,
+                                  const nsTArray<uint8_t>& aOptions) {
+  nsTArray<uint8_t> response = {
+      0x00, 0x00, 0x81, 0x80, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      // question
+      0x01, 'a', 0x02, 'd', 'e', 0x00, 0x00, 0x01, 0x00, 0x01,
+      // answer
+      0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x04,
+      0x01, 0x02, 0x03, 0x04,
+      // OPT
+      0x00, 0x00, 0x29, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00};
+  response.AppendElement(static_cast<uint8_t>(aOptions.Length() >> 8));
+  response.AppendElement(static_cast<uint8_t>(aOptions.Length() & 0xff));
+  response.AppendElements(aOptions);
+
+  aPacket.FillBuffer([&](unsigned char aBuf[DNSPacket::MAX_SIZE]) {
+    memcpy(aBuf, response.Elements(), response.Length());
+    return static_cast<int>(response.Length());
+  });
+
+  nsCString host("a.de"_ns);
+  nsCString cname;
+  DOHresp resp;
+  TypeRecordResultType typeResult(AsVariant(Nothing()));
+  nsClassHashtable<nsCStringHashKey, DOHresp> additionalRecords;
+  uint32_t ttl = 0;
+  return aPacket.Decode(host, TRRTYPE_A, cname, true, resp, typeResult,
+                        additionalRecords, ttl);
+}
+
+TEST(TestDNSPacket, PrivacyResponse)
+{
+  DNSPacket packet;
+
+  // ENCRYPTED with the authenticated bit set
+  ASSERT_EQ(DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x02, 0x03, 0x81}),
+            NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Some(uint8_t(1)));
+  ASSERT_TRUE(packet.PrivacyAuthenticated());
+
+  // Follows another option. The PRIVACY REQUEST octet is ignored.
+  ASSERT_EQ(DecodeWithOptions(packet, {0x00, 0x0f, 0x00, 0x02, 0x00, 0x00, 0xfd,
+                                       0xef, 0x00, 0x02, 0x01, 0x02}),
+            NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Some(uint8_t(2)));  // CACHED
+  ASSERT_FALSE(packet.PrivacyAuthenticated());
+
+  ASSERT_EQ(DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x02, 0x01, 0x00}),
+            NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Some(uint8_t(0)));  // CLEARTEXT
+  ASSERT_FALSE(packet.PrivacyAuthenticated());
+
+  ASSERT_EQ(DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x02, 0x03, 0x82}),
+            NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Some(uint8_t(2)));  // CACHED
+  ASSERT_TRUE(packet.PrivacyAuthenticated());
+
+  // Malformed options are ignored
+  ASSERT_EQ(DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x01, 0x01}), NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Nothing());
+  ASSERT_FALSE(packet.PrivacyAuthenticated());
+
+  ASSERT_EQ(
+      DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x03, 0x01, 0x81, 0x00}),
+      NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Nothing());
+  ASSERT_FALSE(packet.PrivacyAuthenticated());
+
+  ASSERT_EQ(DecodeWithOptions(packet, {0xfd, 0xef, 0x00, 0x02, 0x01, 0x81}),
+            NS_OK);
+  ASSERT_EQ(DecodeWithOptions(packet, {}), NS_OK);
+  ASSERT_EQ(packet.PrivacyResponse(), Nothing());
+  ASSERT_FALSE(packet.PrivacyAuthenticated());
 }
 
 TEST(TestDNSPacket, PaddingLenEcn)
