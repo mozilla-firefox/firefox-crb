@@ -57,6 +57,7 @@ const lazy = XPCOMUtils.declareLazy({
   },
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
   getModelForChoice:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
 });
@@ -130,6 +131,91 @@ export const SmartWindowTelemetry = {
         });
         break;
     }
+  },
+
+  /**
+   * Records the response for each request, but completion only for a
+   * successful original turn, including all of its tool calls.
+   *
+   * @param {CustomEvent} event - The finished chat turn.
+   */
+  onTurnFinished({ detail }) {
+    const { outcome, turnContext, turnResult, duration } = detail;
+    if (detail.response) {
+      this.recordModelResponse(detail);
+    }
+    if (outcome !== "completed" || !turnContext || !turnResult) {
+      return;
+    }
+    Glean.smartWindow.timeToTurnComplete.record({
+      location: turnContext.location,
+      chat_id: turnContext.conversationId,
+      message_seq: turnContext.messageSeq,
+      request_id: turnContext.requestId,
+      model: turnContext.model,
+      turn_index: turnContext.turnIndex,
+      context_message_count: turnContext.contextMessageCount,
+      context_length: turnContext.contextLength,
+      duration,
+      tool_call_count: turnResult.toolCallCount,
+      ...(turnResult.outputTokens !== null && {
+        output_tokens: turnResult.outputTokens,
+      }),
+    });
+  },
+
+  /**
+   * @param {object} detail - A finished turn or a failed attempt to start a retry.
+   */
+  recordModelResponse(detail) {
+    const { mode, conversationId, duration, response } = detail;
+    Glean.smartWindow.modelResponse.record({
+      location: mode === "fullpage" ? "home" : mode,
+      chat_id: conversationId,
+      message_seq: response.messageSeq,
+      request_id: response.requestId,
+      intent: "chat",
+      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
+      memories: response.memories,
+      latency: detail.latency,
+      duration,
+      error: response.error?.name ?? "",
+      http_status: response.error?.httpStatus ?? 0,
+      model: detail.modelName,
+      is_retry: detail.isRetry,
+      auth_provider: lazy.AuthProvider.currentProviderName ?? undefined,
+    });
+  },
+
+  /**
+   * @param {CustomEvent} event - A reply acknowledged by the chat content.
+   */
+  onAssistantMessageRendered({ currentTarget, detail }) {
+    if (detail.followupCount) {
+      this.recordQuickPromptDisplayed(currentTarget, detail.followupCount);
+    }
+    if (detail.memoriesApplied) {
+      Glean.smartWindow.memoryApplied.record({
+        location: currentTarget.mode,
+        chat_id: detail.conversationId,
+        message_seq: currentTarget.conversationMessageCount,
+      });
+    }
+  },
+
+  /**
+   * @param {AIWindow} aiWindow - The page displaying the prompts.
+   * @param {number} prompts - Number of visible starters or follow-ups.
+   * @param {number} [resumePrompts] - Number of visible resume pills.
+   */
+  recordQuickPromptDisplayed(aiWindow, prompts, resumePrompts = 0) {
+    Glean.smartWindow.quickPromptDisplayed.record({
+      location: aiWindow.mode,
+      chat_id: aiWindow.conversationId,
+      message_seq: aiWindow.conversationMessageCount,
+      prompts,
+      resume_prompts: resumePrompts,
+    });
   },
 
   updateMemoriesFromConversationMetric() {

@@ -711,10 +711,11 @@ export const AIWindow = {
    *   value instead of asrouter
    * @param {ChromeWindow} [win] - The window that was opened. Omit when it is
    *   not available yet, in which case the tab count is reported as 0
+   * @returns {Promise<void>}
    */
   recordOpenWindowTelemetry(trigger, win) {
     const opened_tabs = win?.gBrowser?.tabs.length ?? 0;
-    this.getAuthTelemetryExtras().then(({ fxa, provider }) => {
+    return this.getAuthTelemetryExtras().then(({ fxa, provider }) => {
       Glean.smartWindow.openWindow.record({
         trigger,
         fxa,
@@ -733,9 +734,10 @@ export const AIWindow = {
    *   menu, keyboard_shortcut, startup, settings, bedrock, asrouter, or other.
    *   Messaging surfaces may supply their own value instead of asrouter
    * @param {boolean} openNewWindow - Whether a new window will be opened
+   * @returns {Promise<void>}
    */
   recordLaunchCommandTelemetry(trigger, openNewWindow) {
-    this.getAuthTelemetryExtras().then(({ fxa, provider }) => {
+    return this.getAuthTelemetryExtras().then(({ fxa, provider }) => {
       Glean.smartWindow.launchCommandInvoked.record({
         trigger,
         fxa,

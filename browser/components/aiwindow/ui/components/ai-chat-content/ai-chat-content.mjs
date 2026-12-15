@@ -40,6 +40,7 @@ import {
   dispatchClientError,
   installClientErrorListeners,
 } from "chrome://browser/content/aiwindow/modules/ClientErrorTelemetry.mjs";
+import { getFollowUpSuggestions } from "chrome://browser/content/aiwindow/components/smartwindow-prompts.mjs";
 import { STATE_CHOOSE } from "chrome://browser/content/aiwindow/components/aitab-tool-ui.mjs";
 import { isBareAgentCommand } from "chrome://browser/content/aiwindow/modules/AgentCommands.mjs";
 
@@ -47,7 +48,6 @@ import { isBareAgentCommand } from "chrome://browser/content/aiwindow/modules/Ag
  * @typedef {import("chrome://browser/content/aiwindow/components/ai-action-confirmation-tab-row.mjs").TabSelectionData} TabSelectionData
  */
 
-const FOLLOW_UP_QTY = 2;
 // Stand-in "error" for invalid message data, which has no error object of its
 // own. Reusing one object lets dispatchClientError's dedup skip a burst of
 // repeated invalid-data reports instead of sending an IPC message each time.
@@ -163,6 +163,7 @@ export class AIChatContent extends MozLitElement {
   #scrollRafId = null;
   #removeClientErrorListeners = null;
   #pendingAnnouncementMessageId = null;
+  #chatRestoreId = null;
   #scrollPositions = new Map();
   #actionResultExpandState = new Map();
   #uiRenderMap = null;
@@ -316,6 +317,9 @@ export class AIChatContent extends MozLitElement {
    * Initialize event listeners for AI chat content events
    */
   #initEventListeners() {
+    this.addEventListener("aitab-tool-ui:state-changed", () =>
+      this.#scrollHandler?.()
+    );
     this.addEventListener(
       "aiChatContentActor:message",
       this.messageEvent.bind(this)
@@ -386,6 +390,12 @@ export class AIChatContent extends MozLitElement {
       if (messageId && messageId === this.#pendingAnnouncementMessageId) {
         this.#pendingAnnouncementMessageId = null;
         this.assistantResponseAnnouncement = text || "";
+        this.dispatchEvent(
+          new CustomEvent("AIChatContent:AssistantMessageRendered", {
+            bubbles: true,
+            detail: { messageId },
+          })
+        );
       }
     });
   }
@@ -698,7 +708,7 @@ export class AIChatContent extends MozLitElement {
         this.#setMessageComplete(message);
         break;
       case "restored-all-messages-in-a-conversation":
-        this.#restoreChatScrollPosition(message.convId);
+        this.#restoreChatScrollPosition(message.convId, message.restoreId);
         break;
       // Used to clear the conversation state via side effects ( new conv id )
       case "clear-conversation":
@@ -821,16 +831,9 @@ export class AIChatContent extends MozLitElement {
     );
   }
 
-  async #restoreChatScrollPosition(convId) {
+  async #restoreChatScrollPosition(convId, restoreId) {
+    this.#chatRestoreId = restoreId;
     await this.updateComplete;
-
-    // Making sure we check if convId hasn't changed while we awaited
-    const lastMessage = this.conversationState.findLast(
-      m => m.convId === convId
-    );
-    if (!lastMessage) {
-      return;
-    }
 
     // Wait a frame to ensure the footer and its children are visible
     await new Promise(r =>
@@ -838,7 +841,11 @@ export class AIChatContent extends MozLitElement {
     );
 
     const wrapper = this.#wrapper;
-    if (!wrapper) {
+    if (
+      !wrapper ||
+      this.#chatRestoreId !== restoreId ||
+      this.conversationState.findLast(Boolean)?.convId !== convId
+    ) {
       return;
     }
 
@@ -859,17 +866,23 @@ export class AIChatContent extends MozLitElement {
         top: savedPosition.scrollTop,
         behavior: "instant",
       });
-      return;
+    } else {
+      const lastChild = this.shadowRoot.querySelector(
+        ".chat-inner-wrapper"
+      )?.lastElementChild;
+      if (lastChild) {
+        lastChild.scrollIntoView({ block: "end", behavior: "instant" });
+      } else {
+        wrapper.scrollTo({ top: wrapper.scrollHeight, behavior: "instant" });
+      }
     }
 
-    const lastChild = this.shadowRoot.querySelector(
-      ".chat-inner-wrapper"
-    )?.lastElementChild;
-    if (lastChild) {
-      lastChild.scrollIntoView({ block: "end", behavior: "instant" });
-      return;
-    }
-    wrapper.scrollTo({ top: wrapper.scrollHeight, behavior: "instant" });
+    this.dispatchEvent(
+      new CustomEvent("AIChatContent:ConversationRestored", {
+        bubbles: true,
+        detail: { restoreId },
+      })
+    );
   }
 
   get #kitMention() {
@@ -935,6 +948,7 @@ export class AIChatContent extends MozLitElement {
 
     // If the conversation ID has changed, reset the conversation state
     if (convIdChanged || isReloadingSameConvo) {
+      this.#chatRestoreId = null;
       this.conversationState = [];
       this.followUpSuggestions = [];
       this.#clearAssistantResponseAnnouncement();
@@ -1093,8 +1107,6 @@ export class AIChatContent extends MozLitElement {
       content,
       memoriesApplied,
       showMemoriesCallout,
-      webSearchQueries = [],
-      followUpSuggestions = [],
       isPreviousMessage,
       toolUIData,
       toolUIDraft,
@@ -1120,10 +1132,7 @@ export class AIChatContent extends MozLitElement {
       return;
     }
 
-    // favor web search display over follow ups.
-    this.followUpSuggestions = webSearchQueries.length
-      ? []
-      : followUpSuggestions.slice(0, FOLLOW_UP_QTY);
+    this.followUpSuggestions = getFollowUpSuggestions(event.detail);
 
     const isLastChunk =
       !!isPreviousMessage || !!this.conversationState[ordinal]?.isLastChunk;
@@ -1569,6 +1578,7 @@ export class AIChatContent extends MozLitElement {
 
   #renderAITab(msg) {
     return html`<aitab-tool-ui
+      .messageId=${msg.messageId}
       .state=${msg.toolUIData.properties?.state ?? STATE_CHOOSE}
       .title=${msg.toolUIData.properties?.title ?? ""}
       .viewerURL=${msg.toolUIData.properties?.viewerURL ?? ""}
