@@ -1314,9 +1314,14 @@ static nsLiteralCString sImgSrcMozRemoteImageAllowList[] = {
     "chrome://browser/content/aiwindow/aiWindow.html"_ns,
     "chrome://browser/content/firefoxview/firefoxview.html"_ns,
     "chrome://browser/content/preferences/dialogs/applicationManager.xhtml"_ns,
+    "chrome://browser/content/sidebar/sidebar-opentabs.html"_ns,
     "chrome://browser/content/sidebar/sidebar-syncedtabs.html"_ns,
     "chrome://global/content/aboutProcesses.html"_ns,
     "chrome://mozapps/content/handling/appChooser.xhtml"_ns,
+};
+// img-src moz-extension:
+static nsLiteralCString sImgSrcMozExtensionAllowList[] = {
+    "chrome://browser/content/sidebar/sidebar-customize.html"_ns,
 };
 // img-src data: blob:
 static nsLiteralCString sImgSrcDataBlobAllowList[] = {
@@ -1637,6 +1642,12 @@ class ImgSrcVisitor : public AllowBuiltinSrcVisitor {
     // arbitrary network requests.
     if (scheme == u"moz-remote-image"_ns) {
       if (CheckAllowList(sImgSrcMozRemoteImageAllowList)) {
+        return true;
+      }
+    }
+
+    if (scheme == u"moz-extension"_ns) {
+      if (CheckAllowList(sImgSrcMozExtensionAllowList)) {
         return true;
       }
     }
