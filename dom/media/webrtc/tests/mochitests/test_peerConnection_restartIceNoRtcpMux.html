@@ -25,18 +25,20 @@
 
     addRenegotiation(test.chain,
       [
+        // Since we're restarting ICE, the candidate handlers need to be reset
+        async function PC_LOCAL_SETUP_ICE_HANDLER(test) {
+          await test.pcLocal.endOfTrickleIce;
+          test.pcLocal.setupIceCandidateHandler(test);
+        },
+
+        async function PC_REMOTE_SETUP_ICE_HANDLER(test) {
+          await test.pcRemote.endOfTrickleIce;
+          test.pcRemote.setupIceCandidateHandler(test);
+        },
+
         // causes a full, normal ice restart
         function PC_LOCAL_SET_OFFER_OPTION(test) {
           test.setOfferOptions({ iceRestart: true });
-        },
-        // Make sure we don't get the end of gathering racing against the
-        // setting of the new offer
-        function PC_LOCAL_WAIT_FOR_END_OF_TRICKLE(test) {
-          return test.pcLocal.endOfTrickleIce;
-        },
-        // Expect gathering to start again
-        function PC_LOCAL_SETUP_ICE_HANDLER(test) {
-          test.pcLocal.setupIceCandidateHandler(test);
         },
       ]
     );
