@@ -12,7 +12,7 @@ const { MockEngineManager, MockSearchManager } = ChromeUtils.importESModule(
 const { AuthProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
 );
-const { PURPOSES } = ChromeUtils.importESModule(
+const { MODEL_FEATURES, PURPOSES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 const { AIWindowUI } = ChromeUtils.importESModule(
@@ -40,6 +40,7 @@ const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
 );
 
 const TEST_SYSTEM_PROMPT = "Test system prompt.";
+const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
 
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
@@ -53,10 +54,16 @@ add_setup(async function () {
       ];
     },
   });
-  _setLoadPromptForTesting(async () => TEST_SYSTEM_PROMPT);
+  // Honors the customPrompts pref so set_system_prompt_override still works.
+  _setLoadPromptForTesting(async feature => {
+    const raw = Services.prefs.getStringPref(CUSTOM_PROMPTS_PREF, "");
+    const overrides = raw ? JSON.parse(raw) : {};
+    return overrides[feature] ?? TEST_SYSTEM_PROMPT;
+  });
   registerCleanupFunction(() => {
     IntentClassifier._createEngine.restore();
     _setLoadPromptForTesting(null);
+    Services.prefs.clearUserPref(CUSTOM_PROMPTS_PREF);
   });
 });
 
@@ -619,9 +626,120 @@ add_task(async function test_get_system_prompt_is_null_before_any_turn() {
   }
 });
 
-add_task(async function test_get_last_tools_returns_the_offered_tool_schemas() {
-  const signInStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(true);
-  const mockEngineManager = new MockEngineManager();
+add_task(
+  async function test_set_system_prompt_override_replaces_the_real_prompt() {
+    const signInStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(true);
+    const mockEngineManager = new MockEngineManager();
+    const overrideText =
+      "You are a helpful assistant. Answer every question concisely.";
+
+    try {
+      await handleMessage("set_system_prompt_override", overrideText);
+      await handleMessage("open_sidebar");
+      await handleMessage(
+        "submit_chat_turn",
+        "What are the signature details of Kit?"
+      );
+
+      const { request, respond } = await mockEngineManager.captureRequest({
+        purpose: PURPOSES.CHAT,
+      });
+      const sentSystemMessage = (request.args ?? []).find(
+        message => message.role === "system"
+      );
+      is(
+        sentSystemMessage?.content,
+        overrideText,
+        "The override text was sent to the model as the system message."
+      );
+      respond({
+        text:
+          "Its tail. It isn't just a signature detail, it's part of Kit's " +
+          "personality, helping carry motion and emotion even in still moments.",
+        tokens: null,
+        isPrompt: false,
+      });
+      await handleMessage("wait_for_turn_complete");
+
+      const { systemPrompt } = await handleMessage("get_system_prompt");
+      is(systemPrompt, overrideText, "The override text replaced the prompt.");
+    } finally {
+      await mockEngineManager.cleanupMocks();
+      signInStub.restore();
+      AIWindowUI.closeSidebar(window);
+      await handleMessage("set_system_prompt_override", TEST_SYSTEM_PROMPT);
+    }
+  }
+);
+
+add_task(
+  async function test_set_system_prompt_override_restores_the_original_after_stacking() {
+    const signInStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(true);
+    const mockEngineManager = new MockEngineManager();
+
+    try {
+      await handleMessage("set_system_prompt_override", "Override A");
+      await handleMessage("set_system_prompt_override", "Override B");
+      await handleMessage("set_system_prompt_override", null);
+
+      await handleMessage("open_sidebar");
+      await handleMessage("submit_chat_turn", "Who illustrated Kit?");
+
+      const { request, respond } = await mockEngineManager.captureRequest({
+        purpose: PURPOSES.CHAT,
+      });
+      const sentSystemMessage = (request.args ?? []).find(
+        message => message.role === "system"
+      );
+      is(
+        sentSystemMessage?.content,
+        TEST_SYSTEM_PROMPT,
+        "Clearing after two stacked overrides restores the real prompt, " +
+          "not the first override."
+      );
+      respond({ text: "Marco Palmieri.", tokens: null, isPrompt: false });
+      await handleMessage("wait_for_turn_complete");
+    } finally {
+      await mockEngineManager.cleanupMocks();
+      signInStub.restore();
+      AIWindowUI.closeSidebar(window);
+      await handleMessage("set_system_prompt_override", TEST_SYSTEM_PROMPT);
+    }
+  }
+);
+
+add_task(
+  async function test_set_system_prompt_override_throws_after_a_turn_has_started() {
+    const signInStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(true);
+    const mockEngineManager = new MockEngineManager();
+
+    try {
+      await handleMessage("open_sidebar");
+      await handleMessage("submit_chat_turn", "Who is Firefox's mascot?");
+      await mockEngineManager.respondTo({
+        purpose: PURPOSES.CHAT,
+        response: "Kit.",
+      });
+      await handleMessage("wait_for_turn_complete");
+
+      await Assert.rejects(
+        handleMessage("set_system_prompt_override", "Too late."),
+        /must be called before the active conversation's first submit_chat_turn/,
+        "Setting an override after the active conversation already started a " +
+          "turn throws instead of silently changing its prompt."
+      );
+    } finally {
+      await mockEngineManager.cleanupMocks();
+      signInStub.restore();
+      AIWindowUI.closeSidebar(window);
+    }
+  }
+);
+
+add_task(
+  async function test_get_last_turn_tools_returns_the_offered_tool_schemas() {
+    const signInStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(true);
+    const mockEngineManager = new MockEngineManager();
 
     try {
       await handleMessage("open_sidebar");
