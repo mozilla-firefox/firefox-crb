@@ -428,6 +428,11 @@ export function getAllBrowsingContextsForContext(
         walk(window.docShell.browsingContext);
       }
     }
+  } else if (
+    sessionContext.type == "content-process"
+  ) {
+    // This is xpcshell and only support debugging the whole process, not individual window globals
+    return [];
   } else {
     throw new Error("Unsupported session context type: " + sessionContext.type);
   }

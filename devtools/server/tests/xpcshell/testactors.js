@@ -158,15 +158,7 @@ class TestDescriptorActor extends protocol.Actor {
   }
 
   getWatcher() {
-    const sessionContext = {
-      type: "all",
-      supportedTargets: {},
-      supportedResources: [
-        Resources.TYPES.SOURCE,
-        Resources.TYPES.CONSOLE_MESSAGE,
-        Resources.TYPES.THREAD_STATE,
-      ],
-    };
+    const sessionContext = createContentProcessSessionContext();
     const watcherActor = new WatcherActor(this.conn, sessionContext);
     return watcherActor;
   }

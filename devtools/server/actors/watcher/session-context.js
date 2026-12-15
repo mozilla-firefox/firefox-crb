@@ -175,10 +175,18 @@ function getWatcherSupportedTargets(type) {
 /**
  * Get the supported resources by the watcher given a session context type.
  *
- * @param {string} _type
+ * @param {string} type
  * @returns {object}
  */
-function getWatcherSupportedResources(_type) {
+function getWatcherSupportedResources(type) {
+  // Xpcshell process only supports a subset of ressources
+  if (type == SESSION_TYPES.CONTENT_PROCESS) {
+    return {
+      [Resources.TYPES.SOURCE]: true,
+      [Resources.TYPES.CONSOLE_MESSAGE]: true,
+      [Resources.TYPES.THREAD_STATE]: true,
+    };
+  }
   return {
     [Resources.TYPES.CONSOLE_MESSAGE]: true,
     [Resources.TYPES.CSS_CHANGE]: true,

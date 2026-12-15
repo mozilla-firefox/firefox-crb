@@ -269,6 +269,10 @@ exports.WatcherActor = class WatcherActor extends Actor {
     }
     this.#watchingForBrowsingContexts = true;
 
+    if (this.sessionContext.type == SESSION_TYPES.CONTENT_PROCESS) {
+      return;
+    }
+
     for (const browsingContext of getAllBrowsingContextsForContext(
       this.sessionContext,
       { onlyTopLevelBrowsingContext: true }
