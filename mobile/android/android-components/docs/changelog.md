@@ -48,6 +48,10 @@ permalink: /changelog/
     * ⚠️ **Breaking change**: `AuthFlowError` is now a sealed interface. Both error types accept a `services: Set<FxaService>` that defaults to empty. [Bug 2085000](https://bugzilla.mozilla.org/show_bug.cgi?id=2085000)
 * **service-firefox-accounts**
     * 🆕 Added `FxaAccountManager.connectSync` and `FxaAccountManager.disconnectSync` to connect and disconnect sync on this device. [Bug 2094119](https://bugzilla.mozilla.org/show_bug.cgi?id=2094119)
+* **concept-engine**
+  * 🆕 Added `Settings.trackerHostsRetentionDays`, `BlockedTrackerHost` and `Engine.getBlockedTrackerHostsByDateRange` to retain and query blocked tracker domains over a date range. [Bug 2100544](https://bugzilla.mozilla.org/show_bug.cgi?id=2100544)
+* **feature-session**
+  * 🆕 Added `TrackingProtectionUseCases.FetchBlockedTrackerHostsUseCase` (`fetchBlockedTrackerHosts`) to fetch blocked tracker hosts over a date range. [Bug 2100544](https://bugzilla.mozilla.org/show_bug.cgi?id=2100544)
 
 # 163.0
 * **compose-base**
