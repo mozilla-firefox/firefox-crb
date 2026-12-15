@@ -198,6 +198,7 @@
   "gSharedTabWarning",
   "gPageStyleMenu",
   "gProfiles",
+  "CaptivePortalWatcher",
   "ContentPrefService2",
   "classifierService",
   "Favicons",

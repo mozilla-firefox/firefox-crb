@@ -54,7 +54,7 @@ category browser-window-domcontentloaded moz-src:///browser/components/customiza
 category browser-window-domcontentloaded chrome://browser/content/browser-addons.js gUnifiedExtensions.init
 category browser-window-domcontentloaded chrome://browser/content/browser.js FirefoxViewHandler.init
 
-category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
+category browser-window-load-before-sessionstore-init moz-src:///browser/modules/CaptivePortalWatcher.sys.mjs CaptivePortalWatcher.init
 category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
 category browser-window-load-before-sessionstore-init chrome://browser/content/sidebar/browser-sidebar.js SidebarController.init
 category browser-window-load-before-sessionstore-init chrome://browser/content/downloads/indicator.js DownloadsButton.init
@@ -105,7 +105,7 @@ category browser-window-delayed-startup moz-src:///browser/modules/DataNotificat
 category browser-window-delayed-startup moz-src:///browser/modules/DevelopmentHelpers.sys.mjs DevelopmentHelpers.init
 #endif
 category browser-window-delayed-startup chrome://browser/content/browser-addons.js gExtensionsNotifications.init
-category browser-window-delayed-startup chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.delayedStartup
+category browser-window-delayed-startup moz-src:///browser/modules/CaptivePortalWatcher.sys.mjs CaptivePortalWatcher.delayedStartup
 
 # browser-window-sessionstore-initialized is fired from the window's delayed startup once SessionStore is initialized.
 category browser-window-sessionstore-initialized chrome://browser/content/browser.js#gRestoreLastSessionObserver gRestoreLastSessionObserver.init
@@ -144,7 +144,7 @@ category browser-window-unload-begin chrome://browser/content/browser.js gUIDens
 
 category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
 category browser-window-unload chrome://browser/content/sidebar/browser-sidebar.js SidebarController.uninit
-category browser-window-unload chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.uninit
+category browser-window-unload moz-src:///browser/modules/CaptivePortalWatcher.sys.mjs CaptivePortalWatcher.uninit
 category browser-window-unload moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.uninitWindow
 category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js ToolbarKeyboardNavigator.uninit
 # `#<id>` suffix disambiguates multiple consumers in the same module; see

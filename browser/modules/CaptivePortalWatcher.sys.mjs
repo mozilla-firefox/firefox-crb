@@ -2,7 +2,59 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-class CaptivePortalWatcherController {
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+});
+
+/**
+ * Shows the captive portal notification and login tab in a browser window.
+ * Each window has its own instance, which `forWindow` creates on first use and
+ * `init` sets up.
+ */
+export class CaptivePortalWatcher {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {CaptivePortalWatcher} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = CaptivePortalWatcher.#instances.get(window);
+    if (!instance) {
+      instance = new CaptivePortalWatcher(window);
+      CaptivePortalWatcher.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    CaptivePortalWatcher.forWindow(window).init();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static delayedStartup(window) {
+    CaptivePortalWatcher.forWindow(window).delayedStartup();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    let instance = CaptivePortalWatcher.#instances.get(window);
+    if (instance) {
+      instance.uninit();
+      CaptivePortalWatcher.#instances.delete(window);
+    }
+  }
+
   // This is the value used to identify the captive portal notification.
   static #PORTAL_NOTIFICATION_VALUE = "captive-portal-detected";
 
@@ -53,7 +105,7 @@ class CaptivePortalWatcherController {
 
   get #captivePortalNotification() {
     return this.#window.gNotificationBox.getNotificationWithValue(
-      CaptivePortalWatcherController.#PORTAL_NOTIFICATION_VALUE
+      CaptivePortalWatcher.#PORTAL_NOTIFICATION_VALUE
     );
   }
 
@@ -75,7 +127,7 @@ class CaptivePortalWatcherController {
       this.#captivePortalDetected();
 
       // Automatically open a captive portal tab if there's no other browser window.
-      if (BrowserWindowTracker.windowCount == 1) {
+      if (lazy.BrowserWindowTracker.windowCount == 1) {
         this.ensureCaptivePortalTab();
       }
     } else if (this.#cps.state == this.#cps.UNKNOWN) {
@@ -180,7 +232,7 @@ class CaptivePortalWatcherController {
     // We set explicit permissions for regular and private browsing windows to keep permissions
     // separate.
     let canonicalURI = Services.io.newURI(this.canonicalURL);
-    let isPrivate = PrivateBrowsingUtils.isWindowPrivate(this.#window);
+    let isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(this.#window);
     let principal = Services.scriptSecurityManager.createContentPrincipal(
       canonicalURI,
       {
@@ -194,7 +246,7 @@ class CaptivePortalWatcherController {
       Ci.nsIPermissionManager.ALLOW_ACTION,
       Ci.nsIPermissionManager.EXPIRE_SESSION
     );
-    let win = BrowserWindowTracker.getTopWindow();
+    let win = lazy.BrowserWindowTracker.getTopWindow();
     // Used by tests: ignore the main test window in order to enable testing of
     // the case where we have no open windows.
     if (win?.document.documentElement.getAttribute("ignorecaptiveportal")) {
@@ -390,7 +442,7 @@ class CaptivePortalWatcherController {
     };
 
     this.#notificationPromise = gNotificationBox.appendNotification(
-      CaptivePortalWatcherController.#PORTAL_NOTIFICATION_VALUE,
+      CaptivePortalWatcher.#PORTAL_NOTIFICATION_VALUE,
       {
         label: { "l10n-id": "captive-portal-info-message" },
         priority: gNotificationBox.PRIORITY_INFO_MEDIUM,
@@ -435,5 +487,3 @@ class CaptivePortalWatcherController {
     gBrowser.selectedTab = tab;
   }
 }
-
-var CaptivePortalWatcher = new CaptivePortalWatcherController(window);
