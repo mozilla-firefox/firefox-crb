@@ -133,10 +133,7 @@ void EncoderTemplate<EncoderType>::Configure(const ConfigType& aConfig,
   // Clone a ConfigType as the active Encode config.
   RefPtr<ConfigTypeInternal> config =
       EncoderType::CreateConfigInternal(aConfig);
-  if (!config) {
-    CloseInternal(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
-    return;
-  }
+  MOZ_ASSERT(config, "The config was validated above");
 
   // Audio encoders are all software, no need to do anything.
   if constexpr (std::is_same_v<ConfigType, VideoEncoderConfig>) {
@@ -336,12 +333,7 @@ template <typename EncoderType>
 void EncoderTemplate<EncoderType>::CloseInternal(const nsresult& aResult) {
   AssertIsOnOwningThread();
   MOZ_ASSERT(aResult != NS_ERROR_DOM_ABORT_ERR, "Use CloseInternalWithAbort");
-
-  // Return early if already closed. This can happen when async error handling
-  // tasks race with user-initiated close().
-  if (mState == CodecState::Closed) {
-    return;
-  }
+  MOZ_ASSERT(mState == CodecState::Configured);
 
   auto r = ResetInternal(aResult);
   if (r.isErr()) {
@@ -644,6 +636,25 @@ void EncoderTemplate<EncoderType>::QueueATask(const char* aName,
 }
 
 template <typename EncoderType>
+void EncoderTemplate<EncoderType>::QueueErrorTask(const char* aName,
+                                                  const nsresult& aResult) {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(mState == CodecState::Configured);
+
+  QueueATask(aName, [self = RefPtr{this}, aResult, gen = mResetGeneration]()
+                        MOZ_CAN_RUN_SCRIPT_BOUNDARY {
+                          // A reset after the error was found drops it, even
+                          // if the encoder has been configured again since.
+                          if (gen != self->mResetGeneration) {
+                            LOG("{} {} drops an error found before a reset",
+                                EncoderType::Name.get(), fmt::ptr(self.get()));
+                            return;
+                          }
+                          self->CloseInternal(aResult);
+                        });
+}
+
+template <typename EncoderType>
 MessageProcessedResult EncoderTemplate<EncoderType>::ProcessConfigureMessage(
     RefPtr<ConfigureMessage> aMessage) {
   AssertIsOnOwningThread();
@@ -666,13 +677,8 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessConfigureMessage(
     LOGE("{} {} ProcessConfigureMessage error (sync): Not supported",
          EncoderType::Name.get(), fmt::ptr(this));
     mProcessingMessage = nullptr;
-    QueueATask(
-        "Error while configuring encoder",
-        [self = RefPtr(this)]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-          LOGE("{} {} ProcessConfigureMessage (async close): Not supported",
-               EncoderType::Name.get(), fmt::ptr(self.get()));
-          self->CloseInternal(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
-        });
+    QueueErrorTask("Error while configuring encoder",
+                   NS_ERROR_DOM_NOT_SUPPORTED_ERR);
     return MessageProcessedResult::Processed;
   }
 
@@ -733,12 +739,8 @@ void EncoderTemplate<EncoderType>::DrainAndReconfigure(
                   "reconfigure: {}",
                   EncoderType::Name.get(), fmt::ptr(self.get()), id,
                   error.Description().get());
-              self->QueueATask(
-                  "Error during drain during reconfigure",
-                  [self = RefPtr{self}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                    self->CloseInternal(
-                        NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
-                  });
+              self->QueueErrorTask("Error during drain during reconfigure",
+                                   NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
               return;
             }
 
@@ -872,15 +874,9 @@ void EncoderTemplate<EncoderType>::Configure(
         "failed",
         EncoderType::Name.get(), fmt::ptr(this));
     mProcessingMessage = nullptr;
-    QueueATask(
+    QueueErrorTask(
         "Error when configuring encoder (encoder agent creation failed)",
-        [self = RefPtr(this)]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-          LOGE(
-              "{} {} ProcessConfigureMessage (async close): encoder agent "
-              "creation failed",
-              EncoderType::Name.get(), fmt::ptr(self.get()));
-          self->CloseInternal(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
-        });
+        NS_ERROR_DOM_NOT_SUPPORTED_ERR);
     return;
   }
 
@@ -921,11 +917,8 @@ void EncoderTemplate<EncoderType>::Configure(
                       EncoderType::Name.get(), fmt::ptr(self.get()), id,
                       error.Description().get());
 
-                 self->QueueATask(
-                     "Error during configure",
-                     [self = RefPtr{self}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                       self->CloseInternal(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
-                     });
+                 self->QueueErrorTask("Error during configure",
+                                      NS_ERROR_DOM_NOT_SUPPORTED_ERR);
                  return;
                }
 
@@ -968,10 +961,8 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessEncodeMessage(
   // data is invalid.
   auto closeOnError = [&]() {
     mProcessingMessage = nullptr;
-    QueueATask("Error during encode",
-               [self = RefPtr{this}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                 self->CloseInternal(NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
-               });
+    QueueErrorTask("Error during encode",
+                   NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
     return MessageProcessedResult::Processed;
   };
 
@@ -1013,12 +1004,8 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessEncodeMessage(
                  LOGE("{} {}, EncoderAgent #{} {} failed: {}",
                       EncoderType::Name.get(), fmt::ptr(self.get()), id,
                       msgStr.get(), error.Description().get());
-                 self->QueueATask(
-                     "Error during encode runnable",
-                     [self = RefPtr{self}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                       self->CloseInternal(
-                           NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
-                     });
+                 self->QueueErrorTask("Error during encode runnable",
+                                      NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
                  return;
                }
 
@@ -1082,9 +1069,9 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessFlushMessage(
   mAgent->Drain()
       ->Then(GetCurrentSerialEventTarget(), __func__,
              [self = RefPtr{this}, id = mAgent->mId, aMessage,
-              m = std::move(marker),
-              this](EncoderAgent::EncodePromise::ResolveOrRejectValue&&
-                        aResult) mutable {
+              m = std::move(marker)](
+                 EncoderAgent::EncodePromise::ResolveOrRejectValue&&
+                     aResult) mutable {
                MOZ_ASSERT(self->mProcessingMessage);
                MOZ_ASSERT(self->mProcessingMessage->AsFlushMessage());
                MOZ_ASSERT(self->mState == CodecState::Configured);
@@ -1112,16 +1099,11 @@ MessageProcessedResult EncoderTemplate<EncoderType>::ProcessFlushMessage(
                       error.Description().get());
                  // Reject with an EncodingError instead of the error we got
                  // above.
-                 self->QueueATask(
-                     "Error during flush runnable",
-                     [self = RefPtr{this}]() MOZ_CAN_RUN_SCRIPT_BOUNDARY {
-                       // If Reset() was invoked before this task executes, the
-                       // promise in mPendingFlushPromises is handled there.
-                       // Otherwise, the promise is going to be rejected by
-                       // CloseInternal() below.
-                       self->CloseInternal(
-                           NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
-                     });
+                 // If the encoder is reset before the task runs, the reset
+                 // rejects the promise in mPendingFlushPromises. Otherwise,
+                 // the task does when it closes the encoder.
+                 self->QueueErrorTask("Error during flush runnable",
+                                      NS_ERROR_DOM_ENCODING_NOT_SUPPORTED_ERR);
                  return;
                }
 
