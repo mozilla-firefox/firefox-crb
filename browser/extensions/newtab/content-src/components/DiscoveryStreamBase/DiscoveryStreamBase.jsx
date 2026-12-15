@@ -16,7 +16,6 @@ import {
   keepOnlySections,
   selectLayoutRender,
 } from "content-src/lib/selectLayoutRender";
-import { TopSites } from "content-src/components/TopSites/TopSites";
 import { CardSections } from "../DiscoveryStreamComponents/CardSections/CardSections";
 import { Widgets } from "content-src/components/Widgets/Widgets";
 import { Spaces } from "content-src/components/Spaces/Spaces";
@@ -31,13 +30,7 @@ import {
   resolveThematicSpaces,
   SPACE_IDS,
 } from "common/PageLayoutVariants.mjs";
-import {
-  ASROUTER_NEWTAB_MESSAGE_POSITIONS,
-  shouldShowASRouterNewTabMessage,
-} from "../../lib/asrouter-message-utils.mjs";
 import { ErrorBoundary } from "content-src/components/ErrorBoundary/ErrorBoundary";
-import { MessageWrapper } from "content-src/components/MessageWrapper/MessageWrapper";
-import { ExternalComponentWrapper } from "content-src/components/ExternalComponentWrapper/ExternalComponentWrapper";
 
 const ALLOWED_CSS_URL_PREFIXES = [
   "chrome://",
@@ -131,22 +124,12 @@ export class _DiscoveryStreamBase extends React.PureComponent {
   }
 
   renderComponent(component) {
-    // @nova-cleanup(remove-conditional): Nova is always on; delete this const and collapse every novaEnabled branch below.
-    const novaEnabled = true;
     switch (component.type) {
       case "Highlights":
         return <Highlights />;
       case "TopSites":
-        // @nova-cleanup(remove-conditional): Remove this guard when DiscoveryStreamBase
-        // is no longer used in the Nova layout
-        if (novaEnabled) {
-          return null;
-        }
-        return (
-          <div className="ds-top-sites">
-            <TopSites isFixed={true} title={component.header?.title} />
-          </div>
-        );
+        // Base.jsx renders top sites.
+        return null;
       case "SectionTitle":
         return <SectionTitle header={component.header} />;
       case "Navigation":
@@ -236,8 +219,6 @@ export class _DiscoveryStreamBase extends React.PureComponent {
       prefs: this.props.Prefs.values,
       locale,
     });
-    // @nova-cleanup(remove-conditional): Delete this line; remove all !novaEnabled guards on ASRouterNewTabMessage blocks below.
-    const novaEnabled = true;
     const sectionsEnabled =
       this.props.Prefs.values["discoverystream.sections.enabled"];
     const reportAdsEnabled =
@@ -461,14 +442,6 @@ export class _DiscoveryStreamBase extends React.PureComponent {
           <ReportContent spocs={DiscoveryStream.spocs} />
         )}
 
-        {/**
-         * The ABOVE_TOPSITES ASRouterNewTabMessage rendering actually occurs in Base.jsx
-         * for silly reasons. Essentially, it's easier for the browser_asrouter_newtab_message
-         * mochitest-browser test to render a test message if it doesn't have to rely on
-         * DiscoveryStreamBase being rendered. Thankfully, this can all be removed
-         * after Nova ships.
-         */}
-
         {topSites &&
           this.renderLayout([
             {
@@ -477,26 +450,6 @@ export class _DiscoveryStreamBase extends React.PureComponent {
               sectionType: "topsites",
             },
           ])}
-
-        {
-          // @nova-cleanup(remove-conditional): Remove this entire block; Base.jsx handles ABOVE_WIDGETS in the Nova layout.
-        }
-        {!novaEnabled &&
-          shouldShowASRouterNewTabMessage(
-            this.props.Messages,
-            "ASRouterNewTabMessage",
-            ASROUTER_NEWTAB_MESSAGE_POSITIONS.ABOVE_WIDGETS
-          ) && (
-            <ErrorBoundary>
-              <MessageWrapper dispatch={this.props.dispatch}>
-                <ExternalComponentWrapper
-                  type="ASROUTER_NEWTAB_MESSAGE"
-                  messageData={this.props.Messages.messageData}
-                  className="asrouter-newtab-message-wrapper"
-                />
-              </MessageWrapper>
-            </ErrorBoundary>
-          )}
 
         {spacesActive ? (
           <Spaces
@@ -511,27 +464,6 @@ export class _DiscoveryStreamBase extends React.PureComponent {
         ) : (
           <React.Fragment>
             {widgetsGroup}
-
-            {
-              //@nova-cleanup(remove-conditional): Remove this entire block; in the Nova layout Base.jsx passes ABOVE_CONTENT_FEED in via the aboveContentFeed prop below. */
-            }
-            {!novaEnabled &&
-              shouldShowASRouterNewTabMessage(
-                this.props.Messages,
-                "ASRouterNewTabMessage",
-                ASROUTER_NEWTAB_MESSAGE_POSITIONS.ABOVE_CONTENT_FEED
-              ) && (
-                <ErrorBoundary>
-                  <MessageWrapper dispatch={this.props.dispatch}>
-                    <ExternalComponentWrapper
-                      type="ASROUTER_NEWTAB_MESSAGE"
-                      messageData={this.props.Messages.messageData}
-                      className="asrouter-newtab-message-wrapper"
-                    />
-                  </MessageWrapper>
-                </ErrorBoundary>
-              )}
-
             {contentGroupFor(null)}
             {highlightsGroup}
           </React.Fragment>
@@ -581,7 +513,6 @@ export class _DiscoveryStreamBase extends React.PureComponent {
 
 export const DiscoveryStreamBase = connect(state => ({
   DiscoveryStream: state.DiscoveryStream,
-  Messages: state.Messages,
   Prefs: state.Prefs,
   Sections: state.Sections,
   document: globalThis.document,
