@@ -6750,6 +6750,8 @@ void PresShell::SyncPaintFallback(nsIFrame* aFrame, WindowRenderer* aRenderer) {
 
   PaintInternal(aFrame, aRenderer, PaintInternalFlags::PaintComposite);
   GetPresContext()->NotifyDidPaintForSubtree();
+  GetPresContext()->NotifyPaintTimingPresentedForSubtree(TransactionId{},
+                                                         TimeStamp());
 }
 
 void PresShell::PaintInternal(nsIFrame* aFrame, WindowRenderer* aRenderer,
