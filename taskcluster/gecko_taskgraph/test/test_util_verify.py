@@ -189,5 +189,42 @@ def test_verify_shipping_no_gradle_cache(attributes, cache, raises):
         verify_shipping_no_gradle_cache(task, None, None, None, None)
 
 
+@pytest.mark.parametrize(
+    "loader,num_pushes,expected",
+    (
+        pytest.param("bugbug", 10, [("repo", "autoland", 140, 10)], id="expanded"),
+        pytest.param("bugbug", 1, [], id="regular"),
+        pytest.param("default", 10, [], id="default-loader"),
+    ),
+)
+def test_prefetch_previous_push_schedules(monkeypatch, loader, num_pushes, expected):
+    """The results for the previous pushes are fetched when the parameters are
+    verified, before the kinds are loaded, whatever generates the graph."""
+    assert gecko_taskgraph.util.verify.prefetch_previous_push_schedules in (
+        v.func
+        for v in gecko_taskgraph.util.verify.verifications._verifications["parameters"]
+    )
+
+    calls = []
+
+    def fake_previous_push_schedules(*args):
+        calls.append(args)
+        raise gecko_taskgraph.util.verify.PushDataUnavailable("unavailable")
+
+    monkeypatch.setattr(
+        gecko_taskgraph.util.verify,
+        "previous_push_schedules",
+        fake_previous_push_schedules,
+    )
+    gecko_taskgraph.util.verify.prefetch_previous_push_schedules({
+        "bugbug_num_pushes": num_pushes,
+        "head_repository": "repo",
+        "project": "autoland",
+        "pushlog_id": "140",
+        "test_manifest_loader": loader,
+    })
+    assert calls == expected
+
+
 if __name__ == "__main__":
     main()
