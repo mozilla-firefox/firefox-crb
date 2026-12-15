@@ -326,6 +326,8 @@ export class GeckoViewStartup {
             "GeckoView:Translations:GetNeverTranslateSpecifiedSites",
             "GeckoView:Translations:SetNeverTranslateSpecifiedSite",
             "GeckoView:Translations:GetTranslateDownloadSize",
+            "GeckoView:Translations:PrepareTextTranslation",
+            "GeckoView:Translations:TranslateText",
           ],
         });
 
