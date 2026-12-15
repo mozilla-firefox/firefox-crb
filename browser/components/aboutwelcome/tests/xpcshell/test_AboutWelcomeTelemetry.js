@@ -426,6 +426,10 @@ add_task(async function test_smart_window_user_feedback_data() {
       },
       "microsurvey.smart_window.chat is set with normalized body on microsurvey ping."
     );
+    Assert.ok(
+      !Glean.microsurveySmartWindow.toolConversation.testGetValue(),
+      "Existing chat feedback does not record a tool conversation."
+    );
   });
   await AWTelemetry.sendTelemetry({
     event_context: {
@@ -492,6 +496,10 @@ add_task(async function test_smart_window_user_feedback_data() {
     Assert.ok(
       !Glean.microsurveySmartWindow.chat.testGetValue(),
       "chat is not set when chat is null."
+    );
+    Assert.ok(
+      !Glean.microsurveySmartWindow.toolConversation.testGetValue(),
+      "tool_conversation is not set when sending user feedback outside of a smart page."
     );
   });
   await AWTelemetry.sendTelemetry({
