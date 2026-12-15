@@ -26,8 +26,8 @@ function actionsJSON(actions) {
 }
 
 /**
- * Sets the prompt pref, asks for suggestions and returns the user message the
- * chat model gets.
+ * Sets the prompt, asks for suggestions and returns the user message the
+ * model gets.
  *
  * @param {AIWindowTestPage} page
  * @param {?string} prompt - null for the default prompt.
@@ -372,8 +372,8 @@ describe("Smart actions toolbar prompt", () => {
     );
   });
 
-  it("uses the default prompt for an empty override", async () => {
-    const { content } = await capturePrompt(page, "");
+  it("reads the page text for the default prompt", async () => {
+    const { content } = await capturePrompt(page, null);
     Assert.stringContains(
       content,
       "Simmer the beans with smoked paprika for an hour.",
