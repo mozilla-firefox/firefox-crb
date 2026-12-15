@@ -10,6 +10,7 @@
 #include "mozilla/dom/BufferSourceBindingFwd.h"
 #include "mozilla/dom/NonRefcountedDOMObject.h"
 #include "mozilla/dom/TestFunctionsBinding.h"
+#include "mozilla/dom/UnionTypes.h"
 #include "nsString.h"
 #include "nsWrapperCache.h"
 
@@ -117,6 +118,58 @@ class TestFunctions : public NonRefcountedDOMObject {
                                          const Optional<uint32_t>& aLength) {
     return true;
   }
+
+  static void UnionOverload(GlobalObject& aGlobal,
+                            const Nullable<int32_t>& aArg, nsAString& aRetVal);
+  static void UnionOverload(GlobalObject& aGlobal, const ObjectOrString& aArg,
+                            nsAString& aRetVal);
+  static void NullableUnionOverload(GlobalObject& aGlobal,
+                                    const nsAString& aArg, nsAString& aRetVal);
+  static void NullableUnionOverload(GlobalObject& aGlobal,
+                                    const Nullable<ObjectOrLong>& aArg,
+                                    nsAString& aRetVal);
+  static void BooleanOrLongOverload(GlobalObject& aGlobal,
+                                    const nsAString& aArg, nsAString& aRetVal);
+  static void BooleanOrLongOverload(GlobalObject& aGlobal,
+                                    const LongOrBoolean& aArg,
+                                    nsAString& aRetVal);
+  static void NumericFallbackUnionOverload(GlobalObject& aGlobal,
+                                           const ObjectOrLong& aArg,
+                                           nsAString& aRetVal);
+  static void NumericFallbackUnionOverload(GlobalObject& aGlobal, bool aArg,
+                                           nsAString& aRetVal);
+  static void NullableFallbackUnionOverload(
+      GlobalObject& aGlobal, const Nullable<ObjectOrString>& aArg,
+      nsAString& aRetVal);
+  static void NullableFallbackUnionOverload(GlobalObject& aGlobal, int32_t aArg,
+                                            nsAString& aRetVal);
+  static void EnumUnionOverload(GlobalObject& aGlobal,
+                                const ObjectOrUnionOverloadEnum& aArg,
+                                nsAString& aRetVal);
+  static void EnumUnionOverload(GlobalObject& aGlobal, int32_t aArg,
+                                nsAString& aRetVal);
+  static void OptionalUnionOverload(GlobalObject& aGlobal,
+                                    const Optional<ObjectOrString>& aArg,
+                                    nsAString& aRetVal);
+  static void OptionalUnionOverload(GlobalObject& aGlobal, int32_t aArg,
+                                    nsAString& aRetVal);
+  static void OptionalUnionAndNullableOverload(
+      GlobalObject& aGlobal, const Optional<ObjectOrString>& aArg,
+      nsAString& aRetVal);
+  static void OptionalUnionAndNullableOverload(GlobalObject& aGlobal,
+                                               const Nullable<int32_t>& aArg,
+                                               nsAString& aRetVal);
+  static void SecondArgUnionOverload(GlobalObject& aGlobal, const nsAString& aA,
+                                     const Nullable<int32_t>& aB,
+                                     nsAString& aRetVal);
+  static void SecondArgUnionOverload(GlobalObject& aGlobal, const nsAString& aA,
+                                     const ObjectOrString& aB,
+                                     nsAString& aRetVal);
+  static void StringOrLongUnionOverload(GlobalObject& aGlobal,
+                                        const StringOrLong& aArg,
+                                        nsAString& aRetVal);
+  static void StringOrLongUnionOverload(GlobalObject& aGlobal, bool aArg,
+                                        nsAString& aRetVal);
 
   static already_AddRefed<TestChromeOnlyInterface>
   CreateTestChromeOnlyInterface(GlobalObject& aGlobal);

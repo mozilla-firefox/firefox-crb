@@ -34,6 +34,8 @@ enum StringType {
   "other",        // Anything else.
 };
 
+enum UnionOverloadEnum { "a", "b" };
+
 [Pref="dom.expose_test_interfaces",
  Exposed=Window]
 interface TestFunctions {
@@ -144,6 +146,27 @@ interface TestFunctions {
 
   boolean staticAndNonStaticOverload();
   static boolean staticAndNonStaticOverload(optional unsigned long foo);
+
+  static DOMString unionOverload(optional long? arg = null);
+  static DOMString unionOverload((object or DOMString) arg);
+  static DOMString nullableUnionOverload(DOMString arg);
+  static DOMString nullableUnionOverload((object or long)? arg);
+  static DOMString booleanOrLongOverload(DOMString arg);
+  static DOMString booleanOrLongOverload((long or boolean) arg);
+  static DOMString numericFallbackUnionOverload((object or long) arg);
+  static DOMString numericFallbackUnionOverload(boolean arg);
+  static DOMString nullableFallbackUnionOverload((object or DOMString)? arg);
+  static DOMString nullableFallbackUnionOverload(long arg);
+  static DOMString enumUnionOverload((object or UnionOverloadEnum) arg);
+  static DOMString enumUnionOverload(long arg);
+  static DOMString optionalUnionOverload(optional (object or DOMString) arg);
+  static DOMString optionalUnionOverload(long arg);
+  static DOMString optionalUnionAndNullableOverload(optional (object or DOMString) arg);
+  static DOMString optionalUnionAndNullableOverload(long? arg);
+  static DOMString secondArgUnionOverload(DOMString a, optional long? b = null);
+  static DOMString secondArgUnionOverload(DOMString a, (object or DOMString) b);
+  static DOMString stringOrLongUnionOverload((DOMString or long) arg);
+  static DOMString stringOrLongUnionOverload(boolean arg);
 
   [ChromeOnly, NewObject]
   static TestChromeOnlyInterface createTestChromeOnlyInterface();
