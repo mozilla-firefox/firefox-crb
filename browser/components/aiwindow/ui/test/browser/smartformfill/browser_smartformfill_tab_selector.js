@@ -34,31 +34,19 @@ async function openTabSelector(win, browser, row) {
   const dialogManager = win.gBrowser
     .getTabDialogBox(browser)
     .getTabDialogManager();
-  const editButton = row.renderRoot.querySelector(
+  const selectedRow = await pointerSelectSmartFormFillRow(
+    win,
+    row.closest("panel")
+  );
+  const editButton = selectedRow.renderRoot.querySelector(
     "moz-button.secondary-action"
   );
-
   Assert.ok(editButton, "The edit-sources button should be available");
 
-  const item = row.closest("richlistitem");
-  Assert.ok(item, "The Smart Form Fill autocomplete item should be available");
-
-  EventUtils.synthesizeMouseAtCenter(row, { type: "mousemove" }, win);
-  await waitForAttribute(
-    item,
-    "selected",
-    () => item.hasAttribute("selected"),
-    "Waiting for the Smart Form Fill row to be pointer-selected"
-  );
+  const opened = waitForFormFillDialog(dialogManager, "ai-sff-tab-selector");
   EventUtils.synthesizeMouseAtCenter(editButton.buttonEl, {}, win);
 
-  await TestUtils.waitForCondition(
-    () => dialogManager._dialogs.length === 1,
-    "Waiting for the tab-selector dialog"
-  );
-
-  const dialog = dialogManager._dialogs[0];
-  await dialog._dialogReady;
+  const dialog = await opened;
 
   const dialogWindow = dialog._frame.contentWindow;
   const tabSelector = dialogWindow.document.querySelector(
@@ -146,13 +134,18 @@ async function closeDialogAndWaitForAutocomplete(
   closeDialog
 ) {
   const popupShown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  const dialog = dialogManager.dialogs.find(candidate =>
+    candidate._frame.contentDocument.querySelector("ai-sff-tab-selector")
+  );
+  const closed = BrowserTestUtils.waitForEvent(
+    dialogManager._dialogStack,
+    "dialogclose",
+    false,
+    event => event.detail.dialog === dialog
+  );
   closeDialog();
 
-  await TestUtils.waitForCondition(
-    () => !dialogManager._dialogs.length,
-    "Waiting for the tab-selector dialog to close"
-  );
-  await popupShown;
+  await Promise.all([closed, popupShown]);
 
   return getSmartFormFillRow(popup);
 }
