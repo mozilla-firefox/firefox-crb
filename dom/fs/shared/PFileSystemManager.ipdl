@@ -97,6 +97,8 @@ union FileSystemGetEntriesResponse
 struct FileSystemGetFileRequest
 {
   EntryId entryId;
+  // Only for chrome callers: the File reads the current contents of the file.
+  bool live;
 };
 
 /**

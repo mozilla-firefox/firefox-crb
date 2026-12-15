@@ -41,8 +41,9 @@ class FileSystemRequestHandler {
                              const FileSystemChildMetadata& aFile, bool aCreate,
                              RefPtr<Promise> aPromise, ErrorResult& aError);
 
+  // A live file reads the current contents of the file.
   virtual void GetFile(RefPtr<FileSystemManager>& aManager,
-                       const FileSystemEntryMetadata& aFile,
+                       const FileSystemEntryMetadata& aFile, bool aLive,
                        RefPtr<Promise> aPromise, ErrorResult& aError);
 
   virtual void GetAccessHandle(RefPtr<FileSystemManager>& aManager,
