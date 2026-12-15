@@ -35,7 +35,9 @@
 #include "mozilla/dom/WorkerRunnable.h"
 #include "mozilla/dom/WorkletGlobalScope.h"
 #include "mozilla/dom/WorkletImpl.h"
-#include "mozilla/webgpu/PipelineError.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/PipelineError.h"
+#endif
 #include "nsContentUtils.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsDebug.h"
@@ -753,11 +755,13 @@ void Promise::MaybeReject(const RefPtr<MediaStreamError>& aArg) {
   MaybeSomething(aArg, &Promise::MaybeReject);
 }
 
+#ifdef MOZ_WEBGPU
 void Promise::MaybeReject(const RefPtr<webgpu::PipelineError>& aArg) {
   NS_ASSERT_OWNINGTHREAD(Promise);
 
   MaybeSomething(aArg, &Promise::MaybeReject);
 }
+#endif
 
 void Promise::MaybeRejectWithUndefined() {
   NS_ASSERT_OWNINGTHREAD(Promise);

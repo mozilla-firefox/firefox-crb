@@ -39,7 +39,9 @@ Navigator includes NavigatorStorageUtils;
 Navigator includes NavigatorConcurrentHardware;
 Navigator includes NavigatorStorage;
 Navigator includes NavigatorAutomationInformation;
+#ifdef MOZ_WEBGPU
 Navigator includes NavigatorGPU;
+#endif
 Navigator includes GlobalPrivacyControl;
 
 interface mixin NavigatorID {

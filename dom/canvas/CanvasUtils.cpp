@@ -26,7 +26,9 @@
 #include "mozilla/dom/WorkerRunnable.h"
 #include "mozilla/gfx/Matrix.h"
 #include "mozilla/gfx/gfxVars.h"
-#include "mozilla/webgpu/Instance.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/Instance.h"
+#endif
 #include "nsContentUtils.h"
 #include "nsGfxCIID.h"
 #include "nsICanvasRenderingContextInternal.h"
@@ -582,12 +584,14 @@ bool GetCanvasContextType(const nsAString& str,
     }
   }
 
+#ifdef MOZ_WEBGPU
   if (webgpu::Instance::PrefEnabled() && gfxVars::AllowWebGPU()) {
     if (str.EqualsLiteral("webgpu")) {
       *out_type = dom::CanvasContextType::WebGPU;
       return true;
     }
   }
+#endif
 
   if (str.EqualsLiteral("bitmaprenderer")) {
     *out_type = dom::CanvasContextType::ImageBitmap;

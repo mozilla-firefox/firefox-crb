@@ -18,7 +18,9 @@
 #include "mozilla/layers/ISurfaceAllocator.h"
 #include "mozilla/layers/LayerTreeLog.h"
 #include "mozilla/layers/SharedSurfacesParent.h"
-#include "mozilla/webgpu/WebGPUParent.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/WebGPUParent.h"
+#endif
 #include "nsIThread.h"
 #include "nsThreadUtils.h"
 
@@ -144,6 +146,7 @@ already_AddRefed<dom::PWebGLParent> CanvasManagerParent::AllocPWebGLParent() {
   return MakeAndAddRef<dom::WebGLParent>(mSharedSurfacesHolder, mContentId);
 }
 
+#ifdef MOZ_WEBGPU
 already_AddRefed<webgpu::PWebGPUParent>
 CanvasManagerParent::AllocPWebGPUParent() {
   // As long as we check `dom.webgpu.enabled` here, we don't need to check
@@ -160,6 +163,7 @@ CanvasManagerParent::AllocPWebGPUParent() {
 
   return MakeAndAddRef<webgpu::WebGPUParent>(mContentId);
 }
+#endif
 
 mozilla::ipc::IPCResult CanvasManagerParent::RecvInitialize(
     const uint32_t& aId) {
@@ -211,6 +215,7 @@ mozilla::ipc::IPCResult CanvasManagerParent::RecvGetSnapshot(
     if (!rv) {
       return rv;
     }
+#ifdef MOZ_WEBGPU
   } else if (RefPtr<webgpu::WebGPUParent> webgpu =
                  mozilla::ipc::ActorDynCast<webgpu::WebGPUParent>(actor)) {
     if (aOwnerId.isNothing()) {
@@ -232,6 +237,7 @@ mozilla::ipc::IPCResult CanvasManagerParent::RecvGetSnapshot(
     buffer.surfSize.x = snapshot.width;
     buffer.surfSize.y = snapshot.height;
     buffer.byteStride = snapshot.byteStride;
+#endif
   } else {
     return IPC_FAIL(this, "unsupported protocol");
   }

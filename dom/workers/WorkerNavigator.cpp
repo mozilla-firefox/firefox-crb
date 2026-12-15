@@ -20,7 +20,9 @@
 #include "mozilla/dom/WorkerNavigatorBinding.h"
 #include "mozilla/dom/WorkerStatus.h"
 #include "mozilla/dom/network/Connection.h"
-#include "mozilla/webgpu/Instance.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/Instance.h"
+#endif
 #include "nsCOMPtr.h"
 #include "nsDebug.h"
 #include "nsError.h"
@@ -47,7 +49,9 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(WorkerNavigator)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mStorageManager)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mConnection)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mMediaCapabilities)
+#ifdef MOZ_WEBGPU
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mWebGpu)
+#endif
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mLocks)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mPermissions)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mServiceWorkerContainer)
@@ -88,7 +92,9 @@ void WorkerNavigator::Invalidate() {
 
   mMediaCapabilities = nullptr;
 
+#ifdef MOZ_WEBGPU
   mWebGpu = nullptr;
+#endif
 
   if (mLocks) {
     mLocks->Shutdown();
@@ -277,6 +283,7 @@ dom::MediaCapabilities* WorkerNavigator::MediaCapabilities() {
   return mMediaCapabilities;
 }
 
+#ifdef MOZ_WEBGPU
 webgpu::Instance* WorkerNavigator::Gpu() {
   if (!mWebGpu) {
     WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
@@ -289,6 +296,7 @@ webgpu::Instance* WorkerNavigator::Gpu() {
   }
   return mWebGpu;
 }
+#endif
 
 dom::LockManager* WorkerNavigator::Locks() {
   if (!mLocks) {

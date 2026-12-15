@@ -38,7 +38,9 @@
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/Swizzle.h"
 #include "mozilla/layers/LayersSurfaces.h"
-#include "mozilla/webgpu/ExternalTexture.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/ExternalTexture.h"
+#endif
 #include "nsIPrincipal.h"
 #include "nsIURI.h"
 #include "nsLayoutUtils.h"
@@ -2074,12 +2076,14 @@ void VideoFrame::Close() {
   mDisplaySize = gfx::IntSize();
   mColorSpace = VideoColorSpaceInternal();
 
+#ifdef MOZ_WEBGPU
   for (const auto& weakExternalTexture : mWebGPUExternalTextures) {
     if (auto* externalTexture = weakExternalTexture.get()) {
       externalTexture->Expire();
     }
   }
   mWebGPUExternalTextures.Clear();
+#endif
 
   StopAutoClose();
 }
@@ -2095,10 +2099,12 @@ already_AddRefed<layers::Image> VideoFrame::GetImage() const {
   return do_AddRef(mResource->mImage);
 }
 
+#ifdef MOZ_WEBGPU
 void VideoFrame::TrackWebGPUExternalTexture(
     WeakPtr<webgpu::ExternalTexture> aExternalTexture) {
   mWebGPUExternalTextures.AppendElement(aExternalTexture);
 }
+#endif
 
 nsCString VideoFrame::ToString() const {
   nsCString rv;

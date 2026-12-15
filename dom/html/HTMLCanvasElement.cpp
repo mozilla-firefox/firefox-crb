@@ -44,7 +44,9 @@
 #include "mozilla/layers/CanvasRenderer.h"
 #include "mozilla/layers/WebRenderCanvasRenderer.h"
 #include "mozilla/layers/WebRenderUserData.h"
-#include "mozilla/webgpu/CanvasContext.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/CanvasContext.h"
+#endif
 #include "nsAttrValueInlines.h"
 #include "nsContentUtils.h"
 #include "nsDOMJSUtils.h"
@@ -1760,6 +1762,7 @@ ClientWebGLContext* HTMLCanvasElement::GetWebGLContext() {
   return static_cast<ClientWebGLContext*>(GetCurrentContext());
 }
 
+#ifdef MOZ_WEBGPU
 webgpu::CanvasContext* HTMLCanvasElement::GetWebGPUContext() {
   if (GetCurrentContextType() != CanvasContextType::WebGPU) {
     return nullptr;
@@ -1767,5 +1770,6 @@ webgpu::CanvasContext* HTMLCanvasElement::GetWebGPUContext() {
 
   return static_cast<webgpu::CanvasContext*>(GetCurrentContext());
 }
+#endif
 
 }  // namespace mozilla::dom

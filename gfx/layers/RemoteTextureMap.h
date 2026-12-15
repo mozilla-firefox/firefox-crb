@@ -237,8 +237,10 @@ class RemoteTextureOwnerClient final {
                    const SurfaceDescriptor& aDesc);
   void PushDummyTexture(const RemoteTextureId aTextureId,
                         const RemoteTextureOwnerId aOwnerId);
+#ifdef MOZ_WEBGPU
   webgpu::FrontBufferSnapshot GetLatestBufferSnapshot(
       const RemoteTextureOwnerId aOwnerId);
+#endif
   UniquePtr<TextureData> GetRecycledTextureData(
       const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
       TextureType aTextureType,
@@ -250,10 +252,12 @@ class RemoteTextureOwnerClient final {
       const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
       SurfaceDescriptor::Type aType,
       RemoteTextureOwnerId aOwnerId = RemoteTextureOwnerId());
+#ifdef MOZ_WEBGPU
   std::shared_ptr<webgpu::SharedTexture> GetRecycledSharedTexture(
       const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
       SurfaceDescriptor::Type aType,
       RemoteTextureOwnerId aOwnerId = RemoteTextureOwnerId());
+#endif
 
   const GeckoChildID mForChildID;
 
@@ -297,8 +301,10 @@ class RemoteTextureMap {
                      const RemoteTextureOwnerId aOwnerId,
                      const GeckoChildID aForChildID);
 
+#ifdef MOZ_WEBGPU
   webgpu::FrontBufferSnapshot GetLatestBufferSnapshot(
       const RemoteTextureOwnerId aOwnerId, const GeckoChildID aForChildID);
+#endif
 
   void RegisterTextureOwner(
       const RemoteTextureOwnerId aOwnerId, const GeckoChildID aForChildID,

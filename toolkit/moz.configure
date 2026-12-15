@@ -1330,6 +1330,21 @@ set_config("MOZ_WEBSPEECH", webspeech)
 set_define("MOZ_WEBSPEECH", webspeech)
 
 
+# WebGPU
+# ==============================================================
+option("--disable-webgpu", help="Disable support for WebGPU")
+
+
+@depends("--disable-webgpu")
+def webgpu(value):
+    if value:
+        return True
+
+
+set_config("MOZ_WEBGPU", webgpu)
+set_define("MOZ_WEBGPU", webgpu)
+
+
 # Graphics
 # ==============================================================
 set_config(
@@ -2860,10 +2875,10 @@ set_config("MOZ_ANGLE_METAL_SHADER_COMPILATION", angle_metal_shader_compilation)
 
 
 with only_when(target_is_windows):
-    # We only produce dxc builds for x86_64 and aarch64.
-    @depends(target)
-    def dxc_supports_target(target):
-        return target.cpu in ("x86_64", "aarch64")
+    # We only produce dxc builds for x86_64 and aarch64, and only WebGPU uses it.
+    @depends(target, webgpu)
+    def dxc_supports_target(target, webgpu):
+        return bool(webgpu) and target.cpu in ("x86_64", "aarch64")
 
     @depends(
         target,
