@@ -158,6 +158,26 @@ def test_use_artifact_toolchains(run_transform, use_artifact):
         assert job == linux_build()
 
 
+@pytest.mark.parametrize(
+    "job_name,artifact_job",
+    (
+        pytest.param("linux64-opt", None, id="default-job"),
+        pytest.param(
+            "android-aarch64-lite-opt",
+            "android-aarch64-lite-opt",
+            id="variant-job",
+        ),
+    ),
+)
+def test_use_artifact_job(run_transform, job_name, artifact_job):
+    build = linux_build()
+    build["index"]["job-name"] = job_name
+    params = FakeParameters({"try_task_config": {"use-artifact-builds": True}})
+    [job] = run_transform(use_artifact_transform, [build], kind="build", params=params)
+    assert job["attributes"]["artifact-build"] is True
+    assert job["worker"]["env"].get("MOZ_ARTIFACT_JOB") == artifact_job
+
+
 def keyed_by_project_build():
     return {
         "name": "linux64-enterprise/opt",
