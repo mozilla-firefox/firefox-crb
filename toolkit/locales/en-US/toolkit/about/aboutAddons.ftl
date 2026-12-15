@@ -584,6 +584,11 @@ themes-mode-device =
 themes-mode =
   .aria-label = Appearance
 
+# Shown below the light/dark/device buttons when the active theme has a fixed
+# color scheme, and thus doesn't change when picking any of those modes.
+themes-mode-unsupported-theme =
+  .message = With your current theme, { -brand-product-name } can’t follow your device’s color scheme.
+
 # Heading for the in-product themes picker section in about:addons
 aboutaddons-themes-picker-heading =
     .heading = { -brand-product-name } themes

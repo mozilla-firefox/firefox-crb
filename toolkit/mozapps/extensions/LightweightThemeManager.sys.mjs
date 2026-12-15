@@ -350,4 +350,28 @@ export var LightweightThemeManager = {
   get themeData() {
     return _fallbackThemeData || { theme: null };
   },
+
+  /**
+   * Whether the given theme data has both light and dark variants, either
+   * because it is the default theme or because it has a `dark_theme` entry.
+   */
+  supportsLightAndDark(themeData) {
+    return (
+      !!themeData.darkTheme ||
+      !themeData.theme ||
+      themeData.theme.id == "default-theme@mozilla.org"
+    );
+  },
+
+  /**
+   * Whether the active theme adapts to the system light / dark color scheme
+   * (or the override set via ui.systemUsesDarkTheme).
+   */
+  get themeFollowsSystemColorScheme() {
+    let themeData = this.themeData;
+    return (
+      this.supportsLightAndDark(themeData) ||
+      themeData.theme.color_scheme == "system"
+    );
+  },
 };

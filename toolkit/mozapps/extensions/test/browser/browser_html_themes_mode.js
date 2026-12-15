@@ -203,3 +203,38 @@ add_task(async function test_themes_mode_a11y_label() {
   await closeView(win);
   await SpecialPowers.popPrefEnv();
 });
+
+add_task(async function test_themes_mode_unsupported_theme_message() {
+  const win = await loadInitialView("theme");
+  const themesMode = getThemesMode(win.document);
+  await themesMode.updateComplete;
+
+  const getMessageBar = () =>
+    themesMode.shadowRoot.querySelector(
+      "moz-message-bar[data-l10n-id='themes-mode-unsupported-theme']"
+    );
+
+  Assert.ok(!getMessageBar(), "No message shown with the default theme");
+
+  for (const [themeId, expectMessage] of [
+    ["firefox-compact-light@mozilla.org", true],
+    ["firefox-compact-dark@mozilla.org", true],
+    ["firefox-alpenglow@mozilla.org", false],
+    ["default-theme@mozilla.org", false],
+  ]) {
+    const theme = await AddonManager.getAddonByID(themeId);
+    const themeChanged = TestUtils.topicObserved(
+      "lightweight-theme-styling-update"
+    );
+    await theme.enable();
+    await themeChanged;
+    await themesMode.updateComplete;
+    Assert.equal(
+      !!getMessageBar(),
+      expectMessage,
+      `Message should be ${expectMessage ? "shown" : "hidden"} with ${themeId}`
+    );
+  }
+
+  await closeView(win);
+});
