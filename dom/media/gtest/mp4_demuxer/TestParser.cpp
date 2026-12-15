@@ -7,11 +7,10 @@
 #include "MediaData.h"
 #include "MoofParser.h"
 #include "SampleIterator.h"
-#include "TelemetryFixture.h"
-#include "TelemetryTestHelpers.h"
 #include "gtest/gtest.h"
-#include "js/Conversions.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/glean/DomMediaMp4Metrics.h"
+#include "mozilla/glean/fog_ffi_generated.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/gtest/ScopedPrefSetter.h"
 
@@ -1228,10 +1227,8 @@ TEST(MP4Metadata, EmptyCTTS)
   EXPECT_FALSE(metadata.Crypto().Ref()->valid);
 }
 
-// Fixture so we test telemetry probes.
-class MP4MetadataTelemetryFixture : public TelemetryTestFixture {};
-
-TEST_F(MP4MetadataTelemetryFixture, Telemetry) {
+TEST(MP4Metadata, Telemetry)
+{
   // Helper to fetch the metadata from a file and send telemetry in the process.
   auto UpdateMetadataAndHistograms = [](const char* testFileName) {
     nsTArray<uint8_t> buffer = ReadTestFile(testFileName);
@@ -1261,150 +1258,71 @@ TEST_F(MP4MetadataTelemetryFixture, Telemetry) {
     }
   };
 
-  AutoJSContextWithGlobal cx(mCleanGlobal);
-
-  // Checks the current state of the histograms relating to sample description
+  // Checks the current state of the metrics relating to sample description
   // entries and verifies they're in an expected state.
-  // aExpectedMultipleCodecCounts is a tuple where the first value represents
-  // the number of expected 'false' count, and the second the expected 'true'
-  // count for the sample description entries have multiple codecs histogram.
+  // aExpectedMultipleCodecCounts holds the expected 'false' and 'true' counts
+  // for the sample description entries have multiple codecs metric.
   // aExpectedMultipleCryptoCounts is the same, but for the sample description
-  // entires have multiple crypto histogram.
-  // aExpectedSampleDescriptionEntryCounts is a tuple with 6 values, each is
-  // the expected number of sample description seen. I.e, the first value in the
-  // tuple is the number of tracks we've seen with 0 sample descriptions, the
-  // second value with 1 sample description, and so on up to 5 sample
-  // descriptions. aFileName is the name of the most recent file we've parsed,
-  // and is used to log if our telem counts are not in an expected state.
+  // entires have multiple crypto metric.
+  // aExpectedSampleDescriptionEntryCounts holds the expected number of tracks
+  // seen with 0 sample descriptions, with 1 sample description, and so on.
+  // media.mp4_parse.num_sample_description_entries is a linear distribution
+  // with one bucket per entry count, so index i is the expected count for
+  // bucket i. Every bucket past the end of the list is expected to be empty.
+  // aFileName is the name of the most recent file we've parsed, and is used to
+  // log if our telem counts are not in an expected state.
   auto CheckHistograms =
-      [this, &cx](
-          const std::tuple<uint32_t, uint32_t>& aExpectedMultipleCodecCounts,
-          const std::tuple<uint32_t, uint32_t>& aExpectedMultipleCryptoCounts,
-          const std::tuple<uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
-                           uint32_t>& aExpectedSampleDescriptionEntryCounts,
-          const char* aFileName) {
-        // Get a snapshot of the current histograms
-        JS::Rooted<JS::Value> snapshot(cx.GetJSContext());
-        TelemetryTestHelpers::GetSnapshots(cx.GetJSContext(), mTelemetry,
-                                           "" /* this string is unused */,
-                                           &snapshot, false /* is_keyed */);
+      [](const std::array<uint64_t, 2>& aExpectedMultipleCodecCounts,
+         const std::array<uint64_t, 2>& aExpectedMultipleCryptoCounts,
+         std::initializer_list<uint64_t> aExpectedSampleDescriptionEntryCounts,
+         const char* aFileName) {
+        const nsLiteralCString labels[] = {"false"_ns, "true"_ns};
+        for (size_t i = 0; i < std::size(labels); i++) {
+          EXPECT_EQ(aExpectedMultipleCodecCounts[i],
+                    uint64_t(glean::media_mp4_parse::
+                                 sample_description_entries_have_multiple_codecs
+                                     .Get(labels[i])
+                                     .TestGetValue()
+                                     .unwrap()
+                                     .valueOr(0)))
+              << "Unexpected number of " << labels[i].get()
+              << " multiple codecs after parsing " << aFileName;
+          EXPECT_EQ(aExpectedMultipleCryptoCounts[i],
+                    uint64_t(glean::media_mp4_parse::
+                                 sample_description_entries_have_multiple_crypto
+                                     .Get(labels[i])
+                                     .TestGetValue()
+                                     .unwrap()
+                                     .valueOr(0)))
+              << "Unexpected number of " << labels[i].get()
+              << " multiple cryptos after parsing " << aFileName;
+        }
 
-        // We'll use these to pull values out of the histograms.
-        JS::Rooted<JS::Value> values(cx.GetJSContext());
-        JS::Rooted<JS::Value> value(cx.GetJSContext());
-
-        // Verify our multiple codecs count histogram.
-        JS::Rooted<JS::Value> multipleCodecsHistogram(cx.GetJSContext());
-        TelemetryTestHelpers::GetProperty(
-            cx.GetJSContext(),
-            "MEDIA_MP4_PARSE_SAMPLE_DESCRIPTION_ENTRIES_HAVE_MULTIPLE_CODECS",
-            snapshot, &multipleCodecsHistogram);
-        ASSERT_TRUE(multipleCodecsHistogram.isObject())
-        << "Multiple codecs histogram should exist!";
-
-        TelemetryTestHelpers::GetProperty(cx.GetJSContext(), "values",
-                                          multipleCodecsHistogram, &values);
-        // False count.
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 0, values, &value);
-        uint32_t uValue = 0;
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<0>(aExpectedMultipleCodecCounts), uValue)
-            << "Unexpected number of false multiple codecs after parsing "
-            << aFileName;
-        // True count.
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 1, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<1>(aExpectedMultipleCodecCounts), uValue)
-            << "Unexpected number of true multiple codecs after parsing "
-            << aFileName;
-
-        // Verify our multiple crypto count histogram.
-        JS::Rooted<JS::Value> multipleCryptoHistogram(cx.GetJSContext());
-        TelemetryTestHelpers::GetProperty(
-            cx.GetJSContext(),
-            "MEDIA_MP4_PARSE_SAMPLE_DESCRIPTION_ENTRIES_HAVE_MULTIPLE_CRYPTO",
-            snapshot, &multipleCryptoHistogram);
-        ASSERT_TRUE(multipleCryptoHistogram.isObject())
-        << "Multiple crypto histogram should exist!";
-
-        TelemetryTestHelpers::GetProperty(cx.GetJSContext(), "values",
-                                          multipleCryptoHistogram, &values);
-        // False count.
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 0, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<0>(aExpectedMultipleCryptoCounts), uValue)
-            << "Unexpected number of false multiple cryptos after parsing "
-            << aFileName;
-        // True count.
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 1, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<1>(aExpectedMultipleCryptoCounts), uValue)
-            << "Unexpected number of true multiple cryptos after parsing "
-            << aFileName;
-
-        // Verify our sample description entry count histogram.
-        JS::Rooted<JS::Value> numSamplesHistogram(cx.GetJSContext());
-        TelemetryTestHelpers::GetProperty(
-            cx.GetJSContext(), "MEDIA_MP4_PARSE_NUM_SAMPLE_DESCRIPTION_ENTRIES",
-            snapshot, &numSamplesHistogram);
-        ASSERT_TRUE(numSamplesHistogram.isObject())
-        << "Num sample description entries histogram should exist!";
-
-        TelemetryTestHelpers::GetProperty(cx.GetJSContext(), "values",
-                                          numSamplesHistogram, &values);
-
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 0, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<0>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 0 sample entry descriptions after parsing "
-            << aFileName;
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 1, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<1>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 1 sample entry descriptions after parsing "
-            << aFileName;
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 2, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<2>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 2 sample entry descriptions after parsing "
-            << aFileName;
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 3, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<3>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 3 sample entry descriptions after parsing "
-            << aFileName;
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 4, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<4>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 4 sample entry descriptions after parsing "
-            << aFileName;
-        TelemetryTestHelpers::GetElement(cx.GetJSContext(), 5, values, &value);
-        JS::ToUint32(cx.GetJSContext(), value, &uValue);
-        EXPECT_EQ(std::get<5>(aExpectedSampleDescriptionEntryCounts), uValue)
-            << "Unexpected number of 5 sample entry descriptions after parsing "
-            << aFileName;
+        auto entries = glean::media_mp4_parse::num_sample_description_entries
+                           .TestGetValue()
+                           .unwrap();
+        ASSERT_TRUE(entries.isSome())
+        << "Num sample description entries metric should exist!";
+        uint64_t bucket = 0;
+        for (uint64_t expected : aExpectedSampleDescriptionEntryCounts) {
+          EXPECT_EQ(expected, entries->values.Get(bucket))
+              << "Unexpected number of " << bucket
+              << " sample entry descriptions after parsing " << aFileName;
+          bucket++;
+        }
+        for (const auto& entry : entries->values) {
+          if (entry.GetKey() >= aExpectedSampleDescriptionEntryCounts.size()) {
+            EXPECT_EQ(0u, entry.GetData())
+                << "Unexpected number of " << entry.GetKey()
+                << " sample entry descriptions after parsing " << aFileName;
+          }
+        }
       };
 
-  // Clear histograms
-  TelemetryTestHelpers::GetAndClearHistogram(
-      cx.GetJSContext(), mTelemetry,
-      nsLiteralCString(
-          "MEDIA_MP4_PARSE_SAMPLE_DESCRIPTION_ENTRIES_HAVE_MULTIPLE_CODECS"),
-      false /* is_keyed */);
+  nsCString empty;
+  ASSERT_EQ(NS_OK, glean::impl::fog_test_reset(&empty, &empty));
 
-  TelemetryTestHelpers::GetAndClearHistogram(
-      cx.GetJSContext(), mTelemetry,
-      nsLiteralCString(
-          "MEDIA_MP4_PARSE_SAMPLE_DESCRIPTION_ENTRIES_HAVE_MULTIPLE_CRYPTO"),
-      false /* is_keyed */);
-
-  TelemetryTestHelpers::GetAndClearHistogram(
-      cx.GetJSContext(), mTelemetry,
-      "MEDIA_MP4_PARSE_NUM_SAMPLE_DESCRIPTION_ENTRIES"_ns,
-      false /* is_keyed */);
-
-  // The snapshot won't have any data in it until we populate our histograms, so
-  // we don't check for a baseline here. Just read out first MP4 metadata.
+  // Read out first MP4 metadata.
 
   // Grab one of the test cases we know should parse and parse it, this should
   // trigger telemetry gathering.
@@ -1415,11 +1333,7 @@ TEST_F(MP4MetadataTelemetryFixture, Telemetry) {
   UpdateMetadataAndHistograms("test_case_1185230.mp4");
 
   // Verify our histograms are updated.
-  CheckHistograms(std::make_tuple<uint32_t, uint32_t>(4, 0),
-                  std::make_tuple<uint32_t, uint32_t>(4, 0),
-                  std::make_tuple<uint32_t, uint32_t, uint32_t, uint32_t,
-                                  uint32_t, uint32_t>(0, 4, 0, 0, 0, 0),
-                  "test_case_1185230.mp4");
+  CheckHistograms({4, 0}, {4, 0}, {0, 4}, "test_case_1185230.mp4");
 
   // Parse another test case. This one has a single moov with a single video
   // track. However, the track has two sample description entries, and our
@@ -1428,10 +1342,7 @@ TEST_F(MP4MetadataTelemetryFixture, Telemetry) {
       "test_case_1513651-2-sample-description-entries.mp4");
 
   // Verify our histograms are updated.
-  CheckHistograms(std::make_tuple<uint32_t, uint32_t>(5, 0),
-                  std::make_tuple<uint32_t, uint32_t>(5, 0),
-                  std::make_tuple<uint32_t, uint32_t, uint32_t, uint32_t,
-                                  uint32_t, uint32_t>(0, 4, 1, 0, 0, 0),
+  CheckHistograms({5, 0}, {5, 0}, {0, 4, 1},
                   "test_case_1513651-2-sample-description-entries.mp4");
 
   // Parse another test case. This one has 2 sample decription entries, both
@@ -1442,10 +1353,7 @@ TEST_F(MP4MetadataTelemetryFixture, Telemetry) {
 
   // Verify our histograms are updated.
   CheckHistograms(
-      std::make_tuple<uint32_t, uint32_t>(6, 0),
-      std::make_tuple<uint32_t, uint32_t>(5, 1),
-      std::make_tuple<uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
-                      uint32_t>(0, 4, 2, 0, 0, 0),
+      {6, 0}, {5, 1}, {0, 4, 2},
       "test_case_1714125-2-sample-description-entires-with-identical-crypto."
       "mp4");
 }
