@@ -122,7 +122,15 @@ def run_tests(command_context, **kwargs):
         print("Running raptor unit tests through mozperftest")
         COVERAGE_RCFILE = str(Path(HERE, ".raptor-coveragerc"))
 
-    with temporary_env(COVERAGE_RCFILE=COVERAGE_RCFILE, RUNNING_TESTS="YES"):
+    objdir = Path(command_context.topobjdir)
+    objdir.mkdir(parents=True, exist_ok=True)
+    COVERAGE_FILE = str(objdir / ".coverage")
+
+    with temporary_env(
+        COVERAGE_RCFILE=COVERAGE_RCFILE,
+        COVERAGE_FILE=COVERAGE_FILE,
+        RUNNING_TESTS="YES",
+    ):
         return _run_tests(command_context, **kwargs)
 
 
