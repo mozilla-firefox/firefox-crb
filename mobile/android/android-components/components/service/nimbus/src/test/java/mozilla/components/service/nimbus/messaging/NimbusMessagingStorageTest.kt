@@ -10,6 +10,8 @@ import android.content.Context
 import android.net.Uri
 import java.util.UUID
 import kotlin.test.assertNotNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mozilla.components.ExperimentalAndroidComponentsApi
@@ -37,6 +39,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import org.mozilla.experiments.nimbus.FeaturesInterface
+import org.mozilla.experiments.nimbus.NimbusEventStore
 import org.mozilla.experiments.nimbus.NimbusMessagingHelperInterface
 import org.mozilla.experiments.nimbus.NimbusMessagingInterface
 import org.mozilla.experiments.nimbus.NullVariables
@@ -92,9 +95,7 @@ class NimbusMessagingStorageTest {
                 MOCK_TIME_MILLIS
             }
 
-        val helper: NimbusMessagingHelperInterface = mock()
-        `when`(helper.evalJexl(any())).thenReturn(true)
-        `when`(nimbus.createMessageHelper(any())).thenReturn(helper)
+        stubRecordedEvents()
     }
 
     @After
@@ -279,6 +280,120 @@ class NimbusMessagingStorageTest {
     }
 
     @Test
+    fun `GIVEN a blocked event WHEN calling getNextMessage THEN filter out the blocked message`() = runTest {
+        val results = getMessages("blocked-message" to createMessageData(), "normal-message" to createMessageData())
+        val queries = stubRecordedEvents("messaging.blocked-message.blocked")
+
+        assertEquals("normal-message", storage.getNextMessage(HOMESCREEN, results)!!.id)
+        assertEquals(
+            listOf(
+                "'messaging.blocked-message.blocked'|eventSum('Years', 4, 0) >= 1",
+                "'messaging.normal-message.blocked'|eventSum('Years', 4, 0) >= 1",
+            ),
+            queries,
+        )
+    }
+
+    @Test
+    fun `GIVEN dismissed and clicked events WHEN calling getNextMessage THEN the message is still returned`() =
+        runTest {
+            val results = getMessages("message" to createMessageData())
+            stubRecordedEvents("messaging.message.dismissed", "messaging.message.clicked")
+
+            assertEquals("message", storage.getNextMessage(HOMESCREEN, results)!!.id)
+        }
+
+    @Test
+    fun `GIVEN a message that is not eligible WHEN calling getNextMessage THEN whether it is blocked is not queried`() =
+        runTest {
+            val results = getMessages("message" to createMessageData())
+            val queries = stubRecordedEvents(triggersAreTrue = false)
+
+            assertNull(storage.getNextMessage(HOMESCREEN, results))
+            assertEquals(emptyList<String>(), queries)
+        }
+
+    @Test
+    fun `GIVEN the events can't be queried WHEN calling getNextMessage THEN filter out the message without reporting it as malformed`() =
+        runTest {
+            val results = getMessages("message" to createMessageData())
+            val helper: NimbusMessagingHelperInterface = mock()
+            `when`(helper.evalJexl(any())).thenAnswer {
+                if (it.getArgument<String>(0).startsWith("'messaging.")) {
+                    throw NimbusException.DatabaseNotReady("not ready")
+                }
+                true
+            }
+            `when`(nimbus.createMessageHelper(any())).thenReturn(helper)
+
+            assertNull(storage.getNextMessage(HOMESCREEN, results))
+            assertFalse(malformedWasReported)
+        }
+
+    @Test
+    fun `WHEN a message is dismissed THEN the dismissal is recorded and the message is blocked`() = runTest {
+        val recorded = stubEventStore()
+
+        storage.onMessageDismissed(getMessages("message" to createMessageData()).single())
+
+        assertEquals(listOf("messaging.message.dismissed", "messaging.message.blocked"), recorded)
+        verify(metadataStorage, never()).updateMetadata(any())
+    }
+
+    @Test
+    fun `GIVEN a message that is not blocked on dismiss WHEN it is dismissed THEN only the dismissal is recorded`() =
+        runTest {
+            val recorded = stubEventStore()
+
+            storage.onMessageDismissed(getMessages("message" to createMessageData(blockOnDismiss = false)).single())
+
+            assertEquals(listOf("messaging.message.dismissed"), recorded)
+        }
+
+    @Test
+    fun `WHEN a message is clicked THEN the clicks are recorded and the message is blocked`() = runTest {
+        val recorded = stubEventStore()
+
+        storage.onMessageClicked(getMessages("message" to createMessageData()).single(), "primary_button")
+
+        assertEquals(
+            listOf(
+                "messaging.message.clicked",
+                "messaging.message.primary_button.clicked",
+                "messaging.message.blocked",
+            ),
+            recorded,
+        )
+        verify(metadataStorage, never()).updateMetadata(any())
+    }
+
+    @Test
+    fun `GIVEN an invalid action name WHEN a message is clicked THEN only the click of the action is not recorded`() =
+        runTest {
+            val recorded = stubEventStore()
+
+            storage.onMessageClicked(getMessages("message" to createMessageData()).single(), "primary.button")
+
+            assertEquals(listOf("messaging.message.clicked", "messaging.message.blocked"), recorded)
+        }
+
+    @Test
+    fun `GIVEN the event can't be recorded WHEN a message is dismissed THEN nothing is thrown`() = runTest {
+        stubEventStore(failing = true)
+
+        storage.onMessageDismissed(getMessages("message" to createMessageData()).single())
+    }
+
+    @Test
+    fun `GIVEN a message id that can't be part of an event id WHEN calling getMessages THEN it is reported as malformed`() =
+        runTest {
+            val results = getMessages("message.1" to createMessageData(), "message'2" to createMessageData())
+
+            assertEquals(emptyList<Message>(), results)
+            assertEquals(setOf("message.1", "message'2"), malformedMessageIds)
+        }
+
+    @Test
     fun `GIVEN a message that the maxDisplayCount WHEN calling getMessages THEN filter out the message`() = runTest {
         val metadataList =
             mapOf(
@@ -301,7 +416,6 @@ class NimbusMessagingStorageTest {
                 "normal-message" to createMessageData(style = "high-priority"),
             )
         val styles = mapOf("high-priority" to createStyle(priority = 100, maxDisplayCount = 2))
-        val metadataStorage: MessageMetadataStorage = mock()
         val (messagingFeature, _) =
             createMessagingFeature(
                 styles = styles,
@@ -370,13 +484,6 @@ class NimbusMessagingStorageTest {
         val action = storage.sanitizeAction("malformed-action", actionsMap)
 
         assertNull(action)
-    }
-
-    @Test
-    fun `WHEN calling updateMetadata THEN delegate to metadataStorage`() = runTest {
-        storage.updateMetadata(mock())
-
-        verify(metadataStorage).updateMetadata(any())
     }
 
     @Test
@@ -953,6 +1060,7 @@ class NimbusMessagingStorageTest {
         surface: MessageSurfaceId = HOMESCREEN,
         isControl: Boolean = false,
         experiment: String? = null,
+        blockOnDismiss: Boolean = true,
     ) =
         MessageData(
             action = action,
@@ -963,7 +1071,59 @@ class NimbusMessagingStorageTest {
             isControl = isControl,
             text = Res.string(text),
             experiment = experiment,
+            blockOnDismiss = blockOnDismiss,
         )
+
+    /** Returns the given messages, as created by a new [storage] with the given [metadata]. */
+    private suspend fun getMessages(
+        vararg messages: Pair<String, MessageData>,
+        metadata: Map<String, Message.Metadata> = mapOf(),
+    ): List<Message> {
+        val (messagingFeature, _) = createMessagingFeature(messages = mapOf(*messages))
+        `when`(metadataStorage.getMetadata()).thenReturn(metadata)
+        storage = NimbusMessagingStorage(testContext, metadataStorage, reportMalformedMessage, nimbus, messagingFeature)
+        return storage.getMessages()
+    }
+
+    /** Stubs the event store, which fails to record events if [failing]. Returns the events that are recorded. */
+    private fun stubEventStore(failing: Boolean = false): List<String> {
+        val recorded = mutableListOf<String>()
+        `when`(nimbus.events)
+            .thenReturn(
+                object : NimbusEventStore {
+                    override fun recordEventOrThrow(count: Long, eventId: String): Deferred<Unit> =
+                        if (failing) {
+                            CompletableDeferred<Unit>().apply {
+                                completeExceptionally(NimbusException.DatabaseNotReady("not ready"))
+                            }
+                        } else {
+                            recorded += eventId
+                            CompletableDeferred(Unit)
+                        }
+                }
+            )
+        return recorded
+    }
+
+    /**
+     * Stubs a helper for which every trigger is [triggersAreTrue], and an event query is true if it queries one of
+     * [eventIds]. Returns the event queries that are evaluated.
+     */
+    private fun stubRecordedEvents(vararg eventIds: String, triggersAreTrue: Boolean = true): List<String> {
+        val queries = mutableListOf<String>()
+        val helper: NimbusMessagingHelperInterface = mock()
+        `when`(helper.evalJexl(any())).thenAnswer { invocation ->
+            val expression = invocation.getArgument<String>(0)
+            if (expression.startsWith("'messaging.")) {
+                queries += expression
+                eventIds.any { expression.contains("'$it'") }
+            } else {
+                triggersAreTrue
+            }
+        }
+        `when`(nimbus.createMessageHelper(any())).thenReturn(helper)
+        return queries
+    }
 
     private fun createMessagingFeature(
         triggers: Map<String, String> = mapOf("trigger-1" to "trigger-1-expression"),
