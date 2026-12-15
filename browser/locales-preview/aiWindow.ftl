@@ -26,6 +26,7 @@ aitab-page-error-reason-deleted = <strong>The page was deleted.</strong> To crea
 aitab-page-error-reason-incorrect-link = <strong>The link is incorrect.</strong> Search for the page by name in the address bar.
 aitab-page-error-reason-shared-link = <strong>The link was shared with you.</strong> { -smart-page-brand-name(plural-form: "true") } can’t be shared by link. Ask the sender for a PDF instead.
 
+aitab-feedback-heading = Share feedback
 smartpage-feedback-include-page-content = Share the pages created and referenced in this chat
 
 # Page context menu entry that builds a generated page from the current page.

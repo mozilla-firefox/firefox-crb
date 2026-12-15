@@ -1019,7 +1019,7 @@ microsurvey.smart_window:
     type: object
     description: |
       Internal machine-to-machine conversation used to generate or modify
-      the Smart Page submitted for feedback. Omitted when the user disables
+      the AITab/Smart Page submitted for feedback. Omitted when the user disables
       sharing the pages referenced in the chat.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2091204

@@ -6236,28 +6236,36 @@ html {
   position: relative;
 }
 
-.SMARTWINDOW_FEEDBACK_SCREEN .welcome-text {
+.SMARTWINDOW_FEEDBACK_SCREEN .welcome-text,
+.SMARTPAGE_FEEDBACK_SCREEN .welcome-text {
   align-items: start;
   margin: 0 0 8px;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN .main-content-inner {
+.SMARTWINDOW_FEEDBACK_SCREEN .main-content-inner,
+.SMARTPAGE_FEEDBACK_SCREEN .main-content-inner {
   justify-content: flex-start;
   padding: 32px;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN .main-content.no-steps {
+.SMARTWINDOW_FEEDBACK_SCREEN .main-content.no-steps,
+.SMARTPAGE_FEEDBACK_SCREEN .main-content.no-steps {
   padding-bottom: 0;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container {
+.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container {
   margin: 0 8px;
 }
 .SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .content-tile,
-.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .textarea-container {
+.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .textarea-container,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container .content-tile,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container .textarea-container {
   margin-inline: 0;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .tile-title-container {
+.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .tile-title-container,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container .tile-title-container {
   margin-block: 0 8px;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container {
+.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container {
   display: grid;
   grid-template-columns: 1fr 1fr;
   justify-items: start;
@@ -6266,19 +6274,23 @@ html {
   margin-inline: 0;
   padding: 12px;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container .checkbox-container {
+.SMARTWINDOW_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container .checkbox-container,
+.SMARTPAGE_FEEDBACK_SCREEN #content-tiles-container .content-tile .multi-select-container .checkbox-container {
   align-items: flex-start;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN .tile-subtitle {
+.SMARTWINDOW_FEEDBACK_SCREEN .tile-subtitle,
+.SMARTPAGE_FEEDBACK_SCREEN .tile-subtitle {
   font-size: 13px;
   font-weight: 600;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN .link-paragraph {
+.SMARTWINDOW_FEEDBACK_SCREEN .link-paragraph,
+.SMARTPAGE_FEEDBACK_SCREEN .link-paragraph {
   text-align: start;
   padding: 0 8px;
   margin-block: 12px 20px;
 }
-.SMARTWINDOW_FEEDBACK_SCREEN .action-buttons {
+.SMARTWINDOW_FEEDBACK_SCREEN .action-buttons,
+.SMARTPAGE_FEEDBACK_SCREEN .action-buttons {
   display: flex;
   flex-direction: row-reverse;
   justify-content: center;

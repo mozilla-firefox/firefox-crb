@@ -24,6 +24,8 @@ import "chrome://browser/content/aiwindow/components/aitab-error.mjs";
 import "chrome://browser/content/aiwindow/components/aitab-footer.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-text-block.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://global/content/elements/moz-button.mjs";
 
 // The same names the child and parent actors use, so a message can be traced
 // straight through without a translation table.
@@ -400,6 +402,39 @@ export class AITabPage extends MozLitElement {
     `;
   }
 
+  #sendFeedback(type) {
+    this.dispatchEvent(
+      new CustomEvent("AITab:Feedback", {
+        bubbles: true,
+        detail: { type },
+      })
+    );
+  }
+
+  #renderFeedbackRow() {
+    return html` <section class="aitab-feedback">
+      <h2 class="aitab-feedback__h2" data-l10n-id="aitab-feedback-heading"></h2>
+      <div class="aitab-feedback__button-wrapper">
+        <moz-button
+          type="icon"
+          size="large"
+          iconsrc="chrome://global/skin/icons/thumbs-up-20.svg"
+          data-l10n-id="aiwindow-thumbs-up"
+          data-l10n-attrs="tooltiptext,aria-label"
+          @click=${() => this.#sendFeedback("thumbs-up")}
+        ></moz-button>
+        <moz-button
+          type="icon"
+          size="large"
+          iconsrc="chrome://global/skin/icons/thumbs-down-20.svg"
+          data-l10n-id="aiwindow-thumbs-down"
+          data-l10n-attrs="tooltiptext,aria-label"
+          @click=${() => this.#sendFeedback("thumbs-down")}
+        ></moz-button>
+      </div>
+    </section>`;
+  }
+
   #renderPage() {
     const children = this.page.children ?? [];
     const hasHeader = children[0]?.component === "Header";
@@ -407,6 +442,7 @@ export class AITabPage extends MozLitElement {
     return html`<main class="aitab-sheet">
         ${hasHeader ? this.#renderHeader(children[0]) : nothing}
         ${this.#renderBlocks(hasHeader ? children.slice(1) : children)}
+        ${this.#renderFeedbackRow()}
       </main>
       <aitab-footer></aitab-footer>`;
   }

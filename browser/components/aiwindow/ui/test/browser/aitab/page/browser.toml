@@ -17,6 +17,11 @@ support-files = [
 
 ["browser_aitab_blocks.js"]
 
+["browser_aitab_feedback.js"]
+support-files = [
+  "!/browser/components/aiwindow/ui/test/browser/smartbar/test_context_url_page.html",
+]
+
 ["browser_aitab_page.js"]
 
 ["browser_aitab_store_integration.js"]

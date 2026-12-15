@@ -61,6 +61,16 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
   getImageUrls:
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
+  ChatStore:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
+  ConversationStore:
+    "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs",
+  FeedbackModal:
+    "moz-src:///browser/components/aiwindow/ui/modules/FeedbackModal.sys.mjs",
+  buildChatLogPayload:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs",
+  getCurrentModelName:
+    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   fluentStrings: () => {
@@ -184,9 +194,51 @@ export class AITabParent extends JSWindowActorParent {
       case "AITab:RecordView":
         this.#recordView(data);
         return null;
+      case "AITab:Feedback":
+        await this.#openFeedback(data);
+        return null;
       default:
         console.warn(`AITabParent received unknown message: ${name}`);
         return null;
+    }
+  }
+
+  async #openFeedback({ type } = {}) {
+    const browser = this.browsingContext.top.embedderElement;
+    try {
+      const { pageData } = (await this.#getPageData()) ?? {};
+      if (!pageData) {
+        return;
+      }
+      const [conversation, toolConversation] = await Promise.all([
+        pageData.convId
+          ? lazy.ChatStore.findConversationById(pageData.convId)
+          : null,
+        pageData.toolConvId
+          ? lazy.ConversationStore.findConversationById(pageData.toolConvId)
+          : null,
+      ]);
+      if (!this.manager?.isCurrentGlobal) {
+        return;
+      }
+      const { withPageContent, withoutPageContent } = lazy.buildChatLogPayload(
+        conversation?.messages ?? []
+      );
+      const feedbackData = {
+        metadata: {
+          model: lazy.getCurrentModelName(),
+          turn_count: conversation?.messageCount ?? 0,
+          prompt_version: conversation?.systemPromptVersion || undefined,
+        },
+        chatLog: withPageContent,
+        chatLogWithoutPageContent: withoutPageContent,
+        toolConversation: toolConversation
+          ? { log: toolConversation.messages }
+          : undefined,
+      };
+      await lazy.FeedbackModal.open(browser, type, feedbackData, "smartpage");
+    } catch (error) {
+      console.error("Could not open Smart Page feedback", error);
     }
   }
 
