@@ -1,10 +1,21 @@
 [DEFAULT]
-support-files = ["head.js"]
+support-files = [
+  "head.js",
+  "file_applink_coop.html",
+  "file_applink_coop.html^headers^",
+  "file_applink_page.html",
+  "file_applink_redirect.sjs",
+]
 run-if = [
   "os == 'android'",
 ]
 
 ["test_extensions_late_startup.html"]
+
+["test_geckoview_applink_pageload.html"]
+skip-if = [
+  "xorigin", # The popup's BroadcastChannel messages are partitioned away from a cross-origin test frame.
+]
 
 ["test_geckoview_brokensitereporter.html"]
 
