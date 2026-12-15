@@ -409,7 +409,7 @@ constexpr SymbolicAddressSignature SASigArrayCopy = {
 #ifdef ENABLE_WASM_JSPI
 constexpr SymbolicAddressSignature SASigContNew = {
     SymbolicAddress::ContNew, _RoN, _FailOnNullPtr,
-    _ThrowReported,           4,    {_PTR, _RoN, _PTR, _I32, _END}};
+    _ThrowReported,           5,    {_PTR, _RoN, _PTR, _I32, _PTR, _END}};
 constexpr SymbolicAddressSignature SASigContNewEmpty = {
     SymbolicAddress::ContNewEmpty,
     _RoN,
@@ -1783,7 +1783,7 @@ void* wasm::AddressOf(SymbolicAddress imm, ABIFunctionType* abiType) {
       return FuncCast(Instance::arrayCopy, *abiType);
 #ifdef ENABLE_WASM_JSPI
     case SymbolicAddress::ContNew:
-      *abiType = Args_General_GeneralGeneralGeneralInt32;
+      *abiType = Args_General_GeneralGeneralGeneralInt32General;
       MOZ_ASSERT(*abiType == ToABIType(SASigContNew));
       return FuncCast(Instance::contNew, *abiType);
     case SymbolicAddress::ContNewEmpty:
