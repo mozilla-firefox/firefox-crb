@@ -283,6 +283,11 @@ class TestToolkitMozConfigure(BaseConfigureTest):
             ),
             ("bfd", None, "legacy"),
         )
+        self.assertEqual(
+            get_values(mockcc, readelf, ["--enable-bolt"]), ("lld", None, None)
+        )
+        with self.assertRaises(SystemExit):
+            get_values(mockcc, readelf, ["--enable-bolt", "--enable-elf-hack=relr"])
 
         for mockcc, readelf in (
             # Linker doesn't support pack-relative-relocs. Glibc is old.
