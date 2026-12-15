@@ -422,7 +422,11 @@ def get_flavors(graph_config, param):
                     "from the manifest."
                 ),
                 "properties": {
-                    "release-partner-repack": {"type": "object"},
+                    "release-partner-repack": {
+                        "type": "object",
+                        # This is a backwards-compatibility flag the respin script checks
+                        "x-resolves-platforms-and-locales": True,
+                    },
                     "release-partner-attribution": {"type": "object"},
                     "release-eme-free-repack": {"type": "object"},
                 },

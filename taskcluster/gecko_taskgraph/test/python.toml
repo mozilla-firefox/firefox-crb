@@ -19,6 +19,8 @@ subsuite = "taskgraph"
 
 ["test_morph.py"]
 
+["test_off_cycle_partner_respin.py"]
+
 ["test_optimize_strategies.py"]
 
 ["test_target_tasks.py"]

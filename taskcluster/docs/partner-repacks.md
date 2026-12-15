@@ -86,6 +86,46 @@ If the regular push is still ahead, append the selected partner promotion graph
 IDs to `previous_graph_ids` for `push_firefox`, after the decision and regular
 promotion graph IDs.
 
+### Prepare the action input
+
+Run the regular Firefox phases in ShipIt. The script generates YAML for
+Treeherder's Release Promotion action. It defaults to Try and ShipIt staging.
+For production, pass the same branch to both commands, for example
+`--branch beta`, `--branch release` or `--branch esr140`.
+
+#### Promote the repack
+
+Run this at any time after the release has been promoted, including after
+Push or Ship.
+
+```sh
+./mach python --virtualenv taskgraph -- \
+  taskcluster/scripts/release/off-cycle-partner-respin.py \
+  --version 162.0b3 --partner sample-configs --subpartner public-001
+```
+
+Submit the YAML payload in TH and save the newly created
+`promote_partner_repack` task ID for the publish step.
+The action uses the subpartner's configured platforms and locales and uploads
+the repack to candidates under a new UTC timestamp.
+
+#### Publish the repack
+
+If the regular push already included this respin, skip this step.
+Otherwise, wait for `firefox-push-to-release` to complete in the Push graph
+or, if ShipIt skipped Push, in the Ship graph.
+
+```sh
+./mach python --virtualenv taskgraph -- \
+  taskcluster/scripts/release/off-cycle-partner-respin.py \
+  --version 162.0b3 --phase post-push --respin PARTNER_PROMOTION_ACTION_ID
+```
+
+Repeat `--respin` to publish multiple partner repacks. If you respun the same
+subpartner more than once, supply only the promotion ID you want to publish.
+
+Submit the generated YAML in Treeherder to publish the selected repacks.
+
 ### Shared configuration and publication rules
 
 Both promotions read the current manifests unless you supply a complete
@@ -117,11 +157,11 @@ entries from each source graph's `public/parameters.yml`, including unchanged
 builds for the regular push. Keep the saved value types, such as quoted strings
 for the flags shown above. Include each source graph in `previous_graph_ids`.
 Gecko verifies the config and uses the source graphs to find the upload tasks.
-An empty config selects no partner builds. Use the same config in Ship when it
-inherits an existing push.
+An empty config selects no partner builds. Use the same config in `ship_firefox`
+when it inherits an existing push.
 
 When ShipIt skips Promote and Push, `ship_firefox` uses the decision graph and
-reads the manifests for the enabled partner builds. Ship creates the partner
+reads the manifests for the enabled partner builds. That action creates the partner
 uploads and the push in the same graph, and the push waits for those uploads.
 
 When callers omit the config, the latest supplied graph containing a repack
