@@ -1537,6 +1537,39 @@ class ScriptMixin(PlatformMixin):
     def _on_sigterm(self, signum, frame):
         self.received_sigterm = True
 
+    def _log_processes_on_timeout(self):
+        """Log the running processes, so that a command killed for not
+        producing output leaves a record of what it was stuck on."""
+        if sys.platform.startswith("linux"):
+            ps = ["ps", "-eo", "pid,ppid,stat,etime,wchan:32,args", "--forest"]
+        elif sys.platform == "darwin":
+            ps = ["ps", "-axo", "pid,ppid,stat,etime,command"]
+        else:
+            return
+        try:
+            output = subprocess.run(
+                ps,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=60,
+                check=False,
+            ).stdout.decode("utf-8", "replace")
+        except (OSError, subprocess.SubprocessError) as e:
+            self.info(f"Unable to list the running processes: {e}")
+            return
+        self.info("Processes running at the time of the timeout:")
+        for line in output.splitlines():
+            self.info(line)
+        if "MOZ_AUTOMATION" in os.environ and "UPLOAD_DIR" in os.environ:
+            try:
+                upload_dir = Path(os.environ["UPLOAD_DIR"])
+                upload_dir.mkdir(parents=True, exist_ok=True)
+                (upload_dir / "mozharness-timeout-processes.txt").write_text(
+                    output, encoding="utf-8"
+                )
+            except OSError as e:
+                self.info(f"Unable to save the list of running processes: {e}")
+
     def run_command(  # noqa: PLR0912, PLR0913
         self,
         command,
@@ -1683,6 +1716,7 @@ class ScriptMixin(PlatformMixin):
                         "Automation Error: mozharness timed out after "
                         f"{output_timeout} seconds running {command}"
                     )
+                    self._log_processes_on_timeout()
                     p.kill()
             else:
                 for line in iter(p.stdout.readline, b""):
