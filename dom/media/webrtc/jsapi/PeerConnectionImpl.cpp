@@ -4708,6 +4708,10 @@ bool PeerConnectionImpl::GetPrefDefaultAddressOnly() const {
   MOZ_ASSERT(NS_IsMainThread());
 
   uint64_t winId = mWindow->WindowID();
+  // For testing some special cases
+  if (Preferences::GetBool("media.peerconnection.ice.force_RFC8828_mode_1")) {
+    return false;
+  }
 
   bool default_address_only = Preferences::GetBool(
       "media.peerconnection.ice.default_address_only", false);
