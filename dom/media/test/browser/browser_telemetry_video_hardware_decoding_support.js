@@ -1,5 +1,5 @@
 /**
- * This test is used to ensure that the scalar which indicates whether hardware
+ * This test is used to ensure that the metric which indicates whether hardware
  * decoding is supported for a specific video codec type can be recorded
  * correctly.
  */
@@ -12,10 +12,18 @@ add_task(async function setupTestingPref() {
       ["media.rdd-process.enabled", false],
     ],
   });
+  Services.fog.testResetFOG();
 });
 
-const ALL_SCALAR = "media.video_hardware_decoding_support";
-const HD_SCALAR = "media.video_hd_hardware_decoding_support";
+const ALL_METRIC = "media.video_hardware_decoding_support";
+const HD_METRIC = "media.video_hd_hardware_decoding_support";
+
+function getRecordedLabels() {
+  return {
+    all: Glean.media.videoHardwareDecodingSupport.testGetValue() ?? {},
+    hd: Glean.media.videoHdHardwareDecodingSupport.testGetValue() ?? {},
+  };
+}
 
 add_task(async function testVideoCodecs() {
   // There are still other video codecs, but we only care about these popular
@@ -33,35 +41,21 @@ add_task(async function testVideoCodecs() {
     let video = document.createElement("video");
     video.src = GetTestWebBasedURL(fileName);
     await video.play();
-    let snapshot = Services.telemetry.getSnapshotForKeyedScalars(
-      "main",
-      false
-    ).parent;
-    ok(
-      snapshot.hasOwnProperty(ALL_SCALAR),
-      `Found stored scalar '${ALL_SCALAR}'`
-    );
-    ok(
-      snapshot[ALL_SCALAR].hasOwnProperty(type),
-      `Found key '${type}' in '${ALL_SCALAR}'`
-    );
+    const { all, hd: hdLabels } = getRecordedLabels();
+    ok(Object.hasOwn(all, type), `Found label '${type}' in '${ALL_METRIC}'`);
     if (hd) {
       ok(
-        snapshot.hasOwnProperty(HD_SCALAR),
-        `HD video '${fileName}' should record a scalar '${HD_SCALAR}'`
-      );
-      ok(
-        snapshot[HD_SCALAR].hasOwnProperty(type),
-        `Found key '${type}' in '${HD_SCALAR}'`
+        Object.hasOwn(hdLabels, type),
+        `HD video '${fileName}' should record label '${type}' in '${HD_METRIC}'`
       );
     } else {
       ok(
-        !snapshot.hasOwnProperty(HD_SCALAR),
-        `SD video won't store a scalar '${HD_SCALAR}'`
+        !Object.keys(hdLabels).length,
+        `SD video won't record anything in '${HD_METRIC}'`
       );
     }
     video.src = "";
-    Services.telemetry.clearScalars();
+    Services.fog.testResetFOG();
   }
 });
 
@@ -77,15 +71,10 @@ add_task(async function testAudioCodecs() {
     info(GetTestWebBasedURL(file));
     audio.src = GetTestWebBasedURL(file);
     await audio.play();
-    let snapshot = Services.telemetry.getSnapshotForKeyedScalars(
-      "main",
-      false
-    ).parent;
+    const { all, hd } = getRecordedLabels();
     ok(
-      !snapshot ||
-        (!snapshot.hasOwnProperty(ALL_SCALAR) &&
-          !snapshot.hasOwnProperty(HD_SCALAR)),
-      `Did not record scalar for ${file}`
+      !Object.keys(all).length && !Object.keys(hd).length,
+      `Did not record metric for ${file}`
     );
     audio.src = "";
   }
