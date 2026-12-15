@@ -286,6 +286,14 @@ class EncoderTemplate : public DOMEventTargetHelper {
   CodecState mState;
 
   bool mMessageQueueBlocked;
+
+#ifdef DEBUG
+  // True from when an error task is queued until a reset, which also happens
+  // when the task closes the encoder. The message queue stays blocked
+  // meanwhile.
+  bool mErrorTaskPending = false;
+#endif
+
   std::queue<RefPtr<ControlMessage>> mControlMessageQueue;
   RefPtr<ControlMessage> mProcessingMessage;
 

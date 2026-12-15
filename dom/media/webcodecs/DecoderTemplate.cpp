@@ -300,6 +300,9 @@ Result<Ok, nsresult> DecoderTemplate<DecoderType>::ResetInternal(
   LOG("{} {} now has its message queue unblocked", DecoderType::Name.get(),
       fmt::ptr(this));
   mMessageQueueBlocked = false;
+#ifdef DEBUG
+  mErrorTaskPending = false;
+#endif
 
   return Ok();
 }
@@ -480,6 +483,18 @@ void DecoderTemplate<DecoderType>::QueueErrorTask(const char* aName,
                                                   const nsresult& aResult) {
   AssertIsOnOwningThread();
   MOZ_ASSERT(mState == CodecState::Configured);
+  MOZ_ASSERT(!mErrorTaskPending);
+
+  // The spec keeps processing the control messages after a failure and lets
+  // the close drop the rest. Block the queue instead, as when the decoder is
+  // saturated: no request then runs on the failed decoder agent, and no other
+  // error is queued before this one closes the decoder. A reset unblocks it.
+  LOG("{} {} blocks message-queue-processing until the error is reported",
+      DecoderType::Name.get(), fmt::ptr(this));
+  mMessageQueueBlocked = true;
+#ifdef DEBUG
+  mErrorTaskPending = true;
+#endif
 
   QueueATask(aName, [self = RefPtr{this}, aResult, gen = mResetGeneration]()
                         MOZ_CAN_RUN_SCRIPT_BOUNDARY {
@@ -490,6 +505,8 @@ void DecoderTemplate<DecoderType>::QueueErrorTask(const char* aName,
                                 DecoderType::Name.get(), fmt::ptr(self.get()));
                             return;
                           }
+                          MOZ_ASSERT(self->mErrorTaskPending);
+                          MOZ_ASSERT(self->mMessageQueueBlocked);
                           self->CloseInternal(aResult);
                         });
 }
@@ -665,6 +682,7 @@ void DecoderTemplate<DecoderType>::ConfigureDecoderAgent() {
                    "requests are pending",
                    DecoderType::Name.get(), fmt::ptr(self.get()), id,
                    self->mDecodeQueueSize);
+               MOZ_ASSERT(!self->mErrorTaskPending);
                self->mMessageQueueBlocked = false;
                self->ProcessControlMessageQueue();
              })

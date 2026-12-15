@@ -227,6 +227,14 @@ class DecoderTemplate : public DOMEventTargetHelper {
   bool mKeyChunkRequired;
 
   bool mMessageQueueBlocked;
+
+#ifdef DEBUG
+  // True from when an error task is queued until a reset, which also happens
+  // when the task closes the decoder. The message queue stays blocked
+  // meanwhile.
+  bool mErrorTaskPending = false;
+#endif
+
   std::queue<UniquePtr<ControlMessage>> mControlMessageQueue;
   UniquePtr<ControlMessage> mProcessingMessage;
 
