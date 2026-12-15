@@ -289,6 +289,10 @@ void WindowGlobalParent::Init() {
     }
   }
 
+#ifdef ANDROID
+  ClaimAndroidAppLinkLaunchType();
+#endif
+
   // A fresh document on a reused BC id must not inherit the previous
   // document's AudioSession override. BFCache restore reuses the WGP so
   // Init() does not run on restore — only new document loads trigger this
@@ -308,6 +312,18 @@ void WindowGlobalParent::Init() {
     mOriginCounter->UpdateSiteOriginsFrom(this, /* aIncrease = */ true);
   }
 }
+
+#ifdef ANDROID
+void WindowGlobalParent::ClaimAndroidAppLinkLaunchType() {
+  nsCOMPtr<nsIIdentChannel> identChannel = do_QueryInterface(mDocumentChannel);
+  if (identChannel && BrowsingContext()->IsTopContent()) {
+    if (uint32_t type = BrowsingContext()->GetAndroidAppLinkLaunchType(
+            identChannel->ChannelId())) {
+      mAndroidAppLinkLaunchType = type;
+    }
+  }
+}
+#endif
 
 void WindowGlobalParent::OriginCounter::UpdateSiteOriginsFrom(
     WindowGlobalParent* aParent, bool aIncrease) {
@@ -919,6 +935,9 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvUpdateChannels(
   mFailedChannel = failedChannel;
   mDocumentHistoryLoadId =
       HistoryLoadIdFromHandles(aDocumentHandle, aFailedHandle);
+#ifdef ANDROID
+  ClaimAndroidAppLinkLaunchType();
+#endif
 
   return IPC_OK();
 }

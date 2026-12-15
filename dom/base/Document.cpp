@@ -2317,7 +2317,7 @@ void Document::ReportPageLoadEvent() {
       cc->SendRecordPageLoadEvent(
           mPageloadEventData,
           GetNavigationTiming()->GetNavigationStartTimeStamp(),
-          GetBrowsingContext());
+          GetBrowsingContext(), GetWindowContext());
     }
   }
 }

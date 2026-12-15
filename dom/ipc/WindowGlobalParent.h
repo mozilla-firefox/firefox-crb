@@ -305,6 +305,12 @@ class WindowGlobalParent final : public WindowContext,
   // Get the nsIChannel which led to this document being loaded, if known.
   already_AddRefed<nsIChannel> GetDocumentChannel();
 
+#ifdef ANDROID
+  uint32_t AndroidAppLinkLaunchType() const {
+    return mAndroidAppLinkLaunchType;
+  }
+#endif
+
   // Get the nsIChannel which failed, leading to this error document being
   // loaded, if known.
   already_AddRefed<nsIChannel> GetFailedChannel();
@@ -529,6 +535,9 @@ class WindowGlobalParent final : public WindowContext,
   ~WindowGlobalParent();
 
   bool ShouldTrackSiteOriginTelemetry();
+#ifdef ANDROID
+  void ClaimAndroidAppLinkLaunchType();
+#endif
   enum class PageUseCounterResultBits : uint8_t {
     WAITING,
     DATA_RECEIVED,
@@ -589,6 +598,9 @@ class WindowGlobalParent final : public WindowContext,
   // The parent process channel which was used to create the current document.
   // May not match the channel in the content process in some cases.
   nsCOMPtr<nsIChannel> mDocumentChannel;
+#ifdef ANDROID
+  uint32_t mAndroidAppLinkLaunchType = 0;
+#endif
 
   // The failed parent process channel which led to an error page load.
   // May not match the channel in the content process in some cases.
