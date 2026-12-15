@@ -25,6 +25,8 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
 
     @VisibleForTesting internal var metadataMap: MutableMap<String, Message.Metadata> = hashMapOf()
 
+    private var legacyBlockedIds: Set<String> = emptySet()
+
     override suspend fun getMetadata(): Map<String, Message.Metadata> {
         if (metadataMap.isEmpty()) {
             metadataMap = readFromDisk().toMutableMap()
@@ -42,12 +44,23 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
         addMetadata(metadata)
     }
 
+    override suspend fun getLegacyBlockedIds(): Set<String> {
+        getMetadata()
+        return legacyBlockedIds
+    }
+
+    // Rewriting the file drops the legacy flags, as they are no longer written.
+    override suspend fun clearLegacyBlockedIds() {
+        legacyBlockedIds = emptySet()
+        writeToDisk()
+    }
+
     @VisibleForTesting
     internal fun readFromDisk(): Map<String, Message.Metadata> {
         synchronized(diskCacheLock) {
-            return getFile().readAndDeserialize {
-                JSONArray(it).toMetadataMap()
-            } ?: emptyMap()
+            val json = getFile().readAndDeserialize { JSONArray(it) } ?: return emptyMap()
+            legacyBlockedIds = json.toLegacyBlockedIds()
+            return json.toMetadataMap()
         }
     }
 
@@ -81,17 +94,23 @@ internal fun JSONArray.toMetadataMap(): Map<String, Message.Metadata> {
         }
 }
 
+/** Returns the ids of the messages with the `pressed` or `dismissed` flags, which are no longer written. */
+internal fun JSONArray.toLegacyBlockedIds(): Set<String> =
+    (0 until length())
+        .map { getJSONObject(it) }
+        .filter { it.optBoolean("pressed") || it.optBoolean("dismissed") }
+        .map { it.optString("id") }
+        .toSet()
+
 @Suppress("MaxLineLength") // To avoid adding any extra space to the string.
 internal fun Message.Metadata.toJson(): String {
-    return """{"id":"$id","displayCount":$displayCount,"pressed":$pressed,"dismissed":$dismissed,"lastTimeShown":$lastTimeShown,"latestBootIdentifier":"$latestBootIdentifier"}"""
+    return """{"id":"$id","displayCount":$displayCount,"lastTimeShown":$lastTimeShown,"latestBootIdentifier":"$latestBootIdentifier"}"""
 }
 
 internal fun JSONObject.toMetadata(): Message.Metadata {
     return Message.Metadata(
         id = optString("id"),
         displayCount = optInt("displayCount"),
-        pressed = optBoolean("pressed"),
-        dismissed = optBoolean("dismissed"),
         lastTimeShown = optLong("lastTimeShown"),
         latestBootIdentifier = optString("latestBootIdentifier"),
     )
