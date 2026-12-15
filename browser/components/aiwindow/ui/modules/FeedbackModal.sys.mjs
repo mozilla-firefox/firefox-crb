@@ -9,19 +9,29 @@ const lazy = XPCOMUtils.declareLazy({
   Spotlight: "resource:///modules/asrouter/Spotlight.sys.mjs",
   normalizeChatLog:
     "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs",
+  normalizeToolConversation:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs",
 });
 
 export const FeedbackModal = {
   /**
    * @param {MozBrowser} browser
    * @param {string} type - "thumbs-up" or "thumbs-down".
-   * @param {object} metadata - Chat session data to include in telemetry.
+   * @param {object} metadata - Report data to include in feedback.
+   * @param {string} [source="chat"] - "chat" or "smartpage".
    */
-  async open(browser, type, metadata) {
+  async open(browser, type, metadata, source = "chat") {
     await lazy.ASRouter.waitForInitialized;
+    const triggerTypes = {
+      chat: type,
+      smartpage: {
+        "thumbs-up": "smartpage-thumbs-up",
+        "thumbs-down": "smartpage-thumbs-down",
+      }[type],
+    };
     const message = await lazy.ASRouter.handleMessageRequest({
       triggerId: "feedbackThumbClick",
-      triggerParam: { type },
+      triggerParam: { type: triggerTypes[source] },
       template: "spotlight",
     });
     if (!message) {
@@ -29,10 +39,17 @@ export const FeedbackModal = {
     }
     const clonedMessage = structuredClone(message);
     if (metadata) {
+      const toolConversation = lazy.normalizeToolConversation(
+        metadata.toolConversation
+      );
+      const hasPageDataToExclude = !!(
+        metadata.chatLogWithoutPageContent || toolConversation
+      );
       clonedMessage.content.feedbackData = {
         metadata: metadata.metadata,
         chat: metadata.chatLog,
         chatWithoutPageContent: metadata.chatLogWithoutPageContent,
+        tool_conversation: toolConversation,
       };
 
       for (const screen of clonedMessage.content.screens ?? []) {
@@ -40,30 +57,31 @@ export const FeedbackModal = {
         const textboxTile = tiles?.find(t => t.type === "textbox");
         const contentToggleTile = tiles?.find(t => t.type === "content-toggle");
 
-        if (textboxTile && metadata.chatLog) {
+        if (textboxTile && (metadata.chatLog || toolConversation)) {
           textboxTile.data.content = JSON.stringify(
             {
               metadata: metadata.metadata,
               ...lazy.normalizeChatLog(metadata.chatLog),
+              tool_conversation: toolConversation,
             },
             null,
             2
           );
           if (textboxTile.header?.title) {
-            textboxTile.header.title.string_id =
-              metadata.chatLogWithoutPageContent
-                ? "aiwindow-feedback-preview-report-with-page"
-                : "aiwindow-feedback-preview-report";
+            textboxTile.header.title.string_id = hasPageDataToExclude
+              ? "aiwindow-feedback-preview-report-with-page"
+              : "aiwindow-feedback-preview-report";
           }
           if (contentToggleTile) {
-            contentToggleTile.data.visible =
-              !!metadata.chatLogWithoutPageContent;
+            contentToggleTile.data.visible = hasPageDataToExclude;
           }
-          if (metadata.chatLogWithoutPageContent) {
+          if (hasPageDataToExclude) {
             textboxTile.data.alternateContent = JSON.stringify(
               {
                 metadata: metadata.metadata,
-                ...lazy.normalizeChatLog(metadata.chatLogWithoutPageContent),
+                ...lazy.normalizeChatLog(
+                  metadata.chatLogWithoutPageContent || metadata.chatLog
+                ),
               },
               null,
               2
