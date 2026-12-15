@@ -2,15 +2,75 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-var BrowserPageActions = {
-  _panelNode: null,
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  PageActions: "resource:///modules/PageActions.sys.mjs",
+  PanelMultiView:
+    "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
+});
+
+/**
+ * Places the page actions in the urlbar and the page action panel of a browser
+ * window. Each browser window has its own instance, which the window exposes
+ * as BrowserPageActions.
+ */
+export class BrowserPageActions {
+  /**
+   * @param {Window} win
+   *   The browser window whose page actions should be placed.
+   */
+  static init(win) {
+    win.BrowserPageActions.init();
+  }
+
+  /**
+   * @param {Window} win
+   *   The browser window whose current location changed.
+   */
+  static onLocationChange(win) {
+    win.BrowserPageActions.onLocationChange();
+  }
+
+  #window;
+  #mainButtonNode = null;
+  #multiViewNode = null;
+  #mainViewNode = null;
+  #mainViewBodyNode = null;
+
+  _panelNode = null;
+
+  /**
+   * @param {Window} win
+   *   The browser window whose page actions this instance places.
+   */
+  constructor(win) {
+    this.#window = win;
+    this.bookmark = {
+      onShowingInPanel: buttonNode => {
+        if (buttonNode.label == "null") {
+          this.#window.BookmarkingUI.updateBookmarkPageMenuItem();
+        }
+      },
+
+      onCommand: event => {
+        lazy.PanelMultiView.hidePopup(this.panelNode);
+        this.#window.BookmarkingUI.onStarCommand(event);
+      },
+    };
+  }
+
   /**
    * The main page action button in the urlbar (DOM node)
    */
   get mainButtonNode() {
-    delete this.mainButtonNode;
-    return (this.mainButtonNode = document.getElementById("pageActionButton"));
-  },
+    this.#mainButtonNode ??=
+      this.#window.document.getElementById("pageActionButton");
+    return this.#mainButtonNode;
+  }
 
   /**
    * The main page action panel DOM node (DOM node)
@@ -20,39 +80,38 @@ var BrowserPageActions = {
     if (!this._panelNode) {
       this.initializePanel();
     }
-    delete this.panelNode;
-    return (this.panelNode = this._panelNode);
-  },
+    return this._panelNode;
+  }
 
   /**
    * The panelmultiview node in the main page action panel (DOM node)
    */
   get multiViewNode() {
-    delete this.multiViewNode;
-    return (this.multiViewNode = document.getElementById(
+    this.#multiViewNode ??= this.#window.document.getElementById(
       "pageActionPanelMultiView"
-    ));
-  },
+    );
+    return this.#multiViewNode;
+  }
 
   /**
    * The main panelview node in the main page action panel (DOM node)
    */
   get mainViewNode() {
-    delete this.mainViewNode;
-    return (this.mainViewNode = document.getElementById(
+    this.#mainViewNode ??= this.#window.document.getElementById(
       "pageActionPanelMainView"
-    ));
-  },
+    );
+    return this.#mainViewNode;
+  }
 
   /**
    * The vbox body node in the main panelview node (DOM node)
    */
   get mainViewBodyNode() {
-    delete this.mainViewBodyNode;
-    return (this.mainViewBodyNode = this.mainViewNode.querySelector(
+    this.#mainViewBodyNode ??= this.mainViewNode.querySelector(
       ".panel-subview-body"
-    ));
-  },
+    );
+    return this.#mainViewBodyNode;
+  }
 
   /**
    * Inits.  Call to init.
@@ -60,15 +119,15 @@ var BrowserPageActions = {
   init() {
     this.placeAllActionsInUrlbar();
     this._onPanelShowing = this._onPanelShowing.bind(this);
-  },
+  }
 
   _onPanelShowing() {
     this.initializePanel();
-    for (let action of PageActions.actionsInPanel(window)) {
+    for (let action of lazy.PageActions.actionsInPanel(this.#window)) {
       let buttonNode = this.panelButtonNodeForActionID(action.id);
       action.onShowingInPanel(buttonNode);
     }
-  },
+  }
 
   placeLazyActionsInPanel() {
     let actions = this._actionsToLazilyPlaceInPanel;
@@ -76,27 +135,28 @@ var BrowserPageActions = {
     for (let action of actions) {
       this._placeActionInPanelNow(action);
     }
-  },
+  }
 
   // Actions placed in the panel aren't actually placed until the panel is
   // subsequently opened.
-  _actionsToLazilyPlaceInPanel: [],
+  _actionsToLazilyPlaceInPanel = [];
 
   /**
    * Places all registered actions in the urlbar.
    */
   placeAllActionsInUrlbar() {
-    let urlbarActions = PageActions.actionsInUrlbar(window);
+    let urlbarActions = lazy.PageActions.actionsInUrlbar(this.#window);
     for (let action of urlbarActions) {
       this.placeActionInUrlbar(action);
     }
     this._updateMainButtonAttributes();
-  },
+  }
 
   /**
    * Initializes the panel if necessary.
    */
   initializePanel() {
+    let { document } = this.#window;
     // Lazy load the page action panel the first time we need to display it
     if (!this._panelNode) {
       let template = document.getElementById("pageActionPanelTemplate");
@@ -105,11 +165,11 @@ var BrowserPageActions = {
       this._panelNode.addEventListener("popupshowing", this._onPanelShowing);
     }
 
-    for (let action of PageActions.actionsInPanel(window)) {
+    for (let action of lazy.PageActions.actionsInPanel(this.#window)) {
       this.placeActionInPanel(action);
     }
     this.placeLazyActionsInPanel();
-  },
+  }
 
   /**
    * Adds or removes as necessary DOM nodes for the given action.
@@ -121,7 +181,7 @@ var BrowserPageActions = {
     this.placeActionInPanel(action);
     this.placeActionInUrlbar(action);
     this._updateMainButtonAttributes();
-  },
+  }
 
   /**
    * Adds or removes as necessary DOM nodes for the action in the panel.
@@ -148,19 +208,19 @@ var BrowserPageActions = {
       // Lazily place the action in the panel the next time it opens.
       this._actionsToLazilyPlaceInPanel.push(action);
     }
-  },
+  }
 
   _placeActionInPanelNow(action) {
-    if (action.shouldShowInPanel(window)) {
+    if (action.shouldShowInPanel(this.#window)) {
       this._addActionToPanel(action);
     } else {
       this._removeActionFromPanel(action);
     }
-  },
+  }
 
   _addActionToPanel(action) {
     let id = this.panelButtonNodeIDForActionID(action.id);
-    let node = document.getElementById(id);
+    let node = this.#window.document.getElementById(id);
     if (node) {
       return;
     }
@@ -175,7 +235,7 @@ var BrowserPageActions = {
     this._updateActionDisabledInPanel(action, node);
     action.onPlacedInPanel(node);
     this._addOrRemoveSeparatorsInPanel();
-  },
+  }
 
   _removeActionFromPanel(action) {
     let lazyIndex = this._actionsToLazilyPlaceInPanel.findIndex(
@@ -189,21 +249,21 @@ var BrowserPageActions = {
       return;
     }
     node.remove();
-    if (action.getWantsSubview(window)) {
+    if (action.getWantsSubview(this.#window)) {
       let panelViewNodeID = this._panelViewNodeIDForActionID(action.id, false);
-      let panelViewNode = document.getElementById(panelViewNodeID);
+      let panelViewNode = this.#window.document.getElementById(panelViewNodeID);
       if (panelViewNode) {
         panelViewNode.remove();
       }
     }
     this._addOrRemoveSeparatorsInPanel();
-  },
+  }
 
   _addOrRemoveSeparatorsInPanel() {
-    let actions = PageActions.actionsInPanel(window);
+    let actions = lazy.PageActions.actionsInPanel(this.#window);
     let ids = [
-      PageActions.ACTION_ID_BUILT_IN_SEPARATOR,
-      PageActions.ACTION_ID_TRANSIENT_SEPARATOR,
+      lazy.PageActions.ACTION_ID_BUILT_IN_SEPARATOR,
+      lazy.PageActions.ACTION_ID_TRANSIENT_SEPARATOR,
     ];
     for (let id of ids) {
       let sep = actions.find(a => a.id == id);
@@ -216,14 +276,14 @@ var BrowserPageActions = {
         }
       }
     }
-  },
+  }
 
   _updateMainButtonAttributes() {
     this.mainButtonNode.toggleAttribute(
       "multiple-children",
-      PageActions.actions.length > 1
+      lazy.PageActions.actions.length > 1
     );
-  },
+  }
 
   /**
    * Returns the node before which an action's node should be inserted.
@@ -238,8 +298,8 @@ var BrowserPageActions = {
    */
   _getNextNode(action, forUrlbar) {
     let actions = forUrlbar
-      ? PageActions.actionsInUrlbar(window)
-      : PageActions.actionsInPanel(window);
+      ? lazy.PageActions.actionsInUrlbar(this.#window)
+      : lazy.PageActions.actionsInPanel(this.#window);
     let index = actions.findIndex(a => a.id == action.id);
     if (index < 0) {
       return null;
@@ -253,13 +313,13 @@ var BrowserPageActions = {
       }
     }
     return null;
-  },
+  }
 
   _maybeNotifyBeforePlacedInWindow(action) {
     if (!this._isActionPlacedInWindow(action)) {
-      action.onBeforePlacedInWindow(window);
+      action.onBeforePlacedInWindow(this.#window);
     }
-  },
+  }
 
   _isActionPlacedInWindow(action) {
     if (this.panelButtonNodeForActionID(action.id)) {
@@ -267,9 +327,10 @@ var BrowserPageActions = {
     }
     let urlbarNode = this.urlbarButtonNodeForActionID(action.id);
     return urlbarNode && !urlbarNode.hidden;
-  },
+  }
 
   _makePanelButtonNodeForAction(action) {
+    let { document } = this.#window;
     if (action.__isSeparator) {
       let node = document.createXULElement("toolbarseparator");
       return node;
@@ -288,9 +349,10 @@ var BrowserPageActions = {
       this.doCommandForAction(action, event, buttonNode);
     });
     return buttonNode;
-  },
+  }
 
   _makePanelViewNodeForAction(action, forUrlbar) {
+    let { document } = this.#window;
     let panelViewNode = document.createXULElement("panelview");
     panelViewNode.id = this._panelViewNodeIDForActionID(action.id, forUrlbar);
     panelViewNode.classList.add("PanelUI-subView");
@@ -299,7 +361,7 @@ var BrowserPageActions = {
     bodyNode.classList.add("panel-subview-body");
     panelViewNode.appendChild(bodyNode);
     return panelViewNode;
-  },
+  }
 
   /**
    * Shows or hides a panel for an action.  You can supply your own panel;
@@ -322,30 +384,31 @@ var BrowserPageActions = {
       // opening later if PanelMultiView.showPopup was called but the panel has
       // not been opened yet.
       if (panelNode.state != "closed") {
-        PanelMultiView.hidePopup(panelNode);
+        lazy.PanelMultiView.hidePopup(panelNode);
         return;
       }
       if (aaPanelNode) {
-        PanelMultiView.hidePopup(aaPanelNode);
+        lazy.PanelMultiView.hidePopup(aaPanelNode);
       }
     } else if (aaPanelNode) {
-      PanelMultiView.hidePopup(aaPanelNode);
+      lazy.PanelMultiView.hidePopup(aaPanelNode);
       return;
     } else {
       panelNode = this._makeActivatedActionPanelForAction(action);
     }
 
     // Hide the main panel before showing the action's panel.
-    PanelMultiView.hidePopup(this.panelNode);
+    lazy.PanelMultiView.hidePopup(this.panelNode);
 
     let anchorNode = this.panelAnchorNodeForAction(action);
-    PanelMultiView.openPopup(panelNode, anchorNode, {
+    lazy.PanelMultiView.openPopup(panelNode, anchorNode, {
       position: "bottomright topright",
       triggerEvent: event,
     }).catch(console.error);
-  },
+  }
 
   _makeActivatedActionPanelForAction(action) {
+    let { document } = this.#window;
     let panelNode = document.createXULElement("panel");
     panelNode.id = this._activatedActionPanelID;
     panelNode.classList.add("cui-widget-panel", "panel-no-padding");
@@ -359,7 +422,7 @@ var BrowserPageActions = {
     let panelViewNode = null;
     let iframeNode = null;
 
-    if (action.getWantsSubview(window)) {
+    if (action.getWantsSubview(this.#window)) {
       let multiViewNode = document.createXULElement("panelmultiview");
       panelViewNode = this._makePanelViewNodeForAction(action, true);
       multiViewNode.setAttribute("mainViewId", panelViewNode.id);
@@ -376,7 +439,7 @@ var BrowserPageActions = {
     panelNode.addEventListener(
       "popuphidden",
       () => {
-        PanelMultiView.removePopup(panelNode);
+        lazy.PanelMultiView.removePopup(panelNode);
       },
       { once: true }
     );
@@ -424,7 +487,7 @@ var BrowserPageActions = {
     }
 
     return panelNode;
-  },
+  }
 
   /**
    * Returns the node in the urlbar to which popups for the given action should
@@ -439,6 +502,7 @@ var BrowserPageActions = {
    * @return (DOM node) The node to which the action should be anchored.
    */
   panelAnchorNodeForAction(action, event) {
+    let { document } = this.#window;
     if (event && event.target.closest("panel") == this.panelNode) {
       return this.mainButtonNode;
     }
@@ -454,7 +518,7 @@ var BrowserPageActions = {
     ];
     for (let node of potentialAnchorNodes) {
       if (node && !node.hidden) {
-        let bounds = window.windowUtils.getBoundsWithoutFlushing(node);
+        let bounds = this.#window.windowUtils.getBoundsWithoutFlushing(node);
         if (bounds.height > 0 && bounds.width > 0) {
           return node;
         }
@@ -462,15 +526,15 @@ var BrowserPageActions = {
     }
     let id = action ? action.id : "<no action>";
     throw new Error(`PageActions: No anchor node for ${id}`);
-  },
+  }
 
   get activatedActionPanelNode() {
-    return document.getElementById(this._activatedActionPanelID);
-  },
+    return this.#window.document.getElementById(this._activatedActionPanelID);
+  }
 
   get _activatedActionPanelID() {
     return "pageActionActivatedActionPanel";
-  },
+  }
 
   /**
    * Adds or removes as necessary a DOM node for the given action in the urlbar.
@@ -479,10 +543,11 @@ var BrowserPageActions = {
    *         The action to place.
    */
   placeActionInUrlbar(action) {
+    let { document } = this.#window;
     let id = this.urlbarButtonNodeIDForActionID(action.id);
     let node = document.getElementById(id);
 
-    if (!action.shouldShowInUrlbar(window)) {
+    if (!action.shouldShowInUrlbar(this.#window)) {
       if (node) {
         if (action.__urlbarNodeInMarkup) {
           node.hidden = true;
@@ -521,9 +586,10 @@ var BrowserPageActions = {
       urlbarNode: node,
     });
     action.onPlacedInUrlbar(node);
-  },
+  }
 
   _makeUrlbarButtonNode(action) {
+    let { document } = this.#window;
     let buttonNode = document.createXULElement("hbox");
     buttonNode.classList.add("urlbar-page-action");
     if (action.extensionID) {
@@ -541,7 +607,7 @@ var BrowserPageActions = {
     imageNode.classList.add("urlbar-icon");
     buttonNode.appendChild(imageNode);
     return buttonNode;
-  },
+  }
 
   /**
    * Removes all the DOM nodes of the given action.
@@ -552,16 +618,16 @@ var BrowserPageActions = {
   removeAction(action) {
     this._removeActionFromPanel(action);
     this._removeActionFromUrlbar(action);
-    action.onRemovedFromWindow(window);
+    action.onRemovedFromWindow(this.#window);
     this._updateMainButtonAttributes();
-  },
+  }
 
   _removeActionFromUrlbar(action) {
     let node = this.urlbarButtonNodeForActionID(action.id);
     if (node) {
       node.remove();
     }
-  },
+  }
 
   /**
    * Updates the DOM nodes of an action to reflect either a changed property or
@@ -599,21 +665,21 @@ var BrowserPageActions = {
         this[this._updateMethods[name]](action, panelNode, urlbarNode, value);
       }
     }
-  },
+  }
 
-  _updateMethods: {
+  _updateMethods = {
     disabled: "_updateActionDisabled",
     iconURL: "_updateActionIconURL",
     title: "_updateActionLabeling",
     tooltip: "_updateActionTooltip",
     wantsSubview: "_updateActionWantsSubview",
-  },
+  };
 
   _updateActionDisabled(
     action,
     panelNode,
     urlbarNode,
-    disabled = action.getDisabled(window)
+    disabled = action.getDisabled(this.#window)
   ) {
     // Extension page actions should behave like a transient action,
     // and be hidden from the urlbar overflow menu if they
@@ -631,12 +697,12 @@ var BrowserPageActions = {
       this._updateActionDisabledInPanel(action, panelNode, disabled);
     }
     this.placeActionInUrlbar(action);
-  },
+  }
 
   _updateActionDisabledInPanel(
     action,
     panelNode,
-    disabled = action.getDisabled(window)
+    disabled = action.getDisabled(this.#window)
   ) {
     if (panelNode) {
       if (disabled) {
@@ -645,13 +711,13 @@ var BrowserPageActions = {
         panelNode.removeAttribute("disabled");
       }
     }
-  },
+  }
 
   _updateActionIconURL(
     action,
     panelNode,
     urlbarNode,
-    properties = action.getIconProperties(window)
+    properties = action.getIconProperties(this.#window)
   ) {
     for (let [prop, value] of Object.entries(properties)) {
       if (panelNode) {
@@ -661,13 +727,13 @@ var BrowserPageActions = {
         urlbarNode.style.setProperty(prop, value);
       }
     }
-  },
+  }
 
   _updateActionLabeling(
     action,
     panelNode,
     urlbarNode,
-    title = action.getTitle(window)
+    title = action.getTitle(this.#window)
   ) {
     if (panelNode) {
       panelNode.setAttribute("label", title);
@@ -675,40 +741,40 @@ var BrowserPageActions = {
     if (urlbarNode) {
       urlbarNode.setAttribute("aria-label", title);
       // tooltiptext falls back to the title, so update it too if necessary.
-      let tooltip = action.getTooltip(window);
+      let tooltip = action.getTooltip(this.#window);
       if (!tooltip) {
         urlbarNode.setAttribute("tooltiptext", title);
       }
     }
-  },
+  }
 
   _updateActionTooltip(
     action,
     panelNode,
     urlbarNode,
-    tooltip = action.getTooltip(window)
+    tooltip = action.getTooltip(this.#window)
   ) {
     if (urlbarNode) {
       if (!tooltip) {
-        tooltip = action.getTitle(window);
+        tooltip = action.getTitle(this.#window);
       }
       if (tooltip) {
         urlbarNode.setAttribute("tooltiptext", tooltip);
       }
     }
-  },
+  }
 
   _updateActionWantsSubview(
     action,
     panelNode,
     urlbarNode,
-    wantsSubview = action.getWantsSubview(window)
+    wantsSubview = action.getWantsSubview(this.#window)
   ) {
     if (!panelNode) {
       return;
     }
     let panelViewID = this._panelViewNodeIDForActionID(action.id, false);
-    let panelViewNode = document.getElementById(panelViewID);
+    let panelViewNode = this.#window.document.getElementById(panelViewID);
     panelNode.classList.toggle("subviewbutton-nav", wantsSubview);
     if (!wantsSubview) {
       if (panelViewNode) {
@@ -721,7 +787,7 @@ var BrowserPageActions = {
       this.multiViewNode.appendChild(panelViewNode);
       action.onSubviewPlaced(panelViewNode);
     }
-  },
+  }
 
   doCommandForAction(action, event, buttonNode) {
     if (event && event.type == "click" && event.button != 0) {
@@ -737,27 +803,27 @@ var BrowserPageActions = {
     // Note that we can't use this.panelNode.contains(buttonNode) here
     // because of XBL boundaries breaking Element.contains.
     if (
-      action.getWantsSubview(window) &&
+      action.getWantsSubview(this.#window) &&
       buttonNode &&
       buttonNode.closest("panel") == this.panelNode
     ) {
       let panelViewNodeID = this._panelViewNodeIDForActionID(action.id, false);
-      let panelViewNode = document.getElementById(panelViewNodeID);
+      let panelViewNode = this.#window.document.getElementById(panelViewNodeID);
       action.onSubviewShowing(panelViewNode);
       this.multiViewNode.showSubView(panelViewNode, buttonNode);
       return;
     }
     // Otherwise, hide the main popup in case it was open:
-    PanelMultiView.hidePopup(this.panelNode);
+    lazy.PanelMultiView.hidePopup(this.panelNode);
 
     let aaPanelNode = this.activatedActionPanelNode;
     if (!aaPanelNode || aaPanelNode.getAttribute("actionID") != action.id) {
       action.onCommand(event, buttonNode);
     }
-    if (action.getWantsSubview(window) || action.wantsIframe) {
+    if (action.getWantsSubview(this.#window) || action.wantsIframe) {
       this.togglePanelForAction(action, null, event);
     }
-  },
+  }
 
   /**
    * Returns the action for a node.
@@ -774,7 +840,7 @@ var BrowserPageActions = {
       return null;
     }
     let actionID = this._actionIDForNodeID(node.id);
-    let action = PageActions.actionForID(actionID);
+    let action = lazy.PageActions.actionForID(actionID);
     if (!action) {
       // When a page action is clicked, `node` will be an ancestor of
       // a node corresponding to an action. `node` will be the page action node
@@ -788,11 +854,11 @@ var BrowserPageActions = {
           break;
         }
         actionID = this._actionIDForNodeID(n.id);
-        action = PageActions.actionForID(actionID);
+        action = lazy.PageActions.actionForID(actionID);
       }
     }
     return action && !action.__isSeparator ? action : null;
-  },
+  }
 
   /**
    * The given action's top-level button in the main panel.
@@ -802,8 +868,10 @@ var BrowserPageActions = {
    * @return (DOM node) The action's button in the main panel.
    */
   panelButtonNodeForActionID(actionID) {
-    return document.getElementById(this.panelButtonNodeIDForActionID(actionID));
-  },
+    return this.#window.document.getElementById(
+      this.panelButtonNodeIDForActionID(actionID)
+    );
+  }
 
   /**
    * The ID of the given action's top-level button in the main panel.
@@ -814,7 +882,7 @@ var BrowserPageActions = {
    */
   panelButtonNodeIDForActionID(actionID) {
     return `pageAction-panel-${actionID}`;
-  },
+  }
 
   /**
    * The given action's button in the urlbar.
@@ -824,10 +892,10 @@ var BrowserPageActions = {
    * @return (DOM node) The action's urlbar button node.
    */
   urlbarButtonNodeForActionID(actionID) {
-    return document.getElementById(
+    return this.#window.document.getElementById(
       this.urlbarButtonNodeIDForActionID(actionID)
     );
-  },
+  }
 
   /**
    * The ID of the given action's button in the urlbar.
@@ -837,18 +905,18 @@ var BrowserPageActions = {
    * @return (string) The ID of the action's urlbar button node.
    */
   urlbarButtonNodeIDForActionID(actionID) {
-    let action = PageActions.actionForID(actionID);
+    let action = lazy.PageActions.actionForID(actionID);
     if (action && action.urlbarIDOverride) {
       return action.urlbarIDOverride;
     }
     return `pageAction-urlbar-${actionID}`;
-  },
+  }
 
   // The ID of the given action's panelview.
   _panelViewNodeIDForActionID(actionID, forUrlbar) {
     let placementID = forUrlbar ? "urlbar" : "panel";
     return `pageAction-${placementID}-${actionID}-subview`;
-  },
+  }
 
   // The ID of the action corresponding to the given top-level button in the
   // panel or button in the urlbar.
@@ -861,13 +929,13 @@ var BrowserPageActions = {
       return match[1];
     }
     // Check all the urlbar ID overrides.
-    for (let action of PageActions.actions) {
+    for (let action of lazy.PageActions.actions) {
       if (action.urlbarIDOverride && action.urlbarIDOverride == nodeID) {
         return action.id;
       }
     }
     return null;
-  },
+  }
 
   /**
    * Call this when the main page action button in the urlbar is activated.
@@ -884,8 +952,8 @@ var BrowserPageActions = {
         (event.button != 0 ||
           (AppConstants.platform == "macosx" && event.ctrlKey))) ||
       (event.type == "keypress" &&
-        event.charCode != KeyEvent.DOM_VK_SPACE &&
-        event.keyCode != KeyEvent.DOM_VK_RETURN)
+        event.charCode != this.#window.KeyEvent.DOM_VK_SPACE &&
+        event.keyCode != this.#window.KeyEvent.DOM_VK_RETURN)
     ) {
       return;
     }
@@ -894,16 +962,16 @@ var BrowserPageActions = {
     // close it.
     let panelNode = this.activatedActionPanelNode;
     if (panelNode && panelNode.anchorNode.id == this.mainButtonNode.id) {
-      PanelMultiView.hidePopup(panelNode);
+      lazy.PanelMultiView.hidePopup(panelNode);
       return;
     }
 
     if (this.panelNode.state == "open") {
-      PanelMultiView.hidePopup(this.panelNode);
+      lazy.PanelMultiView.hidePopup(this.panelNode);
     } else if (this.panelNode.state == "closed") {
       this.showPanel(event);
     }
-  },
+  }
 
   /**
    * Show the page action panel
@@ -914,11 +982,11 @@ var BrowserPageActions = {
    */
   showPanel(event = null) {
     this.panelNode.hidden = false;
-    PanelMultiView.openPopup(this.panelNode, this.mainButtonNode, {
+    lazy.PanelMultiView.openPopup(this.panelNode, this.mainButtonNode, {
       position: "bottomright topright",
       triggerEvent: event,
     }).catch(console.error);
-  },
+  }
 
   /**
    * Call this on the context menu's popupshowing event.
@@ -944,14 +1012,15 @@ var BrowserPageActions = {
 
     let removeExtension = popup.querySelector(".removeExtensionItem");
     let { extensionID } = this._contextAction;
-    let addon = extensionID && (await AddonManager.getAddonByID(extensionID));
+    let addon =
+      extensionID && (await lazy.AddonManager.getAddonByID(extensionID));
     removeExtension.hidden = !addon;
     if (addon) {
       removeExtension.disabled = !(
-        addon.permissions & AddonManager.PERM_CAN_UNINSTALL
+        addon.permissions & lazy.AddonManager.PERM_CAN_UNINSTALL
       );
     }
-  },
+  }
 
   /**
    * Call this from the menu item in the context menu that opens about:addons.
@@ -964,8 +1033,8 @@ var BrowserPageActions = {
     this._contextAction = null;
 
     let viewID = "addons://detail/" + encodeURIComponent(action.extensionID);
-    window.BrowserAddonUI.openAddonsMgr(viewID);
-  },
+    this.#window.BrowserAddonUI.openAddonsMgr(viewID);
+  }
 
   /**
    * Call this from the menu item in the context menu that removes an add-on.
@@ -977,33 +1046,17 @@ var BrowserPageActions = {
     let action = this._contextAction;
     this._contextAction = null;
 
-    BrowserAddonUI.removeAddon(action.extensionID, "pageAction");
-  },
+    this.#window.BrowserAddonUI.removeAddon(action.extensionID, "pageAction");
+  }
 
-  _contextAction: null,
+  _contextAction = null;
 
   /**
    * Call this on tab switch or when the current <browser>'s location changes.
    */
   onLocationChange() {
-    for (let action of PageActions.actions) {
-      action.onLocationChange(window);
+    for (let action of lazy.PageActions.actions) {
+      action.onLocationChange(this.#window);
     }
-  },
-};
-
-// built-in actions below //////////////////////////////////////////////////////
-
-// bookmark
-BrowserPageActions.bookmark = {
-  onShowingInPanel(buttonNode) {
-    if (buttonNode.label == "null") {
-      BookmarkingUI.updateBookmarkPageMenuItem();
-    }
-  },
-
-  onCommand(event) {
-    PanelMultiView.hidePopup(BrowserPageActions.panelNode);
-    BookmarkingUI.onStarCommand(event);
-  },
-};
+  }
+}
