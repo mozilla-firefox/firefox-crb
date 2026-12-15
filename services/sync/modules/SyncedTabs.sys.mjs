@@ -102,6 +102,9 @@ let SyncedTabsInternal = {
       lastUsed: tab.lastUsed,
       inactive: tab.inactive,
       tabGroupId: tab.tabGroupId || "",
+      windowId: tab.windowId || "",
+      index: tab.index ?? 0,
+      pinned: !!tab.pinned,
     };
   },
 
@@ -116,6 +119,10 @@ let SyncedTabsInternal = {
         collapsed: group.collapsed,
       };
     }
+    let windows = {};
+    for (let [id, win] of client.windows ?? []) {
+      windows[id] = { id, index: win.index };
+    }
     return {
       id: client.id,
       type: "client",
@@ -123,6 +130,7 @@ let SyncedTabsInternal = {
       clientType: lazy.Weave.Service.clientsEngine.getClientType(client.id),
       lastModified: client.lastModified * 1000, // sec to ms
       tabGroups,
+      windows,
       tabs: [],
     };
   },
@@ -146,6 +154,7 @@ let SyncedTabsInternal = {
     let tabs = [];
     let dupeOptions = {
       scopeDupesToTabGroup: !!extraParams.scopeDupesToTabGroup,
+      scopeDupesToWindow: !!extraParams.scopeDupesToWindow,
     };
 
     for (let client of clients) {
@@ -181,12 +190,18 @@ let SyncedTabsInternal = {
   // the duplicate with the most recent lastUsed value.
   // With scopeDupesToTabGroup, a tab in a tab group is only a duplicate of
   // tabs in that same group, and an ungrouped tab only of other ungrouped tabs.
-  _filterRecentTabsDupes(tabs, { scopeDupesToTabGroup = false } = {}) {
+  // With scopeDupesToWindow, a tab is only a duplicate of tabs in its window.
+  _filterRecentTabsDupes(
+    tabs,
+    { scopeDupesToTabGroup = false, scopeDupesToWindow = false } = {}
+  ) {
     const tabMap = new Map();
     for (const tab of tabs) {
-      const key = scopeDupesToTabGroup
-        ? `${tab.tabGroupId ?? ""}\0${tab.url}`
-        : tab.url;
+      const key = [
+        scopeDupesToWindow ? (tab.windowId ?? "") : "",
+        scopeDupesToTabGroup ? (tab.tabGroupId ?? "") : "",
+        tab.url,
+      ].join("\0");
       const existingTab = tabMap.get(key);
       if (!existingTab || tab.lastUsed > existingTab.lastUsed) {
         tabMap.set(key, tab);
@@ -195,7 +210,10 @@ let SyncedTabsInternal = {
     return Array.from(tabMap.values());
   },
 
-  async getTabClients(filter, { scopeDupesToTabGroup = false } = {}) {
+  async getTabClients(
+    filter,
+    { scopeDupesToTabGroup = false, scopeDupesToWindow = false } = {}
+  ) {
     lazy.log.info("Generating tab list with filter", filter);
     let result = [];
 
@@ -277,6 +295,7 @@ let SyncedTabsInternal = {
       // Filter out duplicate tabs based on URL
       clientRepr.tabs = this._filterRecentTabsDupes(clientRepr.tabs, {
         scopeDupesToTabGroup,
+        scopeDupesToWindow,
       });
 
       // We return all clients, even those without tabs - the consumer should
@@ -412,7 +431,8 @@ export var SyncedTabs = {
   // returned objects are not shared between invocations, so callers are free
   // to mutate the returned objects (eg, sort, truncate) however they see fit.
   // With scopeDupesToTabGroup, tabs with the same URL are only treated as
-  // duplicates when they are in the same tab group, or both ungrouped.
+  // duplicates when they are in the same tab group, or both ungrouped. With
+  // scopeDupesToWindow, only when they are in the same window.
   getTabClients(query, options) {
     return this._internal.getTabClients(query, options);
   },
