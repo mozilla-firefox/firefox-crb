@@ -2011,36 +2011,9 @@ void MediaTrackGraphImpl::RunMainThreadUpdate() {
 
     if (LifecycleState() == LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP &&
         mForceShutDownReceived) {
-      // The main thread is taking over the graph thread's messages. Messages
-      // queued after the tail dispatcher last fired, e.g. from a microtask,
-      // are still held by it, so hand them over too rather than leave them to
-      // a dispatcher that may not fire again before the graph is gone.
-      if (AbstractThread* current = AbstractThread::GetCurrent()) {
-        // Unlock here because TailDispatchMessage grabs the monitor. State
-        // mutated under the monitor above is mainly mUpdateRunnables. But
-        // we've entered forced shutdown. The graph won't iterate again, and
-        // cannot mutate those members while we're unlocked.
-        MonitorAutoUnlock unlock(mMonitor);
-        if (current->MightHaveTailTasks()) {
-          // Drain direct tasks before firing the tail dispatcher, as the event
-          // loop would have, so the messages they queue are handed over in
-          // order and not run out of order during the discard below.
-          // Tasks may exist in the tail dispatcher here because nothing
-          // processes them between JS microtasks and the main thread update.
-          // This also runs direct tasks unrelated to the graph. Bug 2102298
-          // tracks handing over without that.
-          current->TailDispatcher().DrainDirectTasks();
-        }
-        MOZ_ALWAYS_SUCCEEDS(current->TailDispatchTasksFor(this));
-      }
-      // Lifecycle state does not change while the monitor is dropped, because
-      // the graph thread is not running, and only RunMainThreadUpdate() on the
-      // main thread advances it from here. The tasks run above must not spin a
-      // nested event loop, as that could run RunMainThreadUpdate() again. A
-      // nested RunMainThreadUpdate() advances the lifecycle state, which the
-      // asserts below catch.
-      MOZ_ASSERT(LifecycleState() == LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP);
-      MOZ_ASSERT(mForceShutDownReceived);
+      // This runs as a regular main thread task, and the event loop fires the
+      // tail dispatcher, direct tasks included, before each one.
+      MOZ_ASSERT(!AbstractThread::GetCurrent()->HasTailTasksFor(this));
       // Defer calls to RunDuringShutdown() to happen while mMonitor is not
       // held.
       for (auto& message : mBackMessageQueue) {

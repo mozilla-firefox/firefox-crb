@@ -4427,10 +4427,10 @@ class MicroTaskDispatcher final : public MicroTaskRunnable {
 };
 }  // namespace
 
-// A control message queued from a microtask during the graph's forced-shutdown
-// handover stays in the tail dispatcher, since XPCOMThreadWrapper cannot fire
-// the tail dispatcher between the microtask checkpoint and stable state.
-// This test checks that the graph's stable state task drains such messages.
+// A control message queued from a microtask during the graph's forced shutdown
+// stays in the tail dispatcher until the event loop's next task fires it. This
+// test checks that the graph's main thread update, which is such a task, hands
+// such messages over in order with those queued by direct tasks.
 TEST(TestAudioTrackGraph, TailDispatchFromMicroTaskDuringShutdown)
 {
   MockCubeb* cubeb = new MockCubeb(MockCubeb::RunningMode::Manual);
