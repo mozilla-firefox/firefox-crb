@@ -58,7 +58,12 @@ var gMenuBuilder = {
     xulMenu.addEventListener("popuphidden", this);
     this.xulMenu = xulMenu;
     for (let [, root] of gRootItems) {
-      this.createAndInsertTopLevelElements(root, contextData, null);
+      try {
+        this.createAndInsertTopLevelElements(root, contextData, null);
+      } catch (e) {
+        // bug 2103152 - Don't cascade failures for an extension to other extensions
+        Cu.reportError(e);
+      }
     }
     this.afterBuildingMenu(contextData);
 
@@ -937,9 +942,16 @@ class MenuItem {
     let targetPattern = this.targetUrlMatchPattern;
     if (targetPattern) {
       let targetURIs = [];
-      if (contextData.onImage || contextData.onAudio || contextData.onVideo) {
-        // TODO: double check if srcUrl is always set when we need it
-        targetURIs.push(Services.io.newURI(contextData.srcUrl));
+      // contextData.srcUrl is empty when the media URL is not reusable
+      if (
+        (contextData.onImage || contextData.onAudio || contextData.onVideo) &&
+        contextData.srcUrl
+      ) {
+        try {
+          targetURIs.push(Services.io.newURI(contextData.srcUrl));
+        } catch {
+          // Invalid URL, nothing to match against.
+        }
       }
       // contextData.linkURI may be null despite contextData.onLink, when
       // contextData.linkUrl is an invalid URL.
