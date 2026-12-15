@@ -197,7 +197,9 @@ export function localActions(browser, onChange) {
         ...jumpAction(browser.documentGlobal, undefined, info.steps),
         l10nId: KINDS[info.kind].jump,
       },
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .map(action => ({ ...action, source: "local" }));
 }
 
 /**

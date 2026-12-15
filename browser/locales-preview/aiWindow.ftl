@@ -395,6 +395,51 @@ suggestions-bar-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
 
+## Experimental items at the top of the toolbar menu for the Suggestions Bar,
+## the row of suggested actions under the address bar, for trying out its
+## suggestions and sharing what the assistant answered. They show only while
+## its experimental features are on, and the ones that say where an action
+## came from and copy it only when the menu opens on one of the bar’s buttons.
+
+# Asks for the page’s suggestions again.
+suggestions-bar-refresh =
+    .label = Refresh suggestions
+    .accesskey = f
+# Shown on an action the browser offers from what it already knows about the
+# page, without sending the page anywhere.
+suggestions-bar-menu-from-local =
+    .label = Found on this device
+# Shown on an action the assistant suggested after reading the page.
+suggestions-bar-menu-from-model =
+    .label = Suggested by { -smart-window-brand-name }
+suggestions-bar-menu-copy-action =
+    .label = Copy action details
+    .accesskey = i
+suggestions-bar-menu-auto-suggest =
+    .label = Suggest on every page
+    .accesskey = n
+suggestions-bar-menu-local-actions =
+    .label = Show actions found on this device
+    .accesskey = h
+# Unchecked, a suggested search opens its results in the current tab.
+suggestions-bar-menu-search-in-tab =
+    .label = Open searches in a new tab
+    .accesskey = w
+# Checked, a suggested question from the Suggestions Bar is asked in the
+# sidebar’s current conversation, and picking it again scrolls back to it.
+# Unchecked, each one starts a new conversation.
+suggestions-bar-menu-continue-chat =
+    .label = Continue the sidebar conversation
+    .accesskey = s
+# Prompt settings for the Suggestions Bar. Checkboxes use the untranslated
+# placeholder name, such as {page_text}.
+suggestions-bar-menu-prompt =
+    .label = Prompt
+    .accesskey = t
+suggestions-bar-menu-copy-details =
+    .label = Copy debugging details
+    .accesskey = d
+
 ## Smart Window digest modal
 ## The dialog that holds the digest form.
 
