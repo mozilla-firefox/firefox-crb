@@ -579,6 +579,8 @@ class nsWindow final : public nsIWidget {
   bool IsForegroundWindow() const { return mWnd == ::GetForegroundWindow(); }
   bool IsPopup() const { return mWindowType == WindowType::Popup; }
   bool IsCloaked() const override { return mIsCloaked; }
+  bool BeginMinimizedPreviewRefresh() override;
+  void EndMinimizedPreviewRefresh() override;
 
   /**
    * Event processing helpers
@@ -807,6 +809,8 @@ class nsWindow final : public nsIWidget {
   // be of type WindowType::Dialog.
   bool mIsAlert = false;
   bool mIsPerformingDwmFlushHack = false;
+  // Whether BeginMinimizedPreviewRefresh() has the window restored.
+  bool mIsRefreshingMinimizedPreview = false;
   bool mDraggingWindowWithMouse = false;
   mozilla::Maybe<Styles> mOldStyles;
   nsNativeDragTarget* mNativeDragTarget = nullptr;
