@@ -2578,12 +2578,6 @@ export class Tabbrowser {
     this.#updateUserContextUIIndicator();
     this.documentGlobal.gPermissionPanel.updateSharingIndicator();
 
-    // Enable touch events to start a native dragging
-    // session to allow the user to easily drag the selected tab.
-    // This is currently only supported on Windows.
-    oldTab.removeAttribute("touchdownstartsdrag");
-    newTab.setAttribute("touchdownstartsdrag", "true");
-
     if (!this.documentGlobal.gMultiProcessBrowser) {
       this.document.commandDispatcher.unlock();
 

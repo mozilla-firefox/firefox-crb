@@ -198,6 +198,8 @@ export class MozTabbrowserTab extends MozElements.MozTab {
     );
     this.initializeAttributeInheritance();
     this.setAttribute("context", "tabContextMenu");
+    // Lets a touch start dragging the tab, whether it is selected or not.
+    this.setAttribute("touchdownstartsdrag", "true");
     this._initialized = true;
 
     if (!Object.hasOwn(this, "_lastAccessed")) {
