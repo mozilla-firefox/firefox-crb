@@ -95,8 +95,12 @@ function principalFromInput(value) {
  * Fluent id, and measuring before it is translated measures the old layout.
  *
  * @param {?string} l10nId The error to show under the field, or null to clear.
+ * @param {object} [options]
+ * @param {boolean} [options.announce] Whether to announce the error to screen
+ *   readers, for when the field already has focus and its description won't be
+ *   read again.
  */
-async function setWebsiteError(l10nId) {
+async function setWebsiteError(l10nId, { announce = false } = {}) {
   if (!l10nId && !gWebsiteError.hasAttribute("data-l10n-id")) {
     return;
   }
@@ -126,6 +130,13 @@ async function setWebsiteError(l10nId) {
   }
 
   await document.l10n.translateElements([gWebsiteError]);
+  if (
+    announce &&
+    l10nId &&
+    gWebsiteError.getAttribute("data-l10n-id") == l10nId
+  ) {
+    inputEl.ariaNotify(gWebsiteError.textContent, { priority: "high" });
+  }
   resizeForContent(before);
 }
 
@@ -184,10 +195,14 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.addEventListener("dialogaccept", event => {
+    // Focus stays on the field when Enter submits, so its description isn't
+    // read again and the error needs to be announced. Clicking Save moves
+    // focus to the field, which already reads the error.
+    let announce = document.activeElement == gWebsiteInput;
     let principal = principalFromInput(gWebsiteInput.value);
     if (!principal) {
       event.preventDefault();
-      setWebsiteError("ip-protection-site-rule-invalid-error");
+      setWebsiteError("ip-protection-site-rule-invalid-error", { announce });
       gWebsiteInput.focus();
       setSaveError(false);
       return;
@@ -198,7 +213,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       IPPPermissionRules.getRule(principal) != IPPPrincipalRules.DEFAULT
     ) {
       event.preventDefault();
-      setWebsiteError("ip-protection-site-rule-duplicate-error");
+      setWebsiteError("ip-protection-site-rule-duplicate-error", { announce });
       gWebsiteInput.focus();
       return;
     }
