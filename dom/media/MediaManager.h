@@ -292,10 +292,12 @@ class MediaManager final : public nsIMediaManagerService,
                                            RefPtr<MediaMgrError>, true>;
   using MgrPromise = MozPromise<bool, RefPtr<MediaMgrError>, true>;
 
+  enum class IsDisplayMedia : bool { No, Yes };
   RefPtr<StreamPromise> GetUserMedia(
       nsPIDOMWindowInner* aWindow,
       const dom::MediaStreamConstraints& aConstraints,
-      dom::CallerType aCallerType);
+      dom::CallerType aCallerType,
+      IsDisplayMedia aIsDisplayMedia = IsDisplayMedia::No);
 
   RefPtr<LocalDevicePromise> SelectAudioOutput(
       nsPIDOMWindowInner* aWindow, const dom::AudioOutputOptions& aOptions,
