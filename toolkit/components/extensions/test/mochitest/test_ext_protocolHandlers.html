@@ -298,13 +298,14 @@ add_task(async function test_protocolHandler() {
   let listenDialog = chromeScript.promiseOneMessage("listenDialog");
   let windowOpen = pb_extension.awaitMessage("opened");
 
+  // Start listening for the chooser before opening the window, which shows it.
+  let testData = chromeScript.promiseOneMessage("handling");
   pb_extension.sendMessage("open", "ext+foo:test");
 
   // Wait for chrome script to attach dialog listener
   await listenDialog;
   let { tabId, windowId } = await windowOpen;
 
-  let testData = chromeScript.promiseOneMessage("handling");
   let navPromise = pb_extension.awaitMessage("navigated");
   pb_extension.sendMessage("nav", { url: "ext+foo:test", tabId });
   await navPromise;
