@@ -41,7 +41,6 @@ describe("Smart actions toolbar menu", () => {
     Assert.deepEqual(
       shownItems(menu),
       [
-        "suggestions-bar-refresh",
         "suggestions-bar-menu-from-model",
         "suggestions-bar-menu-copy-action",
         "suggestions-bar-menu-auto-suggest",
@@ -50,7 +49,7 @@ describe("Smart actions toolbar menu", () => {
         "suggestions-bar-menu-continue-chat",
         "suggestions-bar-menu-copy-details",
       ],
-      "Refreshing comes first, then the button's items"
+      "The button's items come first"
     );
     await SimpleTest.promiseClipboardChange(
       JSON.stringify(
@@ -136,7 +135,7 @@ describe("Smart actions toolbar menu", () => {
     const item = menu.querySelector("[data-pref=autoSuggest]");
     Assert.ok(!item.hasAttribute("checked"), "Starts unchecked");
     Assert.deepEqual(
-      shownItems(menu).slice(1, 2),
+      shownItems(menu).slice(0, 1),
       ["suggestions-bar-menu-auto-suggest"],
       "The suggest button has no items of its own"
     );
@@ -174,7 +173,7 @@ describe("Smart actions toolbar menu", () => {
 
     const menu = await openMenu(page.win, jump);
     Assert.deepEqual(
-      shownItems(menu).slice(1, 3),
+      shownItems(menu).slice(0, 2),
       ["suggestions-bar-menu-from-local", "suggestions-bar-menu-copy-action"],
       "Says the action was found on this device"
     );
@@ -266,10 +265,13 @@ describe("Smart actions toolbar menu", () => {
 /**
  * @param {ChromeWindow} win
  * @param {Element} target - Where to open the menu.
- * @returns {Promise<XULPopupElement>} The toolbar menu, once open.
+ * @returns {Promise<XULPopupElement>} The menu a right-click on the toolbar
+ *   opens, once open.
  */
 async function openMenu(win, target) {
-  const menu = win.document.getElementById("toolbar-context-menu");
+  const menu = win.document.getElementById(
+    win.document.getElementById(TOOLBAR_ID).getAttribute("context")
+  );
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   EventUtils.synthesizeMouseAtCenter(target, { type: "contextmenu" }, win);
   await shown;
@@ -323,15 +325,13 @@ async function choosePromptItem(menu, prompts, selector) {
 
 /**
  * @param {XULPopupElement} menu
- * @returns {string[]} The Fluent ids of the toolbar's items the menu shows.
+ * @returns {string[]} The Fluent ids of the visible experimental items.
  */
 function shownItems(menu) {
   return [...menu.children]
     .filter(
       item =>
-        item.getAttribute("toolbarId") == TOOLBAR_ID &&
-        !item.hidden &&
-        item.localName != "menuseparator"
+        !item.hidden && item.dataset.l10nId?.startsWith("suggestions-bar-menu-")
     )
     .map(item => item.dataset.l10nId);
 }
