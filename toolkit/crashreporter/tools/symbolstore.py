@@ -994,8 +994,12 @@ class Dumper_Win32(Dumper):
         if self.copy_debug:
             pdbstr = buildconfig.substs["PDBSTR"]
             wine = buildconfig.substs.get("WINE")
+            env = dict(os.environ)
             if wine:
                 cmd = [wine, pdbstr]
+                env["WINEDEBUG"] = ",".join(
+                    filter(None, [env.get("WINEDEBUG"), "+timestamp,+pid,+process"])
+                )
             else:
                 cmd = [pdbstr]
             with tempfile.TemporaryFile() as output:
@@ -1008,6 +1012,7 @@ class Dumper_Win32(Dumper):
                         "-s:srcsrv",
                     ],
                     cwd=os.path.dirname(stream_output_path),
+                    env=env,
                     stdout=output,
                     stderr=subprocess.STDOUT,
                 )
@@ -1028,10 +1033,11 @@ class Dumper_Win32(Dumper):
                             state,
                         )
                     )
-                output.seek(0)
-                sys.stdout.flush()
-                sys.stdout.buffer.write(output.read())
-                sys.stdout.flush()
+                if proc.returncode != 0 or not wine:
+                    output.seek(0)
+                    sys.stdout.flush()
+                    sys.stdout.buffer.write(output.read())
+                    sys.stdout.flush()
             # clean up all the .stream files when done
             os.remove(stream_output_path)
         return result
