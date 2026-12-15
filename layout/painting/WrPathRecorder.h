@@ -50,6 +50,11 @@ class WrPathRecorder final : public gfx::PathBuilder {
 
   bool IsActive() const override { return !mCommands.IsEmpty(); }
 
+  // Sets the smallest scale from the space of the recorded points to device
+  // pixels, so that clip rects leave room for one device pixel of
+  // anti-aliasing. The default is 1.
+  void SetDeviceScale(float aScale);
+
   // Whether the recorded path has no point or a non-finite point. Nothing is
   // inside of such a path.
   bool IsEmptyOrNonFinite() const { return mPoints.IsEmpty() || !mAllFinite; }
@@ -96,6 +101,8 @@ class WrPathRecorder final : public gfx::PathBuilder {
   nsTArray<wr::LayoutPoint> mPoints;
   gfx::Point mMin{kInfinity, kInfinity};
   gfx::Point mMax{-kInfinity, -kInfinity};
+  // One device pixel, in the space of the recorded points.
+  float mAntialiasOutset = 1.0f;
   bool mAllFinite = true;
   bool mInSubPath = false;
 };
