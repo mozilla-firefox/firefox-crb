@@ -25,6 +25,7 @@ sm-package-linux64/opt:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -47,6 +48,7 @@ sm-plain-linux64/debug:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -68,6 +70,7 @@ sm-plain-linux64/opt:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -91,6 +94,7 @@ sm-nojit-linux64/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -113,6 +117,7 @@ sm-pbl-linux64/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -135,6 +140,7 @@ sm-pbl-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -157,6 +163,7 @@ sm-plain-linux32/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -179,6 +186,7 @@ sm-arm-sim-linux32/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -204,6 +212,7 @@ sm-arm64-sim-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -231,6 +240,7 @@ sm-mips64-sim-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -258,6 +268,7 @@ sm-loong64-sim-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -285,6 +296,7 @@ sm-riscv64-sim-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -309,6 +321,7 @@ sm-asan-linux64/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -330,6 +343,7 @@ sm-compacting-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -352,6 +366,7 @@ sm-linux64-wasi/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
@@ -373,6 +388,7 @@ sm-linux64-wasi-intl/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
@@ -392,6 +408,7 @@ sm-wasm-no-experimental-linux64/debug:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -416,6 +433,7 @@ sm-linux64-wasi-pbl/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
@@ -441,6 +459,7 @@ sm-msan-linux64/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -465,6 +484,7 @@ sm-tsan-linux64/opt:
             - linux64-clang
             - linux64-gcc
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -487,6 +507,7 @@ sm-rootanalysis-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -509,6 +530,7 @@ sm-concurrent-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -530,6 +552,7 @@ sm-nonunified-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -554,6 +577,7 @@ sm-fuzzing-linux64/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -579,6 +603,7 @@ sm-fuzzing-linux32/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -605,6 +630,7 @@ sm-fuzzing-asan-linux32/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -631,6 +657,7 @@ sm-fuzzing-linux32/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
@@ -656,6 +683,7 @@ sm-fuzzilli-linux64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
 
@@ -676,6 +704,7 @@ sm-fuzzilli-linux64-aarch64/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
             - sysroot-aarch64-linux-gnu
@@ -698,6 +727,7 @@ sm-gdb-linux64/debug:
             - linux64-gcc
             - linux64-rust
             - linux64-cbindgen
+            - linux64-mozmake
             - linux64-dump_syms
             - linux64-breakpad-injector
             - linux64-minidump-stackwalk
