@@ -60,6 +60,8 @@ const lazy = XPCOMUtils.declareLazy({
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   skipReason:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  SmartActionsGlean:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsGlean.sys.mjs",
   SmartActionsMenu:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs",
   SuggestionRequests:
@@ -133,6 +135,13 @@ class ToolbarWindow {
    * @type {?string}
    */
   page = null;
+  /**
+   * The page's request when it was shown, which makes its suggestions ones
+   * kept from an earlier view.
+   *
+   * @type {?SuggestionRequest}
+   */
+  viewRequest = null;
 
   /**
    * @param {ChromeWindow} win
@@ -394,7 +403,7 @@ function createVisibilityMenu(doc) {
     item.toggleAttribute("checked", lazy.visible == visible);
     doc.l10n.setAttributes(item, l10nId);
     item.addEventListener("command", () =>
-      Services.prefs.setBoolPref(VISIBLE_PREF, visible)
+      lazy.SmartActionsGlean.setVisible(visible, "toolbar_menu")
     );
     popup.append(item);
   }
@@ -415,7 +424,7 @@ function addOptions(doc) {
     if (event.target == popup) {
       popup.replaceChildren(
         lazy.SmartActionsMenu.createOptionsItems(popup, () =>
-          Services.prefs.setBoolPref(VISIBLE_PREF, false)
+          lazy.SmartActionsGlean.setVisible(false, "options_menu")
         )
       );
     }
@@ -554,21 +563,43 @@ function suggest(
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
-      request.skipped = lazy.skipReason(tab.linkedBrowser, automatic);
-      if (request.skipped) {
-        lazy.console.debug("Not asking the model:", request.skipped);
-        return [];
-      }
+      const browser = tab.linkedBrowser;
+      request.skipped = lazy.skipReason(browser, automatic);
+      const kind = pageKind(browser);
       const start = ChromeUtils.now();
+      let result;
+      let count = 0;
       try {
-        return await requestSuggestions(tab, signal, request);
+        if (request.skipped) {
+          result = "skipped";
+          lazy.console.debug("Not asking the model:", request.skipped);
+          return [];
+        }
+        request.flowId = Services.uuid.generateUUID().toString().slice(1, -1);
+        const suggestions = await requestSuggestions(tab, signal, request);
+        count = suggestions.length;
+        result = count ? "suggested" : "empty";
+        return suggestions;
       } catch (error) {
+        result = signal.aborted ? "aborted" : "error";
         if (!signal.aborted) {
           lazy.console.error("Failed to suggest smart actions:", error);
         }
         throw error;
       } finally {
-        request.durationMs = Math.round(ChromeUtils.now() - start);
+        if (!request.skipped) {
+          request.durationMs = Math.round(ChromeUtils.now() - start);
+        }
+        lazy.SmartActionsGlean.recordRequest({
+          automatic,
+          duration_ms: request.durationMs ?? 0,
+          ...(request.flowId && { flow_id: request.flowId }),
+          page_kind: kind,
+          prompt_version: request.promptVersion ?? "",
+          result,
+          ...(request.skipped && { skip_reason: request.skipped }),
+          suggestions: count,
+        });
       }
     },
     delayMs
@@ -658,6 +689,14 @@ function requestAction(state, request) {
 }
 
 /**
+ * @param {MozBrowser} browser
+ * @returns {string} What the page declares it is, for telemetry.
+ */
+function pageKind(browser) {
+  return pageInfo(browser, redrawWindow).kind ?? "none";
+}
+
+/**
  * @param {Document} doc
  * @returns {MozButton} A toolbar button running its current action.
  */
@@ -674,7 +713,16 @@ function createButton(doc) {
     ) {
       return;
     }
-    runAction(doc, action, event);
+    const buttons = [
+      ...button.parentNode.querySelectorAll(":scope > moz-button"),
+    ];
+    const click = {
+      count: buttons.length,
+      pageKind: pageKind(doc.defaultView.gBrowser.selectedBrowser),
+      position: buttons.indexOf(button) + 1,
+    };
+    const run = runAction(doc, action, event);
+    lazy.SmartActionsGlean.recordClick(action, click, run);
   };
   button.addEventListener("click", onClick);
   button.addEventListener("auxclick", onClick);
@@ -810,6 +858,7 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   init(win) {
+    lazy.SmartActionsGlean.init();
     if (!observingSidebarStarters) {
       observingSidebarStarters = true;
       Services.obs.addObserver(
@@ -888,6 +937,9 @@ export const SmartActionsToolbar = {
       }
     }
     const request = page ? state.requests.get(page) : null;
+    if (enteredPage) {
+      state.viewRequest = request;
+    }
     // A page left waiting by a pause asks once the pause ends.
     if (
       page &&
@@ -920,6 +972,10 @@ export const SmartActionsToolbar = {
     if (!render(win, actions)) {
       return;
     }
+    lazy.SmartActionsGlean.recordShown(win, page, actions, {
+      cached: !!state.viewRequest && request === state.viewRequest,
+      pageKind: pageKind(browser),
+    });
     if (request?.suggestions && !request.skipped && !request.error) {
       state.publishSidebarAllocation(page, sidebar);
     }
@@ -965,7 +1021,7 @@ export const SmartActionsToolbar = {
    */
   setSuggestionsMode(mode) {
     Services.prefs.setBoolPref(SIDEBAR_STARTERS_PREF, mode != "never");
-    Services.prefs.setBoolPref(VISIBLE_PREF, mode == "toolbar");
+    lazy.SmartActionsGlean.setVisible(mode == "toolbar", "sidebar_menu");
   },
 
   /**
