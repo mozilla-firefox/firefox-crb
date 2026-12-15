@@ -1560,25 +1560,36 @@ static bool WillHandleInput(const PanGestureOrScrollWheelInput& aPanInput) {
   return APZBridge::ActionForWheelEvent(&wheelEvent).isSome();
 }
 
-/*static*/
 void APZCTreeManager::FlushApzRepaints(LayersId aLayersId) {
+  APZThreadUtils::AssertOnControllerThread();
+
   // Previously, paints were throttled and therefore this method was used to
   // ensure any pending paints were flushed. Now, paints are flushed
-  // immediately, so it is safe to simply send a notification now.
+  // immediately once input events are processed. However, input events may
+  // be held in the input queue waiting for a browser gesture response (e.g.
+  // the widget deciding whether a touch drag is a swipe-to-navigate gesture),
+  // so wait until those have been processed before sending the notification.
+  // FIXME: Also wait for input events held back waiting for a content
+  // response. Unlike browser gesture responses, these come from a content
+  // process that may be busy or hung, so this may need to be scoped to inputs
+  // targeting |aLayersId|, and callers that flush while the refresh driver is
+  // paused need to be audited.
   APZCTM_LOG("Flushing repaints for layers id 0x%" PRIx64 "\n",
              uint64_t(aLayersId));
-  RefPtr<GeckoContentController> controller = GetContentController(aLayersId);
+  mInputQueue->RunAfterBrowserGestureResponses([aLayersId]() {
+    RefPtr<GeckoContentController> controller = GetContentController(aLayersId);
 #ifndef MOZ_WIDGET_ANDROID
-  // On Android, this code is run in production and may actually get a nullptr
-  // controller here. On other platforms this code is test-only and should never
-  // get a nullptr.
-  MOZ_ASSERT(controller);
+    // On Android, this code is run in production and may actually get a
+    // nullptr controller here. On other platforms this code is test-only and
+    // should never get a nullptr.
+    MOZ_ASSERT(controller);
 #endif
-  if (controller) {
-    controller->DispatchToRepaintThread(NewRunnableMethod(
-        "layers::GeckoContentController::NotifyFlushComplete", controller,
-        &GeckoContentController::NotifyFlushComplete));
-  }
+    if (controller) {
+      controller->DispatchToRepaintThread(NewRunnableMethod(
+          "layers::GeckoContentController::NotifyFlushComplete", controller,
+          &GeckoContentController::NotifyFlushComplete));
+    }
+  });
 }
 
 void APZCTreeManager::MarkAsDetached(LayersId aLayersId) {

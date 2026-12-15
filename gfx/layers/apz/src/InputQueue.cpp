@@ -1292,7 +1292,45 @@ bool InputQueue::ProcessQueue() {
     mActiveKeyboardBlock = nullptr;
   }
 
+  MaybeRunBrowserGestureResponseCallbacks();
+
   return processQueueAgain;
+}
+
+void InputQueue::RunAfterBrowserGestureResponses(
+    std::function<void()>&& aCallback) {
+  APZThreadUtils::AssertOnControllerThread();
+
+  if (!HasInputWaitingForBrowserGestureResponse()) {
+    aCallback();
+    return;
+  }
+  INPQ_LOG("deferring a callback until browser gesture responses arrive\n");
+  mBrowserGestureResponseCallbacks.push_back(std::move(aCallback));
+}
+
+bool InputQueue::HasInputWaitingForBrowserGestureResponse() const {
+  for (const auto& queuedInput : mQueuedInputs) {
+    if (BrowserGesturableBlockState* block =
+            queuedInput->Block()->AsBrowserGesturableBlock()) {
+      if (block->IsWaitingForBrowserGestureResponse()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void InputQueue::MaybeRunBrowserGestureResponseCallbacks() {
+  if (mBrowserGestureResponseCallbacks.empty() ||
+      HasInputWaitingForBrowserGestureResponse()) {
+    return;
+  }
+  std::vector<std::function<void()>> callbacks;
+  callbacks.swap(mBrowserGestureResponseCallbacks);
+  for (auto& callback : callbacks) {
+    callback();
+  }
 }
 
 bool InputQueue::CanDiscardBlock(InputBlockState* aBlock) {
@@ -1336,6 +1374,7 @@ void InputQueue::Clear() {
   mActivePinchGestureBlock = nullptr;
   mActiveKeyboardBlock = nullptr;
   mLastActiveApzc = nullptr;
+  mBrowserGestureResponseCallbacks.clear();
 }
 
 InputQueue::AutoRunImmediateTimeout::AutoRunImmediateTimeout(InputQueue* aQueue)

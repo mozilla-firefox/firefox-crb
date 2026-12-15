@@ -5,7 +5,9 @@
 #ifndef mozilla_layers_InputQueue_h
 #define mozilla_layers_InputQueue_h
 
+#include <functional>
 #include <unordered_map>
+#include <vector>
 
 #include "APZUtils.h"
 #include "DragTracker.h"
@@ -189,6 +191,14 @@ class InputQueue {
   void SetBrowserGestureResponse(uint64_t aInputBlockId,
                                  BrowserGestureResponse aResponse);
 
+  /**
+   * Runs |aCallback| once no queued input is waiting for a browser gesture
+   * response, i.e. once the inputs held back by such waits have been
+   * processed. Runs it immediately if no queued input is waiting.
+   * Pending callbacks are dropped by Clear().
+   */
+  void RunAfterBrowserGestureResponses(std::function<void()>&& aCallback);
+
  private:
   ~InputQueue();
 
@@ -268,6 +278,8 @@ class InputQueue {
   bool ProcessQueue();
   bool CanDiscardBlock(InputBlockState* aBlock);
   void UpdateActiveApzc(const RefPtr<AsyncPanZoomController>& aNewActive);
+  bool HasInputWaitingForBrowserGestureResponse() const;
+  void MaybeRunBrowserGestureResponseCallbacks();
 
  private:
   // The queue of input events that have not yet been fully processed.
@@ -312,6 +324,10 @@ class InputQueue {
   InputBlockCallbackMap mInputBlockCallbacks;
 
   TouchSwipableDirectionsCallback mTouchSwipableDirectionsCallback;
+
+  // Callbacks registered with RunAfterBrowserGestureResponses() that are
+  // waiting for queued inputs to stop waiting for browser gesture responses.
+  std::vector<std::function<void()>> mBrowserGestureResponseCallbacks;
 };
 
 }  // namespace layers
