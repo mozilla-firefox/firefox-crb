@@ -79,6 +79,9 @@ document.addEventListener(
         case "context-stripOnShareLink":
           gContextMenu.copyStrippedLink();
           break;
+        case "context-copyOriginalLink":
+          gContextMenu.copyLink();
+          break;
         case "context-media-play":
           gContextMenu.mediaCommand("play");
           break;
@@ -284,6 +287,9 @@ document.addEventListener(
           break;
         case "context-copy-clean-link-to-highlight":
           gContextMenu.copyLinkToHighlight(/* stripSiteTracking */ true);
+          break;
+        case "context-copy-original-link-to-highlight":
+          gContextMenu.copyLinkToHighlight();
           break;
         case "context-remove-highlight":
           gContextMenu.removeAllTextFragments();

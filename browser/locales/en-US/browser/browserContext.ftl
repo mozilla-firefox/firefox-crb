@@ -223,6 +223,13 @@ main-context-menu-copy-clean-link =
     .label = Copy Clean Link
     .accesskey = u
 
+# Shown next to "Copy Link" when the user has opted into cleaning links by
+# default and the link has trackers etc. that can be removed. In that case
+# "Copy Link" copies the clean link, and this item copies the link as it is.
+main-context-menu-copy-original-link =
+    .label = Copy Original Link
+    .accesskey = u
+
 ## Media (video/audio) controls
 ##
 ## The accesskey for "Play" and "Pause" are the

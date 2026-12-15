@@ -2788,7 +2788,8 @@ pref("browser.contentblocking.database.enabled", true);
 
 // Enable Strip on Share by default on desktop
 pref("privacy.query_stripping.strip_on_share.enabled", true);
-
+// Clean Link by default pref, defaults off whilst being tested in firefox labs
+pref("privacy.query_stripping.strip_on_share.default_clean_copy", false);
 pref("browser.contentblocking.cryptomining.preferences.ui.enabled", true);
 pref("browser.contentblocking.fingerprinting.preferences.ui.enabled", true);
 
