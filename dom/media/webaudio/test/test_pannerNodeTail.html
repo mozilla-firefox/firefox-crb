@@ -83,10 +83,10 @@ function onReferenceOutput(e) {
     // too soon.
     referencePanner.connect(e.target);
 
-    // Assuming the above operations have already scheduled an event to run in
-    // stable state and ask the graph thread to make connections, schedule a
-    // subsequent event to run cycle collection, which should not collect
-    // panners that are still producing sound.
+    // Assuming the above operations have already sent their messages to the
+    // graph thread to make connections, schedule a subsequent event to run
+    // cycle collection, which should not collect panners that are still
+    // producing sound.
     SimpleTest.executeSoon(function() {
       SpecialPowers.forceGC();
       SpecialPowers.forceCC();

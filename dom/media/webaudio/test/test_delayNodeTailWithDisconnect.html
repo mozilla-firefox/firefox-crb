@@ -80,11 +80,10 @@ function startTest() {
     sources[i] = source;
   }
 
-  // Assuming the above Web Audio operations have already scheduled an event
-  // to run in stable state and start the graph thread, schedule a subsequent
-  // event to disconnect the sources, which will remove main thread connection
-  // references before it knows the graph thread has started using the source
-  // streams.
+  // Assuming the above Web Audio operations have already sent their messages to
+  // the graph and started the graph thread, schedule a subsequent event to
+  // disconnect the sources, which will remove main thread connection references
+  // before it knows the graph thread has started using the source streams.
   SimpleTest.executeSoon(disconnectSources);
 };
 
