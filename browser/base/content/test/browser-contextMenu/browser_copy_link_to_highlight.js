@@ -332,6 +332,159 @@ add_task(async function copyLinkVisibleWhenStripOnShareDisabled() {
   await SpecialPowers.popPrefEnv();
 });
 
+// Bug 1877421 - Tests
+
+// When cleaning is the default and the page url has something to strip, the
+// clean item is labeled "Copy Link to Highlight" and copies the clean link.
+add_task(async function defaultCleanCopyWithParamToStrip() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    runTests: async ({
+      copyLinkToHighlight,
+      copyCleanLinkToHighlight,
+      copyOriginalLinkToHighlight,
+    }) => {
+      Assert.ok(
+        !BrowserTestUtils.isVisible(copyLinkToHighlight),
+        "Standard Copy Link to Highlight Menu item is not visible"
+      );
+      Assert.ok(
+        BrowserTestUtils.isVisible(copyCleanLinkToHighlight),
+        "Clean Copy Link to Highlight Menu item is visible"
+      );
+      Assert.equal(
+        copyCleanLinkToHighlight.getAttribute("data-l10n-id"),
+        "text-action-copy-link-to-highlight-2",
+        "Clean item is labeled Copy Link to Highlight"
+      );
+      Assert.ok(
+        BrowserTestUtils.isVisible(copyOriginalLinkToHighlight),
+        "Copy Original Link to Highlight Menu item is visible"
+      );
+      await SimpleTest.promiseClipboardChange(
+        "https://www.example.com/#:~:text=eiusmod%20tempor%20incididunt&text=labore",
+        async () => {
+          await TestUtils.waitForCondition(
+            () => !copyCleanLinkToHighlight.disabled,
+            "Waiting for copyCleanLinkToHighlight to become enabled"
+          );
+          copyCleanLinkToHighlight
+            .closest("menupopup")
+            .activateItem(copyCleanLinkToHighlight);
+        }
+      );
+    },
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// When cleaning is the default, "Copy Original Link to Highlight" copies the
+// link without stripping.
+add_task(async function defaultCleanCopyOriginalLink() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    runTests: async ({ copyOriginalLinkToHighlight }) => {
+      await SimpleTest.promiseClipboardChange(
+        "https://www.example.com/?stripParam=1234#:~:text=eiusmod%20tempor%20incididunt&text=labore",
+        async () => {
+          await TestUtils.waitForCondition(
+            () => !copyOriginalLinkToHighlight.disabled,
+            "Waiting for copyOriginalLinkToHighlight to become enabled"
+          );
+          copyOriginalLinkToHighlight
+            .closest("menupopup")
+            .activateItem(copyOriginalLinkToHighlight);
+        }
+      );
+    },
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// When cleaning is the default and the page url has nothing to strip, only
+// the standard "Copy Link to Highlight" is shown.
+add_task(async function defaultCleanCopyWithNothingToStrip() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(true),
+    pageUrl: "www.example.com",
+    runTests: async ({
+      copyLinkToHighlight,
+      copyCleanLinkToHighlight,
+      copyOriginalLinkToHighlight,
+    }) => {
+      Assert.ok(
+        BrowserTestUtils.isVisible(copyLinkToHighlight),
+        "Standard Copy Link to Highlight Menu item is visible"
+      );
+      Assert.ok(
+        !BrowserTestUtils.isVisible(copyCleanLinkToHighlight),
+        "Clean Copy Link to Highlight Menu item is not visible"
+      );
+      Assert.ok(
+        !BrowserTestUtils.isVisible(copyOriginalLinkToHighlight),
+        "Copy Original Link to Highlight Menu item is not visible"
+      );
+      await SimpleTest.promiseClipboardChange(
+        "https://www.example.com/#:~:text=eiusmod%20tempor%20incididunt&text=labore",
+        async () => {
+          await TestUtils.waitForCondition(
+            () => !copyLinkToHighlight.disabled,
+            "Waiting for copyLinkToHighlight to become enabled"
+          );
+          copyLinkToHighlight
+            .closest("menupopup")
+            .activateItem(copyLinkToHighlight);
+        }
+      );
+    },
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
+// With an existing highlight, "Remove Highlight" shares its accesskey with the
+// clean item, which is labeled "Copy Link to Highlight" when cleaning is the
+// default. Opening the menu must not report an accesskey conflict.
+add_task(async function defaultCleanCopyWithExistingHighlight() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
+  });
+
+  await testCopyLinkToHighlight({
+    testPage: loremIpsumTestPage(false, true),
+    runTests: async ({ copyCleanLinkToHighlight }) => {
+      await SimpleTest.promiseClipboardChange(
+        "https://www.example.com/#:~:text=Lorem",
+        async () => {
+          await TestUtils.waitForCondition(
+            () => !copyCleanLinkToHighlight.disabled,
+            "Waiting for copyCleanLinkToHighlight to become enabled"
+          );
+          copyCleanLinkToHighlight
+            .closest("menupopup")
+            .activateItem(copyCleanLinkToHighlight);
+        }
+      );
+    },
+  });
+
+  await SpecialPowers.popPrefEnv();
+});
+
 /**
  * Creates a document which contains a contenteditable element with some content.
  * Additionally selects the editable content.
@@ -415,44 +568,54 @@ function loremIpsumTestPage(isTextSelected, loadWithExistingHighlight = false) {
  *
  * @param {Function} testPage - Content of the test page to load.
  * @param {Function} runTests - Async callback function for running assertions,
- * receives references to both menu items
+ * receives references to the menu items
+ * @param {string} [pageUrl] - The url of the test page.
  */
-async function testCopyLinkToHighlight({ testPage, runTests }) {
-  await BrowserTestUtils.withNewTab(
-    "www.example.com?stripParam=1234",
-    async function (browser) {
-      // Add some text to the page, optionally select some of it
-      await testPage(browser);
+async function testCopyLinkToHighlight({
+  testPage,
+  runTests,
+  pageUrl = "www.example.com?stripParam=1234",
+}) {
+  await BrowserTestUtils.withNewTab(pageUrl, async function (browser) {
+    // Add some text to the page, optionally select some of it
+    await testPage(browser);
 
-      let contextMenu = document.getElementById("contentAreaContextMenu");
-      // Open the context menu
-      let awaitPopupShown = BrowserTestUtils.waitForEvent(
-        contextMenu,
-        "popupshown"
-      );
-      await BrowserTestUtils.synthesizeMouseAtCenter(
-        "#span",
-        { type: "contextmenu", button: 2 },
-        browser
-      );
-      await awaitPopupShown;
-      let awaitPopupHidden = BrowserTestUtils.waitForEvent(
-        contextMenu,
-        "popuphidden"
-      );
+    let contextMenu = document.getElementById("contentAreaContextMenu");
+    // Open the context menu
+    let awaitPopupShown = BrowserTestUtils.waitForEvent(
+      contextMenu,
+      "popupshown"
+    );
+    await BrowserTestUtils.synthesizeMouseAtCenter(
+      "#span",
+      { type: "contextmenu", button: 2 },
+      browser
+    );
+    await awaitPopupShown;
+    let awaitPopupHidden = BrowserTestUtils.waitForEvent(
+      contextMenu,
+      "popuphidden"
+    );
 
-      // Run some tests with each menu item
-      let copyLinkToHighlight = contextMenu.querySelector(
-        "#context-copy-link-to-highlight"
-      );
-      let copyCleanLinkToHighlight = contextMenu.querySelector(
-        "#context-copy-clean-link-to-highlight"
-      );
+    // Run some tests with each menu item
+    let copyLinkToHighlight = contextMenu.querySelector(
+      "#context-copy-link-to-highlight"
+    );
+    let copyCleanLinkToHighlight = contextMenu.querySelector(
+      "#context-copy-clean-link-to-highlight"
+    );
 
-      await runTests({ copyLinkToHighlight, copyCleanLinkToHighlight });
+    let copyOriginalLinkToHighlight = contextMenu.querySelector(
+      "#context-copy-original-link-to-highlight"
+    );
 
-      contextMenu.hidePopup();
-      await awaitPopupHidden;
-    }
-  );
+    await runTests({
+      copyLinkToHighlight,
+      copyCleanLinkToHighlight,
+      copyOriginalLinkToHighlight,
+    });
+
+    contextMenu.hidePopup();
+    await awaitPopupHidden;
+  });
 }
