@@ -41,7 +41,9 @@ $glyph-forward: url("chrome://browser/skin/forward.svg");
     height: $search-height-new;
 
     // The address bar component fills the slot the handoff button also fills.
-    moz-urlbar {
+    // @backward-compat { version 164 }
+    // Firefox before 164 mounts the New Tab search bar as moz-urlbar.
+    :is(moz-urlbar, moz-newtab-searchbar) {
       --urlbar-height: #{$search-height-new};
       // Bug 2092605: Respect a custom theme's ntp_text.
       @media (prefers-contrast: no-preference) {
@@ -226,7 +228,8 @@ $glyph-forward: url("chrome://browser/skin/forward.svg");
       width: calc(10 * var(--col-width) + 9 * var(--space-medium));
     }
 
-    &:has(> moz-urlbar) {
+    // @backward-compat { version 164 }
+    &:has(> :is(moz-urlbar, moz-newtab-searchbar)) {
       width: $search-width-ratio * 100%;
     }
   }
@@ -291,7 +294,8 @@ $glyph-forward: url("chrome://browser/skin/forward.svg");
   // row and the gaps around it.
   --search-card-overhang-block-start: calc(var(--space-small) + var(--size-item-xlarge) + var(--space-medium));
 
-  moz-urlbar {
+  // @backward-compat { version 164 }
+  :is(moz-urlbar, moz-newtab-searchbar) {
     --urlbar-card-display: none;
 
     anchor-name: --newtab-search-anchor;
