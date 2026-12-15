@@ -125,7 +125,7 @@ class TestDecodedStream : public Test {
     RefPtr fallbackListener = new OnFallbackListener(mDummyTrack->mTrack);
     mDummyTrack->mTrack->AddListener(fallbackListener);
 
-    // Dispatch a dummy task to ensure we trigger stable state.
+    // Dispatch a dummy task to ensure the tail dispatcher fires.
     MOZ_ALWAYS_SUCCEEDS(
         NS_DispatchToMainThread(NS_NewRunnableFunction(__func__, [] {})));
 
@@ -164,10 +164,10 @@ class TestDecodedStream : public Test {
     }
     ASSERT_EQ(keepProcessing, MockCubebStream::KeepProcessing::No);
 
-    // Dispatch a dummy task to ensure we trigger stable state.
+    // Dispatch a dummy task to ensure the tail dispatcher fires.
     MOZ_ALWAYS_SUCCEEDS(
         NS_DispatchToMainThread(NS_NewRunnableFunction(__func__, [] {})));
-    // Process the final track removal and run the stable state runnable.
+    // Process the final track removal and run the main thread update runnable.
     NS_ProcessPendingEvents(nullptr);
     // Process the shutdown runnable.
     NS_ProcessPendingEvents(nullptr);

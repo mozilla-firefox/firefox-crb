@@ -1154,7 +1154,7 @@ void MediaTrackGraphImpl::PrepareUpdatesToMainThreadState(bool aFinalUpdate) {
     }
   }
 
-  // If this is the final update, then a stable state event will soon be
+  // If this is the final update, then a main thread update will soon be
   // posted just before this thread finishes, and so there is no need to also
   // post here.
   if (!aFinalUpdate &&
@@ -1922,22 +1922,18 @@ class MediaTrackGraphShutDownRunnable : public Runnable {
 
 class MediaTrackGraphStableStateRunnable : public Runnable {
  public:
-  explicit MediaTrackGraphStableStateRunnable(MediaTrackGraphImpl* aGraph,
-                                              bool aSourceIsMTG)
-      : Runnable("MediaTrackGraphStableStateRunnable"),
-        mGraph(aGraph),
-        mSourceIsMTG(aSourceIsMTG) {}
+  explicit MediaTrackGraphStableStateRunnable(MediaTrackGraphImpl* aGraph)
+      : Runnable("MediaTrackGraphStableStateRunnable"), mGraph(aGraph) {}
   NS_IMETHOD Run() override {
     TRACE("MTG::MediaTrackGraphStableStateRunnable ControlMessage");
     if (mGraph) {
-      mGraph->RunInStableState(mSourceIsMTG);
+      mGraph->RunInStableState();
     }
     return NS_OK;
   }
 
  private:
   RefPtr<MediaTrackGraphImpl> mGraph;
-  bool mSourceIsMTG;
 };
 
 /*
@@ -1960,7 +1956,7 @@ class CreateMessage : public ControlMessage {
 
 }  // namespace
 
-void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
+void MediaTrackGraphImpl::RunInStableState() {
   MOZ_ASSERT(NS_IsMainThread(), "Must be called on main thread");
 
   nsTArray<nsCOMPtr<nsIRunnable>> runnables;
@@ -1971,10 +1967,8 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
 
   {
     MonitorAutoLock lock(mMonitor);
-    if (aSourceIsMTG) {
-      MOZ_ASSERT(mPostedRunInStableStateEvent);
-      mPostedRunInStableStateEvent = false;
-    }
+    MOZ_ASSERT(mPostedRunInStableStateEvent);
+    mPostedRunInStableStateEvent = false;
 
     // This should be kept in sync with the LifecycleState enum in
     // MediaTrackGraphImpl.h
@@ -1986,8 +1980,8 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
 
     if (LifecycleState() != LIFECYCLE_RUNNING) {
       LOG(LogLevel::Debug,
-          ("{}: Running stable state callback. Current state: {}",
-           fmt::ptr(this), LifecycleState_str[LifecycleState()]));
+          ("{}: Running main thread update. Current state: {}", fmt::ptr(this),
+           LifecycleState_str[LifecycleState()]));
     }
 
     runnables = std::move(mUpdateRunnables);
@@ -2000,7 +1994,7 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
       // A new graph graph will be created if one is needed.
       // Asynchronously clean up old graph. We don't want to do this
       // synchronously because it spins the event loop waiting for threads
-      // to shut down, and we don't want to do that in a stable state handler.
+      // to shut down, and we don't want to do that in a main thread update.
       mLifecycleState = LIFECYCLE_WAITING_FOR_THREAD_SHUTDOWN;
       LOG(LogLevel::Debug,
           ("{}: Sending MediaTrackGraphShutDownRunnable", fmt::ptr(this)));
@@ -2014,28 +2008,6 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
     MOZ_DIAGNOSTIC_ASSERT(LifecycleState() <
                               LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP ||
                           mForceShutDownReceived || IsEmpty());
-
-    if (LifecycleState() == LIFECYCLE_THREAD_NOT_STARTED) {
-      // Start the driver now. We couldn't start it earlier because the graph
-      // might exit immediately on finding it has no tracks. The first message
-      // for a new graph must create a track.
-      MOZ_ASSERT(MessagesQueued());
-
-      LOG(LogLevel::Debug,
-          ("{}: Starting a graph with a {}", fmt::ptr(this),
-           CurrentDriver()->AsAudioCallbackDriver() ? "AudioCallbackDriver"
-                                                    : "SystemClockDriver"));
-      mLifecycleState = LIFECYCLE_RUNNING;
-      mGraphDriverRunning = true;
-      RefPtr<GraphDriver> driver = CurrentDriver();
-      driver->Start();
-      // It's not safe to Shutdown() a thread from StableState, and
-      // releasing this may shutdown a SystemClockDriver thread.
-      // Proxy the release to outside of StableState.
-      NS_ReleaseOnMainThread("MediaTrackGraphImpl::CurrentDriver",
-                             driver.forget(),
-                             true);  // always proxy
-    }
 
     if (LifecycleState() == LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP &&
         mForceShutDownReceived) {
@@ -2054,7 +2026,7 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
           // loop would have, so the messages they queue are handed over in
           // order and not run out of order during the discard below.
           // Tasks may exist in the tail dispatcher here because nothing
-          // processes them between JS microtasks and stable state.
+          // processes them between JS microtasks and the main thread update.
           // This also runs direct tasks unrelated to the graph. Bug 2102298
           // tracks handing over without that.
           current->TailDispatcher().DrainDirectTasks();
@@ -2084,12 +2056,6 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
     mGraphDriverRunning = LifecycleState() == LIFECYCLE_RUNNING;
   }
 
-  // Make sure we get a new current time in the next event loop task
-  if (!aSourceIsMTG) {
-    MOZ_ASSERT(mPostedRunInStableState);
-    mPostedRunInStableState = false;
-  }
-
   for (const auto& runnable : runnablesToRunDuringShutdown) {
     nsCOMPtr<nsIDiscardableRunnable> discardable = do_QueryInterface(runnable);
     if (discardable) {
@@ -2109,24 +2075,13 @@ void MediaTrackGraphImpl::RunInStableState(bool aSourceIsMTG) {
   }
 }
 
-void MediaTrackGraphImpl::EnsureRunInStableState() {
-  MOZ_ASSERT(NS_IsMainThread(), "main thread only");
-
-  if (mPostedRunInStableState) return;
-  mPostedRunInStableState = true;
-  nsCOMPtr<nsIRunnable> event =
-      new MediaTrackGraphStableStateRunnable(this, false);
-  nsContentUtils::RunInStableState(event.forget());
-}
-
 void MediaTrackGraphImpl::EnsureStableStateEventPosted() {
   MOZ_ASSERT(OnGraphThread());
   mMonitor.AssertCurrentThreadOwns();
 
   if (mPostedRunInStableStateEvent) return;
   mPostedRunInStableStateEvent = true;
-  nsCOMPtr<nsIRunnable> event =
-      new MediaTrackGraphStableStateRunnable(this, true);
+  nsCOMPtr<nsIRunnable> event = new MediaTrackGraphStableStateRunnable(this);
   mMainThread->Dispatch(event.forget());
 }
 
@@ -3395,7 +3350,6 @@ MediaTrackGraphImpl::MediaTrackGraphImpl(uint64_t aWindowID,
       mLifecycleState(LIFECYCLE_THREAD_NOT_STARTED),
       mPostedRunInStableStateEvent(false),
       mGraphDriverRunning(false),
-      mPostedRunInStableState(false),
       mTrackOrderDirty(false),
       mMainThread(aMainThread),
       mGlobalVolume(CubebUtils::GetVolumeScale())
@@ -4504,13 +4458,6 @@ nsresult MediaTrackGraphImpl::TailDispatchMessage(
                           "to back message queue",
                           fmt::ptr(this)));
 
-  if (NS_IsMainThread()) {
-    // The stable state runnable starts the graph thread when adding the first
-    // ControlMessage, which is supposed to add a track, which must happen on
-    // main thread.
-    EnsureRunInStableState();
-  }
-
   MonitorAutoLock lock(mMonitor);
   if (!NS_IsMainThread()) {
     // The IPC I/O thread is exempt. An ipc::MessageChannel opened on the graph
@@ -4533,7 +4480,7 @@ nsresult MediaTrackGraphImpl::TailDispatchMessage(
     // Once main-thread has control of the graph, run events from non-main
     // threads on the main thread. This guarantees consistent event ordering
     // with events dispatched before shutdown that didn't run until in shutdown,
-    // in the stable state runnable.
+    // in the main thread update runnable.
     NS_DispatchToMainThread(NS_NewRunnableFunction(
         "MediaTrackGraphImpl::NonMainThreadDispatch",
         [this, self = RefPtr(this), event = std::move(event)] {
@@ -4563,6 +4510,23 @@ nsresult MediaTrackGraphImpl::TailDispatchMessage(
   }
 
   mBackMessageQueue.EmplaceBack(std::move(event));
+
+  if (NS_IsMainThread() && LifecycleState() == LIFECYCLE_THREAD_NOT_STARTED) {
+    // Start the driver now. We couldn't start it earlier because the graph
+    // might exit immediately on finding it has no tracks. The first message
+    // for a new graph must create a track, which must happen on the main
+    // thread.
+    MOZ_ASSERT(MessagesQueued());
+
+    LOG(LogLevel::Debug,
+        ("{}: Starting a graph with a {}", fmt::ptr(this),
+         CurrentDriver()->AsAudioCallbackDriver() ? "AudioCallbackDriver"
+                                                  : "SystemClockDriver"));
+    mLifecycleState = LIFECYCLE_RUNNING;
+    mGraphDriverRunning = true;
+    CurrentDriver()->Start();
+  }
+
   EnsureNextIteration();
   return NS_OK;
 }
