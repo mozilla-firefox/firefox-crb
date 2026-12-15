@@ -10,29 +10,29 @@
  * This test is used to ensure that we accumulate time for video playback
  * correctly, and the results would be used in Telemetry probes.
  * Currently this test covers following probes
- * - VIDEO_PLAY_TIME_MS
- * - VIDEO_HDR_PLAY_TIME_MS
- * - VIDEO_HIDDEN_PLAY_TIME_MS
- * - VIDEO_HIDDEN_PLAY_TIME_PERCENTAGE
- * - VIDEO_VISIBLE_PLAY_TIME_MS
- * - MEDIA_PLAY_TIME_MS
- * - MUTED_PLAY_TIME_PERCENT
- * - AUDIBLE_PLAY_TIME_PERCENT
+ * - media.video_play_time
+ * - media.video_hdr_play_time
+ * - media.video_hidden_play_time
+ * - media.video_hidden_play_time_percentage
+ * - media.video_visible_play_time
+ * - media.media_play_time
+ * - media.muted_play_time_percent
+ * - media.audible_play_time_percent
  */
-const videoHistNames = [
-  "VIDEO_PLAY_TIME_MS",
-  "VIDEO_HIDDEN_PLAY_TIME_MS"
+const videoMetricNames = [
+  "videoPlayTime",
+  "videoHiddenPlayTime"
 ];
-const videoHDRHistNames = [
-  "VIDEO_HDR_PLAY_TIME_MS"
+const videoHDRMetricNames = [
+  "videoHdrPlayTime"
 ];
-const videoKeyedHistNames = [
-  "VIDEO_HIDDEN_PLAY_TIME_PERCENTAGE",
-  "VIDEO_VISIBLE_PLAY_TIME_MS"
+const videoLabeledMetricNames = [
+  "videoHiddenPlayTimePercentage",
+  "videoVisiblePlayTime"
 ];
-const audioKeyedHistNames = [
-  "MUTED_PLAY_TIME_PERCENT",
-  "AUDIBLE_PLAY_TIME_PERCENT"
+const audioLabeledMetricNames = [
+  "mutedPlayTimePercent",
+  "audiblePlayTimePercent"
 ];
 
 add_task(async function setTestPref() {
@@ -43,6 +43,7 @@ add_task(async function setTestPref() {
           ["media.suspend-background-video.delay-ms", 0],
           ["dom.media.silence_duration_for_audibility", 0.1]
     ]});
+  Services.fog.testResetFOG();
 });
 
 add_task(async function testTotalPlayTime() {
@@ -93,7 +94,7 @@ if (reportsColorDepthFromVideoData) {
   add_task(async function testHDRPlayTime() {
     // This task is different from the others because the HTMLMediaElement does
     // not expose a chrome property for video hdr play time. But we do capture
-    // telemety for VIDEO_HDR_PLAY_TIME_MS. To ensure that this telemetry is
+    // telemety for media.video_hdr_play_time. To ensure that this telemetry is
     // generated, this task follows the same structure as the other tasks, but
     // doesn't actually check the properties of the video player, other than to
     // confirm that video has played for at least some time.
@@ -508,113 +509,62 @@ async function checkReportedTelemetry(media, reportExpected, hasVideo, hasAudio,
   if (reportExpected) {
     await reportResultPromise;
   }
-  for (const name of videoHistNames) {
-    try {
-      const hist = SpecialPowers.Services.telemetry.getHistogramById(name);
-      /**
-       * Histogram's snapshot looks like that
-       * {
-       *    "bucket_count": X,
-       *    "histogram_type": Y,
-       *    "sum": Z,
-       *    "range": [min, max],
-       *    "values": { "value1" : "num1", "value2" : "num2", ...}
-       * }
-       */
-      const entriesNums = Object.entries(hist.snapshot().values).length;
-      if (reportExpected && hasVideo) {
-        ok(entriesNums > 0, `Reported result for ${name}`);
-      } else {
-        ok(entriesNums == 0, `Reported nothing for ${name}`);
-      }
-      hist.clear();
-    } catch (e) {
-      ok(false , `histogram '${name}' doesn't exist`);
+  for (const name of videoMetricNames) {
+    const count = Glean.media[name].testGetValue()?.count ?? 0;
+    if (reportExpected && hasVideo) {
+      ok(count > 0, `Reported result for ${name}`);
+    } else {
+      ok(count == 0, `Reported nothing for ${name}`);
     }
   }
-  // videoHDRHistNames are checked for total time, not for number of samples.
-  for (const name of videoHDRHistNames) {
-    try {
-      const hist = SpecialPowers.Services.telemetry.getHistogramById(name);
-      const totalTimeMS = hist.snapshot().sum;
-      if (reportExpected && hasVideoHDR) {
-        ok(totalTimeMS > 0, `Reported some time for ${name}`);
-      } else {
-        ok(totalTimeMS == 0, `Reported no time for ${name}`);
-      }
-      hist.clear();
-    } catch (e) {
-      ok(false , `histogram '${name}' doesn't exist`);
+  // videoHDRMetricNames are checked for total time, not for number of samples.
+  for (const name of videoHDRMetricNames) {
+    const totalTime = Glean.media[name].testGetValue()?.sum ?? 0;
+    if (reportExpected && hasVideoHDR) {
+      ok(totalTime > 0, `Reported some time for ${name}`);
+    } else {
+      ok(totalTime == 0, `Reported no time for ${name}`);
     }
   }
-  for (const name of videoKeyedHistNames) {
-    try {
-      const hist = SpecialPowers.Services.telemetry.getKeyedHistogramById(name);
-      /**
-       * Keyed Histogram's snapshot looks like that
-       * {
-       *    "Key1" : {
-       *      "bucket_count": X,
-       *      "histogram_type": Y,
-       *      "sum": Z,
-       *      "range": [min, max],
-       *      "values": { "value1" : "num1", "value2" : "num2", ...}
-       *    },
-       *    "Key2" : {...},
-       * }
-       */
-      const items = Object.entries(hist.snapshot());
-      if (items.length) {
-        for (const [key, value] of items) {
-          const entriesNums = Object.entries(value.values).length;
-          ok(reportExpected && entriesNums > 0, `Reported ${key} for ${name}`);
-        }
-      } else if (reportExpected) {
-        ok(!hasVideo, `No video telemetry reported but no video track in the media`);
-      } else {
-        ok(true, `No video telemetry expected, none reported`);
+  for (const name of videoLabeledMetricNames) {
+    const items = Object.entries(Glean.media[name].testGetValue() ?? {});
+    if (items.length) {
+      for (const [label, value] of items) {
+        ok(reportExpected && value.count > 0, `Reported ${label} for ${name}`);
       }
-      // Avoid to pollute next test task.
-      hist.clear();
-    } catch (e) {
-      ok(false , `keyed histogram '${name}' doesn't exist`);
+    } else if (reportExpected) {
+      ok(!hasVideo, `No video telemetry reported but no video track in the media`);
+    } else {
+      ok(true, `No video telemetry expected, none reported`);
     }
   }
 
-  // In any case, the combined probe MEDIA_PLAY_TIME_MS should be reported, if
-  // expected
+  // In any case, the combined probe media.media_play_time should be reported,
+  // if expected
   {
-    const hist =
-      SpecialPowers.Services.telemetry.getKeyedHistogramById("MEDIA_PLAY_TIME_MS");
-    const items = Object.entries(hist.snapshot());
+    const items = Object.entries(Glean.media.mediaPlayTime.testGetValue() ?? {});
     if (items.length) {
       for (const item of items) {
         ok(item[0].includes("V") != -1 || !hasVideo, "Video time is reported if video was present");
       }
-      hist.clear();
     } else {
-      ok(!reportExpected, "MEDIA_PLAY_TIME_MS should always be reported if a report is expected");
+      ok(!reportExpected, "media.media_play_time should always be reported if a report is expected");
     }
   }
 
-  for (const name of audioKeyedHistNames) {
-    try {
-      const hist = SpecialPowers.Services.telemetry.getKeyedHistogramById(name);
-      const items = Object.entries(hist.snapshot());
-      if (items.length) {
-        for (const [key, value] of items) {
-          const entriesNums = Object.entries(value.values).length;
-          ok(reportExpected && entriesNums > 0, `Reported ${key} for ${name}`);
-        }
-      } else {
-        ok(!reportExpected || !hasAudio, `No audio telemetry expected, none reported`);
+  for (const name of audioLabeledMetricNames) {
+    const items = Object.entries(Glean.media[name].testGetValue() ?? {});
+    if (items.length) {
+      for (const [label, value] of items) {
+        ok(reportExpected && value.count > 0, `Reported ${label} for ${name}`);
       }
-      // Avoid to pollute next test task.
-      hist.clear();
-    } catch (e) {
-      ok(false , `keyed histogram '${name}' doesn't exist`);
+    } else {
+      ok(!reportExpected || !hasAudio, `No audio telemetry expected, none reported`);
     }
   }
+
+  // Avoid to pollute next test task.
+  Services.fog.testResetFOG();
 }
 
 function once(target, name) {
