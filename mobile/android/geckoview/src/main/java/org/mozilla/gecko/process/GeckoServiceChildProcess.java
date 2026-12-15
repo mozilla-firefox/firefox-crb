@@ -88,7 +88,6 @@ public class GeckoServiceChildProcess extends Service {
         final String[] args,
         final Bundle extras,
         final int flags,
-        final String userSerialNumber,
         final String crashHandlerService,
         final ParcelFileDescriptor[] pfds) {
 
@@ -142,7 +141,6 @@ public class GeckoServiceChildProcess extends Service {
                       .args(args)
                       .extras(extras)
                       .flags(flags | GeckoThread.FLAG_CHILD)
-                      .userSerialNumber(userSerialNumber)
                       .fds(fds)
                       .build();
 
