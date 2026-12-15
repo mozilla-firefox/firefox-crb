@@ -820,6 +820,9 @@ add_task(
       extension.startup(),
     ]);
     await extension.awaitMessage("bg_started");
+    // A listener added before the parent considers the background started
+    // is recorded as a startup listener, and so persisted.
+    await extension.awaitBackgroundStarted();
     extension.sendMessage("async-register-listener");
     await extension.awaitMessage("async-registered-listener");
 
@@ -876,6 +879,7 @@ add_task(
     });
     await testAfterRestart();
 
+    await extension.awaitBackgroundStarted();
     extension.sendMessage("async-register-listener");
     await extension.awaitMessage("async-registered-listener");
 
