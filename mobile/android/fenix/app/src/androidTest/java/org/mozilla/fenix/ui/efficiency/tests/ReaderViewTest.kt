@@ -6,6 +6,7 @@ package org.mozilla.fenix.ui.efficiency.tests
 
 import org.junit.Test
 import org.mozilla.fenix.customannotations.SmokeTest
+import org.mozilla.fenix.helpers.TestAssetHelper.largeScriptBuiltPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.loremIpsumAsset
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.pageObjects.ReaderViewPage
@@ -17,11 +18,27 @@ class ReaderViewTest : BaseTest() {
 
     private val estimatedReadingTime = "1 - 2 minutes"
 
+    // The author of largeScriptBuiltPage.html. It is only in a meta tag, so only reader view displays it.
+    private val largePageAuthor = "Reader View Test Author"
+
     // ReaderViewPage is not part of PageContext (the appearance controls are a transient overlay the
     // navigation graph cannot reach), so instantiate it locally. The test drives the entry sequence
     // explicitly via on.browserPage / on.mainMenu below.
     private val readerView
         get() = ReaderViewPage(composeRule)
+
+    @Test
+    fun verifyReaderModeOnLargeScriptBuiltPageTest() {
+        val largePage = mockWebServer.largeScriptBuiltPageAsset
+
+        on.browserPage.navigateToPage(largePage.url.toString())
+        on.browserPage.mozVerify(ToolbarSelectors.READER_VIEW_BUTTON, timeout = 15_000)
+        on.browserPage.mozClick(ToolbarSelectors.READER_VIEW_BUTTON)
+
+        on.browserPage.verifyPageContent(largePageAuthor)
+        on.browserPage.verifyPageContent(largePage.content)
+        on.browserPage.mozVerify(ToolbarSelectors.READER_VIEW_CLOSE_BUTTON, timeout = 15_000)
+    }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/250585
     @SmokeTest
