@@ -395,6 +395,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
     ANGLE_instanced_arrays,
     ANGLE_multiview,
     ANGLE_provoking_vertex,
+    ANGLE_rgbx_internal_format,
     ANGLE_texture_compression_dxt3,
     ANGLE_texture_compression_dxt5,
     ANGLE_timer_query,

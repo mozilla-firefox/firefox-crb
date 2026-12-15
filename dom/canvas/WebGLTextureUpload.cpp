@@ -1569,8 +1569,8 @@ ScopedCopyTexImageSource::~ScopedCopyTexImageSource() {
 
   gl::GLContext* gl = mWebGL->gl;
 
-  // If we're swizzling, it's because we're on a GL core (3.2+) profile, which
-  // has split framebuffer support.
+  // Swizzling needs a GL core profile or GLES 3, both of which have split
+  // framebuffer support.
   gl->fBindFramebuffer(LOCAL_GL_DRAW_FRAMEBUFFER,
                        ToGLHandle(mWebGL->mBoundDrawFramebuffer));
   gl->fBindFramebuffer(LOCAL_GL_READ_FRAMEBUFFER,

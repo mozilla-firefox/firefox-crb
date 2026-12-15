@@ -651,9 +651,19 @@ static void AddSimpleUnsized(FormatUsageAuthority* fua, GLenum unpackFormat,
     LOCAL_GL_RED, LOCAL_GL_RED, LOCAL_GL_RED, LOCAL_GL_GREEN};
 
 static bool AddLegacyFormats_LA8(FormatUsageAuthority* fua, gl::GLContext* gl) {
-  if (gl->IsCoreProfile()) {
-    if (!gl->IsSupported(gl::GLFeature::texture_swizzle)) return false;
+  const bool isCore = gl->IsCoreProfile();
+  const bool hasSwizzle = gl->IsSupported(gl::GLFeature::texture_swizzle);
+  if (isCore && !hasSwizzle) return false;
 
+  // ANGLE's Metal backend stores L8 and L8A8, but not A8, as RGBA8, converting
+  // on the CPU during upload, while R8 and RG8 are native. It ignores texture
+  // swizzles on GPUs without native swizzle support, and exposes
+  // ANGLE_rgbx_internal_format exactly when that support is present.
+  const bool useSwizzle =
+      isCore ||
+      (gl->IsMetalANGLE() && hasSwizzle &&
+       gl->IsExtensionSupported(gl::GLContext::ANGLE_rgbx_internal_format));
+  if (useSwizzle) {
     PackingInfo pi;
     DriverUnpackInfo dui;
 
@@ -672,9 +682,14 @@ static bool AddLegacyFormats_LA8(FormatUsageAuthority* fua, gl::GLContext* gl) {
     dui = {LOCAL_GL_R8, LOCAL_GL_RED, LOCAL_GL_UNSIGNED_BYTE};
     fnAdd(EffectiveFormat::Luminance8, FormatUsageInfo::kLuminanceSwizzleRGBA);
 
-    pi = {LOCAL_GL_ALPHA, LOCAL_GL_UNSIGNED_BYTE};
-    dui = {LOCAL_GL_R8, LOCAL_GL_RED, LOCAL_GL_UNSIGNED_BYTE};
-    fnAdd(EffectiveFormat::Alpha8, FormatUsageInfo::kAlphaSwizzleRGBA);
+    if (isCore) {
+      pi = {LOCAL_GL_ALPHA, LOCAL_GL_UNSIGNED_BYTE};
+      dui = {LOCAL_GL_R8, LOCAL_GL_RED, LOCAL_GL_UNSIGNED_BYTE};
+      fnAdd(EffectiveFormat::Alpha8, FormatUsageInfo::kAlphaSwizzleRGBA);
+    } else {
+      AddSimpleUnsized(fua, LOCAL_GL_ALPHA, LOCAL_GL_UNSIGNED_BYTE,
+                       EffectiveFormat::Alpha8);
+    }
 
     pi = {LOCAL_GL_LUMINANCE_ALPHA, LOCAL_GL_UNSIGNED_BYTE};
     dui = {LOCAL_GL_RG8, LOCAL_GL_RG, LOCAL_GL_UNSIGNED_BYTE};

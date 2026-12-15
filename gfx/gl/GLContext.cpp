@@ -84,6 +84,7 @@ static const char* const sExtensionNames[] = {
     "GL_ANGLE_instanced_arrays",
     "GL_ANGLE_multiview",
     "GL_ANGLE_provoking_vertex",
+    "GL_ANGLE_rgbx_internal_format",
     "GL_ANGLE_texture_compression_dxt3",
     "GL_ANGLE_texture_compression_dxt5",
     "GL_ANGLE_timer_query",
