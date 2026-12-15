@@ -1,13 +1,13 @@
 <!DOCTYPE HTML>
 <html>
 <head>
-<title>Telemetry : test permanent probe MSE_SOURCE_BUFFER_TYPE</title>
+<title>Telemetry : test permanent probe media.mse_source_buffer_type</title>
 <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
 <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
 <script type="application/javascript">
 
 /**
- * This test is used for the permanent Telemetry probe MSE_SOURCE_BUFFER_TYPE.
+ * This test is used for the permanent Glean probe media.mse_source_buffer_type,
  * which is used to measure the usage of mime type used in MSE.
  */
 const VIDEO_HEVC = "video/hevc";
@@ -20,17 +20,27 @@ const AUDIO_MP2T = "audio/mp2t";
 const AUDIO_MP3 = "audio/mpeg";
 const AUDIO_AAC = "audio/aac";
 
-// The order follows `MSE_SOURCE_BUFFER_TYPE` in `Histogram.json`.
-const gLabelNames = [VIDEO_HEVC, VIDEO_WEBM, AUDIO_WEBM, VIDEO_MP4, AUDIO_MP4,
-                     VIDEO_MP2T, AUDIO_MP2T, AUDIO_MP3, AUDIO_AAC];
+// Maps each mime type to its label in `media.mse_source_buffer_type`.
+const gLabelNames = {
+  [VIDEO_HEVC]: "VideoHevc",
+  [VIDEO_WEBM]: "VideoWebm",
+  [AUDIO_WEBM]: "AudioWebm",
+  [VIDEO_MP4]: "VideoMp4",
+  [AUDIO_MP4]: "AudioMp4",
+  [VIDEO_MP2T]: "VideoMp2t",
+  [AUDIO_MP2T]: "AudioMp2t",
+  [AUDIO_MP3]: "AudioMpeg",
+  [AUDIO_AAC]: "AudioAac",
+};
 
 add_task(async function setTestPref() {
   await SpecialPowers.pushPrefEnv({
     set: [["media.testing-only-events", true]]});
+  Services.fog.testResetFOG();
 });
 
 add_task(async function testSourceBufferTypeProbe() {
-  for (let label of gLabelNames) {
+  for (let label of Object.keys(gLabelNames)) {
     // HEVC will be tested in another task.
     if (label == VIDEO_HEVC) {
       continue;
@@ -78,24 +88,13 @@ add_task(async function testSourceBufferHEVCTypeProbe() {
 /**
  * Following are helper functions
  */
-async function assertLabelValueEqualTo(labelName, value) {
-  const hist = SpecialPowers.Services.telemetry.getHistogramById("MSE_SOURCE_BUFFER_TYPE");
-  /**
-   * Histogram's snapshot looks like that
-   * {
-   *    "bucket_count": X,
-   *    "histogram_type": Y,
-   *    "sum": Z,
-   *    "range": [min, max],
-   *    "values": { "value1" : "num1", "value2" : "num2", ...}
-   * }
-   */
-  if (!gLabelNames.includes(labelName)) {
+function assertLabelValueEqualTo(labelName, value) {
+  if (!(labelName in gLabelNames)) {
     ok(false, `undefined label name=${labelName}`);
     return;
   }
-  const labelIdx = gLabelNames.indexOf(labelName);
-  is(hist.snapshot().values[labelIdx], value, `${labelName} equal to ${value}`);
+  is(Glean.media.mseSourceBufferType[gLabelNames[labelName]].testGetValue(),
+     value, `${labelName} equal to ${value}`);
 }
 
 </script>
