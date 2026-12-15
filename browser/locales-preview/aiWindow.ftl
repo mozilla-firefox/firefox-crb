@@ -207,10 +207,31 @@ ai-clarifying-question-close =
 suggestions-bar =
     .aria-label = Suggestions bar
 
+## Submenu in the toolbar context menu and View > Toolbars for always or never
+## showing the Suggestions Bar, the row of suggested actions under the address
+## bar.
+
+suggestions-bar-visibility =
+    .label = Suggestions Bar
+    .accesskey = u
+suggestions-bar-always-show =
+    .label = Always Show
+    .accesskey = A
+suggestions-bar-never-show =
+    .label = Never Show
+    .accesskey = N
+# The button at the end of the Suggestions Bar, the row of suggested actions
+# under the address bar, that opens the bar’s menu. It shows only an icon.
+suggestions-bar-options =
+    .aria-label = Suggestions bar options
+    .tooltiptext = Suggestions bar options
 # Asks for the page’s suggestions again.
 suggestions-bar-refresh =
     .label = Refresh suggestions
     .accesskey = f
+suggestions-bar-hide =
+    .label = Hide suggestions bar
+    .accesskey = e
 # Checked, the bar’s menu also shows experimental items for trying out its
 # suggestions.
 suggestions-bar-experimental =
