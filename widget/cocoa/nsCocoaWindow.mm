@@ -6712,6 +6712,37 @@ void nsCocoaWindow::SuppressAnimation(bool aSuppress) {
   }
 }
 
+bool nsCocoaWindow::BeginMinimizedPreviewRefresh() {
+  NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
+
+  if (!mWindow || !mWindow.miniaturized || IsInTransition() ||
+      mIsRefreshingMinimizedPreview) {
+    return false;
+  }
+  // A minimized window doesn't paint, so the Dock keeps showing the snapshot
+  // taken when it got minimized. Restore it without it being seen to let it
+  // paint again.
+  mIsRefreshingMinimizedPreview = true;
+  mWindow.alphaValue = 0;
+  QueueTransition(TransitionType::Deminiaturize);
+  return true;
+
+  NS_OBJC_END_TRY_BLOCK_RETURN(false);
+}
+
+void nsCocoaWindow::EndMinimizedPreviewRefresh() {
+  NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
+
+  if (!mIsRefreshingMinimizedPreview) {
+    return;
+  }
+  mIsRefreshingMinimizedPreview = false;
+  mWindow.alphaValue = 1;
+  QueueTransition(TransitionType::Miniaturize);
+
+  NS_OBJC_END_TRY_IGNORE_BLOCK;
+}
+
 // This has to preserve the window's frame bounds.
 // This method requires (as does the Windows impl.) that you call Resize shortly
 // after calling HideWindowChrome. See bug 498835 for fixing this.
@@ -8746,8 +8777,11 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
   // persist its size are not sent by default. This means that if you
   // deminiaturize a window and then open a new window, the new window
   // will not necessarily be the size of the deminiaturized window as you'd
-  // expect. See bug 429952.
-  [self sendToplevelActivateEvents];
+  // expect. See bug 429952. A minimized preview refresh minimizes the window
+  // again right away, so it doesn't need them.
+  if (mGeckoWindow && !mGeckoWindow->IsRefreshingMinimizedPreview()) {
+    [self sendToplevelActivateEvents];
+  }
 }
 
 - (BOOL)windowShouldZoom:(NSWindow*)window toFrame:(NSRect)proposedFrame {

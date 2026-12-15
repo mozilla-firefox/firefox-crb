@@ -264,6 +264,11 @@ class nsCocoaWindow final : public nsIWidget {
   void GetWorkspaceID(nsAString& workspaceID) override;
   void MoveToWorkspace(const nsAString& workspaceID) override;
   void SuppressAnimation(bool aSuppress) override;
+  bool BeginMinimizedPreviewRefresh() override;
+  void EndMinimizedPreviewRefresh() override;
+  bool IsRefreshingMinimizedPreview() const {
+    return mIsRefreshingMinimizedPreview;
+  }
   void HideWindowChrome(bool aShouldHide) override;
   NSView<mozView>* GetEditorView();
 
@@ -678,6 +683,8 @@ class nsCocoaWindow final : public nsIWidget {
   // transition because we don't want to send size mode events when they
   // execute.
   bool mIsTransitionCurrentAdded = false;
+  // Whether BeginMinimizedPreviewRefresh() has the window restored invisibly.
+  bool mIsRefreshingMinimizedPreview = false;
 
   // Whether we are treating the next resize as the start of a fullscreen
   // transition. If we are, which direction are we going: Fullscreen or
