@@ -30,6 +30,8 @@ const OS_AUTH_MESSAGE =
   AppConstants.platform == "win"
     ? "window-lock-private-os-auth-dialog-message-win"
     : "window-lock-private-os-auth-dialog-message-macosx";
+// How long to wait for the lock screen to paint before giving up on it.
+const PAINT_TIMEOUT_MS = 250;
 // Window commands that stay available on the lock screen's titlebar.
 const WINDOW_COMMANDS = [
   "cmd_minimizeWindow",
@@ -188,9 +190,14 @@ export const WindowLock = {
     this._authError = false;
     for (let window of windows) {
       this._lockWindow(window);
+      let presented = this._presentLockScreen(window).catch(console.error);
 
       if (trigger == LockTrigger.SHORTCUT) {
-        window.minimize();
+        presented.then(() => {
+          if (!window.closed && this.isWindowLocked(window)) {
+            window.minimize();
+          }
+        });
       }
     }
     Glean.windowLock.locked.record({ trigger });
@@ -370,6 +377,56 @@ export const WindowLock = {
     }
     window.gBrowser.updateTitlebar();
     window.UpdatePopupNotificationsVisibility();
+  },
+
+  /**
+   * Waits for the lock screen to be painted, so the OS preview of the window
+   * shows it instead of the content. A minimized window can't paint, so it is
+   * restored without showing it for that time, and an occluded window is
+   * forced to stay active so that it keeps painting.
+   *
+   * @param {Window} window
+   */
+  async _presentLockScreen(window) {
+    let { windowUtils, browsingContext } = window;
+    let restored = windowUtils.beginMinimizedPreviewRefresh();
+    let wasForced = browsingContext.forceAppWindowActive;
+    browsingContext.forceAppWindowActive = true;
+    let timer;
+    try {
+      await Promise.race([
+        this._waitForLockScreenPaint(window),
+        new Promise(resolve => {
+          timer = window.setTimeout(resolve, PAINT_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+      if (!window.closed) {
+        browsingContext.forceAppWindowActive = wasForced;
+        if (restored) {
+          windowUtils.endMinimizedPreviewRefresh();
+        }
+      }
+    }
+  },
+
+  /**
+   * Resolves once the lock screen, including the translated label of its
+   * button, has been painted.
+   *
+   * @param {Window} window
+   */
+  async _waitForLockScreenPaint(window) {
+    let dialog = window.document.getElementById(DIALOG_ID);
+    await window.document.l10n.translateFragment(dialog);
+    await dialog.querySelector(".window-lock-button").updateComplete;
+    await new Promise(resolve => {
+      // The paint of the next refresh includes the lock screen.
+      window.requestAnimationFrame(() =>
+        window.addEventListener("MozAfterPaint", resolve, { once: true })
+      );
+    });
   },
 
   /**
