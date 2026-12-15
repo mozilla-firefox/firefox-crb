@@ -207,6 +207,8 @@ class TestParallelBuildReader(unittest.TestCase):
                 with mock.patch.object(tempfile, "NamedTemporaryFile", record):
                     self.read_parallel(reader, method)
                 self.assertEqual(len(paths), 1 if method == "spawn" else 0)
+                if reader._pool_shutdown:
+                    reader._pool_shutdown.join()
                 del reader
                 gc.collect()
                 for path in paths:
