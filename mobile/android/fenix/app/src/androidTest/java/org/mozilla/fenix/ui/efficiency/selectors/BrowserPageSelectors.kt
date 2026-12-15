@@ -32,6 +32,7 @@ object BrowserPageSelectors : SelectorContainer {
         TRANSLATION_BANNER,
         OPEN_IN_APP_CFR,
         ERROR_PAGE,
+        ARCHIVE_ERROR_PAGE,
     }
 
     val ENGINE_VIEW =
@@ -67,7 +68,7 @@ object BrowserPageSelectors : SelectorContainer {
             strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
             value = "errorTryAgain",
             description = "Error page 'Try Again' button",
-            groups = setOf(Group.ERROR_PAGE),
+            groups = setOf(Group.ERROR_PAGE, Group.ARCHIVE_ERROR_PAGE),
         )
 
     // Reloading an already-loaded page while offline yields either this page or the "no internet" one. If Gecko
@@ -79,6 +80,33 @@ object BrowserPageSelectors : SelectorContainer {
             strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
             value = getStringResource(errorpagesR.string.mozac_browser_errorpages_connection_failure_title),
             description = "Connection failure error page title",
+        )
+
+    // "Address Not Found" (ERROR_UNKNOWN_HOST) title, matched by text like the other error titles above: the injected
+    // page title is not reliably exposed by its errorTitleText DOM id.
+    val ADDRESS_NOT_FOUND_ERROR_TITLE =
+        Selector(
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
+            value = getStringResource(errorpagesR.string.mozac_browser_errorpages_unknown_host_title),
+            description = "Address Not Found error page title",
+        )
+
+    // The "Check Archived Version" button, shown below "Try Again" on an eligible error page. Raw web DOM id.
+    val ERROR_CHECK_ARCHIVED_VERSION_BUTTON =
+        Selector(
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
+            value = "viewArchivedButton",
+            description = "Error page 'Check Archived Version' button",
+            groups = setOf(Group.ARCHIVE_ERROR_PAGE),
+        )
+
+    // Explanatory text under the "Check Archived Version" button. Raw web DOM id.
+    val ERROR_ARCHIVE_DESCRIPTION =
+        Selector(
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
+            value = "archiveDescription",
+            description = "Error page archived-version description text",
+            groups = setOf(Group.ARCHIVE_ERROR_PAGE),
         )
 
     // The Play control on the media test pages (video's custom <button>Play</button> and audio's native
