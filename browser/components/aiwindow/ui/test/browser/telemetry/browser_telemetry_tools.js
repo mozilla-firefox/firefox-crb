@@ -34,20 +34,22 @@ describe("Tool and page telemetry", () => {
         ]);
       const { browser, chatId } = await openTelemetryPage(win);
 
-      await dispatchSmartbarCommit(browser, "Read the page", "chat");
+      await AIWindowTestUtils.dispatchSmartbarCommit(
+        browser,
+        "Read the page",
+        "chat"
+      );
       await mock.engine.respondToWithToolCall({
         toolName: "get_page_content",
         toolParams: { url: "https://example.com/" },
       });
 
-      await TestUtils.waitForCondition(
-        () => getPageContent.calledOnce,
-        "get_page_content tool should be called"
+      await mock.engine.captureRequest({ purpose: "chat" });
+      Assert.ok(
+        getPageContent.calledOnce,
+        "get_page_content tool was called once"
       );
-      const events = await waitForChatEvents(
-        Glean.smartWindow.getPageContent,
-        chatId
-      );
+      const events = chatEvents(Glean.smartWindow.getPageContent, chatId);
       Assert.equal(events.length, 1, "One get_page_content event recorded");
       Assert.equal(
         events[0].extra.length,
@@ -69,14 +71,8 @@ describe("Tool and page telemetry", () => {
 
         await submitSearchToolCall(browser, mock.engine);
 
-        await TestUtils.waitForCondition(
-          () => runSearch.calledOnce,
-          "run_search tool should be called"
-        );
-        const events = await waitForChatEvents(
-          Glean.smartWindow.searchHandoff,
-          chatId
-        );
+        Assert.ok(runSearch.calledOnce, "run_search tool was called once");
+        const events = chatEvents(Glean.smartWindow.searchHandoff, chatId);
         Assert.equal(events.length, 1, "One search handoff event recorded");
         Assert.ok(
           events[0].extra.provider,
@@ -90,10 +86,7 @@ describe("Tool and page telemetry", () => {
 
         await submitSearchToolCall(browser, mock.engine);
 
-        const events = await waitForChatEvents(
-          Glean.smartWindow.toolCall,
-          chatId
-        );
+        const events = chatEvents(Glean.smartWindow.toolCall, chatId);
         Assert.equal(events.length, 1, "One tool_call event recorded");
         const { engine } = await buildEngineForFeature(MODEL_FEATURES.CHAT);
         Assert.deepEqual(
@@ -122,10 +115,7 @@ describe("Tool and page telemetry", () => {
 
         await submitSearchToolCall(browser, mock.engine);
 
-        const events = await waitForChatEvents(
-          Glean.smartWindow.toolCall,
-          chatId
-        );
+        const events = chatEvents(Glean.smartWindow.toolCall, chatId);
         Assert.equal(
           events.length,
           1,
@@ -171,8 +161,9 @@ describe("Tool and page telemetry", () => {
       browser.setAttribute("data-conversation-id", conversation.id);
 
       await promiseNavigateAndLoad(browser, AIWINDOW_URL);
+      await AIWindowUI.waitForAiWindowReady(browser);
 
-      const [event] = await waitForChatEvents(
+      const [event] = chatEvents(
         Glean.smartWindow.chatRetrieved,
         conversation.id
       );
@@ -189,21 +180,27 @@ describe("Tool and page telemetry", () => {
 
     aiWindow.onOpenLink();
 
-    const events = await waitForChatEvents(Glean.smartWindow.linkClick, chatId);
+    const events = chatEvents(Glean.smartWindow.linkClick, chatId);
     Assert.equal(events.length, 1, "One link click event recorded");
   });
 });
 
 /**
- * Submits a chat turn that the mocked model answers with a run_search call.
+ * Submits a run_search tool turn and waits for the tool result to reach the
+ * follow-up model request.
  *
  * @param {MozBrowser} browser
  * @param {MockEngineManager} mockEngineManager
  */
 async function submitSearchToolCall(browser, mockEngineManager) {
-  await dispatchSmartbarCommit(browser, "search the web for something", "chat");
+  await AIWindowTestUtils.dispatchSmartbarCommit(
+    browser,
+    "search the web for something",
+    "chat"
+  );
   await mockEngineManager.respondToWithToolCall({
     toolName: "run_search",
     toolParams: { query: "test search query" },
   });
+  await mockEngineManager.captureRequest({ purpose: "chat" });
 }

@@ -250,6 +250,7 @@ export class SmartFormFillDocument {
    * @type {number | null}
    */
   #formUpdateTimeout;
+  #pendingFormUpdate = null;
 
   /**
    * Creates a manager for a document.
@@ -372,6 +373,17 @@ export class SmartFormFillDocument {
 
     this.#formUpdateTimeout = null;
     this.#formUpdateAffectedGroupsMap = null;
+    this.#pendingFormUpdate?.resolve();
+    this.#pendingFormUpdate = null;
+  }
+
+  /**
+   * Settles when the queued document changes have been applied to the groups.
+   *
+   * @returns {Promise<void>|undefined}
+   */
+  get formUpdateSettled() {
+    return this.#pendingFormUpdate?.promise;
   }
 
   /**
@@ -1232,13 +1244,19 @@ export class SmartFormFillDocument {
       ...affectedGroups,
     ]);
 
+    this.#pendingFormUpdate ??= Promise.withResolvers();
     this.#formUpdateTimeout = this.#doc.defaultView.setTimeout(() => {
       const groups = this.#formUpdateAffectedGroupsMap;
+      const pendingUpdate = this.#pendingFormUpdate;
       this.#formUpdateAffectedGroupsMap = null;
-
       this.#formUpdateTimeout = null;
+      this.#pendingFormUpdate = null;
 
-      this.#triggerFormUpdate(groups);
+      try {
+        this.#triggerFormUpdate(groups);
+      } finally {
+        pendingUpdate.resolve();
+      }
     }, 300);
   }
 

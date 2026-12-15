@@ -44,7 +44,7 @@ describe("run_search telemetry", () => {
         const ownerSidebarBrowser =
           ownerWindow.document.getElementById("ai-window-browser");
         firstCharacterDisplayed = sandbox.spy(
-          ownerSidebarBrowser.contentDocument.querySelector("ai-window"),
+          AIWindowUI.findAiWindow(ownerSidebarBrowser),
           "onFirstCharacterDisplayed"
         );
 
@@ -66,8 +66,15 @@ describe("run_search telemetry", () => {
       purpose: "chat",
     });
     const requestCapturedAt = ChromeUtils.now();
-    const { conversationId } =
-      tab.linkedBrowser.contentDocument.querySelector("ai-window");
+    const aiWindow = AIWindowUI.findAiWindow(tab.linkedBrowser);
+    const { conversationId, onFirstActionLogDisplayed } = aiWindow;
+    const displayed = Promise.withResolvers();
+    sandbox.stub(aiWindow, "onFirstActionLogDisplayed").callsFake(data => {
+      onFirstActionLogDisplayed.call(aiWindow, data);
+      if (data.conversationId === conversationId) {
+        displayed.resolve();
+      }
+    });
     pending.respond({
       text: "",
       toolCalls: [
@@ -81,8 +88,10 @@ describe("run_search telemetry", () => {
         },
       ],
     });
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.timeToFirstActionLog.testGetValue()?.length === 1,
+    await displayed.promise;
+    Assert.equal(
+      Glean.smartWindow.timeToFirstActionLog.testGetValue()?.length,
+      1,
       "The first pending action log is reported before the search handoff"
     );
     await mockSearchManager.respondTo({
@@ -104,14 +113,32 @@ describe("run_search telemetry", () => {
       "Search handoff does not prematurely report turn completion"
     );
 
+    const sidebarBrowser = win.document.getElementById("ai-window-browser");
+    const sidebarWindow = AIWindowUI.findAiWindow(sidebarBrowser);
+    const reply = sidebarWindow.conversation.getCurrentReplyMessage();
+    if (!reply) {
+      throw new Error("The continued turn should already have a reply message");
+    }
+    const rendered = BrowserTestUtils.waitForEvent(
+      sidebarWindow,
+      AIWINDOW_EVENT.ASSISTANT_MESSAGE_RENDERED,
+      false,
+      ({ detail }) =>
+        detail.conversationId === conversationId &&
+        detail.messageId === reply.id
+    );
+    const finished = promiseChatTurnFinished(sidebarWindow, conversationId);
     const completingAt = ChromeUtils.now();
+
     continuation.respond("Here are your search results.");
-    await TestUtils.waitForCondition(
-      () => firstCharacterDisplayed.called,
+    const [{ detail }] = await Promise.all([finished, rendered]);
+
+    Assert.equal(detail.outcome, "completed", "The sidebar finishes the turn");
+    Assert.ok(
+      firstCharacterDisplayed.called,
       "The sidebar receives the first-character event through the content actor"
     );
 
-    const sidebarBrowser = win.document.getElementById("ai-window-browser");
     const messages = await getSidebarChatMessages(sidebarBrowser);
     Assert.ok(
       messages.some(
@@ -125,12 +152,6 @@ describe("run_search telemetry", () => {
     const request = Glean.smartWindow.modelRequest
       .testGetValue()
       .find(({ extra }) => extra.chat_id === conversationId);
-    const sidebarWindow =
-      sidebarBrowser.contentDocument.querySelector("ai-window");
-    await TestUtils.waitForCondition(
-      () => !sidebarWindow.isGenerating,
-      "The sidebar finishes the first turn"
-    );
     const completedTurns =
       Glean.smartWindow.timeToTurnComplete.testGetValue() ?? [];
     Assert.lessOrEqual(

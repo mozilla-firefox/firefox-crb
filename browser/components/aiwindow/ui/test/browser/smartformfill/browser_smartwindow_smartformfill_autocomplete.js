@@ -49,7 +49,7 @@ function getSourcesValue(row) {
 /**
  * Moves the pointer over an autocomplete row and waits for the autofill
  * preview to settle. A row only reacts to a move once the popup's throttling
- * window has passed, so reset it before each attempt.
+ * window has passed, so reset it before moving the pointer.
  *
  * @param {Window} win AI Window owning the popup.
  * @param {XULPopupElement} popup Autocomplete popup.
@@ -60,13 +60,15 @@ async function hoverRow(win, popup, item) {
     "formautofill-preview-complete"
   );
 
-  await TestUtils.waitForCondition(() => {
-    popup.mLastMoveTime = 0;
-    EventUtils.synthesizeMouseAtCenter(item, { type: "mousemove" }, win);
-    return item.hasAttribute("selected");
-  }, "Waiting for the hovered row to be pointer-selected");
-
-  await previewSettled;
+  const selected = waitForAttribute(
+    item,
+    "selected",
+    () => item.hasAttribute("selected"),
+    "The hovered row is pointer-selected"
+  );
+  popup.mLastMoveTime = 0;
+  EventUtils.synthesizeMouseAtCenter(item, { type: "mousemove" }, win);
+  await Promise.all([selected, previewSettled]);
 }
 
 /**
@@ -191,8 +193,15 @@ describe("Smart Form Fill autocomplete row item menu", () => {
       "The edit-sources action should be rendered"
     );
 
-    const loginFooter = popup.querySelector('[originaltype="loginsFooter"]');
-    Assert.ok(loginFooter, "LoginManager rows should remain in the popup");
+    // LoginManager's rows can join the popup after the Smart Form Fill row.
+    const loginFooter = await waitForChange(
+      popup.richlistbox,
+      () => {
+        const footer = popup.querySelector('[originaltype="loginsFooter"]');
+        return footer && !footer.collapsed && footer;
+      },
+      "LoginManager rows should remain in the popup"
+    );
 
     const displayedItems = [
       ...popup.querySelectorAll(".autocomplete-row-item"),
