@@ -252,7 +252,7 @@ already_AddRefed<Promise> DOMMediaStream::CountUnderlyingStreams(
       uint32_t streams =
           mGraph->mTracks.Length() + mGraph->mSuspendedTracks.Length();
       mGraph->DispatchToMainThreadStableState(NS_NewRunnableFunction(
-          "DOMMediaStream::CountUnderlyingStreams (stable state)",
+          "DOMMediaStream::CountUnderlyingStreams (main thread update)",
           [promise = std::move(mPromise), streams]() mutable {
             NS_DispatchToMainThread(NS_NewRunnableFunction(
                 "DOMMediaStream::CountUnderlyingStreams",
