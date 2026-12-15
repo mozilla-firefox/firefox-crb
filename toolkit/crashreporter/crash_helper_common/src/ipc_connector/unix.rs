@@ -263,4 +263,42 @@ impl IPCConnector {
         }
         .map_err(IPCError::ReceptionFailure)
     }
+
+    /// Report that the client crashed.
+    #[cfg(target_os = "android")]
+    #[allow(unused_assignments)]
+    pub unsafe fn report_crash(&self) {
+        use nix::libc::{iovec, msghdr, pollfd, syscall, SYS_poll, SYS_sendmsg, POLLIN};
+        use std::ptr::null_mut;
+
+        let mut message = [messages::Kind::ReportCrash as u8, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        let mut iov = [iovec {
+            iov_base: message.as_mut_ptr() as _,
+            iov_len: message.len(),
+        }];
+
+        let mut header = msghdr {
+            msg_name: null_mut(),
+            msg_namelen: 0,
+            msg_iov: iov.as_mut_ptr(),
+            msg_iovlen: iov.len(),
+            msg_control: null_mut(),
+            msg_controllen: 0,
+            msg_flags: 0,
+        };
+
+        syscall(SYS_sendmsg, self.as_raw(), &mut header as *mut _, 0);
+
+        iov[0].iov_len = 0;
+        syscall(SYS_sendmsg, self.as_raw(), &mut header as *mut _, 0);
+
+        let mut pfd = [pollfd {
+            fd: self.as_raw(),
+            events: 0,
+            revents: POLLIN,
+        }];
+
+        syscall(SYS_poll, pfd.as_mut_ptr(), 1, -1);
+    }
 }

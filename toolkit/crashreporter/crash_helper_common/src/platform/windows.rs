@@ -138,10 +138,12 @@ pub enum PlatformError {
     InvalidString,
     #[error("I/O error: {0}")]
     IOError(WIN32_ERROR),
-    #[error("No process handle specified")]
-    MissingProcessHandle,
     #[error("Could not listen for incoming connections: {0}")]
     ListenFailed(WIN32_ERROR),
+    #[error("No process handle specified")]
+    MissingProcessHandle,
+    #[error("OpenProcess() for pid {0:?} failed: {1}")]
+    OpenProcess(Pid, WIN32_ERROR),
     #[error("Could not parse HANDLE from string")]
     ParseHandle,
     #[error("Receiving {expected} bytes failed, only {received} bytes received")]
