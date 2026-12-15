@@ -306,6 +306,233 @@ TestFunctions::WrapperCachedNonISupportsObject() {
   return mWrapperCachedNonISupportsTestInterface;
 }
 
+static void DescribeLong(int32_t aArg, nsAString& aRetVal) {
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg);
+}
+
+static void DescribeNullableLong(const Nullable<int32_t>& aArg,
+                                 nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("long:null");
+    return;
+  }
+  DescribeLong(aArg.Value(), aRetVal);
+}
+
+static void DescribeBoolean(bool aArg, nsAString& aRetVal) {
+  if (aArg) {
+    aRetVal.AssignLiteral("boolean:true");
+  } else {
+    aRetVal.AssignLiteral("boolean:false");
+  }
+}
+
+static void DescribeObjectOrString(const ObjectOrString& aArg,
+                                   nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg.GetAsString());
+}
+
+/* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const Nullable<int32_t>& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("long:null");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value());
+}
+
+/* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const ObjectOrString& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg.GetAsString());
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const Nullable<ObjectOrLong>& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("null");
+    return;
+  }
+  if (aArg.Value().IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value().GetAsLong());
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const LongOrBoolean& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsBoolean()) {
+    if (aArg.GetAsBoolean()) {
+      aRetVal.AssignLiteral("boolean:true");
+    } else {
+      aRetVal.AssignLiteral("boolean:false");
+    }
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.GetAsLong());
+}
+
+/* static */
+void TestFunctions::NumericFallbackUnionOverload(GlobalObject& aGlobal,
+                                                 const ObjectOrLong& aArg,
+                                                 nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  DescribeLong(aArg.GetAsLong(), aRetVal);
+}
+
+/* static */
+void TestFunctions::NumericFallbackUnionOverload(GlobalObject& aGlobal,
+                                                 bool aArg,
+                                                 nsAString& aRetVal) {
+  DescribeBoolean(aArg, aRetVal);
+}
+
+/* static */
+void TestFunctions::NullableFallbackUnionOverload(
+    GlobalObject& aGlobal, const Nullable<ObjectOrString>& aArg,
+    nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("null");
+    return;
+  }
+  DescribeObjectOrString(aArg.Value(), aRetVal);
+}
+
+/* static */
+void TestFunctions::NullableFallbackUnionOverload(GlobalObject& aGlobal,
+                                                  int32_t aArg,
+                                                  nsAString& aRetVal) {
+  DescribeLong(aArg, aRetVal);
+}
+
+/* static */
+void TestFunctions::EnumUnionOverload(GlobalObject& aGlobal,
+                                      const ObjectOrUnionOverloadEnum& aArg,
+                                      nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("enum:");
+  aRetVal.Append(
+      NS_ConvertASCIItoUTF16(GetEnumString(aArg.GetAsUnionOverloadEnum())));
+}
+
+/* static */
+void TestFunctions::EnumUnionOverload(GlobalObject& aGlobal, int32_t aArg,
+                                      nsAString& aRetVal) {
+  DescribeLong(aArg, aRetVal);
+}
+
+/* static */
+void TestFunctions::OptionalUnionOverload(GlobalObject& aGlobal,
+                                          const Optional<ObjectOrString>& aArg,
+                                          nsAString& aRetVal) {
+  if (!aArg.WasPassed()) {
+    aRetVal.AssignLiteral("missing");
+    return;
+  }
+  DescribeObjectOrString(aArg.Value(), aRetVal);
+}
+
+/* static */
+void TestFunctions::OptionalUnionOverload(GlobalObject& aGlobal, int32_t aArg,
+                                          nsAString& aRetVal) {
+  DescribeLong(aArg, aRetVal);
+}
+
+/* static */
+void TestFunctions::OptionalUnionAndNullableOverload(
+    GlobalObject& aGlobal, const Optional<ObjectOrString>& aArg,
+    nsAString& aRetVal) {
+  if (!aArg.WasPassed()) {
+    aRetVal.AssignLiteral("missing");
+    return;
+  }
+  DescribeObjectOrString(aArg.Value(), aRetVal);
+}
+
+/* static */
+void TestFunctions::OptionalUnionAndNullableOverload(
+    GlobalObject& aGlobal, const Nullable<int32_t>& aArg, nsAString& aRetVal) {
+  DescribeNullableLong(aArg, aRetVal);
+}
+
+/* static */
+void TestFunctions::SecondArgUnionOverload(GlobalObject& aGlobal,
+                                           const nsAString& aA,
+                                           const Nullable<int32_t>& aB,
+                                           nsAString& aRetVal) {
+  DescribeNullableLong(aB, aRetVal);
+}
+
+/* static */
+void TestFunctions::SecondArgUnionOverload(GlobalObject& aGlobal,
+                                           const nsAString& aA,
+                                           const ObjectOrString& aB,
+                                           nsAString& aRetVal) {
+  DescribeObjectOrString(aB, aRetVal);
+}
+
+/* static */
+void TestFunctions::StringOrLongUnionOverload(GlobalObject& aGlobal,
+                                              const StringOrLong& aArg,
+                                              nsAString& aRetVal) {
+  if (aArg.IsLong()) {
+    DescribeLong(aArg.GetAsLong(), aRetVal);
+    return;
+  }
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg.GetAsString());
+}
+
+/* static */
+void TestFunctions::StringOrLongUnionOverload(GlobalObject& aGlobal, bool aArg,
+                                              nsAString& aRetVal) {
+  DescribeBoolean(aArg, aRetVal);
+}
+
 /* static */
 already_AddRefed<TestChromeOnlyInterface>
 TestFunctions::CreateTestChromeOnlyInterface(GlobalObject& aGlobal) {
