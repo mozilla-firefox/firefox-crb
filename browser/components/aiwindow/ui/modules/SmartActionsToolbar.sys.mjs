@@ -31,6 +31,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  parseSkippedPlaceholders:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SuggestionRequests:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   console: () =>
@@ -56,6 +58,11 @@ const lazy = XPCOMUtils.declareLazy({
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
   refreshDelayMs: { pref: "browser.smartwindow.actionsToolbar.refreshDelayMs" },
+  // Comma-separated placeholders the prompt leaves empty.
+  skipPlaceholders: {
+    pref: "browser.smartwindow.actionsToolbar.skipPlaceholders",
+    onUpdate: forgetSuggestions,
+  },
   // How many pages a window keeps suggestions for.
   suggestionCache: {
     pref: "browser.smartwindow.actionsToolbar.suggestionCache",
@@ -251,7 +258,8 @@ async function requestSuggestions(tab, signal) {
     SmartActionsToolbar.prompt,
     suggestionTypes(tab.documentGlobal, local),
     suggestionCount(local),
-    signal
+    signal,
+    lazy.parseSkippedPlaceholders(lazy.skipPlaceholders)
   );
 }
 
