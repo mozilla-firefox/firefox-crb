@@ -32,6 +32,12 @@ const lazy = XPCOMUtils.declareLazy({
     service: "@mozilla.org/addons/addon-manager-startup;1",
     iid: Ci.amIAddonManagerStartup,
   },
+  // How long, in ms, the reply to a tabs.query call can be shared with an
+  // identical call. 0 gives every call its own reply.
+  SHARED_REPLY_MAX_AGE_MS: {
+    pref: "extensions.webextensions.sharedReplyMaxAgeMs",
+    default: 100,
+  },
 });
 
 import { ExtensionCommon } from "resource://gre/modules/ExtensionCommon.sys.mjs";
@@ -1058,8 +1064,24 @@ class BackgroundWorkerContextParent extends ProxyContextParent {
   }
 }
 
+// The reply to these calls is shared with identical calls from the same
+// context that arrive within SHARED_REPLY_MAX_AGE_MS, as long as no other API
+// call has arrived in between.
+const SHARED_REPLY_PATHS = new Set(["tabs.query"]);
+
 ParentAPIManager = {
   proxyContexts: new Map(),
+
+  sharedReply: null,
+  sharedReplyEpoch: 0,
+
+  dropSharedReply() {
+    this.sharedReplyEpoch++;
+    if (this.sharedReply) {
+      this.sharedReply.holder.discard();
+      this.sharedReply = null;
+    }
+  },
 
   init() {
     // TODO: Bug 1595186 - remove/replace all usage of MessageManager below.
@@ -1298,17 +1320,42 @@ ParentAPIManager = {
       });
     };
 
-    try {
-      if (
-        context.isBackgroundContext &&
-        !context.extension.persistentBackground
-      ) {
-        context.extension.emit("background-script-reset-idle", {
-          reason: "parentapicall",
-          path: data.path,
-        });
-      }
+    if (
+      context.isBackgroundContext &&
+      !context.extension.persistentBackground
+    ) {
+      context.extension.emit("background-script-reset-idle", {
+        reason: "parentapicall",
+        path: data.path,
+      });
+    }
 
+    let sharedKey = null;
+    if (
+      lazy.SHARED_REPLY_MAX_AGE_MS > 0 &&
+      data.callId &&
+      SHARED_REPLY_PATHS.has(data.path)
+    ) {
+      try {
+        sharedKey = `${data.childId}:${data.path}:${JSON.stringify(data.args)}`;
+      } catch (e) {
+        // Arguments that can't be stringified are never shared.
+      }
+      let shared = this.sharedReply;
+      if (
+        sharedKey &&
+        shared?.key === sharedKey &&
+        ChromeUtils.now() - shared.time < lazy.SHARED_REPLY_MAX_AGE_MS
+      ) {
+        this.callAndLog(context, data, () => {});
+        reply({ result: shared.holder });
+        return;
+      }
+    }
+    this.dropSharedReply();
+    let sharedEpoch = this.sharedReplyEpoch;
+
+    try {
       let args = data.args;
       let { isHandlingUserInput = false } = data.options || {};
       let pendingBrowser = context.pendingEventBrowser;
@@ -1335,6 +1382,20 @@ ParentAPIManager = {
             );
 
             reply({ result: holder });
+            if (sharedKey && sharedEpoch === this.sharedReplyEpoch) {
+              this.dropSharedReply();
+              this.sharedReply = {
+                key: sharedKey,
+                holder,
+                time: ChromeUtils.now(),
+              };
+              ChromeUtils.idleDispatch(() => {
+                if (this.sharedReply?.holder === holder) {
+                  this.dropSharedReply();
+                }
+              });
+              return;
+            }
             // Release the memory now instead of waiting for GC.
             holder.discard();
           },
@@ -1363,6 +1424,7 @@ ParentAPIManager = {
     let handlingUserInput = false;
 
     let listener = async (...listenerArgs) => {
+      this.dropSharedReply();
       let startTime = ChromeUtils.now();
       // Extract urgentSend flag to avoid deserializing args holder later.
       let urgentSend = false;
