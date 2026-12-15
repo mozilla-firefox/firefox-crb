@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<script>
+const kConfig = { codec: "vp8", width: 16, height: 16 };
+
+function createEncoder() {
+  return new VideoEncoder({ output: () => {}, error: () => {} });
+}
+
+async function boom() {
+  const encoder = createEncoder();
+  const other = createEncoder();
+  encoder.configure(kConfig);
+  other.configure(kConfig);
+  await Promise.all([encoder.flush(), other.flush()]);
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.test.webcodecs.drain-failure", true]],
+  });
+
+  // The flush of `encoder` fails at once, so the dequeue event of `other`
+  // runs after the failure is handled and before the task that closes
+  // `encoder`.
+  other.ondequeue = () => {
+    other.ondequeue = null;
+    encoder.reset();
+    encoder.configure(kConfig);
+    setTimeout(() => document.documentElement.removeAttribute("class"), 100);
+  };
+  encoder.flush().catch(() => {});
+  const frame = new VideoFrame(new Uint8Array(16 * 16 * 4), {
+    format: "RGBA",
+    codedWidth: 16,
+    codedHeight: 16,
+    timestamp: 0,
+  });
+  other.encode(frame);
+  frame.close();
+}
+
+boom();
+</script>
+</html>
