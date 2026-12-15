@@ -245,6 +245,16 @@ suggestions-bar-setting =
     .label = Show suggestions bar
     .description = Suggest next steps for the page you’re on, under the address bar.
 
+## The Suggestions submenu in the Smart Window sidebar’s menu, which sets where
+## the suggested next steps for the current page show: in the Suggestions Bar
+## under the address bar, in the sidebar’s conversation starters, or nowhere.
+
+aiwindow-history-menu-suggestions = Suggestions
+aiwindow-history-menu-suggestions-toolbar = Show in toolbar
+aiwindow-history-menu-suggestions-sidebar = Show in sidebar
+# Also leaves the sidebar without any conversation starters.
+aiwindow-history-menu-suggestions-never = Never show
+
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
 ## Variables:
@@ -477,6 +487,12 @@ suggestions-bar-menu-search-in-tab =
 suggestions-bar-menu-continue-chat =
     .label = Continue the sidebar conversation
     .accesskey = s
+# Checked, opening the sidebar beside the Suggestions Bar moves the bar’s
+# suggested questions into the sidebar’s conversation starters. Unchecked, the
+# bar keeps them and the sidebar shows them too.
+suggestions-bar-menu-chats-to-sidebar =
+    .label = Move chats to the sidebar
+    .accesskey = v
 # Prompt settings for the Suggestions Bar. Checkboxes use the untranslated
 # placeholder name, such as {page_text}.
 suggestions-bar-menu-prompt =
