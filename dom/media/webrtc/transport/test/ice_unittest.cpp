@@ -685,6 +685,13 @@ class IceTestPeer : public sigslot::has_slots<> {
         WrapRunnable(ice_ctx_, &NrIceCtx::SetCtxFlags, default_route_only));
   }
 
+  void SetTargetForDefaultLocalAddressLookup(const std::string& target_ip,
+                                             uint16_t target_port) {
+    test_utils_->SyncDispatchToSTS(
+        WrapRunnable(ice_ctx_, &NrIceCtx::SetTargetForDefaultLocalAddressLookup,
+                     target_ip, target_port));
+  }
+
   void SetForceProxy() {
     net::WebrtcProxyConfig config;
     config.forceProxy() = true;
@@ -3514,8 +3521,9 @@ TEST_F(WebRtcIceConnectTest, TestConnectIceRestartRoleConflict) {
 
 TEST_F(WebRtcIceConnectTest,
        TestIceRestartWithMultipleInterfacesAndUserStartingScreenSharing) {
-  const char* FAKE_WIFI_ADDR = "10.0.0.1";
-  const char* FAKE_WIFI_IF_NAME = "wlan9";
+  // TEST-NET, should not exist
+  const char* FAKE_WIFI_ADDR = "198.51.100.1";
+  const char* FAKE_WIFI_IF_NAME = "wlan9_testnet_do_not_use";
 
   // prepare a fake wifi interface
   nr_local_addr wifi_addr;
@@ -3535,13 +3543,19 @@ TEST_F(WebRtcIceConnectTest,
   AddStream(1);
   SetExpectedTypes(NrIceCandidate::Type::ICE_SERVER_REFLEXIVE,
                    NrIceCandidate::Type::ICE_SERVER_REFLEXIVE);
+  // Gather with default-route-only initally
+  p1_->SetIceConfig(NrIceCtx::Config{.mAllowLoopback = true});
+  p2_->SetIceConfig(NrIceCtx::Config{.mAllowLoopback = true});
+  p1_->SetTargetForDefaultLocalAddressLookup("127.0.0.1", 443);
+  p2_->SetTargetForDefaultLocalAddressLookup("127.0.0.1", 443);
   ASSERT_TRUE(Gather(kDefaultTimeout, true));
   Connect();
 
   // verify the connection is working
   SendReceive(p1_.get(), p2_.get());
 
-  // simulate user accepting permissions for screen sharing
+  // simulate user accepting permissions for screen sharing (ie; turn
+  // default-route-only off)
   p2_->SetCtxFlags(false);
 
   // and having an additional non-default interface
