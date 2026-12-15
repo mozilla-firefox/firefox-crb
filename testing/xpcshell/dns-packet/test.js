@@ -373,6 +373,14 @@ tape('opt', function (t) {
   }, {
     code: 'KEY_TAG',
     tags: [1, 82, 987]
+  }, {
+    code: 'PRIVACY',
+    privacyRequest: 3,
+    privacyResponse: 1,
+    authenticated: true
+  }, {
+    code: 65007,
+    privacyRequest: 1
   }]
   buf = packet.encode(val)
   val2 = packet.decode(buf)
@@ -390,6 +398,15 @@ tape('opt', function (t) {
   t.ok(compare(t, additional1.options[3].timeout, undefined))
   t.ok(compare(t, additional1.options[4].timeout, additional2.options[4].timeout))
   t.ok(compare(t, additional1.options[5].tags, additional2.options[5].tags))
+  t.ok(compare(t, 'PRIVACY', additional2.options[6].type))
+  t.ok(compare(t, Buffer.from([3, 0x81]), additional2.options[6].data))
+  t.ok(compare(t, 3, additional2.options[6].privacyRequest))
+  t.ok(compare(t, 1, additional2.options[6].privacyResponse))
+  t.ok(compare(t, true, additional2.options[6].authenticated))
+  t.ok(compare(t, Buffer.from([1, 0]), additional2.options[7].data))
+  t.ok(compare(t, 1, additional2.options[7].privacyRequest))
+  t.ok(compare(t, 0, additional2.options[7].privacyResponse))
+  t.ok(compare(t, false, additional2.options[7].authenticated))
   t.end()
 })
 
@@ -553,6 +570,7 @@ tape('optioncodes', function (t) {
     [13, 'CHAIN'],
     [14, 'KEY_TAG'],
     [26946, 'DEVICEID'],
+    [65007, 'PRIVACY'],
     [65535, 'OPTION_65535'],
     [64000, 'OPTION_64000'],
     [65002, 'OPTION_65002'],

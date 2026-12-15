@@ -788,7 +788,9 @@ skip-if = [
 ]
 
 ["test_file_proc.js"]
-run-if = ["os == 'linux'"]
+run-if = [
+  "os == 'linux'",
+]
 
 ["test_file_protocol.js"]
 
@@ -2061,6 +2063,8 @@ skip-if = [
 ["test_trr_ocsp.js"]
 
 ["test_trr_preemptive_proxy_auth.js"]
+
+["test_trr_privacy_signal.js"]
 
 ["test_trr_proxy.js"]
 

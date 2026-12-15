@@ -739,6 +739,16 @@ roption.encode = function (option, buf, offset) {
         buf.write(text, offset);
         offset += option.text.length;
         break;
+      case 65007: // PRIVACY, draft-fernandez-dnsop-client-side-adox-signal
+        buf.writeUInt16BE(2, offset)
+        offset += 2
+        buf.writeUInt8(option.privacyRequest || 0, offset++)
+        buf.writeUInt8(
+          (option.authenticated ? 0x80 : 0) |
+            ((option.privacyResponse || 0) & 0x7f),
+          offset++
+        )
+        break
       default:
         throw new Error(`Unknown roption code: ${option.code}`)
     }
@@ -783,6 +793,15 @@ roption.decode = function (buf, offset) {
         option.tags.push(buf.readUInt16BE(offset))
         offset += 2
       }
+      break
+    case 65007: // PRIVACY
+      if (len === 2) {
+        option.privacyRequest = buf.readUInt8(offset)
+        const response = buf.readUInt8(offset + 1)
+        option.authenticated = !!(response & 0x80)
+        option.privacyResponse = response & 0x7f
+      }
+      break
     // don't worry about default.  caller will use data if desired
   }
 
@@ -809,6 +828,8 @@ roption.encodingLength = function (option) {
       return 4 + (option.tags.length * 2)
     case 15: // EDNS_ERROR
       return 4 + 2 + option.text.length
+    case 65007: // PRIVACY
+      return 4 + 2
   }
   throw new Error(`Unknown roption code: ${option.code}`)
 }

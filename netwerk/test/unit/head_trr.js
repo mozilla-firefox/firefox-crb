@@ -353,6 +353,17 @@ function trrQueryHandler(req, resp) {
     global.dns_query_counts[domain][type] =
       global.dns_query_counts[domain][type] + 1 || 1;
 
+    let privacy = dnsQuery.additionals
+      .find(a => a.type == "OPT")
+      ?.options?.find(o => o.type == "PRIVACY");
+    global.dns_query_privacy[`${domain}/${type}`] = privacy
+      ? {
+          privacyRequest: privacy.privacyRequest,
+          privacyResponse: privacy.privacyResponse,
+          authenticated: privacy.authenticated,
+        }
+      : null;
+
     let flags = global.dnsPacket.RECURSION_DESIRED;
     if (!response.answers && !response.flags) {
       flags |= 2; // SERVFAIL
@@ -1009,6 +1020,10 @@ class TRRServer extends TRRNodeHttp2Server {
       // value: a map containing {key: type, value: number of requests}
       global.dns_query_counts = {};
 
+      // key: string "name/type"
+      // value: the PRIVACY option of the last query, or null if absent
+      global.dns_query_privacy = {};
+
       global.gDoHPortsLog = [];
       global.gDoHNewConnLog = {};
       global.gDoHRequestCount = 0;
@@ -1120,6 +1135,11 @@ class TRRServer extends TRRNodeHttp2Server {
   async requestCount(domain, type) {
     return this.execute(`getRequestCount("${domain}", "${type}")`);
   }
+
+  /// Returns the PRIVACY option carried by the last query for name/type
+  async lastPrivacyOption(name, type) {
+    return this.execute(`global.dns_query_privacy["${name}/${type}"]`);
+  }
 }
 
 class PlainHttpTRRServer extends TRRNodeHttpServer {
@@ -1136,6 +1156,10 @@ class PlainHttpTRRServer extends TRRNodeHttpServer {
       // key: domain
       // value: a map containing {key: type, value: number of requests}
       global.dns_query_counts = {};
+
+      // key: string "name/type"
+      // value: the PRIVACY option of the last query, or null if absent
+      global.dns_query_privacy = {};
 
       global.gDoHPortsLog = [];
       global.gDoHNewConnLog = {};

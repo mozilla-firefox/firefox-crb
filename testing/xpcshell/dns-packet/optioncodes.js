@@ -19,6 +19,7 @@ exports.toString = function (type) {
     case 14: return 'KEY_TAG'
     case 15: return 'EDNS_ERROR'
     case 26946: return 'DEVICEID'
+    case 65007: return 'PRIVACY'
   }
   if (type < 0) {
     return null
@@ -51,6 +52,7 @@ exports.toCode = function (name) {
     case 'KEY_TAG': return 14
     case 'EDNS_ERROR': return 15
     case 'DEVICEID': return 26946
+    case 'PRIVACY': return 65007
     case 'OPTION_65535': return 65535
   }
   const m = name.match(/_(\d+)$/)
