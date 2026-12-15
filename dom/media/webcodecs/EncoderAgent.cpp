@@ -7,6 +7,7 @@
 #include "PDMFactory.h"
 #include "mozilla/DebugOnly.h"
 #include "mozilla/Logging.h"
+#include "mozilla/StaticPrefs_media.h"
 #include "nsThreadUtils.h"
 
 extern mozilla::LazyLogModule gWebCodecsLog;
@@ -349,6 +350,14 @@ RefPtr<EncoderAgent::EncodePromise> EncoderAgent::Drain() {
   MOZ_ASSERT(mState == State::Configured || mState == State::Configuring);
   MOZ_ASSERT(mDrainPromise.IsEmpty());
   MOZ_ASSERT(mEncoder);
+
+  if (StaticPrefs::media_test_webcodecs_drain_failure()) {
+    LOGE("EncoderAgent #{} ({}) fails to drain for testing", mId,
+         fmt::ptr(this));
+    return EncodePromise::CreateAndReject(
+        MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR, "Drain failure for testing"),
+        __func__);
+  }
 
   SetState(State::Draining);
 
