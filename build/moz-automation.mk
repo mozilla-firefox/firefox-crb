@@ -77,6 +77,23 @@ automation/upload: automation/package-tests
 automation/upload: automation/buildsymbols
 automation/upload: automation/package-generated-sources
 
+# Optimize libxul with BOLT before it is packaged, with the profile of the
+# bolt-profile task that the decision task picked (see use-bolt-profile in the
+# build kind), and dump its symbols again, as the compile tier dumped those of
+# the linker output. Upload the original libxul for the bolt-profile task of
+# this build.
+ifdef MOZ_BOLT
+ifndef MOZ_PROFILE_GENERATE
+automation/package automation/buildsymbols automation/package-tests: automation/bolt
+
+automation/bolt:
+	$(PYTHON3) $(topsrcdir)/mach --log-no-times bolt-optimize --save-original $(UPLOAD_PATH)/libxul.so.prebolt.tar.zst --profile-task "$(MOZ_BOLT_PROFILE_TASK_ID)"
+ifeq (1,$(MOZ_AUTOMATION_BUILD_SYMBOLS))
+	$(call py_action,dumpsymbols libxul.so,$(abspath $(DIST)/bin/libxul.so) $(topobjdir)/toolkit/library/build/libxul.so_syms.track --count-ctors)
+endif
+endif
+endif
+
 # Run the check tier after everything else.
 automation/check: $(addprefix automation/,$(filter-out check,$(MOZ_AUTOMATION_TIERS)))
 

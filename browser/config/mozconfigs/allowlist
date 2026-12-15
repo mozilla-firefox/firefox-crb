@@ -16,6 +16,12 @@ allowlist['nightly']['macosx64'] += [
     'ac_add_options --enable-instruments',
 ]
 
+allowlist['nightly']['linux64'] += [
+    'if [ -n "$TASKCLUSTER_PGO_PROFILE_USE" ]; then',
+    'ac_add_options --enable-bolt',
+    'fi',
+]
+
 allowlist['nightly']['win64'] += [
     '. "$topsrcdir/browser/config/mozconfigs/win64/common-win64"',
 ]
