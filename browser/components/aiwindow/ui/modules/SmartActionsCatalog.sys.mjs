@@ -18,6 +18,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {string} [l10nId] - Fluent id for the button's text or tooltip.
  * @property {object} [l10nArgs] - Arguments for l10nId.
  * @property {string} iconSrc - Icon shown before the label.
+ * @property {Array<{iconSrc: string}>} [previewIcons] - Favicons to show with
+ *   a journey headline.
  * @property {string} [popup] - What kind of popup the button opens.
  * @property {string} [type] - The Smart Window feature it offers, as a key of
  *   ACTION_TYPES, so the model's suggestions don't repeat a local one.
