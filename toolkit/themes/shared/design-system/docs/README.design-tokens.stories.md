@@ -496,6 +496,8 @@ The generator emits only the tokens that actually have an override - `shouldSkip
 
 `./mach buildtokens` prunes as well as generating. A `build-figma-nova` step re-derives every `*.nova.tokens.json` as a delta against its base `*.tokens.json` and unlinks the ones that come out empty (`writeTokens` in [`src/figma-import.mjs`](https://searchfox.org/firefox-main/source/toolkit/themes/shared/design-system/src/figma-import.mjs)). So once a base token holds the same literal value its override did, the next build deletes that override file. Restoring it by hand does not survive the following build, and the deletion belongs in the patch that made the values agree.
 
+Only a base file that has a `*.nova.tokens.json` beside it gets its Figma values as Nova overrides. The step writes Figma's values straight into a base file without one, keeping the `prefersContrast` value, any `forcedColors` value Figma doesn't set and the high contrast values of a `brand`/`platform` split, and dropping `override: true` from a token once it has a value. Deleting a `*.nova.tokens.json` therefore merges its Nova values into the base file on the next build. Tokens with a `nova` key or `ignoreFigma` are skipped either way, so move a `nova` value into the base value by hand.
+
 `ignoreFigma` on a base token stops Figma from writing an override for it, on the understanding that the token should use the base value. It does not preserve an existing override. To keep one, declare it as a key named after the override identifier inside the base `*.tokens.json` instead, which the importer keeps:
 
 ```json

@@ -95,12 +95,15 @@ function transformValue(val, tokenNames, figmaName) {
   return varName;
 }
 
-// Collect the base `*.tokens.json` files keyed by their prop name. By default
-// stale generated `*.nova.tokens.json` files are removed so the build can
+// Collect the base `*.tokens.json` files keyed by their prop name, and the set
+// of those that have a `*.nova.tokens.json` beside them. Figma's values go into
+// that file as overrides; a base file without one gets Figma's values directly.
+// By default the `*.nova.tokens.json` files are removed so the build can
 // regenerate them; pass `{ prune: false }` for a read-only pass (used when
 // computing which tokens a Figma import would change).
 function getTokenFiles(globalDirs, { prune = true } = {}) {
   let files = {};
+  let novaFiles = new Set();
   for (const group of globalDirs) {
     const tokenFiles = readdirSync(group, { recursive: true }).filter(path =>
       path.endsWith(".tokens.json")
@@ -112,6 +115,7 @@ function getTokenFiles(globalDirs, { prune = true } = {}) {
         prop = prop.substring(4);
       }
       if (remainder.startsWith("nova")) {
+        novaFiles.add(path.replace(".nova.tokens.", ".tokens."));
         if (prune) {
           unlinkSync(path);
         }
@@ -120,7 +124,7 @@ function getTokenFiles(globalDirs, { prune = true } = {}) {
       files[prop] = path;
     }
   }
-  return files;
+  return { files, novaFiles };
 }
 
 function normalizeFigma(figma, path) {
@@ -212,10 +216,69 @@ function matchesFigmaVar(resolvedPath, figmaVar) {
   );
 }
 
-function walkUpdateNovaTokens(tokens, vars, tokenNames, path = []) {
+const SURFACES = ["brand", "platform"];
+const MAIN_KEYS = ["default", "light", "dark"];
+const A11Y_KEYS = ["prefersContrast", "forcedColors"];
+
+/**
+ * Merge a value computed from Figma into a token's base value, keeping what a
+ * Nova override of it would have left to the base value: prefersContrast, a
+ * forcedColors value Figma doesn't set, and the high contrast values of a
+ * brand/platform split.
+ *
+ * @param {string|number|object} existing - The token's base value.
+ * @param {string|number|object} figma - The value computed from Figma.
+ * @returns {string|number|object} The merged value.
+ */
+function mergeFigmaValue(existing, figma) {
+  let base = typeof existing === "object" ? existing : { default: existing };
+  let incoming = typeof figma === "object" ? figma : { default: figma };
+  let hasMain = MAIN_KEYS.some(key => incoming[key] !== undefined);
+  let mainSource = hasMain ? incoming : base;
+  let merged = {};
+  for (const key of [...MAIN_KEYS, "nativeTheme"]) {
+    if (mainSource[key] !== undefined) {
+      merged[key] = mainSource[key];
+    }
+  }
+  for (const key of A11Y_KEYS) {
+    let value = incoming[key] ?? base[key];
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  for (const surface of SURFACES) {
+    if (!base[surface] || typeof base[surface] !== "object") {
+      continue;
+    }
+    let kept = {};
+    for (const [key, value] of Object.entries(base[surface])) {
+      let isA11y = A11Y_KEYS.includes(key);
+      if ((isA11y || !hasMain) && !(isA11y && incoming[key] !== undefined)) {
+        kept[key] = value;
+      }
+    }
+    if (Object.keys(kept).length) {
+      merged[surface] = kept;
+    }
+  }
+  let keys = Object.keys(merged);
+  if (keys.length === 1 && keys[0] === "default") {
+    return merged.default;
+  }
+  return merged;
+}
+
+function walkUpdateNovaTokens(
+  tokens,
+  vars,
+  tokenNames,
+  path = [],
+  { mergeIntoBase = false } = {}
+) {
   if (tokens.ignoreFigma) {
     localOverrides[path.join("/")] = tokens;
-    return null;
+    return mergeIntoBase ? tokens : null;
   }
 
   for (const tokenProp in tokens) {
@@ -286,7 +349,12 @@ function walkUpdateNovaTokens(tokens, vars, tokenNames, path = []) {
           }
           newValue = simplified;
         }
-        tokens.value = newValue;
+        if (mergeIntoBase) {
+          tokens.value = mergeFigmaValue(tokens.value, newValue);
+          delete tokens.override;
+        } else {
+          tokens.value = newValue;
+        }
       }
     } else {
       try {
@@ -294,7 +362,8 @@ function walkUpdateNovaTokens(tokens, vars, tokenNames, path = []) {
           tokens[tokenProp],
           vars,
           tokenNames,
-          [...path, tokenProp]
+          [...path, tokenProp],
+          { mergeIntoBase }
         );
       } catch (ex) {
         console.error(`Error process token: ${[...path, tokenProp].join(".")}`);
@@ -344,8 +413,56 @@ function readTokens(filePath) {
 function updateTokens(filePath, tokens) {
   _tokensFiles.set(filePath, tokens);
 }
-function writeTokens() {
+// JSON.parse moves integer-like keys (e.g. `color.gray.10`) ahead of the
+// others, so read the file's key order with every key prefixed.
+function readKeyOrder(text) {
+  return JSON.parse(text.replace(/"((?:[^"\\]|\\.)*)"(\s*):/g, '"~$1"$2:'));
+}
+
+// Like JSON.stringify(value, null, 2), but keeping the key order of `order`.
+function stringifyInOrder(value, order, indent = "") {
+  if (!value || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  let inner = indent + "  ";
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      return "[]";
+    }
+    let items = value.map(
+      (item, i) => inner + stringifyInOrder(item, order?.[i], inner)
+    );
+    return `[\n${items.join(",\n")}\n${indent}]`;
+  }
+  let orderedKeys = Object.keys(order ?? {})
+    .map(key => key.slice(1))
+    .filter(key => key in value);
+  let keys = [
+    ...orderedKeys,
+    ...Object.keys(value).filter(key => !orderedKeys.includes(key)),
+  ].filter(key => value[key] !== undefined);
+  if (!keys.length) {
+    return "{}";
+  }
+  let entries = keys.map(
+    key =>
+      `${inner}${JSON.stringify(key)}: ${stringifyInOrder(value[key], order?.[`~${key}`], inner)}`
+  );
+  return `{\n${entries.join(",\n")}\n${indent}}`;
+}
+
+function writeTokens(novaFiles) {
   for (let [filePath, tokens] of _tokensFiles.entries()) {
+    if (!novaFiles.has(filePath)) {
+      let text = readFileSync(filePath, "utf8");
+      if (!ObjectUtils.deepEqual(tokens, JSON.parse(text))) {
+        writeFileSync(
+          filePath,
+          stringifyInOrder(tokens, readKeyOrder(text)) + "\n"
+        );
+      }
+      continue;
+    }
     let original = JSON.parse(readFileSync(filePath));
     let novaPath = filePath.replace(".tokens.", ".nova.tokens.");
     let stripped = stripUnchangedTokens(tokens, original);
@@ -359,10 +476,12 @@ function writeTokens() {
   }
 }
 
-function updateNovaTokens(filePath, prop, vars, tokenNames) {
+function updateNovaTokens(filePath, prop, vars, tokenNames, mergeIntoBase) {
   let tokens = readTokens(filePath);
 
-  tokens = walkUpdateNovaTokens(tokens, vars, tokenNames, [prop]);
+  tokens = walkUpdateNovaTokens(tokens, vars, tokenNames, [prop], {
+    mergeIntoBase,
+  });
   updateTokens(filePath, tokens);
 }
 
@@ -385,12 +504,15 @@ function collectStrippedValues(node, path, out) {
 
 // Compute the Nova override value for every token, keyed by its resolved path
 // (e.g. `button/background/color/hover`), for a given figma-variables export
-// object. Only tokens that actually override their base value are included,
-// mirroring what the build writes to the `*.nova.tokens.json` files. The fetch
+// object. Only tokens that actually change are included, mirroring what the
+// build writes to the `*.nova.tokens.json` files, or to the base file for one
+// without a `*.nova.tokens.json`. The fetch
 // step uses this to show which tokens a Figma import would really change,
 // rather than diffing the raw export (which lists no-op changes too).
 export function computeNovaValues(exportData) {
-  const tokenFiles = getTokenFiles(TOKEN_DIRS, { prune: false });
+  const { files: tokenFiles, novaFiles } = getTokenFiles(TOKEN_DIRS, {
+    prune: false,
+  });
   const figmaVars = buildFigmaVars(exportData);
   const tokenNames = buildTokenNames(tokenFiles);
   const values = new Map();
@@ -400,7 +522,8 @@ export function computeNovaValues(exportData) {
       JSON.parse(JSON.stringify(original)),
       figmaVars,
       tokenNames,
-      [prop]
+      [prop],
+      { mergeIntoBase: !novaFiles.has(tokenFiles[prop]) }
     );
     collectStrippedValues(
       stripUnchangedTokens(updated, original),
@@ -501,14 +624,20 @@ if (isMain) {
   const exportData = JSON.parse(
     readFileSync(joinRelativePath(IMPORTED_VARIABLES_FILENAME), "utf8")
   );
-  const tokenFiles = getTokenFiles(TOKEN_DIRS);
+  const { files: tokenFiles, novaFiles } = getTokenFiles(TOKEN_DIRS);
   const figmaVars = buildFigmaVars(exportData);
   const localTokenNames = buildTokenNames(tokenFiles);
 
   for (const prop in tokenFiles) {
-    updateNovaTokens(tokenFiles[prop], prop, figmaVars, localTokenNames);
+    updateNovaTokens(
+      tokenFiles[prop],
+      prop,
+      figmaVars,
+      localTokenNames,
+      !novaFiles.has(tokenFiles[prop])
+    );
   }
-  writeTokens();
+  writeTokens(novaFiles);
 
   writeTokenAuditData(figmaVars, localOverrides);
 }
