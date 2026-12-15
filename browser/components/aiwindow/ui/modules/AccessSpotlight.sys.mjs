@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { GuestRefusals } from "moz-src:///browser/components/aiwindow/models/auth/GuestAuthProviderImpl.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -10,6 +11,29 @@ const lazy = XPCOMUtils.declareLazy({
 
 const ACCEPTED_TOPIC = "smartwindow-tou-accepted";
 
+const SIGN_IN_ACTION = {
+  type: "MULTI_ACTION",
+  data: {
+    orderedExecution: true,
+    actions: [
+      {
+        type: "FXA_SIGNIN_FLOW",
+        data: {
+          entrypoint: "smartwindow",
+          extraParams: {
+            service: "smartwindow",
+          },
+        },
+      },
+      {
+        type: "FXA_AIWINDOW_SIGNIN_FLOW",
+        requiresPrevious: true,
+      },
+    ],
+  },
+  dismiss: true,
+};
+
 const TOU_GUEST_MESSAGE = {
   id: "AI_WINDOW_TOU_GUEST_MODAL",
   template: "spotlight",
@@ -17,34 +41,37 @@ const TOU_GUEST_MESSAGE = {
     template: "multistage",
     id: "AI_WINDOW_TOU_GUEST_MODAL",
     modal: "window",
-    requireAction: true,
-    disableEscClose: true,
     screens: [
       {
         id: "AI_WINDOW_TOU_GUEST_MODAL",
         content: {
           screen_style: {
-            width: "585px",
+            width: "559px",
           },
           logo: {
-            height: "40px",
-            width: "40",
+            imageURL:
+              "chrome://browser/content/aiwindow/assets/kit-walk-screen.svg",
+            height: "167px",
+            width: "280px",
           },
           title: {
-            fontSize: "24px",
+            fontSize: "26px",
             string_id: "smartwindow-guest-tou-title",
+          },
+          subtitle: {
+            fontSize: "15px",
+            string_id: "smartwindow-guest-tou-intro",
           },
           above_button_content: [
             {
               type: "text",
               text: {
-                string_id: "smartwindow-existing-user-fx-tou-body",
-                fontSize: "13px",
-                marginBlock: "10px 20px",
-                marginInline: "20px",
+                string_id: "smartwindow-guest-tou-body",
+                fontSize: "15px",
+                marginBlock: "0 24px",
+                marginInline: "32px",
               },
               link_keys: ["terms_of_use", "privacy_notice"],
-              font_styles: "legal",
             },
           ],
           terms_of_use: {
@@ -67,7 +94,7 @@ const TOU_GUEST_MESSAGE = {
           },
           additional_button: {
             label: {
-              string_id: "smartwindow-existing-user-fx-tou-accept",
+              string_id: "smartwindow-guest-tou-accept",
               paddingBlock: "4px",
             },
             style: "primary",
@@ -79,11 +106,16 @@ const TOU_GUEST_MESSAGE = {
           },
           primary_button: {
             label: {
-              string_id: "smartwindow-existing-user-fx-tou-go-back",
+              string_id: "smartwindow-guest-tou-not-now",
               paddingBlock: "4px",
             },
             style: "secondary",
             flow: "row",
+            action: {
+              dismiss: true,
+            },
+          },
+          dismiss_button: {
             action: {
               dismiss: true,
             },
@@ -130,28 +162,7 @@ const GUEST_UNAVAILABLE_MESSAGE = {
             },
           ],
           sign_in: {
-            action: {
-              type: "MULTI_ACTION",
-              data: {
-                orderedExecution: true,
-                actions: [
-                  {
-                    type: "FXA_SIGNIN_FLOW",
-                    data: {
-                      entrypoint: "smartwindow",
-                      extraParams: {
-                        service: "smartwindow",
-                      },
-                    },
-                  },
-                  {
-                    type: "FXA_AIWINDOW_SIGNIN_FLOW",
-                    requiresPrevious: true,
-                  },
-                ],
-              },
-              dismiss: true,
-            },
+            action: SIGN_IN_ACTION,
           },
           primary_button: {
             label: {
@@ -169,14 +180,73 @@ const GUEST_UNAVAILABLE_MESSAGE = {
   },
 };
 
-export const ToUSpotlight = {
+const GUEST_CAP_MESSAGE = {
+  id: "AI_WINDOW_GUEST_CAP_MODAL",
+  template: "spotlight",
+  content: {
+    template: "multistage",
+    id: "AI_WINDOW_GUEST_CAP_MODAL",
+    modal: "window",
+    screens: [
+      {
+        id: "AI_WINDOW_GUEST_CAP_MODAL",
+        content: {
+          screen_style: {
+            width: "600px",
+          },
+          logo: {
+            imageURL:
+              "chrome://browser/content/aiwindow/assets/kit-keyhole.svg",
+            width: "180px",
+            height: "180px",
+          },
+          title: {
+            fontSize: "26px",
+            string_id: "smartwindow-guest-cap-title",
+          },
+          subtitle: {
+            fontSize: "15px",
+            string_id: "smartwindow-guest-cap-body",
+          },
+          additional_button: {
+            label: {
+              string_id: "smartwindow-access-error-sign-in",
+              paddingBlock: "4px",
+            },
+            style: "primary",
+            flow: "row",
+            action: SIGN_IN_ACTION,
+          },
+          primary_button: {
+            label: {
+              string_id: "smartwindow-access-error-not-now",
+              paddingBlock: "4px",
+            },
+            style: "secondary",
+            flow: "row",
+            action: {
+              dismiss: true,
+            },
+          },
+          dismiss_button: {
+            action: {
+              dismiss: true,
+            },
+          },
+        },
+      },
+    ],
+  },
+};
+
+export const AccessSpotlight = {
   /**
    * Shows the Smart Window Terms of Use Spotlight modal.
    *
    * @param {Browser} browser
    * @returns {Promise<boolean>} Whether the user accepted
    */
-  async show(browser) {
+  async showTermsOfUse(browser) {
     let accepted = false;
     const observer = () => {
       accepted = true;
@@ -204,5 +274,21 @@ export const ToUSpotlight = {
       browser,
       GUEST_UNAVAILABLE_MESSAGE
     );
+  },
+
+  /**
+   * Shows the Spotlight modal for why the guest sign-in failed: the guest cap
+   * modal when MLPA has as many guests as it allows, otherwise the temporarily
+   * unavailable modal.
+   *
+   * @param {Browser} browser
+   * @param {?string} refusal A refusal from GuestRefusals, or null
+   * @returns {Promise<boolean>} See showUnavailable
+   */
+  showAccessError(browser, refusal) {
+    if (refusal !== GuestRefusals.MAX_GUESTS) {
+      return this.showUnavailable(browser);
+    }
+    return lazy.Spotlight.showSpotlightDialog(browser, GUEST_CAP_MESSAGE);
   },
 };
