@@ -44,6 +44,7 @@ const lazy = XPCOMUtils.declareLazy({
 
 const OPTIONS_MARKUP = `
   <menuitem data-command="suggestAgain" data-l10n-id="suggestions-bar-refresh"/>
+  <menuitem data-command="hide" data-l10n-id="suggestions-bar-hide"/>
   <menuitem type="checkbox" data-pref="experimental"
             data-l10n-id="suggestions-bar-experimental"/>`;
 
@@ -120,8 +121,9 @@ function fillPromptMenu(popup) {
  * @param {XULElement} item - The chosen item.
  * @param {?{ action: ToolbarAction, label: string }} shown - What the button
  *   the menu opened on showed then.
+ * @param {object} commands - The menu's command handlers.
  */
-function onCommand(win, item, shown) {
+function onCommand(win, item, shown, commands) {
   const { command, pref, placeholder } = item.dataset;
   if (pref) {
     Services.prefs.setBoolPref(PREFS[pref], item.hasAttribute("checked"));
@@ -137,7 +139,7 @@ function onCommand(win, item, shown) {
       [...skipped].join(",")
     );
   } else if (command) {
-    COMMANDS[command](win, shown);
+    commands[command](win, shown);
   }
 }
 
@@ -146,9 +148,10 @@ export const SmartActionsMenu = {
    * Builds the bar's options and any experimental items.
    *
    * @param {XULPopupElement} popup - The bar's menu, opened on the bar.
+   * @param {() => void} hide - Hides the bar.
    * @returns {DocumentFragment} The menu items.
    */
-  createOptionsItems(popup) {
+  createOptionsItems(popup, hide) {
     const win = popup.documentGlobal;
     const items = win.MozXULElement.parseXULToFragment(OPTIONS_MARKUP);
     if (prefValues.experimental) {
@@ -172,9 +175,10 @@ export const SmartActionsMenu = {
     if (prompts) {
       fillPromptMenu(prompts);
     }
+    const commands = { ...COMMANDS, hide };
     for (const item of items.children) {
       item.addEventListener("command", event =>
-        onCommand(win, event.target, shown)
+        onCommand(win, event.target, shown, commands)
       );
     }
     return items;
