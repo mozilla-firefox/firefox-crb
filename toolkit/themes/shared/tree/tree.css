@@ -15,19 +15,22 @@ tree {
   margin: 0 4px;
   background-color: Field;
   color: FieldText;
-  border: 1px solid ThreeDShadow;
+  border: var(--border-width) solid ThreeDShadow;
 }
 
 /********** splitter **********/
 
 .tree-splitter {
   margin-inline: -4px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
   width: 8px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
   max-width: 8px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
   min-width: 8px;
-  appearance: none !important;
-  border: none !important;
-  background: none !important;
+  appearance: none;
+  border: none;
+  background: none;
   order: 2147483646;
   z-index: 2147483646;
 }
@@ -35,7 +38,7 @@ tree {
 /* ::::: tree rows ::::: */
 
 treechildren::-moz-tree-row {
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
 }
 
 treechildren::-moz-tree-row,
@@ -50,6 +53,7 @@ treechildren::-moz-tree-row(multicol, odd) {
 
 @media not (prefers-contrast) {
   treechildren::-moz-tree-row(hover) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching background-color token */
     background-color: hsla(0, 0%, 50%, 0.15);
   }
 }
@@ -69,6 +73,7 @@ treechildren::-moz-tree-row(current, focus) {
 }
 
 treechildren::-moz-tree-row(selected, current, focus) {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching outline-color token */
   outline-color: #f3d982;
 }
 
@@ -101,7 +106,7 @@ treechildren::-moz-tree-line {
 }
 
 treechildren::-moz-tree-line(selected, focus) {
-  border: 1px dotted SelectedItemText;
+  border-color: SelectedItemText;
 }
 
 /* ::::: tree separator ::::: */
@@ -123,7 +128,9 @@ treechildren::-moz-tree-cell-text(primary, dropOn) {
 
 treechildren::-moz-tree-drop-feedback {
   background-color: AccentColor;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
   width: 50px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size token */
   height: 2px;
   margin-inline-start: 5px;
 }
@@ -139,7 +146,8 @@ treecol,
   padding: 0 4px;
   margin: 0;
 
-  border-inline-start: 1px solid ThreeDLightShadow;
+  border-inline-start: var(--border-width) solid ThreeDLightShadow;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- inset separator line, not an elevation shadow */
   box-shadow: inset 0 -1px ThreeDLightShadow;
 
   &:where(:hover) {
@@ -153,7 +161,7 @@ treecol,
 }
 
 .treecol-text {
-  margin: 0 !important;
+  margin: 0;
 }
 
 treecol:where([ordinal="1"]) {
@@ -206,7 +214,7 @@ treechildren::-moz-tree-image {
 treechildren::-moz-tree-twisty {
   padding-top: 1px;
   padding-inline: 4px;
-  width: 12px; /* The image's width is 12 pixels */
+  width: var(--size-item-xsmall); /* The image's width is 12 pixels */
   list-style-image: url("chrome://global/skin/icons/arrow-right-12.svg");
   -moz-context-properties: fill;
   fill: currentColor;
@@ -221,7 +229,7 @@ treechildren::-moz-tree-twisty(open) {
 }
 
 treechildren::-moz-tree-indentation {
-  width: 16px;
+  width: var(--size-item-small);
 }
 
 /* ::::: editable tree ::::: */
