@@ -315,6 +315,7 @@ Result<Ok, nsresult> EncoderTemplate<EncoderType>::ResetInternal(
     ScheduleDequeueEvent();
   }
 
+  mErrorTaskPending = false;
   StopBlockingMessageQueue();
 
   return Ok();
@@ -640,6 +641,14 @@ void EncoderTemplate<EncoderType>::QueueErrorTask(const char* aName,
                                                   const nsresult& aResult) {
   AssertIsOnOwningThread();
   MOZ_ASSERT(mState == CodecState::Configured);
+  MOZ_ASSERT(!mErrorTaskPending);
+
+  // The spec keeps processing the control messages after a failure and lets
+  // the close drop the rest. Block the queue instead, as when the encoder is
+  // saturated: no request then runs on the failed encoder agent, and no other
+  // error is queued before this one closes the encoder. A reset unblocks it.
+  StartBlockingMessageQueue();
+  mErrorTaskPending = true;
 
   QueueATask(aName, [self = RefPtr{this}, aResult, gen = mResetGeneration]()
                         MOZ_CAN_RUN_SCRIPT_BOUNDARY {
@@ -650,6 +659,8 @@ void EncoderTemplate<EncoderType>::QueueErrorTask(const char* aName,
                                 EncoderType::Name.get(), fmt::ptr(self.get()));
                             return;
                           }
+                          MOZ_ASSERT(self->mErrorTaskPending);
+                          MOZ_ASSERT(self->mMessageQueueBlocked);
                           self->CloseInternal(aResult);
                         });
 }
@@ -699,6 +710,7 @@ void EncoderTemplate<EncoderType>::StartBlockingMessageQueue() {
 
 template <typename EncoderType>
 void EncoderTemplate<EncoderType>::StopBlockingMessageQueue() {
+  MOZ_ASSERT(!mErrorTaskPending);
   LOG("=== Message queue unblocked");
   mMessageQueueBlocked = false;
 }

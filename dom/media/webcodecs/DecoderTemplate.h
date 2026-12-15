@@ -10,6 +10,7 @@
 #include "SimpleMap.h"
 #include "WebCodecsUtils.h"
 #include "mozilla/DOMEventTargetHelper.h"
+#include "mozilla/DebugOnly.h"
 #include "mozilla/DecoderAgent.h"
 #include "mozilla/MozPromise.h"
 #include "mozilla/RefPtr.h"
@@ -227,6 +228,12 @@ class DecoderTemplate : public DOMEventTargetHelper {
   bool mKeyChunkRequired;
 
   bool mMessageQueueBlocked;
+
+  // True from when an error task is queued until a reset, which also happens
+  // when the task closes the decoder. The message queue stays blocked
+  // meanwhile.
+  DebugOnly<bool> mErrorTaskPending{false};
+
   std::queue<UniquePtr<ControlMessage>> mControlMessageQueue;
   UniquePtr<ControlMessage> mProcessingMessage;
 

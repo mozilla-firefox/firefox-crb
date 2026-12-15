@@ -12,6 +12,7 @@
 #include "SimpleMap.h"
 #include "WebCodecsUtils.h"
 #include "mozilla/DOMEventTargetHelper.h"
+#include "mozilla/DebugOnly.h"
 #include "mozilla/MozPromise.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
@@ -286,6 +287,12 @@ class EncoderTemplate : public DOMEventTargetHelper {
   CodecState mState;
 
   bool mMessageQueueBlocked;
+
+  // True from when an error task is queued until a reset, which also happens
+  // when the task closes the encoder. The message queue stays blocked
+  // meanwhile.
+  DebugOnly<bool> mErrorTaskPending{false};
+
   std::queue<RefPtr<ControlMessage>> mControlMessageQueue;
   RefPtr<ControlMessage> mProcessingMessage;
 
