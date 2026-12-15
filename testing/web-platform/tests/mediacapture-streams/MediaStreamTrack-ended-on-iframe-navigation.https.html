@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>MediaStreamTrack ended when the document of its source navigates away</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=/mediacapture-streams/permission-helper.js></script>
+<script>
+"use strict";
+
+promise_setup(() => setMediaPermission());
+
+promise_test(async t => {
+  const iframe = document.createElement("iframe");
+  t.add_cleanup(() => iframe.remove());
+  iframe.src = "/common/blank.html";
+  document.body.append(iframe);
+  await new Promise(r => iframe.onload = r);
+
+  const source = await iframe.contentWindow.navigator.mediaDevices.getUserMedia({audio: true, video: true});
+  // A stream that holds both an original and its clone.
+  const stream = new MediaStream([...source.getTracks(), ...source.getTracks()]
+                                   .map(track => track.clone())).clone();
+  assert_true(stream instanceof MediaStream, "clone() makes a stream in the parent realm");
+  const tracks = stream.getTracks();
+  for (const track of tracks) {
+    assert_true(track instanceof iframe.contentWindow.MediaStreamTrack,
+                "clone() does not hoist tracks into the stream's realm");
+    assert_false(track instanceof MediaStreamTrack,
+                 "clone() does not hoist tracks into the stream's realm");
+    track.onended = t.unreached_func("non-transferred track fires no ended");
+    assert_equals(track.readyState, "live", "track is live before navigation");
+  }
+
+  // Tracks that are not transferred belong to the iframe's global and die with
+  // its document, so they end without an ended event.
+  iframe.src = "/common/blank.html?2";
+  await new Promise(r => iframe.onload = r);
+  await t.step_wait(() => tracks.every(track => track.readyState == "ended"),
+                    "tracks end after navigation");
+}, "Non-transferred tracks of a navigated-away iframe end");
+</script>
