@@ -30,7 +30,9 @@ import { SidebarPage } from "./sidebar-page.mjs";
 import "chrome://browser/content/sidebar/sidebar-tab-group.mjs";
 
 class SyncedTabsInSidebar extends SidebarPage {
-  controller = new lazy.SyncedTabsController(this, { showTabGroups: true });
+  controller = new lazy.SyncedTabsController(this, {
+    sortOption: "tabStripOrder",
+  });
 
   /**
    * Keys of the tab groups the user has expanded, as "clientId:groupId". A
