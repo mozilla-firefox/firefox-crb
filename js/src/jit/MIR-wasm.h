@@ -1994,6 +1994,110 @@ class MWasmCallLandingPrePad : public MNullaryInstruction {
 
 #ifdef ENABLE_WASM_JSPI
 
+// A control instruction so that a suspend inside a try can carry a landing-pad
+// edge: resume_throw raises at the suspension point (see EmitSuspend's
+// resume_throw trap) and must reach the cont's own catch/catch_all. The
+// fallthrough successor is the normal resume continuation, the optional prePad
+// successor the enclosing try's landing pad. suspendResultsArea is always
+// present (empty when the tag has no results) to keep the operand set fixed.
+class MWasmSuspend final : public MControlInstruction,
+                           public NoTypePolicy::Data {
+ private:
+  static constexpr size_t InstanceIndex = 0;
+  static constexpr size_t SuspendedContIndex = 1;
+  static constexpr size_t HandlerIndex = 2;
+  static constexpr size_t SuspendResultsAreaIndex = 3;
+  static constexpr size_t MaxArity = 4;
+
+  static constexpr size_t FallthroughBranchIndex = 0;
+
+  mozilla::Vector<MBasicBlock*, 2, JitAllocPolicy> successors_;
+  mozilla::Array<MUse, MaxArity> operands_;
+  wasm::CallSiteDesc callSiteDesc_;
+  mozilla::Maybe<uint32_t> tryNoteIndex_;
+
+  MWasmSuspend(TempAllocator& alloc, const wasm::CallSiteDesc& callSiteDesc,
+               mozilla::Maybe<uint32_t> tryNoteIndex, MDefinition* instance,
+               MDefinition* suspendedCont, MDefinition* handler,
+               MWasmStackResultArea* suspendResultsArea)
+      : MControlInstruction(classOpcode),
+        successors_(alloc),
+        callSiteDesc_(callSiteDesc),
+        tryNoteIndex_(tryNoteIndex) {
+    MOZ_ASSERT(instance && suspendedCont && handler && suspendResultsArea);
+    initOperand(InstanceIndex, instance);
+    initOperand(SuspendedContIndex, suspendedCont);
+    initOperand(HandlerIndex, handler);
+    initOperand(SuspendResultsAreaIndex, suspendResultsArea);
+  }
+
+  size_t prePadBranchIndex() const {
+    MOZ_ASSERT(hasTryNote());
+    return FallthroughBranchIndex + 1;
+  }
+
+ protected:
+  MUse* getUseFor(size_t index) final { return &operands_[index]; }
+  const MUse* getUseFor(size_t index) const final { return &operands_[index]; }
+  void initOperand(size_t index, MDefinition* operand) {
+    operands_[index].init(operand, this);
+  }
+
+ public:
+  INSTRUCTION_HEADER(WasmSuspend)
+
+  static MWasmSuspend* New(TempAllocator& alloc,
+                           const wasm::CallSiteDesc& callSiteDesc,
+                           mozilla::Maybe<uint32_t> tryNoteIndex,
+                           MDefinition* instance, MDefinition* suspendedCont,
+                           MDefinition* handler,
+                           MWasmStackResultArea* suspendResultsArea) {
+    return new (alloc) MWasmSuspend(alloc, callSiteDesc, tryNoteIndex, instance,
+                                    suspendedCont, handler, suspendResultsArea);
+  }
+
+  [[nodiscard]] bool init(MBasicBlock* fallthroughBlock,
+                          MBasicBlock* prePadBlock);
+
+  const wasm::CallSiteDesc& callSiteDesc() const { return callSiteDesc_; }
+  bool hasTryNote() const { return tryNoteIndex_.isSome(); }
+  mozilla::Maybe<uint32_t> tryNoteIndex() const { return tryNoteIndex_; }
+  MBasicBlock* prePadBlock() const { return getSuccessor(prePadBranchIndex()); }
+  MBasicBlock* fallthroughBlock() const {
+    return getSuccessor(FallthroughBranchIndex);
+  }
+  MWasmStackResultArea* suspendResultsArea() const {
+    return getOperand(SuspendResultsAreaIndex)->toWasmStackResultArea();
+  }
+
+  MDefinition* instance() const { return getOperand(InstanceIndex); }
+  MDefinition* suspendedCont() const { return getOperand(SuspendedContIndex); }
+  MDefinition* handler() const { return getOperand(HandlerIndex); }
+
+  bool possiblyCalls() const final { return true; }
+  AliasSet getAliasSet() const final {
+    return MWasmCallBase::wasmCallAliasSet();
+  }
+
+  size_t numSuccessors() const final { return successors_.length(); }
+  MBasicBlock* getSuccessor(size_t i) const final { return successors_[i]; }
+  void replaceSuccessor(size_t i, MBasicBlock* successor) final {
+    successors_[i] = successor;
+  }
+
+  MDefinition* getOperand(size_t index) const final {
+    return operands_[index].producer();
+  }
+  size_t numOperands() const final { return MaxArity; }
+  size_t indexOf(const MUse* u) const final {
+    MOZ_ASSERT(u >= &operands_[0]);
+    MOZ_ASSERT(u <= &operands_[numOperands() - 1]);
+    return u - &operands_[0];
+  }
+  void replaceOperand(size_t index, MDefinition* operand) final {
+    operands_[index].replaceProducer(operand);
+  }
+};
 class MWasmResume final : public MControlInstruction,
                           public NoTypePolicy::Data {
  private:

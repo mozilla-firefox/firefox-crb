@@ -239,6 +239,12 @@ class DebugAPI {
   // refer to frames on the stacks in the chain.
   static void onLeaveWasmCont(JSContext* cx, wasm::ContStack* resumeBase);
 
+  // Called when resume_throw abandons the frames of a suspended continuation
+  // above its catch. Terminates, without running hooks, the Debugger.Frame
+  // objects of the frames for which isDiscarded returns true.
+  static void onDiscardWasmContFrames(
+      JSContext* cx, mozilla::FunctionRef<bool(uintptr_t)> isDiscarded);
+
   static inline NativeResumeMode onNativeCall(JSContext* cx,
                                               const CallArgs& args,
                                               CallReason reason);

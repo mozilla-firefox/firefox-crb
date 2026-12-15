@@ -424,6 +424,9 @@ constexpr SymbolicAddressSignature SASigContUnwind = {
     _ThrowReported,
     2,
     {_PTR, _PTR, _END}};
+constexpr SymbolicAddressSignature SASigContThrow = {
+    SymbolicAddress::ContThrow, _VOID, _FailOnNegI32, _ThrowReported, 3,
+    {_PTR, _RoN, _RoN, _END}};
 #endif  // ENABLE_WASM_JSPI
 
 #define VISIT_BUILTIN_FUNC(op, export, sa_name, ...)    \
@@ -677,8 +680,9 @@ static WasmExceptionObject* GetOrWrapWasmException(JitActivation* activation,
   return nullptr;
 }
 
-static const wasm::TryNote* FindNonDelegateTryNote(
-    const wasm::Code& code, const uint8_t* pc, const CodeBlock** codeBlock) {
+const wasm::TryNote* wasm::FindNonDelegateTryNote(const wasm::Code& code,
+                                                  const uint8_t* pc,
+                                                  const CodeBlock** codeBlock) {
   const wasm::TryNote* tryNote = code.lookupTryNote((void*)pc, codeBlock);
   while (tryNote && tryNote->isDelegate()) {
     pc = (*codeBlock)->base() + tryNote->delegateOffset();
@@ -1794,6 +1798,10 @@ void* wasm::AddressOf(SymbolicAddress imm, ABIFunctionType* abiType) {
       *abiType = Args_Int32_GeneralGeneral;
       MOZ_ASSERT(*abiType == ToABIType(SASigContUnwind));
       return FuncCast(Instance::contUnwind, *abiType);
+    case SymbolicAddress::ContThrow:
+      *abiType = Args_Int32_GeneralGeneralGeneral;
+      MOZ_ASSERT(*abiType == ToABIType(SASigContThrow));
+      return FuncCast(Instance::contThrow, *abiType);
 #endif  // ENABLE_WASM_JSPI
     case SymbolicAddress::SlotsToAllocKindBytesTable:
       return (void*)gc::slotsToAllocKindBytes;
@@ -1992,6 +2000,7 @@ bool wasm::NeedsBuiltinThunk(SymbolicAddress sym) {
     case SymbolicAddress::ContNew:
     case SymbolicAddress::ContNewEmpty:
     case SymbolicAddress::ContUnwind:
+    case SymbolicAddress::ContThrow:
 #endif
       return true;
 

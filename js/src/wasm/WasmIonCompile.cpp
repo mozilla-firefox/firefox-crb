@@ -4617,12 +4617,15 @@ class FunctionCompiler {
                              exception);
   }
 
-  [[nodiscard]] bool emitThrow(uint32_t tagIndex, const DefVector& argValues) {
-    if (inDeadCode()) {
-      return true;
-    }
-    uint32_t bytecodeOffset = readBytecodeOffset();
-
+  // Loads the tag, allocates a fresh exception object and stores argValues into
+  // it (with pre/post barriers for ref args). Shared by throw and resume_throw.
+  // On success *tag and *exception hold the loaded tag and the populated
+  // exception object.
+  [[nodiscard]] bool buildException(uint32_t tagIndex,
+                                    const DefVector& argValues,
+                                    uint32_t bytecodeOffset,
+                                    MDefinition** tagOut,
+                                    MDefinition** exceptionOut) {
     // Load the tag
     MDefinition* tag = loadTag(tagIndex);
     if (!tag) {
@@ -4678,6 +4681,23 @@ class FunctionCompiler {
       if (!postBarrierWholeCell(bytecodeOffset, exception, argValues[i])) {
         return false;
       }
+    }
+    *tagOut = tag;
+    *exceptionOut = exception;
+    return true;
+  }
+
+  [[nodiscard]] bool emitThrow(uint32_t tagIndex, const DefVector& argValues) {
+    if (inDeadCode()) {
+      return true;
+    }
+    uint32_t bytecodeOffset = readBytecodeOffset();
+
+    MDefinition* tag;
+    MDefinition* exception;
+    if (!buildException(tagIndex, argValues, bytecodeOffset, &tag,
+                        &exception)) {
+      return false;
     }
 
     // Throw the exception
@@ -5872,6 +5892,10 @@ class FunctionCompiler {
                               MDefinition* suspendedCont);
   bool emitSuspend();
   bool emitResume();
+  [[nodiscard]] bool emitResumeCore(const FuncType& contFuncType,
+                                    MDefinition* cont, const DefVector& args,
+                                    const HandlerExprVector& handlers,
+                                    MDefinition* throwExn = nullptr);
   bool emitResumeThrow();
   bool emitResumeThrowRef();
   bool emitSwitch();
@@ -9597,13 +9621,6 @@ bool FunctionCompiler::emitSuspend() {
     return true;
   }
 
-  // TODO: Temporary restriction that we can't be in a try block yet. A
-  // resume_throw will be able to trigger an exception that we need to handle.
-  if (inTryCode()) {
-    unimplementedTrap();
-    return true;
-  }
-
   // Load the tag we're going to search for.
   MDefinition* tag = loadTag(tagIndex);
   if (!tag) {
@@ -9654,14 +9671,54 @@ bool FunctionCompiler::emitSuspend() {
     return false;
   }
 
-  // Emit the suspend instruction.
-  MWasmSuspend* suspend = MWasmSuspend::New(
-      alloc(), instancePointer_, suspendedCont, handler, suspendResultsArea,
-      callSiteDesc(CallSiteKind::StackSwitch));
-  if (!suspend) {
+  // If this suspend is inside a try block, set up a landing pad so that a
+  // resume_throw raising the exception at this suspension point is routed to
+  // the enclosing catch, as for resume.
+  MBasicBlock* fallthroughBlock = nullptr;
+  MBasicBlock* prePadBlock = nullptr;
+
+  ControlInstructionVector* tryLandingPadPatches = nullptr;
+  mozilla::Maybe<uint32_t> tryNote;
+  if (inTryBlock(&tryLandingPadPatches)) {
+    tryNote.emplace(0);
+    if (!rootCompiler_.addTryNote(tryNote.ptr())) {
+      return false;
+    }
+    if (!newBlock(curBlock_, &prePadBlock)) {
+      return false;
+    }
+  }
+
+  if (!newBlock(curBlock_, &fallthroughBlock)) {
     return false;
   }
-  curBlock_->add(suspend);
+
+  // Emit the suspend instruction.
+  MWasmSuspend* suspend = MWasmSuspend::New(
+      alloc(), callSiteDesc(CallSiteKind::StackSwitch), tryNote,
+      instancePointer_, suspendedCont, handler, suspendResultsArea);
+  if (!suspend || !suspend->init(fallthroughBlock, prePadBlock)) {
+    return false;
+  }
+  curBlock_->end(suspend);
+  MBasicBlock* suspendBlock = curBlock_;
+
+  if (tryNote.isSome()) {
+    // Switch to the prePadBlock
+    curBlock_ = prePadBlock;
+
+    // Mark this as the landing pad for the suspend
+    curBlock_->add(
+        MWasmCallLandingPrePad::New(alloc(), suspendBlock, *tryNote));
+
+    // End with a pending jump to the landing pad
+    if (!endWithPadPatch(tryLandingPadPatches)) {
+      return false;
+    }
+  }
+
+  // Compilation continues in the fallthroughBlock (the normal resume path).
+  curBlock_ = fallthroughBlock;
 
   // After re-resume, read tag results from the suspendResultsArea.
   if (!tagResults.empty()) {
@@ -9706,7 +9763,13 @@ bool FunctionCompiler::emitResume() {
 
   const TypeDef& contTypeDef = codeMeta().types->type(typeIndex);
   const FuncType& contFuncType = contTypeDef.contType().funcType();
+  return emitResumeCore(contFuncType, cont, args, handlers);
+}
 
+bool FunctionCompiler::emitResumeCore(const FuncType& contFuncType,
+                                      MDefinition* cont, const DefVector& args,
+                                      const HandlerExprVector& handlers,
+                                      MDefinition* throwExn) {
   // Start with a resume barrier which will mark the stack if it hasn't yet and
   // we're in an incremental GC.
   MWasmResumeBarrier* barrier =
@@ -9716,28 +9779,40 @@ bool FunctionCompiler::emitResume() {
   }
   curBlock_->add(barrier);
 
-  // Emit MWasmPrepareResume to validate the continuation
-  // (trapping if it is not resumable) and get where the resume args go.
-  MWasmPrepareResume* prepareResume =
-      MWasmPrepareResume::New(alloc(), cont, trapSiteDesc());
-  if (!prepareResume) {
-    return false;
-  }
-  curBlock_->add(prepareResume);
-  size_t argOffset = 0;
-  for (uint32_t i = 0; i < args.length(); i++) {
-    if (!mirGen().ensureBallast()) {
+  if (throwExn) {
+    // resume_throw: Instance::contThrow validates the continuation. If it
+    // catches the exception, contThrow points its resume target at the catch,
+    // so the switch below lands there. Otherwise it returns -1 and the
+    // exception is raised here. It runs after the resume barrier, so nothing
+    // that can call into the VM runs between it and the switch.
+    if (!emitInstanceCall2(readBytecodeOffset(), SASigContThrow, cont,
+                           throwExn)) {
       return false;
     }
-    MWasmStackResultArea::StackResult loc(argOffset,
-                                          contFuncType.args()[i].toMIRType());
-    MWasmStoreStackResult* store =
-        MWasmStoreStackResult::New(alloc(), prepareResume, argOffset, args[i]);
-    if (!store) {
+  } else {
+    // Emit MWasmPrepareResume to validate the continuation
+    // (trapping if it is not resumable) and get where the resume args go.
+    MWasmPrepareResume* prepareResume =
+        MWasmPrepareResume::New(alloc(), cont, trapSiteDesc());
+    if (!prepareResume) {
       return false;
     }
-    curBlock_->add(store);
-    argOffset = loc.endOffset();
+    curBlock_->add(prepareResume);
+    size_t argOffset = 0;
+    for (uint32_t i = 0; i < args.length(); i++) {
+      if (!mirGen().ensureBallast()) {
+        return false;
+      }
+      MWasmStackResultArea::StackResult loc(argOffset,
+                                            contFuncType.args()[i].toMIRType());
+      MWasmStoreStackResult* store = MWasmStoreStackResult::New(
+          alloc(), prepareResume, argOffset, args[i]);
+      if (!store) {
+        return false;
+      }
+      curBlock_->add(store);
+      argOffset = loc.endOffset();
+    }
   }
 
   // If the cont has results, allocate a stack area for them so the typed base
@@ -9914,9 +9989,33 @@ bool FunctionCompiler::emitResumeThrow() {
     return true;
   }
 
-  // TODO: Not yet implemented.
+#  ifdef JS_HW_SHADOW_STACK
+  // contThrow can't yet unwind the shadow stack to a catch's frame.
   unimplementedTrap();
   return true;
+#  endif
+
+  for (const HandlerExpr& handler : handlers) {
+    if (handler.isSwitch()) {
+      unimplementedTrap();
+      return true;
+    }
+  }
+
+  uint32_t bytecodeOffset = readBytecodeOffset();
+
+  MDefinition* tag;
+  MDefinition* exception;
+  if (!buildException(tagIndex, args, bytecodeOffset, &tag, &exception)) {
+    return false;
+  }
+
+  // Resume the cont at its catch for `exception`, or raise it here if nothing
+  // in the cont catches it (see emitResumeCore).
+  const TypeDef& contTypeDef = codeMeta().types->type(typeIndex);
+  const FuncType& contFuncType = contTypeDef.contType().funcType();
+  DefVector noArgs;
+  return emitResumeCore(contFuncType, cont, noArgs, handlers, exception);
 }
 
 bool FunctionCompiler::emitResumeThrowRef() {
@@ -9933,9 +10032,29 @@ bool FunctionCompiler::emitResumeThrowRef() {
     return true;
   }
 
-  // TODO: Not yet implemented.
+#  ifdef JS_HW_SHADOW_STACK
+  // contThrow can't yet unwind the shadow stack to a catch's frame.
   unimplementedTrap();
   return true;
+#  endif
+
+  for (const HandlerExpr& handler : handlers) {
+    if (handler.isSwitch()) {
+      unimplementedTrap();
+      return true;
+    }
+  }
+
+  exception = refAsNonNull(exception);
+  if (!exception) {
+    return false;
+  }
+
+  // See emitResumeThrow.
+  const TypeDef& contTypeDef = codeMeta().types->type(contTypeIndex);
+  const FuncType& contFuncType = contTypeDef.contType().funcType();
+  DefVector noArgs;
+  return emitResumeCore(contFuncType, cont, noArgs, handlers, exception);
 }
 
 bool FunctionCompiler::emitSwitch() {

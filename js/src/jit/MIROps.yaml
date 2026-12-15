@@ -5085,22 +5085,14 @@
   generate_lir: true
   lir_temps: 4
 
+# Suspends the current continuation, delivering the suspend params to the
+# matched handler. suspendResultsArea is always present (empty when the tag has
+# no results); the resumer writes the tag results there and the suspender reads
+# them FP-relative via ->base() at codegen.
+# Hand-rolled: a control instruction (suspend-in-try carries a landing-pad
+# successor edge), which the generator cannot express.
 - name: WasmSuspend
-  doc: |
-    Suspends the current continuation, delivering the suspend params to the
-    matched handler. suspendResultsArea is always present (empty when the tag has
-    no results); the resumer writes the tag results there and the suspender reads
-    them FP-relative via ->base() at codegen.
-  operands:
-    instance: Pointer
-    suspendedCont: WasmAnyRef
-    handler: Pointer
-    suspendResultsArea: StackResults
-  arguments:
-    callSiteDesc: wasm::CallSiteDesc
-  type_policy: none
-  possibly_calls: true
-  alias_set: custom
+  gen_boilerplate: false
 
 - name: WasmResumeBarrier
   operands:
