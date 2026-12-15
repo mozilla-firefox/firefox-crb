@@ -56,6 +56,14 @@ export const MenuMessage = {
       return;
     }
 
+    // The simple layout has no close button, so it needs a primary button.
+    if (
+      message.content.layout === "simple" &&
+      !message.content.primaryActionText
+    ) {
+      return;
+    }
+
     switch (source) {
       case this.SOURCES.APP_MENU: {
         this.showAppMenuMessage(browser, message, force);
@@ -268,9 +276,11 @@ export const MenuMessage = {
     msgElement.logoURL = message.content.logoURL;
     msgElement.primaryButtonSize =
       message.content.primaryButtonSize ?? "default";
-    msgElement.buttonText = await lazy.RemoteL10n.formatLocalizableText(
-      message.content.primaryActionText
-    );
+    if (message.content.primaryActionText) {
+      msgElement.buttonText = await lazy.RemoteL10n.formatLocalizableText(
+        message.content.primaryActionText
+      );
+    }
     msgElement.primaryText = await lazy.RemoteL10n.formatLocalizableText(
       message.content.primaryText
     );
@@ -281,6 +291,25 @@ export const MenuMessage = {
       );
     }
     msgElement.dataset.navigableWithTabOnly = "true";
+    if (message.content.imageFillColor) {
+      msgElement.imageFill = true;
+      msgElement.style.setProperty(
+        "--illustration-fill",
+        message.content.imageFillColor
+      );
+    }
+    if (message.content.imagePaddingInline !== undefined) {
+      msgElement.style.setProperty(
+        "--illustration-padding-inline",
+        `${message.content.imagePaddingInline}px`
+      );
+    }
+    if (message.content.backgroundColor) {
+      msgElement.style.setProperty(
+        "--container-background-color",
+        message.content.backgroundColor
+      );
+    }
     if (message.content.imageWidth !== undefined) {
       msgElement.style.setProperty(
         "--image-width",

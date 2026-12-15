@@ -23,9 +23,17 @@ MenuMessage displays a contextual call-to-action card inside Firefox's panel men
 ![MenuMessage Row Layout](./menu-message.png)
 - **`row`**: Text on the left, button and illustration on the right.
 ![MenuMessage Simple Layout](./menu-message-simple-layout.png)
-- **`simple`**: Single row with primary text and button only — no image, secondary text or close button.
+- **`simple`**: Single row with primary text and button only — no image, secondary text or close button. Since there's no close button, `primaryActionText` is required for this layout. In every other layout it is optional, and the primary button is omitted if it isn't set.
 ![MenuMessage Split Layout](./menu-message-split-layout.png)
-- **`split`**: Two-column layout (illustration and copy). Use `imagePosition` `"start"` or `"end"` to swap which side the illustration sits on and `"bottom"` to have it aligned block-end. Default is `"end"`.
+- **`split`**: Two-column layout (illustration and copy). Use `imagePosition` `"start"` or `"end"` to swap which side the illustration sits on and `"bottom"` to have it aligned block-end. Default is `"end"`. Use `imagePaddingInline` to add padding in pixels on both sides of the illustration.
+
+## Image Fill Color
+
+SVG images drawn with `fill="context-fill"` can be recolored with `imageFillColor`, which takes any CSS color. Prefer a design token such as `"var(--icon-color-success)"` so the color adapts to light, dark and high contrast themes. If `imageFillColor` isn't set, the image is rendered with its own fill.
+
+## Background Color
+
+Messages use `--background-color-information` as their background by default. Set `backgroundColor` to any CSS color, such as `"transparent"`, to override it.
 
 ## Testing Menu Messages
 Previewing the layout options and configurations can be done through `./mach storybook` or through `about:asrouter`, as seen below. See the [MenuMessage Schema](https://searchfox.org/mozilla-central/source/browser/components/asrouter/content-src/templates/OnboardingMessage/MenuMessage.schema.json) for the available configuration options.

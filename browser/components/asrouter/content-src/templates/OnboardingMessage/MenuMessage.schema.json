@@ -58,7 +58,7 @@
         },
         "primaryActionText": {
           "$ref": "file:///FxMSCommon.schema.json#/$defs/localizableText",
-          "description": "The label for the primary action."
+          "description": "The label for the primary action. If omitted, no primary button is shown. Required when layout is 'simple', since that layout has no close button."
         },
         "primaryButtonSize": {
           "type": "string",
@@ -76,6 +76,14 @@
         "imageWidth": {
           "type": "number",
           "description": "The image width in pixels. Default is 120px."
+        },
+        "imagePaddingInline": {
+          "type": "number",
+          "description": "Padding in pixels on both inline sides of the illustration in 'split' layouts. Not applied when imagePosition is 'bottom'. Default is 0."
+        },
+        "imageFillColor": {
+          "type": "string",
+          "description": "CSS color used to fill the image, e.g. 'var(--icon-color-success)'. Only applies to SVG images that use 'context-fill'. If omitted, the image keeps its own fill."
         },
         "directionalImage": {
           "type": "boolean",
@@ -101,6 +109,10 @@
           "type": "number",
           "description": "The container's margin-block-end value in pixels. Used to visually offset the image in 'row' layouts when 'imageVerticalBottomOffset' is applied."
         },
+        "backgroundColor": {
+          "type": "string",
+          "description": "CSS color for the message background, e.g. 'transparent'. Defaults to '--background-color-information'."
+        },
         "containerPaddingBottom": {
           "type": "number",
           "description": "The container's padding-block-end value in pixels."
@@ -120,11 +132,19 @@
           "description": "If true, the message will be shown even when the user is signed in. For 'fxa_cta' messages. Defaults to 'false'."
         }
       },
-      "required": [
-        "messageType",
-        "primaryText",
-        "primaryActionText",
-        "closeAction"
+      "required": ["messageType", "primaryText", "closeAction"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "layout": { "const": "simple" }
+            },
+            "required": ["layout"]
+          },
+          "then": {
+            "required": ["primaryActionText"]
+          }
+        }
       ]
     },
     "template": {

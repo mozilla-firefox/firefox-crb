@@ -32,6 +32,7 @@ export default class MenuMessage extends MozLitElement {
       reflect: true,
       attribute: "directional-image",
     },
+    imageFill: { type: Boolean, reflect: true, attribute: "image-fill" },
   };
   static queries = {
     primaryButton: "#primary-button",
@@ -58,7 +59,7 @@ export default class MenuMessage extends MozLitElement {
             if (this.shadowRoot.activeElement === this.primaryButton) {
               this.closeButton.focus();
             } else {
-              this.primaryButton.focus();
+              this.primaryButton?.focus();
             }
             break;
           }
@@ -106,6 +107,26 @@ export default class MenuMessage extends MozLitElement {
     `;
   }
 
+  renderPrimaryButton() {
+    if (!this.buttonText) {
+      return null;
+    }
+    return html`
+      <moz-button
+        id="primary-button"
+        @click=${this.handlePrimaryButton}
+        type="primary"
+        size=${this.primaryButtonSize}
+        tabindex="1"
+        autofocus
+        title=${this.buttonText}
+        aria-label=${this.buttonText}
+      >
+        ${this.buttonText}
+      </moz-button>
+    `;
+  }
+
   renderSplitLayout() {
     return html`
       <div id="top-row">
@@ -123,18 +144,7 @@ export default class MenuMessage extends MozLitElement {
       <div id="columns">
         <div id="content-column">
           <div id="secondary">${this.secondaryText}</div>
-          <moz-button
-            id="primary-button"
-            @click=${this.handlePrimaryButton}
-            type="primary"
-            size=${this.primaryButtonSize}
-            tabindex="1"
-            autofocus
-            title=${this.buttonText}
-            aria-label=${this.buttonText}
-          >
-            ${this.buttonText}
-          </moz-button>
+          ${this.renderPrimaryButton()}
         </div>
         <div id="illustration-container">${this.renderIllustration()}</div>
       </div>
@@ -161,18 +171,7 @@ export default class MenuMessage extends MozLitElement {
         <div id="primary">${this.primaryText}</div>
         <div id="secondary">${this.secondaryText}</div>
         <div id="illustration-button-container">
-          <moz-button
-            id="primary-button"
-            @click=${this.handlePrimaryButton}
-            type="primary"
-            size=${this.primaryButtonSize}
-            tabindex="1"
-            autofocus
-            title=${this.buttonText}
-            aria-label=${this.buttonText}
-          >
-            ${this.buttonText}
-          </moz-button>
+          ${this.renderPrimaryButton()}
           <div id="illustration-container">${this.renderIllustration()}</div>
         </div>
       </div>
@@ -198,18 +197,7 @@ export default class MenuMessage extends MozLitElement {
       <div id="illustration-container">${this.renderIllustration()}</div>
       <div id="primary">${this.primaryText}</div>
       <div id="secondary">${this.secondaryText}</div>
-      <moz-button
-        id="primary-button"
-        @click=${this.handlePrimaryButton}
-        type="primary"
-        size=${this.primaryButtonSize}
-        tabindex="1"
-        autofocus
-        title=${this.buttonText}
-        aria-label=${this.buttonText}
-      >
-        ${this.buttonText}
-      </moz-button>
+      ${this.renderPrimaryButton()}
     `;
   }
 

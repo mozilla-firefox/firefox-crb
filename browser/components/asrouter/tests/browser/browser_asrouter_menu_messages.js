@@ -612,6 +612,178 @@ add_task(async function test_show_default_cta_message() {
 });
 
 /**
+ * Tests that the primary button is optional for layouts with a close button,
+ * and that a simple layout message without one is not shown.
+ */
+add_task(async function test_optional_primary_button() {
+  for (let layout of ["column", "row", "split"]) {
+    let sandbox = sinon.createSandbox();
+    let msg = buildDefaultCtaMessage({ id: `TEST_NO_BUTTON_${layout}`, layout });
+    delete msg.content.primaryActionText;
+    delete msg.content.primaryAction;
+
+    await withTestMessage(sandbox, msg, async () => {
+      await reopenMenuSource(
+        MenuMessage.SOURCES.APP_MENU,
+        msg,
+        window,
+        async msgElement => {
+          Assert.ok(
+            !msgElement.primaryButton,
+            `No primary button rendered in ${layout} layout.`
+          );
+          Assert.ok(
+            BrowserTestUtils.isVisible(msgElement.closeButton),
+            `Close button is visible in ${layout} layout.`
+          );
+        }
+      );
+    });
+    sandbox.restore();
+  }
+
+  let sandbox = sinon.createSandbox();
+  let simpleMsg = buildDefaultCtaMessage({
+    id: "TEST_NO_BUTTON_simple",
+    layout: "simple",
+  });
+  delete simpleMsg.content.primaryActionText;
+
+  await withTestMessage(sandbox, simpleMsg, async () => {
+    await reopenMenuSource(MenuMessage.SOURCES.APP_MENU, null);
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that imageFillColor fills context-fill images, and that images are
+ * left alone when it isn't set.
+ */
+add_task(async function test_image_fill_color() {
+  const imageURL =
+    "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg";
+
+  let sandbox = sinon.createSandbox();
+  let filledMsg = buildDefaultCtaMessage({ id: "TEST_IMAGE_FILL" });
+  filledMsg.content.imageURL = imageURL;
+  filledMsg.content.imageFillColor = "rgb(255, 0, 0)";
+
+  await withTestMessage(sandbox, filledMsg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      filledMsg,
+      window,
+      async msgElement => {
+        Assert.ok(
+          msgElement.hasAttribute("image-fill"),
+          "image-fill attribute is set."
+        );
+        let style = getComputedStyle(
+          msgElement.shadowRoot.querySelector("#illustration")
+        );
+        Assert.equal(style.fill, "rgb(255, 0, 0)", "Illustration fill is set.");
+        Assert.equal(
+          style.MozContextProperties,
+          "fill",
+          "Illustration exposes fill as a context property."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+
+  sandbox = sinon.createSandbox();
+  let unfilledMsg = buildDefaultCtaMessage({ id: "TEST_NO_IMAGE_FILL" });
+  unfilledMsg.content.imageURL = imageURL;
+
+  await withTestMessage(sandbox, unfilledMsg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      unfilledMsg,
+      window,
+      async msgElement => {
+        Assert.ok(
+          !msgElement.hasAttribute("image-fill"),
+          "image-fill attribute is not set."
+        );
+        Assert.equal(
+          getComputedStyle(msgElement.shadowRoot.querySelector("#illustration"))
+            .MozContextProperties,
+          "none",
+          "Illustration does not expose context properties."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that backgroundColor overrides the default message background.
+ */
+add_task(async function test_background_color() {
+  let sandbox = sinon.createSandbox();
+  let msg = buildDefaultCtaMessage({ id: "TEST_BACKGROUND_COLOR" });
+  msg.content.backgroundColor = "transparent";
+
+  await withTestMessage(sandbox, msg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      msg,
+      window,
+      async msgElement => {
+        Assert.equal(
+          getComputedStyle(msgElement.shadowRoot.querySelector("#container"))
+            .backgroundColor,
+          "rgba(0, 0, 0, 0)",
+          "Message background is transparent."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that imagePaddingInline pads both sides of the illustration in the
+ * split layout.
+ */
+add_task(async function test_image_padding_inline() {
+  let sandbox = sinon.createSandbox();
+  let msg = buildDefaultCtaMessage({
+    id: "TEST_IMAGE_PADDING_INLINE",
+    layout: "split",
+  });
+  msg.content.imageURL =
+    "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg";
+  msg.content.imagePaddingInline = 8;
+
+  await withTestMessage(sandbox, msg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      msg,
+      window,
+      async msgElement => {
+        let style = getComputedStyle(
+          msgElement.shadowRoot.querySelector("#illustration-container")
+        );
+        Assert.equal(
+          style.paddingInlineStart,
+          "8px",
+          "Illustration has start padding."
+        );
+        Assert.equal(
+          style.paddingInlineEnd,
+          "8px",
+          "Illustration has end padding."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
  * Tests that a registered MenuMessage of type fxa_cta will cause an
  * menu-message element to appear in the menu sources for all newly
  * opened windows - and that, once blocked, will disappear from all menu

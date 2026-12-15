@@ -1853,6 +1853,37 @@ const MESSAGES = () => [
     },
   },
   {
+    weight: 100,
+    id: "MENU_MESSAGE_TEST",
+    testingTriggerContext: "app_menu",
+    template: "menu_message",
+    content: {
+      layout: "split",
+      messageType: "default_cta",
+      imageURL:
+        "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg",
+      imageWidth: 25,
+      imageFillColor: "var(--icon-color-success)",
+      imagePosition: "start",
+      imagePaddingInline: 8,
+      backgroundColor: "transparent",
+      primaryText: "You've got 20 more VPN locations",
+      secondaryText:
+        "Thanks for making Firefox your default. We've added more locations you can browse.",
+      closeAction: {
+        type: "CANCEL",
+      },
+    },
+    targeting:
+      "'browser.nova.enabled'|preferenceValue != true && source == 'app_menu' && os.isWindows && os.windowsVersion >= 10 && !isDefaultBrowser && !hasAttemptedSetDefault && !hasActiveEnterprisePolicies && 'browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features' | preferenceValue != false",
+    trigger: {
+      id: "menuOpened",
+    },
+    groups: [],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
     id: "FXA_ACCOUNTS_PXIMENU_ROW_LAYOUT",
     template: "menu_message",
     content: {

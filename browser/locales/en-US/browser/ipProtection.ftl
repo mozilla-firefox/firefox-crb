@@ -247,6 +247,8 @@ ipprotection-message-default-browser-confirmation =
      *[other] You’ve got { $additionalLocationsCount } more VPN locations
   }
   .message = Thanks for making { -brand-short-name } your default. We’ve added more locations you can browse.
+ipprotection-message-default-browser-confirmation-heading = You’ve got 20 more VPN locations
+ipprotection-message-default-browser-confirmation-message = Thanks for making { -brand-short-name } your default. We’ve added more locations you can browse.
 
 ipprotection-message-continuous-onboarding-intro = Turn on VPN to hide your location and add extra encryption to your browsing.
 ipprotection-message-continuous-onboarding-autostart = <a data-l10n-name="setting-link">Set VPN to turn on</a> every time you open { -brand-short-name } for an extra layer of protection.
