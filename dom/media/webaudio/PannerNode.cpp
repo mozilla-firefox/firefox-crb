@@ -189,7 +189,7 @@ class PannerNodeEngine final : public AudioNodeEngine {
           RefPtr<PlayingRefChangeHandler> refchanged =
               new PlayingRefChangeHandler(aTrack,
                                           PlayingRefChangeHandler::RELEASE);
-          aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+          aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
         }
         aOutput->SetNull(WEBAUDIO_BLOCK_SIZE);
         return;
@@ -200,7 +200,7 @@ class PannerNodeEngine final : public AudioNodeEngine {
         RefPtr<PlayingRefChangeHandler> refchanged =
             new PlayingRefChangeHandler(aTrack,
                                         PlayingRefChangeHandler::ADDREF);
-        aTrack->Graph()->DispatchToMainThreadStableState(refchanged.forget());
+        aTrack->Graph()->DispatchToMainThreadWithUpdate(refchanged.forget());
       }
       mLeftOverData = mHRTFPanner->maxTailFrames();
     }

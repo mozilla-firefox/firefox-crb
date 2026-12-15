@@ -1161,7 +1161,7 @@ void MediaTrackGraphImpl::PrepareUpdatesToMainThreadState(bool aFinalUpdate) {
       // Don't send the message to the main thread if it's not going to have
       // any work to do.
       !mUpdateRunnables.IsEmpty()) {
-    EnsureStableStateEventPosted();
+    EnsureMainThreadUpdatePosted();
   }
 }
 
@@ -1920,14 +1920,14 @@ class MediaTrackGraphShutDownRunnable : public Runnable {
   RefPtr<MediaTrackGraphImpl> mGraph;
 };
 
-class MediaTrackGraphStableStateRunnable : public Runnable {
+class MediaTrackGraphMainThreadUpdateRunnable : public Runnable {
  public:
-  explicit MediaTrackGraphStableStateRunnable(MediaTrackGraphImpl* aGraph)
-      : Runnable("MediaTrackGraphStableStateRunnable"), mGraph(aGraph) {}
+  explicit MediaTrackGraphMainThreadUpdateRunnable(MediaTrackGraphImpl* aGraph)
+      : Runnable("MediaTrackGraphMainThreadUpdateRunnable"), mGraph(aGraph) {}
   NS_IMETHOD Run() override {
-    TRACE("MTG::MediaTrackGraphStableStateRunnable ControlMessage");
+    TRACE("MTG::MediaTrackGraphMainThreadUpdateRunnable ControlMessage");
     if (mGraph) {
-      mGraph->RunInStableState();
+      mGraph->RunMainThreadUpdate();
     }
     return NS_OK;
   }
@@ -1956,7 +1956,7 @@ class CreateMessage : public ControlMessage {
 
 }  // namespace
 
-void MediaTrackGraphImpl::RunInStableState() {
+void MediaTrackGraphImpl::RunMainThreadUpdate() {
   MOZ_ASSERT(NS_IsMainThread(), "Must be called on main thread");
 
   nsTArray<nsCOMPtr<nsIRunnable>> runnables;
@@ -1967,8 +1967,8 @@ void MediaTrackGraphImpl::RunInStableState() {
 
   {
     MonitorAutoLock lock(mMonitor);
-    MOZ_ASSERT(mPostedRunInStableStateEvent);
-    mPostedRunInStableStateEvent = false;
+    MOZ_ASSERT(mPostedMainThreadUpdate);
+    mPostedMainThreadUpdate = false;
 
     // This should be kept in sync with the LifecycleState enum in
     // MediaTrackGraphImpl.h
@@ -2034,10 +2034,10 @@ void MediaTrackGraphImpl::RunInStableState() {
         MOZ_ALWAYS_SUCCEEDS(current->TailDispatchTasksFor(this));
       }
       // Lifecycle state does not change while the monitor is dropped, because
-      // the graph thread is not running, and only RunInStableState() on the
+      // the graph thread is not running, and only RunMainThreadUpdate() on the
       // main thread advances it from here. The tasks run above must not spin a
-      // nested event loop, as that could run RunInStableState() again. A
-      // nested RunInStableState() advances the lifecycle state, which the
+      // nested event loop, as that could run RunMainThreadUpdate() again. A
+      // nested RunMainThreadUpdate() advances the lifecycle state, which the
       // asserts below catch.
       MOZ_ASSERT(LifecycleState() == LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP);
       MOZ_ASSERT(mForceShutDownReceived);
@@ -2075,13 +2075,16 @@ void MediaTrackGraphImpl::RunInStableState() {
   }
 }
 
-void MediaTrackGraphImpl::EnsureStableStateEventPosted() {
+void MediaTrackGraphImpl::EnsureMainThreadUpdatePosted() {
   MOZ_ASSERT(OnGraphThread());
   mMonitor.AssertCurrentThreadOwns();
 
-  if (mPostedRunInStableStateEvent) return;
-  mPostedRunInStableStateEvent = true;
-  nsCOMPtr<nsIRunnable> event = new MediaTrackGraphStableStateRunnable(this);
+  if (mPostedMainThreadUpdate) {
+    return;
+  }
+  mPostedMainThreadUpdate = true;
+  nsCOMPtr<nsIRunnable> event =
+      new MediaTrackGraphMainThreadUpdateRunnable(this);
   mMainThread->Dispatch(event.forget());
 }
 
@@ -2096,7 +2099,7 @@ void MediaTrackGraphImpl::SignalMainThreadCleanup() {
       ("{}: MediaTrackGraph waiting for main thread cleanup", fmt::ptr(this)));
   mLifecycleState =
       MediaTrackGraphImpl::LIFECYCLE_WAITING_FOR_MAIN_THREAD_CLEANUP;
-  EnsureStableStateEventPosted();
+  EnsureMainThreadUpdatePosted();
 }
 
 void MediaTrackGraphImpl::AppendMessage(
@@ -2632,9 +2635,9 @@ void MediaTrack::RunAfterPendingUpdates(
   QueueControlOrShutdownMessage(
       [self = RefPtr{this}, this,
        runnable = nsCOMPtr{aRunnable}](IsInShutdown aInShutdown) mutable {
-        TRACE("MediaTrack::DispatchToMainThreadStableState ControlMessage");
+        TRACE("MediaTrack::DispatchToMainThreadWithUpdate ControlMessage");
         if (aInShutdown == IsInShutdown::No) {
-          Graph()->DispatchToMainThreadStableState(runnable.forget());
+          Graph()->DispatchToMainThreadWithUpdate(runnable.forget());
         } else {
           // Don't run mRunnable now as it may call AppendMessage() which would
           // assume that there are no remaining
@@ -3348,7 +3351,7 @@ MediaTrackGraphImpl::MediaTrackGraphImpl(uint64_t aWindowID,
       mPortCount(0),
       mMonitor("MediaTrackGraphImpl"),
       mLifecycleState(LIFECYCLE_THREAD_NOT_STARTED),
-      mPostedRunInStableStateEvent(false),
+      mPostedMainThreadUpdate(false),
       mGraphDriverRunning(false),
       mTrackOrderDirty(false),
       mMainThread(aMainThread),
@@ -3828,7 +3831,7 @@ void MediaTrackGraphImpl::NotifyWhenPrimaryDeviceStarted(
             !CurrentDriver()->AsAudioCallbackDriver()->OnFallback()) {
           holder.Resolve(true, __func__);
         } else {
-          DispatchToMainThreadStableState(
+          DispatchToMainThreadWithUpdate(
               NewRunnableMethod<
                   StoreCopyPassByRRef<MozPromiseHolder<GraphStartedPromise>>>(
                   "MediaTrackGraphImpl::NotifyWhenPrimaryDeviceStarted", this,
@@ -4158,7 +4161,7 @@ already_AddRefed<MediaInputPort> MediaTrackGraphImpl::ConnectToCaptureTrack(
   return nullptr;
 }
 
-void MediaTrackGraph::DispatchToMainThreadStableState(
+void MediaTrackGraph::DispatchToMainThreadWithUpdate(
     already_AddRefed<nsIRunnable> aRunnable) {
   AssertOnGraphThreadOrNotRunning();
   static_cast<MediaTrackGraphImpl*>(this)
