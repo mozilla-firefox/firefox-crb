@@ -207,6 +207,37 @@ ai-clarifying-question-close =
 suggestions-bar =
     .aria-label = Suggestions bar
 
+## Submenu in the toolbar context menu and View > Toolbars for always or never
+## showing the Suggestions Bar, the row of suggested actions under the address
+## bar.
+
+suggestions-bar-visibility =
+    .label = Suggestions Bar
+    .accesskey = u
+suggestions-bar-always-show =
+    .label = Always Show
+    .accesskey = A
+suggestions-bar-never-show =
+    .label = Never Show
+    .accesskey = N
+# The button at the end of the Suggestions Bar, the row of suggested actions
+# under the address bar, that opens the bar’s menu. It shows only an icon.
+suggestions-bar-options =
+    .aria-label = Suggestions bar options
+    .tooltiptext = Suggestions bar options
+# Asks for the page’s suggestions again.
+suggestions-bar-refresh =
+    .label = Refresh suggestions
+    .accesskey = f
+suggestions-bar-hide =
+    .label = Hide suggestions bar
+    .accesskey = e
+# Checked, the bar’s menu also shows experimental items for trying out its
+# suggestions.
+suggestions-bar-experimental =
+    .label = Experimental items
+    .accesskey = x
+
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
 ## Variables:
@@ -413,10 +444,6 @@ suggestions-bar-suggest-paused =
 ## its experimental features are on, and the ones that say where an action
 ## came from and copy it only when the menu opens on one of the bar’s buttons.
 
-# Asks for the page’s suggestions again.
-suggestions-bar-refresh =
-    .label = Refresh suggestions
-    .accesskey = f
 # Shown on an action the browser offers from what it already knows about the
 # page, without sending the page anywhere.
 suggestions-bar-menu-from-local =
