@@ -5,8 +5,8 @@
  */
 
 /**
- * Asks a chat model what the smart actions toolbar could suggest for a page
- * shown in a Smart Window, and keeps each window's requests by page.
+ * Asks a model what the smart actions toolbar could suggest for a page shown
+ * in a Smart Window, and keeps each window's requests by page.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -26,7 +26,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  *   the answer.
  * @property {Suggestion[]} [suggestions] - The answer.
  * @property {string} [error] - Why the request failed.
- * @property {?string} [model] - The chat model asked.
+ * @property {?string} [model] - The model asked.
+ * @property {string} [promptVersion] - The Remote Settings prompt version, if any.
  * @property {?string} [answer] - The model's answer as it came, with any
  *   suggestions that were dropped.
  * @property {number} [durationMs] - How long reading the page and asking
@@ -45,6 +46,8 @@ const lazy = XPCOMUtils.declareLazy({
   isGenerationRateLimited:
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  loadPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   makeJSONSchemaBlob:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
@@ -182,32 +185,44 @@ export function skipReason(browser, automatic) {
     : null;
 }
 
+const PROMPT_MODULE = "prompt";
+
 /**
- * Fills in a prompt template for the page shown in a tab and asks the
- * selected chat model for suggestions.
+ * @returns {Promise<{prompt: string, version: string}>} The template the
+ *   toolbar asks with, with placeholders PROMPT_VALUES reads, and its Remote
+ *   Settings version, which is empty for a custom prompt.
+ */
+export function loadSuggestionsPrompt() {
+  return lazy.loadPrompt(lazy.MODEL_FEATURES.SMART_ACTIONS, {
+    module: PROMPT_MODULE,
+  });
+}
+
+/**
+ * Fills in the toolbar's prompt for the page shown in a tab and asks the
+ * model for suggestions.
  *
  * @param {MozTabbrowserTab} tab - The tab the page is in, read throughout
  *   even if another is selected meanwhile.
- * @param {string} prompt - The template, with placeholders PROMPT_VALUES
- *   reads.
  * @param {string[]} types - Types the model can suggest.
  * @param {number} count - How many to ask for, as {n}.
  * @param {AbortSignal} signal
  * @param {Set<string>} skipped - Placeholders to leave empty, including can_
  *   ones such as can_watch.
- * @param {SuggestionRequest} request - Gets the model asked and its whole
- *   answer.
+ * @param {SuggestionRequest} request - Gets the prompt's version, the model
+ *   asked and its whole answer.
  * @returns {Promise<Suggestion[]>}
  */
 export async function generateFromPrompt(
   tab,
-  prompt,
   types,
   count,
   signal,
   skipped,
   request
 ) {
+  const { prompt, version } = await loadSuggestionsPrompt();
+  request.promptVersion = version;
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
   const template = prompt.replace(
@@ -245,10 +260,10 @@ export async function generateFromPrompt(
     values[`can_${type}`] = true;
   }
   signal.throwIfAborted();
-  // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
-  const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT, {
-    maxRetries: 0,
-  });
+  const conversation = await lazy.buildConversation(
+    lazy.MODEL_FEATURES.SMART_ACTIONS,
+    { maxRetries: 0 }
+  );
   request.model = conversation.engine.model;
   conversation.addUserMessage(lazy.renderPrompt(template, values));
   const result = await conversation
