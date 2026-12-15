@@ -9,7 +9,11 @@
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { ACTION_TYPES } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
+import {
+  ACTION_TYPES,
+  suggestionTypes,
+} from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
+import { localActions } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 
 /**
  * @import { Suggestion, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
@@ -148,6 +152,13 @@ function forgetSuggestions() {
 const runningActions = new WeakMap();
 
 /**
+ * @param {MozBrowser} browser - A browser whose page now declares more.
+ */
+function redrawWindow(browser) {
+  SmartActionsToolbar.update(browser.documentGlobal);
+}
+
+/**
  * @param {ChromeWindow} win
  * @returns {boolean} Whether this window is eligible for the bar. Consent is
  *   checked per page, since granting it doesn't call update.
@@ -175,7 +186,7 @@ function isActive(win) {
  * @returns {?Promise<unknown>} The action's result, if started.
  */
 function runAction(doc, action, event) {
-  const key = action.l10nId ?? action.label;
+  const key = action.type ?? action.l10nId ?? action.label;
   if (!runningActions.has(doc)) {
     runningActions.set(doc, new Set());
   }
@@ -209,13 +220,23 @@ function contextKey(browser) {
  * @returns {Promise<Suggestion[]>}
  */
 async function requestSuggestions(tab, signal) {
+  const local = localActions(tab.linkedBrowser, redrawWindow);
   return lazy.generateFromPrompt(
     tab,
     SmartActionsToolbar.prompt,
-    Object.keys(ACTION_TYPES),
-    lazy.actionCount,
+    suggestionTypes(tab.documentGlobal, local),
+    suggestionCount(local),
     signal
   );
+}
+
+/**
+ * @param {ToolbarAction[]} local - The page's local actions.
+ * @returns {number} How many of the model's suggestions fit beside them, or
+ *   the button asking for them: always at least one.
+ */
+function suggestionCount(local) {
+  return Math.max(1, lazy.actionCount - local.length);
 }
 
 /**
@@ -244,24 +265,35 @@ function suggest(state, tab, automatic = false) {
 
 /**
  * @param {ChromeWindow} win
+ * @param {ToolbarAction[]} local
  * @param {Suggestion[]} [suggestions]
  * @returns {ToolbarAction[]}
  */
-function modelActions(win, suggestions = []) {
+function modelActions(win, local, suggestions = []) {
+  const types = suggestionTypes(win, local);
+  const localJump = local.find(action => action.detail)?.detail;
   // Built for the page shown now, so the title has had time to load.
-  return suggestions.map(({ type, label, detail }) =>
-    ACTION_TYPES[type].build(win, label, detail?.trim() || label)
-  );
+  return suggestions
+    .filter(
+      ({ type, detail }) =>
+        types.includes(type) &&
+        !(type == "jump" && localJump && detail?.trim() == localJump)
+    )
+    .map(({ type, label, detail }) =>
+      ACTION_TYPES[type].build(win, label, detail?.trim() || label)
+    );
 }
 
 /**
  * @param {ToolbarWindow} state
+ * @param {ToolbarAction[]} local - The toolbar's local actions, which the
+ *   suggestions don't repeat.
  * @param {?SuggestionRequest} request
  * @returns {ToolbarAction[]} Model actions or the request-state button.
  */
-function suggestionActions(state, request) {
+function suggestionActions(state, local, request) {
   const { win } = state;
-  const actions = modelActions(win, request?.suggestions);
+  const actions = modelActions(win, local, request?.suggestions);
   if (actions.length) {
     return actions;
   }
@@ -374,12 +406,16 @@ function render(win, actions) {
   buttons.push(...created);
   toolbar.hidden = !actions.length;
 
+  const keyOf = action => action.l10nId ?? action.label;
+  const focused = buttons.find(button => button.contains(doc.activeElement));
+  const focusedKey = focused && keyOf(focused.smartAction);
   actions.forEach((action, index) => {
     const button = buttons[index];
     button.smartAction = action;
     button.iconSrc = action.iconSrc;
+    button.ariaHasPopup = action.popup ?? null;
     if (action.l10nId) {
-      doc.l10n.setAttributes(button, action.l10nId);
+      doc.l10n.setAttributes(button, action.l10nId, action.l10nArgs);
     } else {
       button.removeAttribute("data-l10n-id");
       button.label = action.label;
@@ -393,6 +429,12 @@ function render(win, actions) {
   removed.forEach(button => button.remove());
   if (hadFocus) {
     focusAvailableAction(win, buttons.slice(0, actions.length).reverse());
+  } else if (focused && keyOf(focused.smartAction) != focusedKey) {
+    // An action showing up before the focused one, like one from metadata
+    // read late, moves it to the next button, and the focus follows it.
+    [...toolbar.querySelectorAll(":scope > moz-button")]
+      .find(button => keyOf(button.smartAction) == focusedKey)
+      ?.focus();
   }
   return draws.get(toolbar) === draw;
 }
@@ -484,6 +526,8 @@ export const SmartActionsToolbar = {
       render(win);
       return;
     }
-    render(win, suggestionActions(state, request).slice(0, lazy.actionCount));
+    const local = localActions(browser, redrawWindow);
+    const suggested = suggestionActions(state, local, request);
+    render(win, [...local, ...suggested.slice(0, suggestionCount(local))]);
   },
 };
