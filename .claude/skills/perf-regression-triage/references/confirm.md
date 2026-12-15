@@ -70,9 +70,8 @@ belongs in the iteration loop, not here.
 config, and may enable artifact mode automatically from your mozconfig. An artifact build
 compiles nothing. It downloads `libxul` and other compiled parts from an existing build.
 For shippable jobs, `mozbuild/artifacts.py` looks in the `.shippable` index first, so the
-downloaded binary still has PGO. The `disable-pgo` setting skips profile generation for
-the try build; it does not remove PGO from the downloaded binary. That binary cannot
-contain compiled changes from your patch.
+downloaded binary still has PGO. That binary cannot contain compiled changes from your
+patch.
 
 Choose by what the patch changes:
 
