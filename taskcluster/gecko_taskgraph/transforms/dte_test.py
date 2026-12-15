@@ -54,5 +54,6 @@ def add_smart_window_tasks(config, tasks):
         smart_window["treeherder"]["symbol"] = "dte-sw"
         smart_window["worker"]["env"]["WORKFLOW_ID"] = "smart-window.yml"
 
-        yield task
+        # yield task
+        # No longer maintaining non-smartwin tests in this suite
         yield smart_window
