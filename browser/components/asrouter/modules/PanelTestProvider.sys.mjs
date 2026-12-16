@@ -1853,6 +1853,50 @@ const MESSAGES = () => [
     },
   },
   {
+    weight: 100,
+    priority: 1,
+    id: "MENU_MESSAGE_IPPROTECTION_DEFAULT_SUCCESS",
+    testingTriggerContext: "ipprotection_panel",
+    template: "menu_message",
+    content: {
+      layout: "split",
+      messageType: "ipprotection_panel",
+      panelSlot: "above-bandwidth",
+      expiresAfterSeconds: 300,
+      keepUntilHigherPriority: true,
+      reshowUntilDismissed: true,
+      countFirstImpressionOnly: true,
+      imageURL:
+        "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg",
+      imageWidth: 25,
+      imageFillColor: "success",
+      imagePosition: "start",
+      imagePaddingInline: 8,
+      backgroundColor: "transparent",
+      primaryText: {
+        string_id: "ipprotection-message-default-browser-confirmation-heading",
+        args: { additionalLocationsCount: 20 },
+      },
+      secondaryText: {
+        string_id: "ipprotection-message-default-browser-confirmation-message",
+      },
+      closeAction: {
+        type: "BLOCK_MESSAGE",
+        data: {
+          id: "MENU_MESSAGE_IPPROTECTION_DEFAULT_SUCCESS",
+        },
+      },
+    },
+    targeting:
+      "'browser.ipProtection.enabled'|preferenceValue == true && 'browser.ipProtection.hasUpgraded'|preferenceValue == false && 'browser.ipProtection.features.autoStart'|preferenceValue == true && source == 'ipprotection_panel' && isDefaultBrowser && hasAttemptedSetDefault && !hasActiveEnterprisePolicies",
+    trigger: {
+      id: "menuOpened",
+    },
+    groups: ["ipprotection-panel"],
+    skip_in_tests: "it's covered by browser_asrouter_menu_messages.js",
+    provider: "onboarding",
+  },
+  {
     id: "FXA_ACCOUNTS_PXIMENU_ROW_LAYOUT",
     template: "menu_message",
     content: {

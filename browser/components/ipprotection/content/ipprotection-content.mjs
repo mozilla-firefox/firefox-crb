@@ -5,7 +5,6 @@
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { html, ifDefined } from "chrome://global/content/vendor/lit.all.mjs";
 import {
-  ADDITIONAL_LOCATIONS_AVAILABLE,
   BANDWIDTH,
   LINKS,
 } from "chrome://browser/content/ipprotection/ipprotection-constants.mjs";
@@ -45,6 +44,11 @@ const PROMO_END_DATE = new Date(2027, 0, 31);
 
 /**
  * Custom element that implements a message bar and status card for IP protection.
+ *
+ * ASRouter menu messages are appended as children and placed with the "top",
+ * "above-bandwidth" or "below-bandwidth" slots. The
+ * "IPProtection:MessageSlotsAvailable" event is dispatched whenever these
+ * slots start being rendered.
  */
 export default class IPProtectionContentElement extends MozLitElement {
   static queries = {
@@ -75,6 +79,7 @@ export default class IPProtectionContentElement extends MozLitElement {
   };
 
   #prevBandwidthWarning = false;
+  #hadMessageSlots = false;
 
   constructor() {
     super();
@@ -270,16 +275,6 @@ export default class IPProtectionContentElement extends MozLitElement {
     );
   }
 
-  handleDismissLocationMessageBar(event) {
-    this.dispatchEvent(
-      new CustomEvent("IPProtection:DismissLocationMessageBar", {
-        bubbles: true,
-        composed: true,
-      })
-    );
-    event.stopPropagation();
-  }
-
   handleClickSettingsButton(event) {
     event.preventDefault();
     const win = event.target.documentGlobal;
@@ -306,6 +301,17 @@ export default class IPProtectionContentElement extends MozLitElement {
       this._messageDismissed = false;
     }
     this.#prevBandwidthWarning = !!this.state.bandwidthWarning;
+
+    const hasMessageSlots = !!this.shadowRoot.querySelector("slot");
+    if (hasMessageSlots && !this.#hadMessageSlots) {
+      this.dispatchEvent(
+        new CustomEvent("IPProtection:MessageSlotsAvailable", {
+          bubbles: true,
+          composed: true,
+        })
+      );
+    }
+    this.#hadMessageSlots = hasMessageSlots;
   }
 
   handleLocationButtonClick(e) {
@@ -410,22 +416,6 @@ export default class IPProtectionContentElement extends MozLitElement {
         .messageLinkl10nId=${ifDefined(messageLinkl10nId)}
         .messageLinkL10nArgs=${ifDefined(messageLinkL10nArgs)}
         .bandwidthUsage=${ifDefined(this.state.bandwidthUsage)}
-      ></ipprotection-message-bar>
-    `;
-  }
-
-  additionalLocationMessageBarTemplate() {
-    const messageId = "ipprotection-message-default-browser-confirmation";
-    return html`
-      <ipprotection-message-bar
-        class="vpn-top-content"
-        type="success"
-        .messageId=${messageId}
-        .messageLinkL10nArgs=${JSON.stringify({
-          additionalLocationsCount: ADDITIONAL_LOCATIONS_AVAILABLE,
-        })}
-        @ipprotection-message-bar:user-dismissed=${this
-          .handleDismissLocationMessageBar}
       ></ipprotection-message-bar>
     `;
   }
@@ -811,20 +801,19 @@ export default class IPProtectionContentElement extends MozLitElement {
         <div class="vpn-bottom-content">${this.footerTemplate()}</div>`;
     }
 
-    const bottomMessageBar = this.state.showAdditionalLocationConfirmation
-      ? this.additionalLocationMessageBarTemplate()
-      : null;
-
     const topMessageBar = this.#showTopMessageBar()
       ? this.messageBarTemplate()
       : null;
 
     if (this.state.isSiteInclusionsEnabled) {
       return html`
+        <slot name="top"></slot>
         ${topMessageBar} ${this.statusCardTemplate()}
         ${this.locationSelectionButtonTemplate()}
         <div class="vpn-bottom-content">
-          ${bottomMessageBar} ${this.bandwidthUsageTemplate()}
+          <slot name="above-bandwidth"></slot>
+          ${this.bandwidthUsageTemplate()}
+          <slot name="below-bandwidth"></slot>
           ${this.autoStartPromptTemplate()}
           ${this.siteInclusionPromptTemplate()}
           ${this.siteRulesSettingsLinkTemplate()} ${this.footerTemplate()}
@@ -833,9 +822,13 @@ export default class IPProtectionContentElement extends MozLitElement {
     }
 
     return html`
+      <slot name="top"></slot>
       ${topMessageBar} ${this.statusCardTemplate()}
-      ${this.locationSelectionButtonTemplate()} ${bottomMessageBar}
-      ${this.bandwidthUsageTemplate()} ${this.exclusionToggleTemplate()}
+      ${this.locationSelectionButtonTemplate()}
+      <slot name="above-bandwidth"></slot>
+      ${this.bandwidthUsageTemplate()}
+      <slot name="below-bandwidth"></slot>
+      ${this.exclusionToggleTemplate()}
       <div class="vpn-bottom-content">
         ${this.autoStartPromptTemplate()} ${this.footerTemplate()}
       </div>

@@ -37,6 +37,7 @@ const Template = ({
   imagePosition,
   imageWidth,
   logoWidth,
+  imageFillColor,
 }) => html`
   <moz-card style="width: 22.5rem;">
     <menu-message
@@ -46,6 +47,7 @@ const Template = ({
       secondaryText=${secondaryText}
       imageURL=${imageURL}
       logoURL=${logoURL}
+      imageFillColor=${imageFillColor}
       style="
         ${imageVerticalTopOffset !== undefined
         ? `--illustration-margin-block-start-offset: ${imageVerticalTopOffset}px;`
@@ -100,4 +102,20 @@ Split.args = {
   imagePosition: "end",
   imageWidth: 100,
   imageVerticalTopOffset: 0,
+};
+
+export const ImageFillColor = Template.bind({});
+ImageFillColor.args = {
+  ...Default.args,
+  imageURL:
+    "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg",
+  imageWidth: 68,
+  imageVerticalTopOffset: 0,
+  imageFillColor: "success",
+};
+
+export const NoPrimaryButton = Template.bind({});
+NoPrimaryButton.args = {
+  ...Default.args,
+  buttonText: "",
 };

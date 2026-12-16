@@ -612,6 +612,185 @@ add_task(async function test_show_default_cta_message() {
 });
 
 /**
+ * Tests that the primary button is optional for layouts with a close button,
+ * and that a simple layout message without one is not shown.
+ */
+add_task(async function test_optional_primary_button() {
+  for (let layout of ["column", "row", "split"]) {
+    let sandbox = sinon.createSandbox();
+    let msg = buildDefaultCtaMessage({ id: `TEST_NO_BUTTON_${layout}`, layout });
+    delete msg.content.primaryActionText;
+    delete msg.content.primaryAction;
+
+    await withTestMessage(sandbox, msg, async () => {
+      await reopenMenuSource(
+        MenuMessage.SOURCES.APP_MENU,
+        msg,
+        window,
+        async msgElement => {
+          Assert.ok(
+            !msgElement.primaryButton,
+            `No primary button rendered in ${layout} layout.`
+          );
+          Assert.ok(
+            BrowserTestUtils.isVisible(msgElement.closeButton),
+            `Close button is visible in ${layout} layout.`
+          );
+        }
+      );
+    });
+    sandbox.restore();
+  }
+
+  let sandbox = sinon.createSandbox();
+  let simpleMsg = buildDefaultCtaMessage({
+    id: "TEST_NO_BUTTON_simple",
+    layout: "simple",
+  });
+  delete simpleMsg.content.primaryActionText;
+
+  await withTestMessage(sandbox, simpleMsg, async () => {
+    await reopenMenuSource(MenuMessage.SOURCES.APP_MENU, null);
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that imageFillColor fills context-fill images, and that images are
+ * left alone when it isn't set.
+ */
+add_task(async function test_image_fill_color() {
+  const imageURL =
+    "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg";
+
+  let sandbox = sinon.createSandbox();
+  let filledMsg = buildDefaultCtaMessage({ id: "TEST_IMAGE_FILL" });
+  filledMsg.content.imageURL = imageURL;
+  filledMsg.content.imageFillColor = "success";
+
+  await withTestMessage(sandbox, filledMsg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      filledMsg,
+      window,
+      async msgElement => {
+        let illustration = msgElement.shadowRoot.querySelector("#illustration");
+        Assert.ok(
+          illustration.classList.contains("success"),
+          "Illustration has the success class."
+        );
+        let style = getComputedStyle(illustration);
+        let expected = document.createElement("div");
+        msgElement.shadowRoot.append(expected);
+        expected.style.color = "var(--icon-color-success)";
+        Assert.equal(
+          style.fill,
+          getComputedStyle(expected).color,
+          "Illustration fill uses --icon-color-success."
+        );
+        expected.remove();
+        Assert.equal(
+          style.MozContextProperties,
+          "fill",
+          "Illustration exposes fill as a context property."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+
+  sandbox = sinon.createSandbox();
+  let unfilledMsg = buildDefaultCtaMessage({ id: "TEST_NO_IMAGE_FILL" });
+  unfilledMsg.content.imageURL = imageURL;
+
+  await withTestMessage(sandbox, unfilledMsg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      unfilledMsg,
+      window,
+      async msgElement => {
+        let illustration = msgElement.shadowRoot.querySelector("#illustration");
+        Assert.ok(
+          !illustration.classList.contains("success"),
+          "Illustration does not have the success class."
+        );
+        Assert.equal(
+          getComputedStyle(illustration).MozContextProperties,
+          "none",
+          "Illustration does not expose context properties."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that backgroundColor overrides the default message background.
+ */
+add_task(async function test_background_color() {
+  let sandbox = sinon.createSandbox();
+  let msg = buildDefaultCtaMessage({ id: "TEST_BACKGROUND_COLOR" });
+  msg.content.backgroundColor = "transparent";
+
+  await withTestMessage(sandbox, msg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      msg,
+      window,
+      async msgElement => {
+        Assert.equal(
+          getComputedStyle(msgElement.shadowRoot.querySelector("#container"))
+            .backgroundColor,
+          "rgba(0, 0, 0, 0)",
+          "Message background is transparent."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that imagePaddingInline pads both sides of the illustration in the
+ * split layout.
+ */
+add_task(async function test_image_padding_inline() {
+  let sandbox = sinon.createSandbox();
+  let msg = buildDefaultCtaMessage({
+    id: "TEST_IMAGE_PADDING_INLINE",
+    layout: "split",
+  });
+  msg.content.imageURL =
+    "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg";
+  msg.content.imagePaddingInline = 8;
+
+  await withTestMessage(sandbox, msg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      msg,
+      window,
+      async msgElement => {
+        let style = getComputedStyle(
+          msgElement.shadowRoot.querySelector("#illustration-container")
+        );
+        Assert.equal(
+          style.paddingInlineStart,
+          "8px",
+          "Illustration has start padding."
+        );
+        Assert.equal(
+          style.paddingInlineEnd,
+          "8px",
+          "Illustration has end padding."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
  * Tests that a registered MenuMessage of type fxa_cta will cause an
  * menu-message element to appear in the menu sources for all newly
  * opened windows - and that, once blocked, will disappear from all menu
@@ -892,5 +1071,72 @@ add_task(async function test_default_cta_does_not_replace_fxa_row() {
     );
   });
 
+  sandbox.restore();
+});
+
+/**
+ * Tests that the optional keepUntilHigherPriority and countFirstImpressionOnly
+ * properties work for App Menu messages.
+ */
+add_task(async function test_app_menu_display_options() {
+  let sandbox = sinon.createSandbox();
+  let addImpressionStub = sandbox.stub(ASRouter, "addImpression");
+  const browser = gBrowser.selectedBrowser;
+  const source = MenuMessage.SOURCES.APP_MENU;
+  const trigger = { id: "menuOpened", context: { source } };
+  const shownMessageId = () =>
+    PanelUI.mainView.getAttribute(
+      MenuMessage.SHOWING_SET_TO_DEFAULT_MENU_MESSAGE_ATTR
+    );
+
+  let kept = { ...buildDefaultCtaMessage({ id: "TEST_KEPT" }), priority: 1 };
+  kept.content.keepUntilHigherPriority = true;
+  kept.content.countFirstImpressionOnly = true;
+  let lower = { ...buildDefaultCtaMessage({ id: "TEST_LOWER" }), priority: 0 };
+  let higher = {
+    ...buildDefaultCtaMessage({ id: "TEST_HIGHER" }),
+    priority: 2,
+  };
+
+  await MenuMessage.showMenuMessage(browser, kept, trigger);
+  Assert.equal(shownMessageId(), kept.id, "First message is shown.");
+
+  MenuMessage.recordImpression(document, source);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.calledOnceWith(kept),
+    "countFirstImpressionOnly records a single impression."
+  );
+
+  await MenuMessage.showMenuMessage(browser, lower, trigger);
+  Assert.equal(
+    shownMessageId(),
+    kept.id,
+    "A lower priority message doesn't replace a keepUntilHigherPriority message."
+  );
+
+  await MenuMessage.showMenuMessage(browser, higher, trigger);
+  Assert.equal(
+    shownMessageId(),
+    higher.id,
+    "A higher priority message replaces a keepUntilHigherPriority message."
+  );
+
+  addImpressionStub.resetHistory();
+  MenuMessage.recordImpression(document, source);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.calledTwice,
+    "Without countFirstImpressionOnly every impression is recorded."
+  );
+
+  await MenuMessage.showMenuMessage(browser, lower, trigger);
+  Assert.equal(
+    shownMessageId(),
+    lower.id,
+    "Without keepUntilHigherPriority any new message replaces the current one."
+  );
+
+  MenuMessage.hideAppMenuMessage(browser);
   sandbox.restore();
 });
