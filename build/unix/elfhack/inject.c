@@ -59,8 +59,8 @@ __attribute__((section(".text._init_trampoline"), naked)) int init_trampoline(
 // On aarch64, a similar problem exists, but long_call is not an option at all
 // (even GCC doesn't support them on aarch64).
 #  ifdef __aarch64__
-__attribute__((section(".text._init_trampoline"), naked)) int init_trampoline(
-    int argc, char** argv, char** env) {
+__attribute__((section(".text._init_trampoline"),
+               naked)) int init_trampoline(int argc, char** argv, char** env) {
   __asm__ __volatile__(
       "  adrp x8, .LADDR\n"
       "  add x8, x8, :lo12:.LADDR\n"  // adrp + add gives us the full address
@@ -209,14 +209,13 @@ static void _relrhack_init(void) {
   }
 }
 
-#  ifdef ANDROID
 // This creates a value that uses a relative relocation.
 // In the case we've not set DT_RELRHACK_BIT on the RELR tags in the
 // dynamic section, if the dynamic loader applied the relocation,
 // the value will correctly point to the function address in memory.
+// On desktop, this happens with the copy saved by relrhack --save-unhacked.
 __attribute__((visibility("hidden"))) void (*__relrhack_init)(void) =
     _relrhack_init;
-#  endif
 
 // The Android CRT doesn't contain an init function.
 #  ifndef ANDROID
@@ -225,14 +224,11 @@ extern __attribute__((visibility("hidden"))) void _init(int argc, char** argv,
 #  endif
 
 void _relrhack_wrap_init(int argc, char** argv, char** env) {
-#  ifdef ANDROID
-  // When the dynamic loader has applied the relocations itself, do nothing.
-  // (see comment above __relrhack_init)
-  if (__relrhack_init == _relrhack_init) {
-    return;
+  // When the dynamic loader has applied the relocations itself, don't apply
+  // them again. (see comment above __relrhack_init)
+  if (__relrhack_init != _relrhack_init) {
+    _relrhack_init();
   }
-#  endif
-  _relrhack_init();
 #  ifndef ANDROID
   _init(argc, argv, env);
 #  endif
