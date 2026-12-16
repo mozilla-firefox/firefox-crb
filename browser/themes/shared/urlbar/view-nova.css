@@ -400,7 +400,7 @@
   }
 }
 
-.urlbarView-row:is([type="adaptive-history"], [type="history"], [type^="history_"], [type="semantic-history"]) > .urlbarView-row-inner {
+.urlbarView-row:is([type="adaptive-history"], [type="history"], [type^="history_"], [type="semantic-history"], [search-history]) > .urlbarView-row-inner {
   > .urlbarView-favicon {
     mask-image: url(chrome://browser/skin/urlbar/badge-history.svg#ltr-mask);
     &:dir(rtl) {

@@ -64,3 +64,97 @@ add_task(async function test_richsuggestions_disabled() {
     ],
   });
 });
+
+add_task(async function test_formHistory_merged_into_rich_suggestion() {
+  Services.prefs.setBoolPref(RICH_SUGGESTIONS_PREF, true);
+  UrlbarPrefs.set("maxHistoricalSearchSuggestions", 2);
+
+  const query = "what time is it in t";
+  let context = createContext(query, { isPrivate: false });
+
+  await UrlbarTestUtils.formHistory.add([
+    { value: query + "oronto", source: TAIL_SUGGESTIONS_ENGINE_NAME },
+    { value: query + "okyo", source: TAIL_SUGGESTIONS_ENGINE_NAME },
+  ]);
+
+  let mergedRichResult = makeSearchResult(context, {
+    engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+    suggestion: query + "oronto",
+    isRichSuggestion: true,
+  });
+  mergedRichResult.payload.isSearchHistory = true;
+
+  await check_results({
+    context,
+    matches: [
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        heuristic: true,
+      }),
+      makeFormHistoryResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "okyo",
+      }),
+      mergedRichResult,
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "unisia",
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "acoma",
+        isRichSuggestion: true,
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "aipei",
+      }),
+    ],
+  });
+
+  await UrlbarTestUtils.formHistory.clear();
+  UrlbarPrefs.clear("maxHistoricalSearchSuggestions");
+});
+
+add_task(async function test_formHistory_not_merged_when_disabled() {
+  Services.prefs.setBoolPref(RICH_SUGGESTIONS_PREF, true);
+  UrlbarPrefs.set("maxHistoricalSearchSuggestions", 0);
+
+  const query = "what time is it in t";
+  let context = createContext(query, { isPrivate: false });
+
+  await UrlbarTestUtils.formHistory.add([
+    { value: query + "oronto", source: TAIL_SUGGESTIONS_ENGINE_NAME },
+  ]);
+
+  await check_results({
+    context,
+    matches: [
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        heuristic: true,
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "oronto",
+        isRichSuggestion: true,
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "unisia",
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "acoma",
+        isRichSuggestion: true,
+      }),
+      makeSearchResult(context, {
+        engineName: TAIL_SUGGESTIONS_ENGINE_NAME,
+        suggestion: query + "aipei",
+      }),
+    ],
+  });
+
+  await UrlbarTestUtils.formHistory.clear();
+  UrlbarPrefs.clear("maxHistoricalSearchSuggestions");
+});

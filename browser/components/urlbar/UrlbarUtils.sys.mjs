@@ -1553,6 +1553,9 @@ UrlbarUtils.RESULT_PAYLOAD_SCHEMA = {
       isGeneralPurposeEngine: {
         type: "boolean",
       },
+      isSearchHistory: {
+        type: "boolean",
+      },
       keyword: {
         type: "string",
       },

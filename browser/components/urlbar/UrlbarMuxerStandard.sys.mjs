@@ -62,6 +62,17 @@ function stripUrlForDedupe(url) {
 }
 
 /**
+ * @param {UrlbarResult} result
+ * @returns {boolean} Whether the result belongs to the form history group.
+ */
+function isFormHistoryResult(result) {
+  return (
+    lazy.UrlbarShared.getResultGroup(result) ==
+    lazy.UrlbarShared.RESULT_GROUP.FORM_HISTORY
+  );
+}
+
+/**
  * Class used to create a muxer.
  * The muxer receives and sorts results in a UrlbarQueryContext.
  */
@@ -132,6 +143,11 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
       maxHeuristicResultSpan: 0,
       maxTabToSearchResultSpan: 0,
       hasTemporalSuggestions: false,
+      // Lowercased strings of all rich search suggestions and form history
+      // results, collected in the first pass so form history that dupes a rich
+      // suggestion can be merged into it.
+      richSuggestions: new Set(),
+      formHistorySuggestions: new Set(),
       // When you add state, update _copyState() as necessary.
     };
 
@@ -330,6 +346,8 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
       addedRemoteTabUrls: new Set(state.addedRemoteTabUrls),
       addedSwitchTabUrls: new Set(state.addedSwitchTabUrls),
       suggestions: new Set(state.suggestions),
+      richSuggestions: new Set(state.richSuggestions),
+      formHistorySuggestions: new Set(state.formHistorySuggestions),
       addedResultUrls: new Set(state.addedResultUrls),
     });
 
@@ -1021,14 +1039,24 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
     // Discard form history and remote suggestions that dupe previously added
     // suggestions or the heuristic. We do not deduplicate rich suggestions so
     // they do not visually disapear as the suggestion is completed and
-    // becomes the same url as the heuristic result.
+    // becomes the same url as the heuristic result. Form history that dupes a
+    // rich suggestion is merged into the rich suggestion instead.
     if (
       result.type == lazy.UrlbarShared.RESULT_TYPE.SEARCH &&
-      result.payload.lowerCaseSuggestion &&
-      !result.isRichSuggestion
+      result.payload.lowerCaseSuggestion
     ) {
       let suggestion = result.payload.lowerCaseSuggestion.trim();
-      if (!suggestion || state.suggestions.has(suggestion)) {
+      if (result.isRichSuggestion) {
+        if (state.formHistorySuggestions.has(suggestion)) {
+          result.payload.isSearchHistory = true;
+        } else {
+          delete result.payload.isSearchHistory;
+        }
+      } else if (
+        !suggestion ||
+        state.suggestions.has(suggestion) ||
+        (isFormHistoryResult(result) && state.richSuggestions.has(suggestion))
+      ) {
         return false;
       }
     }
@@ -1264,6 +1292,21 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
       state.heuristicFallbackSearchQuery = result.payload.query
         .trim()
         .toLocaleLowerCase();
+    }
+
+    if (
+      result.type == lazy.UrlbarShared.RESULT_TYPE.SEARCH &&
+      result.payload.lowerCaseSuggestion
+    ) {
+      let suggestion = result.payload.lowerCaseSuggestion.trim();
+      if (result.isRichSuggestion) {
+        state.richSuggestions.add(suggestion);
+      } else if (
+        isFormHistoryResult(result) &&
+        lazy.UrlbarPrefs.get("maxHistoricalSearchSuggestions")
+      ) {
+        state.formHistorySuggestions.add(suggestion);
+      }
     }
 
     // Keep track of the total span of global suggestedIndex results so we can

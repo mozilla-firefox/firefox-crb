@@ -3013,6 +3013,7 @@ export class UrlbarView {
       "rich-suggestion",
       !UrlbarPrefs.get("browser.nova.enabled")
     );
+    item.toggleAttribute("search-history", !!result.payload.isSearchHistory);
 
     this.#setRowSelectable(item, result.type != UrlbarShared.RESULT_TYPE.TIP);
 

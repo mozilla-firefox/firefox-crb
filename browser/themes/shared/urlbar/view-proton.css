@@ -945,6 +945,31 @@
   }
 }
 
+.urlbarView-row[rich-suggestion][search-history] > .urlbarView-row-inner {
+  > .urlbarView-favicon {
+    mask-image: url(chrome://browser/skin/urlbar/badge-history.svg#ltr-mask);
+    mask-size: contain;
+    &:dir(rtl) {
+      mask-image: url(chrome://browser/skin/urlbar/badge-history.svg#rtl-mask);
+    }
+  }
+
+  > .urlbarView-type-icon {
+    width: var(--urlbarview-rich-suggestion-default-icon-size);
+    height: var(--urlbarview-rich-suggestion-default-icon-size);
+    margin-top: 0;
+    margin-inline-start: var(--urlbarview-icon-margin-start);
+    background-image: url(chrome://browser/skin/urlbar/badge-history.svg#ltr-icon);
+    fill: var(--link-color);
+    &:dir(rtl) {
+      background-image: url(chrome://browser/skin/urlbar/badge-history.svg#rtl-icon);
+    }
+    .urlbarView-row[selected] > .urlbarView-row-inner > & {
+      fill: currentColor;
+    }
+  }
+}
+
 .urlbarView-row[rich-suggestion] > .urlbarView-row-inner > .urlbarView-row-body {
   flex-grow: 1;
   flex-shrink: 1;
