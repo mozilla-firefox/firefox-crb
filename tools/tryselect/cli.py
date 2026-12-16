@@ -6,7 +6,7 @@
 import os
 import subprocess
 import tempfile
-from argparse import ArgumentParser
+from argparse import SUPPRESS, ArgumentParser
 
 COMMON_ARGUMENT_GROUPS = {
     "push": [
@@ -78,12 +78,26 @@ COMMON_ARGUMENT_GROUPS = {
     ],
     "task": [
         [
+            ["--phase"],
+            {
+                "choices": ("full", "target"),
+                "default": SUPPRESS,
+                "help": "Use the full or target task set (default: target).",
+            },
+        ],
+        [
             ["--full"],
             {
                 "action": "store_true",
-                "default": False,
-                "help": "Use the full set of tasks as input to fzf (instead of "
-                "target tasks).",
+                "default": SUPPRESS,
+                "help": SUPPRESS,
+            },
+        ],
+        [
+            ["--show-all"],
+            {
+                "action": "store_true",
+                "help": "Include target tasks excluded from the default list.",
             },
         ],
         [
@@ -169,6 +183,12 @@ class BaseTryParser(ArgumentParser):
             cfg.add_arguments(group)
 
     def validate(self, args):
+        if getattr(args, "full", False):
+            self.error(
+                "--full has been removed. Use --show-all to include tasks excluded "
+                "by the default filter or --phase=full to select from the full task set."
+            )
+
         if hasattr(args, "message"):
             if args.message == "editor":
                 if "EDITOR" not in os.environ:

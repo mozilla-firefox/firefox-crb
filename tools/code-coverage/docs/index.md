@@ -43,14 +43,11 @@ sections describe the available options.
 
 ### Generate Code Coverage report from a try build (or any other CI build)
 
-To spin a code coverage build, you need to select the linux64-ccov
-platform (use --full when using the fuzzy selector to get the ccov
-builds to show up).
-
-E.g. for a try build:
+To spin a code coverage build, use `--show-all` to find builds for the
+`linux64-ccov` platform in the fuzzy selector.
 
 ```shell
-./mach try fuzzy -q 'linux64-ccov'
+./mach try fuzzy --show-all -q '^build-linux64-ccov/opt$'
 ```
 
 There are two options now, you can either generate the report locally or

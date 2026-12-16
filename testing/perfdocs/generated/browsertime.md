@@ -176,13 +176,13 @@ To run these jobs on try, make sure to select the tp6 jobs that include the stri
 list the jobs selected by the try perf query) to run all tp6 page-load webextensons jobs currently defined:
 
 ```
-./mach try perf --full -q "'tp6 'webextensions"
+./mach try perf --no-categories --phase=full -q "'browsertime-tp6-webextensions"
 ```
 
 Similarly for running tp6m (equivalent to tp6 but for mobile) on Firefox for Android builds:
 
 ```
-./mach try perf --full -q "'tp6m 'webextensions"
+./mach try perf --no-categories --phase=full -q "'browsertime-tp6m-webextensions"
 ```
 
 The set of extensions installed are the ones listed in the `"addons"` property of the condprof customization file
@@ -334,7 +334,7 @@ Raptor can also support profiling Browsertime tests with the following native (O
 - Samply (macOS)
 - perf (Linux)
 
-To use native profiling in CI, run `./mach try` with the `--full` flag and select any test with the `-native-profiling` suffix. Currently, the following tests support native profiling:
+To use native profiling in CI, run `./mach try perf --no-categories --phase=full` and select a test with the `-native-profiling` suffix. Use `--show-all` for the desktop Firefox Nightly-as-Release variants in the target task set. The following tests support native profiling.
 
 | Test          | App                           | Profiler   | Platform |
 | ------------- | ----------------------------- | ---------- | -------- |
@@ -393,7 +393,7 @@ If you're looking for the latest geckodriver being used there are two ways:
 \* Alternatively, if you're trying to figure out which geckodriver a given CI task is using, you can click on the browsertime task in treeherder, and then click on the `Task` id in the bottom left of the pop-up interface. Then in the window that opens up, click on `See more` in the task details tab on the left, this will show you the dependent tasks with the latest toolchain-geckodriver being used. There's an Artifacts drop down on the right hand side for the toolchain-geckodriver task that you can find the latest geckodriver in.
 
 If you're trying to test Browsertime with a new geckodriver, you can do either of the following:
-\* Request a new geckodriver build in your try run (i.e. through `./mach try perf --show-all`).
+\* Run `./mach try perf --no-categories --show-all` and search for `^toolchain 'geckodriver` to select the toolchain build for your platform.
 \* Trigger a new geckodriver in a try push, then trigger the Browsertime tests which will then use the newly built version in the try push.
 
 ## Comparing Before/After Browsertime Videos

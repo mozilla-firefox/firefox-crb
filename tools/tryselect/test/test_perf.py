@@ -1066,7 +1066,7 @@ def test_category_expansion_with_non_pgo_flag(category_options, call_counts):
             ),
         ),
         (
-            {"show_all": True},
+            {"show_all": True, "use_fuzzy_picker": True},
             [1, 2, 2, 8, 2, 1],
             0,
             (
@@ -1078,7 +1078,11 @@ def test_category_expansion_with_non_pgo_flag(category_options, call_counts):
             ),
         ),
         (
-            {"show_all": True, "query": "'shippable !32 speedometer 'firefox"},
+            {
+                "show_all": True,
+                "use_fuzzy_picker": True,
+                "query": "'shippable !32 speedometer 'firefox",
+            },
             [1, 2, 2, 8, 2, 1],
             0,
             (
@@ -1135,7 +1139,7 @@ def test_category_expansion_with_non_pgo_flag(category_options, call_counts):
             ),
         ),
         (
-            {"tests": ["amazon"], "show_all": True},
+            {"tests": ["amazon"], "show_all": True, "use_fuzzy_picker": True},
             [1, 2, 2, 8, 2, 1],
             0,
             (
@@ -1280,7 +1284,7 @@ def test_full_run(options, call_counts, log_ind, expected_log_message):
     "options, call_counts, log_ind, expected_log_message",
     [
         (
-            {"tests": ["amazon"], "show_all": True},
+            {"tests": ["amazon"], "show_all": True, "use_fuzzy_picker": True},
             [1, 2, 0, 8, 2, 1],
             0,
             (
@@ -1753,7 +1757,7 @@ def test_save_revision_treeherder(args, call_counts, exists_cache_file):
         ),
         (
             MAX_PERF_TASKS,
-            {"show_all": True},
+            {"show_all": True, "use_fuzzy_picker": True},
             [9, 0, 0, 8],
             (
                 "For more information on the performance tests, see our "
@@ -1765,6 +1769,7 @@ def test_save_revision_treeherder(args, call_counts, exists_cache_file):
             int((MAX_PERF_TASKS + 2) / 2),
             {
                 "show_all": True,
+                "use_fuzzy_picker": True,
                 "try_config_params": {"try_task_config": {"rebuild": 2}},
             },
             [1, 0, 0, 1],
@@ -1847,7 +1852,7 @@ def test_get_tasks_unions_multiple_queries():
 
 
 @pytest.mark.skipif(os.name == "nt", reason="fzf not installed on host")
-def test_show_all_unions_multiple_queries():
+def test_fuzzy_picker_unions_multiple_queries():
     setup_perfparser()
 
     with mock.patch("tryselect.selectors.perf.push_to_try"), mock.patch(
@@ -1871,7 +1876,7 @@ def test_show_all_unions_multiple_queries():
 
         PerfParser.push_info.finished_run = True
 
-        run(show_all=True, query=["'query-a", "'query-b"], push_to_vcs=True)
+        run(use_fuzzy_picker=True, query=["'query-a", "'query-b"], push_to_vcs=True)
 
         assert run_fzf_mock.call_count == 2
         assert perf_push_to_try_mock.call_args.args[0] == {"task-a", "task-b"}
@@ -1892,7 +1897,7 @@ def test_build_category_description():
     "options, call_count",
     [
         ({}, [1, 1, 2]),
-        ({"show_all": True}, [0, 0, 1]),
+        ({"show_all": True, "use_fuzzy_picker": True}, [0, 0, 1]),
     ],
 )
 def test_preview_description(options, call_count):
@@ -1974,6 +1979,11 @@ def test_test_selection(tests, tasks_found, categories_produced):
 
             assert len(all_tasks) == tasks_found
             assert len(PerfParser.categories) == categories_produced
+            candidates = set(sorted(all_tasks)[1:])
+            assert (
+                PerfParser.set_categories_for_test(FTG_SAMPLE_PATH, tests, candidates)
+                == candidates
+            )
 
 
 @pytest.mark.parametrize(
@@ -2113,6 +2123,8 @@ def test_worker_override_argument():
     }
 
 
+@pytest.mark.parametrize("phase", ["target", "full"])
+@pytest.mark.parametrize("show_all", [True, False])
 @pytest.mark.parametrize(
     "worker_types, expected_tasks",
     [
@@ -2120,7 +2132,9 @@ def test_worker_override_argument():
         (["t-linux-netperf-1804"], ["task-netperf"]),
     ],
 )
-def test_worker_type_filters_perf_tasks(tmp_path, worker_types, expected_tasks):
+def test_worker_type_filters_perf_tasks(
+    tmp_path, worker_types, expected_tasks, phase, show_all
+):
     (tmp_path / "full_task_set").write_text(
         json.dumps({
             "task-netperf": {"task": {"workerType": "t-linux-netperf-1804"}},
@@ -2135,16 +2149,25 @@ def test_worker_type_filters_perf_tasks(tmp_path, worker_types, expected_tasks):
         "tryselect.selectors.perf.fzf_bootstrap"
     ), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(["task-netperf", "task-talos"], str(tmp_path)),
-    ), mock.patch(
+        return_value=(["task-netperf", "task-talos"], tmp_path / "full_task_set"),
+    ) as setup_tasks, mock.patch(
         "tryselect.selectors.perf.PerfParser.get_tasks", return_value=[]
     ) as get_tasks:
-        run(show_all=True, try_config_params=try_config_params)
+        run(
+            show_all=show_all,
+            use_fuzzy_picker=True,
+            try_config_params=try_config_params,
+            phase=phase,
+        )
 
+    setup_tasks.assert_called_once_with(
+        True, None, full=phase == "full", show_all=show_all
+    )
     assert list(get_tasks.call_args[0][3]) == expected_tasks
 
 
-def test_detect_tasks_are_left_out_of_the_categories(tmp_path):
+@pytest.mark.parametrize("show_all", [False, True])
+def test_detect_tasks_are_left_out_of_the_categories(tmp_path, show_all):
     tasks = [
         "test-linux2404-64-shippable/opt-browsertime-benchmark-firefox-speedometer3",
         "test-linux2404-64-shippable/opt-browsertime-benchmark-firefox-speedometer3-detect",
@@ -2153,13 +2176,13 @@ def test_detect_tasks_are_left_out_of_the_categories(tmp_path):
         "tryselect.selectors.perf.fzf_bootstrap"
     ), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(tasks, str(tmp_path)),
+        return_value=(tasks, tmp_path / "full_task_set"),
     ), mock.patch(
         "tryselect.selectors.perf.PerfParser.build_category_description"
     ), mock.patch(
         "tryselect.selectors.perf.PerfParser.get_perf_tasks", return_value=([], [], [])
     ) as get_perf_tasks:
-        run()
+        run(show_all=show_all)
 
     assert get_perf_tasks.call_args[0][1] == tasks[:1]
 
@@ -2172,10 +2195,10 @@ def test_worker_type_without_matching_tasks(tmp_path):
         "tryselect.selectors.perf.PerfParser.perf_push_to_try"
     ) as push, mock.patch("tryselect.selectors.perf.fzf_bootstrap"), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(["task-talos"], str(tmp_path)),
+        return_value=(["task-talos"], tmp_path / "full_task_set"),
     ), mock.patch("tryselect.selectors.perf.PerfParser.get_tasks") as get_tasks:
         run(
-            show_all=True,
+            use_fuzzy_picker=True,
             try_config_params={"try_task_config": {"worker-types": ["other-worker"]}},
         )
 
@@ -2579,7 +2602,7 @@ def test_selection_saved_on_push(selection_history_file, tmp_path, dry_run):
         "tryselect.selectors.perf.PerfParser.perf_push_to_try"
     ) as perf_push_to_try_mock, mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(TASKS, str(tmp_path)),
+        return_value=(TASKS, tmp_path / "full_task_set"),
     ), mock.patch(
         "tryselect.selectors.perf.fzf_bootstrap", return_value="fzf"
     ), mock.patch(

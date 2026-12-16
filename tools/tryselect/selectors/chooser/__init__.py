@@ -66,19 +66,21 @@ def run(  # noqa: PLR0913
     message="{msg}",
     closed_tree=False,
     push_to_vcs=False,
+    phase="target",
+    show_all=False,
 ):
     from .app import create_application
 
     push = not stage_changes and not dry_run and not write_task_config
     check_working_directory(push)
 
+    full = full or phase == "full"
     metrics.mach_try.taskgraph_generation_duration.start()
-    tg = generate_tasks(parameters, full)
+    tg = generate_tasks(parameters, full=full, show_all=show_all)
     metrics.mach_try.taskgraph_generation_duration.stop()
 
     metrics.mach_try.task_filtering_duration.start()
-    # Remove tasks that are not to be shown unless `--full` is specified.
-    if not full:
+    if not full and not show_all:
         excluded_tasks = [
             label
             for label in tg.tasks.keys()

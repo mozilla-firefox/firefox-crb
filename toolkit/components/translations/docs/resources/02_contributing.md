@@ -191,10 +191,10 @@ Translations performance tests allow us to make changes and compare a [kernel de
 To push a new run of our performance tests to the Try servers, you will run the following command:
 
 ```
-./mach try perf --single-run --full --artifact
+./mach try perf --single-run --no-categories --show-all --artifact
 ```
 
-Once this pulls up the fuzzy finder, you can filter on `-tr8ns`, which should pull up our Translations performance tests for each operating system.
+In the task picker, search for `^perftest '-tr8ns` to find the Translations performance tests on Linux, macOS, and Windows.
 
 You will need to do this once for your base revision, and once for your modified revision. Note that if your base revision is simply the tip of central with no other commits, then you can omit the `--single-run` flag and it should automatically push up two revisions to try: one without your changes and one with your changes.
 

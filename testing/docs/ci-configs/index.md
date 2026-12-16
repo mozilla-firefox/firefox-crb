@@ -34,7 +34,9 @@ Releng will land changes to manifests for all non passing tests and then schedul
  * in many cases there is a previous config (lets say upgrading windows 10 from 1803 -> 1903) which is still running in parallel as tier-1
 
 This will now run on central and integration and be available on try server.  In a few cases where there are limited machines (android phones),
-there will be needs to turn off the old config, or make the try server access hidden behind `./mach try --full`
+Releng may need to turn off the old config or keep it in the target task set while
+excluding it from the default `mach try fuzzy` list. In the latter case, use
+`./mach try fuzzy --show-all` to select it.
 
 
 ## Turn on new backstop jobs which run the skipped tests (1/2 week)

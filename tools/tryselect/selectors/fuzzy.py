@@ -76,16 +76,6 @@ class FuzzyParser(BaseTryParser):
             },
         ],
         [
-            ["--show-all"],
-            {
-                "action": "store_true",
-                "default": False,
-                "help": "Some tasks run on mozilla-central but are filtered out "
-                "of the default list due to resource constraints. This flag "
-                "disables this filtering.",
-            },
-        ],
-        [
             [
                 "--disable-target-task-filter",
                 "--all-tasks",
@@ -93,7 +83,6 @@ class FuzzyParser(BaseTryParser):
             {
                 "dest": "show_all",
                 "action": "store_true",
-                "default": argparse.SUPPRESS,
                 "help": argparse.SUPPRESS,
             },
         ],
@@ -161,6 +150,7 @@ def run(  # noqa: PLR0913
     push_to_vcs=False,
     show_chunk_numbers=False,
     new_test_config=False,
+    phase="target",
     **kwargs,
 ):
     metrics.mach_try.fzf_bootstrap_duration.start()
@@ -180,6 +170,7 @@ def run(  # noqa: PLR0913
     if try_config_params and "target_tasks_method" in try_config_params:
         target_tasks_method = try_config_params.pop("target_tasks_method")
 
+    full = full or phase == "full"
     metrics.mach_try.taskgraph_generation_duration.start()
     tg = generate_tasks(
         parameters,

@@ -138,13 +138,13 @@ def full_task_set(target_task_set):
         ),
         pytest.param(
             "fuzzy",
-            ["try", "fuzzy", "--full", "-q", "'bar"],
+            ["try", "fuzzy", "--phase=full", "-q", "'bar"],
             dedent(
                 """
               Commit message:
               Fuzzy query='bar
 
-              mach try command: `./mach try fuzzy --full -q 'bar`
+              mach try command: `./mach try fuzzy --phase=full -q 'bar`
 
               Pushed via `mach try fuzzy`
               Calculated try_task_config.json:
@@ -170,13 +170,13 @@ def full_task_set(target_task_set):
         ),
         pytest.param(
             "fuzzy",
-            ["try", "fuzzy", "--full", "-q", "'foo", "-q", "'bar"],
+            ["try", "fuzzy", "--phase=full", "-q", "'foo", "-q", "'bar"],
             dedent(
                 """
               Commit message:
               Fuzzy query='foo&query='bar
 
-              mach try command: `./mach try fuzzy --full -q 'foo -q 'bar`
+              mach try command: `./mach try fuzzy --phase=full -q 'foo -q 'bar`
 
               Pushed via `mach try fuzzy`
               Calculated try_task_config.json:
@@ -271,13 +271,13 @@ def full_task_set(target_task_set):
         ),
         pytest.param(
             "fuzzy",
-            ["try", "fuzzy", "--full", "-q", "testfoo | 'testbar"],
+            ["try", "fuzzy", "--phase=full", "-q", "testfoo | 'testbar"],
             dedent(
                 """
               Commit message:
               Fuzzy query=testfoo | 'testbar
 
-              mach try command: `./mach try fuzzy --full -q testfoo | 'testbar`
+              mach try command: `./mach try fuzzy --phase=full -q testfoo | 'testbar`
 
               Pushed via `mach try fuzzy`
               Calculated try_task_config.json:
@@ -303,13 +303,13 @@ def full_task_set(target_task_set):
         ),
         pytest.param(
             "fuzzy",
-            ["try", "fuzzy", "--full", "--exact", "-q", "testfoo | 'testbar"],
+            ["try", "fuzzy", "--phase=full", "--exact", "-q", "testfoo | 'testbar"],
             dedent(
                 """
               Commit message:
               Fuzzy query=testfoo | 'testbar
 
-              mach try command: `./mach try fuzzy --full --exact -q testfoo | 'testbar`
+              mach try command: `./mach try fuzzy --phase=full --exact -q testfoo | 'testbar`
 
               Pushed via `mach try fuzzy`
               Calculated try_task_config.json:
@@ -879,7 +879,7 @@ def test_run_mach(
 
                 def fake_generate_tasks(*args, **kwargs):
                     task_set = target_task_set
-                    if "--full" in cmd:
+                    if kwargs["full"]:
                         task_set = full_task_set
                     return add_chunk_patterns(TaskGraph.from_json(task_set)[1])
 

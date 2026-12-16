@@ -2,17 +2,17 @@
 
 ## How to run tests on CI:
 
-- Windows: `mach try perf --full -q "test-windows10-64-shippable-qr/opt-browsertime-indexeddb"`
+- Windows Firefox: `mach try perf --no-categories --show-all -q "^test-windows 'shippable/opt-browsertime-indexeddb-firefox"`
 
-- Linux: `mach try perf --full -q "test-linux1804-64-shippable-qr/opt-browsertime-indexeddb"`
+- Linux Firefox: `mach try perf --no-categories --show-all -q "^test-linux 'shippable/opt-browsertime-indexeddb-firefox"`
 
-- Mac: `mach try perf --full -q "test-macosx1015-64-shippable-qr/opt-browsertime-indexeddb"`
+- macOS Firefox: `mach try perf --no-categories --show-all -q "^test-macosx 'shippable/opt-browsertime-indexeddb-firefox"`
 
-- All but 32-bit jobs: `mach try perf --chrome --safari --full -q 'shippable-browsertime-indexeddb !32'`
+- Chrome jobs use the full task set. Run `mach try perf --no-categories --phase=full -q "'shippable/opt-browsertime-indexeddb-chrome"`.
 
 - In general:
 
-  - Open test selection interface with `mach try perf --full`
+  - Open test selection interface with `mach try perf --no-categories --show-all`
   - Filter out the preferred tests by typing letters which are expected to be part of the test job name string (as in the -q argument above)
   - Note down the string used as a filter for rerunning the job (or rerun it with `mach try again --list-tasks` and `mach try again --index`)
 

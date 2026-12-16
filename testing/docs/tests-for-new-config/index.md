@@ -32,10 +32,15 @@ All bugs related to tests skipped or failing will be blocking this meta bug.
 Now that you have a configuration setup and machines available via try server, it
 is time to run try. If you are migrating mochitest or xpcshell, then you can do:
 
-`./mach try fuzzy --no-artifact --full --rebuild 10 --new-test-config -q 'test-windows10-64-1903 mochitest-browser-chrome !ccov !ship !browsertime !talos !asan'`
+```shell
+./mach try fuzzy --no-artifact --show-all --rebuild 10 --new-test-config \
+  -q '^test-windows11-64-25h2/opt-mochitest-browser-chrome-'
+```
 
-This will run many tests (thanks to --full and --rebuild 10), but will give plenty
-of useful data.
+Replace the task prefix with the configuration you are enabling. If that
+configuration is only in the full task set, use `--phase=full`.
+
+This runs each selected test task 10 times to collect data on intermittent failures.
 
 In the scenario you are migrating tests such as:
 

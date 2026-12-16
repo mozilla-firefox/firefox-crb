@@ -56,15 +56,10 @@ let duration_ms = inspectProfile(pdata, [
 
 ## Staging tests in try jobs
 
-`$ ./mach try fuzzy --full`
+`$ ./mach try fuzzy --show-all`
 
-Look for `‘service-worker` to find things like:
-
-perftest-windows-service-worker
-
-perftest-macosx-service-worker
-
-perftest-linux-service-worker
+Search for `'service-worker` to find jobs such as `perftest-windows11-24h2-service-worker`,
+`perftest-macosx-aarch64-service-worker`, and `perftest-linux-service-worker-linux2404-64-shippable/opt`.
 
 ## Results
 

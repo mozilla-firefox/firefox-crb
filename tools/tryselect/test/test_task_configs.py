@@ -249,6 +249,13 @@ def patch_ssh_user(mocker):
     return inner
 
 
+def test_rebuild_full_phase():
+    cfg = all_task_configs["rebuild"]()
+    assert cfg.get_parameters(rebuild=10, phase="full") == {
+        "try_task_config": {"rebuild": 3}
+    }
+
+
 def test_pernosco(patch_ssh_user):
     patch_ssh_user("user@mozilla.com")
     parser = ArgumentParser()

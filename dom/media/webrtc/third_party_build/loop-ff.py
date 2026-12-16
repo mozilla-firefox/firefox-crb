@@ -432,7 +432,7 @@ running this script with the following command:
             # command times out so the script continues running.  This command
             # can take quite long, occasionally 10min.
             run_command(
-                f"time ./mach try fuzzy {push_to_vcs} --full -q {try_fuzzy_query_string}",
+                f"time ./mach try fuzzy {push_to_vcs} --phase=full -q {try_fuzzy_query_string}",
                 shell=True,
                 ignore_errors=True,
             )

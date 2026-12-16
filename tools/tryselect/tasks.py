@@ -180,6 +180,8 @@ def generate_tasks(
     full=False,
     show_all=False,
     target_tasks_method=None,
+    *,
+    with_full_task_set_path=False,
 ):
     attr = "full_task_set" if full else "target_task_set"
 
@@ -223,11 +225,18 @@ def generate_tasks(
     )
     key = cache_key(attr, generator.parameters, show_all, target_tasks_method)
     cache = os.path.join(cache_dir, key)
+    full_task_set_path = os.path.join(
+        cache_dir,
+        cache_key("full_task_set", generator.parameters, False, target_tasks_method),
+    )
 
     invalidate(cache)
-    if os.path.isfile(cache):
+    if os.path.isfile(cache) and (
+        not with_full_task_set_path or os.path.isfile(full_task_set_path)
+    ):
         with open(cache) as fh:
-            return add_chunk_patterns(TaskGraph.from_json(json.load(fh))[1])
+            tg = add_chunk_patterns(TaskGraph.from_json(json.load(fh))[1])
+        return (tg, full_task_set_path) if with_full_task_set_path else tg
 
     if not os.path.isdir(cache_dir):
         os.makedirs(cache_dir)
@@ -260,15 +269,14 @@ def generate_tasks(
 
     with record_resource_usage(build, "try"):
         # Cache both full_task_set and target_task_set regardless of whether or
-        # not --full was requested. Caching is cheap and can potentially save a
+        # not --phase=full was requested. Caching is cheap and can potentially save a
         # lot of time.
         tg_full = generate("full_task_set")
         tg_target = generate("target_task_set")
 
     os.chdir(cwd)
-    if full:
-        return tg_full
-    return tg_target
+    tg = tg_full if full else tg_target
+    return (tg, full_task_set_path) if with_full_task_set_path else tg
 
 
 def filter_tasks_by_worker_type(tasks, params):

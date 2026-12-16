@@ -106,7 +106,7 @@ class InvalidRegressionDetectorQuery(Exception):
 
 class PerfParser(CompareParser):
     name = "perf"
-    common_groups = ["push", "preset"]
+    common_groups = ["push", "task", "preset"]
     task_configs = [
         "artifact",
         "build-car",
@@ -132,14 +132,6 @@ class PerfParser(CompareParser):
     comparator_obj = None
 
     arguments = [
-        [
-            ["--show-all", "--full", "--all-tasks"],
-            {
-                "action": "store_true",
-                "default": False,
-                "help": "Show all available tasks. Alternatively, --full may be used.",
-            },
-        ],
         [
             ["--chrome"],
             {
@@ -226,12 +218,20 @@ class PerfParser(CompareParser):
             },
         ],
         [
+            ["--no-categories"],
+            {
+                "dest": "use_fuzzy_picker",
+                "action": "store_true",
+                "help": "Select individual tasks directly.",
+            },
+        ],
+        [
             ["-q", "--query"],
             {
                 "action": "append",
                 "default": [],
                 "help": "Query to run in either the perf-category selector, "
-                "or the fuzzy selector if --show-all/--full is provided. "
+                "or the task picker if --no-categories is provided. "
                 "Specifying multiple times schedules the union of computed tasks.",
             },
         ],
@@ -1061,8 +1061,8 @@ class PerfParser(CompareParser):
             in worker_types
         ]
 
-    def set_categories_for_test(full_task_set_path, tests):
-        """Parses the full task set to find all tasks that run this test.
+    def set_categories_for_test(full_task_set_path, tests, candidates=None):
+        """Finds the available tasks that run the requested tests.
 
         Replaces the existing categories with one category per test, and
         returns the set of task labels that run any of the tests.
@@ -1070,6 +1070,8 @@ class PerfParser(CompareParser):
         print("Searching for requested tests in the generated tasks...")
         with full_task_set_path.open() as f:
             full_task_set = json.load(f)
+        if candidates is not None:
+            full_task_set = {label: full_task_set[label] for label in candidates}
 
         all_tasks = set()
         categories = {}
@@ -1730,7 +1732,8 @@ class PerfParser(CompareParser):
         rebuild=1,
         clear_cache=False,
         push_to_vcs=False,
-        full_task_graph=True,
+        phase="target",
+        use_fuzzy_picker=False,
         **kwargs,
     ):
         if kwargs.get("list_again"):
@@ -1805,22 +1808,22 @@ class PerfParser(CompareParser):
                 **kwargs,
             )
 
-        all_tasks, cache_dir = setup_tasks_for_fzf(
+        all_tasks, full_task_set_path = setup_tasks_for_fzf(
             not dry_run,
             parameters,
-            full=full_task_graph,
-            show_all=False,
+            full=phase == "full",
+            show_all=show_all,
         )
         base_cmd = build_base_cmd(
             fzf,
             preview_script=PREVIEW_SCRIPT,
         )
-        full_task_set = pathlib.Path(cache_dir, "full_task_set")
+        full_task_set = pathlib.Path(full_task_set_path)
         all_tasks = PerfParser.drop_ab_tasks(all_tasks)
 
         if kwargs.get("tests"):
             all_tasks = PerfParser.set_categories_for_test(
-                full_task_set, kwargs.get("tests")
+                full_task_set, kwargs.get("tests"), all_tasks
             )
             if not all_tasks:
                 print("Could not find any tasks for the requested tests")
@@ -1863,7 +1866,7 @@ class PerfParser(CompareParser):
                     "\nAll the tasks of the Alert Summary couldn't be found in the taskgraph.\n"
                     f"Not exist tasks: {alert_tasks - set(all_tasks)}\n"
                 )
-        elif not show_all:
+        elif not use_fuzzy_picker:
             # Expand the categories first
             categories = PerfParser.get_categories(**kwargs)
             PerfParser.build_category_description(base_cmd, categories)
