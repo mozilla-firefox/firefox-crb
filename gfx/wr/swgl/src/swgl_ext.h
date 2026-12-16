@@ -136,6 +136,15 @@ static ALWAYS_INLINE auto swgl_forceScalar(T v) -> decltype(force_scalar(v)) {
 #define swgl_commitPartialSolidR8(len, v) \
   swgl_commitSolid(R8, v, min(int(len), swgl_SpanLength), swgl_NoClipRect)
 
+// Skip the rest of the span without writing to the destination.
+#define swgl_skipSpan(format)              \
+  do {                                     \
+    swgl_Out##format += swgl_SpanLength;   \
+    swgl_SpanLength = 0;                   \
+  } while (0)
+#define swgl_skipSpanRGBA8() swgl_skipSpan(RGBA8)
+#define swgl_skipSpanR8() swgl_skipSpan(R8)
+
 #define swgl_commitChunk(format, chunk)                 \
   do {                                                  \
     auto r = chunk;                                     \

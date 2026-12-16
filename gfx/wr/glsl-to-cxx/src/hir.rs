@@ -3867,6 +3867,20 @@ pub fn ast_to_hir(state: &mut State, tu: &syntax::TranslationUnit) -> Translatio
 
     declare_function(
         state,
+        "swgl_skipSpanRGBA8",
+        None,
+        Type::new(Void),
+        vec![],
+    );
+    declare_function(
+        state,
+        "swgl_skipSpanR8",
+        None,
+        Type::new(Void),
+        vec![],
+    );
+    declare_function(
+        state,
         "swgl_commitPartialSolidRGBA8",
         None,
         Type::new(Void),
