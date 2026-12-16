@@ -19,7 +19,7 @@ add_task(async function test_experimentEnrollment() {
   // Need to randomize the slug so subsequent test runs don't skip enrollment
   // due to a conflicting slug
   const recipe = NimbusTestUtils.factories.recipe("foo" + Math.random());
-  await resetRemoteSettingsCollections({ experiments: [recipe] });
+  await updateRemoteSettingsCollections({ experiments: [recipe] });
 
   await ExperimentAPI._rsLoader.updateRecipes("mochitest");
 
