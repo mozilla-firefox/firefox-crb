@@ -136,6 +136,36 @@ class VCSFileInfo:
 rootRegex = re.compile(r"^\S+?:/+(?:[^\s/]*@)?(\S+)$")
 
 
+# Static initializers, as created by clang and gcc have symbols that start
+# with "_GLOBAL_sub". MSVC creates `dynamic initializer for '...'` symbols.
+STATIC_INITIALIZER_MARKERS = ("_GLOBAL__sub_", "`dynamic initializer for '")
+
+
+def count_static_initializers(text):
+    """Counts the FUNC records of text which are static initializers."""
+    lines = set()
+    for marker in STATIC_INITIALIZER_MARKERS:
+        i = text.find(marker)
+        while i != -1:
+            start = text.rfind("\n", 0, i) + 1
+            if text.startswith("FUNC ", start):
+                lines.add(start)
+            i = text.find(marker, i + 1)
+    return len(lines)
+
+
+def copy_symbols(text, src, dst, count_ctors):
+    """Writes text, then copies src to dst in chunks of complete lines.
+    Returns the number of static initializers when count_ctors is set."""
+    ctors = 0
+    while text:
+        dst.write(text)
+        if count_ctors:
+            ctors += count_static_initializers(text)
+        text = src.read(1024 * 1024) + src.readline()
+    return ctors
+
+
 def read_output(*args):
     (stdout, _) = subprocess.Popen(
         args=args, universal_newlines=True, stdout=subprocess.PIPE
@@ -670,8 +700,11 @@ class Dumper:
                     pass
                 f = open(full_path, "w")
                 f.write(module_line)
-                # now process the rest of the output
-                for line in proc.stdout:
+                # The INFO and FILE records only appear at the beginning of
+                # the output, right after the MODULE line. The rest is copied
+                # as is.
+                line = proc.stdout.readline()
+                while line.startswith(("INFO ", "FILE ")):
                     if line.startswith("FILE"):
                         # FILE index filename
                         (x, index, filename) = line.rstrip().split(None, 2)
@@ -734,18 +767,10 @@ class Dumper:
                             code_id, code_file = bits[2:]
                         f.write(line)
                     else:
-                        if count_ctors and line.startswith("FUNC "):
-                            # Static initializers, as created by clang and gcc
-                            # have symbols that start with "_GLOBAL_sub"
-                            if "_GLOBAL__sub_" in line:
-                                ctors += 1
-                            # MSVC creates `dynamic initializer for '...'`
-                            # symbols.
-                            elif "`dynamic initializer for '" in line:
-                                ctors += 1
-
                         # pass through all other lines unchanged
                         f.write(line)
+                    line = proc.stdout.readline()
+                ctors = copy_symbols(line, proc.stdout, f, count_ctors)
                 f.close()
                 retcode = proc.wait()
                 if retcode != 0:

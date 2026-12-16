@@ -3,6 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import io
 import os
 import shutil
 import struct
@@ -110,6 +111,11 @@ class HelperMixin:
             writer(f)
 
 
+def mock_stdout(lines):
+    """Returns a file-like object, like the stdout of dump_syms, with these lines."""
+    return io.StringIO("".join(l if l.endswith("\n") else l + "\n" for l in lines))
+
+
 def mock_dump_syms(module_id, filename, extra=[]):
     return (
         ["MODULE os x86 %s %s" % (module_id, filename)]
@@ -133,8 +139,7 @@ class TestCopyDebug(HelperMixin, unittest.TestCase):
             stdout_ = next(stdout_iter)
             # Eager evaluation for communicate(), below.
             stdout_ = list(stdout_)
-            # stdout is really an iterator, so back to iterators we go.
-            m.stdout = iter(stdout_)
+            m.stdout = mock_stdout(stdout_)
             m.wait.return_value = 0
             # communicate returns the full text of stdout and stderr.
             m.communicate.return_value = ("\n".join(stdout_), "")
@@ -392,7 +397,7 @@ if target_platform() == "WINNT":
             self.add_test_files(test_files)
             # mock calls to `dump_syms`, `hg parent` and
             # `hg showconfig paths.default`
-            mock_Popen.return_value.stdout = iter([
+            mock_Popen.return_value.stdout = mock_stdout([
                 "MODULE os x86 %s %s" % ("X" * 33, test_files[0]),
                 "FILE 0 %s" % sourcefile,
                 "PUBLIC xyz 123",
@@ -450,7 +455,7 @@ if target_platform() == "WINNT":
             sourcefile = os.path.join(srcdir, "foo.c")
             test_files = add_extension([os.path.join("target", "release", "foo")])
             self.add_test_files(test_files)
-            mock_Popen.return_value.stdout = iter([
+            mock_Popen.return_value.stdout = mock_stdout([
                 f"MODULE os x86 {'X' * 33} foo.pdb",
                 f"FILE 0 {sourcefile}",
                 "PUBLIC xyz 123",
@@ -593,7 +598,7 @@ class TestFileMapping(HelperMixin, unittest.TestCase):
                 + ["PUBLIC xyz 123\n"]
             )
 
-        mock_Popen.return_value.stdout = mk_output(dumped_files)
+        mock_Popen.return_value.stdout = mock_stdout(mk_output(dumped_files))
         mock_Popen.return_value.wait.return_value = 0
 
         d = symbolstore.Dumper("dump_syms", self.symboldir, file_mapping=file_mapping)
@@ -605,6 +610,28 @@ class TestFileMapping(HelperMixin, unittest.TestCase):
             self.symboldir, file_id[1], file_id[0], file_id[1] + ".sym"
         )
         self.assertEqual(open(symbol_file).read(), expected_output)
+
+
+class TestCopySymbols(unittest.TestCase):
+    def test_copy_symbols(self):
+        func = "FUNC 1000 10 0 {}\n"
+        lines = (
+            [func.format("_GLOBAL__sub_I_first.cpp")]
+            # Markers outside of FUNC records aren't counted.
+            + ["INLINE_ORIGIN 0 _GLOBAL__sub_I_foo.cpp\n"]
+            + [func.format("`dynamic initializer for 'foo''")]
+            # A FUNC with both markers is counted once.
+            + [func.format("_GLOBAL__sub_I `dynamic initializer for 'bar''")]
+            # Enough lines to be copied in several chunks.
+            + ["1000 4 12 0\n"] * 200000
+            + [func.format("_GLOBAL__sub_I_last.cpp")]
+            + ["STACK CFI INIT 1000 10 .cfa: $rsp 8 +"]
+        )
+        src = io.StringIO("".join(lines[1:]))
+        dst = io.StringIO()
+
+        self.assertEqual(symbolstore.copy_symbols(lines[0], src, dst, True), 4)
+        self.assertEqual(dst.getvalue(), "".join(lines))
 
 
 class TestFunctional(HelperMixin, unittest.TestCase):
