@@ -4139,7 +4139,7 @@ inline void MozJemalloc::jemalloc_stats_internal(
   aStats->narenas = 0;
   aStats->mapped = 0;
   aStats->allocated = 0;
-  aStats->waste = 0;
+  aStats->unknown = 0;
   aStats->pages_dirty = 0;
   aStats->pages_fresh = 0;
   aStats->pages_madvised = 0;
@@ -4253,8 +4253,8 @@ inline void MozJemalloc::jemalloc_stats_internal(
     // committed.
     MOZ_ASSERT(arena_committed >=
                (arena_allocated + arena_dirty + arena_unused + arena_headers));
-    aStats->waste += arena_committed - arena_allocated - arena_dirty -
-                     arena_unused - arena_headers;
+    aStats->unknown += arena_committed - arena_allocated - arena_dirty -
+                       arena_unused - arena_headers;
     aStats->bin_unused += arena_unused;
     aStats->bookkeeping += arena_headers;
     aStats->narenas++;
@@ -4267,9 +4267,9 @@ inline void MozJemalloc::jemalloc_stats_internal(
 
   aStats->mapped += non_arena_mapped;
   aStats->bookkeeping += chunk_header_size;
-  aStats->waste -= chunk_header_size;
+  aStats->unknown -= chunk_header_size;
 
-  MOZ_ASSERT(aStats->mapped >= aStats->allocated + aStats->waste +
+  MOZ_ASSERT(aStats->mapped >= aStats->allocated + aStats->unknown +
                                    aStats->pages_dirty + aStats->bookkeeping);
 
 #ifdef MOZ_PHC

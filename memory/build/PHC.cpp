@@ -1682,7 +1682,8 @@ void JemallocStats(jemalloc_stats_t* aStats, jemalloc_bin_stats_t* aBinStats) {
   phc::MemoryUsage mem_info;
   PHC::sPHC->GetMemoryUsage(mem_info);
   aStats->allocated += mem_info.mAllocatedBytes;
-  aStats->waste += mem_info.mFragmentationBytes;
+  // There's no appropriate statistic for internal fragmentation.
+  // _ += mem_info.mFragmentationBytes;
   aStats->mapped += PHC::sRegion.ReservedBytes() - mem_info.mAllocatedBytes -
                     mem_info.mFragmentationBytes;
 
