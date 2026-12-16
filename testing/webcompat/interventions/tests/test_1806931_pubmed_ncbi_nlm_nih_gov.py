@@ -14,13 +14,23 @@ async def page_down_scrolls(client):
     return client.execute_script("return window.scrollY") > 0
 
 
+@pytest.mark.enable_single_line_page_keys_scroll_ancestor
 @pytest.mark.asyncio
-@pytest.mark.with_interventions
-async def test_enabled(client):
+@pytest.mark.only_firefox_versions(min=164)
+@pytest.mark.without_interventions
+async def test_regression(client):
     assert await page_down_scrolls(client)
 
 
 @pytest.mark.asyncio
+@pytest.mark.only_firefox_versions(max=163)
+@pytest.mark.with_interventions
+async def test_enabled_pre_fix(client):
+    assert await page_down_scrolls(client)
+
+
+@pytest.mark.asyncio
+@pytest.mark.only_firefox_versions(max=163)
 @pytest.mark.without_interventions
-async def test_disabled(client):
+async def test_disabled_pre_fix(client):
     assert not await page_down_scrolls(client)
