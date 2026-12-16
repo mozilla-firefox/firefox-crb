@@ -12,12 +12,56 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, thread
 
 import mozinfo
 from mach.decorators import Command, CommandArgument
-from mach.util import record_resource_marker, resource_marker
+from mach.util import get_state_dir, record_resource_marker, resource_marker
 from manifestparser import TestManifest
 from manifestparser import filters as mpf
 from mozbuild.util import cpu_count
 from mozfile import which
 from tqdm import tqdm
+
+
+@Command("uv", category="devenv", virtualenv_name="uv", description="Run uv.")
+@CommandArgument("args", nargs=argparse.REMAINDER)
+def uv(command_context, args):
+    from mach.site import METADATA_FILENAME
+    from uv import find_uv_bin
+
+    # Avoid logging the command
+    command_context.log_manager.terminal_handler.setLevel(logging.CRITICAL)
+
+    state_dir = os.path.abspath(get_state_dir())
+    uv_dir = os.path.join(state_dir, "uv")
+    bin_dir = os.path.join(state_dir, "bin")
+    checkout_state_dir = get_state_dir(
+        specific_to_topsrcdir=True, topsrcdir=command_context.topsrcdir
+    )
+    env = os.environ.copy()
+    # Undo this virtualenv's activation
+    env.pop("VIRTUAL_ENV", None)
+    env["PATH"] = os.pathsep.join(
+        path
+        for path in env.get("PATH", "").split(os.pathsep)
+        if not os.path.isfile(
+            os.path.join(os.path.dirname(os.path.normpath(path)), METADATA_FILENAME)
+        )
+    )
+    env.update(
+        UV_PYTHON_INSTALL_DIR=os.path.join(uv_dir, "python"),
+        UV_PROJECT_ENVIRONMENT=os.path.abspath(
+            os.path.join(checkout_state_dir, "uv", "venv")
+        ),
+        UV_TOOL_DIR=os.path.join(uv_dir, "tools"),
+        UV_CACHE_DIR=os.path.join(uv_dir, "cache"),
+        UV_TOOL_BIN_DIR=bin_dir,
+        UV_PYTHON_BIN_DIR=bin_dir,
+    )
+    return command_context.run_process(
+        [find_uv_bin()] + args,
+        pass_thru=True,
+        ensure_exit_code=False,
+        python_unbuffered=False,
+        explicit_env=env,
+    )
 
 
 @Command("python", category="devenv", description="Run Python.")
