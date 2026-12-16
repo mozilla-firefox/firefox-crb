@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A scroll event is fired when the scroll position of a re-shown scroller is clamped</title>
+<link rel="help" href="https://drafts.csswg.org/cssom-view/#scrolling-events">
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/15032">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=2099637">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .scroller { width: 300px; height: 100px; overflow: scroll; }
+  .content { height: 200px; }
+</style>
+<div id="host"></div>
+
+<script>
+async function setUp(t) {
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const content = document.createElement("div");
+  content.className = "content";
+  scroller.appendChild(content);
+  host.appendChild(scroller);
+  t.add_cleanup(() => scroller.remove());
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await new Promise(resolve => {
+    scroller.addEventListener("scrollend", resolve, { once: true });
+  });
+  assert_greater_than(scroller.scrollTop, 0, "initial scrollTop");
+  return { scroller, content };
+}
+
+const twoFrames = async () => {
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+};
+
+promise_test(async (t) => {
+  const { scroller, content } = await setUp(t);
+  const initialScrollTop = scroller.scrollTop;
+
+  let scrollEvents = 0;
+  scroller.addEventListener("scroll", () => scrollEvents++);
+
+  scroller.style.display = "none";
+  assert_equals(scroller.scrollTop, 0, "scrollTop while display:none");
+  content.style.height = "150px";
+  scroller.style.display = "";
+  assert_less_than(scroller.scrollTop, initialScrollTop,
+                   "scrollTop is clamped once shown again");
+
+  await twoFrames();
+  assert_equals(scrollEvents, 1,
+                "a scroll event for the position that got clamped");
+}, "A scroller whose content shrinks while display:none fires a scroll event once shown.");
+
+promise_test(async (t) => {
+  const { scroller } = await setUp(t);
+  const initialScrollTop = scroller.scrollTop;
+
+  let scrollEvents = 0;
+  scroller.addEventListener("scroll", () => scrollEvents++);
+
+  scroller.style.display = "none";
+  assert_equals(scroller.scrollTop, 0, "scrollTop while display:none");
+  scroller.style.display = "";
+  assert_equals(scroller.scrollTop, initialScrollTop,
+                "scrollTop once shown again");
+
+  await twoFrames();
+  assert_equals(scrollEvents, 0,
+                "no scroll event when the same position is re-established");
+}, "A scroller that keeps its size across display:none fires no scroll event.");
+</script>
