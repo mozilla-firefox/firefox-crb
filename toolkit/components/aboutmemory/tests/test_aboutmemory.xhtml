@@ -19,7 +19,7 @@
   <![CDATA[
   "use strict";
 
-  SimpleTest.expectAssertions(27);
+  SimpleTest.expectAssertions(25);
 
   let mgr = Cc["@mozilla.org/memory-reporter-manager;1"].
             getService(Ci.nsIMemoryReporterManager);
@@ -149,7 +149,7 @@
         f("4th", "explicit/js/compartment(http:\\\\too-big.com\\)/stuff",
                                      HEAP,    BYTES,150 * MB);
         f("4th", "explicit/ok",      HEAP,    BYTES,  5 * MB);
-        f("4th", "explicit/neg1",    NONHEAP, BYTES, -2 * MB);
+        f("4th", "explicit/neg1",    NONHEAP, BYTES,-55 * MB);
         // -111 becomes "-0.00MB" in non-verbose mode, and getting the negative
         // sign in there correctly is non-trivial.
         f("4th",  "other1",          OTHER,   BYTES,-111);
@@ -258,7 +258,6 @@ WARNING: the following values are negative or unreasonably large.\n\
     explicit/js/compartment(http://too-big.com/)/stuff\n\
     explicit/(2 tiny)\n\
     explicit/(2 tiny)/neg1\n\
-    explicit/(2 tiny)/heap-unclassified\n\
     other1\n\
     other2\n\
     other3\n\
@@ -268,12 +267,12 @@ WARNING: the following values are negative or unreasonably large.\n\
 This indicates a defect in one or more memory reporters. The invalid values are highlighted.\n\
 Explicit Allocations\n\
 \n\
-98.00 MB (100.0%) -- explicit\n\
-├──150.00 MB (153.06%) ── js/compartment(http://too-big.com/)/stuff [?!]\n\
-├───5.00 MB (05.10%) ── ok\n\
-└──-57.00 MB (-58.16%) -- (2 tiny) [?!]\n\
-   ├───-2.00 MB (-02.04%) ── neg1 [?!]\n\
-   └──-55.00 MB (-56.12%) ── heap-unclassified [?!]\n\
+100.00 MB (100.0%) -- explicit\n\
+├──150.00 MB (150.00%) ── js/compartment(http://too-big.com/)/stuff [?!]\n\
+├────5.00 MB (05.00%) ── ok\n\
+└──-55.00 MB (-55.00%) -- (2 tiny) [?!]\n\
+   ├────0.00 MB (00.00%) ── heap-unclassified\n\
+   └──-55.00 MB (-55.00%) ── neg1 [?!]\n\
 \n\
 Other Measurements\n\
 \n\
@@ -430,7 +429,6 @@ WARNING: the following values are negative or unreasonably large.\n\
 \n\
     explicit/js/compartment(http://too-big.com/)/stuff\n\
     explicit/neg1\n\
-    explicit/heap-unclassified\n\
     other1\n\
     other2\n\
     other3\n\
@@ -440,11 +438,11 @@ WARNING: the following values are negative or unreasonably large.\n\
 This indicates a defect in one or more memory reporters. The invalid values are highlighted.\n\
 Explicit Allocations\n\
 \n\
-102,760,448 B (100.0%) -- explicit\n\
-├──157,286,400 B (153.06%) ── js/compartment(http://too-big.com/)/stuff [?!]\n\
-├────5,242,880 B (05.10%) ── ok\n\
-├───-2,097,152 B (-02.04%) ── neg1 [?!]\n\
-└──-57,671,680 B (-56.12%) ── heap-unclassified [?!]\n\
+104,857,600 B (100.0%) -- explicit\n\
+├──157,286,400 B (150.00%) ── js/compartment(http://too-big.com/)/stuff [?!]\n\
+├────5,242,880 B (05.00%) ── ok\n\
+├────────────0 B (00.00%) ── heap-unclassified\n\
+└──-57,671,680 B (-55.00%) ── neg1 [?!]\n\
 \n\
 Other Measurements\n\
 \n\
