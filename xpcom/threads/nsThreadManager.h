@@ -5,6 +5,7 @@
 #ifndef nsThreadManager_h_
 #define nsThreadManager_h_
 
+#include "mozilla/Atomics.h"
 #include "mozilla/ShutdownPhase.h"
 #include "mozilla/StaticString.h"
 #include "nsIThreadManager.h"
@@ -125,7 +126,9 @@ class nsThreadManager : public nsIThreadManager {
     eShutdown,
   };
 
-  unsigned mCurThreadIndex;  // thread-local-storage index
+  // Thread-local-storage index. Threads started before XPCOM initialization
+  // (e.g. the Glean dispatcher) read it concurrently with Init().
+  mozilla::Atomic<unsigned, mozilla::Relaxed> mCurThreadIndex;
   RefPtr<nsThread> mMainThread;
 
   mutable mozilla::OffTheBooksMutex mMutex;

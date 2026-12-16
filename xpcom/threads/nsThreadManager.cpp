@@ -307,9 +307,11 @@ nsresult nsThreadManager::Init() {
     }
   }
 
-  if (PR_NewThreadPrivateIndex(&mCurThreadIndex, ReleaseThread) == PR_FAILURE) {
+  unsigned curThreadIndex;
+  if (PR_NewThreadPrivateIndex(&curThreadIndex, ReleaseThread) == PR_FAILURE) {
     return NS_ERROR_FAILURE;
   }
+  mCurThreadIndex = curThreadIndex;
 
 #ifdef MOZ_CANARY
   const int flags = O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK;
