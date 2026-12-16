@@ -4,6 +4,7 @@
   <title>Media Engine only test : WMFClearKey playback recovery after a hardware context reset</title>
   <script src="/tests/SimpleTest/SimpleTest.js"></script>
   <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+  <script src="/tests/SimpleTest/GleanTest.js"></script>
   <script type="text/javascript" src="manifest.js"></script>
   <script type="text/javascript" src="https://example.com:443/tests/dom/media/test/eme.js"></script>
 </head>
@@ -56,6 +57,7 @@ add_task(async function testRecoveryAfterHardwareContextReset() {
   await SpecialPowers.pushPrefEnv({
     set: [["media.wmf.media-engine.test.inject-error-at-ms", kInjectAtMs]],
   });
+  await GleanTest.testResetFOG();
   const token = "wmfclearkey-hardware-reset";
   const { video, sessions, initDataEvents } = await startPlayback({ token });
   const seekingEvents = countEvents(video, "seeking");
@@ -65,6 +67,9 @@ add_task(async function testRecoveryAfterHardwareContextReset() {
   await waitForPlaybackProgress(video, 1);
   ok(true, `Playback advanced after the reset (currentTime=${video.currentTime})`);
   is(seekingEvents.count, 0, "The recovery does not fire seeking");
+  const records = await recoveryRecords();
+  is(records.length, 1, "One recovery is recorded");
+  is(records[0]?.recovered, "true", "The recovery is recorded as successful");
   CleanUpMedia(video);
   await SpecialPowers.popPrefEnv();
 });
@@ -76,6 +81,7 @@ add_task(async function testRecoveryAgainAfterPlaybackProgress() {
   // Position of the second error, far enough after the first one that the
   // recovery limit does not apply.
   const kSecondInjectAtMs = 1200;
+  await GleanTest.testResetFOG();
   const token = "wmfclearkey-hardware-reset-progress";
   const { video, sessions, initDataEvents } = await startPlayback({ token });
 
@@ -96,6 +102,12 @@ add_task(async function testRecoveryAgainAfterPlaybackProgress() {
   await waitForPlaybackProgress(video, 0.3);
   ok(video.currentTime >= msToSeconds(kSecondInjectAtMs),
      `Playback resumed from the second reset position (currentTime=${video.currentTime})`);
+  const records = await recoveryRecords();
+  is(records.length, 2, "Two recoveries are recorded");
+  for (const record of records) {
+    is(record.recovered, "true", "Each recovery is recorded as successful");
+    is(record.attempts, "1", "Each recovery took one attempt");
+  }
   CleanUpMedia(video);
   await SpecialPowers.popPrefEnv();
   await SpecialPowers.popPrefEnv();
@@ -109,6 +121,7 @@ add_task(async function testGiveUpWhenResetRepeatsWithoutProgress() {
       ["media.wmf.media-engine.test.inject-error-count", 2],
     ],
   });
+  await GleanTest.testResetFOG();
   const token = "wmfclearkey-hardware-reset-give-up";
   const { video, sessions, initDataEvents } =
     await startPlayback({ token, expectError: true });
@@ -126,6 +139,10 @@ add_task(async function testGiveUpWhenResetRepeatsWithoutProgress() {
   ok(video.error.message.includes(
        "Hardware context reset repeated without playback progress"),
      `The error comes from the recovery limit (${video.error.message})`);
+  const records = await recoveryRecords();
+  is(records.length, 1, "The two resets are recorded as one recovery");
+  is(records[0]?.recovered, "false", "The recovery is recorded as failed");
+  is(records[0]?.attempts, "2", "Both resets are counted");
   CleanUpMedia(video);
   await SpecialPowers.popPrefEnv();
 });
@@ -163,6 +180,29 @@ add_task(async function testPageSeekDuringRecovery() {
   ok(video.currentTime >= msToSeconds(kSeekTargetMs),
      `Playback resumed from the seek target (currentTime=${video.currentTime})`);
 
+  CleanUpMedia(video);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function testRecoveryWhilePaused() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.wmf.media-engine.test.inject-error-at-ms", kInjectAtMs]],
+  });
+  await GleanTest.testResetFOG();
+  const token = "wmfclearkey-hardware-reset-paused";
+  const { video, sessions, initDataEvents } = await startPlayback({ token });
+
+  await waitForResetSessionClose(sessions);
+  video.pause();
+  // The state machine records the result before readyState rises again at
+  // the end of the recovery.
+  const canPlay = once(video, "canplay");
+  await provisionKeysAgain(video, initDataEvents, token);
+  await canPlay;
+  const records = await recoveryRecords();
+  is(records.length, 1, "One recovery is recorded");
+  is(records[0]?.recovered, "true",
+     "A recovery that ends while paused is recorded as successful");
   CleanUpMedia(video);
   await SpecialPowers.popPrefEnv();
 });
@@ -227,6 +267,13 @@ function countEvents(target, type) {
 
 function once(target, type) {
   return new Promise(r => target.addEventListener(type, r, { once: true }));
+}
+
+async function recoveryRecords() {
+  const events = Array.from(
+    (await GleanTest.mfcdm.recovery.testGetValue()) ?? []);
+  info(`Recovery records: ${JSON.stringify(events)}`);
+  return events.map(e => e.extra);
 }
 
 function waitForPlaybackProgress(video, seconds) {
