@@ -161,6 +161,7 @@ class NimbusMessagingStorage(
      * All additional filtering of these messages will happen in [getNextMessage].
      */
     suspend fun getMessages(): List<Message> {
+        migrateLegacyBlockedMessages()
         val featureValue = messagingFeature.value()
         val nimbusMessages = featureValue.messages
         return nimbusMessages.keys
@@ -199,8 +200,7 @@ class NimbusMessagingStorage(
                     it.surface == surface
                 }
                 .filter {
-                    // Messages clicked or dismissed before those were recorded as Nimbus events stay blocked.
-                    !it.isExpired && !it.metadata.dismissed && !it.metadata.pressed
+                    !it.isExpired
                 }
         return createMessagingHelper(triggerContext).use {
             getNextMessage(
@@ -403,6 +403,17 @@ class NimbusMessagingStorage(
             logger.error("Unable to record $eventId", e)
             false
         }
+
+    /**
+     * Blocks the messages that were clicked or dismissed before those were recorded as Nimbus events, then forgets
+     * about them, unless an event can't be recorded, in which case this is attempted again next time.
+     */
+    private suspend fun migrateLegacyBlockedMessages() {
+        val ids = metadataStorage.getLegacyBlockedIds()
+        if (ids.isNotEmpty() && ids.all { block(it) }) {
+            metadataStorage.clearLegacyBlockedIds()
+        }
+    }
 
     /** Updated the provided [metadata] in the storage. */
     suspend fun updateMetadata(metadata: Message.Metadata) {
