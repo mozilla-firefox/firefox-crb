@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
 import os
 import shutil
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import mozunit
+import pytest
 
 # need this so raptor imports work both from /raptor and via mach
 here = Path(__file__).absolute().parent
@@ -112,6 +114,48 @@ def test_browsertime_profiling(mock_log_info, mock_log_critical):
         shutil.rmtree(upload_dir)
         shutil.rmtree(symbols_path)
         shutil.rmtree(result_dir)
+
+
+@pytest.mark.parametrize(
+    "gecko_profile,extra_profiler_run,expected_subdir",
+    [
+        (True, False, ""),
+        (False, True, "profiling"),
+        (True, True, ""),
+    ],
+)
+def test_collect_profiles_result_dir(
+    tmp_path, gecko_profile, extra_profiler_run, expected_subdir
+):
+    result_dir = tmp_path / "results"
+    for subdir in ("", "profiling"):
+        data_dir = result_dir / subdir / "data"
+        data_dir.mkdir(parents=True)
+        (data_dir / "geckoProfile-1.json.gz").touch()
+        (result_dir / subdir / "browsertime.json").write_text(
+            json.dumps([{"files": {"geckoProfiles": ["data/geckoProfile-1.json.gz"]}}])
+        )
+    upload_dir = tmp_path / "upload"
+    upload_dir.mkdir()
+    raptor_config = {
+        "symbols_path": None,
+        "run_local": False,
+        "browsertime": True,
+        "browsertime_result_dir": str(result_dir),
+        "gecko_profile": gecko_profile,
+        "extra_profiler_run": extra_profiler_run,
+    }
+    profile = GeckoProfile(
+        str(upload_dir), raptor_config, {"name": "test", "type": "benchmark"}
+    )
+    try:
+        profiles = profile.collect_profiles()
+    finally:
+        profile.clean()
+
+    assert [p["path"] for p in profiles] == [
+        str(result_dir / expected_subdir / "data" / "geckoProfile-1.json.gz")
+    ]
 
 
 if __name__ == "__main__":

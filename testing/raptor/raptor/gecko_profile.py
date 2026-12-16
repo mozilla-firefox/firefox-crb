@@ -79,7 +79,11 @@ class GeckoProfile(RaptorProfiling):
 
     @property
     def _is_extra_profiler_run(self):
-        return self.raptor_config.get("extra_profiler_run", False)
+        # With --gecko-profile the main run is profiled and the extra
+        # profiler run is skipped, even if --extra-profiler-run is also set.
+        return self.raptor_config.get(
+            "extra_profiler_run", False
+        ) and not self.raptor_config.get("gecko_profile", False)
 
     def _symbolicate_profile(self, profile_path, out_path):
         try:
