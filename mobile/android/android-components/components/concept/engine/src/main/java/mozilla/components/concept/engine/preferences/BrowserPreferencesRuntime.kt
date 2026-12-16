@@ -174,4 +174,62 @@ interface BrowserPreferencesRuntime {
         onSuccess: () -> Unit,
         onError: (Throwable) -> Unit,
     ): Unit = onError(UnsupportedOperationException(UNSUPPORTED_ERROR))
+
+    /**
+     * Locks a browser preference. A locked preference always uses its default value, and setting it on either branch
+     * will fail until it is unlocked. To lock a preference to a specific value, set its value on [Branch.DEFAULT]
+     * before locking it.
+     *
+     * @param pref The preference to lock.
+     * @param onSuccess Callback invoked when the preference was successfully locked.
+     * @param onError Callback invoked when an issue occurs, such as when the preference does not exist.
+     */
+    @ExperimentalAndroidComponentsApi
+    fun lockBrowserPref(
+        pref: String,
+        onSuccess: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(UNSUPPORTED_ERROR))
+
+    /**
+     * Locks a list of browser preferences. See [lockBrowserPref].
+     *
+     * @param prefs The preferences to lock.
+     * @param onSuccess Callback invoked with a map of preference names to whether they were successfully locked.
+     * @param onError Callback invoked when an issue occurs.
+     */
+    @ExperimentalAndroidComponentsApi
+    fun lockBrowserPrefs(
+        prefs: List<String>,
+        onSuccess: (Map<String, Boolean>) -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(UNSUPPORTED_ERROR))
+
+    /**
+     * Unlocks a browser preference, so that its user value is used again if one is set.
+     *
+     * @param pref The preference to unlock.
+     * @param onSuccess Callback invoked when the preference was successfully unlocked.
+     * @param onError Callback invoked when an issue occurs, such as when the preference does not exist.
+     */
+    @ExperimentalAndroidComponentsApi
+    fun unlockBrowserPref(
+        pref: String,
+        onSuccess: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(UNSUPPORTED_ERROR))
+
+    /**
+     * Unlocks a list of browser preferences. See [unlockBrowserPref].
+     *
+     * @param prefs The preferences to unlock.
+     * @param onSuccess Callback invoked with a map of preference names to whether they were successfully unlocked.
+     * @param onError Callback invoked when an issue occurs.
+     */
+    @ExperimentalAndroidComponentsApi
+    fun unlockBrowserPrefs(
+        prefs: List<String>,
+        onSuccess: (Map<String, Boolean>) -> Unit,
+        onError: (Throwable) -> Unit,
+    ): Unit = onError(UnsupportedOperationException(UNSUPPORTED_ERROR))
 }

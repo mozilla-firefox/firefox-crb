@@ -124,6 +124,38 @@ interface GeckoPreferenceAccessor {
      * @return A [GeckoResult] object indicating whether the operation was successful.
      */
     fun clearGeckoUserPref(pref: String): GeckoResult<Void>
+
+    /**
+     * Locks a Gecko preference.
+     *
+     * @param pref The name of the preference to lock.
+     * @return A [GeckoResult] object indicating whether the operation was successful.
+     */
+    fun lockGeckoPref(pref: String): GeckoResult<Void>
+
+    /**
+     * Locks a list of Gecko preferences.
+     *
+     * @param prefs The names of the preferences to lock.
+     * @return A [GeckoResult] object with a map to indicate whether each preference was locked.
+     */
+    fun lockGeckoPrefs(prefs: List<String>): GeckoResult<Map<String, Boolean>>
+
+    /**
+     * Unlocks a Gecko preference.
+     *
+     * @param pref The name of the preference to unlock.
+     * @return A [GeckoResult] object indicating whether the operation was successful.
+     */
+    fun unlockGeckoPref(pref: String): GeckoResult<Void>
+
+    /**
+     * Unlocks a list of Gecko preferences.
+     *
+     * @param prefs The names of the preferences to unlock.
+     * @return A [GeckoResult] object with a map to indicate whether each preference was unlocked.
+     */
+    fun unlockGeckoPrefs(prefs: List<String>): GeckoResult<Map<String, Boolean>>
 }
 
 internal class DefaultGeckoPreferenceAccessor : GeckoPreferenceAccessor {
@@ -272,5 +304,49 @@ internal class DefaultGeckoPreferenceAccessor : GeckoPreferenceAccessor {
     @OptIn(ExperimentalGeckoViewApi::class)
     override fun clearGeckoUserPref(pref: String): GeckoResult<Void> {
         return GeckoPreferenceController.clearGeckoUserPref(pref)
+    }
+
+    /**
+     * Locks a Gecko preference.
+     *
+     * @param pref The name of the preference to lock.
+     * @return A [GeckoResult] object indicating whether the operation was successful.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    override fun lockGeckoPref(pref: String): GeckoResult<Void> {
+        return GeckoPreferenceController.lockGeckoPref(pref)
+    }
+
+    /**
+     * Locks a list of Gecko preferences.
+     *
+     * @param prefs The names of the preferences to lock.
+     * @return A [GeckoResult] object with a map to indicate whether each preference was locked.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    override fun lockGeckoPrefs(prefs: List<String>): GeckoResult<Map<String, Boolean>> {
+        return GeckoPreferenceController.lockGeckoPrefs(prefs)
+    }
+
+    /**
+     * Unlocks a Gecko preference.
+     *
+     * @param pref The name of the preference to unlock.
+     * @return A [GeckoResult] object indicating whether the operation was successful.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    override fun unlockGeckoPref(pref: String): GeckoResult<Void> {
+        return GeckoPreferenceController.unlockGeckoPref(pref)
+    }
+
+    /**
+     * Unlocks a list of Gecko preferences.
+     *
+     * @param prefs The names of the preferences to unlock.
+     * @return A [GeckoResult] object with a map to indicate whether each preference was unlocked.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    override fun unlockGeckoPrefs(prefs: List<String>): GeckoResult<Map<String, Boolean>> {
+        return GeckoPreferenceController.unlockGeckoPrefs(prefs)
     }
 }

@@ -1402,6 +1402,98 @@ class GeckoEngine(
             )
     }
 
+    /** See [BrowserPreferencesRuntime.lockBrowserPref]. */
+    @ExperimentalAndroidComponentsApi
+    override fun lockBrowserPref(
+        pref: String,
+        onSuccess: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        geckoPreferenceAccessor
+            .lockGeckoPref(pref)
+            .then(
+                {
+                    onSuccess()
+                    GeckoResult<Void>()
+                },
+                { throwable ->
+                    onError(throwable)
+                    GeckoResult<Void>()
+                },
+            )
+    }
+
+    /** See [BrowserPreferencesRuntime.lockBrowserPrefs]. */
+    @ExperimentalAndroidComponentsApi
+    override fun lockBrowserPrefs(
+        prefs: List<String>,
+        onSuccess: (Map<String, Boolean>) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        geckoPreferenceAccessor
+            .lockGeckoPrefs(prefs)
+            .then(
+                { result ->
+                    if (result != null) {
+                        onSuccess(result)
+                    } else {
+                        onError(Throwable("The browser preferences map was unexpectedly null!"))
+                    }
+                    GeckoResult<Void>()
+                },
+                { throwable ->
+                    onError(throwable)
+                    GeckoResult<Void>()
+                },
+            )
+    }
+
+    /** See [BrowserPreferencesRuntime.unlockBrowserPref]. */
+    @ExperimentalAndroidComponentsApi
+    override fun unlockBrowserPref(
+        pref: String,
+        onSuccess: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        geckoPreferenceAccessor
+            .unlockGeckoPref(pref)
+            .then(
+                {
+                    onSuccess()
+                    GeckoResult<Void>()
+                },
+                { throwable ->
+                    onError(throwable)
+                    GeckoResult<Void>()
+                },
+            )
+    }
+
+    /** See [BrowserPreferencesRuntime.unlockBrowserPrefs]. */
+    @ExperimentalAndroidComponentsApi
+    override fun unlockBrowserPrefs(
+        prefs: List<String>,
+        onSuccess: (Map<String, Boolean>) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        geckoPreferenceAccessor
+            .unlockGeckoPrefs(prefs)
+            .then(
+                { result ->
+                    if (result != null) {
+                        onSuccess(result)
+                    } else {
+                        onError(Throwable("The browser preferences map was unexpectedly null!"))
+                    }
+                    GeckoResult<Void>()
+                },
+                { throwable ->
+                    onError(throwable)
+                    GeckoResult<Void>()
+                },
+            )
+    }
+
     override fun getAddressStructure(
         countryCode: String,
         onSuccess: (AddressStructure) -> Unit,

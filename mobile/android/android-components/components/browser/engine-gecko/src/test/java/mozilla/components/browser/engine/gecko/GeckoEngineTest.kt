@@ -5358,6 +5358,122 @@ class GeckoEngineTest {
     }
 
     @Test
+    fun `WHEN lockBrowserPref is called successfully THEN onSuccess is called`() {
+        val geckoResult = GeckoResult<Void>()
+        val geckoPreferenceAccessor = mock<GeckoPreferenceAccessor>()
+        whenever(geckoPreferenceAccessor.lockGeckoPref(any())).thenReturn(geckoResult)
+        val engine = GeckoEngine(testContext, runtime = mock(), geckoPreferenceAccessor = geckoPreferenceAccessor)
+
+        var onSuccessCalled = false
+        var onErrorCalled = false
+        @kotlin.OptIn(ExperimentalAndroidComponentsApi::class)
+        engine.lockBrowserPref("some.pref", onSuccess = { onSuccessCalled = true }, onError = { onErrorCalled = true })
+
+        geckoResult.complete(null)
+        shadowOf(getMainLooper()).idle()
+
+        verify(geckoPreferenceAccessor).lockGeckoPref("some.pref")
+        assertTrue(onSuccessCalled)
+        assertFalse(onErrorCalled)
+    }
+
+    @Test
+    fun `WHEN unlockBrowserPref fails THEN onError is called`() {
+        val geckoResult = GeckoResult<Void>()
+        val geckoPreferenceAccessor = mock<GeckoPreferenceAccessor>()
+        whenever(geckoPreferenceAccessor.unlockGeckoPref(any())).thenReturn(geckoResult)
+        val engine = GeckoEngine(testContext, runtime = mock(), geckoPreferenceAccessor = geckoPreferenceAccessor)
+
+        var onSuccessCalled = false
+        var onErrorCalled = false
+        @kotlin.OptIn(ExperimentalAndroidComponentsApi::class)
+        engine.unlockBrowserPref(
+            "some.pref",
+            onSuccess = { onSuccessCalled = true },
+            onError = { onErrorCalled = true },
+        )
+
+        geckoResult.completeExceptionally(Throwable("An issue occurred!"))
+        shadowOf(getMainLooper()).idle()
+
+        verify(geckoPreferenceAccessor).unlockGeckoPref("some.pref")
+        assertFalse(onSuccessCalled)
+        assertTrue(onErrorCalled)
+    }
+
+    @Test
+    fun `WHEN lockBrowserPrefs is called successfully THEN onSuccess receives the result map`() {
+        val geckoResult = GeckoResult<Map<String, Boolean>>()
+        val geckoPreferenceAccessor = mock<GeckoPreferenceAccessor>()
+        whenever(geckoPreferenceAccessor.lockGeckoPrefs(any())).thenReturn(geckoResult)
+        val engine = GeckoEngine(testContext, runtime = mock(), geckoPreferenceAccessor = geckoPreferenceAccessor)
+
+        var result: Map<String, Boolean>? = null
+        var onErrorCalled = false
+        @kotlin.OptIn(ExperimentalAndroidComponentsApi::class)
+        engine.lockBrowserPrefs(
+            listOf("a.pref", "b.pref"),
+            onSuccess = { result = it },
+            onError = { onErrorCalled = true },
+        )
+
+        val expected = mapOf("a.pref" to true, "b.pref" to false)
+        geckoResult.complete(expected)
+        shadowOf(getMainLooper()).idle()
+
+        verify(geckoPreferenceAccessor).lockGeckoPrefs(listOf("a.pref", "b.pref"))
+        assertEquals(expected, result)
+        assertFalse(onErrorCalled)
+    }
+
+    @Test
+    fun `WHEN unlockBrowserPrefs fails THEN onError is called`() {
+        val geckoResult = GeckoResult<Map<String, Boolean>>()
+        val geckoPreferenceAccessor = mock<GeckoPreferenceAccessor>()
+        whenever(geckoPreferenceAccessor.unlockGeckoPrefs(any())).thenReturn(geckoResult)
+        val engine = GeckoEngine(testContext, runtime = mock(), geckoPreferenceAccessor = geckoPreferenceAccessor)
+
+        var onSuccessCalled = false
+        var onErrorCalled = false
+        @kotlin.OptIn(ExperimentalAndroidComponentsApi::class)
+        engine.unlockBrowserPrefs(
+            listOf("a.pref"),
+            onSuccess = { onSuccessCalled = true },
+            onError = { onErrorCalled = true },
+        )
+
+        geckoResult.completeExceptionally(Throwable("An issue occurred!"))
+        shadowOf(getMainLooper()).idle()
+
+        verify(geckoPreferenceAccessor).unlockGeckoPrefs(listOf("a.pref"))
+        assertFalse(onSuccessCalled)
+        assertTrue(onErrorCalled)
+    }
+
+    @Test
+    fun `WHEN lockBrowserPrefs returns a null map THEN onError is called`() {
+        val geckoResult = GeckoResult<Map<String, Boolean>>()
+        val geckoPreferenceAccessor = mock<GeckoPreferenceAccessor>()
+        whenever(geckoPreferenceAccessor.lockGeckoPrefs(any())).thenReturn(geckoResult)
+        val engine = GeckoEngine(testContext, runtime = mock(), geckoPreferenceAccessor = geckoPreferenceAccessor)
+
+        var onSuccessCalled = false
+        var onErrorCalled = false
+        @kotlin.OptIn(ExperimentalAndroidComponentsApi::class)
+        engine.lockBrowserPrefs(
+            listOf("a.pref"),
+            onSuccess = { onSuccessCalled = true },
+            onError = { onErrorCalled = true },
+        )
+
+        geckoResult.complete(null)
+        shadowOf(getMainLooper()).idle()
+
+        assertFalse(onSuccessCalled)
+        assertTrue(onErrorCalled)
+    }
+
+    @Test
     fun `WHEN getAddressStructure is called THEN addressStructureAccessor should be called`() {
         val addressStructureAccessor = mock<RuntimeAddressStructureAccessor>()
         val engine =

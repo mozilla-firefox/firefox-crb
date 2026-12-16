@@ -50,6 +50,7 @@ object GeckoPreferencesUtils {
             userValue = this.userValue,
             hasUserChangedValue = this.hasUserChangedValue,
             prefType = this.type.intoBrowserPrefType(),
+            isLocked = this.isLocked,
         )
     }
 

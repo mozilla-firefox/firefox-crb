@@ -15,6 +15,8 @@ package mozilla.components.concept.engine.preferences
  *   default value.
  * @property hasUserChangedValue Whether the user value of the preference has changed from the default.
  * @property prefType The officially stated preference type. Should correspond with [T], but has a more limited subset.
+ * @property isLocked Whether the preference is locked. A locked preference always uses its default value and cannot be
+ *   set on either branch.
  */
 data class BrowserPreference<T>(
     val pref: String,
@@ -23,4 +25,5 @@ data class BrowserPreference<T>(
     val userValue: T? = null,
     val hasUserChangedValue: Boolean,
     val prefType: BrowserPrefType,
+    val isLocked: Boolean = false,
 )
