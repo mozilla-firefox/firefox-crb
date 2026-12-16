@@ -154,6 +154,7 @@ internal class FullScreenIntegrationTest {
         doReturn(decorView).`when`(activityWindow).decorView
         doReturn(layoutParams).`when`(activityWindow).attributes
         doReturn(insetsController).`when`(activityWindow).insetsController
+        doReturn(insetsController).`when`(decorView).windowInsetsController
         stubEdgeToEdgeEnforced(activity)
 
         val integration = createFullScreenIntegration(activity = activity)
@@ -215,6 +216,7 @@ internal class FullScreenIntegrationTest {
         doReturn(decorView).`when`(activityWindow).decorView
         doReturn(layoutParams).`when`(activityWindow).attributes
         doReturn(insetsController).`when`(activityWindow).insetsController
+        doReturn(insetsController).`when`(decorView).windowInsetsController
         stubEdgeToEdgeEnforced(activity)
 
         val integration = createFullScreenIntegration(activity = activity)
@@ -423,6 +425,7 @@ internal class FullScreenIntegrationTest {
         doReturn(resources).`when`(activity).resources
         doReturn("").`when`(resources).getString(anyInt())
         doReturn(insetsController).`when`(activityWindow).insetsController
+        doReturn(insetsController).`when`(decorView).windowInsetsController
         stubEdgeToEdgeEnforced(activity)
 
         val integration =
