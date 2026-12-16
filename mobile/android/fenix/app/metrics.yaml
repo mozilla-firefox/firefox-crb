@@ -11504,7 +11504,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
     data_reviews:
@@ -11528,7 +11528,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
       shown_items:
         type: string
         description: |
@@ -11573,7 +11573,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
     data_reviews:
@@ -11595,7 +11595,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
     data_reviews:
@@ -11617,7 +11617,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
       item:
         type: string
         description: |
@@ -11656,7 +11656,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
       item:
         type: string
         description: |
@@ -11706,7 +11706,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
       item:
         type: string
         description: |
@@ -11751,7 +11751,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools.
+          The id of the section whose items are edited. One of: tools, tabs_controls.
       item:
         type: string
         description: |
