@@ -34,6 +34,9 @@ support-files = [
 
 ["browser_taskbarTabs_pin.js"]
 
+["browser_taskbarTabs_siteIdentityHeader.js"]
+run-if = ["os == 'win'"]
+
 ["browser_taskbarTabs_telemetry.js"]
 
 ["browser_taskbarTabs_title.js"]
