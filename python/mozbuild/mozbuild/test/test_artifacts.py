@@ -34,9 +34,11 @@ class FakeArtifactJob(ArtifactJob):
 
 
 class TestArtifactJob(TestCase):
-    def _assert_candidate_trees(self, version_display, expected_trees):
+    def _assert_candidate_trees(self, version_display, expected_trees, **substs):
         with mock.patch.object(
-            buildconfig, "substs", {"MOZ_APP_VERSION_DISPLAY": version_display}
+            buildconfig,
+            "substs",
+            {"MOZ_APP_VERSION_DISPLAY": version_display, **substs},
         ):
             job = FakeArtifactJob()
             self.assertGreater(len(job.candidate_trees), 0)
@@ -70,6 +72,13 @@ class TestArtifactJob(TestCase):
         self._assert_candidate_trees(
             version_display="93.0.1",
             expected_trees=GeckoJobConfiguration.default_candidate_trees,
+        )
+
+    def test_candidate_trees_with_as_milestone(self):
+        self._assert_candidate_trees(
+            version_display="95.0",
+            expected_trees=GeckoJobConfiguration.nightly_candidate_trees,
+            MOZ_AS_MILESTONE="release",
         )
 
     def test_candidate_trees_with_newline_before_version(self):
@@ -398,6 +407,32 @@ class TestArtifactBuildJob(TestCase):
         artifacts = self.make_artifacts({"MOZ_ARTIFACT_JOB": "linux64-gcc-opt"})
         self.assertEqual(artifacts._job, "linux64-gcc-opt")
         self.assertIsInstance(artifacts._artifact_job, LinuxArtifactJob)
+
+    def test_as_milestone_release_uses_nightlyasrelease_job(self):
+        artifacts = self.make_artifacts({"MOZ_AS_MILESTONE": "release"})
+        self.assertEqual(artifacts._job, "linux64-nightlyasrelease-opt")
+
+    def test_as_milestone_beta_is_rejected(self):
+        with self.assertRaisesRegex(UserError, "--as-milestone=beta"):
+            self.make_artifacts({"MOZ_AS_MILESTONE": "beta"})
+
+    def test_as_milestone_keeps_explicit_job(self):
+        artifacts = self.make_artifacts({
+            "MOZ_AS_MILESTONE": "release",
+            "MOZ_ARTIFACT_JOB": "linux64-opt",
+        })
+        self.assertEqual(artifacts._job, "linux64-opt")
+
+    @mock.patch("mozbuild.artifacts.get_taskcluster_client")
+    def test_as_milestone_debug_job_is_rejected(self, client):
+        client.return_value.findTask.side_effect = self.NOT_FOUND
+        artifacts = self.make_artifacts({
+            "MOZ_AS_MILESTONE": "release",
+            "MOZ_DEBUG": "1",
+        })
+        self.assertEqual(artifacts._job, "linux64-nightlyasrelease-debug")
+        with self.assertRaisesRegex(UserError, "Unknown build job"):
+            artifacts._check_job_is_indexed(["mozilla-central"])
 
     def test_unknown_platform_is_rejected(self):
         with self.assertRaisesRegex(UserError, "Unknown platform in job"):

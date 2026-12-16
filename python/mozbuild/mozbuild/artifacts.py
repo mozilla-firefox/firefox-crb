@@ -604,6 +604,9 @@ class ArtifactJob:
 
         if "esr" in version_display or "esr" in source_repo:
             return self.job_configuration.esr_candidate_trees
+        elif buildconfig.substs.get("MOZ_AS_MILESTONE"):
+            # --as-milestone only works on Nightly, and changes the version.
+            return self.job_configuration.nightly_candidate_trees
         elif re.search(r"a\d+$", version_display):
             return self.job_configuration.nightly_candidate_trees
         elif re.search(r"b\d+$", version_display):
@@ -1364,7 +1367,9 @@ class Artifacts:
         self._defines = defines
         self._tree = tree
         default_job = self._guess_artifact_job()
-        self._job = job or substs.get("MOZ_ARTIFACT_JOB") or default_job
+        self._job = (
+            job or substs.get("MOZ_ARTIFACT_JOB") or self._as_milestone_job(default_job)
+        )
         self._log = log
         self._topsrcdir = topsrcdir
         self._hg = hg
@@ -1534,6 +1539,20 @@ class Artifacts:
                 return "macosx64-aarch64" + target_suffix
 
         raise Exception("Cannot determine default job for |mach artifact|!")
+
+    def _as_milestone_job(self, job):
+        # An --as-milestone build needs the binaries of a build with the same
+        # milestone. Automation only has those for --as-milestone=release, in
+        # the -nightlyasrelease builds, and only for some platforms.
+        as_milestone = self._substs.get("MOZ_AS_MILESTONE")
+        if not as_milestone:
+            return job
+        if as_milestone != "release":
+            raise UserError(
+                f"Artifact builds don't support --as-milestone={as_milestone}"
+            )
+        platform, _, suffix = job.rpartition("-")
+        return f"{platform}-nightlyasrelease-{suffix}"
 
     def _pushheads_from_rev(self, rev, count):
         """Queries hg.mozilla.org's json-pushlog for pushheads that are nearby
