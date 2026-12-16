@@ -19,6 +19,7 @@
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/ErrorNames.h"
 #include "mozilla/NullPrincipal.h"
+#include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/SyncRunnable.h"
 #include "mozilla/dom/HTMLMediaElement.h"
@@ -33,6 +34,7 @@
 #include "nsIChannel.h"
 #include "nsIHttpChannel.h"
 #include "nsILoadInfo.h"
+#include "nsIObserverService.h"
 #include "nsMimeTypes.h"
 #include "nsNetUtil.h"
 #include "nsThreadUtils.h"
@@ -383,8 +385,21 @@ nsresult HLSDecoder::Load(nsIChannel* aChannel) {
   mJavaCallbacks = java::GeckoHLSResourceWrapper::Callbacks::New();
   mCallbackSupport = new HLSResourceCallbacksSupport(this);
   HLSResourceCallbacksSupport::AttachNative(mJavaCallbacks, mCallbackSupport);
+
+  Maybe<HLSNetworkMode> initialNetworkMode;
+  if (java::GeckoAppShell::IsIsolatedProcess()) {
+    nsCOMPtr<nsIObserverService> observerService =
+        services::GetObserverService();
+    mNetworkObserver = new HLSNetworkObserver(observerService);
+    // Shutdown() stops the observer before this decoder can be released.
+    (void)mNetworkObserver->Start(
+        [this](HLSNetworkMode aMode) { OnNetworkModeChanged(aMode); });
+    initialNetworkMode = HLSNetworkObserver::ReadMode();
+  }
   mHLSResourceWrapper = java::GeckoHLSResourceWrapper::Create(
-      NS_ConvertUTF8toUTF16(spec), mJavaCallbacks);
+      NS_ConvertUTF8toUTF16(spec), mJavaCallbacks, initialNetworkMode.isSome(),
+      static_cast<int32_t>(
+          initialNetworkMode.valueOr(HLSNetworkMode::Unknown)));
   MOZ_ASSERT(mHLSResourceWrapper);
 
   rv = MediaShutdownManager::Instance().Register(this);
@@ -438,6 +453,10 @@ void HLSDecoder::Resume() {
 
 void HLSDecoder::Shutdown() {
   HLS_DEBUG("HLSDecoder", "Shutdown");
+  if (mNetworkObserver) {
+    mNetworkObserver->Stop();
+    mNetworkObserver = nullptr;
+  }
   if (mCallbackSupport) {
     mCallbackSupport->Detach();
   }
@@ -457,6 +476,15 @@ void HLSDecoder::NotifyDataArrived() {
   MOZ_DIAGNOSTIC_ASSERT(!IsShutdown());
   NotifyReaderDataArrived();
   GetOwner()->DownloadProgressed();
+}
+
+void HLSDecoder::OnNetworkModeChanged(HLSNetworkMode aMode) {
+  MOZ_ASSERT(NS_IsMainThread());
+  HLS_DEBUG("HLSDecoder", "Network mode changed to {}",
+            mozilla::EnumValueToString(aMode));
+  if (mHLSResourceWrapper) {
+    mHLSResourceWrapper->OnNetworkModeChanged(static_cast<int32_t>(aMode));
+  }
 }
 
 void HLSDecoder::RecordMediaUsage(const nsCString& aMimeType) {
