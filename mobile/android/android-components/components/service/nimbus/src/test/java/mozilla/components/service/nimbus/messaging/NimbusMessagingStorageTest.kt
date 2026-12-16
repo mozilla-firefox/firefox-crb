@@ -87,6 +87,8 @@ class NimbusMessagingStorageTest {
             `when`(metadataStorage.getMetadata()).thenReturn(mapOf("message-1" to Message.Metadata(id = "message-1")))
 
             `when`(metadataStorage.addMetadata(any())).thenReturn(mock())
+
+            `when`(metadataStorage.getLegacyBlockedIds()).thenReturn(emptySet())
         }
 
         storage =
@@ -211,83 +213,6 @@ class NimbusMessagingStorageTest {
     }
 
     @Test
-    fun `GIVEN pressed message WHEN calling getMessages THEN filter out the pressed message`() = runTest {
-        val metadataList =
-            mapOf(
-                "pressed-message" to Message.Metadata(id = "pressed-message", pressed = true),
-                "normal-message" to Message.Metadata(id = "normal-message", pressed = false),
-            )
-        val messages =
-            mapOf(
-                "pressed-message" to createMessageData(style = "high-priority"),
-                "normal-message" to createMessageData(style = "high-priority"),
-            )
-        val styles = mapOf("high-priority" to createStyle(priority = 100))
-        val metadataStorage: MessageMetadataStorage = mock()
-        val (messagingFeature, _) =
-            createMessagingFeature(
-                styles = styles,
-                messages = messages,
-            )
-
-        `when`(metadataStorage.getMetadata()).thenReturn(metadataList)
-
-        val storage =
-            NimbusMessagingStorage(
-                testContext,
-                metadataStorage,
-                reportMalformedMessage,
-                nimbus,
-                messagingFeature,
-            )
-
-        val results = storage.getMessages()
-
-        assertEquals(2, results.size)
-
-        val message = storage.getNextMessage(HOMESCREEN, results)!!
-        assertEquals("normal-message", message.id)
-    }
-
-    @Test
-    fun `GIVEN dismissed message WHEN calling getMessages THEN filter out the dismissed message`() = runTest {
-        val metadataList =
-            mapOf(
-                "dismissed-message" to Message.Metadata(id = "dismissed-message", dismissed = true),
-                "normal-message" to Message.Metadata(id = "normal-message", dismissed = false),
-            )
-        val messages =
-            mapOf(
-                "dismissed-message" to createMessageData(style = "high-priority"),
-                "normal-message" to createMessageData(style = "high-priority"),
-            )
-        val styles = mapOf("high-priority" to createStyle(priority = 100))
-        val metadataStorage: MessageMetadataStorage = mock()
-        val (messagingFeature, _) =
-            createMessagingFeature(
-                styles = styles,
-                messages = messages,
-            )
-
-        `when`(metadataStorage.getMetadata()).thenReturn(metadataList)
-
-        val storage =
-            NimbusMessagingStorage(
-                testContext,
-                metadataStorage,
-                reportMalformedMessage,
-                nimbus,
-                messagingFeature,
-            )
-
-        val results = storage.getMessages()
-        assertEquals(2, results.size)
-
-        val message = storage.getNextMessage(HOMESCREEN, results)!!
-        assertEquals("normal-message", message.id)
-    }
-
-    @Test
     fun `GIVEN a blocked message WHEN calling getNextMessage THEN it is not returned`() = runTest {
         val message = storage.getMessage("message-1")!!
         `when`(messageHelper.evalJexl(MESSAGE_1_BLOCKED_QUERY)).thenReturn(true)
@@ -382,6 +307,31 @@ class NimbusMessagingStorageTest {
     }
 
     @Test
+    fun `GIVEN legacy pressed or dismissed messages WHEN calling getMessages THEN they are blocked and forgotten`() =
+        runTest {
+            `when`(metadataStorage.getLegacyBlockedIds()).thenReturn(setOf("pressed-message", "dismissed-message"))
+
+            storage.getMessages()
+
+            verify(events).recordEventOrThrow(1, "messaging.pressed-message.blocked")
+            verify(events).recordEventOrThrow(1, "messaging.dismissed-message.blocked")
+            verify(metadataStorage).clearLegacyBlockedIds()
+        }
+
+    @Test
+    fun `GIVEN legacy blocked messages that can't be blocked WHEN calling getMessages THEN they are not forgotten`() =
+        runTest {
+            `when`(metadataStorage.getLegacyBlockedIds()).thenReturn(setOf("pressed-message"))
+            `when`(events.recordEventOrThrow(anyLong(), anyString())).thenAnswer {
+                throw NimbusException.DatabaseNotReady("")
+            }
+
+            storage.getMessages()
+
+            verify(metadataStorage, never()).clearLegacyBlockedIds()
+        }
+
+    @Test
     fun `GIVEN a message id that can't be part of an event id WHEN calling getMessages THEN it is reported as malformed`() =
         runTest {
             val messages = mapOf("message.1" to createMessageData(), "message'2" to createMessageData())
@@ -416,7 +366,6 @@ class NimbusMessagingStorageTest {
                 "normal-message" to createMessageData(style = "high-priority"),
             )
         val styles = mapOf("high-priority" to createStyle(priority = 100, maxDisplayCount = 2))
-        val metadataStorage: MessageMetadataStorage = mock()
         val (messagingFeature, _) =
             createMessagingFeature(
                 styles = styles,
