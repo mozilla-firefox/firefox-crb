@@ -180,8 +180,10 @@ struct alignas(16) Handlers : TrailingArray<Handlers> {
 };
 
 // Min size of the jit region of a continuation stack. It must fit the largest
-// stack usage of the base frame stub (see GenerateContBaseFrameStub).
-static constexpr size_t ContStackMinJitStackSize = 48 * 1024;
+// stack usage of the base frame stub (see GenerateContBaseFrameStub), and the
+// frame of a function with the maximum number of params, which in baseline holds
+// a copy of each of them.
+static constexpr size_t ContStackMinJitStackSize = 64 * 1024;
 
 // The size of a continuation stack is determined by the system page sizes and
 // user preferences. We compute the dynamic parts once so it stays consistent
