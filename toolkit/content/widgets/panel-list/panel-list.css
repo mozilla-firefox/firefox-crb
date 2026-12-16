@@ -80,5 +80,7 @@
   padding: 0 !important;
   margin: var(--panel-separator-padding) !important;
   border: none !important;
-  border-block-start: var(--border-width) solid var(--panel-separator-color) !important;
+  /* 0.01px rounds up to one device pixel, so the separator stays a hairline
+     at every display scale. */
+  border-block-start: 0.01px solid var(--panel-separator-color) !important;
 }
