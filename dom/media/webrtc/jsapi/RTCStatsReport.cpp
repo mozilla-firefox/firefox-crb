@@ -142,8 +142,7 @@ RTCStatsTimestampMaker RTCStatsTimestampMaker::Create(
       WebrtcSystemTime() -
           webrtc::TimeDelta::Micros(
               (TimeStamp::Now() - startDomRealtime).ToMicroseconds()),
-      aPerformance->GetRTPCallerType(),
-      PerformanceService::GetOrCreate()->TimeOrigin(startDomRealtime)));
+      aPerformance->GetRTPCallerType(), aPerformance->CreationTime()));
 }
 
 /* static */
