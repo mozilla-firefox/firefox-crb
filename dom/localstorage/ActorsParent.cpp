@@ -544,7 +544,7 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> OpenStorageConnection(
     // databases only exist in private browsing, where the data is discarded
     // at the end of the session, so no explicit checkpoint is needed either;
     // the WAL is replayed if the database is reopened within the session.
-    QM_TRY(MOZ_TO_RESULT(connection->DisableCheckpointOnClose()));
+    QM_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(false)));
 
     return connection;
   }

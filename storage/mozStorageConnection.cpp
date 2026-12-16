@@ -2291,7 +2291,7 @@ nsresult Connection::initializeClone(Connection* aClone, bool aReadOnly) {
     int srv = ::sqlite3_db_config(mDBConn, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, -1,
                                   &noCheckpoint);
     if (srv == SQLITE_OK && noCheckpoint) {
-      rv = aClone->DisableCheckpointOnClose();
+      rv = aClone->SetCheckpointOnClose(false);
       NS_ENSURE_SUCCESS(rv, rv);
     }
   }
@@ -3313,7 +3313,7 @@ uint32_t Connection::DecreaseTransactionNestingLevel(
 }
 
 NS_IMETHODIMP
-Connection::DisableCheckpointOnClose() {
+Connection::SetCheckpointOnClose(bool aEnabled) {
   if (!connectionReady()) {
     return NS_ERROR_NOT_INITIALIZED;
   }
@@ -3322,8 +3322,8 @@ Connection::DisableCheckpointOnClose() {
     return rv;
   }
 
-  int srv = ::sqlite3_db_config(mDBConn, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1,
-                                nullptr);
+  int srv = ::sqlite3_db_config(mDBConn, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+                                !aEnabled, nullptr);
   return convertResultCode(srv);
 }
 

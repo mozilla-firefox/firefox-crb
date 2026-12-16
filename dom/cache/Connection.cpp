@@ -129,7 +129,7 @@ Connection::Clone(bool aReadOnly, mozIStorageConnection** aConnectionOut) {
     return rv;
   }
 
-  rv = conn->DisableCheckpointOnClose();
+  rv = conn->SetCheckpointOnClose(false);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
@@ -267,8 +267,8 @@ Connection::EnableModule(const nsACString& aModule) {
 }
 
 NS_IMETHODIMP
-Connection::DisableCheckpointOnClose() {
-  return mBase->DisableCheckpointOnClose();
+Connection::SetCheckpointOnClose(bool aEnabled) {
+  return mBase->SetCheckpointOnClose(aEnabled);
 }
 
 NS_IMETHODIMP
