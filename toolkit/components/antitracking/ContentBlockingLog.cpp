@@ -50,7 +50,6 @@ Maybe<uint32_t> ContentBlockingLog::RecordLogParent(
     const nsACString& aOrigin, uint32_t aType, bool aBlocked,
     const Maybe<ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
         aReason,
-    const nsTArray<nsCString>& aTrackingFullHashes,
     const Maybe<CanvasFingerprintingEvent>& aCanvasFingerprintingEvent) {
   MOZ_ASSERT(XRE_IsParentProcess());
 
@@ -104,16 +103,14 @@ Maybe<uint32_t> ContentBlockingLog::RecordLogParent(
 
     case nsIWebProgressListener::STATE_COOKIES_BLOCKED_TRACKER:
     case nsIWebProgressListener::STATE_COOKIES_BLOCKED_SOCIALTRACKER:
-      (void)RecordLogInternal(aOrigin, aType, blockedValue, aReason,
-                              aTrackingFullHashes);
+      (void)RecordLogInternal(aOrigin, aType, blockedValue, aReason);
       break;
 
     case nsIWebProgressListener::STATE_REPLACED_FINGERPRINTING_CONTENT:
     case nsIWebProgressListener::STATE_ALLOWED_FINGERPRINTING_CONTENT:
     case nsIWebProgressListener::STATE_REPLACED_TRACKING_CONTENT:
     case nsIWebProgressListener::STATE_ALLOWED_TRACKING_CONTENT:
-      (void)RecordLogInternal(aOrigin, aType, blockedValue, aReason,
-                              aTrackingFullHashes);
+      (void)RecordLogInternal(aOrigin, aType, blockedValue, aReason);
       break;
     case nsIWebProgressListener::STATE_ALLOWED_FONT_FINGERPRINTING:
       MOZ_ASSERT(!aBlocked,
@@ -135,7 +132,7 @@ Maybe<uint32_t> ContentBlockingLog::RecordLogParent(
       MOZ_ASSERT(!aBlocked,
                  "We don't expected to see blocked "
                  "STATE_ALLOWED_CANVAS_FINGERPRINTING");
-      entry = RecordLogInternal(aOrigin, aType, blockedValue, Nothing(), {},
+      entry = RecordLogInternal(aOrigin, aType, blockedValue, Nothing(),
                                 aCanvasFingerprintingEvent);
 
       // Replace the flag using the suspicious fingerprinting event so that we
@@ -494,7 +491,6 @@ ContentBlockingLog::OriginEntry* ContentBlockingLog::RecordLogInternal(
     const nsACString& aOrigin, uint32_t aType, bool aBlocked,
     const Maybe<ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
         aReason,
-    const nsTArray<nsCString>& aTrackingFullHashes,
     const Maybe<CanvasFingerprintingEvent>& aCanvasFingerprintingEvent) {
   DebugOnly<bool> isCookiesBlockedTracker =
       aType == nsIWebProgressListener::STATE_COOKIES_BLOCKED_TRACKER ||
@@ -524,14 +520,6 @@ ContentBlockingLog::OriginEntry* ContentBlockingLog::RecordLogInternal(
         // Don't record recorded events.  This helps compress our log.
         // We don't care about if the the reason is the same, just keep the
         // first one.
-        // Note: {aReason, aTrackingFullHashes} are not compared here and we
-        // simply keep the first for the reason, and merge hashes to make sure
-        // they can be correctly recorded.
-        for (const auto& hash : aTrackingFullHashes) {
-          if (!last.mTrackingFullHashes.Contains(hash)) {
-            last.mTrackingFullHashes.AppendElement(hash);
-          }
-        }
         return &entry;
       }
     }
@@ -540,9 +528,8 @@ ContentBlockingLog::OriginEntry* ContentBlockingLog::RecordLogInternal(
       // Cap the size at the maximum length adjustable by the pref
       entry.mData->mLogs.RemoveElementAt(0);
     }
-    entry.mData->mLogs.AppendElement(LogEntry{aType, 1u, aBlocked, aReason,
-                                              aTrackingFullHashes.Clone(),
-                                              aCanvasFingerprintingEvent});
+    entry.mData->mLogs.AppendElement(
+        LogEntry{aType, 1u, aBlocked, aReason, aCanvasFingerprintingEvent});
 
     // Check suspicious fingerprinting activities if the origin hasn't already
     // been marked.
@@ -579,9 +566,8 @@ ContentBlockingLog::OriginEntry* ContentBlockingLog::RecordLogInternal(
     MOZ_ASSERT(entry->mData->mHasSocialTrackerCookiesLoaded.isNothing());
     entry->mData->mHasSocialTrackerCookiesLoaded.emplace(aBlocked);
   } else {
-    entry->mData->mLogs.AppendElement(LogEntry{aType, 1u, aBlocked, aReason,
-                                               aTrackingFullHashes.Clone(),
-                                               aCanvasFingerprintingEvent});
+    entry->mData->mLogs.AppendElement(
+        LogEntry{aType, 1u, aBlocked, aReason, aCanvasFingerprintingEvent});
 
     // Check suspicious fingerprinting activities if the origin hasn't been
     // marked.
