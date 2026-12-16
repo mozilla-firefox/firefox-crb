@@ -487,7 +487,6 @@ add_task(async function test_open_tabs_hover_preview_setting() {
   // synthesized clicks land on the checkbox.
   await SpecialPowers.pushPrefEnv({
     set: [
-      ["sidebar.openTabsPanel.enabled", true],
       [VERTICAL_TABS_PREF, false],
       [SIDEBAR_VISIBILITY_PREF, "always-show"],
       [POSITION_SETTING_PREF, true],
