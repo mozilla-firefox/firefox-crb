@@ -19,6 +19,7 @@
 #include "Globals.h"
 #include "RedBlackTree.h"
 #include "RefPtrUtils.h"
+#include "TLS.h"
 
 // ***************************************************************************
 // Statistics data structures.
@@ -30,12 +31,24 @@ struct arena_stats_t {
   // Current number of committed pages (non madvised/decommitted)
   size_t committed = 0;
 
-  // Per-size-category statistics.
+  // Small-allocation statistics.  This tracks total amount of memory ever
+  // allocated and ever freed so that the values only ever increase and
+  // therefore updating from thread-local values will never underflow.  The
+  // amount currently allocated is allocated_small - freed_small, which may
+  // underflow, see AllocatedBytes().
   size_t allocated_small = 0;
+  size_t freed_small = 0;
 
+  // Large-allocation memory currently allocated.
   size_t allocated_large = 0;
 
   // The number of "memory operations" aka mallocs/frees.
+  uint64_t operations = 0;
+};
+
+struct arena_thread_stats_t : public BaseAllocClass {
+  size_t allocated_small = 0;
+  size_t freed_small = 0;
   uint64_t operations = 0;
 };
 
@@ -267,22 +280,34 @@ struct arena_t : public BaseAllocClass, public MallocRefCounted<arena_t> {
   // held while holding or acquiring gArenas.mPurgeListLock.
   MaybeMutex mLock MOZ_UNANNOTATED;
 
-  // The lock is required to write to fields of mStats, but it is not needed to
-  // read them, so long as inconsistents reads are okay (fields might not make
-  // sense together).
-  arena_stats_t mStats MOZ_GUARDED_BY(mLock);
+  // The lock is required to write to fields of mStats, but due to updates
+  // arriving out-of-order from different threads it is only "eventually
+  // consistent" and the amount of allocated memory may even be negative!
+  arena_stats_t mSharedStats MOZ_GUARDED_BY(mLock);
+  TLS<arena_thread_stats_t> mThreadStats;
 
-  // We can read the allocated counts from mStats without a lock:
+  // We can read the allocated counts from mStats without a lock but risk
+  // getting inconsistent data.
   size_t AllocatedBytes() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
-    return mStats.allocated_small + mStats.allocated_large;
+    // If thread A allocates an object, and thread B frees it, B updates the
+    // shared stats but A does not, then the amount of allocated memory can
+    // underflow.  So ensure that it doesn't.
+    size_t allocated_small = mSharedStats.allocated_small;
+    size_t freed_small = mSharedStats.freed_small;
+    size_t small =
+        allocated_small >= freed_small ? allocated_small - freed_small : 0;
+
+    return small + mSharedStats.allocated_large;
   }
 
   bool IsEmpty() const { return AllocatedBytes() == 0; }
 
   // We can read the operations field from mStats without a lock:
   uint64_t Operations() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
-    return mStats.operations;
+    return mSharedStats.operations;
   }
+
+  void UpdateSharedStats(arena_thread_stats_t* stats) MOZ_REQUIRES(mLock);
 
   // This is a thread local arena.
   bool IsThreadLocal() const { return mId != 0 && !mIsPrivate; }
@@ -551,7 +576,8 @@ struct arena_t : public BaseAllocClass, public MallocRefCounted<arena_t> {
   void* Palloc(size_t aAlignment, size_t aSize) MOZ_EXCLUDES(mLock);
 
   inline void DallocSmall(arena_chunk_t* aChunk, void* aPtr,
-                          arena_chunk_map_t* aMapElm) MOZ_REQUIRES(mLock);
+                          arena_chunk_map_t* aMapElm, TLSThread* aThread)
+      MOZ_REQUIRES(mLock);
 
   void DallocLarge(arena_chunk_t* aChunk, void* aPtr) MOZ_REQUIRES(mLock);
 
