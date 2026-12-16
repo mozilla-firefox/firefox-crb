@@ -154,6 +154,7 @@ android-arm-lite/opt:
         job-name: android-arm-lite-opt
     attributes:
         enable-full-crashsymbols: true
+        skip-verify-test-packaging: true
     treeherder:
         platform: android-5-0-armv7/opt
         symbol: Bl
@@ -161,6 +162,7 @@ android-arm-lite/opt:
     worker:
         env:
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
+            MOZ_AUTOMATION_PACKAGE_TESTS: "1"
             PERFHERDER_EXTRA_OPTIONS: lite
     mozconfig:
         platform: android-arm-lite
@@ -338,6 +340,7 @@ android-aarch64-lite/opt:
         job-name: android-aarch64-lite-opt
     attributes:
         enable-full-crashsymbols: true
+        skip-verify-test-packaging: true
     treeherder:
         platform: android-5-0-aarch64/opt
         symbol: Bl
@@ -345,6 +348,7 @@ android-aarch64-lite/opt:
     worker:
         env:
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
+            MOZ_AUTOMATION_PACKAGE_TESTS: "1"
             PERFHERDER_EXTRA_OPTIONS: lite
     mozconfig:
         platform: android-aarch64-lite
