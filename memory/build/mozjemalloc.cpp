@@ -1530,8 +1530,8 @@ size_t arena_t::ExtraCommitPages(size_t aReqPages, size_t aRemainingPages) {
 #endif
 
 void arena_t::UpdateSharedStats(TLSThread* aThread) {
-  if (mThreadStats.Get(aThread)) {
-    UpdateSharedStats(mThreadStats.Get(aThread));
+  if (mThreadStats[aThread]) {
+    UpdateSharedStats(mThreadStats[aThread].get());
   }
 }
 
@@ -1542,6 +1542,11 @@ void arena_t::UpdateSharedStats(arena_thread_stats_t* stats) {
   stats->freed_small = 0;
   mSharedStats.operations += stats->operations;
   stats->operations = 0;
+}
+
+arena_thread_stats_t::~arena_thread_stats_t() {
+  MutexAutoLock lock(mArena->mLock);
+  mArena->UpdateSharedStats(this);
 }
 
 arena_chunk_t* arena_t::PurgeGetSpareChunk(PurgeStats& aStats)
@@ -2528,7 +2533,10 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
   }
 
   if (thread) {
-    arena_thread_stats_t* stats = mThreadStats.Get(thread);
+    if (!mThreadStats[thread]) {
+      mThreadStats[thread] = std::make_unique<arena_thread_stats_t>(this);
+    }
+    UniquePtr<arena_thread_stats_t>& stats = mThreadStats[thread];
     stats->allocated_small += aSize;
     stats->operations++;
   }
@@ -3005,7 +3013,10 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
     // This is still done within the lock, doing it outside the lock adds
     // too much incidental complexity.  This will probably change in the
     // future.
-    arena_thread_stats_t* stats = mThreadStats.Get(aThread);
+    if (!mThreadStats[aThread]) {
+      mThreadStats[aThread] = std::make_unique<arena_thread_stats_t>(this);
+    }
+    UniquePtr<arena_thread_stats_t>& stats = mThreadStats[aThread];
     stats->freed_small += size;
     stats->operations++;
   } else {
@@ -4341,9 +4352,11 @@ inline void MozJemalloc::jemalloc_stats_lite(jemalloc_stats_lite_t* aStats) {
     // isn't enough to get consistent results across multiple threads, but it
     // helps.
     if (thread) {
-      arena_thread_stats_t* stats = arena->mThreadStats.Get(thread);
-      aStats->allocated_bytes += stats->allocated_small - stats->freed_small;
-      aStats->num_operations += stats->operations;
+      UniquePtr<arena_thread_stats_t>& stats = arena->mThreadStats[thread];
+      if (stats) {
+        aStats->allocated_bytes += stats->allocated_small - stats->freed_small;
+        aStats->num_operations += stats->operations;
+      }
     }
   }
 }

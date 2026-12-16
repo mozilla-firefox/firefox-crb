@@ -46,10 +46,15 @@ struct arena_stats_t {
   uint64_t operations = 0;
 };
 
-struct arena_thread_stats_t : public BaseAllocClass {
+struct arena_thread_stats_t : public TLSData {
   size_t allocated_small = 0;
   size_t freed_small = 0;
   uint64_t operations = 0;
+
+  RefPtr<arena_t> mArena;
+
+  explicit arena_thread_stats_t(arena_t* aArena) : mArena(aArena) {}
+  virtual ~arena_thread_stats_t();
 };
 
 // Describe size classes to which allocations are rounded up to.
