@@ -57,9 +57,11 @@ object HomeMenuConfiguration {
         customizedSectionsInfo: Map<String, CustomizedSectionInfo> = emptyMap(),
     ): List<MenuSectionConfiguration> {
         val shownSections =
-            defaultSections().filterNot {
-                it.id == EXTENSIONS_GROUP_ID && !isExtensionsShownInBrowserMenu(customizedSectionsInfo)
-            }
+            defaultSections()
+                .filterNot { it.id == EXTENSIONS_GROUP_ID && !isExtensionsShownInBrowserMenu(customizedSectionsInfo) }
+                .map {
+                    if (it.id == ACCOUNTS_AND_SETTINGS_GROUP_ID) it.withBrowserMenuItems(customizedSectionsInfo) else it
+                }
         if (customizationInfo == null) return shownSections
 
         val (promoBanner, following) = shownSections.partition { it.id == PROMO_BANNER_GROUP_ID }
@@ -87,6 +89,23 @@ object HomeMenuConfiguration {
 
         val shownItems = sections(customizationInfo, customizedSectionsInfo).flatMap { it.items }
         return notificationItems.any { it in shownItems }
+    }
+
+    /**
+     * This section with the order and visibility of its items in the browser menu. Customize homepage, which the
+     * browser menu does not have, follows the Mozilla account, or comes first if that is hidden.
+     */
+    private fun MenuSectionConfiguration.withBrowserMenuItems(
+        customizedSectionsInfo: Map<String, CustomizedSectionInfo>
+    ): MenuSectionConfiguration {
+        val sectionInfo = customizedSectionsInfo[BrowserMenuConfiguration.ACCOUNTS_AND_SETTINGS_GROUP_ID] ?: return this
+
+        val browserItems = items.filterNot { it == CustomizeHomepage }.associateBy { it.id }
+        val customizedItems = sectionInfo.items.mapNotNull { browserItems[it.id] }
+        val accountIndex = customizedItems.indexOf(MozillaAccount)
+        return copy(
+            items = customizedItems.take(accountIndex + 1) + CustomizeHomepage + customizedItems.drop(accountIndex + 1)
+        )
     }
 
     /** Whether Extensions is shown in the Tools section of the browser menu. */
