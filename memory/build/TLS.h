@@ -7,7 +7,9 @@
 
 #include "BaseArray.h"
 #include "Mutex.h"
+#include "RefPtrUtils.h"
 
+#include "mozilla/Maybe.h"
 #include "mozilla/ThreadLocal.h"
 #include "mozilla/UniquePtr.h"
 
@@ -85,6 +87,38 @@ typedef uint32_t TLSVarId;
 
 class TLSManager;
 
+// Before a TLS veriable can be truely destroyed all the threads with local
+// versions must first "flush" their local data.  To facilicate this the TLS
+// store is "versioned".  When a variable is destroyed the version is
+// incremented, threads check if they're at the current version, if not they
+// catch up by applying changes.  If version N destroys a variable, then a
+// thread flushes its local copy when moving from version N-1 to N.  Once no
+// more threads are at version <= N, then the variable can be finally
+// deleted.
+//
+// Versions are represented by a singly linked list of version objects.
+// Each object links to the "next" version with a RefPtr and threads
+// hold a RefPtr of the most recent version they've seen, in this way a
+// Version is destroyed when no more threads need that information and
+// therefore its refcount will be zero.
+class TLSVersion : public BaseAllocClass, public MallocRefCounted<TLSVersion> {
+ public:
+  constexpr TLSVersion() {}
+
+  void VariableDying(TLSVarId aDyingVar);
+
+  RefPtr<TLSVersion> Next() { return mNext; }
+
+  TLSVarId GetDyingVar() {
+    MOZ_ASSERT(mDyingVar);
+    return mDyingVar.value();
+  }
+
+ private:
+  mozilla::Maybe<TLSVarId> mDyingVar;
+  RefPtr<TLSVersion> mNext;
+};
+
 class TLSData : public BaseAllocClass {
  public:
   // When a thread terminates the TLS data in that thread gets deleted.
@@ -134,6 +168,8 @@ class TLSThread : public BaseAllocClass {
   static thread_local uintptr_t sThreadStatus;
 #endif
 
+  RefPtr<TLSVersion> mVersion;
+
  public:
   constexpr TLSThread() {}
   ~TLSThread() {
@@ -159,6 +195,12 @@ class TLSThread : public BaseAllocClass {
 
     return mData[aId];
   }
+
+  inline bool NeedsUpdate(void* aSharedVersion) {
+    return mVersion.get() != aSharedVersion;
+  }
+
+  void Update(RefPtr<TLSVersion> aSharedVersion);
 
  private:
   enum Status : uintptr_t {
@@ -257,14 +299,35 @@ class TLSManager {
 
   // Get the TLSThread object for this thread.  If it returns null then this
   // TLS or this thread is not initialised and TLS isn't available.
-  TLSThread* GetThread() {
+  inline TLSThread* GetThread() {
     // Avoid using TLS during static initialisation by checking
     // mIsInitialised.
     if (!mIsInitialised) {
       return nullptr;
     }
 
-    return TLSThread::GetThread();
+    TLSThread* thread = TLSThread::GetThread();
+    if (!thread) {
+      return nullptr;
+    }
+
+    // Read the version without disturbing the ref count since this is the
+    // hot path, cast it to void to show that it won't be defererenced.
+    MOZ_PUSH_IGNORE_THREAD_SAFETY
+    void* first_read = mVersion.get();
+    MOZ_POP_THREAD_SAFETY
+    if (MOZ_UNLIKELY(thread->NeedsUpdate(first_read))) {
+      RefPtr<TLSVersion> version;
+      {
+        AutoLock lock(mMutex);
+        // Re-read the version with the lock held.
+        version = mVersion.get();
+      }
+      // Run update without the lock.
+      thread->Update(version);
+    }
+
+    return thread;
   }
 
   // Create a new TLS variable.
@@ -279,6 +342,10 @@ class TLSManager {
     return mNextVarId;
   }
 
+  void VariableDying(TLSVarId aVar);
+
+  TLSVersion* LatestVersion() MOZ_REQUIRES(mMutex) { return mVersion; }
+
  private:
   TLSVarId NewVarId() {
     MutexAutoLock lock(mMutex);
@@ -290,6 +357,10 @@ class TLSManager {
   Mutex mMutex;
 
   TLSVarId mNextVarId MOZ_GUARDED_BY(mMutex) = 0;
+
+  // This is atomic AND guarded by the lock.  It is only ever updated with
+  // the lock but it may be read without the lock in GetThread().
+  AtomicRefPtr<TLSVersion> mVersion MOZ_GUARDED_BY(mMutex);
 };
 
 extern TLSManager gTLS;
@@ -299,6 +370,17 @@ class TLS {
  public:
   // TLS variables start uninitialised.
   constexpr TLS() {}
+  ~TLS() { PrepareForDeath(); }
+
+  void PrepareForDeath() {
+    if (!mDying && mInitialised) {
+      // We cannot destroy other threads TLS data on this thread.  Work
+      // thorugh the TLS manager to let those threads destroy their own
+      // data.
+      gTLS.VariableDying(mVarId);
+    }
+    mDying = true;
+  }
 
   mozilla::UniquePtr<T>& operator[](TLSThread* aThread) {
     MOZ_ASSERT(mInitialised);
@@ -308,38 +390,32 @@ class TLS {
   TLS(const TLS<T>&) = delete;
   TLS<T>& operator=(const TLS<T>&) = delete;
 
-  TLS(TLS<T>&& aOther) : mVarId(aOther.mVarId) {
-#ifdef MOZ_DEBUG
-    mInitialised = aOther.mInitialised;
+  TLS(TLS<T>&& aOther)
+      : mVarId(aOther.mVarId),
+        mInitialised(aOther.mInitialised),
+        mDying(aOther.mDying) {
     aOther.mInitialised = false;
-#endif
   }
-
   TLS<T>& operator=(TLS<T>&& aOther) {
+    PrepareForDeath();
+
     mVarId = aOther.mVarId;
-#ifdef MOZ_DEBUG
     mInitialised = aOther.mInitialised;
+    mDying = aOther.mDying;
+
     aOther.mInitialised = false;
-#endif
+
     return *this;
   }
 
  private:
-  explicit TLS(TLSVarId aVarId)
-      : mVarId(aVarId)
-#ifdef MOZ_DEBUG
-        ,
-        mInitialised(true)
-#endif
-  {
-  }
+  explicit TLS(TLSVarId aVarId) : mVarId(aVarId), mInitialised(true) {}
 
   // Should there be copy/move constructors?
 
   TLSVarId mVarId = 0;
-#ifdef MOZ_DEBUG
   bool mInitialised = false;
-#endif
+  bool mDying = false;
 
   friend class TLSManager;
 };
