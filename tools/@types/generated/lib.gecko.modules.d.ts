@@ -479,6 +479,7 @@ export interface Modules {
   "moz-src:///browser/components/search/SearchOneOffs.sys.mjs": typeof import("moz-src:///browser/components/search/SearchOneOffs.sys.mjs"),
   "moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs": typeof import("moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs"),
   "moz-src:///browser/components/search/SearchUIUtils.sys.mjs": typeof import("moz-src:///browser/components/search/SearchUIUtils.sys.mjs"),
+  "moz-src:///browser/components/sessionstore/HistoryStateLimit.sys.mjs": typeof import("moz-src:///browser/components/sessionstore/HistoryStateLimit.sys.mjs"),
   "moz-src:///browser/components/sessionstore/PageWireframes.sys.mjs": typeof import("moz-src:///browser/components/sessionstore/PageWireframes.sys.mjs"),
   "moz-src:///browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs": typeof import("moz-src:///browser/components/sessionstore/RecentlyClosedTabsAndWindowsMenuUtils.sys.mjs"),
   "moz-src:///browser/components/sessionstore/RunState.sys.mjs": typeof import("moz-src:///browser/components/sessionstore/RunState.sys.mjs"),

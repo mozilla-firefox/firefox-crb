@@ -24,23 +24,54 @@ export var SessionHistory = Object.freeze({
     return SessionHistoryInternal.isEmpty(docShell);
   },
 
-  collectFromParent(uri, documentHasChildNodes, history, aFromIdx = -1) {
+  /**
+   * @param {string} uri
+   * @param {boolean} documentHasChildNodes
+   * @param {nsISHistory} history
+   * @param {number} [aFromIdx]
+   *        Only entries after this index are collected.
+   * @param {Function} [serializeState]
+   *        Called with each serialized entry that has history state, as a raw
+   *        nsIStructuredCloneContainer in its `stateData` field. It must
+   *        replace `stateData` with a serializable value or remove it. By
+   *        default, the state is stored as base64 in `structuredCloneState`.
+   */
+  collectFromParent(
+    uri,
+    documentHasChildNodes,
+    history,
+    aFromIdx = -1,
+    serializeState = SessionHistoryInternal.encodeStateAsBase64
+  ) {
     return SessionHistoryInternal.collectCommon(
       uri,
       documentHasChildNodes,
       history,
-      aFromIdx
+      aFromIdx,
+      serializeState
     );
   },
 
-  collectNonWebControlledLoadingSession(browsingContext) {
+  collectNonWebControlledLoadingSession(
+    browsingContext,
+    serializeState = SessionHistoryInternal.encodeStateAsBase64
+  ) {
     return SessionHistoryInternal.collectNonWebControlledLoadingSession(
-      browsingContext
+      browsingContext,
+      serializeState
     );
   },
 
-  restoreFromParent(history, tabData) {
-    return SessionHistoryInternal.restore(history, tabData);
+  /**
+   * @param {nsISHistory} history
+   * @param {object} tabData
+   * @param {Function} [getStateData]
+   *        Called with each entry that has no `structuredCloneState`. Returns
+   *        an nsIStructuredCloneContainer to restore as its history state, or
+   *        null.
+   */
+  restoreFromParent(history, tabData, getStateData = null) {
+    return SessionHistoryInternal.restore(history, tabData, getStateData);
   },
 });
 
@@ -69,7 +100,13 @@ var SessionHistoryInternal = {
     return uri == "about:blank" && history.count == 0;
   },
 
-  collectCommon(uri, documentHasChildNodes, shistory, aFromIdx) {
+  collectCommon(
+    uri,
+    documentHasChildNodes,
+    shistory,
+    aFromIdx,
+    serializeState
+  ) {
     let data = {
       entries: [],
       requestedIndex: shistory.requestedIndex + 1,
@@ -89,7 +126,7 @@ var SessionHistoryInternal = {
           skippedCount++;
           continue;
         }
-        let entry = this.serializeEntry(shEntry);
+        let entry = this.serializeEntry(shEntry, serializeState);
         data.entries.push(entry);
       }
 
@@ -121,7 +158,7 @@ var SessionHistoryInternal = {
     return data;
   },
 
-  collectNonWebControlledLoadingSession(browsingContext) {
+  collectNonWebControlledLoadingSession(browsingContext, serializeState) {
     if (
       browsingContext.sessionHistory?.count === 0 &&
       browsingContext.nonWebControlledLoadingURI &&
@@ -130,7 +167,8 @@ var SessionHistoryInternal = {
       return {
         entries: [
           this.serializeEntry(
-            browsingContext.mostRecentLoadingSessionHistoryEntry
+            browsingContext.mostRecentLoadingSessionHistoryEntry,
+            serializeState
           ),
         ],
         // Set 1 to the index, as the array of session entries is 1-based.
@@ -143,14 +181,21 @@ var SessionHistoryInternal = {
     return null;
   },
 
+  encodeStateAsBase64(entry) {
+    entry.structuredCloneState = entry.stateData.getDataAsBase64();
+    delete entry.stateData;
+  },
+
   /**
    * Get an object that is a serialized representation of a History entry.
    *
    * @param shEntry
    *        nsISHEntry instance
+   * @param serializeState
+   *        See SessionHistory.collectFromParent().
    * @return object
    */
-  serializeEntry(shEntry) {
+  serializeEntry(shEntry, serializeState) {
     let entry = { url: shEntry.URI.displaySpec, title: shEntry.title };
 
     if (shEntry.isSubFrame) {
@@ -262,8 +307,8 @@ var SessionHistoryInternal = {
     entry.docIdentifier = shEntry.bfcacheID;
 
     if (shEntry.stateData != null) {
-      let stateData = shEntry.stateData;
-      entry.structuredCloneState = stateData.getDataAsBase64();
+      entry.stateData = shEntry.stateData;
+      serializeState(entry);
     }
 
     if (shEntry.wireframe != null) {
@@ -276,7 +321,7 @@ var SessionHistoryInternal = {
         let child = shEntry.GetChildAt(i);
 
         if (child) {
-          children.push(this.serializeEntry(child));
+          children.push(this.serializeEntry(child, serializeState));
         }
       }
 
@@ -332,7 +377,7 @@ var SessionHistoryInternal = {
    *        The tabdata including all history entries.
    * @return A reference to the docShell's nsISHistory interface.
    */
-  restore(history, tabData) {
+  restore(history, tabData, getStateData) {
     if (history.count > 0) {
       history.purgeHistory(history.count);
     }
@@ -349,7 +394,13 @@ var SessionHistoryInternal = {
         // javascript: URIs don't enter SH anymore, this could crash.
         continue;
       }
-      let shEntry = this.deserializeEntry(entry, idMap, docIdentMap, history);
+      let shEntry = this.deserializeEntry(
+        entry,
+        idMap,
+        docIdentMap,
+        history,
+        getStateData
+      );
 
       // To enable a smooth migration, we treat values of null/undefined as having
       // user interaction (because we don't want to hide all session history that was
@@ -383,9 +434,13 @@ var SessionHistoryInternal = {
    *        Hash for ensuring unique frame IDs
    * @param docIdentMap
    *        Hash to ensure reuse of BFCache entries
+   * @param shistory
+   *        The session history the entry is created for
+   * @param getStateData
+   *        See SessionHistory.restoreFromParent().
    * @returns {nsISHEntry}
    */
-  deserializeEntry(entry, idMap, docIdentMap, shistory) {
+  deserializeEntry(entry, idMap, docIdentMap, shistory, getStateData) {
     var shEntry = shistory.createEntry();
 
     shEntry.URI = Services.io.newURI(entry.url);
@@ -488,12 +543,17 @@ var SessionHistoryInternal = {
     }
 
     if (entry.structuredCloneState) {
-      var stateData = Cc[
+      let stateData = Cc[
         "@mozilla.org/docshell/structured-clone-container;1"
       ].createInstance(Ci.nsIStructuredCloneContainer);
 
       stateData.initFromBase64(entry.structuredCloneState);
       shEntry.stateData = stateData;
+    } else {
+      let stateData = getStateData?.(entry);
+      if (stateData) {
+        shEntry.stateData = stateData;
+      }
     }
 
     if (entry.scrollRestorationIsManual) {
@@ -600,7 +660,8 @@ var SessionHistoryInternal = {
             entry.children[i],
             idMap,
             childDocIdents,
-            shistory
+            shistory,
+            getStateData
           ),
           i
         );
