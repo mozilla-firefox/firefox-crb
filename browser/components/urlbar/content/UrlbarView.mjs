@@ -18,6 +18,7 @@ const { XPCOMUtils } =
     : ChromeUtils.importESModule("resource://gre/modules/XPCOMUtils.sys.mjs");
 
 const lazy = XPCOMUtils?.declareLazy({
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   UrlbarSearchOneOffs:
     "moz-src:///browser/components/urlbar/UrlbarSearchOneOffs.sys.mjs",
 });
@@ -3923,7 +3924,8 @@ export class UrlbarView {
       splitview &&
       !splitview.tabs.some(
         tab => tab.linkedBrowser.currentURI.spec === result.payload.url
-      );
+      ) &&
+      !this.#isSwitchTabTargetPinned(result);
     this.#l10nCache.setElementL10n(actionNode, {
       id: shouldMoveTabToSplitView
         ? "urlbar-result-action-move-tab-to-split-view"
@@ -3937,6 +3939,39 @@ export class UrlbarView {
 
     this.#updateUserContextAction(item, result);
     this.#updateTabGroupAction(item, result);
+  }
+
+  /**
+   * Whether picking the result would switch to a pinned tab. Mirrors how
+   * URILoadingHelper.switchToTabHavingURI chooses the tab.
+   *
+   * @param {UrlbarResult} result
+   *   The switch-to-tab result.
+   * @returns {boolean}
+   */
+  #isSwitchTabTargetPinned(result) {
+    let { url, userContext } = result.payload;
+    let userContextId = userContext?.id ?? 0;
+    let matches = tab =>
+      tab.linkedBrowser.currentURI.spec === url &&
+      (!UrlbarShared.isNonPrivateUserContextId(userContextId) ||
+        tab.userContextId == userContextId);
+    let { browserWindow, isPrivate } = this.input;
+    let windows = [
+      browserWindow,
+      ...lazy.BrowserWindowTracker.getOrderedWindows({
+        private: isPrivate,
+      }).filter(win => win != browserWindow && !win.closed),
+    ];
+    let pinnedMatchIndex = windows.findIndex(({ gBrowser }) =>
+      gBrowser.tabs.slice(0, gBrowser.pinnedTabCount).some(matches)
+    );
+    return (
+      pinnedMatchIndex != -1 &&
+      !windows
+        .slice(0, pinnedMatchIndex)
+        .some(win => win.gBrowser.tabs.some(matches))
+    );
   }
 
   // Proton only

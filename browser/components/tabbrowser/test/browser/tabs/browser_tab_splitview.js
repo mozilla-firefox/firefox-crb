@@ -457,6 +457,30 @@ add_task(async function test_splitview_replaceTab_activates_panels() {
   BrowserTestUtils.removeTab(tab1);
 });
 
+add_task(async function test_splitview_replaceTab_ignores_pinned_tab() {
+  const tab1 = await addTabAndLoadBrowser();
+  const tab2 = await addTabAndLoadBrowser();
+  const pinnedTab = await addTabAndLoadBrowser();
+  gBrowser.pinTab(pinnedTab);
+  await BrowserTestUtils.switchTab(gBrowser, tab1);
+
+  const splitView = gBrowser.addTabSplitView([tab1, tab2]);
+  splitView.replaceTab(tab1, pinnedTab);
+
+  Assert.deepEqual(
+    splitView.tabs,
+    [tab1, tab2],
+    "Split view keeps its tabs when asked to replace one with a pinned tab"
+  );
+  Assert.equal(gBrowser.selectedTab, tab1, "The selected tab is unchanged");
+  Assert.ok(tab1.isConnected, "The tab that was to be replaced is not closed");
+
+  splitView.close();
+  BrowserTestUtils.removeTab(tab1);
+  BrowserTestUtils.removeTab(tab2);
+  BrowserTestUtils.removeTab(pinnedTab);
+});
+
 add_task(async function test_split_view_preserves_multiple_pairings() {
   info("Create four tabs for two split view pairings.");
   const tab1 = await addTabAndLoadBrowser();
