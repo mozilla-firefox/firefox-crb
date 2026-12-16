@@ -807,44 +807,6 @@ constexpr nsresult mapNoDeviceSpaceError(nsresult aRv) {
   return aRv;
 }
 
-void CheckpointBeforeCloseOnIOThread(
-    mozIStorageConnection& aConnection, nsIFile& aDatabaseFile,
-    const quota::OriginMetadata& aOriginMetadata, int64_t aDirectoryLockId) {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(
-      const auto& path,
-      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsString, aDatabaseFile, GetPath),
-      QM_VOID);
-  QM_TRY_INSPECT(const auto& walFile, QM_NewLocalFile(path + u"-wal"_ns),
-                 QM_VOID);
-  QM_TRY_INSPECT(
-      const int64_t& walSize,
-      QM_OR_ELSE_LOG_VERBOSE_IF(
-          MOZ_TO_RESULT_INVOKE_MEMBER(walFile, GetFileSize),
-          IsSpecificError<NS_ERROR_FILE_NOT_FOUND>, (ErrToOk<0, int64_t>)),
-      QM_VOID);
-  if (!walSize) {
-    return;
-  }
-
-  quota::WriteLease writeLease;
-  // Origin initialization uses untracked connections and measures usage after
-  // closing them. Other best-effort connections need a lease to checkpoint.
-  if (aDirectoryLockId >= 0 &&
-      IsBestEffortPersistenceType(aOriginMetadata.mPersistenceType)) {
-    QuotaManager* const quotaManager = QuotaManager::Get();
-    MOZ_ASSERT(quotaManager);
-    QM_TRY_UNWRAP(writeLease,
-                  quotaManager->AcquireWriteLeaseOnIOThread(aOriginMetadata),
-                  QM_VOID);
-  }
-
-  // Match SQLite's last-connection close by reclaiming the WAL as well.
-  QM_WARNONLY_TRY(MOZ_TO_RESULT(
-      aConnection.ExecuteSimpleSQL("PRAGMA wal_checkpoint(TRUNCATE);"_ns)));
-}
-
 Result<MovingNotNull<nsCOMPtr<mozIStorageConnection>>, nsresult>
 CreateStorageConnection(nsIFile& aDBFile, nsIFile& aFMDirectory,
                         const nsAString& aName,
@@ -899,12 +861,9 @@ CreateStorageConnection(nsIFile& aDBFile, nsIFile& aFMDirectory,
                                   *storageService, *dbFileUrl, aTelemetryId));
   }
 
-  QM_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(false)));
-
-  auto checkpointOnFailure = MakeScopeExit([&] {
-    CheckpointBeforeCloseOnIOThread(*connection, aDBFile, aOriginMetadata,
-                                    aDirectoryLockId);
-  });
+  // Tracked callers hold a write lease until the connection is closed.
+  auto closeOnFailure =
+      MakeScopeExit([&] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
 
   QM_TRY(MOZ_TO_RESULT(SetDefaultPragmas(*connection)));
   QM_TRY(MOZ_TO_RESULT(connection->EnableModule("filesystem"_ns)));
@@ -1099,7 +1058,7 @@ CreateStorageConnection(nsIFile& aDBFile, nsIFile& aFMDirectory,
     QM_TRY(MOZ_TO_RESULT(SetJournalMode(*connection)));
   }
 
-  checkpointOnFailure.release();
+  closeOnFailure.release();
   return WrapMovingNotNullUnchecked(std::move(connection));
 }
 
@@ -1233,9 +1192,7 @@ class DatabaseConnection final : public CachingDatabaseConnection {
   void DoIdleProcessing(bool aNeedsCheckpoint,
                         const Atomic<bool>& aInterrupted);
 
-  void CheckpointBeforeClose();
-
-  void Close();
+  void Close(bool aCheckpointOnClose);
 
   nsresult DisableQuotaChecks();
 
@@ -7464,19 +7421,7 @@ Result<uint32_t, nsresult> DatabaseConnection::GetFreelistCount(
   return uint32_t(freelistCount);
 }
 
-void DatabaseConnection::CheckpointBeforeClose() {
-  AssertIsOnConnectionThread();
-
-  if (mInReadTransaction) {
-    QM_WARNONLY_TRY(MOZ_TO_RESULT(
-        MutableStorageConnection().ExecuteSimpleSQL("ROLLBACK;"_ns)));
-    mInReadTransaction = false;
-  }
-
-  QM_WARNONLY_TRY(QM_TO_RESULT(CheckpointInternal(CheckpointMode::Truncate)));
-}
-
-void DatabaseConnection::Close() {
+void DatabaseConnection::Close(bool aCheckpointOnClose) {
   AssertIsOnConnectionThread();
   MOZ_ASSERT(!mDEBUGSavepointCount);
   MOZ_DIAGNOSTIC_ASSERT(!mInWriteTransaction);
@@ -7487,6 +7432,11 @@ void DatabaseConnection::Close() {
     MOZ_ALWAYS_SUCCEEDS(
         MutableStorageConnection().RemoveFunction("update_refcount"_ns));
     mUpdateRefcountFunction = nullptr;
+  }
+
+  if (aCheckpointOnClose) {
+    QM_WARNONLY_TRY(
+        MOZ_TO_RESULT(MutableStorageConnection().SetCheckpointOnClose(true)));
   }
 
   CachingDatabaseConnection::Close();
@@ -8860,11 +8810,7 @@ ConnectionPool::CloseConnectionRunnable::Run() {
     if (mDatabaseInfo.mConnection) {
       mDatabaseInfo.AssertIsOnConnectionThread();
 
-      if (mDatabaseInfo.mCloseWriteLease.isSome()) {
-        mDatabaseInfo.mConnection->CheckpointBeforeClose();
-      }
-
-      mDatabaseInfo.mConnection->Close();
+      mDatabaseInfo.mConnection->Close(mDatabaseInfo.mCloseWriteLease.isSome());
 
       IDB_DEBUG_LOG(("ConnectionPool closed connection 0x%p",
                      mDatabaseInfo.mConnection.get()));
@@ -12403,10 +12349,8 @@ nsresult DatabaseFileManager::InitDirectory(
                                             /* aDirectoryLockId */ -1,
                                             aTelemetryId, Nothing{}));
 
-      auto checkpointOnClose = MakeScopeExit([&] {
-        CheckpointBeforeCloseOnIOThread(*connection, aDatabaseFile,
-                                        aOriginMetadata, -1);
-      });
+      auto closeConnection =
+          MakeScopeExit([&] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
 
       mozStorageTransaction transaction(connection.get(), false);
 
@@ -14369,8 +14313,7 @@ void DatabaseMaintenance::PerformMaintenanceOnDatabase() {
 
   auto autoClearConnection = MakeScopeExit([&]() {
     if (!IsAborted()) {
-      QM_WARNONLY_TRY(MOZ_TO_RESULT(
-          connection->ExecuteSimpleSQL("PRAGMA wal_checkpoint(TRUNCATE);"_ns)));
+      QM_WARNONLY_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(true)));
     }
 
     auto sharedStorageConnectionLocked = mSharedStorageConnection.Lock();
@@ -16114,8 +16057,6 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
                                         mTelemetryId, maybeKey));
 
   const auto closeConnection = [&] {
-    CheckpointBeforeCloseOnIOThread(*connection, *dbFile, mOriginMetadata,
-                                    mDirectoryLockId);
     MOZ_ALWAYS_SUCCEEDS(connection->Close());
   };
   auto autoCloseConnection = MakeScopeExit([&] { closeConnection(); });
@@ -17722,10 +17663,8 @@ nsresult GetDatabasesOp::DoDatabaseWork() {
                                 mOriginMetadata, mDirectoryLockId,
                                 TelemetryIdForFile(databaseFile), Nothing{}));
 
-    auto checkpointOnClose = MakeScopeExit([&] {
-      CheckpointBeforeCloseOnIOThread(*connection, *databaseFile,
-                                      mOriginMetadata, mDirectoryLockId);
-    });
+    auto closeConnection =
+        MakeScopeExit([&] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
 
     {
       // Load version information.
