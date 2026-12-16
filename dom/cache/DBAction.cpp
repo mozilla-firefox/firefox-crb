@@ -214,7 +214,7 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> OpenDBConnection(
                       OpenDatabaseWithFileURL, dbFileUrl, ""_ns,
                       mozIStorageService::CONNECTION_DEFAULT));
     if (aCheckpointOnClose == CheckpointOnClose::Disabled) {
-      QM_TRY(MOZ_TO_RESULT(conn->DisableCheckpointOnClose()));
+      QM_TRY(MOZ_TO_RESULT(conn->SetCheckpointOnClose(false)));
     }
     return conn;
   };
