@@ -2090,7 +2090,11 @@ static void EmitActivateResumeBase(MacroAssembler& masm, Register instance,
 static void EmitCallContUnwind(MacroAssembler& masm, Register instance,
                                Register handlers) {
   MOZ_ASSERT(instance == InstanceReg);
-  masm.Push(instance);
+  // Save the instance around the call without masm.Push: the baseline
+  // compiler reaches here with the machine stack pointer on arm64, which Push
+  // cannot adjust by less than the 16 byte stack alignment.
+  masm.reserveStack(WasmStackAlignment);
+  masm.storePtr(instance, Address(masm.getStackPointer(), 0));
   int32_t framePushedAfterInstance = masm.framePushed();
 
   masm.setupWasmABICall(wasm::SymbolicAddress::ContUnwind);
@@ -2100,7 +2104,8 @@ static void EmitCallContUnwind(MacroAssembler& masm, Register instance,
   masm.callWithABI(wasm::BytecodeOffset(0), wasm::SymbolicAddress::ContUnwind,
                    mozilla::Some(instanceOffset), ABIType::General);
 
-  masm.Pop(instance);
+  masm.loadPtr(Address(masm.getStackPointer(), 0), instance);
+  masm.freeStack(WasmStackAlignment);
 #  if JS_CODEGEN_ARM64
   masm.syncStackPtr();
 #  endif
