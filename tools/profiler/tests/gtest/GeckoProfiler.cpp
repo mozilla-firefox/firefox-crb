@@ -6333,3 +6333,54 @@ TEST(GeckoProfiler, ExitProfileInfosAndDiscard)
 
   EXPECT_TRUE(profiler_get_exit_profile_infos().IsEmpty());
 }
+
+namespace {
+
+struct GlobalLimitItem {
+  TimeStamp mTimeStamp;
+  size_t mBytes;
+};
+
+auto MakeGlobalLimitItemMaker() {
+  return [start = TimeStamp::Now()](int aMs, size_t aBytes) {
+    return GlobalLimitItem{start + TimeDuration::FromMilliseconds(aMs), aBytes};
+  };
+}
+
+}  // namespace
+
+TEST(GeckoProfiler, GlobalLimitOldestFirstAcrossBoth)
+{
+  const auto At = MakeGlobalLimitItemMaker();
+  nsTArray<GlobalLimitItem> chunks{At(1, 10), At(3, 10), At(5, 10)};
+  nsTArray<GlobalLimitItem> exitProfiles{At(2, 20), At(4, 20)};
+  // 10 unreleased + 30 in chunks + 40 in exit profiles = 80, limit 45: the
+  // chunk at 1, the exit profile at 2 and the chunk at 3 must go, leaving 40.
+  profiler::OverLimitCounts counts =
+      profiler::CountOldestOverLimit(80, 45, chunks, exitProfiles);
+  EXPECT_EQ(counts.mChunks, 2u);
+  EXPECT_EQ(counts.mExitProfiles, 1u);
+}
+
+TEST(GeckoProfiler, GlobalLimitRecentExitProfilesOutliveOldChunks)
+{
+  const auto At = MakeGlobalLimitItemMaker();
+  nsTArray<GlobalLimitItem> chunks{At(1, 10), At(2, 10), At(3, 10), At(4, 10)};
+  nsTArray<GlobalLimitItem> exitProfiles{At(5, 20)};
+  profiler::OverLimitCounts counts =
+      profiler::CountOldestOverLimit(60, 30, chunks, exitProfiles);
+  EXPECT_EQ(counts.mChunks, 3u);
+  EXPECT_EQ(counts.mExitProfiles, 0u);
+}
+
+TEST(GeckoProfiler, GlobalLimitStopsWhenNothingIsLeft)
+{
+  const auto At = MakeGlobalLimitItemMaker();
+  // Unreleased bytes alone are over the limit, everything else must go.
+  nsTArray<GlobalLimitItem> chunks{At(1, 10)};
+  nsTArray<GlobalLimitItem> exitProfiles{At(2, 20)};
+  profiler::OverLimitCounts counts =
+      profiler::CountOldestOverLimit(130, 50, chunks, exitProfiles);
+  EXPECT_EQ(counts.mChunks, 1u);
+  EXPECT_EQ(counts.mExitProfiles, 1u);
+}
