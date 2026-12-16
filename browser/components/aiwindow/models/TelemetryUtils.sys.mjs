@@ -18,6 +18,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
+  sanitizeUntrustedContent:
+    "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
+  TelemetryQueue:
+    "moz-src:///browser/components/aiwindow/models/TelemetryQueue.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "LLMTelemetry",
@@ -28,6 +32,7 @@ const lazy = XPCOMUtils.declareLazy({
 export const TELEMETRY_MAJOR_VERSIONS = Object.freeze({
   wasSuccessful: 1,
   conversationCategory: 1,
+  smartFormFillFormType: 1,
 });
 
 export const TRIGGER_MAJOR_VERSIONS = Object.freeze({
@@ -213,10 +218,40 @@ export function chatTelemetryAdaptor(promptRecord, conversation) {
 }
 
 /**
+ * Smart Form Fill adaptor: renders a judge prompt record against the page a
+ * form is on and returns the flow id as the record's subject id.
+ *
+ * @param {object} promptRecord - RS telemetry prompt record
+ * @param {object} data
+ * @param {string} data.flowId - Flow id of the form's form_fill_* events
+ * @param {{title: string, url: string}} data.page
+ * @returns {{messages: object[], gleanMetadata: object}}
+ */
+function smartFormFillTelemetryAdaptor(promptRecord, { flowId, page }) {
+  const formPage = [
+    `Title: ${lazy.sanitizeUntrustedContent(page.title)}`,
+    `Site: ${URL.parse(page.url)?.hostname ?? ""}`,
+  ].join("\n");
+
+  const prompt = renderPrompt(promptRecord.prompt, {
+    formPage,
+    fields: JSON.stringify(Object.keys(promptRecord.output_schema)),
+  });
+
+  return {
+    messages: [{ role: "user", content: prompt }],
+    gleanMetadata: { subject_id: flowId },
+  };
+}
+
+/**
  * Adaptors by input type. Each turns a prompt record and the input data into
  * judge messages and the type-specific Glean fields.
  */
-const TELEMETRY_ADAPTORS = new Map([["chat", chatTelemetryAdaptor]]);
+const TELEMETRY_ADAPTORS = new Map([
+  ["chat", chatTelemetryAdaptor],
+  ["smartFormFill", smartFormFillTelemetryAdaptor],
+]);
 
 // ============================================================
 // TelemetryEngine
@@ -367,7 +402,7 @@ export class TelemetryEngine {
 
   /**
    * Builds a judge job for each named telemetry prompt by rendering it
-   * against the input data. Only the "chat" type is supported so far.
+   * against the input data with the adaptor of `type`.
    *
    * @param {object} data - Input to judge, e.g. a ChatConversation
    * @param {object} options
@@ -476,6 +511,7 @@ export function submitTelemetryResult(telemetryResults) {
       Glean.smartWindow.llmajBasedTelemetry.record({
         ...normalized_metadata,
         chat_id: gleanMetadata.chat_id,
+        subject_id: gleanMetadata.subject_id,
         model: gleanMetadata.model,
         judge_model: gleanMetadata.judge_model ?? "",
         turn_number: gleanMetadata.turn_number,
@@ -527,4 +563,49 @@ export async function runLLMaJTelemetry(conversation) {
     0,
     triggers.map(t => t.name)
   ).catch(e => console.error("Failed to update telemetry record:", e));
+}
+
+/**
+ * Queues the judge prompts that Remote Settings lists for an event. Jobs are
+ * kept in memory only, and nothing is queued on a custom endpoint. Failures
+ * are logged, not thrown.
+ *
+ * TODO: Bug 2089772 - a more general runTelemetry() will replace this. For
+ * now this helper runs the LLMaJ jobs of features other than chat.
+ *
+ * @param {object} data - Input for the adaptor of `type`
+ * @param {object} options
+ * @param {string} options.type - Adaptor to use, e.g. "smartFormFill"
+ * @param {string} options.event - What happened. Selects the prompt records
+ *   that list it in `triggers` and is recorded as record_type, so it must be
+ *   unique across types.
+ * @param {string} [options.model] - Model that produced the judged output
+ * @param {object} [options.samplingProbabilities] - Sampling probability by
+ *   telemetry name
+ * @param {string[]} [options.triggers] - Trigger names to record
+ */
+export async function enqueueEventTelemetry(
+  data,
+  { type, event, model, samplingProbabilities = {}, triggers = [] }
+) {
+  if (lazy.openAIEngine.hasCustomEndpoint()) {
+    return;
+  }
+  try {
+    const engine = new TelemetryEngine();
+    const selected = await engine.selectPrompts([
+      new Trigger(event, () => true),
+    ]);
+    const jobs = await engine.buildTelemetryJobs(data, {
+      type,
+      event,
+      model,
+      telemetryNames: selected.map(({ record }) => record.telemetry_name),
+      samplingProbabilities,
+      triggers,
+    });
+    lazy.TelemetryQueue.get().enqueue(jobs);
+  } catch (error) {
+    lazy.console.error(`Telemetry: failed to queue jobs for ${event}:`, error);
+  }
 }

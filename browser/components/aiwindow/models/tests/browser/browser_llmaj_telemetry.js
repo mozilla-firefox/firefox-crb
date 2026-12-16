@@ -10,6 +10,7 @@ const {
   TelemetryEngine,
   TelemetryPromptEngine,
   Trigger,
+  enqueueEventTelemetry,
   runLLMaJTelemetry,
   submitTelemetryResult,
 } = ChromeUtils.importESModule(
@@ -407,3 +408,62 @@ add_task(
     }
   }
 );
+
+add_task(async function test_enqueueEventTelemetry_queues_matching_prompts() {
+  const sb = sinon.createSandbox();
+  sb.stub(TelemetryEngine.prototype, "_fetchRecords").resolves([
+    {
+      telemetry_name: "smartFormFillFormType",
+      version: "1.0",
+      model: "judge",
+      triggers: ["formFillInvoked"],
+      output_schema: { formType: ["travel"] },
+      prompt: "{formPage} {fields}",
+    },
+    {
+      telemetry_name: "conversationCategory",
+      version: "1.0",
+      model: "judge",
+      triggers: ["uniform_sample"],
+      output_schema: { category: ["Travel"] },
+      prompt: "{chatConversation} {fields}",
+    },
+  ]);
+  const enqueueStub = sb
+    .stub(TelemetryQueue.prototype, "enqueue")
+    .returns({ unqueued: [], sent: Promise.resolve([]) });
+  const data = {
+    flowId: "flow-1",
+    page: { title: "Book a flight", url: "https://example.com/book" },
+  };
+  const options = {
+    type: "smartFormFill",
+    event: "formFillInvoked",
+    model: "fill-model",
+    samplingProbabilities: { smartFormFillFormType: 0.5 },
+    triggers: ["formFillInvoked"],
+  };
+
+  try {
+    await enqueueEventTelemetry(data, options);
+
+    const [jobs] = enqueueStub.firstCall.args;
+    Assert.equal(jobs.length, 1, "Only the prompt listing the event is queued");
+    const { gleanMetadata } = jobs[0];
+    Assert.equal(gleanMetadata.telemetry_name, "smartFormFillFormType");
+    Assert.equal(gleanMetadata.record_type, "formFillInvoked");
+    Assert.equal(gleanMetadata.subject_id, "flow-1");
+    Assert.equal(gleanMetadata.model, "fill-model");
+    Assert.equal(gleanMetadata.trigger_sampling_probability, 0.5);
+    Assert.deepEqual(gleanMetadata.triggers, ["formFillInvoked"]);
+
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.smartwindow.customEndpoint", "https://example.com/v1"]],
+    });
+    await enqueueEventTelemetry(data, options);
+    Assert.equal(enqueueStub.callCount, 1, "A custom endpoint queues nothing");
+    await SpecialPowers.popPrefEnv();
+  } finally {
+    sb.restore();
+  }
+});

@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { TelemetryEngine, TelemetryPromptEngine } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/TelemetryUtils.sys.mjs"
+);
+
 describe("Smart Form Fill generation telemetry", () => {
   const formPage = useFormPage();
 
@@ -380,6 +384,63 @@ describe("Smart Form Fill generation telemetry", () => {
         recordedExtras("formFillGenerateResponse").length,
         0,
         "A request that was never dispatched records no response either"
+      );
+    });
+  });
+
+  describe("form type judge", () => {
+    const sandbox = useSandbox();
+    usePrefs([["browser.smartwindow.llmTelemetry.requestGapMs", 0]]);
+
+    it("records the judged form type against the fill's flow id", async () => {
+      const { browser, actor } = formPage;
+      sandbox.stub(TelemetryEngine.prototype, "_fetchRecords").resolves([
+        {
+          telemetry_name: "smartFormFillFormType",
+          version: "1.0",
+          model: "judge",
+          triggers: ["formFillInvoked"],
+          output_schema: { formType: ["checkout", "travel"] },
+          prompt: "{formPage} {fields}",
+        },
+      ]);
+      sandbox.stub(TelemetryPromptEngine, "build").resolves({
+        run: async () => ({ formType: "travel" }),
+      });
+
+      await runRoundOnForm(browser, actor);
+
+      const [judged] = await waitForEvents("llmajBasedTelemetry", 1);
+      const [fill] = recordedExtras("formFillGenerateRequest");
+      Assert.equal(
+        judged.telemetry_name,
+        "smartFormFillFormType",
+        "The record names the prompt that judged the form"
+      );
+      Assert.equal(
+        judged.record_type,
+        "formFillInvoked",
+        "The record says a fill caused it"
+      );
+      Assert.equal(
+        judged.attribute_name,
+        "formType",
+        "The attribute is the one the prompt asks for"
+      );
+      Assert.equal(
+        judged.attribute_value,
+        "travel",
+        "The judge's answer is recorded"
+      );
+      Assert.equal(
+        judged.subject_id,
+        fill.flow_id,
+        "The record joins to the fill's own events"
+      );
+      Assert.equal(
+        judged.chat_id,
+        undefined,
+        "A form fill record carries no chat id"
       );
     });
   });
