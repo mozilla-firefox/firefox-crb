@@ -129,6 +129,18 @@ objects:
         type: Option<SettingsVpnMessageConfig>
         description: Optional configuration data for the settings VPN message.
         default: null
+      surface-bottom-sheet-options:
+        type: Option<SurfaceBottomSheetOptions>
+        description: >
+          Optional options of the bottom sheet that shows this message, if the surface of this message shows messages
+          in bottom sheets.
+        default: null
+      surface-dialog-options:
+        type: Option<SurfaceDialogOptions>
+        description: >
+          Optional options of the dialog that shows this message, if the surface of this message shows messages in
+          dialogs.
+        default: null
       is-control:
         type: Boolean
         description: Indicates if this message is the control message, if true shouldn't be displayed
@@ -259,6 +271,26 @@ objects:
         type: Text
         description: The text for the answer.
         default: "" # This should never be defaulted.
+  SurfaceBottomSheetOptions:
+    description: Options of the bottom sheet that shows a message.
+    fields:
+      dismiss-on-outside-click:
+        type: Boolean
+        description: If true, a click outside of the bottom sheet dismisses the message.
+        default: true
+  SurfaceDialogOptions:
+    description: Options of the dialog that shows a message.
+    fields:
+      full-screen:
+        type: Boolean
+        description: >
+          If true, the dialog fills the screen. If false, the dialog is a card with a border, over a scrim.
+        default: false
+      dismiss-on-outside-click:
+        type: Boolean
+        description: >
+          If true, a click outside of the dialog dismisses the message. A full-screen dialog has no outside.
+        default: false
   SettingsVpnMessageConfig:
     description: Formatting config & options for the VPN settings message.
     fields:

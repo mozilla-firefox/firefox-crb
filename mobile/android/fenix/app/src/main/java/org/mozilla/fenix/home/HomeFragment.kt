@@ -174,6 +174,9 @@ import org.mozilla.fenix.ipprotection.ui.IPProtectionBottomSheetFragment
 import org.mozilla.fenix.messaging.DefaultMessageController
 import org.mozilla.fenix.messaging.FenixMessageSurfaceId
 import org.mozilla.fenix.messaging.FenixMessageSurfaces
+import org.mozilla.fenix.messaging.MessageBottomSheetFragment
+import org.mozilla.fenix.messaging.MessageDialogFragment
+import org.mozilla.fenix.messaging.MessageFragmentFeature
 import org.mozilla.fenix.messaging.MessagingFeature
 import org.mozilla.fenix.messaging.MicrosurveyMessageController
 import org.mozilla.fenix.microsurvey.ui.MicrosurveyRequestPrompt
@@ -299,6 +302,8 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
     @VisibleForTesting internal val messagingFeatureHomescreen = ViewBoundFeatureWrapper<MessagingFeature>()
 
     @VisibleForTesting internal val messagingFeatureMicrosurvey = ViewBoundFeatureWrapper<MessagingFeature>()
+
+    private val messageFragmentFeature = ViewBoundFeatureWrapper<MessageFragmentFeature>()
 
     private val recentTabsListFeature = ViewBoundFeatureWrapper<RecentTabsListFeature>()
     private val recentSyncedTabFeature = ViewBoundFeatureWrapper<RecentSyncedTabFeature>()
@@ -519,10 +524,30 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
             val messagingFeature =
                 MessagingFeature(
                     appStore = requireComponents.appStore,
-                    surfaces = listOf(FenixMessageSurfaceId.HOMESCREEN),
+                    surfaces =
+                        listOf(
+                            FenixMessageSurfaceId.HOMESCREEN,
+                            FenixMessageSurfaceId.HOMESCREEN_BOTTOM_SHEET,
+                            FenixMessageSurfaceId.HOMESCREEN_DIALOG,
+                        ),
                 )
             messagingFeatureHomescreen.set(
                 feature = messagingFeature,
+                owner = viewLifecycleOwner,
+                view = view,
+            )
+
+            messageFragmentFeature.set(
+                feature =
+                    MessageFragmentFeature(
+                        appStore = requireComponents.appStore,
+                        fragmentManager = childFragmentManager,
+                        createFragments =
+                            mapOf(
+                                FenixMessageSurfaces.HOMESCREEN_BOTTOM_SHEET to { MessageBottomSheetFragment() },
+                                FenixMessageSurfaces.HOMESCREEN_DIALOG to { MessageDialogFragment() },
+                            ),
+                    ),
                 owner = viewLifecycleOwner,
                 view = view,
             )

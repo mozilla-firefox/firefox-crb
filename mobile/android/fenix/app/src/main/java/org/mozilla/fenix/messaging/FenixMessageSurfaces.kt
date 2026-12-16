@@ -4,6 +4,8 @@
 
 package org.mozilla.fenix.messaging
 
+import mozilla.components.service.nimbus.messaging.BottomSheetOptions
+import mozilla.components.service.nimbus.messaging.DialogOptions
 import mozilla.components.service.nimbus.messaging.HomescreenCardContent
 import mozilla.components.service.nimbus.messaging.MessageContentType
 import mozilla.components.service.nimbus.messaging.MessageDecoder
@@ -52,7 +54,46 @@ object FenixMessageSurfaces {
             MessageDecoder.of(MessageContentType.SETTINGS_VPN_CARD, SettingsVpnCardContent::from),
         )
 
+    /** Decodes the messages of a surface that shows messages in bottom sheets. */
+    val BOTTOM_SHEET_DECODER =
+        MessageDecoder.of(
+            type = MessageContentType.HOMESCREEN_CARD,
+            surfaceOptions = BottomSheetOptions::from,
+            content = HomescreenCardContent::from,
+        )
+
+    /** Decodes the messages of a surface that shows messages in dialogs. */
+    val DIALOG_DECODER =
+        MessageDecoder.of(
+            type = MessageContentType.HOMESCREEN_CARD,
+            surfaceOptions = DialogOptions::from,
+            content = HomescreenCardContent::from,
+        )
+
+    /** A bottom sheet over the homepage. */
+    val HOMESCREEN_BOTTOM_SHEET = MessageSurfaceKey(FenixMessageSurfaceId.HOMESCREEN_BOTTOM_SHEET, BOTTOM_SHEET_DECODER)
+
+    /** A dialog over the homepage. */
+    val HOMESCREEN_DIALOG = MessageSurfaceKey(FenixMessageSurfaceId.HOMESCREEN_DIALOG, DIALOG_DECODER)
+
+    /** A bottom sheet over the browser. */
+    val BROWSER_BOTTOM_SHEET = MessageSurfaceKey(FenixMessageSurfaceId.BROWSER_BOTTOM_SHEET, BOTTOM_SHEET_DECODER)
+
+    /** A dialog over the browser. */
+    val BROWSER_DIALOG = MessageSurfaceKey(FenixMessageSurfaceId.BROWSER_DIALOG, DIALOG_DECODER)
+
     /** The keys of all of the Fenix message surfaces, by surface ID. */
     val all: Map<MessageSurfaceId, MessageSurfaceKey<*, *>> =
-        listOf(NOTIFICATION, HOMESCREEN, SURVEY, MICROSURVEY, SETTINGS_VPN).associateBy { it.id }
+        listOf(
+                NOTIFICATION,
+                HOMESCREEN,
+                SURVEY,
+                MICROSURVEY,
+                SETTINGS_VPN,
+                HOMESCREEN_BOTTOM_SHEET,
+                HOMESCREEN_DIALOG,
+                BROWSER_BOTTOM_SHEET,
+                BROWSER_DIALOG,
+            )
+            .associateBy { it.id }
 }
