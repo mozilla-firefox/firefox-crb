@@ -485,6 +485,37 @@ describe("the /watch command", () => {
       );
     });
 
+    it("should cancel a pending card when another message is sent", async () => {
+      const cancelled =
+        "User cancelled setting up a watch task. No watch task was created.";
+
+      Assert.stringContains(
+        await sendFollowUp(chat),
+        cancelled,
+        "The model is told the pending watch task was cancelled"
+      );
+      await SpecialPowers.spawn(chat.aichatBrowser, [], async () => {
+        const chatContent = content.document.querySelector("ai-chat-content");
+        await ContentTaskUtils.waitForCondition(
+          () => !chatContent.shadowRoot.querySelector("agent-monitor-item"),
+          "Waiting for the pending card to be removed"
+        );
+      });
+    });
+
+    it("should cancel a pending card when another /watch is run", async () => {
+      await runWatchCommand(chat, "second page");
+      await SpecialPowers.spawn(chat.aichatBrowser, [], async () => {
+        const chatContent = content.document.querySelector("ai-chat-content");
+        await ContentTaskUtils.waitForCondition(
+          () =>
+            chatContent.shadowRoot.querySelectorAll("agent-monitor-item")
+              .length === 1,
+          "Waiting for only the new card to remain"
+        );
+      });
+    });
+
     it("should tell the model the watch task was created", async () => {
       await createFromCard(chat);
       await waitForModelText(chat, "User created a watch task in this chat.");

@@ -273,10 +273,11 @@ export class AgentUI {
       return;
     }
 
-    conversation.addAssistantMessage(
-      "text",
-      await lazy.l10n.formatValue("smartwindow-tasks-chat-setup")
+    const setupText = await lazy.l10n.formatValue(
+      "smartwindow-tasks-chat-setup"
     );
+    await this.autoCancelPendingMonitors(conversation);
+    conversation.addAssistantMessage("text", setupText);
     conversation.addUIToolToCurrentMessage(`monitor-${crypto.randomUUID()}`, {
       uiType: AGENT_UI_TYPES.MONITOR_ITEM,
       properties: {
@@ -399,6 +400,29 @@ export class AgentUI {
     );
     await conversation.updateToolUI(message, null, null);
     return true;
+  }
+
+  /**
+   * Cancels watch task cards that are still in create mode so a new turn
+   * doesn't leave an earlier card editable.
+   *
+   * @param {object} conversation - The active ChatConversation
+   * @returns {Promise<boolean>} True when at least one card was cancelled
+   */
+  static async autoCancelPendingMonitors(conversation) {
+    const pending = (conversation?.messages ?? []).filter(
+      message =>
+        message.toolUIData?.uiType === AGENT_UI_TYPES.MONITOR_ITEM &&
+        !message.toolUIData.properties?.agent?.id
+    );
+    for (const message of pending) {
+      try {
+        await this.#handleCancelMonitor({ message, conversation });
+      } catch (error) {
+        lazy.console.error("AgentUI: failed to cancel pending watch", error);
+      }
+    }
+    return !!pending.length;
   }
 
   /**

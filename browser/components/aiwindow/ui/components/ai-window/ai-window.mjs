@@ -2437,6 +2437,10 @@ export class AIWindow extends MozLitElement {
       this.#topChromeWindow,
       this.mode
     ).catch(e => lazy.log.error("Failed to auto-cancel confirmation:", e));
+    // Auto-cancel watch task cards that are still in create mode
+    lazy.AgentUI.autoCancelPendingMonitors(this.#conversation).catch(e =>
+      lazy.log.error("Failed to auto-cancel watch task card:", e)
+    );
 
     Glean.smartWindow.chatSubmit.record({
       chat_id: this.conversationId,
