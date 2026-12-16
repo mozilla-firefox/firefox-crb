@@ -67,14 +67,77 @@ add_task(async function testRecoveryAfterHardwareContextReset() {
   await SpecialPowers.popPrefEnv();
 });
 
+add_task(async function testRecoveryAgainAfterPlaybackProgress() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.wmf.media-engine.test.inject-error-at-ms", kInjectAtMs]],
+  });
+  // Position of the second error, far enough after the first one that the
+  // recovery limit does not apply.
+  const kSecondInjectAtMs = 1200;
+  const token = "wmfclearkey-hardware-reset-progress";
+  const { video, sessions, initDataEvents } = await startPlayback({ token });
+
+  info("The first reset comes at the first position");
+  await waitForResetSessionClose(sessions);
+  // Move the error to the second position and allow two errors, so the
+  // recreated engine fails once more, after playback progressed.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["media.wmf.media-engine.test.inject-error-at-ms", kSecondInjectAtMs],
+      ["media.wmf.media-engine.test.inject-error-count", 2],
+    ],
+  });
+  const newSessions = await provisionKeysAgain(video, initDataEvents, token);
+
+  info("The second reset comes at the second position");
+  await recoverFromReset(video, newSessions, initDataEvents, token);
+  await waitForPlaybackProgress(video, 0.3);
+  ok(video.currentTime >= msToSeconds(kSecondInjectAtMs),
+     `Playback resumed from the second reset position (currentTime=${video.currentTime})`);
+  CleanUpMedia(video);
+  await SpecialPowers.popPrefEnv();
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function testGiveUpWhenResetRepeatsWithoutProgress() {
+  // A count of 2 lets the recreated engine report the error too.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["media.wmf.media-engine.test.inject-error-at-ms", kInjectAtMs],
+      ["media.wmf.media-engine.test.inject-error-count", 2],
+    ],
+  });
+  const token = "wmfclearkey-hardware-reset-give-up";
+  const { video, sessions, initDataEvents } =
+    await startPlayback({ token, expectError: true });
+  const error = new Promise(r => video.addEventListener("error", r, { once: true }));
+
+  const newSessions =
+    await recoverFromReset(video, sessions, initDataEvents, token);
+  // The recreated engine resumes at the error position, so it resets at once,
+  // before playback progresses.
+  await waitForResetSessionClose(newSessions);
+
+  await error;
+  is(video.error.code, MediaError.MEDIA_ERR_DECODE,
+     "A repeated reset ends in a decode error");
+  ok(video.error.message.includes(
+       "Hardware context reset repeated without playback progress"),
+     `The error comes from the recovery limit (${video.error.message})`);
+  CleanUpMedia(video);
+  await SpecialPowers.popPrefEnv();
+});
+
 // Following are helper functions.
 
-async function startPlayback({ token }) {
+async function startPlayback({ token, expectError = false }) {
   const video = document.createElement("video");
   document.body.appendChild(video);
-  video.addEventListener("error", () => {
-    ok(false, `video error: ${video.error?.message}`);
-  }, { once: true });
+  if (!expectError) {
+    video.addEventListener("error", () => {
+      ok(false, `video error: ${video.error?.message}`);
+    }, { once: true });
+  }
   const initDataEvents = [];
   video.addEventListener("encrypted", ev => initDataEvents.push(ev));
   const sessions = await SetupEME(video, kTest, token);
@@ -117,6 +180,10 @@ function waitForPlaybackProgress(video, seconds) {
     video.addEventListener("timeupdate", check);
     check();
   });
+}
+
+function msToSeconds(ms) {
+  return ms / 1000;
 }
 
 </script>
