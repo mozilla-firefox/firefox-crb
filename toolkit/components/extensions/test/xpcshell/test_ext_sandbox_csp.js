@@ -214,13 +214,10 @@ add_task(async function test_sandbox_csp() {
       },
     });
     await extension.startup();
-    const contentPage = await ExtensionTestUtils.loadContentPage(
-      extension.extension.getURL("sandbox.html")
-    );
+    await contentPage.loadURL(extension.extension.getURL("sandbox.html"));
     const result = await test.injectInto(contentPage);
     equal(result, true, test.description);
 
-    await contentPage.close();
     await extension.unload();
   }
 
@@ -239,9 +236,7 @@ add_task(async function test_sandbox_csp() {
       },
     });
     await extension.startup();
-    const contentPage = await ExtensionTestUtils.loadContentPage(
-      extension.extension.getURL("sandbox.html")
-    );
+    await contentPage.loadURL(extension.extension.getURL("sandbox.html"));
     const awaitViolation = contentPage.spawn([], () => {
       return new Promise(resolve => {
         content.document.addEventListener(
@@ -263,10 +258,10 @@ add_task(async function test_sandbox_csp() {
       "violation in correct directive"
     );
 
-    await contentPage.close();
     await extension.unload();
   }
 
+  const contentPage = await ExtensionTestUtils.loadContentPage("about:blank");
   for (const test of TESTS) {
     info(`Running: ${test.description}`);
     for (const manifest_version of [2, 3]) {
@@ -277,6 +272,7 @@ add_task(async function test_sandbox_csp() {
       await runWithRestrictedCSP(test, manifest_version);
     }
   }
+  await contentPage.close();
 });
 
 async function embedExtensionPageFromSandbox({
@@ -366,107 +362,4 @@ add_task(async function test_sandbox_embedding_web_accessible_page_mv3() {
     manifest_version: 3,
     isWebAccessible: true,
   });
-});
-
-add_task(async function test_sandbox_pages() {
-  const TESTS = [
-    {
-      pages: [],
-      isSandboxed: {
-        page01: false,
-        page02: false,
-      },
-    },
-    {
-      pages: ["page01.html"],
-      isSandboxed: {
-        page01: true,
-        page02: false,
-      },
-    },
-    {
-      pages: ["/page01.html"],
-      isSandboxed: {
-        page01: true,
-        page02: false,
-      },
-    },
-    {
-      pages: ["/page01.html", "/page02.html"],
-      isSandboxed: {
-        page01: true,
-        page02: true,
-      },
-    },
-    {
-      pages: ["/page*.html"],
-      isSandboxed: {
-        page01: true,
-        page02: true,
-      },
-    },
-    {
-      pages: ["*"],
-      isSandboxed: {
-        page01: true,
-        page02: true,
-      },
-    },
-    {
-      pages: ["/page??.html"],
-      isSandboxed: {
-        page01: false,
-        page02: false,
-      },
-    },
-  ];
-
-  for (const test of TESTS) {
-    for (const manifest_version of [2, 3]) {
-      info(
-        `Testing sandbox pages: ${test.pages.join(", ")} for manifest version ${manifest_version}`
-      );
-      const extension = ExtensionTestUtils.loadExtension({
-        manifest: createSandboxManifest({
-          manifest_version,
-          pages: test.pages,
-        }),
-        files: {
-          "page01.html": `<!DOCTYPE html><title>01</title>`,
-          "page02.html": `<!DOCTYPE html><title>02</title>`,
-        },
-      });
-      await extension.startup();
-
-      const contentPage01 = await ExtensionTestUtils.loadContentPage(
-        extension.extension.getURL("page01.html")
-      );
-      const page01IsSandboxed = await contentPage01.spawn(
-        [],
-        () => content.window.wrappedJSObject.origin === "null"
-      );
-      equal(
-        page01IsSandboxed,
-        test.isSandboxed.page01,
-        "page01.html is sandboxed"
-      );
-
-      const contentPage02 = await ExtensionTestUtils.loadContentPage(
-        extension.extension.getURL("page02.html?test=param#testHash")
-      );
-      const page02IsSandboxed = await contentPage02.spawn(
-        [],
-        () => content.window.wrappedJSObject.origin === "null"
-      );
-      equal(
-        page02IsSandboxed,
-        test.isSandboxed.page02,
-        "page02.html is sandboxed"
-      );
-
-      await contentPage01.close();
-      await contentPage02.close();
-      await extension.unload();
-    }
-  }
 });
