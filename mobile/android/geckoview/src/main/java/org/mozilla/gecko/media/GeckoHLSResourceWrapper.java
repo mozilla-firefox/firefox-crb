@@ -5,6 +5,7 @@
 package org.mozilla.gecko.media;
 
 import android.util.Log;
+import java.util.OptionalInt;
 import org.mozilla.gecko.annotation.WrapForJNI;
 import org.mozilla.gecko.mozglue.JNIObject;
 import org.mozilla.geckoview.BuildConfig;
@@ -41,13 +42,15 @@ public class GeckoHLSResourceWrapper {
   } // Callbacks
 
   private GeckoHLSResourceWrapper(
-      final String url, final BaseHlsPlayer.ResourceCallbacks callback) {
+      final String url,
+      final BaseHlsPlayer.ResourceCallbacks callback,
+      final OptionalInt initialNetworkMode) {
     if (DEBUG) Log.d(LOGTAG, "GeckoHLSResourceWrapper created with url = " + url);
     assertTrue(callback != null);
 
     mPlayer = GeckoPlayerFactory.getPlayer();
     try {
-      mPlayer.init(url, callback);
+      mPlayer.init(url, callback, initialNetworkMode);
     } catch (final Exception e) {
       Log.e(LOGTAG, "Failed to create GeckoHlsResourceWrapper !", e);
       callback.onError(BaseHlsPlayer.ResourceError.UNKNOWN.code());
@@ -56,8 +59,14 @@ public class GeckoHLSResourceWrapper {
 
   @WrapForJNI(calledFrom = "gecko")
   public static GeckoHLSResourceWrapper create(
-      final String url, final BaseHlsPlayer.ResourceCallbacks callback) {
-    return new GeckoHLSResourceWrapper(url, callback);
+      final String url,
+      final BaseHlsPlayer.ResourceCallbacks callback,
+      final boolean hasInitialNetworkMode,
+      final int initialNetworkMode) {
+    return new GeckoHLSResourceWrapper(
+        url,
+        callback,
+        hasInitialNetworkMode ? OptionalInt.of(initialNetworkMode) : OptionalInt.empty());
   }
 
   @WrapForJNI(calledFrom = "gecko")
@@ -97,6 +106,14 @@ public class GeckoHLSResourceWrapper {
     if (DEBUG) Log.d(LOGTAG, "GeckoHLSResourceWrapper mediaelement paused");
     if (mPlayer != null) {
       mPlayer.pause();
+    }
+  }
+
+  @WrapForJNI(calledFrom = "gecko")
+  public void onNetworkModeChanged(final int mode) {
+    if (DEBUG) Log.d(LOGTAG, "GeckoHLSResourceWrapper network mode changed to " + mode);
+    if (mPlayer != null) {
+      mPlayer.onNetworkModeChanged(mode);
     }
   }
 
