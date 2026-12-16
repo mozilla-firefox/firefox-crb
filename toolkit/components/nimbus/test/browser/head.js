@@ -15,6 +15,21 @@ const { sinon } = ChromeUtils.importESModule(
 NimbusTestUtils.init(this);
 
 /**
+ * Return a promise that resolves with Nimbus enrollments are updated successfully.
+ *
+ * @example
+ * await Promise.all([
+ *     promiseUpdateSuccessful(),
+ *     updateRemoteSettingsCollections({ experiments, emit: true })
+ * ]);
+ *
+ * @returns {Promise<void>}
+ */
+function promiseUpdateSuccessful() {
+  return TestUtils.topicObserved("nimbus:enrollments-updated");
+}
+
+/**
  * Update the databases for the Nimbus RemoteSettings clients.
  *
  * @param {object} options
@@ -29,12 +44,34 @@ NimbusTestUtils.init(this);
  *
  * If `undefined`, the collection will be left unchanged.
  *
+ * @param {boolean} options.emit
+ * If true, sync events will be emitted for each updated collection.
+ *
+ * @param {boolean} options.wait
+ * If true, the completion of the update will be awaited.
+ *
+ * Requires `emit` to be true.
+ *
  * @returns {Promise<void>}
  */
 async function updateRemoteSettingsCollections({
   experiments,
   secureExperiments,
+  emit = false,
+  wait = false,
 } = {}) {
+  if (wait) {
+    if (!emit) {
+      throw new Error("wait requires emit");
+    }
+
+    if (!ExperimentAPI._rsLoader.updateOnSyncEnabled) {
+      throw new Error(
+        "Promise will never resolve: RS sync does not trigger update"
+      );
+    }
+  }
+
   if (typeof experiments !== "undefined") {
     await ExperimentAPI._rsLoader.remoteSettingsClients.experiments.db.importChanges(
       {},
@@ -42,6 +79,14 @@ async function updateRemoteSettingsCollections({
       experiments,
       { clear: true }
     );
+
+    if (emit) {
+      const promise =
+        ExperimentAPI._rsLoader.remoteSettingsClients.experiments.emit("sync");
+      if (wait) {
+        await promise;
+      }
+    }
   }
 
   if (typeof secureExperiments !== "undefined") {
@@ -51,6 +96,16 @@ async function updateRemoteSettingsCollections({
       secureExperiments,
       { clear: true }
     );
+
+    if (emit) {
+      const promise =
+        ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.emit(
+          "sync"
+        );
+      if (wait) {
+        await promise;
+      }
+    }
   }
 }
 
@@ -69,6 +124,7 @@ function resetRemoteSettingsCollections() {
 add_setup(async function () {
   // ExperimentAPI initialization should have already been started by BrowserGlue.
   Assert.ok(!(await ExperimentAPI.init()), "ExperimentAPI initialized");
+
   await resetRemoteSettingsCollections();
 
   const sandbox = sinon.createSandbox();
