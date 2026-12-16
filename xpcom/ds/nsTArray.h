@@ -3130,18 +3130,26 @@ nsTArray_base<RelocationStrategy>::EnsureCapacityImpl(size_type aCapacity,
   // to the nearest MiB.
   const size_t slowGrowthThreshold = 8 * 1024 * 1024;
 
+  // Allocations of 1 MiB or more stop this far short of the rounded size, so
+  // that the allocator's trailing guard page does not spill into an extra MiB
+  // of address space, on systems with pages of up to 16 KiB.
+  const size_t MiB = 1 << 20;
+  const size_t hugeMargin = 16 * 1024;
+
   size_t bytesToAlloc;
   if (reqSize >= slowGrowthThreshold) {
     size_t currSize = sizeof(Header) + Capacity() * aElemSize;
     size_t minNewSize = currSize + (currSize >> 3);  // multiply by 1.125
-    bytesToAlloc = reqSize > minNewSize ? reqSize : minNewSize;
+    bytesToAlloc = (reqSize > minNewSize ? reqSize : minNewSize) + hugeMargin;
 
     // Round up to the next multiple of MiB.
-    const size_t MiB = 1 << 20;
-    bytesToAlloc = MiB * ((bytesToAlloc + MiB - 1) / MiB);
+    bytesToAlloc = MiB * ((bytesToAlloc + MiB - 1) / MiB) - hugeMargin;
   } else {
     // Round up to the next power of two.
     bytesToAlloc = mozilla::RoundUpPow2(reqSize);
+    if (bytesToAlloc >= MiB) {
+      bytesToAlloc = mozilla::RoundUpPow2(reqSize + hugeMargin) - hugeMargin;
+    }
   }
 
   Header* header;
