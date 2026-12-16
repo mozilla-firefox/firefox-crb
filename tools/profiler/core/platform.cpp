@@ -1919,9 +1919,34 @@ class ActivePS {
 
     ClearExpiredExitProfiles(aLock);
 
-    MOZ_RELEASE_ASSERT(sInstance->mExitProfiles.append(
-        ExitProfile{std::move(aExitProfileAndAdditionalInfo),
-                    sInstance->mProfileBuffer.BufferRangeEnd()}));
+    size_t bytes =
+        aExitProfileAndAdditionalInfo.mProfile.SizeOfExcludingThisIfUnshared(
+            moz_malloc_size_of);
+    if (bytes == 0) {
+      bytes = aExitProfileAndAdditionalInfo.mProfile.Length();
+    }
+    MOZ_RELEASE_ASSERT(sInstance->mExitProfiles.append(ExitProfile{
+        std::move(aExitProfileAndAdditionalInfo),
+        sInstance->mProfileBuffer.BufferRangeEnd(), TimeStamp::Now(), bytes}));
+  }
+
+  static nsTArray<ExitProfileInfo> GetExitProfileInfos(PSLockRef aLock) {
+    MOZ_ASSERT(sInstance);
+    ClearExpiredExitProfiles(aLock);
+    nsTArray<ExitProfileInfo> infos(sInstance->mExitProfiles.length());
+    for (const ExitProfile& profile : sInstance->mExitProfiles) {
+      infos.AppendElement(ExitProfileInfo{profile.mTimeStamp, profile.mBytes});
+    }
+    return infos;
+  }
+
+  static void DiscardExitProfilesUpTo(PSLockRef aLock, TimeStamp aUpTo) {
+    MOZ_ASSERT(sInstance);
+    ExitProfile* end = sInstance->mExitProfiles.begin();
+    while (end != sInstance->mExitProfiles.end() && end->mTimeStamp <= aUpTo) {
+      ++end;
+    }
+    sInstance->mExitProfiles.erase(sInstance->mExitProfiles.begin(), end);
   }
 
   static Vector<ProfileAndAdditionalInformation> MoveExitProfiles(
@@ -2059,6 +2084,8 @@ class ActivePS {
   struct ExitProfile {
     ProfileAndAdditionalInformation mProfileAndAdditionalInformation;
     uint64_t mBufferPositionAtGatherTime;
+    TimeStamp mTimeStamp;
+    size_t mBytes;
   };
   Vector<ExitProfile> mExitProfiles;
 
@@ -6795,6 +6822,27 @@ void profiler_received_exit_profile(
     return;
   }
   ActivePS::AddExitProfile(lock, std::move(aExitProfileAndAdditionalInfo));
+}
+
+nsTArray<ExitProfileInfo> profiler_get_exit_profile_infos() {
+  if (!CorePS::Exists()) {
+    return {};
+  }
+  PSAutoLock lock;
+  if (!ActivePS::Exists(lock)) {
+    return {};
+  }
+  return ActivePS::GetExitProfileInfos(lock);
+}
+
+void profiler_discard_exit_profiles_up_to(mozilla::TimeStamp aUpTo) {
+  if (!CorePS::Exists() || aUpTo.IsNull()) {
+    return;
+  }
+  PSAutoLock lock;
+  if (ActivePS::Exists(lock)) {
+    ActivePS::DiscardExitProfilesUpTo(lock, aUpTo);
+  }
 }
 
 Vector<ProfileAndAdditionalInformation> profiler_move_exit_profiles() {

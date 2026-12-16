@@ -6283,3 +6283,53 @@ TEST(GeckoProfiler, SelectStreamingContextIndex)
 }
 
 }  // namespace
+
+TEST(GeckoProfiler, ExitProfileInfosAndDiscard)
+{
+  ASSERT_TRUE(profiler_get_exit_profile_infos().IsEmpty());
+
+  uint32_t features = ProfilerFeature::StackWalk;
+  const char* filters[] = {"GeckoMain"};
+  profiler_start(PROFILER_DEFAULT_ENTRIES, PROFILER_DEFAULT_INTERVAL, features,
+                 filters, std::size(filters), 0);
+
+  const nsCString profiles[] = {"{\"first\":1}"_ns, "{\"second\":22}"_ns,
+                                "{\"third\":333}"_ns};
+  for (const nsCString& profile : profiles) {
+    profiler_received_exit_profile(
+        ProfileAndAdditionalInformation(nsCString(profile)));
+  }
+
+  nsTArray<ExitProfileInfo> infos = profiler_get_exit_profile_infos();
+  ASSERT_EQ(infos.Length(), std::size(profiles));
+  for (size_t i = 0; i < infos.Length(); ++i) {
+    EXPECT_GE(infos[i].mBytes, profiles[i].Length());
+    if (i > 0) {
+      EXPECT_GE(infos[i].mTimeStamp, infos[i - 1].mTimeStamp);
+    }
+  }
+
+  profiler_discard_exit_profiles_up_to(infos[0].mTimeStamp -
+                                       TimeDuration::FromSeconds(1));
+  EXPECT_EQ(profiler_get_exit_profile_infos().Length(), std::size(profiles));
+
+  // Profiles received in the same tick as the first one go with it.
+  size_t firstKept = 1;
+  while (firstKept < infos.Length() &&
+         infos[firstKept].mTimeStamp == infos[0].mTimeStamp) {
+    ++firstKept;
+  }
+  profiler_discard_exit_profiles_up_to(infos[0].mTimeStamp);
+
+  Vector<ProfileAndAdditionalInformation> remaining =
+      profiler_move_exit_profiles();
+  ASSERT_EQ(remaining.length(), infos.Length() - firstKept);
+  for (size_t i = 0; i < remaining.length(); ++i) {
+    EXPECT_EQ(remaining[i].mProfile, profiles[firstKept + i]);
+  }
+  EXPECT_TRUE(profiler_get_exit_profile_infos().IsEmpty());
+
+  profiler_stop();
+
+  EXPECT_TRUE(profiler_get_exit_profile_infos().IsEmpty());
+}
