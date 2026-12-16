@@ -4106,6 +4106,18 @@ JS_PUBLIC_API void JS_ResetDefaultLocale(JSRuntime* rt) {
   rt->resetDefaultLocale();
 }
 
+JS_PUBLIC_API bool JS_SetSystemLocale(JSRuntime* rt, const char* locale) {
+  AssertHeapIsIdle();
+  return rt->setSystemLocale(locale);
+}
+
+JS_PUBLIC_API UniqueChars JS_GetSystemLocale(JSContext* cx) {
+  AssertHeapIsIdle();
+
+  auto locale = cx->runtime()->getSystemLocale().toString();
+  return DuplicateString(cx, locale.data(), locale.length());
+}
+
 JS_PUBLIC_API void JS_SetLocaleCallbacks(JSRuntime* rt,
                                          const JSLocaleCallbacks* callbacks) {
   AssertHeapIsIdle();

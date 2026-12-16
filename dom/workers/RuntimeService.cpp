@@ -912,6 +912,15 @@ class WorkerJSRuntime final : public mozilla::CycleCollectedJSRuntime {
       if (!JS_SetDefaultLocale(Runtime(), defaultLocale.get())) {
         NS_WARNING("failed to set workerCx's default locale");
       }
+
+      JS::UniqueChars systemLocale = aWorkerPrivate->AdoptSystemLocale();
+      MOZ_ASSERT(systemLocale,
+                 "failure of a WorkerPrivate to have a system locale should "
+                 "have made the worker fail to spawn");
+
+      if (!JS_SetSystemLocale(Runtime(), systemLocale.get())) {
+        NS_WARNING("failed to set workerCx's system locale");
+      }
     }
   }
 

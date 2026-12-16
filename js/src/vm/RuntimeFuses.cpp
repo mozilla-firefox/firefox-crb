@@ -62,7 +62,11 @@ void js::HasSeenArrayExceedsInt32LengthFuse::popFuse(JSContext* cx) {
 
 bool js::DefaultLocaleHasDefaultCaseMappingFuse::checkInvariant(JSContext* cx) {
 #if JS_HAS_INTL_API
-  auto locale = cx->runtime()->getDefaultLocaleIfInitialized();
+  auto locale = cx->realm()->isSystem() ? cx->runtime()->getSystemLocale()
+                                        : LanguageId::und();
+  if (locale == LanguageId::und()) {
+    locale = cx->runtime()->getDefaultLocaleIfInitialized();
+  }
   return LocaleHasDefaultCaseMapping(locale);
 #else
   return true;

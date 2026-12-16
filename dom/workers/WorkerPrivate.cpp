@@ -3240,17 +3240,23 @@ already_AddRefed<WorkerPrivate> WorkerPrivate::Constructor(
       idAndCoop.mId, idAndCoop.mCoop, std::move(aCancellationCallback),
       std::move(aTerminationCallback), std::move(aChildEp));
 
-  // Gecko contexts always have an explicitly-set default locale (set by
-  // XPJSRuntime::Initialize for the main thread, set by
+  // Gecko contexts always have explicitly-set default and system locales
+  // (set by XPJSRuntime::Initialize for the main thread, set by
   // WorkerThreadPrimaryRunnable::Run for workers just before running worker
-  // code), so this is never SpiderMonkey's builtin default locale.
+  // code), so these are never SpiderMonkey's builtin default locale.
   JS::UniqueChars defaultLocale = JS_GetDefaultLocale(aCx);
   if (NS_WARN_IF(!defaultLocale)) {
     aRv.Throw(NS_ERROR_UNEXPECTED);
     return nullptr;
   }
-
   worker->mDefaultLocale = std::move(defaultLocale);
+
+  JS::UniqueChars systemLocale = JS_GetSystemLocale(aCx);
+  if (NS_WARN_IF(!systemLocale)) {
+    aRv.Throw(NS_ERROR_UNEXPECTED);
+    return nullptr;
+  }
+  worker->mSystemLocale = std::move(systemLocale);
 
   // Create the remote debugger endpoints here so the child endpoint can be
   // bound in WorkerThreadPrimaryRunnable. Self-gates on UseRemoteDebugger().

@@ -408,6 +408,13 @@ class WorkerPrivate final
     return std::move(mDefaultLocale);
   }
 
+  JS::UniqueChars AdoptSystemLocale() {
+    MOZ_ASSERT(mSystemLocale,
+               "the system locale must have been successfully set for anyone "
+               "to be trying to adopt it");
+    return std::move(mSystemLocale);
+  }
+
   /**
    * Invoked by WorkerThreadPrimaryRunnable::Run if it already called
    * SetWorkerPrivateInWorkerThread but has to bail out on initialization before
@@ -1668,6 +1675,7 @@ class WorkerPrivate final
   RefPtr<WorkerEventTarget> mWorkerDebuggerEventTarget;
 
   JS::UniqueChars mDefaultLocale;  // nulled during worker JSContext init
+  JS::UniqueChars mSystemLocale;   // nulled during worker JSContext init
   TimeStamp mKillTime;
   WorkerStatus mParentStatus MOZ_GUARDED_BY(mMutex);
   WorkerStatus mStatus MOZ_GUARDED_BY(mMutex);

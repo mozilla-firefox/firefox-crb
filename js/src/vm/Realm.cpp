@@ -581,6 +581,12 @@ LanguageId Realm::getLocale() {
     }
     return localeId_;
   }
+  if (isSystem()) {
+    auto locale = runtime_->getSystemLocale();
+    if (locale != LanguageId::und()) {
+      return locale;
+    }
+  }
   return runtime_->getDefaultLocale();
 }
 
