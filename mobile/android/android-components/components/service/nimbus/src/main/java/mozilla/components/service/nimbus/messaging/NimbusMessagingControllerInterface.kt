@@ -62,10 +62,17 @@ interface NimbusMessagingControllerInterface {
      */
     @Deprecated(
         "Does not use MessageAction type",
-        ReplaceWith("getIntentForMessageAction(message.id, actionName, message.messageAction)"),
+        ReplaceWith(
+            "getIntentForMessageAction(message.id, actionName, " +
+                "MessageAction(action = message.data.action, actionParams = message.data.actionParams))"
+        ),
     )
     fun getIntentForMessage(message: Message, actionName: String): Intent? =
-        getIntentForMessageAction(message.id, actionName, message.messageAction)
+        getIntentForMessageAction(
+            message.id,
+            actionName,
+            MessageAction(action = message.data.action, actionParams = message.data.actionParams),
+        )
 
     /**
      * Create and return the relevant [Intent] for the given [MessageAction] of a message.
