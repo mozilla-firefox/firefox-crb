@@ -170,10 +170,16 @@ class StickyScrollContainer final {
    */
   void MarkFramesForReflow();
 
-  void SetShouldFlatten(bool aShouldFlatten) {
-    mShouldFlatten = aShouldFlatten;
-  }
   bool ShouldFlattenAway() const { return mShouldFlatten; }
+
+  /**
+   * Whether the sticky frames of this container are flattened (get no sticky
+   * ASR or spatial node) while painting to a window: they are unless the
+   * scroll container may scroll asynchronously. A decision made in a view
+   * transition capture only applies to the captured frame, so it is not
+   * stored.
+   */
+  bool UpdateShouldFlatten(bool aInViewTransitionCapture);
 
   explicit StickyScrollContainer(ScrollContainerFrame* aScrollContainerFrame);
 
