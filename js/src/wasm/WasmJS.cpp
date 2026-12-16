@@ -112,6 +112,34 @@ static bool ThrowCompileOutOfMemory(JSContext* cx) {
   return false;
 }
 
+bool wasm::EnsureCanCompileWasmBytes(JSContext* cx, const char* apiName) {
+  JS::RootedVector<JSString*> parameterStrings(cx);
+  JS::RootedVector<Value> parameterArgs(cx);
+  bool canCompileStrings = false;
+  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
+                                   JS::CompilationType::Undefined,
+                                   parameterStrings, nullptr, parameterArgs,
+                                   NullHandleValue, &canCompileStrings)) {
+    return false;
+  }
+  if (!canCompileStrings) {
+    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
+                              JSMSG_CSP_BLOCKED_WASM, apiName);
+    return false;
+  }
+  return true;
+}
+
+// https://webassembly.github.io/esm-integration/js-api/index.html#ensure-a-webassembly-module-can-be-instantiated
+static bool EnsureCanInstantiateModule(JSContext* cx,
+                                       const WasmModuleObject& moduleObj,
+                                       const char* apiName) {
+  if (moduleObj.loadedByModuleLoaderOf(cx->realm())) {
+    return true;
+  }
+  return EnsureCanCompileWasmBytes(cx, apiName);
+}
+
 // ============================================================================
 // Imports
 
@@ -787,11 +815,12 @@ JS_PUBLIC_API bool JS::FinishCompileForESM(
     return false;
   }
 
-  RootedObject wasmModuleObject(cx,
-                                WasmModuleObject::create(cx, *module, proto));
+  Rooted<WasmModuleObject*> wasmModuleObject(
+      cx, WasmModuleObject::create(cx, *module, proto));
   if (!wasmModuleObject) {
     return false;
   }
+  wasmModuleObject->setLoadedByModuleLoader();
 
   // Step 7. Let requestedModules be a set.
   // (Performed when creating the module record)
@@ -2430,6 +2459,7 @@ WasmModuleObject* WasmModuleObject::create(JSContext* cx, const Module& module,
   InitReservedSlot(obj, MODULE_SLOT, const_cast<Module*>(&module),
                    module.gcMallocBytesExcludingCode(), MemoryUse::WasmModule);
   module.AddRef();
+  obj->initReservedSlot(LOADED_BY_MODULE_LOADER_SLOT, BooleanValue(false));
 
   // Bug 1569888: We account for the first tier here; the second tier, if
   // different, also needs to be accounted for.
@@ -2541,18 +2571,7 @@ bool WasmModuleObject::construct(JSContext* cx, unsigned argc, Value* vp) {
     return false;
   }
 
-  JS::RootedVector<JSString*> parameterStrings(cx);
-  JS::RootedVector<Value> parameterArgs(cx);
-  bool canCompileStrings = false;
-  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                   JS::CompilationType::Undefined,
-                                   parameterStrings, nullptr, parameterArgs,
-                                   NullHandleValue, &canCompileStrings)) {
-    return false;
-  }
-  if (!canCompileStrings) {
-    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                              JSMSG_CSP_BLOCKED_WASM, "WebAssembly.Module");
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.Module")) {
     return false;
   }
 
@@ -2737,18 +2756,7 @@ bool WasmComponentObject::construct(JSContext* cx, unsigned argc, Value* vp) {
     return false;
   }
 
-  JS::RootedVector<JSString*> parameterStrings(cx);
-  JS::RootedVector<Value> parameterArgs(cx);
-  bool canCompileStrings = false;
-  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                   JS::CompilationType::Undefined,
-                                   parameterStrings, nullptr, parameterArgs,
-                                   NullHandleValue, &canCompileStrings)) {
-    return false;
-  }
-  if (!canCompileStrings) {
-    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                              JSMSG_CSP_BLOCKED_WASM, "WebAssembly.Component");
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.Component")) {
     return false;
   }
 
@@ -3077,6 +3085,10 @@ bool WasmInstanceObject::construct(JSContext* cx, unsigned argc, Value* vp) {
     return false;
   }
 
+  if (!EnsureCanInstantiateModule(cx, *moduleObj, "WebAssembly.Instance")) {
+    return false;
+  }
+
   RootedObject importObj(cx);
   if (!GetImportArg(cx, args.get(1), &importObj)) {
     return false;
@@ -3358,6 +3370,10 @@ bool WasmComponentInstanceObject::construct(JSContext* cx, unsigned argc,
   if (!componentObj) {
     JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
                              JSMSG_WASM_BAD_COMPONENT_ARG);
+    return false;
+  }
+
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.ComponentInstance")) {
     return false;
   }
 
@@ -6037,18 +6053,7 @@ static bool WebAssembly_compile(JSContext* cx, unsigned argc, Value* vp) {
 
   CallArgs callArgs = CallArgsFromVp(argc, vp);
 
-  JS::RootedVector<JSString*> parameterStrings(cx);
-  JS::RootedVector<Value> parameterArgs(cx);
-  bool canCompileStrings = false;
-  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                   JS::CompilationType::Undefined,
-                                   parameterStrings, nullptr, parameterArgs,
-                                   NullHandleValue, &canCompileStrings)) {
-    return RejectWithPendingException(cx, promise, callArgs);
-  }
-  if (!canCompileStrings) {
-    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                              JSMSG_CSP_BLOCKED_WASM, "WebAssembly.compile");
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.compile")) {
     return RejectWithPendingException(cx, promise, callArgs);
   }
 
@@ -6143,31 +6148,26 @@ static bool WebAssembly_instantiate(JSContext* cx, unsigned argc, Value* vp) {
       cx, firstArg->maybeUnwrapIf<WasmComponentObject>());
 #endif
   if (moduleObj) {
+    if (!EnsureCanInstantiateModule(cx, *moduleObj,
+                                    "WebAssembly.instantiate")) {
+      return RejectWithPendingException(cx, promise, callArgs);
+    }
     if (!AsyncInstantiate(cx, moduleObj->module(), importObj, Ret::Instance,
                           promise)) {
       return false;
     }
 #ifdef ENABLE_WASM_COMPONENTS
   } else if (componentObj) {
+    if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.instantiate")) {
+      return RejectWithPendingException(cx, promise, callArgs);
+    }
     if (!AsyncInstantiateComponent(cx, componentObj->component(), importObj,
                                    Ret::Instance, promise)) {
       return false;
     }
 #endif
   } else {
-    JS::RootedVector<JSString*> parameterStrings(cx);
-    JS::RootedVector<Value> parameterArgs(cx);
-    bool canCompileStrings = false;
-    if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                     JS::CompilationType::Undefined,
-                                     parameterStrings, nullptr, parameterArgs,
-                                     NullHandleValue, &canCompileStrings)) {
-      return RejectWithPendingException(cx, promise, callArgs);
-    }
-    if (!canCompileStrings) {
-      JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                                JSMSG_CSP_BLOCKED_WASM,
-                                "WebAssembly.instantiate");
+    if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.instantiate")) {
       return RejectWithPendingException(cx, promise, callArgs);
     }
 
@@ -6826,19 +6826,7 @@ static bool WebAssembly_compileStreaming(JSContext* cx, unsigned argc,
 
   CallArgs callArgs = CallArgsFromVp(argc, vp);
 
-  JS::RootedVector<JSString*> parameterStrings(cx);
-  JS::RootedVector<Value> parameterArgs(cx);
-  bool canCompileStrings = false;
-  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                   JS::CompilationType::Undefined,
-                                   parameterStrings, nullptr, parameterArgs,
-                                   NullHandleValue, &canCompileStrings)) {
-    return RejectWithPendingException(cx, resultPromise, callArgs);
-  }
-  if (!canCompileStrings) {
-    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                              JSMSG_CSP_BLOCKED_WASM,
-                              "WebAssembly.compileStreaming");
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.compileStreaming")) {
     return RejectWithPendingException(cx, resultPromise, callArgs);
   }
 
@@ -6868,19 +6856,7 @@ static bool WebAssembly_instantiateStreaming(JSContext* cx, unsigned argc,
 
   CallArgs callArgs = CallArgsFromVp(argc, vp);
 
-  JS::RootedVector<JSString*> parameterStrings(cx);
-  JS::RootedVector<Value> parameterArgs(cx);
-  bool canCompileStrings = false;
-  if (!cx->isRuntimeCodeGenEnabled(JS::RuntimeCode::WASM, nullptr,
-                                   JS::CompilationType::Undefined,
-                                   parameterStrings, nullptr, parameterArgs,
-                                   NullHandleValue, &canCompileStrings)) {
-    return RejectWithPendingException(cx, resultPromise, callArgs);
-  }
-  if (!canCompileStrings) {
-    JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
-                              JSMSG_CSP_BLOCKED_WASM,
-                              "WebAssembly.instantiateStreaming");
+  if (!EnsureCanCompileWasmBytes(cx, "WebAssembly.instantiateStreaming")) {
     return RejectWithPendingException(cx, resultPromise, callArgs);
   }
 

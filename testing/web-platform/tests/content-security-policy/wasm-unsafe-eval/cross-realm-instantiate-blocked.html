@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>A WebAssembly.Module compiled in another realm can't be instantiated in a realm whose CSP blocks wasm</title>
+  <link rel="help" href="https://github.com/WebAssembly/content-security-policy/issues/48">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+</head>
+<body>
+<script>
+const bytes = new Uint8Array([0, 0x61, 0x73, 0x6d, 0x1, 0, 0, 0]);
+
+const frameLoaded = new Promise(resolve => {
+  const iframe = document.createElement("iframe");
+  iframe.srcdoc = `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'">`;
+  iframe.onload = () => resolve(iframe.contentWindow);
+  document.body.appendChild(iframe);
+});
+
+promise_test(async () => {
+  const frame = await frameLoaded;
+  assert_throws_js(frame.WebAssembly.CompileError,
+                   () => new frame.WebAssembly.Module(bytes));
+}, "Compilation is blocked in the iframe");
+
+promise_test(async () => {
+  const frame = await frameLoaded;
+  const module = new WebAssembly.Module(bytes);
+  assert_throws_js(frame.WebAssembly.CompileError,
+                   () => new frame.WebAssembly.Instance(module));
+}, "new WebAssembly.Instance() of a module from another realm is blocked");
+
+promise_test(async t => {
+  const frame = await frameLoaded;
+  const module = new WebAssembly.Module(bytes);
+  await promise_rejects_js(t, frame.WebAssembly.CompileError,
+                           frame.WebAssembly.instantiate(module));
+}, "WebAssembly.instantiate() of a module from another realm is blocked");
+
+promise_test(async () => {
+  await frameLoaded;
+  const module = new WebAssembly.Module(bytes);
+  assert_true(new WebAssembly.Instance(module) instanceof WebAssembly.Instance);
+  const instance = await WebAssembly.instantiate(module);
+  assert_true(instance instanceof WebAssembly.Instance);
+}, "Instantiation is allowed in a realm whose CSP allows wasm");
+</script>
+</body>
+</html>

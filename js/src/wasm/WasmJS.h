@@ -109,6 +109,11 @@ struct ImportValues;
 
 bool IsSharedWasmMemoryObject(JSObject* obj);
 
+// HostEnsureCanCompileWasmBytes for the current realm. Throws a CompileError
+// naming `apiName` if the embedding (e.g. CSP) blocks it.
+[[nodiscard]] bool EnsureCanCompileWasmBytes(JSContext* cx,
+                                             const char* apiName);
+
 }  // namespace wasm
 
 // The class of WebAssembly.Module. Each WasmModuleObject owns a
@@ -116,6 +121,9 @@ bool IsSharedWasmMemoryObject(JSObject* obj);
 
 class WasmModuleObject : public NativeObject {
   static const unsigned MODULE_SLOT = 0;
+  // True if this object was created by the module loading of its realm, i.e.
+  // its [[LoadingRealm]] is its own realm.
+  static const unsigned LOADED_BY_MODULE_LOADER_SLOT = 1;
   static const JSClassOps classOps_;
   static const ClassSpec classSpec_;
   static void finalize(JS::GCContext* gcx, JSObject* obj);
@@ -124,7 +132,7 @@ class WasmModuleObject : public NativeObject {
   static bool customSections(JSContext* cx, unsigned argc, Value* vp);
 
  public:
-  static const unsigned RESERVED_SLOTS = 1;
+  static const unsigned RESERVED_SLOTS = 2;
   static const JSClass class_;
   static const JSClass& protoClass_;
   static const JSPropertySpec properties[];
@@ -135,6 +143,14 @@ class WasmModuleObject : public NativeObject {
   static WasmModuleObject* create(JSContext* cx, const wasm::Module& module,
                                   HandleObject proto);
   const wasm::Module& module() const;
+
+  void setLoadedByModuleLoader() {
+    setReservedSlot(LOADED_BY_MODULE_LOADER_SLOT, BooleanValue(true));
+  }
+  bool loadedByModuleLoaderOf(JS::Realm* realm) const {
+    return getReservedSlot(LOADED_BY_MODULE_LOADER_SLOT).toBoolean() &&
+           nonCCWRealm() == realm;
+  }
 };
 
 #ifdef ENABLE_WASM_COMPONENTS
