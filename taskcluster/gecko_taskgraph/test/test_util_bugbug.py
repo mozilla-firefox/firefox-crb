@@ -10,6 +10,7 @@ import time
 
 import mozunit
 import pytest
+import requests
 from taskgraph.util import json
 
 from gecko_taskgraph.util import bugbug
@@ -221,6 +222,158 @@ def test_push_perf_risk_timeout(monkeypatch, responses):
 
     with pytest.raises(BugbugTimeoutException):
         push_perf_risk("autoland", "abcdef")
+
+
+class FetchedPushes(list):
+    def __init__(self):
+        super().__init__()
+        self.missing = set()
+
+
+@pytest.fixture
+def previous_pushes(monkeypatch):
+    """Fake the artifacts of the decision tasks of the previous pushes, returning
+    the list of the pushes whose artifact was fetched. The pushes in `missing`
+    have no artifact."""
+    bugbug.previous_push_schedules.cache_clear()
+    fetched = FetchedPushes()
+
+    def fake_fetch(project, push_id, deadline):
+        fetched.append(push_id)
+        if push_id in fetched.missing:
+            return None
+        return {"groups": {f"push{push_id}.toml": 0.9}}
+
+    monkeypatch.setattr(bugbug, "_fetch_decision_push_schedules", fake_fetch)
+    yield fetched
+    bugbug.previous_push_schedules.cache_clear()
+
+
+def test_previous_push_schedules_cached(previous_pushes):
+    """The previous pushes are fetched once."""
+    for _ in range(2):
+        data = bugbug.previous_push_schedules("autoland", 3, 3)
+        assert data == {"groups": {"push1.toml": 0.9, "push2.toml": 0.9}}
+    assert sorted(previous_pushes) == [1, 2]
+
+
+def test_previous_push_schedules_missing_artifact(previous_pushes):
+    """The pushes whose decision task didn't store bugbug's results are skipped."""
+    previous_pushes.missing.add(1)
+    data = bugbug.previous_push_schedules("autoland", 3, 3)
+    assert data == {"groups": {"push2.toml": 0.9}}
+
+
+@pytest.mark.parametrize("num_pushes", (0, 1))
+def test_previous_push_schedules_no_previous_pushes(previous_pushes, num_pushes):
+    assert bugbug.previous_push_schedules("autoland", 2, num_pushes) == {}
+    assert previous_pushes == []
+
+
+def test_previous_push_schedules_failure_cached(monkeypatch, previous_pushes):
+    """A failure is cached too, so that the processes loading the kinds don't all
+    wait for it again, and reported like a failure to get the pushes, which the
+    callers fall back on."""
+    calls = []
+    error = requests.ConnectionError("refused")
+
+    def failing_fetch(project, push_id, deadline):
+        calls.append(push_id)
+        raise error
+
+    monkeypatch.setattr(bugbug, "_fetch_decision_push_schedules", failing_fetch)
+
+    raised = []
+    for _ in range(2):
+        with pytest.raises(bugbug.PushDataUnavailable) as excinfo:
+            bugbug.previous_push_schedules("autoland", 2, 2)
+        assert excinfo.value.__cause__ is error
+        raised.append(excinfo.value)
+    assert calls == [1]
+    assert raised[0] is not raised[1]
+
+
+def test_previous_push_schedules_unexpected_error(monkeypatch, previous_pushes):
+    """Errors other than failures to get the artifacts aren't hidden as one."""
+
+    def broken_fetch(project, push_id, deadline):
+        raise TypeError("bug")
+
+    monkeypatch.setattr(bugbug, "_fetch_decision_push_schedules", broken_fetch)
+
+    with pytest.raises(TypeError):
+        bugbug.previous_push_schedules("autoland", 2, 2)
+
+
+INDEX_ARTIFACT_URL = (
+    "https://tc.example.com/api/index/v1/task/"
+    "gecko.v2.autoland.pushlog-id.42.decision/artifacts/"
+    "public/bugbug-push-schedules.json"
+)
+QUEUE_ARTIFACT_URL = (
+    "https://tc.example.com/api/queue/v1/task/abc/artifacts/"
+    "public/bugbug-push-schedules.json"
+)
+
+
+@pytest.fixture
+def decision_index(monkeypatch, responses):
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", "https://tc.example.com")
+    monkeypatch.delenv("TASKCLUSTER_PROXY_URL", raising=False)
+    monkeypatch.setattr(bugbug, "PREVIOUS_DECISION_RETRY_INTERVAL", 0)
+    return responses
+
+
+def test_fetch_decision_push_schedules(decision_index):
+    decision_index.add(
+        decision_index.GET, INDEX_ARTIFACT_URL, json={"groups": {"a.toml": 0.9}}
+    )
+    reply = bugbug._fetch_decision_push_schedules("autoland", 42, time.monotonic())
+    assert reply == {"groups": {"a.toml": 0.9}}
+
+
+def test_fetch_decision_push_schedules_error(decision_index):
+    decision_index.add(decision_index.GET, INDEX_ARTIFACT_URL, status=403)
+    with pytest.raises(requests.HTTPError):
+        bugbug._fetch_decision_push_schedules("autoland", 42, time.monotonic())
+
+
+def test_fetch_decision_push_schedules_unfinished(decision_index):
+    """The decision task of the push is waited for until it is indexed."""
+    decision_index.add(decision_index.GET, INDEX_ARTIFACT_URL, status=404)
+    decision_index.add(
+        decision_index.GET, INDEX_ARTIFACT_URL, json={"groups": {"a.toml": 0.9}}
+    )
+    deadline = time.monotonic() + 60
+    reply = bugbug._fetch_decision_push_schedules("autoland", 42, deadline)
+    assert reply == {"groups": {"a.toml": 0.9}}
+    assert len(decision_index.calls) == 2
+
+
+def test_fetch_decision_push_schedules_timeout(decision_index):
+    """The push is skipped if its decision task isn't indexed by the deadline."""
+    decision_index.add(decision_index.GET, INDEX_ARTIFACT_URL, status=404)
+    deadline = time.monotonic() + 0.2
+    assert bugbug._fetch_decision_push_schedules("autoland", 42, deadline) is None
+    assert len(decision_index.calls) > 1
+
+
+def test_fetch_decision_push_schedules_no_artifact(decision_index):
+    """The push is skipped right away if its decision task finished without
+    storing bugbug's results."""
+    decision_index.add(
+        decision_index.GET,
+        INDEX_ARTIFACT_URL,
+        status=303,
+        headers={"Location": QUEUE_ARTIFACT_URL},
+    )
+    decision_index.add(decision_index.GET, QUEUE_ARTIFACT_URL, status=404)
+    deadline = time.monotonic() + 60
+    assert bugbug._fetch_decision_push_schedules("autoland", 42, deadline) is None
+    assert [c.request.url for c in decision_index.calls] == [
+        INDEX_ARTIFACT_URL,
+        QUEUE_ARTIFACT_URL,
+    ]
 
 
 if __name__ == "__main__":
