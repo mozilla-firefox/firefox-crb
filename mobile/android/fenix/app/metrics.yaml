@@ -11504,7 +11504,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2106247
@@ -11530,7 +11530,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
       shown_items:
         type: string
         description: |
@@ -11538,7 +11538,7 @@ customize_menu:
           shown items inside More come right after More (1-based placement by position). More is listed even when none
           of its items is shown. Each name is one of: bookmark, find_in_page, desktop_site, extensions, more,
           translate, summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       hidden_items:
         type: string
         description: |
@@ -11546,7 +11546,7 @@ customize_menu:
           hidden More is listed and its items are not (the screen shows it collapsed), and an item the user hid on its
           own is listed. Each name is one of: bookmark, find_in_page, desktop_site, extensions, more, translate,
           summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       more_items:
         type: string
         description: |
@@ -11554,7 +11554,7 @@ customize_menu:
           inside it today. Tells which entries of `shown_items` are inside More and which are directly in the section.
           Each name is one of: bookmark, find_in_page, desktop_site, extensions, more, translate, summarize_page,
           move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group, open_in_app, save_as_pdf,
-          print, new_tab, new_private_tab.
+          print, new_tab, new_private_tab, mozilla_account, settings.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2106247
@@ -11577,7 +11577,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2106247
@@ -11601,7 +11601,7 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2106247
@@ -11625,21 +11625,22 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
       item:
         type: string
         description: |
           The name of the item that could not be moved. One of: bookmark, find_in_page, desktop_site, extensions, more,
           translate, summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       reason:
         type: string
         description: |
           Why the move was refused. One of: `inside_item`, when an item that has to stay directly in the section
-          (today only Extensions) was dropped inside another item (today only More); or `last_shown_item`, when the
+          (today only Extensions) was dropped inside another item (today only More); `last_shown_item`, when the
           last item shown in the menu was dragged over the hidden items, which is when the message appears (at most
           once per drag, also when the user then drags it back and drops it where it was), or was hidden with an
-          accessibility action.
+          accessibility action; or `required_item`, when the same was done with an item which cannot be hidden (today
+          only Settings), which takes precedence over `last_shown_item`.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2094049
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2106247
@@ -11666,13 +11667,13 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
       item:
         type: string
         description: |
           The name of the moved item. One of: bookmark, find_in_page, desktop_site, extensions, more, translate,
           summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       from_container:
         type: string
         description: |
@@ -11718,13 +11719,13 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
       item:
         type: string
         description: |
           The name of the hidden item. One of: bookmark, find_in_page, desktop_site, extensions, more, translate,
           summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       from_container:
         type: string
         description: |
@@ -11765,13 +11766,13 @@ customize_menu:
       section:
         type: string
         description: |
-          The id of the section whose items are edited. One of: tools, tabs_controls.
+          The id of the section whose items are edited. One of: tools, accounts_and_settings, tabs_controls.
       item:
         type: string
         description: |
           The name of the unhidden item. One of: bookmark, find_in_page, desktop_site, extensions, more, translate,
           summarize_page, move_to_normal_tabs, report_broken_site, shortcut, add_to_home_screen, tab_group,
-          open_in_app, save_as_pdf, print, new_tab, new_private_tab.
+          open_in_app, save_as_pdf, print, new_tab, new_private_tab, mozilla_account, settings.
       from_container:
         type: string
         description: |
