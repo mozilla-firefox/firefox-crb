@@ -32,8 +32,6 @@ class AntiTrackingChannelClassifierUtils final {
  public:
   static nsresult CheckChannelBeforeBeginConnect(
       nsIChannel* aChannel, std::function<void()>&& aCallback);
-  static nsresult CheckChannelBeforeProcessResponse(
-      nsIChannel* aChannel, std::function<void()>&& aCallback);
 };
 
 }  // namespace net

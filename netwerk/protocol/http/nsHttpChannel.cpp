@@ -598,31 +598,6 @@ bool nsHttpChannel::StorageAccessReloadedChannel() {
   return LoadStorageAccessReloadChannel();
 }
 
-void nsHttpChannel::PrimeSuspendAfterExamineResponse() {
-  mSuspendAfterExamineResponse = Some(true);
-}
-
-void nsHttpChannel::CancelSuspendOrResumeAfterExamineResponse() {
-  if (mSuspendAfterExamineResponse.isNothing()) {
-    return;
-  }
-  mSuspendAfterExamineResponse.ref() = false;
-  if (mSuspendedForExamineResponse.exchange(false)) {
-    Resume();
-  }
-}
-
-void nsHttpChannel::MaybeSuspendAfterExamineResponse() {
-  if (mSuspendAfterExamineResponse.isNothing()) {
-    return;
-  }
-  bool oldValue = mSuspendAfterExamineResponse.ref().exchange(false);
-  if (oldValue) {
-    mSuspendedForExamineResponse = true;
-    Suspend();
-  }
-}
-
 nsresult nsHttpChannel::PrepareToConnect() {
   LOG(("nsHttpChannel::PrepareToConnect [this=%p]\n", this));
 
@@ -3142,8 +3117,6 @@ nsresult nsHttpChannel::ProcessResponse(nsHttpConnectionInfo* aConnInfo) {
 
   // notify "http-on-examine-response" observers
   gHttpHandler->OnExamineResponse(this);
-
-  MaybeSuspendAfterExamineResponse();
 
   return ContinueProcessResponse1(aConnInfo);
 }
@@ -7652,18 +7625,6 @@ nsresult nsHttpChannel::CancelInternal(nsresult status) {
     (void)AsyncAbort(status);
   }
 
-  // If we suspended after examining the response to await asynchronous
-  // tracking-protection annotation (bug 2030021), a cancel while suspended
-  // would otherwise defer the terminal teardown below (CloseCacheEntry /
-  // AsyncAbort) to a Resume() that may never arrive.  For a cache writer that
-  // leaves the entry perpetually "being written" -- its output stream never
-  // closed and the entry never doomed -- wedging every later same-URL
-  // revalidating consumer forever (bug 2052908).  Undo the annotation
-  // suspension now so the cancelled pump delivers OnStopRequest and the
-  // write-only entry is closed/doomed normally.  Safe if we only primed but
-  // never actually suspended.
-  CancelSuspendOrResumeAfterExamineResponse();
-
   // If suspended waiting for dictionary prefetch, unblock it so the channel
   // can proceed to cleanup. The prefetch callback may never fire, so we must
   // not rely on it to call Resume().
@@ -8534,18 +8495,6 @@ nsresult nsHttpChannel::BeginConnect() {
 
   bool shouldBeClassifiedForSafeBrowsing =
       NS_ShouldClassifyChannel(this, ClassifyType::SafeBrowsing);
-
-  if (shouldBeClassifiedForTracker) {
-    PrimeSuspendAfterExamineResponse();
-    RefPtr<nsHttpChannel> self(this);
-    nsresult rv =
-        AntiTrackingChannelClassifierUtils::CheckChannelBeforeProcessResponse(
-            this,
-            [self]() { self->CancelSuspendOrResumeAfterExamineResponse(); });
-    if (NS_FAILED(rv)) {
-      CancelSuspendOrResumeAfterExamineResponse();
-    }
-  }
 
   if (shouldBeClassifiedForSafeBrowsing) {
     // Start nsChannelClassifier to catch phishing and malware URIs.
