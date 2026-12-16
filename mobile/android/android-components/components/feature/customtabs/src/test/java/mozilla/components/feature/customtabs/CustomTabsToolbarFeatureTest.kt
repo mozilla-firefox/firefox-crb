@@ -12,6 +12,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.TextView
@@ -210,7 +211,7 @@ class CustomTabsToolbarFeatureTest {
         val window: Window = mock()
         `when`(window.decorView).thenReturn(mock())
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         val feature =
             CustomTabsToolbarFeature(store, toolbar, sessionId = "mozilla", useCases = useCases, window = window) {}
@@ -257,7 +258,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         val feature =
             CustomTabsToolbarFeature(
@@ -307,7 +308,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
         val initialDisplayToolbarColors = toolbar.display.colors
 
         run {
@@ -369,7 +370,7 @@ class CustomTabsToolbarFeatureTest {
         val window: Window = mock()
         `when`(window.decorView).thenReturn(mock())
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -413,7 +414,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -458,7 +459,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -502,7 +503,7 @@ class CustomTabsToolbarFeatureTest {
         val window: Window = mock()
         `when`(window.decorView).thenReturn(mock())
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -547,7 +548,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -593,7 +594,7 @@ class CustomTabsToolbarFeatureTest {
         `when`(decorView.findViewById<View>(anyInt())).thenReturn(mock())
         `when`(window.decorView).thenReturn(decorView)
         `when`(window.context).thenReturn(testContext)
-        `when`(window.insetsController).thenReturn(mock())
+        window.stubInsetsController()
 
         run {
             val feature =
@@ -1951,4 +1952,11 @@ class CustomTabsToolbarFeatureTest {
             updateStatusBarColor = false,
             updateSystemNavigationBarColor = false,
         )
+
+    // androidx.core reads the controller from Window on older versions and from the decor view on newer ones.
+    private fun Window.stubInsetsController() {
+        val controller: WindowInsetsController = mock()
+        `when`(insetsController).thenReturn(controller)
+        `when`(decorView.windowInsetsController).thenReturn(controller)
+    }
 }
