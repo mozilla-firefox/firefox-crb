@@ -2381,7 +2381,8 @@ class DelayedFireDOMPaintEvent : public Runnable {
   nsTArray<nsRect> mList;
 };
 
-void nsPresContext::NotifyRevokingDidPaint(TransactionId aTransactionId) {
+void nsPresContext::RevokeMozAfterPaintForSubtree(
+    TransactionId aTransactionId) {
   if ((IsRoot() || !PresShell()->IsVisible()) && mTransactions.IsEmpty()) {
     return;
   }
@@ -2417,7 +2418,7 @@ void nsPresContext::NotifyRevokingDidPaint(TransactionId aTransactionId) {
 
   mDocument->EnumerateSubDocuments([&aTransactionId](dom::Document& aSubDoc) {
     if (nsPresContext* pc = aSubDoc.GetPresContext()) {
-      pc->NotifyRevokingDidPaint(aTransactionId);
+      pc->RevokeMozAfterPaintForSubtree(aTransactionId);
     }
     return CallState::Continue;
   });
@@ -2555,22 +2556,41 @@ void nsPresContext::NotifyPaintTimingPresentedForSubtree(
     return;
   }
 
+  ForEachPerformanceInSubtree([&](PerformanceMainThread& aPerf) {
+    aPerf.NotifyPaintTimedEntriesPresented(aTransactionId, aPresentationTime);
+  });
+}
+
+void nsPresContext::NotifyRevokingDidPaint(TransactionId aTransactionId) {
+  RevokeMozAfterPaintForSubtree(aTransactionId);
+
+  // A subtree without MozAfterPaint invalidations can still have pending
+  // paint timing entries for the revoked transaction.
+  if (!StaticPrefs::dom_performance_presentation_time_enabled()) {
+    return;
+  }
+
+  ForEachPerformanceInSubtree([&](PerformanceMainThread& aPerf) {
+    aPerf.NotifyPaintTimedEntriesRevoked(aTransactionId);
+  });
+}
+
+template <typename Callback>
+void nsPresContext::ForEachPerformanceInSubtree(const Callback& aCallback) {
   if (nsGlobalWindowInner* window =
           nsGlobalWindowInner::Cast(mDocument->GetInnerWindow())) {
     if (auto* perf = static_cast<PerformanceMainThread*>(
             window->GetPerformanceIfExists())) {
-      perf->NotifyPaintTimedEntriesPresented(aTransactionId, aPresentationTime);
+      aCallback(*perf);
     }
   }
 
-  mDocument->EnumerateSubDocuments(
-      [&aTransactionId, &aPresentationTime](dom::Document& aSubDoc) {
-        if (nsPresContext* pc = aSubDoc.GetPresContext()) {
-          pc->NotifyPaintTimingPresentedForSubtree(aTransactionId,
-                                                   aPresentationTime);
-        }
-        return CallState::Continue;
-      });
+  mDocument->EnumerateSubDocuments([&aCallback](dom::Document& aSubDoc) {
+    if (nsPresContext* pc = aSubDoc.GetPresContext()) {
+      pc->ForEachPerformanceInSubtree(aCallback);
+    }
+    return CallState::Continue;
+  });
 }
 
 already_AddRefed<nsITimer> nsPresContext::CreateTimer(
