@@ -143,7 +143,6 @@ module.exports = [
       "browser/extensions/newtab/content-src/styles/nova/_DSCard.scss",
       "browser/extensions/newtab/content-src/styles/nova/activity-stream.scss",
       "browser/extensions/webcompat/about-compat/aboutCompat.css",
-      "browser/themes/osx/places/organizer.css",
       "browser/tools/mozscreenshots/mozscreenshots/extension/lib/mozscreenshots-style.css",
       "devtools/client/aboutdebugging/src/base.css",
       "devtools/client/aboutdebugging/src/components/App.css",
