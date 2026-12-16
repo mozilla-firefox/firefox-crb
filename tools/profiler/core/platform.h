@@ -46,6 +46,7 @@
 #include "mozilla/UniquePtr.h"
 #include "mozilla/Vector.h"
 #include "nsString.h"
+#include "nsTArray.h"
 #include "ProfileAdditionalInformation.h"
 
 #include <cstddef>
@@ -180,6 +181,18 @@ void profiler_write_active_configuration(mozilla::JSONWriter& aWriter);
 // libraries, JS sources) gathered with it.
 mozilla::Vector<mozilla::ProfileAndAdditionalInformation>
 profiler_move_exit_profiles();
+
+struct ExitProfileInfo {
+  mozilla::TimeStamp mTimeStamp;
+  size_t mBytes;
+};
+
+// Reception time and memory size of each exit profile currently kept, oldest
+// first.
+nsTArray<ExitProfileInfo> profiler_get_exit_profile_infos();
+
+// Discard the kept exit profiles received at or before aUpTo.
+void profiler_discard_exit_profiles_up_to(mozilla::TimeStamp aUpTo);
 
 // Get the identifier of the current profiling session, to be given to the
 // controlled chunk manager functions below. Nothing if the profiler is not
