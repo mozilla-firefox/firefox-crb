@@ -152,9 +152,7 @@ typedef struct {
   // Current memory usage statistics.
   size_t mapped;          // Bytes mapped (not necessarily committed).
   size_t allocated;       // Bytes allocated (committed, in use by application).
-  size_t waste;           // Bytes committed, not in use by the
-                          // application, and not intentionally left
-                          // unused (i.e., not dirty).
+  ptrdiff_t unknown;      // Bytes unknown due inconsistent per-thread counters
   size_t pages_dirty;     // Committed, unused pages kept around as a cache.
   size_t pages_fresh;     // Unused pages that have never been touched.
   size_t pages_madvised;  // Unsed pages we told the kernel we don't need.
