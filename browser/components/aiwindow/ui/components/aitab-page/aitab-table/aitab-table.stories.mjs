@@ -4,6 +4,8 @@
 
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://global/content/elements/moz-button.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-table.mjs";
 import { withHeadingFont } from "../aitab-story-font.mjs";
 
@@ -20,6 +22,12 @@ export default {
   parameters: {
     fluent: `
 ai-tab-table-rating = { $value } / { $max }
+ai-tab-table-sort-status =
+    { $direction ->
+        [ascending] Sorted by { $column }, ascending.
+        [descending] Sorted by { $column }, descending.
+       *[original] Restored the original row order.
+    }
     `,
   },
 };
@@ -41,8 +49,9 @@ const STAY_COLUMNS = [
     type: "currency",
     currency: "USD",
     suffix: " / night",
+    goal: "min",
   },
-  { key: "rating", label: "Rating", type: "rating", max: 5 },
+  { key: "rating", label: "Rating", type: "rating", max: 5, goal: "max" },
   { key: "reviews", label: "Reviews", type: "number" },
 ];
 
@@ -162,7 +171,11 @@ LongText.args = {
   heading: "Long values wrap inside their column",
   columns: [
     { key: "name", label: "Name", type: "text", role: "title" },
-    { key: "notes", label: "Notes", type: "text" },
+    {
+      key: "notes",
+      label: "Cancellation and reservation details",
+      type: "text",
+    },
     { key: "price", label: "Price", type: "currency" },
   ],
   rows: [
