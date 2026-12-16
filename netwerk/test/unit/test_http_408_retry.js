@@ -93,3 +93,38 @@ add_task(async function test() {
     check408retry
   );
 });
+
+add_task(async function test_persistent_408_is_delivered() {
+  async function checkPersistent408(server) {
+    info(`Testing ${server.constructor.name}`);
+    await server.execute(
+      `global.count408 = 0; global.server_name = "${server.constructor.name}";`
+    );
+    await server.registerPathHandler("/always408", (req, resp) => {
+      global.count408++;
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout, no-undef
+      setTimeout(
+        arg => {
+          arg.writeHead(408, { "Content-Type": "text/html" });
+          arg.end("timeout page");
+        },
+        global.server_name == "NodeHTTP2Server" ? 0 : 1100,
+        resp
+      );
+    });
+
+    let { req, buff } = await loadURL(
+      `${server.origin()}/always408`,
+      CL_ALLOW_UNKNOWN_CL
+    );
+    equal(req.status, Cr.NS_OK);
+    equal(req.QueryInterface(Ci.nsIHttpChannel).responseStatus, 408);
+    equal(buff, "timeout page");
+    Assert.lessOrEqual(await server.execute(`global.count408`), 2);
+  }
+
+  await with_node_servers(
+    [NodeHTTPServer, NodeHTTPSServer, NodeHTTP2Server],
+    checkPersistent408
+  );
+});

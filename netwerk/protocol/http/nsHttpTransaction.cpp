@@ -2787,7 +2787,13 @@ nsresult nsHttpTransaction::HandleContentStart() {
         case 408: {
           LOG(("408 Server Timeouts"));
 
+          // Retry at most once and deliver a repeated 408 to the consumer.
+          if (m408Restarted || mRequestBodyIsStreaming) {
+            break;
+          }
+
           if (mConnection->Version() >= HttpVersion::v2_0) {
+            m408Restarted = true;
             mForceRestart = true;
             return NS_ERROR_NET_RESET;
           }
@@ -2802,6 +2808,7 @@ nsresult nsHttpTransaction::HandleContentStart() {
           LOG(("408 Server Timeouts %.0fms after last write",
                elapsed.ToMilliseconds()));
           if (elapsed >= TimeDuration::FromSeconds(1)) {
+            m408Restarted = true;
             mForceRestart = true;
             return NS_ERROR_NET_RESET;
           }
