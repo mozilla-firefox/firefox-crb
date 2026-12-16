@@ -38,7 +38,7 @@ div.section {
   padding: 2em;
   margin: 1em 0;
   border: 1px solid ThreeDShadow;
-  border-radius: 10px;
+  border-radius: var(--border-radius-medium);
   background: Field;
   color: FieldText;
 }
@@ -66,7 +66,7 @@ div.sidebarItem {
   padding: 0.5em;
   margin: 1em 0;
   border: 1px solid ThreeDShadow;
-  border-radius: 10px;
+  border-radius: var(--border-radius-medium);
   background: Field;
   color: FieldText;
   user-select: none; /* no need to include this when cutting+pasting */
@@ -91,7 +91,7 @@ div.opsRow {
   margin-inline-end: 0.5em;
   margin-top: 0.5em;
   border: 1px solid ThreeDShadow;
-  border-radius: 10px;
+  border-radius: var(--border-radius-medium);
   background: Field;
   color: FieldText;
   display: inline-block;
@@ -136,7 +136,7 @@ h2 {
 
 .treeline {
   color: FieldText;
-  opacity: 0.5;
+  opacity: var(--input-opacity-disabled);
 }
 
 .mrValue {
@@ -156,17 +156,17 @@ h2 {
 }
 
 .option {
-  font-size: 80%;
+  font-size: var(--font-size-small);
   user-select: none; /* no need to include this when cutting+pasting */
 }
 
 .legend {
-  font-size: 80%;
+  font-size: var(--font-size-small);
   user-select: none; /* no need to include this when cutting+pasting */
 }
 
 .debug {
-  font-size: 80%;
+  font-size: var(--font-size-small);
 }
 
 .hidden {
@@ -177,8 +177,8 @@ h2 {
 
 /* buttons are different sizes and overlapping without this */
 button {
-  margin: 1%;
-  padding: 2%;
+  margin: var(--space-xxsmall);
+  padding: var(--button-padding);
 }
 
 .hiddenOnMobile {
