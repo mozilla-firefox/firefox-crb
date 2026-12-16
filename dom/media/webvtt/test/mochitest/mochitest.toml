@@ -60,6 +60,8 @@ skip-if = [
 
 ["test_vttparser.html"]
 
+["test_webvtt_cue_function_restyle.html"]
+
 ["test_webvtt_cue_pseudo_element.html"]
 
 ["test_webvtt_empty_displaystate.html"]

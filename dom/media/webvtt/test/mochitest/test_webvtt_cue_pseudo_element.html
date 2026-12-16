@@ -105,6 +105,66 @@ add_task(async function testCueRootTakesOnlyTheCueProperties() {
   removeNodeAndSource(video);
 });
 
+/**
+ * DevTools asks whether a rule matches a selected cue node with
+ * CSSStyleRule.selectorMatchesElement(). The answer must be the same as for
+ * styling: the argument of ::cue() is matched against the cue node, and the
+ * selector before ::cue against the video. When the video itself is given,
+ * there is no cue node to match the argument against.
+ */
+add_task(async function testSelectorMatchesCueNodes() {
+  const style = document.createElement("style");
+  style.textContent = `
+    video::cue(b) { color: rgb(1, 2, 3); }
+    ::cue(i) { color: rgb(4, 5, 6); }
+    ::cue { color: rgb(7, 8, 9); }
+    audio::cue(b) { color: rgb(1, 2, 3); }
+    #cue-video::cue(b) { color: rgb(1, 2, 3); }
+  `;
+  document.head.appendChild(style);
+  const video = createVideo();
+  video.id = "cue-video";
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b> <i>i</i>")]);
+  const b = cueBox.querySelector("b");
+  const i = cueBox.querySelector("i");
+  const rules = SpecialPowers.wrap(style.sheet).cssRules;
+  const matches = (index, element) =>
+    rules[index].selectorMatchesElement(0, element, "::cue");
+  ok(matches(0, b), "video::cue(b) matches the b node");
+  ok(!matches(0, i), "video::cue(b) does not match the i node");
+  ok(matches(1, i), "::cue(i) matches the i node");
+  ok(!matches(1, b), "::cue(i) does not match the b node");
+  ok(matches(2, cueBox), "plain ::cue matches the cue root");
+  ok(!matches(2, b), "plain ::cue does not match the b node");
+  ok(!matches(3, b), "audio::cue(b) does not match a b node of a video");
+  ok(matches(4, b), "#cue-video::cue(b) matches the b node of that video");
+  ok(matches(2, video), "plain ::cue matches when the video itself is given");
+  ok(!matches(0, video), "video::cue(b) does not match when the video itself is given");
+  removeNodeAndSource(video);
+  style.remove();
+});
+
+/**
+ * Content cannot make an element that ::cue() matches, because the pseudo
+ * option of createElement() is chrome-only, and it cannot read the style of a
+ * cue node with getComputedStyle().
+ */
+add_task(async function testContentCannotReachCueNodes() {
+  const style = document.createElement("style");
+  style.textContent = "::cue(b) { color: rgb(1, 2, 3); }";
+  document.head.appendChild(style);
+  const container = document.createElement("div");
+  const element = document.createElement("b", { pseudo: "::cue" });
+  container.append(element);
+  document.body.appendChild(container);
+  is(getComputedStyle(element).color, getComputedStyle(container).color,
+     "::cue(b) does not match a b element that content creates with the pseudo option");
+  isnot(getComputedStyle(container, "::cue(b)").color, "rgb(1, 2, 3)",
+        "getComputedStyle() with ::cue(b) does not give the style of a ::cue(b) rule");
+  container.remove();
+  style.remove();
+});
+
 // Following are helper functions.
 function lineBlockOf(cueBox) {
   let element = textBoxOf(cueBox);
