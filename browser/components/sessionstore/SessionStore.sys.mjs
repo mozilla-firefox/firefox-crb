@@ -9176,6 +9176,18 @@ class _SessionStore {
     tabGroupState.splitViews ??= [];
     tabGroupState.splitViews.push(...newSplitViewData);
 
+    let closedWinWithSavedGroup = this.#closedWindows.find(winData =>
+      winData.groups?.some(group => group.id == tabGroupId)
+    );
+    if (closedWinWithSavedGroup) {
+      this.#addTabsToGroupInClosedWindow(
+        closedWinWithSavedGroup,
+        tabGroupId,
+        newTabState,
+        newSplitViewData
+      );
+    }
+
     let isVerticalMode = win.gBrowser.tabContainer.verticalMode;
     Glean.tabgroup.addTab.record({
       source:
@@ -9189,6 +9201,44 @@ class _SessionStore {
 
     this.#notifyOfSavedTabGroupsChange();
     return tabGroupState;
+  }
+
+  /**
+   * When a saved tab group also exists in a closed window, keep
+   * the window's copy in sync.
+   *
+   * @param {WindowStateData} closedWindow
+   * @param {string} tabGroupId
+   * @param {ClosedTabStateData[]} closedTabs
+   *   Tabs added to the saved group.
+   * @param {TabSplitViewStateData[]} splitViews
+   *   Split views added to the saved group.
+   * @returns {void} modifies the data in argument `closedWindow`
+   */
+  #addTabsToGroupInClosedWindow(
+    closedWindow,
+    tabGroupId,
+    closedTabs,
+    splitViews
+  ) {
+    const tabStates = closedTabs.map(closedTab =>
+      structuredClone(closedTab.state)
+    );
+    const lastGroupTabIndex = closedWindow.tabs.findLastIndex(
+      tab => tab.groupId == tabGroupId
+    );
+    const insertAtIndex =
+      lastGroupTabIndex < 0 ? closedWindow.tabs.length : lastGroupTabIndex + 1;
+    closedWindow.tabs.splice(insertAtIndex, 0, ...tabStates);
+
+    // `selected` is a 1-based index into `tabs`.
+    if (closedWindow.selected > insertAtIndex) {
+      closedWindow.selected += tabStates.length;
+    }
+
+    closedWindow.splitViews ??= [];
+    closedWindow.splitViews.push(...structuredClone(splitViews));
+    this.#closedObjectsChanged = true;
   }
 
   /**
