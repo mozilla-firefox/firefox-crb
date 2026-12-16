@@ -9,7 +9,8 @@ let { LangPackMatcher } = window.top;
 
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
-  AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
+  AddonRepository:
+    "moz-src:///toolkit/mozapps/extensions/internal/AddonRepository.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   SelectionChangedMenulist:
     "resource:///modules/SelectionChangedMenulist.sys.mjs",
