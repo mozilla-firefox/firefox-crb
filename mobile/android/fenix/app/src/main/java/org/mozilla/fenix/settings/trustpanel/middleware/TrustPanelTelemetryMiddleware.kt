@@ -70,7 +70,8 @@ class TrustPanelTelemetryMiddleware : Middleware<TrustPanelState, TrustPanelActi
             is TrustPanelAction.UpdateQwac,
             is TrustPanelAction.UpdateSecurityInfo,
             is TrustPanelAction.Navigate.ManagePhoneFeature,
-            is TrustPanelAction.Navigate.IPProtectionSettings -> Unit
+            is TrustPanelAction.Navigate.IPProtectionSettings,
+            is TrustPanelAction.Navigate.ClearCookiesAndSiteData -> Unit
         }
     }
 }

@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.ui.efficiency.tests
 
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
 import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.ext.components
@@ -116,5 +117,44 @@ class ProtectionsDashboardTest : BaseTest() {
         on.tabDrawer.openTrackersBlockedDashboard()
 
         protectionsDashboard.verifyZeroStateElements()
+    }
+
+    @Test
+    fun verifyClearCookiesAndSiteDataOpensDeleteBrowsingDataWithOnlyCookiesTickedAndChangesThereAreNotSavedTest() {
+        val settings = appContext.components.settings
+        settings.deleteCookies = false
+        settings.deleteOpenTabs = false
+        try {
+            clearTrackingProtectionData()
+
+            on.tabDrawer.navigateToPage()
+            on.tabDrawer.mozVerify(TabDrawerSelectors.TRACKERS_BLOCKED_DASHBOARD_EMPTY_PILL, timeout = waitingTime)
+            on.tabDrawer.openTrackersBlockedDashboard()
+            protectionsDashboard.verifyClearCookiesAndSiteDataButton().openDeleteBrowsingData()
+
+            // Only cookies are ticked whatever was saved, and a change made here is not saved.
+            on.settingsDeleteBrowsingData
+                .verifyOnlyCookiesCheckBoxIsChecked()
+                .verifyDeleteBrowsingDataButtonIsEnabled()
+                .checkOpenTabsCheckBox()
+                .uncheckCookiesCheckBox()
+
+            InstrumentationRegistry.getInstrumentation().apply {
+                runOnMainSync { composeRule.activity.recreate() }
+                waitForIdleSync()
+            }
+            on.settingsDeleteBrowsingData.verifyOpenTabsCheckBox(checked = true).verifyCookiesCheckBox(checked = false)
+            on.settingsDeleteBrowsingData.mozPressBack()
+
+            on.settingsDeleteBrowsingData
+                .navigateToPage()
+                .verifyCookiesCheckBox(checked = false)
+                .verifyOpenTabsCheckBox(checked = false)
+                .verifyBrowsingHistoryCheckBox(checked = true)
+                .verifyDownloadsCheckBox(checked = true)
+        } finally {
+            settings.deleteCookies = true
+            settings.deleteOpenTabs = true
+        }
     }
 }
