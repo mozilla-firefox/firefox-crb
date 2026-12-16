@@ -2,6 +2,7 @@ ChromeUtils.defineESModuleGetters(this, {
   AppProvidedConfigEngine:
     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
   HttpServer: "resource://testing-common/httpd.sys.mjs",
+  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
   PlacesTestUtils: "resource://testing-common/PlacesTestUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
@@ -135,6 +136,12 @@ async function withHttpServer(
  *   any pref env pushed earlier.
  */
 async function updateTopSites(condition, searchShortcuts = false) {
+  if (searchShortcuts) {
+    // Top Sites pins the search shortcuts it shows by writing prefs that no
+    // pref env pops, so they would otherwise stay pinned in later test files.
+    registerCleanupFunction(unpinTopSitesSearchShortcuts);
+  }
+
   // Toggle the pref to clear the feed cache and force an update.
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -178,6 +185,17 @@ async function updateTopSites(condition, searchShortcuts = false) {
 
   // TODO Bug 2095218: callers outside browser-engagementTelemetry ignore this.
   return () => SpecialPowers.popPrefEnv();
+}
+
+function unpinTopSitesSearchShortcuts() {
+  for (let link of [...NewTabUtils.pinnedLinks.links]) {
+    if (link?.searchTopSite) {
+      NewTabUtils.pinnedLinks.unpin(link);
+    }
+  }
+  Services.prefs.clearUserPref(
+    "browser.newtabpage.activity-stream.improvesearch.topSiteSearchShortcuts.havePinned"
+  );
 }
 
 async function installPersistTestEngines(globalDefault = "Example") {
