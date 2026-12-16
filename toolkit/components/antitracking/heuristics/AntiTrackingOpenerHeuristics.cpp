@@ -104,21 +104,16 @@ void MaybeAllowStorageForOpenerAfterUserInteraction(
   MOZ_ASSERT(identityHandler);
   identityHandler->IsContinuationWindow()->Then(
       GetCurrentSerialEventTarget(), __func__,
-      [doc, openerBC, aHadPriorUserInteraction](
+      [doc, aHadPriorUserInteraction](
           const MozPromise<bool, nsresult, true>::ResolveOrRejectValue&
               result) {
         if (!result.IsResolve() || !result.ResolveValue()) {
-          if (XRE_IsParentProcess()) {
-            (void)StorageAccessAPIHelper::AllowAccessForOnParentProcess(
-                doc->NodePrincipal(), openerBC,
-                ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
-                Some(aHadPriorUserInteraction));
-          } else {
-            (void)StorageAccessAPIHelper::AllowAccessForOnChildProcess(
-                doc->NodePrincipal(), openerBC,
-                ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
-                Some(aHadPriorUserInteraction));
-          }
+          // The parent resolves the opener from this popup's browsing
+          // context and grants storage access to it.
+          (void)StorageAccessAPIHelper::SendStorageAccessRequest(
+              doc->GetInnerWindow(), nullptr,
+              ContentBlockingNotifier::eOpenerAfterUserInteraction, false,
+              false, false, false, Some(aHadPriorUserInteraction));
         }
       });
 }

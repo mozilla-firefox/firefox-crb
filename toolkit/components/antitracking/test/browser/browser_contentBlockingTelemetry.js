@@ -42,7 +42,6 @@ function getExpectedExpiredDaysFromPref(pref) {
 }
 
 async function testTelemetry(
-  aProbeInParent,
   aExpectedCnt,
   aExpectedCntTracker,
   aLabel,
@@ -58,20 +57,13 @@ async function testTelemetry(
 
   let storageAccessGrantedHistogram;
 
-  // Wait until the telemetry probe appears.
+  // Wait until the telemetry probe appears. Grants are recorded in the parent
+  // process for every reason.
   await TestUtils.waitForCondition(() => {
-    let histograms;
-    if (aProbeInParent) {
-      histograms = Services.telemetry.getSnapshotForHistograms(
-        "main",
-        false /* clear */
-      ).parent;
-    } else {
-      histograms = Services.telemetry.getSnapshotForHistograms(
-        "main",
-        false /* clear */
-      ).content;
-    }
+    let histograms = Services.telemetry.getSnapshotForHistograms(
+      "main",
+      false /* clear */
+    ).parent;
     storageAccessGrantedHistogram = histograms.STORAGE_ACCESS_GRANTED_COUNT;
     return (
       !!storageAccessGrantedHistogram &&
@@ -230,13 +222,7 @@ add_task(async function testTelemetryForStorageAccessAPI() {
 
   // The storage access permission will be expired in 29 days, so the expected
   // index in the telemetry probe would be 29.
-  await testTelemetry(
-    true,
-    1,
-    1,
-    LABEL_STORAGE_ACCESS_API,
-    expectedExpiredDays
-  );
+  await testTelemetry(1, 1, LABEL_STORAGE_ACCESS_API, expectedExpiredDays);
   await cleanup();
 });
 
@@ -340,7 +326,7 @@ add_task(async function testTelemetryForUserInteractionHeuristic() {
 
   // The storage access permission will be expired in 29 days, so the expected
   // index in the telemetry probe would be 29.
-  await testTelemetry(false, 1, 1, LABEL_OPENER_AFTER_UI, expectedExpiredDays);
+  await testTelemetry(1, 1, LABEL_OPENER_AFTER_UI, expectedExpiredDays);
   await cleanup();
 });
 
@@ -404,6 +390,6 @@ add_task(async function testTelemetryForNavigationHeuristic() {
 
   // The storage access permission will be expired in 29 days, so the expected
   // index in the telemetry probe would be 29.
-  await testTelemetry(true, 1, 1, LABEL_NAVIGATION, expectedExpiredDays);
+  await testTelemetry(1, 1, LABEL_NAVIGATION, expectedExpiredDays);
   await cleanup();
 });
