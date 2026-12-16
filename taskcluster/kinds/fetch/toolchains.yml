@@ -282,6 +282,14 @@ bomutils:
         repo: https://github.com/hogliux/bomutils
         revision: 0e7dc7eefefb3a0ba2ef3a432cdc1089ac40740c
 
+applesauce-macos-aarch64:
+    description: "Applesauce 0.5.30 for APFS compression on macOS arm64"
+    fetch:
+        type: static-url
+        url: https://github.com/Dr-Emann/applesauce/releases/download/applesauce-cli-v0.5.30/applesauce-cli-aarch64-apple-darwin.tar.xz
+        sha256: a9056a441e266360718dff3803f26bf9ae3e693bba11eb38030b9b4772a0f80d
+        size: 1066528
+
 rust-size:
     description: rust-size source code
     fetch:
