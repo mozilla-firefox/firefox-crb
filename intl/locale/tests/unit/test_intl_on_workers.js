@@ -7,18 +7,17 @@ function run_test() {
     return;
   }
 
-  let mainThreadLocale = Intl.NumberFormat().resolvedOptions().locale;
+  let sbLocale = Cu.evalInSandbox(
+    "new Intl.NumberFormat().resolvedOptions().locale",
+    Cu.Sandbox(null)
+  );
   let testWorker = new Worker(
     "chrome://locale/content/intl_on_workers.worker.js"
   );
   testWorker.onmessage = function (e) {
     try {
       let workerLocale = e.data;
-      equal(
-        mainThreadLocale,
-        workerLocale,
-        "Worker should inherit Intl locale from main thread."
-      );
+      equal(sbLocale, workerLocale, "Worker should have default Intl locale.");
     } finally {
       do_test_finished();
     }
