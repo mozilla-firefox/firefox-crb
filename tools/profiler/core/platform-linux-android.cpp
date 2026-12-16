@@ -220,16 +220,29 @@ struct SigHandlerCoordinator {
   sem_t mMessage3;       // To samplee: "resume"
   sem_t mMessage4;       // To sampler: "finished with sSigHandlerCoordinator"
   ucontext_t mUContext;  // Context at signal
+#if defined(MOZ_TSAN)
+  // ThreadSanitizer defers a signal arriving while the thread runs its runtime
+  // code (e.g. in fork()), and a child forked meanwhile inherits the deferred
+  // signal and runs SigprofHandler. The handler compares this pid with its own
+  // to return early in such a child, where no sampler would send message 3.
+  const pid_t mSamplerPid = getpid();
+#endif
 };
 
 struct SigHandlerCoordinator* Sampler::sSigHandlerCoordinator = nullptr;
 
 static void SigprofHandler(int aSignal, siginfo_t* aInfo, void* aContext) {
-  // Avoid TSan warning about clobbering errno.
-  int savedErrno = errno;
-
   MOZ_ASSERT(aSignal == SIGPROF);
   MOZ_ASSERT(Sampler::sSigHandlerCoordinator);
+
+#if defined(MOZ_TSAN)
+  if (getpid() != Sampler::sSigHandlerCoordinator->mSamplerPid) {
+    return;
+  }
+#endif
+
+  // Avoid TSan warning about clobbering errno.
+  int savedErrno = errno;
 
   // By sending us this signal, the sampler thread has sent us message 1 in
   // the comment above, with the meaning "|sSigHandlerCoordinator| is ready
