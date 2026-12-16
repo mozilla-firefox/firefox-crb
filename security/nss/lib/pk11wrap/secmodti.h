@@ -98,7 +98,7 @@ struct PK11SlotInfoStr {
     PRBool isActiveCard;
     unsigned int lastState;
 
-    /* nssTokenLock protects nssToken, lastLoginCheck, and tokenInfo */
+    /* nssTokenLock protects nssToken, lastLoginCheck, tokenInfo, and series */
     PRLock *nssTokenLock;
     NSSToken *nssToken;
     PRIntervalTime lastLoginCheck;
