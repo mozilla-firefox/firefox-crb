@@ -19,7 +19,11 @@ raptor_dir = str(Path(here).parent / "raptor")
 sys.path.insert(0, raptor_dir)
 
 import samply_profile
-from samply_profile import SamplyProfile
+from chrome_trace import (
+    add_chrome_trace_markers,
+    format_chrome_js_names_for_source_lookup,
+)
+from samply_profile import ChromeSamplyProfile, SamplyProfile
 
 CRASHREPORTER_VARS = (
     "MOZ_CRASHREPORTER",
@@ -432,15 +436,17 @@ class FakeSubprocess:
         self.popen_calls.append(cmd)
         if self.popen_error:
             raise self.popen_error
+        assert kwargs["stderr"] == subprocess.STDOUT
+        kwargs["stdout"].write(b"samply diagnostics\n")
         if self.env_lines is not None:
             (self.profiler.temp_dir / "env_vars.txt").write_text(
                 "\n".join(self.env_lines) + "\n"
             )
-        proc = mock.Mock()
+        self.process = proc = mock.Mock()
         if self.samply_exits:
-            proc.communicate.return_value = ("samply out", "samply err")
+            proc.wait.return_value = 1
         else:
-            proc.wait.side_effect = subprocess.TimeoutExpired(cmd, 1)
+            proc.wait.side_effect = [subprocess.TimeoutExpired(cmd, 1), 0]
         return proc
 
     def pkill_targets(self):
@@ -474,6 +480,7 @@ def test_start_success(profiler, clock):
     assert profiler.wrapper_binary_path == wrapper
     assert profiler.raptor_config["binary"] == str(wrapper)
     assert fake.pkill_targets() == ["samply"]
+    assert profiler.samply_log.read_bytes() == b"samply diagnostics\n"
     assert fake.popen_calls == [
         [
             str(profiler.samply_path),
@@ -549,7 +556,8 @@ def test_start_env_vars_timeout(profiler, clock, env_lines):
     with FakeSubprocess(profiler, env_lines=env_lines) as fake:
         assert profiler.start() is False
     assert clock.now - start >= 5
-    assert fake.pkill_targets() == ["samply", "samply_helper", "samply"]
+    assert fake.pkill_targets() == ["samply", "samply_helper"]
+    fake.process.kill.assert_called_once_with()
     assert profiler.running is False
     assert Path(profiler.raptor_config["binary"]) == profiler.original_binary_path
 
@@ -569,45 +577,35 @@ def test_stop_when_not_running(profiler):
     run.assert_not_called()
 
 
-def test_stop_waits_for_stable_profile(profiler, clock, monkeypatch):
-    """Check that stop waits until the profile size settles before killing samply."""
-    profiler.running = True
-    pkills = []
-    sizes = iter([b"a", b"ab", b"abc"])
+def test_stop_waits_for_samply_to_exit(profiler, clock):
+    def finish(timeout):
+        assert timeout == profiler.profile_finalize_timeout
+        profiler.profile.write_bytes(b"abc")
+        return 0
 
-    def run(cmd, **kwargs):
-        pkills.append(cmd[1])
-        return CompletedProcess(cmd, 0, b"", b"")
-
-    def sleep(seconds):
-        clock.now += seconds
-        data = next(sizes, None)
-        if data is not None:
-            profiler.profile.write_bytes(data)
-
-    monkeypatch.setattr(samply_profile.time, "sleep", sleep)
-    with mock.patch.object(samply_profile.subprocess, "run", side_effect=run):
-        start = clock.now
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+        fake.process.wait.side_effect = finish
         assert profiler.stop() is True
 
-    assert pkills == ["samply_helper", "samply"]
+    assert fake.pkill_targets() == ["samply", "samply_helper"]
+    fake.process.kill.assert_not_called()
     assert profiler.running is False
+    assert profiler.samply_process is None
     assert profiler.profile.read_bytes() == b"abc"
-    assert 5 <= clock.now - start < 20
 
 
-def test_stop_profile_never_appears(profiler, clock):
-    """Check that stop fails after the wait when no profile is written."""
-    profiler.running = True
-    with mock.patch.object(
-        samply_profile.subprocess,
-        "run",
-        return_value=CompletedProcess([], 0, b"", b""),
-    ) as run:
-        start = clock.now
+def test_stop_discards_partial_profile_after_timeout(profiler, clock):
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+        profiler.profile.write_bytes(b"partial")
+        fake.process.wait.side_effect = [
+            subprocess.TimeoutExpired("samply", profiler.profile_finalize_timeout),
+            -9,
+        ]
         assert profiler.stop() is False
-    assert clock.now - start >= 120
-    assert [c[0][0][1] for c in run.call_args_list] == ["samply_helper", "samply"]
+    fake.process.kill.assert_called_once_with()
+    assert not profiler.profile.exists()
     assert profiler.running is False
 
 
@@ -628,6 +626,216 @@ def test_clean_twice_is_harmless(profiler):
     profiler.raptor_config["binary"] = "other"
     profiler.clean()
     assert profiler.raptor_config["binary"] == "other"
+
+
+def test_car_uses_dsyms_from_its_build(ci_toolchain, upload_dir, clock):
+    symbols = ci_toolchain / "chromium-symbols"
+    dwarf_dir = symbols / "Chromium Framework.dSYM/Contents/Resources/DWARF"
+    dwarf_dir.mkdir(parents=True)
+    config = make_config(
+        app="custom-car",
+        run_local=False,
+        symbols_path="https://example.com/target.crashreporter-symbols.zip",
+    )
+    profiler = ChromeSamplyProfile(upload_dir, config, {})
+    assert profiler.symbol_dir == symbols
+    assert "MOZ_CRASHREPORTER_NO_REPORT" not in os.environ
+    assert "environment" not in config
+
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+    assert fake.popen_calls[0][3:6] == [
+        "--presymbolicate",
+        "--symbol-dir",
+        str(dwarf_dir),
+    ]
+    assert fake.popen_calls[0][6:8] == ["--rate", "4000"]
+
+
+def marker_profile(*processes):
+    return {
+        "meta": {"startTime": 1000000, "categories": [{"name": "Other"}]},
+        "shared": {"stringArray": []},
+        "threads": [
+            {
+                "pid": str(pid),
+                "tid": str(tid),
+                "isMainThread": True,
+                "markers": {
+                    "length": 0,
+                    **{
+                        column: []
+                        for column in (
+                            "name",
+                            "startTime",
+                            "endTime",
+                            "phase",
+                            "category",
+                            "data",
+                        )
+                    },
+                },
+            }
+            for pid, tid in processes
+        ],
+    }
+
+
+def test_chrome_js_sources_preserve_native_and_existing_names():
+    names = [
+        "render http://localhost:1234/app.js:4:8",
+        "native http://localhost:1234/app.js:4:8",
+        "render (http://localhost:1234/app.js:4:8)",
+        "anonymous :1:20",
+    ]
+    profile = {
+        "shared": {
+            "stringArray": names.copy(),
+            "funcTable": {"name": [0, 1, 2, 3], "flags": [1, 0, 1, 1]},
+        }
+    }
+    format_chrome_js_names_for_source_lookup(profile)
+    shared = profile["shared"]
+    assert [shared["stringArray"][i] for i in shared["funcTable"]["name"]] == [
+        names[2],
+        names[1],
+        names[2],
+        names[3],
+    ]
+
+
+def test_chrome_markers_match_renderer_and_clock():
+    profile = marker_profile((30, 301))
+    trace = {
+        "traceEvents": [
+            {
+                "ph": "M",
+                "name": "thread_name",
+                "pid": 30,
+                "tid": 17,
+                "args": {"name": "CrRendererMain"},
+            },
+            {
+                "ph": "b",
+                "cat": "blink.user_timing",
+                "name": "TodoMVC-React-sync",
+                "pid": 30,
+                "tid": 17,
+                "ts": 1010000,
+                "id2": {"local": "0x1"},
+            },
+            {
+                "ph": "e",
+                "cat": "blink.user_timing",
+                "name": "TodoMVC-React-sync",
+                "pid": 30,
+                "tid": 17,
+                "ts": 1020000,
+                "id2": {"local": "0x1"},
+            },
+        ]
+    }
+    assert add_chrome_trace_markers(profile, trace, 999000) == 1
+    markers = profile["threads"][0]["markers"]
+    assert markers["startTime"] == [10]
+    assert markers["endTime"] == [20]
+    assert markers["phase"] == [1]
+    strings = profile["shared"]["stringArray"]
+    assert strings[markers["name"][0]] == "UserTiming"
+    assert strings[markers["data"][0]["name"]] == "TodoMVC-React-sync"
+    assert markers["data"][0]["entryType"] == "measure"
+    schema = profile["meta"]["markerSchema"][0]
+    assert schema["name"] == "UserTiming"
+    assert (
+        next(field for field in schema["fields"] if field["key"] == "name")["format"]
+        == "unique-string"
+    )
+
+
+def test_chrome_markers_keep_processes_separate_and_sort():
+    profile = marker_profile((30, 301), (31, 401))
+    trace = {
+        "traceEvents": [
+            {
+                "ph": "R",
+                "cat": "blink.user_timing",
+                "name": "later",
+                "pid": 30,
+                "tid": 301,
+                "ts": 1060000,
+            },
+            {
+                "ph": "b",
+                "cat": "blink.user_timing",
+                "name": "work-sync",
+                "pid": 30,
+                "tid": 301,
+                "ts": 1010000,
+                "id": 1,
+            },
+            {
+                "ph": "b",
+                "cat": "blink.user_timing",
+                "name": "work-sync",
+                "pid": 31,
+                "tid": 401,
+                "ts": 1020000,
+                "id": 1,
+            },
+            {
+                "ph": "e",
+                "cat": "blink.user_timing",
+                "name": "work-sync",
+                "pid": 31,
+                "tid": 401,
+                "ts": 1030000,
+                "id": 1,
+            },
+            {
+                "ph": "e",
+                "cat": "blink.user_timing",
+                "name": "work-sync",
+                "pid": 30,
+                "tid": 301,
+                "ts": 1050000,
+                "id": 1,
+            },
+            {
+                "ph": "X",
+                "cat": "blink.user_timing",
+                "name": "unknown",
+                "pid": 99,
+                "tid": 999,
+                "ts": 1010000,
+                "dur": 1000,
+            },
+            {
+                "ph": "X",
+                "cat": "other",
+                "name": "not-user-timing",
+                "pid": 30,
+                "tid": 301,
+                "ts": 1010000,
+                "dur": 1000,
+            },
+            {
+                "ph": "b",
+                "cat": "blink.user_timing",
+                "name": "incomplete",
+                "pid": 30,
+                "tid": 301,
+                "ts": 1070000,
+                "id": 2,
+            },
+        ]
+    }
+    assert add_chrome_trace_markers(profile, trace, 999000) == 3
+    first, second = [thread["markers"] for thread in profile["threads"]]
+    assert first["startTime"] == [10, 60]
+    assert first["endTime"] == [50, None]
+    assert first["phase"] == [1, 0]
+    assert second["startTime"] == [20]
+    assert second["endTime"] == [30]
 
 
 if __name__ == "__main__":

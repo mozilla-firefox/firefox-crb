@@ -431,6 +431,33 @@ def extract_arg_value(cmd, arg):
     return cmd[param_index]
 
 
+@patch("logger.logger.RaptorLogger.info")
+@patch("logger.logger.RaptorLogger.critical")
+@pytest.mark.parametrize(
+    "app,samply,expected",
+    [
+        ("custom-car", True, True),
+        ("custom-car", False, False),
+        ("firefox", True, False),
+    ],
+)
+def test_samply_chrome_marker_capture(
+    mock_info, mock_critical, browsertime_options, mock_test, app, samply, expected
+):
+    browsertime_options.update(app=app, run_local=True, samply_profile=samply)
+    with patch.object(
+        BrowsertimeDesktop, "get_browser_meta", return_value=(app, "100")
+    ):
+        browsertime = BrowsertimeDesktop(**browsertime_options)
+    browsertime.run_test_setup(mock_test)
+    cmd = browsertime._compose_cmd(mock_test, DEFAULT_TIMEOUT)
+    assert ("--chrome.trace" in cmd) == expected
+    if expected:
+        assert extract_arg_value(cmd, "--chrome.traceCategories") == "blink.user_timing"
+        assert extract_arg_value(cmd, "--chrome.timelineRecordingType") == "custom"
+        assert extract_arg_value(cmd, "--browsertime.expose_profiler") == "true"
+
+
 @pytest.mark.parametrize(
     "arg_to_test, expected, test_patch, options_patch",
     [

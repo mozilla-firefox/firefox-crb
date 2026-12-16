@@ -586,6 +586,20 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 test, priority1_options, browsertime_options
             )
 
+        if self.config.get("samply_profile") and self.config["app"] == "custom-car":
+            self.config["browsertime_result_dir"] = (
+                self.results_handler.result_dir_for_test(test)
+            )
+            priority1_options.extend([
+                "--chrome.trace",
+                "--chrome.traceCategories",
+                "blink.user_timing",
+                "--chrome.timelineRecordingType",
+                "custom",
+                "--browsertime.expose_profiler",
+                "true",
+            ])
+
         # Add any user-specified flags here, let them override anything
         # with no restrictions
         for user_arg in self.browsertime_user_args:
