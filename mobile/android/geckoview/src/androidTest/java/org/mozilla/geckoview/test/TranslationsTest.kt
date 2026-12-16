@@ -41,9 +41,11 @@ import org.mozilla.geckoview.TranslationsController.SessionTranslation.Translati
 import org.mozilla.geckoview.TranslationsController.TranslationsException
 import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_COULD_NOT_TRANSLATE
 import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_ENGINE_DEACTIVATED
+import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_LANGUAGE_NOT_SUPPORTED
 import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_MODEL_COULD_NOT_DOWNLOAD
 import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_MODEL_DOWNLOAD_REQUIRED
 import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_MODEL_LANGUAGE_REQUIRED
+import org.mozilla.geckoview.TranslationsController.TranslationsException.ERROR_SAME_LANGUAGE
 import org.mozilla.geckoview.test.rule.GeckoSessionTestRule.AssertCalled
 
 @RunWith(AndroidJUnit4::class)
@@ -418,6 +420,61 @@ class TranslationsTest : BaseSessionTest() {
         } catch (e: Exception) {
             assertTrue("Should not have an exception.", false)
         }
+    }
+
+    @Test
+    fun translateTextTest() {
+        val detected = sessionRule.waitForResult(RuntimeTranslation.translateText("hola", null, null))
+        assertEquals("Uses the detected language.", "es", detected.fromLanguage)
+        assertEquals("Uses the preferred language.", "en", detected.toLanguage)
+        assertEquals("Translates the text.", "HOLA [es to en]", detected.translatedText)
+
+        val specified = sessionRule.waitForResult(RuntimeTranslation.translateText("bonjour", "fr", "de"))
+        assertEquals("Uses the requested source language.", "fr", specified.fromLanguage)
+        assertEquals("Uses the requested target language.", "de", specified.toLanguage)
+        assertEquals("Translates the text.", "BONJOUR [fr to de]", specified.translatedText)
+    }
+
+    @Test
+    fun translateTextLanguagesTest() {
+        val normalized = sessionRule.waitForResult(RuntimeTranslation.translateText("hola", "ES", "EN"))
+        assertEquals("Normalizes the requested source language.", "es", normalized.fromLanguage)
+        assertEquals("Normalizes the requested target language.", "en", normalized.toLanguage)
+
+        for ((languages, error) in
+            listOf(
+                ("xx" to null) to ERROR_LANGUAGE_NOT_SUPPORTED,
+                ("es" to "xx") to ERROR_LANGUAGE_NOT_SUPPORTED,
+                ("en" to "en") to ERROR_SAME_LANGUAGE,
+            )) {
+            val (fromLanguage, toLanguage) = languages
+            for (request in listOf(RuntimeTranslation::translateText, RuntimeTranslation::prepareTextTranslation)) {
+                assertEquals(
+                    "Rejects translating from $fromLanguage to $toLanguage.",
+                    error,
+                    waitForTranslationsException(request("text", fromLanguage, toLanguage))?.code,
+                )
+            }
+        }
+    }
+
+    // The test rule only keeps the cause of a non-runtime exception, which drops the TranslationsException that
+    // carries the error message as its cause.
+    private fun waitForTranslationsException(result: GeckoResult<*>): TranslationsException? =
+        sessionRule.waitForResult(
+            result.then<Throwable?>({ GeckoResult.fromValue(null) }, { GeckoResult.fromValue(it) })
+        ) as? TranslationsException
+
+    @Test
+    fun prepareTextTranslationTest() {
+        val detected = sessionRule.waitForResult(RuntimeTranslation.prepareTextTranslation("hola", null, null))
+        assertEquals("Uses the detected language.", "es", detected.fromLanguage)
+        assertEquals("Uses the preferred language.", "en", detected.toLanguage)
+        assertEquals("Reports the download size.", 1234567L, detected.downloadSize)
+
+        val specified = sessionRule.waitForResult(RuntimeTranslation.prepareTextTranslation("bonjour", "FR", "de"))
+        assertEquals("Uses the requested source language.", "fr", specified.fromLanguage)
+        assertEquals("Uses the requested target language.", "de", specified.toLanguage)
     }
 
     @Test

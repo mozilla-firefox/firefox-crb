@@ -5,9 +5,12 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  LanguageDetector:
+    "resource://gre/modules/translations/LanguageDetector.sys.mjs",
   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
+  Translator: "chrome://global/content/translations/Translator.mjs",
 });
 
 import { GeckoViewModule } from "resource://gre/modules/GeckoViewModule.sys.mjs";
@@ -160,6 +163,187 @@ export const GeckoViewTranslationsSettings = {
     }
     return setting;
   },
+
+  /**
+   * Detects the language of the text and returns the first detected language
+   * that can be translated from, or null if none can be.
+   *
+   * @param {string} text
+   * @param {Array<{ sourceLanguage: string, targetLanguage: string }>} languagePairs
+   * @returns {Promise<string | null>}
+   */
+  async _detectSupportedSourceLanguage(text, languagePairs) {
+    const { languages } = await lazy.LanguageDetector.detectLanguage(text);
+    for (const { languageCode } of languages) {
+      const langTag = lazy.TranslationsParent.findCompatibleSourceLangTagSync(
+        languageCode,
+        languagePairs
+      );
+      if (langTag) {
+        return langTag;
+      }
+    }
+    return null;
+  },
+
+  _areTextTranslationMocksEnabled() {
+    return (
+      Cu.isInAutomation &&
+      Services.prefs.getBoolPref(
+        "browser.translations.geckoview.enableAllTestMocks",
+        false
+      )
+    );
+  },
+
+  /**
+   * Resolves the languages to translate text from and to, detecting the
+   * language of the text and picking the user's preferred language when they
+   * are not specified.
+   *
+   * @param {{ text: string, sourceLanguage: ?string, targetLanguage: ?string }} aData
+   * @param {boolean} isMocked
+   * @returns {Promise<{ sourceLanguage: string, targetLanguage: string } | { error: string }>}
+   */
+  async _resolveTextLanguages(aData, isMocked) {
+    const languagePairs = isMocked
+      ? ["es", "fr", "de"].flatMap(langTag => [
+          { sourceLanguage: langTag, targetLanguage: "en" },
+          { sourceLanguage: "en", targetLanguage: langTag },
+        ])
+      : await lazy.TranslationsParent.getNonPivotLanguagePairs();
+
+    let sourceLanguage;
+    if (aData.sourceLanguage) {
+      sourceLanguage = lazy.TranslationsParent.findCompatibleSourceLangTagSync(
+        aData.sourceLanguage,
+        languagePairs
+      );
+    } else {
+      sourceLanguage = isMocked
+        ? "es"
+        : await this._detectSupportedSourceLanguage(aData.text, languagePairs);
+    }
+    if (!sourceLanguage) {
+      return {
+        error: `LANGUAGE_NOT_SUPPORTED - The language of the text is not supported.`,
+      };
+    }
+
+    let targetLanguage;
+    if (aData.targetLanguage) {
+      targetLanguage = lazy.TranslationsParent.findCompatibleTargetLangTagSync(
+        aData.targetLanguage,
+        languagePairs
+      );
+      if (!targetLanguage) {
+        return {
+          error: `LANGUAGE_NOT_SUPPORTED - Cannot translate from ${sourceLanguage} to ${aData.targetLanguage}.`,
+        };
+      }
+    } else if (isMocked) {
+      targetLanguage = "en";
+    } else {
+      const preferredTargets = lazy.TranslationsParent.getPreferredLanguages()
+        .map(langTag =>
+          lazy.TranslationsParent.findCompatibleTargetLangTagSync(
+            langTag,
+            languagePairs
+          )
+        )
+        .filter(Boolean);
+      targetLanguage =
+        preferredTargets.find(
+          langTag =>
+            !lazy.TranslationsUtils.langTagsMatch(langTag, sourceLanguage)
+        ) ??
+        // The text is in the only language the user prefers.
+        preferredTargets[0] ??
+        (await lazy.TranslationsParent.getTopPreferredSupportedToLang());
+    }
+    if (lazy.TranslationsUtils.langTagsMatch(sourceLanguage, targetLanguage)) {
+      return {
+        error: `SAME_LANGUAGE - The text is already in ${targetLanguage}.`,
+      };
+    }
+    return { sourceLanguage, targetLanguage };
+  },
+
+  async _prepareTextTranslation(aData, aCallback) {
+    const isMocked = this._areTextTranslationMocksEnabled();
+    if (!isMocked && !lazy.TranslationsParent.AIFeature.isEnabled) {
+      aCallback.onError(`ENGINE_DEACTIVATED - Translations are disabled.`);
+      return;
+    }
+
+    try {
+      const languages = await this._resolveTextLanguages(aData, isMocked);
+      if (languages.error) {
+        aCallback.onError(languages.error);
+        return;
+      }
+      const downloadSize = isMocked
+        ? 1234567
+        : await lazy.TranslationsParent.getExpectedTranslationDownloadSize(
+            languages.sourceLanguage,
+            languages.targetLanguage
+          );
+      aCallback.onSuccess({ ...languages, downloadSize });
+    } catch (error) {
+      warn`Could not prepare the text translation: ${error}`;
+      aCallback.onError(
+        `COULD_NOT_TRANSLATE - Could not prepare the translation: ${error}`
+      );
+    }
+  },
+
+  async _translateText(aData, aCallback) {
+    const { text } = aData;
+    const isMocked = this._areTextTranslationMocksEnabled();
+
+    if (!isMocked && !lazy.TranslationsParent.AIFeature.isEnabled) {
+      aCallback.onError(`ENGINE_DEACTIVATED - Translations are disabled.`);
+      return;
+    }
+
+    let translator;
+    try {
+      const languages = await this._resolveTextLanguages(aData, isMocked);
+      if (languages.error) {
+        aCallback.onError(languages.error);
+        return;
+      }
+      const { sourceLanguage, targetLanguage } = languages;
+
+      if (isMocked) {
+        aCallback.onSuccess({
+          sourceLanguage,
+          targetLanguage,
+          translatedText: `${text.toUpperCase()} [${sourceLanguage} to ${targetLanguage}]`,
+        });
+        return;
+      }
+
+      translator = await lazy.Translator.create({
+        languagePair: { sourceLanguage, targetLanguage },
+        requestTranslationsPort: languagePair =>
+          lazy.TranslationsParent.requestTranslationsPort(languagePair),
+      });
+
+      const translatedText = await translator.translate(text);
+      if (translatedText === null) {
+        throw new Error("The translation was cancelled.");
+      }
+
+      aCallback.onSuccess({ sourceLanguage, targetLanguage, translatedText });
+    } catch (error) {
+      warn`Could not translate the text: ${error}`;
+      aCallback.onError(`COULD_NOT_TRANSLATE - Could not translate: ${error}`);
+    } finally {
+      translator?.destroy();
+    }
+  },
+
   /* eslint-disable complexity */
   async onEvent(aEvent, aData, aCallback) {
     debug`onEvent ${aEvent} ${aData}`;
@@ -556,6 +740,12 @@ export const GeckoViewTranslationsSettings = {
             `Could not set never translate site setting: ${error}`
           );
         }
+        break;
+      case "GeckoView:Translations:PrepareTextTranslation":
+        await this._prepareTextTranslation(aData, aCallback);
+        break;
+      case "GeckoView:Translations:TranslateText":
+        await this._translateText(aData, aCallback);
         break;
       case "GeckoView:Translations:GetTranslateDownloadSize": {
         if (
