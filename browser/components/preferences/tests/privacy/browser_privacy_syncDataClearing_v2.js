@@ -3,9 +3,13 @@
 
 /*
  * With no custom cleaning categories set and sanitizeOnShutdown disabled,
- * the checkboxes "alwaysClear" and "deleteOnClose" should share the same state.
+ * the "deleteOnClose" box and sanitizeOnShutdown should share the same state.
  * The state of the cleaning categories cookiesAndStorage and cache should be in the state of the "deleteOnClose" box.
  */
+function sanitizeOnShutdown() {
+  return Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown");
+}
+
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.clearOnShutdown.cookies", true]],
@@ -19,10 +23,9 @@ add_task(async function test_syncWithoutCustomPrefs() {
 
   let document = gBrowser.contentDocument;
   let deleteOnCloseBox = document.getElementById("deleteOnClose");
-  let alwaysClearBox = document.getElementById("alwaysClear");
 
   ok(!deleteOnCloseBox.checked, "DeleteOnClose initial state is deselected");
-  ok(!alwaysClearBox.checked, "AlwaysClear initial state is deselected");
+  ok(!sanitizeOnShutdown(), "sanitizeOnShutdown initial state is off");
 
   deleteOnCloseBox.click();
 
@@ -32,8 +35,8 @@ add_task(async function test_syncWithoutCustomPrefs() {
   ok(deleteOnCloseBox.checked, "DeleteOnClose is selected");
   is(
     deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "DeleteOnClose sets alwaysClear in the same state, selected"
+    sanitizeOnShutdown(),
+    "DeleteOnClose sets sanitizeOnShutdown in the same state, on"
   );
   ok(
     Services.prefs.getBoolPref("privacy.clearOnShutdown_v2.cookiesAndStorage"),
@@ -70,8 +73,8 @@ add_task(async function test_syncWithoutCustomPrefs() {
   ok(!deleteOnCloseBox.checked, "DeleteOnClose is deselected");
   is(
     deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "DeleteOnclose sets alwaysClear in the same state, deselected"
+    sanitizeOnShutdown(),
+    "DeleteOnClose sets sanitizeOnShutdown in the same state, off"
   );
 
   ok(
@@ -109,7 +112,7 @@ add_task(async function test_syncWithoutCustomPrefs() {
 
 /*
  * With custom cleaning category already set and SanitizeOnShutdown enabled,
- * deselecting "deleteOnClose" should not change the state of "alwaysClear".
+ * deselecting "deleteOnClose" should not change sanitizeOnShutdown.
  * The state of the cleaning categories cookiesAndStorage and cache should be in the state of the "deleteOnClose" box.
  */
 add_task(async function test_syncWithCustomPrefs() {
@@ -128,15 +131,14 @@ add_task(async function test_syncWithCustomPrefs() {
 
   let document = gBrowser.contentDocument;
   let deleteOnCloseBox = document.getElementById("deleteOnClose");
-  let alwaysClearBox = document.getElementById("alwaysClear");
 
   ok(deleteOnCloseBox.checked, "DeleteOnClose initial state is selected");
-  ok(alwaysClearBox.checked, "AlwaysClear initial state is selected");
+  ok(sanitizeOnShutdown(), "sanitizeOnShutdown initial state is on");
 
   is(
     deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "AlwaysClear and deleteOnClose are in the same state, selected"
+    sanitizeOnShutdown(),
+    "sanitizeOnShutdown and deleteOnClose are in the same state, on"
   );
   ok(
     Services.prefs.getBoolPref(
@@ -170,8 +172,8 @@ add_task(async function test_syncWithCustomPrefs() {
   ok(!deleteOnCloseBox.checked, "DeleteOnClose is deselected");
   is(
     !deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "AlwaysClear is not synced with deleteOnClose, only deleteOnClose is deselected"
+    sanitizeOnShutdown(),
+    "sanitizeOnShutdown is not synced with deleteOnClose, only deleteOnClose is deselected"
   );
 
   ok(
@@ -199,7 +201,7 @@ add_task(async function test_syncWithCustomPrefs() {
 
 /*
  * Setting/resetting cleaning prefs for cookies, cache, offline apps
- * and selecting/deselecting the "alwaysClear" Box, also selects/deselects
+ * and setting/resetting sanitizeOnShutdown, also selects/deselects
  * the "deleteOnClose" box.
  */
 
@@ -210,10 +212,9 @@ add_task(async function test_syncWithCustomPrefs() {
 
   let document = gBrowser.contentDocument;
   let deleteOnCloseBox = document.getElementById("deleteOnClose");
-  let alwaysClearBox = document.getElementById("alwaysClear");
 
   ok(!deleteOnCloseBox.checked, "DeleteOnClose initial state is deselected");
-  ok(!alwaysClearBox.checked, "AlwaysClear initial state is deselected");
+  ok(!sanitizeOnShutdown(), "sanitizeOnShutdown initial state is off");
 
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -223,23 +224,23 @@ add_task(async function test_syncWithCustomPrefs() {
     ],
   });
 
-  ok(alwaysClearBox.checked, "AlwaysClear is selected");
+  ok(sanitizeOnShutdown(), "sanitizeOnShutdown is on");
   is(
     deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "AlwaysClear and deleteOnClose are in the same state, selected"
+    sanitizeOnShutdown(),
+    "sanitizeOnShutdown and deleteOnClose are in the same state, on"
   );
 
-  alwaysClearBox.click();
+  gBrowser.contentWindow.Preferences.getSetting("alwaysClear").value = false;
 
   // Wait for UI to update.
   await new Promise(resolve => requestAnimationFrame(resolve));
 
-  ok(!alwaysClearBox.checked, "AlwaysClear is deselected");
+  ok(!sanitizeOnShutdown(), "sanitizeOnShutdown is off");
   is(
     deleteOnCloseBox.checked,
-    alwaysClearBox.checked,
-    "AlwaysClear and deleteOnClose are in the same state, deselected"
+    sanitizeOnShutdown(),
+    "sanitizeOnShutdown and deleteOnClose are in the same state, off"
   );
 
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
@@ -317,9 +318,6 @@ add_task(async function test_initialState() {
     "DeleteOnClose is set accordingly to the private Browsing autostart pref, selected"
   );
 
-  // Reset history mode
   await SpecialPowers.popPrefEnv();
-  gBrowser.contentWindow.Preferences.getSetting("historyMode").value =
-    "remember";
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });

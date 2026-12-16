@@ -1659,16 +1659,16 @@ history-clear-on-close-settings =
     .label = Settings…
     .accesskey = t
 
-history-shutdown-exceptions =
-    .label = Manage Exceptions
-    .accesskey = x
+history-shutdown-exceptions2 =
+    .label = Manage per-site clearing
+    .description = Choose sites to keep or clear when you quit the browser.
 
 history-header2 =
     .heading = History
 
-history-section-header =
+history-section-header2 =
     .label = History
-    .description = Choose what you want { -brand-short-name } to remember when you close the browser.
+    .description = Choose what you want { -brand-short-name } to remember when you quit the browser.
 
 history-custom-section-header =
     .label = Advanced settings
@@ -1688,16 +1688,16 @@ sitedata-total-size3 = Websites are currently using <strong>{ $value } { $unit }
 
 sitedata-learn-more = Learn more
 
-sitedata-delete-on-close2 =
-    .label = Clear cookies and site data every time you close { -brand-short-name }
+sitedata-delete-on-close3 =
+    .label = Clear cookies and site data when you quit { -brand-short-name }
     .accesskey = c
 
 sitedata-delete-on-close-private-browsing4 =
     .heading = History won’t be saved.
     .message = { -brand-short-name } clears cookies and site data from your session when you close the browser.
 
-sitedata-clear2 =
-    .label = Clear browsing data
+sitedata-clear3 =
+    .label = Clear browsing data now
     .accesskey = l
 
 sitedata-cookies-exceptions =
@@ -1712,10 +1712,32 @@ sitedata-settings3 =
     .label = Clear data for specific sites
     .accesskey = s
 
-sitedata-cookies-exceptions3 =
-    .label = Manage exceptions
+sitedata-cookies-exceptions4 =
+    .label = Manage cookies and site data permissions
     .accesskey = x
-    .description = Choose how specific sites handle cookies and site data.
+    .description = Allow or block cookies for specific sites
+
+sitedata-advanced-header =
+    .heading = Browsing data
+
+sitedata-advanced-section-header =
+    .label = Advanced settings
+    .description = Manage how specific sites handle cookies and site data and what { -brand-short-name } remembers during your browsing session.
+
+sitedata-advanced-button =
+    .label = Advanced settings
+
+sitedata-clear-on-close-custom =
+    .label = Custom
+
+sitedata-clear-on-close-settings2 =
+    .label = Choose what to clear…
+    .accesskey = t
+
+sitedata-shutdown-exceptions2 =
+    .label = Manage per-site data clearing
+    .description = Choose which sites keep their data when you quit { -brand-short-name } - or always clear it, even if the checkboxes above are unticked.
+    .accesskey = g
 
 ## Privacy Section - Content Blocking
 

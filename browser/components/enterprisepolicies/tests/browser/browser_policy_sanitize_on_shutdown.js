@@ -8,28 +8,37 @@ ChromeUtils.defineESModuleGetters(this, {
   SiteDataTestUtils: "resource://testing-common/SiteDataTestUtils.sys.mjs",
 });
 
+const SITEDATA_ADVANCED_IDS = ["rememberHistory", "rememberForms"];
+
 async function checkPrivacyPreferences(expectedDisabled) {
   await BrowserTestUtils.withNewTab(
     "about:preferences#privacy",
     async browser => {
       await SpecialPowers.spawn(
         browser,
-        [{ expectedDisabled }],
-        async ({ expectedDisabled: expected }) => {
-          let { historyMode, ...sub } = expected;
-          is(
-            content.document.getElementById("historyMode").disabled,
-            historyMode,
-            "#historyMode disabled state"
-          );
-          await content.gotoPref("paneHistory");
-          await new Promise(r => content.requestAnimationFrame(r));
-          for (let [id, exp] of Object.entries(sub)) {
-            let el = content.document.querySelector(
-              `setting-group[groupid='historyAdvanced'] #${id}`
-            );
+        [{ expectedDisabled, sitedataAdvancedIds: SITEDATA_ADVANCED_IDS }],
+        async ({ expectedDisabled: expected, sitedataAdvancedIds }) => {
+          let checkGroup = (groupId, ids) => {
+            for (let id of ids) {
+              let el = content.document.querySelector(
+                `setting-group[groupid='${groupId}'] #${id}`
+              );
+              is(el.disabled, expected[id], `#${id} disabled state`);
+            }
+          };
 
-            is(el.disabled, exp, `#${id} disabled state`);
+          checkGroup(
+            "history",
+            Object.keys(expected).filter(
+              id => !sitedataAdvancedIds.includes(id)
+            )
+          );
+
+          let advancedIds = sitedataAdvancedIds.filter(id => id in expected);
+          if (advancedIds.length) {
+            await content.gotoPref("paneSitedataAdvanced");
+            await new Promise(r => content.requestAnimationFrame(r));
+            checkGroup("cookiesAndSiteDataAdvanced", advancedIds);
           }
         }
       );
@@ -37,18 +46,8 @@ async function checkPrivacyPreferences(expectedDisabled) {
   );
 }
 
-const ALL_DISABLED = {
-  historyMode: true,
-  privateBrowsingAutoStart: true,
-  alwaysClear: true,
-  rememberHistory: false,
-  rememberForms: false,
-};
-
-const NONE_DISABLED = {
-  historyMode: false,
+const EXPECTED_DISABLED = {
   privateBrowsingAutoStart: false,
-  alwaysClear: false,
   rememberHistory: false,
   rememberForms: false,
 };
@@ -57,7 +56,7 @@ add_task(async function test_sanitizeOnShutdown_boolean_true() {
   await setupPolicyEngineWithJson({
     policies: { SanitizeOnShutdown: true },
   });
-  await checkPrivacyPreferences(ALL_DISABLED);
+  await checkPrivacyPreferences(EXPECTED_DISABLED);
 });
 
 add_task(async function test_sanitizeOnShutdown_object_locked_true() {
@@ -66,7 +65,7 @@ add_task(async function test_sanitizeOnShutdown_object_locked_true() {
       SanitizeOnShutdown: { History: true, Locked: true },
     },
   });
-  await checkPrivacyPreferences(ALL_DISABLED);
+  await checkPrivacyPreferences(EXPECTED_DISABLED);
 });
 
 add_task(async function test_sanitizeOnShutdown_object_locked_false() {
@@ -75,10 +74,11 @@ add_task(async function test_sanitizeOnShutdown_object_locked_false() {
       SanitizeOnShutdown: { History: true, Locked: false },
     },
   });
-  await checkPrivacyPreferences(NONE_DISABLED);
+  await checkPrivacyPreferences(EXPECTED_DISABLED);
 });
 
-// A locked policy locks the history dropdown, but not what sits under it.
+// A locked policy leaves the history radios and per-site clearing usable.
+// "Choose what you want to clear" stays disabled until Custom is checked.
 add_task(async function test_locked_policy_still_allows_sub_settings() {
   await setupPolicyEngineWithJson({
     policies: {
@@ -86,9 +86,9 @@ add_task(async function test_locked_policy_still_allows_sub_settings() {
     },
   });
   await checkPrivacyPreferences({
-    historyMode: true,
+    privateBrowsingAutoStart: false,
     shutdownClearingExceptions: false,
-    clearDataSettings: false,
+    clearDataSettings: true,
   });
 });
 

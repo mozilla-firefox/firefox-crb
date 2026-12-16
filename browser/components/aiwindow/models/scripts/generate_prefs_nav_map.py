@@ -38,7 +38,7 @@ PANE_DESCRIPTION_L10N_IDS = {
     "ai": "preferences-ai-controls-description",
     "dnsOverHttps": "preferences-doh-description2",
     "etp": "preferences-etp-status-header",
-    "history": "history-section-header",
+    "history": "history-section-header2",
     "paneProfiles": "preferences-profiles-section-header",
     "personalizeSmartWindow": "smart-window-model-section",
     "translations": "settings-translations-header",

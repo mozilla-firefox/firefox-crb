@@ -13,11 +13,8 @@ Services.scriptloader.loadSubScript(
 );
 
 run_test_subset([
-  test_custom_retention("rememberHistory", "remember"),
-  test_custom_retention("rememberHistory", "custom"),
-  test_custom_retention("rememberForms", "custom"),
-  test_custom_retention("rememberForms", "custom"),
-  test_historymode_retention("remember", "custom"),
-  test_custom_retention("alwaysClear", "remember"),
-  test_custom_retention("alwaysClear", "custom"),
+  test_custom_retention("rememberHistory"),
+  test_custom_retention("rememberHistory"),
+  test_custom_retention("rememberForms"),
+  test_custom_retention("rememberForms"),
 ]);

@@ -26,13 +26,12 @@ add_task(async function test_privatebrowsing_disabled() {
   await BrowserTestUtils.withNewTab(
     "about:preferences#privacy",
     async browser => {
+      let checkbox = browser.contentDocument.getElementById(
+        "privateBrowsingAutoStart"
+      );
       ok(
-        [
-          ...browser.contentDocument
-            .getElementById("historyMode")
-            .querySelectorAll("moz-radio"),
-        ].find(radio => radio.value == "dontremember").disabled,
-        "Don't remember history should be disabled"
+        !checkbox || checkbox.disabled || !BrowserTestUtils.isVisible(checkbox),
+        "Never remember history should be unavailable"
       );
     }
   );
@@ -55,8 +54,9 @@ add_task(async function test_privatebrowsing_enabled() {
     "about:preferences#privacy",
     async browser => {
       ok(
-        browser.contentDocument.getElementById("historyMode").disabled,
-        "History selector should be disabled"
+        browser.contentDocument.getElementById("privateBrowsingAutoStart")
+          .disabled,
+        "Never remember history checkbox should be disabled"
       );
     }
   );
