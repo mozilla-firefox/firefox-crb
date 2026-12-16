@@ -525,10 +525,6 @@ export class ExperimentManager {
       validationEnabled: false,
     });
 
-    // RemoteSettingsExperimentLoader could be in a middle of updating recipes
-    // so let's wait for the update to finish and this promise to resolve.
-    await lazy.ExperimentAPI._rsLoader.finishedUpdating();
-
     // RemoteSettingsExperimentLoader should have finished updating at least
     // once. Prevent concurrent updates while we filter through the list of
     // available opt-in recipes.

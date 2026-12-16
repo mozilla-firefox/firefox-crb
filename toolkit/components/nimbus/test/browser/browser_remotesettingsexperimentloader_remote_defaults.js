@@ -94,7 +94,7 @@ add_task(async function test_remote_fetch_and_ready() {
     ],
   });
 
-  await ExperimentAPI._rsLoader.finishedUpdating();
+  await ExperimentAPI._rsLoader.withUpdateLock(() => {});
 
   const { cleanup } = await setup();
 
