@@ -829,9 +829,9 @@ class Replay {
       }
     }
 
-    // This formula corresponds to the calculation of wasted (from committed and
-    // the other parameters) within jemalloc_stats()
-    size_t committed = stats.allocated + stats.waste + stats.pages_dirty +
+    // This formula corresponds to the calculation of unknown (from committed
+    // and the other parameters) within jemalloc_stats()
+    size_t committed = stats.allocated + stats.unknown + stats.pages_dirty +
                        stats.bookkeeping + stats.bin_unused;
 
     FdPrintf(mStdErr, "\n");
@@ -846,7 +846,7 @@ class Replay {
     }
 #endif
     FdPrintf(mStdErr, "allocated:        %9zu\n", stats.allocated);
-    FdPrintf(mStdErr, "waste:            %9zu\n", stats.waste);
+    FdPrintf(mStdErr, "unknown:          %9zd\n", stats.unknown);
     FdPrintf(mStdErr, "dirty:            %9zu\n", stats.pages_dirty);
     FdPrintf(mStdErr, "fresh:            %9zu\n", stats.pages_fresh);
     FdPrintf(mStdErr, "madvised:         %9zu\n", stats.pages_madvised);

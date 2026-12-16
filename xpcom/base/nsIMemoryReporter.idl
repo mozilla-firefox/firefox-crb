@@ -74,13 +74,13 @@ interface nsIHandleReportCallback : nsISupports
    *  - HEAP: reporters measuring memory allocated by the heap allocator,
    *    e.g. by calling malloc, calloc, realloc, memalign, operator new, or
    *    operator new[].  Reporters in this category must have units
-   *    UNITS_BYTES.
+   *    UNITS_BYTES or UNITS_BYTES_SIGNED.
    *
    *  - NONHEAP: reporters measuring memory which the program explicitly
    *    allocated, but does not live on the heap.  Such memory is commonly
    *    allocated by calling one of the OS's memory-mapping functions (e.g.
    *    mmap, VirtualAlloc, or vm_allocate).  Reporters in this category
-   *    must have units UNITS_BYTES.
+   *    must have units UNITS_BYTES or UNITS_BYTES_SIGNED.
    *
    *  - OTHER: reporters which don't fit into either of these categories.
    *    They can have any units.
@@ -192,9 +192,10 @@ interface nsIMemoryReporter : nsISupports
    * Units. See the |units| comment in nsIHandleReportCallback.
    */
   const int32_t UNITS_BYTES = 0;
-  const int32_t UNITS_COUNT = 1;
-  const int32_t UNITS_COUNT_CUMULATIVE = 2;
-  const int32_t UNITS_PERCENTAGE = 3;
+  const int32_t UNITS_BYTES_SIGNED = 1;
+  const int32_t UNITS_COUNT = 2;
+  const int32_t UNITS_COUNT_CUMULATIVE = 3;
+  const int32_t UNITS_PERCENTAGE = 4;
 };
 
 [scriptable, function, uuid(548b3909-c04d-4ca6-8466-b8bee3837457)]
