@@ -1809,6 +1809,22 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
         None
     }
 
+    #[inline]
+    fn first_element_child_in_shadow_tree(&self) -> Option<Self> {
+        let Some(shadow_root) = self.shadow_root() else {
+            return None;
+        };
+        let mut child = shadow_root.as_node().first_child();
+        while let Some(child_node) = child {
+            let e = child_node.as_element();
+            if e.is_some() {
+                return e;
+            }
+            child = child_node.next_sibling();
+        }
+        None
+    }
+
     fn apply_selector_flags(&self, flags: ElementSelectorFlags) {
         // Handle flags that apply to the element.
         let self_flags = flags.for_self();
