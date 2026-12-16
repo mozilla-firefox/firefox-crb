@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, default style, nested bold objects</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#applying-css-properties">
+<link rel="match" href="bold_object_nested_default_font-weight-ref.html">
+<meta name="assert" content="The font-weight property on WebVTT Bold Objects is bold, so a bold object inside a bold object is not bolder.">
+<style>
+@font-face {
+    font-family: nested-bold;
+    src: url(/fonts/Ahem.ttf);
+    font-weight: 700;
+}
+@font-face {
+    font-family: nested-bold;
+    src: url(/fonts/mplus-1p-regular.woff);
+    font-weight: 900;
+}
+html { overflow:hidden }
+body { margin:0 }
+::cue { background-color: rgba(0,0,0,1); font-family: nested-bold; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_bold_nested.vtt">
+    <script>
+    Promise.all([
+        document.fonts.load("700 9px nested-bold"),
+        document.fonts.load("900 9px nested-bold"),
+    ]).then(() => {
+        document.getElementsByTagName('track')[0].track.mode = 'showing';
+        waitForActiveCueAndTakeScreenshot();
+    });
+    </script>
+</video>
+</html>
