@@ -71,14 +71,14 @@ class PreferenceFileInformationNavigationTest {
 
     /**
      * Mirrors how a [androidx.navigation.NavController] on a top-level destination looks up a destination id: only
-     * direct children of the root graph are found, so a nested graph has to be entered first.
+     * direct children of the current graph are found, so each nested graph has to be entered first.
      */
     private fun resolve(page: PreferenceFileInformation): NavDestination? {
         val graph =
-            page.navigationGraphId?.let { navigationGraphId ->
-                requireNotNull(navGraph.findNode(navigationGraphId) as? NavGraph)
-            } ?: navGraph
-        return graph.findNode(page.fragmentId)?.takeIf { it.parent == graph }
+            page.fragmentIds.dropLast(1).fold(navGraph) { parent, graphId ->
+                parent.findNode(graphId)?.takeIf { it.parent == parent } as? NavGraph ?: return null
+            }
+        return graph.findNode(page.fragmentIds.last())?.takeIf { it.parent == graph }
     }
 
     private fun fragmentClassName(page: PreferenceFileInformation): String? {
