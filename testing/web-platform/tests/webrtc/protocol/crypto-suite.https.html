@@ -35,8 +35,16 @@ const acceptableSrtpCiphersuites = new Set([
   'SRTP_AEAD_AES_256_GCM',
 ]);
 
+// IANA TLS Supported Groups
+const acceptableTlsGroups = new Set([
+  23,    // secp256r1 - RFC 8422
+  29,    // x25519 - RFC 8422
+  4588,  // X25519MLKEM768 - draft-ietf-tls-ecdhe-mlkem
+]);
+
 const acceptableValues = {
   'tlsVersion': acceptableTlsVersions,
+  'tlsGroup': acceptableTlsGroups,
   'dtlsCipher': acceptableDtlsCiphersuites,
   'srtpCipher': acceptableSrtpCiphersuites,
 };
