@@ -166,9 +166,7 @@ using mozilla::dom::MediaSessionAction from "mozilla/dom/MediaSessionBinding.h";
 using mozilla::dom::MediaSessionPlaybackState from "mozilla/dom/MediaSessionBinding.h";
 using mozilla::dom::PositionState from "mozilla/dom/MediaSession.h";
 using mozilla::dom::ServiceWorkerShutdownState::Progress from "mozilla/dom/ServiceWorkerShutdownState.h";
-using mozilla::ContentBlockingNotifier::StorageAccessPermissionGrantedReason from "mozilla/ContentBlockingNotifier.h";
 using mozilla::ContentBlockingNotifier::BlockingDecision from "mozilla/ContentBlockingNotifier.h";
-using mozilla::StorageAccessAPIHelper::StorageAccessPromptChoices from "mozilla/StorageAccessAPIHelper.h";
 using mozilla::dom::JSActorMessageKind from "mozilla/dom/JSActor.h";
 using mozilla::dom::JSActorMessageMeta from "mozilla/dom/PWindowGlobal.h";
 using mozilla::PermissionDelegateHandler::DelegatedPermissionList from "mozilla/PermissionDelegateHandler.h";
@@ -1107,11 +1105,6 @@ child:
                        SessionHistoryInfo? aPageSwapTargetInfo,
                        NavigationType aNavigationType);
 
-    async OnAllowAccessFor(MaybeDiscardedBrowsingContext aParentContext,
-                           nsCString aTrackingOrigin,
-                           uint32_t aCookieBehavior,
-                           StorageAccessPermissionGrantedReason aReason);
-
     async OnContentBlockingDecision(MaybeDiscardedBrowsingContext aContext,
                                     BlockingDecision aReason,
                                     uint32_t aRejectedReason);
@@ -1687,40 +1680,7 @@ parent:
 
     async BHRThreadHang(HangDetails aHangDetails);
 
-    /*
-     * Determines whether storage access can be granted automatically by the
-     * storage access API without showing a user prompt.
-     */
-    async AutomaticStorageAccessPermissionCanBeGranted(nsIPrincipal aPrincipal)
-          returns (bool success);
-
-    /*
-     * A 3rd party tracking origin (aTrackingOrigin) has received the permission
-     * granted to have access to aGrantedOrigin when loaded by aParentWindowId.
-     */
-    async StorageAccessPermissionGrantedForOrigin(uint64_t aTopLevelWindowId,
-                                                  MaybeDiscardedBrowsingContext aParentContext,
-                                                  [NoTaint="Bug 2014105"] nullable nsIPrincipal aTrackingPrincipal,
-                                                  nsCString aTrackingOrigin,
-                                                  StorageAccessPromptChoices aAllowMode,
-                                                  StorageAccessPermissionGrantedReason? aReason,
-                                                  bool aFrameOnly)
-          returns (bool granted);
-
-    async CompleteAllowAccessFor(MaybeDiscardedBrowsingContext aParentContext,
-                                 uint64_t aTopLevelWindowId,
-                                 [NoTaint="Bug 2014105"] nullable nsIPrincipal aTrackingPrincipal,
-                                 nsCString aTrackingOrigin,
-                                 uint32_t aCookieBehavior,
-                                 StorageAccessPermissionGrantedReason aReason,
-                                 bool? aHadPriorUserInteraction)
-          returns (StorageAccessPromptChoices? choice);
-
     async StoreUserInteractionAsPermission(nsIPrincipal aPrincipal);
-
-    async TestCookiePermissionDecided(MaybeDiscardedBrowsingContext aContext,
-                         [NoTaint="Bug 2014105"] nullable nsIPrincipal aPrincipal)
-          returns (bool? allowed);
 
    /**
     * When media element's controlled state changed in the content process, we

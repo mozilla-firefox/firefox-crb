@@ -6595,89 +6595,6 @@ mozilla::ipc::IPCResult ContentParent::RecvBHRThreadHang(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult
-ContentParent::RecvAutomaticStorageAccessPermissionCanBeGranted(
-    Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal,
-    AutomaticStorageAccessPermissionCanBeGrantedResolver&& aResolver) {
-  auto principal = ValidatePrincipal(aPrincipal);
-  if (!principal) {
-    return PrincipalValidationIpcFail(aPrincipal, this, __func__);
-  }
-  aResolver(Document::AutomaticStorageAccessPermissionCanBeGranted(*principal));
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult
-ContentParent::RecvStorageAccessPermissionGrantedForOrigin(
-    uint64_t aTopLevelWindowId,
-    const MaybeDiscarded<BrowsingContext>& aParentContext,
-    nsIPrincipal* aTrackingPrincipal, const nsACString& aTrackingOrigin,
-    const StorageAccessPromptChoices& aAllowMode,
-    const Maybe<ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
-        aReason,
-    const bool& aFrameOnly,
-    StorageAccessPermissionGrantedForOriginResolver&& aResolver) {
-  if (aParentContext.IsNullOrDiscarded()) {
-    return IPC_OK();
-  }
-
-  if (!aTrackingPrincipal) {
-    aResolver(false);
-    return IPC_OK();
-  }
-
-  // We only report here if we cannot report the console directly in the content
-  // process. In that case, the `aReason` would be given a value. Otherwise, it
-  // will be nothing.
-  if (aReason) {
-    ContentBlockingNotifier::ReportUnblockingToConsole(
-        aParentContext.get_canonical(), NS_ConvertUTF8toUTF16(aTrackingOrigin),
-        aReason.value());
-  }
-
-  StorageAccessAPIHelper::SaveAccessForOriginOnParentProcess(
-      aTopLevelWindowId, aParentContext.get_canonical(), aTrackingPrincipal,
-      aAllowMode, aFrameOnly)
-      ->Then(GetCurrentSerialEventTarget(), __func__,
-             [aResolver = std::move(aResolver)](
-                 StorageAccessAPIHelper::ParentAccessGrantPromise::
-                     ResolveOrRejectValue&& aValue) {
-               bool success =
-                   aValue.IsResolve() && NS_SUCCEEDED(aValue.ResolveValue());
-               aResolver(success);
-             });
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult ContentParent::RecvCompleteAllowAccessFor(
-    const MaybeDiscarded<BrowsingContext>& aParentContext,
-    uint64_t aTopLevelWindowId, nsIPrincipal* aTrackingPrincipal,
-    const nsACString& aTrackingOrigin, uint32_t aCookieBehavior,
-    const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
-        aReason,
-    const Maybe<bool>& aHadPriorUserInteraction,
-    CompleteAllowAccessForResolver&& aResolver) {
-  if (aParentContext.IsNullOrDiscarded()) {
-    return IPC_OK();
-  }
-
-  StorageAccessAPIHelper::CompleteAllowAccessForOnParentProcess(
-      aParentContext.get_canonical(), aTopLevelWindowId, aTrackingPrincipal,
-      aTrackingOrigin, aCookieBehavior, aReason, nullptr,
-      aHadPriorUserInteraction)
-      ->Then(GetCurrentSerialEventTarget(), __func__,
-             [aResolver = std::move(aResolver)](
-                 StorageAccessAPIHelper::StorageAccessPermissionGrantPromise::
-                     ResolveOrRejectValue&& aValue) {
-               Maybe<StorageAccessPromptChoices> choice;
-               if (aValue.IsResolve()) {
-                 choice.emplace(aValue.ResolveValue());
-               }
-               aResolver(choice);
-             });
-  return IPC_OK();
-}
-
 mozilla::ipc::IPCResult ContentParent::RecvStoreUserInteractionAsPermission(
     Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal) {
   auto principal = ValidatePrincipal(aPrincipal);
@@ -6685,33 +6602,6 @@ mozilla::ipc::IPCResult ContentParent::RecvStoreUserInteractionAsPermission(
     return PrincipalValidationIpcFail(aPrincipal, this, __func__);
   }
   ContentBlockingUserInteraction::Observe(*principal);
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult ContentParent::RecvTestCookiePermissionDecided(
-    const MaybeDiscarded<BrowsingContext>& aContext, nsIPrincipal* aPrincipal,
-    const TestCookiePermissionDecidedResolver&& aResolver) {
-  if (aContext.IsNullOrDiscarded()) {
-    return IPC_OK();
-  }
-
-  if (!aPrincipal) {
-    return IPC_FAIL(this, "No principal");
-  }
-
-  RefPtr<WindowGlobalParent> wgp =
-      aContext.get_canonical()->GetCurrentWindowGlobal();
-
-  if (!wgp) {
-    return IPC_FAIL(this, "No current window global");
-  }
-
-  nsCOMPtr<nsICookieJarSettings> cjs = wgp->CookieJarSettings();
-
-  Maybe<bool> result =
-      StorageAccessAPIHelper::CheckCookiesPermittedDecidesStorageAccessAPI(
-          cjs, aPrincipal);
-  aResolver(result);
   return IPC_OK();
 }
 

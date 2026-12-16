@@ -30,7 +30,6 @@
 #include "PLDHashTable.h"
 #include "PseudoStyleType.h"
 #include "SharedLcpMarkerState.h"
-#include "StorageAccessPermissionRequest.h"
 #include "ThirdPartyUtil.h"
 #include "domstubs.h"
 #include "gfxPlatform.h"
@@ -332,7 +331,6 @@
 #include "nsCommandParams.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentCreatorFunctions.h"
-#include "nsContentPermissionHelper.h"
 #include "nsContentSecurityUtils.h"
 #include "nsContentUtils.h"
 #include "nsCoord.h"
@@ -363,7 +361,6 @@
 #include "nsIAuthPrompt2.h"
 #include "nsIBFCacheEntry.h"
 #include "nsIBrowserChild.h"
-#include "nsIBrowserUsage.h"
 #include "nsICSSLoaderObserver.h"
 #include "nsICategoryManager.h"
 #include "nsICertOverrideService.h"
@@ -443,7 +440,6 @@
 #include "nsIXMLContentSink.h"
 #include "nsIXULRuntime.h"
 #include "nsImageLoadingContent.h"
-#include "nsImportModule.h"
 #include "nsLayoutUtils.h"
 #include "nsMenuPopupFrame.h"
 #include "nsMimeTypes.h"
@@ -21069,170 +21065,6 @@ Document::GetContentBlockingEvents() {
       });
 }
 
-StorageAccessAPIHelper::PerformPermissionGrant
-Document::CreatePermissionGrantPromise(nsPIDOMWindowInner* aInnerWindow,
-                                       nsIPrincipal* aPrincipal,
-                                       bool aHasUserInteraction,
-                                       bool aRequireUserInteraction,
-                                       bool aFrameOnly) {
-  MOZ_ASSERT(aInnerWindow);
-  MOZ_ASSERT(aPrincipal);
-  RefPtr<Document> self(this);
-  RefPtr<nsPIDOMWindowInner> inner(aInnerWindow);
-  RefPtr<nsIPrincipal> principal(aPrincipal);
-
-  return [inner, self, principal, aHasUserInteraction, aRequireUserInteraction,
-          aFrameOnly]() {
-    RefPtr<StorageAccessAPIHelper::StorageAccessPermissionGrantPromise::Private>
-        p = new StorageAccessAPIHelper::StorageAccessPermissionGrantPromise::
-            Private(__func__);
-
-    RefPtr<PWindowGlobalChild::GetStorageAccessPermissionPromise> promise;
-    // Test the permission
-    MOZ_ASSERT(XRE_IsContentProcess());
-
-    WindowGlobalChild* wgc = inner->GetWindowGlobalChild();
-    MOZ_ASSERT(wgc);
-
-    promise = wgc->SendGetStorageAccessPermission();
-    MOZ_ASSERT(promise);
-    promise->Then(
-        GetCurrentSerialEventTarget(), __func__,
-        [self, p, inner, principal, aHasUserInteraction,
-         aRequireUserInteraction, aFrameOnly](uint32_t aAction) {
-          if (aAction == nsIPermissionManager::ALLOW_ACTION) {
-            p->Resolve(StorageAccessAPIHelper::eAllow, __func__);
-            return;
-          }
-          if (aAction == nsIPermissionManager::DENY_ACTION) {
-            p->Reject(false, __func__);
-            return;
-          }
-
-          // We require user activation before conducting a permission request
-          // See
-          // https://privacycg.github.io/storage-access/#dom-document-requeststorageaccess
-          // where we "If has transient activation is false: ..." immediately
-          // before we "Let permissionState be the result of requesting
-          // permission to use "storage-access"" from in parallel.
-          if (!aHasUserInteraction && aRequireUserInteraction) {
-            // Report an error to the console for this case
-            nsContentUtils::ReportToConsole(
-                nsIScriptError::errorFlag,
-                nsLiteralCString("requestStorageAccess"), self,
-                PropertiesFile::DOM_PROPERTIES,
-                "RequestStorageAccessUserGesture");
-            p->Reject(false, __func__);
-            return;
-          }
-
-          // Create the user prompt
-          RefPtr<StorageAccessPermissionRequest> sapr =
-              StorageAccessPermissionRequest::Create(
-                  inner, principal, aFrameOnly,
-                  // Allow
-                  [p] {
-                    glean::dom::storage_access_api_ui
-                        .EnumGet(glean::dom::StorageAccessApiUiLabel::eAllow)
-                        .Add();
-                    p->Resolve(StorageAccessAPIHelper::eAllow, __func__);
-                  },
-                  // Block
-                  [p] {
-                    glean::dom::storage_access_api_ui
-                        .EnumGet(glean::dom::StorageAccessApiUiLabel::eDeny)
-                        .Add();
-                    p->Reject(false, __func__);
-                  });
-
-          using PromptResult = ContentPermissionRequestBase::PromptResult;
-          PromptResult pr = sapr->CheckPromptPrefs();
-
-          if (pr == PromptResult::Pending) {
-            // We're about to show a prompt, record the request attempt
-            glean::dom::storage_access_api_ui
-                .EnumGet(glean::dom::StorageAccessApiUiLabel::eRequest)
-                .Add();
-          }
-
-          bool isThirdPartyTracker =
-              nsContentUtils::IsThirdPartyTrackingResourceWindow(inner);
-
-          // Try to auto-grant the storage access so the user doesn't see the
-          // prompt.
-          self->AutomaticStorageAccessPermissionCanBeGranted(
-                  aHasUserInteraction, isThirdPartyTracker)
-              ->Then(
-                  GetCurrentSerialEventTarget(), __func__,
-                  // If the autogrant check didn't fail, call this function
-                  [p, pr, sapr,
-                   inner](const Document::
-                              AutomaticStorageAccessPermissionGrantPromise::
-                                  ResolveOrRejectValue& aValue) -> void {
-                    // Make a copy because we can't modified copy-captured
-                    // lambda variables.
-                    PromptResult pr2 = pr;
-
-                    // If the user didn't already click "allow" and we can
-                    // autogrant, do that!
-                    bool storageAccessCanBeGrantedAutomatically =
-                        aValue.IsResolve() && aValue.ResolveValue();
-                    bool autoGrant = false;
-                    if (pr2 == PromptResult::Pending &&
-                        storageAccessCanBeGrantedAutomatically) {
-                      pr2 = PromptResult::Granted;
-                      autoGrant = true;
-
-                      glean::dom::storage_access_api_ui
-                          .EnumGet(glean::dom::StorageAccessApiUiLabel::
-                                       eAllowautomatically)
-                          .Add();
-                    }
-
-                    // If we can complete the permission request, do so.
-                    if (pr2 != PromptResult::Pending) {
-                      MOZ_ASSERT_IF(pr2 != PromptResult::Granted,
-                                    pr2 == PromptResult::Denied);
-                      if (pr2 == PromptResult::Granted) {
-                        StorageAccessAPIHelper::StorageAccessPromptChoices
-                            choice = StorageAccessAPIHelper::eAllow;
-                        if (autoGrant) {
-                          choice = StorageAccessAPIHelper::eAllowAutoGrant;
-                        }
-                        if (!autoGrant) {
-                          p->Resolve(choice, __func__);
-                        } else {
-                          // We capture sapr here to prevent it from destructing
-                          // before the callbacks complete.
-                          sapr->MaybeDelayAutomaticGrants()->Then(
-                              GetCurrentSerialEventTarget(), __func__,
-                              [p, sapr, choice] {
-                                p->Resolve(choice, __func__);
-                              },
-                              [p, sapr] { p->Reject(false, __func__); });
-                        }
-                        return;
-                      }
-                      p->Reject(false, __func__);
-                      return;
-                    }
-
-                    // If we get here, the auto-decision failed and we need to
-                    // wait for the user prompt to complete.
-                    sapr->RequestDelayedTask(
-                        GetMainThreadSerialEventTarget(),
-                        ContentPermissionRequestBase::DelayedTaskType::Request);
-                  });
-        },
-        [p](mozilla::ipc::ResponseRejectReason aError) {
-          p->Reject(false, __func__);
-          return p;
-        });
-
-    return p;
-  };
-}
-
 void Document::ConsumeUserGestureAndRejectRequestStorageAccessPromise(
     Promise* aPromise) {
   MOZ_ASSERT(aPromise);
@@ -21557,102 +21389,6 @@ void Document::UnlockAllWakeLocks(WakeLockType aType) {
     MOZ_DIAGNOSTIC_ASSERT(NS_SUCCEEDED(rv));
     (void)rv;
   }
-}
-
-RefPtr<Document::AutomaticStorageAccessPermissionGrantPromise>
-Document::AutomaticStorageAccessPermissionCanBeGranted(
-    bool hasUserActivation, bool isThirdPartyTracker) {
-  // requestStorageAccessForOrigin may not require user activation. If we don't
-  // have user activation at this point we should always show the prompt.
-  if (!hasUserActivation ||
-      !StaticPrefs::privacy_antitracking_enableWebcompat()) {
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        false, __func__);
-  }
-
-  if (isThirdPartyTracker &&
-      StaticPrefs::
-          dom_storage_access_auto_grants_exclude_third_party_trackers()) {
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        false, __func__);
-  }
-
-  if (XRE_IsContentProcess()) {
-    // In the content process, we need to ask the parent process to compute
-    // this.  The reason is that nsIPermissionManager::GetAllWithTypePrefix()
-    // isn't accessible in the content process.
-    ContentChild* cc = ContentChild::GetSingleton();
-    MOZ_ASSERT(cc);
-
-    return cc
-        ->SendAutomaticStorageAccessPermissionCanBeGranted(
-            WrapNotNull(NodePrincipal()))
-        ->Then(GetCurrentSerialEventTarget(), __func__,
-               [](const ContentChild::
-                      AutomaticStorageAccessPermissionCanBeGrantedPromise::
-                          ResolveOrRejectValue& aValue) {
-                 if (aValue.IsResolve()) {
-                   return AutomaticStorageAccessPermissionGrantPromise::
-                       CreateAndResolve(aValue.ResolveValue(), __func__);
-                 }
-
-                 return AutomaticStorageAccessPermissionGrantPromise::
-                     CreateAndReject(false, __func__);
-               });
-  }
-
-  if (XRE_IsParentProcess()) {
-    // In the parent process, we can directly compute this.
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        AutomaticStorageAccessPermissionCanBeGranted(NodePrincipal()),
-        __func__);
-  }
-
-  return AutomaticStorageAccessPermissionGrantPromise::CreateAndReject(
-      false, __func__);
-}
-
-bool Document::AutomaticStorageAccessPermissionCanBeGranted(
-    nsIPrincipal* aPrincipal) {
-  if (!StaticPrefs::dom_storage_access_auto_grants()) {
-    return false;
-  }
-
-  if (!ContentBlockingUserInteraction::Exists(aPrincipal)) {
-    return false;
-  }
-
-  nsCOMPtr<nsIBrowserUsage> bu = do_ImportESModule(
-      "resource:///modules/BrowserUsageTelemetry.sys.mjs", fallible);
-  if (NS_WARN_IF(!bu)) {
-    return false;
-  }
-
-  uint32_t uniqueDomainsVisitedInPast24Hours = 0;
-  nsresult rv = bu->GetUniqueDomainsVisitedInPast24Hours(
-      &uniqueDomainsVisitedInPast24Hours);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return false;
-  }
-
-  Maybe<size_t> maybeOriginsThirdPartyHasAccessTo =
-      AntiTrackingUtils::CountSitesAllowStorageAccess(aPrincipal);
-  if (maybeOriginsThirdPartyHasAccessTo.isNothing()) {
-    return false;
-  }
-  size_t originsThirdPartyHasAccessTo =
-      maybeOriginsThirdPartyHasAccessTo.value();
-
-  // one percent of the number of top-levels origins visited in the current
-  // session (but not to exceed 24 hours), or the value of the
-  // dom.storage_access.max_concurrent_auto_grants preference, whichever is
-  // higher.
-  size_t maxConcurrentAutomaticGrants = std::max(
-      std::max(int(std::floor(uniqueDomainsVisitedInPast24Hours / 100)),
-               StaticPrefs::dom_storage_access_max_concurrent_auto_grants()),
-      0);
-
-  return originsThirdPartyHasAccessTo < maxConcurrentAutomaticGrants;
 }
 
 void Document::RecordNavigationTiming(ReadyState aReadyState) {
