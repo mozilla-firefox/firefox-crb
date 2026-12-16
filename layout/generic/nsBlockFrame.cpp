@@ -7784,7 +7784,7 @@ static bool EstablishesBFC(const nsBlockFrame* aFrame) {
     }
   }
 
-  if (aFrame->IsColumnSpan()) {
+  if (aFrame->StyleColumn()->IsColumnSpanStyle()) {
     return true;
   }
 
