@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:OptIn(ExperimentalAndroidComponentsApi::class)
+
 package org.mozilla.fenix.home.ui
 
 import androidx.compose.foundation.Image
@@ -55,6 +57,7 @@ import androidx.core.net.toUri
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.modifier.verticalFadingEdges
 import mozilla.components.compose.base.theme.Theme
