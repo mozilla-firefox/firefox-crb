@@ -787,6 +787,11 @@ mozilla::ipc::IPCResult MFMediaEngineParent::RecvSeek(
     return IPC_OK();
   }
 
+  // The reader's flush can be skipped, or swallowed by a pending drain, so drop
+  // the data of the old position here too. The new data is only requested once
+  // the reader seek resolves.
+  mMediaSource->FlushStreams();
+
   // If the target time is already equal to the current time, the media engine
   // doesn't perform seek internally so we won't be able to receive `seeked`
   // event. Therefore, we simply return `seeked` here because we're already in

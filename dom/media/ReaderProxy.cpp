@@ -157,14 +157,13 @@ void ReaderProxy::ReleaseResources() {
   (void)rv;
 }
 
-void ReaderProxy::ResetDecode(TrackSet aTracks) {
+RefPtr<GenericPromise> ReaderProxy::ResetDecode(TrackSet aTracks) {
   MOZ_ASSERT(mOwnerThread->IsCurrentThreadIn());
-  nsCOMPtr<nsIRunnable> r =
-      NewRunnableMethod<TrackSet>("MediaFormatReader::ResetDecode", mReader,
-                                  &MediaFormatReader::ResetDecode, aTracks);
-  nsresult rv = mReader->OwnerThread()->Dispatch(r.forget());
-  MOZ_DIAGNOSTIC_ASSERT(NS_SUCCEEDED(rv));
-  (void)rv;
+  return InvokeAsync(mReader->OwnerThread(), __func__,
+                     [reader = mReader, aTracks]() {
+                       reader->ResetDecode(aTracks);
+                       return GenericPromise::CreateAndResolve(true, __func__);
+                     });
 }
 
 RefPtr<ShutdownPromise> ReaderProxy::Shutdown() {

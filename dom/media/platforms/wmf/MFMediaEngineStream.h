@@ -74,6 +74,13 @@ class MFMediaEngineStream
 
   TaskQueue* GetTaskQueue() { return mTaskQueue; }
 
+  void FlushOnTaskQueue() {
+    Microsoft::WRL::ComPtr<MFMediaEngineStream> self = this;
+    (void)mTaskQueue->Dispatch(
+        NS_NewRunnableFunction("MFMediaEngineStream::FlushOnTaskQueue",
+                               [self]() { (void)self->Flush(); }));
+  }
+
   void NotifyEndOfStream() {
     Microsoft::WRL::ComPtr<MFMediaEngineStream> self = this;
     (void)mTaskQueue->Dispatch(NS_NewRunnableFunction(

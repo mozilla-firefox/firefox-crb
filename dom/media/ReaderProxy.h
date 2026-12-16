@@ -46,7 +46,7 @@ class ReaderProxy {
   RefPtr<ShutdownPromise> Shutdown();
 
   void ReleaseResources();
-  void ResetDecode(TrackSet aTracks);
+  RefPtr<GenericPromise> ResetDecode(TrackSet aTracks);
 
   nsresult Init() { return mReader->Init(); }
   bool UseBufferingHeuristics() const {

@@ -365,6 +365,20 @@ void MFMediaSource::NotifyEndOfStream(TrackInfo::TrackType aType) {
   }
 }
 
+void MFMediaSource::FlushStreams() {
+  AssertOnManagerThread();
+  MutexAutoLock lock(mMutex);
+  if (mState == State::Shutdowned) {
+    return;
+  }
+  if (mAudioStream) {
+    mAudioStream->FlushOnTaskQueue();
+  }
+  if (mVideoStream) {
+    mVideoStream->FlushOnTaskQueue();
+  }
+}
+
 void MFMediaSource::HandleStreamEnded(TrackInfo::TrackType aType) {
   AssertOnManagerThread();
   MutexAutoLock lock(mMutex);

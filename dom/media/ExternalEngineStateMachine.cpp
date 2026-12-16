@@ -518,10 +518,21 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
   mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
   mOnNextFrameStatus.Notify(MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING);
 
-  // Notify the external playback engine about seeking. After the engine changes
-  // its current time, it would send `seeked` event.
-  mEngine->Seek(aTarget.GetTime());
+  // Notify the external playback engine about seeking once the reader has
+  // reset, so that the reader's flush reaches the engine before the seek and no
+  // decode of the old position follows it. After the engine changes its current
+  // time, it would send `seeked` event.
   state->mWaitingEngineSeeked = true;
+  ResetDecode()
+      ->Then(OwnerThread(), __func__,
+             [self = RefPtr{this}, this, target = aTarget.GetTime()](
+                 const GenericPromise::ResolveOrRejectValue&) {
+               auto* state = mState.AsSeekingData();
+               state->mResetDecodeRequest.Complete();
+               mEngine->Seek(target);
+               state->mWaitingEngineSeeked = true;
+             })
+      ->Track(state->mResetDecodeRequest);
   SeekReader();
   return state->mSeekJob.mPromise.Ensure(__func__);
 }
@@ -531,8 +542,6 @@ void ExternalEngineStateMachine::SeekReader() {
   MOZ_ASSERT(mState.IsSeekingData());
   auto* state = mState.AsSeekingData();
 
-  // Reset the reader first and ask it to perform a demuxer seek.
-  ResetDecode();
   state->mWaitingReaderSeeked = true;
   if (IsBeingProfiledOrLogEnabled()) {
     nsPrintfCString msg("Seek reader to %" PRId64,
@@ -655,10 +664,10 @@ void ExternalEngineStateMachine::CheckIfSeekCompleted() {
   StartRunningEngine();
 }
 
-void ExternalEngineStateMachine::ResetDecode() {
+RefPtr<GenericPromise> ExternalEngineStateMachine::ResetDecode() {
   AssertOnTaskQueue();
   if (!mInfo) {
-    return;
+    return GenericPromise::CreateAndResolve(true, __func__);
   }
 
   LOG("ResetDecode");
@@ -673,7 +682,7 @@ void ExternalEngineStateMachine::ResetDecode() {
     mAudioWaitRequest.DisconnectIfExists();
     tracks += TrackInfo::kAudioTrack;
   }
-  mReader->ResetDecode(tracks);
+  return mReader->ResetDecode(tracks);
 }
 
 RefPtr<GenericPromise> ExternalEngineStateMachine::InvokeSetSink(
@@ -917,6 +926,7 @@ void ExternalEngineStateMachine::MaybeFinishWaitForData() {
 
   LOG("Finished waiting for data");
   if (mState.IsSeekingData()) {
+    ResetDecode();
     SeekReader();
     return;
   }

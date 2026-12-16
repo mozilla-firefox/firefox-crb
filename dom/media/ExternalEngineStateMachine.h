@@ -171,11 +171,13 @@ class ExternalEngineStateMachine final
       ~SeekingData() {
         mSeekJob.RejectIfExists(__func__);
         mSeekRequest.DisconnectIfExists();
+        mResetDecodeRequest.DisconnectIfExists();
       }
       void SetTarget(const SeekTarget& aTarget) {
         // If there is any promise for previous seeking, reject it first.
         mSeekJob.RejectIfExists(__func__);
         mSeekRequest.DisconnectIfExists();
+        mResetDecodeRequest.DisconnectIfExists();
         // Then create a new seek job.
         mSeekJob = SeekJob();
         mSeekJob.mTarget = Some(aTarget);
@@ -198,6 +200,8 @@ class ExternalEngineStateMachine final
       bool mWaitingEngineSeeked = false;
       bool mWaitingReaderSeeked = false;
       MozPromiseRequestHolder<MediaFormatReader::SeekPromise> mSeekRequest;
+      // The reader reset that the engine seek waits for.
+      MozPromiseRequestHolder<GenericPromise> mResetDecodeRequest;
       SeekJob mSeekJob;
     };
     struct ShutdownEngine {
@@ -292,7 +296,7 @@ class ExternalEngineStateMachine final
   void OnRequestAudio();
   void OnRequestVideo();
 
-  void ResetDecode();
+  RefPtr<GenericPromise> ResetDecode();
 
   void EndOfStream(MediaData::Type aType);
   void WaitForData(MediaData::Type aType);

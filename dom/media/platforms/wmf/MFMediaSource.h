@@ -109,6 +109,9 @@ class MFMediaSource : public Microsoft::WRL::RuntimeClass<
   // type of track.
   void NotifyEndOfStream(TrackInfo::TrackType aType);
 
+  // Drops the data that both streams have queued for the media engine.
+  void FlushStreams();
+
   // Called from the MF stream to indicate that the stream has provided last
   // encoded sample to the media engine.
   void HandleStreamEnded(TrackInfo::TrackType aType);
