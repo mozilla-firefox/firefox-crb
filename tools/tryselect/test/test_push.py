@@ -321,14 +321,14 @@ def test_get_sys_argv():
         "./mach",
         "try",
         "fuzzy",
-        "--full",
+        "--phase=full",
         "--artifact",
         "--push-to-vcs",
         "--query",
         "'android-hw !shippable !nofis",
         "--no-push",
     ]
-    expected_string = './mach try fuzzy --full --artifact --push-to-vcs --query "\'android-hw !shippable !nofis" --no-push'
+    expected_string = './mach try fuzzy --phase=full --artifact --push-to-vcs --query "\'android-hw !shippable !nofis" --no-push'
     assert push.get_sys_argv(input_argv) == expected_string
 
 

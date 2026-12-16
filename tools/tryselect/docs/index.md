@@ -22,6 +22,10 @@ Another very useful Try command is `./mach try auto`, which will automatically s
 that are mostly likely to be affected by your changes.
 See the {doc}`selectors page <selectors/index>` to view all the other ways to select which tasks to push.
 
+The `chooser`, `compare`, `coverage`, `fuzzy`, and `perf` selectors use the target
+task set by default. Use `--show-all` to include builds and tests excluded by the
+default filter. Use `--phase=full` for release tasks that need the full task graph.
+
 It is possible to set environment variables, notably {doc}`MOZ_LOG </xpcom/logging>`, when pushing to
 try:
 
@@ -99,7 +103,7 @@ These restrictions differ based on your hardware: Apple Silicon machines (M1 etc
 For Apple Silicon machines, you will need to download the target.dmg artifact from the
 "repackage-macosx64-shippable/opt" job.
 This is a universal build (i.e. it contains both x86_64 and arm64 code), and it is signed but not notarized.
-You can trigger this job using `./mach try fuzzy --full`.
+You can trigger this job using `./mach try fuzzy --show-all`.
 
 On Intel Macs, you can run unsigned builds, once you get around the quarantining (see below),
 so you can just download the "target.dmg" from a regular opt build.
@@ -150,7 +154,7 @@ click the "Profile Info" button in the top right corner, and then click the "Re-
 button in the panel.
 
 If you want to trigger the upload-symbol job when pushing to try, you can pick it in the list
-when running `./mach try fuzzy --full` - the `--full` part is necessary.
+when running `./mach try fuzzy --show-all`.
 The `-upload-symbols` task has a dependency on the build task, so you don't have to trigger
 the build task separately if you do this.
 

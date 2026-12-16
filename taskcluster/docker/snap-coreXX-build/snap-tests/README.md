@@ -20,9 +20,9 @@ A recording of the desktop can be captured via GNOME Screencast feature by
 passing `TEST_RECORD_SCREEN=true` in the enviromnent. Upon completion of the
 task it should upload a WebM file.
 
-Updating reference screenshots
-==============================
- - `./mach try fuzzy --full --env TEST_COLLECT_REFERENCE=1 -q "'snap-upstream-test"`
+Updating reference screenshots for release package QA
+====================================================
+ - `./mach try fuzzy --phase=full --env TEST_COLLECT_REFERENCE=1 -q "'snap-upstream-test"`
  - note the successfull task id you want to source
  - you need curl and jq installed
  - ./update-references.sh <TASK_ID>

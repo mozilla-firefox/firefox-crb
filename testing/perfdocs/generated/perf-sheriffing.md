@@ -950,10 +950,10 @@ Bisection steps:
 1. Fetch the branch you're investigating, for example `git fetch origin autoland`.
 2. Push the last good revision to try as the baseline:
    - `git checkout abcde5`
-   - `./mach try fuzzy --full -q=^investigated-test-signature -m=baseline_abcde5_alert_######` (the `baseline` keyword marks the push containing the reference value)
+   - `./mach try fuzzy --show-all -q=^investigated-test-signature -m=baseline_abcde5_alert_######` (the `baseline` keyword marks the push containing the reference value)
 3. Push the revision in the middle of the interval:
    - `git checkout abcde3`
    - Let's assume that abcde4 broke the tests. You need to revert it in order to get the values of your investigated test on try: `git revert abcde4`
-   - `./mach try fuzzy --full -q=^investigated-test-signature -m=abcde3_alert_######` (the `baseline` keyword is only included in the reference push message)
+   - `./mach try fuzzy --show-all -q=^investigated-test-signature -m=abcde3_alert_######` (the `baseline` keyword is only included in the reference push message)
    - Use [perfcompare](https://perf.compare/) to compare the 2 pushes.
 4. If the try values of abcde3 don't include the delta compared to abcde5, then abcde1 or abcde2 are the suspects, so repeat step 3 for them to find out.

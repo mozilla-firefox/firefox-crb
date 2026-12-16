@@ -42,8 +42,7 @@ options:
   -h, --help            show this help message and exit
 
 perf arguments:
-  --show-all, --full, --all-tasks
-                        Show all available tasks. Alternatively, --full may be used.
+  --all-tasks           Alias for --show-all.
   --chrome              Show tests available for Chrome-based browsers (disabled by default).
   --custom-car          Show tests available for Custom Chromium-as-Release (disabled by default)
   --safari              Show tests available for Safari (disabled by default).
@@ -60,7 +59,7 @@ perf arguments:
                         Like --worker-override, but only for the new revision. The base revision runs on the default
                         worker pool. The argument should be `<alias>=<worker-pool>`. Can be specified multiple times.
   -q QUERY, --query QUERY
-                        Query to run in either the perf-category selector, or the fuzzy selector if --show-all/--full is
+                        Query to run in either the perf-category selector, or the fuzzy selector if --show-all is
                         provided.
   --detect-changes      Adds a task that detects performance changes using MWU.
   --comparator COMPARATOR
@@ -101,6 +100,13 @@ push arguments:
   --stage-changes       Locally stage changes created by this command but do not push to try.
   --no-push             Do not push to try as a result of running this command (if specified this command will only print
                         calculated task selection info and not change files).
+
+task arguments:
+  --phase {full,target}
+                        Use the full or target task set (default: target).
+  --show-all            Include target tasks excluded from the default list.
+  -p PARAMETERS, --parameters PARAMETERS
+                        Use the given parameters.yml to generate tasks, defaults to a default set of parameters
 
 preset arguments:
   --save SAVE           Save selection for future use with --preset.
@@ -258,7 +264,7 @@ To run all the tests that triggered a given alert, use `./mach try perf --alert 
 
 Using the `--tests` option, you can run all tasks that run a specific test. This is based on the test name that is used in the command that runs in the task. For Raptor, this is the test specified by `--test`. For Talos, it can either be a specific test in a suite like `tp5n` from `xperf`, or the suite `xperf` can be specified. For AWSY though, there are no specific tests that can be selected so the only option to select AWSY tests is to specify `AWSY` as the test.
 
-If it's used with `--alert <NUM>`, only the tasks that run the specific test will be run on try. If it's used with `--show-all` or `--full`, you will only see the tasks that run the specific test in the fuzzy interface. Finally, if it's used without either of those, then categories of the tests that were specified will be displayed in the fuzzy interface. For example, if `--tests amazon` is used, then categories like `amazon linux firefox` or `amazon desktop` will be displayed.
+If it's used with `--alert <NUM>`, only the tasks that run the specific test will be run on try. If it's used with `--show-all`, you will only see the tasks that run the specific test in the fuzzy interface. Finally, if it's used without `--alert` or `--show-all`, then categories of the tests that were specified will be displayed in the fuzzy interface. For example, if `--tests amazon` is used, then categories like `amazon linux firefox` or `amazon desktop` will be displayed.
 
 ## Re-running Previous Selections
 
@@ -275,10 +281,10 @@ Every selected task gets two kinds of AB task. The `-ab` one runs the base build
 ```{eval-rst}
 .. parsed-literal::
 
-    $ ./mach try perf --ab --full --rebuild 4 -q "'windows11-64-24h2-shippable 'firefox-speedometer3-native-profiling !custom-car !hw-ref"
+    $ ./mach try perf --ab --show-all --rebuild 4 -q "'windows11-64-24h2-shippable 'firefox-speedometer3-native-profiling !custom-car !hw-ref"
 ```
 
-Without `--full`, `--ab` adds the `profiling` variant, so that the categories include the native profiling tasks. Neither push runs the selected tasks themselves. The base push only runs the builds that they need, and the new push runs the AB tasks. Their symbols end in `-ab-p` or `-ba-p`, for example `sp3-ab-p`. A task uploads the artifacts of the two builds under `base/` and `new/` in its `test_info` artifacts.
+Without `--show-all`, `--ab` adds the `profiling` variant, so that the categories include the native profiling tasks. Neither push runs the selected tasks themselves. The base push only runs the builds that they need, and the new push runs the AB tasks. Their symbols end in `-ab-p` or `-ba-p`, for example `sp3-ab-p`. A task uploads the artifacts of the two builds under `base/` and `new/` in its `test_info` artifacts.
 
 `--ab` needs a Git try remote, because the new push has to know the base push's revision. With `--single-run`, there is no base push, and the AB tasks run the new push's build on both sides. This A/A comparison shows how much the two sides differ when the builds are the same.
 
@@ -286,7 +292,7 @@ Without `--full`, `--ab` adds the `profiling` variant, so that the categories in
 
 ## Presets
 
-`./mach try perf` supports {doc}`presets </tools/try/presets>`, including fuzzy presets. These select the same tasks as `./mach try fuzzy --preset <name>` (in `--show-all` mode), but push both the base revision and your changes for comparison. Fuzzy options that the perf selector doesn't support result in an error.
+`./mach try perf` supports {doc}`presets </tools/try/presets>`, including fuzzy presets. The perf selector uses the task phase and filters configured by the fuzzy preset and pushes both the base revision and your changes for comparison. Fuzzy options that the perf selector doesn't support result in an error.
 
 ## Chrome
 
@@ -489,7 +495,7 @@ If you have any questions which aren't already answered below please reach out t
 >
 > - **Help! I can't find a test in any of the categories. What should I do?**
 >
->   Use the option `--show-all` or `--full`. This will let you select tests from the `./mach try fuzzy --full` interface directly instead of the categories. You will always be able to find your tests this way. Please be careful with your task selections though as it's easy to run far too many tests in this way!
+>   Use `./mach try perf --show-all` to select individual tasks in the fuzzy interface.
 
 ## Future Work
 

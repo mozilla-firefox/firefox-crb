@@ -375,7 +375,7 @@ def is_opt_task(task):
     return any(platform in task for platform in OPT_TASK_PATTERNS)
 
 
-def run(
+def run(  # noqa: PLR0913
     metrics,
     try_config_params={},
     full=False,
@@ -386,6 +386,8 @@ def run(
     message="{msg}",
     closed_tree=False,
     push_to_vcs=False,
+    phase="target",
+    disable_target_task_filter=False,
 ):
     metrics.mach_try.remote_data_fetching_duration.start()
     setup_globals()
@@ -400,7 +402,11 @@ def run(
     metrics.mach_try.remote_data_fetching_duration.stop()
 
     metrics.mach_try.taskgraph_generation_duration.start()
-    tg = generate_tasks(parameters, full)
+    tg = generate_tasks(
+        parameters,
+        full=full or phase == "full",
+        disable_target_task_filter=disable_target_task_filter,
+    )
     all_tasks = tg.tasks
     metrics.mach_try.taskgraph_generation_duration.stop()
 

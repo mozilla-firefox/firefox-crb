@@ -354,22 +354,20 @@ def setup_tasks_for_fzf(
     from gecko_taskgraph.target_tasks import filter_by_uncommon_try_tasks
 
     check_working_directory(push)
-    tg = generate_tasks(
-        parameters, full=full, disable_target_task_filter=disable_target_task_filter
+    tg, full_task_set_path = generate_tasks(
+        parameters,
+        full=full,
+        disable_target_task_filter=disable_target_task_filter,
+        with_full_task_set_path=True,
     )
     all_tasks = sorted(tg.tasks.keys())
-
-    # graph_Cache created by generate_tasks, recreate the path to that file.
-    cache_dir = os.path.join(
-        get_state_dir(specific_to_topsrcdir=True), "cache", "taskgraph"
-    )
 
     if not full and not disable_target_task_filter:
         # Put all_tasks into a list because it's used multiple times, and "filter()"
         # returns a consumable iterator.
         all_tasks = list(filter(filter_by_uncommon_try_tasks, all_tasks))
 
-    return all_tasks, cache_dir
+    return all_tasks, full_task_set_path
 
 
 def build_base_cmd(fzf, preview_script=PREVIEW_SCRIPT):

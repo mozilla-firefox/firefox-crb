@@ -176,13 +176,13 @@ To run these jobs on try, make sure to select the tp6 jobs that include the stri
 list the jobs selected by the try perf query) to run all tp6 page-load webextensons jobs currently defined:
 
 ```
-./mach try perf --full -q "'tp6 'webextensions"
+./mach try perf --show-all -q "'tp6 'webextensions"
 ```
 
 Similarly for running tp6m (equivalent to tp6 but for mobile) on Firefox for Android builds:
 
 ```
-./mach try perf --full -q "'tp6m 'webextensions"
+./mach try perf --show-all -q "'tp6m 'webextensions"
 ```
 
 The set of extensions installed are the ones listed in the `"addons"` property of the condprof customization file
@@ -334,7 +334,7 @@ Raptor can also support profiling Browsertime tests with the following native (O
 - Samply (macOS)
 - perf (Linux)
 
-To use native profiling in CI, run `./mach try` with the `--full` flag and select any test with the `-native-profiling` suffix. Currently, the following tests support native profiling:
+To use native profiling in CI, run `./mach try perf --show-all` and select any test with the `-native-profiling` suffix. Currently, the following tests support native profiling:
 
 | Test          | App                           | Profiler   | Platform |
 | ------------- | ----------------------------- | ---------- | -------- |

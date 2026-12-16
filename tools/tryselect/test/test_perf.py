@@ -1974,6 +1974,11 @@ def test_test_selection(tests, tasks_found, categories_produced):
 
             assert len(all_tasks) == tasks_found
             assert len(PerfParser.categories) == categories_produced
+            candidates = set(sorted(all_tasks)[1:])
+            assert (
+                PerfParser.set_categories_for_test(FTG_SAMPLE_PATH, tests, candidates)
+                == candidates
+            )
 
 
 @pytest.mark.parametrize(
@@ -2113,6 +2118,7 @@ def test_worker_override_argument():
     }
 
 
+@pytest.mark.parametrize("phase", ["target", "full"])
 @pytest.mark.parametrize(
     "worker_types, expected_tasks",
     [
@@ -2120,7 +2126,7 @@ def test_worker_override_argument():
         (["t-linux-netperf-1804"], ["task-netperf"]),
     ],
 )
-def test_worker_type_filters_perf_tasks(tmp_path, worker_types, expected_tasks):
+def test_worker_type_filters_perf_tasks(tmp_path, worker_types, expected_tasks, phase):
     (tmp_path / "full_task_set").write_text(
         json.dumps({
             "task-netperf": {"task": {"workerType": "t-linux-netperf-1804"}},
@@ -2135,12 +2141,19 @@ def test_worker_type_filters_perf_tasks(tmp_path, worker_types, expected_tasks):
         "tryselect.selectors.perf.fzf_bootstrap"
     ), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(["task-netperf", "task-talos"], str(tmp_path)),
-    ), mock.patch(
+        return_value=(["task-netperf", "task-talos"], tmp_path / "full_task_set"),
+    ) as setup_tasks, mock.patch(
         "tryselect.selectors.perf.PerfParser.get_tasks", return_value=[]
     ) as get_tasks:
-        run(show_all=True, try_config_params=try_config_params)
+        run(
+            disable_target_task_filter=True,
+            try_config_params=try_config_params,
+            phase=phase,
+        )
 
+    setup_tasks.assert_called_once_with(
+        True, None, full=phase == "full", disable_target_task_filter=True
+    )
     assert list(get_tasks.call_args[0][3]) == expected_tasks
 
 
@@ -2153,7 +2166,7 @@ def test_detect_tasks_are_left_out_of_the_categories(tmp_path):
         "tryselect.selectors.perf.fzf_bootstrap"
     ), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(tasks, str(tmp_path)),
+        return_value=(tasks, tmp_path / "full_task_set"),
     ), mock.patch(
         "tryselect.selectors.perf.PerfParser.build_category_description"
     ), mock.patch(
@@ -2172,7 +2185,7 @@ def test_worker_type_without_matching_tasks(tmp_path):
         "tryselect.selectors.perf.PerfParser.perf_push_to_try"
     ) as push, mock.patch("tryselect.selectors.perf.fzf_bootstrap"), mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(["task-talos"], str(tmp_path)),
+        return_value=(["task-talos"], tmp_path / "full_task_set"),
     ), mock.patch("tryselect.selectors.perf.PerfParser.get_tasks") as get_tasks:
         run(
             show_all=True,
@@ -2579,7 +2592,7 @@ def test_selection_saved_on_push(selection_history_file, tmp_path, dry_run):
         "tryselect.selectors.perf.PerfParser.perf_push_to_try"
     ) as perf_push_to_try_mock, mock.patch(
         "tryselect.selectors.perf.setup_tasks_for_fzf",
-        return_value=(TASKS, str(tmp_path)),
+        return_value=(TASKS, tmp_path / "full_task_set"),
     ), mock.patch(
         "tryselect.selectors.perf.fzf_bootstrap", return_value="fzf"
     ), mock.patch(

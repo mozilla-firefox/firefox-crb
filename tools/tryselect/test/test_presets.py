@@ -72,21 +72,28 @@ def run_perf_preset(run_mach, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "preset, full_task_graph",
+    "preset, phase",
     [
-        ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10}, False),
-        ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10, "full": True}, True),
+        ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10}, "target"),
+        ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10, "full": True}, "full"),
+        (
+            {"selector": "fuzzy", "query": ["'foo"], "rebuild": 10, "phase": "full"},
+            "full",
+        ),
     ],
 )
-def test_fuzzy_preset_with_perf(run_perf_preset, preset, full_task_graph):
+def test_fuzzy_preset_with_perf(run_perf_preset, preset, phase):
     result, run = run_perf_preset(preset)
     assert result == 0
 
     kwargs = run.call_args.kwargs
     assert kwargs["show_all"]
-    assert kwargs["full_task_graph"] == full_task_graph
+    assert kwargs.get("phase", "target") == phase
+    assert not kwargs["disable_target_task_filter"]
     assert kwargs["query"] == ["'foo"]
-    assert kwargs["try_config_params"]["try_task_config"]["rebuild"] == 10
+    assert kwargs["try_config_params"]["try_task_config"]["rebuild"] == (
+        3 if phase == "full" else 10
+    )
 
 
 def test_fuzzy_preset_with_perf_unsupported(run_perf_preset):
@@ -106,9 +113,21 @@ def test_perf_preset(run_perf_preset):
 
     kwargs = run.call_args.kwargs
     assert kwargs["show_all"]
-    assert "full_task_graph" not in kwargs
+    assert "phase" not in kwargs
     assert kwargs["query"] == ["'foo"]
     assert kwargs["try_config_params"]["try_task_config"]["rebuild"] == 5
+
+
+@pytest.mark.parametrize("args, phase", [([], "full"), (["--phase=target"], "target")])
+def test_fuzzy_phase_preset(run_mach, monkeypatch, tmp_path, args, phase):
+    preset_path = tmp_path / "try_presets.yml"
+    preset_path.write_text("test-preset:\n  selector: fuzzy\n  full: true\n")
+    monkeypatch.setenv("MACH_TRY_PRESET_PATHS", str(preset_path))
+
+    with mock.patch("tryselect.selectors.fuzzy.run", return_value=None) as run:
+        assert run_mach(["try", "fuzzy", "--preset", "test-preset", *args]) == 0
+
+    assert run.call_args.kwargs["phase"] == phase
 
 
 if __name__ == "__main__":

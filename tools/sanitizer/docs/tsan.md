@@ -54,7 +54,7 @@ and [Mozilla Commit Access
 Policy](https://www.mozilla.org/about/governance/policies/commit/access-policy/)
 for the requirements).
 
-Using `mach try fuzzy --full` you can select the `build-linux64-tsan/opt` job
+Using `mach try fuzzy --show-all` you can select the `build-linux64-tsan/opt` job
 and related tests (if required).
 
 ## Creating local builds on Linux
