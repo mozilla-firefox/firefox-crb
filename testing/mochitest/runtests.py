@@ -2285,6 +2285,12 @@ toolbar#nav-bar {
             # and avoid triggering the timer resolution change on Windows.
             browserEnv.setdefault("MOZ_PROFILER_STARTUP_INTERVAL", "10")
 
+            # The default 512 MiB startup buffer, and what the profiler keeps
+            # alongside it, can exhaust the 4 GiB address space of a 32-bit
+            # parent process over a long manifest.
+            if mozinfo.bits == 32:
+                browserEnv.setdefault("MOZ_PROFILER_STARTUP_ENTRIES", "64MiB")
+
         if (
             "MOZ_PROFILER_STARTUP_FEATURES" not in browserEnv
             or "nativeallocations"
