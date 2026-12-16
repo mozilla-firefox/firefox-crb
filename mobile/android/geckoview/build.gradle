@@ -94,6 +94,7 @@ android {
                     exclude 'org/mozilla/gecko/media/GeckoHlsVideoRenderer.java'
                     exclude 'org/mozilla/gecko/media/GeckoPlayerFactory.java'
                     exclude 'org/mozilla/gecko/media/HttpChannelDataSource.java'
+                    exclude 'org/mozilla/gecko/media/HlsBandwidthMeter.java'
                 }
 
                 if (mozconfig.substs.MOZ_WEBRTC) {
@@ -142,6 +143,12 @@ android {
             release {
                 manifest.srcFile "${topobjdir}/mobile/android/geckoview/src/main/AndroidManifest_overlay.xml"
             }
+        }
+    }
+
+    sourceSets.test.java {
+        if (!mozconfig.substs.MOZ_ANDROID_HLS_SUPPORT) {
+            exclude 'org/mozilla/gecko/media/HlsBandwidthMeterTest.java'
         }
     }
 
