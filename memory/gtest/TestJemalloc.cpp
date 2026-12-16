@@ -1103,7 +1103,159 @@ TEST(Jemalloc, TargetPurgeWithinAllowanceEndsPurge)
 }
 
 #ifndef XP_WIN
-void* thread_routine(void* _unused) {
+/*
+ * A little barrier primative to make writing tests easier.  In these tests we
+ * do need to test threads but don't care about performance, and often do want
+ * to control the order in which things happen.  Furthermore instead of a
+ * tranditional barrier we want threads to "take turns", yielding to each-other.
+ *
+ * This modified barrier is like
+ * http://byronlai.com/jekyll/update/2015/12/26/barrier.html
+ * except that only one of them may execute at a time.
+ */
+class Barrier {
+ private:
+  pthread_mutex_t mMutex = PTHREAD_MUTEX_INITIALIZER;
+  pthread_cond_t mCond = PTHREAD_COND_INITIALIZER;
+  unsigned mNumNeeded = 2;
+  unsigned mCycle = 0;
+
+  // The id of the thread whose turn it is next.
+  unsigned mNextTurn = 0;
+  bool mRelease = false;
+
+ public:
+  void yield(unsigned id) {
+    unsigned next_turn;
+    do {
+      pthread_mutex_lock(&mMutex);
+      next_turn = mNextTurn;
+      if (--mNumNeeded == 0) {
+        // The other thread is waiting for us, we will update the status then
+        // wake the other thread.
+        mNextTurn = (mNextTurn + 1) % 2;
+
+        mCycle++;
+        mNumNeeded = 2;
+        pthread_cond_broadcast(&mCond);
+      } else {
+        // This thread needs to wait for the other one.
+        unsigned cycle = mCycle;
+
+        // The loop protects against superious wake-ups.
+        do {
+          pthread_cond_wait(&mCond, &mMutex);
+        } while (cycle == mCycle);
+      }
+      pthread_mutex_unlock(&mMutex);
+      // Repeat until its this thread's turn to execute.
+    } while ((next_turn != id) && !mRelease);
+  }
+
+  // Let both threads proceed.
+  void release() {
+    pthread_mutex_lock(&mMutex);
+    mRelease = true;
+    mCycle++;
+    pthread_cond_broadcast(&mCond);
+    pthread_mutex_unlock(&mMutex);
+  }
+};
+
+struct ThreadData {
+  arena_id_t arena;
+  Barrier barrier;
+};
+
+static void* thread_dispose_arena_routine(void* _data) {
+  // no-op, but it forces mozjemalloc to initialise TLS.
+  jemalloc_thread_local_arena(false);
+
+  ThreadData* data = reinterpret_cast<ThreadData*>(_data);
+
+  // resume Step 1 here
+  data->barrier.yield(1);
+
+  void* ptr = moz_arena_malloc(data->arena, 123);
+  free(ptr);
+
+  // goto Step 2 then resume Step 3 here
+  data->barrier.yield(1);
+
+  // Use any arena which should free the above arena.
+  ptr = malloc(37);
+
+  // This ensures that the compiler won't optimise the malloc/free away.
+  jemalloc_ptr_info_t info;
+  jemalloc_ptr_info(ptr, &info);
+
+  free(ptr);
+
+  // goto Step 4 then resume Step 5 here
+  data->barrier.yield(1);
+
+  return nullptr;
+}
+
+// Test that removing an arena that has some thread local data on a different
+// thread will wait for that data to be cleaned up before disposing of the
+// arena.
+TEST(Jemalloc, DisposeArenaOffThread)
+{
+  ThreadData data;
+
+  // no-op, but it forces mozjemalloc to initialise TLS.
+  jemalloc_thread_local_arena(false);
+
+  // Create an arena.
+  data.arena = moz_create_arena();
+  void* ptr = moz_arena_malloc(data.arena, 42);
+
+  // Use the arena "off thread" but keep the thread alive.
+  pthread_t thread;
+  EXPECT_EQ(
+      0, pthread_create(&thread, nullptr, thread_dispose_arena_routine, &data));
+
+  // This (Step 0) runs immediately because thread 0 always runs first.
+  data.barrier.yield(0);
+
+  // goto Step 1 then resume Step 2 here.
+  data.barrier.yield(0);
+
+  jemalloc_stats_t stats1;
+  jemalloc_stats(&stats1, nullptr);
+
+  // The arena is empty but the other thread will have some thread local
+  // storage referring to it.  Disposing of it should be legal, then the other
+  // thread should be able to "catch up" either when it next uses any arena or
+  // when exiting.
+  free(ptr);
+  moz_dispose_arena(data.arena);
+
+  jemalloc_stats_t stats2;
+  jemalloc_stats(&stats2, nullptr);
+  // The arena is not yet destroyed.
+  EXPECT_TRUE(stats1.narenas == stats2.narenas);
+
+  // goto Step 3 then resume Step 4 here.
+  data.barrier.yield(0);
+
+  jemalloc_stats_t stats3;
+  jemalloc_stats(&stats3, nullptr);
+  // The arena was removed by the other thread when it called malloc.
+  EXPECT_TRUE(stats2.narenas == stats3.narenas + 1);
+
+  // Let both threads terminate.
+  data.barrier.release();
+
+  void* retval;
+  EXPECT_EQ(0, pthread_join(thread, &retval));
+  EXPECT_EQ(nullptr, retval);
+}
+#endif
+
+#ifndef XP_WIN
+void* thread_arena_routine(void* _unused) {
   // A cell in the default arena.
   void* ptr1 = malloc(42);
   jemalloc_ptr_info_t info1;
@@ -1133,7 +1285,7 @@ TEST(Jemalloc, ThreadArena)
 {
   pthread_t thread;
 
-  EXPECT_EQ(0, pthread_create(&thread, nullptr, thread_routine, nullptr));
+  EXPECT_EQ(0, pthread_create(&thread, nullptr, thread_arena_routine, nullptr));
 
   void* retval;
   EXPECT_EQ(0, pthread_join(thread, &retval));
