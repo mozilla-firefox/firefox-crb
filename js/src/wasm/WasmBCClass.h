@@ -1931,7 +1931,19 @@ struct BaseCompiler final {
   //
   // Stack switching
 
+  [[nodiscard]] bool inTryCode();
+  void needSwitchScratch(RegPtr r);
+  void freeSwitchScratch(RegPtr r);
+  uint32_t alignStackForStackSwitch(uint32_t areaBytes);
+  void canonicalizeSwitchAreaI32(uint32_t height);
+  void storeSuspendParams(const ValTypeVector& tagParams, RegPtr paramsArea);
+  void reverseSwitchAreaSlots(const ValTypeVector& types, uint32_t areaBase,
+                              uint32_t areaBytes);
+  [[nodiscard]] bool pushSwitchAreaValues(const ValTypeVector& types,
+                                          uint32_t areaBase,
+                                          uint32_t areaBytes);
   [[nodiscard]] bool emitContNew();
+  [[nodiscard]] bool emitSuspend();
 #endif
 };
 
