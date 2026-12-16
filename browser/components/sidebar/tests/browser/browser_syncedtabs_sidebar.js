@@ -1482,14 +1482,31 @@ add_task(async function test_sort_options() {
   );
   await TestUtils.waitForCondition(
     () =>
-      firstWindow.heading == "Window 1 (current)" &&
-      secondWindow.heading == "Window 2",
-    "Windows are numbered, and the first is current."
+      firstWindow.heading == "Window 1" && secondWindow.heading == "Window 2",
+    "Windows are numbered."
+  );
+  const pinnedButtons = firstWindow.querySelectorAll(
+    ":scope > .pinned-tabs > moz-button"
+  );
+  Assert.deepEqual(
+    [...pinnedButtons].map(button => button.title),
+    ["Pinned"],
+    "Pinned tabs are shown as icons."
+  );
+  Assert.equal(
+    firstWindow.querySelector(":scope > *"),
+    pinnedButtons[0].parentElement,
+    "Pinned tabs come first in their window."
+  );
+  Assert.equal(
+    pinnedButtons[0].iconSrc,
+    "page-icon:https://example.com/",
+    "A pinned tab shows its favicon."
   );
   Assert.deepEqual(
     getListTitles(firstWindow),
-    [["Pinned", "First window"]],
-    "Tabs follow their order in the window, pinned tabs first."
+    [["First window"]],
+    "Other tabs follow their order in the window."
   );
   Assert.equal(
     firstWindow.querySelector("sidebar-tab-group")?.label,
@@ -1510,6 +1527,18 @@ add_task(async function test_sort_options() {
     [["Recent phone tab", "Older phone tab"]],
     "A device without tab positions keeps its recency order."
   );
+
+  info("Clicking a pinned tab opens it.");
+  const pinnedTabOpened = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    "https://example.com/1"
+  );
+  EventUtils.synthesizeMouseAtCenter(
+    pinnedButtons[0],
+    { accelKey: true },
+    SidebarController.browser.contentWindow
+  );
+  BrowserTestUtils.removeTab(await pinnedTabOpened);
 
   info("Window headers can be collapsed.");
   EventUtils.synthesizeMouseAtCenter(
@@ -1559,6 +1588,10 @@ add_task(async function test_sort_options() {
     () => !component.windowCards.length && !component.tabGroups.length
   );
   await Promise.all([...component.lists].map(list => list.updateComplete));
+  Assert.ok(
+    !component.shadowRoot.querySelector(".pinned-tabs"),
+    "Pinned tabs are listed with the others."
+  );
   Assert.equal(
     Services.prefs.getStringPref("sidebar.syncedTabs.sortOption"),
     "recency",
@@ -1716,6 +1749,48 @@ add_task(async function test_superseded_fetch_is_dropped() {
   );
   await component.updateComplete;
   Assert.equal(component.cards.length, 2, "Both devices are still shown.");
+
+  SidebarController.hide({ dismissPanel: true });
+  sandbox.restore();
+});
+
+add_task(async function test_pinned_tab_icon_fallback() {
+  const clients = structuredClone(windowClients);
+  const pinnedTab = clients[0].tabs.find(tab => tab.pinned);
+  const { getMozRemoteImageURL } = ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/FaviconUtils.sys.mjs"
+  );
+  // Like a server that answers an icon request without cookies with an error
+  // page, the test server's directory listing isn't an image.
+  pinnedTab.icon = getMozRemoteImageURL("https://example.com/", { size: 16 });
+  const sandbox = createSandbox();
+  sandbox.stub(lazy.SyncedTabsErrorHandler, "getErrorType").returns(null);
+  sandbox.stub(lazy.TabsSetupFlowManager, "uiStateIndex").value(4);
+  sandbox.stub(lazy.SyncedTabs, "getTabClients").resolves(clients);
+  sandbox
+    .stub(lazy.SyncedTabs, "createRecentTabsList")
+    .resolves(clients.flatMap(client => client.tabs));
+
+  await SidebarController.show("viewTabsSidebar");
+  const component =
+    SidebarController.browser.contentDocument.querySelector(
+      "sidebar-syncedtabs"
+    );
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => component.shadowRoot.querySelector(".pinned-tabs moz-button")
+  );
+  const button = component.shadowRoot.querySelector(".pinned-tabs moz-button");
+  await TestUtils.waitForCondition(
+    () => button.iconSrc != pinnedTab.icon,
+    "Waiting for the remote favicon to fail."
+  );
+  Assert.equal(
+    button.iconSrc,
+    `page-icon:${pinnedTab.url}`,
+    "A remote favicon that fails to load falls back to this device's favicon."
+  );
 
   SidebarController.hide({ dismissPanel: true });
   sandbox.restore();

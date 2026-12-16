@@ -378,13 +378,10 @@ sidebar-syncedtabs-sort-option-recency =
   .label = Recently active
   .accesskey = R
 
-# Heading shown above the tabs of the most recently used window of another
-# device in the synced tabs panel.
-# Variables:
-#   $winID (Number) - The position of the window in that device's windows,
-#                     ordered by most recent use.
-sidebar-syncedtabs-current-window-header =
-  .heading = Window { $winID } (current)
+# Accessible name for the row of pinned tabs, shown as icons, from a window
+# of another device in the synced tabs panel.
+sidebar-syncedtabs-pinned-tabs =
+  .aria-label = Pinned tabs
 
 # Heading shown above the tabs of a window of another device in the synced
 # tabs panel.
