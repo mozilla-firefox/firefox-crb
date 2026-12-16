@@ -21455,7 +21455,6 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccessForOrigin(
 
   // Step 3: Get some useful variables that can be captured by the lambda for
   // the asynchronous portion
-  RefPtr<BrowsingContext> bc = GetBrowsingContext();
   nsCOMPtr<nsPIDOMWindowInner> inner = GetInnerWindow();
   if (!inner) {
     ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
@@ -21479,87 +21478,34 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccessForOrigin(
   // This prevents usage of other transient activation-gated APIs.
   ConsumeTransientUserGestureActivation();
 
-  ContentChild* cc = ContentChild::GetSingleton();
-  if (!cc) {
-    // TODO(bug 1778561): Make this work in non-content processes.
-    promise->MaybeRejectWithUndefined();
-    return promise.forget();
-  }
-
-  // Step 4a: Start the async part of this function. Check the cookie
-  // permission, but this can't be done in this process. We needs the cookie
-  // permission of the URL as if it were embedded on this page, so we need to
-  // make this check in the ContentParent.
-  StorageAccessAPIHelper::
-      AsyncCheckCookiesPermittedDecidesStorageAccessAPIOnChildProcess(
-          GetBrowsingContext(), principal)
-          ->Then(
-              GetCurrentSerialEventTarget(), __func__,
-              [inner, thirdPartyURI, bc, principal, hasUserActivation,
-               aRequireUserActivation, self,
-               promise](Maybe<bool> cookieResult) {
-                using StorageAccessPermissionGrantPromise =
-                    StorageAccessAPIHelper::StorageAccessPermissionGrantPromise;
-
-                // Handle the result of the cookie permission check that took
-                // place in the ContentParent.
-                if (cookieResult.isSome()) {
-                  if (cookieResult.value()) {
-                    return StorageAccessPermissionGrantPromise::
-                        CreateAndResolve(
-                            StorageAccessAPIHelper::eAllowAutoGrant, __func__);
-                  }
-                  return StorageAccessPermissionGrantPromise::CreateAndReject(
-                      false, __func__);
-                }
-
-                // Step 4b: Check for the existing storage access permission
-                nsAutoCString type;
-                bool ok = AntiTrackingUtils::CreateStoragePermissionKey(
-                    principal, type);
-                if (!ok) {
-                  return StorageAccessPermissionGrantPromise::CreateAndReject(
-                      false, __func__);
-                }
-                if (AntiTrackingUtils::CheckStoragePermission(
-                        self->NodePrincipal(), type,
-                        self->IsInPrivateBrowsing())) {
-                  return StorageAccessPermissionGrantPromise::CreateAndResolve(
-                      StorageAccessAPIHelper::eAllowAutoGrant, __func__);
-                }
-
-                // Step 4c: Try to request storage access, either automatically
-                // or with a user-prompt. This is the part that is async in the
-                // typical requestStorageAccess function.
-                return StorageAccessAPIHelper::RequestStorageAccessAsyncHelper(
-                    self, inner, bc, principal, hasUserActivation,
-                    aRequireUserActivation, false,
-                    ContentBlockingNotifier::
-                        ePrivilegeStorageAccessForOriginAPI,
-                    true);
-              },
-              // If the IPC rejects, we should reject our promise here which
-              // will cause a rejection of the promise we already returned
-              [promise]() {
-                return StorageAccessAPIHelper::
-                    StorageAccessPermissionGrantPromise::CreateAndReject(
-                        false, __func__);
-              })
-          ->Then(
-              GetCurrentSerialEventTarget(), __func__,
-              // If the previous handlers resolved, we should reinstate user
-              // activation and resolve the promise we returned in Step 5.
-              [self, inner, promise] {
-                inner->SaveStorageAccessPermissionGranted();
-                self->NotifyUserGestureActivation();
-                promise->MaybeResolveWithUndefined();
-              },
-              // If the previous handler rejected, we should reject the promise
-              // returned by this function.
-              [promise] {
-                promise->MaybeRejectWithNotAllowedError(
-                    "requestStorageAccess not allowed"_ns);
-              });
+  // Step 4: Ask the parent process to decide the request. It checks the
+  // cookie permission of the third party as if it were embedded here and any
+  // permission it already holds, and otherwise grants automatically, prompts,
+  // or denies. If it resolves, the request was granted.
+  StorageAccessAPIHelper::SendStorageAccessRequest(
+      inner, principal,
+      ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI,
+      hasUserActivation, aRequireUserActivation, false)
+      ->Then(GetCurrentSerialEventTarget(), __func__,
+             [self, inner, promise](
+                 const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                     ResolveOrRejectValue& aValue) {
+               using Result =
+                   StorageAccessAPIHelper::StorageAccessRequestResult;
+               Result result =
+                   aValue.IsResolve() ? aValue.ResolveValue() : Result::eDenied;
+               if (result == Result::eAllowed ||
+                   result == Result::eAllowedAutoGrant) {
+                 // Reinstate the user activation consumed before the async
+                 // part and resolve the promise returned in Step 5.
+                 inner->SaveStorageAccessPermissionGranted();
+                 self->NotifyUserGestureActivation();
+                 promise->MaybeResolveWithUndefined();
+                 return;
+               }
+               promise->MaybeRejectWithNotAllowedError(
+                   "requestStorageAccess not allowed"_ns);
+             });
 
   // Step 5: While the async stuff is happening, we should return the promise so
   // our caller can continue executing.
