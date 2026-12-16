@@ -25,40 +25,41 @@ import "chrome://browser/content/aiwindow/components/smartwindow-chip.mjs";
  * @property {string} [suffix] - Text put after every value.
  * @property {number} [max] - Denominator for `rating`.
  * @property {string} [currency] - ISO 4217 code for `currency`.
+ * @property {"min"|"max"} [goal] - Which end of the range to sort first.
  */
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
 
-const formatters = new Map();
+const intlInstances = new Map();
 
 /**
  * @param {string} key
  * @param {Function} create
- * @returns {Intl.NumberFormat|Intl.DateTimeFormat}
+ * @returns {Intl.NumberFormat|Intl.DateTimeFormat|Intl.Collator}
  */
-function formatter(key, create) {
-  let instance = formatters.get(key);
+function getIntlInstance(key, create) {
+  let instance = intlInstances.get(key);
   if (!instance) {
     instance = create();
-    formatters.set(key, instance);
+    intlInstances.set(key, instance);
   }
   return instance;
 }
 
 function numberFormatter() {
-  return formatter("number", () => new Intl.NumberFormat());
+  return getIntlInstance("number", () => new Intl.NumberFormat());
 }
 
 function ratingFormatter() {
-  return formatter(
+  return getIntlInstance(
     "rating",
     () => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
   );
 }
 
 function currencyFormatter(currency) {
-  return formatter(
+  return getIntlInstance(
     `currency:${currency}`,
     () =>
       new Intl.NumberFormat(undefined, {
@@ -70,10 +71,77 @@ function currencyFormatter(currency) {
 }
 
 function dateFormatter(timeZone) {
-  return formatter(
+  return getIntlInstance(
     `date:${timeZone ?? ""}`,
     () => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone })
   );
+}
+
+function textCollator() {
+  return getIntlInstance(
+    "text-sort",
+    () => new Intl.Collator(undefined, { numeric: true })
+  );
+}
+
+/**
+ * @param {Field} field
+ * @param {*} value A nonempty cell value.
+ * @returns {string|number|undefined} The sortable value, if it matches the column type.
+ */
+function getSortValue(field, value) {
+  switch (field.type) {
+    case "text":
+      return String(value);
+    case "date":
+      return parseDateValue(value)?.getTime();
+    default:
+      return Number.isFinite(value) ? value : undefined;
+  }
+}
+
+/**
+ * @param {*} value
+ * @returns {?Date} The parsed ISO date, if valid.
+ */
+function parseDateValue(value) {
+  if (
+    typeof value != "string" ||
+    !(DATE_ONLY.test(value) || ISO_DATE_TIME.test(value))
+  ) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? null : date;
+}
+
+/**
+ * @param {object[]} rows The rows in model order.
+ * @param {Field} field
+ * @param {"ascending"|"descending"} direction
+ * @returns {object[]} The rows in display order.
+ */
+function sortRows(rows, field, direction) {
+  const entries = rows.map(row => {
+    const value = row?.[field.key];
+    if (value == null || value === "") {
+      return { row, group: "empty" };
+    }
+    const sortValue = getSortValue(field, value);
+    const group = sortValue === undefined ? "untyped" : "sortable";
+    return { row, sortValue, group };
+  });
+  const {
+    sortable = [],
+    untyped = [],
+    empty = [],
+  } = Object.groupBy(entries, entry => entry.group);
+
+  const compare =
+    field.type == "text" ? textCollator().compare : (a, b) => a - b;
+  const order = direction == "ascending" ? 1 : -1;
+  sortable.sort((a, b) => order * compare(a.sortValue, b.sortValue));
+  return [...sortable, ...untyped, ...empty].map(({ row }) => row);
 }
 
 /**
@@ -92,7 +160,7 @@ function formatValue(field, row) {
   }
   const prefix = field.prefix ?? "";
   const suffix = field.suffix ?? "";
-  const isNumber = typeof value == "number" && Number.isFinite(value);
+  const isNumber = Number.isFinite(value);
   switch (field.type) {
     case "number": {
       const text = isNumber ? numberFormatter().format(value) : value;
@@ -126,11 +194,8 @@ function formatValue(field, row) {
         >${suffix}`;
     }
     case "date": {
-      const isoDate =
-        typeof value == "string" &&
-        (DATE_ONLY.test(value) || ISO_DATE_TIME.test(value));
-      const date = isoDate ? new Date(value) : null;
-      if (!date || Number.isNaN(date.valueOf())) {
+      const date = parseDateValue(value);
+      if (!date) {
         return `${prefix}${value}${suffix}`;
       }
       const timeZone = DATE_ONLY.test(value) ? "UTC" : undefined;
@@ -161,6 +226,8 @@ export class AITabTable extends MozLitElement {
     rows: { type: Array, attribute: false },
   };
 
+  #sort = null;
+
   constructor() {
     super();
     this.heading = "";
@@ -184,6 +251,29 @@ export class AITabTable extends MozLitElement {
       field => field !== title && field.role != "subtitle"
     );
     return { title, subtitles, details };
+  }
+
+  #initialSortDirection(field) {
+    return field.goal == "max" ? "descending" : "ascending";
+  }
+
+  /**
+   * Cycles through the preferred direction, its reverse, and model order.
+   *
+   * @param {Field} field The column whose heading was activated.
+   */
+  #sortColumn(field) {
+    const initialDirection = this.#initialSortDirection(field);
+    const currentDirection =
+      this.#sort?.field === field ? this.#sort.direction : null;
+    let direction = initialDirection;
+    if (currentDirection == initialDirection) {
+      direction = currentDirection == "ascending" ? "descending" : "ascending";
+    } else if (currentDirection) {
+      direction = null;
+    }
+    this.#sort = { field, direction };
+    this.requestUpdate();
   }
 
   #label(field) {
@@ -212,7 +302,7 @@ export class AITabTable extends MozLitElement {
       .filter(Boolean);
     return html`<tr>
       <th scope="row">
-        <div class=${hasImage ? "aitab-table-header-group" : nothing}>
+        <div class=${hasImage ? "aitab-table-name-cell-layout" : nothing}>
           ${hasImage
             ? html`<aitab-image
                 class="aitab-table-image"
@@ -232,11 +322,34 @@ export class AITabTable extends MozLitElement {
     </tr>`;
   }
 
+  #renderHeadingButton(field) {
+    const direction = this.#sort?.field === field ? this.#sort.direction : null;
+    const iconDirection = direction ?? this.#initialSortDirection(field);
+    const icon = iconDirection == "descending" ? "arrow-down" : "arrow-up";
+    const label = this.#label(field);
+    return html`<th scope="col" aria-sort=${direction ?? nothing}>
+      <moz-button
+        class="aitab-table-heading-button"
+        iconposition="end"
+        type="ghost"
+        .iconSrc=${`chrome://global/skin/icons/${icon}.svg`}
+        .tooltipText=${label}
+        @click=${() => this.#sortColumn(field)}
+      >
+        ${label}
+      </moz-button>
+    </th>`;
+  }
+
   render() {
     const { title, subtitles, details } = this.#columnsByRole;
     if (!title) {
       return nothing;
     }
+    const sort = this.columns.includes(this.#sort?.field) ? this.#sort : null;
+    const rows = sort?.direction
+      ? sortRows(this.rows, sort.field, sort.direction)
+      : this.rows;
     return html`
       <link
         rel="stylesheet"
@@ -253,27 +366,38 @@ export class AITabTable extends MozLitElement {
         ${this.description
           ? html`<p class="aitab-table-description">${this.description}</p>`
           : nothing}
-        <table
-          aria-labelledby=${this.heading ? "heading" : nothing}
-          data-details=${details.length}
-        >
-          <colgroup>
-            <col class="aitab-table-name-col" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">${this.#label(title)}</th>
-              ${details.map(
-                field => html`<th scope="col">${this.#label(field)}</th>`
+        <div class="aitab-table-scroll">
+          <table
+            aria-labelledby=${this.heading ? "heading" : nothing}
+            data-detail-column-count=${details.length}
+          >
+            <colgroup>
+              <col class="aitab-table-name-col" />
+            </colgroup>
+            <thead>
+              <tr>
+                ${this.#renderHeadingButton(title)}
+                ${details.map(field => this.#renderHeadingButton(field))}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(row =>
+                this.#renderRow(row, { title, subtitles, details })
               )}
-            </tr>
-          </thead>
-          <tbody>
-            ${this.rows.map(row =>
-              this.#renderRow(row, { title, subtitles, details })
-            )}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
+        <div class="aitab-table-sort-status" role="status">
+          ${sort
+            ? html`<span
+                data-l10n-id="ai-tab-table-sort-status"
+                data-l10n-args=${JSON.stringify({
+                  column: this.#label(sort.field),
+                  direction: sort.direction ?? "original",
+                })}
+              ></span>`
+            : nothing}
+        </div>
       </section>
     `;
   }

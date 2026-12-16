@@ -65,14 +65,14 @@ describe("aitab-table", () => {
         heading.id,
         "The table is named by its heading"
       );
-      Assert.equal(
-        table.dataset.details,
-        "3",
-        "Three detail columns follow the name column"
+      const columnHeaders = [...shadow.querySelectorAll("thead th")];
+      Assert.ok(
+        columnHeaders.every(th => th.scope == "col"),
+        "Header cells are column headers"
       );
       Assert.ok(
-        [...shadow.querySelectorAll("thead th")].every(th => th.scope == "col"),
-        "Header cells are column headers"
+        columnHeaders.every(th => th.querySelector("moz-button")),
+        "Each column header has a sorting button"
       );
       Assert.ok(
         [...shadow.querySelectorAll("tbody th")].every(th => th.scope == "row"),
@@ -418,22 +418,6 @@ describe("aitab-table", () => {
     });
   });
 });
-
-/**
- * Sets properties on the table and waits for it to re-render and for its
- * Fluent strings to be filled in.
- *
- * @param {Browser} browser
- * @param {object} props - Properties to assign to the table.
- */
-async function setTableProps(browser, props) {
-  await SpecialPowers.spawn(browser, [props], async properties => {
-    const table = content.document.getElementById("table");
-    Object.assign(table, properties);
-    await table.updateComplete;
-    await content.document.l10n.translateRoots();
-  });
-}
 
 /**
  * Checks whether the table rendered a <table> element.

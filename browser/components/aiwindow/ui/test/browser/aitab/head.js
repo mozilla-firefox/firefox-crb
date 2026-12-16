@@ -55,6 +55,20 @@ function makeAITabSurface(title) {
 }
 
 /**
+ * Sets the table fixture's properties and waits for rendering and localization.
+ *
+ * @param {MozBrowser} browser The browser showing the table fixture.
+ * @param {object} props The properties to assign to the table.
+ */
+async function setTableProps(browser, props) {
+  const { contentDocument } = browser;
+  const table = contentDocument.getElementById("table");
+  Object.assign(table, props);
+  await table.updateComplete;
+  await contentDocument.l10n.translateRoots();
+}
+
+/**
  * Open and visit tabs oldest first, then return to the original tab.
  *
  * @param {Window} win - The browser window to open the tabs in

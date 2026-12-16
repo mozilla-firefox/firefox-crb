@@ -11,68 +11,117 @@
   display: block;
 }
 
-.aitab-table-description {
-  margin-block: var(--space-xsmall) 0;
-  color: var(--text-color-deemphasized);
-}
-
 table {
-  width: 100%;
+  /* Change the table's min-width based on how many columns it has. */
+  --aitab-table-detail-column-count: attr(data-detail-column-count type(<number>), 0);
+  --aitab-table-detail-column-min-size: 8rem;
+
+  inline-size: 100%;
+  /* The "+ 2" comes from the first column (.aitab-table-name-col),
+    that is 2x other columns and not counted in --aitab-table-detail-column-count. */
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  margin-block-start: var(--aitab-table-margin-top);
+  min-inline-size: calc((var(--aitab-table-detail-column-count) + 2) * var(--aitab-table-detail-column-min-size));
   border-collapse: collapse;
   /* Fixed layout keeps the column widths below stable however long the model's
      text gets; long values wrap inside their cell instead. */
   table-layout: fixed;
 }
 
-/* The name column takes two shares, every detail column one. */
-table[data-details="1"] .aitab-table-name-col {
-  width: 66.67%;
-}
-
-table[data-details="2"] .aitab-table-name-col {
-  width: 50%;
-}
-
-table[data-details="3"] .aitab-table-name-col {
-  width: 40%;
-}
-
-table[data-details="4"] .aitab-table-name-col {
-  width: 33.33%;
-}
-
-table[data-details="5"] .aitab-table-name-col {
-  width: 28.57%;
-}
-
 th,
 td {
-  padding-inline: var(--space-small);
   text-align: start;
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
 thead th {
-  padding-block: 0 var(--space-medium);
-  border-block-end: 1px solid var(--aitab-table-content-header-border-color);
-  color: var(--text-color-deemphasized);
-  font-size: var(--font-size-root);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
+  padding: 0;
+  border-block-end: var(--border-width) solid var(--aitab-table-content-header-border-color);
 }
 
 tbody th,
 tbody td {
   padding-block: var(--space-xlarge);
+  padding-inline: var(--space-small);
   font-size: var(--font-size-large);
   font-weight: normal;
 }
 
 tbody tr + tr {
-  border-block-start: 1px solid var(--aitab-table-content-border-color);
+  border-block-start: var(--border-width) solid var(--aitab-table-content-border-color);
+}
+
+.aitab-table-description {
+  margin-block: var(--space-xsmall) 0;
+  color: var(--text-color-deemphasized);
+}
+
+.aitab-table-scroll {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  margin-block-start: var(--aitab-table-margin-top);
+  overflow-x: auto;
+}
+
+/* The name/first column is twice as wide as a detail column. */
+.aitab-table-name-col {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inline-size: calc(200% / (var(--aitab-table-detail-column-count) + 2));
+}
+
+.aitab-table-heading-button {
+  --button-border-radius: var(--border-radius-medium) var(--border-radius-medium) 0 0;
+  --button-content-alignment: start;
+  --button-padding: var(--space-small);
+  --button-icon-fill: transparent;
+  --focus-outline-offset: var(--focus-outline-inset);
+
+  inline-size: 100%;
+  font-variant: all-small-caps;
+
+  @media not ((forced-colors) or (prefers-contrast)) {
+    --button-background-color-ghost-hover: light-dark(
+      color-mix(in srgb, var(--color-violet-60) 15%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 15%, transparent)
+    );
+    --button-background-color-ghost-active: light-dark(
+      color-mix(in srgb, var(--color-violet-60) 27%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 27%, transparent)
+    );
+    --button-text-color-ghost: var(--aitab-text-color-deemphasized);
+  }
+
+  &:is(:hover, :active, :focus-within),
+  th[aria-sort] & {
+    --button-icon-fill: currentColor;
+  }
+
+  &::part(button) {
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+
+  &::part(moz-button-label) {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.aitab-table-name-cell-layout {
+  align-items: center;
+  display: grid;
+  gap: var(--space-large);
+  grid-template-columns: 100%;
+
+  @media (width > 900px) {
+    grid-template-columns: minmax(0, var(--aitab-table-image-max-width)) minmax(0, 1fr);
+  }
+}
+
+.aitab-table-image {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  max-width: min(100%, var(--aitab-table-image-max-width));
 }
 
 .aitab-table-name-cell {
@@ -92,18 +141,12 @@ tbody tr + tr {
   font-size: var(--font-size-small);
 }
 
-.aitab-table-header-group {
-  align-items: center;
-  display: grid;
-  gap: var(--space-large);
-  grid-template-columns: 100%;
-
-  @media (width > 900px) {
-    grid-template-columns: minmax(0, var(--aitab-table-image-max-width)) minmax(0, 1fr);
-  }
-}
-
-.aitab-table-image {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  max-width: min(100%, var(--aitab-table-image-max-width));
+/* Required by screen readers for the sorting order */
+.aitab-table-sort-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
