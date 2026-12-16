@@ -24,6 +24,8 @@ support-files = [
 
 ["browser_emailtracking_telemetry.js"]
 
+["browser_first_party_not_classified.js"]
+
 ["browser_popup_tracker.js"]
 
 ["browser_realtime_lookup.js"]
