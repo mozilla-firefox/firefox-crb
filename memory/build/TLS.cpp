@@ -135,6 +135,19 @@ void TLSManager::VariableRecycle(TLSVarId aVarRecycle) {
   }
 }
 
+void TLSManager::Prefork() MOZ_NO_THREAD_SAFETY_ANALYSIS { mMutex.Lock(); }
+
+void TLSManager::PostforkParent() MOZ_NO_THREAD_SAFETY_ANALYSIS {
+  mMutex.Unlock();
+}
+
+bool TLSManager::PostforkChild() MOZ_NO_THREAD_SAFETY_ANALYSIS {
+  // After a fork all the TLS data used in other threads must be leaked,
+  // It's not possible or safe to do anything else.
+
+  return mMutex.Init();
+}
+
 void TLSThread::Grow() {
   if (mData.Capacity() < gTLS.NumVars()) {
     size_t min_size = gTLS.NumVars();
