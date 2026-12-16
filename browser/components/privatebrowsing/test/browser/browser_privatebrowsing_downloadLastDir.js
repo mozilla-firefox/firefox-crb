@@ -9,7 +9,7 @@ function test() {
     "resource://gre/modules/FileUtils.sys.mjs"
   );
   let { DownloadLastDir } = ChromeUtils.importESModule(
-    "resource://gre/modules/DownloadLastDir.sys.mjs"
+    "moz-src:///toolkit/mozapps/downloads/DownloadLastDir.sys.mjs"
   );
   let MockFilePicker = SpecialPowers.MockFilePicker;
   let launcher = {

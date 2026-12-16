@@ -23,7 +23,7 @@ const CACHE_KEY = {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   createEngine: "chrome://global/content/ml/EngineProcess.sys.mjs",
-  DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+  DownloadUtils: "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs",
   ModelHub: "chrome://global/content/ml/ModelHub.sys.mjs",
   ProgressStatusText: "chrome://global/content/ml/Utils.sys.mjs",
   ProgressType: "chrome://global/content/ml/Utils.sys.mjs",

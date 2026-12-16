@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { DownloadUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/DownloadUtils.sys.mjs"
+  "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs"
 );
 
 const gDecimalSymbol = Number(5.4).toLocaleString().match(/\D/);

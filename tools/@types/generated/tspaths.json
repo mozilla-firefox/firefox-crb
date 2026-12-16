@@ -5878,9 +5878,6 @@
       "resource://gre/modules/DownloadIntegration.sys.mjs": [
         "../../../toolkit/components/downloads/DownloadIntegration.sys.mjs"
       ],
-      "resource://gre/modules/DownloadLastDir.sys.mjs": [
-        "../../../toolkit/mozapps/downloads/DownloadLastDir.sys.mjs"
-      ],
       "resource://gre/modules/DownloadList.sys.mjs": [
         "../../../toolkit/components/downloads/DownloadList.sys.mjs"
       ],
@@ -5892,9 +5889,6 @@
       ],
       "resource://gre/modules/DownloadUIHelper.sys.mjs": [
         "../../../toolkit/components/downloads/DownloadUIHelper.sys.mjs"
-      ],
-      "resource://gre/modules/DownloadUtils.sys.mjs": [
-        "../../../toolkit/mozapps/downloads/DownloadUtils.sys.mjs"
       ],
       "resource://gre/modules/Downloads.sys.mjs": [
         "../../../toolkit/components/downloads/Downloads.sys.mjs"
@@ -6177,9 +6171,6 @@
       ],
       "resource://gre/modules/HealthPing.sys.mjs": [
         "../../../toolkit/components/telemetry/pings/HealthPing.sys.mjs"
-      ],
-      "resource://gre/modules/HelperAppDlg.sys.mjs": [
-        "../../../toolkit/mozapps/downloads/HelperAppDlg.sys.mjs"
       ],
       "resource://gre/modules/HiddenFrame.sys.mjs": [
         "../../../toolkit/modules/HiddenFrame.sys.mjs"

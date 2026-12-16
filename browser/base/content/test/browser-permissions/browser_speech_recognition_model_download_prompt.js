@@ -85,7 +85,7 @@ add_task(async function test_concurrent_downloads_in_two_tabs() {
     "moz-src:///toolkit/components/ml/MLModelHubService.sys.mjs"
   );
   const { DownloadUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/DownloadUtils.sys.mjs"
+    "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs"
   );
   let originalStartDownload = MLModelHubService.prototype._startDownload;
   let originalGetDownloadStatus = DownloadUtils.getDownloadStatus;

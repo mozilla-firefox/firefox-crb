@@ -549,9 +549,6 @@ toolkit/modules/third_party/fathom/fathom.mjs
 toolkit/modules/third_party/jsesc/jsesc.mjs
 toolkit/mozapps/defaultagent/BackgroundTask_defaultagent.sys.mjs
 toolkit/mozapps/defaultagent/DefaultAgentScheduler.sys.mjs
-toolkit/mozapps/downloads/DownloadLastDir.sys.mjs
-toolkit/mozapps/downloads/DownloadUtils.sys.mjs
-toolkit/mozapps/downloads/HelperAppDlg.sys.mjs
 toolkit/mozapps/extensions/AbuseReporter.sys.mjs
 toolkit/mozapps/extensions/AddonManager.sys.mjs
 toolkit/mozapps/extensions/Blocklist.sys.mjs

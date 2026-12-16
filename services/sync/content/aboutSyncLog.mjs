@@ -6,7 +6,7 @@ const { FileUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/FileUtils.sys.mjs"
 );
 const { DownloadUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/DownloadUtils.sys.mjs"
+  "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs"
 );
 
 const LOG_DIR = PathUtils.join(PathUtils.profileDir, "weave", "logs");

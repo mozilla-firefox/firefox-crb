@@ -2,7 +2,7 @@
  * https://creativecommons.org/publicdomain/zero/1.0/ */
 
 let { nsUnknownContentTypeDialog } = ChromeUtils.importESModule(
-  "resource://gre/modules/HelperAppDlg.sys.mjs"
+  "moz-src:///toolkit/mozapps/downloads/HelperAppDlg.sys.mjs"
 );
 
 let MockFilePicker = SpecialPowers.MockFilePicker;

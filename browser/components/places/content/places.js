@@ -16,7 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   PlacesBackups: "resource://gre/modules/PlacesBackups.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+  DownloadUtils: "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs",
 });
 XPCOMUtils.defineLazyScriptGetter(
   this,

@@ -151,10 +151,10 @@ nsUnknownContentTypeDialogProgressListener.prototype = {
 const PREF_BD_USEDOWNLOADDIR = "browser.download.useDownloadDir";
 const nsITimer = Ci.nsITimer;
 
-import * as downloadModule from "resource://gre/modules/DownloadLastDir.sys.mjs";
+import * as downloadModule from "moz-src:///toolkit/mozapps/downloads/DownloadLastDir.sys.mjs";
 import { DownloadPaths } from "resource://gre/modules/DownloadPaths.sys.mjs";
 
-import { DownloadUtils } from "resource://gre/modules/DownloadUtils.sys.mjs";
+import { DownloadUtils } from "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs";
 import { Downloads } from "resource://gre/modules/Downloads.sys.mjs";
 import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
 

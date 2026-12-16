@@ -22,7 +22,8 @@ export const MAX_FILENAME_LENGTH = 255;
 
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
-  DownloadLastDir: "resource://gre/modules/DownloadLastDir.sys.mjs",
+  DownloadLastDir:
+    "moz-src:///toolkit/mozapps/downloads/DownloadLastDir.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   ScreenshotsUtils:

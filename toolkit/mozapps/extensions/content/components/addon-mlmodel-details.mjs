@@ -11,7 +11,7 @@ const { AddonManager } = ChromeUtils.importESModule(
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+  DownloadUtils: "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs",
   featureEngineIdToFluentId: "chrome://global/content/ml/Utils.sys.mjs",
   recordModelCardLinkTelemetry: "chrome://global/content/ml/Utils.sys.mjs",
 });

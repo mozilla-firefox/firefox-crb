@@ -6,7 +6,7 @@ const { SiteDataManager } = ChromeUtils.importESModule(
   "resource:///modules/SiteDataManager.sys.mjs"
 );
 const { DownloadUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/DownloadUtils.sys.mjs"
+  "moz-src:///toolkit/mozapps/downloads/DownloadUtils.sys.mjs"
 );
 const { QWACs } = ChromeUtils.importESModule(
   "moz-src:///security/manager/ssl/QWACs.sys.mjs"
