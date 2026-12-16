@@ -1925,6 +1925,14 @@ struct BaseCompiler final {
 #  endif
 #endif
   [[nodiscard]] bool emitCallBuiltinModuleFunc();
+
+#ifdef ENABLE_WASM_JSPI
+  //////////////////////////////////////////////////////////////////////
+  //
+  // Stack switching
+
+  [[nodiscard]] bool emitContNew();
+#endif
 };
 
 }  // namespace wasm
