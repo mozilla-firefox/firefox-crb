@@ -85,7 +85,9 @@ ESLint gives the collected globals to two sets of files:
 - every file named in the `globals-browser-window` block of
   {searchfox}`eslint-file-globals.config.mjs`.
 
-TypeScript reads these globals from a declarations file instead (see
+TypeScript reads these globals from declaration files instead. `./mach ts update`
+generates the declarations for the globals of `browser.js`, and the globals of
+the other scripts are declared by hand (see
 [Browser Window Code](/code-quality/typescript/enabling.md#browser-window-code)).
 
 ## Turning a Script into a Module
