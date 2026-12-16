@@ -428,6 +428,26 @@ def test_post_process_profiles_commands(toolchain_dir, make_profiler, mock_log):
     mock_log.info.assert_any_call("profiler-edit stderr: err1")
 
 
+def test_post_process_extracts_js_sources_after_profile_transform(
+    toolchain_dir, make_profiler
+):
+    profiler = make_post_process_profiler(make_profiler)
+    transform = mock.Mock()
+    with mock.patch("raptor_profiling.subprocess.run", side_effect=fake_run) as run:
+        profiles = profiler.post_process_profiles(
+            profile_transform=transform, js_sources_from_func_names=True
+        )
+
+    transform.assert_called_once_with(
+        Path(profiler.temp_profile_dir) / "profile.json.gz"
+    )
+    commands = [call.args[0] for call in run.call_args_list]
+    flag = "--js-sources-from-func-names"
+    assert flag not in commands[0]
+    assert len(commands) == len(profiles) + 1
+    assert all(command.count(flag) == 1 for command in commands[1:])
+
+
 def test_post_process_profiles_uses_fetches_dir_and_windows_node(
     tmp_path, toolchain_dir, make_profiler, monkeypatch
 ):

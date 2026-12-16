@@ -229,8 +229,10 @@ class RaptorProfiling:
         LOG.info(f"Found {len(res)} profiles: {res}")
         return res
 
-    def post_process_profiles(self):
-        """Process profiles with profiler-edit and return the processed profile paths."""
+    def post_process_profiles(
+        self, profile_transform=None, js_sources_from_func_names=False
+    ):
+        """Process profiles, optionally transforming a prepared JSON file in place."""
 
         def _edit_profile(
             input_profile=None,
@@ -329,6 +331,12 @@ class RaptorProfiling:
                 )
 
         if self.profile.exists():
+            input_profile = self.profile
+            if profile_transform is not None:
+                input_profile = Path(self.temp_profile_dir) / "profile.json.gz"
+                _edit_profile(output_profile=input_profile)
+                profile_transform(input_profile)
+
             cycles = self.test_config.get("browser_cycles", "")
             browser_cycles = f"{cycles}x" if cycles else ""
             test_name = self.test_config.get("name", "test")
@@ -354,17 +362,21 @@ class RaptorProfiling:
             ]
 
             with source_path_mapping_args(self.source_path_mappings) as mapping_args:
+                output_args = list(mapping_args)
+                if js_sources_from_func_names:
+                    output_args.append("--js-sources-from-func-names")
                 for config in profile_configs:
                     output_profile_path = (
                         self.upload_dir
                         / f"profile_{test_name}_{config['suffix']}.jslb.gz"  # .jslb.gz should be more space-efficient than .json.gz
                     )
                     _edit_profile(
+                        input_profile=input_profile,
                         output_profile=output_profile_path,
                         name=f"{test_name.capitalize()} {browser_cycles} {config['name_suffix']}",
                         labels=config.get("labels", False),
                         compact=config.get("compact", False),
-                        profiler_edit_args=list(mapping_args),
+                        profiler_edit_args=output_args.copy(),
                     )
                     LOG.info(
                         f"Created {output_profile_path.name} ({output_profile_path.stat().st_size} bytes)"
