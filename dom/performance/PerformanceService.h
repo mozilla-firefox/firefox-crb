@@ -13,12 +13,15 @@ namespace mozilla::dom {
 
 // This class is thread-safe.
 
-// We use this singleton for having the correct value of performance.timeOrigin.
-// This value must be calculated on top of the pair:
+// We use this singleton to convert a TimeStamp to unix epoch time when there is
+// no global to take it from. This value must be calculated on top of the pair:
 // - mCreationTimeStamp (monotonic clock)
 // - mCreationEpochTime (unix epoch time)
 // These 2 values must be taken "at the same time" in order to be used
 // correctly.
+// The monotonic clock may not advance while the system is suspended, so this
+// pair drifts from real time over a process lifetime. performance.timeOrigin
+// must not use it: see Performance::CreationTime().
 
 class PerformanceService {
  public:
