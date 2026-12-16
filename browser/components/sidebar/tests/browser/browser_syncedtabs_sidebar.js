@@ -1343,3 +1343,379 @@ add_task(async function test_tab_group_context_menu_actions() {
   SidebarController.hide({ dismissPanel: true });
   sandbox.restore();
 });
+
+const windowClients = [
+  {
+    id: 1,
+    type: "client",
+    name: "My desktop",
+    clientType: "desktop",
+    lastModified: 1655730486760,
+    tabGroups: {
+      "group-1": {
+        id: "group-1",
+        name: "Travel",
+        color: "purple",
+        collapsed: false,
+      },
+    },
+    windows: {
+      "window-0": { id: "window-0", index: 1 },
+      "window-1": { id: "window-1", index: 2 },
+    },
+    tabs: [
+      { title: "Second window", windowId: "window-1", index: 0 },
+      { title: "Pinned", windowId: "window-0", index: 3, pinned: true },
+      {
+        title: "Grouped",
+        windowId: "window-0",
+        index: 2,
+        tabGroupId: "group-1",
+      },
+      { title: "First window", windowId: "window-0", index: 1 },
+    ].map((tab, i) => ({
+      tabGroupId: "",
+      pinned: false,
+      ...tab,
+      url: `https://example.com/${i}`,
+      device: "My desktop",
+      deviceType: "desktop",
+      type: "tab",
+      icon: "page-icon:https://example.com/",
+      lastUsed: 1655730486 - i,
+      client: 1,
+      fxaDeviceId: "1",
+      availableCommands: {},
+    })),
+  },
+  {
+    id: 2,
+    type: "client",
+    name: "My phone",
+    clientType: "phone",
+    lastModified: 1655727832930,
+    tabGroups: {},
+    windows: {},
+    tabs: ["Recent phone tab", "Older phone tab"].map((title, i) => ({
+      title,
+      url: `https://example.net/${i}`,
+      tabGroupId: "",
+      windowId: "",
+      index: 0,
+      pinned: false,
+      device: "My phone",
+      deviceType: "phone",
+      type: "tab",
+      icon: "page-icon:https://example.net/",
+      lastUsed: 1655720000 - i,
+      client: 2,
+      fxaDeviceId: "2",
+      availableCommands: {},
+    })),
+  },
+];
+
+async function selectSyncedTabsSortOption(component, sortItemProp) {
+  const content = SidebarController.browser.contentWindow;
+  const menu = component._menu;
+  const menuShown = BrowserTestUtils.waitForEvent(menu, "popupshown");
+  EventUtils.synthesizeMouseAtCenter(component.menuButton, {}, content);
+  await menuShown;
+  const menuHidden = BrowserTestUtils.waitForEvent(menu, "popuphidden");
+  menu.activateItem(component[sortItemProp]);
+  await menuHidden;
+  await component.updateComplete;
+}
+
+function getListTitles(container) {
+  return [...container.querySelectorAll(":scope > sidebar-tab-list")].map(
+    list => [...list.rowEls].map(row => row.title)
+  );
+}
+
+add_task(async function test_sort_options() {
+  const sandbox = createSandbox();
+  sandbox.stub(lazy.SyncedTabsErrorHandler, "getErrorType").returns(null);
+  sandbox.stub(lazy.TabsSetupFlowManager, "uiStateIndex").value(4);
+  const getTabClients = sandbox
+    .stub(lazy.SyncedTabs, "getTabClients")
+    .resolves(windowClients);
+  sandbox
+    .stub(lazy.SyncedTabs, "createRecentTabsList")
+    .resolves(windowClients.flatMap(client => client.tabs));
+
+  await SidebarController.show("viewTabsSidebar");
+  const { contentDocument } = SidebarController.browser;
+  const contextMenu = SidebarController.currentContextMenu;
+  const component = contentDocument.querySelector("sidebar-syncedtabs");
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => component.windowCards.length == 2
+  );
+  await Promise.all(
+    [...component.lists, ...component.windowCards].map(el => el.updateComplete)
+  );
+
+  info("Tab order is the default.");
+  Assert.equal(
+    component.controller.sortOption,
+    "tabStripOrder",
+    "The panel defaults to tab order."
+  );
+  Assert.ok(
+    component._menuSortByOrder.hasAttribute("checked"),
+    "Tab order is checked in the menu."
+  );
+  Assert.deepEqual(
+    getTabClients.lastCall.args[1],
+    { scopeDupesToTabGroup: true, scopeDupesToWindow: true },
+    "Duplicates are scoped to their window and tab group."
+  );
+
+  const [desktopCard, phoneCard] = component.cards;
+  const [firstWindow, secondWindow] = component.windowCards;
+  Assert.deepEqual(
+    [firstWindow.parentElement, secondWindow.parentElement],
+    [desktopCard, desktopCard],
+    "Windows are nested in their device card."
+  );
+  await TestUtils.waitForCondition(
+    () =>
+      firstWindow.heading == "Window 1" && secondWindow.heading == "Window 2",
+    "Windows are numbered."
+  );
+  Assert.deepEqual(
+    getListTitles(firstWindow),
+    [["Pinned", "First window"]],
+    "Tabs follow their order in the window, pinned tabs first."
+  );
+  Assert.equal(
+    firstWindow.querySelector("sidebar-tab-group")?.label,
+    "Travel",
+    "The window shows its tab group."
+  );
+  Assert.deepEqual(
+    getListTitles(secondWindow),
+    [["Second window"]],
+    "The second window has its own tabs."
+  );
+  Assert.ok(
+    !phoneCard.querySelector(".window-card"),
+    "A device without windows has no window headings."
+  );
+  Assert.deepEqual(
+    getListTitles(phoneCard),
+    [["Recent phone tab", "Older phone tab"]],
+    "A device without tab positions keeps its recency order."
+  );
+
+  info("Window headers can be collapsed.");
+  EventUtils.synthesizeMouseAtCenter(
+    secondWindow.summaryEl,
+    {},
+    SidebarController.browser.contentWindow
+  );
+  await TestUtils.waitForCondition(
+    () => !secondWindow.expanded,
+    "The window collapses."
+  );
+
+  info("A window header's context menu only opens its tabs.");
+  await openAndWaitForContextMenu(contextMenu, firstWindow.summaryEl, () =>
+    verifyContexMenuItemsByL10nIds(
+      contextMenu,
+      ["synced-tabs-context-open-all-in-tabs"],
+      "Only Open All is shown for a window."
+    )
+  );
+  const firstWindowUrls = [
+    "https://example.com/1",
+    "https://example.com/3",
+    "https://example.com/2",
+  ];
+  const tabsOpened = firstWindowUrls.map(url =>
+    BrowserTestUtils.waitForNewTab(gBrowser, url, false, true)
+  );
+  contextMenu.activateItem(
+    contextMenu.querySelector("#sidebar-synced-tabs-context-open-all-in-tabs")
+  );
+  const openedTabs = await Promise.all(tabsOpened);
+  Assert.deepEqual(
+    openedTabs.map(tab => tab.linkedBrowser.currentURI.spec),
+    firstWindowUrls,
+    "Open All opens the tabs of the window, including its groups."
+  );
+  for (const tab of openedTabs) {
+    BrowserTestUtils.removeTab(tab);
+  }
+
+  info("Switch to recently active.");
+  await selectSyncedTabsSortOption(component, "_menuSortByRecency");
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => !component.windowCards.length && !component.tabGroups.length
+  );
+  await Promise.all([...component.lists].map(list => list.updateComplete));
+  Assert.equal(
+    Services.prefs.getStringPref("sidebar.syncedTabs.sortOption"),
+    "recency",
+    "The choice is saved to the pref."
+  );
+  Assert.ok(
+    component._menuSortByRecency.hasAttribute("checked") &&
+      !component._menuSortByOrder.hasAttribute("checked"),
+    "Recently active is checked in the menu."
+  );
+  Assert.deepEqual(
+    getTabClients.lastCall.args[1],
+    {},
+    "Duplicates are no longer scoped to windows or tab groups."
+  );
+  await TestUtils.waitForCondition(
+    () => getListTitles(desktopCard)[0]?.length,
+    "The device's list has rows."
+  );
+  Assert.deepEqual(
+    getListTitles(desktopCard),
+    [["Second window", "Pinned", "Grouped", "First window"]],
+    "The device's tabs are one list, by last use."
+  );
+
+  info("Switch back to tab order.");
+  await selectSyncedTabsSortOption(component, "_menuSortByOrder");
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => component.windowCards.length == 2
+  );
+  Assert.ok(
+    !component.windowCards[1].expanded,
+    "A collapsed window stays collapsed."
+  );
+  Assert.equal(
+    Services.prefs.getStringPref("sidebar.syncedTabs.sortOption"),
+    "tabStripOrder",
+    "The choice is saved to the pref."
+  );
+
+  SidebarController.hide({ dismissPanel: true });
+  Services.prefs.clearUserPref("sidebar.syncedTabs.sortOption");
+  sandbox.restore();
+});
+
+add_task(async function test_search_is_flat() {
+  const sandbox = createSandbox();
+  sandbox.stub(lazy.SyncedTabsErrorHandler, "getErrorType").returns(null);
+  sandbox.stub(lazy.TabsSetupFlowManager, "uiStateIndex").value(4);
+  const [desktop, phone] = windowClients;
+  const firstWindowTab = desktop.tabs.find(tab => tab.title == "First window");
+  const duplicateTab = {
+    ...firstWindowTab,
+    title: "Duplicate",
+    windowId: "window-1",
+    index: 1,
+    lastUsed: firstWindowTab.lastUsed - 100,
+  };
+  const clients = [
+    { ...desktop, tabs: [...desktop.tabs, duplicateTab] },
+    phone,
+  ];
+  sandbox.stub(lazy.SyncedTabs, "getTabClients").resolves(clients);
+  sandbox
+    .stub(lazy.SyncedTabs, "createRecentTabsList")
+    .resolves(clients.flatMap(client => client.tabs));
+
+  await SidebarController.show("viewTabsSidebar");
+  const component =
+    SidebarController.browser.contentDocument.querySelector(
+      "sidebar-syncedtabs"
+    );
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => component.windowCards.length == 2
+  );
+  await Promise.all(
+    [...component.lists, ...component.windowCards].map(el => el.updateComplete)
+  );
+  Assert.deepEqual(
+    getListTitles(component.windowCards[1]),
+    [["Second window", "Duplicate"]],
+    "A tab whose URL is open in another window is shown in tab order."
+  );
+
+  component.searchTextbox.value = "example.com";
+  component.searchTextbox.dispatchEvent(
+    new CustomEvent("MozInputSearch:search", {
+      detail: { query: "example.com" },
+    })
+  );
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => !component.windowCards.length && !component.tabGroups.length
+  );
+  await Promise.all([...component.lists].map(list => list.updateComplete));
+  Assert.equal(
+    component.cards[0].querySelectorAll(":scope > sidebar-tab-list").length,
+    1,
+    "Search results are one list per device, without windows or groups."
+  );
+  await TestUtils.waitForCondition(
+    () => getListTitles(component.cards[0])[0]?.length,
+    "The device's list has rows."
+  );
+  Assert.deepEqual(
+    getListTitles(component.cards[0]),
+    [["Second window", "Pinned", "Grouped", "First window"]],
+    "Search results show each URL once, keeping its most recent tab."
+  );
+
+  SidebarController.hide({ dismissPanel: true });
+  sandbox.restore();
+});
+
+add_task(async function test_superseded_fetch_is_dropped() {
+  const sandbox = createSandbox();
+  sandbox.stub(lazy.SyncedTabsErrorHandler, "getErrorType").returns(null);
+  sandbox.stub(lazy.TabsSetupFlowManager, "uiStateIndex").value(4);
+  const getTabClients = sandbox
+    .stub(lazy.SyncedTabs, "getTabClients")
+    .resolves(windowClients);
+  sandbox
+    .stub(lazy.SyncedTabs, "createRecentTabsList")
+    .callsFake(async devices => devices.flatMap(device => device.tabs));
+
+  await SidebarController.show("viewTabsSidebar");
+  const component =
+    SidebarController.browser.contentDocument.querySelector(
+      "sidebar-syncedtabs"
+    );
+  await BrowserTestUtils.waitForMutationCondition(
+    component.shadowRoot,
+    { childList: true, subtree: true },
+    () => component.windowCards.length == 2
+  );
+  const { controller } = component;
+
+  info("Switch modes twice, with the first fetch finishing last.");
+  const slowFetch = Promise.withResolvers();
+  getTabClients.onCall(getTabClients.callCount).returns(slowFetch.promise);
+  const toRecency = controller.setSortOption("recency");
+  await controller.setSortOption("tabStripOrder");
+  slowFetch.resolve([windowClients[1]]);
+  await toRecency;
+
+  Assert.equal(
+    controller.devices,
+    windowClients,
+    "The data of the earlier fetch is dropped."
+  );
+  await component.updateComplete;
+  Assert.equal(component.cards.length, 2, "Both devices are still shown.");
+
+  SidebarController.hide({ dismissPanel: true });
+  sandbox.restore();
+});
