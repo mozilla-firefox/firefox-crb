@@ -9,6 +9,7 @@
 #include "Mutex.h"
 
 #include "mozilla/ThreadLocal.h"
+#include "mozilla/UniquePtr.h"
 
 // On MacOS and Android, the first __thread/thread_local access calls
 // malloc, which leads to an infinite loop. So we use pthread-based TLS
@@ -66,7 +67,7 @@
 //
 //  // Then to access your TLS variables.
 //
-//  mMyData.Get(thread)
+//  mMyData[thread]
 //
 
 // On MacOS and Android, the first __thread/thread_local access calls
@@ -84,11 +85,17 @@ typedef uint32_t TLSVarId;
 
 class TLSManager;
 
+class TLSData : public BaseAllocClass {
+ public:
+  // When a thread terminates the TLS data in that thread gets deleted.
+  virtual ~TLSData() {}
+};
+
 // Each thread stores an array of pointers, the thread local variables are
 // looked up in these arrays to find that thread's copy.
 class TLSThread : public BaseAllocClass {
  private:
-  BaseArray<void*> mData;
+  BaseArray<mozilla::UniquePtr<TLSData>> mData;
 
   // At some point we need to connect to the platform's thread local support
   // to implement our own.  It needs a few things
@@ -139,22 +146,18 @@ class TLSThread : public BaseAllocClass {
     SetStatus(STATUS_DESTROYED);
   }
 
-  void* Get(TLSVarId aId) {
+#if MOZJEMALLOC_USE_PTHREAD
+  // For pthreads destructors
+  static void DestroyThread(void* aThread);
+#endif
+
+  mozilla::UniquePtr<TLSData>& operator[](TLSVarId aId) {
     MOZ_ASSERT(IsRunning());
     if (MOZ_UNLIKELY(mData.Capacity() <= aId)) {
       Grow();
     }
 
     return mData[aId];
-  }
-
-  void Put(TLSVarId aId, void* aData) {
-    MOZ_ASSERT(IsRunning());
-    if (MOZ_UNLIKELY(mData.Capacity() <= aId)) {
-      Grow();
-    }
-
-    mData[aId] = aData;
   }
 
  private:
@@ -297,20 +300,9 @@ class TLS {
   // TLS variables start uninitialised.
   constexpr TLS() {}
 
-  T* Get(TLSThread* aThread) {
+  mozilla::UniquePtr<T>& operator[](TLSThread* aThread) {
     MOZ_ASSERT(mInitialised);
-    T* res = reinterpret_cast<T*>(aThread->Get(mVarId));
-
-    // This rarely-taken branch is on the hot path and I don't like it.  But
-    // there isn't a thread initialisation path.  Maybe we could do it once
-    // per thread*arena, instead of once per thread*variable?
-    if (MOZ_UNLIKELY(!res)) {
-      // This will be leaked
-      res = new (mozilla::fallible) T();
-      aThread->Put(mVarId, res);
-    }
-
-    return res;
+    return reinterpret_cast<mozilla::UniquePtr<T>&>((*aThread)[mVarId]);
   }
 
   TLS(const TLS<T>&) = delete;
