@@ -11423,6 +11423,366 @@ bool BaseCompiler::emitSuspend() {
   return true;
 }
 
+// Copies one value off the value stack into a switch params area.
+void BaseCompiler::storeSwitchAreaValue(const Stk& src, ValType type,
+                                        RegPtr area, uint32_t offset) {
+  Address dest(area, offset);
+  switch (type.kind()) {
+    case ValType::I32: {
+      RegI32 r = needI32();
+      loadI32(src, r);
+      masm.store32(r, dest);
+      freeI32(r);
+      break;
+    }
+    case ValType::I64: {
+      RegI64 r = needI64();
+      loadI64(src, r);
+      masm.store64(r, dest);
+      freeI64(r);
+      break;
+    }
+    case ValType::F32: {
+      RegF32 r = needF32();
+      loadF32(src, r);
+      masm.storeFloat32(r, dest);
+      freeF32(r);
+      break;
+    }
+    case ValType::F64: {
+      RegF64 r = needF64();
+      loadF64(src, r);
+      masm.storeDouble(r, dest);
+      freeF64(r);
+      break;
+    }
+    case ValType::Ref: {
+      RegRef r = needRef();
+      loadRef(src, r);
+      masm.storePtr(r, dest);
+      freeRef(r);
+      break;
+    }
+#  ifdef ENABLE_JIT_SIMD
+    case ValType::V128: {
+      RegV128 r = needV128();
+      loadV128(src, r);
+      masm.storeUnalignedSimd128(r, dest);
+      freeV128(r);
+      break;
+    }
+#  endif
+    default:
+      MOZ_CRASH("bad switch area type");
+  }
+}
+
+bool BaseCompiler::emitResume() {
+  uint32_t typeIndex;
+  BaseNothingVector args{};
+  HandlerExprVector handlers;
+  Nothing unusedCont;
+  if (!iter_.readResume(&typeIndex, &handlers, &args, &unusedCont)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  const FuncType& contFuncType =
+      codeMeta_.types->type(typeIndex).contType().funcType();
+  const ValTypeVector& contArgs = contFuncType.args();
+
+  const ValTypeVector& contResults = contFuncType.results();
+
+  // A resume inside a try block needs nothing special here: baseline's try note
+  // covers the whole try body, so the switch is already inside it, and the
+  // exception unwinder frees the continuation's stack when it unwinds over the
+  // switch.
+  //
+  // TODO: switch handlers are not implemented in the optimizing tier either.
+  bool unsupported = false;
+  for (const HandlerExpr& handler : handlers) {
+    unsupported = unsupported || handler.isSwitch();
+  }
+  if (unsupported) {
+    trap(Trap::Unimplemented);
+    deadCode_ = true;
+    return true;
+  }
+
+  // The switch clobbers all registers, so everything goes to memory first.
+  // The operands stay on the value stack: [args.., cont], cont on top.
+  sync();
+
+
+  const uint32_t numOperands = contArgs.length() + 1;
+  const uint32_t operandBytes = stackConsumed(numOperands);
+  const uint32_t dynamicHeightBelowOperands = fr.dynamicHeight() - operandBytes;
+
+  // Where the results have to end up once the operands are gone: the value
+  // stack's top, in the space the operands occupy now. Nothing is reserved
+  // here, the stack is already deeper than this.
+  const uint32_t contResultsBytes = SwitchAreaBytes(contResults);
+  uint32_t contResultsDestBase = 0;
+  if (contResultsBytes) {
+    contResultsDestBase = fr.prepareStackResultArea(
+        fr.stackResultsBase(operandBytes), contResultsBytes);
+  }
+
+  // Reserve the areas that live across the switch: the results the
+  // continuation returns, and the area each handler's landing pad reads the
+  // suspended values out of. The results go first so that they are the closest
+  // to the operands they replace, and the handlers area last so that a landing
+  // pad, which pops its values off the value stack, finds them on top. The
+  // params go to the continuation's own params area.
+  //
+  // All the handlers share one area rather than getting a slice each: at most
+  // one of them runs for a given resume, and a landing pad takes its values
+  // off the top of the value stack, so each one's values have to be the
+  // topmost ones. The area is therefore as large as the largest handler needs.
+  uint32_t handlersAreaBytes = 0;
+  for (const HandlerExpr& handler : handlers) {
+    handlersAreaBytes =
+        std::max(handlersAreaBytes,
+                 MIRTypeToABIResultSize(MIRType::WasmAnyRef) +
+                     SwitchAreaBytes(
+                         codeMeta_.getTagType(handler.tagIndex()).argTypes()));
+  }
+  alignStackForStackSwitch(contResultsBytes + handlersAreaBytes);
+
+  uint32_t contResultsAreaBase = 0;
+  if (contResultsBytes) {
+    contResultsAreaBase =
+        fr.prepareStackResultArea(fr.stackHeight(), contResultsBytes);
+  }
+
+  uint32_t handlersAreaBase = 0;
+  if (handlersAreaBytes) {
+    handlersAreaBase =
+        fr.prepareStackResultArea(fr.stackHeight(), handlersAreaBytes);
+  }
+  masm.assertStackAlignment(WasmStackAlignment);
+  StackHeight heightWithAreas = fr.stackHeight();
+
+  // EmitWasmResumeBarrier and EmitResume both want the instance in InstanceReg.
+  RegPtr instance = RegPtr(InstanceReg);
+#  ifndef RABALDR_PIN_INSTANCE
+  needPtr(instance);
+#  endif
+  fr.loadInstancePtr(instance);
+
+  // See the comment on needSwitchScratch: these are the registers the shared
+  // code, here EmitResume and the resume barrier, is written against, and they
+  // are claimed before anything else can take them.
+  RegPtr scratch1 = RegPtr(ABINonArgReg0);
+  RegPtr scratch2 = RegPtr(ABINonArgReg1);
+  RegPtr scratch3 = RegPtr(ABINonArgReg2);
+  needSwitchScratch(scratch1);
+  needSwitchScratch(scratch2);
+  needSwitchScratch(scratch3);
+
+  // Mark the continuation's stack if an incremental GC is under way.
+  {
+    RegRef cont = needRef();
+    loadRef(peek(0), cont);
+
+    Label enterBarrier;
+    Label barrierDone;
+    wasm::EmitWasmResumeBarrierGuard(masm, instance, scratch1, &enterBarrier);
+    masm.jump(&barrierDone);
+    masm.bind(&enterBarrier);
+    wasm::EmitWasmResumeBarrier(masm, instance, cont);
+    masm.bind(&barrierDone);
+    freeRef(cont);
+
+    // The barrier clobbers everything but the instance.
+    masm.loadWasmPinnedRegsFromInstance();
+  }
+
+  // Validate the continuation and find out where its params go: its unbound
+  // params area.
+  RegRef cont = needRef();
+  loadRef(peek(0), cont);
+  RegPtr paramsArea = scratch3;
+  {
+    Label prepared;
+    Label notResumable;
+    wasm::EmitPrepareResume(masm, cont, paramsArea, &notResumable);
+    masm.jump(&prepared);
+    masm.bind(&notResumable);
+    trap(Trap::NullPointerDereference);
+    masm.bind(&prepared);
+  }
+
+  // Write the params into that area, in declaration order. Copying a value
+  // needs a register of its own, two for an i64 on a 32 bit target, and only
+  // the scratches are left to give up: they are not needed again until the
+  // switch itself. paramsArea is scratch3, so it survives.
+  if (!contArgs.empty()) {
+    freeSwitchScratch(scratch2);
+    freeSwitchScratch(scratch1);
+    uint32_t offset = 0;
+    for (uint32_t i = 0; i < contArgs.length(); i++) {
+      ValType type = contArgs[i];
+      storeSwitchAreaValue(peek(contArgs.length() - i), type, paramsArea,
+                           offset);
+      offset += MIRTypeToABIResultSize(type.toMIRType());
+    }
+    needSwitchScratch(scratch1);
+    needSwitchScratch(scratch2);
+  }
+
+  // Each handler needs a landing pad to jump to, and the offset of its own
+  // slice of the handlers area. Sized upfront so the label addresses are
+  // stable.
+  Vector<Label, 2, SystemAllocPolicy> handlerLabels;
+  Vector<Label*, 2, SystemAllocPolicy> handlerLabelPtrs;
+  Vector<wasm::HandlerJitOffsets, 2, SystemAllocPolicy> handlerOffsets;
+  if (!handlerLabels.resize(handlers.length()) ||
+      !handlerLabelPtrs.resize(handlers.length()) ||
+      !handlerOffsets.resize(handlers.length())) {
+    return false;
+  }
+
+  for (size_t i = 0; i < handlers.length(); i++) {
+    handlerLabelPtrs[i] = &handlerLabels[i];
+    handlerOffsets[i].tagInstanceDataOffset =
+        codeMeta_.offsetOfTagInstanceData(handlers[i].tagIndex());
+    handlerOffsets[i].resultsAreaOffset = 0;
+  }
+
+  CodeOffset resumeCodeOffset;
+  uint32_t resumeFramePushed;
+  wasm::EmitResume(
+      masm, instance, cont, handlersAreaBase, scratch1, scratch2, scratch3,
+      mozilla::Span(handlerOffsets.begin(), handlerOffsets.length()),
+      mozilla::Span(handlerLabelPtrs.begin(), handlerLabelPtrs.length()),
+      CallSiteDesc(bytecodeOffset(), CallSiteKind::StackSwitch),
+      &resumeCodeOffset, &resumeFramePushed, contResultsAreaBase);
+  if (masm.oom()) {
+    return false;
+  }
+
+  // Like a suspend, the stackmap has to cover the Handlers struct that is on
+  // the stack while the resumed continuation runs.
+  uint32_t framePushedAfterResume = masm.framePushed();
+  MOZ_ASSERT(resumeFramePushed >= framePushedAfterResume);
+  masm.setFramePushed(resumeFramePushed);
+  bool createdMap =
+      createStackMap(Nothing() /* the switch resumes */, resumeCodeOffset);
+  masm.setFramePushed(framePushedAfterResume);
+  if (!createdMap) {
+    return false;
+  }
+
+  freeSwitchScratch(scratch3);
+  freeSwitchScratch(scratch2);
+  freeSwitchScratch(scratch1);
+  freeRef(cont);
+
+  Label fallthrough;
+  masm.jump(&fallthrough);
+
+  // The landing pads. Only the instance is live in them, and the physical
+  // stack is back to where it was before the resume, with all our areas still
+  // allocated.
+  uint32_t savedStackSize = stk_.length();
+  for (size_t i = 0; i < handlers.length(); i++) {
+    masm.bind(&handlerLabels[i]);
+    fr.setStackHeight(heightWithAreas);
+    fr.loadInstancePtr(InstanceReg);
+    masm.loadWasmPinnedRegsFromInstance();
+
+    // The suspender wrote [cont, tag params in reverse] into this handler's
+    // slice of the area; the branch target wants [tag params, cont]. The area
+    // is the backing store for these values, so no copying is needed here.
+    const ValTypeVector& tagParams =
+        codeMeta_.getTagType(handlers[i].tagIndex()).argTypes();
+    if (!stk_.reserve(stk_.length() + tagParams.length() + 1)) {
+      return false;
+    }
+
+    // The branch target takes the tag params and then the continuation. Its
+    // declared type may be less precise than this, but the ABI shape, which is
+    // all popBlockResults needs, is the same.
+    ValTypeVector padTypes;
+    if (!padTypes.append(tagParams.begin(), tagParams.end()) ||
+        !padTypes.emplaceBack(RefType::fromTypeDef(
+            &codeMeta_.types->type(typeIndex), /* nullable = */ false))) {
+      return false;
+    }
+
+    // The suspender wrote the continuation at the base of the shared area and
+    // the tag params after it.
+    uint32_t offset = MIRTypeToABIResultSize(MIRType::WasmAnyRef);
+    Vector<uint32_t, 4, SystemAllocPolicy> paramOffsets;
+    if (!paramOffsets.resize(tagParams.length())) {
+      return false;
+    }
+    for (size_t k = tagParams.length(); k > 0; k--) {
+      paramOffsets[k - 1] = offset;
+      offset += MIRTypeToABIResultSize(tagParams[k - 1].toMIRType());
+    }
+    for (size_t k = 0; k < tagParams.length(); k++) {
+      if (tagParams[k].kind() == ValType::I32) {
+        canonicalizeSwitchAreaI32(handlersAreaBase - paramOffsets[k]);
+      }
+      Stk v =
+          Stk::StackResult(tagParams[k], handlersAreaBase - paramOffsets[k]);
+      push(v);
+      if (v.kind() == Stk::MemRef) {
+        stackMapGenerator_.memRefsOnStk++;
+      }
+    }
+    Stk contValue =
+        Stk::StackResult(padTypes[tagParams.length()], handlersAreaBase);
+    push(contValue);
+    stackMapGenerator_.memRefsOnStk++;
+
+    Control& target = controlItem(handlers[i].labelDepth());
+    target.bceSafeOnExit &= bceSafe_;
+    ResultType targetType = ResultType::Vector(padTypes);
+    popBlockResults(targetType, target.stackHeight, ContinuationKind::Jump);
+    masm.jump(&target.label);
+    freeResultRegisters(targetType);
+
+    // Back to the state the fallthrough continues in.
+    popValueStackTo(savedStackSize);
+  }
+
+  masm.bind(&fallthrough);
+  fr.setStackHeight(heightWithAreas);
+  fr.loadInstancePtr(InstanceReg);
+  masm.loadWasmPinnedRegsFromInstance();
+#  ifndef RABALDR_PIN_INSTANCE
+  freePtr(instance);
+#  endif
+
+  // Move the results the continuation returned up into the space the operands
+  // occupy, drop everything below them, and hand them to the value stack.
+  if (contResultsBytes) {
+    reverseSwitchAreaSlots(contResults, contResultsAreaBase, contResultsBytes);
+    RegPtr temp = needPtr();
+    fr.shuffleStackResultsTowardFP(contResultsAreaBase, contResultsDestBase,
+                                   contResultsBytes, temp);
+    freePtr(temp);
+  }
+
+  fr.popBytes(fr.dynamicHeight() -
+              (dynamicHeightBelowOperands + contResultsBytes));
+  popValueStackBy(numOperands);
+
+  if (contResultsBytes &&
+      !pushSwitchAreaValues(contResults, contResultsDestBase,
+                            contResultsBytes)) {
+    return false;
+  }
+
+  return true;
+}
+
 bool BaseCompiler::emitContNew() {
   uint32_t typeIndex;
   Nothing func;
@@ -11758,6 +12118,11 @@ bool BaseCompiler::emitBody() {
           return iter_.unrecognizedOpcode(&op);
         }
         CHECK_NEXT(emitSuspend());
+      case uint16_t(Op::Resume):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitResume());
 #endif
 
       // Locals and globals
