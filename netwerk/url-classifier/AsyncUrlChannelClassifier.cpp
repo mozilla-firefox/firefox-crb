@@ -887,25 +887,31 @@ void AsyncUrlChannelClassifier::WarmUp() {
       nsUrlClassifierDBService::GetInstance(&rv);
 }
 
-/* static */
-nsresult AsyncUrlChannelClassifier::CheckChannel(
-    nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  MOZ_ASSERT(XRE_IsParentProcess());
-  MOZ_ASSERT(aChannel);
-  return AntiTrackingChannelClassifierUtils::CheckChannelBeforeBeginConnect(
-      aChannel, std::move(aCallback));
+// First-party subresources are never annotated, while documents are, as the
+// storage access heuristics read the annotation of their channel. The blocking
+// features skip first-party channels too, except for the harmful add-on
+// protection.
+static bool ShouldAnnotateChannel(nsIChannel* aChannel) {
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  if (loadInfo->GetIsThirdPartyContextToTopWindow()) {
+    return true;
+  }
+  ExtContentPolicyType type = loadInfo->GetExternalContentPolicyType();
+  return type == ExtContentPolicy::TYPE_DOCUMENT ||
+         type == ExtContentPolicy::TYPE_SUBDOCUMENT;
 }
 
 /* static */
-nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
-    nsIChannel* aChannel, std::function<void()>&& aCallback,
-    bool aPerformAnnotations, bool aPerformBlocking) {
+nsresult AsyncUrlChannelClassifier::CheckChannel(
+    nsIChannel* aChannel, std::function<void()>&& aCallback) {
   MOZ_ASSERT(XRE_IsParentProcess());
   MOZ_ASSERT(aChannel);
 
   if (!aCallback) {
     return NS_ERROR_INVALID_ARG;
   }
+
+  const bool performAnnotations = ShouldAnnotateChannel(aChannel);
 
   if (UC_LOG_ENABLED()) {
     nsCOMPtr<nsIURI> chanURI;
@@ -924,12 +930,10 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
           std::min(topWinSpec.Length(), UrlClassifierCommon::sMaxSpecLength));
 
       UC_LOG(
-          ("AntiTrackingChannelClassifierUtils::CheckChannelHelper - starting "
-           "the "
+          ("AsyncUrlChannelClassifier::CheckChannel - starting the "
            "classification on channel %p - running classifiers for "
-           "%sannotating and %sblocking",
-           aChannel, aPerformAnnotations ? "" : "non-",
-           aPerformBlocking ? "" : "non-"));
+           "%sannotating and blocking",
+           aChannel, performAnnotations ? "" : "non-"));
       UC_LOG(("    uri is %s [channel=%p]", chanSpec.get(), aChannel));
       UC_LOG(
           ("    top-level uri is %s [channel=%p]", topWinSpec.get(), aChannel));
@@ -952,32 +956,19 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
   RefPtr<FeatureTask> task = nullptr;
 
   if (!skipURLClassifier) {
-    if (aPerformAnnotations && aPerformBlocking) {
-      nsresult rv = FeatureTask::Create(aChannel, std::move(aCallback),
-                                        getter_AddRefs(task));
-      if (NS_FAILED(rv)) {
-        return rv;
-      }
-    } else if (aPerformAnnotations) {
-      nsTArray<nsCOMPtr<nsIUrlClassifierFeature>> features;
-      UrlClassifierFeatureFactory::GetNonCancelingFeaturesFromChannel(aChannel,
-                                                                      features);
-      nsresult rv = FeatureTask::CreateWithFeatures(
-          aChannel, features, std::move(aCallback), getter_AddRefs(task));
-      if (NS_FAILED(rv)) {
-        return rv;
-      }
-    } else if (aPerformBlocking) {
+    nsresult rv;
+    if (performAnnotations) {
+      rv = FeatureTask::Create(aChannel, std::move(aCallback),
+                               getter_AddRefs(task));
+    } else {
       nsTArray<nsCOMPtr<nsIUrlClassifierFeature>> features;
       UrlClassifierFeatureFactory::GetCancelingFeaturesFromChannel(aChannel,
                                                                    features);
-      nsresult rv = FeatureTask::CreateWithFeatures(
+      rv = FeatureTask::CreateWithFeatures(
           aChannel, features, std::move(aCallback), getter_AddRefs(task));
-      if (NS_FAILED(rv)) {
-        return rv;
-      }
-    } else {
-      return NS_ERROR_FAILURE;
+    }
+    if (NS_FAILED(rv)) {
+      return rv;
     }
   }
 
@@ -988,11 +979,9 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
   ContentClassifierService::EngineList annotateEngines;
   if (contentClassifier) {
     contentClassifierRequest.emplace(aChannel);
-    if (aPerformBlocking) {
-      cancelEngines = contentClassifier->GetEligibleEngines(
-          *contentClassifierRequest, ClassifyMode::Cancel);
-    }
-    if (aPerformAnnotations) {
+    cancelEngines = contentClassifier->GetEligibleEngines(
+        *contentClassifierRequest, ClassifyMode::Cancel);
+    if (performAnnotations) {
       annotateEngines = contentClassifier->GetEligibleEngines(
           *contentClassifierRequest, ClassifyMode::Annotate);
     }
@@ -1015,38 +1004,33 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
   // raise the priority of URLClassifier's return dispatch to the MainThread if
   // the channel is considered important
   EventQueuePriority eventPriority = EventQueuePriority::Normal;
-  if (aPerformBlocking) {
-    if (nsCOMPtr<HttpBaseChannel> baseChannel = do_QueryInterface(aChannel)) {
-      uint32_t classOfServiceFlags = 0;
-      baseChannel->GetClassFlags(&classOfServiceFlags);
-      if (classOfServiceFlags &
-          (nsIClassOfService::Leader | nsIClassOfService::UrgentStart |
-           nsIClassOfService::Unblocked)) {
-        eventPriority = EventQueuePriority::MediumHigh;
-      }
+  if (nsCOMPtr<HttpBaseChannel> baseChannel = do_QueryInterface(aChannel)) {
+    uint32_t classOfServiceFlags = 0;
+    baseChannel->GetClassFlags(&classOfServiceFlags);
+    if (classOfServiceFlags &
+        (nsIClassOfService::Leader | nsIClassOfService::UrgentStart |
+         nsIClassOfService::Unblocked)) {
+      eventPriority = EventQueuePriority::MediumHigh;
     }
-    if (nsCOMPtr<nsISupportsPriority> supportsPriority =
-            do_QueryInterface(aChannel)) {
-      int32_t priority = nsISupportsPriority::PRIORITY_NORMAL;
-      supportsPriority->GetPriority(&priority);
-      // note that higher priorities have lower numeric values
-      if (priority <= nsISupportsPriority::PRIORITY_HIGH) {
-        eventPriority = EventQueuePriority::MediumHigh;
-      }
+  }
+  if (nsCOMPtr<nsISupportsPriority> supportsPriority =
+          do_QueryInterface(aChannel)) {
+    int32_t priority = nsISupportsPriority::PRIORITY_NORMAL;
+    supportsPriority->GetPriority(&priority);
+    // note that higher priorities have lower numeric values
+    if (priority <= nsISupportsPriority::PRIORITY_HIGH) {
+      eventPriority = EventQueuePriority::MediumHigh;
     }
   }
 
   PROFILER_MARKER("AntiTrackingChannelClassifier::CheckChannelHelper", NETWORK,
                   MarkerTiming::IntervalStart(), FlowMarker,
                   Flow::FromPointer(aChannel));
-  TimeStamp outerStartTime;
-  if (aPerformBlocking) {
-    outerStartTime = TimeStamp::Now();
-  }
+  TimeStamp outerStartTime = TimeStamp::Now();
 
   nsCOMPtr<nsIRunnable> r = NS_NewRunnableFunction(
-      "AntiTrackingChannelClassifierUtils::CheckChannelHelper",
-      [aPerformBlocking, task, workerClassifier, eventPriority, outerStartTime,
+      "AsyncUrlChannelClassifier::CheckChannel",
+      [task, workerClassifier, eventPriority, outerStartTime,
        contentClassifierRequest = std::move(contentClassifierRequest),
        cancelEngines = std::move(cancelEngines),
        annotateEngines = std::move(annotateEngines), contentClassifier,
@@ -1058,10 +1042,7 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
             "AntiTrackingChannelClassifier::CheckChannelHelper lookup", NETWORK,
             MarkerTiming::IntervalStart(), FlowMarker,
             Flow::FromPointer(channel.get()));
-        TimeStamp workerStartTime;
-        if (aPerformBlocking) {
-          workerStartTime = TimeStamp::Now();
-        }
+        TimeStamp workerStartTime = TimeStamp::Now();
 
         ContentClassifierResult cancelResult;
         ContentClassifierResult annotateResult;
@@ -1082,10 +1063,8 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
           task->DoLookup(workerClassifier);
         }
 
-        if (aPerformBlocking) {
-          glean::urlclassifier::check_channel_helper_worker_time
-              .AccumulateRawDuration(TimeStamp::Now() - workerStartTime);
-        }
+        glean::urlclassifier::check_channel_helper_worker_time
+            .AccumulateRawDuration(TimeStamp::Now() - workerStartTime);
         PROFILER_MARKER(
             "AntiTrackingChannelClassifier::CheckChannelHelper lookup", NETWORK,
             MarkerTiming::IntervalEnd(), FlowMarker,
@@ -1093,9 +1072,8 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
 
         NS_DispatchToMainThreadQueue(
             NS_NewRunnableFunction(
-                "AntiTrackingChannelClassifierUtils::CheckChannelHelper - "
-                "return",
-                [aPerformBlocking, task, channel, outerStartTime,
+                "AsyncUrlChannelClassifier::CheckChannel - return",
+                [task, channel, outerStartTime,
                  cancelResult = std::move(cancelResult),
                  annotateResult = std::move(annotateResult),
                  callbackFromFeature = std::move(callbackFromFeature),
@@ -1110,15 +1088,13 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
                                                               annotateResult);
                     }
                   }
-                  if (aPerformBlocking) {
-                    TimeDuration checkChannelHelperDuration =
-                        TimeStamp::Now() - outerStartTime;
-                    glean::urlclassifier::check_channel_helper_time
-                        .AccumulateRawDuration(checkChannelHelperDuration);
-                    PerfStats::RecordMeasurement(
-                        PerfStats::Metric::UrlClassifierCheckChannel,
-                        checkChannelHelperDuration);
-                  }
+                  TimeDuration checkChannelHelperDuration =
+                      TimeStamp::Now() - outerStartTime;
+                  glean::urlclassifier::check_channel_helper_time
+                      .AccumulateRawDuration(checkChannelHelperDuration);
+                  PerfStats::RecordMeasurement(
+                      PerfStats::Metric::UrlClassifierCheckChannel,
+                      checkChannelHelperDuration);
                   PROFILER_MARKER(
                       "AntiTrackingChannelClassifier::CheckChannelHelper",
                       NETWORK, MarkerTiming::IntervalEnd(), FlowMarker,
@@ -1139,46 +1115,6 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
   // since overriding prioritization is ignored if we aren't on the MainThread
   return nsUrlClassifierDBService::BackgroundThread()->Dispatch(
       r, NS_DISPATCH_NORMAL);
-}
-
-// First-party subresources are never annotated, while documents are, as the
-// storage access heuristics read the annotation of their channel. The blocking
-// features skip first-party channels too, except for the harmful add-on
-// protection.
-static bool ShouldAnnotateChannel(nsIChannel* aChannel) {
-  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
-  if (loadInfo->GetIsThirdPartyContextToTopWindow()) {
-    return true;
-  }
-  ExtContentPolicyType type = loadInfo->GetExternalContentPolicyType();
-  return type == ExtContentPolicy::TYPE_DOCUMENT ||
-         type == ExtContentPolicy::TYPE_SUBDOCUMENT;
-}
-
-/* static */
-nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeBeginConnect(
-    nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  bool performAnnotations =
-      !StaticPrefs::privacy_trackingprotection_defer_annotation_enabled() &&
-      ShouldAnnotateChannel(aChannel);
-  return CheckChannelHelper(aChannel, std::move(aCallback), performAnnotations,
-                            true);
-}
-
-/* static */
-nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeProcessResponse(
-    nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  if (StaticPrefs::privacy_trackingprotection_defer_annotation_enabled() &&
-      ShouldAnnotateChannel(aChannel)) {
-    return CheckChannelHelper(aChannel, std::move(aCallback), true, false);
-  }
-
-  // The caller is expecting the callback to be called if we return success,
-  // so we call it here, maintaining that invariant of CheckChannelHelper up.
-  if (aCallback) {
-    aCallback();
-  }
-  return NS_OK;
 }
 
 }  // namespace net
