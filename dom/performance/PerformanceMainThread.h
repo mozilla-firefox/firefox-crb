@@ -91,6 +91,8 @@ class PerformanceMainThread final : public Performance,
   // aTransactionId means everything painted so far has been presented.
   void NotifyPaintTimedEntriesPresented(layers::TransactionId aTransactionId,
                                         const TimeStamp& aPresentationTime);
+  // Called when aTransactionId will never be composited.
+  void NotifyPaintTimedEntriesRevoked(layers::TransactionId aTransactionId);
 
   void InsertEventTimingEntry(PerformanceEventTiming*) override;
   void BufferEventTimingEntryIfNeeded(PerformanceEventTiming*) override;
@@ -307,6 +309,7 @@ class PerformanceMainThread final : public Performance,
   struct PendingPaintTimedEntries {
     // The transaction that composites the paint.
     layers::TransactionId mTransactionId;
+    TimeStamp mCreationTime;
     nsTArray<RefPtr<PerformanceEntry>> mEntries;
     // Set once presentation feedback has been handled, in milliseconds since
     // the time origin before time precision reduction. The entries are queued
@@ -317,6 +320,10 @@ class PerformanceMainThread final : public Performance,
   // Runs flushPaintTimings for aEntry: queues it with its type-specific side
   // effects.
   void FlushPaintTimedEntry(PerformanceEntry* aEntry);
+  // Applies presentation feedback, possibly null, to aGroup and sets its
+  // flush time.
+  void ResolvePaintTimedEntries(PendingPaintTimedEntries& aGroup,
+                                const TimeStamp& aPresentationTime);
   void FlushReadyPaintTimedEntries();
   void SchedulePaintTimedEntriesFlush();
   static void PaintTimedEntriesFlushTimerCallback(nsITimer* aTimer,

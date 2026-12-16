@@ -2846,8 +2846,7 @@ void nsRefreshDriver::RevokeTransactionId(
     FinishedWaitingForTransaction();
   }
 
-  // Notify the pres context so that it can deliver MozAfterPaint for this
-  // id if any caller was expecting it.
+  // Deliver any pending MozAfterPaint events and paint timing entries.
   nsPresContext* pc = GetPresContext();
   if (pc) {
     pc->NotifyRevokingDidPaint(aTransactionId);
