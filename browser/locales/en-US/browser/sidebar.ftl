@@ -378,6 +378,11 @@ sidebar-syncedtabs-sort-option-recency =
   .label = Recently active
   .accesskey = R
 
+# Accessible name for the row of pinned tabs, shown as icons, from a window
+# of another device in the synced tabs panel.
+sidebar-syncedtabs-pinned-tabs =
+  .aria-label = Pinned tabs
+
 # Heading shown above the tabs of a window of another device in the synced
 # tabs panel.
 # Variables:

@@ -13,3 +13,10 @@ moz-input-search {
 .window-card {
   margin-inline-start: calc(var(--icon-size) + var(--card-gap));
 }
+
+.pinned-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xsmall);
+  padding-block: var(--space-small);
+}
