@@ -4762,6 +4762,8 @@ constinit static UniquePtr<ArenaCollection::ArenaRefVector,
 
 FORK_HOOK
 void _malloc_prefork(void) MOZ_NO_THREAD_SAFETY_ANALYSIS {
+  gTLS.Prefork();
+
   // Acquire all mutexes in a safe order.
   gArenas.mLock.Lock();
   gForkingThread = pthread_self();
@@ -4810,12 +4812,17 @@ void _malloc_postfork_parent(void) MOZ_NO_THREAD_SAFETY_ANALYSIS {
   gForkingArenas.reset();
 
   gArenas.mLock.Unlock();
+
+  gTLS.PostforkParent();
 }
 
 FORK_HOOK
 void _malloc_postfork_child(void) {
   // Do this before iterating over the arenas.
   gArenas.ResetMainThread();
+
+  // Do this before calling Postfork on TLS structures.
+  gTLS.PostforkChild();
 
   // Reinitialize all mutexes, now that fork() has completed.
   huge_mtx.Init();

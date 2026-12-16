@@ -331,6 +331,16 @@ class TLSManager {
   // safe during static initialisation or within a call to malloc().
   bool InitLate();
 
+  // Lock the TLS manager before calling fork()
+  void Prefork();
+
+  // Unlock after fork.
+  void PostforkParent();
+
+  // Reinitialise the lock and reset the thread IDs.
+  // XXX Need to "destroy" other threads in a later phase.
+  bool PostforkChild();
+
   // Get the TLSThread object for this thread.  If it returns null then this
   // TLS or this thread is not initialised and TLS isn't available.
   inline TLSThread* GetThread() {
