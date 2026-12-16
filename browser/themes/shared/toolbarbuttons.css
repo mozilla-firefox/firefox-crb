@@ -284,11 +284,12 @@ toolbar .toolbarbutton-1 {
       color: inherit;
     }
 
-    /* Opening the click-and-hold history menu clears :active while the button
-     * is still held down. */
+    /* JS sets [animate-press] when a press can't match :active: while the
+     * click-and-hold menu is open, and when clicking an anchor closes its
+     * popup. */
     @media not (prefers-reduced-motion) {
-      &:is(:hover:active, :is(#back-button, #forward-button)[open]) > .toolbarbutton-icon > .toolbarbutton-icon-image,
-      &:is(:hover:active, :is(#back-button, #forward-button)[open]) > .toolbarbutton-badge-stack > .toolbarbutton-icon > .toolbarbutton-icon-image {
+      &:is(:hover:active, [animate-press]) > .toolbarbutton-icon > .toolbarbutton-icon-image,
+      &:is(:hover:active, [animate-press]) > .toolbarbutton-badge-stack > .toolbarbutton-icon > .toolbarbutton-icon-image {
         scale: var(--toolbarbutton-motion-scale);
         transition: scale var(--toolbarbutton-motion-duration-press) var(--toolbarbutton-motion-easing);
       }

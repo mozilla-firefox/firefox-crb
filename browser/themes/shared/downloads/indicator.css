@@ -18,7 +18,7 @@
   transition: scale var(--toolbarbutton-motion-duration-release) var(--toolbarbutton-motion-easing);
 
   @media not (prefers-reduced-motion) {
-    toolbar #downloads-button:not([disabled]):hover:active & {
+    toolbar #downloads-button:not([disabled]):is(:hover:active, [animate-press]) & {
       scale: var(--toolbarbutton-motion-scale);
       transition: scale var(--toolbarbutton-motion-duration-press) var(--toolbarbutton-motion-easing);
     }
