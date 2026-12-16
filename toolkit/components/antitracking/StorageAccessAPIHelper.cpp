@@ -601,6 +601,7 @@ StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
   }
 
   RefPtr<BrowsingContext> parentContext;
+  RefPtr<BrowsingContext> opener;
   nsCOMPtr<nsIPrincipal> trackingPrincipal;
   switch (aReason) {
     case ContentBlockingNotifier::eStorageAccessAPI:
@@ -615,16 +616,45 @@ StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
       parentContext = requesterContext;
       trackingPrincipal = aTrackingPrincipal;
       break;
-    case ContentBlockingNotifier::eOpenerAfterUserInteraction:
+    case ContentBlockingNotifier::eOpenerAfterUserInteraction: {
       // GetOpener() answers nothing once the popup itself is discarded, so
       // look the opener up by id.
-      parentContext = BrowsingContext::Get(requesterContext->GetOpenerId());
-      if (!parentContext || parentContext->IsDiscarded()) {
+      opener = BrowsingContext::Get(requesterContext->GetOpenerId());
+      WindowGlobalParent* openerWindow =
+          opener && !opener->IsDiscarded() && opener->AncestorsAreCurrent()
+              ? opener->Canonical()->GetCurrentWindowGlobal()
+              : nullptr;
+      if (!openerWindow) {
         LOG(("The popup has no opener, bailing out early"));
         return resolve(Result::eDenied);
       }
+      // The popup's origin is granted access under the opener's top-level
+      // document, to which it has to be third-party. A first-party opener may
+      // open any origin; a third-party frame may only vouch for its own.
       trackingPrincipal = aRequester->DocumentPrincipal();
+      if (!trackingPrincipal) {
+        return resolve(Result::eDenied);
+      }
+      if (openerWindow->GetIsThirdPartyWindow() &&
+          !trackingPrincipal->Equals(openerWindow->DocumentPrincipal())) {
+        LOG(
+            ("The third-party opener isn't same-origin with the window it "
+             "opened"));
+        return resolve(Result::eDenied);
+      }
+      parentContext = opener->Top();
+      WindowGlobalParent* openerTop =
+          parentContext->Canonical()->GetCurrentWindowGlobal();
+      bool isThirdParty = false;
+      if (!openerTop ||
+          NS_FAILED(trackingPrincipal->IsThirdPartyPrincipal(
+              openerTop->DocumentPrincipal(), &isThirdParty)) ||
+          !isThirdParty) {
+        LOG(("The opened window isn't third-party to its opener's top-level"));
+        return resolve(Result::eDenied);
+      }
       break;
+    }
   }
   if (!trackingPrincipal) {
     return resolve(Result::eDenied);
@@ -653,7 +683,9 @@ StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
     return resolve(target.unwrapErr());
   }
 
-  if (IsMissingRequiredUserInteraction(parentContext,
+  // A refusal is reported against the opener itself, whose document shows
+  // the popup's origin, rather than against its top-level document.
+  if (IsMissingRequiredUserInteraction(opener ? opener : parentContext,
                                        target.inspect().mTrackingPrincipal,
                                        aReason, aHadPriorUserInteraction)) {
     return resolve(Result::eDenied);

@@ -3,7 +3,6 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "AntiTrackingOpenerHeuristics.h"
-#include "AntiTrackingUtils.h"
 #include "ContentBlockingNotifier.h"
 #include "StorageAccessAPIHelper.h"
 
@@ -15,7 +14,6 @@
 #include "nsContentUtils.h"
 #include "nsGlobalWindowOuter.h"
 #include "nsICookieJarSettings.h"
-#include "nsIURI.h"
 #include "nsPIDOMWindow.h"
 #include "nsPIDOMWindowInlines.h"
 #include "nsThreadUtils.h"
@@ -30,9 +28,6 @@ void MaybeAllowStorageForOpenerAfterUserInteraction(
     return;
   }
 
-  // This will probably change for project fission, but currently this document
-  // and the opener are on the same process. In the future, we should make this
-  // part async.
   nsPIDOMWindowInner* inner = aDocument->GetInnerWindow();
   if (NS_WARN_IF(!inner)) {
     return;
@@ -55,47 +50,6 @@ void MaybeAllowStorageForOpenerAfterUserInteraction(
   if (!openerBC) {
     // No opener.
     return;
-  }
-
-  // We want to ensure the following check works for both fission mode and
-  // non-fission mode:
-  // "If the opener is not a 3rd party and if this window is not a 3rd party
-  // with respect to the opener, we should not continue."
-  //
-  // In non-fission mode, the opener and the opened window are in the same
-  // process, we can use AntiTrackingUtils::IsThirdPartyWindow to do the check.
-  // In fission mode, if this window is not a 3rd party with respect to the
-  // opener, they must be in the same process, so we can still use
-  // IsThirdPartyWindow(openerInner) to continue to check if the opener is a 3rd
-  // party.
-  if (openerBC->IsInProcess()) {
-    nsCOMPtr<nsPIDOMWindowOuter> outerOpener = openerBC->GetDOMWindow();
-    if (NS_WARN_IF(!outerOpener)) {
-      return;
-    }
-
-    nsCOMPtr<nsPIDOMWindowInner> openerInner =
-        outerOpener->GetCurrentInnerWindow();
-    if (NS_WARN_IF(!openerInner)) {
-      return;
-    }
-
-    RefPtr<dom::Document> openerDocument = openerInner->GetExtantDoc();
-    if (NS_WARN_IF(!openerDocument)) {
-      return;
-    }
-
-    nsCOMPtr<nsIURI> openerURI = openerDocument->GetDocumentURI();
-    if (NS_WARN_IF(!openerURI)) {
-      return;
-    }
-
-    // If the opener is not a 3rd party and if this window is not
-    // a 3rd party with respect to the opener, we should not continue.
-    if (!AntiTrackingUtils::IsThirdPartyWindow(inner, openerURI) &&
-        !AntiTrackingUtils::IsThirdPartyWindow(openerInner, nullptr)) {
-      return;
-    }
   }
 
   RefPtr<dom::Document> doc(aDocument);
