@@ -60,6 +60,16 @@ does to the consuming files, not the file itself. For the file's own errors, see
 **A declaration file is checked only by its own project** in
 `typescript-verify-patch`.
 
+**Declare an element in `lib.gecko.augmentations.d.ts` when a `tools/@types`
+declaration names it and no module exports its class.** An interface in a
+project's `types/*.ts` resolves only in the projects that include that file. A
+`tools/@types` file that names it, e.g.
+`generated/lib.gecko.browser-window.d.ts` copying `browser.js`'s JSDoc, reads it
+as `any` in every other project, without an error, because no project checks
+that file. When a module exports the class, name it through
+`import("moz-src:///…")` instead. The move puts the interface in a file every
+project loads, so check every project afterwards.
+
 **Make a toolkit base method that takes a callback generic in its element
 type.** Toolkit cannot name a browser element. A parameter declared `Element`
 types every caller's callback parameter as `Element`, so `item.exampleFlag`
