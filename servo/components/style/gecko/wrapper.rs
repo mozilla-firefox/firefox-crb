@@ -647,6 +647,28 @@ impl<'le> fmt::Debug for GeckoElement<'le> {
 }
 
 impl<'le> GeckoElement<'le> {
+    /// Whether this is the root of a WebVTT cue, the cue element with no cue
+    /// ancestor. The cue background box sits between the root and its nodes.
+    /// IsWebVTTCueRoot in nsDisplayList.cpp checks the same for frames.
+    pub(crate) fn is_cue_root(&self) -> bool {
+        let is_cue =
+            |e: &Self| matches!(e.implemented_pseudo_element(), Some(PseudoElement::Cue(..)));
+        if !is_cue(self) {
+            return false;
+        }
+        let mut current = self.parent_element();
+        while let Some(parent) = current {
+            if !parent.in_native_anonymous_subtree() {
+                return true;
+            }
+            if is_cue(&parent) {
+                return false;
+            }
+            current = parent.parent_element();
+        }
+        true
+    }
+
     /// Gets the raw `ElementDataWrapper` for the element.
     #[inline(always)]
     pub fn get_data(&self) -> Option<&ElementDataWrapper> {
@@ -2049,7 +2071,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
     fn match_pseudo_element(
         &self,
         pseudo_selector: &PseudoElement,
-        _context: &mut MatchingContext<Self::Impl>,
+        context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
         // TODO(emilio): I believe we could assert we are a pseudo-element and
         // match the proper pseudo-element, given how we rulehash the stuff
@@ -2059,7 +2081,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
             None => return false,
         };
 
-        pseudo.matches(pseudo_selector, self)
+        pseudo.matches(pseudo_selector, self, Some(context))
     }
 
     #[inline]
