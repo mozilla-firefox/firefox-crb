@@ -1246,7 +1246,7 @@ NS_IMPL_ISUPPORTS(PageFaultsHardReporter, nsIMemoryReporter)
 #ifdef HAVE_JEMALLOC_STATS
 
 static size_t HeapOverhead(const jemalloc_stats_t& aStats) {
-  return aStats.waste + aStats.bookkeeping + aStats.pages_dirty +
+  return aStats.unknown + aStats.bookkeeping + aStats.pages_dirty +
          aStats.bin_unused;
 }
 
@@ -1281,7 +1281,9 @@ class JemallocHeapReporter final : public nsIMemoryReporter {
 "Memory mapped by the heap allocator that is currently allocated to the "
 "application.  This may exceed the amount of memory requested by the "
 "application because the allocator regularly rounds up request sizes. (The "
-"exact amount requested is not recorded.)");
+"exact amount requested is not recorded.) "
+"Furthermore it is counted across threads in an way that can't provide a "
+"consistent snapshot.");
 
     MOZ_COLLECT_REPORT(
       "heap-allocated", KIND_OTHER, UNITS_BYTES, stats.allocated,
@@ -1301,13 +1303,19 @@ class JemallocHeapReporter final : public nsIMemoryReporter {
         aData);
     }
 
-    if (stats.waste > 0) {
+    if (stats.unknown != 0) {
       MOZ_COLLECT_REPORT(
-        "heap/committed/waste", KIND_NONHEAP, UNITS_BYTES,
-        stats.waste,
-"Committed bytes which do not correspond to an active allocation and which the "
-"allocator is not intentionally keeping alive (i.e., not "
-"'heap/{bookkeeping,unused-pages,bin-unused}').");
+        "heap/committed/unknown", KIND_NONHEAP, UNITS_BYTES_SIGNED,
+        stats.unknown,
+"The amount of allocated memory in use by other threads but not counted in "
+"allocated, since allocated is not consistent with multiple threads. "
+"This can also be negative when the uncounted amounts on other threads have "
+"freed more than they allocated."
+"This cannot be added to allocated bo create a consistent value, it's still "
+"inconsistent."
+"The allocator calculates this value with gathering statistics by subtracting "
+"each of its other known values (including the inconsistent allocated value) "
+"from the total committed value");
     }
 
     MOZ_COLLECT_REPORT(
@@ -1350,7 +1358,7 @@ class JemallocHeapReporter final : public nsIMemoryReporter {
 "from the application's resident set.");
 
     {
-      size_t decommitted = stats.mapped - stats.allocated - stats.waste - stats.pages_dirty - stats.pages_fresh - stats.bookkeeping - stats.bin_unused;
+      size_t decommitted = stats.mapped - stats.allocated - stats.unknown - stats.pages_dirty - stats.pages_fresh - stats.bookkeeping - stats.bin_unused;
       MOZ_COLLECT_REPORT(
         "heap/decommitted/unmapped", KIND_OTHER, UNITS_BYTES, decommitted,
   "Amount of memory currently mapped but not committed, "
