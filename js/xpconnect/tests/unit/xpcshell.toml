@@ -201,6 +201,8 @@ support-files = [
 
 ["test_deepFreezeClone.js"]
 
+["test_default_locale.js"]
+
 ["test_defineESModuleGetters.js"]
 
 ["test_defineESModuleGetters_options.js"]
