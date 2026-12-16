@@ -58,11 +58,13 @@ add_task(async function testRecoveryAfterHardwareContextReset() {
   });
   const token = "wmfclearkey-hardware-reset";
   const { video, sessions, initDataEvents } = await startPlayback({ token });
+  const seekingEvents = countEvents(video, "seeking");
 
   await recoverFromReset(video, sessions, initDataEvents, token);
   // Only the first engine reports the error, so the recreated engine plays on.
   await waitForPlaybackProgress(video, 1);
   ok(true, `Playback advanced after the reset (currentTime=${video.currentTime})`);
+  is(seekingEvents.count, 0, "The recovery does not fire seeking");
   CleanUpMedia(video);
   await SpecialPowers.popPrefEnv();
 });
@@ -165,6 +167,12 @@ async function waitForResetSessionClose(sessions) {
 async function recoverFromReset(video, sessions, initDataEvents, token) {
   await waitForResetSessionClose(sessions);
   return provisionKeysAgain(video, initDataEvents, token);
+}
+
+function countEvents(target, type) {
+  const counter = { count: 0 };
+  target.addEventListener(type, () => counter.count++);
+  return counter;
 }
 
 function waitForPlaybackProgress(video, seconds) {
