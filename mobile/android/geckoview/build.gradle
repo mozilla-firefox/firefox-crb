@@ -84,10 +84,15 @@ android {
         main {
             java {
                 if (!mozconfig.substs.MOZ_ANDROID_HLS_SUPPORT) {
+                    exclude 'org/mozilla/gecko/media/BaseHlsPlayer.java'
+                    exclude 'org/mozilla/gecko/media/GeckoHLSDemuxerWrapper.java'
+                    exclude 'org/mozilla/gecko/media/GeckoHLSResourceWrapper.java'
+                    exclude 'org/mozilla/gecko/media/GeckoHLSSample.java'
                     exclude 'org/mozilla/gecko/media/GeckoHlsAudioRenderer.java'
                     exclude 'org/mozilla/gecko/media/GeckoHlsPlayer.java'
                     exclude 'org/mozilla/gecko/media/GeckoHlsRendererBase.java'
                     exclude 'org/mozilla/gecko/media/GeckoHlsVideoRenderer.java'
+                    exclude 'org/mozilla/gecko/media/GeckoPlayerFactory.java'
                     exclude 'org/mozilla/gecko/media/HttpChannelDataSource.java'
                 }
 
