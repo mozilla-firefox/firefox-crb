@@ -1295,11 +1295,9 @@ class Assembler : public AssemblerShared {
   }
 
  public:
-  // Given the start of a Control Flow sequence, grab the value that is
-  // finally branched to given the start of a function that loads an address
-  // into a register get the address that ends up in the register.
-  template <class Iter>
-  static const uint32_t* GetCF32Target(Iter* iter);
+  // Given the start of a JitCode jump relocation, return the address we're
+  // branching to.
+  static const uint32_t* GetJumpRelocationTarget(InstructionIterator iter);
 
   static uintptr_t GetPointer(uint8_t*);
   template <class Iter>
