@@ -213,7 +213,7 @@ RenderAndroidImageReaderImageTextureHost::CreateTextureSource(
     return nullptr;
   }
   return new layers::AndroidImageReaderImageTextureSource(
-      aProvider, mAndroidImageConsumer, GetFormat(), LOCAL_GL_TEXTURE_EXTERNAL,
+      aProvider, mAndroidImageConsumer, mFormat, LOCAL_GL_TEXTURE_EXTERNAL,
       LOCAL_GL_CLAMP_TO_EDGE, GetSize());
 }
 
