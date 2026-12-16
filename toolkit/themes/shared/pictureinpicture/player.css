@@ -179,8 +179,8 @@ browser {
    */
   height: var(--player-control-item-height);
   width: 10vmax;
-  max-width: 32px;
-  min-width: 16px;
+  max-width: var(--size-item-large);
+  min-width: var(--size-item-small);
   -moz-context-properties: fill, fill-opacity;
   fill: var(--player-control-icon-fill);
   background-position: center;
@@ -210,7 +210,7 @@ body:not(:fullscreen) #controls:hover .control-button:disabled {
   position: relative;
   padding: 0.4em 0.5em;
   background: black;
-  color: #ffffff;
+  color: white;
   border-radius: var(--border-radius-small);
   pointer-events: none;
 }
@@ -622,7 +622,7 @@ body:not(:fullscreen) #fullscreen {
 
 .scrubber-no-drag {
   -moz-window-dragging: no-drag;
-  height: 16px;
+  height: var(--icon-size);
   margin: var(--scrubber-vertical-margin) 0;
   display: grid;
   justify-items: center;
@@ -640,7 +640,7 @@ body:not(:fullscreen) #fullscreen {
     background-color: var(--scrubber-thumb-background-color);
     width: 8px;
     height: 8px;
-    border: 3px solid #ffffff;
+    border: 3px solid white;
     padding: 0;
   }
 
@@ -680,7 +680,7 @@ body:not(:fullscreen) #fullscreen {
 
 #timestamp {
   align-self: center;
-  color: #ffffff;
+  color: white;
   cursor: default;
   font-family: system-ui;
   font-size: 0.9em;
