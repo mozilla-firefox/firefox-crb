@@ -2,9 +2,8 @@
 
 /**
  * Tests that private browsing windows substitute the built-in private-window
- * theme when Nova is enabled and the active user theme is the default or an
- * in-App built-in. Third-party and non-inApp themes (e.g. alpenglow)
- * are left unchanged.
+ * theme when the active user theme is the default or an in-App built-in.
+ * Third-party and non-inApp themes (e.g. alpenglow) are left unchanged.
  */
 
 const { BuiltInThemes } = ChromeUtils.importESModule(
@@ -66,9 +65,6 @@ async function testNormalAndPrivate({
 let privateWin = null;
 
 add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.nova.enabled", true]],
-  });
   // Ensure the built-in themes are initialized.
   await BuiltInThemes.ensureBuiltInThemes();
 
