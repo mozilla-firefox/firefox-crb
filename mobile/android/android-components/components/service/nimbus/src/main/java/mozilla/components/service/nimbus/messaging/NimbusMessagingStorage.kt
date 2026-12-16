@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.VisibleForTesting.Companion.PRIVATE
 import kotlinx.coroutines.runBlocking
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessaging
 import mozilla.components.support.base.log.logger.Logger
 import org.json.JSONObject
@@ -28,12 +29,13 @@ import org.mozilla.experiments.nimbus.internal.NimbusException
  *
  * It is used in the Studies view, to filter out any experiments which only use a messaging surface.
  */
-const val MESSAGING_FEATURE_ID = "messaging"
+@ExperimentalAndroidComponentsApi const val MESSAGING_FEATURE_ID = "messaging"
 
 /** The maximum number of times to retry [NimbusMessagingInterface.createMessageHelper]. */
 private const val MAX_RETRY_ATTEMPTS = 5
 
 /** Provides messages from [messagingFeature] and combine with the metadata store on [metadataStorage]. */
+@ExperimentalAndroidComponentsApi
 class NimbusMessagingStorage(
     private val context: Context,
     private val metadataStorage: MessageMetadataStorage,
@@ -421,6 +423,7 @@ class NimbusMessagingStorage(
 }
 
 /** A helper method to safely destroy the message helper after use. */
+@ExperimentalAndroidComponentsApi
 fun <R> NimbusMessagingHelperInterface.use(block: (NimbusMessagingHelperInterface) -> R) =
     block(this).also {
         this.destroy()
