@@ -88,12 +88,16 @@ struct BuiltinModuleIds {
 
   bool selfTest = false;
   bool intGemm = false;
+  // "wasm:js/string" and its legacy alias "wasm:js-string" are separate builtin
+  // set names for the same builtins, and are enabled separately.
   bool jsString = false;
+  bool jsStringLegacy = false;
   bool jsStringConstants = false;
   SharedChars jsStringConstantsNamespace;
 
   bool hasNone() const {
-    return !selfTest && !intGemm && !jsString && !jsStringConstants;
+    return !selfTest && !intGemm && !jsString && !jsStringLegacy &&
+           !jsStringConstants;
   }
 };
 
@@ -107,6 +111,7 @@ struct FeatureOptions {
         mozIntGemm(false),
         isBuiltinModule(false),
         jsStringBuiltins(false),
+        jsStringLegacyBuiltins(false),
         jsStringConstants(false) {}
 
   // Whether we should try to disable our optimizing compiler. Only available
@@ -119,8 +124,10 @@ struct FeatureOptions {
   // Enables builtin module opcodes, only set in WasmBuiltinModule.cpp.
   bool isBuiltinModule;
 
-  // Enable JS String builtins for this module.
+  // Enable JS String builtins for this module, under "wasm:js/string" and the
+  // legacy "wasm:js-string" name respectively.
   bool jsStringBuiltins;
+  bool jsStringLegacyBuiltins;
   // Enable imported string constants for this module, only available if the
   // feature is also enabled.
   bool jsStringConstants;

@@ -187,6 +187,8 @@ bool FeatureOptions::init(JSContext* cx, HandleValue val) {
     }
 
     RootedValue jsStringModule(cx, StringValue(cx->names().jsStringModule));
+    RootedValue jsStringLegacyModule(
+        cx, StringValue(cx->names().jsStringLegacyModule));
     RootedValue nextBuiltin(cx);
     while (true) {
       bool done;
@@ -197,24 +199,35 @@ bool FeatureOptions::init(JSContext* cx, HandleValue val) {
         break;
       }
 
-      bool jsStringBuiltins;
-      if (!JS::LooselyEqual(cx, nextBuiltin, jsStringModule,
-                            &jsStringBuiltins)) {
+      bool* enabledFlag = nullptr;
+      bool matches;
+      if (!JS::LooselyEqual(cx, nextBuiltin, jsStringModule, &matches)) {
         return false;
+      }
+      if (matches) {
+        enabledFlag = &this->jsStringBuiltins;
+      } else {
+        if (!JS::LooselyEqual(cx, nextBuiltin, jsStringLegacyModule,
+                              &matches)) {
+          return false;
+        }
+        if (matches) {
+          enabledFlag = &this->jsStringLegacyBuiltins;
+        }
       }
 
       // We ignore unknown builtins
-      if (!jsStringBuiltins) {
+      if (!enabledFlag) {
         continue;
       }
 
       // You cannot request the same builtin twice
-      if (this->jsStringBuiltins && jsStringBuiltins) {
+      if (*enabledFlag) {
         JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
                                  JSMSG_WASM_DUPLICATE_BUILTIN);
         return false;
       }
-      this->jsStringBuiltins = jsStringBuiltins;
+      *enabledFlag = true;
     }
   }
 
@@ -243,11 +256,13 @@ FeatureArgs FeatureArgs::build(JSContext* cx, const FeatureOptions& options) {
     // module, but we'd need to find a way to prevent cycles. For now just
     // disable this.
     MOZ_ASSERT(!options.jsStringBuiltins);
+    MOZ_ASSERT(!options.jsStringLegacyBuiltins);
     MOZ_ASSERT(!options.jsStringConstants);
     MOZ_ASSERT(!options.mozIntGemm);
   } else {
     // Enable builtin modules that have been selected by the user.
     features.builtinModules.jsString = options.jsStringBuiltins;
+    features.builtinModules.jsStringLegacy = options.jsStringLegacyBuiltins;
     features.builtinModules.jsStringConstants = options.jsStringConstants;
     features.builtinModules.jsStringConstantsNamespace =
         options.jsStringConstantsNamespace;

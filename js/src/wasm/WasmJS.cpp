@@ -645,7 +645,7 @@ JS_PUBLIC_API JS::SharedWasmCompileArgs JS::BuildCompileArgsForESM(
 
   FeatureOptions featureOptions;
   // Step 4 (reordered). Let builtinSetNames be « "js-string" ».
-  featureOptions.jsStringBuiltins = true;
+  featureOptions.jsStringLegacyBuiltins = true;
   // Step 5 (reordered). Let importedStringModule be "wasm:js/string-constants".
   featureOptions.jsStringConstants = true;
   UniqueChars ns = DuplicateString(cx, "wasm:js/string-constants");

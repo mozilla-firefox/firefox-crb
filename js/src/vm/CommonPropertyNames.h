@@ -272,7 +272,8 @@
   MACRO_(join, "join")                                                         \
   MACRO2(js, "js")                                                             \
   MACRO_(jsTag, "JSTag")                                                       \
-  MACRO_(jsStringModule, "js-string")                                          \
+  MACRO_(jsStringLegacyModule, "js-string")                                    \
+  MACRO_(jsStringModule, "js/string")                                          \
   MACRO_(json, "json")                                                         \
   MACRO_(keys, "keys")                                                         \
   MACRO_(kind, "kind")                                                         \

@@ -1036,6 +1036,7 @@ CoderResult CodeBuiltinModuleIds(Coder<mode>& coder,
   MOZ_TRY(CodePod(coder, &item->selfTest));
   MOZ_TRY(CodePod(coder, &item->intGemm));
   MOZ_TRY(CodePod(coder, &item->jsString));
+  MOZ_TRY(CodePod(coder, &item->jsStringLegacy));
   MOZ_TRY(CodePod(coder, &item->jsStringConstants));
   MOZ_TRY((CodeNullableRefPtr<mode, const ShareableChars, &CodeShareableChars>(
       coder, &item->jsStringConstantsNamespace)));

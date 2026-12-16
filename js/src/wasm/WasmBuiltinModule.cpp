@@ -356,13 +356,18 @@ static BuiltinModuleFuncId JSStringFuncs[] = {
     BuiltinModuleFuncId::StringSubstring,
     BuiltinModuleFuncId::StringEquals,
     BuiltinModuleFuncId::StringCompare};
-static const char* JSStringModuleName = "wasm:js-string";
+static const char* JSStringModuleName = "wasm:js/string";
+static const char* JSStringLegacyModuleName = "wasm:js-string";
 
 Maybe<BuiltinModuleId> wasm::ImportMatchesBuiltinModule(
     mozilla::Span<const char> importName,
     const BuiltinModuleIds& enabledBuiltins) {
   if (enabledBuiltins.jsString &&
       importName == mozilla::MakeStringSpan(JSStringModuleName)) {
+    return Some(BuiltinModuleId::JSString);
+  }
+  if (enabledBuiltins.jsStringLegacy &&
+      importName == mozilla::MakeStringSpan(JSStringLegacyModuleName)) {
     return Some(BuiltinModuleId::JSString);
   }
   if (enabledBuiltins.jsStringConstants &&
@@ -428,7 +433,7 @@ bool wasm::ImportFieldMatchesBuiltinModuleDefinition(
   }
 #endif
 
-  // That leaves only the wasm:js-string module that defines functions at this
+  // That leaves only the wasm:js/string module that defines functions at this
   // point, and is supported by implicit instantiation.
   MOZ_RELEASE_ASSERT(module == BuiltinModuleId::JSString);
   for (BuiltinModuleFuncId funcId : JSStringFuncs) {
