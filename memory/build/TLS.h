@@ -8,6 +8,8 @@
 #include "BaseArray.h"
 #include "Mutex.h"
 
+#include "mozilla/ThreadLocal.h"
+
 // On MacOS and Android, the first __thread/thread_local access calls
 // malloc, which leads to an infinite loop. So we use pthread-based TLS
 // instead, which somehow doesn't have this problem.
@@ -66,6 +68,16 @@
 //
 //  mMyData.Get(thread)
 //
+
+// On MacOS and Android, the first __thread/thread_local access calls
+// malloc, which leads to an infinite loop. So we use pthread-based TLS
+// instead, which somehow doesn't have this problem.
+#if MOZJEMALLOC_USE_PTHREAD
+#  define SAFE_THREAD_LOCAL(T) \
+    mozilla::detail::ThreadLocal<T, mozilla::detail::ThreadLocalKeyStorage>
+#else
+#  define SAFE_THREAD_LOCAL(T) MOZ_THREAD_LOCAL(T)
+#endif
 
 // Each thread local variable is given an ID.
 typedef uint32_t TLSVarId;

@@ -114,12 +114,13 @@
 #include "Chunk.h"
 #include "FdPrintf.h"
 #include "Mutex.h"
+#include "TLS.h"
+
 #include "mozilla/Assertions.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/StackWalk.h"
-#include "mozilla/ThreadLocal.h"
 #include "mozilla/XorShift128PlusRNG.h"
 
 using namespace mozilla;
@@ -317,16 +318,6 @@ static Delay CheckProbability(int64_t aProb) {
   return std::bit_ceil(
       Delay(std::clamp(aProb, int64_t(2), int64_t(0x80000000))));
 }
-
-// On MacOS, the first __thread/thread_local access calls malloc, which leads
-// to an infinite loop. So we use pthread-based TLS instead, which somehow
-// doesn't have this problem.
-#if !defined(XP_DARWIN)
-#  define PHC_THREAD_LOCAL(T) MOZ_THREAD_LOCAL(T)
-#else
-#  define PHC_THREAD_LOCAL(T) \
-    detail::ThreadLocal<T, detail::ThreadLocalKeyStorage>
-#endif
 
 enum class AllocPageState {
   NeverAllocated = 0,
@@ -1204,7 +1195,7 @@ class PHC : public BaseAllocClass {
   //   exactly. (Note that (b) isn't necessary for this use -- MozStackWalk()
   //   could be safely called -- but it is necessary for the first use above.)
   //
-  static PHC_THREAD_LOCAL(bool) tlsIsDisabled;
+  static SAFE_THREAD_LOCAL(bool) tlsIsDisabled;
 
   // Delay until the next attempt at a page allocation.  The delay is made up of
   // two parts the global delay and each thread's local portion of that delay:
@@ -1216,10 +1207,10 @@ class PHC : public BaseAllocClass {
   // See the comment in MaybePageAlloc() for an explanation of why it uses
   // ReleaseAcquire semantics.
   static Atomic<Delay, ReleaseAcquire> sAllocDelay;
-  static PHC_THREAD_LOCAL(Delay) tlsAllocDelay;
+  static SAFE_THREAD_LOCAL(Delay) tlsAllocDelay;
 
   // The last value we set tlsAllocDelay to before starting to count down.
-  static PHC_THREAD_LOCAL(Delay) tlsLastDelay;
+  static SAFE_THREAD_LOCAL(Delay) tlsLastDelay;
 
   // Using mfbt/Array.h makes MOZ_GUARDED_BY more reliable than a C array.
   BaseArray<AllocPageInfo> mAllocPages MOZ_GUARDED_BY(mMutex);
@@ -1328,10 +1319,10 @@ PtrKind PHC::GetPtrKind(const void* aPtr) {
 alignas(kCacheLineSize) PHCRegion PHC::sRegion;
 PHC* PHC::sPHC;
 
-PHC_THREAD_LOCAL(bool) PHC::tlsIsDisabled;
-PHC_THREAD_LOCAL(Delay) PHC::tlsAllocDelay;
+SAFE_THREAD_LOCAL(bool) PHC::tlsIsDisabled;
+SAFE_THREAD_LOCAL(Delay) PHC::tlsAllocDelay;
 Atomic<Delay, ReleaseAcquire> PHC::sAllocDelay;
-PHC_THREAD_LOCAL(Delay) PHC::tlsLastDelay;
+SAFE_THREAD_LOCAL(Delay) PHC::tlsLastDelay;
 
 // When PHC wants to crash we first have to unlock so that the crash reporter
 // can call into PHC to lockup its pointer. That also means that before calling
