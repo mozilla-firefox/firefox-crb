@@ -1947,6 +1947,7 @@ struct BaseCompiler final {
                             uint32_t offset);
   [[nodiscard]] bool emitSuspend();
   [[nodiscard]] bool emitResume();
+  [[nodiscard]] bool emitContBind();
 #endif
 };
 
