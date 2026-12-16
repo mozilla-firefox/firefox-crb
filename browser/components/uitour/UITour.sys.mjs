@@ -54,6 +54,64 @@ const MAX_BUTTONS = 4;
 // Prefix for any target matching a search engine.
 const TARGET_SEARCHENGINE_PREFIX = "searchEngine-";
 
+// Panels a page can open with showPanel(), and the widget each opens from.
+const SHOWABLE_PANELS = [
+  {
+    name: "History",
+    panelId: "PanelUI-history",
+    widgetId: "history-panelmenu",
+  },
+  { name: "Sync", panelId: "PanelUI-remotetabs", widgetId: "sync-button" },
+  { name: "FxA", panelId: "PanelUI-fxa", widgetId: "fxa-toolbar-menu-button" },
+  { name: "Forget", panelId: "PanelUI-panicView", widgetId: "panic-button" },
+  {
+    name: "VPN",
+    panelId: "PanelUI-ipprotection",
+    widgetId: "ipprotection-button",
+  },
+  {
+    name: "Bookmarks",
+    panelId: "PanelUI-bookmarks",
+    widgetId: "bookmarks-menu-button",
+  },
+  {
+    name: "Library",
+    panelId: "appMenu-libraryView",
+    widgetId: "library-button",
+  },
+  { name: "Fire", panelId: "fire-button-panel", widgetId: "fire-button" },
+  {
+    name: "TabGroups",
+    panelId: "toolbar-tabGroupsListView",
+    widgetId: "tab-groups-button",
+  },
+  {
+    name: "ResetPrivateBrowsing",
+    panelId: "reset-pbm-panel",
+    widgetId: "reset-pbm-toolbar-button",
+  },
+  {
+    name: "SmartWindow",
+    panelId: "ai-window-toggle-view",
+    widgetId: "ai-window-toggle",
+  },
+  {
+    name: "Profiler",
+    panelId: "PanelUI-profiler",
+    widgetId: "profiler-button",
+  },
+  {
+    name: "DeveloperTools",
+    panelId: "PanelUI-developer-tools",
+    widgetId: "developer-button",
+  },
+  {
+    name: "RemoteControl",
+    panelId: "remote-control-panel",
+    widgetId: "remote-control-toolbar-button",
+  },
+];
+
 // Create a new instance of the ConsoleAPI so we can control the maxLogLevel with a pref.
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   let { ConsoleAPI } = ChromeUtils.importESModule(
@@ -1667,6 +1725,9 @@ export var UITour = {
       case "availableTargets":
         this.getAvailableTargets(aBrowser, aWindow, aCallbackID);
         break;
+      case "panels":
+        this.sendPageCallback(aBrowser, aCallbackID, this.getPanels(aWindow));
+        break;
       case "search":
       case "selectedSearchEngine":
         lazy.SearchService.getVisibleEngines()
@@ -1771,6 +1832,26 @@ export var UITour = {
         );
         break;
     }
+  },
+
+  /**
+   * Lists the panels in SHOWABLE_PANELS whose widget is placed and visible in
+   * the given window.
+   *
+   * @param {ChromeWindow} aWindow
+   * @returns {Array<{name: string, panelId: string, widgetId: string}>}
+   */
+  getPanels(aWindow) {
+    return SHOWABLE_PANELS.filter(({ widgetId }) => {
+      // Placements are shared by all windows, so also check that the widget
+      // was built and isn't hidden in this one (e.g. private-only widgets).
+      if (!lazy.CustomizableUI.getPlacementOfWidget(widgetId)) {
+        return false;
+      }
+      let widget = lazy.CustomizableUI.getWidget(widgetId);
+      let node = widget?.forWindow(aWindow)?.node;
+      return !!node?.isConnected && !node.hidden;
+    }).map(panel => ({ ...panel }));
   },
 
   async setConfiguration(aWindow, aConfiguration, _aValue) {

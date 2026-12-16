@@ -53,3 +53,30 @@ add_UITour_task(async function test_showPanel_noAnchor() {
   );
   is(PanelUI.panel.state, "closed", "App menu was not opened");
 });
+
+add_UITour_task(async function test_getConfiguration_panels() {
+  registerCleanupFunction(() => CustomizableUI.reset());
+
+  CustomizableUI.addWidgetToArea(
+    "history-panelmenu",
+    CustomizableUI.AREA_NAVBAR
+  );
+  let panels = await getConfigurationPromise("panels");
+  ok(Array.isArray(panels), "panels configuration is an array");
+  Assert.deepEqual(
+    panels.find(panel => panel.widgetId == "history-panelmenu"),
+    {
+      name: "History",
+      panelId: "PanelUI-history",
+      widgetId: "history-panelmenu",
+    },
+    "History panel is listed when its widget is in the toolbar"
+  );
+
+  CustomizableUI.removeWidgetFromArea("history-panelmenu");
+  panels = await getConfigurationPromise("panels");
+  ok(
+    !panels.some(panel => panel.widgetId == "history-panelmenu"),
+    "History panel is not listed when its widget is in the palette"
+  );
+});
