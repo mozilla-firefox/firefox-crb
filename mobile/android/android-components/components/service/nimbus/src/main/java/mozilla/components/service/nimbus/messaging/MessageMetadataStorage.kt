@@ -21,4 +21,13 @@ interface MessageMetadataStorage {
 
     /** Given a [metadata] update the message metadata on the storage. */
     suspend fun updateMetadata(metadata: Message.Metadata)
+
+    /**
+     * Returns the ids of the messages that were clicked or dismissed before those were recorded as Nimbus events, until
+     * [clearLegacyBlockedIds] is called.
+     */
+    suspend fun getLegacyBlockedIds(): Set<String> = emptySet()
+
+    /** Forgets the ids returned by [getLegacyBlockedIds]. */
+    suspend fun clearLegacyBlockedIds() = Unit
 }
