@@ -310,6 +310,8 @@ class ExternalEngineStateMachine final
       const SeekTarget& aTarget, MediaDecoderEventVisibility aVisibility);
   static MediaDecoderOwner::NextFrameStatus NextFrameStatusWhileSeeking(
       MediaDecoderEventVisibility aVisibility);
+  void RunPendingSeek();
+  void KeepSeekForRecovery();
   void SeekReader();
   void OnSeekResolved(const media::TimeUnit& aUnit);
   void OnSeekRejected(const SeekRejectValue& aReject);
@@ -335,8 +337,7 @@ class ExternalEngineStateMachine final
   void RecoverFromHardwareReset();
 
   // Returns true if the playback position moved enough to count as progress
-  // since the last recovery from a hardware reset, or if there was no such
-  // recovery.
+  // since the last recovery, or if there was no recovery.
   bool HasPlaybackProgressSinceLastRecovery() const;
 
 #ifdef MOZ_WMF_CDM
@@ -409,8 +410,8 @@ class ExternalEngineStateMachine final
   uint32_t mRecoveryAttempts = 0;
   Maybe<int32_t> mHardwareResetError;
 
-  // The playback position when the engine was last recovered from a hardware
-  // reset.
+  // The position that playback resumes from after the engine was last
+  // recreated.
   Maybe<media::TimeUnit> mPositionAtLastRecovery;
 
   // The number of recoveries since playback last advanced, including the first
