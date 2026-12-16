@@ -70,6 +70,21 @@ const COMMAND_LINE_ACTIVATE = "profiles-activate";
 
 const gSupportsBadging = "nsIMacDockSupport" in Ci || "nsIWinTaskbar" in Ci;
 
+/**
+ * Returns a clone of the file with symlinks resolved, or an unmodified clone
+ * if the path does not exist.
+ *
+ * @param {nsIFile} aFile
+ * @returns {nsIFile}
+ */
+function normalizedFile(aFile) {
+  let clone = aFile.clone();
+  try {
+    clone.normalize();
+  } catch {}
+  return clone;
+}
+
 // Bug 1922374: Move themes to remote settings
 export const PROFILE_THEMES_MAP = new Map([
   [
@@ -1586,8 +1601,12 @@ class SelectableProfileServiceClass extends EventEmitter {
    * @returns {string} A relative path of the profile directory.
    */
   getRelativeProfilePath(aProfilePath) {
-    let relativePath = aProfilePath.getRelativePath(
-      ProfilesDatastoreService.constructor.getDirectory("UAppData")
+    // Resolve symlinks on both sides so that the same directory always maps
+    // to the same relative path, regardless of how it was reached.
+    let relativePath = normalizedFile(aProfilePath).getRelativePath(
+      normalizedFile(
+        ProfilesDatastoreService.constructor.getDirectory("UAppData")
+      )
     );
 
     if (AppConstants.platform === "win") {
@@ -1873,7 +1892,10 @@ class SelectableProfileServiceClass extends EventEmitter {
       Ci.nsIFile
     );
     aProfileDir.initWithPath(aProfilePath);
-    let relativePath = this.getRelativeProfilePath(aProfileDir);
+    let profile = await this.getProfileByPath(aProfileDir);
+    if (!profile) {
+      return;
+    }
 
     let aUpdatedDir = Cc["@mozilla.org/file/local;1"].createInstance(
       Ci.nsIFile
@@ -1882,8 +1904,8 @@ class SelectableProfileServiceClass extends EventEmitter {
     let updatedRelativePath = this.getRelativeProfilePath(aUpdatedDir);
 
     await this.#connection.execute(
-      `UPDATE Profiles SET path = :path WHERE path = :current;`,
-      { current: relativePath, path: updatedRelativePath }
+      `UPDATE Profiles SET path = :path WHERE id = :id;`,
+      { id: profile.id, path: updatedRelativePath }
     );
   }
 
@@ -2026,17 +2048,29 @@ class SelectableProfileServiceClass extends EventEmitter {
       return null;
     }
 
-    let relativePath = this.getRelativeProfilePath(aProfilePath);
-    let row = (
-      await this.#connection.execute(
-        "SELECT * FROM Profiles WHERE path = :path;",
-        {
-          path: relativePath,
-        }
-      )
-    )[0];
+    // Stored paths may have been computed against a different form of
+    // UAppData (e.g. through a symlink) so resolve every profile's full path
+    // rather than looking up by the expected relative path.
+    let target = normalizedFile(aProfilePath);
+    let rows = await this.#connection.execute(
+      "SELECT * FROM Profiles ORDER BY id;"
+    );
+    for (let row of rows) {
+      let profile = new SelectableProfile(row);
+      let profileDir = Cc["@mozilla.org/file/local;1"].createInstance(
+        Ci.nsIFile
+      );
+      try {
+        profileDir.initWithPath(profile.path);
+      } catch {
+        continue;
+      }
+      if (normalizedFile(profileDir).equals(target)) {
+        return profile;
+      }
+    }
 
-    return row ? new SelectableProfile(row) : null;
+    return null;
   }
 
   // Shared Prefs management

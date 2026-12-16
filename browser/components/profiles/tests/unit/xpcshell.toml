@@ -46,4 +46,7 @@ skip-if = [
 
 ["test_shared_prefs_lifecycles_methods.js"]
 
+["test_symlinked_profile_path.js"]
+skip-if = ["os == 'win'"] # Uses ln -s to create symlinks
+
 ["test_usageProfileGroupID.js"]
