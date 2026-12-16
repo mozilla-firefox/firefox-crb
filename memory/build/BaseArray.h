@@ -25,7 +25,7 @@ class BaseArray {
   T* mArray = nullptr;
 
  public:
-  BaseArray() = default;
+  constexpr BaseArray() = default;
 
   ~BaseArray() {
     for (size_t i = 0; i < mCapacity; i++) {
@@ -98,6 +98,8 @@ class BaseArray {
   }
 
   size_t SizeOfExcludingThis() { return sBaseAlloc.usable_size(mArray); }
+
+  using value_type = T;
 };
 
 #endif /* ! BASEARRAY_H */
