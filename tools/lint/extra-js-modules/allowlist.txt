@@ -535,16 +535,6 @@ toolkit/modules/sessionstore/PrivacyFilter.sys.mjs
 toolkit/modules/sessionstore/PrivacyLevel.sys.mjs
 toolkit/modules/sessionstore/SessionHistory.sys.mjs
 toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs
-toolkit/modules/subprocess/Subprocess.sys.mjs
-toolkit/modules/subprocess/subprocess_common.sys.mjs
-toolkit/modules/subprocess/subprocess_shared.js
-toolkit/modules/subprocess/subprocess_shared_unix.js
-toolkit/modules/subprocess/subprocess_shared_win.js
-toolkit/modules/subprocess/subprocess_unix.sys.mjs
-toolkit/modules/subprocess/subprocess_unix.worker.js
-toolkit/modules/subprocess/subprocess_win.sys.mjs
-toolkit/modules/subprocess/subprocess_win.worker.js
-toolkit/modules/subprocess/subprocess_worker_common.js
 toolkit/modules/third_party/fathom/fathom.mjs
 toolkit/modules/third_party/jsesc/jsesc.mjs
 toolkit/mozapps/defaultagent/BackgroundTask_defaultagent.sys.mjs

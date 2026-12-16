@@ -11,7 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   ASRouter: "resource:///modules/asrouter/ASRouter.sys.mjs",
   ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
   WindowsSetDefaultRedirect:
     "moz-src:///browser/components/shell/WindowsSetDefaultRedirect.sys.mjs",
 });

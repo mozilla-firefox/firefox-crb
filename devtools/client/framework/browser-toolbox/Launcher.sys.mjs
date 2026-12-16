@@ -12,7 +12,7 @@ const CHROME_DEBUGGER_PROFILE_NAME = "chrome_debugger_profile";
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { require } from "resource://devtools/shared/loader/Loader.sys.mjs";
-import { Subprocess } from "resource://gre/modules/Subprocess.sys.mjs";
+import { Subprocess } from "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const {

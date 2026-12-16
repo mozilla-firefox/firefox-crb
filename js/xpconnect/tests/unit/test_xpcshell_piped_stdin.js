@@ -4,7 +4,7 @@
 "use strict";
 
 const { Subprocess } = ChromeUtils.importESModule(
-  "resource://gre/modules/Subprocess.sys.mjs"
+  "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
 );
 
 // Running xpcshell without a script argument and with a non-tty stdin makes it

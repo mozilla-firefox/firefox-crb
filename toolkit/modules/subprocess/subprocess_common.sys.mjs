@@ -13,7 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 var obj = {};
 Services.scriptloader.loadSubScript(
-  "resource://gre/modules/subprocess/subprocess_shared.js",
+  "moz-src:///toolkit/modules/subprocess/subprocess_shared.js",
   obj
 );
 

@@ -113,7 +113,7 @@ add_task(async function test_moz_crashreporter_disable() {
   }
 
   const { Subprocess } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
 
   let bin = Services.dirsvc.get("GreBinD", Ci.nsIFile);

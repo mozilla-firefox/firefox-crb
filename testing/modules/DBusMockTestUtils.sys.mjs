@@ -11,7 +11,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
 });
 

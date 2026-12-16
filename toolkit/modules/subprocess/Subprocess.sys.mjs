@@ -9,17 +9,19 @@
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { SubprocessConstants } from "resource://gre/modules/subprocess/subprocess_common.sys.mjs";
+import { SubprocessConstants } from "moz-src:///toolkit/modules/subprocess/subprocess_common.sys.mjs";
 
 const lazy = {};
 
 if (AppConstants.platform == "win") {
   ChromeUtils.defineESModuleGetters(lazy, {
-    SubprocessImpl: "resource://gre/modules/subprocess/subprocess_win.sys.mjs",
+    SubprocessImpl:
+      "moz-src:///toolkit/modules/subprocess/subprocess_win.sys.mjs",
   });
 } else {
   ChromeUtils.defineESModuleGetters(lazy, {
-    SubprocessImpl: "resource://gre/modules/subprocess/subprocess_unix.sys.mjs",
+    SubprocessImpl:
+      "moz-src:///toolkit/modules/subprocess/subprocess_unix.sys.mjs",
   });
 }
 

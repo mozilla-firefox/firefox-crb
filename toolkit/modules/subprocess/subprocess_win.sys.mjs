@@ -5,17 +5,17 @@
 import {
   BaseProcess,
   PromiseWorker,
-} from "resource://gre/modules/subprocess/subprocess_common.sys.mjs";
+} from "moz-src:///toolkit/modules/subprocess/subprocess_common.sys.mjs";
 
 import { ctypes } from "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs";
 
 var obj = { ctypes };
 Services.scriptloader.loadSubScript(
-  "resource://gre/modules/subprocess/subprocess_shared.js",
+  "moz-src:///toolkit/modules/subprocess/subprocess_shared.js",
   obj
 );
 Services.scriptloader.loadSubScript(
-  "resource://gre/modules/subprocess/subprocess_shared_win.js",
+  "moz-src:///toolkit/modules/subprocess/subprocess_shared_win.js",
   obj
 );
 
@@ -68,7 +68,7 @@ class WinPromiseWorker extends PromiseWorker {
 
 class Process extends BaseProcess {
   static get WORKER_URL() {
-    return "resource://gre/modules/subprocess/subprocess_win.worker.js";
+    return "moz-src:///toolkit/modules/subprocess/subprocess_win.worker.js";
   }
 
   static get WorkerClass() {

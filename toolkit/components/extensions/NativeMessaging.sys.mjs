@@ -26,7 +26,7 @@ const PREF_MAX_WRITE =
 const lazy = XPCOMUtils.declareLazy({
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   NativeManifests: "resource://gre/modules/NativeManifests.sys.mjs",
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
   maxRead: { pref: PREF_MAX_READ, default: MAX_READ },
   maxWrite: { pref: PREF_MAX_WRITE, default: MAX_WRITE },
   portal: {

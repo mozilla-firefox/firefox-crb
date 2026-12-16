@@ -6460,9 +6460,6 @@
       "resource://gre/modules/SubDialog.sys.mjs": [
         "../../../toolkit/modules/SubDialog.sys.mjs"
       ],
-      "resource://gre/modules/Subprocess.sys.mjs": [
-        "../../../toolkit/modules/subprocess/Subprocess.sys.mjs"
-      ],
       "resource://gre/modules/SyncedBookmarksMirror.sys.mjs": [
         "../../../toolkit/components/places/SyncedBookmarksMirror.sys.mjs"
       ],
@@ -6792,15 +6789,6 @@
       ],
       "resource://gre/modules/storage-rust.sys.mjs": [
         "../../../toolkit/components/passwordmgr/storage-rust.sys.mjs"
-      ],
-      "resource://gre/modules/subprocess/subprocess_common.sys.mjs": [
-        "../../../toolkit/modules/subprocess/subprocess_common.sys.mjs"
-      ],
-      "resource://gre/modules/subprocess/subprocess_unix.sys.mjs": [
-        "../../../toolkit/modules/subprocess/subprocess_unix.sys.mjs"
-      ],
-      "resource://gre/modules/subprocess/subprocess_win.sys.mjs": [
-        "../../../toolkit/modules/subprocess/subprocess_win.sys.mjs"
       ],
       "resource://gre/modules/third_party/fathom/fathom.mjs": [
         "../../../toolkit/modules/third_party/fathom/fathom.mjs"

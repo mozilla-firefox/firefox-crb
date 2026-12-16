@@ -26,7 +26,7 @@ add_task(async function test_subprocess_connectRunning() {
     stderr: "pipe",
   });
   let { getSubprocessImplForTest } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
   let worker = getSubprocessImplForTest().Process.getWorker();
   let fds = await worker.call("getFds", [running.id]);
@@ -52,7 +52,7 @@ add_task(async function test_subprocess_connectRunning() {
   // a Pipe on the JS side wraps the FD in a unix.Fd() which ensures a close()
   // is done so close() twice on the same FD is wrong.
   let { libc } = ChromeUtils.importESModule(
-    "resource://gre/modules/subprocess/subprocess_unix.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/subprocess_unix.sys.mjs"
   );
   // unix.Fd() here should ensure there's a close() done.
   const duped_fds = fds.map(e => libc.dup(e));
@@ -81,7 +81,7 @@ add_task(async function test_subprocess_connectRunning() {
 
 add_task(async function test_cleaned_up() {
   let { getSubprocessImplForTest } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
 
   let worker = getSubprocessImplForTest().Process.getWorker();

@@ -13,7 +13,7 @@ const { Schemas } = ChromeUtils.importESModule(
   "resource://gre/modules/Schemas.sys.mjs"
 );
 const { Subprocess } = ChromeUtils.importESModule(
-  "resource://gre/modules/Subprocess.sys.mjs"
+  "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
 );
 const { NativeApp } = ChromeUtils.importESModule(
   "resource://gre/modules/NativeMessaging.sys.mjs"
@@ -29,11 +29,13 @@ if (AppConstants.platform == "win") {
     registry.shutdown();
   });
   ChromeUtils.defineESModuleGetters(this, {
-    SubprocessImpl: "resource://gre/modules/subprocess/subprocess_win.sys.mjs",
+    SubprocessImpl:
+      "moz-src:///toolkit/modules/subprocess/subprocess_win.sys.mjs",
   });
 } else {
   ChromeUtils.defineESModuleGetters(this, {
-    SubprocessImpl: "resource://gre/modules/subprocess/subprocess_unix.sys.mjs",
+    SubprocessImpl:
+      "moz-src:///toolkit/modules/subprocess/subprocess_unix.sys.mjs",
   });
 }
 

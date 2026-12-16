@@ -7,7 +7,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   DBusMockTestUtils: "resource://testing-common/DBusMockTestUtils.sys.mjs",
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
 });
 
 const MM_BUS_NAME = "org.freedesktop.ModemManager1";

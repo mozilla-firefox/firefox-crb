@@ -188,7 +188,7 @@ add_task(
 
 add_task(async function test_cleanup() {
   let { getSubprocessImplForTest } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
 
   let worker = getSubprocessImplForTest().Process.getWorker();

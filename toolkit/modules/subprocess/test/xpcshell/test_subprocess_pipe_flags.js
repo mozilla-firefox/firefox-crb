@@ -12,10 +12,10 @@ const F_GETFL = 3;
 
 add_task(async function test_subprocess_pipe_flags() {
   const { getSubprocessImplForTest } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
   const { libc } = ChromeUtils.importESModule(
-    "resource://gre/modules/subprocess/subprocess_unix.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/subprocess_unix.sys.mjs"
   );
   const { FD_CLOEXEC, O_NONBLOCK } = ChromeUtils.getLibcConstants();
 

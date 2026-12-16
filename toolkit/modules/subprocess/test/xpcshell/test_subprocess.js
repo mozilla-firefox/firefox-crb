@@ -472,7 +472,7 @@ add_task(async function test_subprocess_invalid_json() {
 if (AppConstants.platform == "win") {
   add_task(async function test_subprocess_inherited_descriptors() {
     let { libc, win32 } = ChromeUtils.importESModule(
-      "resource://gre/modules/subprocess/subprocess_win.sys.mjs"
+      "moz-src:///toolkit/modules/subprocess/subprocess_win.sys.mjs"
     );
     const { ctypes } = ChromeUtils.importESModule(
       "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
@@ -811,7 +811,7 @@ add_task(async function test_subprocess_environmentAppend() {
 if (AppConstants.platform !== "win") {
   add_task(async function test_subprocess_nonASCII() {
     const { libc } = ChromeUtils.importESModule(
-      "resource://gre/modules/subprocess/subprocess_unix.sys.mjs"
+      "moz-src:///toolkit/modules/subprocess/subprocess_unix.sys.mjs"
     );
 
     // Use TextDecoder rather than a string with a \xff escape, since
@@ -967,7 +967,7 @@ add_task(
 
 add_task(async function test_cleanup() {
   let { getSubprocessImplForTest } = ChromeUtils.importESModule(
-    "resource://gre/modules/Subprocess.sys.mjs"
+    "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
   );
 
   let worker = getSubprocessImplForTest().Process.getWorker();

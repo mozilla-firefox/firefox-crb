@@ -11,7 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   CrashServiceUtils: "resource://gre/modules/CrashService.sys.mjs",
   Log: "resource://gre/modules/Log.sys.mjs",
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
 });
 
 /**

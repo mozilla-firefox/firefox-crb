@@ -9,7 +9,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 
 // eslint-disable-next-line no-unused-vars
 ChromeUtils.defineESModuleGetters(this, {
-  Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
+  Subprocess: "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs",
 });
 
 // Given the full path to a python executable (pathToPython), this function

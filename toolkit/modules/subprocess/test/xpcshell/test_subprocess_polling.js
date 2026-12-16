@@ -1,7 +1,7 @@
 "use strict";
 
 const { getSubprocessImplForTest } = ChromeUtils.importESModule(
-  "resource://gre/modules/Subprocess.sys.mjs"
+  "moz-src:///toolkit/modules/subprocess/Subprocess.sys.mjs"
 );
 
 let PYTHON;
