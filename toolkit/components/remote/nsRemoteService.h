@@ -90,7 +90,7 @@ class nsRemoteService final : public nsIObserver, public nsIRemoteService {
 
   ~nsRemoteService();
   nsresult SendCommandLine(const nsACString& aProfile, size_t aArgc,
-                           const char** aArgv, bool aRaise);
+                           const char** aArgv, bool aRaise, bool aBlocking);
 
   mozilla::UniquePtr<nsRemoteServer> mRemoteServer;
   nsCString mProgram;
