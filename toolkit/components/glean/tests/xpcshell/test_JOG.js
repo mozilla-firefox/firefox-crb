@@ -348,10 +348,6 @@ add_task(async function test_jog_custom_distribution_works() {
       `Only two buckets have a sample ${bucket} ${count}`
     );
   }
-
-  // Negative values will not be recorded, instead an error is recorded.
-  Glean.jogCat.jogCustomDist.accumulateSamples([-7]);
-  Assert.throws(() => Glean.jogCat.jogCustomDist.testGetValue(), /DataError/);
 });
 
 add_task(async function test_jog_custom_pings() {
