@@ -152,21 +152,31 @@ auto nsTSubstring<T>::StartBulkWriteImpl(size_type aCapacity,
     const size_type neededExtraSpace =
         sizeof(mozilla::StringBuffer) / sizeof(char_type) + 1;
 
+    // Allocations of 1 MiB or more stop this far short of the rounded size,
+    // so that the allocator's trailing guard page does not spill into an
+    // extra MiB of address space, on systems with pages of up to 16 KiB.
+    const size_t MiB = 1 << 20;
+    const size_type hugeMargin = 16 * 1024 / sizeof(char_type);
+
     size_type temp;
     if (aCapacity >= slowGrowthThreshold) {
       size_type minNewCapacity =
           curCapacity + (curCapacity >> 3);  // multiply by 1.125
-      temp = XPCOM_MAX(aCapacity, minNewCapacity) + neededExtraSpace;
+      temp = XPCOM_MAX(aCapacity, minNewCapacity) + neededExtraSpace +
+             hugeMargin;
 
       // Round up to the next multiple of MiB, but ensure the expected
       // capacity doesn't include the extra space required by
       // mozilla::StringBuffer and null-termination.
-      const size_t MiB = 1 << 20;
-      temp = (MiB * ((temp + MiB - 1) / MiB)) - neededExtraSpace;
+      temp = (MiB * ((temp + MiB - 1) / MiB)) - neededExtraSpace - hugeMargin;
     } else {
       // Round up to the next power of two.
-      temp =
-          mozilla::RoundUpPow2(aCapacity + neededExtraSpace) - neededExtraSpace;
+      size_type needed = aCapacity + neededExtraSpace;
+      temp = mozilla::RoundUpPow2(needed);
+      if (temp * sizeof(char_type) >= MiB) {
+        temp = mozilla::RoundUpPow2(needed + hugeMargin) - hugeMargin;
+      }
+      temp -= neededExtraSpace;
     }
 
     newCapacity = XPCOM_MIN(temp, base_string_type::kMaxCapacity);
