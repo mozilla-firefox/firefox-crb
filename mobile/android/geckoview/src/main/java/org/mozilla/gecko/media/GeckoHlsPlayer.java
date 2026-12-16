@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.trackselection.MappingTrackSelector.MappedTrack
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.FutureTask;
@@ -86,6 +87,8 @@ public class GeckoHlsPlayer
   private Handler mMainHandler;
   private HandlerThread mThread;
   private ExoPlayer mPlayer;
+  // Accessed only in GeckoHlsPlayerThread.
+  private DefaultBandwidthMeter mBandwidthMeter;
   private GeckoHlsRendererBase[] mRenderers;
   private DefaultTrackSelector mTrackSelector;
   private ComponentListener mComponentListener;
@@ -727,15 +730,16 @@ public class GeckoHlsPlayer
   }
 
   // Called on GeckoHlsPlayerThread
-  private void createExoPlayer(final String url) {
+  private void createExoPlayer(final String url, final OptionalInt initialNetworkMode) {
     assertTrue(isPlayerThread());
 
     final Context ctx = GeckoAppShell.getApplicationContext();
+    final boolean inIsolatedProcess = GeckoAppShell.isIsolatedProcess();
     mComponentListener = new ComponentListener();
     mComponentEventDispatcher = new ComponentEventDispatcher();
     mDurationUs = 0;
 
-    final DefaultBandwidthMeter bandwidthMeter = new DefaultBandwidthMeter.Builder(ctx).build();
+    mBandwidthMeter = HlsBandwidthMeter.create(ctx, inIsolatedProcess, initialNetworkMode);
 
     // Prepare trackSelector
     mTrackSelector = new DefaultTrackSelector(ctx, new AdaptiveTrackSelection.Factory());
@@ -768,7 +772,7 @@ public class GeckoHlsPlayer
             .setRenderersFactory(renderersFactory)
             .setTrackSelector(mTrackSelector)
             .setLoadControl(dlc)
-            .setBandwidthMeter(bandwidthMeter)
+            .setBandwidthMeter(mBandwidthMeter)
             .build();
     mPlayer.addListener(this);
 
@@ -789,7 +793,10 @@ public class GeckoHlsPlayer
   // =======================================================================
   // Called on Gecko Main Thread
   @Override
-  public synchronized void init(final String url, final BaseHlsPlayer.ResourceCallbacks callback) {
+  public synchronized void init(
+      final String url,
+      final BaseHlsPlayer.ResourceCallbacks callback,
+      final OptionalInt initialNetworkMode) {
     if (DEBUG) {
       Log.d(LOGTAG, " init");
     }
@@ -807,7 +814,31 @@ public class GeckoHlsPlayer
               return;
             }
             mResourceCallbacks = callback;
-            createExoPlayer(url);
+            try {
+              createExoPlayer(url, initialNetworkMode);
+            } catch (final RuntimeException e) {
+              // Partially created resources are freed when the error leads to release().
+              Log.e(LOGTAG, "Failed to create ExoPlayer", e);
+              callback.onError(ResourceError.PLAYER.code());
+            }
+          }
+        });
+  }
+
+  // Called on Gecko Main Thread. Updates follow the initial mode because they are posted after
+  // the creation task.
+  @Override
+  public synchronized void onNetworkModeChanged(final int mode) {
+    if (mReleaseStarted || mMainHandler == null) {
+      return;
+    }
+    mMainHandler.post(
+        () -> {
+          synchronized (GeckoHlsPlayer.this) {
+            if (mReleaseStarted || mBandwidthMeter == null) {
+              return;
+            }
+            HlsBandwidthMeter.applyNetworkMode(mBandwidthMeter, mode);
           }
         });
   }
@@ -1120,6 +1151,7 @@ public class GeckoHlsPlayer
             mARenderer = null;
             mPlayer = null;
           }
+          mBandwidthMeter = null;
           if (mThread != null) {
             mThread.quit();
             mThread = null;

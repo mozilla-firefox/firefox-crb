@@ -5,6 +5,7 @@
 #ifndef HLSDecoder_h_
 #define HLSDecoder_h_
 
+#include "HLSNetworkObserver.h"
 #include "MediaDecoder.h"
 #include "mozilla/java/GeckoHLSResourceWrapperWrappers.h"
 
@@ -58,6 +59,7 @@ class HLSDecoder final : public MediaDecoder {
     return true;
   }
 
+  void OnNetworkModeChanged(HLSNetworkMode aMode);
   void UpdateCurrentPrincipal(nsIPrincipal* aPrincipal);
   void RecordMediaUsage(const nsCString& aMimeType);
 
@@ -68,6 +70,8 @@ class HLSDecoder final : public MediaDecoder {
   java::GeckoHLSResourceWrapper::GlobalRef mHLSResourceWrapper;
   java::GeckoHLSResourceWrapper::Callbacks::GlobalRef mJavaCallbacks;
   RefPtr<HLSResourceCallbacksSupport> mCallbackSupport;
+  // Only set in isolated processes, where Media3 cannot observe the network.
+  RefPtr<HLSNetworkObserver> mNetworkObserver;
   nsCOMPtr<nsIPrincipal> mContentPrincipal;
   // There can be multiple media files loaded for one HLS content. Use this flag
   // to ensure we only record once per content.
