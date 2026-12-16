@@ -335,8 +335,10 @@ tab-split-view-wrapper[dragtarget] {
     color: var(--tab-text-color-hover);
   }
 
-  :root:not([uidensity="compact"], [sidebar-expand-on-hover]) &[pinned] {
-    padding: 0 calc((var(--tab-min-height) - var(--icon-size)) / 2);
+  @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
+    :root:not([uidensity="compact"], [sidebar-expand-on-hover]) &[pinned] {
+      padding: 0 calc((var(--tab-min-height) - var(--icon-size)) / 2);
+    }
   }
 
   &:is([selected], [multiselected]) {
@@ -1269,10 +1271,12 @@ tab-split-view-wrapper[dragtarget] {
       background-position-x: right calc(var(--tab-padding-inline) + var(--icon-size) + 1px);
     }
 
-    :root:not([sidebar-expand-on-hover]) &[pinned] {
-      background-position-x: calc(50% + 11px);
+    @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
+      :root:not([sidebar-expand-on-hover]) &[pinned] {
+        background-position-x: calc(50% + 11px);
+      }
 
-      &:-moz-locale-dir(rtl) {
+      :root:not([sidebar-expand-on-hover]) &[pinned]:-moz-locale-dir(rtl) {
         background-position-x: calc(50% - 11px);
       }
     }
@@ -2794,13 +2798,14 @@ tab-group {
     flex: 0 1 0;
   }
 
-  :root:not([sidebar-expand-on-hover]) & {
-    --tab-padding-inline: calc((var(--tab-collapsed-background-width) + 2 * var(--tab-margin-inline-pinned-expanded) - var(--icon-size)) / 2);
-    @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
-      /* We need these rules to apply at all times when the sidebar.visibility
-      pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-      has not been added to root. There are certain scenarios when that attribute is temporarily
-      removed from root such as when toggling the sidebar to expand with the toolbar button. */
+  @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
+    /* We need these rules to apply at all times when the sidebar.visibility
+    pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
+    has not been added to root. There are certain scenarios when that attribute is temporarily
+    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    :root:not([sidebar-expand-on-hover]) & {
+      --tab-padding-inline: calc((var(--tab-collapsed-background-width) + 2 * var(--tab-margin-inline-pinned-expanded) - var(--icon-size)) / 2);
+
       &::part(items-wrapper) {
         grid-template-columns: repeat(auto-fit, minmax(var(--tab-pinned-min-width), auto));
         display: grid;
@@ -2810,30 +2815,30 @@ tab-group {
       .tab-label-container {
         display: none;
       }
-    }
 
-    .tab-content {
-      justify-content: center;
-    }
-
-    #tabbrowser-tabs {
-      display: grid;
-    }
-
-    #tabbrowser-tabs[expanded] > & {
-      --tab-pinned-min-width: var(--tab-pinned-min-width-expanded);
-
-      .tab-background {
-        margin-inline: var(--tab-margin-inline-pinned-expanded);
+      .tab-content {
+        justify-content: center;
       }
 
-      &::part(items-wrapper) {
-        padding-inline: var(--tab-container-margin-inline-pinned-expanded);
+      #tabbrowser-tabs {
+        display: grid;
       }
 
-      @media (-moz-overlay-scrollbars) {
-        &::part(scrollbox) {
-          --tab-overflow-scrollbar-strip: calc(var(--tab-container-margin-inline-pinned-expanded) + var(--tab-margin-inline-pinned-expanded));
+      #tabbrowser-tabs[expanded] > & {
+        --tab-pinned-min-width: var(--tab-pinned-min-width-expanded);
+
+        .tab-background {
+          margin-inline: var(--tab-margin-inline-pinned-expanded);
+        }
+
+        &::part(items-wrapper) {
+          padding-inline: var(--tab-container-margin-inline-pinned-expanded);
+        }
+
+        @media (-moz-overlay-scrollbars) {
+          &::part(scrollbox) {
+            --tab-overflow-scrollbar-strip: calc(var(--tab-container-margin-inline-pinned-expanded) + var(--tab-margin-inline-pinned-expanded));
+          }
         }
       }
     }
