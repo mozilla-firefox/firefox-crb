@@ -88,6 +88,10 @@ class MFCDMParent final : public PMFCDMParent {
 
   bool IsHardwareDRM() const { return mIsHardwareDRM; }
 
+  // Returns true and counts one injected error if this CDM has not reached
+  // the limit of injected errors that the testing prefs set.
+  bool ShouldInjectErrorForTesting();
+
   // Whether this session is clearlead: its stream begins with clear samples
   // before switching to encrypted, so its first produced frame is clear.
   bool IsClearLead() const;
@@ -245,6 +249,7 @@ class MFCDMParent final : public PMFCDMParent {
   const uint64_t mId;
   bool mIsInited = false;
   bool mIsHardwareDRM = false;
+  uint32_t mInjectedErrorsForTesting = 0;
 
   // Set once when the process starts and never freed, so the manager thread
   // can read them without a lock.
