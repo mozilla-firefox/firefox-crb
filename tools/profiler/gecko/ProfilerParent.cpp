@@ -84,14 +84,19 @@ class ProfileBufferGlobalController final {
     TimeStamp mTimeStamp;
   };
 
-  // Collects the chunks to destroy into aToDestroy rather than destroying them,
-  // so the caller can do so after releasing
-  // sParentChunkManagerAndPendingUpdate; see the destruction loop in
-  // HandleChildChunkManagerUpdate for why.
   void HandleChunkManagerNonFinalUpdate(
       base::ProcessId aProcessId,
-      ProfileBufferControlledChunkManager::Update&& aUpdate,
-      nsTArray<ChunkToDestroy>& aToDestroy);
+      ProfileBufferControlledChunkManager::Update&& aUpdate);
+
+  // While over the limit, with exit profiles counted too, evicts the oldest
+  // released chunks and exit profiles. They are not destroyed here but returned
+  // in aChunksToDestroy and as an exit profile reception time cutoff, so the
+  // caller can destroy them after releasing
+  // sParentChunkManagerAndPendingUpdate; see the destruction loop in
+  // HandleChildChunkManagerUpdate for why.
+  void EvictOverLimit(const nsTArray<ExitProfileInfo>& aExitProfiles,
+                      nsTArray<ChunkToDestroy>& aChunksToDestroy,
+                      TimeStamp& aDiscardExitProfilesUpTo);
 
   const size_t mMaximumBytes;
 
@@ -362,9 +367,17 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
   MOZ_ASSERT(!aUpdate.IsNotUpdate(),
              "HandleChildChunkManagerUpdate should not be given a non-update");
 
-  // Chunks to destroy are collected while holding the lock and destroyed below,
-  // after releasing it.
+  // Taken before sParentChunkManagerAndPendingUpdate, which can be locked
+  // while the profiler lock is held. Exit profiles are only added on this
+  // thread, so none can appear before this update is handled.
+  const nsTArray<ExitProfileInfo> exitProfiles =
+      aUpdate.IsFinal() ? nsTArray<ExitProfileInfo>{}
+                        : profiler_get_exit_profile_infos();
+
+  // Chunks and exit profiles to destroy are collected while holding the lock
+  // and destroyed below, after releasing it.
   nsTArray<ChunkToDestroy> toDestroy;
+  TimeStamp discardExitProfilesUpTo;
   Maybe<uint32_t> parentChunkManagerSession;
 
   {
@@ -418,13 +431,16 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
           !lockedParentChunkManagerAndPendingUpdate->mPendingUpdate.IsFinal());
       HandleChunkManagerNonFinalUpdate(
           mParentProcessId,
-          std::move(lockedParentChunkManagerAndPendingUpdate->mPendingUpdate),
-          toDestroy);
+          std::move(lockedParentChunkManagerAndPendingUpdate->mPendingUpdate));
       lockedParentChunkManagerAndPendingUpdate->mPendingUpdate.Clear();
     }
 
-    HandleChunkManagerNonFinalUpdate(aProcessId, std::move(aUpdate), toDestroy);
+    HandleChunkManagerNonFinalUpdate(aProcessId, std::move(aUpdate));
+
+    EvictOverLimit(exitProfiles, toDestroy, discardExitProfilesUpTo);
   }
+
+  profiler_discard_exit_profiles_up_to(discardExitProfilesUpTo);
 
   // Now that sParentChunkManagerAndPendingUpdate is released, perform the
   // actual chunk destructions. Doing this under the lock would close a
@@ -464,8 +480,7 @@ bool ProfileBufferGlobalController::IsLockedOnCurrentThread() {
 
 void ProfileBufferGlobalController::HandleChunkManagerNonFinalUpdate(
     base::ProcessId aProcessId,
-    ProfileBufferControlledChunkManager::Update&& aUpdate,
-    nsTArray<ChunkToDestroy>& aToDestroy) {
+    ProfileBufferControlledChunkManager::Update&& aUpdate) {
   MOZ_ASSERT(!aUpdate.IsFinal());
   LogUpdate(aProcessId, aUpdate);
 
@@ -522,18 +537,33 @@ void ProfileBufferGlobalController::HandleChunkManagerNonFinalUpdate(
   }
   MOZ_ASSERT(mReleasedTotalBytes == totalReleased);
 #endif  // DEBUG
+}
 
-  while (mUnreleasedTotalBytes + mReleasedTotalBytes > mMaximumBytes &&
-         !mReleasedChunksByTime.IsEmpty()) {
-    // We have reached the global memory limit, and there *are* released chunks
-    // that can be destroyed. Start with the first one, which is the oldest.
-    const TimeStampAndBytesAndPid& oldest = mReleasedChunksByTime[0];
-    LogDeletion(oldest.mProcessId, oldest.mTimeStamp);
-    mReleasedTotalBytes -= oldest.mBytes;
-    aToDestroy.AppendElement(
-        ChunkToDestroy{oldest.mProcessId, oldest.mTimeStamp});
-    mReleasedChunksByTime.RemoveElementAt(0);
+void ProfileBufferGlobalController::EvictOverLimit(
+    const nsTArray<ExitProfileInfo>& aExitProfiles,
+    nsTArray<ChunkToDestroy>& aChunksToDestroy,
+    TimeStamp& aDiscardExitProfilesUpTo) {
+  size_t exitProfilesBytes = 0;
+  for (const ExitProfileInfo& exitProfile : aExitProfiles) {
+    exitProfilesBytes += exitProfile.mBytes;
   }
+
+  const profiler::OverLimitCounts counts = profiler::CountOldestOverLimit(
+      mUnreleasedTotalBytes + mReleasedTotalBytes + exitProfilesBytes,
+      mMaximumBytes, mReleasedChunksByTime, aExitProfiles);
+
+  if (counts.mExitProfiles > 0) {
+    aDiscardExitProfilesUpTo =
+        aExitProfiles[counts.mExitProfiles - 1].mTimeStamp;
+  }
+  for (size_t i = 0; i < counts.mChunks; ++i) {
+    const TimeStampAndBytesAndPid& chunk = mReleasedChunksByTime[i];
+    LogDeletion(chunk.mProcessId, chunk.mTimeStamp);
+    mReleasedTotalBytes -= chunk.mBytes;
+    aChunksToDestroy.AppendElement(
+        ChunkToDestroy{chunk.mProcessId, chunk.mTimeStamp});
+  }
+  mReleasedChunksByTime.RemoveElementsAt(0, counts.mChunks);
 }
 
 /* static */
