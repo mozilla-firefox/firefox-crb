@@ -1134,7 +1134,8 @@ void MFMediaEngineParent::UpdateStatisticsData() {
   // statistic data show the decreasing, which means the media engine has reset
   // the statistic data and started a new one. (That will happens after calling
   // flush internally)
-  if (renderedFrames < mCurrentPlaybackStatisticData.renderedFrames()) {
+  if (renderedFrames < mCurrentPlaybackStatisticData.renderedFrames() ||
+      droppedFrames < mCurrentPlaybackStatisticData.droppedFrames()) {
     mPrevPlaybackStatisticData =
         StatisticData{mPrevPlaybackStatisticData.renderedFrames() +
                           mCurrentPlaybackStatisticData.renderedFrames(),
