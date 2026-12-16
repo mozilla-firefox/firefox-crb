@@ -343,6 +343,11 @@ void MFMediaEngineParent::HandleMediaEngineEvent(
       auto currentTimeInSeconds = mMediaEngine->GetCurrentTime();
       (void)SendUpdateCurrentTime(currentTimeInSeconds);
       UpdateStatisticsData();
+#ifdef MOZ_WMF_CDM
+      if (MaybeInjectErrorForTesting(currentTimeInSeconds)) {
+        break;
+      }
+#endif
       if (mIsFrameServerMode && mMediaEngine->HasVideo()) {
         LONGLONG pts = 0;
         HRESULT hr = mMediaEngine->OnVideoStreamTick(&pts);
@@ -398,6 +403,26 @@ void MFMediaEngineParent::RecordProtectedReadiness(
       static_cast<int64_t>(mProtectedGateWait.ToMilliseconds()),
       readiness.get());
   glean::mfcdm::protected_readiness.Record(Some(std::move(extra)));
+}
+
+bool MFMediaEngineParent::MaybeInjectErrorForTesting(
+    double aCurrentTimeInSeconds) {
+  AssertOnManagerThread();
+  const uint32_t atMs =
+      StaticPrefs::media_wmf_media_engine_test_inject_error_at_ms();
+  if (atMs == 0 || mErrorInjectedForTesting || !mProxyId ||
+      aCurrentTimeInSeconds * 1000.0 < atMs) {
+    return false;
+  }
+  RefPtr<MFCDMParent> cdmParent = MFCDMParent::GetCDMById(*mProxyId);
+  if (!cdmParent || !cdmParent->ShouldInjectErrorForTesting()) {
+    return false;
+  }
+  mErrorInjectedForTesting = true;
+  const HRESULT hr = DXGI_ERROR_DEVICE_REMOVED;
+  LOG("Injecting error hr={:x} for testing at {}s", hr, aCurrentTimeInSeconds);
+  NotifyError(MF_MEDIA_ENGINE_ERR_DECODE, hr);
+  return true;
 }
 
 void MFMediaEngineParent::RecoverProtectedPlayback(HRESULT aResult) {
