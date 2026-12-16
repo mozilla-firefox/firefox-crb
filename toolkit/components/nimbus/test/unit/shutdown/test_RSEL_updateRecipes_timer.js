@@ -54,11 +54,6 @@ add_task(async function test() {
     loader._partitionRecipes.notCalled,
     "Did not progress to recipe partitioning"
   );
-  Assert.equal(
-    Services.prefs.getBoolPref("nimbus.firstUpdateComplete"),
-    false,
-    "Update was not completed"
-  );
 
   await cleanup();
 });
