@@ -3108,7 +3108,6 @@ mozilla::ipc::IPCResult BrowserParent::RecvNavigationFinished() {
 mozilla::ipc::IPCResult BrowserParent::RecvNotifyContentBlockingEvent(
     const uint32_t& aEvent, const RequestData& aRequestData,
     const bool aBlocked, const nsACString& aTrackingOrigin,
-    nsTArray<nsCString>&& aTrackingFullHashes,
     const Maybe<
         mozilla::ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
         aReason,
@@ -3137,8 +3136,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyContentBlockingEvent(
   request->SetCanceledReason(aRequestData.canceledReason());
 
   wgp->NotifyContentBlockingEvent(aEvent, request, aBlocked, aTrackingOrigin,
-                                  aTrackingFullHashes, aReason,
-                                  aCanvasFingerprintingEvent);
+                                  aReason, aCanvasFingerprintingEvent);
 
   return IPC_OK();
 }
