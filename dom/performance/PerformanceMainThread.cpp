@@ -666,7 +666,7 @@ TimeStamp PerformanceMainThread::CreationTimeStamp() const {
 }
 
 DOMHighResTimeStamp PerformanceMainThread::CreationTime() const {
-  return GetDOMTiming()->GetNavigationStart();
+  return GetDOMTiming()->GetNavigationStartHighRes();
 }
 
 void PerformanceMainThread::CreateNavigationTimingEntry() {
