@@ -59,4 +59,22 @@ public enum GeckoProcessType {
       return GeckoProcessType.CONTENT;
     }
   }
+
+  /**
+   * Returns a name for the content process type, as returned from {@link
+   * #determineContentProcessType()}, for use in instrumentation.
+   *
+   * @return The content process process name.
+   */
+  @WrapForJNI
+  private static String contentProcessTypeName() {
+    switch (determineContentProcessType()) {
+      case CONTENT_ISOLATED_WITH_ZYGOTE:
+        return "zygote";
+      case CONTENT_ISOLATED:
+        return "isolated";
+      default:
+        return "privileged";
+    }
+  }
 }
