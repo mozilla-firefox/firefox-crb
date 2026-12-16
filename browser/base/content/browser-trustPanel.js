@@ -12,6 +12,7 @@ ChromeUtils.defineESModuleGetters(this, {
   ContentBlockingAllowList:
     "moz-src:///toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  FaviconUtils: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   FX_MONITOR_OAUTH_CLIENT_ID: "resource://gre/modules/FxAccountsCommon.sys.mjs",
   identifyType:
     "moz-src:///toolkit/components/antitracking/TrackingDBService.sys.mjs",
@@ -25,6 +26,10 @@ ChromeUtils.defineESModuleGetters(this, {
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
   TrustPanelTrackerLogs:
     "moz-src:///browser/components/controlcenter/TrustPanelTrackerLogs.sys.mjs",
+  MerinoManifest:
+    "moz-src:///browser/components/controlcenter/MerinoManifest.sys.mjs",
+  MerinoManifestProvider:
+    "moz-src:///browser/components/controlcenter/MerinoManifest.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
 });
@@ -275,6 +280,7 @@ class TrustPanel {
   #smartblockEmbedTogglesShown = false;
   #closingReason = null;
   #shownAt = null;
+  #topTrackersWithFavicons = [];
 
   #blockers = {
     SocialTracking,
@@ -1126,7 +1132,7 @@ class TrustPanel {
     // trust panel's count:
     this.#updateToolbarTrackerCount();
 
-    this.#updateBlockerView();
+    await this.#updateBlockerView();
   }
 
   #computeTrackerCount(log) {
@@ -1136,6 +1142,53 @@ class TrustPanel {
         "undefined"
     );
     return logEntriesToCount.length;
+  }
+
+  async #getTopBlockedTrackersWithFavicons(log, limit = 3) {
+    const blockedHosts = new Set();
+
+    for (const [origin, actions] of Object.entries(log)) {
+      if (
+        typeof privacyMetricsStatsCategories[identifyType(actions)] ===
+        "undefined"
+      ) {
+        continue;
+      }
+
+      try {
+        const host = MerinoManifestProvider.stripCommonPrefixes(origin);
+        if (host) {
+          blockedHosts.add(host);
+        }
+      } catch {
+        continue;
+      }
+    }
+
+    const trackersWithManifestData = await Promise.all(
+      Array.from(blockedHosts).map(async host => {
+        try {
+          const iconUrl = await MerinoManifest.getIconUrlWithEntityLookup(host);
+          if (!iconUrl) {
+            return null;
+          }
+          return { host, iconUrl };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    // Deduplicate by iconUrl to avoid showing the same company logo multiple times
+    // The manifest is pre-sorted by popularity, so we keep the first occurrence
+    const uniqueTrackers = new Map();
+    for (const tracker of trackersWithManifestData.filter(t => t !== null)) {
+      if (!uniqueTrackers.has(tracker.iconUrl)) {
+        uniqueTrackers.set(tracker.iconUrl, tracker);
+      }
+    }
+
+    return Array.from(uniqueTrackers.values()).slice(0, limit);
   }
 
   #updateToolbarTrackerCount() {
@@ -1255,7 +1308,7 @@ class TrustPanel {
     }
   }
 
-  #updateBlockerView() {
+  async #updateBlockerView() {
     let blocked = [];
     let detected = [];
     for (let blocker of Object.values(this.#blockers)) {
@@ -1267,6 +1320,20 @@ class TrustPanel {
     }
 
     const count = this.#getCumulativeTrackerCount();
+
+    if (this.#isRedesign && count > 0) {
+      try {
+        const contentBlockingLog = JSON.parse(
+          gBrowser.selectedBrowser.getContentBlockingLog()
+        );
+        this.#topTrackersWithFavicons =
+          await this.#getTopBlockedTrackersWithFavicons(contentBlockingLog);
+      } catch {
+        this.#topTrackersWithFavicons = [];
+      }
+    } else {
+      this.#topTrackersWithFavicons = [];
+    }
 
     this.#addButtons("trustpanel-blocked", blocked, true);
     this.#addButtons("trustpanel-detected", detected, false);
@@ -1347,7 +1414,43 @@ class TrustPanel {
           etpOff || !hasTrackers
         );
       }
+
+      this.#updateTrackerFavicons();
     }
+  }
+
+  #updateTrackerFavicons() {
+    if (!this.#isRedesign) {
+      return;
+    }
+
+    const faviconContainer = document.getElementById(
+      "trustpanel-tracker-favicons"
+    );
+
+    // Only show favicons if we have at least 2 recognizable logos
+    if (
+      !this.#topTrackersWithFavicons ||
+      this.#topTrackersWithFavicons.length < 2
+    ) {
+      faviconContainer.replaceChildren();
+      return;
+    }
+
+    faviconContainer.replaceChildren(
+      ...this.#topTrackersWithFavicons.map(tracker => {
+        const img = document.createElement("img");
+        // Use moz-remote-image: to decode remote images outside the parent process
+        img.src = FaviconUtils.getMozRemoteImageURL(tracker.iconUrl, {
+          size: 16,
+          stretch: false,
+        });
+        img.className = "trustpanel-tracker-favicon";
+        img.title = tracker.host;
+        img.alt = "";
+        return img;
+      })
+    );
   }
 
   async #showSecurityPopup() {
