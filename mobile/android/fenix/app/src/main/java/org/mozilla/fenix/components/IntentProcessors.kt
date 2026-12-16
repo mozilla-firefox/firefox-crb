@@ -18,6 +18,8 @@ import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.tabs.CustomTabsUseCases
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.feature.webnotifications.WebNotificationIntentProcessor
+import mozilla.telemetry.glean.private.NoExtras
+import org.mozilla.fenix.GleanMetrics.AppIcon
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.customtabs.FennecWebAppIntentProcessor
 import org.mozilla.fenix.home.intent.FennecBookmarkShortcutsIntentProcessor
@@ -103,7 +105,9 @@ class IntentProcessors(
             StaticShortcutIntentProcessor(
                 StaticShortcutIntentProcessor.ACTION_OPEN_PASSWORD_MANAGER,
                 HomeActivity.OPEN_PASSWORD_MANAGER,
-            ),
+            ) {
+                AppIcon.passwordsTapped.record(NoExtras())
+            },
             StaticShortcutIntentProcessor(
                 StaticShortcutIntentProcessor.ACTION_OPEN_APP_ICON_SETTINGS,
                 HomeActivity.OPEN_APP_ICON_SETTINGS,
