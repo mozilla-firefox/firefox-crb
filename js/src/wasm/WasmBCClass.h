@@ -1943,7 +1943,10 @@ struct BaseCompiler final {
                                           uint32_t areaBase,
                                           uint32_t areaBytes);
   [[nodiscard]] bool emitContNew();
+  void storeSwitchAreaValue(const Stk& src, ValType type, RegPtr area,
+                            uint32_t offset);
   [[nodiscard]] bool emitSuspend();
+  [[nodiscard]] bool emitResume();
 #endif
 };
 
