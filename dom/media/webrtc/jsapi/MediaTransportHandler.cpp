@@ -1557,6 +1557,9 @@ RefPtr<dom::RTCStatsPromise> MediaTransportImplNicer::GetIceStats(
               if (uint16_t v = ToDtlsWireVersion(channelInfo.protocolVersion)) {
                 transport.mTlsVersion.Construct(nsFmtString(u"{:04X}", v));
               }
+              if (channelInfo.keaGroup <= UINT16_MAX) {
+                transport.mTlsGroup.Construct(channelInfo.keaGroup);
+              }
               SSLCipherSuiteInfo info;
               if (SSL_GetCipherSuiteInfo(channelInfo.cipherSuite, &info,
                                          sizeof(info)) == SECSuccess &&
