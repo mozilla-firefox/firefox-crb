@@ -427,6 +427,12 @@ bool MFMediaEngineParent::MaybeInjectErrorForTesting(
 
 void MFMediaEngineParent::RecoverProtectedPlayback(HRESULT aResult) {
   AssertOnManagerThread();
+  if (mProtectedPlaybackRecoveryRequested) {
+    LOG("Protected playback recovery already requested, ignore hr={:x}",
+        aResult);
+    return;
+  }
+  mProtectedPlaybackRecoveryRequested = true;
   LOG("Recovering protected playback, hr={:x}", aResult);
   // SendNotifyHardwareReset drives the content side to tear this engine down
   // and build a fresh one (new IMFMediaEngine + SetSource), which re-drives
@@ -1061,6 +1067,12 @@ void MFMediaEngineParent::EnsureDcompSurfaceHandle() {
   if (FAILED(rv)) {
     if (IsHardwareResetHRESULT(rv)) {
       LOG("GetVideoSwapchainHandle failed with hardware reset hr={:x}", rv);
+#ifdef MOZ_WMF_CDM
+      if (mProxyId) {
+        RecoverProtectedPlayback(rv);
+        return;
+      }
+#endif
       (void)SendNotifyHardwareReset(static_cast<uint32_t>(rv));
     } else {
       LOG("GetVideoSwapchainHandle failed, hr={:x}", rv);
