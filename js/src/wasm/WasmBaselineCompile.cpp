@@ -11490,6 +11490,14 @@ bool BaseCompiler::emitResume() {
     return true;
   }
 
+  return emitResumeCore(typeIndex, handlers, /* throwing = */ false);
+}
+
+// The operands are [args.., cont], or [exn, cont] when throwing (resume_throw
+// and resume_throw_ref), with cont on top.
+bool BaseCompiler::emitResumeCore(uint32_t typeIndex,
+                                  const HandlerExprVector& handlers,
+                                  bool throwing) {
   const FuncType& contFuncType =
       codeMeta_.types->type(typeIndex).contType().funcType();
   const ValTypeVector& contArgs = contFuncType.args();
@@ -11513,11 +11521,54 @@ bool BaseCompiler::emitResume() {
   }
 
   // The switch clobbers all registers, so everything goes to memory first.
-  // The operands stay on the value stack: [args.., cont], cont on top.
+  // The operands stay on the value stack, cont on top.
   sync();
 
+  if (throwing) {
+    // Instance::contThrow validates the continuation. If it catches the
+    // exception, contThrow points its resume target at the catch, so the
+    // switch below lands there. Otherwise it returns -1 and the exception is
+    // raised here. It runs after the resume barrier, and nothing calls into
+    // the VM between it and the switch: the redirected resume target has no
+    // stackmap.
+    RegPtr instance = RegPtr(InstanceReg);
+#  ifndef RABALDR_PIN_INSTANCE
+    needPtr(instance);
+#  endif
+    fr.loadInstancePtr(instance);
+    {
+      RegRef cont = needRef();
+      loadRef(peek(0), cont);
+      RegPtr scratch = needPtr();
+      Label enterBarrier;
+      Label barrierDone;
+      wasm::EmitWasmResumeBarrierGuard(masm, instance, scratch, &enterBarrier);
+      freePtr(scratch);
+      masm.jump(&barrierDone);
+      masm.bind(&enterBarrier);
+      wasm::EmitWasmResumeBarrier(masm, instance, cont);
+      masm.bind(&barrierDone);
+      freeRef(cont);
 
-  const uint32_t numOperands = contArgs.length() + 1;
+      // The barrier clobbers everything but the instance.
+      masm.loadWasmPinnedRegsFromInstance();
+    }
+#  ifndef RABALDR_PIN_INSTANCE
+    freePtr(instance);
+#  endif
+
+    RegRef cont = needRef();
+    loadRef(peek(0), cont);
+    RegRef exn = needRef();
+    loadRef(peek(1), exn);
+    pushRef(cont);
+    pushRef(exn);
+    if (!emitInstanceCall(SASigContThrow)) {
+      return false;
+    }
+  }
+
+  const uint32_t numOperands = throwing ? 2 : contArgs.length() + 1;
   const uint32_t operandBytes = stackConsumed(numOperands);
   const uint32_t dynamicHeightBelowOperands = fr.dynamicHeight() - operandBytes;
 
@@ -11583,8 +11634,9 @@ bool BaseCompiler::emitResume() {
   needSwitchScratch(scratch2);
   needSwitchScratch(scratch3);
 
-  // Mark the continuation's stack if an incremental GC is under way.
-  {
+  // Mark the continuation's stack if an incremental GC is under way. When
+  // throwing, this was done before Instance::contThrow.
+  if (!throwing) {
     RegRef cont = needRef();
     loadRef(peek(0), cont);
 
@@ -11606,7 +11658,7 @@ bool BaseCompiler::emitResume() {
   RegRef cont = needRef();
   loadRef(peek(0), cont);
   RegPtr paramsArea = scratch3;
-  {
+  if (!throwing) {
     Label prepared;
     Label notResumable;
     wasm::EmitPrepareResume(masm, cont, paramsArea, &notResumable);
@@ -11620,7 +11672,7 @@ bool BaseCompiler::emitResume() {
   // needs a register of its own, two for an i64 on a 32 bit target, and only
   // the scratches are left to give up: they are not needed again until the
   // switch itself. paramsArea is scratch3, so it survives.
-  if (!contArgs.empty()) {
+  if (!throwing && !contArgs.empty()) {
     freeSwitchScratch(scratch2);
     freeSwitchScratch(scratch1);
     uint32_t offset = 0;
@@ -11781,6 +11833,128 @@ bool BaseCompiler::emitResume() {
   }
 
   return true;
+}
+
+bool BaseCompiler::emitResumeThrow() {
+  uint32_t typeIndex;
+  uint32_t tagIndex;
+  BaseNothingVector args{};
+  HandlerExprVector handlers;
+  Nothing unusedCont;
+  if (!iter_.readResumeThrow(&typeIndex, &tagIndex, &handlers, &args,
+                             &unusedCont)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+#  ifdef JS_HW_SHADOW_STACK
+  // Instance::contThrow can't yet unwind the shadow stack to a catch's frame.
+  trap(Trap::Unimplemented);
+  deadCode_ = true;
+  return true;
+#  endif
+
+  const TagDesc& tagDesc = codeMeta_.tags[tagIndex];
+  const ResultType& params = tagDesc.type->argResultType();
+  const TagOffsetVector& offsets = tagDesc.type->exceptionArgOffsets();
+  const uint32_t numParams = params.length();
+
+  // Create the exception object, as emitThrow does. The value stack is then
+  // [tag args.., cont, exn].
+#  ifdef RABALDR_PIN_INSTANCE
+  RegPtr instance(InstanceReg);
+#  else
+  RegPtr instance = needPtr();
+  fr.loadInstancePtr(instance);
+#  endif
+  RegRef tag = needRef();
+  loadTag(instance, tagIndex, tag);
+#  ifndef RABALDR_PIN_INSTANCE
+  freePtr(instance);
+#  endif
+  pushRef(tag);
+  if (!emitInstanceCall(SASigExceptionNew)) {
+    return false;
+  }
+
+  // Get registers for exn and data, excluding the prebarrier register.
+  needPtr(RegPtr(PreBarrierReg));
+  RegRef exn = popRef();
+  RegPtr data = needPtr();
+  freePtr(RegPtr(PreBarrierReg));
+  masm.loadPtr(Address(exn, WasmExceptionObject::offsetOfData()), data);
+
+  // Store the tag args, which are below the continuation.
+  for (uint32_t i = 0; i < numParams; i++) {
+    const Stk& arg = peek(numParams - i);
+    if (params[i].kind() == ValType::Ref) {
+      RegPtr valueAddr(PreBarrierReg);
+      needPtr(valueAddr);
+      masm.computeEffectiveAddress(Address(data, offsets[i]), valueAddr);
+      RegRef rv = needRef();
+      loadRef(arg, rv);
+      pushPtr(data);
+      // emitBarrieredStore preserves exn, rv
+      if (!emitBarrieredStore(Some(exn), valueAddr, rv, PreBarrierKind::Normal,
+                              PostBarrierKind::Imprecise)) {
+        return false;
+      }
+      popPtr(data);
+      freeRef(rv);
+    } else {
+      storeSwitchAreaValue(arg, params[i], data, offsets[i]);
+    }
+  }
+  freePtr(data);
+
+  // Replace [tag args.., cont] with [exn, cont].
+  RegRef cont = needRef();
+  loadRef(peek(0), cont);
+  for (uint32_t i = 0; i < numParams + 1; i++) {
+    dropValue();
+  }
+  pushRef(exn);
+  pushRef(cont);
+
+  return emitResumeCore(typeIndex, handlers, /* throwing = */ true);
+}
+
+bool BaseCompiler::emitResumeThrowRef() {
+  uint32_t typeIndex;
+  HandlerExprVector handlers;
+  Nothing unusedExn;
+  Nothing unusedCont;
+  if (!iter_.readResumeThrowRef(&typeIndex, &handlers, &unusedExn,
+                                &unusedCont)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+#  ifdef JS_HW_SHADOW_STACK
+  // Instance::contThrow can't yet unwind the shadow stack to a catch's frame.
+  trap(Trap::Unimplemented);
+  deadCode_ = true;
+  return true;
+#  endif
+
+  // The value stack is [exn, cont]. The exception must not be null.
+  {
+    RegRef exn = needRef();
+    loadRef(peek(1), exn);
+    Label nonNull;
+    masm.branchWasmAnyRefIsNull(false, exn, &nonNull);
+    trap(Trap::NullPointerDereference);
+    masm.bind(&nonNull);
+    freeRef(exn);
+  }
+
+  return emitResumeCore(typeIndex, handlers, /* throwing = */ true);
 }
 
 bool BaseCompiler::emitContBind() {
@@ -12232,6 +12406,16 @@ bool BaseCompiler::emitBody() {
           return iter_.unrecognizedOpcode(&op);
         }
         CHECK_NEXT(emitResume());
+      case uint16_t(Op::ResumeThrow):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitResumeThrow());
+      case uint16_t(Op::ResumeThrowRef):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitResumeThrowRef());
       case uint16_t(Op::ContBind):
         if (!codeMeta_.stackSwitchingEnabled()) {
           return iter_.unrecognizedOpcode(&op);

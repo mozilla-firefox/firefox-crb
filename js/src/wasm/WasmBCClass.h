@@ -1948,6 +1948,11 @@ struct BaseCompiler final {
   [[nodiscard]] bool emitSuspend();
   [[nodiscard]] bool emitResume();
   [[nodiscard]] bool emitContBind();
+  [[nodiscard]] bool emitResumeCore(uint32_t typeIndex,
+                                    const HandlerExprVector& handlers,
+                                    bool throwing);
+  [[nodiscard]] bool emitResumeThrow();
+  [[nodiscard]] bool emitResumeThrowRef();
 #endif
 };
 
