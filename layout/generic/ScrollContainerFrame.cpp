@@ -3380,10 +3380,14 @@ void ScrollContainerFrame::ScrollToImpl(
       nsPresContext::InteractionType::ScrollInteraction, TimeStamp::Now());
 
   // Session history only restores the root scroll position; a non-root restore
-  // re-establishes a position across a reframe, so nothing scrolled.
-  const bool restoringNonRootScrollPosition =
-      aOrigin == ScrollOrigin::Restore && !mIsRoot;
-  if (!restoringNonRootScrollPosition) {
+  // re-establishes a position across a reframe, so nothing scrolled, unless
+  // the restored position differs from the saved one. Whether such a restore
+  // is a scroll is discussed in
+  // https://github.com/w3c/csswg-drafts/issues/15032
+  const bool reestablishedNonRootScrollPosition =
+      aOrigin == ScrollOrigin::Restore && !mIsRoot &&
+      GetLogicalVisualViewportOffset() == mRestorePos;
+  if (!reestablishedNonRootScrollPosition) {
     PostScrollEvent(curPos);
   }
 
