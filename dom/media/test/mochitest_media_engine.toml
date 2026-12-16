@@ -40,6 +40,8 @@ scheme = "https"
 
 ["test_eme_wideinve_l1_installation.html"]
 
+["test_eme_wmfclearkey_engine_recovery.html"]
+
 ["test_eme_wmfclearkey_playback.html"]
 
 ["test_eme_wmfclearkey_seig_key_rotation.html"]
