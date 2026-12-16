@@ -526,7 +526,6 @@ parent:
 
     async NotifyContentBlockingEvent(uint32_t aEvent, RequestData aRequestData,
                                      bool aBlocked, nsCString aTrackingOrigin,
-                                     nsCString[] aTrackingFullHashes,
                                      StorageAccessPermissionGrantedReason? aReason,
                                      CanvasFingerprintingEvent? aCanvasFingerprintingEvent);
 
