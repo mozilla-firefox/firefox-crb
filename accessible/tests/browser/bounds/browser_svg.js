@@ -84,3 +84,137 @@ addAccessibleTask(
   },
   { topLevel: true, iframe: true, remoteIframe: true }
 );
+
+/**
+ * Test bounds of Accessibles inside an <svg> with a viewBox.
+ */
+addAccessibleTask(
+  `
+<svg id="scaled" width="400" height="300" viewBox="0 0 200 150">
+  <a id="link" href="#">
+    <rect id="inLink" aria-label="inLink" width="20" height="10"/>
+  </a>
+  <g id="accG" transform="translate(50, 25)">
+    <title>accG</title>
+    <rect id="inAccG" aria-label="inAccG" x="5" y="2" width="20" height="10"/>
+  </g>
+  <g transform="translate(100, 25)">
+    <g transform="translate(5, 2)">
+      <foreignObject width="60" height="20">
+        <div xmlns="http://www.w3.org/1999/xhtml"><p id="foViewBox">fo</p></div>
+      </foreignObject>
+    </g>
+  </g>
+</svg>
+<svg id="letterboxed" width="400" height="200" viewBox="10 20 100 100"
+     style="padding: 10px; border: 5px solid;">
+  <g id="letterboxedG" transform="translate(10, 10)">
+    <title>letterboxedG</title>
+    <rect id="inLetterboxedG" aria-label="inLetterboxedG" x="120" y="80"
+          width="10" height="10"/>
+    <rect id="inLetterbox" aria-label="inLetterbox" x="-40" y="20" width="10"
+          height="10"/>
+  </g>
+</svg>
+<svg id="stretched" width="400" height="200" viewBox="0 0 100 100"
+     preserveAspectRatio="none">
+  <g id="stretchedG">
+    <title>stretchedG</title>
+    <rect id="inStretchedG" aria-label="inStretchedG" x="10" y="10" width="10"
+          height="10"/>
+  </g>
+</svg>
+<svg width="400" height="300">
+  <svg id="inner" x="10" y="10" width="100" height="100" viewBox="0 0 50 50">
+    <g id="innerG">
+      <title>innerG</title>
+      <rect id="inInnerG" aria-label="inInnerG" x="5" y="5" width="10"
+            height="10"/>
+    </g>
+  </svg>
+</svg>
+  `,
+  async function testViewBox(browser, docAcc) {
+    for (const id of [
+      "scaled",
+      "link",
+      "inLink",
+      "accG",
+      "inAccG",
+      "foViewBox",
+      "letterboxed",
+      "letterboxedG",
+      "inLetterboxedG",
+      "inLetterbox",
+      "stretched",
+      "stretchedG",
+      "inStretchedG",
+      "inner",
+      "innerG",
+      "inInnerG",
+    ]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+
+    info("Changing viewBox");
+    await invokeContentTask(browser, [], () => {
+      content.document
+        .getElementById("scaled")
+        .setAttribute("viewBox", "10 10 100 75");
+    });
+    await waitForContentPaint(browser);
+    for (const id of ["scaled", "link", "inLink", "accG", "inAccG"]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+
+    info("Changing width");
+    await invokeContentTask(browser, [], () => {
+      content.document
+        .getElementById("letterboxed")
+        .setAttribute("width", "300");
+    });
+    await waitForContentPaint(browser);
+    for (const id of [
+      "letterboxed",
+      "letterboxedG",
+      "inLetterboxedG",
+      "inLetterbox",
+    ]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+
+    info("Changing preserveAspectRatio");
+    await invokeContentTask(browser, [], () => {
+      content.document
+        .getElementById("stretched")
+        .setAttribute("preserveAspectRatio", "xMinYMin meet");
+    });
+    await waitForContentPaint(browser);
+    for (const id of ["stretched", "stretchedG", "inStretchedG"]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+
+    info("Changing viewBox on inner <svg>");
+    await invokeContentTask(browser, [], () => {
+      content.document
+        .getElementById("inner")
+        .setAttribute("viewBox", "0 0 100 50");
+    });
+    await waitForContentPaint(browser);
+    for (const id of ["inner", "innerG", "inInnerG"]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+
+    info("Changing preserveAspectRatio on inner <svg>");
+    await invokeContentTask(browser, [], () => {
+      content.document
+        .getElementById("inner")
+        .setAttribute("preserveAspectRatio", "none");
+    });
+    await waitForContentPaint(browser);
+    for (const id of ["inner", "innerG", "inInnerG"]) {
+      await testBoundsWithContent(docAcc, id, browser);
+    }
+  },
+  { topLevel: true, iframe: true, remoteIframe: true }
+);
