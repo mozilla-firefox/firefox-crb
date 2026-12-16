@@ -135,7 +135,7 @@ void DefineGlobals();
 
 // Number of all the small-allocated classes
 #define NUM_SMALL_CLASSES \
-  (kNumQuantumClasses + kNumQuantumWideClasses + gNumSubPageClasses)
+  (kNumQuantumClasses + kNumQuantumWideClasses + mozilla::gNumSubPageClasses)
 
 // Return the chunk address for allocation address a.
 static inline arena_chunk_t* GetChunkForPtr(const void* aPtr) {
