@@ -14,8 +14,11 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
  * @typedef {object} ToolbarAction
- * @property {string} label - Button text.
- * @property {string} iconSrc - Icon shown before the label.
+ * @property {string} [label] - Text supplied by the action.
+ * @property {string} [l10nId] - Fluent id for the button's text or tooltip.
+ * @property {string} [iconSrc] - Icon shown before the label.
+ * @property {boolean} [busy] - Whether clicking it does nothing until its
+ *   work finishes. The button keeps the focus, unlike a disabled one.
  * @property {boolean} [supportsMiddleClick] - Whether middle click runs it.
  * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
  *   defers another activation until a returned promise settles.
