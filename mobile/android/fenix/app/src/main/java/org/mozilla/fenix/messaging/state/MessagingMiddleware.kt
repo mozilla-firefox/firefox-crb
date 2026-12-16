@@ -61,7 +61,7 @@ class MessagingMiddleware(
 
             is MessageDisplayed -> onMessageDisplayed(store, action.id)
 
-            is MessageClicked -> onMessageClicked(store, action.id)
+            is MessageClicked -> onMessageClicked(store, action.id, action.actionName)
 
             is MessageDismissed -> onMessageDismissed(store, action.id)
 
@@ -104,11 +104,12 @@ class MessagingMiddleware(
     private fun onMessageClicked(
         store: AppStoreMiddlewareContext,
         id: String,
+        actionName: String,
     ) {
         val message = findMessage(store, id) ?: return
         // Update Nimbus storage.
         coroutineScope.launch {
-            controller.onMessageClicked(message)
+            controller.onMessageClicked(message, actionName)
         }
         // Update app state.
         store.dispatch(UpdateMessages(removeMessage(store, id)))
