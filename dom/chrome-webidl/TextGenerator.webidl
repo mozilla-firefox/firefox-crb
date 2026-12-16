@@ -48,6 +48,12 @@ dictionary TextGeneratorCreateOptions {
   /** Quantized values require flashAttn, which llama.cpp enforces. */
   TextGenerationKVCacheDtype kvCacheDtype = "f16";
   boolean flashAttn = false;
+  /**
+   * Repack weights at load into the CPU backend's interleaved layouts: faster
+   * CPU inference for Q4_0, Q8_0 and some K-quants, slower load, and a second
+   * copy of a token embedding tied to the output.
+   */
+  boolean useExtraBufts = false;
   /** Names the feature asking, in profiler markers only. */
   UTF8String featureId = "";
   HWInferencePlacement placement = {};
