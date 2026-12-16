@@ -350,17 +350,16 @@ class TLSManager {
       return nullptr;
     }
 
-    TLSThread* thread = TLSThread::GetThread();
-    if (!thread) {
-      return nullptr;
-    }
+    return TLSThread::GetThread();
+  }
 
+  void MaybeUpdate(TLSThread* aThread) {
     // Read the version without disturbing the ref count since this is the
     // hot path, cast it to void to show that it won't be defererenced.
     MOZ_PUSH_IGNORE_THREAD_SAFETY
     void* first_read = mVersion.get();
     MOZ_POP_THREAD_SAFETY
-    if (MOZ_UNLIKELY(thread->NeedsUpdate(first_read))) {
+    if (MOZ_UNLIKELY(aThread->NeedsUpdate(first_read))) {
       RefPtr<TLSVersion> version;
       {
         AutoLock lock(mMutex);
@@ -368,10 +367,8 @@ class TLSManager {
         version = mVersion.get();
       }
       // Run update without the lock.
-      thread->Update(version);
+      aThread->Update(version);
     }
-
-    return thread;
   }
 
   // Create a new TLS variable.

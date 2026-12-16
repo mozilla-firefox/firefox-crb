@@ -1182,8 +1182,10 @@ static void* thread_dispose_arena_routine(void* _data) {
   // goto Step 2 then resume Step 3 here
   data->barrier.yield(1);
 
-  // Use any arena which should free the above arena.
-  ptr = malloc(37);
+  // Use any arena which should free the above arena.  This needs to be a
+  // "large" allocation to guantee that it'll hit a code path that includes
+  // gTLS.MaybeUpdate().
+  ptr = malloc(100000);
 
   // This ensures that the compiler won't optimise the malloc/free away.
   jemalloc_ptr_info_t info;

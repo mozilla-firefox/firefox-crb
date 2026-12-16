@@ -305,6 +305,10 @@ class ArenaCollection {
   // fully-removed and destroyed until after the least reference is released.
   void RemoveArena(RefPtr<arena_t>& aArena) MOZ_EXCLUDES(mLock) {
     TLSThread* thread = gTLS.GetThread();
+    if (thread) {
+      gTLS.MaybeUpdate(thread);
+    }
+
     MutexAutoLock lock(mLock);
     RefTree* tree = aArena->mIsPrivate ? &mPrivateArenas : &mArenas;
 
@@ -2351,6 +2355,7 @@ arena_run_t* arena_t::GetNonFullBinRun(arena_bin_t* aBin, TLSThread* aThread) {
       // mozjemalloc.  But this is a reasonable place to put work that needs to
       // get done "often" but not "all the time" for the small malloc path.
       if (aThread) {
+        gTLS.MaybeUpdate(aThread);
         UpdateSharedStats(aThread);
       }
     }
@@ -2569,6 +2574,11 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
 
 void* arena_t::MallocLarge(size_t aSize, bool aZero) {
   void* ret;
+
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 
   // Large allocation.
   aSize = PAGE_CEILING(aSize);
@@ -3029,6 +3039,7 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
     // mozjemalloc.  But this is a reasonable place to put work that needs to
     // get done "often" but not "all the time" for the small malloc path.
     if (stats) {
+      gTLS.MaybeUpdate(aThread);
       UpdateSharedStats(stats);
     }
   } else if (run->mNumFree == 1) {
@@ -3080,6 +3091,7 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
   purge_action_t purge_action;
   arena_chunk_t* chunk_to_dealloc;
   bool is_dying_and_empty;
+  bool large;
   {
     MOZ_DIAGNOSTIC_ASSERT(arena->mLock.SafeOnThisThread());
     MaybeMutexAutoLock lock(arena->mLock);
@@ -3090,7 +3102,8 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
         "Freeing in a page with bad bits.");
     MOZ_RELEASE_ASSERT((mapelm->bits & CHUNK_MAP_ALLOCATED) != 0,
                        "Double-free?");
-    if ((mapelm->bits & CHUNK_MAP_LARGE) == 0) {
+    large = (mapelm->bits & CHUNK_MAP_LARGE) != 0;
+    if (!large) {
       // Small allocation.
       arena->DallocSmall(chunk, aPtr, mapelm, thread);
     } else {
@@ -3118,6 +3131,10 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
     // This arena has just become empty, we need to remove the reference that
     // was added by RemoveArena().
     arena->Release();
+  }
+
+  if (large && thread) {
+    gTLS.MaybeUpdate(thread);
   }
 }
 
@@ -3204,6 +3221,11 @@ void arena_t::RallocShrinkLarge(arena_chunk_t* aChunk, void* aPtr, size_t aSize,
     purge_action = ShouldStartPurge();
   }
   MayDoOrQueuePurge(purge_action, "RallocShrinkLarge");
+
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 }
 
 // Returns whether reallocation was successful.
@@ -3211,6 +3233,11 @@ bool arena_t::RallocGrowLarge(arena_chunk_t* aChunk, void* aPtr, size_t aSize,
                               size_t aOldSize) {
   size_t pageind = (uintptr_t(aPtr) - uintptr_t(aChunk)) >> gPageSize2Pow;
   size_t npages = aOldSize >> gPageSize2Pow;
+
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 
   size_t num_dirty_before, num_dirty_after;
   {
@@ -3531,6 +3558,10 @@ static void huge_init() MOZ_REQUIRES(gInitLock) {
 }
 
 void* arena_t::MallocHuge(size_t aSize, bool aZero) {
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
   return PallocHuge(aSize, kChunkSize, aZero);
 }
 
@@ -3603,6 +3634,11 @@ void* arena_t::PallocHuge(size_t aSize, size_t aAlignment, bool aZero) {
 void* arena_t::RallocHuge(void* aPtr, size_t aSize, size_t aOldSize) {
   void* ret;
   size_t copysize;
+
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 
   // Avoid moving the allocation if the size class would not change.
   if (aOldSize > gMaxLargeClass &&
@@ -3698,6 +3734,11 @@ static void huge_dalloc(void* aPtr, arena_t* aArena) {
   arena_chunk_dealloc(node->mArena->mChunkAllocator, node->mAddr, mapped);
 
   delete node;
+
+  TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 }
 
 // Returns whether the allocator was successfully initialized.
@@ -4217,6 +4258,9 @@ inline void MozJemalloc::jemalloc_stats_internal(
   aStats->bookkeeping += base_stats.mCommitted;
 
   TLSThread* thread = gTLS.GetThread();
+  if (thread) {
+    gTLS.MaybeUpdate(thread);
+  }
 
   ArenaCollection::ArenaRefVector arenas;
   {
