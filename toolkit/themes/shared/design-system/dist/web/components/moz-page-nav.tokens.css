@@ -30,7 +30,7 @@
     --page-nav-focus-padding: calc(var(--focus-outline-offset) + var(--focus-outline-width));
     --page-nav-gap: var(--space-large);
     --page-nav-heading-logo-size: var(--icon-size-large);
-    --page-nav-hr-background-color: var(--border-color-deemphasized);
+    --page-nav-hr-border-color: var(--border-color-deemphasized);
     --page-nav-margin-block-start: var(--page-space-block-start);
     --page-nav-margin-inline-start: 40px;
   }

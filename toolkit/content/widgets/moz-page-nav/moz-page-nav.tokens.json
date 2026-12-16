@@ -107,9 +107,15 @@
     }
   },
   "hr": {
-    "background": {
+    "border": {
       "color": {
-        "value": "{border.color.@base}"
+        "value": {
+          "default": "{border.color.@base}",
+          "nova": {
+            "comment": "Figma still exports this token as hr/background/color",
+            "value": "{border.color.deemphasized.@base}"
+          }
+        }
       }
     }
   },

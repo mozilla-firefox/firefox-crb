@@ -1460,7 +1460,7 @@
     "dark": "{Theme$color/accent/primary}",
     "forcedColors": "{Theme$color/accent/primary}"
   },
-  "page-nav/hr/background/color": {
+  "page-nav/hr/border/color": {
     "light": "{Theme$border/color}",
     "dark": "{Theme$border/color}",
     "forcedColors": "{Theme$border/color}"

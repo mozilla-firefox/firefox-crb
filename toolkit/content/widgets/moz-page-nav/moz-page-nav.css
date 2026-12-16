@@ -101,9 +101,10 @@ nav {
 hr {
   width: 100%;
   margin: 0;
-  height: 1px;
   border: 0;
-  background-color: var(--page-nav-hr-background-color);
+  /* 0.01px rounds up to one device pixel, so the separator stays a hairline
+     at every display scale. */
+  border-block-start: 0.01px solid var(--page-nav-hr-border-color);
   flex-shrink: 0;
 
   @container style(--page-nav-collapsed: collapsed) {

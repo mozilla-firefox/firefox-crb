@@ -69,12 +69,5 @@
         "value": "{focus.outline.offset}"
       }
     }
-  },
-  "hr": {
-    "background": {
-      "color": {
-        "value": "{border.color.deemphasized.@base}"
-      }
-    }
   }
 }
