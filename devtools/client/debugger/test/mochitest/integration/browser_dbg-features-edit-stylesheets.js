@@ -65,6 +65,9 @@ add_task(async function testEditingStyleSheets() {
   const color = "powderblue";
   await assertEditorContent(dbg, `body { background-color: ${color}; }`);
 
+  info("Check that the stylesheet is editable");
+  await assertFileIsReadOnly(dbg, false);
+
   info("Change the value of the background color property in the editor");
   await editSelectedSourceContent(dbg, 1, 35, color.length, "green");
 
