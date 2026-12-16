@@ -304,6 +304,7 @@ class ArenaCollection {
   // jemalloc_stats() continues to gather data from them.  The arena won't be
   // fully-removed and destroyed until after the least reference is released.
   void RemoveArena(RefPtr<arena_t>& aArena) MOZ_EXCLUDES(mLock) {
+    TLSThread* thread = gTLS.GetThread();
     MutexAutoLock lock(mLock);
     RefTree* tree = aArena->mIsPrivate ? &mPrivateArenas : &mArenas;
 
@@ -312,6 +313,7 @@ class ArenaCollection {
     {
       MutexAutoLock lock(aArena->mLock);
       aArena->mIsDying = true;
+      aArena->DestroyTLS(thread);
       if (!aArena->IsEmpty()) {
         // Add ref the arena if its non-empty, when it becomes empty the
         // reference will be removed.
@@ -1544,9 +1546,21 @@ void arena_t::UpdateSharedStats(arena_thread_stats_t* stats) {
   stats->operations = 0;
 }
 
+void arena_t::DestroyTLS(TLSThread* aThread) {
+  if (aThread) {
+    UpdateSharedStats(aThread);
+  }
+  mThreadStats.PrepareForDeath();
+}
+
 arena_thread_stats_t::~arena_thread_stats_t() {
-  MutexAutoLock lock(mArena->mLock);
-  mArena->UpdateSharedStats(this);
+  // The stats object needs to be released when a thread is destroyed, so it
+  // must access and lock the arena.  However it can be safely destroyed
+  // while holding the arena lock by first running UpdateSharedStats().
+  if (operations) {
+    MutexAutoLock lock(mArena->mLock);
+    mArena->UpdateSharedStats(this);
+  }
 }
 
 arena_chunk_t* arena_t::PurgeGetSpareChunk(PurgeStats& aStats)
@@ -2979,6 +2993,28 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
   arena_run_reg_dalloc(run, bin, aPtr, size);
   run->mNumFree++;
 
+  arena_thread_stats_t* stats = nullptr;
+  if (aThread) {
+    stats = mThreadStats[aThread].get();
+    if (!stats && !mIsDying) {
+      // Create the stats object for this thread.
+      mThreadStats[aThread] = std::make_unique<arena_thread_stats_t>(this);
+      stats = mThreadStats[aThread].get();
+    }
+  }
+
+  if (stats) {
+    // This is still done within the lock, doing it outside the lock adds
+    // too much incidental complexity.  This will probably change in the
+    // future.
+    stats->freed_small += size;
+    stats->operations++;
+  } else {
+    // TLS data isn't available.
+    mSharedStats.freed_small += size;
+    mSharedStats.operations++;
+  }
+
   if (run->mNumFree == bin->mRunNumRegions) {
     // This run is entirely freed, remove it from our bin.
 #if defined(MOZ_DIAGNOSTIC_ASSERT_ENABLED)
@@ -2992,8 +3028,8 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
     // There isn't yet a proper distinction between fast and slow path in
     // mozjemalloc.  But this is a reasonable place to put work that needs to
     // get done "often" but not "all the time" for the small malloc path.
-    if (aThread) {
-      UpdateSharedStats(aThread);
+    if (stats) {
+      UpdateSharedStats(stats);
     }
   } else if (run->mNumFree == 1) {
     // This is first slot we freed from this run, start tracking.
@@ -3008,22 +3044,6 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
   // In general we cannot foresee the future, so any order we choose might
   // perform different for different use cases and needs to be balanced with
   // the book-keeping overhead via measurements.
-
-  if (aThread) {
-    // This is still done within the lock, doing it outside the lock adds
-    // too much incidental complexity.  This will probably change in the
-    // future.
-    if (!mThreadStats[aThread]) {
-      mThreadStats[aThread] = std::make_unique<arena_thread_stats_t>(this);
-    }
-    UniquePtr<arena_thread_stats_t>& stats = mThreadStats[aThread];
-    stats->freed_small += size;
-    stats->operations++;
-  } else {
-    // TLS data isn't available.
-    mSharedStats.freed_small += size;
-    mSharedStats.operations++;
-  }
 }
 
 void arena_t::DallocLarge(arena_chunk_t* aChunk, void* aPtr) {
@@ -3407,10 +3427,6 @@ arena_t::arena_t(arena_params_t* aParams, bool aIsPrivate)
 }
 
 arena_t::~arena_t() {
-  // Note that this does not clean up the thread local stats.  A future patch
-  // will ensure that arena cannot be destroyed until all its thread local data
-  // has been cleaned up.
-
   MaybeMutexAutoLock lock(mLock);
 
   MOZ_RELEASE_ASSERT(IsEmpty(), "Arena is not empty");

@@ -5,9 +5,78 @@
 #ifndef REF_PTR_UTILS_H
 #define REF_PTR_UTILS_H
 
+#include <atomic>
+
 #include "mozilla/Atomics.h"
 
 #include "BaseAlloc.h"
+
+// Like RefPtr but some operations are atomic.
+//
+// This is used by TLS.h, it is updated while holding a lock but allows
+// reading without the lock.  It probably needs more work before it can be
+// used more generally.
+//
+// DANGER!  This does not protect against:
+//  * Concurrent updates.
+//  * Inconsistent reads.
+template <class T>
+class AtomicRefPtr {
+ private:
+  std::atomic<T*> mRawPtr = nullptr;
+
+  void assign_with_AddRef(T* aRawPtr) {
+    if (aRawPtr) {
+      aRawPtr->AddRef();
+    }
+    assign_assuming_AddRef(aRawPtr);
+  }
+
+  void assign_assuming_AddRef(T* aNewPtr) {
+    // Relaxed is not safe against concurrent updates.
+    T* oldPtr = mRawPtr.exchange(aNewPtr, std::memory_order_relaxed);
+    if (oldPtr) {
+      oldPtr->Release();
+    }
+  }
+
+ public:
+  constexpr AtomicRefPtr() {}
+  AtomicRefPtr(const AtomicRefPtr<T>& aPtr) { assign_with_AddRef(aPtr.get()); }
+
+  ~AtomicRefPtr() {
+    T* oldPtr = mRawPtr.load(std::memory_order_relaxed);
+    if (oldPtr) {
+      oldPtr->Release();
+    }
+  }
+
+  AtomicRefPtr<T>& operator=(const AtomicRefPtr<T>& aPtr) {
+    assign_with_AddRef(aPtr.get());
+    return *this;
+  }
+  AtomicRefPtr<T>& operator=(T* aPtr) {
+    assign_with_AddRef(aPtr);
+    return *this;
+  }
+  AtomicRefPtr<T>& operator=(const RefPtr<T>& aPtr) {
+    assign_with_AddRef(aPtr.get());
+    return *this;
+  }
+
+  // Writing correct move constructor and assignment would require an atomic
+  // exchange.
+  AtomicRefPtr(AtomicRefPtr<T>&&) = delete;
+  AtomicRefPtr<T>& operator=(AtomicRefPtr<T>&&) = delete;
+
+  T* get() const { return mRawPtr.load(std::memory_order_relaxed); }
+
+  operator T*() const& { return get(); }
+
+  operator T*() const&& = delete;
+
+  T* operator->() const MOZ_NO_ADDREF_RELEASE_ON_RETURN { return get(); }
+};
 
 // A mixin class for atomic ref counting that's safe to use in the
 // allocator, it works with RefPtr.  Your case should probably also inherit
