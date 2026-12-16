@@ -21335,8 +21335,6 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccess(
     return promise.forget();
   }
 
-  // Get pointers to some objects that will be used in the async portion
-  RefPtr<BrowsingContext> bc = GetBrowsingContext();
   if (!inner->GetOuterWindow()) {
     ConsumeUserGestureAndRejectRequestStorageAccessPromise(promise);
     return promise.forget();
@@ -21361,18 +21359,31 @@ already_AddRefed<mozilla::dom::Promise> Document::RequestStorageAccess(
     }
   }
 
-  // Step 5. Start an async call to request storage access. This will either
-  // perform an automatic decision or notify the user, then perform some follow
-  // on work changing state to reflect the result of the API. If it resolves,
-  // the request was granted. If it rejects it was denied.
-  StorageAccessAPIHelper::RequestStorageAccessAsyncHelper(
-      this, inner, bc, NodePrincipal(),
-      self->HasValidTransientUserGestureActivation(), true, true,
-      ContentBlockingNotifier::eStorageAccessAPI, true)
+  // Step 5. Ask the parent process to decide the request. It either grants
+  // automatically, prompts the user, or denies, and stores the permission
+  // before answering. If it resolves, the request was granted.
+  StorageAccessAPIHelper::SendStorageAccessRequest(
+      inner, nullptr, ContentBlockingNotifier::eStorageAccessAPI,
+      self->HasValidTransientUserGestureActivation(), true, true)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [inner] { return inner->SaveStorageAccessPermissionGranted(); },
-          [] {
+          [inner,
+           self](const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                     ResolveOrRejectValue& aValue) {
+            using Result = StorageAccessAPIHelper::StorageAccessRequestResult;
+            Result result =
+                aValue.IsResolve() ? aValue.ResolveValue() : Result::eDenied;
+            if (result == Result::eAllowed ||
+                result == Result::eAllowedAutoGrant) {
+              return inner->SaveStorageAccessPermissionGranted();
+            }
+            if (result == Result::eDeniedNoUserActivation) {
+              nsContentUtils::ReportToConsole(
+                  nsIScriptError::errorFlag,
+                  nsLiteralCString("requestStorageAccess"), self,
+                  PropertiesFile::DOM_PROPERTIES,
+                  "RequestStorageAccessUserGesture");
+            }
             return GenericPromise::CreateAndReject(NS_ERROR_FAILURE, __func__);
           })
       ->Then(
