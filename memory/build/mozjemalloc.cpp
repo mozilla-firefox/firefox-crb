@@ -1529,6 +1529,12 @@ size_t arena_t::ExtraCommitPages(size_t aReqPages, size_t aRemainingPages) {
 }
 #endif
 
+void arena_t::UpdateSharedStats(TLSThread* aThread) {
+  if (mThreadStats.Get(aThread)) {
+    UpdateSharedStats(mThreadStats.Get(aThread));
+  }
+}
+
 void arena_t::UpdateSharedStats(arena_thread_stats_t* stats) {
   mSharedStats.allocated_small += stats->allocated_small;
   stats->allocated_small = 0;
@@ -2313,7 +2319,7 @@ arena_run_t* arena_t::GetNewEmptyBinRun(arena_bin_t* aBin) {
   return run;
 }
 
-arena_run_t* arena_t::GetNonFullBinRun(arena_bin_t* aBin) {
+arena_run_t* arena_t::GetNonFullBinRun(arena_bin_t* aBin, TLSThread* aThread) {
   auto mrf_head = aBin->mNonFullRuns.begin();
   if (mrf_head) {
     // Take the head and if we are going to fill it, remove it from our list.
@@ -2321,6 +2327,13 @@ arena_run_t* arena_t::GetNonFullBinRun(arena_bin_t* aBin) {
     MOZ_DIAGNOSTIC_ASSERT(run->mMagic == ARENA_RUN_MAGIC);
     if (run->mNumFree == 1) {
       aBin->mNonFullRuns.remove(run);
+
+      // There isn't yet a proper distinction between fast and slow path in
+      // mozjemalloc.  But this is a reasonable place to put work that needs to
+      // get done "often" but not "all the time" for the small malloc path.
+      if (aThread) {
+        UpdateSharedStats(aThread);
+      }
     }
     return run;
   }
@@ -2492,7 +2505,7 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
                (mIsPRNGInitializing && !isInitializingThread));
 
     num_dirty_before = mNumDirty;
-    run = GetNonFullBinRun(bin);
+    run = GetNonFullBinRun(bin, thread);
     num_dirty_after = mNumDirty;
     mMinimumNumDirty = std::min(mMinimumNumDirty, mNumDirty);
     if (MOZ_UNLIKELY(!run)) {
@@ -2507,17 +2520,19 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
       return nullptr;
     }
 
-    if (thread) {
-      arena_thread_stats_t* stats = mThreadStats.Get(thread);
-      stats->allocated_small += aSize;
-      stats->operations++;
-      UpdateSharedStats(stats);
-    } else {
+    if (!thread) {
       // TLS data isn't available, likely because this thread is dying.
       mSharedStats.allocated_small += aSize;
       mSharedStats.operations++;
     }
   }
+
+  if (thread) {
+    arena_thread_stats_t* stats = mThreadStats.Get(thread);
+    stats->allocated_small += aSize;
+    stats->operations++;
+  }
+
   if (num_dirty_after < num_dirty_before) {
     NotifyPageReuse();
   }
@@ -2965,6 +2980,13 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
     bin->mNonFullRuns.remove(run);
     DallocRun(run, true);
     bin->mNumRuns--;
+
+    // There isn't yet a proper distinction between fast and slow path in
+    // mozjemalloc.  But this is a reasonable place to put work that needs to
+    // get done "often" but not "all the time" for the small malloc path.
+    if (aThread) {
+      UpdateSharedStats(aThread);
+    }
   } else if (run->mNumFree == 1) {
     // This is first slot we freed from this run, start tracking.
     MOZ_ASSERT(!bin->mNonFullRuns.ElementProbablyInList(run));
@@ -2980,10 +3002,12 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
   // the book-keeping overhead via measurements.
 
   if (aThread) {
+    // This is still done within the lock, doing it outside the lock adds
+    // too much incidental complexity.  This will probably change in the
+    // future.
     arena_thread_stats_t* stats = mThreadStats.Get(aThread);
     stats->freed_small += size;
     stats->operations++;
-    UpdateSharedStats(stats);
   } else {
     // TLS data isn't available.
     mSharedStats.freed_small += size;
@@ -3046,6 +3070,9 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
     // If there is more than one spare chunk then return an excess chunk.
     chunk_to_dealloc = arena->GetExcessSpareChunk();
     purge_action = arena->ShouldStartPurge();
+    // Note that IsEmpty() is only executed for dying arenas, it iterates
+    // all bins and therefore isn't trivial. So we rely on the
+    // short-circuiting on && here.
     is_dying_and_empty = arena->mIsDying && arena->IsEmpty();
 
   }  // unlock the arena
@@ -4189,7 +4216,7 @@ inline void MozJemalloc::jemalloc_stats_internal(
     {
       MaybeMutexAutoLock lock(arena->mLock);
       if (thread) {
-        arena->UpdateSharedStats(arena->mThreadStats.Get(thread));
+        arena->UpdateSharedStats(thread);
       }
 
       arena_mapped = arena->mSharedStats.mapped;
@@ -4240,7 +4267,6 @@ inline void MozJemalloc::jemalloc_stats_internal(
     }
 
     MOZ_ASSERT(arena_mapped >= arena_committed);
-    MOZ_ASSERT(arena_committed >= arena_allocated + arena_dirty);
 
     aStats->mapped += arena_mapped;
     aStats->allocated += arena_allocated;
@@ -4251,8 +4277,6 @@ inline void MozJemalloc::jemalloc_stats_internal(
     // allocated.  If you change this definition please update
     // memory/replace/logalloc/replay/Replay.cpp's jemalloc_stats calculation of
     // committed.
-    MOZ_ASSERT(arena_committed >=
-               (arena_allocated + arena_dirty + arena_unused + arena_headers));
     aStats->unknown += arena_committed - arena_allocated - arena_dirty -
                        arena_unused - arena_headers;
     aStats->bin_unused += arena_unused;
@@ -4297,6 +4321,7 @@ inline void MozJemalloc::jemalloc_stats_lite(jemalloc_stats_lite_t* aStats) {
     MOZ_ASSERT(huge_mapped >= huge_allocated);
   }
 
+  TLSThread* thread = gTLS.GetThread();
   ArenaCollection::ArenaRefVector arenas;
   {
     MutexAutoLock lock(gArenas.mLock);
@@ -4311,6 +4336,15 @@ inline void MozJemalloc::jemalloc_stats_lite(jemalloc_stats_lite_t* aStats) {
     // We don't need to lock the arena to access these fields.
     aStats->allocated_bytes += arena->AllocatedBytes();
     aStats->num_operations += arena->Operations();
+
+    // Without locking the arena, we also query the thread local stats.  It
+    // isn't enough to get consistent results across multiple threads, but it
+    // helps.
+    if (thread) {
+      arena_thread_stats_t* stats = arena->mThreadStats.Get(thread);
+      aStats->allocated_bytes += stats->allocated_small - stats->freed_small;
+      aStats->num_operations += stats->operations;
+    }
   }
 }
 
