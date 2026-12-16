@@ -84,6 +84,7 @@
 #include "mozilla/SchedulerGroup.h"
 #include "mozilla/SnappyCompressOutputStream.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/UniquePtr.h"
@@ -1256,6 +1257,8 @@ class DatabaseConnection final : public CachingDatabaseConnection {
   // the WAL auto-checkpoint deferred during it. Checkpoints copy the frames of
   // all earlier transactions, so they must never run with synchronous = OFF.
   nsresult RestoreDefaultDurability();
+
+  Result<int32_t, nsresult> GetSynchronousMode();
 
   Result<uint32_t, nsresult> GetFreelistCount(
       CachedStatement& aCachedStatement);
@@ -7242,40 +7245,46 @@ nsresult DatabaseConnection::CheckpointInternal(CheckpointMode aMode) {
 
   QM_TRY(MOZ_TO_RESULT(RestoreDefaultDurability()));
 
-  nsAutoCString stmtString;
-  stmtString.AssignLiteral("PRAGMA wal_checkpoint(");
+  nsAutoCString mode;
 
   switch (aMode) {
     case CheckpointMode::Passive:
       // What SQLite's automatic checkpoint does: checkpoints as many frames as
       // possible without waiting for readers or writers.
-      stmtString.AppendLiteral("PASSIVE");
+      mode.AssignLiteral("PASSIVE");
       break;
 
     case CheckpointMode::Full:
       // Ensures that the database is completely checkpointed and flushed to
       // disk.
-      stmtString.AppendLiteral("FULL");
+      mode.AssignLiteral("FULL");
       break;
 
     case CheckpointMode::Restart:
       // Like Full, but also ensures that the next write will start overwriting
       // the existing WAL file rather than letting the WAL file grow.
-      stmtString.AppendLiteral("RESTART");
+      mode.AssignLiteral("RESTART");
       break;
 
     case CheckpointMode::Truncate:
       // Like Restart but also truncates the existing WAL file.
-      stmtString.AppendLiteral("TRUNCATE");
+      mode.AssignLiteral("TRUNCATE");
       break;
 
     default:
       MOZ_CRASH("Unknown CheckpointMode!");
   }
 
-  stmtString.AppendLiteral(");");
+  if (StaticPrefs::dom_indexedDB_testing_checkpointNotifications()) {
+    QM_WARNONLY_TRY(
+        GetSynchronousMode().map([this, &mode](const int32_t aSynchronous) {
+          NotifyCheckpoint((**mFileManager).DatabaseName(), mode, aSynchronous);
+          return Ok{};
+        }));
+  }
 
-  QM_TRY(MOZ_TO_RESULT(ExecuteCachedStatement(stmtString)));
+  QM_TRY(MOZ_TO_RESULT(
+      ExecuteCachedStatement("PRAGMA wal_checkpoint("_ns + mode + ");"_ns)));
 
   return NS_OK;
 }
@@ -7302,6 +7311,19 @@ nsresult DatabaseConnection::RestoreDefaultDurability() {
   }
 
   return NS_OK;
+}
+
+Result<int32_t, nsresult> DatabaseConnection::GetSynchronousMode() {
+  AssertIsOnConnectionThread();
+
+  QM_TRY_INSPECT(const auto& stmt,
+                 BorrowCachedStatement("PRAGMA synchronous;"_ns));
+
+  QM_TRY_INSPECT(const bool& hasResult,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(&*stmt, ExecuteStep));
+  QM_TRY(OkIf(hasResult), Err(NS_ERROR_FAILURE));
+
+  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(*stmt, GetInt32, 0));
 }
 
 void DatabaseConnection::DoIdleProcessing(bool aNeedsCheckpoint,

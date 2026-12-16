@@ -3630,6 +3630,13 @@
   value: false
   mirror: always
 
+# Whether every WAL checkpoint notifies "IndexedDB::Checkpoint" observers with
+# the PRAGMA synchronous value it runs with.
+- name: dom.indexedDB.testing.checkpointNotifications
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # Whether or not indexedDB experimental features are enabled.
 - name: dom.indexedDB.experimental
   type: RelaxedAtomicBool
