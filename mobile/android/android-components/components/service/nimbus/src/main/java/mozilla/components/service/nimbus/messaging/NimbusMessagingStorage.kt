@@ -34,8 +34,16 @@ import org.mozilla.experiments.nimbus.internal.NimbusException
 /** The maximum number of times to retry [NimbusMessagingInterface.createMessageHelper]. */
 private const val MAX_RETRY_ATTEMPTS = 5
 
+/**
+ * Message ids (the keys of the messaging feature's `messages`), and the action names Firefox passes to
+ * [NimbusMessagingControllerInterface.onMessageClicked], must be non-empty and contain only ASCII letters, digits,
+ * underscores, or hyphens, so that they can be part of a Nimbus event id and a JEXL string.
+ */
+private val EVENT_ID_PART_REGEX = Regex("[A-Za-z0-9_-]+")
+
 /** Provides messages from [messagingFeature] and combine with the metadata store on [metadataStorage]. */
 @ExperimentalAndroidComponentsApi
+@Suppress("TooManyFunctions")
 class NimbusMessagingStorage(
     private val context: Context,
     private val metadataStorage: MessageMetadataStorage,
@@ -103,6 +111,11 @@ class NimbusMessagingStorage(
 
     @Suppress("ReturnCount")
     private suspend fun createMessageOrNull(featureValue: Messaging, key: String): Message? {
+        if (!EVENT_ID_PART_REGEX.matches(key)) {
+            logger.error("Invalid message id $key: it can only contain ASCII letters, digits, underscores, or hyphens")
+            return null
+        }
+
         val message = featureValue.messages[key] ?: return null
 
         if (!message.isControl) {
@@ -167,7 +180,8 @@ class NimbusMessagingStorage(
      * Message selection takes into account,
      * - the message's surface,
      * - how many times the message has been displayed already
-     * - whether or not the user has interacted with the message already.
+     * - whether or not the message has been blocked, by clicking it or by dismissing it unless
+     *   [MessageData.blockOnDismiss] is false.
      * - the message eligibility, via JEXL triggers (including global attributes and local trigger context).
      *
      * If more than one message for this surface is eligible to be shown, then the first one to be encountered in
@@ -187,6 +201,7 @@ class NimbusMessagingStorage(
                     it.surface == surface
                 }
                 .filter {
+                    // Messages clicked or dismissed before those were recorded as Nimbus events stay blocked.
                     !it.isExpired && !it.metadata.dismissed && !it.metadata.pressed
                 }
         return createMessagingHelper(triggerContext).use {
@@ -351,6 +366,45 @@ class NimbusMessagingStorage(
         return uuid to sb.toString()
     }
 
+    /**
+     * Records the [dismissedEventId] event in the Nimbus event store for the given message, and blocks it unless
+     * [MessageData.blockOnDismiss] is false.
+     */
+    suspend fun onMessageDismissed(message: Message) {
+        recordEvent(dismissedEventId(message.id))
+        if (message.data.blockOnDismiss) {
+            blockMessage(message.id)
+        }
+    }
+
+    /**
+     * Records the [clickedEventId] and [actionClickedEventId] events in the Nimbus event store for the given message,
+     * the latter if [actionName] contains only ASCII letters, digits, underscores, or hyphens, and blocks it.
+     */
+    suspend fun onMessageClicked(message: Message, actionName: String) {
+        recordEvent(clickedEventId(message.id))
+
+        if (EVENT_ID_PART_REGEX.matches(actionName)) {
+            recordEvent(actionClickedEventId(message.id, actionName))
+        } else {
+            logger.error("Unable to record the click of the invalid action name $actionName of ${message.id}")
+        }
+
+        blockMessage(message.id)
+    }
+
+    /** Records the [blockedEventId] event, so that the message with the given [messageId] is no longer shown. */
+    private suspend fun blockMessage(messageId: String) = recordEvent(blockedEventId(messageId))
+
+    private suspend fun recordEvent(eventId: String) {
+        try {
+            // Awaited so that the next evaluation sees the event.
+            nimbus.events.recordEventOrThrow(eventId = eventId).await()
+        } catch (e: NimbusException) {
+            logger.error("Unable to record $eventId", e)
+        }
+    }
+
     /** Updated the provided [metadata] in the storage. */
     suspend fun updateMetadata(metadata: Message.Metadata) {
         metadataStorage.updateMetadata(metadata)
@@ -381,23 +435,42 @@ class NimbusMessagingStorage(
     ): StyleData? = nimbusStyles[unsafeStyle]
 
     /**
-     * Return true if the message passed as a parameter is eligible
+     * Return true if the message passed as a parameter is eligible: its triggers pass, and it has not been blocked.
      *
      * Aimed to be used from tests only, but currently public because some tests inside Fenix need it. This should be
      * set as internal when this bug is fixed: https://bugzilla.mozilla.org/show_bug.cgi?id=1823472
+     *
+     * @throws NimbusException if a trigger of the message can't be evaluated. A failure to query whether the message
+     *   has been blocked doesn't throw: the message is considered blocked instead.
      */
     @VisibleForTesting
     fun isMessageEligible(
         message: Message,
         helper: NimbusMessagingHelperInterface,
-    ): Boolean {
-        return message.triggerIfAll.all { condition ->
+    ): Boolean = !isBlocked(message, helper) && triggersPass(message, helper)
+
+    /**
+     * Returns true if the message has been blocked.
+     *
+     * The expression is generated from a valid message id, so it can only fail if Nimbus itself fails. The message is
+     * then considered blocked, rather than reported as malformed, as its configuration isn't at fault.
+     */
+    private fun isBlocked(message: Message, helper: NimbusMessagingHelperInterface): Boolean =
+        try {
+            helper.evalJexl(hasEvent(blockedEventId(message.id)))
+        } catch (e: NimbusException) {
+            logger.error("Unable to query whether ${message.id} is blocked", e)
+            true
+        }
+
+    /** Returns true if all the `triggerIfAll` and none of the `excludeIfAny` expressions of the message are true. */
+    private fun triggersPass(message: Message, helper: NimbusMessagingHelperInterface): Boolean =
+        message.triggerIfAll.all { condition ->
             evalJexl(message, helper, condition)
         } &&
             !message.excludeIfAny.any { condition ->
                 evalJexl(message, helper, condition)
             }
-    }
 
     private fun evalJexl(
         message: Message,
@@ -421,6 +494,24 @@ class NimbusMessagingStorage(
         return metadataStorage.addMetadata(Message.Metadata(id = id))
     }
 }
+
+/** The id of the Nimbus event recorded when the message with the given [messageId] is dismissed. */
+private fun dismissedEventId(messageId: String) = "messaging.$messageId.dismissed"
+
+/** The id of the Nimbus event recorded when any action of the message with the given [messageId] is clicked. */
+private fun clickedEventId(messageId: String) = "messaging.$messageId.clicked"
+
+/**
+ * The id of the Nimbus event recorded when the action named [actionName] of the message with the given [messageId] is
+ * clicked.
+ */
+private fun actionClickedEventId(messageId: String, actionName: String) = "messaging.$messageId.$actionName.clicked"
+
+/** The id of the Nimbus event recorded when the message with the given [messageId] is blocked. */
+private fun blockedEventId(messageId: String) = "messaging.$messageId.blocked"
+
+// The event store's longest window. Once true, this stays true for 4 years, so true results can be cached.
+private fun hasEvent(eventId: String) = "'$eventId'|eventSum('Years', 4, 0) >= 1"
 
 /** A helper method to safely destroy the message helper after use. */
 @ExperimentalAndroidComponentsApi
