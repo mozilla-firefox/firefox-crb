@@ -111,4 +111,19 @@ class SecretSettingsPrefDefaultsTest {
 
         assertFalse(settings.preferences.contains(settingsPrefKey))
     }
+
+    @Test
+    fun `resetAll does not disable per-device sync`() {
+        settings.syncPerDeviceEnabled = true
+        val screen = PreferenceManager(testContext).createPreferenceScreen(testContext)
+        screen.addPreference(
+            SwitchPreferenceCompat(testContext).apply {
+                key = testContext.getString(R.string.pref_key_enable_sync_per_device)
+            }
+        )
+
+        SecretSettingsPrefDefaults(settings).resetAll(screen)
+
+        assertTrue(settings.syncPerDeviceEnabled)
+    }
 }
