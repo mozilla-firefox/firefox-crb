@@ -39,9 +39,6 @@ classes_with_WrapForJNI = [
     "GeckoBundle",
     "GeckoDragAndDrop",
     "GeckoEditableChild",
-    "GeckoHLSDemuxerWrapper",
-    "GeckoHLSResourceWrapper",
-    "GeckoHLSSample",
     "GeckoInputStream",
     "GeckoJavaSampler",
     "GeckoNetworkManager",
@@ -93,6 +90,13 @@ classes_with_WrapForJNI = [
 
 if CONFIG["MOZ_WEBRTC"]:
     classes_with_WrapForJNI += ["JniCommonJni"]
+
+if CONFIG["MOZ_ANDROID_HLS_SUPPORT"]:
+    classes_with_WrapForJNI += [
+        "GeckoHLSDemuxerWrapper",
+        "GeckoHLSResourceWrapper",
+        "GeckoHLSSample",
+    ]
 
 natives_from_WrapForJNI = sorted([
     "GeneratedJNI/{}Natives.h".format(c) for c in classes_with_WrapForJNI
