@@ -120,7 +120,7 @@ class SecretSettingsPrefDefaultsTest {
         screen.addPreference(
             SwitchPreferenceCompat(testContext).apply {
                 key = testContext.getString(R.string.pref_key_enable_sync_per_device)
-            },
+            }
         )
 
         SecretSettingsPrefDefaults(settings).resetAll(screen)
