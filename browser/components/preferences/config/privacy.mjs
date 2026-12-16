@@ -9,6 +9,7 @@ import { DefaultBrowserHelper } from "chrome://browser/content/preferences/Defau
 import { DEFAULT_BROWSER_SETTING_ID } from "chrome://browser/content/preferences/settings/default-browser-state.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
 import { SAVE_PASSWORDS } from "chrome://browser/content/preferences/settings/passwords.mjs";
+import { PRIVATE_BROWSING_AUTO_START } from "chrome://browser/content/preferences/settings/privateBrowsing.mjs";
 import {
   POPUP_POLICY,
   WARN_ADDON_INSTALL,
@@ -824,7 +825,7 @@ SettingGroupManager.registerGroups({
     headingLevel: 2,
     items: [
       {
-        id: "privateBrowsingAutoStart",
+        id: PRIVATE_BROWSING_AUTO_START,
         l10nId: "history-private-browsing-permanent",
       },
       {
@@ -2777,7 +2778,7 @@ Preferences.addSetting(
 
 Preferences.addSetting({
   id: "deleteOnCloseInfo",
-  deps: ["privateBrowsingAutoStart"],
+  deps: [PRIVATE_BROWSING_AUTO_START],
   visible({ privateBrowsingAutoStart }) {
     return privateBrowsingAutoStart.value;
   },
@@ -2952,7 +2953,7 @@ Preferences.addSetting({
     "clearOnCloseCache",
     "clearOnCloseStorage",
     "sanitizeOnShutdown",
-    "privateBrowsingAutoStart",
+    PRIVATE_BROWSING_AUTO_START,
     "cookieBehavior",
     "alwaysClear",
   ],
@@ -3050,7 +3051,7 @@ Preferences.addSetting({
   id: "historyMode",
   deps: [
     "historyModeCustom",
-    "privateBrowsingAutoStart",
+    PRIVATE_BROWSING_AUTO_START,
     "historyEnabled",
     "formFillEnabled",
     "sanitizeOnShutdown",
@@ -3171,8 +3172,10 @@ Preferences.addSetting({
   },
 });
 
+// Replaces the shared setting from settings/privateBrowsing.mjs to add the
+// checkbox behavior.
 Preferences.addSetting({
-  id: "privateBrowsingAutoStart",
+  id: PRIVATE_BROWSING_AUTO_START,
   pref: "browser.privatebrowsing.autostart",
   deps: ["historyMode"],
   onUserChange(value, _, setting) {
@@ -3191,7 +3194,7 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "rememberHistory",
   pref: "places.history.enabled",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
+  deps: ["historyMode", PRIVATE_BROWSING_AUTO_START],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
@@ -3202,7 +3205,7 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "rememberForms",
   pref: "browser.formfill.enable",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
+  deps: ["historyMode", PRIVATE_BROWSING_AUTO_START],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
@@ -3213,7 +3216,7 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "alwaysClear",
   pref: "privacy.sanitize.sanitizeOnShutdown",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
+  deps: ["historyMode", PRIVATE_BROWSING_AUTO_START],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
@@ -3235,7 +3238,7 @@ function clearOnShutdownInactive({ alwaysClear, privateBrowsingAutoStart }) {
 
 Preferences.addSetting({
   id: "clearDataSettings",
-  deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
+  deps: ["historyMode", "alwaysClear", PRIVATE_BROWSING_AUTO_START],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
@@ -3255,7 +3258,7 @@ Preferences.addSetting({
 
 Preferences.addSetting({
   id: "shutdownClearingExceptions",
-  deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
+  deps: ["historyMode", "alwaysClear", PRIVATE_BROWSING_AUTO_START],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
