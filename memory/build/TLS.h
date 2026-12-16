@@ -84,6 +84,28 @@
 
 // Each thread local variable is given an ID.
 typedef uint32_t TLSVarId;
+class TLSVarIdFree : public BaseAllocClass {
+ public:
+  explicit TLSVarIdFree(TLSVarId aFreeVar) : mFreeVar(aFreeVar) {}
+
+  TLSVarId mFreeVar;
+  RedBlackTreeNode<TLSVarIdFree> mRBTreeNode;
+};
+struct TLSVarIdFreeRBTrait {
+  static RedBlackTreeNode<TLSVarIdFree>& GetTreeNode(TLSVarIdFree* aThis) {
+    return aThis->mRBTreeNode;
+  }
+
+  static Order Compare(TLSVarIdFree* aNode, TLSVarIdFree* aOther) {
+    return CompareInt(aNode->mFreeVar, aOther->mFreeVar);
+  }
+
+  using SearchKey = TLSVarId;
+
+  static Order Compare(TLSVarId aVar, TLSVarIdFree* aOther) {
+    return CompareInt(aVar, aOther->mFreeVar);
+  }
+};
 
 class TLSManager;
 
@@ -104,6 +126,7 @@ class TLSManager;
 class TLSVersion : public BaseAllocClass, public MallocRefCounted<TLSVersion> {
  public:
   constexpr TLSVersion() {}
+  ~TLSVersion();
 
   void VariableDying(TLSVarId aDyingVar);
 
@@ -342,21 +365,25 @@ class TLSManager {
     return mNextVarId;
   }
 
+  // The variable is dying and any storage linked to it will need to be
+  // freed.
   void VariableDying(TLSVarId aVar);
+
+  // The variable has died, storage reclaimed and it and may now be reused.
+  void VariableRecycle(TLSVarId aVar);
 
   TLSVersion* LatestVersion() MOZ_REQUIRES(mMutex) { return mVersion; }
 
  private:
-  TLSVarId NewVarId() {
-    MutexAutoLock lock(mMutex);
-    return mNextVarId++;
-  }
+  TLSVarId NewVarId();
 
   bool mIsInitialised = false;
 
   Mutex mMutex;
 
   TLSVarId mNextVarId MOZ_GUARDED_BY(mMutex) = 0;
+  RedBlackTree<TLSVarIdFree, TLSVarIdFreeRBTrait> mFreeVarIds
+      MOZ_GUARDED_BY(mMutex);
 
   // This is atomic AND guarded by the lock.  It is only ever updated with
   // the lock but it may be read without the lock in GetThread().
