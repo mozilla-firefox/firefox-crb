@@ -231,7 +231,7 @@ add_task(async function testTelemetryForStorageAccessAPI() {
   // The storage access permission will be expired in 29 days, so the expected
   // index in the telemetry probe would be 29.
   await testTelemetry(
-    false,
+    true,
     1,
     1,
     LABEL_STORAGE_ACCESS_API,
