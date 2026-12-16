@@ -78,8 +78,8 @@ for (let itemsToClear of prefs) {
     let uri = Services.io.newURI("about:newtab");
     PermissionTestUtils.add(
       uri,
-      "cookie",
-      Ci.nsICookiePermission.ACCESS_SESSION
+      "persist-data-on-shutdown",
+      Services.perms.DENY_ACTION
     );
 
     // Let's create a tab with some data.
@@ -106,6 +106,6 @@ for (let itemsToClear of prefs) {
       };
     });
 
-    PermissionTestUtils.remove(uri, "cookie");
+    PermissionTestUtils.remove(uri, "persist-data-on-shutdown");
   });
 }
