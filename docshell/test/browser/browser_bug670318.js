@@ -11,6 +11,10 @@
 const URL =
   "http://mochi.test:8888/browser/docshell/test/browser/file_bug670318.html";
 
+// Session history only holds weak references to its listeners, and nothing
+// else keeps the listener alive while the test awaits its notifications.
+let gListener;
+
 async function test_body(browser) {
   let history = browser.browsingContext.sessionHistory;
   let count = 0;
@@ -52,6 +56,7 @@ async function test_body(browser) {
     ]),
   };
 
+  gListener = listener;
   history.addSHistoryListener(listener);
   BrowserTestUtils.startLoadingURIString(browser, URL);
 
