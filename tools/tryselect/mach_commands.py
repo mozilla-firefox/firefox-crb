@@ -80,7 +80,7 @@ def fuzzy_preset_for_perf(parser, name, preset):
     """Convert a fuzzy preset so that `mach try perf` selects the same tasks
     from the same task set, and pushes them for both the base and the local
     revision."""
-    full = preset.pop("full", False)
+    phase = preset.pop("phase", "target")
     supported = {action.dest for action in parser._actions}
     unsupported = sorted(set(preset) - supported)
     if unsupported:
@@ -91,7 +91,7 @@ def fuzzy_preset_for_perf(parser, name, preset):
         sys.exit(1)
 
     preset["show_all"] = True
-    preset["full_task_graph"] = full
+    preset["full_task_graph"] = phase == "full"
     return preset
 
 
@@ -141,6 +141,8 @@ def handle_presets(
         selector = preset.pop("selector")
         kwargs["preset_id"] = name
         preset.pop("description", None)  # description isn't used by any selectors
+        if selector == "fuzzy" and "full" in preset:
+            preset.setdefault("phase", "full" if preset.pop("full") else "target")
 
         if not subcommand:
             subcommand = selector

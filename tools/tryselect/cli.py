@@ -8,6 +8,15 @@ import subprocess
 import tempfile
 from argparse import ArgumentParser
 
+TASK_PARAMETERS_ARGUMENT = [
+    ["-p", "--parameters"],
+    {
+        "default": None,
+        "help": "Use the given parameters.yml to generate tasks, "
+        "defaults to a default set of parameters",
+    },
+]
+
 COMMON_ARGUMENT_GROUPS = {
     "push": [
         [
@@ -86,14 +95,7 @@ COMMON_ARGUMENT_GROUPS = {
                 "target tasks).",
             },
         ],
-        [
-            ["-p", "--parameters"],
-            {
-                "default": None,
-                "help": "Use the given parameters.yml to generate tasks, "
-                "defaults to a default set of parameters",
-            },
-        ],
+        TASK_PARAMETERS_ARGUMENT,
     ],
 }
 

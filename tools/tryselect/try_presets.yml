@@ -41,7 +41,7 @@ ai-perf:
         Run ml-* perftests on Linux.
     query:
         - "^perftest-linux 'ml-"
-    full: true
+    phase: full
 
 android-components:
     selector: fuzzy
@@ -54,7 +54,7 @@ android-components:
 
 android-fenix:
     selector: fuzzy
-    full: true
+    phase: full
     description: >-
         Run Fenix builds and tests.
     query:
@@ -70,7 +70,7 @@ android-fenix:
 
 android-fenix-nightly-prototype:
     selector: fuzzy
-    full: true
+    phase: full
     no_artifact: true
     description: >-
         Build and sign Fenix Nightly without any baseline profile nor PGO.
@@ -82,7 +82,7 @@ android-fenix-nightly-prototype:
 
 android-fenix-debug-prototype:
     selector: fuzzy
-    full: true
+    phase: full
     no_artifact: true
     description: >-
         Build and sign Fenix Debug.
@@ -94,7 +94,7 @@ android-fenix-debug-prototype:
 
 android-frontend:
     selector: fuzzy
-    full: true
+    phase: full
     description: >-
         Run android-components, Focus, and Fenix builds and tests.
     query:
@@ -131,7 +131,7 @@ android-focus:
 
 android-fullstack:
     selector: fuzzy
-    full: true
+    phase: full
     no_artifact: true
     description: >-
         Run GeckoView, android-components, Focus, and Fenix builds and tests.
@@ -178,7 +178,7 @@ android-fullstack:
 
 android-geckoview:
     selector: fuzzy
-    full: true
+    phase: full
     description: >-
         Run android-geckoview builds and tests.
     query:
@@ -280,7 +280,7 @@ desktop-newtab-trainhop:
         If these jobs are green, then the pushed revision is ready to be
         manually tested for a potential trainhop to the green channels.
     selector: fuzzy
-    full: true
+    phase: full
     query:
         - "'mochitest trainhop !artifact !cf !tsan !ccov !asan !shippable !debug !devedition !wayland !-32"
 
@@ -336,7 +336,7 @@ freetype:
         Android builds and the font-rendering tests (reftest, crashtest, WPT
         reftest/crashtest, including on-device) used to validate FreeType
         updates.
-    full: true
+    phase: full
     no_artifact: true
     query:
         - "'build-android !sym !docs !appservices !fenix"
@@ -345,7 +345,7 @@ freetype:
 
 geckodriver:
     selector: fuzzy
-    full: true
+    phase: full
     description: >-
         Runs the tests relevant to geckodriver, which implements the WebDriver
         specification. This preset can be filtered down further to limit it to
@@ -429,7 +429,7 @@ media-emesigned-artifact:
         artifact builds of the try push.
     query:
         - "'emesigned !-cf"
-    full: true
+    phase: full
     artifact: true
     use_indexed_tasks:
         - "build-signing-win64-shippable/opt=gecko.v2.mozilla-central.signed.shippable.latest.firefox.win64-opt"
@@ -471,7 +471,7 @@ ml-perf:
         (-native/-wasm task variants).
     query:
         - "^perftest 'ml-"
-    full: true
+    phase: full
 
 mochitest-bc:
     description: >-
@@ -734,7 +734,7 @@ webgpu:
         - "'webgpu !cf !devedition !shippable !nofis"
         - "source-test-mozlint-updatebot"
         - "source-test-vendor-rust"
-    full: true
+    phase: full
     rebuild: 3
 
 webrender:

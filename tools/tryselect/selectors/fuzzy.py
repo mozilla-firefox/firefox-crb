@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import PurePath
 
-from ..cli import BaseTryParser
+from ..cli import TASK_PARAMETERS_ARGUMENT, BaseTryParser
 from ..push import check_working_directory, generate_try_task_config, push_to_try
 from ..tasks import filter_tasks_by_paths, filter_tasks_by_worker_type, generate_tasks
 from ..util.fzf import (
@@ -76,6 +76,23 @@ class FuzzyParser(BaseTryParser):
             },
         ],
         [
+            ["--phase"],
+            {
+                "choices": ("full", "target"),
+                "default": argparse.SUPPRESS,
+                "help": "Use the full or target task set (default: target).",
+            },
+        ],
+        [
+            ["--full"],
+            {
+                "action": "store_true",
+                "default": argparse.SUPPRESS,
+                "help": argparse.SUPPRESS,
+            },
+        ],
+        TASK_PARAMETERS_ARGUMENT,
+        [
             ["--show-all"],
             {
                 "dest": "disable_target_task_filter",
@@ -117,7 +134,7 @@ class FuzzyParser(BaseTryParser):
             },
         ],
     ]
-    common_groups = ["push", "task", "preset"]
+    common_groups = ["push", "preset"]
     task_configs = [
         "artifact",
         "chemspill-prio",
@@ -138,6 +155,11 @@ class FuzzyParser(BaseTryParser):
         "routes",
         "worker-overrides",
     ]
+
+    def validate(self, args):
+        if getattr(args, "full", False):
+            self.error("--full has been removed. Use --show-all instead.")
+        super().validate(args)
 
 
 def run(  # noqa: PLR0913
@@ -162,6 +184,7 @@ def run(  # noqa: PLR0913
     push_to_vcs=False,
     show_chunk_numbers=False,
     new_test_config=False,
+    phase="target",
     **kwargs,
 ):
     metrics.mach_try.fzf_bootstrap_duration.start()
@@ -181,6 +204,7 @@ def run(  # noqa: PLR0913
     if try_config_params and "target_tasks_method" in try_config_params:
         target_tasks_method = try_config_params.pop("target_tasks_method")
 
+    full = full or phase == "full"
     metrics.mach_try.taskgraph_generation_duration.start()
     tg = generate_tasks(
         parameters,

@@ -56,7 +56,7 @@ let duration_ms = inspectProfile(pdata, [
 
 ## Staging tests in try jobs
 
-`$ ./mach try fuzzy --full`
+`$ ./mach try fuzzy --show-all`
 
 Look for `‘service-worker` to find things like:
 

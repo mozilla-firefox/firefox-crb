@@ -34,10 +34,11 @@ Where `target.tar.xz` can be a downloaded artifact from try build or built from 
 
 ## How to hack on try
 
-Pushing to try is basically just:
+Flatpak repackaging runs in the release promotion phase. Use the full task graph to build a
+non-shippable package on try.
 
 ```shell
-mach try fuzzy --full -q "'repackage 'flatpak !shippable"`
+mach try fuzzy --phase=full -q "'repackage 'flatpak !shippable"
 ```
 
 This will produce a repackage flatpak task at the end that generates a `target.flatpak.tar.xz`.

@@ -191,7 +191,7 @@ Translations performance tests allow us to make changes and compare a [kernel de
 To push a new run of our performance tests to the Try servers, you will run the following command:
 
 ```
-./mach try perf --single-run --full --artifact
+./mach try perf --single-run --show-all --artifact
 ```
 
 Once this pulls up the fuzzy finder, you can filter on `-tr8ns`, which should pull up our Translations performance tests for each operating system.

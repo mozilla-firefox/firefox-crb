@@ -171,7 +171,7 @@ You also need to add the models your test uses (like the ones you've downloaded 
 Once this is done, try it out with:
 
 ```bash
-./mach try perf --single-run --full --artifact
+./mach try perf --single-run --show-all --artifact
 ```
 
 You should then see the results in treeherder.
