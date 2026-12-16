@@ -10,6 +10,8 @@ let lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   TaskbarTabs: "moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs",
+  TaskbarTabsMenu:
+    "moz-src:///browser/components/taskbartabs/TaskbarTabsMenu.sys.mjs",
   TaskbarTabsUtils:
     "moz-src:///browser/components/taskbartabs/TaskbarTabsUtils.sys.mjs",
   generateName:
@@ -50,7 +52,10 @@ export const TaskbarTabsChrome = {
     document.documentElement.setAttribute("fxadisabled", true);
 
     if (lazy.headerVersion >= 1 && AppConstants.platform === "win") {
-      initSiteIdentityHeader(aWindow);
+      initSiteIdentityHeader(aWindow, Math.min(lazy.headerVersion, 2));
+      if (lazy.headerVersion >= 2) {
+        lazy.TaskbarTabsMenu.init(aWindow);
+      }
     }
 
     // Create the decorative corner icon
@@ -66,10 +71,12 @@ export const TaskbarTabsChrome = {
  * header a window drag region, and maps Ctrl+L to copying the page's link.
  *
  * @param {Window} aWindow
+ * @param {number} aVersion - 1 for the site identity header (Slice A), 2 for
+ *   it plus the app menu (Slice B).
  */
-function initSiteIdentityHeader(aWindow) {
+function initSiteIdentityHeader(aWindow, aVersion) {
   const document = aWindow.document;
-  document.documentElement.setAttribute("taskbartabheader", "");
+  document.documentElement.setAttribute("taskbartabheader", aVersion);
   // Lets right-click on the drag region reach the OS window menu.
   document.getElementById("nav-bar").removeAttribute("context");
 

@@ -116,6 +116,125 @@
   </panel>
 </html:template>
 
+<html:template id="taskbar-tabs-menu-template">
+  <panel id="taskbar-tabs-menu-panel"
+         class="panel-no-padding"
+         role="group"
+         type="arrow"
+         position="bottomright topright"
+         hidden="true">
+    <panelmultiview mainViewId="taskbar-tabs-menu-main-view"
+                    viewCacheId="appMenu-viewCache">
+      <panelview id="taskbar-tabs-menu-main-view"
+                 class="PanelUI-subView">
+        <vbox class="panel-subview-body">
+          <hbox id="taskbar-tabs-menu-app-header" align="center">
+            <html:img id="taskbar-tabs-menu-app-icon" alt=""/>
+            <vbox id="taskbar-tabs-menu-app-text">
+              <label id="taskbar-tabs-menu-app-name" crop="end"/>
+              <label id="taskbar-tabs-menu-app-origin" crop="end"/>
+            </vbox>
+          </hbox>
+          <toolbarseparator/>
+          <toolbarbutton id="taskbar-tabs-menu-copy-link"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-copy-link"
+                         key="focusURLBar"/>
+          <toolbarbutton id="taskbar-tabs-menu-open-in-firefox"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-open-in-firefox"/>
+#ifdef XP_WIN
+          <toolbarbutton id="taskbar-tabs-menu-share"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-share"/>
+#endif
+          <toolbarbutton id="taskbar-tabs-menu-send-to-device"
+                         class="subviewbutton subviewbutton-iconic subviewbutton-nav"
+                         closemenu="none"
+                         data-l10n-id="taskbar-tab-menu-send-to-device"/>
+          <toolbarseparator id="taskbar-tabs-menu-page-tools-separator"/>
+          <toolbarbutton id="taskbar-tabs-menu-find"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="appmenuitem-find-in-page"
+                         key="key_find"
+                         command="cmd_find"/>
+          <toolbarbutton id="taskbar-tabs-menu-print"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="appmenuitem-print"
+                         key="printKb"
+                         command="cmd_print"/>
+          <toolbarbutton id="taskbar-tabs-menu-translate"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="appmenuitem-translate"
+                         command="cmd_translate"/>
+          <toolbarbutton id="taskbar-tabs-menu-reader-view"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-reader-view"
+                         key="key_toggleReaderMode"
+                         command="View:ReaderView"/>
+          <toolbarbutton id="taskbar-tabs-menu-picture-in-picture"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-picture-in-picture"
+                         key="key_togglePictureInPicture"
+                         command="View:PictureInPicture"/>
+          <toolbarbutton id="taskbar-tabs-menu-save-page"
+                         class="subviewbutton"
+                         data-l10n-id="appmenuitem-save-page"
+                         key="key_savePage"
+                         command="Browser:SavePage"/>
+          <toolbarbutton id="taskbar-tabs-menu-screenshot"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-screenshot"
+                         key="key_screenshot"
+                         command="Browser:Screenshot"/>
+          <toolbarbutton id="taskbar-tabs-menu-mute"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-mute-site"
+                         key="key_toggleMute"
+                         command="cmd_toggleMute"/>
+          <toolbarseparator/>
+          <toolbarbutton id="taskbar-tabs-menu-extensions"
+                         class="subviewbutton subviewbutton-iconic subviewbutton-nav"
+                         closemenu="none"
+                         data-l10n-id="taskbar-tab-menu-extensions"/>
+          <toolbarbutton id="taskbar-tabs-menu-downloads"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="appmenuitem-downloads"
+                         key="key_openDownloads"
+                         command="Tools:Downloads"/>
+          <toolbarseparator/>
+          <toolbarbutton id="taskbar-tabs-menu-new-tab"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-new-tab-in-firefox"
+                         key="key_newNavigatorTab"
+                         command="cmd_newNavigatorTab"/>
+          <toolbarbutton id="taskbar-tabs-menu-firefox"
+                         class="subviewbutton subviewbutton-iconic subviewbutton-nav"
+                         closemenu="none"
+                         data-l10n-id="taskbar-tab-menu-firefox"/>
+          <toolbarseparator/>
+          <toolbarbutton id="taskbar-tabs-menu-remove"
+                         class="subviewbutton subviewbutton-iconic"
+                         data-l10n-id="taskbar-tab-menu-remove-from-taskbar"/>
+          <toolbarbutton id="taskbar-tabs-menu-exit"
+                         class="subviewbutton"
+                         data-l10n-id="appmenuitem-exit2"
+                         key="key_quitApplication"
+                         command="cmd_quitApplication"/>
+        </vbox>
+      </panelview>
+      <panelview id="taskbar-tabs-menu-firefox-view"
+                 class="PanelUI-subView">
+        <vbox id="taskbar-tabs-menu-firefox-body" class="panel-subview-body"/>
+      </panelview>
+      <panelview id="taskbar-tabs-menu-send-to-device-view"
+                 class="PanelUI-subView">
+        <vbox id="taskbar-tabs-menu-send-to-device-body" class="panel-subview-body"/>
+      </panelview>
+    </panelmultiview>
+  </panel>
+</html:template>
+
 <html:template id="panicButtonNotificationTemplate">
   <panel id="panic-button-success-notification"
          type="arrow"

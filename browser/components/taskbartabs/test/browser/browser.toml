@@ -11,6 +11,9 @@ prefs = [
   "browser.shell.desktop-entry-api=filesystem",
 ]
 
+["browser_taskbarTabs_appMenu.js"]
+run-if = ["os == 'win'"]
+
 ["browser_taskbarTabs_chromeTest.js"]
 skip-if = [
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && ccov", # Bug 2057867

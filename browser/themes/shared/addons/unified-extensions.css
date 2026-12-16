@@ -97,7 +97,7 @@ unified-extensions-item {
  * https://searchfox.org/mozilla-central/rev/560b7b1b17/browser/themes/shared/tabs.css#624 */
 
 /* On the main unified extensions button, we draw the attention on the icon element. */
-#unified-extensions-button[attention] > .toolbarbutton-icon,
+#unified-extensions-button:is([attention], [taskbartab-badge]) > .toolbarbutton-icon,
 /* For extension widgets placed in a toolbar, we use the stack element
  * (containing the icon) of the action button to draw the attention dot.
  * Otherwise (in the extensions panel), we use the action button itself. */
