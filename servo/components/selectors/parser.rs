@@ -825,10 +825,17 @@ impl From<bool> for ScopeMatchesFeaturelessHost {
 }
 
 /// Whether an anchor of the relative selector can match a featureless host element.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum RelativeSelectorAnchorMatchesFeaturelessHost {
+    #[default]
     No,
     Yes,
+}
+
+impl From<bool> for RelativeSelectorAnchorMatchesFeaturelessHost {
+    fn from(value: bool) -> Self {
+        if value { Self::Yes } else { Self::No }
+    }
 }
 
 /// A Selector stores a sequence of simple selectors and combinators. The
