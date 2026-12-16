@@ -1,8 +1,7 @@
-// |jit-test| test-also=--wasm-compiler=baseline --setpref=wasm_stack_switching; skip-if: !wasmStackSwitchingEnabled()
+// |jit-test| skip-if: !wasmStackSwitchingEnabled()
 
-// What the baseline compiler supports of stack switching so far. The
-// directives above run this in the optimizing tier as usual, and again in the
-// baseline tier.
+// The cases the baseline implementation of stack switching was built against.
+// Like the rest of this directory these run in both tiers.
 
 // cont.new produces a live reference.
 {

@@ -1,1 +1,1 @@
-|jit-test| test-also=--wasm-compiler=optimizing --setpref=wasm_stack_switching; include:wasm.js
+|jit-test| test-also=--setpref=wasm_stack_switching --setpref=wasm_lazy_tiering_synchronous; test-also=--wasm-compiler=optimizing --setpref=wasm_stack_switching; test-also=--wasm-compiler=baseline --setpref=wasm_stack_switching; include:wasm.js
