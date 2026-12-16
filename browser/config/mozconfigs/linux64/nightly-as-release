@@ -1,3 +1,5 @@
 . "$topsrcdir/browser/config/mozconfigs/linux64/nightly"
 
 ac_add_options --as-milestone=release
+# This build has no use-bolt-profile, so BOLT would not optimize it.
+ac_add_options --disable-bolt
