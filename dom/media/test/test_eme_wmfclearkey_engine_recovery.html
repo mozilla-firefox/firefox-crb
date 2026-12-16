@@ -130,6 +130,43 @@ add_task(async function testGiveUpWhenResetRepeatsWithoutProgress() {
   await SpecialPowers.popPrefEnv();
 });
 
+add_task(async function testPageSeekDuringRecovery() {
+  // A page seek to this position starts before the error and ends after it.
+  const kSeekTargetMs = 1600;
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["media.wmf.media-engine.test.inject-error-at-ms", kSeekTargetMs - 100],
+    ],
+  });
+  const token = "wmfclearkey-hardware-reset-seek";
+  const { video, sessions, initDataEvents } = await startPlayback({ token });
+  await waitForPlaybackProgress(video, 0.3);
+
+  info("Seek past the error position, so the reset comes during the seek");
+  const seekingEvents = countEvents(video, "seeking");
+  const seekedEvents = countEvents(video, "seeked");
+  const seeked = once(video, "seeked");
+  video.currentTime = msToSeconds(kSeekTargetMs);
+  await waitForResetSessionClose(sessions);
+  ok(video.seeking, "The reset came while the page seek was pending");
+  is(seekedEvents.count, 0, "The page seek did not complete before the reset");
+
+  info("Provide new keys, so the recovery resumes the page seek");
+  const maxReadyStateWhileSeeking = trackMaxReadyStateWhileSeeking(video);
+  await provisionKeysAgain(video, initDataEvents, token);
+  await seeked;
+  ok(maxReadyStateWhileSeeking.value <= HTMLMediaElement.HAVE_METADATA,
+     `readyState stays at HAVE_METADATA or less while seeking (max ${maxReadyStateWhileSeeking.value})`);
+  is(seekingEvents.count, 1, "The page seek fires seeking once");
+  is(seekedEvents.count, 1, "The page seek completes after the recovery");
+  ok(!video.seeking, "The element is not seeking");
+  ok(video.currentTime >= msToSeconds(kSeekTargetMs),
+     `Playback resumed from the seek target (currentTime=${video.currentTime})`);
+
+  CleanUpMedia(video);
+  await SpecialPowers.popPrefEnv();
+});
+
 // Following are helper functions.
 
 async function startPlayback({ token, expectError = false }) {
@@ -169,10 +206,27 @@ async function recoverFromReset(video, sessions, initDataEvents, token) {
   return provisionKeysAgain(video, initDataEvents, token);
 }
 
+function trackMaxReadyStateWhileSeeking(video) {
+  const max = { value: video.readyState };
+  const sample = () => {
+    if (!video.seeking) {
+      return;
+    }
+    max.value = Math.max(max.value, video.readyState);
+    requestAnimationFrame(sample);
+  };
+  sample();
+  return max;
+}
+
 function countEvents(target, type) {
   const counter = { count: 0 };
   target.addEventListener(type, () => counter.count++);
   return counter;
+}
+
+function once(target, type) {
+  return new Promise(r => target.addEventListener(type, r, { once: true }));
 }
 
 function waitForPlaybackProgress(video, seconds) {
