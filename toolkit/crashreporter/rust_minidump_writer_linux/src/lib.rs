@@ -285,13 +285,18 @@ pub unsafe extern "C" fn minidump_writer_dump(
             });
         }
     }
-    err_to_error_msg(extra_data, || {
+    let res = err_to_error_msg(extra_data, || {
         context
             .writer_config
             .write(&mut context.dump_file)
             .context("failed to write dump file")
     })
-    .is_some()
+    .is_some();
+    if res {
+        // The sync is best effort.
+        let _ = context.dump_file.sync_all();
+    }
+    res
 }
 
 /// Free the extra crash data created by [`minidump_writer_create()`].
