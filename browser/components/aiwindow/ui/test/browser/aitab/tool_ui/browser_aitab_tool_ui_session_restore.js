@@ -62,7 +62,7 @@ describe("AITab ToolUI session restore", () => {
 
 /**
  * Asks the sidebar chat for a page about the source page and answers with a
- * generate_page tool call. Unlike startAITabGeneration, which drives the full
+ * create_smart_page tool call. Unlike startAITabGeneration, which drives the full
  * page chat, this keeps the conversation in the source tab's sidebar so
  * SessionStore saves it with that tab.
  *
@@ -82,7 +82,7 @@ async function startSidebarAITabGeneration(sidebarBrowser, mockEngine) {
       {
         id: "restore-aitab",
         function: {
-          name: "generate_page",
+          name: "create_smart_page",
           arguments: JSON.stringify({
             url_list: [SOURCE_URL],
             focus: "Session restore",

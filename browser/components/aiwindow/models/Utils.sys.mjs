@@ -254,7 +254,7 @@ export const PURPOSES = Object.freeze({
  * - Old clients will continue using old major version
  */
 export const FEATURE_MAJOR_VERSIONS = Object.freeze({
-  [MODEL_FEATURES.CHAT]: 13,
+  [MODEL_FEATURES.CHAT]: 14,
   [MODEL_FEATURES.SMART_FORM_FILL]: 2,
   [MODEL_FEATURES.TITLE_GENERATION]: 2,
   [MODEL_FEATURES.TAB_GROUP_NAMING]: 2,

@@ -49,7 +49,7 @@ async function submitAITabPrompt(context, prompt, toolParams, title) {
   await typeInSmartbar(browser, prompt);
   await submitSmartbar(browser);
   await context.engine.respondToWithToolCall({
-    toolName: "generate_page",
+    toolName: "create_smart_page",
     toolParams,
   });
   await context.engine.respondTo({

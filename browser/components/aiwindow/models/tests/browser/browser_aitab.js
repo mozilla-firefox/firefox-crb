@@ -3,7 +3,7 @@
 
 "use strict";
 
-// The generate_page tool, end to end with only the language model mocked: the
+// The create_smart_page tool, end to end with only the language model mocked: the
 // chat model calls it through Chat.fetchWithHistory, as in production.
 
 const lazy = {};
@@ -341,7 +341,7 @@ add_task(async function test_allows_open_tab_when_flagged() {
 
 /**
  * The open-tabs flow as the model drives it: get_open_tabs supplies the URL,
- * then generate_page is called with it.
+ * then create_smart_page is called with it.
  */
 add_task(async function test_open_tabs_flow_supplies_the_url() {
   window.document.documentElement.setAttribute("ai-window", "true");

@@ -56,7 +56,7 @@ describe("AITab ToolUI card", () => {
 
     await TestUtils.waitForCondition(
       () => conversation.securityProperties.untrustedInput,
-      "Wait for generate_page to commit the staged security flags"
+      "Wait for create_smart_page to commit the staged security flags"
     );
     Assert.equal(
       conversation.securityProperties.privateData,

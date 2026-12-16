@@ -19,6 +19,7 @@ const {
   GET_NAVIGATION_INFO,
   SEARCH_THE_WEB,
   GENERATE_AITAB,
+  LEGACY_GENERATE_AITAB,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
 );
@@ -94,6 +95,23 @@ add_task(function test_aitab_completed_update_labels() {
 
   Assert.equal(cfg.label.l10nId, "smartwindow-aitab-updated-an-aitab");
   Assert.equal(cfg.pendingLabel.l10nId, "smartwindow-aitab-updating");
+});
+
+// A conversation saved before the tool was renamed holds tool messages with
+// the old name. Its Smart Page row must still show after a restore.
+add_task(function test_aitab_legacy_tool_name_keeps_its_row() {
+  Assert.equal(GENERATE_AITAB, "create_smart_page");
+  Assert.equal(LEGACY_GENERATE_AITAB, "generate_page");
+
+  const cfg = getActionLogConfigForTool(
+    LEGACY_GENERATE_AITAB,
+    { page: { slug: "old-page" } },
+    {}
+  );
+
+  Assert.ok(cfg.show, "The old tool name still has an action log row");
+  Assert.equal(cfg.label.l10nId, "smartwindow-aitab-created-an-aitab");
+  Assert.equal(cfg.pendingLabel.l10nId, "smartwindow-aitab-creating");
 });
 
 add_task(function test_getActionLogConfigForTool_visible_tools() {
