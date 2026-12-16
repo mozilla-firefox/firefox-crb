@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 
+import argparse
 import sys
 from pathlib import PurePath
 
@@ -75,13 +76,25 @@ class FuzzyParser(BaseTryParser):
             },
         ],
         [
-            ["--disable-target-task-filter", "--all-tasks"],
+            ["--show-all"],
             {
                 "action": "store_true",
                 "default": False,
                 "help": "Some tasks run on mozilla-central but are filtered out "
                 "of the default list due to resource constraints. This flag "
                 "disables this filtering.",
+            },
+        ],
+        [
+            [
+                "--disable-target-task-filter",
+                "--all-tasks",
+            ],
+            {
+                "dest": "show_all",
+                "action": "store_true",
+                "default": argparse.SUPPRESS,
+                "help": argparse.SUPPRESS,
             },
         ],
         [
@@ -143,7 +156,7 @@ def run(  # noqa: PLR0913
     test_tag=None,
     exact=False,
     closed_tree=False,
-    disable_target_task_filter=False,
+    show_all=False,
     include_duplicates=False,
     push_to_vcs=False,
     show_chunk_numbers=False,
@@ -171,7 +184,7 @@ def run(  # noqa: PLR0913
     tg = generate_tasks(
         parameters,
         full=full,
-        disable_target_task_filter=disable_target_task_filter,
+        show_all=show_all,
         target_tasks_method=target_tasks_method,
     )
     all_tasks = tg.tasks
@@ -179,7 +192,7 @@ def run(  # noqa: PLR0913
 
     metrics.mach_try.task_filtering_duration.start()
 
-    if not full and not disable_target_task_filter:
+    if not full and not show_all:
         all_tasks = {
             task_name: task
             for task_name, task in all_tasks.items()
