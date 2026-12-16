@@ -11009,6 +11009,60 @@ bool BaseCompiler::emitCallBuiltinModuleFunc() {
   return emitInstanceCall(*builtinModuleFunc->sig());
 }
 
+#ifdef ENABLE_WASM_JSPI
+//////////////////////////////////////////////////////////////////////////////
+//
+// Stack switching.
+
+bool BaseCompiler::emitContNew() {
+  uint32_t typeIndex;
+  Nothing func;
+  if (!iter_.readContNew(&typeIndex, &func)) {
+    return false;
+  }
+
+  // Alloc sites are read in the same order as Ion does.
+  uint32_t allocSiteIndex;
+  if (!readAllocSiteIndex(&allocSiteIndex)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  // Load the type-specific base frame stub pointer from TypeDefInstanceData,
+  // which the builtin needs to set up the continuation's base frame.
+  RegPtr stub = needPtr();
+  {
+    RegPtr instance;
+#  ifndef RABALDR_PIN_INSTANCE
+    instance = needPtr();
+    fr.loadInstancePtr(instance);
+#  else
+    // We can use the pinned instance register.
+    instance = RegPtr(InstanceReg);
+#  endif
+    masm.loadPtr(
+        Address(instance, wasm::Instance::offsetInData(
+                              codeMeta_.offsetOfContBaseFrameStub(typeIndex))),
+        stub);
+#  ifndef RABALDR_PIN_INSTANCE
+    freePtr(instance);
+#  endif
+  }
+
+  // The function reference is already on the value stack, below the stub.
+  pushPtr(stub);
+  const FuncType& funcType =
+      codeMeta_.types->type(typeIndex).contType().funcType();
+  pushI32(int32_t(ContStack::InitialParamsAreaBytesFor(funcType)));
+  pushPtr(loadAllocSiteInstanceData(allocSiteIndex));
+
+  return emitInstanceCall(SASigContNew);
+}
+#endif  // ENABLE_WASM_JSPI
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Function bodies - main opcode dispatch loop.
@@ -11282,6 +11336,15 @@ bool BaseCompiler::emitBody() {
         CHECK_NEXT(emitCallRef());
       case uint16_t(Op::ReturnCallRef):
         CHECK_NEXT(emitReturnCallRef());
+
+#ifdef ENABLE_WASM_JSPI
+      // Stack switching
+      case uint16_t(Op::ContNew):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitContNew());
+#endif
 
       // Locals and globals
       case uint16_t(Op::LocalGet):
