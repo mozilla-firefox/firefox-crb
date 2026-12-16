@@ -1672,13 +1672,7 @@ var gSync = {
       MenuMessage.SHOWING_FXA_MENU_MESSAGE_ATTR
     );
     if (messageId) {
-      MenuMessage.recordMenuMessageTelemetry(
-        "IMPRESSION",
-        MenuMessage.SOURCES.PXI_MENU,
-        messageId
-      );
-      let message = ASRouter.getMessageById(messageId);
-      ASRouter.addImpression(message);
+      MenuMessage.recordImpression(document, MenuMessage.SOURCES.PXI_MENU);
     }
 
     const syncEnabled = UIState.get().syncEnabled;
@@ -2140,13 +2134,10 @@ var gSync = {
     }
 
     if (anchor == fxaToolbarMenuBtn && anchor.getAttribute("open") != "true") {
-      if (ASRouter.initialized) {
-        await ASRouter.sendTriggerMessage({
-          browser: gBrowser.selectedBrowser,
-          id: "menuOpened",
-          context: { source: MenuMessage.SOURCES.PXI_MENU },
-        });
-      }
+      await MenuMessage.sendMenuOpenedTrigger(
+        gBrowser.selectedBrowser,
+        MenuMessage.SOURCES.PXI_MENU
+      );
     }
 
     // We read the state that's been set on the root node, since that makes

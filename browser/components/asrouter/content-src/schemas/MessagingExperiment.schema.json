@@ -613,10 +613,11 @@
           "properties": {
             "messageType": {
               "type": "string",
-              "description": "The subtype of the message. 'fxa_cta' is used for Firefox Accounts messaging and is only visible when signed out, unless 'allowWhenSignedIn' property is provided. It replaces the fxa menu item when displayed. 'default_cta' is used for general messages, regardless of sign in state and only visible within the App Menu.",
+              "description": "The subtype of the message. 'fxa_cta' is used for Firefox Accounts messaging and is only visible when signed out, unless 'allowWhenSignedIn' property is provided. It replaces the fxa menu item when displayed. 'default_cta' is used for general messages, regardless of sign in state and only visible within the App Menu. 'ipprotection_panel' is used for messages shown in the VPN panel; use 'panelSlot' to choose where.",
               "enum": [
                 "fxa_cta",
-                "default_cta"
+                "default_cta",
+                "ipprotection_panel"
               ]
             },
             "primaryText": {
@@ -663,7 +664,7 @@
             },
             "primaryActionText": {
               "$ref": "chrome://browser/content/asrouter/schemas/MessagingExperiment.schema.json#/$defs/localizableText",
-              "description": "The label for the primary action."
+              "description": "The label for the primary action. If omitted, no primary button is shown. Required when layout is 'simple', since that layout has no close button."
             },
             "primaryButtonSize": {
               "type": "string",
@@ -672,6 +673,15 @@
                 "small"
               ],
               "description": "The size of the primary button, default is 'default'."
+            },
+            "primaryButtonType": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "default",
+                "destructive"
+              ],
+              "description": "The moz-button type of the primary button. 'default' gives it secondary button styling. Default is 'primary'."
             },
             "imageURL": {
               "type": "string",
@@ -684,6 +694,36 @@
             "imageWidth": {
               "type": "number",
               "description": "The image width in pixels. Default is 120px."
+            },
+            "panelSlot": {
+              "type": "string",
+              "enum": [
+                "top",
+                "above-bandwidth",
+                "below-bandwidth"
+              ],
+              "description": "Where to show the message in the VPN panel. Only applies to 'ipprotection_panel' messages. 'top' shows it at the top of the panel, 'above-bandwidth' and 'below-bandwidth' show it above or below the bandwidth usage. Defaults to 'top'."
+            },
+            "keepPanelOpenOnPrimaryAction": {
+              "type": "boolean",
+              "description": "If true, the menu or panel showing the message stays open when the primary button is clicked. Defaults to false, where clicking the primary button closes it."
+            },
+            "keepUntilHigherPriority": {
+              "type": "boolean",
+              "description": "If true, while this message is shown it is only replaced by a message with a higher priority, and isn't rebuilt when it's triggered again. Defaults to false, where any new message replaces it."
+            },
+            "reshowUntilDismissed": {
+              "type": "boolean",
+              "description": "If true, the message is shown again each time its menu opens, without checking frequency caps, until it's closed, expires, is blocked or is replaced. It's only shown again while it matches its targeting. Defaults to false."
+            },
+            "countFirstImpressionOnly": {
+              "type": "boolean",
+              "description": "If true, only the first time the message is shown records an impression, so showing it again when the menu reopens doesn't count toward frequency caps. Defaults to false, where every time the menu shows the message records one."
+            },
+            "expiresAfterSeconds": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Seconds after the message is first shown before it is removed and blocked from showing again. If omitted, the message doesn't expire."
             },
             "directionalImage": {
               "type": "boolean",
@@ -715,13 +755,24 @@
             },
             "layout": {
               "type": "string",
-              "description": "The layout of the message content and illustration. Row displays the image inline to the right of the text, column displays the image above the text. Simple layout only displays primary text and primary button on one row. Split displays the illustration in one column and a stacked content column, use 'imagePosition' to swap which side the illustration sits on.",
+              "description": "The layout of the message content and illustration. Row displays the image inline to the right of the text, column displays the image above the text. Simple layout only displays primary text and primary button on one row. Split displays the illustration in one column and a stacked content column, use 'imagePosition' to swap which side the illustration sits on. Message-bar displays the message as a moz-message-bar, set its type with 'messageBarType'; image, logo and offset options don't apply to it.",
               "enum": [
                 "row",
                 "column",
                 "simple",
-                "split"
+                "split",
+                "message-bar"
               ]
+            },
+            "messageBarType": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "success",
+                "error"
+              ],
+              "description": "The moz-message-bar type, which sets its icon and colors. Only applies to the 'message-bar' layout. Default is 'info'."
             },
             "imagePosition": {
               "type": "string",
@@ -740,8 +791,26 @@
           "required": [
             "messageType",
             "primaryText",
-            "primaryActionText",
             "closeAction"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "layout": {
+                    "const": "simple"
+                  }
+                },
+                "required": [
+                  "layout"
+                ]
+              },
+              "then": {
+                "required": [
+                  "primaryActionText"
+                ]
+              }
+            }
           ]
         },
         "template": {
@@ -752,7 +821,8 @@
           "type": "string",
           "enum": [
             "app_menu",
-            "pxi_menu"
+            "pxi_menu",
+            "ipprotection_panel"
           ]
         }
       },
@@ -1671,6 +1741,16 @@
         "string_id": {
           "description": "Id of localized string to be rendered.",
           "type": "string"
+        },
+        "args": {
+          "description": "Optional Fluent variables passed when formatting the string.",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
         }
       },
       "required": [

@@ -182,6 +182,11 @@ know what you are doing.
 : Tracks if the panel has shown the prompt to always turn on VPN for a site, so
   it is only shown once.
 
+`browser.ipProtection.hasUsedSiteInclusions` (boolean, default: `false`)
+
+: Tracks if the user has ever saved a site inclusion. It stays `true` after the
+  inclusion is removed.
+
 ## Android / GPI
 
 `browser.ipProtection.gpi.authJwt` (string)

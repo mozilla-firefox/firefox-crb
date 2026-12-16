@@ -12,6 +12,11 @@ ip-protection-auto-on-promo-success =
     .heading = VPN will turn on when you start { -brand-short-name }
     .message = You can change this anytime in settings.
 
+ip-protection-auto-on-promo-heading = One less thing to remember
+ip-protection-auto-on-promo-message = Have VPN turn on automatically whenever you start { -brand-short-name }.
+ip-protection-auto-on-promo-success-heading = VPN will turn on when you start { -brand-short-name }
+ip-protection-auto-on-promo-success-message = You can change this anytime in settings.
+
 ## Auto-on at browser launch in about:settings
 
 ip-protection-site-rules-button-2 =
