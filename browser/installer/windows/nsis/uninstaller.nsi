@@ -540,6 +540,9 @@ Section "Uninstall"
 
   ; Clean up "launch on login" registry key for this installation.
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Mozilla-${AppName}-$AppUserModelID"
+!ifdef MOZ_PUSH_NOTIFICATION_HELPER
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Mozilla-${AppName}-NotificationHelper-$AppUserModelID"
+!endif
 
   ; Remove FirefoxBridge extension protocol handlers
   Push $1

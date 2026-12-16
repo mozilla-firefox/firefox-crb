@@ -185,6 +185,28 @@ export const PushNotificationHelperRegistry = {
   },
 
   /**
+   * Check if any push notification helper of an install is recorded.
+   *
+   * @param {string} installDir - Install directory.
+   * @returns {boolean} True if at least one record exists for the install.
+   */
+  hasAnyForInstall(installDir) {
+    try {
+      return withRegistryKey(key => {
+        for (let i = 0; i < key.valueCount; i++) {
+          const parts = splitRegistryValueName(key.getValueName(i));
+          if (parts?.installDir.toLowerCase() == installDir.toLowerCase()) {
+            return true;
+          }
+        }
+        return false;
+      });
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /**
    * Get the install directories of the push notification helpers of a profile.
    *
    * The same profile can be used by push notification helpers from different

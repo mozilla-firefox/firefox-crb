@@ -179,6 +179,44 @@ add_task(function test_prune_removes_dead_profiles_of_this_install() {
   });
 });
 
+add_task(function test_has_any_for_install() {
+  const otherInstall = buildRegistryValueName(
+    "C:\\Other Install",
+    "C:\\Profiles\\A"
+  );
+  const unrelatedValue = "InitialNotificationShown";
+
+  Assert.ok(
+    !PushNotificationHelperRegistry.hasAnyForInstall(installDir()),
+    "nothing is recorded"
+  );
+
+  withRegistryKey(key => {
+    key.writeIntValue(otherInstall, 1);
+    key.writeIntValue(unrelatedValue, 1);
+  });
+  Assert.ok(
+    !PushNotificationHelperRegistry.hasAnyForInstall(installDir()),
+    "another install's entry and an unrelated value do not count"
+  );
+
+  PushNotificationHelperRegistry.add(installDir(), "C:\\Profiles\\B");
+  Assert.ok(
+    PushNotificationHelperRegistry.hasAnyForInstall(installDir()),
+    "an entry of the install counts"
+  );
+  Assert.ok(
+    PushNotificationHelperRegistry.hasAnyForInstall(installDir().toUpperCase()),
+    "the install directory match ignores case"
+  );
+
+  PushNotificationHelperRegistry.remove(installDir(), "C:\\Profiles\\B");
+  withRegistryKey(key => {
+    key.removeValue(otherInstall);
+    key.removeValue(unrelatedValue);
+  });
+});
+
 add_task(function test_entries_for_profile() {
   const profile = "C:\\Profiles\\Removed";
   const otherInstall = "C:\\Other Install";
