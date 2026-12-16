@@ -4,6 +4,7 @@
 
 package org.mozilla.gecko.media;
 
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.WebRequest;
@@ -72,7 +73,10 @@ public interface BaseHlsPlayer {
   // =======================================================================
   // API for GeckoHLSResourceWrapper
   // =======================================================================
-  void init(String url, ResourceCallbacks callback);
+  // initialNetworkMode and onNetworkModeChanged() take HlsBandwidthMeter.MODE_* values.
+  void init(String url, ResourceCallbacks callback, OptionalInt initialNetworkMode);
+
+  void onNetworkModeChanged(int mode);
 
   boolean isLiveStream();
 
