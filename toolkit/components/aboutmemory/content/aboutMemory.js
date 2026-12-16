@@ -23,6 +23,7 @@ const KIND_HEAP = Ci.nsIMemoryReporter.KIND_HEAP;
 const KIND_OTHER = Ci.nsIMemoryReporter.KIND_OTHER;
 
 const UNITS_BYTES = Ci.nsIMemoryReporter.UNITS_BYTES;
+const UNITS_BYTES_SIGNED = Ci.nsIMemoryReporter.UNITS_BYTES_SIGNED;
 const UNITS_COUNT = Ci.nsIMemoryReporter.UNITS_COUNT;
 const UNITS_COUNT_CUMULATIVE = Ci.nsIMemoryReporter.UNITS_COUNT_CUMULATIVE;
 const UNITS_PERCENTAGE = Ci.nsIMemoryReporter.UNITS_PERCENTAGE;
@@ -2643,6 +2644,7 @@ TreeNode.prototype = {
   toString() {
     switch (this._units) {
       case UNITS_BYTES:
+      case UNITS_BYTES_SIGNED:
         return formatBytes(this._amount);
       case UNITS_COUNT:
       case UNITS_COUNT_CUMULATIVE:
@@ -2777,7 +2779,8 @@ function addHeapUnclassifiedNode(aT, aHeapAllocatedNode, aHeapTotal) {
   assert(aHeapAllocatedNode._isDegenerate, "heap-allocated is not degenerate");
   let heapAllocatedBytes = aHeapAllocatedNode._amount;
   let heapUnclassifiedT = new TreeNode("heap-unclassified", UNITS_BYTES);
-  heapUnclassifiedT._amount = heapAllocatedBytes - aHeapTotal;
+  heapUnclassifiedT._amount =
+    heapAllocatedBytes > aHeapTotal ? heapAllocatedBytes - aHeapTotal : 0;
   heapUnclassifiedT._description =
     "Memory not classified by a more specific report. This includes " +
     "slop bytes due to internal fragmentation in the heap allocator " +
@@ -3399,11 +3402,18 @@ function appendTreeElements(aP, aRoot, aProcess, aPadText) {
     // Detect and record invalid values.  But not if gIsDiff is true, because
     // we expect negative values in that case.
     assertInput(
-      aRoot._units === aT._units,
+      aRoot._units === aT._units ||
+        (aRoot._units === UNITS_BYTES && aT._units === UNITS_BYTES_SIGNED),
       "units within a tree are inconsistent"
     );
     let tIsInvalid = false;
-    if (!gIsDiff && !(0 <= aT._amount && aT._amount <= aRoot._amount)) {
+    if (
+      !gIsDiff &&
+      !(
+        (aT._units != UNITS_BYTES_SIGNED ? 0 <= aT._amount : true) &&
+        aT._amount <= aRoot._amount
+      )
+    ) {
       tIsInvalid = true;
       let unsafePath = aUnsafeNames.join("/");
       gUnsafePathsWithInvalidValuesForThisProcess.push(unsafePath);
