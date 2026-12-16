@@ -10,6 +10,10 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
 
 /**
+ * @import { StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts"
+ */
+
+/**
  * @typedef {object} Suggestion
  * @property {string} type - What kind of action it is, like chat.
  * @property {string} label - Button text.
@@ -88,8 +92,8 @@ const PROMPT_VALUES = {
     }
     return [...anchors].slice(0, limit).join("\n");
   },
-  page_metadata: async (tab, limit) => {
-    const metadata = await readStructuredMetadata(tab.linkedBrowser);
+  page_metadata: async (tab, limit, _readPage, read) => {
+    const metadata = read ?? (await readStructuredMetadata(tab.linkedBrowser));
     if (!metadata) {
       return "";
     }
@@ -134,14 +138,21 @@ const PROMPT_VALUES = {
  *
  * @param {MozTabbrowserTab} tab - The tab the page is in, read throughout
  *   even if another is selected meanwhile.
- * @param {string} prompt - The template, with placeholders PROMPT_VALUES
+ * @param {object} options
+ * @param {number} options.count - How many to ask for, as {n}.
+ * @param {() => Promise<string[]>} options.getLocalLabels - Labels of the page's buttons.
+ * @param {?StructuredMetadata} [options.metadata] - The page's metadata if
+ *   it was just read, so it isn't read again.
+ * @param {string} options.prompt - The template, with placeholders PROMPT_VALUES
  *   reads.
- * @param {string[]} types - Types the model can suggest.
- * @param {number} count - How many to ask for, as {n}.
- * @param {AbortSignal} signal
+ * @param {AbortSignal} options.signal
+ * @param {string[]} options.types - Types the model can suggest.
  * @returns {Promise<Suggestion[]>}
  */
-export async function generateFromPrompt(tab, prompt, types, count, signal) {
+export async function generateFromPrompt(
+  tab,
+  { count, getLocalLabels, metadata, prompt, signal, types }
+) {
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
   const template = prompt.replace(
@@ -164,13 +175,19 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
   const values = { n: count };
   for (const [key, read] of Object.entries(PROMPT_VALUES)) {
     if (used.has(key)) {
-      values[key] = await read(tab, used.get(key), readPage);
+      values[key] = await read(tab, used.get(key), readPage, metadata);
     }
   }
   // A jump needs a section link or the page text to say where it goes.
   const allowed = types.filter(
     type => type != "jump" || values.page_anchors || values.page_text
   );
+  if (used.has("local_actions")) {
+    const labels = await getLocalLabels();
+    values.local_actions = labels
+      .map(label => `- ${lazy.sanitizeUntrustedContent(label)}`)
+      .join("\n");
+  }
   for (const type of allowed) {
     values[`can_${type}`] = true;
   }
