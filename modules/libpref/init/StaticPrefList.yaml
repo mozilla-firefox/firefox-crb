@@ -457,6 +457,27 @@
   mirror: always
 #endif
 
+# Auto-dir for touchpad pan gestures, handled by APZ: if the dominant direction
+# of a pan is perpendicular to the only scrollable direction of the target, the
+# pan scrolls the target in that direction. This works like
+# |mousewheel.autodir.enabled| and |mousewheel.autodir.honourroot|, but is
+# controlled by separate prefs so that, should the touchpad behavior cause a
+# regression, users can turn it off without also changing mouse wheel
+# auto-dir. It cannot be enabled without mouse wheel auto-dir though: it only
+# applies if |mousewheel.autodir.enabled| is set or the scroll metadata forces
+# mouse wheel auto-dir. These prefs and |mousewheel.autodir.enabled| are read
+# off the main thread by APZ, hence the atomic type.
+- name: apz.touchpad.autodir.enabled
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+# See |mousewheel.autodir.honourroot| for the meaning of "honour root".
+- name: apz.touchpad.autodir.honourroot
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 - name: apz.autoscroll.enabled
   type: RelaxedAtomicBool
   value: true
@@ -15065,7 +15086,7 @@
 # Note that auto-dir only takes effect for |mousewheel.*.action|s and
 # |mousewheel.*.action.override_x|s whose values are 1.
 - name: mousewheel.autodir.enabled
-  type: bool
+  type: RelaxedAtomicBool
   value: false
   mirror: always
 
