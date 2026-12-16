@@ -221,6 +221,8 @@ export class _RemoteL10n {
         "browser/profiles.ftl",
         "browser/termsofuse.ftl",
         "browser/aiWindow.ftl",
+        "browser/ipProtection.ftl",
+        "preview/ipProtection.ftl",
         "toolkit/branding/brandings.ftl",
       ],
       false
@@ -258,7 +260,7 @@ export class _RemoteL10n {
       // a `string_id` field.
       let value = await this.l10n.formatValue(
         localizableText.string_id,
-        attributes
+        attributes ?? localizableText.args
       );
       return value;
     }

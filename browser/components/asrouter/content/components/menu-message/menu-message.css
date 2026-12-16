@@ -16,7 +16,7 @@
   display: flex;
   position: relative;
   flex-direction: column;
-  background-color: var(--background-color-information);
+  background-color: var(--container-background-color, var(--background-color-information));
   border-radius: var(--border-radius-small);
   padding-block: var(--panel-menuitem-padding-block, var(--space-small));
   padding-inline: var(--panel-menuitem-padding-inline, var(--space-small));
@@ -89,6 +89,7 @@
 }
 
 #container[has-image][layout='row'] #illustration-container {
+  margin-inline-start: auto;
   margin-block-end: var(--illustration-margin-block-end-offset);
   margin-block-start: var(--illustration-margin-block-start-offset);
 }
@@ -167,6 +168,7 @@
 
 #container[has-image][layout='split'] #illustration-container {
   flex: 0 0 auto;
+  padding-inline: var(--illustration-padding-inline, 0px);
   justify-content: center;
   margin-block-start: var(--illustration-margin-block-start-offset);
   margin-block-end: var(--illustration-margin-block-end-offset);

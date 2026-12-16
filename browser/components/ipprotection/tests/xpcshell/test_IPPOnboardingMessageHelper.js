@@ -12,6 +12,8 @@ const { ONBOARDING_PREF_FLAGS } = ChromeUtils.importESModule(
 );
 const AUTOSTART_PREF = "browser.ipProtection.autoStartEnabled";
 const PERM_NAME = "ipp-vpn";
+const HAS_USED_SITE_INCLUSIONS_PREF =
+  "browser.ipProtection.hasUsedSiteInclusions";
 
 add_setup(async function () {
   await putServerInRemoteSettings();
@@ -90,9 +92,30 @@ add_task(async function test_IPPOnboardingMessage() {
     maskAfterAutostart | ONBOARDING_PREF_FLAGS.EVER_USED_SITE_EXCEPTIONS,
     "Site exceptions flag should be added to the mask"
   );
+  Assert.ok(
+    !Services.prefs.getBoolPref(HAS_USED_SITE_INCLUSIONS_PREF),
+    "Saving a site exclusion should not set the site inclusions pref"
+  );
+
+  // Change the site exclusion to a site inclusion
+  Services.perms.addFromPrincipal(
+    principal,
+    PERM_NAME,
+    Ci.nsIPermissionManager.ALLOW_ACTION
+  );
+  Assert.ok(
+    Services.prefs.getBoolPref(HAS_USED_SITE_INCLUSIONS_PREF),
+    "Saving a site inclusion should set the site inclusions pref"
+  );
+
+  Services.perms.removeByType(PERM_NAME);
+  Assert.ok(
+    Services.prefs.getBoolPref(HAS_USED_SITE_INCLUSIONS_PREF),
+    "Removing the site inclusion should not reset the site inclusions pref"
+  );
 
   // Cleanup
-  Services.perms.removeByType(PERM_NAME);
+  Services.prefs.clearUserPref(HAS_USED_SITE_INCLUSIONS_PREF);
   IPProtectionService.uninit();
   IPPOnboardingMessage.uninit();
 });
