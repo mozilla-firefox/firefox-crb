@@ -261,8 +261,8 @@ pub enum QuadRenderStrategy {
     Path {
         /// The index of the path clip in the clip stack.
         clip_index: usize,
-        /// Pixel-aligned bounds of the primitive and its rectangle clips, in
-        /// device pixels.
+        /// Pixel-aligned bounds of the primitive's coverage and of the
+        /// rectangle clips that affect the path, in device pixels.
         scissor: DeviceIntRect,
     },
     /// Draw only the border segments, masking patterned segments independently.
@@ -1830,10 +1830,13 @@ fn get_direct_rounded_clip(
 /// Selects `QuadRenderStrategy::Path` if the primitive can be drawn by filling
 /// a path clip with a solid color directly in the destination target.
 ///
-/// This requires a solid color pattern, an axis-aligned primitive and a clip
-/// stack made of a single path and rectangle clips. The primitive's
-/// anti-aliased edges and the rectangle clips must be pixel-aligned in device
-/// space, since they are applied with an integer scissor rect.
+/// This requires a solid color pattern, a 2D primitive transform and a clip
+/// stack made of a single path and rectangle clips. Rectangles that clip the
+/// path are applied with an integer scissor rect, so they must map to
+/// pixel-aligned device rects. Under a scale-offset transform, this includes
+/// the primitive's rect if it has anti-aliased edges. Under other 2D
+/// transforms, the primitive's rect and the local clip rect must contain the
+/// path, and the path clip must be in the primitive's spatial node.
 fn get_path_render_strategy(
     pattern: &Pattern,
     desc: &QuadDescriptor,
@@ -1854,26 +1857,10 @@ fn get_path_render_strategy(
         return None;
     }
 
-    let local_to_device = transform.as_2d_scale_offset()?;
     let raster_spatial_node = transform.raster_spatial_node_index();
     let device_pixel_scale = transform.device_pixel_scale().get();
 
     let mut scissor = clips.coverage_rect().intersection_unchecked(&clips.surface_clip_rect());
-
-    let prim_rect = local_to_device.map_rect(&desc.bounds);
-    if !desc.aligned_aa_edges.is_empty() && !is_pixel_aligned(&prim_rect) {
-        return None;
-    }
-    scissor = scissor.intersection_unchecked(&prim_rect);
-
-    let local_clip_rect = clips.local_clip_rect();
-    if local_clip_rect != LayoutRect::max_rect() {
-        let rect = local_to_device.map_rect(&local_clip_rect);
-        if !is_pixel_aligned(&rect) {
-            return None;
-        }
-        scissor = scissor.intersection_unchecked(&rect);
-    }
 
     let mut path_clip = None;
     for (idx, clip) in clips.clips().iter().enumerate() {
@@ -1914,6 +1901,45 @@ fn get_path_render_strategy(
     }
 
     let clip_index = path_clip?;
+
+    match transform.as_2d_scale_offset() {
+        Some(local_to_device) => {
+            let prim_rect = local_to_device.map_rect(&desc.bounds);
+            if !desc.aligned_aa_edges.is_empty() && !is_pixel_aligned(&prim_rect) {
+                return None;
+            }
+            scissor = scissor.intersection_unchecked(&prim_rect);
+
+            let local_clip_rect = clips.local_clip_rect();
+            if local_clip_rect != LayoutRect::max_rect() {
+                let rect = local_to_device.map_rect(&local_clip_rect);
+                if !is_pixel_aligned(&rect) {
+                    return None;
+                }
+                scissor = scissor.intersection_unchecked(&rect);
+            }
+        }
+        None => {
+            // Under a rotation or a skew, the primitive's rect and the local
+            // clip rect can't be applied with the scissor, so they must not
+            // clip the path.
+            let clip = &clips.clips()[clip_index];
+            if !transform.is_2d() || clip.spatial_node != transform.prim_spatial_node_index() {
+                return None;
+            }
+            let QuadClipShape::Path { ref path, origin, .. } = clip.shape else {
+                unreachable!();
+            };
+            let path_rect = path.aabb()
+                .translate(origin.to_vector())
+                .intersection_unchecked(&clip.rect);
+            let local_rect = desc.bounds.intersection_unchecked(&clips.local_clip_rect());
+            if !local_rect.contains_box(&path_rect) {
+                return None;
+            }
+        }
+    }
+
     let scissor = scissor.round().to_i32();
     if scissor.is_empty() {
         return None;

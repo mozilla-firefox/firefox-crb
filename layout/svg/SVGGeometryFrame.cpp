@@ -836,9 +836,8 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
     }
     if (hasFill) {
       // WebRender fills a path with a solid color directly in the destination
-      // when the path is only scaled and translated. Other fills go through a
-      // mask.
-      const bool solidFastPath = style->mFill.kind.IsColor() && axisAligned;
+      // under any 2D transform. Other fills go through a mask.
+      const bool solidFastPath = style->mFill.kind.IsColor();
       if (solidFastPath ? !StaticPrefs::gfx_webrender_svg_path_solid()
                         : !StaticPrefs::gfx_webrender_svg_path()) {
         return Err(shapeError);

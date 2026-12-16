@@ -1,0 +1,65 @@
+# Solid color path fills under rotations and skews, drawn directly in the
+# destination with QuadRenderStrategy::Path. The last one is also cut by an
+# axis-aligned rect clip in the root space. The reference adds a clip-out
+# rect over a part of each primitive that the path doesn't cover, which
+# forces the slower mask path.
+---
+root:
+  items:
+    - type: rect
+      bounds: [0, 0, 900, 600]
+      color: white
+    - type: clip
+      id: 5
+      bounds: [0, 0, 800, 450]
+    - type: stacking-context
+      transform: rotate(30)
+      transform-origin: 150 150
+      items:
+        - type: clip
+          id: 10
+          path:
+            rect: [100, 100, 100, 100]
+            data: "M 50 10 L 59 38 L 88 38 L 64 56 L 73 83 L 50 66 L 27 83 L 36 56 L 12 38 L 41 38 Z"
+            fill-rule: nonzero
+        - type: clip-chain
+          id: 110
+          clips: [10]
+        - type: rect
+          bounds: [90, 90, 120, 120]
+          color: [0, 0, 255, 1]
+          clip-chain: 110
+    - type: stacking-context
+      transform: skew(20, 10)
+      transform-origin: 350 150
+      items:
+        - type: clip
+          id: 20
+          path:
+            rect: [300, 100, 100, 100]
+            data: "M 10 10 L 90 10 L 90 90 L 10 90 Z M 35 35 L 65 35 L 65 65 L 35 65 Z"
+            fill-rule: evenodd
+        - type: clip-chain
+          id: 120
+          clips: [20]
+        - type: rect
+          bounds: [300, 100, 100, 100]
+          color: [0, 128, 0, 0.75]
+          clip-chain: 120
+    - type: stacking-context
+      transform: rotate(-40) scale(1.5)
+      transform-origin: 500 300
+      items:
+        - type: clip
+          id: 30
+          path:
+            rect: [450, 250, 100, 100]
+            data: "M 50 10 L 59 38 L 88 38 L 64 56 L 73 83 L 50 66 L 27 83 L 36 56 L 12 38 L 41 38 Z"
+            fill-rule: nonzero
+        - type: clip-chain
+          id: 130
+          clips: [30, 5]
+        - type: rect
+          bounds: [450, 250, 100, 100]
+          color: [200, 0, 0, 1]
+          clip-chain: 130

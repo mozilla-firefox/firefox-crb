@@ -1,0 +1,78 @@
+---
+root:
+  items:
+    - type: rect
+      bounds: [0, 0, 900, 600]
+      color: white
+    - type: clip
+      id: 5
+      bounds: [0, 0, 800, 450]
+    - type: stacking-context
+      transform: rotate(30)
+      transform-origin: 150 150
+      items:
+        - type: clip
+          id: 10
+          path:
+            rect: [100, 100, 100, 100]
+            data: "M 50 10 L 59 38 L 88 38 L 64 56 L 73 83 L 50 66 L 27 83 L 36 56 L 12 38 L 41 38 Z"
+            fill-rule: nonzero
+        - type: clip
+          id: 11
+          complex:
+            - rect: [100, 192, 8, 8]
+              radius: 0
+              clip-mode: clip-out
+        - type: clip-chain
+          id: 110
+          clips: [10, 11]
+        - type: rect
+          bounds: [90, 90, 120, 120]
+          color: [0, 0, 255, 1]
+          clip-chain: 110
+    - type: stacking-context
+      transform: skew(20, 10)
+      transform-origin: 350 150
+      items:
+        - type: clip
+          id: 20
+          path:
+            rect: [300, 100, 100, 100]
+            data: "M 10 10 L 90 10 L 90 90 L 10 90 Z M 35 35 L 65 35 L 65 65 L 35 65 Z"
+            fill-rule: evenodd
+        - type: clip
+          id: 21
+          complex:
+            - rect: [300, 192, 8, 8]
+              radius: 0
+              clip-mode: clip-out
+        - type: clip-chain
+          id: 120
+          clips: [20, 21]
+        - type: rect
+          bounds: [300, 100, 100, 100]
+          color: [0, 128, 0, 0.75]
+          clip-chain: 120
+    - type: stacking-context
+      transform: rotate(-40) scale(1.5)
+      transform-origin: 500 300
+      items:
+        - type: clip
+          id: 30
+          path:
+            rect: [450, 250, 100, 100]
+            data: "M 50 10 L 59 38 L 88 38 L 64 56 L 73 83 L 50 66 L 27 83 L 36 56 L 12 38 L 41 38 Z"
+            fill-rule: nonzero
+        - type: clip
+          id: 31
+          complex:
+            - rect: [450, 342, 8, 8]
+              radius: 0
+              clip-mode: clip-out
+        - type: clip-chain
+          id: 130
+          clips: [30, 31, 5]
+        - type: rect
+          bounds: [450, 250, 100, 100]
+          color: [200, 0, 0, 1]
+          clip-chain: 130

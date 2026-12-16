@@ -39,6 +39,7 @@ fuzzy(86,4200) fuzzy-if(platform(swgl),108,4200) fuzzy-if(platform(android),108,
 == path-fractional-rect.yaml path-fractional-rect-ref.yaml
 == path-conflation.yaml path-conflation-ref.yaml
 == path-fill-direct.yaml path-fill-direct-ref.yaml
+fuzzy(64,200) == path-fill-rotated.yaml path-fill-rotated-ref.yaml
 == path-far-origin.yaml path-far-origin-ref.yaml
 == stroke-lines.yaml stroke-lines-ref.yaml
 == stroke-joins.yaml stroke-joins-ref.yaml
