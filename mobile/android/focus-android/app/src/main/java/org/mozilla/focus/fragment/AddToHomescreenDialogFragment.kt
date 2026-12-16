@@ -4,6 +4,7 @@
 
 package org.mozilla.focus.fragment
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,27 +13,37 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
-import androidx.appcompat.app.AlertDialog
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import mozilla.components.browser.icons.IconRequest
+import mozilla.components.browser.state.selector.findTabOrCustomTab
 import mozilla.components.ui.icons.R as iconsR
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.focus.GleanMetrics.AddToHomeScreen
 import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
+import org.mozilla.focus.ext.titleOrDomain
 import org.mozilla.focus.shortcut.HomeScreen
 import org.mozilla.focus.shortcut.IconGenerator
 
 /** Fragment displaying a dialog where a user can change the title for a homescreen shortcut */
 class AddToHomescreenDialogFragment : DialogFragment() {
 
-    override fun onCreateDialog(bundle: Bundle?): AlertDialog {
+    override fun onCreateDialog(bundle: Bundle?): Dialog {
+        val tab =
+            requireArguments().getString(TAB_ID)?.let {
+                requireContext().components.store.state.findTabOrCustomTab(it)
+            }
+        if (tab == null) {
+            dismissAllowingStateLoss()
+            return super.onCreateDialog(bundle)
+        }
+
         AddToHomeScreen.dialogDisplayed.record(NoExtras())
-        val url = requireArguments().getString(URL)!!
-        val title = requireArguments().getString(TITLE)
+        val url = tab.content.url
+        val title = tab.content.titleOrDomain
         val blockingEnabled = requireArguments().getBoolean(BLOCKING_ENABLED)
         val requestDesktop = requireArguments().getBoolean(REQUEST_DESKTOP)
 
@@ -57,9 +68,11 @@ class AddToHomescreenDialogFragment : DialogFragment() {
         warning.isVisible = !blockingEnabled
 
         val editableTitle = dialogView.findViewById<EditText>(R.id.edit_title)
+        // The title can be arbitrarily long, so keep it out of the saved instance state.
+        editableTitle.isSaveEnabled = false
 
         title
-            ?.takeIf { it.isNotEmpty() }
+            .takeIf { it.isNotEmpty() }
             ?.let {
                 editableTitle.setText(it)
             }
@@ -112,30 +125,26 @@ class AddToHomescreenDialogFragment : DialogFragment() {
 
     companion object {
         const val FRAGMENT_TAG = "add-to-homescreen-prompt-dialog"
-        private const val URL = "url"
-        private const val TITLE = "title"
+        private const val TAB_ID = "tab_id"
         private const val BLOCKING_ENABLED = "blocking_enabled"
         private const val REQUEST_DESKTOP = "request_desktop"
 
         /**
          * Creates a new instance of [AddToHomescreenDialogFragment].
          *
-         * @param url The URL of the website to add to the homescreen.
-         * @param title The initial title for the homescreen shortcut.
+         * @param tabId The ID of the tab whose URL and title should be added to the homescreen.
          * @param blockingEnabled Whether content blocking is enabled for this site.
          * @param requestDesktop Whether the desktop version of the site should be requested.
          * @return A new instance of [AddToHomescreenDialogFragment].
          */
         fun newInstance(
-            url: String,
-            title: String,
+            tabId: String,
             blockingEnabled: Boolean,
             requestDesktop: Boolean,
         ): AddToHomescreenDialogFragment {
             val frag = AddToHomescreenDialogFragment()
             val args = Bundle()
-            args.putString(URL, url)
-            args.putString(TITLE, title)
+            args.putString(TAB_ID, tabId)
             args.putBoolean(BLOCKING_ENABLED, blockingEnabled)
             args.putBoolean(REQUEST_DESKTOP, requestDesktop)
             frag.arguments = args
