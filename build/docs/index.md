@@ -13,6 +13,7 @@ mozbuild-files
 mozbuild-symbols
 files-metadata
 Profile Guided Optimization <pgo>
+bolt
 slow
 environment-variables
 build-targets
