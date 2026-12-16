@@ -261,5 +261,21 @@ def test_rebuild_and_repeat_tests_are_distinct():
     assert args.repeat_tests == 3
 
 
+def test_show_all_aliases():
+    parser = FuzzyParser()
+    help_text = parser.format_help()
+
+    assert not getattr(parser.parse_args([]), "disable_target_task_filter", False)
+    assert "--show-all" in help_text
+    assert parser.parse_args(["--show-all"]).disable_target_task_filter
+
+    for alias in (
+        "--disable-target-task-filter",
+        "--all-tasks",
+    ):
+        assert alias not in help_text
+        assert parser.parse_args([alias]).disable_target_task_filter
+
+
 if __name__ == "__main__":
     mozunit.main()
