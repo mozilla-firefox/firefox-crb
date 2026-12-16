@@ -1033,7 +1033,7 @@ void arena_t::TouchMadvisedPage(arena_chunk_t* aChunk, size_t page) {
   // DallocRun will add it later.
   aChunk->mNumDirty++;
   mNumDirty++;
-  mStats.committed++;
+  mSharedStats.committed++;
   mNumMAdvised--;
 }
 #endif
@@ -1155,10 +1155,10 @@ bool arena_t::SplitAndAllocRun(arena_run_t* aRun, size_t aSize, bool aLarge,
       mNumDirty--;
       // CHUNK_MAP_DIRTY is cleared below.
     } else if (chunk->mPageMap[run_ind + i].bits & CHUNK_MAP_MADVISED) {
-      mStats.committed++;
+      mSharedStats.committed++;
       mNumMAdvised--;
     } else if (chunk->mPageMap[run_ind + i].bits & CHUNK_MAP_FRESH) {
-      mStats.committed++;
+      mSharedStats.committed++;
       mNumFresh--;
     }
 
@@ -1253,7 +1253,7 @@ arena_chunk_t* arena_t::InitChunk(size_t aMinCommittedPages) {
 
   new (chunk) arena_chunk_t(this);
 
-  mStats.mapped += kChunkSize;
+  mSharedStats.mapped += kChunkSize;
 
   // Setup the chunk's pages in two phases.  First we mark which pages are
   // committed & decommitted and perform the decommit.  Then we update the map
@@ -1264,7 +1264,7 @@ arena_chunk_t* arena_t::InitChunk(size_t aMinCommittedPages) {
   for (i = 0; i < gChunkHeaderNumPages - gPagesPerRealPage; i++) {
     chunk->mPageMap[i].bits = 0;
   }
-  mStats.committed += gChunkHeaderNumPages - gPagesPerRealPage;
+  mSharedStats.committed += gChunkHeaderNumPages - gPagesPerRealPage;
 
   // Decommit the last header page (=leading page) as a guard.
   MOZ_ASSERT(i % gPagesPerRealPage == 0);
@@ -1317,7 +1317,7 @@ void arena_t::RemoveChunk(arena_chunk_t* aChunk) {
 
   mNumDirty -= aChunk->mNumDirty;
   mMinimumNumDirty = std::min(mMinimumNumDirty, mNumDirty);
-  mStats.committed -= aChunk->mNumDirty;
+  mSharedStats.committed -= aChunk->mNumDirty;
 
   // Count the number of madvised/fresh pages and update the stats.
   size_t madvised = 0;
@@ -1343,8 +1343,8 @@ void arena_t::RemoveChunk(arena_chunk_t* aChunk) {
   }
 #endif
 
-  mStats.mapped -= kChunkSize;
-  mStats.committed -= gChunkHeaderNumPages - gPagesPerRealPage;
+  mSharedStats.mapped -= kChunkSize;
+  mSharedStats.committed -= gChunkHeaderNumPages - gPagesPerRealPage;
 }
 
 void arena_t::DemoteChunkToSpare(arena_chunk_t* aChunk) {
@@ -1528,6 +1528,15 @@ size_t arena_t::ExtraCommitPages(size_t aReqPages, size_t aRemainingPages) {
   return extra_pages;
 }
 #endif
+
+void arena_t::UpdateSharedStats(arena_thread_stats_t* stats) {
+  mSharedStats.allocated_small += stats->allocated_small;
+  stats->allocated_small = 0;
+  mSharedStats.freed_small += stats->freed_small;
+  stats->freed_small = 0;
+  mSharedStats.operations += stats->operations;
+  stats->operations = 0;
+}
 
 arena_chunk_t* arena_t::PurgeGetSpareChunk(PurgeStats& aStats)
     MOZ_REQUIRES(mLock) {
@@ -2052,7 +2061,7 @@ bool arena_t::PurgeInfo::UpdatePagesAndCounts() {
 #endif
 
   mArena.mNumFresh -= num_fresh;
-  mArena.mStats.committed -=
+  mArena.mSharedStats.committed -=
       mDirtyLen - num_madvised - num_decommitted - num_fresh;
   mPurgeStats.pages_dirty += mDirtyNPages;
   mPurgeStats.pages_total += mDirtyLen;
@@ -2461,6 +2470,8 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
   }
   MOZ_DIAGNOSTIC_ASSERT(aSize == bin->mSizeClass);
 
+  TLSThread* thread = gTLS.GetThread();
+
   size_t num_dirty_before, num_dirty_after;
   {
     MaybeMutexAutoLock lock(mLock);
@@ -2496,8 +2507,16 @@ void* arena_t::MallocSmall(size_t aSize, bool aZero) {
       return nullptr;
     }
 
-    mStats.allocated_small += aSize;
-    mStats.operations++;
+    if (thread) {
+      arena_thread_stats_t* stats = mThreadStats.Get(thread);
+      stats->allocated_small += aSize;
+      stats->operations++;
+      UpdateSharedStats(stats);
+    } else {
+      // TLS data isn't available, likely because this thread is dying.
+      mSharedStats.allocated_small += aSize;
+      mSharedStats.operations++;
+    }
   }
   if (num_dirty_after < num_dirty_before) {
     NotifyPageReuse();
@@ -2527,8 +2546,8 @@ void* arena_t::MallocLarge(size_t aSize, bool aZero) {
     if (!ret) {
       return nullptr;
     }
-    mStats.allocated_large += aSize;
-    mStats.operations++;
+    mSharedStats.allocated_large += aSize;
+    mSharedStats.operations++;
   }
   if (num_dirty_after < num_dirty_before) {
     NotifyPageReuse();
@@ -2599,8 +2618,8 @@ void* arena_t::PallocLarge(size_t aAlignment, size_t aSize, size_t aAllocSize) {
     num_dirty_after = mNumDirty;
     mMinimumNumDirty = std::min(mMinimumNumDirty, mNumDirty);
 
-    mStats.allocated_large += aSize;
-    mStats.operations++;
+    mSharedStats.allocated_large += aSize;
+    mSharedStats.operations++;
   }
   if (num_dirty_after < num_dirty_before) {
     NotifyPageReuse();
@@ -2922,7 +2941,7 @@ inline void MozJemalloc::jemalloc_ptr_info(const void* aPtr,
 }
 
 void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
-                          arena_chunk_map_t* aMapElm) {
+                          arena_chunk_map_t* aMapElm, TLSThread* aThread) {
   arena_run_t* run;
   arena_bin_t* bin;
   size_t size;
@@ -2960,8 +2979,16 @@ void arena_t::DallocSmall(arena_chunk_t* aChunk, void* aPtr,
   // perform different for different use cases and needs to be balanced with
   // the book-keeping overhead via measurements.
 
-  mStats.allocated_small -= size;
-  mStats.operations++;
+  if (aThread) {
+    arena_thread_stats_t* stats = mThreadStats.Get(aThread);
+    stats->freed_small += size;
+    stats->operations++;
+    UpdateSharedStats(stats);
+  } else {
+    // TLS data isn't available.
+    mSharedStats.freed_small += size;
+    mSharedStats.operations++;
+  }
 }
 
 void arena_t::DallocLarge(arena_chunk_t* aChunk, void* aPtr) {
@@ -2969,8 +2996,8 @@ void arena_t::DallocLarge(arena_chunk_t* aChunk, void* aPtr) {
   size_t pageind = (uintptr_t(aPtr) - uintptr_t(aChunk)) >> gPageSize2Pow;
   size_t size = aChunk->mPageMap[pageind].bits & ~gPageSizeMask;
 
-  mStats.allocated_large -= size;
-  mStats.operations++;
+  mSharedStats.allocated_large -= size;
+  mSharedStats.operations++;
 
   DallocRun((arena_run_t*)aPtr, true);
 }
@@ -2993,6 +3020,8 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
     MaybePoison(aPtr, info.Size());
   }
 
+  TLSThread* thread = gTLS.GetThread();
+
   purge_action_t purge_action;
   arena_chunk_t* chunk_to_dealloc;
   bool is_dying_and_empty;
@@ -3008,7 +3037,7 @@ static inline void arena_dalloc(void* aPtr, size_t aOffset, arena_t* aArena) {
                        "Double-free?");
     if ((mapelm->bits & CHUNK_MAP_LARGE) == 0) {
       // Small allocation.
-      arena->DallocSmall(chunk, aPtr, mapelm);
+      arena->DallocSmall(chunk, aPtr, mapelm, thread);
     } else {
       // Large allocation.
       arena->DallocLarge(chunk, aPtr);
@@ -3111,8 +3140,8 @@ void arena_t::RallocShrinkLarge(arena_chunk_t* aChunk, void* aPtr, size_t aSize,
   {
     MaybeMutexAutoLock lock(mLock);
     TrimRunTail(aChunk, (arena_run_t*)aPtr, aOldSize, aSize, true);
-    mStats.allocated_large -= aOldSize - aSize;
-    mStats.operations++;
+    mSharedStats.allocated_large -= aOldSize - aSize;
+    mSharedStats.operations++;
 
     purge_action = ShouldStartPurge();
   }
@@ -3156,8 +3185,8 @@ bool arena_t::RallocGrowLarge(arena_chunk_t* aChunk, void* aPtr, size_t aSize,
       aChunk->mPageMap[pageind + npages].bits =
           CHUNK_MAP_LARGE | CHUNK_MAP_ALLOCATED;
 
-      mStats.allocated_large += aSize - aOldSize;
-      mStats.operations++;
+      mSharedStats.allocated_large += aSize - aOldSize;
+      mSharedStats.operations++;
       num_dirty_after = mNumDirty;
       mMinimumNumDirty = std::min(mMinimumNumDirty, mNumDirty);
     } else {
@@ -3319,6 +3348,7 @@ arena_t::arena_t(arena_params_t* aParams, bool aIsPrivate)
   }
 
   MOZ_RELEASE_ASSERT(mLock.Init(doLock));
+  mThreadStats = gTLS.NewTLS<arena_thread_stats_t>();
 
   UpdateMaxDirty();
 
@@ -3339,6 +3369,10 @@ arena_t::arena_t(arena_params_t* aParams, bool aIsPrivate)
 }
 
 arena_t::~arena_t() {
+  // Note that this does not clean up the thread local stats.  A future patch
+  // will ensure that arena cannot be destroyed until all its thread local data
+  // has been cleaned up.
+
   MaybeMutexAutoLock lock(mLock);
 
   MOZ_RELEASE_ASSERT(IsEmpty(), "Arena is not empty");
@@ -4128,6 +4162,8 @@ inline void MozJemalloc::jemalloc_stats_internal(
   non_arena_mapped += base_stats.mMapped;
   aStats->bookkeeping += base_stats.mCommitted;
 
+  TLSThread* thread = gTLS.GetThread();
+
   ArenaCollection::ArenaRefVector arenas;
   {
     MutexAutoLock lock(gArenas.mLock);
@@ -4152,20 +4188,22 @@ inline void MozJemalloc::jemalloc_stats_internal(
 
     {
       MaybeMutexAutoLock lock(arena->mLock);
+      if (thread) {
+        arena->UpdateSharedStats(arena->mThreadStats.Get(thread));
+      }
 
-      arena_mapped = arena->mStats.mapped;
+      arena_mapped = arena->mSharedStats.mapped;
 
       // "committed" counts dirty and allocated memory.
-      arena_committed = arena->mStats.committed << gPageSize2Pow;
+      arena_committed = arena->mSharedStats.committed << gPageSize2Pow;
 
-      arena_allocated =
-          arena->mStats.allocated_small + arena->mStats.allocated_large;
+      arena_allocated = arena->AllocatedBytes();
 
       arena_dirty = arena->mNumDirty << gPageSize2Pow;
       arena_fresh = arena->mNumFresh << gPageSize2Pow;
       arena_madvised = arena->mNumMAdvised << gPageSize2Pow;
 
-      aStats->num_operations += arena->mStats.operations;
+      aStats->num_operations += arena->mSharedStats.operations;
 
       for (j = 0; j < NUM_SMALL_CLASSES; j++) {
         arena_bin_t* bin = &arena->mBins[j];
