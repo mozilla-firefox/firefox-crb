@@ -101,6 +101,7 @@ import mozilla.components.feature.downloads.temporary.ShareResourceFeature
 import mozilla.components.feature.findinpage.view.FindInPageBar
 import mozilla.components.feature.intent.ext.EXTRA_SESSION_ID
 import mozilla.components.feature.ipprotection.IPProtectionWarningBinding
+import mozilla.components.feature.keyboardshortcut.KeyboardShortcutFeature
 import mozilla.components.feature.media.fullscreen.MediaSessionFullscreenFeature
 import mozilla.components.feature.privatemode.feature.SecureWindowFeature
 import mozilla.components.feature.prompts.PromptFeature
@@ -371,6 +372,7 @@ abstract class BaseBrowserFragment :
     private val standardSnackbarErrorBinding = ViewBoundFeatureWrapper<StandardSnackbarErrorBinding>()
     private val ipProtectionWarningBinding = ViewBoundFeatureWrapper<IPProtectionWarningBinding>()
     private val browsingModeObserver = ViewBoundFeatureWrapper<BrowsingModeObserver>()
+    private val keyboardShortcutFeature = ViewBoundFeatureWrapper<KeyboardShortcutFeature>()
 
     protected val summarizeToolbarCfrBinding = ViewBoundFeatureWrapper<SummarizeToolbarCfrBinding>()
 
@@ -1539,6 +1541,15 @@ abstract class BaseBrowserFragment :
                     fxaCapabilities = requireComponents.backgroundServices.fxaCapabilities,
                     activityRef = WeakReference(getActivity()),
                 ),
+            owner = this,
+            view = view,
+        )
+
+        keyboardShortcutFeature.set(
+            feature = KeyboardShortcutFeature(
+                store = requireComponents.core.store,
+                sessionUseCases = requireComponents.useCases.sessionUseCases,
+            ),
             owner = this,
             view = view,
         )
