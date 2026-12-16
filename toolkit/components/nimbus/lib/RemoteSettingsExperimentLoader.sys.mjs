@@ -203,14 +203,36 @@ export class RemoteSettingsExperimentLoader {
    * A shutdown blocker that will try to ensure that any ongoing update will
    * finish.
    *
-   * @type {function(): Promise<void>}
+   * This will always be non-null if the RemoteSettingsExperimentLoader is
+   * enabled.
+   *
+   * @type {(() => Promise<void>) | null}
    */
-  #shutdownBlocker;
+  #shutdownBlocker = null;
 
   /**
    * An AbortController that will be signalled when shutdown is confirmed.
    */
-  #abortController;
+  #abortController = new AbortController();
+
+  /**
+   * Whether the updater has updated at least once since it was last enabled.
+   *
+   * This does not track whether an update was successful. Failed updates will
+   * still set this property to `true`.
+   *
+   * Disabling the loader will reset this property to `false`.
+   */
+  #hasUpdatedOnce = false;
+
+  /**
+   * A deferred whose promise will resolve upon completion of the first update.
+   *
+   * Disabling the loader will reset this property with a new deferred.
+   *
+   * @type {PromiseWithResolvers<void>}
+   */
+  #firstUpdateCompleted = Promise.withResolvers();
 
   get LOCK_ID() {
     return "remote-settings-experiment-loader:update";
@@ -223,16 +245,12 @@ export class RemoteSettingsExperimentLoader {
   constructor(manager) {
     this.manager = manager;
 
-    // Has the timer been set?
+    /**
+     * Is the RemoteSettingsExperimentLoader enabled?
+     *
+     * @type {boolean}
+     */
     this._enabled = false;
-    // Have we attempted to update enrollments at least once?
-    //
-    // This will still be true if the first update fails.
-    this._hasUpdatedOnce = false;
-    // deferred promise object that resolves after recipes are updated
-    this._updatingDeferred = Promise.withResolvers();
-
-    this.#abortController = new AbortController();
 
     this.remoteSettingsClients = {};
     ChromeUtils.defineLazyGetter(
@@ -336,8 +354,8 @@ export class RemoteSettingsExperimentLoader {
 
     lazy.timerManager.unregisterTimer(TIMER_NAME);
     this._enabled = false;
-    this._hasUpdatedOnce = false;
-    this._updatingDeferred = Promise.withResolvers();
+    this.#hasUpdatedOnce = false;
+    this.#firstUpdateCompleted = Promise.withResolvers();
   }
 
   /**
@@ -425,17 +443,6 @@ export class RemoteSettingsExperimentLoader {
       return false;
     }
 
-    // If recipes have been updated once, replace the deferred with a new one so
-    // that finishedUpdating() will not immediately resolve until we finish this
-    // update.
-    if (this._hasUpdatedOnce) {
-      this._updatingDeferred = Promise.withResolvers();
-    }
-
-    // Queued updates replace `this._updatingDeferred` so we have to copy it
-    // to ensure we resolve the correct deferred upon update completion.
-    const updatingDeferred = this._updatingDeferred;
-
     let didUpdate = false;
 
     try {
@@ -468,8 +475,8 @@ export class RemoteSettingsExperimentLoader {
 
       throw e;
     } finally {
-      this._hasUpdatedOnce = true;
-      updatingDeferred.resolve();
+      this.#hasUpdatedOnce = true;
+      this.#firstUpdateCompleted.resolve();
 
       // Unconditionally mark the first update as complete, regardless whether
       // it was successful or not.
@@ -1079,19 +1086,17 @@ export class RemoteSettingsExperimentLoader {
   }
 
   /**
-   * Resolves when the RemoteSettingsExperimentLoader has updated at least once
-   * and is not in the middle of an update.
+   * Return a promise that resolves when RemoteSettingsExperimentLoader has
+   * updated at least once or is disabled.
    *
-   * If Nimbus is disabled or the RemoteSettingsExperimentLoader has been
-   * disabled (i.e., during shutdown), then this will always resolve
-   * immediately.
+   * @returns {Promise<void>}
    */
-  finishedUpdating() {
-    if (!lazy.ExperimentAPI.enabled || !this._enabled) {
+  finishedFirstUpdateIfEnabled() {
+    if (!this._enabled) {
       return Promise.resolve();
     }
 
-    return this._updatingDeferred.promise;
+    return this.#firstUpdateCompleted.promise;
   }
 
   /**
@@ -1188,6 +1193,10 @@ export class RemoteSettingsExperimentLoader {
     ) {
       throw new ShutdownStartedError();
     }
+  }
+
+  get hasUpdatedOnce() {
+    return this.#hasUpdatedOnce;
   }
 }
 

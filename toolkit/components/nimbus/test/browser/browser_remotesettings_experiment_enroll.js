@@ -8,7 +8,7 @@ add_setup(async function () {
     ],
   });
 
-  await ExperimentAPI._rsLoader.finishedUpdating();
+  await ExperimentAPI._rsLoader.withUpdateLock(() => {});
 
   registerCleanupFunction(async () => {
     await SpecialPowers.popPrefEnv();

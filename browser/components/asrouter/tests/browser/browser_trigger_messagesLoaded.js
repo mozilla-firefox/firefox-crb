@@ -72,8 +72,8 @@ add_task(async function test_messagesLoaded_reach_experiment() {
   const sandbox = sinon.createSandbox();
   await ASRouter.waitForInitialized;
   await ASRouter._updateMessageProviders();
-  await ExperimentAPI._rsLoader.finishedUpdating();
-  await ExperimentAPI.ready();
+
+  Assert.ok(!(await ExperimentAPI.init()), "ExperimentAPI is initialized");
 
   const sendTriggerSpy = sandbox.spy(ASRouter, "sendTriggerMessage");
   const routeSpy = sandbox.spy(ASRouter, "routeCFRMessage");
