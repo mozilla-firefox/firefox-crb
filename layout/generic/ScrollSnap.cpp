@@ -630,11 +630,12 @@ static bool SnapTargetIsFlattenedTreeDescendantOf(
 }
 
 static std::pair<const SnapTarget*, const SnapTarget*>
-GetCandidateInLastTargets(
-    const ScrollSnapInfo& aSnapInfo, const nsPoint& aCurrentPosition,
-    const UniquePtr<ScrollSnapTargetIds>& aLastSnapTargetIds,
-    const nsIContent* aFocusedContent, const nsIContent* aTargetContent,
-    const WritingMode aWM) {
+GetCandidateInLastTargets(const ScrollSnapInfo& aSnapInfo,
+                          const nsPoint& aCurrentPosition,
+                          const ScrollSnapTargetIds& aLastSnapTargetIds,
+                          const nsIContent* aFocusedContent,
+                          const nsIContent* aTargetContent,
+                          const WritingMode aWM) {
   auto GetTargetId = [](const nsIContent* aContent) -> ScrollSnapTargetId {
     if (aContent && aContent->GetPrimaryFrame()) {
       return ScrollSnapUtils::GetTargetIdFor(aContent->GetPrimaryFrame());
@@ -662,15 +663,15 @@ GetCandidateInLastTargets(
         if (aTarget.mSnapPoint.I(aWM) &&
             aSnapInfo.StrictnessInline(aWM) !=
                 StyleScrollSnapStrictness::None &&
-            aLastSnapTargetIds->IdsOnInline(aWM).Contains(aTarget.mTargetId)) {
+            aLastSnapTargetIds.IdsOnInline(aWM).Contains(aTarget.mTargetId)) {
           inlineSet.AppendElement(&aTarget);
         }
         if (aTarget.mSnapPoint.B(aWM) &&
             aSnapInfo.StrictnessBlock(aWM) != StyleScrollSnapStrictness::None &&
-            aLastSnapTargetIds->IdsOnBlock(aWM).Contains(aTarget.mTargetId)) {
+            aLastSnapTargetIds.IdsOnBlock(aWM).Contains(aTarget.mTargetId)) {
           blockSet.AppendElement(&aTarget);
         }
-        if (aLastSnapTargetIds->Contains(aTarget.mTargetId)) {
+        if (aLastSnapTargetIds.Contains(aTarget.mTargetId)) {
           if (aTarget.mTargetId == targetIdForFocusedContent ||
               (targetIdForFocusedContent != ScrollSnapTargetId::None &&
                SnapTargetIsFlattenedTreeDescendantOf(targetIdForFocusedContent,
@@ -823,6 +824,68 @@ GetCandidateInLastTargets(
   return {inlinePick, blockPick};
 }
 
+ScrollSnapUtils::SelectedSnapTargets ScrollSnapUtils::SelectSnapTargets(
+    const ScrollSnapInfo& aSnapInfo, const nsPoint& aPosition,
+    const nsIContent* aFocusedContent, const nsIContent* aTargetContent,
+    const WritingMode aWritingMode) {
+  // The ids that come with a snap destination aren't the set of targets we are
+  // snapped to: in GetBestEdge's fallback when both axes have candidates, one
+  // element provides both coordinates but is only listed on its own axis,
+  // while the other axis lists targets that are no longer aligned. An axis the
+  // scroll didn't move has no ids at all, although we can still be snapped on
+  // it. So on both axes, take all targets whose snap point is |aPosition|. An
+  // axis rejected by proximity isn't affected, since nothing is aligned at the
+  // position it falls back to.
+  ScrollSnapTargetIds alignedIds;
+  for (const SnapTarget& target : aSnapInfo.mSnapTargets) {
+    if (target.mSnapPoint.mX == Some(aPosition.x)) {
+      alignedIds.mIdsOnX.AppendElement(target.mTargetId);
+    }
+    if (target.mSnapPoint.mY == Some(aPosition.y)) {
+      alignedIds.mIdsOnY.AppendElement(target.mTargetId);
+    }
+  }
+
+  auto [inlineTarget, blockTarget] =
+      GetCandidateInLastTargets(aSnapInfo, aPosition, alignedIds,
+                                aFocusedContent, aTargetContent, aWritingMode);
+
+  // GetCandidateInLastTargets chooses a resnap position: when the inline and
+  // block candidates have no box in common, it uses the block candidates for
+  // both axes and the position then follows from the box it picks. Here the
+  // position is already fixed, so a box can come back for an axis it isn't
+  // aligned on, e.g. after a keyboard scroll that only moved the block axis.
+  // Replace such a pick with one made from that axis' own candidates only.
+  const bool isVertical = aWritingMode.IsVertical();
+  const nscoord inlinePosition = isVertical ? aPosition.y : aPosition.x;
+  const nscoord blockPosition = isVertical ? aPosition.x : aPosition.y;
+  if (inlineTarget &&
+      inlineTarget->mSnapPoint.I(aWritingMode) != Some(inlinePosition)) {
+    ScrollSnapTargetIds inlineIds;
+    (isVertical ? inlineIds.mIdsOnY : inlineIds.mIdsOnX) =
+        alignedIds.IdsOnInline(aWritingMode);
+    inlineTarget =
+        GetCandidateInLastTargets(aSnapInfo, aPosition, inlineIds,
+                                  aFocusedContent, aTargetContent, aWritingMode)
+            .first;
+  }
+  if (blockTarget &&
+      blockTarget->mSnapPoint.B(aWritingMode) != Some(blockPosition)) {
+    ScrollSnapTargetIds blockIds;
+    (isVertical ? blockIds.mIdsOnX : blockIds.mIdsOnY) =
+        alignedIds.IdsOnBlock(aWritingMode);
+    blockTarget =
+        GetCandidateInLastTargets(aSnapInfo, aPosition, blockIds,
+                                  aFocusedContent, aTargetContent, aWritingMode)
+            .second;
+  }
+
+  return SelectedSnapTargets{
+      .mBlock = blockTarget ? blockTarget->mTargetId : ScrollSnapTargetId::None,
+      .mInline =
+          inlineTarget ? inlineTarget->mTargetId : ScrollSnapTargetId::None};
+}
+
 Maybe<SnapDestination> ScrollSnapUtils::GetSnapPointForResnap(
     const ScrollSnapInfo& aSnapInfo, const nsRect& aScrollRange,
     const nsPoint& aCurrentPosition,
@@ -836,9 +899,9 @@ Maybe<SnapDestination> ScrollSnapUtils::GetSnapPointForResnap(
                                       aCurrentPosition);
   }
 
-  auto [inlineTarget, blockTarget] =
-      GetCandidateInLastTargets(aSnapInfo, aCurrentPosition, aLastSnapTargetIds,
-                                aFocusedContent, aTargetContent, aWritingMode);
+  auto [inlineTarget, blockTarget] = GetCandidateInLastTargets(
+      aSnapInfo, aCurrentPosition, *aLastSnapTargetIds, aFocusedContent,
+      aTargetContent, aWritingMode);
 
   Maybe<nscoord> x, y;
   if (aWritingMode.IsVertical()) {

@@ -57,6 +57,23 @@ struct ScrollSnapUtils {
       const nsIContent* aFocusedContent, const nsIContent* aTargetContent,
       const WritingMode aWritingMode);
 
+  struct SelectedSnapTargets {
+    ScrollSnapTargetId mBlock = ScrollSnapTargetId::None;
+    ScrollSnapTargetId mInline = ScrollSnapTargetId::None;
+  };
+
+  /**
+   * Picks a single snap target per axis among the targets aligned at
+   * |aPosition|, following the priority in
+   * https://drafts.csswg.org/css-scroll-snap-1/#multiple-aligned-snap-areas.
+   * |aFocusedContent| and |aTargetContent| are the focused and :target
+   * elements, if any. Must be called on the main thread.
+   */
+  static SelectedSnapTargets SelectSnapTargets(
+      const ScrollSnapInfo& aSnapInfo, const nsPoint& aPosition,
+      const nsIContent* aFocusedContent, const nsIContent* aTargetContent,
+      const WritingMode aWritingMode);
+
   static ScrollSnapTargetId GetTargetIdFor(const nsIFrame* aFrame);
 
   // Post a pending re-snap request if the given |aFrame| is one of the snap
