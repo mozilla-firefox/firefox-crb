@@ -321,10 +321,30 @@ function setProfilerFrontendUrl(origin, pathname) {
 /* exported setProfilerFrontendUrl */
 
 /**
+ * Resolves once `condition` returns true. It is checked right away, then each
+ * time a tab's label or selected state changes. The fake frontend tab is only
+ * opened once the profile is gathered, which can take longer than the
+ * TestUtils.waitForCondition timeout on slow builds such as TSan.
+ *
+ * @param {() => boolean} condition
+ */
+async function waitForSelectedTabCondition(condition) {
+  if (condition()) {
+    return;
+  }
+  await BrowserTestUtils.waitForEvent(
+    gBrowser.tabContainer,
+    "TabAttrModified",
+    false,
+    condition
+  );
+}
+
+/**
  * This function checks the document title of a tab to see what the state is.
  * This creates a simple messaging mechanism between the content page and the
- * test harness. This function runs in a loop every requestAnimationFrame, and
- * checks for a sucess title. In addition, an "initialTitle" and "errorTitle"
+ * test harness. This function checks the selected tab each time a tab changes,
+ * and waits for a sucess title. In addition, an "initialTitle" and "errorTitle"
  * can be specified for nicer test output.
  *
  * @param {object}
@@ -339,35 +359,33 @@ async function checkTabLoadedProfile({
   successTitle,
   errorTitle,
 }) {
-  const logPeriodically = createPeriodicLogger();
-
   info("Attempting to see if the selected tab can receive a profile.");
 
-  return waitUntil(() => {
+  await waitForSelectedTabCondition(() => {
     switch (gBrowser.selectedTab.label) {
       case initialTitle:
-        logPeriodically(`> Waiting for the profile to be received.`);
+        info(`> Waiting for the profile to be received.`);
         return false;
       case successTitle:
-        ok(true, "The profile was successfully injected to the page");
-        BrowserTestUtils.removeTab(gBrowser.selectedTab);
         return true;
       case errorTitle:
         throw new Error(
           "The fake frontend indicated that there was an error injecting the profile."
         );
       default:
-        logPeriodically(`> Waiting for the fake frontend tab to be loaded.`);
+        info(`> Waiting for the fake frontend tab to be loaded.`);
         return false;
     }
   });
+  ok(true, "The profile was successfully injected to the page");
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
 }
 /* exported checkTabLoadedProfile */
 
 /**
  * This function checks the url of a tab so we can assert the frontend's url
- * with our expected url. This function runs in a loop every
- * requestAnimationFrame, and checks for a initialTitle. Asserts as soon as it
+ * with our expected url. This function checks the selected tab each time a tab
+ * changes, and waits for a initialTitle. Asserts as soon as it
  * finds that title. We don't have to look for success title or error title
  * since we only care about the url.
  *
@@ -384,17 +402,13 @@ async function waitForTabUrl({
   errorTitle,
   expectedUrl,
 }) {
-  const logPeriodically = createPeriodicLogger();
-
   info(`Waiting for the selected tab to have the url "${expectedUrl}".`);
 
-  return waitUntil(() => {
+  await waitForSelectedTabCondition(() => {
     switch (gBrowser.selectedTab.label) {
       case initialTitle:
       case successTitle:
         if (gBrowser.currentURI.spec === expectedUrl) {
-          ok(true, `The selected tab has the url ${expectedUrl}`);
-          BrowserTestUtils.removeTab(gBrowser.selectedTab);
           return true;
         }
         throw new Error(
@@ -405,10 +419,12 @@ async function waitForTabUrl({
           "The fake frontend indicated that there was an error injecting the profile."
         );
       default:
-        logPeriodically(`> Waiting for the fake frontend tab to be loaded.`);
+        info(`> Waiting for the fake frontend tab to be loaded.`);
         return false;
     }
   });
+  ok(true, `The selected tab has the url ${expectedUrl}`);
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
 }
 /* exported waitForTabUrl */
 
