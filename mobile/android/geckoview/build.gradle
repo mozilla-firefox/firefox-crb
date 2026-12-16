@@ -95,6 +95,7 @@ android {
                     exclude 'org/mozilla/gecko/media/GeckoPlayerFactory.java'
                     exclude 'org/mozilla/gecko/media/HttpChannelDataSource.java'
                     exclude 'org/mozilla/gecko/media/HlsBandwidthMeter.java'
+                    exclude 'org/mozilla/gecko/media/NoMediaMetricsServiceContext.java'
                 }
 
                 if (mozconfig.substs.MOZ_WEBRTC) {
@@ -149,6 +150,7 @@ android {
     sourceSets.test.java {
         if (!mozconfig.substs.MOZ_ANDROID_HLS_SUPPORT) {
             exclude 'org/mozilla/gecko/media/HlsBandwidthMeterTest.java'
+            exclude 'org/mozilla/gecko/media/NoMediaMetricsServiceContextTest.java'
         }
     }
 

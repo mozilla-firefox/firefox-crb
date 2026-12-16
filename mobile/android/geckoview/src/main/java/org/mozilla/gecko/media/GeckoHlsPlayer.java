@@ -733,8 +733,9 @@ public class GeckoHlsPlayer
   private void createExoPlayer(final String url, final OptionalInt initialNetworkMode) {
     assertTrue(isPlayerThread());
 
-    final Context ctx = GeckoAppShell.getApplicationContext();
+    final Context appCtx = GeckoAppShell.getApplicationContext();
     final boolean inIsolatedProcess = GeckoAppShell.isIsolatedProcess();
+    final Context ctx = inIsolatedProcess ? new NoMediaMetricsServiceContext(appCtx) : appCtx;
     mComponentListener = new ComponentListener();
     mComponentEventDispatcher = new ComponentEventDispatcher();
     mDurationUs = 0;
@@ -773,6 +774,7 @@ public class GeckoHlsPlayer
             .setTrackSelector(mTrackSelector)
             .setLoadControl(dlc)
             .setBandwidthMeter(mBandwidthMeter)
+            .setUsePlatformDiagnostics(!inIsolatedProcess)
             .build();
     mPlayer.addListener(this);
 
