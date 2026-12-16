@@ -110,6 +110,18 @@ function wasReplaced(actor) {
  */
 export class PageExtractorParent extends JSWindowActorParent {
   /**
+   * @param {object} message
+   * @param {string} message.name
+   */
+  receiveMessage({ name }) {
+    if (name == "PageExtractorChild:UpdateDimensions") {
+      this.browsingContext.embedderElement.ownerDocument.synchronouslyUpdateRemoteBrowserDimensions(
+        true
+      );
+    }
+  }
+
+  /**
    * Waits for DOMContentLoaded.
    *
    * @see PageExtractorChild#waitForPageReady

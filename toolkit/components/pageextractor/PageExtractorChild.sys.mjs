@@ -490,6 +490,12 @@ export class PageExtractorChild extends JSWindowActorChild {
       lazy.Phase.getText,
       { traceId, options, strategy: "dom" },
       async event => {
+        // Background tabs in minimized windows don’t have a size: Lay out tab so
+        // reading the page is not skipped.
+        const { innerWidth, innerHeight } = this.document.documentGlobal;
+        if (!innerWidth || !innerHeight) {
+          await this.sendQuery("PageExtractorChild:UpdateDimensions");
+        }
         let strategy = "dom";
         const window = this.browsingContext?.window;
         /** @type {Document} */

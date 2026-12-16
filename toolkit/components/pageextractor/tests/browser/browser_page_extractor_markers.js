@@ -958,6 +958,41 @@ add_task(
   }
 );
 
+add_task(
+  { skip_if: () => !BrowserTestUtils.canMinimize },
+  async function test_page_extractor_reads_tab_loaded_in_minimized_window() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.pageextractor.hiddenSettledMs", 0]],
+    });
+    const { html } = MLTestUtils.serveHTML();
+    const { url, cleanup: cleanupServer } = html`
+      <!DOCTYPE html>
+      <body>
+        Minimized backgrounded content
+      </body>
+    `;
+    const win = await BrowserTestUtils.openNewBrowserWindow();
+    try {
+      const minimized = BrowserTestUtils.waitForEvent(win, "sizemodechange");
+      win.minimize();
+      await minimized;
+      const backgroundTab = BrowserTestUtils.addTab(win.gBrowser, url, {
+        inBackground: true,
+      });
+      await BrowserTestUtils.browserLoaded(backgroundTab.linkedBrowser);
+      const { text } =
+        await backgroundTab.linkedBrowser.browsingContext.currentWindowGlobal
+          .getActor("PageExtractor")
+          .getText();
+      is(text, "Minimized backgrounded content", "The read gets the text.");
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+      await cleanupServer();
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+);
+
 /**
  * Reading a PDF is handled entirely by PageExtractorParent#getTextFromPDF,
  * bypassing the content-process getText() this file's other tests exercise.
