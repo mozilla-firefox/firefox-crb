@@ -7649,8 +7649,8 @@ RefPtr<GenericPromise> nsGlobalWindowInner::StorageAccessPermissionChanged(
     // When storage access is granted the content process needs to request the
     // updated cookie list from the parent process. Otherwise the site won't
     // have access to unpartitioned cookies via document.cookie without a
-    // reload.
-    if (aGranted) {
+    // reload. The parent process reads cookies directly.
+    if (aGranted && XRE_IsContentProcess()) {
       nsIChannel* channel = mDoc->GetChannel();
       if (channel) {
         // The promise resolves when the updated cookie list has been received
@@ -7704,8 +7704,9 @@ RefPtr<GenericPromise> nsGlobalWindowInner::StorageAccessPermissionChanged(
 
   // When storage access is granted the content process needs to request the
   // updated cookie list from the parent process. Otherwise the site won't have
-  // access to unpartitioned cookies via document.cookie without a reload.
-  if (aGranted) {
+  // access to unpartitioned cookies via document.cookie without a reload. The
+  // parent process reads cookies directly.
+  if (aGranted && XRE_IsContentProcess()) {
     nsIChannel* channel = mDoc->GetChannel();
     if (channel) {
       // The promise resolves when the updated cookie list has been received
