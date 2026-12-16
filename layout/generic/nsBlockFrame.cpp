@@ -1205,6 +1205,24 @@ nsBlockFrame* nsBlockFrame::GetLineClampRoot() const {
   return nullptr;
 }
 
+Maybe<nsRect> nsBlockFrame::GetLineClampFloatClip(
+    nsDisplayListBuilder* aBuilder) const {
+  const nsBlockFrame* root = GetLineClampRoot();
+  if (!root) {
+    return Nothing();
+  }
+
+  const WritingMode wm = root->GetWritingMode();
+  const nsSize size = root->GetSize();
+  const nsRect contentRect = root->GetContentRectRelativeToSelf();
+  const LogicalRect content(wm, contentRect, size);
+  LogicalRect clip(wm, root->InkOverflowRectRelativeToSelf().Union(contentRect),
+                   size);
+  clip.BSize(wm) = content.BEnd(wm) - clip.BStart(wm);
+  return Some(clip.GetPhysicalRect(wm, size) +
+              aBuilder->ToReferenceFrame(root));
+}
+
 bool nsBlockFrame::HasAnyFloats() const {
   return HasFloats() || HasPushedFloats() || HasOverflowFloats();
 }
@@ -8970,20 +8988,28 @@ void nsBlockFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
 
   const bool skipClampedContent =
       StaticPrefs::layout_css_webkit_line_clamp_skip_paint();
+  const nsFrameList& floats = GetChildList(FrameChildListID::Float);
+  const Maybe<nsRect> floatClip =
+      floats.IsEmpty() ? Nothing() : GetLineClampFloatClip(aBuilder);
 
   if (GetPrevInFlow()) {
     DisplayOverflowContainers(aBuilder, aLists);
     // TODO(dshin, bug 2013284): Location of this doesn't align with observed
     // behaviour.
-    for (nsIFrame* f : GetChildList(FrameChildListID::Float)) {
+    for (nsIFrame* f : floats) {
       if (f->HasAnyStateBits(NS_FRAME_IS_PUSHED_OUT_OF_FLOW)) {
+        DisplayListClipState::AutoSaveRestore clipState(aBuilder);
+        if (floatClip) {
+          clipState.ClipContainingBlockDescendants(*floatClip);
+        }
         BuildDisplayListForChild(aBuilder, f, aLists);
       }
     }
   }
 
-  aBuilder->MarkFramesForDisplayList(this,
-                                     GetChildList(FrameChildListID::Float));
+  if (!floats.IsEmpty()) {
+    aBuilder->MarkFramesForDisplayList(this, floats, floatClip);
+  }
 
   if (nsIFrame* outsideMarker = GetOutsideMarker()) {
     // Display outside ::marker manually.

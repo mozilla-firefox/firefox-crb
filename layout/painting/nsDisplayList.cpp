@@ -1523,6 +1523,7 @@ void nsDisplayListBuilder::ResetMarkedFramesForDisplayList(
   firstFrameForShell = CurrentPresShellState()->mFirstFrameWithOOFData;
   for (uint32_t i = firstFrameForShell; i < mFramesWithOOFData.Length(); ++i) {
     mFramesWithOOFData[i]->RemoveProperty(OutOfFlowDisplayDataProperty());
+    mFramesWithOOFData[i]->RemoveProperty(ClippedFloatDisplayDataProperty());
   }
   mFramesWithOOFData.SetLength(firstFrameForShell);
 }
@@ -1531,8 +1532,23 @@ void nsDisplayListBuilder::ClearFixedBackgroundDisplayData() {
   CurrentPresShellState()->mFixedBackgroundDisplayData = Nothing();
 }
 
+nsDisplayListBuilder::OutOfFlowDisplayData*
+nsDisplayListBuilder::GetOutOfFlowData(nsIFrame* aFrame) {
+  nsIFrame* parent = aFrame->GetParent();
+  if (!parent) {
+    return nullptr;
+  }
+  if (aFrame->IsFloating()) {
+    if (auto* data = parent->GetProperty(ClippedFloatDisplayDataProperty())) {
+      return data;
+    }
+  }
+  return parent->GetProperty(OutOfFlowDisplayDataProperty());
+}
+
 void nsDisplayListBuilder::MarkFramesForDisplayList(
-    nsIFrame* aDirtyFrame, const nsFrameList& aFrames) {
+    nsIFrame* aDirtyFrame, const nsFrameList& aFrames,
+    const Maybe<nsRect>& aFloatClip) {
   nsRect visibleRect = GetVisibleRect();
   nsRect dirtyRect = GetDirtyRect();
 
@@ -1592,6 +1608,10 @@ void nsDisplayListBuilder::MarkFramesForDisplayList(
   }
 
   if (markedFrames) {
+    DisplayListClipState::AutoSaveRestore clipState(this);
+    if (aFloatClip) {
+      clipState.ClipContainingBlockDescendants(*aFloatClip);
+    }
     // mClipState.GetClipChainForContainingBlockDescendants can return pointers
     // to objects on the stack, so we need to clone the chain.
     const DisplayItemClipChain* clipChain =
@@ -1603,8 +1623,9 @@ void nsDisplayListBuilder::MarkFramesForDisplayList(
     OutOfFlowDisplayData* data = new OutOfFlowDisplayData(
         clipChain, combinedClipChain, asr, mCurrentScrollParentId, visibleRect,
         dirtyRect, mInViewTransitionCapture);
-    aDirtyFrame->SetProperty(
-        nsDisplayListBuilder::OutOfFlowDisplayDataProperty(), data);
+    aDirtyFrame->SetProperty(aFloatClip ? ClippedFloatDisplayDataProperty()
+                                        : OutOfFlowDisplayDataProperty(),
+                             data);
     mFramesWithOOFData.AppendElement(aDirtyFrame);
   }
 

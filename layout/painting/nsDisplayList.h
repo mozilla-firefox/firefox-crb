@@ -845,7 +845,8 @@ class nsDisplayListBuilder {
    * destroyed.
    */
   void MarkFramesForDisplayList(nsIFrame* aDirtyFrame,
-                                const nsFrameList& aFrames);
+                                const nsFrameList& aFrames,
+                                const Maybe<nsRect>& aFloatClip = Nothing());
   void MarkFrameForDisplay(nsIFrame* aFrame, const nsIFrame* aStopAtFrame);
   void MarkFrameForDisplayIfVisible(nsIFrame* aFrame,
                                     const nsIFrame* aStopAtFrame);
@@ -1488,12 +1489,10 @@ class nsDisplayListBuilder {
   NS_DECLARE_FRAME_PROPERTY_DELETABLE(DisplayListBuildingDisplayPortRect,
                                       nsRect)
 
-  static OutOfFlowDisplayData* GetOutOfFlowData(nsIFrame* aFrame) {
-    if (!aFrame->GetParent()) {
-      return nullptr;
-    }
-    return aFrame->GetParent()->GetProperty(OutOfFlowDisplayDataProperty());
-  }
+  NS_DECLARE_FRAME_PROPERTY_DELETABLE(ClippedFloatDisplayDataProperty,
+                                      OutOfFlowDisplayData)
+
+  static OutOfFlowDisplayData* GetOutOfFlowData(nsIFrame* aFrame);
 
   nsPresContext* CurrentPresContext();
 

@@ -785,6 +785,7 @@ class nsBlockFrame : public nsContainerFrame {
     }
   };
   nsBlockFrame* GetLineClampRoot() const;
+  Maybe<nsRect> GetLineClampFloatClip(nsDisplayListBuilder* aBuilder) const;
   Maybe<LineClampTarget> FindLineClampAutoTarget(
       const ReflowInput& aReflowInput, nsBlockFrame* aLineClampRoot);
   Maybe<LineClampTarget> FindLineClampNumberedTarget(
