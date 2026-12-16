@@ -297,6 +297,8 @@ export class GeckoViewStartup {
               "GeckoView:Preferences:GetPref",
               "GeckoView:Preferences:SetPref",
               "GeckoView:Preferences:ClearPref",
+              "GeckoView:Preferences:LockPref",
+              "GeckoView:Preferences:UnlockPref",
               "GeckoView:Preferences:RegisterObserver",
               "GeckoView:Preferences:UnregisterObserver",
             ]

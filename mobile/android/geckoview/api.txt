@@ -890,10 +890,14 @@ package org.mozilla.geckoview {
     method @HandlerThread @NonNull public static GeckoResult<Void> clearGeckoUserPref(@NonNull String);
     method @HandlerThread @NonNull public static GeckoResult<GeckoPreferenceController.GeckoPreference<?>> getGeckoPref(@NonNull String);
     method @HandlerThread @NonNull public static GeckoResult<List<GeckoPreferenceController.GeckoPreference<?>>> getGeckoPrefs(@NonNull List<String>);
+    method @HandlerThread @NonNull public static GeckoResult<Void> lockGeckoPref(@NonNull String);
+    method @HandlerThread @NonNull public static GeckoResult<Map<String,Boolean>> lockGeckoPrefs(@NonNull List<String>);
     method @HandlerThread @NonNull public static GeckoResult<Void> setGeckoPref(@NonNull String, @NonNull String, int);
     method @HandlerThread @NonNull public static GeckoResult<Void> setGeckoPref(@NonNull String, @NonNull Integer, int);
     method @HandlerThread @NonNull public static GeckoResult<Void> setGeckoPref(@NonNull String, @NonNull Boolean, int);
     method @HandlerThread @NonNull public static GeckoResult<Map<String,Boolean>> setGeckoPrefs(@NonNull List<GeckoPreferenceController.SetGeckoPreference<?>>);
+    method @HandlerThread @NonNull public static GeckoResult<Void> unlockGeckoPref(@NonNull String);
+    method @HandlerThread @NonNull public static GeckoResult<Map<String,Boolean>> unlockGeckoPrefs(@NonNull List<String>);
     field public static final int PREF_BRANCH_DEFAULT = 1;
     field public static final int PREF_BRANCH_USER = 0;
     field public static final int PREF_TYPE_BOOL = 128;
@@ -906,6 +910,7 @@ package org.mozilla.geckoview {
     method @AnyThread public boolean getHasUserChangedValue();
     method @AnyThread @Nullable public T getValue();
     field @Nullable public final T defaultValue;
+    field public final boolean isLocked;
     field @NonNull public final String pref;
     field public final int type;
     field @Nullable public final T userValue;

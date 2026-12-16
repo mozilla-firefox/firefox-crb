@@ -44,6 +44,24 @@ export const GeckoViewPreferences = {
         });
         return;
       }
+      case "GeckoView:Preferences:LockPref": {
+        aCallback.onSuccess({
+          prefs: aData.prefs.map(pref => ({
+            pref,
+            isSet: this.setPreferenceLocked(pref, true),
+          })),
+        });
+        return;
+      }
+      case "GeckoView:Preferences:UnlockPref": {
+        aCallback.onSuccess({
+          prefs: aData.prefs.map(pref => ({
+            pref,
+            isSet: this.setPreferenceLocked(pref, false),
+          })),
+        });
+        return;
+      }
       case "GeckoView:Preferences:ClearPref": {
         Services.prefs.clearUserPref(aData.pref);
         aCallback.onSuccess();
@@ -99,6 +117,7 @@ export const GeckoViewPreferences = {
       type: Services.prefs.getPrefType(prefName),
       defaultValue: null,
       userValue: null,
+      isLocked: Services.prefs.prefIsLocked(prefName),
     };
 
     if (Services.prefs.prefHasDefaultValue(prefName)) {
@@ -108,7 +127,7 @@ export const GeckoViewPreferences = {
         prefName
       );
     }
-    if (Services.prefs.prefHasUserValue(prefName)) {
+    if (!pref.isLocked && Services.prefs.prefHasUserValue(prefName)) {
       pref.userValue = this.readBranch(Services.prefs, pref.type, prefName);
     }
     return pref;
@@ -124,6 +143,10 @@ export const GeckoViewPreferences = {
    * @return {boolean} Will return true if the preference set as requested or else false.
    */
   setPreference(pref, type, value, setBranch) {
+    if (Services.prefs.prefIsLocked(pref)) {
+      warn`Attempted to set locked preference: ${pref}`;
+      return false;
+    }
     const branch =
       setBranch == "user"
         ? Services.prefs
@@ -148,6 +171,27 @@ export const GeckoViewPreferences = {
       }
     } catch (e) {
       warn`There was an issue with the preference: ${e}`;
+      return false;
+    }
+  },
+
+  /**
+   * Locks or unlocks the Gecko preference.
+   *
+   * @param {string} pref - The name of the preference. (e.g. "some.preference.item")
+   * @param {boolean} locked - Whether to lock or unlock the preference.
+   * @return {boolean} Will return true if the operation succeeded or else false.
+   */
+  setPreferenceLocked(pref, locked) {
+    try {
+      if (locked) {
+        Services.prefs.lockPref(pref);
+      } else {
+        Services.prefs.unlockPref(pref);
+      }
+      return true;
+    } catch (e) {
+      warn`There was an issue changing the lock on the preference: ${e}`;
       return false;
     }
   },

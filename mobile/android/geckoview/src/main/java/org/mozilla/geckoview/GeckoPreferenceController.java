@@ -38,6 +38,8 @@ public class GeckoPreferenceController {
   private static final String GET_PREF = "GeckoView:Preferences:GetPref";
   private static final String SET_PREF = "GeckoView:Preferences:SetPref";
   private static final String CLEAR_PREF = "GeckoView:Preferences:ClearPref";
+  private static final String LOCK_PREF = "GeckoView:Preferences:LockPref";
+  private static final String UNLOCK_PREF = "GeckoView:Preferences:UnlockPref";
 
   /**
    * Retrieves the value of a given Gecko preference.
@@ -283,6 +285,104 @@ public class GeckoPreferenceController {
     final GeckoBundle bundle = new GeckoBundle(1);
     bundle.putString("pref", prefName);
     return EventDispatcher.getInstance().queryVoid(CLEAR_PREF, bundle);
+  }
+
+  /**
+   * Locks a Gecko preference. A locked preference always uses its default value, and setting it on
+   * either branch will fail until it is unlocked. {@link GeckoRuntimeSettings} changes to a locked
+   * preference are also ignored. To lock a preference to a specific value, set its default value
+   * with {@link #PREF_BRANCH_DEFAULT} before locking it.
+   *
+   * @param prefName The name of the preference to lock. e.g., "some.pref.item".
+   * @return Will return a GeckoResult when the pref is locked or else complete exceptionally, such
+   *     as when the preference does not exist.
+   */
+  @HandlerThread
+  public static @NonNull GeckoResult<Void> lockGeckoPref(@NonNull final String prefName) {
+    return changeLock(LOCK_PREF, prefName);
+  }
+
+  /**
+   * Unlocks a Gecko preference, so that its user value is used again if one is set.
+   *
+   * @param prefName The name of the preference to unlock. e.g., "some.pref.item".
+   * @return Will return a GeckoResult when the pref is unlocked or else complete exceptionally,
+   *     such as when the preference does not exist.
+   */
+  @HandlerThread
+  public static @NonNull GeckoResult<Void> unlockGeckoPref(@NonNull final String prefName) {
+    return changeLock(UNLOCK_PREF, prefName);
+  }
+
+  /**
+   * Locks multiple Gecko preferences at once. See {@link #lockGeckoPref(String)}.
+   *
+   * @param prefNames The names of the preferences to lock.
+   * @return A Map of preference names (key) and if they successfully locked (values).
+   */
+  @HandlerThread
+  public static @NonNull GeckoResult<Map<String, Boolean>> lockGeckoPrefs(
+      @NonNull final List<String> prefNames) {
+    return changeLocks(LOCK_PREF, prefNames);
+  }
+
+  /**
+   * Unlocks multiple Gecko preferences at once. See {@link #unlockGeckoPref(String)}.
+   *
+   * @param prefNames The names of the preferences to unlock.
+   * @return A Map of preference names (key) and if they successfully unlocked (values).
+   */
+  @HandlerThread
+  public static @NonNull GeckoResult<Map<String, Boolean>> unlockGeckoPrefs(
+      @NonNull final List<String> prefNames) {
+    return changeLocks(UNLOCK_PREF, prefNames);
+  }
+
+  private static @NonNull GeckoResult<Void> changeLock(
+      @NonNull final String event, @NonNull final String prefName) {
+    ThreadUtils.warnOnHandlerThread();
+    final GeckoBundle requestBundle = new GeckoBundle(1);
+    requestBundle.putStringArray("prefs", List.of(prefName));
+    return EventDispatcher.getInstance()
+        .queryBundle(event, requestBundle)
+        .map(
+            result -> {
+              if (GeckoPreferenceController.parseResponseFromSetting(result)) {
+                return null;
+              }
+              throw new Exception("Unable to change the preference lock.");
+            },
+            exception -> new Exception("Could not retrieve the results."));
+  }
+
+  private static @NonNull GeckoResult<Map<String, Boolean>> changeLocks(
+      @NonNull final String event, @NonNull final List<String> prefNames) {
+    ThreadUtils.assertOnHandlerThread();
+    final GeckoBundle requestBundle = new GeckoBundle(1);
+    requestBundle.putStringArray("prefs", prefNames);
+    return EventDispatcher.getInstance()
+        .queryBundle(event, requestBundle)
+        .map(
+            result -> {
+              if (result == null) {
+                throw new Exception("Received a null result message.");
+              }
+              final GeckoBundle[] resultsBundle = result.getBundleArray("prefs");
+              if (resultsBundle == null) {
+                throw new Exception("Received a null result bundle.");
+              }
+
+              final Map<String, Boolean> resultMap = new HashMap<>(resultsBundle.length);
+              for (final var resultBundle : resultsBundle) {
+                final String pref = resultBundle.getString("pref");
+                if (pref == null) {
+                  throw new Exception("Received a null preference name.");
+                }
+                resultMap.put(pref, resultBundle.getBoolean("isSet"));
+              }
+              return resultMap;
+            },
+            exception -> new Exception("Could not retrieve the results."));
   }
 
   /** The Observer class contains utilities for monitoring preference changes in Gecko. */
@@ -591,13 +691,20 @@ public class GeckoPreferenceController {
     public final @Nullable T userValue;
 
     /**
+     * Whether the preference is locked. A locked preference always uses its default value, reports
+     * a null {@link #userValue}, and cannot be set on either branch.
+     */
+    public final boolean isLocked;
+
+    /**
      * The current value of the preference that is in operation.
      *
-     * @return Will return the user value if set, if not then the default value.
+     * @return Will return the default value if the preference is locked. Otherwise, will return the
+     *     user value if set, if not then the default value.
      */
     @AnyThread
     public @Nullable T getValue() {
-      if (userValue != null) {
+      if (!isLocked && userValue != null) {
         return userValue;
       }
       return defaultValue;
@@ -620,16 +727,19 @@ public class GeckoPreferenceController {
      * @param type The Gecko type for the preference. (e.g., PREF_STRING )
      * @param defaultValue The default value of the pref.
      * @param userValue The user value of the pref. unknown.)
+     * @param isLocked Whether the pref is locked.
      */
     /* package */ GeckoPreference(
         @NonNull final String pref,
         @PrefType final int type,
         @Nullable final T defaultValue,
-        @Nullable final T userValue) {
+        @Nullable final T userValue,
+        final boolean isLocked) {
       this.pref = pref;
       this.type = type;
       this.defaultValue = defaultValue;
       this.userValue = userValue;
+      this.isLocked = isLocked;
     }
 
     /**
@@ -650,6 +760,8 @@ public class GeckoPreferenceController {
           .append(Objects.toString(defaultValue, "null"))
           .append(", userValue=")
           .append(Objects.toString(userValue, "null"))
+          .append(", isLocked=")
+          .append(isLocked)
           .append("}");
       return builder.toString();
     }
@@ -710,28 +822,29 @@ public class GeckoPreferenceController {
           return null;
         }
         final int type = bundle.getInt("type", 0);
+        final boolean isLocked = bundle.getBoolean("isLocked", false);
         switch (type) {
           case PREF_TYPE_INVALID:
             {
-              return new GeckoPreference<Object>(pref, type, null, null);
+              return new GeckoPreference<Object>(pref, type, null, null, isLocked);
             }
           case PREF_TYPE_STRING:
             {
               final String defaultValue = bundle.getString("defaultValue");
               final String userValue = bundle.getString("userValue");
-              return new GeckoPreference<String>(pref, type, defaultValue, userValue);
+              return new GeckoPreference<String>(pref, type, defaultValue, userValue, isLocked);
             }
           case PREF_TYPE_BOOL:
             {
               final Boolean defaultValue = bundle.getBooleanObject("defaultValue");
               final Boolean userValue = bundle.getBooleanObject("userValue");
-              return new GeckoPreference<Boolean>(pref, type, defaultValue, userValue);
+              return new GeckoPreference<Boolean>(pref, type, defaultValue, userValue, isLocked);
             }
           case PREF_TYPE_INT:
             {
               final Integer defaultValue = bundle.getInteger("defaultValue");
               final Integer userValue = bundle.getInteger("userValue");
-              return new GeckoPreference<Integer>(pref, type, defaultValue, userValue);
+              return new GeckoPreference<Integer>(pref, type, defaultValue, userValue, isLocked);
             }
           default:
             {

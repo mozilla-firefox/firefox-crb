@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertFalse
+import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
 import junit.framework.TestCase.fail
 import kotlinx.coroutines.Dispatchers
@@ -861,6 +862,109 @@ class PreferencesTest : BaseSessionTest() {
         assertEquals("String pref actually set, as expected.", stringSet, actuals[1] as String)
         assertEquals("Float pref actually set as, expected.", floatSet, actuals[2] as String)
         assertEquals("Bool pref actually set as, expected.", boolSet, actuals[3] as Boolean)
+    }
+
+    /** Checks locking a pref reports it locked, uses the default value, and blocks user sets. */
+    @Test
+    fun lockingPreferenceBlocksUserValue() {
+        val pref = "geckoview.test.lock.single"
+        sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(pref, "default", PREF_BRANCH_DEFAULT))
+        sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(pref, "user", PREF_BRANCH_USER))
+
+        sessionRule.waitForResult(GeckoPreferenceController.lockGeckoPref(pref))
+        try {
+            val locked = sessionRule.waitForResult(GeckoPreferenceController.getGeckoPref(pref))
+            assertTrue("Pref is reported locked.", locked.isLocked)
+            assertNull("Locked pref reports no user value.", locked.userValue)
+            assertFalse("Locked pref reports no user change.", locked.hasUserChangedValue)
+            assertEquals("Locked pref uses the default value.", "default", locked.value)
+
+            try {
+                sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(pref, "other", PREF_BRANCH_USER))
+                fail("Should not set the user value of a locked pref.")
+            } catch (e: RuntimeException) {
+                assertTrue(
+                    "Correctly could not set preference.",
+                    e.message!!.contains("Unable to set preference."),
+                )
+            }
+
+            try {
+                sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(pref, "new-default", PREF_BRANCH_DEFAULT))
+                fail("Should not set the default value of a locked pref.")
+            } catch (e: RuntimeException) {
+                assertTrue(
+                    "Correctly could not set default preference.",
+                    e.message!!.contains("Unable to set preference."),
+                )
+            }
+            assertEquals("Locked pref default value is unchanged.", "default", sessionRule.getPrefs(pref)[0] as String)
+        } finally {
+            sessionRule.waitForResult(GeckoPreferenceController.unlockGeckoPref(pref))
+        }
+
+        val unlocked = sessionRule.waitForResult(GeckoPreferenceController.getGeckoPref(pref))
+        assertFalse("Pref is reported unlocked.", unlocked.isLocked)
+        assertEquals("Unlocked pref uses the user value.", "user", unlocked.value)
+
+        sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(pref, "other", PREF_BRANCH_USER))
+        assertEquals("Unlocked pref user value can be set.", "other", sessionRule.getPrefs(pref)[0] as String)
+        sessionRule.waitForResult(GeckoPreferenceController.clearGeckoUserPref(pref))
+    }
+
+    /** Checks locking a pref that does not exist fails. */
+    @Test
+    fun lockingUnknownPreferenceFails() {
+        try {
+            sessionRule.waitForResult(GeckoPreferenceController.lockGeckoPref("pref.unknown.does.not.exist.lock"))
+            fail("Should not lock a pref that does not exist.")
+        } catch (e: RuntimeException) {
+            assertTrue(
+                "Correctly could not lock preference.",
+                e.message!!.contains("Unable to change the preference lock."),
+            )
+        }
+    }
+
+    /** Checks locking and unlocking multiple prefs at once. */
+    @Test
+    fun lockingMultiplePreferences() {
+        val intPref = "geckoview.test.lock.multiple.int"
+        val boolPref = "geckoview.test.lock.multiple.bool"
+        val unknownPref = "pref.unknown.does.not.exist.lock.multiple"
+        sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(intPref, 1, PREF_BRANCH_DEFAULT))
+        sessionRule.waitForResult(GeckoPreferenceController.setGeckoPref(boolPref, true, PREF_BRANCH_DEFAULT))
+
+        val lockResults =
+            sessionRule.waitForResult(GeckoPreferenceController.lockGeckoPrefs(listOf(intPref, boolPref, unknownPref)))
+        try {
+            assertTrue("Int pref responded locked.", lockResults[intPref]!!)
+            assertTrue("Bool pref responded locked.", lockResults[boolPref]!!)
+            assertFalse("Unknown pref responded not locked.", lockResults[unknownPref]!!)
+
+            val locked = sessionRule.waitForResult(GeckoPreferenceController.getGeckoPrefs(listOf(intPref, boolPref)))
+            assertTrue("All prefs are reported locked.", locked.all { it.isLocked })
+
+            val setResults =
+                sessionRule.waitForResult(
+                    GeckoPreferenceController.setGeckoPrefs(
+                        listOf(
+                            SetGeckoPreference.setIntPref(intPref, 2, PREF_BRANCH_USER),
+                            SetGeckoPreference.setBoolPref(boolPref, false, PREF_BRANCH_USER),
+                        )
+                    )
+                )
+            assertFalse("Int pref user value did not set.", setResults[intPref]!!)
+            assertFalse("Bool pref user value did not set.", setResults[boolPref]!!)
+        } finally {
+            val unlockResults =
+                sessionRule.waitForResult(GeckoPreferenceController.unlockGeckoPrefs(listOf(intPref, boolPref)))
+            assertTrue("Int pref responded unlocked.", unlockResults[intPref]!!)
+            assertTrue("Bool pref responded unlocked.", unlockResults[boolPref]!!)
+        }
+
+        val unlocked = sessionRule.waitForResult(GeckoPreferenceController.getGeckoPrefs(listOf(intPref, boolPref)))
+        assertTrue("All prefs are reported unlocked.", unlocked.none { it.isLocked })
     }
 
     /** These APIs must be ran on a thread with a handler. Test checks it fails as expected. */

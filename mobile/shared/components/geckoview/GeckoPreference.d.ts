@@ -26,4 +26,9 @@ export interface GeckoPreference {
    * The current default value of the pref. Could be a string, boolean, or number. It will depend on the pref type.
    */
   userValue: string | boolean | number | null;
+
+  /**
+   * Whether the pref is locked. A locked pref always uses its default value.
+   */
+  isLocked: boolean;
 }
