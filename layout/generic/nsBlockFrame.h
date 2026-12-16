@@ -740,6 +740,8 @@ class nsBlockFrame : public nsContainerFrame {
   bool IsInLineClampContext() const { return !!GetLineClampRoot(); }
 
   const mozilla::StyleBlockEllipsis* GetLineClampBlockEllipsis() const;
+  mozilla::Maybe<nsRect> GetLineClampFloatClip(
+      nsDisplayListBuilder* aBuilder) const;
 
   /**
    * @return false iff this block does not have a float on any child list.

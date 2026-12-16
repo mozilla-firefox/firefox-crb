@@ -4578,6 +4578,16 @@ void nsIFrame::BuildDisplayListForChild(nsDisplayListBuilder* aBuilder,
     clipState.SetClipChainForContainingBlockDescendants(nullptr);
   }
 
+  Maybe<DisplayListClipState::AutoSaveRestore> floatClipState;
+  if (child->IsFloating()) {
+    const nsBlockFrame* block = do_QueryFrame(child->GetParent());
+    if (auto clip = block ? block->GetLineClampFloatClip(aBuilder) : Nothing()) {
+      floatClipState.emplace(aBuilder);
+      floatClipState->ClipContainingBlockDescendants(*clip);
+      awayFromCommonPath = true;
+    }
+  }
+
   // Setup clipping for the parent's overflow:clip,
   // or overflow:hidden on elements that don't support scrolling (and therefore
   // don't create nsHTML/XULScrollFrame). This clipping needs to not clip

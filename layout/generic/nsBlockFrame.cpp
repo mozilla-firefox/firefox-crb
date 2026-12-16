@@ -1205,6 +1205,27 @@ nsBlockFrame* nsBlockFrame::GetLineClampRoot() const {
   return nullptr;
 }
 
+Maybe<nsRect> nsBlockFrame::GetLineClampFloatClip(
+    nsDisplayListBuilder* aBuilder) const {
+  const nsBlockFrame* root = GetLineClampRoot();
+  if (!root || root->StyleDisplay()->mWebkitLineClamp.webkit_legacy) {
+    return Nothing();
+  }
+
+  const nsRect contentRect = root->GetContentRectRelativeToSelf();
+  nsRect clipRect = root->InkOverflowRectRelativeToSelf().Union(contentRect);
+  const WritingMode wm = root->GetWritingMode();
+  if (!wm.IsVertical()) {
+    clipRect.height = contentRect.YMost() - clipRect.y;
+  } else if (wm.IsVerticalRL()) {
+    clipRect.width = clipRect.XMost() - contentRect.x;
+    clipRect.x = contentRect.x;
+  } else {
+    clipRect.width = contentRect.XMost() - clipRect.x;
+  }
+  return Some(clipRect + aBuilder->ToReferenceFrame(root));
+}
+
 bool nsBlockFrame::HasAnyFloats() const {
   return HasFloats() || HasPushedFloats() || HasOverflowFloats();
 }
