@@ -10,6 +10,7 @@ import android.content.Context
 import android.net.Uri
 import java.util.UUID
 import kotlin.test.assertNotNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mozilla.components.ExperimentalAndroidComponentsApi
@@ -28,6 +29,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.startsWith
 import org.mockito.Mock
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.never
@@ -37,6 +41,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import org.mozilla.experiments.nimbus.FeaturesInterface
+import org.mozilla.experiments.nimbus.NimbusEventStore
 import org.mozilla.experiments.nimbus.NimbusMessagingHelperInterface
 import org.mozilla.experiments.nimbus.NimbusMessagingInterface
 import org.mozilla.experiments.nimbus.NullVariables
@@ -52,6 +57,10 @@ class NimbusMessagingStorageTest {
     @Mock private lateinit var metadataStorage: MessageMetadataStorage
 
     @Mock private lateinit var nimbus: NimbusMessagingInterface
+
+    @Mock private lateinit var messageHelper: NimbusMessagingHelperInterface
+
+    @Mock private lateinit var events: NimbusEventStore
 
     private lateinit var storage: NimbusMessagingStorage
     private lateinit var messagingFeature: FeatureHolder<Messaging>
@@ -92,9 +101,11 @@ class NimbusMessagingStorageTest {
                 MOCK_TIME_MILLIS
             }
 
-        val helper: NimbusMessagingHelperInterface = mock()
-        `when`(helper.evalJexl(any())).thenReturn(true)
-        `when`(nimbus.createMessageHelper(any())).thenReturn(helper)
+        `when`(messageHelper.evalJexl(any())).thenReturn(true)
+        `when`(messageHelper.evalJexl(startsWith("'messaging."))).thenReturn(false)
+        `when`(nimbus.createMessageHelper(any())).thenReturn(messageHelper)
+        `when`(nimbus.events).thenReturn(events)
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenReturn(CompletableDeferred(Unit))
     }
 
     @After
@@ -277,6 +288,112 @@ class NimbusMessagingStorageTest {
         val message = storage.getNextMessage(HOMESCREEN, results)!!
         assertEquals("normal-message", message.id)
     }
+
+    @Test
+    fun `GIVEN a blocked message WHEN calling getNextMessage THEN it is not returned`() = runTest {
+        val message = storage.getMessage("message-1")!!
+        `when`(messageHelper.evalJexl("'messaging.message-1.blocked'|eventSum('Years', 4, 0) >= 1")).thenReturn(true)
+
+        assertNull(storage.getNextMessage(HOMESCREEN, listOf(message)))
+    }
+
+    @Test
+    fun `GIVEN a message that is not blocked WHEN calling getNextMessage THEN it is returned`() = runTest {
+        val message = storage.getMessage("message-1")!!
+
+        assertEquals(message, storage.getNextMessage(HOMESCREEN, listOf(message)))
+        verify(messageHelper).evalJexl("'messaging.message-1.blocked'|eventSum('Years', 4, 0) >= 1")
+    }
+
+    @Test
+    fun `GIVEN a message that is not eligible WHEN calling getNextMessage THEN whether it is blocked is not queried`() =
+        runTest {
+            val message = storage.getMessage("message-1")!!
+            `when`(messageHelper.evalJexl("trigger-1-expression")).thenReturn(false)
+
+            assertNull(storage.getNextMessage(HOMESCREEN, listOf(message)))
+            verify(messageHelper, never()).evalJexl("'messaging.message-1.blocked'|eventSum('Years', 4, 0) >= 1")
+        }
+
+    @Test
+    fun `GIVEN whether a message is blocked can't be queried WHEN calling getNextMessage THEN it is not returned nor reported as malformed`() =
+        runTest {
+            val message = storage.getMessage("message-1")!!
+            `when`(messageHelper.evalJexl("'messaging.message-1.blocked'|eventSum('Years', 4, 0) >= 1")).thenAnswer {
+                throw NimbusException.DatabaseNotReady("not ready")
+            }
+
+            assertNull(storage.getNextMessage(HOMESCREEN, listOf(message)))
+            assertFalse(malformedMessageIds.contains("message-1"))
+        }
+
+    @Test
+    fun `WHEN a message is dismissed THEN the dismissal is recorded and the message is blocked`() = runTest {
+        val message = storage.getMessage("message-1")!!
+
+        storage.onMessageDismissed(message)
+
+        verify(events).recordEventOrThrow(1, "messaging.message-1.dismissed")
+        verify(events).recordEventOrThrow(1, "messaging.message-1.blocked")
+        verify(metadataStorage, never()).updateMetadata(any())
+    }
+
+    @Test
+    fun `GIVEN a message that is not blocked on dismiss WHEN it is dismissed THEN only the dismissal is recorded`() =
+        runTest {
+            val message = storage.getMessage("message-1")!!.copy(data = createMessageData(blockOnDismiss = false))
+
+            storage.onMessageDismissed(message)
+
+            verify(events).recordEventOrThrow(1, "messaging.message-1.dismissed")
+            verify(events, never()).recordEventOrThrow(1, "messaging.message-1.blocked")
+        }
+
+    @Test
+    fun `WHEN a message is clicked THEN the clicks are recorded and the message is blocked`() = runTest {
+        val message = storage.getMessage("message-1")!!
+
+        storage.onMessageClicked(message, "primary_button")
+
+        verify(events).recordEventOrThrow(1, "messaging.message-1.clicked")
+        verify(events).recordEventOrThrow(1, "messaging.message-1.primary_button.clicked")
+        verify(events).recordEventOrThrow(1, "messaging.message-1.blocked")
+        verify(metadataStorage, never()).updateMetadata(any())
+    }
+
+    @Test
+    fun `GIVEN an invalid action name WHEN a message is clicked THEN only the click of the action is not recorded`() =
+        runTest {
+            val message = storage.getMessage("message-1")!!
+
+            storage.onMessageClicked(message, "primary.button")
+
+            verify(events).recordEventOrThrow(1, "messaging.message-1.clicked")
+            verify(events, never()).recordEventOrThrow(1, "messaging.message-1.primary.button.clicked")
+            verify(events).recordEventOrThrow(1, "messaging.message-1.blocked")
+        }
+
+    @Test
+    fun `GIVEN the event can't be recorded WHEN a message is dismissed THEN nothing is thrown`() = runTest {
+        val message = storage.getMessage("message-1")!!
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenAnswer {
+            throw NimbusException.DatabaseNotReady("")
+        }
+
+        storage.onMessageDismissed(message)
+    }
+
+    @Test
+    fun `GIVEN a message id that can't be part of an event id WHEN calling getMessages THEN it is reported as malformed`() =
+        runTest {
+            val messages = mapOf("message.1" to createMessageData(), "message'2" to createMessageData())
+            val messagingFeature = createMessagingFeature(messages = messages).first
+            val storage =
+                NimbusMessagingStorage(testContext, metadataStorage, reportMalformedMessage, nimbus, messagingFeature)
+
+            assertEquals(emptyList<Message>(), storage.getMessages())
+            assertEquals(setOf("message.1", "message'2"), malformedMessageIds)
+        }
 
     @Test
     fun `GIVEN a message that the maxDisplayCount WHEN calling getMessages THEN filter out the message`() = runTest {
@@ -473,7 +590,27 @@ class NimbusMessagingStorageTest {
     }
 
     @Test
-    fun `GIVEN an eligible message WHEN calling isMessageEligible THEN return true`() {
+    fun `GIVEN a message whose triggers pass and that is not blocked WHEN calling isMessageEligible THEN return true`() {
+        val helper: NimbusMessagingHelperInterface = mock()
+        val message =
+            Message(
+                "same-id",
+                mock(),
+                mock(),
+                listOf("trigger"),
+                metadata = Message.Metadata("same-id"),
+            )
+
+        `when`(helper.evalJexl(any())).thenReturn(true)
+        `when`(helper.evalJexl(startsWith("'messaging."))).thenReturn(false)
+
+        val result = storage.isMessageEligible(message, helper)
+
+        assertTrue(result)
+    }
+
+    @Test
+    fun `GIVEN a blocked message whose triggers pass WHEN calling isMessageEligible THEN return false`() {
         val helper: NimbusMessagingHelperInterface = mock()
         val message =
             Message(
@@ -488,7 +625,7 @@ class NimbusMessagingStorageTest {
 
         val result = storage.isMessageEligible(message, helper)
 
-        assertTrue(result)
+        assertFalse(result)
     }
 
     @Test
@@ -953,6 +1090,7 @@ class NimbusMessagingStorageTest {
         surface: MessageSurfaceId = HOMESCREEN,
         isControl: Boolean = false,
         experiment: String? = null,
+        blockOnDismiss: Boolean = true,
     ) =
         MessageData(
             action = action,
@@ -963,6 +1101,7 @@ class NimbusMessagingStorageTest {
             isControl = isControl,
             text = Res.string(text),
             experiment = experiment,
+            blockOnDismiss = blockOnDismiss,
         )
 
     private fun createMessagingFeature(
