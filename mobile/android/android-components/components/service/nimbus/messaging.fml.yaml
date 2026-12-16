@@ -33,7 +33,10 @@ features:
 
     variables:
       messages:
-        description: A growable collection of messages
+        description: >
+          A growable collection of messages. Each key is the id of its message, and must be
+          non-empty and contain only ASCII letters, digits, underscores, or hyphens. A message whose
+          key doesn't follow this rule is reported as malformed and not shown.
         type: Map<MessageKey, MessageData>
         string-alias: MessageKey
         default: {}
@@ -168,6 +171,22 @@ objects:
           targeting expressions. The message will not be
           shown if any of the expressions are `true`.
         default: [ ]
+      block-on-dismiss:
+        type: Boolean
+        description: >
+          Whether dismissing the message blocks it, so that it is no longer shown.
+
+          Set to `false` for a message that may be shown again after it is dismissed, and list in
+          its `exclude-if-any` a trigger that queries the `messaging.<message-key>.dismissed` event
+          to decide when, e.g. a trigger defined in `triggers` as
+          `'messaging.<message-key>.dismissed'|eventLastSeen('Days') < 7`.
+
+          The message still expires once it has been shown the `max-display-count` of its style.
+          Clicking any action of the message always blocks it.
+
+          A block lasts as long as the Nimbus event store keeps the `blocked` event, which is 4
+          years, after which the message may be shown again.
+        default: true
       message-action:
         type: Option<MessageAction>
         description: An unused `MessageAction` to avoid a faulty `nimbus-fml lint` failure.
