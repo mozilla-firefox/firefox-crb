@@ -726,19 +726,6 @@ urlbar:
         The format is like: '[["AU",["en-*"]],["CA",["en-*"]], …]' where `-*`
         can be used as a wildcard to match any locale that starts with the given
         prefix.
-    semanticHistoryEmbeddingType:
-      type: string
-      setPref:
-        branch: user
-        pref: places.semanticHistory.embeddingType
-      description: >-
-        Embedding family used by Places semantic history: "static"
-        (lightweight) or "contextual" (transformer-based, larger). When unset
-        or empty, contextual is used on Mac/Windows and static everywhere
-        else. Changing this on a live profile drops the embedding
-        tables and rebuilds them on next startup. Contextual model details
-        (dimension, modelId) are controlled by the browser.ml.embedGen.* prefs
-        and are intentionally not exposed via Nimbus.
     semanticHistoryDomainScopedSearch:
       type: boolean
       setPref:
@@ -5664,6 +5651,22 @@ linkPreviews:
         The prefs to set under browser.ml.linkPreview.* with object keys as the
         sub-pref and values objects indicating the desired branch and value
         defaulting to clearing the user branch value.
+
+embeddingsGenerator:
+  description: Embedding engines shared across Firefox features.
+  owner: rrando@mozilla.com
+  hasExposure: false
+  variables:
+    preferredEmbeddingEngines:
+      type: string
+      setPref:
+        branch: default
+        pref: browser.ml.embedGen.preferredEmbeddingEngines
+      description: >-
+        JSON list of embedding engines with the regions and locales they
+        apply to, for Places semantic history and general callers. The first
+        matching engine with an available backend is used. Empty uses the
+        defaults in EmbeddingsGenerator.sys.mjs.
 
 generatedWidgets:
   description: >-

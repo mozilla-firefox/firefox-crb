@@ -9,20 +9,16 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
-  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
-  EMBEDDING_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   EmbeddingsGenerator: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   EmbeddingsGeneratorFactory:
+    "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
+  EMBEDDING_TEXT_TYPE: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
+  EXAMPLE_STATIC_EMBEDDING_FORCE:
     "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 
 const EMBEDDING_SIZE = 256;
-
-// Contextual embeddings are only selected on Mac/Windows, see
-// isMacOrWindows() in EmbeddingsGenerator.sys.mjs.
-const IS_MAC_OR_WINDOWS =
-  AppConstants.platform === "macosx" || AppConstants.platform === "win";
 
 async function setup() {
   const { removeMocks, remoteClients } = await createAndMockMLRemoteSettings({
@@ -90,7 +86,12 @@ add_task(async function test_embedMany_valid_inputs() {
   // Pin the family: forPlaces() otherwise depends on the OS, and the
   // static/contextual engines take differently shaped args.
   await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.embeddingType", "static"]],
+    set: [
+      [
+        "browser.ml.embedGen.preferredEmbeddingEngines",
+        JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE),
+      ],
+    ],
   });
   const embeddingsGenerator = new EmbeddingsGeneratorFactory().forPlaces();
   sinon.stub(embeddingsGenerator, "createEngineIfNotPresent").callsFake(() => {
@@ -228,105 +229,397 @@ add_task(async function test_embed_invalid_input_empty_string() {
   sinon.restore();
 });
 
-add_task(async function test_onnx() {
-  const embeddingsGenerator = EmbeddingsGenerator.forTest({
-    type: EMBEDDING_TYPE.CONTEXTUAL,
-  });
+const PREF_ENGINES = "browser.ml.embedGen.preferredEmbeddingEngines";
 
-  Assert.equal(
-    embeddingsGenerator.options.backend,
-    "best-onnx",
-    "Contextual resolves to the best-onnx sentinel backend"
-  );
-  Assert.equal(
-    embeddingsGenerator.embeddingSize,
-    384,
-    "Default contextual dim comes from the engine's preferredDimension"
-  );
-});
-
-add_task(async function test_forPlaces_prefDrivesContextual() {
-  // forPlaces() reads `places.semanticHistory.embeddingType`. Setting it to
-  // "contextual" picks the onnx engine only on Mac/Windows; on other
-  // platforms (e.g. Linux) it falls back to static-embeddings.
-  await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.embeddingType", "contextual"]],
-  });
+async function withEnginesPref(value, task) {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF_ENGINES, value]] });
   try {
-    const contextual = new EmbeddingsGeneratorFactory().forPlaces();
-    if (IS_MAC_OR_WINDOWS) {
-      Assert.equal(
-        contextual.options.backend,
-        "best-onnx",
-        "forPlaces + 'contextual' pref resolves to best-onnx on Mac/Windows"
-      );
-      Assert.equal(
-        contextual.embeddingSize,
-        384,
-        "Contextual dim defaults to 384 when no override pref is set"
-      );
-    } else {
-      Assert.equal(
-        contextual.options.backend,
-        "static-embeddings",
-        "forPlaces + 'contextual' falls back to static on non-Mac/Windows"
-      );
-    }
+    await task();
   } finally {
     await SpecialPowers.popPrefEnv();
   }
-});
+}
 
-add_task(async function test_forGeneral_returnsContextualEmbeddings() {
-  const eg = new EmbeddingsGeneratorFactory().forGeneral();
-  Assert.equal(
-    eg.options.backend,
-    "best-onnx",
-    `forGeneral always uses best-onnx, got ${eg.options.backend}`
-  );
-  Assert.equal(
-    eg.options.embeddingDimension,
-    384,
-    "forGeneral uses the contextual (384)"
-  );
-});
-
-add_task(async function test_forPlaces_explicitStaticPref() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.embeddingType", "static"]],
+add_task(async function test_forGeneral_default() {
+  await withEnginesPref("", () => {
+    const eg = new EmbeddingsGeneratorFactory().forGeneral();
+    Assert.equal(eg.options.backend, "best-onnx", "forGeneral uses best-onnx");
+    Assert.equal(eg.embeddingSize, 384, "Default contextual dimension");
+    Assert.equal(
+      eg.options.featureId,
+      "simple-text-embedder",
+      "Default feature for an English locale"
+    );
   });
-  try {
+});
+
+add_task(async function test_forPlaces_default() {
+  await withEnginesPref("", () => {
     const eg = new EmbeddingsGeneratorFactory().forPlaces();
     Assert.equal(
       eg.options.backend,
-      "static-embeddings",
-      "An explicit 'static' pref wins over the contextual default"
+      "onnx-native",
+      "forPlaces uses onnx-native"
+    );
+    Assert.equal(eg.embeddingSize, 384, "Default contextual dimension");
+  });
+});
+
+add_task(async function test_regionAndLocalePickTheEngine() {
+  await withEnginesPref("", () => {
+    const cases = [
+      { region: "DE", locale: "en-US", featureId: "moz-embeddings-de-en" },
+      { region: "AT", locale: "de-AT", featureId: "moz-embeddings-de-en" },
+      { region: "US", locale: "de-DE", featureId: "moz-embeddings-de-en" },
+      { region: null, locale: "de", featureId: "moz-embeddings-de-en" },
+      { region: "DE", locale: "fr-FR", featureId: "simple-text-embedder" },
+      { region: "US", locale: "en-US", featureId: "simple-text-embedder" },
+      { region: null, locale: "en-US", featureId: "simple-text-embedder" },
+    ];
+    for (const { region, locale, featureId } of cases) {
+      const eg = EmbeddingsGenerator.forTest({ region, locale });
+      Assert.equal(
+        eg.options.featureId,
+        featureId,
+        `${region}/${locale} picks ${featureId}`
+      );
+      Assert.equal(
+        eg.modelContext.featureId,
+        featureId,
+        "modelContext reflects the picked feature"
+      );
+    }
+
+    const german = EmbeddingsGenerator.forTest({
+      region: "DE",
+      locale: "de-DE",
+    });
+    Assert.equal(german.embeddingSize, 256, "German model dimension");
+    Assert.ok(
+      !("modelId" in german.options),
+      "The model comes from the feature's Remote Settings record"
+    );
+    Assert.deepEqual(
+      german.embeddingMetadata,
+      {
+        queryPrefix: "query: ",
+        pageTitlePrefix: "query: ",
+        bodyPrefix: "",
+        relativeCloseDistance: 1.0,
+      },
+      "German model metadata"
+    );
+
+    const english = EmbeddingsGenerator.forTest({
+      region: "US",
+      locale: "en-US",
+    });
+    Assert.deepEqual(
+      english.embeddingMetadata,
+      {
+        queryPrefix: "",
+        pageTitlePrefix: "",
+        bodyPrefix: "",
+        relativeCloseDistance: 1.0,
+      },
+      "Prefixes default to empty strings"
+    );
+
+    const germanPlaces = EmbeddingsGenerator.forTest({
+      isPlaces: true,
+      region: "DE",
+      locale: "de-DE",
+    });
+    Assert.equal(
+      germanPlaces.options.backend,
+      "onnx-native",
+      "Places uses its own backend list"
     );
     Assert.equal(
-      eg.options.embeddingDimension,
-      512,
-      "forPlaces static path uses the engine's preferredDimension (512)"
+      germanPlaces.options.featureId,
+      "moz-embeddings-de-en",
+      "Places picks the German model too"
     );
+  });
+});
+
+add_task(async function test_staticForce() {
+  for (const isPlaces of [true, false]) {
+    const eg = EmbeddingsGenerator.forTest({
+      config: EXAMPLE_STATIC_EMBEDDING_FORCE,
+      isPlaces,
+    });
+    Assert.equal(
+      eg.options.backend,
+      "static-embeddings",
+      `Static force applies (places: ${isPlaces})`
+    );
+    Assert.equal(
+      eg.embeddingSize,
+      512,
+      "Static falls back to the engine's preferredDimension"
+    );
+    Assert.equal(
+      eg.options.staticEmbeddingsOptions.dimensions,
+      512,
+      "Static options carry the dimension"
+    );
+  }
+
+  await withEnginesPref(JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE), () => {
+    const factory = new EmbeddingsGeneratorFactory();
+    Assert.equal(
+      factory.forPlaces().options.backend,
+      "static-embeddings",
+      "The pref forces static embeddings for Places"
+    );
+    Assert.equal(
+      factory.forGeneral().options.backend,
+      "static-embeddings",
+      "The pref forces static embeddings for general callers"
+    );
+  });
+});
+
+add_task(async function test_staticSupportedDimension() {
+  const eg = EmbeddingsGenerator.forTest({
+    config: [{ ...EXAMPLE_STATIC_EMBEDDING_FORCE[0], embeddingDimension: 256 }],
+  });
+  Assert.equal(eg.embeddingSize, 256, "A supported static dimension is kept");
+});
+
+add_task(async function test_invalidPrefFallsBackToDefault() {
+  await withEnginesPref("not json", () => {
+    const eg = new EmbeddingsGeneratorFactory().forGeneral();
+    Assert.equal(eg.options.backend, "best-onnx", "Invalid JSON is ignored");
+    Assert.equal(eg.embeddingSize, 384, "Defaults are used");
+  });
+});
+
+add_task(async function test_forGeneral_fallsBackWhenConfigHasNoEngine() {
+  const placesOnly = JSON.stringify([
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: [["*", ["*"]]],
+      backends_supported_places: ["static-embeddings"],
+    },
+  ]);
+  await withEnginesPref(placesOnly, () => {
+    const factory = new EmbeddingsGeneratorFactory();
+    Assert.equal(
+      factory.forPlaces().options.backend,
+      "static-embeddings",
+      "Places uses the configured engine"
+    );
+    Assert.equal(
+      factory.forGeneral().options.backend,
+      "best-onnx",
+      "forGeneral falls back to the defaults"
+    );
+  });
+});
+
+add_task(async function test_entriesAreSkippedWhenUnusable() {
+  const config = [
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: [["FR", ["fr-*"]]],
+      backends_supported: ["best-onnx"],
+      embeddingDimension: 512,
+    },
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: "garbage",
+      backends_supported: ["best-onnx"],
+      embeddingDimension: 512,
+    },
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: [["*", ["*"]]],
+      backends_supported: ["unknown-backend"],
+      embeddingDimension: 512,
+    },
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: [["*", ["*"]]],
+      backends_supported: ["best-onnx"],
+      embeddingDimension: 100,
+    },
+    {
+      featureId: "simple-text-embedder",
+      supportedRegions: [["*", ["*"]]],
+      backends_supported: ["unknown-backend", "best-onnx"],
+      embeddingDimension: 256,
+    },
+  ];
+  const eg = EmbeddingsGenerator.forTest({
+    config,
+    region: "US",
+    locale: "en-US",
+  });
+  Assert.equal(
+    eg.embeddingSize,
+    256,
+    "The first matching entry with an available backend wins"
+  );
+  Assert.equal(eg.options.backend, "best-onnx", "First available backend");
+
+  Assert.strictEqual(
+    EmbeddingsGenerator.forTest({
+      config: [{ ...config[4], embeddingDimension: 100 }],
+    }),
+    null,
+    "Contextual dims must be a multiple of 8 within [128, 2048]"
+  );
+  Assert.strictEqual(
+    EmbeddingsGenerator.forTest({
+      config: [{ ...config[4], embeddingDimension: undefined }],
+    }),
+    null,
+    "Contextual engines need a dimension"
+  );
+});
+
+add_task(async function test_canLoadRequiredEngine() {
+  const native = EmbeddingsGenerator.forTest({
+    config: [
+      {
+        featureId: "simple-text-embedder",
+        supportedRegions: [["*", ["*"]]],
+        backends_supported_places: ["onnx-native"],
+        embeddingDimension: 384,
+      },
+    ],
+    isPlaces: true,
+  });
+  Assert.equal(
+    native.options.backend,
+    "onnx-native",
+    "Places uses onnx-native"
+  );
+  const general = EmbeddingsGenerator.forTest();
+  const staticEngine = EmbeddingsGenerator.forTest({
+    config: EXAMPLE_STATIC_EMBEDDING_FORCE,
+    isPlaces: true,
+  });
+
+  const sandbox = sinon.createSandbox();
+  try {
+    const stub = sandbox.stub(
+      EngineProcess,
+      "requestIsNativeOnnxRuntimeAvailable"
+    );
+    for (const available of [true, false]) {
+      stub.resolves(available);
+      Assert.equal(
+        await native.canLoadRequiredEngine(),
+        available,
+        `onnx-native follows the runtime availability (${available})`
+      );
+    }
+    stub.resetHistory();
+    Assert.ok(
+      await general.canLoadRequiredEngine(),
+      "best-onnx falls back to wasm by itself"
+    );
+    Assert.ok(
+      await staticEngine.canLoadRequiredEngine(),
+      "Static embeddings don't need the native runtime"
+    );
+    Assert.ok(stub.notCalled, "Only onnx-native checks the runtime");
   } finally {
-    await SpecialPowers.popPrefEnv();
+    sandbox.restore();
   }
 });
 
-add_task(async function test_forPlaces_defaultsToContextual() {
-  // With no pref value, Places uses contextual embeddings on Mac/Windows and
-  // static embeddings everywhere else.
-  await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.embeddingType", ""]],
+add_task(async function test_modelIdOverride() {
+  const eg = EmbeddingsGenerator.forTest({
+    config: [
+      {
+        featureId: "simple-text-embedder",
+        supportedRegions: [["*", ["*"]]],
+        backends_supported: ["best-onnx"],
+        embeddingDimension: 512,
+        modelId: "test/model",
+      },
+    ],
   });
-  try {
-    Assert.equal(
-      new EmbeddingsGeneratorFactory().forPlaces().options.backend,
-      IS_MAC_OR_WINDOWS ? "best-onnx" : "static-embeddings",
-      "An empty pref resolves to the contextual default"
-    );
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
+  Assert.deepEqual(
+    eg.modelContext,
+    {
+      featureId: "simple-text-embedder",
+      embeddingDimension: 512,
+      modelId: "test/model",
+    },
+    "modelContext reflects the configured model"
+  );
+});
+
+add_task(async function test_textTypePrefixes() {
+  const eg = EmbeddingsGenerator.forTest({
+    config: [
+      {
+        featureId: "simple-text-embedder",
+        supportedRegions: [["*", ["*"]]],
+        backends_supported: ["best-onnx"],
+        embeddingDimension: 384,
+        queryPrefix: "query: ",
+        pageTitlePrefix: "title: ",
+        bodyPrefix: "passage: ",
+      },
+    ],
+  });
+  const requests = [];
+  const engine = {
+    async run(request, options) {
+      requests.push({ request, options });
+      return [];
+    },
+  };
+  sinon.stub(eg, "createEngineIfNotPresent").resolves();
+  eg.setEngine(engine);
+
+  await eg.embed("cats", {
+    purpose: "test",
+    textType: EMBEDDING_TEXT_TYPE.QUERY,
+  });
+  Assert.deepEqual(requests[0].request.args, ["query: cats"], "Query prefix");
+  Assert.deepEqual(
+    requests[0].options,
+    { purpose: "test" },
+    "textType isn't forwarded to the engine"
+  );
+
+  await eg.embedMany(["a", "", "b"], {
+    purpose: "test",
+    textType: EMBEDDING_TEXT_TYPE.PAGE_TITLE,
+  });
+  Assert.deepEqual(
+    requests[1].request.args,
+    [["title: a", "", "title: b"]],
+    "Page title prefix, empty texts are left for the engine to reject"
+  );
+
+  await eg.embedMany(["a"], {
+    purpose: "test",
+    textType: EMBEDDING_TEXT_TYPE.BODY,
+  });
+  Assert.deepEqual(requests[2].request.args, [["passage: a"]], "Body prefix");
+
+  await eg.embed("cats", { purpose: "test" });
+  Assert.deepEqual(
+    requests[3].request.args,
+    ["cats"],
+    "No textType, no prefix"
+  );
+
+  await Assert.rejects(
+    eg.embed("cats", { purpose: "test", textType: "bogus" }),
+    /Unknown embedding text type/,
+    "Unknown text types are rejected"
+  );
+
+  sinon.restore();
 });
 
 add_task(async function test_factorySingletonIsShared() {
@@ -348,92 +641,12 @@ add_task(async function test_factorySingletonIsShared() {
   );
 });
 
-add_task(async function test_forPlaces_invalidPrefFallsBackToDefault() {
-  // A junk pref value must not leak into resolveEngineOptions(), which would
-  // throw "Unknown embedding type".
-  await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.embeddingType", "bogus"]],
-  });
-  try {
-    Assert.equal(
-      new EmbeddingsGeneratorFactory().forPlaces().options.backend,
-      IS_MAC_OR_WINDOWS ? "best-onnx" : "static-embeddings",
-      "An unrecognized pref value falls back to the contextual default"
-    );
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
-add_task(async function test_forTest_rejectsUnsupportedDimensions() {
-  Assert.throws(
-    () =>
-      EmbeddingsGenerator.forTest({
-        type: EMBEDDING_TYPE.STATIC,
-        embeddingSize: 384,
-      }),
-    /Unsupported static embedding size/,
-    "Static engine only accepts its supportedDimensions"
-  );
-
-  Assert.throws(
-    () =>
-      EmbeddingsGenerator.forTest({
-        type: EMBEDDING_TYPE.CONTEXTUAL,
-        embeddingSize: 100,
-      }),
-    /Unsupported contextual embedding size/,
-    "Contextual dims must be a multiple of 8 within [128, 2048]"
-  );
-
-  Assert.throws(
-    () => EmbeddingsGenerator.forTest({ type: "nope" }),
-    /Unknown embedding type/,
-    "Unknown embedding types are rejected"
-  );
-});
-
-add_task(async function test_contextual_devPrefOverrides() {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.ml.embedGen.textEmbeddingSize", 512],
-      ["browser.ml.embedGen.textEmbeddingFeatureModel", "test/model"],
-    ],
-  });
-  try {
-    const eg = EmbeddingsGenerator.forTest({
-      type: EMBEDDING_TYPE.CONTEXTUAL,
-    });
-    Assert.equal(
-      eg.embeddingSize,
-      512,
-      "Contextual dimension comes from the dev pref"
-    );
-    Assert.equal(
-      eg.options.modelId,
-      "test/model",
-      "Contextual modelId comes from the dev pref"
-    );
-    Assert.deepEqual(
-      eg.modelContext,
-      {
-        featureId: "simple-text-embedder",
-        embeddingDimension: 512,
-        modelId: "test/model",
-      },
-      "modelContext reflects the overridden model configuration"
-    );
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
-});
-
 add_task(async function test_contextual_hasNoManualFallbackEngine() {
   // best-onnx resolves native -> wasm inside MLEngineChild, so the generator
   // must not carry (or act on) its own fallback engine config.
   for (const eg of [
     new EmbeddingsGeneratorFactory().forGeneral(),
-    EmbeddingsGenerator.forTest({ type: EMBEDDING_TYPE.CONTEXTUAL }),
+    EmbeddingsGenerator.forTest({ config: undefined }),
   ]) {
     Assert.equal(
       eg.options.fallbackEngine,
@@ -515,7 +728,14 @@ add_task(async function test_ensureEngine_allows_retry_after_failure() {
 add_task(async function test_contextual_engine_shuts_down_when_idle() {
   const { cleanup } = await setup();
   const embeddingsGenerator = EmbeddingsGenerator.forTest({
-    type: EMBEDDING_TYPE.CONTEXTUAL,
+    config: [
+      {
+        featureId: "simple-text-embedder",
+        supportedRegions: [["*", ["*"]]],
+        backends_supported: ["best-onnx"],
+        embeddingDimension: 384,
+      },
+    ],
   });
   embeddingsGenerator.options = {
     ...embeddingsGenerator.options,

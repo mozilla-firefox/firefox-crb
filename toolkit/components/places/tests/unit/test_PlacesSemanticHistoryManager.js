@@ -11,6 +11,10 @@ ChromeUtils.defineESModuleGetters(this, {
   PlacesSemanticHistoryDatabase:
     "resource://gre/modules/PlacesSemanticHistoryDatabase.sys.mjs",
   Region: "resource://gre/modules/Region.sys.mjs",
+  EmbeddingsGenerator: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
+  EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
+  EXAMPLE_STATIC_EMBEDDING_FORCE:
+    "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(this, "QuickSuggestTestUtils", () => {
@@ -77,6 +81,16 @@ class MockMLEngine {
 
 add_setup(async function () {
   Services.fog.initializeFOG();
+  // Static embeddings don't need the native ONNX runtime.
+  Services.prefs.setStringPref(
+    "browser.ml.embedGen.preferredEmbeddingEngines",
+    JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE)
+  );
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref(
+      "browser.ml.embedGen.preferredEmbeddingEngines"
+    )
+  );
   let cleanup = await QuickSuggestTestUtils.setRegionAndLocale({
     region: "US",
     locale: "en-US",
@@ -450,6 +464,80 @@ add_task(async function test_managerReconcilesModelOnConnect() {
   );
 
   await semanticManager.shutdown();
+});
+
+add_task(async function test_disabledWithoutNativeOnnxRuntime() {
+  Services.prefs.setBoolPref("browser.ml.enable", true);
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  const sandbox = sinon.createSandbox();
+  sandbox
+    .stub(EmbeddingsGenerator.prototype, "isEnoughPhysicalMemoryAvailable")
+    .returns(true);
+  sandbox
+    .stub(EmbeddingsGenerator.prototype, "isEnoughCpuCoresAvailable")
+    .returns(true);
+  const nativeStub = sandbox
+    .stub(EngineProcess, "requestIsNativeOnnxRuntimeAvailable")
+    .resolves(false);
+
+  let semanticManager = createPlacesSemanticHistoryManager();
+  Assert.equal(
+    semanticManager.embedder.options.backend,
+    "static-embeddings",
+    "The test profile forces static embeddings"
+  );
+  Assert.ok(
+    await semanticManager.getConnection(),
+    "Static embeddings don't need the native runtime"
+  );
+  Assert.ok(nativeStub.notCalled, "The runtime isn't checked for static");
+  await semanticManager.shutdown();
+
+  Services.prefs.setStringPref(
+    "browser.ml.embedGen.preferredEmbeddingEngines",
+    JSON.stringify([
+      {
+        featureId: "simple-text-embedder",
+        supportedRegions: [["*", ["*"]]],
+        backends_supported_places: ["onnx-native"],
+        embeddingDimension: 384,
+      },
+    ])
+  );
+  try {
+    semanticManager = createPlacesSemanticHistoryManager();
+    Assert.equal(semanticManager.embedder.options.backend, "onnx-native");
+    Assert.ok(
+      semanticManager.canUseSemanticSearch,
+      "Enabled until the runtime check completes"
+    );
+    Assert.ok(
+      !(await semanticManager.hasSufficientEntriesForSearching()),
+      "Callers that checked the getters early get no entries"
+    );
+    Assert.strictEqual(
+      await semanticManager.getConnection(),
+      null,
+      "No connection without the native runtime"
+    );
+    Assert.ok(nativeStub.calledOnce, "The native runtime was checked");
+    Assert.ok(!semanticManager.canUseSemanticSearch, "Classic is disabled");
+    Assert.ok(
+      !semanticManager.isEnabledForSmartWindow,
+      "Smart Window is disabled"
+    );
+    Assert.ok(
+      await IOUtils.exists(semanticManager.semanticDB.databaseFilePath),
+      "The database files are kept"
+    );
+    await semanticManager.shutdown();
+  } finally {
+    sandbox.restore();
+    Services.prefs.setStringPref(
+      "browser.ml.embedGen.preferredEmbeddingEngines",
+      JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE)
+    );
+  }
 });
 
 add_task(async function test_empty_region() {

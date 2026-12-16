@@ -23,7 +23,10 @@ import {
 } from "chrome://global/content/ml/ClusterAlgos.sys.mjs";
 
 import { AIFeature } from "chrome://global/content/ml/AIFeature.sys.mjs";
-import { embeddingsGeneratorFactory } from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
+import {
+  EMBEDDING_TEXT_TYPE,
+  embeddingsGeneratorFactory,
+} from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
 
 /**
  * @typedef {import("chrome://global/content/ml/EmbeddingsGenerator.sys.mjs").EmbeddingsGenerator} EmbeddingsGenerator
@@ -428,6 +431,7 @@ export class SmartTabGroupingManager extends AIFeature {
       // warm up the engine
       await this.getEmbeddingsGenerator().embedMany(["test"], {
         purpose: `${STG_FEATURE_ID}:warm-up`,
+        textType: EMBEDDING_TEXT_TYPE.PAGE_TITLE,
       });
     } catch (e) {}
   }
@@ -1114,6 +1118,7 @@ export class SmartTabGroupingManager extends AIFeature {
     // embedMany mean-pools + normalizes and returns one vector per string.
     return this.getEmbeddingsGenerator().embedMany(textToEmbedList, {
       purpose: STG_FEATURE_ID,
+      textType: EMBEDDING_TEXT_TYPE.PAGE_TITLE,
     });
   }
 

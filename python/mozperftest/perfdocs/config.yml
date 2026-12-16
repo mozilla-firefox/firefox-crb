@@ -102,6 +102,7 @@ suites:
             "browser_ml_engine_perf.js": ""
             "browser_ml_engine_multi_perf.js": ""
             "browser_ml_embeddings_batch_perf.js": ""
+            "browser_ml_de_en_embeddings_perf.js": ""
             "ML Semantic History Search": ""
             "browser_ml_suggest_feature_perf.js": ""
             "browser_ml_suggest_inference.js": ""

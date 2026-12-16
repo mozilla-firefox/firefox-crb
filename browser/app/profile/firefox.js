@@ -807,16 +807,12 @@ pref("places.semanticHistory.featureGate", true);
 #else
 pref("places.semanticHistory.featureGate", false);
 #endif
-pref("places.semanticHistory.supportedRegions", "[[\"AU\",[\"en-*\"]],[\"CA\",[\"en-*\"]],[\"GB\",[\"en-*\"]],[\"IE\",[\"en-*\"]],[\"NZ\",[\"en-*\"]],[\"PH\",[\"en-*\"]],[\"US\",[\"en-*\"]],[\"FR\",[\"en-*\",\"fr-*\"]]]");
+pref("places.semanticHistory.supportedRegions", "[[\"AU\",[\"en-*\"]],[\"CA\",[\"en-*\"]],[\"GB\",[\"en-*\"]],[\"IE\",[\"en-*\"]],[\"NZ\",[\"en-*\"]],[\"PH\",[\"en-*\"]],[\"US\",[\"en-*\"]],[\"FR\",[\"en-*\",\"fr-*\"]],[\"DE\",[\"en-*\",\"de-*\"]],[\"AT\",[\"en-*\",\"de-*\"]]]");
 
-// Embedding family used by Places semantic history. "static" or "contextual".
-// Settable via Nimbus (semanticHistoryEmbeddingType). An empty (or invalid)
-// value uses contextual on Mac/Windows and static elsewhere.
-pref("places.semanticHistory.embeddingType", "");
-
-// Dev / debug overrides for the contextual engine. Not exposed via Nimbus.
-pref("browser.ml.embedGen.textEmbeddingSize", 384);
-pref("browser.ml.embedGen.textEmbeddingFeatureModel", "");
+// JSON list of embedding engines picked per region and locale, for Places and
+// general callers. Settable via Nimbus (embeddingsGenerator). An empty value
+// uses the defaults in EmbeddingsGenerator.sys.mjs.
+pref("browser.ml.embedGen.preferredEmbeddingEngines", "");
 
 // Minimum length threshold for semantic history search
 pref("browser.urlbar.suggest.semanticHistory.minLength", 8);

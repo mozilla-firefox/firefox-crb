@@ -249,9 +249,18 @@ async function prepareSemanticSearchTest({
       ["browser.ml.modelHubRootUrl", modelHubRootUrl],
       ["javascript.options.wasm_lazy_tiering", true],
       ["browser.ml.logLevel", "Info"],
-      ["places.semanticHistory.embeddingType", "contextual"],
-      ["browser.ml.embedGen.textEmbeddingSize", CUSTOM_EMBEDDER_DIM],
-      ["browser.ml.embedGen.textEmbeddingFeatureModel", CUSTOM_EMBEDDER_MODEL],
+      [
+        "browser.ml.embedGen.preferredEmbeddingEngines",
+        JSON.stringify([
+          {
+            featureId: CUSTOM_EMBEDDER_OPTIONS.featureId,
+            supportedRegions: [["*", ["*"]]],
+            backends_supported_places: ["onnx-native"],
+            embeddingDimension: CUSTOM_EMBEDDER_DIM,
+            modelId: CUSTOM_EMBEDDER_MODEL,
+          },
+        ]),
+      ],
       // Indexing must complete for the measurement; wasm-speed chunks would
       // otherwise trip the failsafe, which stops indexing without notifying
       // (Bug 2063126).

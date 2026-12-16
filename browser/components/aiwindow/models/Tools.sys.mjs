@@ -37,7 +37,10 @@ import {
   CountVectorizer,
   cosSim,
 } from "chrome://global/content/ml/NLPUtils.sys.mjs";
-import { embeddingsGeneratorFactory } from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
+import {
+  EMBEDDING_TEXT_TYPE,
+  embeddingsGeneratorFactory,
+} from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
 import { SmartTabGroupingManager } from "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs";
 import { UI_TYPES } from "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -727,10 +730,16 @@ export async function getOpenTabs({ topic = "" } = {}, conversation) {
       const titles = tabs.map(t =>
         SmartTabGroupingManager.preprocessText(t.title || "")
       );
-      const [topicEmbedding, ...titleEmbeddings] =
-        await _embeddingFunctions.embedTexts([topic, ...titles], {
-          purpose: "tool-open-tabs:index-and-query",
-        });
+      const [[topicEmbedding], titleEmbeddings] = await Promise.all([
+        _embeddingFunctions.embedTexts([topic], {
+          purpose: "tool-open-tabs:query",
+          textType: EMBEDDING_TEXT_TYPE.QUERY,
+        }),
+        _embeddingFunctions.embedTexts(titles, {
+          purpose: "tool-open-tabs:index",
+          textType: EMBEDDING_TEXT_TYPE.PAGE_TITLE,
+        }),
+      ]);
 
       const topicTokens = new Set(tokenizer.tokenize(topic));
 

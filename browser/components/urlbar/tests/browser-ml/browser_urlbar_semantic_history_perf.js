@@ -20,6 +20,12 @@ const { UrlbarTestUtils } = ChromeUtils.importESModule(
 const { getPlacesSemanticHistoryManager } = ChromeUtils.importESModule(
   "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs"
 );
+const { EXAMPLE_STATIC_EMBEDDING_FORCE } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs"
+);
+const { EngineProcess } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EngineProcess.sys.mjs"
+);
 const { MLPerfTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/MLPerfTestUtils.sys.mjs"
 );
@@ -124,7 +130,7 @@ const perfMetadata = {
       ml_services: true,
       manifest: "perftest.toml",
       manifest_flavor: "browser-chrome",
-      try_platform: ["linux", "mac", "win"],
+      try_platform: ["mac", "win"],
     },
   },
 };
@@ -171,6 +177,7 @@ function createSemanticManager() {
 }
 
 let semanticManager;
+let nativeOnnx;
 // The indexing task embeds one chunk of pending entries per engine run, so a
 // batch of one chunk is one sweep and one run.
 let batchSize;
@@ -249,8 +256,19 @@ async function searchOnce() {
 
 add_setup(async function () {
   UrlbarTestUtils.init(this);
+  // Places only ships contextual embeddings on onnx-native, so machines
+  // without the native ONNX runtime keep measuring static embeddings. The
+  // test profile forces static embeddings, so the shipping engines have to be
+  // restored explicitly.
+  nativeOnnx = await EngineProcess.requestIsNativeOnnxRuntimeAvailable();
   await SpecialPowers.pushPrefEnv({
-    set: [["places.semanticHistory.featureGate", true]],
+    set: [
+      ["places.semanticHistory.featureGate", true],
+      [
+        "browser.ml.embedGen.preferredEmbeddingEngines",
+        nativeOnnx ? "" : JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE),
+      ],
+    ],
   });
 
   semanticManager = createSemanticManager();
@@ -278,6 +296,12 @@ add_setup(async function () {
   });
 });
 
+function embedderEngine() {
+  return nativeOnnx
+    ? { featureId: EMBEDDER_FEATURE_ID, backend: "onnx-native" }
+    : { featureId: EMBEDDER_FEATURE_ID };
+}
+
 add_task(async function test_semantic_history_perf() {
   // The first, unreported sweep lands the model and the dessert entries.
   // Indexing has no user-facing first use or cold state: it runs in the
@@ -285,7 +309,7 @@ add_task(async function test_semantic_history_perf() {
   await MLPerfTestUtils.runPerfScenario({
     metricPrefix: METRIC_PREFIX,
     scenario: indexBatchOnce,
-    engines: [{ featureId: EMBEDDER_FEATURE_ID, metricName: "indexing" }],
+    engines: [{ ...embedderEngine(), metricName: "indexing" }],
     measureFirstUse: false,
     coldIterations: 0,
     warmIterations: 3,
@@ -302,7 +326,7 @@ add_task(async function test_semantic_history_perf() {
   await MLPerfTestUtils.runPerfScenario({
     metricPrefix: METRIC_PREFIX,
     scenario: searchOnce,
-    engines: [{ featureId: EMBEDDER_FEATURE_ID }],
+    engines: [embedderEngine()],
     measureFirstUse: false,
     coldIterations: 5,
     warmIterations: 5,

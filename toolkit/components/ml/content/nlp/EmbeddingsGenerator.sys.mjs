@@ -25,7 +25,6 @@
  * Note: The "engine" referenced in this module is specifically an ML engine
  * used for feature extraction and embedding generation.
  */
-import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
@@ -39,6 +38,9 @@ XPCOMUtils.defineLazyServiceGetter(
 
 ChromeUtils.defineESModuleGetters(lazy, {
   createEngine: "chrome://global/content/ml/EngineProcess.sys.mjs",
+  EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
+  Region: "resource://gre/modules/Region.sys.mjs",
+  RegionLocaleMap: "moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "console", () => {
@@ -53,25 +55,9 @@ ChromeUtils.defineLazyGetter(lazy, "console", () => {
 const REQUIRED_MEMORY_BYTES = 7 * 1024 * 1024 * 1024;
 const REQUIRED_CPU_CORES = 2;
 
-export const EMBEDDING_TYPE = Object.freeze({
-  STATIC: "static",
-  CONTEXTUAL: "contextual",
-});
-
-// Maps an embedding type to the engineConfigId that implements it.
-const EMBEDDING_BACKEND_DEFAULTS = Object.freeze({
-  [EMBEDDING_TYPE.STATIC]: "static-embeddings",
-  [EMBEDDING_TYPE.CONTEXTUAL]: "onnx",
-});
-
-// Pref that picks static vs contextual (i.e. transformer based) embeddings
-// for Places semantic history.
-const PREF_PLACES_EMBEDDING_TYPE = "places.semanticHistory.embeddingType";
-
-// Custom embedding size and model for ML driver support of testing new embeddings.
-const PREF_CONTEXTUAL_EMBEDDING_DIM = "browser.ml.embedGen.textEmbeddingSize";
-const PREF_CONTEXTUAL_MODEL_NAME =
-  "browser.ml.embedGen.textEmbeddingFeatureModel";
+// Pref holding a JSON list overriding ENGINE_METADATA_BY_REGION.
+const PREF_PREFERRED_EMBEDDING_ENGINES =
+  "browser.ml.embedGen.preferredEmbeddingEngines";
 
 // Default embedding-dimension envelope for engines that do not pin a list of
 // supportedDimensions: multiple of 8, in [128, 2048].
@@ -97,18 +83,147 @@ const staticEmbeddingsOptions = Object.freeze({
   compression: true,
 });
 
-// Registry of engine configurations keyed by engineConfigId. Each entry is
-// the base option dict for that engine; resolveEngineOptions() clones the
-// entry, fills in dimension + per-call overrides, and stamps engineConfigId.
+/**
+ * Kinds of text a caller embeds, selecting the model's input prefix.
+ */
+export const EMBEDDING_TEXT_TYPE = Object.freeze({
+  QUERY: "query",
+  PAGE_TITLE: "pageTitle",
+  BODY: "body",
+});
+
+const PREFIX_KEY_BY_TEXT_TYPE = Object.freeze({
+  [EMBEDDING_TEXT_TYPE.QUERY]: "queryPrefix",
+  [EMBEDDING_TEXT_TYPE.PAGE_TITLE]: "pageTitlePrefix",
+  [EMBEDDING_TEXT_TYPE.BODY]: "bodyPrefix",
+});
+
+/**
+ * @typedef {object} EmbedOptions
+ * @property {string} purpose
+ *   The purpose of the run, e.g. memories:embed-query. Required.
+ * @property {string} [textType]
+ *   One of EMBEDDING_TEXT_TYPE.*, prepends the model's matching prefix. Texts
+ *   are embedded as is when unset.
+ */
+
+/**
+ * @typedef {object} EngineMetadata
+ * @property {string} featureId
+ *   ML feature id, see FEATURES in EngineProcess.sys.mjs.
+ * @property {[string, string[]][]} supportedRegions
+ *   RegionLocaleMap entries this engine is used for.
+ * @property {string[]} [backends_supported]
+ *   Backends usable for general callers, in order of preference.
+ * @property {string[]} [backends_supported_places]
+ *   Backends usable for Places semantic history, in order of preference.
+ * @property {number} [embeddingDimension]
+ *   Required for contextual backends. Static backends fall back to their
+ *   preferred dimension when unset or unsupported.
+ * @property {string} [modelId]
+ *   Override the model Remote Settings picks for the feature.
+ * @property {string} [queryPrefix]
+ * @property {string} [pageTitlePrefix]
+ * @property {string} [bodyPrefix]
+ *   Text the caller should prepend to each kind of input before embedding.
+ * @property {number} [relativeCloseDistance]
+ */
+
+/**
+ * Ordered list of engines; the first one matching the home region and app
+ * locale, and having an available backend, wins.
+ *
+ * @type {EngineMetadata[]}
+ */
+const ENGINE_METADATA_BY_REGION = Object.freeze([
+  {
+    featureId: "moz-embeddings-de-en",
+    supportedRegions: [
+      ["DE", ["en-*", "de-*"]],
+      ["AT", ["en-*", "de-*"]],
+      ["*", ["de-*"]],
+    ],
+    backends_supported: ["best-onnx"],
+    backends_supported_places: ["onnx-native"],
+    embeddingDimension: 256,
+    queryPrefix: "query: ",
+    pageTitlePrefix: "query: ",
+    bodyPrefix: "",
+    relativeCloseDistance: 1.0,
+  },
+  {
+    featureId: "simple-text-embedder",
+    supportedRegions: [["*", ["*"]]],
+    backends_supported: ["best-onnx"],
+    backends_supported_places: ["onnx-native"],
+    embeddingDimension: 384,
+    relativeCloseDistance: 1.0,
+  },
+]);
+
+/**
+ * Forces static embeddings for every caller. Tests can set
+ * `browser.ml.embedGen.preferredEmbeddingEngines` to its JSON serialization,
+ * or pass it as `config` to {@link EmbeddingsGenerator.forTest}.
+ *
+ * @type {EngineMetadata[]}
+ */
+export const EXAMPLE_STATIC_EMBEDDING_FORCE = Object.freeze([
+  {
+    featureId: "simple-text-embedder",
+    supportedRegions: [["*", ["*"]]],
+    backends_supported: ["static-embeddings"],
+    backends_supported_places: ["static-embeddings"],
+    relativeCloseDistance: 1.0,
+  },
+]);
+
+/**
+ * @param {string} json
+ * @returns {EngineMetadata[]}
+ */
+function parseEngineMetadata(json) {
+  if (!json) {
+    return ENGINE_METADATA_BY_REGION;
+  }
+  try {
+    const parsed = JSON.parse(json);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch (ex) {}
+  lazy.console.error(`Invalid ${PREF_PREFERRED_EMBEDDING_ENGINES}: ${json}`);
+  return ENGINE_METADATA_BY_REGION;
+}
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "preferredEmbeddingEngines",
+  PREF_PREFERRED_EMBEDDING_ENGINES,
+  "",
+  null,
+  parseEngineMetadata
+);
+
+// Registry of engine configurations keyed by backend. resolveEngineOptions()
+// clones the entry and fills in the feature, model and dimension.
 const ENGINE_OPTIONS = new Map([
   [
-    "onnx",
+    "best-onnx",
     {
       taskName: "feature-extraction",
       featureId: "simple-text-embedder",
       numThreads: 2,
       backend: "best-onnx",
-      preferredDimension: 384,
+    },
+  ],
+  [
+    "onnx-native",
+    {
+      taskName: "feature-extraction",
+      featureId: "simple-text-embedder",
+      numThreads: 2,
+      backend: "onnx-native",
     },
   ],
   [
@@ -128,69 +243,106 @@ const ENGINE_OPTIONS = new Map([
 ]);
 
 /**
- * Resolve engine options for the given embedding type. Reads
- * `browser.ml.embedGen.*` dev prefs for the contextual path.
+ * Picks the first engine matching the region and locale that has an
+ * available backend for the caller.
  *
- * @param {string} embeddingType
- *   One of EMBEDDING_TYPE.*
- * @param {number} [embeddingSize]
- *   Explicit dimension override. Otherwise the engine's preferredDimension
- *   (static) or the dev pref (contextual) is used.
- * @returns {object} merged engine options
+ * @param {object} params
+ * @param {boolean} params.isPlaces
+ * @param {?string} params.region
+ * @param {string} params.locale
+ * @param {EngineMetadata[]} params.config
+ * @returns {?(EngineMetadata & {backend: string})}
  */
-function resolveEngineOptions(embeddingType, embeddingSize) {
-  const engineConfigId = EMBEDDING_BACKEND_DEFAULTS[embeddingType];
-  if (!engineConfigId) {
-    throw new TypeError(`Unknown embedding type ${embeddingType}`);
-  }
-  const base = ENGINE_OPTIONS.get(engineConfigId);
-  const options = { ...base, engineConfigId };
-
-  if (embeddingType === EMBEDDING_TYPE.STATIC) {
-    const dim = embeddingSize ?? options.preferredDimension;
-    if (!options.supportedDimensions.includes(dim)) {
-      throw new TypeError(`Unsupported static embedding size ${dim}`);
+function pickEngineMetadata({ isPlaces, region, locale, config }) {
+  for (const metadata of config) {
+    try {
+      if (
+        !new lazy.RegionLocaleMap(metadata.supportedRegions).matches(
+          region,
+          locale
+        )
+      ) {
+        continue;
+      }
+    } catch (ex) {
+      lazy.console.error("Invalid embedding engine metadata", metadata, ex);
+      continue;
     }
+    const backends = isPlaces
+      ? metadata.backends_supported_places
+      : metadata.backends_supported;
+    const backend = backends?.find(b => ENGINE_OPTIONS.has(b));
+    if (!backend) {
+      continue;
+    }
+    if (
+      backend !== "static-embeddings" &&
+      !isValidOnnxEmbeddingDim(metadata.embeddingDimension)
+    ) {
+      lazy.console.error(
+        `Unsupported embedding size ${metadata.embeddingDimension} for ${metadata.featureId}`
+      );
+      continue;
+    }
+    return { ...metadata, backend };
+  }
+  return null;
+}
+
+/**
+ * Resolves engine options for the current home region and app locale.
+ *
+ * @param {object} params
+ * @param {boolean} params.isPlaces
+ * @param {EngineMetadata[]} [params.config]
+ *   Defaults to the `browser.ml.embedGen.preferredEmbeddingEngines` pref,
+ *   itself defaulting to ENGINE_METADATA_BY_REGION.
+ * @param {?string} [params.region]
+ * @param {string} [params.locale]
+ * @returns {?{options: object, metadata: EngineMetadata}}
+ *   null when no engine is available.
+ */
+function resolveEngineOptions({
+  isPlaces,
+  config = lazy.preferredEmbeddingEngines,
+  region = lazy.Region.home,
+  locale = Services.locale.appLocale,
+}) {
+  const metadata = pickEngineMetadata({ isPlaces, region, locale, config });
+  if (!metadata) {
+    lazy.console.info(
+      `No embedding engine available (places: ${isPlaces}, region: ${region}, locale: ${locale})`
+    );
+    return null;
+  }
+  const options = { ...ENGINE_OPTIONS.get(metadata.backend) };
+
+  if (metadata.backend === "static-embeddings") {
+    const dim = options.supportedDimensions.includes(
+      metadata.embeddingDimension
+    )
+      ? metadata.embeddingDimension
+      : options.preferredDimension;
     options.embeddingDimension = dim;
     options.staticEmbeddingsOptions = {
       ...staticEmbeddingsOptions,
       dimensions: dim,
     };
-    return options;
+    return { options, metadata };
   }
 
-  // Contextual: dimension / model come from dev prefs unless explicit
-  // overrides were passed.
-  const dim =
-    embeddingSize ??
-    Services.prefs.getIntPref(
-      PREF_CONTEXTUAL_EMBEDDING_DIM,
-      options.preferredDimension
-    );
-  if (!isValidOnnxEmbeddingDim(dim)) {
-    throw new TypeError(`Unsupported contextual embedding size ${dim}`);
+  options.featureId = metadata.featureId;
+  options.embeddingDimension = metadata.embeddingDimension;
+  if (metadata.modelId) {
+    options.modelId = metadata.modelId;
   }
-  options.embeddingDimension = dim;
-
-  const modelOverride = Services.prefs.getStringPref(
-    PREF_CONTEXTUAL_MODEL_NAME,
-    ""
-  );
-  if (modelOverride) {
-    options.modelId = modelOverride;
-  }
-  return options;
+  return { options, metadata };
 }
 
-/**
- * Returns true if user is on Mac or Windows as part of a best effort to not
- * use onnx-wasm for contextual (transformer based) embeddings.
- * Separate function to support testing.
- *
- * TODO Bug #2039862 We may able to add linux support
- */
-function isMacOrWindows() {
-  return AppConstants.platform === "macosx" || AppConstants.platform === "win";
+function createGenerator(resolved) {
+  return resolved
+    ? new EmbeddingsGenerator(resolved.options, resolved.metadata)
+    : null;
 }
 
 /**
@@ -200,51 +352,30 @@ function isMacOrWindows() {
  */
 export class EmbeddingsGeneratorFactory {
   /**
-   * Get the type of embedding we're using for Places (static vs contextual)
-   * based on config/Nimbus prefs. Contextual embeddings are the default, but
-   * they're best with the native ONNX runtime, so they're only selected when
-   * it is likely available for the OS.
+   * Places semantic history. Only engines with a backend listed in
+   * `backends_supported_places` are considered.
    *
-   * @returns {string} One of the EMBEDDING_TYPE values.
-   */
-  #resolvePlacesEmbeddingType() {
-    let embeddingType = Services.prefs.getStringPref(
-      PREF_PLACES_EMBEDDING_TYPE,
-      ""
-    );
-    if (!Object.values(EMBEDDING_TYPE).includes(embeddingType)) {
-      embeddingType = EMBEDDING_TYPE.CONTEXTUAL;
-    }
-
-    // We make a best effort to not use onnx-wasm engine. There is no
-    // reliable check without trying to use it. Our focus is Mac/Windows
-    // for contextual embeddings until onnx-native has wider Linux adoption.
-    if (embeddingType !== EMBEDDING_TYPE.CONTEXTUAL || !isMacOrWindows()) {
-      embeddingType = EMBEDDING_TYPE.STATIC;
-    }
-    return embeddingType;
-  }
-
-  /**
-   * Places semantic history. Embedding family comes from the Nimbus-driven
-   * pref `places.semanticHistory.embeddingType`, falling back to contextual.
-   *
-   * @returns {EmbeddingsGenerator}
+   * @returns {?EmbeddingsGenerator}
+   *   null when no engine is available for the region, locale and platform.
    */
   forPlaces() {
-    return new EmbeddingsGenerator(
-      resolveEngineOptions(this.#resolvePlacesEmbeddingType())
-    );
+    return createGenerator(resolveEngineOptions({ isPlaces: true }));
   }
 
   /**
-   * Smart Window memories, navigation, and other general callers.
+   * Smart Window memories, navigation, and other general callers. Falls back
+   * to the built-in engines if the configured ones have none available, so
+   * this always returns a generator.
    *
    * @returns {EmbeddingsGenerator}
    */
   forGeneral() {
-    return new EmbeddingsGenerator(
-      resolveEngineOptions(EMBEDDING_TYPE.CONTEXTUAL)
+    return createGenerator(
+      resolveEngineOptions({ isPlaces: false }) ??
+        resolveEngineOptions({
+          isPlaces: false,
+          config: ENGINE_METADATA_BY_REGION,
+        })
     );
   }
 }
@@ -255,6 +386,7 @@ export class EmbeddingsGenerator {
   #engine = undefined;
   #promiseEngine;
   #embeddingSize;
+  #metadata;
   options;
 
   /**
@@ -262,24 +394,31 @@ export class EmbeddingsGenerator {
    * `embeddingsGeneratorFactory` singleton, or
    * {@link EmbeddingsGenerator.forTest}.
    *
-   * @param {object} resolvedOptions Output of `resolveEngineOptions`.
+   * @param {object} resolvedOptions Engine options from `resolveEngineOptions`.
+   * @param {EngineMetadata} [metadata] Engine metadata from `resolveEngineOptions`.
    */
-  constructor(resolvedOptions) {
+  constructor(resolvedOptions, metadata = {}) {
     this.options = resolvedOptions;
     this.#embeddingSize = resolvedOptions.embeddingDimension;
+    this.#metadata = metadata;
   }
 
   /**
    * Tests and dev tooling only. Production callers MUST use the
    * `embeddingsGeneratorFactory` singleton so policy stays in one place.
    *
-   * @param {object} opts
-   * @param {string} opts.type One of EMBEDDING_TYPE.*
-   * @param {number} [opts.embeddingSize] Explicit dimension override.
-   * @returns {EmbeddingsGenerator}
+   * @param {object} [opts]
+   * @param {EngineMetadata[]} [opts.config]
+   *   Defaults to the `browser.ml.embedGen.preferredEmbeddingEngines` pref.
+   * @param {boolean} [opts.isPlaces]
+   * @param {?string} [opts.region] Defaults to the home region.
+   * @param {string} [opts.locale] Defaults to the app locale.
+   * @returns {?EmbeddingsGenerator}
    */
-  static forTest({ type, embeddingSize } = {}) {
-    return new EmbeddingsGenerator(resolveEngineOptions(type, embeddingSize));
+  static forTest({ config, isPlaces = false, region, locale } = {}) {
+    return createGenerator(
+      resolveEngineOptions({ isPlaces, config, region, locale })
+    );
   }
 
   get embeddingSize() {
@@ -304,6 +443,27 @@ export class EmbeddingsGenerator {
   get modelContext() {
     const { featureId, embeddingDimension, modelId } = this.options || {};
     return { featureId, embeddingDimension, modelId };
+  }
+
+  /**
+   * Model specific details for callers. The prefixes are applied by
+   * `embed` and `embedMany` through their `textType` option.
+   *
+   * @returns {{
+   *   queryPrefix: string,
+   *   pageTitlePrefix: string,
+   *   bodyPrefix: string,
+   *   relativeCloseDistance: number | undefined
+   * }}
+   */
+  get embeddingMetadata() {
+    const {
+      queryPrefix = "",
+      pageTitlePrefix = "",
+      bodyPrefix = "",
+      relativeCloseDistance,
+    } = this.#metadata;
+    return { queryPrefix, pageTitlePrefix, bodyPrefix, relativeCloseDistance };
   }
 
   /**
@@ -351,6 +511,20 @@ export class EmbeddingsGenerator {
   }
 
   /**
+   * Whether this machine can run the engine's backend. Only onnx-native has
+   * to be checked, as it needs the native ONNX runtime; the check starts the
+   * inference process the first time and is cached for the session.
+   *
+   * @returns {Promise<boolean>}
+   */
+  async canLoadRequiredEngine() {
+    if (this.options.backend !== "onnx-native") {
+      return true;
+    }
+    return lazy.EngineProcess.requestIsNativeOnnxRuntimeAvailable();
+  }
+
+  /**
    * Creates an ML engine if it does not already exist.
    *
    * @private
@@ -385,22 +559,23 @@ export class EmbeddingsGenerator {
    *
    * @param {string} text
    *   The input text to be embedded.
-   * @param {{ purpose: string }} options
-   *   The purpose of the run, e.g. memories:embed-query. Required.
+   * @param {EmbedOptions} options
    * @returns {Promise<any>}
    *   A promise that resolves with the embedding result from the engine.
    */
   async embed(text, options) {
     this.#requirePurpose(options);
+    const { textType, ...runOptions } = options;
+    const prefix = this.#prefixFor(textType);
     await this.ensureEngine();
     if (typeof text !== "string" || text.trim() === "") {
       throw new Error("Invalid input: text must be a non-empty string");
     }
     const request = {
-      args: [text],
+      args: [prefix + text],
       options: { pooling: "mean", normalize: true },
     };
-    return this.engineRun(request, options);
+    return this.engineRun(request, runOptions);
   }
 
   /**
@@ -414,8 +589,7 @@ export class EmbeddingsGenerator {
    *
    * @param {string[]} texts
    *   The array of texts to be embedded.
-   * @param {{ purpose: string }} options
-   *   The purpose of the run, e.g. memories:embed-query. Required.
+   * @param {EmbedOptions} options
    * @returns {Promise<number[][]>}
    *   A promise that resolves to an array of embedding vectors,
    *   where each vector is an array of floats with length equal to
@@ -423,6 +597,8 @@ export class EmbeddingsGenerator {
    */
   async embedMany(texts, options) {
     this.#requirePurpose(options);
+    const { textType, ...runOptions } = options;
+    const prefix = this.#prefixFor(textType);
     await this.ensureEngine();
 
     if (!Array.isArray(texts)) {
@@ -433,13 +609,20 @@ export class EmbeddingsGenerator {
       throw new Error("embedMany received an empty array of texts");
     }
 
+    if (prefix) {
+      // Leave invalid inputs untouched so the engine still rejects them.
+      texts = texts.map(text =>
+        typeof text === "string" && text.trim() !== "" ? prefix + text : text
+      );
+    }
+
     // call the engine once with the batch of texts.
     let batchTensors = await this.engineRun(
       {
         args: this.options.backend == "static-embeddings" ? texts : [texts],
         options: { pooling: "mean", normalize: true, max_length: 100 },
       },
-      options
+      runOptions
     );
 
     // If the result is triple nested, extract the inner array.
@@ -489,6 +672,21 @@ export class EmbeddingsGenerator {
     if (!options?.purpose) {
       throw new Error("A run of the shared embedder needs a purpose");
     }
+  }
+
+  /**
+   * @param {string} [textType] One of EMBEDDING_TEXT_TYPE.*
+   * @returns {string}
+   */
+  #prefixFor(textType) {
+    if (textType === undefined) {
+      return "";
+    }
+    const key = PREFIX_KEY_BY_TEXT_TYPE[textType];
+    if (!key) {
+      throw new Error(`Unknown embedding text type ${textType}`);
+    }
+    return this.embeddingMetadata[key];
   }
 
   // for easier testing purpose

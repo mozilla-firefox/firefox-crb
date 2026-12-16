@@ -205,6 +205,9 @@ export const FEATURES = {
   "simple-text-embedder": {
     engineId: "simple-text-embedder-engine",
   },
+  "moz-embeddings-de-en": {
+    engineId: "moz-embeddings-de-en-engine",
+  },
   // see browser/components/genai/LinkPreviewModel.sys.mjs
   "link-preview": {
     engineId: "link-preview",

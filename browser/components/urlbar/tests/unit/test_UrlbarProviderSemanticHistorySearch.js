@@ -28,6 +28,15 @@ ChromeUtils.defineLazyGetter(this, "QuickSuggestTestUtils", () => {
   return module;
 });
 
+const { EXAMPLE_STATIC_EMBEDDING_FORCE } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs"
+);
+
+// Static embeddings don't need the native ONNX runtime.
+Services.prefs.setStringPref(
+  "browser.ml.embedGen.preferredEmbeddingEngines",
+  JSON.stringify(EXAMPLE_STATIC_EMBEDDING_FORCE)
+);
 let semanticManager = getPlacesSemanticHistoryManager();
 let hasSufficientEntriesStub = sinon
   .stub(semanticManager, "hasSufficientEntriesForSearching")
@@ -36,6 +45,9 @@ let hasSufficientEntriesStub = sinon
 add_task(async function setup() {
   registerCleanupFunction(() => {
     sinon.restore();
+    Services.prefs.clearUserPref(
+      "browser.ml.embedGen.preferredEmbeddingEngines"
+    );
   });
 
   // stub getEnrollmentMetadata once, then configure for both cases:

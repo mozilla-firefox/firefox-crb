@@ -12,6 +12,9 @@ prefs = [
 ["browser_ml_autofill_perf.js"]
 disabled = "Disabled as we want to run this only as perftest, not regular CI"
 
+["browser_ml_de_en_embeddings_perf.js"]
+disabled = "Disabled as we want to run this only as perftest, not regular CI"
+
 ["browser_ml_embeddings_batch_perf.js"]
 disabled = "Disabled as we want to run this only as perftest, not regular CI"
 
