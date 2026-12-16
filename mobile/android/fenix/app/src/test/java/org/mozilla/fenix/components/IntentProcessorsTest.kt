@@ -50,4 +50,14 @@ class IntentProcessorsTest {
 
         assertEquals(1, AppIcon.passwordsTapped.testGetValue()?.size)
     }
+
+    @Test
+    fun `WHEN the app icon shortcut intent is processed THEN appIconTapped is recorded`() {
+        assertNull(AppIcon.appIconTapped.testGetValue())
+
+        assertTrue(processStaticShortcut(StaticShortcutIntentProcessor.ACTION_OPEN_APP_ICON_SETTINGS))
+
+        assertEquals(1, AppIcon.appIconTapped.testGetValue()?.size)
+        assertNull(AppIcon.passwordsTapped.testGetValue())
+    }
 }
