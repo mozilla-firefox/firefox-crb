@@ -35,7 +35,18 @@ export class SyncedTabsController {
    * @type {{[clientId: string]: {[groupId: string]: object}}}
    */
   currentTabGroups = {};
+  /**
+   * Windows of each device, keyed by client id, then by window id.
+   *
+   * @type {{[clientId: string]: {[windowId: string]: {id: string, index: number}}}}
+   */
+  currentWindows = {};
   devices = [];
+  /**
+   * Incremented by each `getSyncedTabData` call, so that a fetch superseded
+   * by a later one drops its results.
+   */
+  #latestFetchId = 0;
   /**
    * The current error state as determined by `SyncedTabsErrorHandler`.
    *
@@ -54,9 +65,13 @@ export class SyncedTabsController {
   pairDeviceCallback;
   searchQuery = "";
   /**
-   * @type {boolean}
+   * How each device's tabs are ordered: "recency" sorts them by last use,
+   * "tabStripOrder" follows their order on the device, keeping its windows
+   * and tab groups.
+   *
+   * @type {"recency"|"tabStripOrder"}
    */
-  showTabGroups;
+  sortOption;
   /**
    * @type {Function}
    */
@@ -71,19 +86,25 @@ export class SyncedTabsController {
    *   Whether synced tab items have a secondary context menu.
    * @param {Function} [options.pairDeviceCallback]
    *   The function to call when the pair device window is opened.
-   * @param {boolean} [options.showTabGroups]
-   *   Whether the host shows tab groups. If so, tabs with the same URL are
-   *   only treated as duplicates when they are in the same tab group.
+   * @param {"recency"|"tabStripOrder"} [options.sortOption]
+   *   How each device's tabs are ordered. With "tabStripOrder", tabs with the
+   *   same URL are only treated as duplicates when they are in the same window
+   *   and tab group.
    * @param {Function} [options.signupCallback]
    *   The function to call when the signup window is opened.
    */
   constructor(
     host,
-    { contextMenu, pairDeviceCallback, showTabGroups, signupCallback } = {}
+    {
+      contextMenu,
+      pairDeviceCallback,
+      signupCallback,
+      sortOption = "recency",
+    } = {}
   ) {
     this.contextMenu = contextMenu;
     this.pairDeviceCallback = pairDeviceCallback;
-    this.showTabGroups = !!showTabGroups;
+    this.sortOption = sortOption;
     this.signupCallback = signupCallback;
     this.observe = this.observe.bind(this);
     this.host = host;
@@ -278,6 +299,7 @@ export class SyncedTabsController {
           deviceType: tab.deviceType,
           canClose: !!tab.availableCommands[lazy.COMMAND_CLOSETAB],
           tabGroups: this.currentTabGroups[tab.client] ?? {},
+          windows: this.currentWindows[tab.client] ?? {},
           tabs: [],
         };
       }
@@ -291,8 +313,19 @@ export class SyncedTabsController {
           name: device.name,
           deviceType: device.clientType,
           tabGroups: {},
+          windows: {},
           tabs: [],
         };
+      }
+    }
+
+    if (this.sortOption === "tabStripOrder") {
+      for (let info of Object.values(renderInfo)) {
+        if (this.searchQuery) {
+          info.tabs = this.#removeUrlDupes(info.tabs);
+        } else {
+          info.tabs.sort(this.#compareTabStripOrder(info.windows));
+        }
       }
     }
 
@@ -302,6 +335,35 @@ export class SyncedTabsController {
         : this.getTabItems(renderInfo[id]);
     }
     return renderInfo;
+  }
+
+  /**
+   * @param {{[windowId: string]: {index: number}}} windows
+   * @returns {Function}
+   *   A comparator ordering tabs by window, then pinned tabs first, then by
+   *   their position in the window. Tabs in unknown windows go last, and tabs
+   *   that compare equal keep their order.
+   */
+  #compareTabStripOrder(windows) {
+    const windowIndex = tab => windows[tab.windowId]?.index ?? Infinity;
+    return (a, b) =>
+      windowIndex(a) - windowIndex(b) ||
+      b.pinned - a.pinned ||
+      a.index - b.index;
+  }
+
+  /**
+   * Search results are a flat list, so tabs with the same URL in different
+   * windows or tab groups can't be told apart there.
+   *
+   * @param {Array} tabs
+   *   Sorted from most to least recently used.
+   * @returns {Array}
+   *   The most recently used tab for each URL.
+   */
+  #removeUrlDupes(tabs) {
+    const seenUrls = new Set();
+    return tabs.filter(tab => !seenUrls.has(tab.url) && seenUrls.add(tab.url));
   }
 
   getMessageCard() {
@@ -359,6 +421,8 @@ export class SyncedTabsController {
           url: tab.url,
           fxaDeviceId: tab.fxaDeviceId,
           tabGroupId: tab.tabGroupId,
+          windowId: tab.windowId,
+          pinned: tab.pinned,
           secondaryL10nId: this.contextMenu
             ? "fxviewtabrow-options-menu-button"
             : undefined,
@@ -395,7 +459,7 @@ export class SyncedTabsController {
       );
   }
 
-  updateTabsList(syncedTabs, tabGroups = {}) {
+  updateTabsList(syncedTabs, tabGroups = {}, windows = {}) {
     if (!syncedTabs.length) {
       this.currentSyncedTabs = syncedTabs;
     }
@@ -405,31 +469,56 @@ export class SyncedTabsController {
     // Return early if new tabs are the same as previous ones
     if (
       lazy.ObjectUtils.deepEqual(tabsToRender, this.currentSyncedTabs) &&
-      lazy.ObjectUtils.deepEqual(tabGroups, this.currentTabGroups)
+      lazy.ObjectUtils.deepEqual(tabGroups, this.currentTabGroups) &&
+      lazy.ObjectUtils.deepEqual(windows, this.currentWindows)
     ) {
       return;
     }
 
     this.currentSyncedTabs = tabsToRender;
     this.currentTabGroups = tabGroups;
+    this.currentWindows = windows;
     this.host.requestUpdate();
   }
 
   async getSyncedTabData() {
-    const scopeDupesToTabGroup = this.showTabGroups;
-    this.devices = await lazy.SyncedTabs.getTabClients(null, {
-      scopeDupesToTabGroup,
-    });
-    let tabGroups = Object.fromEntries(
-      this.devices.map(device => [device.id, device.tabGroups ?? {}])
-    );
-    let tabs = await lazy.SyncedTabs.createRecentTabsList(this.devices, 5000, {
+    const fetchId = ++this.#latestFetchId;
+    const dupeOptions =
+      this.sortOption === "tabStripOrder"
+        ? { scopeDupesToTabGroup: true, scopeDupesToWindow: true }
+        : {};
+    const devices = await lazy.SyncedTabs.getTabClients(null, dupeOptions);
+    const tabs = await lazy.SyncedTabs.createRecentTabsList(devices, 5000, {
       removeAllDupes: false,
       removeDeviceDupes: true,
-      scopeDupesToTabGroup,
+      ...dupeOptions,
     });
+    if (fetchId !== this.#latestFetchId) {
+      return;
+    }
 
-    this.updateTabsList(tabs, tabGroups);
+    this.devices = devices;
+    let tabGroups = Object.fromEntries(
+      devices.map(device => [device.id, device.tabGroups ?? {}])
+    );
+    let windows = Object.fromEntries(
+      devices.map(device => [device.id, device.windows ?? {}])
+    );
+    this.updateTabsList(tabs, tabGroups, windows);
+  }
+
+  /**
+   * Change how tabs are ordered, refetching them as duplicates are scoped
+   * differently.
+   *
+   * @param {"recency"|"tabStripOrder"} sortOption
+   */
+  async setSortOption(sortOption) {
+    this.sortOption = sortOption;
+    this.host.requestUpdate();
+    if (this.isSyncedTabsLoaded) {
+      await this.getSyncedTabData();
+    }
   }
 
   // Wrappers and helpful methods for SyncedTabManagement
