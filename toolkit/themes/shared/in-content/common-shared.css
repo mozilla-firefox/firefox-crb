@@ -64,6 +64,9 @@ html|body {
 
 html|hr {
   border-style: solid none none none;
+  /* 0.01px rounds up to one device pixel, so the separator stays a hairline
+     at every display scale. */
+  border-width: 0.01px;
   border-color: var(--border-color);
 }
 
