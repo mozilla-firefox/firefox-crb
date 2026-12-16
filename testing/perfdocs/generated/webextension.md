@@ -70,7 +70,7 @@ For cold page-load tests, the browser is shut down and restarted between page lo
 
 ### Using Live Sites
 
-It is possible to use live web pages for the page-load tests instead of using the mitmproxy recordings. To do this, add `--live` to your command line or select one of the 'live' variants when running `./mach try fuzzy --full`.
+It is possible to use live web pages for the page-load tests instead of using the mitmproxy recordings. To do this, add `--live` to your command line or select one of the 'live' variants when running `./mach try fuzzy --show-all`.
 
 ### Disabling Alerts
 
@@ -372,7 +372,7 @@ Raptor tests can be run on [try](https://treeherder.mozilla.org/#/jobs?repo=try)
 The easiest way to run Raptor tests on try is to use mach try fuzzy:
 
 ```
-$ ./mach try fuzzy --full
+$ ./mach try fuzzy --show-all
 ```
 
 Then type 'raptor' and select which Raptor tests (and on what platforms) you wish to run.

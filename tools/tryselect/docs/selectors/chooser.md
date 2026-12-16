@@ -18,11 +18,4 @@ This will spin up a local web server (using Flask) which serves the chooser app.
 selection, simply press `Push` and the rest will be handled from there. No need to copy/paste any
 syntax strings or the like.
 
-You can run:
-
-```shell
-mach try chooser --full
-```
-
-To generate the interface using the full {ref}`taskgraph<taskcluster-task-graph-generation>` instead. This will include tasks that don't run
-on mozilla-central.
+For release tasks, see [the fuzzy selector's full phase](fuzzy.md#additional-arguments).

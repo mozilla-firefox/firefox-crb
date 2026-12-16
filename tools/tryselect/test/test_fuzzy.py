@@ -115,11 +115,11 @@ def test_query_paths_variants(monkeypatch, run_mach, capfd, variant):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="fzf not installed on host")
-@pytest.mark.parametrize("full", [True, False])
-def test_query(run_mach, capfd, full):
+@pytest.mark.parametrize("phase", [None, "target", "full"])
+def test_query(run_mach, capfd, phase):
     cmd = ["try", "fuzzy", "--no-push", "-q", "'source-test-python-taskgraph-tests"]
-    if full:
-        cmd.append("--full")
+    if phase is not None:
+        cmd.append(f"--phase={phase}")
     assert run_mach(cmd) == 0
 
     output = capfd.readouterr().out
@@ -141,7 +141,7 @@ def test_query_duplicates(run_mach, capfd, include_duplicates):
         "try",
         "fuzzy",
         "--no-push",
-        "--full",
+        "--phase=full",
         "-q",
         "^build-components-browser-state !-nightly !-beta !-release",
     ]
@@ -276,6 +276,26 @@ def test_show_all_aliases():
     ):
         assert alias not in help_text
         assert parser.parse_args([alias]).disable_target_task_filter
+
+
+@pytest.mark.parametrize(
+    "flag, message",
+    [
+        ("--full", "Use --show-all instead."),
+        ("--phase=optimized", "invalid choice"),
+    ],
+)
+def test_invalid_phase(flag, message, capsys):
+    parser = FuzzyParser()
+    help_text = parser.format_help()
+    assert "--phase {full,target}" in help_text
+    assert "--full" not in help_text
+
+    with pytest.raises(SystemExit) as error:
+        parser.parse_args([flag])
+
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
 
 
 if __name__ == "__main__":

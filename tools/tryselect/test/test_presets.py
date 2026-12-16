@@ -76,6 +76,10 @@ def run_perf_preset(run_mach, monkeypatch, tmp_path):
     [
         ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10}, False),
         ({"selector": "fuzzy", "query": ["'foo"], "rebuild": 10, "full": True}, True),
+        (
+            {"selector": "fuzzy", "query": ["'foo"], "rebuild": 10, "phase": "full"},
+            True,
+        ),
     ],
 )
 def test_fuzzy_preset_with_perf(run_perf_preset, preset, full_task_graph):
@@ -109,6 +113,18 @@ def test_perf_preset(run_perf_preset):
     assert "full_task_graph" not in kwargs
     assert kwargs["query"] == ["'foo"]
     assert kwargs["try_config_params"]["try_task_config"]["rebuild"] == 5
+
+
+@pytest.mark.parametrize("args, phase", [([], "full"), (["--phase=target"], "target")])
+def test_fuzzy_phase_preset(run_mach, monkeypatch, tmp_path, args, phase):
+    preset_path = tmp_path / "try_presets.yml"
+    preset_path.write_text("test-preset:\n  selector: fuzzy\n  full: true\n")
+    monkeypatch.setenv("MACH_TRY_PRESET_PATHS", str(preset_path))
+
+    with mock.patch("tryselect.selectors.fuzzy.run", return_value=None) as run:
+        assert run_mach(["try", "fuzzy", "--preset", "test-preset", *args]) == 0
+
+    assert run.call_args.kwargs["phase"] == phase
 
 
 if __name__ == "__main__":

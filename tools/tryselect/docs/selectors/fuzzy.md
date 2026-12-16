@@ -381,10 +381,12 @@ By default, `fzf` treats terms as a fuzzy match and prefixing a term with `'` tu
 match. If passing in `--exact`, this behaviour is reversed. Non-prefixed terms become exact, and a
 `'` prefix makes a term fuzzy.
 
-`--full`
-By default, only target tasks (e.g tasks that would normally run on mozilla-central)
-are generated. Passing in `--full` allows you to select from all tasks. This is useful for
-things like nightly or release tasks.
+`--phase=full`
+Use the full task set for release tasks, such as nightly builds and release packaging.
+The default phase, `--phase=target`, uses the target task set.
+
+`--show-all`
+Include builds and tests that the default target-task filter excludes from the selection list.
 
 `-u/--update`
 Update the bootstrapped `fzf` binary to the latest version.

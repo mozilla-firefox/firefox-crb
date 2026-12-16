@@ -87,11 +87,11 @@ An easier way to find the jobs is to directly check the [monitoring page](https:
 
 ## Manual Try push
 
-If you want to push to try manually, you can use `./mach try fuzzy --full` and
-select the `devtools-compat-*` jobs, or simply:
+To run the release compatibility suite on try, select the `devtools-compat-*` jobs
+from the full task graph.
 
 ```
-./mach try fuzzy --full -q devtools-compat
+./mach try fuzzy --phase=full -q devtools-compat
 ```
 
 ## Adding new tests

@@ -596,7 +596,7 @@ so CI can locate your test file.
 
 Once your test is registered, `./mach try perf` will include it in try
 pushes -- but only if the test matches an existing category. If you can't
-find your test in the category picker, run with `--full` to fall back to
+find your test in the category picker, run with `--show-all` to fall back to
 the full `./mach try fuzzy` interface, or add a new category for your test.
 To reproduce a specific alert:
 

@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import argparse
 import copy
 import itertools
 import json
@@ -133,11 +134,19 @@ class PerfParser(CompareParser):
 
     arguments = [
         [
-            ["--show-all", "--full", "--all-tasks"],
+            ["--show-all", "--all-tasks"],
             {
                 "action": "store_true",
                 "default": False,
-                "help": "Show all available tasks. Alternatively, --full may be used.",
+                "help": "Show all available tasks.",
+            },
+        ],
+        [
+            ["--full"],
+            {
+                "dest": "show_all",
+                "action": "store_true",
+                "help": argparse.SUPPRESS,
             },
         ],
         [
@@ -231,7 +240,7 @@ class PerfParser(CompareParser):
                 "action": "append",
                 "default": [],
                 "help": "Query to run in either the perf-category selector, "
-                "or the fuzzy selector if --show-all/--full is provided. "
+                "or the fuzzy selector if --show-all is provided. "
                 "Specifying multiple times schedules the union of computed tasks.",
             },
         ],
