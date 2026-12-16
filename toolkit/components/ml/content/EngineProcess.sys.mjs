@@ -628,6 +628,16 @@ export class PipelineOptions {
   flashAttn = false;
 
   /**
+   * Whether llama.cpp repacks weights at load into the CPU backend's
+   * interleaved layouts (use_extra_bufts). Faster CPU inference for Q4_0, Q8_0
+   * and some K-quants; slower load, and a second copy of a token embedding
+   * tied to the output.
+   *
+   * @type {?boolean}
+   */
+  useExtraBufts = false;
+
+  /**
    * Number of threads used during decoding.
    *
    * @type {?number}
@@ -740,6 +750,7 @@ export class PipelineOptions {
       modelHub: ModelHub,
       kvCacheDtype: KVCacheQuantizationLevel,
       flashAttn: AllowedBoolean,
+      useExtraBufts: AllowedBoolean,
     };
     // Check if the value is part of the enum or null
     if (!Object.values(enums[field]).includes(value)) {
@@ -899,6 +910,7 @@ export class PipelineOptions {
       "kvCacheDtype",
       "numBatch",
       "flashAttn",
+      "useExtraBufts",
       "numThreadsDecoding",
       "modelFile",
       "backend",
@@ -976,6 +988,7 @@ export class PipelineOptions {
           "executionPriority",
           "logLevel",
           "kvCacheDtype",
+          "useExtraBufts",
         ].includes(key)
       ) {
         this.#validateEnum(key, options[key]);
@@ -1049,6 +1062,7 @@ export class PipelineOptions {
       kvCacheDtype: this.kvCacheDtype,
       numBatch: this.numBatch,
       flashAttn: this.flashAttn,
+      useExtraBufts: this.useExtraBufts,
       numThreadsDecoding: this.numThreadsDecoding,
       modelFile: this.modelFile,
       backend: this.backend,

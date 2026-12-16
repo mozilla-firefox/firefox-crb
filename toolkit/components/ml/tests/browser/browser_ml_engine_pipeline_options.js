@@ -745,6 +745,28 @@ const pipelineOptionsCases = [
     expected: { modelRevision: "1.0.0" },
   },
 
+  // llama.cpp CPU weight repacking is opt-in per engine.
+  {
+    description: "useExtraBufts defaults to off",
+    options: {},
+    expected: { useExtraBufts: false },
+  },
+  {
+    description: "Valid useExtraBufts (true)",
+    options: { useExtraBufts: true },
+    expected: { useExtraBufts: true },
+  },
+  {
+    description: "Valid useExtraBufts (false)",
+    options: { useExtraBufts: false },
+    expected: { useExtraBufts: false },
+  },
+  {
+    description: "Invalid useExtraBufts (string)",
+    options: { useExtraBufts: "true" },
+    expectedError: /Invalid value/,
+  },
+
   // Valid engineID cases
   {
     description: "Valid engineID (qwen)",
