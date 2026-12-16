@@ -6,11 +6,11 @@
 
 #include "PermissionStatusSink.h"
 #include "mozilla/AntiTrackingUtils.h"
+#include "mozilla/StorageAccessAPIHelper.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/PermissionStatus.h"
 #include "mozilla/dom/PermissionStatusBinding.h"
 #include "mozilla/dom/PermissionsPolicyUtils.h"
-#include "mozilla/dom/WindowGlobalChild.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/dom/WorkerRef.h"
 #include "nsGlobalWindowInner.h"
@@ -97,12 +97,6 @@ class StorageAccessPermissionStatusSink final : public PermissionStatusSink {
                                                        __func__);
       }
 
-      WindowGlobalChild* wgc = window->GetWindowGlobalChild();
-      if (NS_WARN_IF(!wgc)) {
-        return PermissionStatePromise::CreateAndReject(NS_ERROR_FAILURE,
-                                                       __func__);
-      }
-
       // Perform a Permission Policy Request
       if (!PermissionsPolicyUtils::IsFeatureAllowed(window->GetExtantDoc(),
                                                     u"storage-access"_ns)) {
@@ -110,20 +104,23 @@ class StorageAccessPermissionStatusSink final : public PermissionStatusSink {
             nsIPermissionManager::PROMPT_ACTION, __func__);
       }
 
-      return wgc->SendGetStorageAccessPermission()->Then(
-          GetMainThreadSerialEventTarget(), __func__,
-          [self = RefPtr(this)](uint32_t aAction) {
-            // We never reveal PermissionState::Denied here
-            return PermissionStatePromise::CreateAndResolve(
-                aAction == nsIPermissionManager::ALLOW_ACTION
-                    ? aAction
-                    : nsIPermissionManager::PROMPT_ACTION,
-                __func__);
-          },
-          [](mozilla::ipc::ResponseRejectReason aError) {
-            return PermissionStatePromise::CreateAndReject(NS_ERROR_FAILURE,
-                                                           __func__);
-          });
+      return StorageAccessAPIHelper::SendStorageAccessRequest(
+                 window, nullptr, ContentBlockingNotifier::eStorageAccessAPI,
+                 false, false, false, /* aQueryOnly */ true)
+          ->Then(GetMainThreadSerialEventTarget(), __func__,
+                 [self = RefPtr(this)](
+                     const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                         ResolveOrRejectValue& aValue) {
+                   // We never reveal PermissionState::Denied here
+                   bool allowed = aValue.IsResolve() &&
+                                  aValue.ResolveValue() ==
+                                      StorageAccessAPIHelper::
+                                          StorageAccessRequestResult::eAllowed;
+                   return PermissionStatePromise::CreateAndResolve(
+                       allowed ? nsIPermissionManager::ALLOW_ACTION
+                               : nsIPermissionManager::PROMPT_ACTION,
+                       __func__);
+                 });
     }
 
     // For workers we already have the correct value in workerPrivate.
