@@ -407,8 +407,12 @@ nsAppShell::nsAppShell()
 
     java::GeckoThread::SetState(java::GeckoThread::State::JNI_READY());
 
-    glean::geckoview::content_process_type.Set(
-        java::GeckoProcessType::ContentProcessTypeName()->ToCString());
+    const nsCString contentProcessType =
+        java::GeckoProcessType::ContentProcessTypeName()->ToCString();
+    glean::geckoview::content_process_type.Set(contentProcessType);
+    CrashReporter::RecordAnnotationNSCString(
+        CrashReporter::Annotation::AndroidContentProcessType,
+        contentProcessType);
 
     CreateAndroidUiThread();
   }
