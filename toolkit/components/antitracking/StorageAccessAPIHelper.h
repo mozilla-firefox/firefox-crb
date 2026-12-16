@@ -27,7 +27,6 @@ class OriginAttributes;
 
 namespace dom {
 class BrowsingContext;
-class ContentParent;
 class Document;
 class WindowGlobalParent;
 }  // namespace dom
@@ -72,58 +71,10 @@ class StorageAccessAPIHelper final {
       bool aQueryOnly = false,
       const Maybe<bool>& aHadPriorUserInteraction = Nothing());
 
-  // Grant the permission for aOrigin to have access to the first party storage.
-  // This methods can handle 2 different scenarios:
-  // - aParentContext is a 3rd party context, it opens an aOrigin window and the
-  //   user interacts with it. We want to grant the permission at the
-  //   combination: top-level + aParentWindow + aOrigin.
-  //   Ex: example.net loads an iframe tracker.com, which opens a popup
-  //   tracker.org and the user interacts with it. tracker.org is allowed if
-  //   loaded by tracker.com when loaded by example.net.
-  // - aParentContext is a first party context and a 3rd party resource
-  //   (probably becuase of a script) opens a popup and the user interacts with
-  //   it. We want to grant the permission for the 3rd party context to have
-  //   access to the first party stoage when loaded in aParentWindow. Ex:
-  //   example.net import tracker.com/script.js which does opens a popup and the
-  //   user interacts with it. tracker.com is allowed when loaded by
-  //   example.net.
-  typedef MozPromise<StorageAccessPromptChoices, bool, true>
-      StorageAccessPermissionGrantPromise;
-  typedef std::function<RefPtr<StorageAccessPermissionGrantPromise>()>
-      PerformPermissionGrant;
-  [[nodiscard]] static RefPtr<StorageAccessPermissionGrantPromise>
-  AllowAccessForOnParentProcess(
-      nsIPrincipal* aPrincipal, dom::BrowsingContext* aParentContext,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
-      const PerformPermissionGrant& aPerformFinalChecks = nullptr,
-      const Maybe<bool>& aHadPriorUserInteraction = Nothing());
-
-  [[nodiscard]] static RefPtr<StorageAccessPermissionGrantPromise>
-  AllowAccessForOnChildProcess(
-      nsIPrincipal* aPrincipal, dom::BrowsingContext* aParentContext,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
-      const PerformPermissionGrant& aPerformFinalChecks = nullptr,
-      const Maybe<bool>& aHadPriorUserInteraction = Nothing());
-
-  // This function handles tasks that have to be done in the process
-  // of the window that we just grant permission for.
-  static void OnAllowAccessFor(
-      dom::BrowsingContext* aParentContext, const nsACString& aTrackingOrigin,
-      uint32_t aCookieBehavior,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason);
-
-  // For IPC only.
   typedef MozPromise<nsresult, bool, true> ParentAccessGrantPromise;
   static RefPtr<ParentAccessGrantPromise> SaveAccessForOriginOnParentProcess(
       nsIPrincipal* aParentPrincipal, nsIPrincipal* aTrackingPrincipal,
       StorageAccessPromptChoices aAllowMode, bool aFrameOnly,
-      uint64_t aExpirationTime =
-          StaticPrefs::privacy_restrict3rdpartystorage_expiration());
-
-  static RefPtr<ParentAccessGrantPromise> SaveAccessForOriginOnParentProcess(
-      uint64_t aTopLevelWindowId, dom::BrowsingContext* aParentContext,
-      nsIPrincipal* aTrackingPrincipal, StorageAccessPromptChoices aAllowMode,
-      bool aFrameOnly,
       uint64_t aExpirationTime =
           StaticPrefs::privacy_restrict3rdpartystorage_expiration());
 
@@ -137,13 +88,6 @@ class StorageAccessAPIHelper final {
   //   None if it is not clear from permission alone what to do
   static Maybe<bool> CheckCookiesPermittedDecidesStorageAccessAPI(
       nsICookieJarSettings* aCookieJarSettings,
-      nsIPrincipal* aRequestingPrincipal);
-
-  // Calls CheckCookiesPermittedDecidesStorageAccessAPI in the Content Parent
-  // using aBrowsingContext's Top's Window Global's CookieJarSettings.
-  static RefPtr<MozPromise<Maybe<bool>, nsresult, true>>
-  AsyncCheckCookiesPermittedDecidesStorageAccessAPIOnChildProcess(
-      dom::BrowsingContext* aBrowsingContext,
       nsIPrincipal* aRequestingPrincipal);
 
   // This function checks if the browser settings give explicit permission
@@ -200,20 +144,6 @@ class StorageAccessAPIHelper final {
   static Maybe<bool> CheckExistingPermissionDecidesStorageAccessAPI(
       dom::Document* aDocument, bool aRequestingStorageAccess);
 
-  // This function performs the asynchronous portion of checking if requests
-  // for storage access will be successful or not. This includes calling
-  // Document member functions that creating a permission prompt request and
-  // trying to perform an "autogrant" if aRequireGrant is true.
-  // This will return a promise whose values correspond to those of a
-  // ContentBlocking::AllowAccessFor call that ends the function.
-  static RefPtr<StorageAccessPermissionGrantPromise>
-  RequestStorageAccessAsyncHelper(
-      dom::Document* aDocument, nsPIDOMWindowInner* aInnerWindow,
-      dom::BrowsingContext* aBrowsingContext, nsIPrincipal* aPrincipal,
-      bool aHasUserInteraction, bool aRequireUserInteraction, bool aFrameOnly,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aNotifier,
-      bool aRequireGrant);
-
  private:
   // Records a grant of aGrant (eAllowed or eAllowedAutoGrant) decided for
   // aTrackingPrincipal under the window aTopLevelWindowId: telemetry, the
@@ -225,42 +155,6 @@ class StorageAccessAPIHelper final {
       nsIPrincipal* aTrackingPrincipal,
       ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
       StorageAccessRequestResult aGrant);
-
-  friend class dom::ContentParent;
-
-  // This function performs browser setting, cookie behavior and requesting
-  // context checks that might grant/reject storage access immediately using
-  // information provided by the inputs aPrincipal and aParentContext. To reduce
-  // redundancy the following out parameters with information also required in
-  // AllowAccessFor() are set in the function: aTrackingPrinciple,
-  // aTrackingOrigin, aTopLevelWindowId, aBehavior. If storage access can be
-  // granted/rejected due to settings/behavior returns a promise, else returns
-  // nullptr.
-  [[nodiscard]] static RefPtr<
-      StorageAccessAPIHelper::StorageAccessPermissionGrantPromise>
-  AllowAccessForHelper(
-      nsIPrincipal* aPrincipal, dom::BrowsingContext* aParentContext,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
-      nsCOMPtr<nsIPrincipal>* aTrackingPrincipal, nsACString& aTrackingOrigin,
-      uint64_t* aTopLevelWindowId, uint32_t* aBehavior);
-
-  [[nodiscard]] static RefPtr<StorageAccessPermissionGrantPromise>
-  CompleteAllowAccessForOnParentProcess(
-      dom::BrowsingContext* aParentContext, uint64_t aTopLevelWindowId,
-      nsIPrincipal* aTrackingPrincipal, const nsACString& aTrackingOrigin,
-      uint32_t aCookieBehavior,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
-      const PerformPermissionGrant& aPerformFinalChecks = nullptr,
-      const Maybe<bool>& aHadPriorUserInteraction = Nothing());
-
-  [[nodiscard]] static RefPtr<StorageAccessPermissionGrantPromise>
-  CompleteAllowAccessForOnChildProcess(
-      dom::BrowsingContext* aParentContext, uint64_t aTopLevelWindowId,
-      nsIPrincipal* aTrackingPrincipal, const nsACString& aTrackingOrigin,
-      uint32_t aCookieBehavior,
-      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
-      const PerformPermissionGrant& aPerformFinalChecks = nullptr,
-      const Maybe<bool>& aHadPriorUserInteraction = Nothing());
 
   // Flips the storage access flag of every window in aParentContext's
   // browsing context group that shares its top-level site and is same-origin

@@ -50,7 +50,6 @@
 #include "mozilla/StaticPrefs_javascript.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/StaticPrefs_threads.h"
-#include "mozilla/StorageAccessAPIHelper.h"
 #include "mozilla/TelemetryIPC.h"
 #include "mozilla/WebBrowserPersistDocumentChild.h"
 #include "mozilla/devtools/HeapSnapshotTempFileHelperChild.h"
@@ -3704,19 +3703,6 @@ mozilla::ipc::IPCResult ContentChild::RecvUpdateMediaSessionInterrupt(
 
   ContentMediaControlKeyHandler::HandleAudioFocusInterrupt(aContext.get(),
                                                            aAction);
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult ContentChild::RecvOnAllowAccessFor(
-    const MaybeDiscarded<BrowsingContext>& aContext,
-    const nsCString& aTrackingOrigin, uint32_t aCookieBehavior,
-    const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
-        aReason) {
-  MOZ_ASSERT(!aContext.IsNull(), "Browsing context cannot be null");
-
-  StorageAccessAPIHelper::OnAllowAccessFor(
-      aContext.GetMaybeDiscarded(), aTrackingOrigin, aCookieBehavior, aReason);
-
   return IPC_OK();
 }
 

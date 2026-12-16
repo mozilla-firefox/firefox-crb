@@ -1233,36 +1233,8 @@ class ContentParent final : public PContentParent,
 
   mozilla::ipc::IPCResult RecvBHRThreadHang(const HangDetails& aHangDetails);
 
-  mozilla::ipc::IPCResult RecvAutomaticStorageAccessPermissionCanBeGranted(
-      Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal,
-      AutomaticStorageAccessPermissionCanBeGrantedResolver&& aResolver);
-
-  mozilla::ipc::IPCResult RecvStorageAccessPermissionGrantedForOrigin(
-      uint64_t aTopLevelWindowId,
-      const MaybeDiscarded<BrowsingContext>& aParentContext,
-      nsIPrincipal* aTrackingPrincipal, const nsACString& aTrackingOrigin,
-      const StorageAccessPromptChoices& aAllowMode,
-      const Maybe<
-          ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
-          aReason,
-      const bool& aFrameOnly,
-      StorageAccessPermissionGrantedForOriginResolver&& aResolver);
-
-  mozilla::ipc::IPCResult RecvCompleteAllowAccessFor(
-      const MaybeDiscarded<BrowsingContext>& aParentContext,
-      uint64_t aTopLevelWindowId, nsIPrincipal* aTrackingPrincipal,
-      const nsACString& aTrackingOrigin, uint32_t aCookieBehavior,
-      const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
-          aReason,
-      const Maybe<bool>& aHadPriorUserInteraction,
-      CompleteAllowAccessForResolver&& aResolver);
-
   mozilla::ipc::IPCResult RecvStoreUserInteractionAsPermission(
       Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal);
-
-  mozilla::ipc::IPCResult RecvTestCookiePermissionDecided(
-      const MaybeDiscarded<BrowsingContext>& aContext, nsIPrincipal* aPrincipal,
-      const TestCookiePermissionDecidedResolver&& aResolver);
 
   mozilla::ipc::IPCResult RecvNotifyMediaPlaybackChanged(
       const MaybeDiscarded<BrowsingContext>& aContext,

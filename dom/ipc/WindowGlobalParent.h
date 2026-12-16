@@ -421,9 +421,6 @@ class WindowGlobalParent final : public WindowContext,
   MOZ_CAN_RUN_SCRIPT_BOUNDARY
   mozilla::ipc::IPCResult RecvReloadWithHttpsOnlyException();
 
-  mozilla::ipc::IPCResult RecvGetStorageAccessPermission(
-      GetStorageAccessPermissionResolver&& aResolve);
-
   mozilla::ipc::IPCResult RecvRequestStorageAccess(
       const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
           aReason,

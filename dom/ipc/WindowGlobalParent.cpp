@@ -1917,25 +1917,6 @@ IPCResult WindowGlobalParent::RecvRequestStorageAccess(
   return IPC_OK();
 }
 
-IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
-    GetStorageAccessPermissionResolver&& aResolve) {
-  WindowGlobalParent* top = TopWindowContext();
-  if (!top) {
-    return IPC_FAIL_NO_REASON(this);
-  }
-  nsIPrincipal* topPrincipal = top->DocumentPrincipal();
-  nsIPrincipal* principal = DocumentPrincipal();
-  uint32_t result;
-  nsresult rv = AntiTrackingUtils::TestStoragePermissionInParent(
-      topPrincipal, principal, &result);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    aResolve(nsIPermissionManager::UNKNOWN_ACTION);
-    return IPC_OK();
-  }
-  aResolve(result);
-  return IPC_OK();
-}
-
 void WindowGlobalParent::ActorDestroy(ActorDestroyReason aWhy) {
   if (GetBrowsingContext()->IsTopContent()) {
     glean::orb::did_ever_block_response
