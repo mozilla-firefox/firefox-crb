@@ -7771,6 +7771,7 @@ dependencies = [
  "async-trait",
  "error-support",
  "futures-channel",
+ "nserror",
  "url",
  "viaduct",
 ]
