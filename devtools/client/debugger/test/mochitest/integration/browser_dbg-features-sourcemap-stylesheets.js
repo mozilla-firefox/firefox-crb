@@ -106,7 +106,7 @@ add_task(async function testSourcemappedStyleSheets() {
   );
 
   info("Check that the original file is readonly");
-  ok(getCMEditor(dbg).isReadOnly(), "The original file is readonly");
+  await assertFileIsReadOnly(dbg, true);
 
   info(
     "Click on jump to generated source link from editor's footer to go to the sourcemaps.css (bundle)"
@@ -129,10 +129,7 @@ add_task(async function testSourcemappedStyleSheets() {
   );
 
   info("Check that the bundle file is not readonly");
-  const isNotReadOnly = await waitFor(
-    async () => !getCMEditor(dbg).isReadOnly()
-  );
-  ok(isNotReadOnly, "The bundle file is readonly");
+  await assertFileIsReadOnly(dbg, false);
 
   info("Change the background color of the span on line 5");
   await editSelectedSourceContent(dbg, 5, 26, 3, "000");
