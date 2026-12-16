@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.navArgs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
@@ -34,6 +35,7 @@ import org.mozilla.fenix.utils.Settings
 @SuppressWarnings("TooManyFunctions", "LargeClass")
 class DeleteBrowsingDataFragment : Fragment(R.layout.fragment_delete_browsing_data), SystemInsetsPaddedFragment {
 
+    private val args by navArgs<DeleteBrowsingDataFragmentArgs>()
     private lateinit var controller: DeleteBrowsingDataController
     private var scope: CoroutineScope? = null
     private lateinit var settings: Settings
@@ -80,14 +82,18 @@ class DeleteBrowsingDataFragment : Fragment(R.layout.fragment_delete_browsing_da
 
         getCheckboxes().iterator().forEach {
             it.isChecked =
-                when (it.id) {
-                    R.id.open_tabs_item -> settings.deleteOpenTabs
-                    R.id.browsing_history_item -> settings.deleteBrowsingHistory
-                    R.id.cookies_and_site_data_item -> settings.deleteCookies
-                    R.id.cached_files_item -> settings.deleteCache
-                    R.id.site_permissions_item -> settings.deleteSitePermissions
-                    R.id.downloads_item -> settings.deleteDownloads
-                    else -> true
+                if (args.cookiesAndSiteDataOnly) {
+                    it.id == R.id.cookies_and_site_data_item
+                } else {
+                    when (it.id) {
+                        R.id.open_tabs_item -> settings.deleteOpenTabs
+                        R.id.browsing_history_item -> settings.deleteBrowsingHistory
+                        R.id.cookies_and_site_data_item -> settings.deleteCookies
+                        R.id.cached_files_item -> settings.deleteCache
+                        R.id.site_permissions_item -> settings.deleteSitePermissions
+                        R.id.downloads_item -> settings.deleteDownloads
+                        else -> true
+                    }
                 }
         }
 
@@ -98,6 +104,8 @@ class DeleteBrowsingDataFragment : Fragment(R.layout.fragment_delete_browsing_da
     }
 
     private fun updatePreference(it: DeleteBrowsingDataItem) {
+        if (args.cookiesAndSiteDataOnly) return
+
         when (it.id) {
             R.id.open_tabs_item -> settings.deleteOpenTabs = it.isChecked
             R.id.browsing_history_item -> settings.deleteBrowsingHistory = it.isChecked

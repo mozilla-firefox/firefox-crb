@@ -7,10 +7,14 @@ package org.mozilla.fenix.trackingprotection
 import android.view.ContextThemeWrapper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.every
 import java.text.NumberFormat
@@ -20,6 +24,7 @@ import mozilla.components.feature.protection.dashboard.TrackerCategory
 import mozilla.components.feature.protection.dashboard.TrackersBlockedCategory
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.ui.icons.R as iconsR
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -53,6 +58,7 @@ class ProtectionsDashboardContentTest {
                         trackerCategoryHosts = null,
                         onShowTrackerCategoryDetails = {},
                         onHideTrackerCategoryDetails = {},
+                        onClearCookiesAndSiteDataClick = {},
                         onDismiss = {},
                     )
                 }
@@ -96,6 +102,7 @@ class ProtectionsDashboardContentTest {
                         trackerCategoryHosts = null,
                         onShowTrackerCategoryDetails = {},
                         onHideTrackerCategoryDetails = {},
+                        onClearCookiesAndSiteDataClick = {},
                         onDismiss = {},
                     )
                 }
@@ -147,6 +154,7 @@ class ProtectionsDashboardContentTest {
                         trackerCategoryHosts = null,
                         onShowTrackerCategoryDetails = {},
                         onHideTrackerCategoryDetails = {},
+                        onClearCookiesAndSiteDataClick = {},
                         onDismiss = {},
                     )
                 }
@@ -162,5 +170,88 @@ class ProtectionsDashboardContentTest {
             "Rows are not in the given order: $rowTops",
             rowTops.zipWithNext().all { (above, below) -> above < below },
         )
+    }
+
+    @Test
+    fun `the clear cookies and site data row is shown below the last category`() {
+        val categories =
+            listOf(
+                TrackersBlockedCategory(
+                    icon = iconsR.drawable.mozac_ic_image_24,
+                    name = R.plurals.trackers_blocked_panel_num_trackers_2,
+                    count = 11,
+                    category = TrackerCategory.TRACKING_CONTENT,
+                ),
+                TrackersBlockedCategory(
+                    icon = iconsR.drawable.mozac_ic_cookies_24,
+                    name = R.plurals.trackers_blocked_panel_num_cross_site_cookies,
+                    count = 3,
+                    category = TrackerCategory.CROSS_SITE_COOKIES,
+                ),
+            )
+        setDashboardContent(totalTrackersBlocked = 14, categories = categories)
+
+        val lastCategory = categories.last()
+        val lastCategoryLabel =
+            testContext.resources.getQuantityString(lastCategory.name, lastCategory.count, lastCategory.count)
+        val lastCategoryBottom = composeTestRule.onNodeWithText(lastCategoryLabel).getUnclippedBoundsInRoot().bottom
+        val row = composeTestRule.onNodeWithContentDescription(clearCookiesAndSiteDataLabel)
+
+        row.assertIsDisplayed()
+        assertTrue(
+            "The row starts above the bottom of the last category",
+            row.getUnclippedBoundsInRoot().top >= lastCategoryBottom,
+        )
+    }
+
+    @Test
+    fun `when no trackers were blocked the clear cookies and site data row is still shown and at least 56dp high`() {
+        setDashboardContent(totalTrackersBlocked = 0, categories = emptyList())
+
+        val row = composeTestRule.onNodeWithContentDescription(clearCookiesAndSiteDataLabel)
+
+        row.assertIsDisplayed()
+        row.assertHeightIsAtLeast(56.dp)
+    }
+
+    @Test
+    fun `clicking the clear cookies and site data row invokes the callback once`() {
+        var clicks = 0
+        setDashboardContent(
+            totalTrackersBlocked = 0,
+            categories = emptyList(),
+            onClearCookiesAndSiteDataClick = { clicks++ },
+        )
+
+        composeTestRule.onNodeWithContentDescription(clearCookiesAndSiteDataLabel).performClick()
+
+        assertEquals(1, clicks)
+    }
+
+    private val clearCookiesAndSiteDataLabel
+        get() = testContext.getString(R.string.tracker_protections_dashboard_clear_cookies_and_site_data)
+
+    private fun setDashboardContent(
+        totalTrackersBlocked: Int,
+        categories: List<TrackersBlockedCategory>,
+        onClearCookiesAndSiteDataClick: () -> Unit = {},
+    ) {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalContext provides ContextThemeWrapper(LocalContext.current, R.style.NormalTheme)
+            ) {
+                FirefoxTheme(theme = Theme.Light) {
+                    ProtectionsDashboardContent(
+                        totalTrackersBlocked = totalTrackersBlocked,
+                        trackersBlockedLast30Days = categories,
+                        trackerCategoryHosts = null,
+                        onShowTrackerCategoryDetails = {},
+                        onHideTrackerCategoryDetails = {},
+                        onClearCookiesAndSiteDataClick = onClearCookiesAndSiteDataClick,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
     }
 }

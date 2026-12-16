@@ -258,4 +258,27 @@ class UnifiedTrustPanelTest : BaseTest() {
             protectionsDashboard.verifyTrackersBlockedLast30DaysCount(4)
         }
     }
+
+    @Test
+    fun verifyClearCookiesAndSiteDataFromTheTrustPanelDashboardOpensDeleteBrowsingDataTest() {
+        appContext.components.settings.setStrictETP()
+        clearTrackingProtectionData()
+        val trackersPage = mockWebServer.pinnedTrackersAsset("tracker-1.dummytracker.org")
+        val protectionsDashboard = ProtectionsDashboardPage(composeRule)
+
+        withTrackersBlockedByHost("tracker-1.dummytracker.org") {
+            on.browserPage.navigateToPage(trackersPage.url.toString())
+            on.browserPage.verifyPageContent(trackersPage.content)
+
+            on.unifiedTrustPanel.navigateToPage()
+            on.unifiedTrustPanel.openTrackersBlockedDetails()
+            on.unifiedTrustPanel.mozClick(
+                UnifiedTrustPanelSelectors.TRACKERS_BLOCKED_LAST_30_DAYS_ROW,
+                WaitPolicy.Poll(),
+            )
+            protectionsDashboard.verifyClearCookiesAndSiteDataButton().openDeleteBrowsingData()
+
+            on.settingsDeleteBrowsingData.verifyOnlyCookiesCheckBoxIsChecked().verifyDeleteBrowsingDataButtonIsEnabled()
+        }
+    }
 }
