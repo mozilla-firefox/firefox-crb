@@ -37,7 +37,11 @@ import {
 
 import { prefs } from "../../utils/prefs";
 import sourceQueue from "../../utils/source-queue";
-import { validateSourceActor, ContextError } from "../../utils/context";
+import {
+  validateSource,
+  validateSourceActor,
+  ContextError,
+} from "../../utils/context";
 
 function loadSourceMapsForSourceActors(sourceActors) {
   return async function ({ dispatch }) {
@@ -200,9 +204,15 @@ function checkPendingBreakpoints(source, sourceActor) {
       return;
     }
 
+    // The callers dispatch this after an async step, during which a
+    // navigation may have removed the source.
+    validateSource(getState(), source);
+
     // load the source text if there is a pending breakpoint for it
     await dispatch(loadSourceText(source, sourceActor));
+    validateSource(getState(), source);
     await dispatch(setBreakableLines(createLocation({ source, sourceActor })));
+    validateSource(getState(), source);
 
     await Promise.all(
       pendingBreakpoints.map(pendingBp => {
