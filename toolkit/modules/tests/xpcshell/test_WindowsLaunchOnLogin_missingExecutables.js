@@ -223,3 +223,29 @@ add_task(
     });
   }
 );
+
+add_task(async function test_write_run_value_keeps_the_value_it_wrote() {
+  await resetRunKey();
+  let quote = s => WindowsLaunchOnLogin.quoteString(s);
+  let name = prefix + "NotificationHelper-0000000000000001";
+  let command =
+    "C:\\Program Files\\Mozilla Firefox\\notification-helper.exe --start";
+
+  setRunValue(
+    prefix + "MISSING000000004",
+    quote(missingExe) + " -os-autostart"
+  );
+
+  Assert.ok(
+    await WindowsLaunchOnLogin.writeRunValue(name, command),
+    "The value was written"
+  );
+  Assert.deepEqual(
+    await runValueNames(),
+    [name],
+    "The stale value was removed, and the one just written was kept even though its command reads as a missing executable"
+  );
+  await WindowsLaunchOnLogin.withLaunchOnLoginRegistryKey(wrk => {
+    Assert.equal(wrk.readStringValue(name), command, "The command is intact");
+  });
+});
