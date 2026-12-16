@@ -21,6 +21,8 @@ In `toolkit/mozapps/pushnotificationhelper/`:
     runs per profile and that let other processes stop it.
   - `pushconnection.rs`: the WebSocket connection to autopush, built on WinHTTP.
   - `preferences.rs`: reads the profile's `prefs.js`.
+  - `registry.rs`: reads the registry record of running helpers, to start them
+    all when the helper runs with `--start`.
 - `PushNotificationHelper.sys.mjs`: decides whether a helper should run, based
   on prefs.
 - `WindowsPushNotificationHelper.sys.mjs`: starts and stops the helper on
@@ -56,6 +58,20 @@ In `toolkit/components/push/`:
 7. Once no messages have arrived for a while and all received messages have
    been handled, Firefox exits. The helper sleeps for the check interval
    (60 seconds by default) and goes back to step 3.
+
+## Command line
+
+- `notification-helper.exe --profile <profile directory>` starts the helper for
+  that profile. This is how Firefox starts it.
+- `notification-helper.exe --start` starts a helper for every profile recorded
+  for the installation (see
+  [Restarting after an update](#restarting-after-an-update)). It can't be
+  combined with `--profile` or `--stop`.
+- `notification-helper.exe --stop` stops helpers (see
+  [Stopping the helper](#stopping-the-helper)).
+- Without arguments, the helper writes these options to standard output and
+  exits with a failure status without starting anything. Release builds have no
+  console, so the text only shows in debug builds.
 
 ## One helper per profile
 
