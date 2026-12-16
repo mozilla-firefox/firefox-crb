@@ -13,14 +13,19 @@
 
 namespace mozilla {
 
-template <typename ReturnVal>
-void GTestBenchInternal(const char* aSuite, const char* aName,
-                        const std::function<ReturnVal()>& aTest,
-                        unsigned aIterationMultiplier) {
+static void GTestBenchInternal(const char* aSuite, const char* aName,
+                               AbstractTest& aTest,
+                               unsigned aIterationMultiplier) {
+  if (!aTest.TestAvailable()) {
+    return;
+  }
+
 #if defined(DEBUG) || defined(MOZ_ASAN)
   // Run the test to make sure that it doesn't fail but don't log
   // any measurements since it's not an optimized build.
-  aTest();
+  aTest.Setup();
+  aTest.Run();
+  aTest.Teardown();
 #else
   bool shouldAlert = bool(getenv("PERFHERDER_ALERTING_ENABLED"));
   std::vector<int> durations;
@@ -37,18 +42,20 @@ void GTestBenchInternal(const char* aSuite, const char* aName,
   }
 
   for (int i = 0; i < iterations; i++) {
-    mozilla::TimeStamp start = TimeStamp::Now();
+    aTest.Setup();
 
-    if constexpr (std::is_same_v<ReturnVal, bool>) {
-      if (!aTest()) {
-        // The test has indicated we should not report any results.
-        return;
-      }
-    } else {
-      aTest();
+    mozilla::TimeStamp start = TimeStamp::Now();
+    bool result = aTest.Run();
+    if (result) {
+      // Record the time for successful iterations only.
+      durations.push_back((TimeStamp::Now() - start).ToMicroseconds());
     }
 
-    durations.push_back((TimeStamp::Now() - start).ToMicroseconds());
+    aTest.Teardown();
+    if (!result) {
+      // Abort the test, note that the results won't be printed at all.
+      return;
+    }
   }
 
   std::string replicatesStr = "[" + std::to_string(durations[0]);
@@ -74,16 +81,65 @@ void GTestBenchInternal(const char* aSuite, const char* aName,
 #endif
 }
 
+namespace {
+class WrapVoidFn final : public AbstractTest {
+ private:
+  const std::function<void()>& mFunc;
+
+ public:
+  explicit WrapVoidFn(const std::function<void()>& aFunc) : mFunc(aFunc) {}
+
+  bool Run() override {
+    mFunc();
+    return true;
+  }
+};
+}  // namespace
+
 void GTestBench(const char* aSuite, const char* aName,
                 const std::function<void()>& aTest,
                 unsigned aIterationMultiplier) {
-  GTestBenchInternal<void>(aSuite, aName, aTest, aIterationMultiplier);
+  WrapVoidFn test(aTest);
+  GTestBenchInternal(aSuite, aName, test, aIterationMultiplier);
 }
+
+namespace {
+
+class WrapBoolFn final : public AbstractTest {
+ private:
+  const std::function<bool()>& mFunc;
+
+ public:
+  explicit WrapBoolFn(const std::function<bool()>& aFunc) : mFunc(aFunc) {}
+
+  bool TestAvailable() override {
+#if defined(DEBUG) || defined(MOZ_ASAN)
+    // Asan and debug builds should only run the test once, so don't test if
+    // it's available.
+    return true;
+#else
+    // This has the side-effect of running the test one extra time, but it's
+    // better than putting this check inside Setup() where it would run an
+    // extra time on each iteration.
+    return mFunc();
+#endif
+  }
+
+  bool Run() override { return mFunc(); }
+};
+
+}  // namespace
 
 void GTestBench(const char* aSuite, const char* aName,
                 const std::function<bool()>& aTest,
                 unsigned aIterationMultiplier) {
-  GTestBenchInternal<bool>(aSuite, aName, aTest, aIterationMultiplier);
+  WrapBoolFn test(aTest);
+  GTestBenchInternal(aSuite, aName, test, aIterationMultiplier);
+}
+
+void GTestBench(const char* aSuite, const char* aName, AbstractTest& aTest,
+                unsigned aIterationMultiplier) {
+  GTestBenchInternal(aSuite, aName, aTest, aIterationMultiplier);
 }
 
 }  // namespace mozilla
