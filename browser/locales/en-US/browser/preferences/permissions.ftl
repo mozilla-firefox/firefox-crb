@@ -20,10 +20,6 @@ permissions-disable-etp =
     .label = Add Exception
     .accesskey = E
 
-permissions-session =
-    .label = Allow for Session
-    .accesskey = S
-
 permissions-allow =
     .label = Allow
     .accesskey = A
@@ -92,8 +88,6 @@ permissions-capabilities-listitem-allow =
     .value = Allow
 permissions-capabilities-listitem-block =
     .value = Block
-permissions-capabilities-listitem-allow-session =
-    .value = Allow for Session
 
 permissions-capabilities-listitem-off =
     .value = Off
@@ -117,7 +111,7 @@ permissions-exceptions-manage-etp-desc = You can specify which websites have Enh
 permissions-exceptions-cookie-window2 =
     .title = Exceptions - Cookies and Site Data
     .style = { permissions-window2.style }
-permissions-exceptions-cookie-desc = You can specify which websites are always or never allowed to use cookies and site data.  Type the exact address of the site you want to manage and then click Block, Allow for Session, or Allow.
+permissions-exceptions-cookie-desc2 = You can specify which websites are always or never allowed to use cookies and site data. Type the exact address of the site you want to manage and then click Block or Allow.
 
 ## Exceptions - Clear on Shutdown
 

@@ -744,7 +744,7 @@ SettingGroupManager.registerGroups({
                 permissions-allow.label,
                 permissions-remove.label,
                 permissions-remove-all.label,
-                permissions-exceptions-cookie-desc
+                permissions-exceptions-cookie-desc2
               `,
             },
           },

@@ -176,19 +176,6 @@ add_task(async function testIdentityIcon() {
     PermissionTestUtils.add(
       gBrowser.currentURI,
       "cookie",
-      Ci.nsICookiePermission.ACCESS_SESSION
-    );
-
-    ok(
-      gPermissionPanel._identityPermissionBox.hasAttribute("hasPermissions"),
-      "identity-box signals granted permissions"
-    );
-
-    PermissionTestUtils.remove(gBrowser.currentURI, "cookie");
-
-    PermissionTestUtils.add(
-      gBrowser.currentURI,
-      "cookie",
       Ci.nsICookiePermission.ACCESS_DENY
     );
 
