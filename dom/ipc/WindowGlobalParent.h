@@ -424,6 +424,14 @@ class WindowGlobalParent final : public WindowContext,
   mozilla::ipc::IPCResult RecvGetStorageAccessPermission(
       GetStorageAccessPermissionResolver&& aResolve);
 
+  mozilla::ipc::IPCResult RecvRequestStorageAccess(
+      const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
+          aReason,
+      Tainted<RefPtr<nsIPrincipal>>&& aTrackingPrincipal,
+      bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
+      bool aQueryOnly, const Maybe<bool>& aHadPriorUserInteraction,
+      RequestStorageAccessResolver&& aResolve);
+
   mozilla::ipc::IPCResult RecvSetCookies(
       const OriginAttributes& aOriginAttributes, nsIURI* aHost,
       bool aIsThirdParty, const nsTArray<CookieStruct>& aCookies);

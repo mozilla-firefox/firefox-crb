@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 include "ipc/ErrorIPCUtils.h";
+include "mozilla/AntiTrackingIPCUtils.h";
 include "ipc/MediaControlIPC.h";
 include "mozilla/dom/DocShellMessageUtils.h";
 include "mozilla/dom/IdentityCredentialSerializationHelpers.h";
@@ -34,6 +35,8 @@ include ModelContextTypes;
 include "mozilla/layers/LayersMessageUtils.h";
 
 using mozilla::dom::JSActorMessageKind from "mozilla/dom/JSActor.h";
+using mozilla::ContentBlockingNotifier::StorageAccessPermissionGrantedReason from "mozilla/ContentBlockingNotifier.h";
+using mozilla::StorageAccessAPIHelper::StorageAccessRequestResult from "mozilla/StorageAccessAPIHelper.h";
 using mozilla::gfx::IntRect from "mozilla/gfx/Rect.h";
 using mozilla::CSSSize from "Units.h";
 using mozilla::CSSPoint from "Units.h";
@@ -249,6 +252,25 @@ parent:
   async ReloadWithHttpsOnlyException();
 
   async GetStorageAccessPermission() returns(uint32_t permission_action);
+
+  /**
+   * Ask the parent to decide a storage access request made by this window:
+   * the Storage Access API (aTrackingPrincipal is null, the grantee is the
+   * window itself), the privileged requestStorageAccessForOrigin
+   * (aTrackingPrincipal is the third party) and the opener-after-interaction
+   * heuristic (this window is the popup; its principal is granted access
+   * under the top-level window of its opener). The parent runs every check,
+   * prompts if needed, stores the permission and notifies the affected
+   * windows. With aQueryOnly it only reports the existing permission.
+   */
+  async RequestStorageAccess(StorageAccessPermissionGrantedReason aReason,
+                             nullable nsIPrincipal aTrackingPrincipal,
+                             bool aHasUserActivation,
+                             bool aRequireUserActivation,
+                             bool aFrameOnly,
+                             bool aQueryOnly,
+                             bool? aHadPriorUserInteraction)
+      returns (StorageAccessRequestResult result);
 
 
   async SetCookies(OriginAttributes attrs,

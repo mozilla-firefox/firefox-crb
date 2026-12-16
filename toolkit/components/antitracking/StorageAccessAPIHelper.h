@@ -29,11 +29,48 @@ namespace dom {
 class BrowsingContext;
 class ContentParent;
 class Document;
+class WindowGlobalParent;
 }  // namespace dom
 
 class StorageAccessAPIHelper final {
  public:
   enum StorageAccessPromptChoices { eAllow, eAllowAutoGrant };
+
+  // Outcome of a PWindowGlobal::RequestStorageAccess message.
+  enum class StorageAccessRequestResult : uint8_t {
+    eDenied,
+    // Denied only because the request needed transient user activation and
+    // had none; the content process reports that to the web console.
+    eDeniedNoUserActivation,
+    eAllowed,
+    eAllowedAutoGrant,
+  };
+  typedef MozPromise<StorageAccessRequestResult, nsresult, true>
+      StorageAccessRequestPromise;
+
+  // Decides a storage access request sent by aRequester's window over
+  // PWindowGlobal::RequestStorageAccess. Runs in the parent process only. For
+  // eStorageAccessAPI the grantee is the window itself, for
+  // ePrivilegeStorageAccessForOriginAPI it is aTrackingPrincipal, and for
+  // eOpenerAfterUserInteraction the window is the popup and the grant goes to
+  // its opener.
+  [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
+  DecideStorageAccessRequestOnParentProcess(
+      dom::WindowGlobalParent* aRequester,
+      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
+      nsIPrincipal* aTrackingPrincipal, bool aHasUserActivation,
+      bool aRequireUserActivation, bool aFrameOnly,
+      const Maybe<bool>& aHadPriorUserInteraction);
+
+  // This is a helper to send RequestStorageAccess on aInnerWindow.  The promise
+  // always resolves; any failure to send the IPC is resolved as eDenied.
+  [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
+  SendStorageAccessRequest(
+      nsPIDOMWindowInner* aInnerWindow, nsIPrincipal* aTrackingPrincipal,
+      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
+      bool aHasUserActivation, bool aRequireUserActivation, bool aFrameOnly,
+      bool aQueryOnly = false,
+      const Maybe<bool>& aHadPriorUserInteraction = Nothing());
 
   // Grant the permission for aOrigin to have access to the first party storage.
   // This methods can handle 2 different scenarios:
@@ -178,6 +215,17 @@ class StorageAccessAPIHelper final {
       bool aRequireGrant);
 
  private:
+  // Records a grant of aGrant (eAllowed or eAllowedAutoGrant) decided for
+  // aTrackingPrincipal under the window aTopLevelWindowId: telemetry, the
+  // console report and the permission itself. Resolves with aGrant, or eDenied
+  // if the permission could not be stored.
+  [[nodiscard]] static RefPtr<StorageAccessRequestPromise>
+  StoreStorageAccessGrantOnParentProcess(
+      dom::BrowsingContext* aParentContext, uint64_t aTopLevelWindowId,
+      nsIPrincipal* aTrackingPrincipal,
+      ContentBlockingNotifier::StorageAccessPermissionGrantedReason aReason,
+      StorageAccessRequestResult aGrant);
+
   friend class dom::ContentParent;
 
   // This function performs browser setting, cookie behavior and requesting
