@@ -155,17 +155,20 @@ class NimbusMessagingStorage(
      * The messages have the JEXL triggers and actions that came from the Nimbus SDK, but these themselves are not
      * validated at this time.
      *
-     * The messages also have state attached, which manage how many times the messages has been shown, and if the user
-     * has interacted with it or not.
+     * The messages also have state attached, which manage how many times the messages has been shown.
      *
      * The list of messages may also contain control messages which should not be shown to the user.
      *
-     * All additional filtering of these messages will happen in [getNextMessage].
+     * Messages that were clicked or dismissed before those were recorded as Nimbus events, and that can't be migrated
+     * yet, are left out. All additional filtering of these messages will happen in [getNextMessage].
      */
     suspend fun getMessages(): List<Message> {
+        val unmigratedLegacyBlockedIds = migrateLegacyBlockedMessages()
+
         val featureValue = messagingFeature.value()
         val nimbusMessages = featureValue.messages
         return nimbusMessages.keys
+            .filter { it !in unmigratedLegacyBlockedIds }
             .mapNotNull { key ->
                 createMessage(featureValue, key)
             }
@@ -201,8 +204,7 @@ class NimbusMessagingStorage(
                     it.surface == surface
                 }
                 .filter {
-                    // Messages clicked or dismissed before those were recorded as Nimbus events stay blocked.
-                    !it.isExpired && !it.metadata.dismissed && !it.metadata.pressed
+                    !it.isExpired
                 }
         return createMessagingHelper(triggerContext).use {
             getNextMessage(
@@ -396,13 +398,30 @@ class NimbusMessagingStorage(
     /** Records the [blockedEventId] event, so that the message with the given [messageId] is no longer shown. */
     private suspend fun blockMessage(messageId: String) = recordEvent(blockedEventId(messageId))
 
-    private suspend fun recordEvent(eventId: String) {
+    /** Returns true if the event was recorded. */
+    private suspend fun recordEvent(eventId: String): Boolean =
         try {
             // Awaited so that the next evaluation sees the event.
             nimbus.events.recordEventOrThrow(eventId = eventId).await()
+            true
         } catch (e: NimbusException) {
             logger.error("Unable to record $eventId", e)
+            false
         }
+
+    /**
+     * Blocks the messages that were clicked or dismissed before those were recorded as Nimbus events, then forgets
+     * about them, unless an event can't be recorded, in which case this is attempted again next time.
+     *
+     * @return the ids of the messages that couldn't be migrated yet.
+     */
+    private suspend fun migrateLegacyBlockedMessages(): Set<String> {
+        val ids = metadataStorage.getLegacyBlockedIds()
+        if (ids.isNotEmpty() && ids.all { blockMessage(it) }) {
+            metadataStorage.clearLegacyBlockedIds()
+            return emptySet()
+        }
+        return ids
     }
 
     /** Updated the provided [metadata] in the storage. */

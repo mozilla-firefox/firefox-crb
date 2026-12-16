@@ -7,6 +7,7 @@
 package mozilla.components.service.nimbus.messaging
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
 import kotlinx.coroutines.test.runTest
 import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.support.test.robolectric.testContext
@@ -86,14 +87,11 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
 
-        val expected =
-            """{"id":"id","displayCount":1,"pressed":false,"dismissed":false,"lastTimeShown":0,"latestBootIdentifier":"9"}"""
+        val expected = """{"id":"id","displayCount":1,"lastTimeShown":0,"latestBootIdentifier":"9"}"""
 
         assertEquals(expected, metadata.toJson())
     }
@@ -109,8 +107,6 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
@@ -129,12 +125,28 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
 
         assertEquals(metadata, jsonArray.toMetadataMap()[metadata.id])
     }
+
+    @Test
+    fun `GIVEN legacy pressed or dismissed metadata on disk WHEN clearing them THEN they are dropped from the disk`() =
+        runTest {
+            val legacyJson =
+                """[{"id":"pressed","displayCount":1,"pressed":true,"dismissed":false,"lastTimeShown":0},""" +
+                    """{"id":"dismissed","displayCount":1,"pressed":false,"dismissed":true,"lastTimeShown":0},""" +
+                    """{"id":"normal","displayCount":1,"pressed":false,"dismissed":false,"lastTimeShown":0}]"""
+            File(testContext.filesDir, FILE_NAME).writeText(legacyJson)
+
+            assertEquals(setOf("pressed", "dismissed"), storage.getLegacyBlockedIds())
+
+            storage.clearLegacyBlockedIds()
+
+            assertEquals(emptySet<String>(), storage.getLegacyBlockedIds())
+            assertEquals(emptySet<String>(), OnDiskMessageMetadataStorage(testContext).getLegacyBlockedIds())
+            assertEquals(setOf("pressed", "dismissed", "normal"), storage.getMetadata().keys)
+        }
 }
