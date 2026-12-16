@@ -42,6 +42,8 @@ const MONITOR_ACTIONS = {
   REQUEST_RUN_MONITOR: "RequestRunMonitor",
   REQUEST_PAUSE_MONITOR: "RequestPauseMonitor",
   REQUEST_OPEN_URL: "RequestOpenUrl",
+  REQUEST_LIST_RESEARCH: "RequestListResearch",
+  REQUEST_OPEN_RESEARCH_REPORT: "RequestOpenResearchReport",
 };
 
 /**
@@ -58,6 +60,9 @@ export class AITasks extends MozLitElement {
   static properties = {
     monitors: { type: Array },
     dialogOpen: { type: Boolean, state: true },
+    // TODO: bug 2104559 - Remove with the research debug section.
+    researchReports: { type: Array, state: true },
+    researchDebugReply: { type: String, state: true },
   };
 
   constructor() {
@@ -66,6 +71,8 @@ export class AITasks extends MozLitElement {
     this._constants = { ...DEFAULT_CONSTANTS };
     this.monitors = [];
     this.dialogOpen = false;
+    this.researchReports = [];
+    this.researchDebugReply = "";
   }
 
   // ===== Lifecycle Methods =====
@@ -79,6 +86,10 @@ export class AITasks extends MozLitElement {
     // Load monitors async but don't block
     this.loadMonitors().catch(error => {
       console.warn("Failed to load monitors (expected in tests):", error);
+    });
+    // TODO: bug 2104559 - Remove with the research debug section.
+    this.loadResearchDebug().catch(error => {
+      console.warn("Failed to load research reports:", error);
     });
 
     // Bind event handlers for agent-monitor-item events
@@ -500,6 +511,70 @@ export class AITasks extends MozLitElement {
     }
   }
 
+  // TODO: bug 2104559 - Temporary debug section for testing the research actor
+  // messages from bug 2104551. Replace it with the real research section.
+  async loadResearchDebug() {
+    const result = await this.#dispatchMonitorAction(
+      MONITOR_ACTIONS.REQUEST_LIST_RESEARCH
+    );
+    this.researchReports = result?.success ? result.reports : [];
+    this.researchDebugReply = `ListResearch: ${JSON.stringify(result, null, 2)}`;
+  }
+
+  async #openResearchReportDebug(reportId) {
+    try {
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_OPEN_RESEARCH_REPORT,
+        { reportId }
+      );
+      this.researchDebugReply = `OpenResearchReport(${reportId}): ${JSON.stringify(result)}`;
+    } catch (error) {
+      this.researchDebugReply = `OpenResearchReport(${reportId}) threw: ${error.message}`;
+    }
+  }
+
+  #renderResearchDebug() {
+    return html`
+      <section class="research-debug">
+        <h3>
+          Research reports (debug, researchEnabled:
+          ${String(this._constants.researchEnabled)})
+        </h3>
+        <moz-button
+          label="Refresh"
+          @click=${() => this.loadResearchDebug()}
+        ></moz-button>
+        <moz-button
+          label="Open an unknown report"
+          @click=${() => this.#openResearchReportDebug("not-a-report")}
+        ></moz-button>
+        ${this.researchReports.length
+          ? html`<ul>
+              ${this.researchReports.map(
+                report =>
+                  html`<li>
+                    <strong>${report.title}</strong> | ${report.status} |
+                    started ${new Date(report.startedAt).toLocaleTimeString()}
+                    ${report.finishedAt
+                      ? `| finished ${new Date(
+                          report.finishedAt
+                        ).toLocaleTimeString()}`
+                      : ""}
+                    | pages read: ${report.pagesRead} | hasReport:
+                    ${String(report.hasReport)}
+                    <moz-button
+                      label="Open report"
+                      @click=${() => this.#openResearchReportDebug(report.id)}
+                    ></moz-button>
+                  </li>`
+              )}
+            </ul>`
+          : html`<p>No research reports this session.</p>`}
+        <pre>${this.researchDebugReply}</pre>
+      </section>
+    `;
+  }
+
   render() {
     return html`
       <link
@@ -566,6 +641,7 @@ export class AITasks extends MozLitElement {
                 .canResume=${!this.isMaxMonitorsReached}
                 .activeLimit=${this._constants.TOTAL_NUM_MONITORS}
               ></monitors-display>
+              ${this.#renderResearchDebug()}
             </div>
           </div>`}
     `;
