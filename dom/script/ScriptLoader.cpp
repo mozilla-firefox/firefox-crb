@@ -5795,18 +5795,27 @@ void ScriptLoader::PreloadURI(
   // For a <link rel="modulepreload">, if the module is already fetching,
   // fetched, or in the in-memory navigation cache, no channel is created for a
   // network request, and so StartLoadInternal has not registered the request
-  // with the PreloadService. We use context->Channel() to identify these cases,
-  // and have to register before we return: PreloadService::PreloadOrCoalesce
-  // looks the preload up by key right after this and would otherwise find
-  // nothing and fire a spurious error event.
+  // with the PreloadService.  The same applies to a classic
+  // <link rel="preload" as="script"> served from the in-memory cache.  We have
+  // to register before we return: PreloadService::PreloadOrCoalesce looks the
+  // preload up by key right after this and would otherwise find nothing and
+  // fire a spurious error event.
+  ScriptLoadContext* context = request->GetScriptLoadContext();
   if (request->IsModuleRequest()) {
     ModuleLoadRequest* moduleRequest = request->AsModuleRequest();
-    ScriptLoadContext* context = moduleRequest->GetScriptLoadContext();
     MOZ_ASSERT_IF(moduleRequest->IsRetrievedFromMemoryCache(),
                   !context->Channel());
     if (context->IsLinkPreloadScript() && !context->Channel()) {
       NotifyPreloadCoalescing(moduleRequest);
     }
+  } else if (context->IsLinkPreloadScript() &&
+             request->IsRetrievedFromMemoryCache()) {
+    MOZ_ASSERT(!context->Channel());
+    auto key = PreloadHashKey::CreateAsScript(request->URI(),
+                                              request->CORSMode(), scriptKind);
+    context->NotifyOpen(key, mDocument, /* aIsPreload = */ true,
+                        /* aIsModule = */ false);
+    context->NotifyStop(NS_OK);
   }
 
   PreloadInfo* pi = mPreloads.AppendElement();
