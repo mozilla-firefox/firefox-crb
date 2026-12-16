@@ -4,7 +4,12 @@
 
 package org.mozilla.fenix.settings.biometric.ui.state
 
+import androidx.annotation.VisibleForTesting
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import mozilla.components.support.base.android.Clock
 import org.mozilla.fenix.settings.biometric.ui.state.SecureScreenAction.AuthenticationFlowAction
+import org.mozilla.fenix.settings.biometric.ui.state.SecureScreenAction.GracePeriodAction
 import org.mozilla.fenix.settings.biometric.ui.state.SecureScreenAction.LifecycleAction
 import org.mozilla.fenix.settings.biometric.ui.state.SecureScreenAction.UnlockScreenAction
 
@@ -16,12 +21,13 @@ import org.mozilla.fenix.settings.biometric.ui.state.SecureScreenAction.UnlockSc
  * @param action The action to be processed.
  * @return The new state after applying the action.
  */
-fun secureScreenReducer(
+ fun secureScreenReducer(
     state: SecureScreenState,
     action: SecureScreenAction,
-): SecureScreenState =
+ ): SecureScreenState =
     when (action) {
         is AuthenticationFlowAction -> state.handleAuthenticationFlowAction(action)
+        is GracePeriodAction -> state.handleGracePeriodActionAction(action)
         is LifecycleAction -> state.handleLifecycleAction(action)
         is UnlockScreenAction -> state.handleUnlockScreenAction(action)
     }
@@ -41,16 +47,19 @@ private fun SecureScreenState.handleAuthenticationFlowAction(action: Authenticat
     }
 }
 
+// private fun calculateAuthRequiredTime() = Clock.elapsedRealtime() + gracePeriod.inWholeMilliseconds
+
 private fun SecureScreenState.handleLifecycleAction(action: LifecycleAction): SecureScreenState {
     return when (action) {
         LifecycleAction.OnPause ->
             copy(
+                requireAuthAt = Clock.elapsedRealtime() + gracePeriod.inWholeMilliseconds,
                 authenticationState =
                     if (authenticationState.isAuthorized) {
                         BiometricAuthenticationState.ReadyToLock
                     } else {
                         authenticationState
-                    }
+                    },
             )
 
         LifecycleAction.OnDispose -> this
@@ -58,10 +67,25 @@ private fun SecureScreenState.handleLifecycleAction(action: LifecycleAction): Se
             copy(
                 authenticationState =
                     if (authenticationState.isReadyToLock) {
-                        BiometricAuthenticationState.InProgress
+                        val time = Clock.elapsedRealtime()
+                        if (time < requireAuthAt) {
+                            BiometricAuthenticationState.Authorized
+                        } else {
+                            BiometricAuthenticationState.InProgress
+                        }
                     } else {
                         authenticationState
                     }
             )
     }
 }
+
+private fun SecureScreenState.handleGracePeriodActionAction(action: GracePeriodAction): SecureScreenState {
+    return when (action) {
+        GracePeriodAction.SetGracePeriod -> copy(gracePeriod = GRACE_PERIOD)
+        GracePeriodAction.ResetGracePeriod -> copy(gracePeriod = Duration.ZERO)
+    }
+}
+
+@VisibleForTesting
+internal val GRACE_PERIOD: Duration = 2.minutes
