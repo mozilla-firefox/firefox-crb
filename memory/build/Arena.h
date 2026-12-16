@@ -300,14 +300,36 @@ struct arena_t : public BaseAllocClass, public MallocRefCounted<arena_t> {
     return small + mSharedStats.allocated_large;
   }
 
-  bool IsEmpty() const { return AllocatedBytes() == 0; }
+  bool IsEmpty() const MOZ_REQUIRES(mLock) {
+    // The simple way to test for an empty arena would be
+    // AllocatedBytes() == 0.  Except that threads may not have updated the
+    // shared counter, so AllocatedBytes() won't work.  Instead check if
+    // each bin is empty.
+
+    if (mSharedStats.allocated_large) {
+      return false;
+    }
+
+    for (size_t i = 0; i < NUM_SMALL_CLASSES; i++) {
+      if (mBins[i].mNumRuns > 0) {
+        return false;
+      }
+    }
+
+    return true;
+  }
 
   // We can read the operations field from mStats without a lock:
   uint64_t Operations() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
     return mSharedStats.operations;
   }
 
-  void UpdateSharedStats(arena_thread_stats_t* stats) MOZ_REQUIRES(mLock);
+  // aStats must be non-null.
+  void UpdateSharedStats(arena_thread_stats_t* aStats) MOZ_REQUIRES(mLock);
+
+  // Like above but first lookup the thread's stats in TLS.  If it doesn't
+  // exist then skip the update.
+  void UpdateSharedStats(TLSThread* aThread) MOZ_REQUIRES(mLock);
 
   // This is a thread local arena.
   bool IsThreadLocal() const { return mId != 0 && !mIsPrivate; }
@@ -538,7 +560,8 @@ struct arena_t : public BaseAllocClass, public MallocRefCounted<arena_t> {
 
   arena_run_t* GetNewEmptyBinRun(arena_bin_t* aBin) MOZ_REQUIRES(mLock);
 
-  inline arena_run_t* GetNonFullBinRun(arena_bin_t* aBin) MOZ_REQUIRES(mLock);
+  inline arena_run_t* GetNonFullBinRun(arena_bin_t* aBin, TLSThread* aThread)
+      MOZ_REQUIRES(mLock);
 
   inline uint8_t FindFreeBitInMask(uint32_t aMask, uint32_t& aRng)
       MOZ_REQUIRES(mLock);
