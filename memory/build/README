@@ -121,6 +121,11 @@ Utility code
 
    Utilities for reference counting such as a safe ref counting mixin class.
 
+ * TLS.h and TLS.cpp
+
+   A thread local storage (TLS) implementation that's safe to use in the
+   allocator.
+
  * Utils.h and Utils.cpp
 
    Other utility code.
