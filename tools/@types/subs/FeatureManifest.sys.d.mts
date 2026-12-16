@@ -6264,14 +6264,6 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
-            redirect: {
-                type: string;
-                setPref: {
-                    branch: string;
-                    pref: string;
-                };
-                description: string;
-            };
         };
     };
     "partitioned-cookie-attribute": {
