@@ -26,7 +26,10 @@ class NewTabShortcutIntentProcessor(private val isHomepageAsNewTabEnabled: Boole
         val safeIntent = SafeIntent(intent)
         val (searchExtra, startPrivateMode) =
             when (safeIntent.action) {
-                ACTION_OPEN_TAB -> StartSearchIntentProcessor.STATIC_SHORTCUT_NEW_TAB to false
+                ACTION_OPEN_TAB -> {
+                    AppIcon.newTabTapped.record(NoExtras())
+                    StartSearchIntentProcessor.STATIC_SHORTCUT_NEW_TAB to false
+                }
                 ACTION_OPEN_PRIVATE_TAB -> {
                     AppIcon.newPrivateTabTapped.record(NoExtras())
                     StartSearchIntentProcessor.STATIC_SHORTCUT_NEW_PRIVATE_TAB to true
