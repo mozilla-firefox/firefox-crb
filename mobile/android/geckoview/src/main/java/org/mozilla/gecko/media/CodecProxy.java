@@ -190,8 +190,8 @@ public final class CodecProxy {
         return false;
       }
       remote.start();
-    } catch (final RemoteException e) {
-      e.printStackTrace();
+    } catch (final RemoteException | RuntimeException e) {
+      Log.e(LOGTAG, "fail to init remote codec", e);
       return false;
     }
 
@@ -200,15 +200,21 @@ public final class CodecProxy {
   }
 
   boolean deinit() {
+    boolean ok = true;
     try {
       mRemote.stop();
-      mRemote.release();
-      mRemote = null;
-      return true;
-    } catch (final RemoteException e) {
-      e.printStackTrace();
-      return false;
+    } catch (final RemoteException | RuntimeException e) {
+      Log.e(LOGTAG, "fail to stop remote codec", e);
+      ok = false;
     }
+    try {
+      mRemote.release();
+    } catch (final RemoteException | RuntimeException e) {
+      Log.e(LOGTAG, "fail to release remote codec", e);
+      ok = false;
+    }
+    mRemote = null;
+    return ok;
   }
 
   @WrapForJNI
@@ -379,8 +385,8 @@ public final class CodecProxy {
           for (final Sample s : mSurfaceOutputs) {
             mRemote.releaseOutput(s, true);
           }
-        } catch (final RemoteException e) {
-          e.printStackTrace();
+        } catch (final RemoteException | RuntimeException e) {
+          Log.e(LOGTAG, "fail to release pending outputs", e);
         }
         mSurfaceOutputs.clear();
       }

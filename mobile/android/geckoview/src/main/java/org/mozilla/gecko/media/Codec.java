@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Queue;
 import org.mozilla.gecko.gfx.GeckoSurface;
 import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
@@ -383,6 +384,10 @@ import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
   private boolean mIsTunneledPlaybackSupported = false;
 
   public synchronized void setCallbacks(final ICodecCallbacks callbacks) throws RemoteException {
+    if (callbacks == null) {
+      Log.e(LOGTAG, "FAIL: null callbacks");
+      return;
+    }
     mCallbacks = callbacks;
     callbacks.asBinder().linkToDeath(this, 0);
   }
@@ -699,10 +704,18 @@ import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
       reportError(Error.FATAL, e);
     }
     mCodec = null;
-    mSamplePool.reset();
-    mSamplePool = null;
-    mCallbacks.asBinder().unlinkToDeath(this, 0);
-    mCallbacks = null;
+    if (mSamplePool != null) {
+      mSamplePool.reset();
+      mSamplePool = null;
+    }
+    if (mCallbacks != null) {
+      try {
+        mCallbacks.asBinder().unlinkToDeath(this, 0);
+      } catch (final NoSuchElementException e) {
+        Log.w(LOGTAG, "death recipient already released");
+      }
+      mCallbacks = null;
+    }
     if (mSurface != null) {
       mSurface.release();
       mSurface = null;
