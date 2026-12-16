@@ -33,7 +33,6 @@ class ContentBlockingLog final {
     bool mBlocked;
     Maybe<ContentBlockingNotifier::StorageAccessPermissionGrantedReason>
         mReason;
-    nsTArray<nsCString> mTrackingFullHashes;
     Maybe<CanvasFingerprintingEvent> mCanvasFingerprintingEvent;
 
     // Portion of mRepeatCount that has already been emitted to the tracking
@@ -111,7 +110,6 @@ class ContentBlockingLog final {
       const Maybe<
           ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
           aReason = Nothing(),
-      const nsTArray<nsCString>& aTrackingFullHashes = nsTArray<nsCString>(),
       const Maybe<CanvasFingerprintingEvent>& aCanvasFingerprintingEvent =
           Nothing());
 
@@ -119,9 +117,8 @@ class ContentBlockingLog final {
       const nsACString& aOrigin, uint32_t aType, bool aBlocked,
       const Maybe<
           ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
-          aReason,
-      const nsTArray<nsCString>& aTrackingFullHashes) {
-    RecordLogInternal(aOrigin, aType, aBlocked, aReason, aTrackingFullHashes);
+          aReason) {
+    RecordLogInternal(aOrigin, aType, aBlocked, aReason);
   }
 
   void ReportLog();
@@ -334,7 +331,6 @@ class ContentBlockingLog final {
       const Maybe<
           ContentBlockingNotifier::StorageAccessPermissionGrantedReason>&
           aReason = Nothing(),
-      const nsTArray<nsCString>& aTrackingFullHashes = nsTArray<nsCString>(),
       const Maybe<CanvasFingerprintingEvent>& aCanvasFingerprintingEvent =
           Nothing());
 
