@@ -1555,14 +1555,6 @@ class Document : public nsINode,
   // canceled by the URL classifier (Safebrowsing).
   already_AddRefed<SimpleContentList> BlockedNodesByClassifier() const;
 
-  // Helper method that returns true if the document has storage-access sandbox
-  // flag.
-  bool StorageAccessSandboxed() const;
-
-  // Helper method that returns true if storage access API is enabled and
-  // the passed flag has storage-access sandbox flag.
-  static bool StorageAccessSandboxed(uint32_t aSandboxFlags);
-
   // Returns the cookie jar settings for this and sub contexts.
   nsICookieJarSettings* CookieJarSettings();
 

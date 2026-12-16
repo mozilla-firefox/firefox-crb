@@ -592,7 +592,8 @@ bool ShouldAllowAccessFor(nsPIDOMWindowInner* aWindow, nsIURI* aURI,
 
   Document* doc = aWindow->GetExtantDoc();
   // Make sure storage access isn't disabled
-  if (doc && (doc->StorageAccessSandboxed())) {
+  if (doc &&
+      AntiTrackingUtils::StorageAccessSandboxed(doc->GetSandboxFlags())) {
     LOG(("Our document is sandboxed"));
     *aRejectedReason = blockedReason;
     return false;
@@ -792,7 +793,7 @@ bool ShouldAllowAccessFor(nsIChannel* aChannel, nsIURI* aURI,
   }
 
   if (targetBC &&
-      Document::StorageAccessSandboxed(targetBC->GetSandboxFlags())) {
+      AntiTrackingUtils::StorageAccessSandboxed(targetBC->GetSandboxFlags())) {
     LOG(("Our document is sandboxed"));
     *aRejectedReason = blockedReason;
     return false;
