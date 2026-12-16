@@ -19,6 +19,7 @@
 #include "mozilla/dom/WindowContext.h"
 #include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/PermissionManager.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_privacy.h"
 #include "mozIThirdPartyUtil.h"
 #include "nsGlobalWindowInner.h"
@@ -807,7 +808,7 @@ uint64_t AntiTrackingUtils::GetTopLevelStorageAreaWindowId(
     BrowsingContext* aBrowsingContext) {
   MOZ_ASSERT(aBrowsingContext);
 
-  if (Document::StorageAccessSandboxed(aBrowsingContext->GetSandboxFlags())) {
+  if (StorageAccessSandboxed(aBrowsingContext->GetSandboxFlags())) {
     return 0;
   }
 
@@ -1193,6 +1194,12 @@ bool AntiTrackingUtils::IsThirdPartyWindow(nsPIDOMWindowInner* aWindow,
 }
 
 /* static */
+// static
+bool AntiTrackingUtils::StorageAccessSandboxed(uint32_t aSandboxFlags) {
+  return StaticPrefs::dom_storage_access_enabled() &&
+         (aSandboxFlags & SANDBOXED_STORAGE_ACCESS) != 0;
+}
+
 bool AntiTrackingUtils::IsThirdPartyDocument(Document* aDocument) {
   MOZ_ASSERT(aDocument);
 
