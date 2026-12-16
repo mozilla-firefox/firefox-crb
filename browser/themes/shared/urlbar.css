@@ -1145,6 +1145,109 @@ toolbar[inactive="true"] .urlbar,
   }
 }
 
+/* Taskbar Tabs site identity header: the app icon and name replace the URL
+   field, the page icons sit at its end, and the rest moves the window. */
+
+:root[taskbartabheader] {
+  --taskbartab-header-button-size: calc(2 * var(--toolbarbutton-padding-inner) + 16px);
+
+  #urlbar-container {
+    -moz-window-dragging: drag;
+    margin-inline-end: 0;
+  }
+
+  #urlbar > .urlbar-input-container {
+    column-gap: 0;
+    padding-inline-end: 0;
+  }
+
+  :is(#trust-icon-container, #identity-permission-box) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  #identity-box {
+    margin-inline-start: 0;
+    height: var(--taskbartab-header-button-size);
+    align-items: center;
+
+    > :is(#identity-icon-box, #identity-permission-box, #notification-popup-box) {
+      margin-inline: var(--toolbarbutton-padding-outer);
+    }
+  }
+
+  #urlbar > .urlbar-background,
+  .searchmode-switcher {
+    display: none;
+  }
+
+  .urlbar-input-box {
+    order: -1;
+    cursor: default;
+
+    > * {
+      display: none;
+    }
+  }
+
+  :is(#trust-icon-container, #tracking-protection-icon-container, #identity-box, #page-action-buttons) {
+    -moz-window-dragging: no-drag;
+  }
+
+  /* Size and space the page icons like the toolbar buttons beside them. */
+  :is(#trust-icon-container, #tracking-protection-icon-container, #identity-permission-box, #notification-popup-box, .urlbar-page-action) {
+    min-width: var(--taskbartab-header-button-size);
+    height: var(--taskbartab-header-button-size);
+    margin-inline: var(--toolbarbutton-padding-outer);
+    border-radius: var(--toolbarbutton-border-radius);
+  }
+
+  #taskbar-tabs-button {
+    order: 1;
+  }
+}
+
+/* Centered on the window rather than the space between the buttons, and out
+   of the URL field so it takes the toolbar's font size. Clicks pass through to
+   the drag region and to any button it overlaps in a narrow window. */
+#taskbar-tabs-site-identity {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 40%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  pointer-events: none;
+
+  > #taskbar-tabs-favicon {
+    margin: 0;
+  }
+
+  > #userContext-icons {
+    pointer-events: auto;
+    -moz-window-dragging: no-drag;
+  }
+}
+
+#taskbar-tabs-site-name,
+#taskbar-tabs-site-origin {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#taskbar-tabs-site-origin {
+  color: var(--text-color-deemphasized);
+
+  &::before {
+    content: "·";
+    margin-inline-end: var(--space-xsmall);
+  }
+}
+
 /* Translations button */
 
 #translations-button-icon {

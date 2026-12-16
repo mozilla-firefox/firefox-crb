@@ -2797,6 +2797,12 @@ var gUnifiedExtensions = {
           // We pass `false` because all these toolbars are collapsed.
           this.onToolbarVisibilityChange(toolbarId, /* isVisible */ false);
         }
+        if (document.documentElement.hasAttribute("taskbartabheader")) {
+          this.onToolbarVisibilityChange(
+            CustomizableUI.AREA_NAVBAR,
+            /* isVisible */ false
+          );
+        }
 
         panel.hidden = false;
         this.recordButtonTelemetry(reason || "extensions_panel_showing");
@@ -2869,8 +2875,11 @@ var gUnifiedExtensions = {
       ".unified-extensions-context-menu-move-widget-down"
     );
 
+    const hideManagement =
+      !forBrowserAction ||
+      document.documentElement.hasAttribute("taskbartabheader");
     for (const element of [menuSeparator, pinButton, moveUp, moveDown]) {
-      element.hidden = !forBrowserAction;
+      element.hidden = hideManagement;
     }
 
     reportButton.hidden = !gAddonAbuseReportEnabled;
