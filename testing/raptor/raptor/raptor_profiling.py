@@ -10,6 +10,7 @@ import gzip
 import json
 import os
 import platform
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -21,6 +22,12 @@ from mozgeckoprofiler import source_path_mapping_args
 here = Path(os.path.realpath(__file__)).parent
 LOG = RaptorLogger(component="raptor-profiling")
 import tempfile
+
+
+def _profile_file_number(profile_path):
+    """Return the browser cycle number in a name like geckoProfile-2.json.gz."""
+    match = re.match(r"[^-]+-(\d+)\.", Path(profile_path).name)
+    return int(match.group(1)) if match else None
 
 
 def _profile_archive_path(test_config, profile_info, suffix=None):
@@ -38,6 +45,8 @@ def _profile_archive_path(test_config, profile_info, suffix=None):
     )
     folder_name = f"{test_config['name']}-{test_run_type}"
     iteration = Path(profile_info["path"]).name.split("-")[-1]
+    if "iteration" in profile_info:
+        iteration = str(profile_info["iteration"]) + "".join(Path(iteration).suffixes)
     if suffix is not None:
         iteration = iteration.split(".", 1)[0] + suffix
     if test_type == "pageload" and profile_info["type"] == "cold":
@@ -201,15 +210,29 @@ class RaptorProfiling:
                 with open(results_json, encoding="utf-8") as f:
                     data = json.load(f)
                 results_dir = Path(results_json).parent
-                for entry in data:
+                for page_index, entry in enumerate(data):
                     try:
                         for rel_profile_path in entry["files"][
                             self.profile_entry_string
                         ]:
-                            res.append({
+                            profile_info = {
                                 "path": str(Path(results_dir, rel_profile_path)),
                                 "type": testtype,
-                            })
+                            }
+                            # Benchmarks and scenarios run every page cycle in
+                            # each browser cycle, and browsertime.json has one
+                            # entry per page cycle, so number the profiles in
+                            # the order they were recorded.
+                            browser_cycle = _profile_file_number(rel_profile_path)
+                            if (
+                                testtype in ("benchmark", "scenario")
+                                and len(data) > 1
+                                and browser_cycle is not None
+                            ):
+                                profile_info["iteration"] = (
+                                    (browser_cycle - 1) * len(data) + page_index + 1
+                                )
+                            res.append(profile_info)
                     except KeyError:
                         if self._is_extra_profiler_run:
                             LOG.info("Failed to find profiles for extra profiler run.")
