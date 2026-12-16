@@ -295,7 +295,7 @@ void ExternalEngineStateMachine::OnEngineInitSuccess() {
   // previous position.
   ReportRecoveryTelemetry(true);
   SeekTarget target(mCurrentPosition.Ref(), SeekTarget::Type::Accurate);
-  Seek(target);
+  SeekInternal(target, MediaDecoderEventVisibility::Suppressed);
 }
 
 void ExternalEngineStateMachine::OnEngineInitFailure() {
@@ -499,6 +499,11 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::InvokeSeek(
 
 RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
     const SeekTarget& aTarget) {
+  return SeekInternal(aTarget, MediaDecoderEventVisibility::Observable);
+}
+
+RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::SeekInternal(
+    const SeekTarget& aTarget, MediaDecoderEventVisibility aVisibility) {
   AssertOnTaskQueue();
   if (!mState.IsRunningEngine() && !mState.IsSeekingData() &&
       !mState.IsRecoverEngine()) {
@@ -511,8 +516,9 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
     return MediaDecoder::SeekPromise::CreateAndReject(true, __func__);
   }
   if (IsBeingProfiledOrLogEnabled()) {
-    nsPrintfCString msg("Start seeking to %" PRId64,
-                        aTarget.GetTime().ToMicroseconds());
+    nsPrintfCString msg("Start seeking to %" PRId64 " (observable=%d)",
+                        aTarget.GetTime().ToMicroseconds(),
+                        aVisibility == MediaDecoderEventVisibility::Observable);
     LOG("{}", msg.get());
     PROFILER_MARKER_TEXT("EESM::Seek", MEDIA_PLAYBACK, {}, msg);
   }
@@ -522,12 +528,15 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
     ChangeStateTo(State::SeekingData);
     state = mState.AsSeekingData();
   }
-  state->SetTarget(aTarget);
+  state->SetTarget(aTarget, aVisibility);
 
-  // Update related status.
+  // Update related status. A recovery seek is internal and only restores the
+  // position, so the page sees it as buffering rather than as a seek.
   mSentPlaybackEndedEvent = false;
-  mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
-  mOnNextFrameStatus.Notify(MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING);
+  if (aVisibility == MediaDecoderEventVisibility::Observable) {
+    mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
+  }
+  mOnNextFrameStatus.Notify(NextFrameStatusWhileSeeking(aVisibility));
 
   // Notify the external playback engine about seeking. After the engine changes
   // its current time, it would send `seeked` event.
@@ -535,6 +544,14 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
   state->mWaitingEngineSeeked = true;
   SeekReader();
   return state->mSeekJob.mPromise.Ensure(__func__);
+}
+
+MediaDecoderOwner::NextFrameStatus
+ExternalEngineStateMachine::NextFrameStatusWhileSeeking(
+    MediaDecoderEventVisibility aVisibility) {
+  return aVisibility == MediaDecoderEventVisibility::Suppressed
+             ? MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_BUFFERING
+             : MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING;
 }
 
 void ExternalEngineStateMachine::SeekReader() {
@@ -610,7 +627,7 @@ void ExternalEngineStateMachine::OnSeekRejected(
 
     // Fire 'waiting' to notify the player that we are waiting for data.
     mOnNextFrameStatus.Notify(
-        MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING);
+        NextFrameStatusWhileSeeking(state->mSeekJob.mVisibility));
     WaitForData(aReject.mType);
     return;
   }
