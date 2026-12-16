@@ -12,7 +12,7 @@ import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.utils.BuildManufacturerChecker
 import mozilla.components.support.utils.ManufacturerChecker
 
-private const val FCQN_EDM_STORAGE_PROVIDER_BASE = "com.android.server.enterprise.storage.EdmStorageProviderBase"
+private const val FCQN_EDM_STORAGE_PROVIDER_PREFIX = "com.android.server.enterprise.storage.EdmStorageProvider"
 private const val FREECESS_CONTROLLER_CLASS = "com.android.server.am.FreecessController"
 private const val IDS_CONTROLLER_CLASS = "android.app.IdsController"
 private const val INSTRUMENTED_HOOKS_CLASS = "com.android.tools.deploy.instrument.InstrumentationHooks"
@@ -94,11 +94,12 @@ class ThreadPenaltyDeathWithIgnoresListener(
 
         // To ignore this warning, we can inspect the stack trace. There are no parts of the
         // violation stack trace that are clearly unique to this violation but
-        // EdmStorageProviderBase doesn't appear in Android code search so we match against it.
+        // EdmStorageProvider and EdmStorageProviderBase don't appear in Android code search so we
+        // match against them. See also https://bugzilla.mozilla.org/show_bug.cgi?id=2106169
         // This class may be used in other violations that we're capable of fixing but this
         // code may ignore them. I think it's okay - we keep this code simple and if it was a serious
         // issue, we'd catch it on other manufacturers.
-        return violation.stackTrace.any { it.className == FCQN_EDM_STORAGE_PROVIDER_BASE }
+        return violation.stackTrace.any { it.className.startsWith(FCQN_EDM_STORAGE_PROVIDER_PREFIX) }
     }
 
     private fun isFinishAttachApplication(violation: Violation): Boolean {

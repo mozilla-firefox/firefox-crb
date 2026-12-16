@@ -108,6 +108,25 @@ class ThreadPenaltyDeathWithIgnoresListenerTest {
     }
 
     @Test
+    fun `GIVEN we're on a Samsung WHEN provided the Knox EdmStorageProvider violation THEN it will be ignored and logged`() {
+        every { mockManufacturerChecker.isSamsung() } returns true
+
+        every { violation.stackTrace } returns getKnoxEdmStorageProviderStackTrace()
+        listener.onThreadViolation(violation)
+
+        verify { logger.debug("Ignoring StrictMode ThreadPolicy violation", violation) }
+    }
+
+    @Test(expected = RuntimeException::class)
+    fun `GIVEN we're not on a Samsung or LG WHEN provided the Knox EdmStorageProvider violation THEN we throw an exception`() {
+        every { mockManufacturerChecker.isSamsung() } returns false
+        every { mockManufacturerChecker.isLG() } returns false
+
+        every { violation.stackTrace } returns getKnoxEdmStorageProviderStackTrace()
+        listener.onThreadViolation(violation)
+    }
+
+    @Test
     fun `WHEN provided the InstrumentationHooks violation THEN it will be ignored and logged`() {
         every { violation.stackTrace } returns getInstrumentationHooksStackTrace()
         listener.onThreadViolation(violation)
@@ -144,6 +163,9 @@ class ThreadPenaltyDeathWithIgnoresListenerTest {
 
     private fun getEdmStorageProviderStackTrace() =
         StackTraces.getStackTraceFromLogcat("EdmStorageProviderBaseLogcat.txt")
+
+    private fun getKnoxEdmStorageProviderStackTrace() =
+        StackTraces.getStackTraceFromLogcat("KnoxEdmStorageProviderLogcat.txt")
 
     private fun getInstrumentationHooksStackTrace() =
         StackTraces.getStackTraceFromLogcat("InstrumentationHooksLogcat.txt")
