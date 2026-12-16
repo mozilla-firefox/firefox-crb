@@ -22,6 +22,9 @@ public final class HardwareCodecCapabilityUtils {
   private static final String LOGTAG = "HardwareCodecCapability";
   private static final boolean DEBUG = false;
 
+  // Name prefix of the software codecs shipped with Android's OMX framework.
+  // Codec2 (Android 10 and later) is covered by MediaCodecInfo.
+  private static final String SW_CODEC_PREFIX = "OMX.google.";
   // List of supported HW VP8 encoders.
   private static final String[] supportedVp8HwEncCodecPrefixes = {"OMX.qcom.", "OMX.Intel."};
   // List of supported HW VP8 decoders.
@@ -208,6 +211,19 @@ public final class HardwareCodecCapabilityUtils {
       }
     }
     return false;
+  }
+
+  // Whether the given codec runs on dedicated hardware. Unlike the capability
+  // checks above, this is for a codec that was actually instantiated, so it
+  // doesn't depend on a per-MIME-type list of known hardware codec names. Before
+  // Android 10 it can only go by name, and assumes hardware for names that are
+  // not known to be software, whereas the capability checks assume software for
+  // names that are not known to be hardware.
+  public static boolean isInstantiatedCodecHardwareAccelerated(final MediaCodecInfo aCodecInfo) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      return aCodecInfo.isHardwareAccelerated();
+    }
+    return !aCodecInfo.getName().startsWith(SW_CODEC_PREFIX);
   }
 
   public static boolean checkSupportsAdaptivePlayback(
