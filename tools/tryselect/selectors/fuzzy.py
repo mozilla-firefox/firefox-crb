@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 
+import argparse
 import sys
 from pathlib import PurePath
 
@@ -75,13 +76,26 @@ class FuzzyParser(BaseTryParser):
             },
         ],
         [
-            ["--disable-target-task-filter", "--all-tasks"],
+            ["--show-all"],
             {
+                "dest": "disable_target_task_filter",
                 "action": "store_true",
                 "default": False,
                 "help": "Some tasks run on mozilla-central but are filtered out "
                 "of the default list due to resource constraints. This flag "
                 "disables this filtering.",
+            },
+        ],
+        [
+            [
+                "--disable-target-task-filter",
+                "--disable-target-tasks-filter",
+                "--all-tasks",
+            ],
+            {
+                "dest": "disable_target_task_filter",
+                "action": "store_true",
+                "help": argparse.SUPPRESS,
             },
         ],
         [
