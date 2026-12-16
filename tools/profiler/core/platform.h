@@ -194,6 +194,41 @@ nsTArray<ExitProfileInfo> profiler_get_exit_profile_infos();
 // Discard the kept exit profiles received at or before aUpTo.
 void profiler_discard_exit_profiles_up_to(mozilla::TimeStamp aUpTo);
 
+namespace mozilla::profiler {
+
+struct OverLimitCounts {
+  size_t mChunks = 0;
+  size_t mExitProfiles = 0;
+};
+
+// aChunks and aExitProfiles are each sorted oldest first, and their elements
+// have mTimeStamp and mBytes members. Returns how many of the first elements of
+// each must be destroyed, oldest first across both, to bring aTotalBytes down
+// to aMaximumBytes, or as close as possible.
+template <typename Chunks, typename ExitProfiles>
+OverLimitCounts CountOldestOverLimit(size_t aTotalBytes, size_t aMaximumBytes,
+                                     const Chunks& aChunks,
+                                     const ExitProfiles& aExitProfiles) {
+  OverLimitCounts counts;
+  while (aTotalBytes > aMaximumBytes) {
+    const bool haveChunk = counts.mChunks < aChunks.Length();
+    const bool haveExitProfile = counts.mExitProfiles < aExitProfiles.Length();
+    if (!haveChunk && !haveExitProfile) {
+      break;
+    }
+    if (haveExitProfile &&
+        (!haveChunk || aExitProfiles[counts.mExitProfiles].mTimeStamp <
+                           aChunks[counts.mChunks].mTimeStamp)) {
+      aTotalBytes -= aExitProfiles[counts.mExitProfiles++].mBytes;
+    } else {
+      aTotalBytes -= aChunks[counts.mChunks++].mBytes;
+    }
+  }
+  return counts;
+}
+
+}  // namespace mozilla::profiler
+
 // Get the identifier of the current profiling session, to be given to the
 // controlled chunk manager functions below. Nothing if the profiler is not
 // active.
