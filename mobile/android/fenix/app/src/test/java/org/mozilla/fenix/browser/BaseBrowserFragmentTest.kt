@@ -33,7 +33,6 @@ import mozilla.components.feature.contextmenu.ContextMenuCandidate
 import mozilla.components.feature.prompts.PromptFeature
 import mozilla.components.service.nimbus.messaging.Message
 import mozilla.components.service.nimbus.messaging.MessageData
-import mozilla.components.service.nimbus.messaging.StyleData
 import mozilla.components.ui.widgets.VerticalSwipeRefreshLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -64,8 +63,6 @@ class BaseBrowserFragmentTest {
         Message(
             id = "microsurvey-id",
             data = MessageData(surface = FenixMessageSurfaceId.MICROSURVEY),
-            style = StyleData(),
-            triggerIfAll = listOf(),
             metadata = Message.Metadata(id = "microsurvey-id"),
         )
     lateinit var container: ViewGroup
