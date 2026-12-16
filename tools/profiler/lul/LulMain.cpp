@@ -1018,8 +1018,8 @@ size_t LUL::CountMappings() {
 }
 
 // RUNS IN NO-MALLOC CONTEXT
-MOZ_ASAN_IGNORE static TaggedUWord DerefTUW(TaggedUWord aAddr,
-                                            const StackImage* aStackImg) {
+MOZ_ASAN_IGNORE MOZ_TSAN_IGNORE static TaggedUWord DerefTUW(
+    TaggedUWord aAddr, const StackImage* aStackImg) {
   if (!aAddr.Valid()) {
     return TaggedUWord();
   }
