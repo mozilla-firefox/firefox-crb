@@ -1406,6 +1406,7 @@ add_task(async function test_ml_engine_get_status_by_engine_id() {
         kvCacheDtype: null,
         numBatch: 512,
         flashAttn: false,
+        useExtraBufts: null,
         numThreadsDecoding: null,
         modelFile: null,
         backend: null,

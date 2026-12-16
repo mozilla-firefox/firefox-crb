@@ -284,6 +284,7 @@ ResultStatus LlamaBackend::Reinitialize(const LlamaModelOptions& aOptions,
   modelParams.use_mmap = aOptions.mUseMmap;
   modelParams.use_mlock = aOptions.mUseMlock;
   modelParams.check_tensors = aOptions.mCheckTensors;
+  modelParams.use_extra_bufts = aOptions.mUseExtraBufts;
   mDevice.Truncate();
   mDeviceKind = dom::HWInferenceDeviceKind::Cpu;
 

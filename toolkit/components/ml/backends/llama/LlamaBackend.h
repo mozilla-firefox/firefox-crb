@@ -74,6 +74,11 @@ struct LlamaModelOptions {
   bool mUseMmap = true;
   bool mUseMlock = false;
   bool mCheckTensors = false;
+  // Repack weights into the CPU backend's interleaved layouts at load
+  // (llama_model_params::use_extra_bufts). Faster CPU matmuls for Q4_0, Q8_0
+  // and some K-quants, at the cost of load time, and of a second copy of a
+  // token embedding that is tied to the output.
+  bool mUseExtraBufts = false;
   dom::HWInferencePlacement mPlacement;
   LlamaContextOptions mContext;
 };

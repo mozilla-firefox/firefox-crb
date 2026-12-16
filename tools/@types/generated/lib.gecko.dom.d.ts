@@ -6892,6 +6892,8 @@ interface TextGeneratorCreateOptions {
     numThreadsDecoding?: number;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGeneratorCreateOptions_placement) --> */
     placement?: HWInferencePlacement;
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextGeneratorCreateOptions_useExtraBufts) --> */
+    useExtraBufts?: boolean;
 }
 
 interface TextUpdateEventInit extends EventInit {
