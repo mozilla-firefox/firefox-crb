@@ -4,6 +4,13 @@
 
 #include "TLS.h"
 
+void TLSVersion::VariableDying(TLSVarId aDyingVar) {
+  MOZ_ASSERT(!mNext);
+  MOZ_ASSERT(!mDyingVar);
+  mNext = new TLSVersion();
+  mDyingVar = Some(aDyingVar);
+}
+
 constinit TLSManager gTLS;
 
 #if MOZJEMALLOC_USE_PTHREAD
@@ -46,6 +53,10 @@ bool TLSManager::Init() {
     return false;
   }
 
+  MOZ_PUSH_IGNORE_THREAD_SAFETY
+  mVersion = new TLSVersion();
+  MOZ_POP_THREAD_SAFETY
+
   return TLSThread::Init();
 }
 
@@ -58,6 +69,20 @@ bool TLSManager::InitLate() {
   GetThread();
 
   return true;
+}
+
+void TLSManager::VariableDying(TLSVarId aVar) {
+  MutexAutoLock lock(mMutex);
+
+  // Threads need to destroy their own TLS data before the variable can be
+  // fully deleted.  Threads need to know what data has been destroyed and
+  // what hasn't.  This works with versioning.  the TLSManager knows the
+  // current version and therefore which objects are "alive".  Each thread
+  // tracks the version that it has updated to.  If a thread's version is
+  // lesser-than the TLSManager's version then it must update which will
+  // involve releasing TLS data.
+  mVersion->VariableDying(aVar);
+  mVersion = mVersion->Next();
 }
 
 void TLSThread::Grow() {
@@ -74,5 +99,23 @@ void TLSThread::Grow() {
     }
     MOZ_ASSERT(size >= gTLS.NumVars());
     mData.GrowTo(size);
+  }
+}
+
+void TLSThread::Update(RefPtr<TLSVersion> aSharedVersion) {
+  if (!mVersion) {
+    // First execution on this thread jumps to the latest version.
+    mVersion = aSharedVersion;
+  } else {
+    while (mVersion != aSharedVersion) {
+      TLSVarId dying_var = mVersion->GetDyingVar();
+      if (mData.Capacity() > dying_var) {
+        // Calls the data's destructor.
+        mData[dying_var] = nullptr;
+      }
+
+      mVersion = mVersion->Next();
+      MOZ_ASSERT(mVersion);
+    }
   }
 }

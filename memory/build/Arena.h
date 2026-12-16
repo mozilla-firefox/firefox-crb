@@ -336,6 +336,11 @@ struct arena_t : public BaseAllocClass, public MallocRefCounted<arena_t> {
   // exist then skip the update.
   void UpdateSharedStats(TLSThread* aThread) MOZ_REQUIRES(mLock);
 
+  // Destroy TLS data for all threads, this is necessary when an arena is
+  // being removed so that the threads will eventually flush their local
+  // state and drop their references to it.
+  void DestroyTLS(TLSThread* aThread) MOZ_REQUIRES(mLock);
+
   // This is a thread local arena.
   bool IsThreadLocal() const { return mId != 0 && !mIsPrivate; }
 
