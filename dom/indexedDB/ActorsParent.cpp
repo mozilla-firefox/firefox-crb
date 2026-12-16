@@ -899,7 +899,7 @@ CreateStorageConnection(nsIFile& aDBFile, nsIFile& aFMDirectory,
                                   *storageService, *dbFileUrl, aTelemetryId));
   }
 
-  QM_TRY(MOZ_TO_RESULT(connection->DisableCheckpointOnClose()));
+  QM_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(false)));
 
   auto checkpointOnFailure = MakeScopeExit([&] {
     CheckpointBeforeCloseOnIOThread(*connection, aDBFile, aOriginMetadata,
@@ -1138,7 +1138,7 @@ GetStorageConnection(nsIFile& aDatabaseFile, const int64_t aDirectoryLockId,
       nsCOMPtr<mozIStorageConnection> connection,
       OpenDatabaseAndHandleBusy(*storageService, *dbFileUrl, aTelemetryId));
 
-  QM_TRY(MOZ_TO_RESULT(connection->DisableCheckpointOnClose()));
+  QM_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(false)));
 
   QM_TRY(MOZ_TO_RESULT(SetDefaultPragmas(*connection)));
 
@@ -17199,7 +17199,7 @@ nsresult DeleteDatabaseOp::LoadPreviousVersion(nsIFile& aDatabaseFile) {
                 OpenDatabaseAndHandleBusy(*ss, *dbFileUrl), NS_OK);
 
   // Preserve the WAL until removal accounts for its usage.
-  QM_TRY(MOZ_TO_RESULT(connection->DisableCheckpointOnClose()), NS_OK);
+  QM_TRY(MOZ_TO_RESULT(connection->SetCheckpointOnClose(false)), NS_OK);
 
   // Unreadable metadata must not prevent removal of a damaged database.
   QM_TRY_INSPECT(const auto& nameStmt,
