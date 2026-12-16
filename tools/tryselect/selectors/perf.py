@@ -1809,7 +1809,7 @@ class PerfParser(CompareParser):
             not dry_run,
             parameters,
             full=full_task_graph,
-            disable_target_task_filter=False,
+            show_all=False,
         )
         base_cmd = build_base_cmd(
             fzf,

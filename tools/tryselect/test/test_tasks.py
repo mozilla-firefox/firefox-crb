@@ -177,7 +177,7 @@ def test_resolve_tests_by_suite(patch_resolver, input, tests, expected):
 
 
 @pytest.mark.parametrize(
-    "attr,params,disable_target_task_filter,target_tasks_method,expected",
+    "attr,params,show_all,target_tasks_method,expected",
     (
         ("target_task_set", None, False, None, "target_task_set"),
         ("target_task_set", {"project": "autoland"}, False, None, "target_task_set"),
@@ -195,13 +195,8 @@ def test_resolve_tests_by_suite(patch_resolver, input, tests, expected):
         ("full_task_set", None, True, "foo", "full_task_set-target_foo"),
     ),
 )
-def test_cache_key(
-    attr, params, disable_target_task_filter, target_tasks_method, expected
-):
-    assert (
-        cache_key(attr, params, disable_target_task_filter, target_tasks_method)
-        == expected
-    )
+def test_cache_key(attr, params, show_all, target_tasks_method, expected):
+    assert cache_key(attr, params, show_all, target_tasks_method) == expected
 
 
 class _FakeStdout(io.StringIO):

@@ -141,6 +141,8 @@ def handle_presets(
         selector = preset.pop("selector")
         kwargs["preset_id"] = name
         preset.pop("description", None)  # description isn't used by any selectors
+        if selector in {"fuzzy", "perf"} and "disable_target_task_filter" in preset:
+            preset.setdefault("show_all", preset.pop("disable_target_task_filter"))
 
         if not subcommand:
             subcommand = selector

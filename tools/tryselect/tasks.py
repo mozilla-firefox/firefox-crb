@@ -139,12 +139,12 @@ def suggest_watchman_setup():
     print(WATCHMAN_HINT.format(command=command))
 
 
-def cache_key(attr, params, disable_target_task_filter, target_tasks_method):
+def cache_key(attr, params, show_all, target_tasks_method):
     key = attr
     if params and params["project"] not in ("autoland", "mozilla-central"):
         key += f"-{params['project']}"
 
-    if disable_target_task_filter and "full" not in attr:
+    if show_all and "full" not in attr:
         key += "-uncommon"
 
     if target_tasks_method:
@@ -178,19 +178,13 @@ def add_chunk_patterns(tg):
 def generate_tasks(
     param_spec=None,
     full=False,
-    disable_target_task_filter=False,
+    show_all=False,
     target_tasks_method=None,
 ):
     attr = "full_task_set" if full else "target_task_set"
 
     overrides = {
-        "filters": [
-            (
-                "try_select_tasks"
-                if not disable_target_task_filter
-                else "try_select_tasks_uncommon"
-            )
-        ],
+        "filters": ["try_select_tasks_uncommon" if show_all else "try_select_tasks"],
         "try_mode": "try_select",
     }
 
@@ -227,9 +221,7 @@ def generate_tasks(
     cache_dir = os.path.join(
         get_state_dir(specific_to_topsrcdir=True), "cache", "taskgraph"
     )
-    key = cache_key(
-        attr, generator.parameters, disable_target_task_filter, target_tasks_method
-    )
+    key = cache_key(attr, generator.parameters, show_all, target_tasks_method)
     cache = os.path.join(cache_dir, key)
 
     invalidate(cache)
@@ -259,9 +251,7 @@ def generate_tasks(
         gc.freeze()
 
         # write cache
-        key = cache_key(
-            attr, generator.parameters, disable_target_task_filter, target_tasks_method
-        )
+        key = cache_key(attr, generator.parameters, show_all, target_tasks_method)
         SystemResourceMonitor.begin_marker("Taskgraph", f"write {attr} cache")
         with open(os.path.join(cache_dir, key), "w") as fh:
             json.dump(tg.to_json(), fh)

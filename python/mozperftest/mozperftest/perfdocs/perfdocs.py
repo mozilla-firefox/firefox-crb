@@ -80,7 +80,7 @@ def run_perfdocs(config, logger=None, paths=None, generate=True, regen_variants=
 
             _variant_module.datetime = types.SimpleNamespace(datetime=_OldDateTime)
 
-        task_graph = generate_tasks(full=True, disable_target_task_filter=True).tasks
+        task_graph = generate_tasks(full=True, show_all=True).tasks
     finally:
         _variant_module.datetime = _orig_datetime
 
