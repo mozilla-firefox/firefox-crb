@@ -115,6 +115,7 @@
 #include "mozjemalloc.h"
 #include "mozjemalloc_types.h"
 #include "mozjemalloc_profiling.h"
+#include "TLS.h"
 
 #include <bit>
 #include <cstring>
@@ -825,6 +826,9 @@ class MallocInitialized {
       return;
     }
     thread_arena.set(gArenas.GetDefault());
+
+    // Initialise the internal TLS library.
+    gTLS.InitLate();
 
     mState.store(INITIALIZED_FULLY, std::memory_order_relaxed);
   }
@@ -3750,6 +3754,7 @@ static bool malloc_init_hard() MOZ_REQUIRES(gInitLock) {
 
   huge_init();
   sBaseAlloc.Init();
+  gTLS.Init();
 
   // Initialize arenas collection here.
   if (!gArenas.Init()) {
@@ -5106,3 +5111,8 @@ MOZ_EXPORT size_t _msize(void* aPtr) {
 // Compile PHC and mozjemalloc together so that PHC can inline mozjemalloc.
 #  include "PHC.cpp"
 #endif
+
+// Compile TLS with mozjemalloc so that position dependent references can be
+// generated to TLS variables and their functions, in other words non-unified
+// builds would break without this.
+#include "TLS.cpp"
