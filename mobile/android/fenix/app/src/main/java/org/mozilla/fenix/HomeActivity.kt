@@ -80,7 +80,6 @@ import mozilla.components.feature.search.BrowserStoreSearchAdapter
 import mozilla.components.lib.crash.Crash
 import mozilla.components.lib.crash.store.CrashAction
 import mozilla.components.service.fxa.sync.SyncReason
-import mozilla.components.service.nimbus.messaging.getNextMessage
 import mozilla.components.support.base.feature.ActivityResultHandler
 import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.base.feature.UserInteractionOnBackPressedCallback
@@ -89,7 +88,6 @@ import mozilla.components.support.ktx.android.content.call
 import mozilla.components.support.ktx.android.content.email
 import mozilla.components.support.ktx.android.content.share
 import mozilla.components.support.locale.LocaleAwareAppCompatActivity
-import mozilla.components.support.utils.BootUtils
 import mozilla.components.support.utils.Browsers
 import mozilla.components.support.utils.BrowsersCache
 import mozilla.components.support.utils.BuildManufacturerChecker
@@ -181,7 +179,7 @@ import org.mozilla.fenix.home.intent.StartSearchIntentProcessor
 import org.mozilla.fenix.home.topsites.DefaultPinnedSitesBinding
 import org.mozilla.fenix.ipprotection.store.IPProtectionInfoPrompter
 import org.mozilla.fenix.messaging.FenixMessageSurfaces
-import org.mozilla.fenix.messaging.MessageController
+import org.mozilla.fenix.messaging.MessageFragmentFeature
 import org.mozilla.fenix.messaging.MessageNotificationWorker
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.onboarding.ensureMarketingChannelExists
@@ -243,6 +241,14 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
 
     private val webExtensionOptionsPageObserver by lazy {
         WebExtensionOptionsPageObserver(components.core.store, ::openOptionsPage)
+    }
+
+    private val surveyMessageFeature by lazy {
+        MessageFragmentFeature(
+            appStore = components.appStore,
+            fragmentManager = supportFragmentManager,
+            createFragments = mapOf(FenixMessageSurfaces.SURVEY to { ResearchSurfaceDialogFragment() }),
+        )
     }
 
     private val webExtensionPromptFeature by lazy {
@@ -627,10 +633,6 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 }
 
         if (!shouldShowOnboarding) {
-            lifecycleScope.launch(IO) {
-                showFullscreenMessageIfNeeded(applicationContext)
-            }
-
             // Unless the activity is recreated, navigate to home first (without rendering it)
             // to add it to the back stack.
             if (savedInstanceState == null) {
@@ -648,6 +650,11 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 maybeShowSetAsDefaultBrowserPrompt()
             } else {
                 StartOnHome.enterHomeScreen.record(NoExtras())
+            }
+
+            if (savedInstanceState == null) {
+                // If there is a `survey` message, show it now. Onboarding is not shown, so the two do not conflict.
+                components.appStore.dispatch(AppAction.MessagingAction.Evaluate(FenixMessageSurfaces.SURVEY.id))
             }
         } else {
             registerDeferredIntentProcessing()
@@ -676,6 +683,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
         supportActionBar?.hide()
 
         lifecycle.addObservers(
+            surveyMessageFeature,
             webExtensionPopupObserver,
             webExtensionOptionsPageObserver,
             extensionsProcessDisabledForegroundController,
@@ -1842,41 +1850,6 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
 
     private fun shouldNavigateToBrowserOnColdStart(savedInstanceState: Bundle?): Boolean {
         return isActivityColdStarted(intent, savedInstanceState) && !processIntent(intent)
-    }
-
-    private suspend fun showFullscreenMessageIfNeeded(context: Context) {
-        val messaging = context.components.nimbus.messaging
-        val (nextMessage, survey) = messaging.getNextMessage(FenixMessageSurfaces.SURVEY) ?: return
-        val researchSurfaceDialogFragment =
-            ResearchSurfaceDialogFragment.newInstance(
-                keyMessageText = survey.content.text,
-                keyAcceptButtonText = survey.content.buttonLabel,
-                keyDismissButtonText = null,
-            )
-
-        researchSurfaceDialogFragment.onAccept = {
-            val actionName = MessageController.ActionName.PRIMARY_BUTTON.value
-            messaging.getIntentForMessageAction(nextMessage.id, actionName, survey.content.messageAction)?.let {
-                processIntent(it)
-            }
-            components.appStore.dispatch(AppAction.MessagingAction.MessageClicked(nextMessage.id, actionName))
-        }
-
-        researchSurfaceDialogFragment.onDismiss = {
-            components.appStore.dispatch(AppAction.MessagingAction.MessageDismissed(nextMessage.id))
-        }
-
-        lifecycleScope.launch(Main) {
-            researchSurfaceDialogFragment.showNow(
-                supportFragmentManager,
-                ResearchSurfaceDialogFragment.FRAGMENT_TAG,
-            )
-        }
-
-        // Update message as displayed.
-        val currentBootUniqueIdentifier = BootUtils.getBootIdentifier(context)
-
-        messaging.onMessageDisplayed(nextMessage, currentBootUniqueIdentifier)
     }
 
     /** Dispatches the received [CrashAction] from [UnsubmittedCrashDialog] */
