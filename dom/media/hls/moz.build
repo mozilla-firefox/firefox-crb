@@ -6,12 +6,14 @@
 EXPORTS += [
     "HLSDecoder.h",
     "HLSDemuxer.h",
+    "HLSNetworkObserver.h",
     "HLSUtils.h",
 ]
 
 UNIFIED_SOURCES += [
     "HLSDecoder.cpp",
     "HLSDemuxer.cpp",
+    "HLSNetworkObserver.cpp",
     "HLSUtils.cpp",
 ]
 
