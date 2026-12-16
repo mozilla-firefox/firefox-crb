@@ -6380,7 +6380,7 @@
 # Whether ML-DSA in WebCrypto is enabled.
 - name: dom.webcrypto.mldsa.enabled
   type: RelaxedAtomicBool
-  value: false
+  value: @IS_NIGHTLY_BUILD@
   mirror: always
 
 # Is support for the WebGPU API enabled?
