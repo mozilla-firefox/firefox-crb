@@ -11783,6 +11783,115 @@ bool BaseCompiler::emitResume() {
   return true;
 }
 
+bool BaseCompiler::emitContBind() {
+  uint32_t inputContTypeIndex;
+  uint32_t outputContTypeIndex;
+  BaseNothingVector boundArgs{};
+  Nothing unusedCont;
+  if (!iter_.readContBind(&inputContTypeIndex, &outputContTypeIndex,
+                          &boundArgs, &unusedCont)) {
+    return false;
+  }
+
+  // Alloc sites are read in the same order as Ion does.
+  uint32_t allocSiteIndex;
+  if (!readAllocSiteIndex(&allocSiteIndex)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  const FuncType& inputFuncType =
+      codeMeta_.types->type(inputContTypeIndex).contType().funcType();
+  const FuncType& outputFuncType =
+      codeMeta_.types->type(outputContTypeIndex).contType().funcType();
+  const uint32_t numBound =
+      inputFuncType.args().length() - outputFuncType.args().length();
+
+  // Allocate the output continuation. This syncs the value stack, which is
+  // then [bound args.., input cont, output cont].
+  pushPtr(loadAllocSiteInstanceData(allocSiteIndex));
+  if (!emitInstanceCall(SASigContNewEmpty)) {
+    return false;
+  }
+  sync();
+
+  RegPtr instance = RegPtr(InstanceReg);
+#  ifndef RABALDR_PIN_INSTANCE
+  needPtr(instance);
+#  endif
+  fr.loadInstancePtr(instance);
+
+  // The stack moves to the output continuation, so mark it as for resume. This
+  // follows the allocation, which can start an incremental GC.
+  {
+    RegRef cont = needRef();
+    loadRef(peek(1), cont);
+    RegPtr scratch = needPtr();
+    Label enterBarrier;
+    Label barrierDone;
+    wasm::EmitWasmResumeBarrierGuard(masm, instance, scratch, &enterBarrier);
+    freePtr(scratch);
+    masm.jump(&barrierDone);
+    masm.bind(&enterBarrier);
+    wasm::EmitWasmResumeBarrier(masm, instance, cont);
+    masm.bind(&barrierDone);
+    freeRef(cont);
+
+    // The barrier clobbers everything but the instance.
+    masm.loadWasmPinnedRegsFromInstance();
+  }
+
+  // Validate the input continuation and store the bound args, in declaration
+  // order, at its unbound params area.
+  RegRef inputCont = needRef();
+  loadRef(peek(1), inputCont);
+  uint32_t boundBytes = 0;
+  {
+    RegPtr dest = needPtr();
+    Label prepared;
+    Label notResumable;
+    wasm::EmitPrepareResume(masm, inputCont, dest, &notResumable);
+    masm.jump(&prepared);
+    masm.bind(&notResumable);
+    trap(Trap::NullPointerDereference);
+    masm.bind(&prepared);
+
+    for (uint32_t i = 0; i < numBound; i++) {
+      ValType type = inputFuncType.args()[i];
+      storeSwitchAreaValue(peek(1 + numBound - i), type, dest, boundBytes);
+      boundBytes += MIRTypeToABIResultSize(type.toMIRType());
+    }
+    freePtr(dest);
+  }
+
+  // Advance the unbound params area and move the stack to the output
+  // continuation.
+  RegRef outputCont = needRef();
+  loadRef(peek(0), outputCont);
+  {
+    RegPtr scratch1 = needPtr();
+    RegPtr scratch2 = needPtr();
+    wasm::EmitFinishContBind(masm, instance, inputCont, outputCont, scratch1,
+                             scratch2, boundBytes);
+    freePtr(scratch2);
+    freePtr(scratch1);
+  }
+  freeRef(inputCont);
+#  ifndef RABALDR_PIN_INSTANCE
+  freePtr(instance);
+#  endif
+
+  // Replace the operands with the output continuation.
+  for (uint32_t i = 0; i < numBound + 2; i++) {
+    dropValue();
+  }
+  pushRef(outputCont);
+  return true;
+}
+
 bool BaseCompiler::emitContNew() {
   uint32_t typeIndex;
   Nothing func;
@@ -12123,6 +12232,11 @@ bool BaseCompiler::emitBody() {
           return iter_.unrecognizedOpcode(&op);
         }
         CHECK_NEXT(emitResume());
+      case uint16_t(Op::ContBind):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitContBind());
 #endif
 
       // Locals and globals
