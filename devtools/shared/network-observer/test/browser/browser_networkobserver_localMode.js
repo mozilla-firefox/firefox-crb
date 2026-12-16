@@ -199,7 +199,9 @@ add_task(async function testLocalMode() {
     [TEST_404_URL],
     async pageUrl => {
       is(
-        content.browsingContext.docShell.currentDocumentChannel.responseStatus,
+        content.browsingContext.docShell.currentDocumentChannel.QueryInterface(
+          Ci.nsIHttpChannel
+        ).responseStatus,
         404,
         "The page has a 404 HTTP Response code"
       );
@@ -223,7 +225,9 @@ add_task(async function testLocalMode() {
     [TEST_URL_INVALID_PATH],
     async pageUrl => {
       is(
-        content.browsingContext.docShell.currentDocumentChannel.responseStatus,
+        content.browsingContext.docShell.currentDocumentChannel.QueryInterface(
+          Ci.nsIHttpChannel
+        ).responseStatus,
         404,
         "The page has a 404 HTTP Response code"
       );
@@ -247,7 +251,9 @@ add_task(async function testLocalMode() {
     [TEST_URL_INVALID_PATH_2],
     async pageUrl => {
       is(
-        content.browsingContext.docShell.currentDocumentChannel.responseStatus,
+        content.browsingContext.docShell.currentDocumentChannel.QueryInterface(
+          Ci.nsIHttpChannel
+        ).responseStatus,
         400,
         "The page has a 400 HTTP Response code"
       );
@@ -273,7 +279,9 @@ add_task(async function testLocalMode() {
     [TEST_UNICODE_PERCENT_ENCODED_URL],
     async pageUrl => {
       is(
-        content.browsingContext.docShell.currentDocumentChannel.responseStatus,
+        content.browsingContext.docShell.currentDocumentChannel.QueryInterface(
+          Ci.nsIHttpChannel
+        ).responseStatus,
         404,
         "The page has a 404 HTTP Response code"
       );
@@ -299,7 +307,9 @@ add_task(async function testLocalMode() {
     [TEST_MATCHING_PERCENT_ENCODED_URL],
     async pageUrl => {
       is(
-        content.browsingContext.docShell.currentDocumentChannel.responseStatus,
+        content.browsingContext.docShell.currentDocumentChannel.QueryInterface(
+          Ci.nsIHttpChannel
+        ).responseStatus,
         200,
         "The page has a 200 HTTP Response code"
       );
