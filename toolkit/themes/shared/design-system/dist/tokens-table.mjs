@@ -683,7 +683,6 @@ export const tokensTable = {
       value: "var(--color-accent-primary)",
       name: "--page-nav-button-indicator-background-color",
     },
-    { value: "var(--border-color)", name: "--page-nav-hr-background-color" },
     {
       value: {
         default: "color-mix(in lch, currentColor 8%, transparent)",
@@ -1343,6 +1342,10 @@ export const tokensTable = {
     {
       value: "var(--button-border-color-ghost-active)",
       name: "--page-nav-button-border-color-active",
+    },
+    {
+      value: { default: "var(--border-color)" },
+      name: "--page-nav-hr-border-color",
     },
     {
       value: {
@@ -5375,7 +5378,7 @@ export const variableLookupTable = {
   "page-nav-focus-padding": { default: "0px" },
   "page-nav-gap": "var(--space-large)",
   "page-nav-heading-logo-size": "var(--icon-size-large)",
-  "page-nav-hr-background-color": "var(--border-color)",
+  "page-nav-hr-border-color": { default: "var(--border-color)" },
   "page-nav-margin-block-start": "var(--page-space-block-start)",
   "page-nav-margin-inline-start": "40px",
   "promo-background-color": {

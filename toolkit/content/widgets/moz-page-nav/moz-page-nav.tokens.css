@@ -33,7 +33,7 @@
     --page-nav-focus-padding: 0px;
     --page-nav-gap: var(--space-large);
     --page-nav-heading-logo-size: var(--icon-size-large);
-    --page-nav-hr-background-color: var(--border-color);
+    --page-nav-hr-border-color: var(--border-color);
     --page-nav-margin-block-start: var(--page-space-block-start);
     --page-nav-margin-inline-start: 40px;
   }
@@ -53,7 +53,7 @@
       --page-nav-button-text-color-selected: var(--button-text-color-primary);
       --page-nav-focus-outline-offset: var(--focus-outline-offset);
       --page-nav-focus-padding: calc(var(--focus-outline-offset) + var(--focus-outline-width));
-      --page-nav-hr-background-color: var(--border-color-deemphasized);
+      --page-nav-hr-border-color: var(--border-color-deemphasized);
     }
 
     @layer tokens-forced-colors-nova {

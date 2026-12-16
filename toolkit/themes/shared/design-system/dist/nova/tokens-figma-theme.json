@@ -714,7 +714,7 @@
     "dark": "{Theme$button/text/color/primary}",
     "forcedColors": "{Theme$button/text/color/selected}"
   },
-  "page-nav/hr/background/color": {
+  "page-nav/hr/border/color": {
     "light": "{Theme$border/color/deemphasized}",
     "dark": "{Theme$border/color/deemphasized}",
     "forcedColors": "{Theme$border/color/deemphasized}"
