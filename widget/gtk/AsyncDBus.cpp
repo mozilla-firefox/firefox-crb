@@ -64,6 +64,35 @@ RefPtr<DBusCallPromise> DBusProxyCall(GDBusProxy* aProxy, const char* aMethod,
   return promise.forget();
 }
 
+static void ConnectionCallCallback(GObject* aSourceObject,
+                                   GAsyncResult* aResult, gpointer aUserData) {
+  RefPtr<DBusCallPromise::Private> promise =
+      dont_AddRef(static_cast<DBusCallPromise::Private*>(aUserData));
+  GUniquePtr<GError> error;
+  RefPtr<GVariant> result = dont_AddRef(g_dbus_connection_call_finish(
+      G_DBUS_CONNECTION(aSourceObject), aResult, getter_Transfers(error)));
+  if (result) {
+    promise->Resolve(std::move(result), __func__);
+  } else {
+    promise->Reject(std::move(error), __func__);
+  }
+  nsAppShell::DBusConnectionCheck();
+}
+
+RefPtr<DBusCallPromise> DBusConnectionCall(
+    GDBusConnection* aConnection, const char* aBusName,
+    const char* aObjectPath, const char* aInterfaceName, const char* aMethod,
+    GVariant* aArgs, const GVariantType* aReplyType, GDBusCallFlags aFlags,
+    gint aTimeout, GCancellable* aCancellable) {
+  auto promise = MakeRefPtr<DBusCallPromise::Private>(__func__);
+  nsAppShell::DBusConnectionCheck();
+  g_dbus_connection_call(aConnection, aBusName, aObjectPath, aInterfaceName,
+                         aMethod, aArgs, aReplyType, aFlags, aTimeout,
+                         aCancellable, ConnectionCallCallback,
+                         do_AddRef(promise).take());
+  return promise.forget();
+}
+
 static void ProxyCallWithUnixFDListCallback(GObject* aSourceObject,
                                             GAsyncResult* aResult,
                                             gpointer aUserData) {

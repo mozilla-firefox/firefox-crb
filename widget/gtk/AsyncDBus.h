@@ -35,6 +35,12 @@ RefPtr<DBusCallPromise> DBusProxyCall(GDBusProxy*, const char* aMethod,
                                       gint aTimeout = -1,
                                       GCancellable* = nullptr);
 
+RefPtr<DBusCallPromise> DBusConnectionCall(
+    GDBusConnection*, const char* aBusName, const char* aObjectPath,
+    const char* aInterfaceName, const char* aMethod, GVariant* aArgs,
+    const GVariantType* aReplyType, GDBusCallFlags, gint aTimeout = -1,
+    GCancellable* = nullptr);
+
 RefPtr<DBusCallFDListPromise> DBusProxyCallWithUnixFDList(
     GDBusProxy*, const char* aMethod, GVariant* aArgs, GDBusCallFlags,
     gint aTimeout = -1, GUnixFDList* = nullptr, GCancellable* = nullptr);

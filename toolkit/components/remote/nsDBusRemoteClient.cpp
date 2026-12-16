@@ -11,6 +11,9 @@
 #include "nsPrintfCString.h"
 #include "mozilla/GUniquePtr.h"
 #include "nsAppShell.h"
+#include "mozilla/GRefPtr.h"
+#include "mozilla/widget/AsyncDBus.h"
+#include "nsThreadUtils.h"
 
 #include <dbus/dbus.h>
 
@@ -25,8 +28,9 @@ static mozilla::LazyLogModule sRemoteLm("nsDBusRemoteClient");
 
 using namespace mozilla;
 
-nsDBusRemoteClient::nsDBusRemoteClient(nsACString& aStartupToken)
-    : mStartupToken(aStartupToken) {
+nsDBusRemoteClient::nsDBusRemoteClient(nsACString& aStartupToken,
+                                       bool aBlocking)
+    : mStartupToken(aStartupToken), mBlocking(aBlocking) {
   LOG("nsDBusRemoteClient::nsDBusRemoteClient");
 }
 
@@ -126,20 +130,52 @@ nsresult nsDBusRemoteClient::DoSendDBusCommandLine(const char* aProfile,
   LOG("  DBus interface: %s\n", remoteInterfaceName.get());
 
   nsAppShell::DBusConnectionCheck();
-  RefPtr<GDBusProxy> proxy = dont_AddRef(g_dbus_proxy_new_for_bus_sync(
-      G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_NONE, nullptr,
-      destinationName.get(), pathName.get(), remoteInterfaceName.get(), nullptr,
-      nullptr));
-  if (!proxy) {
-    LOG("  failed to create DBus proxy");
+  GUniquePtr<GError> error;
+  RefPtr<GDBusConnection> connection = dont_AddRef(
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, getter_Transfers(error)));
+  if (!connection) {
+    LOG("  failed to get DBus session bus: %s", error->message);
     return NS_ERROR_FAILURE;
   }
 
-  GUniquePtr<GError> error;
-  RefPtr<GVariant> reply = dont_AddRef(g_dbus_proxy_call_sync(
-      proxy, "OpenURL",
-      g_variant_new_from_data(G_VARIANT_TYPE("(ay)"), aBuffer, aLength, true,
-                              nullptr, nullptr),
+  GVariant* commandLine =
+      g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, aBuffer, aLength, 1);
+  RefPtr<GVariant> params =
+      dont_AddRef(g_variant_ref_sink(g_variant_new_tuple(&commandLine, 1)));
+
+  if (!mBlocking) {
+    // The target instance may be blocked waiting on us, so only the bus
+    // daemon is queried synchronously and OpenURL is sent without waiting.
+    RefPtr<GVariant> hasOwner = dont_AddRef(g_dbus_connection_call_sync(
+        connection, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "NameHasOwner",
+        g_variant_new("(s)", destinationName.get()), G_VARIANT_TYPE("(b)"),
+        G_DBUS_CALL_FLAGS_NONE, -1, nullptr, getter_Transfers(error)));
+    gboolean owned = false;
+    if (hasOwner) {
+      g_variant_get(hasOwner, "(b)", &owned);
+    }
+    if (!owned) {
+      LOG("  no running instance");
+      return NS_ERROR_NOT_AVAILABLE;
+    }
+
+    widget::DBusConnectionCall(connection, destinationName.get(),
+                               pathName.get(), remoteInterfaceName.get(),
+                               "OpenURL", params, nullptr,
+                               G_DBUS_CALL_FLAGS_NONE)
+        ->Then(
+            GetCurrentSerialEventTarget(), __func__,
+            [](RefPtr<GVariant>&&) {},
+            [](GUniquePtr<GError>&& aError) {
+              LOG("  failed to OpenURL: %s", aError->message);
+            });
+    return NS_OK;
+  }
+
+  RefPtr<GVariant> reply = dont_AddRef(g_dbus_connection_call_sync(
+      connection, destinationName.get(), pathName.get(),
+      remoteInterfaceName.get(), "OpenURL", params, nullptr,
       G_DBUS_CALL_FLAGS_NONE, -1, nullptr, getter_Transfers(error)));
 #ifdef MOZ_LOGGING
   if (!reply) {
