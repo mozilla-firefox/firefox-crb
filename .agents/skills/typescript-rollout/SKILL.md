@@ -369,9 +369,15 @@ typeof BrowserWindow`; it is a global script, not a module, and a type alias and
 a namespace can share a name. A consuming project names the file in its tsconfig
 `include` and uses `BrowserWindow` with no alias. `browser-window.d.ts` declares
 the real globals. It references the namespace file and types each global as
-`BrowserWindow["name"]`. So a new global needs one line in each file, because
-TypeScript cannot turn a type's members into global bindings. Type a new member
-from its module where one exists. Where a global is a class instance (e.g.
+`BrowserWindow["name"]`. `./mach ts update` generates the namespace members for
+the globals of `browser.js` from its declarations and JSDoc, so give such a
+global JSDoc and rerun the command
+(`docs/code-quality/typescript/bestPractices.md`, sections "Browser Window
+Values", names the JSDoc the generated declarations need). A global from another
+window script needs a line in the namespace file, and either kind needs one in
+`browser-window.d.ts`, because TypeScript cannot turn a type's members into
+global bindings. Type a new member from its module where one exists. Where a
+global is a class instance (e.g.
 `gBrowser`), declare a type of the class's name beside the value, or
 `{Tabbrowser}` in JSDoc resolves to the value and gives you the constructor's
 type. System modules the window imports (e.g. `AppConstants`, `SessionStore`)
