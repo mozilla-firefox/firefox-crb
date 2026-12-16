@@ -14,9 +14,18 @@ thread_local TLSThread TLSThread::sThread;
 thread_local uintptr_t TLSThread::sThreadStatus;
 #endif
 
+#if MOZJEMALLOC_USE_PTHREAD
+void TLSThread::DestroyThread(void* aThread) {
+  if (aThread) {
+    delete reinterpret_cast<TLSThread*>(aThread);
+  }
+  pthread_setspecific(sThreadKey, nullptr);
+}
+#endif
+
 bool TLSThread::Init() {
 #if MOZJEMALLOC_USE_PTHREAD
-  bool res = 0 == pthread_key_create(&TLSThread::sThreadKey, nullptr);
+  bool res = 0 == pthread_key_create(&TLSThread::sThreadKey, DestroyThread);
   MOZ_ASSERT(res);
   if (!res) {
     return false;
