@@ -152,6 +152,11 @@ class TLSData : public BaseAllocClass {
 // looked up in these arrays to find that thread's copy.
 class TLSThread : public BaseAllocClass {
  private:
+#ifdef MOZ_DEBUG
+  static constexpr uint32_t TLS_THREAD_MAGIC = 0x8A5FD969;
+  uint32_t mMagic = TLS_THREAD_MAGIC;
+#endif
+
   BaseArray<mozilla::UniquePtr<TLSData>> mData;
 
   // At some point we need to connect to the platform's thread local support
@@ -196,6 +201,11 @@ class TLSThread : public BaseAllocClass {
  public:
   constexpr TLSThread() {}
   ~TLSThread() {
+    MOZ_ASSERT(mMagic == TLS_THREAD_MAGIC);
+#ifdef MOZ_DEBUG
+    mMagic = 0;
+#endif
+
     // The status should point to this object, but sometimes the status may
     // be cleared before this destructor gets to run, in that case it'll
     // look uninitialised.  Setting it to destroyed will (unless it gets
@@ -295,6 +305,7 @@ class TLSThread : public BaseAllocClass {
 #else
         MOZ_ASSERT(thread == &sThread);
 #endif
+        MOZ_ASSERT(thread->mMagic == TLS_THREAD_MAGIC);
 
         return thread;
       }
