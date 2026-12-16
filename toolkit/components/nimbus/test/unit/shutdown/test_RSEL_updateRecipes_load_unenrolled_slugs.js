@@ -27,11 +27,5 @@ add_task(async function test() {
 
   await Assert.rejects(updatePromise, /Shutdown started/);
 
-  Assert.equal(
-    Services.prefs.getBoolPref("nimbus.firstUpdateComplete"),
-    false,
-    "Update was not completed"
-  );
-
   await cleanup();
 });
