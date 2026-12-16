@@ -197,7 +197,15 @@ def stage_typelibs(topsrcdir, python, inputs_dir, stage_dir, log):
         shutil.copy(mozpath.join(inputs_dir, "lib.gecko.glean.d.ts"), generated_dir)
         if rv := emit_subs(topsrcdir, inputs_dir, mozpath.join(stage_dir, "subs"), log):
             return rv
-        return paths.result()
+        if rv := paths.result():
+            return rv
+    return node(
+        topsrcdir,
+        "build_browser_window",
+        topsrcdir,
+        mozpath.join(generated_dir, "lib.gecko.browser-window.d.ts"),
+        stage_dir,
+    )
 
 
 def node(topsrcdir, script, *args):
