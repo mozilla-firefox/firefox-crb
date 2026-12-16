@@ -11014,6 +11014,415 @@ bool BaseCompiler::emitCallBuiltinModuleFunc() {
 //
 // Stack switching.
 
+// A switch needs the three scratch registers the shared emitters take on top
+// of the instance, the continuation and the handler, which is six registers --
+// the same set the optimizing tier's LWasmSuspend and LWasmResume ask for. A
+// 32 bit target has barely that many, so the scratches are the ones the
+// optimizing tier pins with tempFixed, and they are claimed before anything
+// else can take them.
+//
+// One of them may be a register the value stack's allocator does not know
+// about: on x86 ABINonArgReg1 is baseline's own private scratch, and x86 has
+// exactly six registers that are neither the stack nor the frame pointer, so
+// the switch does not fit unless that one is used as well. Such a register
+// needs no claiming, and must not be freed, or the allocator would start
+// handing it out.
+#  ifdef RABALDR_SCRATCH_I32
+static constexpr bool ScratchIsSwitchScratch(Register r) {
+  return r == RabaldrScratchI32;
+}
+static_assert(!ScratchIsSwitchScratch(ABINonArgReg0) &&
+                  !ScratchIsSwitchScratch(ABINonArgReg2),
+              "at most the middle switch scratch may be baseline's own");
+#  else
+static constexpr bool ScratchIsSwitchScratch(Register r) { return false; }
+#  endif
+
+void BaseCompiler::needSwitchScratch(RegPtr r) {
+  if (!ScratchIsSwitchScratch(Register(r))) {
+    needPtr(r);
+  }
+}
+
+void BaseCompiler::freeSwitchScratch(RegPtr r) {
+  if (!ScratchIsSwitchScratch(Register(r))) {
+    freePtr(r);
+  }
+}
+
+// The shared switch emitters use the machine stack directly, so the stack has
+// to carry the wasm alignment when they are entered; the value stack does not
+// maintain it. `areaBytes` is the size of the switch areas the caller has yet
+// to reserve: a caller whose areas are all freed again within the instruction
+// passes their size, which puts the padding underneath them and lets the
+// ordinary stack height reset drop it. A caller whose area outlives the
+// instruction, as the backing store for values, reserves it first, passes
+// zero, and drops the returned padding itself.
+uint32_t BaseCompiler::alignStackForStackSwitch(uint32_t areaBytes) {
+  uint32_t pad = ComputeByteAlignment(
+      masm.framePushed() + areaBytes + sizeof(Frame), JitStackAlignment);
+  if (pad) {
+    fr.prepareStackResultArea(fr.stackHeight(), pad);
+  }
+  return pad;
+}
+
+// The byte size of a switch params/results area laid out the way
+// MWasmStackResultArea does: consecutive slots, of the same sizes the value
+// stack uses.
+static uint32_t SwitchAreaBytes(const ValTypeVector& types) {
+  uint32_t bytes = 0;
+  for (ValType type : types) {
+    bytes += MIRTypeToABIResultSize(type.toMIRType());
+  }
+  return bytes;
+}
+
+// True if this instruction is lexically inside a try or try_table block.
+bool BaseCompiler::inTryCode() {
+  for (size_t d = 0; d < iter_.controlStackDepth(); d++) {
+    LabelKind kind = iter_.controlKind(d);
+    if (kind == LabelKind::Try || kind == LabelKind::TryTable) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Stores the tag params a suspend hands to its handler into the handler's
+// params area, in reverse order, which is the order they come off the value
+// stack in. They follow the suspended continuation, which the caller has
+// already stored at offset zero. The layout must match what the resumer's
+// handler landing pad expects.
+void BaseCompiler::storeSuspendParams(const ValTypeVector& tagParams,
+                                      RegPtr paramsArea) {
+  uint32_t offset = MIRTypeToABIResultSize(MIRType::WasmAnyRef);
+
+  for (size_t i = tagParams.length(); i > 0; i--) {
+    ValType type = tagParams[i - 1];
+    Address dest(paramsArea, offset);
+    switch (type.kind()) {
+      case ValType::I32: {
+        RegI32 r = popI32();
+        masm.store32(r, dest);
+        freeI32(r);
+        break;
+      }
+      case ValType::I64: {
+        RegI64 r = popI64();
+        masm.store64(r, dest);
+        freeI64(r);
+        break;
+      }
+      case ValType::F32: {
+        RegF32 r = popF32();
+        masm.storeFloat32(r, dest);
+        freeF32(r);
+        break;
+      }
+      case ValType::F64: {
+        RegF64 r = popF64();
+        masm.storeDouble(r, dest);
+        freeF64(r);
+        break;
+      }
+      case ValType::Ref: {
+        RegRef r = popRef();
+        masm.storePtr(r, dest);
+        freeRef(r);
+        break;
+      }
+#  ifdef ENABLE_JIT_SIMD
+      case ValType::V128: {
+        RegV128 r = popV128();
+        masm.storeUnalignedSimd128(r, dest);
+        freeV128(r);
+        break;
+      }
+#  endif
+      default:
+        MOZ_CRASH("bad suspend param type");
+    }
+    offset += MIRTypeToABIResultSize(type.toMIRType());
+  }
+}
+
+// Values arrive in a switch area in the layout the optimizing tier uses, where
+// an i32 defines only the low half of its slot. The value stack wants i32 slots
+// canonical (zero extended), so fix one up in place before the area becomes the
+// backing store for the value.
+void BaseCompiler::canonicalizeSwitchAreaI32(uint32_t height) {
+  Address slot(FramePointer, -int32_t(height));
+  RegI32 temp = needI32();
+  masm.load32(slot, temp);
+  masm.storePtr(temp, slot);
+  freeI32(temp);
+}
+
+// A switch area arrives in the layout the optimizing tier uses, which is
+// declaration order: the first value at the lowest address. The value stack is
+// the machine stack, and popping a memory-resident value takes it from the top,
+// so the value stack needs the opposite: the last value at the lowest address.
+// Reverse the area's slots, using a scratch area below it so that no move
+// overlaps.
+void BaseCompiler::reverseSwitchAreaSlots(const ValTypeVector& types,
+                                          uint32_t areaBase,
+                                          uint32_t areaBytes) {
+  uint32_t scratchBase = fr.prepareStackResultArea(fr.stackHeight(), areaBytes);
+  RegI32 temp = needI32();
+
+  auto slotAddress = [](uint32_t base, uint32_t offset) {
+    return Address(FramePointer, -int32_t(base) + int32_t(offset));
+  };
+
+  // Each value's slot goes to the mirrored offset in the scratch area, ...
+  uint32_t offset = 0;
+  for (ValType type : types) {
+    uint32_t size = MIRTypeToABIResultSize(type.toMIRType());
+    uint32_t mirrored = areaBytes - offset - size;
+    for (uint32_t i = 0; i < size; i += sizeof(uint32_t)) {
+      masm.load32(slotAddress(areaBase, offset + i), temp);
+      masm.store32(temp, slotAddress(scratchBase, mirrored + i));
+    }
+    offset += size;
+  }
+
+  // ... and the scratch area then goes back over the original as a block.
+  for (uint32_t i = 0; i < areaBytes; i += sizeof(uint32_t)) {
+    masm.load32(slotAddress(scratchBase, i), temp);
+    masm.store32(temp, slotAddress(areaBase, i));
+  }
+
+  freeI32(temp);
+  fr.popBytes(areaBytes);
+}
+
+// Hands the values another stack wrote into a switch area to the value stack,
+// after reverseSwitchAreaSlots has put them in the value stack's order. The
+// area doubles as the backing store for them: its layout uses the same slot
+// sizes the value stack does.
+bool BaseCompiler::pushSwitchAreaValues(const ValTypeVector& types,
+                                        uint32_t areaBase, uint32_t areaBytes) {
+  if (!stk_.reserve(stk_.length() + types.length())) {
+    return false;
+  }
+
+  uint32_t offset = 0;
+  for (ValType type : types) {
+    uint32_t size = MIRTypeToABIResultSize(type.toMIRType());
+    uint32_t height = areaBase - (areaBytes - offset - size);
+    if (type.kind() == ValType::I32) {
+      canonicalizeSwitchAreaI32(height);
+    }
+    Stk v = Stk::StackResult(type, height);
+    push(v);
+    if (v.kind() == Stk::MemRef) {
+      stackMapGenerator_.memRefsOnStk++;
+    }
+    offset += size;
+  }
+  return true;
+}
+
+bool BaseCompiler::emitSuspend() {
+  uint32_t tagIndex;
+  BaseNothingVector suspendParams{};
+  if (!iter_.readSuspend(&tagIndex, &suspendParams)) {
+    return false;
+  }
+
+  const TagType& tagType = *codeMeta_.tags[tagIndex].type;
+  const ValTypeVector& tagParams = tagType.argTypes();
+  const ValTypeVector& tagResults = tagType.resultTypes();
+
+  // Alloc sites are read in the same order as Ion does.
+  uint32_t allocSiteIndex;
+  if (!readAllocSiteIndex(&allocSiteIndex)) {
+    return false;
+  }
+
+  if (deadCode_) {
+    return true;
+  }
+
+  // A resume_throw that raises an exception at this suspension point is
+  // routed to an enclosing catch through the try note, which in baseline
+  // covers the whole try body.
+
+  // Allocate the continuation that will hold our stack while suspended. This
+  // syncs the value stack, so the tag params are in memory afterwards, and
+  // returns the continuation in a register.
+  pushPtr(loadAllocSiteInstanceData(allocSiteIndex));
+  if (!emitInstanceCall(SASigContNewEmpty)) {
+    return false;
+  }
+
+  // Spill the continuation as well: on x86 and x64 the register the call
+  // returned it in is one of the fixed scratches claimed below.
+  sync();
+
+  RegPtr instance = RegPtr(InstanceReg);
+#  ifndef RABALDR_PIN_INSTANCE
+  needPtr(instance);
+#  endif
+  fr.loadInstancePtr(instance);
+
+  // See the comment on needSwitchScratch: these are the registers the shared
+  // code is written against, and they are claimed before anything else can
+  // take them.
+  RegPtr scratch1 = RegPtr(ABINonArgReg0);
+  RegPtr scratch2 = RegPtr(ABINonArgReg1);
+  RegPtr scratch3 = RegPtr(ABINonArgReg2);
+  needSwitchScratch(scratch1);
+  needSwitchScratch(scratch2);
+  needSwitchScratch(scratch3);
+
+  // Find the handler for this tag. Its scratches are unconstrained, so they
+  // can be the same three, and `handler` doubles as one of them, which
+  // EmitFindHandler only moves into the output at the very end.
+  RegPtr handler = needPtr();
+  {
+    RegRef tag = needRef();
+    loadTag(instance, tagIndex, tag);
+
+    Label found;
+    Label notFound;
+    wasm::EmitFindHandler(masm, instance, tag, handler, scratch1, scratch2,
+                          handler, scratch3, &notFound);
+    masm.jump(&found);
+    masm.bind(&notFound);
+    trap(Trap::NullPointerDereference);
+    masm.bind(&found);
+    freeRef(tag);
+  }
+
+  // Store the values for the handler into its params area. This consumes the
+  // params off the value stack, so it has to happen before anything else is
+  // allocated on the machine stack.
+  //
+  // The continuation is stored first, and then its register is given up along
+  // with one of the switch scratches while the params are popped, since a 32
+  // bit target has no register to spare and popping an i64 param needs two.
+  // The continuation is read back out of the area afterwards.
+  masm.loadPtr(Address(handler, offsetof(wasm::Handler, target) +
+                                    offsetof(wasm::SwitchTarget, fullParamsArea)),
+               scratch1);
+  {
+    RegRef cont = popRef();
+    masm.storePtr(cont, Address(scratch1, 0));
+    freeRef(cont);
+  }
+  freeSwitchScratch(scratch3);
+  storeSuspendParams(tagParams, scratch1);
+  needSwitchScratch(scratch3);
+  RegRef suspendedCont = needRef();
+  masm.loadPtr(Address(scratch1, 0), suspendedCont);
+
+  // Reserve the area the resumer will write the tag results into. It stays
+  // allocated across the switch; its FP relative base is advertised to the
+  // resumer by EmitSuspend. The base is the area's FP relative end: a value at
+  // area offset `o` lives at FP - base + o. The area becomes the backing store
+  // for those results, so it has to be the one next to the stack pointer when
+  // the switch returns: the alignment padding goes on top of it and is dropped
+  // below.
+  uint32_t resultsBytes = SwitchAreaBytes(tagResults);
+  uint32_t suspendResultsAreaBase = 0;
+  if (resultsBytes > 0) {
+    suspendResultsAreaBase =
+        fr.prepareStackResultArea(fr.stackHeight(), resultsBytes);
+  }
+  uint32_t alignPad = alignStackForStackSwitch(0);
+  masm.assertStackAlignment(WasmStackAlignment);
+
+  // A cont.bind can store ref tag results into the area while we are
+  // suspended, so its ref slots are traced from the suspend on (see the
+  // stackmap below) and start out null. EmitSuspend clobbers scratch1 anyway.
+  if (!stk_.reserve(stk_.length() + tagResults.length())) {
+    return false;
+  }
+  uint32_t areaRefs = 0;
+  {
+    uint32_t offset = 0;
+    for (ValType type : tagResults) {
+      Stk v = Stk::StackResult(type, suspendResultsAreaBase - offset);
+      if (v.kind() == Stk::MemRef) {
+        fr.storeImmediatePtrToStack(intptr_t(0), v.offs(), scratch1);
+        areaRefs++;
+      }
+      offset += MIRTypeToABIResultSize(type.toMIRType());
+    }
+  }
+
+  CodeOffset suspendCodeOffset;
+  uint32_t suspendFramePushed;
+  wasm::EmitSuspend(
+      masm, instance, suspendedCont, handler, scratch1, scratch2, scratch3,
+      CallSiteDesc(bytecodeOffset(), CallSiteKind::StackSwitch),
+      &suspendCodeOffset, &suspendFramePushed, suspendResultsAreaBase);
+  if (masm.oom()) {
+    return false;
+  }
+
+  // The stackmap for the suspended frame must cover the SwitchTarget that
+  // EmitSuspend leaves on the stack while we are suspended, which is above
+  // the frame we have now that it has been freed again. Size the map by
+  // pretending the SwitchTarget is still there, the way the optimizing tier
+  // does with setFramePushedAtStackMapBase.
+  uint32_t framePushedAfterSuspend = masm.framePushed();
+  MOZ_ASSERT(suspendFramePushed >= framePushedAfterSuspend);
+  //
+  // The ref slots of the results area are added to the value stack for the
+  // map only, at the offsets the resumer writes them to.
+  if (areaRefs > 0) {
+    uint32_t offset = 0;
+    for (ValType type : tagResults) {
+      Stk v = Stk::StackResult(type, suspendResultsAreaBase - offset);
+      if (v.kind() == Stk::MemRef) {
+        push(v);
+        stackMapGenerator_.memRefsOnStk++;
+      }
+      offset += MIRTypeToABIResultSize(type.toMIRType());
+    }
+  }
+  masm.setFramePushed(suspendFramePushed);
+  bool createdMap =
+      createStackMap(Nothing() /* the switch resumes */, suspendCodeOffset);
+  masm.setFramePushed(framePushedAfterSuspend);
+  popValueStackBy(areaRefs);
+  if (!createdMap) {
+    return false;
+  }
+
+  freeSwitchScratch(scratch3);
+  freeSwitchScratch(scratch2);
+  freeSwitchScratch(scratch1);
+  freePtr(handler);
+  freeRef(suspendedCont);
+
+  // Only InstanceReg is live after the switch back.
+  fr.loadInstancePtr(instance);
+#  ifndef RABALDR_PIN_INSTANCE
+  freePtr(instance);
+#  endif
+  masm.loadWasmPinnedRegsFromInstance();
+
+  if (alignPad) {
+    fr.popBytes(alignPad);
+  }
+
+  // The resumer wrote the tag results into our results area before switching
+  // back; hand them to the value stack as memory-resident values.
+  if (resultsBytes > 0) {
+    reverseSwitchAreaSlots(tagResults, suspendResultsAreaBase, resultsBytes);
+    if (!pushSwitchAreaValues(tagResults, suspendResultsAreaBase,
+                              resultsBytes)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool BaseCompiler::emitContNew() {
   uint32_t typeIndex;
   Nothing func;
@@ -11344,6 +11753,11 @@ bool BaseCompiler::emitBody() {
           return iter_.unrecognizedOpcode(&op);
         }
         CHECK_NEXT(emitContNew());
+      case uint16_t(Op::Suspend):
+        if (!codeMeta_.stackSwitchingEnabled()) {
+          return iter_.unrecognizedOpcode(&op);
+        }
+        CHECK_NEXT(emitSuspend());
 #endif
 
       // Locals and globals
