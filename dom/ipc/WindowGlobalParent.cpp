@@ -30,6 +30,7 @@
 #include "mozilla/ServoStyleSet.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StorageAccessAPIHelper.h"
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/dom/BrowserBridgeParent.h"
 #include "mozilla/dom/BrowserHost.h"
@@ -1861,6 +1862,58 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvReloadWithHttpsOnlyException() {
   RefPtr<CanonicalBrowsingContext> topBC = BrowsingContext()->Top();
   topBC->LoadURI(loadState, /* setNavigating */ true);
 
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvRequestStorageAccess(
+    const ContentBlockingNotifier::StorageAccessPermissionGrantedReason&
+        aReason,
+    Tainted<RefPtr<nsIPrincipal>>&& aTrackingPrincipal, bool aHasUserActivation,
+    bool aRequireUserActivation, bool aFrameOnly, bool aQueryOnly,
+    const Maybe<bool>& aHadPriorUserInteraction,
+    RequestStorageAccessResolver&& aResolve) {
+  // Only the privileged API names a grantee, and the child only sends one it
+  // built from the caller's origin with this document's origin attributes.
+  if (!MOZ_IS_VALID(
+          aTrackingPrincipal,
+          aReason !=
+                  ContentBlockingNotifier::ePrivilegeStorageAccessForOriginAPI
+              ? !aTrackingPrincipal
+              : aTrackingPrincipal &&
+                    aTrackingPrincipal->GetIsContentPrincipal() &&
+                    aTrackingPrincipal->OriginAttributesRef() ==
+                        mDocumentPrincipal->OriginAttributesRef())) {
+    return IPC_FAIL(this,
+                    "Invalid tracking principal for a storage access request");
+  }
+  RefPtr<nsIPrincipal> trackingPrincipal =
+      MOZ_NO_VALIDATE(aTrackingPrincipal, "Validated above");
+
+  if (aQueryOnly) {
+    // permissions.query asks only whether this window already holds a grant.
+    uint32_t action = nsIPermissionManager::UNKNOWN_ACTION;
+    if (WindowGlobalParent* top = TopWindowContext()) {
+      (void)AntiTrackingUtils::TestStoragePermissionInParent(
+          top->DocumentPrincipal(), DocumentPrincipal(), &action);
+    }
+    aResolve(action == nsIPermissionManager::ALLOW_ACTION
+                 ? StorageAccessAPIHelper::StorageAccessRequestResult::eAllowed
+                 : StorageAccessAPIHelper::StorageAccessRequestResult::eDenied);
+    return IPC_OK();
+  }
+
+  StorageAccessAPIHelper::DecideStorageAccessRequestOnParentProcess(
+      this, aReason, trackingPrincipal, aHasUserActivation,
+      aRequireUserActivation, aFrameOnly, aHadPriorUserInteraction)
+      ->Then(GetCurrentSerialEventTarget(), __func__,
+             [aResolve = std::move(aResolve)](
+                 const StorageAccessAPIHelper::StorageAccessRequestPromise::
+                     ResolveOrRejectValue& aValue) {
+               aResolve(aValue.IsResolve()
+                            ? aValue.ResolveValue()
+                            : StorageAccessAPIHelper::
+                                  StorageAccessRequestResult::eDenied);
+             });
   return IPC_OK();
 }
 
