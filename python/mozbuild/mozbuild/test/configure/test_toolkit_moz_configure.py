@@ -251,6 +251,8 @@ class TestToolkitMozConfigure(BaseConfigureTest):
             dep = sandbox._depends[sandbox["readelf"]]
             sandbox._dependency_overrides[dep] = "/usr/bin/readelf"
 
+            if "--enable-bolt" in args:
+                sandbox._value_for(sandbox["bolt"])
             return (
                 sandbox._value_for(sandbox["select_linker"]).KIND,
                 sandbox._value_for(sandbox["pack_relative_relocs_flags"]),
@@ -283,6 +285,11 @@ class TestToolkitMozConfigure(BaseConfigureTest):
             ),
             ("bfd", None, "legacy"),
         )
+        self.assertEqual(
+            get_values(mockcc, readelf, ["--enable-bolt"]), ("lld", None, "relr")
+        )
+        with self.assertRaises(SystemExit):
+            get_values(mockcc, readelf, ["--enable-bolt", "--enable-linker=bfd"])
 
         for mockcc, readelf in (
             # Linker doesn't support pack-relative-relocs. Glibc is old.
