@@ -2937,12 +2937,19 @@ where
             // We need to make sure that the requested pseudo element type
             // matches the selector pseudo element type before proceeding.
             let selector_pseudo = selector.pseudo_element()?;
-            // The element here is used to get the active view transition (for
-            // view-transition-class), so passing the originating element is fine here.
-            if !pseudo.matches(selector_pseudo, &element) {
-                return None;
+            // An element-backed pseudo-element, such as a ::cue node, is matched
+            // on the pseudo-element itself, as styling does. Then the matcher
+            // checks the argument of the pseudo-element with its matching context.
+            let is_element_backed_pseudo = pseudo.is_element_backed()
+                && element.implemented_pseudo_element().as_ref() == Some(&pseudo);
+            if !is_element_backed_pseudo {
+                // The element here is used to get the active view transition (for
+                // view-transition-class), so passing the originating element is fine here.
+                if !pseudo.matches(selector_pseudo, &element, None) {
+                    return None;
+                }
+                matching_mode = MatchingMode::ForStatelessPseudoElement;
             }
-            matching_mode = MatchingMode::ForStatelessPseudoElement;
         },
         None => {
             // Do not attempt to match if a pseudo element is requested and
@@ -4666,7 +4673,7 @@ pub extern "C" fn Servo_ResolvePseudoStyle(
     )
     .expect("ResolvePseudoStyle with a non-pseudo?");
 
-    let matching_fn = |pseudo: &PseudoElement| pseudo_element.matches(pseudo, &element);
+    let matching_fn = |pseudo: &PseudoElement| pseudo_element.matches(pseudo, &element, None);
 
     let global_style_data = &*GLOBAL_STYLE_DATA;
     let guard = global_style_data.shared_lock.read();
@@ -7310,7 +7317,7 @@ pub extern "C" fn Servo_ResolveStyleLazily(
     );
 
     let matching_fn = |pseudo_selector: &PseudoElement| match pseudo_element {
-        Some(ref p) => p.matches(pseudo_selector, &element),
+        Some(ref p) => p.matches(pseudo_selector, &element, None),
         _ => false,
     };
 
