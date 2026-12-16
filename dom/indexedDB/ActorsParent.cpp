@@ -1536,6 +1536,8 @@ class ConnectionPool final {
 
   void Finish(uint64_t aTransactionId, FinishCallback* aCallback);
 
+  int64_t GetReusableConnectionDirectoryLockId(const nsACString& aDatabaseId) const;
+
   void CloseDatabaseWhenIdle(const nsACString& aDatabaseId) {
     (void)CloseDatabaseWhenIdleInternal(aDatabaseId);
   }
@@ -1638,6 +1640,7 @@ struct ConnectionPool::DatabaseInfo final {
   const nsCString mDatabaseId;
   const quota::OriginMetadata mOriginMetadata;
   RefPtr<DatabaseConnection> mConnection;
+  Atomic<int64_t> mConnectionDirectoryLockId{-1};
   // Held while the connection is being closed, since closing may write to the
   // database.
   Maybe<quota::WriteLease> mCloseWriteLease;
@@ -2437,7 +2440,7 @@ class Database final : public PBackgroundIDBDatabaseParent,
 
   void MaybeCloseConnection();
 
-  void ConnectionClosedCallback();
+  void FinishClose();
 
   void CleanupMetadata();
 
@@ -8059,6 +8062,7 @@ ConnectionPool::GetOrCreateConnection(const Database& aDatabase) {
   QM_TRY(MOZ_TO_RESULT(connection->Init()));
 
   dbInfo->mConnection = connection;
+  dbInfo->mConnectionDirectoryLockId = aDatabase.DirectoryLockId();
 
   IDB_DEBUG_LOG(("ConnectionPool created connection 0x%p for '%s'",
                  dbInfo->mConnection.get(),
@@ -8608,6 +8612,7 @@ void ConnectionPool::NoteClosedDatabase(DatabaseInfo& aDatabaseInfo) {
 
   AUTO_PROFILER_LABEL("ConnectionPool::NoteClosedDatabase", DOM);
 
+  aDatabaseInfo.mConnectionDirectoryLockId = -1;
   aDatabaseInfo.mClosing = false;
   aDatabaseInfo.mCloseWriteLease.reset();
 
@@ -8770,6 +8775,17 @@ void ConnectionPool::CloseDatabase(DatabaseInfo& aDatabaseInfo) const {
             MOZ_ALWAYS_SUCCEEDS(aDatabaseInfo.Dispatch(
                 MakeAndAddRef<CloseConnectionRunnable>(aDatabaseInfo)));
           });
+}
+
+int64_t ConnectionPool::GetReusableConnectionDirectoryLockId(
+    const nsACString& aDatabaseId) const {
+  AssertIsOnOwningThread();
+
+  const DatabaseInfo* info = mDatabases.Get(aDatabaseId);
+  if (!info || info->mClosing || info->mCloseOnIdle || mShutdownRequested) {
+    return -1;
+  }
+  return info->mConnectionDirectoryLockId;
 }
 
 bool ConnectionPool::CloseDatabaseWhenIdleInternal(
@@ -9888,14 +9904,26 @@ bool Database::CloseInternal() {
 
   mClosed.Flip();
 
-  if (gConnectionPool) {
-    gConnectionPool->CloseDatabaseWhenIdle(Id());
-  }
-
   DatabaseActorInfo* info;
   MOZ_ALWAYS_TRUE(gLiveDatabaseHashtable->Get(Id(), &info));
 
   MOZ_ASSERT(info->mLiveDatabases.contains(this));
+
+  if (gConnectionPool) {
+    if (!IsInvalidated() && mTransactions.IsEmpty() &&
+        !info->mWaitingFactoryOp) {
+      const int64_t lockId =
+          gConnectionPool->GetReusableConnectionDirectoryLockId(Id());
+      // SQLite can still look up the opening actor's directory lock on WAL I/O.
+      for (Database* const database : info->mLiveDatabases) {
+        if (!database->IsClosed() && database->DirectoryLockId() == lockId) {
+          FinishClose();
+          return true;
+        }
+      }
+    }
+    gConnectionPool->CloseDatabaseWhenIdle(Id());
+  }
 
   if (info->mWaitingFactoryOp) {
     info->mWaitingFactoryOp->NoteDatabaseClosed(this);
@@ -9910,9 +9938,8 @@ void Database::MaybeCloseConnection() {
   AssertIsOnBackgroundThread();
 
   if (!mTransactions.Count() && IsClosed() && mDirectoryLockHandle) {
-    nsCOMPtr<nsIRunnable> callback =
-        NewRunnableMethod("dom::indexedDB::Database::ConnectionClosedCallback",
-                          this, &Database::ConnectionClosedCallback);
+    nsCOMPtr<nsIRunnable> callback = NewRunnableMethod(
+        "dom::indexedDB::Database::FinishClose", this, &Database::FinishClose);
 
     RefPtr<WaitForTransactionsHelper> helper =
         new WaitForTransactionsHelper(Id(), callback);
@@ -9920,7 +9947,7 @@ void Database::MaybeCloseConnection() {
   }
 }
 
-void Database::ConnectionClosedCallback() {
+void Database::FinishClose() {
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(mClosed);
   MOZ_ASSERT(!mTransactions.Count());
