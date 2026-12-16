@@ -4578,6 +4578,31 @@ void nsIFrame::BuildDisplayListForChild(nsDisplayListBuilder* aBuilder,
     clipState.SetClipChainForContainingBlockDescendants(nullptr);
   }
 
+  Maybe<DisplayListClipState::AutoSaveRestore> floatClipState;
+  if (child->IsFloating()) {
+    const nsBlockFrame* block = do_QueryFrame(child->GetParent());
+    const nsBlockFrame* clampRoot = block ? block->GetLineClampRoot() : nullptr;
+    if (clampRoot &&
+        !clampRoot->StyleDisplay()->mWebkitLineClamp.webkit_legacy) {
+      const nsRect contentRect = clampRoot->GetContentRectRelativeToSelf();
+      nsRect clipRect =
+          clampRoot->InkOverflowRectRelativeToSelf().Union(contentRect);
+      const WritingMode wm = clampRoot->GetWritingMode();
+      if (!wm.IsVertical()) {
+        clipRect.height = contentRect.YMost() - clipRect.y;
+      } else if (wm.IsVerticalRL()) {
+        clipRect.width = clipRect.XMost() - contentRect.x;
+        clipRect.x = contentRect.x;
+      } else {
+        clipRect.width = contentRect.XMost() - clipRect.x;
+      }
+      floatClipState.emplace(aBuilder);
+      floatClipState->ClipContainingBlockDescendants(
+          clipRect + aBuilder->ToReferenceFrame(clampRoot));
+      awayFromCommonPath = true;
+    }
+  }
+
   // Setup clipping for the parent's overflow:clip,
   // or overflow:hidden on elements that don't support scrolling (and therefore
   // don't create nsHTML/XULScrollFrame). This clipping needs to not clip
