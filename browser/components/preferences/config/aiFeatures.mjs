@@ -49,6 +49,8 @@ Preferences.addAll([
   { id: "browser.ml.chat.shortcuts.smartwindow", type: "bool" },
 
   // Smart Window
+  { id: "browser.smartwindow.actionsToolbar.enabled", type: "bool" },
+  { id: "browser.smartwindow.actionsToolbar.visible", type: "bool" },
   { id: "browser.smartwindow.apiKey", type: "string" },
   { id: "browser.smartwindow.enabled", type: "bool" },
   { id: "browser.smartwindow.endpoint", type: "string" },
@@ -821,6 +823,18 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "openSidebarByDefault",
   pref: "browser.smartwindow.sidebar.openByDefault",
+});
+
+Preferences.addSetting({
+  id: "smartActionsToolbarEnabled",
+  pref: "browser.smartwindow.actionsToolbar.enabled",
+});
+
+Preferences.addSetting({
+  id: "showSmartActionsToolbar",
+  pref: "browser.smartwindow.actionsToolbar.visible",
+  deps: ["smartActionsToolbarEnabled"],
+  visible: deps => deps.smartActionsToolbarEnabled.value,
 });
 
 Preferences.addSetting({
@@ -1653,6 +1667,11 @@ SettingGroupManager.registerGroups({
       {
         id: "openSidebarByDefault",
         l10nId: "ai-window-open-sidebar",
+        control: "moz-checkbox",
+      },
+      {
+        id: "showSmartActionsToolbar",
+        l10nId: "smart-actions-setting",
         control: "moz-checkbox",
       },
       {
