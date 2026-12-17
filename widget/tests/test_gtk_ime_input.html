@@ -438,5 +438,22 @@ add_task(function test_bug1505147() {
     {type:"keyup", key:"x"}
   ], "IBus dead key with unexpected asynchronous event");
 });
+
+// Resynthesized events which are missing IBUS_IGNORED_MASK or
+// FcitxKeyState_IgnoredMask shouldn't fire duplicate key events.
+add_task(function test_bug1516323() {
+  for (const contextID of ["ibus", "fcitx", "fcitx5"]) {
+    emulator.setContextID(contextID);
+    emulator.sendKeyPress({keyval: GDK_KEY_Return, time: 123}, true);
+    emulator.sendKeyPress({keyval: GDK_KEY_Return, time: 123}, false);
+    emulator.sendKeyRelease({keyval: GDK_KEY_Return, time: 234}, true);
+    emulator.sendKeyRelease({keyval: GDK_KEY_Return, time: 234}, false);
+    checkEvents([
+      {type:"keydown", key:"Enter"},
+      {type:"keyup", key:"Enter"},
+    ], `${contextID} synthesized event without ignored mask`);
+  }
+});
+
 </script>
 </body>
