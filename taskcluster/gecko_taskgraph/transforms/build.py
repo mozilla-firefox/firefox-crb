@@ -7,13 +7,16 @@ kind.
 """
 
 import copy
+import functools
 import logging
 import re
 
 from mozbuild.artifact_builds import JOB_CHOICES as ARTIFACT_JOBS
 from mozilla_taskgraph.util.attributes import release_level
+from taskcluster.exceptions import TaskclusterRestFailure
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
+from taskgraph.util.taskcluster import find_task_id, get_artifact
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -301,6 +304,72 @@ def use_profile_data(config, jobs):
                 )
             )
 
+        yield job
+
+
+def is_missing(e):
+    return isinstance(e, KeyError) or e.status_code == 404
+
+
+@functools.cache
+def find_bolt_profile_task(index_path):
+    try:
+        return find_task_id(index_path)
+    except (KeyError, TaskclusterRestFailure) as e:
+        if not is_missing(e):
+            raise
+        # Builds without a profile leave libxul unoptimized, which shouldn't
+        # fail the decision task.
+        logger.warning(f"No BOLT profile in {index_path}: {e}")
+        return ""
+
+
+@functools.cache
+def find_previous_bolt_profile_task(trust_domain, project, pushlog_id, label):
+    """Return the task of `label` in the graph of the closest of the previous
+    pushes that has one, or an empty string."""
+    for previous in range(pushlog_id - 1, max(pushlog_id - 6, 0), -1):
+        try:
+            decision = find_task_id(
+                f"{trust_domain}.v2.{project}.pushlog-id.{previous}.decision"
+            )
+            label_to_taskid = get_artifact(decision, "public/label-to-taskid.json")
+        except (KeyError, TaskclusterRestFailure) as e:
+            if not is_missing(e):
+                raise
+            continue
+        if label in label_to_taskid:
+            return label_to_taskid[label]
+    logger.warning(f"No {label} task in the pushes before {pushlog_id}")
+    return ""
+
+
+@transforms.add
+def use_bolt_profile(config, jobs):
+    """Pick the profile at decision time, so that the task definition records
+    it. `previous-push` picks the profile collected on the previous push, for
+    the original build of a reproduced one, and an index path pins a profile.
+    Without a profile, libxul isn't optimized."""
+    for job in jobs:
+        resolve_keyed_by(
+            job,
+            "use-bolt-profile",
+            item_name=job["name"],
+            project=config.params["project"],
+        )
+        source = job.pop("use-bolt-profile", None)
+        profiled = job.pop("bolt-profile-of", job["name"])
+        if source and not job["attributes"].get("artifact-build"):
+            if source == "previous-push":
+                task_id = find_previous_bolt_profile_task(
+                    config.graph_config["trust-domain"],
+                    config.params["project"],
+                    int(config.params["pushlog_id"]),
+                    f"bolt-profile-{profiled}",
+                )
+            else:
+                task_id = find_bolt_profile_task(source)
+            job["worker"].setdefault("env", {})["MOZ_BOLT_PROFILE_TASK_ID"] = task_id
         yield job
 
 

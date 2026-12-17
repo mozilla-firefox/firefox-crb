@@ -107,3 +107,125 @@ fewer threads and less memory.
   blocks of the hot functions away from them adds stubs to the cold paths:
   about 350,000 for libxul, against about 1,300 with `-split-functions` off.
   They didn't make a measurable difference on Speedometer 3.
+
+## BOLT in CI
+
+The Linux x86-64 and AArch64 Nightly builds that use the PGO profile (the
+shippable builds) are configured with `--enable-link-for-bolt`. Collecting a
+profile and optimizing libxul happen in different tasks, so that the build
+doesn't run the training: each mozilla-central push collects a profile, and
+the builds of the next push optimize their libxul with it. In the diagram, each
+frame is a task, and blue boxes are the steps it runs.
+
+```{mermaid}
+:caption: The bolt-profile task of a mozilla-central push profiles the libxul of its build, and the build of the next push optimizes its libxul with that profile.
+
+---
+config:
+  flowchart:
+    wrappingWidth: 400
+---
+%% wrappingWidth works around https://github.com/mermaid-js/mermaid/issues/5785,
+%% which makes Firefox drop labels containing long words.
+flowchart TD
+    subgraph build["build-linux64-shippable, push N-1"]
+        link["Link libxul<br/><i>PGO, --emit-relocs, relrhack --defer-hack</i>"]
+        optimize["mach bolt-optimize<br/><i>with the profile of push N-2, then relrhack --hack</i>"]
+        package["Package<br/>Crash symbols"]
+    end
+    subgraph profile["bolt-profile-linux64-shippable, push N-1"]
+        instrument["llvm-bolt -instrument"]
+        train["profileserver.py<br/><i>PGO training corpus</i>"]
+        merge["merge-fdata<br/>Conversion to YAML"]
+    end
+    subgraph later["build-linux64-shippable, push N"]
+        link2["Link libxul"]
+        optimize2["mach bolt-optimize<br/><i>-infer-stale-profile</i>"]
+        package2["Package<br/>Crash symbols"]
+    end
+    link -- "1: libxul.so" --> optimize
+    optimize -- "2: optimized libxul.so" --> package
+    optimize -- "3: libxul.so.prebolt.tar.zst" --> instrument
+    package -- "4: target.tar.xz" --> train
+    instrument -- "5: instrumented libxul.so" --> train
+    train -- "6: libxul.PID.fdata" --> merge
+    merge -- "7, 8: libxul.yaml.xz" --> optimize2
+    link2 -- "libxul.so" --> optimize2
+    optimize2 -- "optimized libxul.so" --> package2
+    classDef step fill:#dbeafe,stroke:#1e40af,color:#1a1a1a
+    class link,optimize,package,instrument,train,merge,link2,optimize2,package2 step
+```
+
+1. The build links libxul, and {searchfox}`build/moz-automation.mk` runs
+   `mach bolt-optimize --profile-task` before packaging.
+2. `bolt-optimize` downloads the profile of the previous push, rewrites libxul
+   with it, updating the debug info, and applies relrhack, so that the package
+   and the crash symbols get the optimized libxul. Without a profile, libxul
+   isn't optimized, and only goes through relrhack.
+3. `bolt-optimize` also uploads the libxul it started from, without debug
+   info, as `libxul.so.prebolt.tar.zst`.
+4. The `bolt-profile` tasks run on mozilla-central pushes. They fetch the
+   package of the build of their push, and put that libxul in it, through
+   {searchfox}`taskcluster/scripts/misc/run-bolt-profile.sh`.
+5. `mach bolt-profile` instruments libxul and runs Firefox headless on the PGO
+   training corpus. libxul didn't go through relrhack, which needs a glibc
+   with support for packed relative relocations (2.36 or later) on the worker.
+6. Each Firefox process writes its own profile.
+7. `merge-fdata` merges them, and the result is converted to the YAML format
+   and published as `libxul.yaml.xz`.
+8. With `use-bolt-profile: previous-push`, in
+   {searchfox}`taskcluster/kinds/build/linux.yml`, the decision task looks up
+   the `bolt-profile` task of the previous push in its graph, or of the closest
+   of the 5 previous pushes that has one, and passes its task ID in
+   `MOZ_BOLT_PROFILE_TASK_ID`, so that the task definition records the profile.
+   `bolt-optimize` waits up to 20 minutes for that task to complete, and leaves
+   libxul unoptimized if it doesn't, so that a failed profile doesn't hold the
+   build. The libxul of the build differs from the profiled one, and
+   `-infer-stale-profile` matches the profile to it using the hash of each
+   basic block that the YAML format records.
+
+Unlike PGO profiles, BOLT profiles describe machine code, so each architecture
+has its own `bolt-profile` task and index. The AArch64 build is cross-compiled
+on x86-64, where `llvm-bolt` optimizes its libxul, but the
+`bolt-profile-linux64-aarch64-shippable` task runs the training on an AArch64
+worker, with the `llvm-bolt` of the AArch64 clang toolchain.
+
+Only mozilla-central uses a profile. `use-bolt-profile` also takes the index
+path of a `bolt-profile` task, such as
+`gecko.v2.mozilla-central.revision.REV.firefox.linux64-bolt-profile`, to pin a
+profile, for example on try. The build logs show how much of the profile
+matched, in the `BOLT-INFO: inference found an exact match` line of
+`bolt-optimize`.
+
+## Performance
+
+With a profile from an earlier push, BOLT reduces the taken branches of the
+training run by about 27% on x86-64 and 35% on AArch64. On Speedometer 3, it
+improved the score by 2.3% on x86-64, measured with Raptor, and by 6.2% on
+AArch64, measured by alternating runs of headless Firefox with and without
+BOLT on an AArch64 build worker, as CI has no AArch64 Linux performance tests.
+
+### BOLT and context-sensitive PGO
+
+Don't combine BOLT with
+[context-sensitive PGO](/build/buildsystem/pgo.md#context-sensitive-pgo). On
+Linux x86-64, with the same base revision, Speedometer 3 improved over regular
+PGO by 1.2% with context-sensitive PGO alone and by 2.8% with BOLT alone, but
+only by 2.4% with both: the combination is slower than BOLT alone, and costs an
+extra build and training run.
+
+- Most of what context-sensitive PGO adds is a better layout of the hot code:
+  branch weights for each inlined copy of a function decide which blocks fall
+  through and which ones are moved away. BOLT reorders the blocks and functions
+  of the linked libxul again, from a profile of the machine code, and
+  overrides that layout. The rest of the gain, mostly inlining and register
+  allocation, is small.
+- The BOLT profile comes from the libxul of an earlier build, and
+  `-infer-stale-profile` has to match it to the current one. Context-sensitive
+  PGO adds a second training to each build, whose counts change more of the
+  generated code from one build to the next, so fewer basic blocks match
+  exactly (74% instead of 76% in the measurement above) and BOLT has less
+  accurate data to work with.
+
+Context-sensitive PGO remains useful where BOLT isn't available, such as
+Windows and macOS.
