@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Enter Picture-in-Picture page</title>
+</head>
+<body>
+<video id="video" src="gizmo.mp4" loop></video>
+<video id="video-no-pip" src="gizmo.mp4" loop disablepictureinpicture></video>
+<audio id="audio" src="owl.mp3" loop></audio>
+<video id="video-audio-only" src="owl.mp3" loop></video>
+<iframe id="iframe"></iframe>
+<script>
+let receivedDetails = [];
+let handlerCalled;
+
+function setEnterPictureInPictureHandler(videoId) {
+  receivedDetails = [];
+  handlerCalled = new Promise(resolve => {
+    navigator.mediaSession.setActionHandler("enterpictureinpicture", details => {
+      receivedDetails.push(details);
+      if (!videoId) {
+        resolve("handled");
+        return;
+      }
+      document.getElementById(videoId).requestPictureInPicture().then(
+        () => resolve("entered"),
+        e => resolve(e.name)
+      );
+    });
+  });
+}
+
+function waitForEnterPictureInPictureHandler() {
+  return handlerCalled;
+}
+
+function getReceivedDetails() {
+  return JSON.stringify(receivedDetails);
+}
+</script>
+</body>
+</html>
