@@ -4,14 +4,18 @@
 
 "use strict";
 
-/**
- * Mock for devtools/client/shared/modules/fluent-l10n/fluent-l10n
- */
-class FluentL10n {
-  async init() {}
+const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 
-  getBundles() {
-    return [];
+/**
+ * Mock for devtools/client/shared/fluent-l10n/fluent-l10n
+ */
+function getReactLocalization() {
+  return new FluentReact.ReactLocalization([], undefined, () => {});
+}
+
+class FluentL10n {
+  async init() {
+    this.reactLocalization = getReactLocalization();
   }
 
   getString(id, args) {
@@ -19,5 +23,7 @@ class FluentL10n {
   }
 }
 
-// Export the class
+exports.createReactLocalization = getReactLocalization;
 exports.FluentL10n = FluentL10n;
+exports.getFluentBundles = async () => [];
+exports.getReactLocalization = async () => getReactLocalization();
