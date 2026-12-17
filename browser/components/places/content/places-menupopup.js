@@ -640,7 +640,9 @@ function closingPopupEndsDrag(popup) {
 
       this.setAttribute("flip", "both");
       this.setAttribute("side", "top");
-      this.setAttribute("position", "bottomright topright");
+      if (!this.hasAttribute("position")) {
+        this.setAttribute("position", "bottomright topright");
+      }
     }
 
     on_popupshowing(event) {
