@@ -36,6 +36,8 @@ support-files = [
 
 ["browser_chat_shortcuts_dropdown.js"]
 
+["browser_chat_shortcuts_keyboard.js"]
+
 ["browser_chat_shortcuts_more_actions.js"]
 
 ["browser_chat_shortcuts_search.js"]

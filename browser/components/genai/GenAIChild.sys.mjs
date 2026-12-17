@@ -383,7 +383,21 @@ export class GenAIChild extends JSWindowActorChild {
         this.#compositionActive = false;
         break;
       case "keydown":
-        if (event.key == "Escape" && lazy.highlightToSearchFeatureGate) {
+        if (
+          event.key == "Tab" &&
+          lazy.highlightToSearchFeatureGate &&
+          this.pendingHide &&
+          !this.dropdownOpen &&
+          !event.defaultPrevented &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey
+        ) {
+          event.preventDefault();
+          this.sendAsyncMessage("GenAI:FocusShortcuts", {
+            reverse: event.shiftKey,
+          });
+        } else if (event.key == "Escape" && lazy.highlightToSearchFeatureGate) {
           if (this.dropdownOpen) {
             this.sendAsyncMessage("GenAI:HideDropdowns", {});
           } else {
@@ -572,6 +586,11 @@ export class GenAIChild extends JSWindowActorChild {
         return await this.autoSubmitClick(data);
       case "DropdownState":
         this.dropdownOpen = data;
+        return null;
+      case "ShortcutsHidden":
+        if (this.pendingHide) {
+          this.removeHideEvents();
+        }
         return null;
       case "CopySelection":
         if (this.docShell?.isCommandEnabled("cmd_copy")) {
