@@ -69,6 +69,13 @@ class GeckoProfilerMallocCallbacks : public MallocProfilerCallbacks {
   virtual void OnPurge(TimeStamp aStart, TimeStamp aEnd,
                        const PurgeStats& aStats,
                        ArenaPurgeResult aResult) override {
+    // A free() inside the profiler, e.g. of a buffer chunk, can purge
+    // synchronously while a profiler mutex is held on this thread, and adding
+    // the marker would take the buffer mutex again or out of order.
+    if (profiler_is_locked_on_current_thread()) {
+      return;
+    }
+
     const char* result = nullptr;
     switch (aResult) {
       case ReachedThresholdOrBusy:
