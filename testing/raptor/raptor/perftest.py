@@ -45,7 +45,7 @@ from gecko_profile import GeckoProfile
 from logger.logger import RaptorLogger
 from perf_profile import PerfProfile
 from results import RaptorResultsHandler
-from samply_profile import SamplyProfile
+from samply_profile import ChromeSamplyProfile, SamplyProfile
 from simpleperf import SimpleperfProfile
 
 LOG = RaptorLogger(component="raptor-perftest")
@@ -782,7 +782,12 @@ class Perftest(metaclass=ABCMeta):
         if not upload_dir:
             LOG.critical("Samply profiling ignored because MOZ_UPLOAD_DIR was not set")
         else:
-            self.samply_profiler = SamplyProfile(
+            profiler = (
+                ChromeSamplyProfile
+                if self.config["app"] == "custom-car"
+                else SamplyProfile
+            )
+            self.samply_profiler = profiler(
                 upload_dir, self.config, test, self._get_source_path_mappings()
             )
 

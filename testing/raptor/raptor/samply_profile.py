@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
 import os
 import shutil
 import subprocess
@@ -20,6 +21,8 @@ LOG = RaptorLogger(component="raptor-samply")
 class SamplyProfile(RaptorProfiling):
     """Record profiles using Samply on macOS and convert them to
     Firefox Profiler JSON profiles."""
+
+    profile_finalize_timeout = 240
 
     def _get_build_symbols(self):
 
@@ -77,6 +80,8 @@ class SamplyProfile(RaptorProfiling):
         )
         self.temp_dir = Path(tempfile.mkdtemp())
         self.running = False
+        self.samply_process = None
+        self.samply_log = self.upload_dir / f"samply_{self.test_name}.log"
 
         self.original_binary_path = Path(self.raptor_config.get("binary"))
         self.wrapper_binary_path = None
@@ -134,14 +139,7 @@ class SamplyProfile(RaptorProfiling):
 
         self.symbol_dir = self._get_build_symbols()
 
-        if self.symbol_dir and self.symbol_dir.exists():
-            # Turn on crash reporter if we have symbols
-            os.environ["MOZ_CRASHREPORTER_NO_REPORT"] = "1"
-            if self.raptor_config.get("symbols_path"):
-                os.environ["MOZ_CRASHREPORTER"] = "1"
-            else:
-                os.environ["MOZ_CRASHREPORTER_DISABLE"] = "1"
-        else:
+        if not self.symbol_dir or not self.symbol_dir.exists():
             LOG.info("Symbol directory not found. Skipping profile symbolication.")
 
         # Firefox Profiling settings may already be set upstream,
@@ -151,6 +149,13 @@ class SamplyProfile(RaptorProfiling):
         # Setting them here (instead of a transform) allows these
         # settings to be used in both CI runs and local runs
         if self.raptor_config.get("app", "") == "firefox":
+            if self.symbol_dir and self.symbol_dir.exists():
+                # Turn on crash reporter if we have symbols
+                os.environ["MOZ_CRASHREPORTER_NO_REPORT"] = "1"
+                if self.raptor_config.get("symbols_path"):
+                    os.environ["MOZ_CRASHREPORTER"] = "1"
+                else:
+                    os.environ["MOZ_CRASHREPORTER_DISABLE"] = "1"
             for key, val in {
                 "IONPERF": "func",
                 "MOZ_USE_PERFORMANCE_MARKER_FILE": "1",
@@ -189,6 +194,15 @@ class SamplyProfile(RaptorProfiling):
         if result.stderr:
             LOG.info(f"pkill stderr: {result.stderr}")
 
+    def _symbol_args(self):
+        return [
+            "--presymbolicate",
+            "--breakpad-symbol-dir",
+            str(self.symbol_dir),
+            "--breakpad-symbol-server",
+            "https://symbols.mozilla.org/",
+        ]
+
     def start(self):
         LOG.info("Killing any existing samply processes")
         self._pkill_process("samply")
@@ -209,13 +223,10 @@ class SamplyProfile(RaptorProfiling):
 
         symbol_args = []
         if self.symbol_dir and self.symbol_dir.exists():
-            symbol_args = [
-                "--presymbolicate",
-                "--breakpad-symbol-dir",
-                str(self.symbol_dir),
-                "--breakpad-symbol-server",
-                "https://symbols.mozilla.org/",
-            ]
+            symbol_args = self._symbol_args()
+        sample_args = (
+            ["--rate", "4000"] if self.raptor_config.get("app") == "custom-car" else []
+        )
 
         cmd = (
             [
@@ -224,6 +235,7 @@ class SamplyProfile(RaptorProfiling):
                 "--save-only",
             ]
             + symbol_args
+            + sample_args
             + [
                 "-o",
                 str(self.profile),
@@ -234,25 +246,25 @@ class SamplyProfile(RaptorProfiling):
         LOG.info("Profiling helper binary with samply")
         LOG.info(f"Running samply command: {' '.join(cmd)}")
         try:
-            samply_process = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-            )
+            with self.samply_log.open("wb") as log:
+                self.samply_process = subprocess.Popen(
+                    cmd, stdout=log, stderr=subprocess.STDOUT
+                )
         except Exception as e:
             LOG.error(f"Failed to start samply: {e}")
             return False
 
         # Check if Samply failed during startup
         try:
-            samply_process.wait(timeout=1)
-            stdout, stderr = samply_process.communicate()
-            LOG.error("Samply process failed to start properly")
-            if stdout:
-                LOG.error(f"Samply stdout: {stdout}")
-            if stderr:
-                LOG.error(f"Samply stderr: {stderr}")
-            return False
+            returncode = self.samply_process.wait(timeout=1)
         except subprocess.TimeoutExpired:
             pass
+        else:
+            self.samply_process = None
+            LOG.error(
+                f"Samply exited during startup ({returncode}). See {self.samply_log}"
+            )
+            return False
 
         LOG.info(
             "Extracting DYLD_INSERT_LIBRARIES and SAMPLY_BOOTSTRAP_SERVER_NAME values"
@@ -278,9 +290,7 @@ class SamplyProfile(RaptorProfiling):
 
         if not dyld_value or not bootstrap_value:
             LOG.error("Failed to extract env vars")
-            LOG.info("Killing samply_helper process")
-            self._pkill_process("samply_helper")
-            self._pkill_process("samply")
+            self._abort_recording()
             return False
 
         LOG.info("Compiling wrapper binary")
@@ -290,6 +300,7 @@ class SamplyProfile(RaptorProfiling):
         )
         if not wrapper_binary:
             LOG.error("Failed to compile wrapper")
+            self._abort_recording()
             return False
         self.wrapper_binary_path = wrapper_binary
         LOG.info(f"wrapper_binary: {self.wrapper_binary_path}")
@@ -400,65 +411,97 @@ class SamplyProfile(RaptorProfiling):
         LOG.info("Killing samply_helper process")
         self._pkill_process("samply_helper")
 
-        MAX_WAIT_TIME = 120
-        LOG.info(f"Waiting for profile at: {self.profile}")
-        start = time.time()
-        profile_found = False
-        while (time.time() - start) < MAX_WAIT_TIME:
-            if self.profile.exists():
-                LOG.info(f"Profile found: {self.profile}")
-                profile_found = True
-                break
-            time.sleep(1)
-        if not profile_found:
-            LOG.warning(
-                f"Profile not found after {MAX_WAIT_TIME} seconds: {self.profile}"
+        LOG.info(f"Waiting for Samply to finalize {self.profile}")
+        try:
+            returncode = self.samply_process.wait(timeout=self.profile_finalize_timeout)
+        except subprocess.TimeoutExpired:
+            self.samply_process.kill()
+            self.samply_process.wait()
+            self.profile.unlink(missing_ok=True)
+            LOG.error(
+                f"Samply did not finish within {self.profile_finalize_timeout} seconds. "
+                f"See {self.samply_log}"
             )
-
-        # Wait until profile is finished being written to
-        # to ensure it is not uploaded prematurely
-        MAX_WRITE_TIME = 120
-        STABLE_COUNT = 5
-        if profile_found:
-            LOG.info(
-                "Waiting for profile to finish writing (checking file size stability)."
-            )
-            start = time.time()
-            stable_count = 0
-            last_size = 0
-            while (time.time() - start) < MAX_WRITE_TIME:
-                current_size = self.profile.stat().st_size
-                if current_size == last_size and last_size > 0:
-                    stable_count += 1
-                    if stable_count >= STABLE_COUNT:
-                        LOG.info(f"Profile file size stable at {current_size} bytes")
-                        break
-                else:
-                    stable_count = 0
-                last_size = current_size
-                LOG.info(f"Current profile size: {current_size} bytes")
-                time.sleep(1)
-
-        LOG.info("Killing samply process")
-        self._pkill_process("samply")
-
-        if self.profile.is_file():
-            LOG.info(
-                f"Profile created: {self.profile} ({self.profile.stat().st_size} bytes)"
-            )
-        else:
-            LOG.error(f"Profile was not created at {self.profile}")
+            return False
+        finally:
+            self.samply_process = None
             self.running = False
+
+        if returncode or not self.profile.is_file() or not self.profile.stat().st_size:
+            self.profile.unlink(missing_ok=True)
+            LOG.error(
+                f"Samply exited ({returncode}) without a complete profile. "
+                f"See {self.samply_log}"
+            )
             return False
 
-        self.running = False
-        LOG.info("Samply profiling stopped")
+        LOG.info(
+            f"Profile created: {self.profile} ({self.profile.stat().st_size} bytes)"
+        )
         return True
 
+    def _abort_recording(self):
+        self._pkill_process("samply_helper")
+        self.samply_process.kill()
+        self.samply_process.wait()
+        self.samply_process = None
+        self.running = False
+
     def clean(self):
+        if self.samply_process is not None:
+            self._abort_recording()
         if self.temp_dir.exists():
             LOG.info(f"Removing temp dir: {self.temp_dir}")
             shutil.rmtree(self.temp_dir)
             self.raptor_config["binary"] = self.original_binary_path
 
         super().clean()
+
+
+class ChromeSamplyProfile(SamplyProfile):
+    profile_finalize_timeout = 600
+    profile_entry_string = "timeline"
+    _is_extra_profiler_run = False
+
+    def _get_build_symbols(self):
+        symbols_path = None
+        if self.local:
+            symbols_path = self.raptor_config.get("symbols_path")
+        elif fetches_dir := os.environ.get("MOZ_FETCHES_DIR"):
+            symbols_path = Path(fetches_dir) / "chromium-symbols"
+        if symbols_path and Path(symbols_path).is_dir():
+            return Path(symbols_path)
+        LOG.warning("CaR dSYM directory not found. Set --symbolsPath for local runs.")
+        return None
+
+    def _symbol_args(self):
+        args = []
+        for dwarf_dir in sorted(
+            self.symbol_dir.glob("*.dSYM/Contents/Resources/DWARF")
+        ):
+            args.extend(["--symbol-dir", str(dwarf_dir)])
+        if args:
+            return ["--presymbolicate", *args]
+        return args
+
+    def start(self):
+        self.chrome_clock_origin_ms = (time.time_ns() - time.monotonic_ns()) / 1e6
+        return super().start()
+
+    def post_process_profiles(self):
+        manifest = Path(self.temp_profile_dir) / "chrome-user-timing.json"
+        trace_paths = [
+            str(Path(trace["path"]).resolve()) for trace in self.collect_profiles()
+        ]
+        manifest.write_text(
+            json.dumps({
+                "clockOriginMs": self.chrome_clock_origin_ms,
+                "tracePaths": trace_paths,
+            }),
+            encoding="utf-8",
+        )
+        return super().post_process_profiles([
+            "--chrome-user-timing",
+            str(manifest),
+            "--js-sources-from-func-names",
+        ])

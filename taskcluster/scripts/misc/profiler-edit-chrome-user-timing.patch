@@ -1,0 +1,439 @@
+--- a/src/components/stack-chart/Canvas.tsx
++++ b/src/components/stack-chart/Canvas.tsx
+@@ -499,7 +499,10 @@
+           const markerIndex = stackTiming.index[i];
+           const markerPayload = getMarker(markerIndex)
+             .data as UserTimingMarkerPayload;
+-          text = markerPayload.name;
++          text =
++            typeof markerPayload.name === 'number'
++              ? thread.stringTable.getString(markerPayload.name)
++              : markerPayload.name;
+           category = categories[categoryForUserTiming];
+           isSelected = selectedCallNodeIndex === markerIndex;
+         } else {
+--- a/src/node-tools/profiler-edit.ts
++++ b/src/node-tools/profiler-edit.ts
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ import fs from 'fs';
+ import path from 'path';
++import { gunzipSync } from 'node:zlib';
+ import {
+   Command,
+   CommanderError,
+@@ -52,6 +53,11 @@
+ } from 'firefox-profiler/profile-logic/embed-js-sources';
+ import { runSourceMapSymbolicationNode } from 'firefox-profiler/profile-query/source-map';
+ import { mergeMarkersFromProfile } from 'firefox-profiler/profile-logic/merge-markers';
++import {
++  mergeChromeUserTiming,
++  type ChromeTrace,
++} from 'firefox-profiler/profile-logic/merge-chrome-user-timing';
++import { isGzip } from 'firefox-profiler/utils/gz';
+ 
+ /**
+  * A CLI tool for editing profiles.
+@@ -108,6 +114,7 @@
+   input: ProfileSource;
+   output: string;
+   mergeMarkersFrom?: ProfileSource;
++  chromeUserTiming?: string;
+   onlyKeepProcessesWithNamePrefix?: string;
+   symbolicateWithServer?: string;
+   symbolicateWasm: WasmSymbolicationCliSpec[];
+@@ -392,6 +399,30 @@
+         `Dropped the markers of ${result.unmatchedThreadNames.length} threads without a matching pid and tid: ${result.unmatchedThreadNames.join(', ')}`
+       );
+     }
++  }
++
++  if (options.chromeUserTiming !== undefined) {
++    const manifestPath = options.chromeUserTiming;
++    const { clockOriginMs, tracePaths } = v.parse(
++      v.object({
++        clockOriginMs: v.pipe(v.number(), v.finite()),
++        tracePaths: v.array(v.string()),
++      }),
++      JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
++    );
++    function* readTraces(): Generator<ChromeTrace> {
++      for (const tracePath of tracePaths) {
++        const bytes = fs.readFileSync(
++          path.resolve(path.dirname(manifestPath), tracePath)
++        );
++        yield JSON.parse(
++          (isGzip(bytes) ? gunzipSync(bytes) : bytes).toString('utf8')
++        );
++      }
++    }
++    console.log(
++      `Added ${mergeChromeUserTiming(profile, readTraces(), clockOriginMs)} Chrome UserTiming markers.`
++    );
+   }
+ 
+   if (options.symbolicateWithServer !== undefined) {
+@@ -575,6 +606,11 @@
+       requireNonEmpty('--merge-markers-from')
+     )
+     .option(
++      '--chrome-user-timing <manifest>',
++      'Merge Chrome UserTiming markers using a JSON manifest with tracePaths and clockOriginMs',
++      requireNonEmpty('--chrome-user-timing')
++    )
++    .option(
+       '--symbolicate-with-server <url>',
+       'Symbolicate frames using this symbol server URL'
+     )
+@@ -647,6 +683,10 @@
+     mergeMarkersFrom:
+       typeof opts.mergeMarkersFrom === 'string'
+         ? parseFileOrUrl(opts.mergeMarkersFrom)
++        : undefined,
++    chromeUserTiming:
++      typeof opts.chromeUserTiming === 'string'
++        ? opts.chromeUserTiming
+         : undefined,
+     onlyKeepProcessesWithNamePrefix:
+       typeof opts.onlyKeepProcessesWithNamePrefix === 'string'
+--- a/src/profile-logic/embed-js-sources.ts
++++ b/src/profile-logic/embed-js-sources.ts
+@@ -110,6 +110,8 @@
+ // or resource://.
+ const FUNC_NAME_WITH_LOCATION_REGEXP =
+   /^(.*) \(([a-z][a-z0-9+.-]*:\/\/.+?):([0-9]+):([0-9]+)\)$/i;
++const V8_FUNC_NAME_WITH_LOCATION_REGEXP =
++  /^(.*) ([a-z][a-z0-9+.-]*:\/\/.+?):([0-9]+):([0-9]+)$/i;
+ 
+ /**
+  * Some profiles only have the location of a JS function in its name, like
+@@ -150,9 +152,10 @@
+     ) {
+       continue;
+     }
+-    const match = FUNC_NAME_WITH_LOCATION_REGEXP.exec(
+-      stringArray[funcTable.name[funcIndex]]
+-    );
++    const funcAndLocation = stringArray[funcTable.name[funcIndex]];
++    const match =
++      FUNC_NAME_WITH_LOCATION_REGEXP.exec(funcAndLocation) ??
++      V8_FUNC_NAME_WITH_LOCATION_REGEXP.exec(funcAndLocation);
+     if (match === null) {
+       continue;
+     }
+--- /dev/null
++++ b/src/profile-logic/merge-chrome-user-timing.ts
+@@ -0,0 +1,168 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++import {
++  INSTANT,
++  INTERVAL,
++  INTERVAL_END,
++} from 'firefox-profiler/app-logic/constants';
++import type { MarkerSchema, Profile, RawThread } from 'firefox-profiler/types';
++import { StringTable } from 'firefox-profiler/utils/string-table';
++import {
++  finishRawMarkerTableBuilder,
++  getRawMarkerTableBuilderFromExisting,
++  type RawMarkerTableBuilder,
++} from './data-structures';
++
++export type ChromeTrace = {
++  traceEvents?: Array<{
++    pid: number;
++    tid: number;
++    name: string;
++    ph: string;
++    cat?: string;
++    ts?: number;
++    dur?: number;
++    id?: string | number;
++    id2?: { local?: string; global?: string };
++    args?: { name?: string };
++  }>;
++};
++
++const userTimingSchema: MarkerSchema = {
++  name: 'UserTiming',
++  display: ['marker-chart', 'marker-table'],
++  chartLabel: '{marker.data.name}',
++  tableLabel: '{marker.data.name}',
++  tooltipLabel: '{marker.data.name}',
++  fields: [
++    { key: 'name', label: 'Name', format: 'unique-string' },
++    { key: 'entryType', label: 'Entry Type', format: 'string' },
++  ],
++};
++
++export function mergeChromeUserTiming(
++  profile: Profile,
++  traces: Iterable<ChromeTrace>,
++  clockOriginMs: number
++): number {
++  const threads = new Map(profile.threads.map((t) => [`${t.pid}:${t.tid}`, t]));
++  const mainThreads = new Map(
++    profile.threads.filter((t) => t.isMainThread).map((t) => [t.pid, t])
++  );
++  const strings = StringTable.withBackingArray(profile.shared.stringArray);
++  const category = Math.max(
++    0,
++    (profile.meta.categories ?? []).findIndex((c) => c.name === 'Other')
++  );
++  const builders = new Map<RawThread, RawMarkerTableBuilder>();
++  // Chrome timestamps are monotonic. Convert them to the timeline of the native profile.
++  const offset = clockOriginMs - profile.meta.startTime;
++  let added = 0;
++
++  for (const { traceEvents = [] } of traces) {
++    const threadNames = new Map<string, string>();
++    for (const event of traceEvents) {
++      if (
++        event.ph === 'M' &&
++        event.name === 'thread_name' &&
++        event.args?.name
++      ) {
++        threadNames.set(`${event.pid}:${event.tid}`, event.args.name);
++      }
++    }
++    const pending = new Map<string, number>();
++    for (const event of traceEvents) {
++      if (
++        !event.cat?.split(',').includes('blink.user_timing') ||
++        typeof event.name !== 'string' ||
++        event.ts === undefined ||
++        !Number.isFinite(event.ts)
++      ) {
++        continue;
++      }
++      const key = `${event.pid}:${event.tid}`;
++      const threadName = threadNames.get(key);
++      const thread =
++        threads.get(key) ??
++        (threadName === 'CrRendererMain' || threadName === 'CrBrowserMain'
++          ? mainThreads.get(String(event.pid))
++          : undefined);
++      if (thread === undefined) {
++        continue;
++      }
++
++      let start = event.ts / 1000;
++      let end: number | null = null;
++      if (event.ph === 'b' || event.ph === 'e') {
++        const id = JSON.stringify([key, event.name, event.id2 ?? event.id]);
++        if (event.ph === 'b') {
++          pending.set(id, start);
++          continue;
++        }
++        const begin = pending.get(id);
++        pending.delete(id);
++        if (begin === undefined) {
++          continue;
++        }
++        end = start;
++        start = begin;
++      } else if (event.ph === 'X') {
++        end = start + (event.dur ?? 0) / 1000;
++      } else if (event.ph !== 'R' && event.ph !== 'I' && event.ph !== 'i') {
++        continue;
++      }
++      if (end !== null && (!Number.isFinite(end) || end < start)) {
++        continue;
++      }
++      let builder = builders.get(thread);
++      if (builder === undefined) {
++        builder = getRawMarkerTableBuilderFromExisting(thread.markers);
++        builders.set(thread, builder);
++      }
++      builder.name.push(strings.indexForString('UserTiming'));
++      builder.startTime.push(start + offset);
++      builder.endTime.push(end === null ? null : end + offset);
++      builder.phase.push(end === null ? INSTANT : INTERVAL);
++      builder.category.push(category);
++      builder.data.push({
++        type: 'UserTiming',
++        entryType: end === null ? 'mark' : 'measure',
++        name: strings.indexForString(event.name),
++      });
++      builder.threadId?.push(thread.tid);
++      builder.length++;
++      added++;
++    }
++  }
++
++  for (const [thread, builder] of builders) {
++    const order = builder.phase.map((_, i) => i);
++    const time = (i: number) =>
++      (builder.phase[i] === INTERVAL_END
++        ? builder.endTime[i]
++        : builder.startTime[i]) ?? 0;
++    order.sort((a, b) => time(a) - time(b));
++    const { threadId } = builder;
++    thread.markers = finishRawMarkerTableBuilder({
++      length: builder.length,
++      name: order.map((i) => builder.name[i]),
++      startTime: order.map((i) => builder.startTime[i]),
++      endTime: order.map((i) => builder.endTime[i]),
++      phase: order.map((i) => builder.phase[i]),
++      category: order.map((i) => builder.category[i]),
++      data: order.map((i) => builder.data[i]),
++      ...(threadId === undefined
++        ? {}
++        : { threadId: order.map((i) => threadId[i]) }),
++    });
++  }
++  if (
++    added &&
++    !profile.meta.markerSchema.some((schema) => schema.name === 'UserTiming')
++  ) {
++    profile.meta.markerSchema.push(userTimingSchema);
++  }
++  return added;
++}
+--- a/src/types/markers.ts
++++ b/src/types/markers.ts
+@@ -693,7 +693,7 @@
+  */
+ export type UserTimingMarkerPayload = {
+   type: 'UserTiming';
+-  name: string;
++  name: string | IndexIntoStringTable;
+   entryType: 'measure' | 'mark';
+ };
+ 
+--- a/src/test/unit/embed-js-sources.test.ts
++++ b/src/test/unit/embed-js-sources.test.ts
+@@ -290,29 +290,32 @@
+     expect(profile.shared.sources.content[0]).toBe(null);
+   });
+ 
+-  it('finds the sources of JS funcs in their names', async function () {
+-    const { profile } = getProfileFromTextSamples('Ajs');
+-    const { funcTable, stringArray } = profile.shared;
+-    funcTable.flags[0] &= ~FuncFlag.HasSource;
+-    stringArray[funcTable.name[0]] = `a (${BUNDLE_URL}:1:10)`;
+-    attachSourcesFromFuncNames(profile);
+-    await embedJsSources(
+-      profile,
+-      makeReader({ [BUNDLE_URL]: BUNDLE_SOURCE }),
+-      runSourceMapSymbolicationNode
+-    );
+-    const { sources } = profile.shared;
+-    const newFuncTable = profile.shared.funcTable;
+-    expect(newFuncTable.flags[0] & FuncFlag.HasSource).toBeTruthy();
+-    expect(profile.shared.stringArray[newFuncTable.name[0]]).toBe('a');
+-    expect(newFuncTable.lineNumber[0]).toBe(1);
+-    expect(newFuncTable.columnNumber[0]).toBe(10);
+-    const sourceIndex = newFuncTable.source[0];
+-    expect(profile.shared.stringArray[sources.filename[sourceIndex]]).toBe(
+-      BUNDLE_URL
+-    );
+-    expect(sources.content[sourceIndex]).toBe(BUNDLE_SOURCE);
+-  });
++  it.each([`a (${BUNDLE_URL}:1:10)`, `a ${BUNDLE_URL}:1:10`])(
++    'finds the source of a JS function named %s',
++    async function (name) {
++      const { profile } = getProfileFromTextSamples('Ajs');
++      const { funcTable, stringArray } = profile.shared;
++      funcTable.flags[0] &= ~FuncFlag.HasSource;
++      stringArray[funcTable.name[0]] = name;
++      attachSourcesFromFuncNames(profile);
++      await embedJsSources(
++        profile,
++        makeReader({ [BUNDLE_URL]: BUNDLE_SOURCE }),
++        runSourceMapSymbolicationNode
++      );
++      const { sources } = profile.shared;
++      const newFuncTable = profile.shared.funcTable;
++      expect(newFuncTable.flags[0] & FuncFlag.HasSource).toBeTruthy();
++      expect(profile.shared.stringArray[newFuncTable.name[0]]).toBe('a');
++      expect(newFuncTable.lineNumber[0]).toBe(1);
++      expect(newFuncTable.columnNumber[0]).toBe(10);
++      const sourceIndex = newFuncTable.source[0];
++      expect(profile.shared.stringArray[sources.filename[sourceIndex]]).toBe(
++        BUNDLE_URL
++      );
++      expect(sources.content[sourceIndex]).toBe(BUNDLE_SOURCE);
++    }
++  );
+ 
+   it('uses one source for the funcs with the same URL', function () {
+     const { profile } = getProfileFromTextSamples(`
+--- /dev/null
++++ b/src/test/unit/merge-chrome-user-timing.test.ts
+@@ -0,0 +1,73 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++import { mergeChromeUserTiming } from 'firefox-profiler/profile-logic/merge-chrome-user-timing';
++import { getProfileFromTextSamples } from '../fixtures/profiles/processed-profile';
++
++test('merges Chrome marks and measures using matched threads and monotonic time', () => {
++  const { profile } = getProfileFromTextSamples('A', 'B');
++  const [renderer, worker] = profile.threads;
++  renderer.pid = worker.pid = '10';
++  renderer.tid = 80;
++  renderer.isMainThread = true;
++  worker.tid = 20;
++  worker.isMainThread = false;
++  profile.meta.startTime = 2000;
++  const event = {
++    cat: 'blink.user_timing',
++    pid: 10,
++    tid: 10,
++    name: 'suite-sync',
++  };
++  const count = mergeChromeUserTiming(
++    profile,
++    [
++      {
++        traceEvents: [
++          {
++            ...event,
++            ph: 'M',
++            name: 'thread_name',
++            args: { name: 'CrRendererMain' },
++          },
++          { ...event, ph: 'b', ts: 12000, id: 'one' },
++          { ...event, ph: 'e', ts: 16000, id: 'one' },
++          { ...event, ph: 'R', ts: 10000, name: 'mark' },
++          { ...event, ph: 'X', ts: 11000, dur: 1000, tid: 20, name: 'worker' },
++          { ...event, ph: 'X', ts: 11000, dur: -1000 },
++          { ...event, ph: 'b', ts: 17000, tid: 20, id: 'unmatched' },
++          { ...event, ph: 'R', ts: 11000, pid: 11 },
++        ],
++      },
++      {
++        traceEvents: [
++          { ...event, ph: 'e', ts: 19000, tid: 20, id: 'unmatched' },
++        ],
++      },
++    ],
++    1999
++  );
++
++  expect(count).toBe(3);
++  expect(Array.from(renderer.markers.startTime)).toEqual([9, 11]);
++  expect(Array.from(renderer.markers.endTime)).toEqual([0, 15]);
++  expect(renderer.markers.phase).toEqual([0, 1]);
++  expect(renderer.markers.data).toEqual([
++    {
++      type: 'UserTiming',
++      entryType: 'mark',
++      name: profile.shared.stringArray.indexOf('mark'),
++    },
++    {
++      type: 'UserTiming',
++      entryType: 'measure',
++      name: profile.shared.stringArray.indexOf('suite-sync'),
++    },
++  ]);
++  expect(Array.from(worker.markers.startTime)).toEqual([10]);
++  expect(Array.from(worker.markers.endTime)).toEqual([11]);
++  expect(
++    profile.meta.markerSchema.filter((s) => s.name === 'UserTiming')
++  ).toHaveLength(1);
++});

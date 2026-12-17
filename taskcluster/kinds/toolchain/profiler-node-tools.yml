@@ -16,6 +16,8 @@ profiler-node-tools:
         symbol: TL(profiler-node-tools)
     run:
         script: build-profiler-node-tools.sh
+        resources:
+            - taskcluster/scripts/misc/profiler-edit-chrome-user-timing.patch
         toolchain-artifact: public/build/profiler-node-tools.tar.zst
     fetches:
         fetch:

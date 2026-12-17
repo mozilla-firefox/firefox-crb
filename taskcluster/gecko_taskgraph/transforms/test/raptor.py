@@ -720,6 +720,8 @@ def add_etw_profile(config, tests):
 
 @transforms.add
 def add_samply_profile(config, tests):
+    car_toolchain = "macosx64-aarch64-custom-car"
+
     def _setup_samply_profiling(test):
         extra_options = test.setdefault("mozharness", {}).setdefault(
             "extra-options", []
@@ -746,16 +748,33 @@ def add_samply_profile(config, tests):
             if tool not in toolchain:
                 toolchain.append(tool)
 
-        fetches.setdefault("build", []).append({
-            "artifact": "target.crashreporter-symbols.zip",
-            "extract": False,
-        })
+        if test.get("app") == "custom-car":
+            extra_options.extend([
+                "--browsertime-arg=chrome.args=--no-sandbox",
+                "--browsertime-arg=chrome.args=--js-flags=--perf-prof "
+                "--interpreted-frames-native-stack --no-turbo-inlining "
+                "--no-maglev-inlining --no-compact-code-space",
+            ])
+            fetches.setdefault(f"toolchain-{car_toolchain}", []).append(
+                "car_macosx_arm_symbols.tar.zst"
+            )
+        else:
+            fetches.setdefault("build", []).append({
+                "artifact": "target.crashreporter-symbols.zip",
+                "extract": False,
+            })
 
     for test in tests:
         if (
             uses_speedometer_3_harness(test)
             and "macos" in test.get("test-platform", "")
-            and test.get("app") in ["firefox"]
+            and (
+                test.get("app") == "firefox"
+                or (
+                    test.get("app") == "custom-car"
+                    and car_toolchain in test.get("fetches", {}).get("toolchain", [])
+                )
+            )
         ):
             np_test = deepcopy(test)
             np_test["test-name"] += "-native-profiling"

@@ -428,6 +428,23 @@ def test_post_process_profiles_commands(toolchain_dir, make_profiler, mock_log):
     mock_log.info.assert_any_call("profiler-edit stderr: err1")
 
 
+def test_post_process_passes_chrome_traces_and_reads_jslb_directly(
+    toolchain_dir, make_profiler
+):
+    profiler = make_post_process_profiler(make_profiler)
+    unprocessed = profiler.profile
+    args = ["--chrome-user-timing", "traces.json", "--js-sources-from-func-names"]
+    with mock.patch("raptor_profiling.subprocess.run", side_effect=fake_run) as run:
+        profiles = profiler.post_process_profiles(args)
+
+    commands = [call.args[0] for call in run.call_args_list]
+    assert len(commands) == len(profiles)
+    for command in commands:
+        assert command[command.index("-i") + 1] == str(unprocessed)
+        i = command.index("--chrome-user-timing")
+        assert command[i : i + len(args)] == args
+
+
 def test_post_process_profiles_uses_fetches_dir_and_windows_node(
     tmp_path, toolchain_dir, make_profiler, monkeypatch
 ):

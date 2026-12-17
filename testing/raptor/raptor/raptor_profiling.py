@@ -229,11 +229,10 @@ class RaptorProfiling:
         LOG.info(f"Found {len(res)} profiles: {res}")
         return res
 
-    def post_process_profiles(self):
-        """Process profiles with profiler-edit and return the processed profile paths."""
+    def post_process_profiles(self, profiler_edit_args=()):
+        """Process the recording with profiler-edit."""
 
         def _edit_profile(
-            input_profile=None,
             output_profile=None,
             name=None,
             labels=False,
@@ -260,16 +259,10 @@ class RaptorProfiling:
             if not profiler_edit.is_file():
                 raise FileNotFoundError(f"profiler-edit not found at {profiler_edit}")
 
-            if input_profile is None:
-                input_profile = self.profile
-
-            if input_profile is None:
-                raise ValueError("No input profile specified.")
-
             if output_profile is None:
                 raise ValueError("No output profile path specified.")
 
-            input_profile = Path(input_profile)
+            input_profile = Path(self.profile)
             output_profile = Path(output_profile)
 
             if not input_profile.is_file():
@@ -354,6 +347,7 @@ class RaptorProfiling:
             ]
 
             with source_path_mapping_args(self.source_path_mappings) as mapping_args:
+                output_args = [*mapping_args, *profiler_edit_args]
                 for config in profile_configs:
                     output_profile_path = (
                         self.upload_dir
@@ -364,7 +358,7 @@ class RaptorProfiling:
                         name=f"{test_name.capitalize()} {browser_cycles} {config['name_suffix']}",
                         labels=config.get("labels", False),
                         compact=config.get("compact", False),
-                        profiler_edit_args=list(mapping_args),
+                        profiler_edit_args=output_args.copy(),
                     )
                     LOG.info(
                         f"Created {output_profile_path.name} ({output_profile_path.stat().st_size} bytes)"
