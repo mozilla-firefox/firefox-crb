@@ -1254,6 +1254,7 @@ class Assembler : public AssemblerShared {
 
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
 
   ARMBuffer m_buffer;
 
@@ -1293,7 +1294,11 @@ class Assembler : public AssemblerShared {
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(offset.getOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(offset.getOffset());
+      } else {
+        dataRelocations_.writeUnsigned(offset.getOffset());
+      }
     }
   }
 
@@ -1342,6 +1347,7 @@ class Assembler : public AssemblerShared {
   bool swapBuffer(wasm::Bytes& bytes);
   void copyJumpRelocationTable(uint8_t* dest);
   void copyDataRelocationTable(uint8_t* dest);
+  void copyWeakDataRelocationTable(uint8_t* dest);
 
   // Size of the instruction stream, in bytes, after pools are flushed.
   size_t size() const;
@@ -1352,6 +1358,7 @@ class Assembler : public AssemblerShared {
   // Size of the jump relocation table, in bytes.
   size_t jumpRelocationTableBytes() const;
   size_t dataRelocationTableBytes() const;
+  size_t weakDataRelocationTableBytes() const;
 
   // Size of the data table, in bytes.
   size_t bytesNeeded() const;
@@ -1709,11 +1716,13 @@ class Assembler : public AssemblerShared {
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (auto& j : jumps_) {
       MOZ_ASSERT(j.kind() == RelocationKind::HARDCODED);
     }

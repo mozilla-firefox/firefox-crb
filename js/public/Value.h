@@ -412,6 +412,12 @@ enum JSWhyMagic {
    */
   JS_ERROR_WITHOUT_CAUSE,
 
+  /**
+   * A IC weak reference is cleared and must not match a real value before the
+   * IC is detached.
+   */
+  JS_DEAD_WEAK_REF,
+
   JS_WHY_MAGIC_COUNT
 };
 

@@ -634,14 +634,16 @@ template <AllowGC allowGC>
 JitCode* JitCode::New(JSContext* cx, uint8_t* code, uint32_t totalSize,
                       uint32_t headerSize, uint32_t insnSize,
                       uint32_t jumpRelocTableBytes,
-                      uint32_t dataRelocTableBytes, ExecutablePool* pool,
+                      uint32_t dataRelocTableBytes,
+                      uint32_t weakDataRelocTableBytes, ExecutablePool* pool,
                       CodeKind kind, uint8_t localTracingSlots) {
   uint32_t bufferSize = totalSize - headerSize;
   MOZ_ASSERT(insnSize + jumpRelocTableBytes + dataRelocTableBytes <=
              bufferSize);
   JitCode* codeObj = cx->newCell<JitCode, allowGC>(
       code, bufferSize, headerSize, insnSize, jumpRelocTableBytes,
-      dataRelocTableBytes, pool, kind, localTracingSlots);
+      dataRelocTableBytes, weakDataRelocTableBytes, pool, kind,
+      localTracingSlots);
   if (!codeObj) {
     // The caller already allocated `totalSize` bytes of executable memory.
     pool->release(totalSize, kind);
@@ -653,21 +655,17 @@ JitCode* JitCode::New(JSContext* cx, uint8_t* code, uint32_t totalSize,
   return codeObj;
 }
 
-template JitCode* JitCode::New<CanGC>(JSContext* cx, uint8_t* code,
-                                      uint32_t totalSize, uint32_t headerSize,
-                                      uint32_t insnSize,
-                                      uint32_t jumpRelocTableBytes,
-                                      uint32_t dataRelocTableBytes,
-                                      ExecutablePool* pool, CodeKind kind,
-                                      uint8_t localTracingSlots);
+template JitCode* JitCode::New<CanGC>(
+    JSContext* cx, uint8_t* code, uint32_t totalSize, uint32_t headerSize,
+    uint32_t insnSize, uint32_t jumpRelocTableBytes,
+    uint32_t dataRelocTableBytes, uint32_t weakDataRelocTableBytes,
+    ExecutablePool* pool, CodeKind kind, uint8_t localTracingSlots);
 
-template JitCode* JitCode::New<NoGC>(JSContext* cx, uint8_t* code,
-                                     uint32_t totalSize, uint32_t headerSize,
-                                     uint32_t insnSize,
-                                     uint32_t jumpRelocTableBytes,
-                                     uint32_t dataRelocTableBytes,
-                                     ExecutablePool* pool, CodeKind kind,
-                                     uint8_t localTracingSlots);
+template JitCode* JitCode::New<NoGC>(
+    JSContext* cx, uint8_t* code, uint32_t totalSize, uint32_t headerSize,
+    uint32_t insnSize, uint32_t jumpRelocTableBytes,
+    uint32_t dataRelocTableBytes, uint32_t weakDataRelocTableBytes,
+    ExecutablePool* pool, CodeKind kind, uint8_t localTracingSlots);
 
 void JitCode::copyFrom(MacroAssembler& masm) {
   // Store the JitCode pointer in the JitCodeHeader so we can recover the
@@ -682,6 +680,9 @@ void JitCode::copyFrom(MacroAssembler& masm) {
 
   MOZ_ASSERT(dataRelocTableBytes_ == masm.dataRelocationTableBytes());
   masm.copyDataRelocationTable(raw() + dataRelocTableOffset());
+
+  MOZ_ASSERT(weakDataRelocTableBytes_ == masm.weakDataRelocationTableBytes());
+  masm.copyWeakDataRelocationTable(raw() + weakDataRelocTableOffset());
 
   masm.processCodeLabels(raw());
 }
@@ -705,7 +706,25 @@ void JitCode::traceChildren(JSTracer* trc) {
   if (dataRelocTableBytes_) {
     uint8_t* start = raw() + dataRelocTableOffset();
     CompactBufferReader reader(start, start + dataRelocTableBytes_);
-    MacroAssembler::TraceDataRelocations(trc, this, reader);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Strong);
+  }
+
+  if (weakDataRelocTableBytes_ && trc->traceWeakEdges()) {
+    uint8_t* start = raw() + weakDataRelocTableOffset();
+    CompactBufferReader reader(start, start + weakDataRelocTableBytes_);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Weak);
+  }
+}
+
+void JitCode::traceWeakChildren(JSTracer* trc) {
+  if (invalidated()) {
+    return;
+  }
+
+  if (weakDataRelocTableBytes_) {
+    uint8_t* start = raw() + weakDataRelocTableOffset();
+    CompactBufferReader reader(start, start + weakDataRelocTableBytes_);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Weak);
   }
 }
 
@@ -880,6 +899,12 @@ void IonScript::trace(JSTracer* trc, const gc::AutoMarkingLock& lock) {
 }
 
 void IonScript::traceWeak(JSTracer* trc) {
+  if (method_) {
+    MOZ_RELEASE_ASSERT(
+        !method_->hasWeakPointers(),
+        "Weak pointers in Ion scripts are not supported yet; see bug 2078910");
+  }
+
   for (size_t i = 0; i < numICs(); i++) {
     getICFromIndex(i).traceWeak(trc, this);
   }

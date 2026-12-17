@@ -308,6 +308,7 @@ class AssemblerX86Shared : public AssemblerShared {
 
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
 
   void writeDataRelocation(ImmGCPtr ptr) {
     // Raw GC pointer relocations and Value relocations both end up in
@@ -316,7 +317,11 @@ class AssemblerX86Shared : public AssemblerShared {
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(masm.currentOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(masm.currentOffset());
+      } else {
+        dataRelocations_.writeUnsigned(masm.currentOffset());
+      }
     }
   }
 
@@ -445,14 +450,15 @@ class AssemblerX86Shared : public AssemblerShared {
   }
 
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   void setUnlimitedBuffer() {
     // No-op on this platform
   }
   bool oom() const {
     return AssemblerShared::oom() || masm.oom() || jumpRelocations_.oom() ||
-           dataRelocations_.oom();
+           dataRelocations_.oom() || weakDataRelocations_.oom();
   }
   bool reserve(size_t size) { return masm.reserve(size); }
   bool swapBuffer(wasm::Bytes& other) { return masm.swapBuffer(other); }
@@ -465,6 +471,7 @@ class AssemblerX86Shared : public AssemblerShared {
   void processCodeLabels(uint8_t* rawCode);
   void copyJumpRelocationTable(uint8_t* dest);
   void copyDataRelocationTable(uint8_t* dest);
+  void copyWeakDataRelocationTable(uint8_t* dest);
 
   // Size of the instruction stream, in bytes.
   size_t size() const { return masm.size(); }
@@ -474,9 +481,13 @@ class AssemblerX86Shared : public AssemblerShared {
   // Size of the jump relocation table, in bytes.
   size_t jumpRelocationTableBytes() const { return jumpRelocations_.length(); }
   size_t dataRelocationTableBytes() const { return dataRelocations_.length(); }
+  size_t weakDataRelocationTableBytes() const {
+    return weakDataRelocations_.length();
+  }
   // Size of the data table, in bytes.
   size_t bytesNeeded() const {
-    return size() + jumpRelocationTableBytes() + dataRelocationTableBytes();
+    return size() + jumpRelocationTableBytes() + dataRelocationTableBytes() +
+           weakDataRelocationTableBytes();
   }
 
  public:

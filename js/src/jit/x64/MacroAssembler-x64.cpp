@@ -1217,14 +1217,15 @@ void MacroAssembler::moveValue(const ValueOperand& src,
   movq(src.valueReg(), dest.valueReg());
 }
 
-void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
+void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
+                               ImmGCPtr::Type type) {
   if (!src.isGCThing()) {
     movePtr(ImmWord(src.asRawBits()), dest.valueReg());
     return;
   }
 
   movWithPatch(ImmWord(src.asRawBits()), dest.valueReg());
-  writeDataRelocation(src);
+  writeDataRelocation(src, type);
 }
 
 // ===============================================================
