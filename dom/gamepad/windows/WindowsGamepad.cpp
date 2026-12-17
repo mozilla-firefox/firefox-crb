@@ -55,7 +55,9 @@ static mozilla::LazyLogModule gWindowsGamepadLog("WindowsGamepad");
 #ifdef MOZ_GAMEPAD_HAS_WGI
 namespace WGI = ABI::Windows::Gaming::Input;
 using ABI::Windows::Foundation::GetActivationFactory;
+using ABI::Windows::Foundation::IEventHandler;
 using ABI::Windows::Foundation::Collections::IVectorView;
+using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HString;
 using Microsoft::WRL::Wrappers::HStringReference;
@@ -84,8 +86,6 @@ const uint32_t kSimAxesLengthCap = kBrakeUsage - kAxisMinimumUsageNumber + 1;
 // Therefore, we wait a bit after receiving one before looking for
 // device changes.
 const uint32_t kDevicesChangedStableDelay = 200;
-// Delay before rescanning for WGI gamepads after startup; see Startup().
-const uint32_t kWGIStartupRescanDelay = 1000;
 // Both DirectInput and XInput are polling-driven here,
 // so we need to poll it periodically.
 // 4ms, or 250 Hz, is consistent with Chrome's gamepad implementation.
@@ -560,6 +560,11 @@ class WindowsGamepadService {
 #ifdef MOZ_GAMEPAD_HAS_WGI
   // Activate the Windows.Gaming.Input statics. Runs on gMonitorThread.
   void InitializeWGI();
+  // WGI discovers gamepads asynchronously, so get_Gamepads() may be empty at
+  // startup even with a controller connected.  Rescan whenever WGI reports a
+  // gamepad added or removed.
+  void RegisterWGIEvents();
+  void UnregisterWGIEvents();
   // Enumerate currently-connected WGI gamepads, adding any new ones. Returns
   // true if at least one WGI gamepad is present (so polling should continue).
   bool ScanForWGIDevices();
@@ -633,6 +638,8 @@ class WindowsGamepadService {
 #ifdef MOZ_GAMEPAD_HAS_WGI
   ComPtr<WGI::IGamepadStatics> mGamepadStatics;
   ComPtr<WGI::IRawGameControllerStatics> mRawGameControllerStatics;
+  EventRegistrationToken mWGIGamepadAddedToken{};
+  EventRegistrationToken mWGIGamepadRemovedToken{};
 #endif
 
   nsCOMPtr<nsITimer> mDirectInputTimer;
@@ -773,6 +780,44 @@ void WindowsGamepadService::InitializeWGI() {
   GLOG(("InitializeWGI: IRawGameControllerStatics %s (hr=0x%lx)",
         SUCCEEDED(hr) && mRawGameControllerStatics ? "OK" : "FAILED",
         (unsigned long)hr));
+}
+
+void WindowsGamepadService::RegisterWGIEvents() {
+  if (!mGamepadStatics) {
+    return;
+  }
+  // The handlers run on a WinRT thread pool thread, and can still run after
+  // they're unregistered, once the monitor thread is gone.
+  auto handler = Callback<IEventHandler<WGI::Gamepad*>>(
+      [thread = nsCOMPtr<nsISerialEventTarget>(GetCurrentSerialEventTarget())](
+          IInspectable*, WGI::IGamepad*) -> HRESULT {
+        (void)thread->Dispatch(
+            NS_NewRunnableFunction("WindowsGamepadService::WGIGamepadsChanged",
+                                   [] {
+                                     if (gService) {
+                                       gService->DevicesChanged(true);
+                                     }
+                                   }),
+            NS_DISPATCH_FALLIBLE);
+        return S_OK;
+      });
+  HRESULT hr =
+      mGamepadStatics->add_GamepadAdded(handler.Get(), &mWGIGamepadAddedToken);
+  GLOG(("RegisterWGIEvents: GamepadAdded hr=0x%lx", (unsigned long)hr));
+  hr = mGamepadStatics->add_GamepadRemoved(handler.Get(),
+                                           &mWGIGamepadRemovedToken);
+  GLOG(("RegisterWGIEvents: GamepadRemoved hr=0x%lx", (unsigned long)hr));
+}
+
+void WindowsGamepadService::UnregisterWGIEvents() {
+  if (mWGIGamepadAddedToken.value) {
+    mGamepadStatics->remove_GamepadAdded(mWGIGamepadAddedToken);
+    mWGIGamepadAddedToken = {};
+  }
+  if (mWGIGamepadRemovedToken.value) {
+    mGamepadStatics->remove_GamepadRemoved(mWGIGamepadRemovedToken);
+    mWGIGamepadRemovedToken = {};
+  }
 }
 
 ComPtr<WGI::IRawGameController> WindowsGamepadService::GetWGIRawController(
@@ -1896,24 +1941,17 @@ size_t WindowsGamepadService::WriteOutputReport(
 void WindowsGamepadService::Startup() {
 #ifdef MOZ_GAMEPAD_HAS_WGI
   InitializeWGI();
+  RegisterWGIEvents();
 #endif
   ScanForDevices();
-#ifdef MOZ_GAMEPAD_HAS_WGI
-  // WGI completes its initial device discovery asynchronously; get_Gamepads()
-  // may return an empty list even when a controller is already connected.
-  // Schedule a follow-up scan to catch controllers that WGI discovers after
-  // our initial ScanForDevices() call.
-  if (mGamepadStatics) {
-    mDeviceChangeTimer->InitWithNamedFuncCallback(
-        DevicesChangeCallback, this, kWGIStartupRescanDelay,
-        nsITimer::TYPE_ONE_SHOT, "DevicesChangeCallback"_ns);
-  }
-#endif
 }
 
 void WindowsGamepadService::Shutdown() { Cleanup(); }
 
 void WindowsGamepadService::Cleanup() {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  UnregisterWGIEvents();
+#endif
   mIsXInputMonitoring = false;
   if (mDirectInputTimer) {
     mDirectInputTimer->Cancel();
