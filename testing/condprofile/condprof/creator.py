@@ -23,6 +23,8 @@ should work as expected. Each profile tarball comes with a metadata file
 that keep track of the Firefox version that was used and the profile age.
 """
 
+import glob
+import json
 import os
 import shutil
 import tempfile
@@ -113,11 +115,13 @@ class ProfileCreator:
                 "profile-v%(version)s-%(platform)s-%(name)s-%(customization)s.tgz",
             ]
 
+        keep_cache = self.customization_data.get("keep_cache", False)
         for name in names:
-            # The following removes files from the profile before archival. An
-            # alternative is to exclude the file in the _filter of create_archive.
-            shutil.rmtree(Path(self.env.profile, "cache"), ignore_errors=True)
-            shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
+            if not keep_cache:
+                # The following removes files from the profile before archival. An
+                # alternative is to exclude the file in the _filter of create_archive.
+                shutil.rmtree(Path(self.env.profile, "cache"), ignore_errors=True)
+                shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
 
             archiver = Archiver(self.scenario, self.env.profile, self.archive)
             # the archive name is of the form
@@ -145,20 +149,46 @@ class ProfileCreator:
             raise Exception(metadata.get("result_message", "scenario error"))
         self.changelog.append("update", **metadata)
 
+    def _delete_after_build(self, profile, patterns):
+        root = Path(profile).resolve()
+        for pattern in patterns:
+            if Path(pattern).is_absolute():
+                raise ValueError(
+                    f"delete_after_build pattern {pattern!r} must be relative "
+                    "to the profile"
+                )
+            matches = glob.glob(str(root / pattern))
+            for path in matches:
+                if not Path(path).resolve().is_relative_to(root):
+                    raise ValueError(
+                        f"delete_after_build pattern {pattern!r} matches {path}, "
+                        "which is outside the profile"
+                    )
+                if Path(path).is_dir():
+                    shutil.rmtree(path)
+                    logger.info(f"Deleted directory {path}")
+                elif Path(path).is_file():
+                    os.remove(path)
+                    logger.info(f"Deleted file {path}")
+                else:
+                    logger.warning(f"File not found for deletion: {path}")
+
+    def _apply_step_prefs(self, profile, prefs):
+        user_js = Path(profile, "user.js")
+        with open(user_js, "a") as f:
+            for key, value in prefs.items():
+                f.write(f"user_pref({json.dumps(key)}, {json.dumps(value)});\n")
+        logger.info(f"Applied per-step prefs: {list(prefs.keys())}")
+
     async def build_profile(self, device, headless):
         scenario = self.scenario
         profile = self.env.profile
         customization_data = self.customization_data
 
-        scenario_func = scenarii[scenario]
-        if scenario in customization_data.get("scenario", {}):
-            options = customization_data["scenario"][scenario]
-            logger.info(f"Loaded options for that scenario {options}")
-        else:
-            options = {}
-
-        # Adding general options
-        options["platform"] = self.env.target_platform
+        steps = customization_data["scenario"]
+        if isinstance(steps, dict):
+            steps = [{scenario: steps.get(scenario, {})}]
+        logger.info(f"Loaded steps for scenario {scenario}: {steps}")
 
         if not self.force_new:
             try:
@@ -173,25 +203,65 @@ class ProfileCreator:
         logger.info(f"Updating profile located at {profile!r}")
         metadata = Metadata(profile)
 
+        # Copies, so repeated runs over the same customization don't consume
+        # the steps' keys.
+        steps = [dict(step) for step in steps]
+        # On Android prepare() pushes the profile and launches the app, so the
+        # first step's prefs have to be in user.js before that; later steps
+        # get theirs pushed by the relaunch.
+        if steps and steps[0].get("prefs"):
+            self._apply_step_prefs(profile, steps[0].pop("prefs"))
+
         logger.info("Starting the Gecko app...")
         adb_logs = self._log_filename("adb")
         self.env.prepare(logfile=adb_logs)
         geckodriver_logs = self._log_filename("geckodriver")
         logger.info(f"Writing geckodriver logs in {geckodriver_logs}")
+        delete_after_build = list(customization_data.get("delete_after_build", []))
         step = START
         try:
             firefox_instance = Firefox(**self.env.get_browser_args(headless))
             step = INIT_GECKODRIVER
             with open(geckodriver_logs, "w") as glog:
                 geckodriver = self.env.get_geckodriver(log_file=glog)
-                step = START_SESSION
-                async with get_session(geckodriver, firefox_instance) as session:
-                    step = START_SCENARIO
-                    self.env.check_session(session)
-                    logger.info(f"Running the {scenario} scenario")
-                    metadata.update(await scenario_func(session, options))
-                    logger.info(f"{scenario} scenario done.")
-                    await close_extra_windows(session)
+                sessions = 0
+                for scenario_description in steps:
+                    step_prefs = scenario_description.pop("prefs", None)
+                    if step_prefs:
+                        self._apply_step_prefs(profile, step_prefs)
+
+                    if not scenario_description:
+                        continue
+
+                    scenario_keys = list(scenario_description.keys())
+                    if len(scenario_keys) != 1:
+                        raise Exception(
+                            f"Scenario step malformed: {scenario_description}"
+                        )
+                    scenario_name = scenario_keys[0]
+                    options = dict(scenario_description[scenario_name])
+                    delete_after_build.extend(options.pop("delete_after_build", []))
+                    # keep_cache is read per-customization at archival time; drop
+                    # it here so it never reaches the scenario function.
+                    options.pop("keep_cache", None)
+                    # Adding general options
+                    options["platform"] = self.env.target_platform
+                    options["app_name"] = getattr(self.env, "firefox", None)
+                    options["profile_dir"] = profile
+                    scenario_func = scenarii[scenario_name]
+
+                    if sessions:
+                        self.env.relaunch_browser()
+                    step = START_SESSION
+                    async with get_session(geckodriver, firefox_instance) as session:
+                        sessions += 1
+                        step = START_SCENARIO
+                        self.env.check_session(session)
+                        logger.info(f"Running the {scenario_name} scenario")
+                        metadata.update(await scenario_func(session, options))
+                        logger.info(f"{scenario_name} scenario done.")
+                        await close_extra_windows(session)
+                        await self.env.quit_browser(session)
         except Exception:
             logger.error(f"{scenario} scenario broke!")
             if step == START:
@@ -211,6 +281,9 @@ class ProfileCreator:
                 if Path(logfile).exists():
                     obfuscate_file(logfile)
         self.env.collect_profile()
+
+        if delete_after_build:
+            self._delete_after_build(profile, delete_after_build)
 
         # writing metadata
         metadata.write(
