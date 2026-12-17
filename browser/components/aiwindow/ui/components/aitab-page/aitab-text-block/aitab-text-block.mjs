@@ -13,6 +13,9 @@ import "chrome://browser/content/aiwindow/components/smartwindow-chip.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 
+// The single column of .aitab-blocks at a 900px viewport.
+const IMAGE_RENDER_WIDTH = 660;
+
 /** @typedef {{ favicon?: string, title?: string, href: string }} SourceLink */
 /** @typedef {{ src: string, alt_text?: string }} Image */
 
@@ -83,6 +86,7 @@ export class AITextBlock extends MozLitElement {
               class="aitab-text-block-image"
               .src=${this.image.src}
               .alt=${this.image.alt_text ?? ""}
+              .renderWidth=${IMAGE_RENDER_WIDTH}
             ></aitab-image>`
           : nothing}
         <div class="aitab-text-block-text">

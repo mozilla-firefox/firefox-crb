@@ -12,6 +12,10 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "HistoryThumbnails",
       maxLogLevelPref: "browser.smartwindow.conversation.logLevel",
     }),
+  maxImageRenderWidth: {
+    pref: "browser.smartwindow.aitab.maxImageRenderWidth",
+    default: 660,
+  },
 });
 
 /**
@@ -22,11 +26,13 @@ const lazy = XPCOMUtils.declareLazy({
  * conversations. Must run in the parent process.
  *
  * @param {string} thumbnail an og:image url
+ * @param {object} [options]
+ * @param {number} [options.targetWidth] Capture width; PageThumbs' default when omitted.
  * @returns {Promise<string|null>}
  *   A `moz-page-thumb://` URI on success, or null when there was no thumbnail
  *   URL, the capture threw, or the cached file is the empty-failure marker.
  */
-export async function captureThumbnail(thumbnail) {
+export async function captureThumbnail(thumbnail, { targetWidth } = {}) {
   if (!thumbnail) {
     return null;
   }
@@ -37,6 +43,7 @@ export async function captureThumbnail(thumbnail) {
       backgroundColor: "#F9F9FA",
       settleWaitTime: 0,
       timeout: 10000,
+      targetWidth,
     });
 
     const path = lazy.PageThumbs.getThumbnailPath(thumbnail);
@@ -49,4 +56,27 @@ export async function captureThumbnail(thumbnail) {
   }
 
   return null;
+}
+
+/**
+ * Captures an og:image for Smart Pages at their largest render width on this
+ * display, cached apart from the smaller thumbnails other callers use.
+ *
+ * @param {string} thumbnail an og:image url
+ * @param {number} [devicePixelRatio] Of the window the page renders in.
+ * @returns {Promise<string|null>} As captureThumbnail.
+ */
+export async function captureAITabThumbnail(thumbnail, devicePixelRatio = 1) {
+  const captureUrl = URL.parse(thumbnail);
+  if (!captureUrl) {
+    return null;
+  }
+  const targetWidth = Math.ceil(lazy.maxImageRenderWidth * devicePixelRatio);
+  // The fragment never reaches the network but gives the capture its own cache key.
+  // eslint-disable-next-line no-restricted-syntax -- a cache key, not a Fluent ID
+  const key = `aitab-w${targetWidth}`;
+  captureUrl.hash = captureUrl.hash
+    ? `${captureUrl.hash.slice(1)}&${key}`
+    : key;
+  return captureThumbnail(captureUrl.href, { targetWidth });
 }

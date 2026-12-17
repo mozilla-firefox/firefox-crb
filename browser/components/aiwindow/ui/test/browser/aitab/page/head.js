@@ -149,3 +149,52 @@ const PAGE_CONFIG = {
     { id: "untyped", title: "A block with no component" },
   ],
 };
+
+/**
+ * Stores a solid PNG as the page thumbnail for a URL until the test finishes.
+ *
+ * @param {string} url - Thumbnail cache key.
+ * @param {number} width - Image width, in pixels.
+ * @param {number} height - Image height, in pixels.
+ * @returns {Promise<string>} The moz-page-thumb URL that serves the PNG.
+ */
+async function storeTestThumbnail(url, width, height) {
+  const { PageThumbs, PageThumbsStorage } = ChromeUtils.importESModule(
+    "resource://gre/modules/PageThumbs.sys.mjs"
+  );
+  const canvas = new OffscreenCanvas(width, height);
+  canvas.getContext("2d").fillRect(0, 0, width, height);
+  const blob = await canvas.convertToBlob({ type: "image/png" });
+  // A new profile expires unlisted thumbnails about 30s after startup.
+  const keepThumbnail = callback => callback([url]);
+  PageThumbs.addExpirationFilter(keepThumbnail);
+  onTestFinished(async () => {
+    PageThumbs.removeExpirationFilter(keepThumbnail);
+    await PageThumbsStorage.remove(url);
+  });
+  await PageThumbsStorage.writeData(url, await blob.arrayBuffer());
+  return PageThumbs.getThumbnailURL(url);
+}
+
+/**
+ * Smallest 16:9 image, in pixels, that AITab images show at the current prefs
+ * on this display. Anything smaller would be upscaled past the limit.
+ *
+ * @param {number} [renderWidth] - The container's render width; the pref
+ *   ceiling when omitted or larger.
+ * @returns {{width: number, height: number}}
+ */
+function smallestEligibleAITabImageSize(renderWidth = Infinity) {
+  const maxRenderWidth = Services.prefs.getIntPref(
+    "browser.smartwindow.aitab.maxImageRenderWidth"
+  );
+  const maxUpscale =
+    Services.prefs.getIntPref(
+      "browser.smartwindow.aitab.maxImageUpscalePercent"
+    ) / 100;
+  const width = Math.ceil(
+    (Math.min(renderWidth, maxRenderWidth) * window.devicePixelRatio) /
+      maxUpscale
+  );
+  return { width, height: Math.ceil((width * 9) / 16) };
+}

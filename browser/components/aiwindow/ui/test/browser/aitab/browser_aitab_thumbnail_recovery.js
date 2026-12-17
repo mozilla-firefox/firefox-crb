@@ -52,7 +52,7 @@ describe("AITab thumbnail recovery", () => {
       await Promise.all([
         new Promise(resolve => fixture.server.stop(resolve)),
         AITabStore.deleteBySlug(fixture.slug),
-        PageThumbsStorage.remove(fixture.imageUrl),
+        PageThumbsStorage.remove(aitabThumbnailKey(fixture.imageUrl)),
       ]);
       fixture = null;
     }

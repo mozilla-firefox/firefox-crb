@@ -35,3 +35,7 @@
   block-size: 100%;
   object-fit: cover;
 }
+
+.aitab-image-pending {
+  visibility: hidden;
+}
