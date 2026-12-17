@@ -29,12 +29,7 @@ const lazy = XPCOMUtils.declareLazy({
 
 /** @typedef {import("./MemoriesConstants.sys.mjs").MemoriesGenerationRunStats} MemoriesGenerationRunStats */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/ChatMessage.sys.mjs").ChatMessage} ChatMessage */
-
-/**
- * @typedef {object} ActivityRecord
- * @property {string} id Exact primary key from the owning store.
- * @property {number} anchorMs Caller-selected anchor in epoch milliseconds.
- */
+/** @typedef {import("./MemoriesSessions.sys.mjs").ActivityRecord} ActivityRecord */
 
 // Chat fetch defaults
 const DEFAULT_MAX_RESULTS = 50;
