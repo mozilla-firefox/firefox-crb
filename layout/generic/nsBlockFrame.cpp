@@ -4645,7 +4645,7 @@ bool nsBlockFrame::ReflowLine(BlockReflowState& aState, LineIterator aLine,
                                                 aLine->mContainerSize);
         nscoord s = r.mRect.IStart(wm);
         nscoord e = r.mRect.IEnd(wm);
-        if (so.IEnd(wm) > e || so.IStart(wm) < s) {
+        if (so.IEnd(wm) > e || so.IStart(wm) < s || IsInLineClampContext()) {
           // This line is overlapping a float - store the edges marking the area
           // between the floats for text-overflow analysis.
           aLine->SetFloatEdges(s, e);
