@@ -2689,7 +2689,12 @@ bool DoNewGeneratorFallback(JSContext* cx, BaselineFrame* frame,
     return false;
   }
 
-  res.setObject(*obj);
+  Rooted<AbstractGeneratorObject*> generator(
+      cx, &obj->as<AbstractGeneratorObject>());
+  TryAttachStub<NewGeneratorIRGenerator>("NewGenerator", cx, frame, stub,
+                                         generator);
+
+  res.setObject(*generator);
   return true;
 }
 
