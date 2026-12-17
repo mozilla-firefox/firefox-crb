@@ -18,6 +18,9 @@ const { FxaSignedInWatcher } = ChromeUtils.importESModule(
 const { AccessSpotlight } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AccessSpotlight.sys.mjs"
 );
+const { SpecialMessageActions } = ChromeUtils.importESModule(
+  "resource://messaging-system/lib/SpecialMessageActions.sys.mjs"
+);
 const { Spotlight } = ChromeUtils.importESModule(
   "resource:///modules/asrouter/Spotlight.sys.mjs"
 );
@@ -1113,6 +1116,143 @@ add_task(async function test_tou_spotlight_declined() {
   const { accepted, showSpotlightDialog } = await runTermsOfUseSpotlight(false);
   Assert.ok(!accepted, "show resolves to false");
   Assert.ok(showSpotlightDialog.calledOnce, "The Spotlight is shown");
+});
+
+/**
+ * Pushes prefs for a user who hasn't accepted the Firefox Terms of Use.
+ *
+ * @param {object} options
+ * @param {boolean} options.smartWindowConsent Whether the Smart Window Terms of
+ *   Use were accepted.
+ */
+async function pushNoFirefoxToUPrefs({ smartWindowConsent }) {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["termsofuse.bypassNotification", false],
+      ["termsofuse.acceptedVersion", 0],
+      ["termsofuse.acceptedDate", "0"],
+      [PREF_TOU_CONSENT_TIME, smartWindowConsent ? 1735689600 : 0],
+    ],
+  });
+}
+
+add_task(async function test_firefox_tou_spotlight_asks_for_both_terms() {
+  await pushNoFirefoxToUPrefs({ smartWindowConsent: false });
+  try {
+    const { accepted, showSpotlightDialog } =
+      await runTermsOfUseSpotlight(true);
+    Assert.ok(accepted, "show resolves to true");
+    const message = showSpotlightDialog.firstCall.args[1];
+    Assert.equal(message.id, "AI_WINDOW_FIREFOX_TOU_MODAL");
+    const screen = message.content.screens[0].content;
+    Assert.equal(screen.title.string_id, "smartwindow-firefox-tou-title");
+    Assert.deepEqual(
+      screen.above_button_content.map(item => item.text.string_id),
+      ["smartwindow-firefox-tou-body", "smartwindow-firefox-tou-review"],
+      "Both terms are asked for"
+    );
+    Assert.deepEqual(
+      screen.above_button_content[0].link_keys,
+      [
+        "firefox_terms_of_use",
+        "firefox_privacy_notice",
+        "terms_of_use",
+        "privacy_notice",
+      ],
+      "The Firefox and Smart Window documents are linked"
+    );
+    Assert.deepEqual(screen.above_button_content[1].link_keys, ["learn_more"]);
+    Assert.deepEqual(
+      screen.additional_button.action.data.actions.map(a => a.type),
+      ["SET_PREF", "SET_PREF", "ACCEPT_SMARTWINDOW_TOU"],
+      "Accepting records both terms"
+    );
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_firefox_tou_spotlight_firefox_terms_only() {
+  await pushNoFirefoxToUPrefs({ smartWindowConsent: true });
+  const sb = sinon.createSandbox();
+  let accept = false;
+  const showSpotlightDialog = sb
+    .stub(Spotlight, "showSpotlightDialog")
+    .callsFake(async (browser, message) => {
+      if (accept) {
+        await SpecialMessageActions.handleAction(
+          message.content.screens[0].content.additional_button.action,
+          browser
+        );
+      }
+      return true;
+    });
+  try {
+    Assert.ok(
+      !(await AccessSpotlight.showTermsOfUse(gBrowser.selectedBrowser)),
+      "show resolves to false when the user declines"
+    );
+    const screen =
+      showSpotlightDialog.firstCall.args[1].content.screens[0].content;
+    Assert.deepEqual(
+      screen.above_button_content.map(item => item.text.string_id),
+      [
+        "smartwindow-firefox-tou-firefox-only-body",
+        "smartwindow-firefox-tou-review",
+      ],
+      "Only the Firefox terms are asked for"
+    );
+    Assert.deepEqual(screen.above_button_content[0].link_keys, [
+      "firefox_terms_of_use",
+      "firefox_privacy_notice",
+    ]);
+    Assert.ok(!screen.terms_of_use, "The Smart Window terms are not linked");
+    Assert.ok(
+      screen.additional_button.action.data.actions.every(
+        a => a.type === "SET_PREF"
+      ),
+      "Accepting doesn't accept the Smart Window terms again"
+    );
+
+    accept = true;
+    Assert.ok(
+      await AccessSpotlight.showTermsOfUse(gBrowser.selectedBrowser),
+      "show resolves to true when the user accepts"
+    );
+    Assert.equal(
+      Services.prefs.getIntPref("termsofuse.acceptedVersion"),
+      Services.prefs.getIntPref("termsofuse.currentVersion"),
+      "The current Firefox Terms of Use version is recorded"
+    );
+    Assert.notEqual(
+      Services.prefs.getStringPref("termsofuse.acceptedDate"),
+      "0",
+      "The Firefox Terms of Use acceptance date is recorded"
+    );
+  } finally {
+    sb.restore();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_signIn_shows_tou_for_firefox_terms() {
+  await pushNoFirefoxToUPrefs({ smartWindowConsent: true });
+  const sb = sinon.createSandbox();
+  const show = sb.stub(AccessSpotlight, "showTermsOfUse").resolves(false);
+  try {
+    const impl = new GuestAuthProviderImpl();
+    Assert.ok(
+      !(await impl.signIn(gBrowser.selectedBrowser)),
+      "signIn resolves to false when the user declines"
+    );
+    Assert.ok(
+      show.calledOnce,
+      "The ToU Spotlight is shown although the Smart Window ToU were accepted"
+    );
+  } finally {
+    sb.restore();
+    await SpecialPowers.popPrefEnv();
+  }
 });
 
 add_task(async function test_unavailable_spotlight() {

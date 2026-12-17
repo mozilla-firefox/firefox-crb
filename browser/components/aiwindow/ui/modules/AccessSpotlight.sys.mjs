@@ -6,7 +6,13 @@ import { GuestRefusals } from "moz-src:///browser/components/aiwindow/models/aut
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  AuthProvider:
+    "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   Spotlight: "resource:///modules/asrouter/Spotlight.sys.mjs",
+  TelemetryReportingPolicy:
+    "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
+  bypassFirefoxToU: { pref: "termsofuse.bypassNotification", default: false },
+  currentFirefoxToUVersion: { pref: "termsofuse.currentVersion", default: 4 },
 });
 
 const ACCEPTED_TOPIC = "smartwindow-tou-accepted";
@@ -127,6 +133,152 @@ const TOU_GUEST_MESSAGE = {
 };
 
 /**
+ * @param {string} url
+ * @returns {object} The action of a link that opens url.
+ */
+function openLink(url) {
+  return {
+    action: { type: "OPEN_URL", data: { where: "chromeless", args: url } },
+  };
+}
+
+/**
+ * Builds the modal that asks for the Firefox Terms of Use, and for the Smart
+ * Window Terms of Use too if the user hasn't accepted them yet. Accepting
+ * records the terms the modal asks for.
+ *
+ * @param {boolean} includeSmartWindowTerms
+ * @returns {object} The Spotlight message
+ */
+function firefoxTermsOfUseMessage(includeSmartWindowTerms) {
+  const links = {
+    firefox_terms_of_use: openLink(
+      "https://www.mozilla.org/about/legal/terms/firefox/"
+    ),
+    firefox_privacy_notice: openLink(
+      "https://www.mozilla.org/privacy/firefox/"
+    ),
+    ...(includeSmartWindowTerms && {
+      terms_of_use: openLink(
+        "https://www.mozilla.org/about/legal/terms/smart-window/"
+      ),
+      privacy_notice: openLink("https://www.mozilla.org/privacy/smart-window/"),
+    }),
+  };
+  const acceptActions = [
+    {
+      type: "SET_PREF",
+      data: {
+        pref: {
+          name: "termsofuse.acceptedVersion",
+          value: lazy.currentFirefoxToUVersion,
+        },
+      },
+    },
+    {
+      type: "SET_PREF",
+      data: {
+        pref: {
+          name: "termsofuse.acceptedDate",
+          value: { timestamp: "true" },
+        },
+      },
+    },
+  ];
+  if (includeSmartWindowTerms) {
+    acceptActions.push({ type: "ACCEPT_SMARTWINDOW_TOU" });
+  }
+  const text = string_id => ({
+    string_id,
+    fontSize: "15px",
+    marginBlock: "0 16px",
+    marginInline: "32px",
+  });
+
+  return {
+    id: "AI_WINDOW_FIREFOX_TOU_MODAL",
+    template: "spotlight",
+    content: {
+      template: "multistage",
+      id: "AI_WINDOW_FIREFOX_TOU_MODAL",
+      modal: "window",
+      screens: [
+        {
+          id: "AI_WINDOW_FIREFOX_TOU_MODAL",
+          content: {
+            screen_style: {
+              width: "559px",
+            },
+            logo: {
+              imageURL:
+                "chrome://browser/content/aiwindow/assets/kit-walk-screen.svg",
+              height: "167px",
+              width: "280px",
+            },
+            title: {
+              fontSize: "26px",
+              string_id: "smartwindow-firefox-tou-title",
+            },
+            above_button_content: [
+              {
+                type: "text",
+                text: text(
+                  includeSmartWindowTerms
+                    ? "smartwindow-firefox-tou-body"
+                    : "smartwindow-firefox-tou-firefox-only-body"
+                ),
+                link_keys: Object.keys(links),
+              },
+              {
+                type: "text",
+                text: {
+                  ...text("smartwindow-firefox-tou-review"),
+                  marginBlock: "0 24px",
+                },
+                link_keys: ["learn_more"],
+              },
+            ],
+            ...links,
+            learn_more: openLink(
+              "https://support.mozilla.org/kb/firefox-terms-of-use-faq"
+            ),
+            additional_button: {
+              label: {
+                string_id: "smartwindow-guest-tou-accept",
+                paddingBlock: "4px",
+              },
+              style: "primary",
+              flow: "row",
+              action: {
+                type: "MULTI_ACTION",
+                navigate: true,
+                data: { actions: acceptActions },
+              },
+            },
+            primary_button: {
+              label: {
+                string_id: "smartwindow-guest-tou-not-now",
+                paddingBlock: "4px",
+              },
+              style: "secondary",
+              flow: "row",
+              action: {
+                dismiss: true,
+              },
+            },
+            dismiss_button: {
+              action: {
+                dismiss: true,
+              },
+            },
+          },
+        },
+      ],
+    },
+  };
+}
+
+/**
  * Builds a Spotlight modal with an illustration that offers to sign in.
  *
  * @param {string} id The Spotlight message ID
@@ -211,21 +363,53 @@ const GUEST_CAP_MESSAGE = signInMessage(
 
 export const AccessSpotlight = {
   /**
-   * Shows the Smart Window Terms of Use Spotlight modal.
+   * Whether the user still has to accept the Firefox Terms of Use.
+   *
+   * @returns {boolean}
+   */
+  get needsFirefoxTermsOfUse() {
+    return (
+      !lazy.bypassFirefoxToU &&
+      !lazy.TelemetryReportingPolicy.userHasAcceptedTOU()
+    );
+  },
+
+  /**
+   * Whether the user still has to accept the Smart Window or the Firefox Terms
+   * of Use before using Smart Window.
+   *
+   * @returns {boolean}
+   */
+  get needsTermsOfUse() {
+    return !lazy.AuthProvider.hasToUConsent || this.needsFirefoxTermsOfUse;
+  },
+
+  /**
+   * Shows the Terms of Use Spotlight modal: the Smart Window one, or the
+   * Firefox one when the user hasn't accepted the Firefox Terms of Use, which
+   * also asks for the Smart Window Terms of Use if they are missing too.
    *
    * @param {Browser} browser
    * @returns {Promise<boolean>} Whether the user accepted
    */
   async showTermsOfUse(browser) {
+    const needsSmartWindowTerms = !lazy.AuthProvider.hasToUConsent;
+    const needsFirefoxTerms = this.needsFirefoxTermsOfUse;
+    const message = needsFirefoxTerms
+      ? firefoxTermsOfUseMessage(needsSmartWindowTerms)
+      : TOU_GUEST_MESSAGE;
     let accepted = false;
     const observer = () => {
       accepted = true;
     };
     Services.obs.addObserver(observer, ACCEPTED_TOPIC);
     try {
-      await lazy.Spotlight.showSpotlightDialog(browser, TOU_GUEST_MESSAGE);
+      await lazy.Spotlight.showSpotlightDialog(browser, message);
     } finally {
       Services.obs.removeObserver(observer, ACCEPTED_TOPIC);
+    }
+    if (needsFirefoxTerms && !needsSmartWindowTerms) {
+      return !this.needsFirefoxTermsOfUse;
     }
     return accepted;
   },
