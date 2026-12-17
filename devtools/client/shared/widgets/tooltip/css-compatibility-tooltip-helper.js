@@ -10,6 +10,12 @@ const { BrowserLoader } = ChromeUtils.importESModule(
 
 loader.lazyRequireGetter(
   this,
+  "getFluentBundles",
+  "resource://devtools/client/shared/fluent-l10n/fluent-l10n.js",
+  true
+);
+loader.lazyRequireGetter(
+  this,
   "openDocLink",
   "resource://devtools/client/shared/link.js",
   true
@@ -46,7 +52,7 @@ class CssCompatibilityTooltipHelper {
    * ".compatibility-browser-list-wrapper" div to render the
    * unsupported browser list
    */
-  #renderUnsupportedBrowserList(container, unsupportedBrowsers) {
+  async #renderUnsupportedBrowserList(container, unsupportedBrowsers) {
     // Mount the ReactDOM only if the unsupported browser
     // list is not empty. Else "compatibility-browser-list-wrapper"
     // is not defined. For example, for property clip,
@@ -55,24 +61,32 @@ class CssCompatibilityTooltipHelper {
       return;
     }
 
+    const { doc } = this.#currentTooltip;
     const { require } = BrowserLoader({
       baseURI: "resource://devtools/client/shared/widgets/tooltip/",
-      window: this.#currentTooltip.doc.defaultView,
+      window: doc.defaultView,
     });
     const {
-      createFactory,
       createElement,
     } = require("resource://devtools/client/shared/vendor/react.mjs");
     const ReactDOM = require("resource://devtools/client/shared/vendor/react-dom.mjs");
-    const UnsupportedBrowserList = createFactory(
-      require("resource://devtools/client/inspector/compatibility/components/UnsupportedBrowserList.js")
-    );
+    const {
+      LocalizationProvider,
+      ReactLocalization,
+    } = require("resource://devtools/client/shared/vendor/fluent-react.js");
+    const UnsupportedBrowserList = require("resource://devtools/client/inspector/compatibility/components/UnsupportedBrowserList.js");
 
-    const unsupportedBrowserList = createElement(UnsupportedBrowserList, {
-      browsers: unsupportedBrowsers,
-    });
+    const l10n = new ReactLocalization(
+      await getFluentBundles(["devtools/client/compatibility.ftl"])
+    );
     ReactDOM.render(
-      unsupportedBrowserList,
+      createElement(
+        LocalizationProvider,
+        { l10n },
+        createElement(UnsupportedBrowserList, {
+          browsers: unsupportedBrowsers,
+        })
+      ),
       container.querySelector(".compatibility-browser-list-wrapper")
     );
   }
@@ -167,7 +181,7 @@ class CssCompatibilityTooltipHelper {
    *        The tooltip we are targetting.
    */
   async setContent(data, tooltip) {
-    const fragment = this.getTemplate(data, tooltip);
+    const fragment = await this.getTemplate(data, tooltip);
 
     tooltip.panel.addEventListener("click", this.addTab);
     tooltip.once("hidden", () => {
@@ -211,7 +225,7 @@ class CssCompatibilityTooltipHelper {
    * @param {HTMLTooltip} tooltip
    *        The tooltip we are targetting.
    */
-  getTemplate(data, tooltip) {
+  async getTemplate(data, tooltip) {
     const { doc } = tooltip;
     let { specUrl, url, unsupportedBrowsers } = data;
 
@@ -237,7 +251,10 @@ class CssCompatibilityTooltipHelper {
     );
     if (browserListContainer) {
       tooltipContainer.appendChild(browserListContainer);
-      this.#renderUnsupportedBrowserList(tooltipContainer, unsupportedBrowsers);
+      await this.#renderUnsupportedBrowserList(
+        tooltipContainer,
+        unsupportedBrowsers
+      );
     }
 
     if (this.#currentUrl) {
