@@ -5414,6 +5414,9 @@ class MacroAssembler : public MacroAssemblerSpecific {
   // As wasmJSContext, for callers that need the JSContext in |dest|.
   void loadWasmJSContext(Register instance, Register dest);
 
+  // Branch if promises created now in the current realm need an async stack.
+  void branchIfAsyncStackCaptureEnabled(Register temp, Label* label);
+
   void loadGlobalObjectData(Register dest);
 
   void loadRealmFuse(RealmFuses::FuseIndex index, Register dest);
