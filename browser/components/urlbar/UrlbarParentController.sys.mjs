@@ -11,6 +11,7 @@ import { UrlbarSession } from "moz-src:///browser/components/urlbar/UrlbarSessio
  * @import {SearchEngine, SearchSubmissionData} from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
  * @import {UrlbarView} from "chrome://browser/content/urlbar/UrlbarView.mjs"
  * @import {SearchEngineInfo} from "chrome://browser/content/urlbar/SearchEngineStore.mjs"
+ * @import {OpenLinkInWhere} from "resource:///modules/URILoadingHelper.sys.mjs"
  * @import {UrlbarLoadRequest, LoadURLParams} from "chrome://browser/content/urlbar/UrlbarShared.mjs"
  * @import {UrlbarChildControllerProxy, UrlbarInputProxy, UrlbarParent, UrlbarViewProxy} from "moz-src:///browser/components/urlbar/actors/UrlbarParent.sys.mjs"
  * @import {BuiltBounce} from "moz-src:///browser/components/urlbar/UrlbarSession.sys.mjs"
@@ -665,7 +666,7 @@ export class UrlbarParentController {
    * the load has gone ahead.
    *
    * @param {string} url
-   * @param {string} where
+   * @param {OpenLinkInWhere} where
    * @param {object} params
    *   The `openTrustedLinkIn` params.
    * @param {object} search
@@ -828,7 +829,7 @@ export class UrlbarParentController {
    *
    * @param {string} engineId
    * @param {string} searchTerms
-   * @param {string} where
+   * @param {OpenLinkInWhere} where
    * @param {boolean} [inBackground]
    * @param {number} [browserId]
    *   The target browser's id. Only used if `where == current` and the call
@@ -880,7 +881,7 @@ export class UrlbarParentController {
    * specified search engine and records telemetry.
    *
    * @param {string} engineId
-   * @param {string} where
+   * @param {OpenLinkInWhere} where
    * @param {boolean} [inBackground]
    * @param {number} [browserId]
    *   The target browser's id. Only used if `where == current` and the call
@@ -1039,7 +1040,7 @@ export class UrlbarParentController {
    * @param {object} loadData
    * @param {UrlbarLoadRequest} loadData.loadRequest
    *   What to load.
-   * @param {string} loadData.where
+   * @param {OpenLinkInWhere} loadData.where
    *   Where to open, per `openTrustedLinkIn`.
    * @param {LoadURLParams} loadData.params
    *   The serializable `openTrustedLinkIn` params.
@@ -1259,7 +1260,7 @@ export class UrlbarParentController {
    *   The target XUL browser.
    * @param {string} loadData.url
    *   The URL being loaded.
-   * @param {string} loadData.where
+   * @param {OpenLinkInWhere} loadData.where
    *   Where to open, per `openTrustedLinkIn`.
    * @param {LoadURLParams} loadData.params
    *   The `openTrustedLinkIn` params.
