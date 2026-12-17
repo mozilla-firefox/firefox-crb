@@ -172,13 +172,15 @@ class ExternalEngineStateMachine final
         mSeekJob.RejectIfExists(__func__);
         mSeekRequest.DisconnectIfExists();
       }
-      void SetTarget(const SeekTarget& aTarget) {
+      void SetTarget(const SeekTarget& aTarget,
+                     MediaDecoderEventVisibility aVisibility) {
         // If there is any promise for previous seeking, reject it first.
         mSeekJob.RejectIfExists(__func__);
         mSeekRequest.DisconnectIfExists();
         // Then create a new seek job.
         mSeekJob = SeekJob();
         mSeekJob.mTarget = Some(aTarget);
+        mSeekJob.mVisibility = aVisibility;
       }
       void Resolve(StaticString aCallSite) {
         MOZ_ASSERT(mSeekJob.Exists());
@@ -304,6 +306,10 @@ class ExternalEngineStateMachine final
   static const char* StateToStr(State aState);
 
   RefPtr<MediaDecoder::SeekPromise> Seek(const SeekTarget& aTarget) override;
+  RefPtr<MediaDecoder::SeekPromise> SeekInternal(
+      const SeekTarget& aTarget, MediaDecoderEventVisibility aVisibility);
+  static MediaDecoderOwner::NextFrameStatus NextFrameStatusWhileSeeking(
+      MediaDecoderEventVisibility aVisibility);
   void SeekReader();
   void OnSeekResolved(const media::TimeUnit& aUnit);
   void OnSeekRejected(const SeekRejectValue& aReject);
