@@ -147,7 +147,7 @@ class RegExpShared
   uint32_t quickCheckRejectBitset_[QuickCheckBitsetWords] = {};
 
   uint32_t maxRegisters_ = 0;
-  uint32_t ticks_ = 0;
+  uint32_t ticks_;
 
   // With duplicate named capture groups, it's possible that the number of
   // distinct named groups is less than the total number of named captures.
@@ -225,7 +225,7 @@ class RegExpShared
   PlainObject* getGroupsTemplate() { return groupsTemplate_; }
 
   void tierUpTick();
-  bool markedForTierUp() const;
+  bool shouldUseNativeCode(const JSLinearString* input) const;
 
   void setByteCode(ByteCode* code, bool latin1) {
     compilation(latin1).byteCode = code;
