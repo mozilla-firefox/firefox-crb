@@ -4,17 +4,21 @@
 
 package org.mozilla.fenix.settings.settingssearch
 
+import android.os.Bundle
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.navigation.NavController
+import androidx.navigation.NavOptions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +28,11 @@ import kotlinx.coroutines.test.runTest
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.R
 
 @RunWith(AndroidJUnit4::class)
 class SettingsSearchMiddlewareTest {
@@ -108,9 +114,50 @@ class SettingsSearchMiddlewareTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             coVerify { recentSearchesRepository.addRecentSearchItem(testItem) }
-            verify { navController.navigate(testItem.preferenceFileInformation.fragmentId, any(), null) }
+            verify { navController.navigate(testItem.preferenceFileInformation.destinationIds.single(), any(), null) }
             verify(exactly = 0) { navController.navigate(any<Int>()) }
         }
+
+    @Test
+    fun `GIVEN a result in a nested navigation graph WHEN it is clicked THEN the graph is entered before navigating to its screen`() =
+        runTest(testDispatcher) {
+            val middleware = buildMiddleware()
+            val store = SettingsSearchStore(middleware = listOf(middleware))
+            val testItem =
+                testList
+                    .first()
+                    .copy(preferenceFileInformation = PreferenceFileInformation.DefaultSearchEnginePreferences)
+            val navOptions = slot<NavOptions>()
+
+            store.dispatch(SettingsSearchAction.ResultItemClicked(testItem))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            verifyOrder {
+                navController.navigate(R.id.search_engine_graph)
+                navController.navigate(R.id.defaultEngineFragment, any(), capture(navOptions))
+            }
+            assertEquals(R.id.search_engine_graph, navOptions.captured.popUpToId)
+            assertFalse(navOptions.captured.isPopUpToInclusive())
+        }
+
+    @Test
+    fun `GIVEN a destination nested in more than one graph WHEN navigating to it THEN each graph is entered in order before navigating to the destination`() {
+        val outerGraphId = 1
+        val innerGraphId = 2
+        val destinationId = 3
+        val args = Bundle()
+        val navOptions = slot<NavOptions>()
+
+        navController.navigateToDestination(listOf(outerGraphId, innerGraphId, destinationId), args)
+
+        verifyOrder {
+            navController.navigate(outerGraphId)
+            navController.navigate(innerGraphId)
+            navController.navigate(destinationId, args, capture(navOptions))
+        }
+        assertEquals(outerGraphId, navOptions.captured.popUpToId)
+        assertFalse(navOptions.captured.isPopUpToInclusive())
+    }
 
     @Test
     fun `GIVEN a recent search is no longer indexed WHEN the screen is initialized THEN it is not shown in recent searches`() =

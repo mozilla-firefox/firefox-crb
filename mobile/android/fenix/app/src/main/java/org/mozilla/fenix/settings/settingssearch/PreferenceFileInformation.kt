@@ -4,6 +4,10 @@
 
 package org.mozilla.fenix.settings.settingssearch
 
+import android.os.Bundle
+import androidx.annotation.VisibleForTesting
+import androidx.navigation.NavController
+import androidx.navigation.navOptions
 import org.mozilla.fenix.R
 
 /**
@@ -14,19 +18,19 @@ import org.mozilla.fenix.R
  * @property topBreadcrumbResourceId The top breadcrumb of the item as a resource id.
  * @property secondaryBreadcrumbResourceId The secondary breadcrumb of the item as a resource id.
  * @property categoryHeaderResourceId The category header of the item as a resource id.
- * @property fragmentId The fragment ID of the fragment where the item is displayed.
- * @property navigationGraphId The ID of the nested navigation graph holding [fragmentId], when [fragmentId] is not its
- *   start destination. The graph has to be entered before navigating to [fragmentId], which can't be reached directly
- *   from outside of it.
+ * @property destinationIds The navigation path to the destination where the item is displayed: the IDs of the nested
+ *   navigation graphs to enter, outermost first, followed by the destination ID.
  */
 sealed class PreferenceFileInformation(
     val xmlResourceId: Int? = null,
     val topBreadcrumbResourceId: Int,
     val secondaryBreadcrumbResourceId: Int = 0,
     val categoryHeaderResourceId: Int,
-    val fragmentId: Int,
-    val navigationGraphId: Int? = null,
+    val destinationIds: List<Int>,
 ) {
+    init {
+        require(destinationIds.isNotEmpty()) { "destinationIds must not be empty" }
+    }
 
     /** Represents the main "General" settings screen. */
     object GeneralPreferences :
@@ -34,7 +38,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.preferences,
             topBreadcrumbResourceId = R.string.settings_title,
             categoryHeaderResourceId = R.string.settings_title,
-            fragmentId = R.id.settingsFragment,
+            destinationIds = listOf(R.id.settingsFragment),
         )
 
     /**
@@ -45,7 +49,7 @@ sealed class PreferenceFileInformation(
         PreferenceFileInformation(
             topBreadcrumbResourceId = R.string.preferences_accessibility,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.accessibilityFragment,
+            destinationIds = listOf(R.id.accessibilityFragment),
         )
 
     /** Represents the "Autofill" settings screen. */
@@ -54,7 +58,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.autofill_preferences,
             topBreadcrumbResourceId = R.string.preferences_autofill,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.autofill_graph,
+            destinationIds = listOf(R.id.autofill_graph),
         )
 
     /** Represents the "Customization" settings screen. */
@@ -63,7 +67,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.customization_preferences,
             topBreadcrumbResourceId = R.string.preferences_customize,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.customizationFragment,
+            destinationIds = listOf(R.id.customizationFragment),
         )
 
     /** Represents the "Default Search Engine" settings screen. */
@@ -72,8 +76,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.default_search_engine_preferences,
             topBreadcrumbResourceId = R.string.preferences_default_search_engine,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.defaultEngineFragment,
-            navigationGraphId = R.id.search_engine_graph,
+            destinationIds = listOf(R.id.search_engine_graph, R.id.defaultEngineFragment),
         )
 
     /** Represents the "Downloads" settings screen. */
@@ -82,7 +85,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.downloads_settings_preferences,
             topBreadcrumbResourceId = R.string.preferences_downloads_2,
             categoryHeaderResourceId = R.string.preferences_category_advanced,
-            fragmentId = R.id.openDownloadsSettingsFragment,
+            destinationIds = listOf(R.id.openDownloadsSettingsFragment),
         )
 
     /** Represents the "Home" settings screen. */
@@ -91,7 +94,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.home_preferences,
             topBreadcrumbResourceId = R.string.preferences_home_2,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.homeSettingsFragment,
+            destinationIds = listOf(R.id.homeSettingsFragment),
         )
 
     /** Represents the "Open Links in Apps" settings screen. */
@@ -100,7 +103,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.open_links_in_apps_preferences,
             topBreadcrumbResourceId = R.string.preferences_open_links_in_apps,
             categoryHeaderResourceId = R.string.preferences_category_advanced,
-            fragmentId = R.id.openLinksInAppsFragment,
+            destinationIds = listOf(R.id.openLinksInAppsFragment),
         )
 
     /** Represents the "Private Browsing" settings screen. */
@@ -109,7 +112,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.private_browsing_preferences,
             topBreadcrumbResourceId = R.string.preferences_private_browsing_options,
             categoryHeaderResourceId = R.string.preferences_category_privacy_security,
-            fragmentId = R.id.privateBrowsingFragment,
+            destinationIds = listOf(R.id.privateBrowsingFragment),
         )
 
     /** Represents the "Save Logins" settings screen. */
@@ -118,7 +121,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.save_logins_preferences,
             topBreadcrumbResourceId = R.string.preferences_passwords_save_logins_2,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.saveLoginSettingFragment,
+            destinationIds = listOf(R.id.saveLoginSettingFragment),
         )
 
     /** Represents the "Search Settings" settings screen. */
@@ -127,7 +130,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.search_settings_preferences,
             topBreadcrumbResourceId = R.string.preferences_search,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.search_engine_graph,
+            destinationIds = listOf(R.id.search_engine_graph),
         )
 
     /** Represents the "Site Settings" settings screen. */
@@ -136,7 +139,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.site_permissions_preferences,
             topBreadcrumbResourceId = R.string.preferences_site_settings,
             categoryHeaderResourceId = R.string.preferences_category_privacy_security,
-            fragmentId = R.id.sitePermissionsFragment,
+            destinationIds = listOf(R.id.sitePermissionsFragment),
         )
 
     /** Represents the "Tabs" settings screen. */
@@ -145,7 +148,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.tabs_preferences,
             topBreadcrumbResourceId = R.string.preferences_tabs,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.tabsSettingsFragment,
+            destinationIds = listOf(R.id.tabsSettingsFragment),
         )
 
     /** Represents the "Tracking Protection" settings screen. */
@@ -154,7 +157,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.tracking_protection_preferences,
             topBreadcrumbResourceId = R.string.preference_enhanced_tracking_protection,
             categoryHeaderResourceId = R.string.preferences_category_privacy_security,
-            fragmentId = R.id.trackingProtectionFragment,
+            destinationIds = listOf(R.id.trackingProtectionFragment),
         )
 
     /** Represents the Secret Settings screen. */
@@ -163,7 +166,7 @@ sealed class PreferenceFileInformation(
             xmlResourceId = R.xml.secret_settings_preferences,
             topBreadcrumbResourceId = R.string.preferences_debug_settings,
             categoryHeaderResourceId = R.string.preferences_debug_settings,
-            fragmentId = R.id.secretSettingsPreference,
+            destinationIds = listOf(R.id.secretSettingsPreference),
         )
 
     /**
@@ -174,7 +177,7 @@ sealed class PreferenceFileInformation(
         PreferenceFileInformation(
             topBreadcrumbResourceId = R.string.preferences_data_collection,
             categoryHeaderResourceId = R.string.preferences_category_privacy_security,
-            fragmentId = R.id.dataChoicesFragment,
+            destinationIds = listOf(R.id.dataChoicesFragment),
         )
 
     /**
@@ -185,7 +188,7 @@ sealed class PreferenceFileInformation(
         PreferenceFileInformation(
             topBreadcrumbResourceId = R.string.preferences_ai_controls,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.aiControlsFragment,
+            destinationIds = listOf(R.id.aiControlsFragment),
         )
 
     /**
@@ -196,7 +199,7 @@ sealed class PreferenceFileInformation(
         PreferenceFileInformation(
             topBreadcrumbResourceId = R.string.preferences_page_summaries,
             categoryHeaderResourceId = R.string.preferences_category_general,
-            fragmentId = R.id.pageSummariesSettingsFragment,
+            destinationIds = listOf(R.id.pageSummariesSettingsFragment),
         )
 
     /**
@@ -207,6 +210,30 @@ sealed class PreferenceFileInformation(
         PreferenceFileInformation(
             topBreadcrumbResourceId = R.string.settings_title,
             categoryHeaderResourceId = R.string.preferences_category_advanced,
-            fragmentId = R.id.firefoxLabsFragment,
+            destinationIds = listOf(R.id.firefoxLabsFragment),
         )
+}
+
+/**
+ * Navigates to the destination of [preferenceFileInformation] by entering each of its nested navigation graphs in turn.
+ * The start destinations visited on the way are popped, so going back leaves the outermost graph.
+ *
+ * @param preferenceFileInformation The [PreferenceFileInformation] whose destination to navigate to.
+ * @param args Arguments to pass to the destination.
+ */
+fun NavController.navigateToPreferenceFile(preferenceFileInformation: PreferenceFileInformation, args: Bundle? = null) {
+    navigateToDestination(preferenceFileInformation.destinationIds, args)
+}
+
+/**
+ * Navigates to the last of [destinationIds], first entering each of the nested navigation graphs before it.
+ *
+ * @param destinationIds The IDs of the nested navigation graphs to enter, outermost first, followed by the destination ID.
+ * @param args Arguments to pass to the destination.
+ */
+@VisibleForTesting
+internal fun NavController.navigateToDestination(destinationIds: List<Int>, args: Bundle?) {
+    destinationIds.dropLast(1).forEach { navigate(it) }
+    val graphNavOptions = if (destinationIds.size > 1) navOptions { popUpTo(destinationIds.first()) {} } else null
+    navigate(destinationIds.last(), args, graphNavOptions)
 }
