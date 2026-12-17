@@ -70,6 +70,21 @@ const COMMAND_LINE_ACTIVATE = "profiles-activate";
 
 const gSupportsBadging = "nsIMacDockSupport" in Ci || "nsIWinTaskbar" in Ci;
 
+/**
+ * Returns a clone of the file with symlinks resolved, or an unmodified clone
+ * if the path does not exist.
+ *
+ * @param {nsIFile} aFile
+ * @returns {nsIFile}
+ */
+function normalizedFile(aFile) {
+  let clone = aFile.clone();
+  try {
+    clone.normalize();
+  } catch {}
+  return clone;
+}
+
 // Bug 1922374: Move themes to remote settings
 export const PROFILE_THEMES_MAP = new Map([
   [
@@ -623,7 +638,7 @@ class SelectableProfileServiceClass extends EventEmitter {
     // The current profile will be null now that we are eagerly initing the db.
     try {
       // Get the SelectableProfile by the profile directory
-      this.#currentProfile = await this.getProfileByPath(
+      this.#currentProfile = await this.#getProfileByPathRemovingDuplicates(
         ProfilesDatastoreService.constructor.getDirectory("ProfD")
       );
     } catch {}
@@ -1566,8 +1581,12 @@ class SelectableProfileServiceClass extends EventEmitter {
    * @returns {string} A relative path of the profile directory.
    */
   getRelativeProfilePath(aProfilePath) {
-    let relativePath = aProfilePath.getRelativePath(
-      ProfilesDatastoreService.constructor.getDirectory("UAppData")
+    // Resolve symlinks on both sides so that the same directory always maps
+    // to the same relative path, regardless of how it was reached.
+    let relativePath = normalizedFile(aProfilePath).getRelativePath(
+      normalizedFile(
+        ProfilesDatastoreService.constructor.getDirectory("UAppData")
+      )
     );
 
     if (AppConstants.platform === "win") {
@@ -1853,7 +1872,10 @@ class SelectableProfileServiceClass extends EventEmitter {
       Ci.nsIFile
     );
     aProfileDir.initWithPath(aProfilePath);
-    let relativePath = this.getRelativeProfilePath(aProfileDir);
+    let profile = await this.getProfileByPath(aProfileDir);
+    if (!profile) {
+      return;
+    }
 
     let aUpdatedDir = Cc["@mozilla.org/file/local;1"].createInstance(
       Ci.nsIFile
@@ -1862,8 +1884,8 @@ class SelectableProfileServiceClass extends EventEmitter {
     let updatedRelativePath = this.getRelativeProfilePath(aUpdatedDir);
 
     await this.#connection.execute(
-      `UPDATE Profiles SET path = :path WHERE path = :current;`,
-      { current: relativePath, path: updatedRelativePath }
+      `UPDATE Profiles SET path = :path WHERE id = :id;`,
+      { id: profile.id, path: updatedRelativePath }
     );
   }
 
@@ -2002,21 +2024,85 @@ class SelectableProfileServiceClass extends EventEmitter {
    * @returns {SelectableProfile|null}
    */
   async getProfileByPath(aProfilePath) {
+    return (await this.#getProfilesByPath(aProfilePath))[0] ?? null;
+  }
+
+  /**
+   * Get all profiles whose directory resolves to the given path, ordered by id.
+   *
+   * @param {nsIFile} aProfilePath The path of the profile
+   * @returns {Promise<SelectableProfile[]>}
+   */
+  async #getProfilesByPath(aProfilePath) {
     if (!this.#connection) {
-      return null;
+      return [];
     }
 
-    let relativePath = this.getRelativeProfilePath(aProfilePath);
-    let row = (
-      await this.#connection.execute(
-        "SELECT * FROM Profiles WHERE path = :path;",
-        {
-          path: relativePath,
-        }
-      )
-    )[0];
+    // Stored paths may have been computed against a different form of
+    // UAppData (e.g. through a symlink) so resolve every profile's full path
+    // rather than looking up by the expected relative path.
+    let target = normalizedFile(aProfilePath);
+    let rows = await this.#connection.execute(
+      "SELECT * FROM Profiles ORDER BY id;"
+    );
+    let profiles = [];
+    for (let row of rows) {
+      let profile = new SelectableProfile(row);
+      let profileDir = Cc["@mozilla.org/file/local;1"].createInstance(
+        Ci.nsIFile
+      );
+      try {
+        profileDir.initWithPath(profile.path);
+      } catch {
+        continue;
+      }
+      if (normalizedFile(profileDir).equals(target)) {
+        profiles.push(profile);
+      }
+    }
 
-    return row ? new SelectableProfile(row) : null;
+    return profiles;
+  }
+
+  /**
+   * Get the profile for the given directory, removing any other rows in the
+   * database that point to the same directory. Prefers the row whose theme
+   * matches the active theme, falling back to the oldest row. Only database
+   * rows are removed, never profile files.
+   *
+   * @param {nsIFile} aProfilePath The path of the profile
+   * @returns {Promise<SelectableProfile|null>}
+   */
+  async #getProfileByPathRemovingDuplicates(aProfilePath) {
+    let profiles = await this.#getProfilesByPath(aProfilePath);
+    if (profiles.length <= 1) {
+      return profiles[0] ?? null;
+    }
+
+    let activeThemeId = Services.prefs.getStringPref(
+      "extensions.activeThemeID",
+      DEFAULT_THEME_ID
+    );
+    let keep =
+      profiles.find(p => p.theme.themeId == activeThemeId) ?? profiles[0];
+
+    for (let profile of profiles) {
+      if (profile != keep) {
+        await this.#connection.execute("DELETE FROM Profiles WHERE id = :id;", {
+          id: profile.id,
+        });
+      }
+    }
+
+    // Store the canonical path for the remaining profile in the database.
+    await this.#connection.execute(
+      "UPDATE Profiles SET path = :path WHERE id = :id;",
+      { id: keep.id, path: this.getRelativeProfilePath(aProfilePath) }
+    );
+
+    ProfilesDatastoreService.notify();
+
+    return this.getProfile(keep.id);
   }
 
   // Shared Prefs management

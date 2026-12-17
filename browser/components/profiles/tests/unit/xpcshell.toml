@@ -22,6 +22,8 @@ prefs = [
 
 ["test_delete_last_profile.js"]
 
+["test_duplicate_profile_rows.js"]
+
 ["test_fail_recover_storeID.js"]
 
 ["test_recover_database.js"]
@@ -44,5 +46,8 @@ skip-if = [
 ]
 
 ["test_shared_prefs_lifecycles_methods.js"]
+
+["test_symlinked_profile_path.js"]
+skip-if = ["os == 'win'"] # Uses ln -s to create symlinks
 
 ["test_usageProfileGroupID.js"]
