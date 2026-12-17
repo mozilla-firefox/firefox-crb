@@ -308,9 +308,10 @@ class PerformanceMainThread final : public Performance,
     // The transaction that composites the paint.
     layers::TransactionId mTransactionId;
     nsTArray<RefPtr<PerformanceEntry>> mEntries;
-    // Set once presentation feedback has been handled. The entries are queued
+    // Set once presentation feedback has been handled, in milliseconds since
+    // the time origin before time precision reduction. The entries are queued
     // once this time has passed and every earlier group has been queued.
-    Maybe<TimeStamp> mFlushTime;
+    Maybe<DOMHighResTimeStamp> mFlushTime;
   };
 
   // Runs flushPaintTimings for aEntry: queues it with its type-specific side
