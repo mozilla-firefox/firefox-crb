@@ -20,6 +20,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {string} [l10nId] - Fluent id for the button's text or tooltip.
  * @property {string} [label] - Text supplied by the action.
  * @property {string} [popup] - What kind of popup the button opens.
+ * @property {Array<{iconSrc: string}>} [previewIcons] - Favicons to show with
+ *   a journey headline.
  * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
  *   defers another activation until a returned promise settles.
  * @property {"local" | "model"} [source] - Whether the browser found it on
