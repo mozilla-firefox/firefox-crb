@@ -5933,7 +5933,9 @@ class _SessionStore {
       }
       total.push(this.#windows[ix]);
       ids.push(ix);
-      if (!this.#windows[ix].isPopup) {
+      // Private windows are not saved, so they do not keep a closed window
+      // from moving back to the open windows.
+      if (!this.#windows[ix].isPopup && !this.#windows[ix].isPrivate) {
         nonPopupCount++;
       }
     }
