@@ -32,22 +32,12 @@ open class NimbusMessagingController(
     }
 
     override suspend fun onMessageDismissed(message: Message) {
-        val messageMetadata = message.metadata
-        sendDismissedMessageTelemetry(messageMetadata.id)
-        val updatedMetadata = messageMetadata.copy(dismissed = true)
-        messagingStorage.updateMetadata(updatedMetadata)
+        sendDismissedMessageTelemetry(message.id)
+        messagingStorage.onMessageDismissed(message)
     }
 
-    /**
-     * Called once the user has clicked on a message.
-     *
-     * This records that the message has been clicked on, but does not record a glean event. That should be done via
-     * [processMessageActionToUri].
-     */
-    override suspend fun onMessageClicked(message: Message) {
-        val messageMetadata = message.metadata
-        val updatedMetadata = messageMetadata.copy(pressed = true)
-        messagingStorage.updateMetadata(updatedMetadata)
+    override suspend fun onMessageClicked(message: Message, actionName: String) {
+        messagingStorage.onMessageClicked(message, actionName)
     }
 
     override fun getIntentForMessageAction(messageId: String, actionName: String, messageAction: MessageAction) =
