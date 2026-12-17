@@ -223,10 +223,25 @@ that includes `tools/@types/browser-window.d.ts` already has it.
 
 `BrowserWindow` still treats an undeclared name as `any`, including a misspelled
 one (see [What Might a Low Error Count Hide?](enabling.md#what-might-a-low-error-count-hide)).
-If code reads a global that `BrowserWindow` lacks, add it to the
-`BrowserWindow` namespace in `browser-window-globals.d.ts`. If modules that run
-in the window read it as a bare global, also add a matching `declare var` line
-to `browser-window.d.ts`.
+If code reads a global that `BrowserWindow` lacks, how you add it depends on
+the script that defines it:
+
+* For a global that {searchfox}`browser/base/content/browser.js` defines, run
+  `./mach ts update`. It regenerates
+  `tools/@types/generated/lib.gecko.browser-window.d.ts` from the script's
+  declarations and JSDoc, including the getters it defines on the window, and
+  leaves out the system modules it imports. A member that comes out as `any`
+  needs JSDoc in `browser.js`. A name the namespace already declares by hand
+  is left out of the generated file. Rerun the command after changing a
+  global's declaration or JSDoc in `browser.js`. The generated types follow the
+  JSDoc, not how the script uses a value: a parameter without JSDoc comes out
+  required, so mark an optional one as `[name]`, and an object literal used as
+  a map keeps its literal keys, so annotate it as `@type {Record<string, T>}`.
+* For a global that another window script defines, add it to the
+  `BrowserWindow` namespace in `browser-window-globals.d.ts`.
+
+If modules that run in the window read it as a bare global, also add a matching
+`declare var` line to `browser-window.d.ts`.
 
 ### Custom Elements
 
@@ -242,7 +257,11 @@ project includes it (see
 Until the script is a module, declare an interface for the element in the
 project's shared declarations (see
 [Shared Declarations](enabling.md#shared-declarations)).
-{searchfox}`browser/components/tabbrowser/types/elements.ts` is an example.
+{searchfox}`browser/components/tabbrowser/types/elements.ts` is an example. An
+element that a file under `tools/@types` names, such as the generated
+declarations for `browser.js`, goes in `lib.gecko.augmentations.d.ts` instead:
+other projects don't include the first project's declarations, so they read the
+element as `any` without an error.
 
 To find the members the interface needs, start with an empty one, such as
 `interface MozExampleItem extends XULElement {}`. Then
