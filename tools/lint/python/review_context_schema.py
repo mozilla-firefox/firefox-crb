@@ -12,6 +12,7 @@ also be copied into target repositories and used from local tests.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -48,6 +49,8 @@ class FilePredicate:
     include: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     ext: list[str] = field(default_factory=list)
+    diff_regex: str | None = None
+    side: Literal["old", "new", "any"] | None = None
 
 
 @dataclass(frozen=True)
@@ -235,7 +238,9 @@ def _parse_policy(value: object | None) -> Policy:
 
 def _parse_file_predicate(value: object, path: str) -> FilePredicate:
     table = _require_table(value, path)
-    _reject_unknown_keys(path, table, {"include", "exclude", "ext", "ref"})
+    _reject_unknown_keys(
+        path, table, {"include", "exclude", "ext", "diff_regex", "side", "ref"}
+    )
     if "ref" in table:
         if len(table) != 1:
             raise ReviewContextValidationError(
@@ -246,9 +251,34 @@ def _parse_file_predicate(value: object, path: str) -> FilePredicate:
         include=_string_list(table.get("include"), f"{path}.include"),
         exclude=_string_list(table.get("exclude"), f"{path}.exclude"),
         ext=_string_list(table.get("ext"), f"{path}.ext"),
+        diff_regex=_optional_string(table.get("diff_regex"), f"{path}.diff_regex"),
+        side=_optional_string(table.get("side"), f"{path}.side"),
     )
-    if not predicate.include and not predicate.exclude and not predicate.ext:
-        raise ReviewContextValidationError(f"{path}: expected include, exclude, or ext")
+    if (
+        not predicate.include
+        and not predicate.exclude
+        and not predicate.ext
+        and predicate.diff_regex is None
+    ):
+        raise ReviewContextValidationError(
+            f"{path}: expected include, exclude, ext, or diff_regex"
+        )
+    if predicate.diff_regex is not None:
+        try:
+            re.compile(predicate.diff_regex)
+        except re.error as e:
+            raise ReviewContextValidationError(
+                f"{path}.diff_regex: invalid regular expression: {e}"
+            )
+    if predicate.side is not None:
+        if predicate.diff_regex is None:
+            raise ReviewContextValidationError(
+                f"{path}.side: only allowed with diff_regex"
+            )
+        if predicate.side not in ("old", "new", "any"):
+            raise ReviewContextValidationError(
+                f"{path}.side: expected one of old, new, any"
+            )
     return predicate
 
 
