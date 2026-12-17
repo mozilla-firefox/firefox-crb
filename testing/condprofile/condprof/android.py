@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """Drives an android device."""
 
+import asyncio
 import contextlib
 import logging
 import posixpath
@@ -14,6 +15,7 @@ import attr
 from arsenic.services import Geckodriver, free_port, subprocess_based_service
 from mozdevice import ADBDeviceFactory, ADBError
 
+from condprof.helpers import quit_browser
 from condprof.util import (
     DEFAULT_PREFS,
     BaseEnv,
@@ -205,8 +207,16 @@ class AndroidDevice:
         # creating the yml file
         yml_data = {
             "args": ["-marionette", "-profile", self.remote_profile],
-            "prefs": DEFAULT_PREFS,
-            "env": {"LOG_VERBOSE": 1, "R_LOG_LEVEL": 6, "MOZ_LOG": ""},
+            "prefs": dict(DEFAULT_PREFS),
+            "env": {
+                "LOG_VERBOSE": 1,
+                "R_LOG_LEVEL": 6,
+                "MOZ_LOG": "",
+                # Lets scenarios run chrome scripts through Marionette. The
+                # app is started here, not by geckodriver, so its
+                # --allow-system-access flag cannot deliver this.
+                "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1",
+            },
         }
 
         yml_name = f"{self.app_name}-geckoview-config.yaml"
@@ -226,24 +236,54 @@ class AndroidDevice:
 
         # command line 'extra' args not used with geckoview apps; instead we use
         # an on-device config.yml file
-        intent = "android.intent.action.VIEW"
         device.stop_application(self.app_name)
-        device.launch_application(
-            self.app_name, self.activity, intent, extras=None, url="about:blank"
-        )
-        if not device.process_exist(self.app_name):
-            raise Exception(f"Could not start {self.app_name}")
-
         logger.info(f"Creating socket forwarding on port {self.marionette_port}")
         device.forward(
             local=f"tcp:{self.marionette_port}",
             remote=f"tcp:{self.marionette_port}",
         )
+        self._launch_app()
+
+    def _launch_app(self):
+        intent = "android.intent.action.VIEW"
+        self.device.launch_application(
+            self.app_name, self.activity, intent, extras=None, url="about:blank"
+        )
+        if not self.device.process_exist(self.app_name):
+            raise Exception(f"Could not start {self.app_name}")
 
         # we don't have a clean way for now to check that GV or Fenix
         # is ready to handle our tests. So here we just wait 30s
         logger.info("Sleeping for 30s")
         time.sleep(30)
+
+    # The app is not restarted by geckodriver between scenario steps as on
+    # desktop: geckodriver only connects to it. A step ends with the same
+    # Services.startup.quit Marionette's own quit uses, so Gecko shuts down
+    # cleanly (and Fenix exits once Gecko has), and the next step pushes the
+    # user.js the step prefs went into and launches the app again.
+    async def quit_browser(self, session):
+        quit_timeout = 300
+        logger.info(f"Quitting {self.app_name}")
+        await quit_browser(session)
+        deadline = time.monotonic() + quit_timeout
+        while self.device.process_exist(self.app_name):
+            if time.monotonic() > deadline:
+                raise Exception(
+                    f"{self.app_name} still running {quit_timeout}s after "
+                    "being asked to quit; the profile would not be cleanly shut down"
+                )
+            await asyncio.sleep(1)
+        logger.info(f"{self.app_name} has quit")
+
+    def relaunch_browser(self):
+        user_js = str(Path(self.profile, "user.js"))
+        if Path(user_js).exists():
+            remote_user_js = posixpath.join(self.remote_profile, "user.js")
+            logger.info(f"Pushing {user_js} to {remote_user_js}")
+            self.device.push(user_js, remote_user_js)
+        logger.info(f"Launching {self.app_name} again")
+        self._launch_app()
 
     def stop_browser(self):
         logger.info(f"Stopping {self.app_name}")
@@ -375,6 +415,12 @@ class AndroidEnv(BaseEnv):
 
     def collect_profile(self):
         self.device.collect_profile()
+
+    async def quit_browser(self, session):
+        await self.device.quit_browser(session)
+
+    def relaunch_browser(self):
+        self.device.relaunch_browser()
 
     def stop_browser(self):
         self.device.stop_browser()

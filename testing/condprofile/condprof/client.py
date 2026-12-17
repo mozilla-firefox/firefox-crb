@@ -80,6 +80,9 @@ def _check_profile(profile_dir):
 
     def _clean_pref_file(name):
         js_file = str(Path(profile_dir, name))
+        if not Path(js_file).exists():
+            # Customizations may delete user.js after the build.
+            return
         prefs = Preferences.read_prefs(js_file)
         cleaned_prefs = dict([pref for pref in prefs if _keep_pref(*pref)])
         if name == "prefs.js":
