@@ -487,13 +487,22 @@ class MarionetteParentProcess {
     const { overwrite = true } = options;
 
     try {
-      if (!overwrite && (await IOUtils.exists(path))) {
+      await IOUtils.write(
+        path,
+        lazy.textEncoder.encode(`${this.server.port}`),
+        { mode: overwrite ? "overwrite" : "create" }
+      );
+      this.#portFiles.push(path);
+    } catch (e) {
+      // The file belongs to another instance and is left untouched.
+      if (
+        !overwrite &&
+        DOMException.isInstance(e) &&
+        e.name === "NoModificationAllowedError"
+      ) {
         return;
       }
 
-      await IOUtils.write(path, lazy.textEncoder.encode(`${this.server.port}`));
-      this.#portFiles.push(path);
-    } catch (e) {
       lazy.logger.warn(`Failed to create ${path} (${e.message})`);
     }
   }
