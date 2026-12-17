@@ -340,9 +340,6 @@ this.storage = class extends ExtensionAPIPersistent {
         },
 
         session: {
-          get QUOTA_BYTES() {
-            return extensionStorageSession.QUOTA_BYTES;
-          },
           get(items) {
             return extensionStorageSession.get(extension, items);
           },

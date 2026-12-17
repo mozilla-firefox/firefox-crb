@@ -526,6 +526,8 @@ ChromeUtils.defineLazyGetter(ExtensionStorage, "extensionDir", () =>
 ExtensionStorage.init();
 
 class QuotaMap extends Map {
+  // Note: This must match the value for storage.session.QUOTA_BYTES in
+  //       storage.json.
   static QUOTA_BYTES = 10485760;
 
   bytesUsed = 0;

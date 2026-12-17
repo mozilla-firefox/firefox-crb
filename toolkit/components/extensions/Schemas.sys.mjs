@@ -2390,6 +2390,7 @@ SubModuleType = class SubModuleType extends Type {
 
   static parseSchema(root, schema, path, extraProperties = []) {
     this.checkSchemaProperties(schema, path, extraProperties);
+    const ns = root.getNamespace(path.join("."));
 
     // The path we pass in here is only used for error messages.
     path = [...path, schema.id];
@@ -2405,16 +2406,22 @@ SubModuleType = class SubModuleType extends Type {
         .map(event => Event.parseSchema(root, event, path));
     }
 
-    return new this(schema, functions, events);
+    return new this(
+      schema,
+      functions,
+      events,
+      ns.loadProperties(schema.properties)
+    );
   }
 
-  constructor(schema, functions, events) {
+  constructor(schema, functions, events, properties) {
     // schema contains properties such as min/max_manifest_version needed
     // in the base class so that the Context class can version compare
     // any entries against the manifest version.
     super(schema);
     this.functions = functions;
     this.events = events;
+    this.properties = properties;
   }
 };
 
@@ -2829,15 +2836,12 @@ class TypeProperty extends Entry {
 
 class SubModuleProperty extends Entry {
   // A SubModuleProperty represents a tree of objects and properties
-  // to expose to an extension. Currently we support only a limited
-  // form of sub-module properties, where "$ref" points to a
-  // SubModuleType containing a list of functions and "properties" is
-  // a list of additional simple properties.
+  // to expose to an extension.
   //
   // name: Name of the property stuff is being added to.
   // namespaceName: Namespace in which the property lives.
   // reference: Name of the type defining the functions to add to the property.
-  // properties: Additional properties to add to the module (unsupported).
+  // properties: Additional properties to add to the module.
   constructor(root, schema, path, name, reference, properties, permissions) {
     super(schema);
     this.root = root;
@@ -2891,7 +2895,12 @@ class SubModuleProperty extends Entry {
       context.injectInto(event, obj, event.name, subpath, ns);
     }
 
-    // TODO: Inject this.properties.
+    // Unlike events and functions, properties can be provided both for this
+    // property and its referenced type. Combine those here.
+    const properties = { ...type.properties, ...this.properties };
+    for (const property of Object.values(properties)) {
+      context.injectInto(property, obj, property.name, subpath, ns);
+    }
 
     return {
       descriptor: { value: obj },
@@ -3515,6 +3524,16 @@ class Namespace extends Map {
     return targetType;
   }
 
+  loadProperties(props = {}) {
+    const properties = Object.create(null);
+    for (const [name, prop] of Object.entries(props)) {
+      if (!prop.unsupported) {
+        properties[name] = this.loadProperty(name, prop);
+      }
+    }
+    return properties;
+  }
+
   loadProperty(name, prop) {
     if ("$ref" in prop) {
       if (!prop.unsupported) {
@@ -3524,7 +3543,7 @@ class Namespace extends Map {
           this.path,
           name,
           prop.$ref,
-          prop.properties || {},
+          this.loadProperties(prop.properties),
           prop.permissions || null
         );
       }

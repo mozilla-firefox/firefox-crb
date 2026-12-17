@@ -24,6 +24,9 @@ add_task(async function test_storage_smoke_test() {
 
         browser.test.assertTrue(!!storage, `StorageArea ${storageArea} is present.`)
 
+        browser.test.assertTrue(typeof storage.QUOTA_BYTES === "number",
+            `${storageArea}.QUOTA_BYTES is exposed.`);
+
         let data = await storage.get();
         browser.test.assertEq(0, Object.keys(data).length,
             `Storage starts out empty for ${storageArea}`);

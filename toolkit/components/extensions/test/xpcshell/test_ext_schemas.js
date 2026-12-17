@@ -11,6 +11,11 @@ let json = [
       prop2: { type: "string" },
       prop3: {
         $ref: "submodule",
+        properties: {
+          prop3subprop: { value: 123 },
+          propclashwinner: { value: "property" },
+          prop3dynamicsubprop: { type: "string" },
+        },
       },
       prop4: {
         $ref: "submodule",
@@ -88,6 +93,11 @@ let json = [
       {
         id: "submodule",
         type: "object",
+        properties: {
+          submoduleprop: { value: "hello" },
+          submoduledynamicprop: { type: "string" },
+          propclashwinner: { value: "reference" },
+        },
         functions: [
           {
             name: "sub_foo",
@@ -1037,6 +1047,29 @@ add_task(async function () {
   root.testing.prop3.sub_foo();
   wrapper.verify("call", "testing.prop3", "sub_foo", []);
 
+  Assert.equal(
+    root.testing.prop3.prop3subprop,
+    123,
+    "Property referencing a submodule can have its own static properties"
+  );
+
+  Assert.equal(
+    root.testing.prop3.submoduleprop,
+    "hello",
+    "Referenced submodule can have its own properties"
+  );
+
+  Assert.equal(
+    root.testing.prop3.propclashwinner,
+    "property",
+    "Properties on referenced submodule should be overwritten if they clash"
+  );
+
+  void root.testing.prop3.prop3dynamicsubprop;
+  wrapper.verify("get", "testing.prop3", "prop3dynamicsubprop", null);
+  void root.testing.prop3.submoduledynamicprop;
+  wrapper.verify("get", "testing.prop3", "submoduledynamicprop", null);
+
   Assert.throws(
     () => root.testing.prop4.sub_foo(),
     /root.testing.prop4 is undefined/,
@@ -1045,6 +1078,11 @@ add_task(async function () {
 
   root.foreign.foreignRef.sub_foo();
   wrapper.verify("call", "foreign.foreignRef", "sub_foo", []);
+  Assert.equal(
+    root.foreign.foreignRef.propclashwinner,
+    "reference",
+    "Overriding a submodule property should not apply to other references of it"
+  );
 
   root.testing.callderived1({ baseprop: "s1", derivedprop: "s2" });
   wrapper.verify("call", "testing", "callderived1", [
