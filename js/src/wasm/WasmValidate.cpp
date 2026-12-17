@@ -6098,8 +6098,20 @@ enum class ComponentTypeBoundKindRaw : uint8_t {
       return d.fail("extern components are not supported yet");
     } break;
     case ComponentSort::Instance: {
-      // TODO(wasm-cm): Add support for these
-      return d.fail("extern instances are not supported yet");
+      uint32_t typeIndex;
+      if (!d.readVarU32(&typeIndex)) {
+        return d.fail("expected instance type index");
+      }
+
+      if (scope.numTypes() <= typeIndex) {
+        return d.failf("invalid type index %d", typeIndex);
+      }
+      ComponentType instanceType = scope.getType(typeIndex);
+      if (instanceType.kind() != ComponentTypeKind::Instance) {
+        return d.failf("type %d is not an instance type", typeIndex);
+      }
+
+      *desc = ComponentExternDesc::instance(std::move(instanceType));
     } break;
     case ComponentSort::CoreModule: {
       // TODO(wasm-cm): Add support for these
@@ -6474,9 +6486,11 @@ static const char* CoreItemName(DefinitionKind kind) {
     case ComponentSort::Component:
       // TODO(wasm-cm): Support nested components
       return d.fail("nested components are not supported yet");
-    case ComponentSort::Instance:
-      // TODO(wasm-cm): Support nested components
-      return d.fail("nested components are not supported yet");
+    case ComponentSort::Instance: {
+      if (c.instances().length() <= sortIndex.index) {
+        return d.failf("invalid instance index %d", sortIndex.index);
+      }
+    } break;
 
     case ComponentSort::CoreFunction:
     case ComponentSort::CoreTable:
@@ -6571,6 +6585,31 @@ enum class CoreInstanceExprKind : uint8_t {
     return d.failf("too many core %s (max %u)", items, max);
   }
   return true;
+}
+
+// Checks that there is room for one more func, type, or instance in the
+// component's index space for `sort`.
+[[nodiscard]] static bool CheckCanAddItem(Decoder& d, const Component& c,
+                                          ComponentSort sort) {
+  switch (sort) {
+    case ComponentSort::Func:
+      if (c.funcs().length() >= MaxComponentFuncs) {
+        return d.failf("too many funcs (max %u)", MaxComponentFuncs);
+      }
+      return true;
+    case ComponentSort::Type:
+      if (c.types().length() >= MaxComponentTypes) {
+        return d.failf("too many types (max %u)", MaxComponentTypes);
+      }
+      return true;
+    case ComponentSort::Instance:
+      if (c.instances().length() >= MaxComponentInstances) {
+        return d.failf("too many instances (max %u)", MaxComponentInstances);
+      }
+      return true;
+    default:
+      MOZ_CRASH();
+  }
 }
 
 [[nodiscard]] static bool DecodeCoreInstance(Decoder& d, MutableComponent& c) {
@@ -6731,8 +6770,40 @@ enum class CoreInstanceExprKind : uint8_t {
 
   switch (targetType) {
     case uint8_t(AliasKindRaw::ComponentExport): {
-      // TODO(wasm-cm)
-      return d.fail("component export aliases are not yet supported");
+      uint32_t instanceIndex;
+      if (!d.readVarU32(&instanceIndex)) {
+        return d.fail("expected instance index");
+      }
+
+      CacheableName exportName;
+      if (!DecodeName(d, &exportName)) {
+        return d.fail("expected instance export name");
+      }
+
+      if (c->instances().length() <= instanceIndex) {
+        return d.failf("invalid instance index %d", instanceIndex);
+      }
+      ComponentType instanceType = c->getTypeForInstance(instanceIndex);
+
+      const ComponentInstanceTypeExport* exp =
+          instanceType.asInstance().findExport(exportName.utf8Bytes());
+      if (!exp) {
+        return d.failf("instance %d has no export \"%.*s\"", instanceIndex,
+                       ComponentName_Printf(exportName));
+      }
+
+      if (exp->desc.sort() != sort) {
+        return d.failf("export \"%.*s\" of instance %d has a different sort",
+                       ComponentName_Printf(exportName), instanceIndex);
+      }
+
+      if (!CheckCanAddItem(d, *c, sort)) {
+        return false;
+      }
+
+      if (!c->addExportAlias(sort, instanceIndex, std::move(exportName))) {
+        return false;
+      }
     } break;
     case uint8_t(AliasKindRaw::CoreExport): {
       uint32_t instanceIndex;
@@ -7151,7 +7222,8 @@ static bool DecodeComponentImport(Decoder& d, MutableComponent& c,
   ComponentTypeScope scope(c.get());
   ComponentExternDesc externDesc;
   bool unused;
-  if (!DecodeComponentExternDesc(d, scope, &externDesc, &unused)) {
+  if (!DecodeComponentExternDesc(d, scope, &externDesc, &unused) ||
+      !CheckCanAddItem(d, *c, externDesc.sort())) {
     return false;
   }
   if (externDesc.sort() == ComponentSort::Type) {
