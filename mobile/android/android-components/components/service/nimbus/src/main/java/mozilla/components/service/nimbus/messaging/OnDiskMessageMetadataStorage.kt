@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessaging
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.util.readAndDeserialize
 import mozilla.components.support.ktx.util.writeString
@@ -112,12 +113,22 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
                         migrateFromVersion(stepVersion, json, events)?.also { json = it } == null
                     }
 
-                if (failedVersion != null) return@withLock
-
                 // Write the file once all migration steps have succeeded.
-                metadataMap = json.messages().toMetadataMap().toMutableMap()
-                // Cleared along with the write, so that it matches the file even if this is cancelled.
-                withContext(Dispatchers.IO) { writeToDisk().also { migrationPending = !it } }
+                val written =
+                    failedVersion == null &&
+                        run {
+                            metadataMap = json.messages().toMetadataMap().toMutableMap()
+                            // Cleared along with the write, so that it matches the file even if this is cancelled.
+                            withContext(Dispatchers.IO) { writeToDisk().also { migrationPending = !it } }
+                        }
+
+                GleanMessaging.metadataMigrated.record(
+                    GleanMessaging.MetadataMigratedExtra(
+                        fromVersion = version,
+                        toVersion = failedVersion ?: CURRENT_VERSION,
+                        success = written,
+                    )
+                )
             }
         }
 
@@ -156,6 +167,7 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
         val json = readJson()
         if (json == null && getFile().baseFile.exists()) {
             logger.warn("Unable to read the message metadata file, which is read as empty")
+            GleanMessaging.metadataUnreadable.record()
         }
         return json
     }
