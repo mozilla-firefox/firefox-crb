@@ -4166,7 +4166,7 @@
 
 - name: Generator
   doc: |
-    Allocate the generator object for a frame.
+    Allocate the generator object for a frame through a VM fallback.
   operands:
     callee: Object
     environmentChain: Object
@@ -4182,6 +4182,21 @@
   result_type: Object
   possibly_calls: true
   generate_lir: true
+
+- name: NewGeneratorObject
+  doc: |
+    Allocate a generator whose layout is known at compile time, inline.
+  operands:
+    callee: Object
+    environmentChain: Object
+  arguments:
+    allocKind: gc::AllocKind
+    shape: Shape*
+    stackStorageShape: Shape*
+    stackStorageLength: uint32_t
+  result_type: Object
+  generate_lir: true
+  lir_temps: 3
 
 - name: CanSkipAwait
   operands:
