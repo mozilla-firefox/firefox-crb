@@ -8,9 +8,11 @@ import android.content.Context
 import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import mozilla.components.browser.state.search.SearchAccessPoint
+import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.concept.engine.EngineSession.LoadUrlFlags
 import mozilla.components.feature.search.widget.BaseVoiceSearchActivity
+import mozilla.components.support.utils.SwitchTabIntent
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.focus.GleanMetrics.SearchWidget
 import org.mozilla.focus.activity.IntentReceiverActivity
@@ -37,6 +39,8 @@ object ExternalIntentNavigation {
 
         if (handleWidgetTextSearch(bundle, context)) return
 
+        if (handleSwitchTab(bundle, context)) return
+
         if (handleBrowserTabAlreadyOpen(context)) return
 
         handleAppOpened(bundle, context)
@@ -53,6 +57,21 @@ object ExternalIntentNavigation {
         if (context.settings.isFirstRun && !Performance.processIntentIfPerformanceTest(bundle, context)) {
             context.components.appStore.dispatch(AppAction.ShowFirstRun)
         }
+    }
+
+    /**
+     * Try navigating to the tab requested through [SwitchTabIntent.EXTRA_TAB_ID].
+     *
+     * @return Whether or not the app navigated to the requested tab.
+     */
+    @VisibleForTesting
+    internal fun handleSwitchTab(bundle: Bundle?, context: Context): Boolean {
+        val tabId = bundle?.getString(SwitchTabIntent.EXTRA_TAB_ID) ?: return false
+        if (context.components.store.state.findTab(tabId) == null) return false
+
+        context.components.tabsUseCases.selectTab(tabId)
+        context.components.appStore.dispatch(AppAction.OpenTab(tabId))
+        return true
     }
 
     /**

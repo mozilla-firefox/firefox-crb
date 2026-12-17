@@ -16,6 +16,7 @@ import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.CustomTabListAction
 import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.state.BrowserState
+import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.concept.engine.media.RecordingDevice
 import mozilla.components.feature.media.R
 import mozilla.components.feature.media.notification.MediaNotificationChannel
@@ -24,6 +25,7 @@ import mozilla.components.lib.state.Store
 import mozilla.components.support.base.android.NotificationsDelegate
 import mozilla.components.support.base.android.OnPermissionGranted
 import mozilla.components.support.base.ids.SharedIdsHelper
+import mozilla.components.support.utils.SwitchTabIntent
 import mozilla.components.ui.icons.R as iconsR
 
 private const val NOTIFICATION_TAG = "mozac.feature.media.recordingDevices"
@@ -83,6 +85,10 @@ class RecordingDevicesMiddleware(
                 .filter { device -> device.status == RecordingDevice.Status.RECORDING }
                 .distinctBy { device -> device.type }
 
+        val recordingTabs = store.state.tabs.filter { it.isRecording() }
+        val recordingTabId =
+            (recordingTabs.find { it.id == store.state.selectedTabId } ?: recordingTabs.firstOrNull())?.id
+
         val isUsingCamera = devices.find { it.type == RecordingDevice.Type.CAMERA } != null
         val isUsingMicrophone = devices.find { it.type == RecordingDevice.Type.MICROPHONE } != null
 
@@ -97,13 +103,18 @@ class RecordingDevicesMiddleware(
         updateNotification(
             recordingState,
             isReminder,
+            recordingTabId,
         )
     }
+
+    private fun TabSessionState.isRecording() =
+        content.recordingDevices.any { it.status == RecordingDevice.Status.RECORDING }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal fun updateNotification(
         recordingState: RecordingState,
         isReminder: Boolean = false,
+        recordingTabId: String? = null,
     ) {
         isRecording = recordingState.isRecording
         if (recordingState.isRecording && !isShowingNotification) {
@@ -112,6 +123,7 @@ class RecordingDevicesMiddleware(
                 recordingState,
                 notificationsDelegate,
                 isReminder,
+                recordingTabId,
             ) {
                 if (isRecording) {
                     dismissReceiver.register()
@@ -136,6 +148,7 @@ class RecordingDevicesMiddleware(
         recordingState: RecordingState,
         notificationsDelegate: NotificationsDelegate,
         isReminder: Boolean = false,
+        recordingTabId: String? = null,
         onPermissionGranted: OnPermissionGranted,
     ) {
         val channelId = MediaNotificationChannel.ensureChannelExists(context)
@@ -143,6 +156,10 @@ class RecordingDevicesMiddleware(
         val intent =
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                if (recordingTabId != null) {
+                    action = SwitchTabIntent.ACTION_SWITCH_TAB
+                    putExtra(SwitchTabIntent.EXTRA_TAB_ID, recordingTabId)
+                }
             } ?: throw IllegalStateException("Package has no launcher intent")
 
         val pendingIntent =

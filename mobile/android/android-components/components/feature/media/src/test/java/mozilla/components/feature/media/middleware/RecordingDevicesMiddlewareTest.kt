@@ -32,6 +32,7 @@ import mozilla.components.support.test.any
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.test.whenever
+import mozilla.components.support.utils.SwitchTabIntent
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -83,6 +84,38 @@ class RecordingDevicesMiddlewareTest {
         middleware.updateNotification(RecordingState.CameraAndMicrophone)
 
         assertEquals(1, notificationManager.size())
+    }
+
+    @Test
+    fun `notification content intent switches to the recording tab`() = runTest {
+        val realNotificationManager = testContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notificationManager = Shadows.shadowOf(realNotificationManager)
+        val middleware = RecordingDevicesMiddleware(testContext, notificationsDelegate, this)
+        val store =
+            BrowserStore(
+                initialState =
+                    BrowserState(
+                        tabs =
+                            listOf(
+                                createTab("https://www.mozilla.org", id = "mozilla"),
+                                createTab("https://example.com", id = "example"),
+                            ),
+                        selectedTabId = "mozilla",
+                    ),
+                middleware = listOf(middleware),
+            )
+
+        store.dispatch(
+            ContentAction.SetRecordingDevices(
+                sessionId = "example",
+                devices = listOf(RecordingDevice(RecordingDevice.Type.CAMERA, RecordingDevice.Status.RECORDING)),
+            )
+        )
+
+        val contentIntent = notificationManager.allNotifications.single().contentIntent
+        val intent = Shadows.shadowOf(contentIntent).savedIntent
+        assertEquals(SwitchTabIntent.ACTION_SWITCH_TAB, intent.action)
+        assertEquals("example", intent.getStringExtra(SwitchTabIntent.EXTRA_TAB_ID))
     }
 
     @Test
