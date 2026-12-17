@@ -1385,29 +1385,45 @@ async function appendCard(href, innerHTML) {
   );
 }
 
-add_task(async function test_dom_extractor_link_target_length() {
+add_task(async function test_dom_extractor_link_urls_count_toward_length() {
   const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
-  const tracking = "?tracking=" + "x".repeat(200);
+  const tracking = "?tracking=" + "x".repeat(300);
+  const links = Array.from(
+    { length: 100 },
+    (_, i) =>
+      `<p><a href="https://example.com/${i}${tracking}">Item ${i}</a></p>`
+  ).join("");
+  const { getPageExtractor, cleanup } = await html`<article>${links}</article>`;
+  const sufficientLength = 1000;
+
+  const { text } = await getPageExtractor().getText({ sufficientLength });
+
+  const [firstLink] = textLines(text);
+  Assert.lessOrEqual(
+    text.length,
+    sufficientLength + firstLink.length,
+    "The text stops within one link of the budget, URLs included."
+  );
+
+  return cleanup();
+});
+
+add_task(async function test_dom_extractor_huge_link_url_keeps_page_text() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const hugeUrl = "https://example.com/?tracking=" + "x".repeat(5000);
   const { getPageExtractor, cleanup } = await html`
     <article>
-      <p><a href="https://example.com/a${tracking}">Hotel A</a></p>
-      <p><a href="https://example.com/b${tracking}">Hotel B</a></p>
-      <p><a href="https://example.com/c${tracking}">Hotel C</a></p>
-      <p>Filler after the links that the budget does not reach.</p>
+      <p><a href=${hugeUrl}>Product</a></p>
+      <p>The price is $299.</p>
     </article>
   `;
-  // Each link counts as about 50 characters, so 3 links reach the budget. At
-  // their real length, the first URL alone would use it up.
-  const { text } = await getPageExtractor().getText({ sufficientLength: 140 });
+
+  const { text } = await getPageExtractor().getText({ sufficientLength: 1000 });
 
   Assert.deepEqual(
     textLines(text),
-    [
-      `[Hotel A](https://example.com/a${tracking})`,
-      `[Hotel B](https://example.com/b${tracking})`,
-      `[Hotel C](https://example.com/c${tracking})`,
-    ],
-    "Link URLs count as a fixed length, and the text stops at the budget."
+    [`[Product](${hugeUrl})`, "The price is $299."],
+    "A link URL longer than the budget does not push out the page text."
   );
 
   return cleanup();

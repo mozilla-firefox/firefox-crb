@@ -23,7 +23,7 @@ const lazy = XPCOMUtils.declareLazy({
 
 const WHITESPACE_REGEX = /\s+/g;
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
-const LINK_TARGET_LENGTH = 40;
+const MAX_COUNTED_LINK_TARGET_LENGTH = 500;
 const MARKDOWN_TEXT_ESCAPE_REGEX = /[\[\]()]/g;
 const OPEN_PAREN_REGEX = /\(/g;
 const CLOSE_PAREN_REGEX = /\)/g;
@@ -94,8 +94,8 @@ class ExtractionContext {
   #textContent = "";
 
   /**
-   * Added to the length of #textContent so that each markdown link target
-   * counts as LINK_TARGET_LENGTH characters.
+   * Subtracted from the length of #textContent so that a markdown link target
+   * counts as at most MAX_COUNTED_LINK_TARGET_LENGTH characters.
    *
    * @type {number}
    */
@@ -649,7 +649,10 @@ class ExtractionContext {
     const link = escapeMarkdownLink(text, url);
     // The text's brackets are escaped, so the first "](" ends the text.
     const targetLength = link.length - link.indexOf("](") - 1;
-    this.#linkTargetAdjustment += LINK_TARGET_LENGTH - targetLength;
+    this.#linkTargetAdjustment -= Math.max(
+      0,
+      targetLength - MAX_COUNTED_LINK_TARGET_LENGTH
+    );
     return link;
   }
 
