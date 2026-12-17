@@ -875,6 +875,11 @@ nsresult NS_GetFinalChannelURI(nsIChannel* channel, nsIURI** uri);
 bool NS_SecurityCompareURIs(nsIURI* aSourceURI, nsIURI* aTargetURI,
                             bool aStrictFileOriginPolicy);
 
+/**
+ * Returns true if both URIs are null, or both are non-null and Equals().
+ */
+bool NS_URIsAreEqual(nsIURI* aA, nsIURI* aB);
+
 bool NS_URIIsLocalFile(nsIURI* aURI);
 
 bool NS_IsInternalSameURIRedirect(nsIChannel* aOldChannel,

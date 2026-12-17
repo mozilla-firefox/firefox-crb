@@ -4691,15 +4691,6 @@ using MediaElementURITable = nsTHashtable<MediaElementSetForURI>;
 static MediaElementURITable* gElementTable;
 
 #ifdef DEBUG
-static bool URISafeEquals(nsIURI* a1, nsIURI* a2) {
-  if (!a1 || !a2) {
-    // Consider two empty URIs *not* equal!
-    return false;
-  }
-  bool equal = false;
-  nsresult rv = a1->Equals(a2, &equal);
-  return NS_SUCCEEDED(rv) && equal;
-}
 // Returns the number of times aElement appears in the media element table
 // for aURI. If this returns other than 0 or 1, there's a bug somewhere!
 static unsigned MediaElementTableCount(HTMLMediaElement* aElement,
@@ -4716,7 +4707,7 @@ static unsigned MediaElementTableCount(HTMLMediaElement* aElement,
         count++;
       }
     }
-    if (URISafeEquals(aURI, entry.GetKey())) {
+    if (NS_URIsAreEqual(aURI, entry.GetKey())) {
       uriCount = count;
     } else {
       otherCount += count;

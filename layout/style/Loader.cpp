@@ -63,6 +63,7 @@
 #include "nsITimedChannel.h"
 #include "nsIURI.h"
 #include "nsMimeTypes.h"
+#include "nsNetUtil.h"
 #include "nsQueryActor.h"
 #include "nsQueryObject.h"
 #include "nsString.h"
@@ -1702,17 +1703,6 @@ void Loader::MarkLoadTreeFailed(SheetLoadData& aLoadData,
   } while (data);
 }
 
-static bool URIsEqual(nsIURI* aA, nsIURI* aB) {
-  if (aA == aB) {
-    return true;
-  }
-  if (!aA || !aB) {
-    return false;
-  }
-  bool equal = false;
-  return NS_SUCCEEDED(aA->Equals(aB, &equal)) && equal;
-}
-
 // The intention is that this would return true for inputs like
 //   (https://example.com/a, https://example.com/b)
 // but not for:
@@ -1749,7 +1739,7 @@ static bool CanReuseInlineSheet(SharedStyleSheetCache::InlineSheetEntry& aEntry,
     return true;
   }
   nsIURI* oldBase = aEntry.mSheet->GetBaseURI();
-  if (URIsEqual(oldBase, aNewBaseURI)) {
+  if (NS_URIsAreEqual(oldBase, aNewBaseURI)) {
     return true;
   }
   switch (dependency) {

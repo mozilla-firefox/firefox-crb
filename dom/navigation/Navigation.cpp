@@ -501,12 +501,6 @@ void Navigation::TruncateForwardEntries(uint32_t aNewLength) {
       }));
 }
 
-static bool Equals(nsIURI* aURI, nsIURI* aOtherURI) {
-  bool equals = false;
-  return aURI && aOtherURI && NS_SUCCEEDED(aURI->Equals(aOtherURI, &equals)) &&
-         equals;
-}
-
 static void LogEvent(Event* aEvent, NavigateEvent* aOngoingEvent,
                      const nsACString& aReason) {
   if (!MOZ_LOG_TEST(gNavigationAPILog, LogLevel::Debug)) {
@@ -687,7 +681,7 @@ struct NavigationWaitForAllScope final : public nsISupports,
                 document, destinationURI, state,
                 *NavigationUtils::NavigationHistoryBehavior(
                     mEvent->NavigationType()),
-                documentURI, Equals(destinationURI, documentURI));
+                documentURI, NS_URIsAreEqual(destinationURI, documentURI));
           }
           break;
         case NavigationType::Reload:

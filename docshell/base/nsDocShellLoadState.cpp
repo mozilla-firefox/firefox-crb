@@ -1558,23 +1558,20 @@ const char* nsDocShellLoadState::ValidateWithOriginalState(
 
   // Check that `aOriginalState` is sufficiently similar to this state that
   // they're performing the same load.
-  auto uriEq = [](nsIURI* a, nsIURI* b) -> bool {
-    bool eq = false;
-    return a == b || (a && b && NS_SUCCEEDED(a->Equals(b, &eq)) && eq);
-  };
-  if (!uriEq(mURI, aOriginalState->mURI)) {
+  if (!NS_URIsAreEqual(mURI, aOriginalState->mURI)) {
     return "URI";
   }
-  if (!uriEq(mUnstrippedURI, aOriginalState->mUnstrippedURI)) {
+  if (!NS_URIsAreEqual(mUnstrippedURI, aOriginalState->mUnstrippedURI)) {
     return "UnstrippedURI";
   }
-  if (!uriEq(mOriginalURI, aOriginalState->mOriginalURI)) {
+  if (!NS_URIsAreEqual(mOriginalURI, aOriginalState->mOriginalURI)) {
     return "OriginalURI";
   }
-  if (!uriEq(mResultPrincipalURI, aOriginalState->mResultPrincipalURI)) {
+  if (!NS_URIsAreEqual(mResultPrincipalURI,
+                       aOriginalState->mResultPrincipalURI)) {
     return "mResultPrincipalURI";
   }
-  if (!uriEq(mBaseURI, aOriginalState->mBaseURI)) {
+  if (!NS_URIsAreEqual(mBaseURI, aOriginalState->mBaseURI)) {
     return "BaseURI";
   }
 

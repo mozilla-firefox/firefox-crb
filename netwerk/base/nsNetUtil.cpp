@@ -2429,6 +2429,17 @@ nsresult NS_URIChainHasFlags(nsIURI* uri, uint32_t flags, bool* result) {
   return util->URIChainHasFlags(uri, flags, result);
 }
 
+bool NS_URIsAreEqual(nsIURI* aA, nsIURI* aB) {
+  if (aA == aB) {
+    return true;
+  }
+  if (!aA || !aB) {
+    return false;
+  }
+  bool equal = false;
+  return NS_SUCCEEDED(aA->Equals(aB, &equal)) && equal;
+}
+
 bool NS_SecurityCompareURIs(nsIURI* aSourceURI, nsIURI* aTargetURI,
                             bool aStrictFileOriginPolicy) {
   nsresult rv;
