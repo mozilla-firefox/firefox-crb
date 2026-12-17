@@ -6024,8 +6024,9 @@ class MacroAssembler : public MacroAssemblerSpecific {
 
   template <typename ShapeOperand>
   void createGeneratorObject(Register result, Register temp0, Register temp1,
-                             Register temp2, gc::AllocKind allocKind,
-                             ShapeOperand shape, ShapeOperand stackStorageShape,
+                             Register temp2, bool isAsyncGenerator,
+                             gc::AllocKind allocKind, ShapeOperand shape,
+                             ShapeOperand stackStorageShape,
                              uint32_t stackStorageLength, Label* fail,
                              const AllocSiteInput& allocSite);
 

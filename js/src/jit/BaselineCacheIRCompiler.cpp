@@ -3983,7 +3983,8 @@ bool BaselineCacheIRCompiler::emitNewFunctionCloneResult(
 
 bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
     gc::AllocKind allocKind, uint32_t shapeOffset,
-    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength) {
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    bool isAsyncGenerator) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
 
   AutoOutputRegister output(*this);
@@ -3997,8 +3998,9 @@ bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
   Label done, fail;
 
   masm.createGeneratorObject(
-      result, scratch0, scratch1, scratch2, allocKind, stubAddress(shapeOffset),
-      stubAddress(stackStorageShapeOffset), stackStorageLength, &fail,
+      result, scratch0, scratch1, scratch2, isAsyncGenerator, allocKind,
+      stubAddress(shapeOffset), stubAddress(stackStorageShapeOffset),
+      stackStorageLength, &fail,
       AllocSiteInput(gc::CatchAllAllocSite::Unknown));
 
   Address calleeTokenAddr(baselineFrameReg(),
