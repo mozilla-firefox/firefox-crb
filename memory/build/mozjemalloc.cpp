@@ -3939,6 +3939,31 @@ inline size_t MozJemalloc::malloc_good_size(size_t aSize) {
   return aSize;
 }
 
+inline size_t MozJemalloc::malloc_good_size_up_to(size_t aSize) {
+  if (aSize < kMinQuantumClass) {
+    return kMinQuantumClass;
+  }
+  // Round down to the size class at or below aSize, without crossing into the
+  // next smaller class type, whose largest class is then the answer.
+  if (aSize <= kMaxQuantumClass) {
+    return aSize & ~kQuantumMask;
+  }
+  if (aSize <= kMaxQuantumWideClass) {
+    return std::max(kMaxQuantumClass, aSize & ~kQuantumWideMask);
+  }
+  if (aSize <= gMaxSubPageClass) {
+    return std::max(kMaxQuantumWideClass, std::bit_floor(aSize));
+  }
+  if (aSize <= gMaxLargeClass) {
+    return std::max<size_t>(gMaxBinClass, aSize & ~gPageSizeMask);
+  }
+  // PallocHuge reserves CHUNK_CEILING(aSize + gRealPageSize), so stay a real
+  // page short of the chunk boundary.
+  return std::max(
+      gMaxLargeClass,
+      std::min(REAL_PAGE_FLOOR(aSize), CHUNK_CEILING(aSize) - gRealPageSize));
+}
+
 inline size_t MozJemalloc::malloc_usable_size(usable_ptr_t aPtr) {
 #ifdef MOZ_PHC
   if (phc::FastIsPHCPtr(aPtr)) {
