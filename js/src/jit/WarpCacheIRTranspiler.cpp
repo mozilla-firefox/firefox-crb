@@ -7451,14 +7451,16 @@ bool WarpCacheIRTranspiler::emitNewArrayObjectResult(uint32_t length,
 
 bool WarpCacheIRTranspiler::emitNewGeneratorObjectResult(
     gc::AllocKind allocKind, uint32_t shapeOffset,
-    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength) {
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    bool isAsyncGenerator) {
   MDefinition* callee = getCallee();
   MDefinition* env =
       unboxObjectInfallible(currentBlock()->environmentChain(), IsMovable::Yes);
 
-  auto* ins = MNewGeneratorObject::New(
-      alloc(), callee, env, allocKind, shapeStubField(shapeOffset),
-      shapeStubField(stackStorageShapeOffset), stackStorageLength);
+  auto* ins = MNewGeneratorObject::New(alloc(), callee, env, isAsyncGenerator,
+                                       allocKind, shapeStubField(shapeOffset),
+                                       shapeStubField(stackStorageShapeOffset),
+                                       stackStorageLength);
   addEffectful(ins);
   pushResult(ins);
   return resumeAfter(ins);

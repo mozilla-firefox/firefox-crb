@@ -3499,6 +3499,7 @@
     shape: ShapeField
     stackStorageShape: ShapeField
     stackStorageLength: UInt32Imm
+    isAsyncGenerator: BoolImm
 
 - name: ConcatStringsResult
   shared: true

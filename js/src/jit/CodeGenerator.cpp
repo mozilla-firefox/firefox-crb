@@ -22280,9 +22280,10 @@ void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
       StoreRegisterTo(output));
 
   masm.createGeneratorObject(
-      output, temp0, temp1, temp2, mir->allocKind(), ImmGCPtr(mir->shape()),
-      ImmGCPtr(mir->stackStorageShape()), mir->stackStorageLength(),
-      ool->entry(), AllocSiteInput(gc::CatchAllAllocSite::Optimized));
+      output, temp0, temp1, temp2, mir->isAsyncGenerator(), mir->allocKind(),
+      ImmGCPtr(mir->shape()), ImmGCPtr(mir->stackStorageShape()),
+      mir->stackStorageLength(), ool->entry(),
+      AllocSiteInput(gc::CatchAllAllocSite::Optimized));
   masm.storeValue(
       JSVAL_TYPE_OBJECT, callee,
       Address(output, AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()));

@@ -4190,6 +4190,7 @@
     callee: Object
     environmentChain: Object
   arguments:
+    isAsyncGenerator: bool
     allocKind: gc::AllocKind
     shape: Shape*
     stackStorageShape: Shape*

@@ -9,11 +9,15 @@ g.eval(`
     yield x;
     yield x + 1;
   }
+  async function* asyncGen(x) {
+    yield x;
+  }
   function run(n) {
     let sum = 0;
     for (let i = 0; i < n; i++) {
       const it = gen(i);
       sum += it.next().value + it.next().value;
+      asyncGen(i).next();
     }
     return sum;
   }
@@ -23,7 +27,7 @@ g.run(200);
 drainJobQueue();
 
 var dbg = new Debugger(g);
-var entered = { gen: [] };
+var entered = { gen: [], asyncGen: [] };
 dbg.onEnterFrame = frame => {
   if (frame.type === "call" && frame.callee.name in entered) {
     entered[frame.callee.name].push(frame);
@@ -33,7 +37,7 @@ dbg.onEnterFrame = frame => {
 g.run(1);
 drainJobQueue();
 
-for (const name of ["gen"]) {
+for (const name of ["gen", "asyncGen"]) {
   const frames = entered[name];
   assertEq(frames.length >= 2, true);
   for (const frame of frames) {

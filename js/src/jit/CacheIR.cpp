@@ -52,6 +52,7 @@
 #include "util/DifferentialTesting.h"
 #include "util/Unicode.h"
 #include "vm/ArrayBufferObject.h"
+#include "vm/AsyncIteration.h"
 #include "vm/BoundFunctionObject.h"
 #include "vm/BytecodeUtil.h"
 #include "vm/Compartment.h"
@@ -17353,6 +17354,15 @@ static void AssertGeneratorMatchesStub(AbstractGeneratorObject* generator) {
     if (offset == AbstractGeneratorObject::offsetOfStackStorageSlot()) {
       return ObjectValue(generator->stackStorage());
     }
+    if (generator->is<AsyncGeneratorObject>()) {
+      if (offset == AsyncGeneratorObject::offsetOfStateSlot()) {
+        return Int32Value(AsyncGeneratorObject::State_SuspendedStart);
+      }
+      if (offset == AsyncGeneratorObject::offsetOfQueueOrRequestSlot() ||
+          offset == AsyncGeneratorObject::offsetOfCachedRequestSlot()) {
+        return NullValue();
+      }
+    }
     return UndefinedValue();
   });
 
@@ -17404,7 +17414,8 @@ bool NewGeneratorIRGenerator::canAllocateInline() const {
 }
 
 AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
-  if (!generator_->is<GeneratorObject>()) {
+  bool isAsyncGenerator = generator_->is<AsyncGeneratorObject>();
+  if (!generator_->is<GeneratorObject>() && !isAsyncGenerator) {
     return AttachDecision::NoAction;
   }
 
@@ -17454,8 +17465,10 @@ AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
 
   ArrayObject& stackStorage = generator_->stackStorage();
   writer.newGeneratorObjectResult(allocKind, generator_->shape(),
-                                  stackStorage.shape(), stackStorage.length());
-  trackAttached("NewGenerator.Generator");
+                                  stackStorage.shape(), stackStorage.length(),
+                                  isAsyncGenerator);
+  trackAttached(isAsyncGenerator ? "NewGenerator.AsyncGenerator"
+                                 : "NewGenerator.Generator");
   return AttachDecision::Attach;
 }
 

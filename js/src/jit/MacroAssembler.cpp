@@ -35,6 +35,7 @@
 #include "util/Unicode.h"
 #include "vm/ArgumentsObject.h"
 #include "vm/ArrayBufferViewObject.h"
+#include "vm/AsyncIteration.h"
 #include "vm/BoundFunctionObject.h"
 #include "vm/DateObject.h"
 #include "vm/DateTime.h"
@@ -650,8 +651,9 @@ static void LoadGeneratorShape(MacroAssembler& masm, ImmGCPtr shape,
 template <typename ShapeOperand>
 void MacroAssembler::createGeneratorObject(
     Register result, Register temp0, Register temp1, Register temp2,
-    gc::AllocKind allocKind, ShapeOperand shape, ShapeOperand stackStorageShape,
-    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite) {
+    bool isAsyncGenerator, gc::AllocKind allocKind, ShapeOperand shape,
+    ShapeOperand stackStorageShape, uint32_t stackStorageLength, Label* fail,
+    const AllocSiteInput& allocSite) {
   gc::AllocKind stackStorageAllocKind = GuessArrayGCKind(stackStorageLength);
   uint32_t stackStorageCapacity =
       GetGCKindSlots(stackStorageAllocKind) - ObjectElements::VALUES_PER_HEADER;
@@ -668,7 +670,9 @@ void MacroAssembler::createGeneratorObject(
                                allocSite);
   AssertGeneratorObjectInNursery(*this, stackStorage, temp2);
 
-  uint32_t numReservedSlots = JSCLASS_RESERVED_SLOTS(&GeneratorObject::class_);
+  const JSClass* clasp = isAsyncGenerator ? &AsyncGeneratorObject::class_
+                                          : &GeneratorObject::class_;
+  uint32_t numReservedSlots = JSCLASS_RESERVED_SLOTS(clasp);
   MOZ_RELEASE_ASSERT(numReservedSlots <= GetGCKindSlots(allocKind));
 
   LoadGeneratorShape(*this, shape, temp1);
@@ -685,17 +689,30 @@ void MacroAssembler::createGeneratorObject(
   storeValue(
       UndefinedValue(),
       Address(result, AbstractGeneratorObject::offsetOfResumeIndexSlot()));
+
+  if (isAsyncGenerator) {
+    storeValue(Int32Value(AsyncGeneratorObject::State_SuspendedStart),
+               Address(result, AsyncGeneratorObject::offsetOfStateSlot()));
+    storeValue(
+        NullValue(),
+        Address(result, AsyncGeneratorObject::offsetOfQueueOrRequestSlot()));
+    storeValue(
+        NullValue(),
+        Address(result, AsyncGeneratorObject::offsetOfCachedRequestSlot()));
+  }
 }
 
 template void MacroAssembler::createGeneratorObject<Address>(
     Register result, Register temp0, Register temp1, Register temp2,
-    gc::AllocKind allocKind, Address shape, Address stackStorageShape,
-    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite);
+    bool isAsyncGenerator, gc::AllocKind allocKind, Address shape,
+    Address stackStorageShape, uint32_t stackStorageLength, Label* fail,
+    const AllocSiteInput& allocSite);
 
 template void MacroAssembler::createGeneratorObject<ImmGCPtr>(
     Register result, Register temp0, Register temp1, Register temp2,
-    gc::AllocKind allocKind, ImmGCPtr shape, ImmGCPtr stackStorageShape,
-    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite);
+    bool isAsyncGenerator, gc::AllocKind allocKind, ImmGCPtr shape,
+    ImmGCPtr stackStorageShape, uint32_t stackStorageLength, Label* fail,
+    const AllocSiteInput& allocSite);
 
 // Inline version of Nursery::allocateString.
 void MacroAssembler::nurseryAllocateString(Register result, Register temp,
