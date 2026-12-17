@@ -5101,6 +5101,10 @@ MDefinition* WarpCacheIRTranspiler::getCallee() {
   return ins;
 }
 
+bool WarpCacheIRTranspiler::emitLoadFrameCallee(ObjOperandId resultId) {
+  return defineOperand(resultId, getCallee());
+}
+
 bool WarpCacheIRTranspiler::emitNewIteratorResult(
     MNewIterator::Type type, uint32_t templateObjectOffset) {
   JSObject* templateObj = tenuredObjectStubField(templateObjectOffset);
