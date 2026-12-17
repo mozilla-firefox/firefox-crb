@@ -8,10 +8,18 @@ const {
   getRecentChats,
   computeFreshnessScore,
   _setBlockListManagerForTesting,
+  getMessagesFromEligibleConversations,
+  readChatActivity,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesChatSource.sys.mjs"
 );
-const { ChatStore, ChatMessage, MESSAGE_ROLE } = ChromeUtils.importESModule(
+const {
+  ChatConversation,
+  ChatStore,
+  ChatMessage,
+  CONVERSATION_STATUS,
+  MESSAGE_ROLE,
+} = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
 );
 const { sinon } = ChromeUtils.importESModule(
@@ -19,6 +27,8 @@ const { sinon } = ChromeUtils.importESModule(
 );
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const cutoff = 1_700_000_000_000;
+const end = cutoff + 4 * 60 * 60 * 1000;
 
 function normalizeToMs(value) {
   if (value instanceof Date) {
@@ -442,4 +452,174 @@ add_task(async function test_getRecentChats_filters_sensitive_keywords() {
     stub.restore();
     clock.restore?.();
   }
+});
+
+add_task(async function test_seeded_activity_records() {
+  const base = "https://activity.example/";
+  const messages = [
+    [MESSAGE_ROLE.USER, cutoff - 1, true],
+    [MESSAGE_ROLE.USER, cutoff, true],
+    [MESSAGE_ROLE.USER, cutoff + 10, false],
+    [MESSAGE_ROLE.ASSISTANT, cutoff + 20, true],
+    [MESSAGE_ROLE.USER, end, true],
+    [MESSAGE_ROLE.ASSISTANT, end, true],
+    [MESSAGE_ROLE.TOOL, cutoff + 30, true],
+  ];
+  const conversation = new ChatConversation({ createdDate: cutoff - 1 });
+  conversation.messages = messages.map(
+    ([role, createdDate, isActiveBranch], ordinal) =>
+      new ChatMessage({
+        id: `activity-message-${ordinal}`,
+        convId: conversation.id,
+        role,
+        createdDate,
+        ordinal,
+        isActiveBranch,
+        turnIndex: ordinal,
+        content: {
+          type: "text",
+          body: ordinal === 1 ? "a".repeat(1001) : "Recorded message",
+        },
+        pageUrl: ordinal === 1 ? new URL(base + "chat-page") : null,
+      })
+  );
+  await ChatStore.updateConversation(conversation);
+  const deleted = new ChatConversation({
+    createdDate: cutoff,
+    status: CONVERSATION_STATUS.DELETED,
+  });
+  deleted.messages = [
+    new ChatMessage({
+      convId: deleted.id,
+      role: MESSAGE_ROLE.USER,
+      createdDate: cutoff,
+      ordinal: 0,
+      turnIndex: 0,
+      content: { type: "text", body: "Deleted conversation" },
+    }),
+  ];
+  await ChatStore.updateConversation(deleted);
+  const activityChat = await getMessagesFromEligibleConversations(cutoff, end);
+  Assert.deepEqual(
+    activityChat.map(({ id }) => id),
+    ["activity-message-0", "activity-message-1", "activity-message-3"],
+    "Pre-cutoff active messages are available for evidence classification"
+  );
+  await ChatStore.destroyDatabase();
+});
+
+add_task(async function test_prepared_chat_evidence() {
+  const base = "https://chat-evidence.example/";
+  const conversation = new ChatConversation({
+    createdDate: cutoff - 10,
+    seenUrls: [base + "before", base + "mention", base + "ledger"],
+    serpUrlsForAnonymousFetch: [base + "serp"],
+  });
+  const records = [
+    {
+      id: "before",
+      role: MESSAGE_ROLE.USER,
+      createdDate: cutoff - 10,
+      turnIndex: 0,
+      content: { type: "text", body: base + "before" },
+    },
+    {
+      id: "unresolved",
+      role: MESSAGE_ROLE.ASSISTANT,
+      parentMessageId: "before",
+      createdDate: cutoff + 1,
+      turnIndex: 0,
+      content: { type: "text", body: base + "unresolved" },
+    },
+    {
+      id: "question",
+      role: MESSAGE_ROLE.USER,
+      createdDate: cutoff + 2,
+      turnIndex: 1,
+      pageUrl: new URL(base + "page#fragment"),
+      content: {
+        type: "text",
+        body: "a".repeat(1001) + " " + base + "user-link.",
+        contextMentions: [
+          { url: base + "mention#fragment", type: "tab" },
+          { url: base + "deleted", type: "tab", historyDeleted: true },
+        ],
+      },
+    },
+    {
+      id: "answer",
+      role: MESSAGE_ROLE.ASSISTANT,
+      parentMessageId: "question",
+      createdDate: cutoff + 3,
+      turnIndex: 1,
+      content: { type: "text", body: `[resource](${base}response)` },
+      citations: [{ url: base + "citation", title: "Citation" }],
+      historyResults: [{ url: base + "history", title: "History result" }],
+    },
+  ];
+  conversation.messages = records.map(
+    (record, ordinal) =>
+      new ChatMessage({ ...record, convId: conversation.id, ordinal })
+  );
+  await ChatStore.updateConversation(conversation);
+
+  const { userMessages, chatEvidence } = await readChatActivity(cutoff, end);
+  Assert.deepEqual(userMessages, [
+    {
+      id: "question",
+      convId: conversation.id,
+      anchorMs: cutoff + 2,
+      pageURL: base + "page",
+      text: "a".repeat(1001) + " " + base + "user-link.",
+    },
+  ]);
+  const byPage = new Map(
+    chatEvidence.map(record => [record.url.slice(base.length), record])
+  );
+  const summarize = path => {
+    const { source, timestampMs, ownerMessageId, sourceMessageId, direction } =
+      byPage.get(path);
+    return [source, timestampMs, ownerMessageId, sourceMessageId, direction];
+  };
+  Assert.deepEqual(summarize("mention"), [
+    "context-mention",
+    cutoff + 2,
+    "question",
+    "question",
+    "either",
+  ]);
+  Assert.deepEqual(summarize("user-link"), [
+    "user-link",
+    cutoff + 2,
+    "question",
+    "question",
+    "either",
+  ]);
+  Assert.deepEqual(summarize("response"), [
+    "response-link",
+    cutoff + 3,
+    "question",
+    "answer",
+    "forward",
+  ]);
+  Assert.deepEqual(summarize("citation"), [
+    "citation",
+    cutoff + 3,
+    "question",
+    "answer",
+    "forward",
+  ]);
+  Assert.equal(chatEvidence.length, 4);
+  for (const ignored of [
+    "page",
+    "unresolved",
+    "history",
+    "ledger",
+    "serp",
+    "before",
+    "deleted",
+  ]) {
+    Assert.ok(!byPage.has(ignored), `No evidence for ${ignored}`);
+  }
+  await ChatStore.destroyDatabase();
 });
