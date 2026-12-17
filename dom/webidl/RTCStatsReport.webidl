@@ -260,6 +260,7 @@ dictionary RTCTransportStats : RTCStats {
   DOMString localCertificateId;
   DOMString remoteCertificateId;
   DOMString tlsVersion;
+  unsigned short tlsGroup;
   DOMString dtlsCipher;
   RTCDtlsRole dtlsRole;
   DOMString srtpCipher;

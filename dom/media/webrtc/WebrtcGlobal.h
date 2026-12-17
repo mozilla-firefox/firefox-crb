@@ -237,8 +237,8 @@ DEFINE_IPC_SERIALIZER_WITH_SUPER_CLASS_AND_FIELDS(
     mozilla::dom::RTCTransportStats, mozilla::dom::RTCStats, mPacketsSent,
     mPacketsReceived, mBytesSent, mBytesReceived, mIceRole,
     mIceLocalUsernameFragment, mDtlsState, mIceState, mSelectedCandidatePairId,
-    mLocalCertificateId, mRemoteCertificateId, mTlsVersion, mDtlsCipher,
-    mDtlsRole, mSrtpCipher, mSelectedCandidatePairChanges)
+    mLocalCertificateId, mRemoteCertificateId, mTlsVersion, mTlsGroup,
+    mDtlsCipher, mDtlsRole, mSrtpCipher, mSelectedCandidatePairChanges)
 
 DEFINE_IPC_SERIALIZER_WITH_SUPER_CLASS_AND_FIELDS(
     mozilla::dom::RTCCertificateStats, mozilla::dom::RTCStats, mFingerprint,

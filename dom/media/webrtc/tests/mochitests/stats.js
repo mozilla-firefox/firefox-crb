@@ -307,6 +307,7 @@ const statsExpectedByType = {
       "localCertificateId",
       "remoteCertificateId",
       "tlsVersion",
+      "tlsGroup",
       "dtlsCipher",
       "dtlsRole",
       "srtpCipher",
@@ -1889,6 +1890,10 @@ function pedanticChecks(report) {
         !!stat.tlsVersion.length,
         `${stat.type}.tlsVersionis not the empty string`
       );
+
+      // tlsGroup
+      is(typeof stat.tlsGroup, "number", `${stat.type}.tlsGroup is a number`);
+      ok(stat.tlsGroup > 0, `${stat.type}.tlsGroup is not 0`);
 
       // dtlsCipher
       is(
