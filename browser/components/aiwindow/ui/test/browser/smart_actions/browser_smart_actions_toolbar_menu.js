@@ -336,6 +336,7 @@ describe("Smart actions toolbar menu", () => {
           ["smart-actions-customize-group", true],
           ["smart-actions-customize-jump", true],
           ["smart-actions-customize-chat", true],
+          ["smart-actions-customize-resume", true],
           ["smart-actions-customize-search", true],
           ["smart-actions-customize-watch", true],
         ],
