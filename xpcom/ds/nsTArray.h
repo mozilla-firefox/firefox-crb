@@ -22,6 +22,7 @@
 #include "mozilla/BinarySearch.h"
 #include "mozilla/CheckedInt.h"
 #include "mozilla/FunctionTypeTraits.h"
+#include "mozilla/Literals.h"
 #include "mozilla/MathAlgorithms.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/NotNull.h"
@@ -3130,18 +3131,39 @@ nsTArray_base<RelocationStrategy>::EnsureCapacityImpl(size_type aCapacity,
   // to the nearest MiB.
   const size_t slowGrowthThreshold = 8 * 1024 * 1024;
 
+  // Allocations of 1 MiB or more stop this far short of the rounded size if
+  // the request still fits, so that the allocator's trailing guard page does
+  // not spill into an extra MiB of address space, on systems with pages of up
+  // to 16 KiB.
+  const size_t guardMargin = 16_KiB;
+
+  // A buffer that stopped short of a power of two should not grow by just the
+  // margin, but take the next step.
+  size_t currSize = sizeof(Header) + Capacity() * aElemSize;
+  if (reqSize < slowGrowthThreshold) {
+    size_t rounded = mozilla::RoundUpPow2(reqSize);
+    if (rounded >= 1_MiB && reqSize + guardMargin > rounded &&
+        currSize + guardMargin >= rounded) {
+      reqSize = rounded + 1;
+    }
+  }
+
+  size_t wanted;
   size_t bytesToAlloc;
   if (reqSize >= slowGrowthThreshold) {
-    size_t currSize = sizeof(Header) + Capacity() * aElemSize;
     size_t minNewSize = currSize + (currSize >> 3);  // multiply by 1.125
-    bytesToAlloc = reqSize > minNewSize ? reqSize : minNewSize;
+    wanted = reqSize > minNewSize ? reqSize : minNewSize;
 
     // Round up to the next multiple of MiB.
-    const size_t MiB = 1 << 20;
-    bytesToAlloc = MiB * ((bytesToAlloc + MiB - 1) / MiB);
+    bytesToAlloc = 1_MiB * ((wanted + 1_MiB - 1) / 1_MiB);
   } else {
     // Round up to the next power of two.
+    wanted = reqSize;
     bytesToAlloc = mozilla::RoundUpPow2(reqSize);
+  }
+
+  if (bytesToAlloc >= 1_MiB && wanted + guardMargin <= bytesToAlloc) {
+    bytesToAlloc -= guardMargin;
   }
 
   Header* header;
