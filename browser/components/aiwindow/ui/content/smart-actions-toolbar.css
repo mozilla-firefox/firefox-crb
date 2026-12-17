@@ -9,6 +9,16 @@
   overflow: hidden;
   padding-inline: var(--space-small);
 
+  > #smart-actions-toolbar-options {
+    margin-inline-start: auto;
+    list-style-image: url("chrome://global/skin/icons/more.svg");
+
+    /* Only the icon, without an empty label taking the hover. */
+    > .toolbarbutton-text {
+      display: none;
+    }
+  }
+
   > moz-button {
     min-width: 0;
 
