@@ -35,6 +35,7 @@ Learn more about the platform:
 architecture
 HWInference
 api
+gecko-ai-service
 notifications
 models
 perf
