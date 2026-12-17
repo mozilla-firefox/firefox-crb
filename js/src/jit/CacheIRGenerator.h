@@ -36,6 +36,7 @@ class RegExpFlags;
 
 namespace js {
 
+class AbstractGeneratorObject;
 class ArrayObject;
 class BoundFunctionObject;
 class NativeObject;
@@ -1262,6 +1263,23 @@ class MOZ_RAII LambdaIRGenerator : public IRGenerator {
 
   AttachDecision tryAttachStub();
   AttachDecision tryAttachFunctionClone();
+};
+
+class MOZ_RAII NewGeneratorIRGenerator : public IRGenerator {
+  Handle<AbstractGeneratorObject*> generator_;
+
+  void trackAttached(const char* name /* must be a C string literal */);
+
+  bool canAllocateInline() const;
+
+  AttachDecision tryAttachGeneratorObject();
+
+ public:
+  NewGeneratorIRGenerator(JSContext* cx, HandleScript script, jsbytecode* pc,
+                          ICState state,
+                          Handle<AbstractGeneratorObject*> generator);
+
+  AttachDecision tryAttachStub();
 };
 
 // Returns true for bytecode call ops that can use InlinableNativeIRGenerator.

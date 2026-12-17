@@ -6022,6 +6022,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
                            gc::AllocKind allocKind, Label* fail,
                            const AllocSiteInput& allocSite);
 
+  void createGeneratorObject(Register result, Register temp0, Register temp1,
+                             Register temp2, gc::AllocKind allocKind,
+                             Address shape, Address stackStorageShape,
+                             uint32_t stackStorageLength, Label* fail,
+                             const AllocSiteInput& allocSite);
+
   void initGCThing(Register obj, Register temp,
                    const TemplateObject& templateObj, bool initContents = true);
 

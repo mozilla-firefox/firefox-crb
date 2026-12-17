@@ -56,6 +56,7 @@
 #include "wasm/WasmTypeDef.h"
 #include "wasm/WasmValidate.h"
 
+#include "gc/ObjectKind-inl.h"
 #include "jit/MacroAssembler-inl.h"
 #include "jit/TemplateObject-inl.h"
 #include "vm/BytecodeUtil-inl.h"
@@ -622,6 +623,54 @@ void MacroAssembler::createFunctionClone(Register result, Register canonical,
       storeValue(UndefinedValue(), addr);
     }
   }
+}
+
+// Generator objects are allocated in the nursery, so no post barriers are
+// needed for any stores.
+static void AssertGeneratorObjectInNursery(MacroAssembler& masm, Register obj,
+                                           Register temp) {
+#ifdef DEBUG
+  Label ok;
+  masm.branchPtrInNurseryChunk(Assembler::Equal, obj, temp, &ok);
+  masm.assumeUnreachable("Missing post write barrier in createGeneratorObject");
+  masm.bind(&ok);
+#endif
+}
+
+void MacroAssembler::createGeneratorObject(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, Address shape, Address stackStorageShape,
+    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite) {
+  gc::AllocKind stackStorageAllocKind = GuessArrayGCKind(stackStorageLength);
+  uint32_t stackStorageCapacity =
+      GetGCKindSlots(stackStorageAllocKind) - ObjectElements::VALUES_PER_HEADER;
+  MOZ_RELEASE_ASSERT(stackStorageCapacity >= stackStorageLength);
+
+  Register stackStorage = temp0;
+  loadPtr(stackStorageShape, temp1);
+  createArrayWithFixedElements(stackStorage, temp1, temp2, InvalidReg,
+                               stackStorageLength, stackStorageCapacity, 0, 0,
+                               stackStorageAllocKind, gc::Heap::Default, fail,
+                               allocSite);
+  AssertGeneratorObjectInNursery(*this, stackStorage, temp2);
+
+  uint32_t numReservedSlots = JSCLASS_RESERVED_SLOTS(&GeneratorObject::class_);
+  MOZ_RELEASE_ASSERT(numReservedSlots <= GetGCKindSlots(allocKind));
+
+  loadPtr(shape, temp1);
+  createPlainGCObject(result, temp1, temp2, temp1, numReservedSlots, 0,
+                      allocKind, gc::Heap::Default, fail, allocSite,
+                      /* initContents = */ false);
+  AssertGeneratorObjectInNursery(*this, result, temp2);
+
+  storeValue(
+      JSVAL_TYPE_OBJECT, stackStorage,
+      Address(result, AbstractGeneratorObject::offsetOfStackStorageSlot()));
+  storeValue(UndefinedValue(),
+             Address(result, AbstractGeneratorObject::offsetOfArgsObjSlot()));
+  storeValue(
+      UndefinedValue(),
+      Address(result, AbstractGeneratorObject::offsetOfResumeIndexSlot()));
 }
 
 // Inline version of Nursery::allocateString.
