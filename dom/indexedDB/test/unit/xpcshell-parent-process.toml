@@ -139,6 +139,9 @@ prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
 ["test_readwriteflush_disabled.js"]
 
+["test_relaxed_durability_checkpoints.js"]
+prefs = ["dom.indexedDB.testing.checkpointNotifications=true"]
+
 ["test_schema18upgrade.js"]
 # Bug 1996558: migrates a plaintext profile fixture that obfsvfs cannot read; runs with SQLite encryption off.
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
