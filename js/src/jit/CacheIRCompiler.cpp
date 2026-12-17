@@ -9602,7 +9602,8 @@ void CacheIRCompiler::emitLoadStubFieldConstant(StubFieldOffset val,
       masm.movePtr(ImmGCPtr(objectStubField(val.getOffset())), dest);
       break;
     case StubField::Type::WeakObject:
-      masm.movePtr(ImmGCPtr(weakObjectStubField(val.getOffset())), dest);
+      masm.movePtr(
+          ImmGCPtr(weakObjectStubField(val.getOffset()), ImmGCPtr::Weak), dest);
       break;
     case StubField::Type::RawPointer:
       masm.movePtr(ImmPtr(pointerStubField(val.getOffset())), dest);
@@ -9663,7 +9664,7 @@ void CacheIRCompiler::emitLoadValueStubField(StubFieldOffset val,
     if (val.getStubFieldType() == StubField::Type::Value) {
       masm.moveValue(valueStubField(val.getOffset()), dest);
     } else {
-      masm.moveValue(weakValueStubField(val.getOffset()), dest);
+      masm.moveValue(weakValueStubField(val.getOffset()), dest, ImmGCPtr::Weak);
     }
   } else {
     Address addr(ICStubReg, stubDataOffset_ + val.getOffset());
@@ -10073,7 +10074,7 @@ bool CacheIRCompiler::emitLoadProtoObject(ObjOperandId resultId,
                                           ObjOperandId receiverObjId) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
   Register reg = allocator.defineRegister(masm, resultId);
-  StubFieldOffset obj(objOffset, StubField::Type::JSObject);
+  StubFieldOffset obj(objOffset, StubField::Type::WeakObject);
   emitLoadStubField(obj, reg);
   return true;
 }

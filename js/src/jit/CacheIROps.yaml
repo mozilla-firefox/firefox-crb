@@ -928,7 +928,7 @@
   cost_estimate: 1
   args:
     result: ObjId
-    protoObj: ObjectField
+    protoObj: WeakObjectField
     receiverObj: ObjId
 
 - name: LoadProto
