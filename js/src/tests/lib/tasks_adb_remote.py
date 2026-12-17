@@ -3,8 +3,10 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 import os
 import posixpath
+import queue
 import sys
 import tempfile
+import threading
 from datetime import timedelta
 
 from mozdevice import ADBDevice, ADBError, ADBProcessError, ADBTimeoutError
@@ -176,13 +178,27 @@ do_end()
 """
 
 
-def setup_script(device, prefix, tempdir, options, uniq_tag, tests):
+def setup_script(
+    device,
+    prefix,
+    tempdir,
+    options,
+    uniq_tag,
+    tests,
+    indices=None,
+    name="test_manifest.sh",
+):
+    """Write and push a batch script running the tests at `indices` (all tests
+    by default), one after the other."""
+    if indices is None:
+        indices = range(len(tests))
     timeout = int(options.timeout)
     script_timeout = 0
     try:
         tmpf = tempfile.NamedTemporaryFile(mode="w", delete=False)
         tmpf.write(script_preamble(uniq_tag, prefix, options))
-        for i, test in enumerate(tests):
+        for i in indices:
+            test = tests[i]
             # This test is common to all tasks_*.py files, however, jit-test do
             # not provide the `run_skipped` option, and all tests are always
             # enabled.
@@ -210,7 +226,7 @@ def setup_script(device, prefix, tempdir, options, uniq_tag, tests):
             script_timeout += timeout
         tmpf.write("do_end;\n")
         tmpf.close()
-        script = posixpath.join(options.remote_test_root, "test_manifest.sh")
+        script = posixpath.join(options.remote_test_root, name)
         device.push(tmpf.name, script)
         device.chmod(script)
         print("tasks_adb_remote.py : Batch script created")
@@ -252,6 +268,47 @@ def start_script(
         sys.stderr.write(f"Error running remote tests: {repr(e)}")
 
 
+def start_scripts_parallel(device, prefix, tempdir, scripts, uniq_tag, tests, options):
+    """Run each (script, script_timeout) pair in its own adb shell at the same
+    time, and yield the TestOutput of all of them as they complete."""
+    results = queue.Queue()
+    done = object()
+
+    def worker(script, script_timeout):
+        try:
+            for output in start_script(
+                device,
+                prefix,
+                tempdir,
+                script,
+                uniq_tag,
+                script_timeout,
+                tests,
+                options,
+            ):
+                results.put(output)
+        except BaseException as e:
+            results.put(e)
+        finally:
+            results.put(done)
+
+    threads = [
+        threading.Thread(target=worker, args=script, daemon=True) for script in scripts
+    ]
+    for thread in threads:
+        thread.start()
+
+    remaining = len(threads)
+    while remaining:
+        item = results.get()
+        if item is done:
+            remaining -= 1
+        elif isinstance(item, BaseException):
+            raise item
+        else:
+            yield item
+
+
 def get_remote_results(tests, prefix, pb, options):
     """Create a script which batches the run of all tests, and spawn a thread to
     reconstruct the TestOutput for each test. This is made to avoid multiple
@@ -271,10 +328,54 @@ def get_remote_results(tests, prefix, pb, options):
     # Create a script which spawn each test one after the other, and upload the
     # script
     uniq_tag = "@@@TASKS_ADB_REMOTE@@@"
-    script, script_timeout = setup_script(
-        device, prefix, tempdir, options, uniq_tag, tests
-    )
+    workers = max(1, min(options.max_jobs, len(tests)))
+    if workers == 1:
+        script, script_timeout = setup_script(
+            device, prefix, tempdir, options, uniq_tag, tests
+        )
+        yield from start_script(
+            device, prefix, tempdir, script, uniq_tag, script_timeout, tests, options
+        )
+        return
 
-    yield from start_script(
-        device, prefix, tempdir, script, uniq_tag, script_timeout, tests, options
+    # The test encoding the self-hosted XDR file has to complete before any
+    # test decoding it starts.
+    first = 1 if options.use_xdr else 0
+    if first:
+        script, script_timeout = setup_script(
+            device, prefix, tempdir, options, uniq_tag, tests, [0], "test_xdr.sh"
+        )
+        yield from start_script(
+            device, prefix, tempdir, script, uniq_tag, script_timeout, tests, options
+        )
+
+    # As in the local runners, heavy tests never run alongside each other: one
+    # worker runs all of them, and the other workers share the other tests.
+    rest = range(first, len(tests))
+    heavy = [i for i in rest if tests[i].heavy]
+    light = [i for i in rest if not tests[i].heavy]
+    light_workers = workers - 1 if heavy else workers
+    lanes = [light[w::light_workers] for w in range(light_workers)]
+    if heavy:
+        lanes.append(heavy)
+
+    scripts = [
+        setup_script(
+            device,
+            prefix,
+            tempdir,
+            options,
+            uniq_tag,
+            tests,
+            lane,
+            f"test_manifest_{w}.sh",
+        )
+        for w, lane in enumerate(lanes)
+    ]
+    print(
+        f"tasks_adb_remote.py : Running tests with {workers} workers"
+        f" ({len(heavy)} heavy tests on one worker)"
+    )
+    yield from start_scripts_parallel(
+        device, prefix, tempdir, scripts, uniq_tag, tests, options
     )
