@@ -43,9 +43,13 @@ const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parsePrefList:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  skipReason:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SmartActionsMenu:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs",
@@ -56,6 +60,17 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "SmartActionsToolbar",
       maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
     }),
+  getGenerationBlockedUntil: () => {
+    const { getGenerationBlockedUntil, STARTER_GENERATION_BLOCKED_UNTIL_PREF } =
+      ChromeUtils.importESModule(
+        "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs"
+      );
+    Services.prefs.addObserver(
+      STARTER_GENERATION_BLOCKED_UNTIL_PREF,
+      refreshAfterPause
+    );
+    return getGenerationBlockedUntil;
+  },
   // How many buttons show in all, so their labels fit.
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
   // Whether the toolbar asks automatically on eligible new pages.
@@ -204,6 +219,13 @@ class ToolbarWindow {
 
 /** @type {WeakMap<ChromeWindow, ToolbarWindow>} */
 const windowStates = new WeakMap();
+let pauseTimer = null;
+
+function refreshAfterPause() {
+  lazy.clearTimeout(pauseTimer);
+  pauseTimer = null;
+  SmartActionsToolbar.updateAll();
+}
 
 /**
  * Drops every window's suggestions, for a change to what asking would send
@@ -381,6 +403,11 @@ function suggest(state, tab, automatic = false) {
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
+      request.skipped = lazy.skipReason(tab.linkedBrowser, automatic);
+      if (request.skipped) {
+        lazy.console.debug("Not asking the model:", request.skipped);
+        return [];
+      }
       const start = ChromeUtils.now();
       try {
         return await requestSuggestions(tab, signal, request);
@@ -436,12 +463,33 @@ function suggestionActions(state, request) {
     return [];
   }
   const loading = !!request?.loading;
+  const pauseDelay = loading
+    ? 0
+    : lazy.getGenerationBlockedUntil() - Date.now();
+  if (pauseDelay > 0) {
+    if (pauseTimer === null) {
+      pauseTimer = lazy.setTimeout(
+        refreshAfterPause,
+        Math.min(pauseDelay, 0x7fffffff)
+      );
+    }
+    return [
+      {
+        l10nId: "smart-actions-suggest-paused",
+        iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+        disabled: true,
+        run: () => {},
+      },
+    ];
+  }
   let l10nId = "smart-actions-suggest";
   if (loading) {
     l10nId = "smart-actions-suggest-loading";
   } else if (request?.error) {
     l10nId = "smart-actions-suggest-error";
-  } else if (request?.suggestions) {
+  } else if (request?.skipped == "sensitive") {
+    l10nId = "smart-actions-suggest-sensitive";
+  } else if (request?.suggestions && !request.skipped) {
     l10nId = "smart-actions-suggest-empty";
   }
   return [
@@ -567,6 +615,7 @@ function render(win, actions) {
     button.iconSrc = action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
     button.ariaDisabled = action.busy ? "true" : null;
+    button.disabled = !!action.disabled;
     if (action.l10nId) {
       doc.l10n.setAttributes(button, action.l10nId, action.l10nArgs);
     } else {
@@ -580,7 +629,11 @@ function render(win, actions) {
   const removed = buttons.slice(actions.length);
   const hadFocus = removed.some(button => button.contains(doc.activeElement));
   removed.forEach(button => button.remove());
-  if (hadFocus) {
+  if (focused?.disabled) {
+    focusAvailableAction(win, [
+      ...toolbar.querySelectorAll(":scope > moz-button"),
+    ]);
+  } else if (hadFocus) {
     focusAvailableAction(win, buttons.slice(0, actions.length).reverse());
   } else if (focused && keyOf(focused.smartAction) != focusedKey) {
     // An action showing up before the focused one, like one from metadata
@@ -673,12 +726,14 @@ export const SmartActionsToolbar = {
       }
     }
     const request = page ? state.requests.get(page) : null;
+    // A page left waiting by a pause asks once the pause ends.
     if (
-      enteredPage &&
       page &&
       lazy.autoSuggest &&
-      !request?.suggestions &&
-      !request?.loading &&
+      (enteredPage
+        ? (!request?.suggestions || request.skipped) && !request?.loading
+        : request?.skipped == "rate_limited" &&
+          lazy.getGenerationBlockedUntil() <= Date.now()) &&
       askableTypes(win).length
     ) {
       suggest(state, tab, true);
