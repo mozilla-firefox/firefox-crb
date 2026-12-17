@@ -94,16 +94,22 @@ class LazyRecordAndBuffer {
    * Generate the return value for the "download" method.
    *
    * @throws {*} if the record or attachment content is unavailable.
-   * @returns {object} An object with two properties:
+   * @returns {object} An object with the following properties:
    *   buffer: ArrayBuffer with the file content.
    *   record: Record associated with the bytes.
+   *   dumpURL: URL of the file, if it is packaged with the client.
    */
   async getResult() {
-    const { record, readBuffer } = await this._ensureRecordAndLazyBuffer();
+    const { record, readBuffer, dumpURL } =
+      await this._ensureRecordAndLazyBuffer();
     if (!this.bufferPromise) {
       this.bufferPromise = readBuffer();
     }
-    return { record, buffer: await this.bufferPromise };
+    const result = { record, buffer: await this.bufferPromise };
+    if (dumpURL) {
+      result.dumpURL = dumpURL;
+    }
+    return result;
   }
 }
 
@@ -164,9 +170,11 @@ export class Downloader {
    * @throws {Downloader.BadContentError} if the downloaded content integrity is not valid.
    * @throws {Downloader.ServerInfoError} if the server response is not valid.
    * @throws {NetworkError} if fetching the server infos and fetching the attachment fails.
-   * @returns {object} An object with two properties:
+   * @returns {object} An object with the following properties:
    *   `buffer` `ArrayBuffer`: the file content.
    *   `record` `Object`: record associated with the attachment.
+   *   `dumpURL` `String`: URL of the file, if it was read from the dump that is
+   *                       packaged with the client.
    *   `_source` `String`: identifies the source of the result. Used for testing.
    */
   async download(record, options) {
@@ -340,9 +348,11 @@ export class Downloader {
    * @throws {Downloader.BadContentError} if the downloaded content integrity is not valid.
    * @throws {Downloader.ServerInfoError} if the server response is not valid.
    * @throws {NetworkError} if fetching the server infos and fetching the attachment fails.
-   * @returns {object} An object with two properties:
+   * @returns {object} An object with the following properties:
    *   `buffer` `ArrayBuffer`: the file content.
    *   `record` `Object`: record associated with the attachment.
+   *   `dumpURL` `String`: URL of the file, if it was read from the dump that is
+   *                       packaged with the client.
    *   `_source` `String`: identifies the source of the result. Used for testing.
    */
   async get(
@@ -647,6 +657,7 @@ export class Downloader {
     const record = await (await fetchResource(recordUrl)).json();
     return {
       record,
+      dumpURL: attachmentUrl,
       async readBuffer() {
         return (await fetchResource(attachmentUrl)).arrayBuffer();
       },

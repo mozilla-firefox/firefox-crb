@@ -44,8 +44,13 @@ add_setup(async function () {
   });
 });
 
-async function ensureIcon(tab, expectedIcon) {
-  let response = await fetch(expectedIcon);
+async function ensureIcon(tab, expectedIcon, engine) {
+  // A packaged icon has no file extension, so its type comes from the engine.
+  let response = await fetch(
+    expectedIcon.startsWith("resource:")
+      ? await engine.getIconDataURL(16)
+      : expectedIcon
+  );
   const expectedType = response.headers.get("content-type");
   let blobURL = await SpecialPowers.spawn(
     tab.linkedBrowser,
@@ -56,14 +61,16 @@ async function ensureIcon(tab, expectedIcon) {
       let computedStyle = content.window.getComputedStyle(
         content.document.body
       );
+      // The content process gets a copy of the data of these.
+      let isCopied = /^(?:blob|resource):/.test(icon);
       await ContentTaskUtils.waitForCondition(() => {
         let value = computedStyle.getPropertyValue("--newtab-search-icon");
-        return icon.startsWith("blob:")
+        return isCopied
           ? value.startsWith("url(blob:")
           : value == `url(${icon})`;
       }, "Search icon not updated");
 
-      if (icon.startsWith("blob:")) {
+      if (isCopied) {
         // We don't check the data here as `browser_contentSearch.js` performs
         // those checks.
         Assert.ok(
@@ -147,7 +154,7 @@ async function runNewTabTest() {
 
   let engineIcon = await defaultEngine.getIconURL(16);
 
-  await ensureIcon(tab, engineIcon);
+  await ensureIcon(tab, engineIcon, defaultEngine);
   await ensurePlaceholder(
     tab,
     "newtab-search-box-handoff-input",
@@ -193,7 +200,7 @@ add_task(async function test_content_search_attributes_in_private_window() {
 
   let engineIcon = await defaultEngine.getIconURL(16);
 
-  await ensureIcon(tab, engineIcon);
+  await ensureIcon(tab, engineIcon, defaultEngine);
   await ensurePlaceholder(
     tab,
     "about-private-browsing-handoff",

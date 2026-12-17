@@ -46,11 +46,28 @@ async function assertEngineIcon(engineId, expectedIcon, size = 0) {
     let actualBuffer = new Uint8Array(await response.arrayBuffer());
 
     await assertIconMatches(actualBuffer, expectedIcon);
+
+    let dataURL = await engine.getIconDataURL(size);
+    Assert.stringMatches(
+      dataURL,
+      /^data:image\//,
+      "Should have a data URL with the type of the icon"
+    );
+    response = await fetch(dataURL);
+    await assertIconMatches(
+      new Uint8Array(await response.arrayBuffer()),
+      expectedIcon
+    );
   } else {
     Assert.equal(
       engineIconURL,
       null,
       "Should not have an icon URL for the engine."
+    );
+    Assert.equal(
+      await engine.getIconDataURL(size),
+      null,
+      "Should not have a data URL for the engine."
     );
   }
 }

@@ -669,22 +669,32 @@ export let ContentSearch = {
     // 1 - moz-extension://[uuid]/path/to/icon.ico
     // 2 - data:image/x-icon;base64,VERY-LONG-STRING
     // 3 - blob:
+    // 4 - resource://app/defaults/settings/main/search-config-icons/[id]
     //
     // For moz-extension URIs we can pass the URI to the content process and
     // use it directly as they can be accessed from there and it is cheaper.
     //
     // For blob URIs the content process is a different scope and we can't share
     // the blob with that scope. Hence we have to create a copy of the data.
+    // The same goes for resource: URIs, which the content process can't load.
+    // We get that data from the engine as a data: URI, which carries the MIME
+    // type that a resource: URI of a file without an extension lacks.
     //
     // For data: URIs we convert to an ArrayBuffer as that is more optimal for
     // passing the data across to the content process. This is passed to the
     // 'icon' field of the return object. The object also receives the
     // content-type of the URI, which is passed to its 'mimeType' field.
-    if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+    if (!/^(?:data|blob|resource):/.test(url)) {
       return url;
     }
 
     try {
+      if (!url.startsWith("data:")) {
+        url = await engine.getIconDataURL();
+        if (!url) {
+          return SEARCH_ENGINE_PLACEHOLDER_ICON;
+        }
+      }
       const response = await fetch(url);
       const mimeType = response.headers.get("Content-Type") || "";
       const data = await response.arrayBuffer();

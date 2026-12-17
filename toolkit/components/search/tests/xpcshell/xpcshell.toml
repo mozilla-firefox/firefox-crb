@@ -32,6 +32,8 @@ support-files = [
 
 ["test_appProvided_icons.js"]
 
+["test_appProvided_icons_packaged.js"]
+
 ["test_appProvided_icons_updates.js"]
 tags = "remote-settings"
 

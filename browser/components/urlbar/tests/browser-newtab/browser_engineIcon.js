@@ -2,9 +2,10 @@
  * http://creativecommons.org/publicdomain/zero/1.0/ */
 
 // A config engine's icon is a blob URL, which only resolves in the process that
-// created it, and an add-on engine's is a moz-extension URL, which the page may
-// not load, so a `<moz-newtab-searchbar>` in a content document takes either as a data
-// URL.
+// created it, or the resource URL of an icon that is packaged with the
+// application, and an add-on engine's is a moz-extension URL. The page may not
+// load the latter two, so a `<moz-newtab-searchbar>` in a content document takes
+// any of them as a data URL.
 
 "use strict";
 
@@ -25,8 +26,8 @@ add_setup(async function () {
   let engine = SearchService.getEngineById(ENGINE_WITH_ICON);
   let iconUrl = await engine.getIconURL();
   Assert.ok(
-    iconUrl?.startsWith("blob:"),
-    "The engine's icon is a blob URL in the parent process"
+    /^(?:blob|resource):/.test(iconUrl),
+    "The engine's icon is a blob or resource URL in the parent process"
   );
 });
 
@@ -44,7 +45,7 @@ add_task(async function tokenAliasList() {
     { notSrc: UrlbarShared.ICON.SEARCH_GLASS }
   );
 
-  Assert.ok(icon.src.startsWith("data:"), "The page gets a data URL");
+  Assert.ok(icon.src.startsWith("data:image/"), "The page gets a data URL");
   Assert.ok(icon.loaded, "The icon loaded");
 
   BrowserTestUtils.removeTab(tab);
@@ -64,7 +65,7 @@ add_task(async function tokenAliasAutofill() {
     { notSrc: UrlbarShared.ICON.SEARCH_GLASS }
   );
 
-  Assert.ok(icon.src.startsWith("data:"), "The page gets a data URL");
+  Assert.ok(icon.src.startsWith("data:image/"), "The page gets a data URL");
   Assert.ok(icon.loaded, "The icon loaded");
 
   BrowserTestUtils.removeTab(tab);

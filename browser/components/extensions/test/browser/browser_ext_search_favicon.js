@@ -15,6 +15,9 @@ const { sinon } = ChromeUtils.importESModule(
 const { AppProvidedConfigEngine } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs"
 );
+const { RemoteSettings } = ChromeUtils.importESModule(
+  "resource://services-settings/remote-settings.sys.mjs"
+);
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
@@ -34,6 +37,9 @@ const HTTP_ICON_URL = "http://example.org/ico.png";
 const IMAGE_DATA_URI =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4//8/AAX+Av7czFnnAAAAAElFTkSuQmCC";
 
+// When set, the app provided engine's icon URL is this URL of a packaged icon.
+let gPackagedIconURL;
+
 add_setup(async () => {
   const server = XPCShellContentUtils.createHttpServer({
     hosts: ["example.org"],
@@ -52,12 +58,18 @@ add_setup(async () => {
   sinon
     .stub(AppProvidedConfigEngine.prototype, "getIconURL")
     .callsFake(async () => {
+      if (gPackagedIconURL) {
+        return gPackagedIconURL;
+      }
       let response = await fetch(IMAGE_DATA_URI);
 
       let blobURL = URL.createObjectURL(await response.blob());
       createdBlobURLs.push(blobURL);
       return blobURL;
     });
+  sinon
+    .stub(AppProvidedConfigEngine.prototype, "getIconDataURL")
+    .resolves(IMAGE_DATA_URI);
 
   registerCleanupFunction(async () => {
     sinon.restore();
@@ -254,6 +266,47 @@ add_task(async function test_app_provided_return_data_uris() {
       favIconUrl: IMAGE_DATA_URI,
     },
     "browser.search.get result for app provided engine should have a data URL for the icon"
+  );
+
+  await extension.unload();
+});
+
+add_task(async function test_app_provided_packaged_icon_return_data_uris() {
+  for (let record of await RemoteSettings("search-config-icons").get()) {
+    let url = `resource://app/defaults/settings/main/search-config-icons/${record.id}`;
+    try {
+      await fetch(url);
+      gPackagedIconURL = url;
+      break;
+    } catch (ex) {
+      // This icon isn't packaged.
+    }
+  }
+  Assert.ok(gPackagedIconURL, "Should have found a packaged icon");
+  registerCleanupFunction(() => (gPackagedIconURL = undefined));
+
+  let extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      permissions: ["search"],
+    },
+    useAddonManager: "temporary",
+    async background() {
+      let engines = await browser.search.get();
+      browser.test.sendMessage(
+        "appEngine",
+        engines.find(engine => engine.name == "appEngineWithIcon")
+      );
+    },
+  });
+
+  await extension.startup();
+  await AddonTestUtils.waitForSearchProviderStartup(extension);
+
+  let { favIconUrl } = await extension.awaitMessage("appEngine");
+  Assert.equal(
+    favIconUrl,
+    IMAGE_DATA_URI,
+    "browser.search.get result for app provided engine should have a data URL for the packaged icon"
   );
 
   await extension.unload();

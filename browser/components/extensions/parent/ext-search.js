@@ -44,19 +44,20 @@ this.search = class extends ExtensionAPI {
             visibleEngines.map(async engine => {
               let favIconUrl = await engine.getIconURL();
               // Convert blob:-URLs to data:-URLs since they can't be shared
-              // across processes. blob:-URLs originate from application provided
-              // search engines.
+              // across processes, and resource:-URLs since extensions can't
+              // load them. Both originate from application provided search
+              // engines.
               // Also convert moz-extension:-URLs to data:-URLs to make sure that
               // extensions can see icons from other extensions, even if they
               // are not web-accessible.
               // Also prevents leakage of extension UUIDs to other extensions..
               if (
                 favIconUrl &&
-                (favIconUrl.startsWith("blob:") ||
+                (/^(?:blob|resource):/.test(favIconUrl) ||
                   (ExtensionUtils.isExtensionUrl(favIconUrl) &&
                     !favIconUrl.startsWith(context.extension.baseURL)))
               ) {
-                favIconUrl = await ExtensionUtils.makeDataURI(favIconUrl);
+                favIconUrl = await engine.getIconDataURL();
               }
 
               return {

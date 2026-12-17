@@ -483,10 +483,9 @@ var currentStateObj = async function (hiddenEngine = "") {
     ),
   };
   for (let engine of await SearchService.getVisibleEngines()) {
-    let uri = await engine.getIconURL(16);
     state.engines.push({
       name: engine.name,
-      iconData: await iconDataFromURI(uri),
+      iconData: await iconDataForEngine(engine),
       hidden: engine.name == hiddenEngine,
       isConfigEngine: engine instanceof ConfigSearchEngine,
     });
@@ -495,25 +494,29 @@ var currentStateObj = async function (hiddenEngine = "") {
 };
 
 async function constructEngineObj(engine) {
-  let uriFavicon = await engine.getIconURL(16);
   return {
     name: engine.name,
-    iconData: await iconDataFromURI(uriFavicon),
+    iconData: await iconDataForEngine(engine),
     isConfigEngine: engine instanceof ConfigSearchEngine,
   };
 }
 
-async function iconDataFromURI(uri) {
+async function iconDataForEngine(engine) {
+  let uri = await engine.getIconURL(16);
   if (!uri) {
     return "chrome://browser/skin/search-engine-placeholder.png";
   }
 
-  if (!uri.startsWith("data:") && !uri.startsWith("blob:")) {
+  if (!/^(?:data|blob|resource):/.test(uri)) {
     plainURIIconTested = true;
     return uri;
   }
 
   try {
+    // A packaged icon has no file extension, so its type comes from the engine.
+    if (uri.startsWith("resource:")) {
+      uri = await engine.getIconDataURL(16);
+    }
     const response = await fetch(uri);
     const mimeType = response.headers.get("Content-Type") || "";
     const data = await response.arrayBuffer();

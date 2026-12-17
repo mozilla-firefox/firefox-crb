@@ -71,6 +71,8 @@ support-files = [
 
 ["browser_openSearchManager_installURL.js"]
 
+["browser_packagedEngineIcons.js"]
+
 ["browser_private_search_perwindowpb.js"]
 
 ["browser_rich_suggestions.js"]

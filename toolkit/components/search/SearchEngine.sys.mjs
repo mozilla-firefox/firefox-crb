@@ -11,6 +11,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  blobAsDataURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   SearchSettings: "moz-src:///toolkit/components/search/SearchSettings.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
   OpenSearchEngine:
@@ -1717,6 +1718,30 @@ export class SearchEngine {
       availableWidths
     );
     return this._iconMapObj[bestWidth];
+  }
+
+  /**
+   * Returns a data URL of the icon for the search engine closest to the
+   * preferred width or undefined if the engine has no icons or the icon could
+   * not be read.
+   *
+   * @param {number} [preferredWidth]
+   *   Width of the requested icon. If not specified, it is assumed that
+   *   16x16 is desired.
+   * @returns {Promise<string|undefined>}
+   */
+  async getIconDataURL(preferredWidth) {
+    let url = await this.getIconURL(preferredWidth);
+    if (!url || url.startsWith("data:")) {
+      return url;
+    }
+    try {
+      let response = await fetch(url);
+      return await lazy.blobAsDataURL(await response.blob());
+    } catch (ex) {
+      console.error(`Could not read the icon of engine ${this.id}`, ex);
+      return undefined;
+    }
   }
 
   /**

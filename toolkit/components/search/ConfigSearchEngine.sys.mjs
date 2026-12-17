@@ -122,21 +122,32 @@ class IconHandler {
   }
 
   /**
-   * Creates an object URL for the icon of the given record.
+   * Creates a URL for the icon of the given record.
    *
    * @param {object} iconRecord
    *   The record of the icon.
    * @returns {Promise<?string>}
-   *   An object URL that can be used to reference the contents of the specified
-   *   source object or null of there is no icon with the supplied width.
+   *   The URL of the icon if it is packaged with the application, otherwise an
+   *   object URL that can be used to reference the contents of the specified
+   *   source object, or null of there is no icon with the supplied width.
    */
   async createIconObjectURL(iconRecord) {
     let iconData = await this.#getIconData(iconRecord);
     if (!iconData) {
       return null;
     }
+    // An icon that is packaged with the application is referenced by its own
+    // URL, so that it is treated like any other image that ships with the
+    // application. The packaged files have no file extension, and the type of
+    // an SVG image can't be determined from its content.
+    if (
+      iconData.dumpURL &&
+      iconData.record.attachment.mimetype != "image/svg+xml"
+    ) {
+      return iconData.dumpURL;
+    }
     return URL.createObjectURL(
-      new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
+      new Blob([iconData.buffer], { type: iconData.record.attachment.mimetype })
     );
   }
 
@@ -153,7 +164,7 @@ class IconHandler {
     if (!iconData) {
       return null;
     }
-    return `data:${iconRecord.attachment.mimetype};base64,${new Uint8Array(
+    return `data:${iconData.record.attachment.mimetype};base64,${new Uint8Array(
       iconData.buffer
     ).toBase64()}`;
   }
@@ -164,7 +175,7 @@ class IconHandler {
    *
    * @param {object} iconRecord
    *   The record of the icon.
-   * @returns {Promise<?{buffer: ArrayBuffer, record: object}>}
+   * @returns {Promise<?{buffer: ArrayBuffer, record: object, dumpURL?: string}>}
    */
   async #getIconData(iconRecord) {
     let iconData;
@@ -457,6 +468,13 @@ export class ConfigSearchEngine extends SearchEngine {
   #blobURLPromises = new Map();
 
   /**
+   * Promises for the data URL of the icon by icon width.
+   *
+   * @type {Map<number, Promise<?string>>}
+   */
+  #dataURLPromises = new Map();
+
+  /**
    * Whether or not this is a general purpose search engine.
    *
    * @type {boolean}
@@ -512,6 +530,7 @@ export class ConfigSearchEngine extends SearchEngine {
       URL.revokeObjectURL(await blobURLPromise);
       this.#blobURLPromises.delete(size);
     }
+    this.#dataURLPromises.clear();
   }
 
   /**
@@ -617,6 +636,51 @@ export class ConfigSearchEngine extends SearchEngine {
    *   A promise that resolves to the URL of the icon.
    */
   async getIconURL(preferredWidth) {
+    let record = await this.#getIconRecord(preferredWidth);
+    if (!record) {
+      return null;
+    }
+
+    if (this.#blobURLPromises.has(record.imageSize)) {
+      return this.#blobURLPromises.get(record.imageSize);
+    }
+
+    let promise = ConfigSearchEngine.iconHandler.createIconObjectURL(record);
+    this.#blobURLPromises.set(record.imageSize, promise);
+    return promise;
+  }
+
+  /**
+   * Returns a data URL of the icon for the search engine closest to the
+   * preferred width.
+   *
+   * @param {number} [preferredWidth]
+   *   The preferred width of the image. Defaults to 16.
+   * @returns {Promise<?string>}
+   */
+  async getIconDataURL(preferredWidth) {
+    let record = await this.#getIconRecord(preferredWidth);
+    if (!record) {
+      return null;
+    }
+
+    if (this.#dataURLPromises.has(record.imageSize)) {
+      return this.#dataURLPromises.get(record.imageSize);
+    }
+
+    let promise = ConfigSearchEngine.iconHandler.createIconDataURL(record);
+    this.#dataURLPromises.set(record.imageSize, promise);
+    return promise;
+  }
+
+  /**
+   * Returns the record of the icon closest to the preferred width.
+   *
+   * @param {number} [preferredWidth]
+   *   The preferred width of the image. Defaults to 16.
+   * @returns {Promise<?object>}
+   */
+  async #getIconRecord(preferredWidth) {
     // XPCOM interfaces pass optional number parameters as 0.
     preferredWidth ||= 16;
 
@@ -629,15 +693,7 @@ export class ConfigSearchEngine extends SearchEngine {
 
     let availableSizes = availableRecords.map(r => r.imageSize);
     let width = lazy.SearchUtils.chooseIconSize(preferredWidth, availableSizes);
-
-    if (this.#blobURLPromises.has(width)) {
-      return this.#blobURLPromises.get(width);
-    }
-
-    let record = availableRecords.find(r => r.imageSize == width);
-    let promise = ConfigSearchEngine.iconHandler.createIconObjectURL(record);
-    this.#blobURLPromises.set(width, promise);
-    return promise;
+    return availableRecords.find(r => r.imageSize == width);
   }
 
   /**
@@ -653,6 +709,7 @@ export class ConfigSearchEngine extends SearchEngine {
       URL.revokeObjectURL(await this.#blobURLPromises.get(size));
     }
     this.#blobURLPromises.set(size, Promise.resolve(blobURL));
+    this.#dataURLPromises.delete(size);
 
     lazy.SearchUtils.notifyAction(
       this,

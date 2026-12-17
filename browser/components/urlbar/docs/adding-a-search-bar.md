@@ -89,8 +89,8 @@ A page gets the address bar's styles by linking `chrome://browser/skin/urlbar.cs
 package marked `contentaccessible`, which `browser` and `global` are and
 `mozapps` is not. A load that a node starts, such as an `<img>` pointing at a
 `chrome:` URL, is still refused. In a content process,
-`UrlbarUtils.getEngineIconUrl()` turns blob and `moz-extension:` engine icon
-URLs into data URLs.
+`UrlbarUtils.getEngineIconUrl()` turns blob, `moz-extension:` and `resource:`
+engine icon URLs into data URLs.
 
 The results view is a `popover="manual"` element, so it opens in the top layer.
 A page has no toolbar to decide whether the view may extend past the input, so

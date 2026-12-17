@@ -40,7 +40,6 @@ const lazy = XPCOMUtils.declareLazy({
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
-  blobAsDataURL: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 
@@ -364,8 +363,10 @@ export var UrlbarUtils = {
   /**
    * Returns an engine's icon URL in a form the view can load. A config
    * engine's icon is a blob URL, which only resolves in the process that
-   * created it, and an add-on engine's is a moz-extension URL, which a content
-   * document may not load, so a view in a content process gets a data URL.
+   * created it, or the resource URL of an icon that is packaged with the
+   * application, and an add-on engine's is a moz-extension URL. A content
+   * document may not load the latter two, so a view in a content process gets
+   * a data URL.
    *
    * @param {SearchEngine} engine The engine whose icon to return.
    * @param {UrlbarParentController} [controller]
@@ -379,24 +380,27 @@ export var UrlbarUtils = {
     let url = await engine.getIconURL();
     if (
       !controller?.rendersInContentProcess ||
-      !/^(?:blob|moz-extension):/.test(url ?? "")
+      !/^(?:blob|moz-extension|resource):/.test(url ?? "")
     ) {
       return url;
     }
-    // A config engine keeps one blob URL per icon size, so it's a stable cache
-    // key that a new icon invalidates by itself.
+    // A config engine keeps one blob or resource URL per icon size, so it's a
+    // stable cache key that a new icon invalidates by itself.
     let dataUrl = gEngineIconDataUrls.get(url);
     if (!dataUrl) {
-      dataUrl = (async () => {
-        try {
-          let response = await fetch(url);
-          return await lazy.blobAsDataURL(await response.blob());
-        } catch (ex) {
+      dataUrl = engine.getIconDataURL().then(
+        result => {
+          if (!result) {
+            gEngineIconDataUrls.delete(url);
+          }
+          return result ?? undefined;
+        },
+        ex => {
           console.error(`Could not read the icon of engine ${engine.id}`, ex);
           gEngineIconDataUrls.delete(url);
           return undefined;
         }
-      })();
+      );
       gEngineIconDataUrls.set(url, dataUrl);
     }
     return dataUrl;
