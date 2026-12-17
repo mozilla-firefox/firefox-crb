@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const { readPlacesActivity } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
-);
+const { formatHistoryTitle, getRecentHistory, readPlacesActivity } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
+  );
 const cutoff = 1_700_000_000_000;
 const end = cutoff + 4 * 60 * 60 * 1000;
 
@@ -205,6 +206,28 @@ add_task(async function test_visit_ignores_input_history() {
   Assert.equal(interactions.length, 1);
   Assert.ok(Number.isFinite(visits[0].urlHash));
   Assert.equal(visits[0].urlHash, interactions[0].urlHash);
+  Assert.equal(visits[0].searchQuery, "lisbon hotel");
+  Assert.equal(visits[1].searchQuery, null);
+  await PlacesUtils.history.clear();
+});
+
+add_task(async function test_search_and_title_match_legacy_history() {
+  const url =
+    "https://www.google.co.uk/search?q=ignored&search_query=train+times";
+  await PlacesUtils.history.insert({
+    url,
+    title: "  Train     times  ",
+    visits: [{ date: new Date(cutoff) }],
+  });
+  const { visits } = await readPlacesActivity(cutoff, end);
+  const [legacy] = await getRecentHistory({ sinceMicros: cutoff * 1000 });
+
+  Assert.equal(visits[0].searchQuery, "train times");
+  Assert.equal(visits[0].searchQuery, legacy.searchQuery);
+  Assert.equal(
+    formatHistoryTitle(visits[0].title, new URL(url).host),
+    legacy.title
+  );
   await PlacesUtils.history.clear();
 });
 
@@ -234,6 +257,9 @@ add_task(async function test_prepared_browsing_evidence() {
   Assert.notEqual(visits[0].id, visits[1].id);
   Assert.equal(visits[0].pageURL, "https://article.example/guide");
   Assert.equal(visits[0].pageURL, visits[1].pageURL);
+  Assert.equal(visits[2].searchQuery, "topic one");
+  Assert.equal(visits[3].searchQuery, null);
+  Assert.equal(visits[4].searchQuery, null);
   await PlacesUtils.history.clear();
 });
 
