@@ -5,8 +5,12 @@
 // Globals that browser.xhtml's scripts define, as members of BrowserWindow.
 // Type a window value with it; a module that runs in the window includes
 // browser-window.d.ts to see them as globals. System modules are left out:
-// code holding a window value imports those itself. An object that a window
-// script defines declares only the members that type-checked code reads.
+// code holding a window value imports those itself. `mach ts update`
+// generates the members for browser.js's globals into the referenced file,
+// leaving out names declared here. An object that another window script
+// defines declares only the members that type-checked code reads.
+
+/// <reference path="./generated/lib.gecko.browser-window.d.ts" />
 
 type BrowserWindow = ChromeWindow & typeof BrowserWindow;
 
@@ -20,18 +24,13 @@ declare namespace BrowserWindow {
   var gBrowser: Tabbrowser;
   var gCustomizeMode: import("moz-src:///browser/components/customizableui/CustomizeMode.sys.mjs").CustomizeMode;
   var CustomizationHandler: import("moz-src:///browser/components/customizableui/BrowserCustomization.sys.mjs").CustomizationHandler;
-  var gInitialPages: string[];
-  var gMultiProcessBrowser: boolean;
   var gURLBar: import("chrome://browser/content/urlbar/UrlbarInput.mjs").UrlbarInput;
   var delayedStartupPromise: Promise<void>;
   var RTL_UI: boolean;
-  const gReduceMotion: boolean;
   const TAB_DROP_TYPE: string;
 
   function isBlankPageURL(aURL: string): boolean;
   function isElementVisible(aElement: Element | null): boolean;
-  function isInitialPage(url: string | nsIURI): boolean;
-  function CreateContainerTabMenu(event: Event): void;
   function createUserContextMenu(
     event: Event,
     options?: {
@@ -45,8 +44,6 @@ declare namespace BrowserWindow {
       containerSource?: string;
     }
   ): void;
-  function showFullScreenViewContextMenuItems(popup: Element): void;
-  function UpdatePopupNotificationsVisibility(): void;
   function openPreferences(
     paneID?: string,
     extraArgs?: { urlParams?: Record<string, string> }
@@ -105,30 +102,6 @@ declare namespace BrowserWindow {
   // browser.js
   var gNavToolbox: XULElement;
 
-  var gNavigatorBundle: {
-    getFormattedString(id: string, args: string[]): string;
-  };
-
-  const DynamicShortcutTooltip: {
-    nodeToTooltipMap: Record<string, string>;
-    getText(nodeId: string): string;
-  };
-
-  var gKeywordURIFixup: {
-    check(browser: MozBrowser, fixupInfo: nsIURIFixupInfo): void;
-  };
-
-  const gClickAndHoldListenersOnElement: {
-    add(aElm: Element): void;
-    remove(aButton: Element): void;
-  };
-
-  var FirefoxViewHandler: {
-    tab: MozTabbrowserTab | null;
-    readonly button: Element | null;
-    openTab(section?: string): void;
-  };
-
   // customizableui/content/panelUI.js
   var PanelUI: {
     showSubView(
@@ -137,29 +110,6 @@ declare namespace BrowserWindow {
       aEvent?: Event
     ): Promise<void>;
     ensureShortcutsShown(view?: Element): void;
-  };
-
-  var XULBrowserWindow: {
-    status: string;
-    defaultStatus: string;
-    overLink: string;
-    busyUI: boolean;
-  };
-
-  type MousePosListener = {
-    getMouseTargetRect(): {
-      top: number;
-      bottom: number;
-      left: number;
-      right: number;
-    };
-    onMouseEnter?(): void;
-    onMouseLeave?(): void;
-  };
-
-  var MousePosTracker: {
-    addListener(listener: MousePosListener): void;
-    removeListener(listener: MousePosListener): void;
   };
 
   // tabbrowser/content/all-tabs-menu.mjs
