@@ -181,6 +181,7 @@ namespace jit {
   _(DoLambdaFallback, js::jit::DoLambdaFallback)                               \
   _(DoLazyConstantFallback, js::jit::DoLazyConstantFallback)                   \
   _(DoNewArrayFallback, js::jit::DoNewArrayFallback)                           \
+  _(DoNewGeneratorFallback, js::jit::DoNewGeneratorFallback)                   \
   _(DoNewObjectFallback, js::jit::DoNewObjectFallback)                         \
   _(DoOptimizeGetIteratorFallback, js::jit::DoOptimizeGetIteratorFallback)     \
   _(DoOptimizeSpreadCallFallback, js::jit::DoOptimizeSpreadCallFallback)       \

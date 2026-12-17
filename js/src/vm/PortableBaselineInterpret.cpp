@@ -5733,6 +5733,13 @@ DEFINE_IC(Lambda, 0, {
   }
 });
 
+DEFINE_IC(NewGenerator, 0, {
+  PUSH_FALLBACK_IC_FRAME();
+  if (!DoNewGeneratorFallback(cx, ctx.frame, fallback, &ctx.state.res)) {
+    goto error;
+  }
+});
+
 DEFINE_IC(LazyConstant, 0, {
   PUSH_FALLBACK_IC_FRAME();
   if (!DoLazyConstantFallback(cx, ctx.frame, fallback, &ctx.state.res)) {
@@ -8116,6 +8123,8 @@ PBIResult PortableBaselineInterpret(
       }
 
       CASE(Generator) {
+        // PBL doesn't support generator IC stubs, so create the generator
+        // directly instead of invoking the IC.
         JSObject* generator;
         {
           PUSH_EXIT_FRAME();
@@ -8125,6 +8134,7 @@ PBIResult PortableBaselineInterpret(
           }
         }
         VIRTPUSH(StackVal(ObjectValue(*generator)));
+        NEXT_IC();
         END_OP(Generator);
       }
 

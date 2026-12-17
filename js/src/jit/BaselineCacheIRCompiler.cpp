@@ -1924,6 +1924,7 @@ bool BaselineCacheIRCompiler::init(CacheKind kind) {
     case CacheKind::NewArray:
     case CacheKind::NewObject:
     case CacheKind::Lambda:
+    case CacheKind::NewGenerator:
     case CacheKind::LazyConstant:
     case CacheKind::GetImport:
       MOZ_ASSERT(numInputs == 0);
