@@ -3,6 +3,9 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "GamepadEventChannelParent.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "GamepadPlatformService.h"
 #include "mozilla/dom/GamepadMonitoring.h"
 #include "mozilla/ipc/BackgroundParent.h"
@@ -75,17 +78,19 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvVibrateHaptic(
   // motors at the requested intensity. pulse() resolves its (boolean) promise
   // immediately, so we pass kNoHapticToken and reply now rather than on
   // completion.
-  const double intensity = ClampHapticMagnitude(
-      MOZ_NO_VALIDATE(aIntensity, "Clamped to [0, 1] here."));
+  const double intensity =
+      MOZ_NO_VALIDATE(aIntensity, "Clamped to [0, 1] by GamepadHapticEffect.");
   const double duration =
       MOZ_NO_VALIDATE(aDuration, "Clamped to [0, kMaxHapticDurationMs] here.");
   const uint64_t durationMs =
       std::isnan(duration) ? 0
                            : static_cast<uint64_t>(std::clamp(
                                  duration, 0.0, double(kMaxHapticDurationMs)));
-  PlayGamepadHapticEffect(aHandle, aHapticIndex,
-                          GamepadHapticEffectType::Dual_rumble, durationMs, 0,
-                          intensity, intensity, 0.0, 0.0, kNoHapticToken);
+  PlayGamepadHapticEffect(
+      aHandle, aHapticIndex,
+      GamepadHapticEffect(GamepadHapticEffectType::Dual_rumble, durationMs, 0,
+                          intensity, intensity, 0.0, 0.0),
+      kNoHapticToken);
 
   if (SendReplyGamepadPromise(aPromiseID)) {
     return IPC_OK();
@@ -115,19 +120,14 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvLightIndicatorColor(
 
 mozilla::ipc::IPCResult GamepadEventChannelParent::RecvPlayHaptic(
     const Tainted<GamepadHandle>& aHandle,
-    const Tainted<uint32_t>& aHapticIndex,
-    const GamepadHapticEffectType& aEffectType, const uint64_t& aDuration,
-    const uint64_t& aStartDelay, const double& aStrongMagnitude,
-    const double& aWeakMagnitude, const double& aLeftTrigger,
-    const double& aRightTrigger, const uint32_t& aPromiseID) {
+    const Tainted<uint32_t>& aHapticIndex, const GamepadHapticEffect& aEffect,
+    const uint32_t& aPromiseID) {
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
   MOZ_ASSERT(service);
 
   uint64_t token = service->RegisterHapticPromise(this, aPromiseID);
-  PlayGamepadHapticEffect(aHandle, aHapticIndex, aEffectType, aDuration,
-                          aStartDelay, aStrongMagnitude, aWeakMagnitude,
-                          aLeftTrigger, aRightTrigger, token);
+  PlayGamepadHapticEffect(aHandle, aHapticIndex, aEffect, token);
   return IPC_OK();
 }
 
