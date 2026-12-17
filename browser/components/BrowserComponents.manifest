@@ -229,6 +229,7 @@ category browser-idle-startup resource:///modules/UpdatePolicyEnforcer.sys.mjs U
 #endif
 #ifdef XP_WIN
 category browser-idle-startup resource:///modules/WindowsJumpLists.sys.mjs WinTaskbarJumpList.startup
+category browser-idle-startup moz-src:///browser/installer/windows/UninstallPing.sys.mjs UninstallPing.init
 category browser-idle-startup resource://gre/modules/PushNotificationHelper.sys.mjs PushNotificationHelper.init
 category browser-idle-startup moz-src:///browser/components/preferences/NotificationPermissionsCleanup.sys.mjs NotificationPermissionsCleanup.init
 #endif
