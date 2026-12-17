@@ -1770,6 +1770,14 @@ def target_tasks_backfill_all_browsertime(full_task_graph, parameters, graph_con
     return []
 
 
+@register_target_task("bolt_profile")
+def target_tasks_bolt_profile(full_task_graph, parameters, graph_config):
+    """Select the tasks collecting the BOLT profiles that builds pin."""
+    for name, task in full_task_graph.tasks.items():
+        if task.kind == "bolt-profile":
+            yield name
+
+
 @register_target_task("condprof")
 def target_tasks_condprof(full_task_graph, parameters, graph_config):
     """

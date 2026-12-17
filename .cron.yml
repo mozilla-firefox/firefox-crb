@@ -349,6 +349,18 @@ jobs:
       when:
           - {hour: 5, minute: 0}
 
+    - name: bolt-profile
+      job:
+          type: decision-task
+          treeherder-symbol: bolt
+          target-tasks-method: bolt_profile
+          include-push-tasks: true
+          optimize-target-tasks: false
+      run-on-projects:
+          - mozilla-central
+      when:
+          - {weekday: 'Monday', hour: 4, minute: 0}
+
     - name: condprof
       job:
           type: decision-task

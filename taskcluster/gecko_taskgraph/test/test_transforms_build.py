@@ -4,12 +4,15 @@
 
 import pytest
 from mozunit import main
+from taskcluster.exceptions import TaskclusterRestFailure
 
 from gecko_taskgraph.test.conftest import FakeParameters
 from gecko_taskgraph.transforms.build import (
     collapse_unified_builds,
     disable_clang_plugins,
+    find_bolt_profile_task,
     resolve_keyed_by_project,
+    use_bolt_profile,
     use_profile_data,
 )
 from gecko_taskgraph.transforms.build import use_artifact as use_artifact_transform
@@ -296,6 +299,40 @@ def test_resolve_keyed_by_project_keeps_unkeyed_null(run_transform):
         params=FakeParameters({"project": "mozilla-central"}),
     )
     assert job == {"name": "searchfox", "optimization": None}
+
+
+BOLT_INDEX = "gecko.v2.mozilla-central.revision.abcdef.firefox.linux64-bolt-profile"
+
+
+def run_use_bolt_profile(run_transform, monkeypatch, find_task_id, **attributes):
+    find_bolt_profile_task.cache_clear()
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.find_task_id", find_task_id)
+    build = linux_build()
+    build["attributes"].update(attributes)
+    build["use-bolt-profile"] = BOLT_INDEX
+    [job] = run_transform(use_bolt_profile, [build], kind="build")
+    assert "use-bolt-profile" not in job
+    return job["worker"]["env"].get("MOZ_BOLT_PROFILE_TASK_ID")
+
+
+def test_use_bolt_profile(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(run_transform, monkeypatch, lambda path: "abc")
+    assert task_id == "abc"
+
+
+def test_use_bolt_profile_missing_index(run_transform, monkeypatch):
+    def find_task_id(path):
+        raise TaskclusterRestFailure("Indexed task not found", None, status_code=404)
+
+    with pytest.raises(TaskclusterRestFailure):
+        run_use_bolt_profile(run_transform, monkeypatch, find_task_id)
+
+
+def test_use_bolt_profile_artifact_build(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform, monkeypatch, lambda path: "abc", **{"artifact-build": True}
+    )
+    assert task_id is None
 
 
 @pytest.mark.parametrize(

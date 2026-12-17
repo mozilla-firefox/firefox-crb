@@ -7,6 +7,7 @@ kind.
 """
 
 import copy
+import functools
 import logging
 import re
 
@@ -14,6 +15,7 @@ from mozbuild.artifact_builds import JOB_CHOICES as ARTIFACT_JOBS
 from mozilla_taskgraph.util.attributes import release_level
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
+from taskgraph.util.taskcluster import find_task_id
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -301,6 +303,25 @@ def use_profile_data(config, jobs):
                 )
             )
 
+        yield job
+
+
+@functools.cache
+def find_bolt_profile_task(index_path):
+    return find_task_id(index_path)
+
+
+@transforms.add
+def use_bolt_profile(config, jobs):
+    """Resolve the pinned profile at decision time, so that the task definition
+    records it. A pinned profile that doesn't exist fails the decision task,
+    instead of leaving libxul unoptimized."""
+    for job in jobs:
+        index_path = job.pop("use-bolt-profile", None)
+        if index_path and not job["attributes"].get("artifact-build"):
+            job["worker"].setdefault("env", {})["MOZ_BOLT_PROFILE_TASK_ID"] = (
+                find_bolt_profile_task(index_path)
+            )
         yield job
 
 
