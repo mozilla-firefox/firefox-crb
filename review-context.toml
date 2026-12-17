@@ -280,3 +280,20 @@ when = { any_file = { include = [
 load = [
   { type = "file", path = ".agents/skills/typescript-verify-patch/SKILL.md" },
 ]
+
+# Web progress listeners: addProgressListener() only keeps a weak reference to
+# its listener, in tests as in shipping code.
+[[rules]]
+name = "Web progress listeners"
+description = "Web progress only holds weak references to its listeners, which must be kept alive until removed."
+when = { any_file = { exclude = [
+  "third_party/**",
+], ext = [
+  ".js",
+  ".mjs",
+  ".html",
+  ".xhtml",
+], diff_regex = "addProgressListener\\(", side = "new" } }
+load = [
+  { type = "file", path = "docs/code-quality/coding-style/weak_progress_listeners.md" },
+]
