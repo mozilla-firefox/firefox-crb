@@ -89,7 +89,8 @@ NavigationAPIMethodTracker::NavigationAPIMethodTracker(
       mKey(aKey),
       mInfo(aInfo),
       mPending(aPending),
-      mSerializedState(aSerializedState),
+      mSerializedState(
+          static_cast<nsStructuredCloneContainer*>(aSerializedState)),
       mCommittedToEntry(aCommittedToEntry),
       mCommittedPromise(aCommittedPromise),
       mFinishedPromise(aFinishedPromise) {
@@ -348,7 +349,7 @@ bool Navigation::HasEntriesAndEventsDisabled() const {
 
 // https://html.spec.whatwg.org/#initialize-the-navigation-api-entries-for-a-new-document
 void Navigation::InitializeHistoryEntries(
-    mozilla::Span<const SessionHistoryInfo> aNewSHInfos,
+    mozilla::Span<const AssociatedSessionHistoryEntry> aNewSHInfos,
     const SessionHistoryInfo* aInitialSHInfo) {
   LOG_FMTD("Attempting to initialize history entries for {}.",
            aInitialSHInfo->GetURI()
@@ -363,7 +364,7 @@ void Navigation::InitializeHistoryEntries(
 
   for (auto i = 0ul; i < aNewSHInfos.Length(); i++) {
     mEntries.AppendElement(MakeRefPtr<NavigationHistoryEntry>(
-        GetRelevantGlobal(), &aNewSHInfos[i], i));
+        GetRelevantGlobal(), aNewSHInfos[i], i));
     if (aNewSHInfos[i].NavigationKey() == aInitialSHInfo->NavigationKey()) {
       mCurrentEntryIndex = Some(i);
     }
@@ -408,7 +409,9 @@ void Navigation::UpdateEntriesForSameDocumentNavigation(
       mEntries.RemoveElementsAt(*mCurrentEntryIndex,
                                 mEntries.Length() - *mCurrentEntryIndex);
       mEntries.AppendElement(MakeRefPtr<NavigationHistoryEntry>(
-          GetRelevantGlobal(), aDestinationSHE, *mCurrentEntryIndex));
+          GetRelevantGlobal(),
+          aDestinationSHE->MakeAssociatedSessionHistoryEntry(),
+          *mCurrentEntryIndex));
       break;
 
     case NavigationType::Replace:
@@ -423,7 +426,9 @@ void Navigation::UpdateEntriesForSameDocumentNavigation(
           aDestinationSHE->NavigationKey() ==
           oldCurrentEntry->SessionHistoryInfo()->NavigationKey());
       mEntries[*mCurrentEntryIndex] = MakeRefPtr<NavigationHistoryEntry>(
-          GetRelevantGlobal(), aDestinationSHE, *mCurrentEntryIndex);
+          GetRelevantGlobal(),
+          aDestinationSHE->MakeAssociatedSessionHistoryEntry(),
+          *mCurrentEntryIndex);
       break;
 
     case NavigationType::Reload:
@@ -656,17 +661,6 @@ struct NavigationWaitForAllScope final : public nsISupports,
     bool traverseWasIntercepted = false;
     // 9. If event's interception state is not "none":
     if (mEvent->InterceptionState() != NavigateEvent::InterceptionState::None) {
-      // The copy of the active session history info might be stale at this
-      // point, so make sure to update that. This is not a spec step, but a side
-      // effect of SHIP owning the session history entries making Navigation API
-      // keep copies for its purposes. Should navigation get aborted at this
-      // point, all we've done is eagerly stored scroll positions.
-      if (RefPtr current = mNavigation->GetCurrentEntry()) {
-        nsPoint scrollPos = docShell->GetCurScrollPos();
-        current->SessionHistoryInfo()->SetScrollPosition(scrollPos.x,
-                                                         scrollPos.y);
-      }
-
       // 5. Set event's interception state to "committed".
       // See https://github.com/whatwg/html/issues/11830 for this change.
       mEvent->SetInterceptionState(NavigateEvent::InterceptionState::Committed);
@@ -879,7 +873,7 @@ void Navigation::RunNavigateEventHandlerSteps(
 
 // https://html.spec.whatwg.org/#update-the-navigation-api-entries-for-reactivation
 void Navigation::UpdateForReactivation(
-    Span<const SessionHistoryInfo> aNewSHEs,
+    Span<const AssociatedSessionHistoryEntry> aNewSHEs,
     const SessionHistoryInfo* aReactivatedEntry) {
   // Step 1
   if (HasEntriesAndEventsDisabled()) {
@@ -930,7 +924,7 @@ void Navigation::UpdateForReactivation(
       oldNHEs.RemoveElementAt(matchingOldNHE);
     } else {
       // Step 4.3.1 and 4.3.2
-      newNHE = MakeRefPtr<NavigationHistoryEntry>(GetRelevantGlobal(), &newSHE,
+      newNHE = MakeRefPtr<NavigationHistoryEntry>(GetRelevantGlobal(), newSHE,
                                                   newNHEs.Length());
     }
     // Step 4.4
@@ -2281,8 +2275,8 @@ void Navigation::FirePageSwapEvent(const SessionHistoryInfo* aTargetSHInfo,
       case NavigationType::Push:
       case NavigationType::Replace:
         if (aTargetSHInfo) {
-          newEntry =
-              MakeRefPtr<NavigationHistoryEntry>(global, aTargetSHInfo, -1);
+          newEntry = MakeRefPtr<NavigationHistoryEntry>(
+              global, aTargetSHInfo->MakeAssociatedSessionHistoryEntry(), -1);
         }
         break;
     }
@@ -2348,7 +2342,8 @@ void Navigation::CreateNavigationActivationFrom(
                !previousEntryForActivation->IsTransient() &&
                !GetAssociatedDocument()->GetPrincipal()->GetIsNullPrincipal()) {
       oldEntry = MakeRefPtr<NavigationHistoryEntry>(
-          GetRelevantGlobal(), previousEntryForActivation, -1);
+          GetRelevantGlobal(),
+          previousEntryForActivation->MakeAssociatedSessionHistoryEntry(), -1);
       MOZ_LOG_FMT(gNavigationAPILog, LogLevel::Debug,
                   "Created a new entry at {}", fmt::ptr(oldEntry.get()));
 
@@ -2375,7 +2370,7 @@ void Navigation::CreateNavigationActivationFrom(
 
 // https://html.spec.whatwg.org/#dom-navigationprecommitcontroller-redirect
 void Navigation::SetSerializedStateIntoOngoingAPIMethodTracker(
-    nsIStructuredCloneContainer* aSerializedState) {
+    nsStructuredCloneContainer* aSerializedState) {
   // This is step 10.3 of NavigationPrecommitController.redirect()
   if (mOngoingAPIMethodTracker) {
     mOngoingAPIMethodTracker->SetSerializedState(aSerializedState);

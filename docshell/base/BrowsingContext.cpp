@@ -1441,7 +1441,7 @@ void BrowsingContext::ReactivateDocuments(
 // https://html.spec.whatwg.org/#update-document-for-history-step-application
 void BrowsingContext::UpdateForReactivation(
     const Maybe<SessionHistoryInfo>& aReactivatedEntry,
-    const nsTArray<SessionHistoryInfo>& aNewSHEs,
+    const nsTArray<AssociatedSessionHistoryEntry>& aNewSHEs,
     const Maybe<PreviousSessionHistoryInfo>& aPreviousEntryForActivation) {
   if (RefPtr docShell = nsDocShell::Cast(GetDocShell());
       docShell && aReactivatedEntry) {

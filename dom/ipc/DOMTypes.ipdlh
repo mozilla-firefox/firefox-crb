@@ -83,11 +83,20 @@ struct NavigationEntriesTruncation
   uint32_t newLength;
 };
 
+// https://html.spec.whatwg.org/#nhe-she
+struct AssociatedSessionHistoryEntry {
+  nullable nsStructuredCloneContainer NavigationAPIState;
+  nsID NavigationId;
+  nsID NavigationKey;
+  uint64_t SharedId;
+  nullable nsIURI URI;
+};
+
 struct NavigationReactivationData
 {
   MaybeDiscardedBrowsingContext context;
   SessionHistoryInfo reactivatedEntry;
-  SessionHistoryInfo[] newSHEs;
+  AssociatedSessionHistoryEntry[] newSHEs;
 };
 
 struct ScreenDetails {

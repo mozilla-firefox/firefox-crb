@@ -4,6 +4,7 @@
 
 #include "mozilla/dom/NavigationHistoryEntry.h"
 
+#include "mozilla/dom/DOMTypes.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/FragmentDirective.h"
 #include "mozilla/dom/NavigationHistoryEntryBinding.h"
@@ -28,10 +29,18 @@ NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(NavigationHistoryEntry)
 NS_INTERFACE_MAP_END_INHERITING(DOMEventTargetHelper)
 
 NavigationHistoryEntry::NavigationHistoryEntry(
-    nsIGlobalObject* aGlobal, const class SessionHistoryInfo* aSHInfo,
+    nsIGlobalObject* aGlobal, AssociatedSessionHistoryEntry&& aSHInfo,
     int64_t aIndex)
     : DOMEventTargetHelper(aGlobal),
-      mSHInfo(std::make_unique<class SessionHistoryInfo>(*aSHInfo)),
+      mSHInfo(
+          std::make_unique<AssociatedSessionHistoryEntry>(std::move(aSHInfo))),
+      mIndex(aIndex) {}
+
+NavigationHistoryEntry::NavigationHistoryEntry(
+    nsIGlobalObject* aGlobal, const AssociatedSessionHistoryEntry& aSHInfo,
+    int64_t aIndex)
+    : DOMEventTargetHelper(aGlobal),
+      mSHInfo(std::make_unique<AssociatedSessionHistoryEntry>(aSHInfo)),
       mIndex(aIndex) {}
 
 NavigationHistoryEntry::~NavigationHistoryEntry() = default;
@@ -56,7 +65,7 @@ void NavigationHistoryEntry::GetUrl(nsAString& aResult) const {
   }
 
   MOZ_ASSERT(mSHInfo);
-  nsCOMPtr<nsIURI> uri = mSHInfo->GetURI();
+  nsCOMPtr<nsIURI> uri = mSHInfo->URI().get();
   MOZ_ASSERT(uri);
   nsCString uriSpec;
   FragmentDirective::GetSpecIgnoringFragmentDirective(uri, uriSpec);
@@ -119,7 +128,7 @@ void NavigationHistoryEntry::GetState(JSContext* aCx,
   }
 
   // Step 2
-  RefPtr<nsIStructuredCloneContainer> state = mSHInfo->GetNavigationAPIState();
+  RefPtr<nsIStructuredCloneContainer> state = mSHInfo->NavigationAPIState();
   if (!state) {
     return;
   }
@@ -135,8 +144,8 @@ void NavigationHistoryEntry::GetState(JSContext* aCx,
 }
 
 void NavigationHistoryEntry::SetNavigationAPIState(
-    nsIStructuredCloneContainer* aState) {
-  mSHInfo->SetNavigationAPIState(aState);
+    nsStructuredCloneContainer* aState) {
+  mSHInfo->NavigationAPIState() = aState;
 }
 
 bool NavigationHistoryEntry::IsSameEntry(
@@ -144,9 +153,9 @@ bool NavigationHistoryEntry::IsSameEntry(
   return mSHInfo->NavigationId() == aSHInfo->NavigationId();
 }
 
-bool NavigationHistoryEntry::SharesDocumentWith(
-    const class SessionHistoryInfo& aSHInfo) const {
-  return mSHInfo->SharesDocumentWith(aSHInfo);
+bool NavigationHistoryEntry::IsSameEntry(
+    const AssociatedSessionHistoryEntry* aSHInfo) const {
+  return mSHInfo->NavigationId() == aSHInfo->NavigationId();
 }
 
 JSObject* NavigationHistoryEntry::WrapObject(
@@ -171,13 +180,13 @@ const nsID& NavigationHistoryEntry::Key() const {
   return mSHInfo->NavigationKey();
 }
 
-nsIStructuredCloneContainer* NavigationHistoryEntry::GetNavigationAPIState()
+nsStructuredCloneContainer* NavigationHistoryEntry::GetNavigationAPIState()
     const {
   if (!mSHInfo) {
     return nullptr;
   }
 
-  return mSHInfo->GetNavigationAPIState();
+  return mSHInfo->NavigationAPIState();
 }
 
 // Since we don't compute the index of the entry every time we use it, but

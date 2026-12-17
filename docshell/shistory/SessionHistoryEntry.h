@@ -32,6 +32,7 @@ struct ParamTraits;
 namespace mozilla {
 namespace dom {
 
+class AssociatedSessionHistoryEntry;
 class Document;
 struct LoadingSessionHistoryInfo;
 class SessionHistoryEntry;
@@ -166,7 +167,8 @@ class SessionHistoryInfo {
 
   bool IsSubFrame() const;
 
-  bool SharesDocumentWith(const SessionHistoryInfo& aOther) const {
+  template <typename T>
+  bool SharesDocumentWith(const T& aOther) const {
     return SharedId() == aOther.SharedId();
   }
 
@@ -185,6 +187,8 @@ class SessionHistoryInfo {
 
   nsIStructuredCloneContainer* GetNavigationAPIState() const;
   void SetNavigationAPIState(nsIStructuredCloneContainer* aState);
+
+  AssociatedSessionHistoryEntry MakeAssociatedSessionHistoryEntry() const;
 
   already_AddRefed<nsIURI> GetURIOrInheritedForAboutBlankOrSrcdoc() const;
 
@@ -298,7 +302,13 @@ class PreviousSessionHistoryInfo {
 };
 
 struct LoadingSessionHistoryInfo {
-  LoadingSessionHistoryInfo() = default;
+  LoadingSessionHistoryInfo();
+  LoadingSessionHistoryInfo(const LoadingSessionHistoryInfo&);
+  LoadingSessionHistoryInfo(LoadingSessionHistoryInfo&&);
+  LoadingSessionHistoryInfo& operator=(const LoadingSessionHistoryInfo&);
+  LoadingSessionHistoryInfo& operator=(LoadingSessionHistoryInfo&&);
+  ~LoadingSessionHistoryInfo();
+
   explicit LoadingSessionHistoryInfo(SessionHistoryEntry* aEntry);
   // Initializes mInfo using aEntry and copies load metadata from aInfo.
   LoadingSessionHistoryInfo(SessionHistoryEntry* aEntry,
@@ -311,7 +321,7 @@ struct LoadingSessionHistoryInfo {
   SessionHistoryInfo mInfo;
 
   // The same origin (to mInfo) preceeding entries.
-  CopyableTArray<SessionHistoryInfo> mContiguousEntries;
+  CopyableTArray<AssociatedSessionHistoryEntry> mContiguousEntries;
 
   // The entry that triggered the navigation to this entry.
   Maybe<PreviousSessionHistoryInfo> mPreviousEntry;

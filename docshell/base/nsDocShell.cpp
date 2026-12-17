@@ -1343,11 +1343,13 @@ static LoadingSessionHistoryInfo CreateLoadingEntryForJavascriptURL(
           entry->SessionHistoryInfo()->NavigationKey() == info.NavigationKey();
       replaced |= isReplaced;
       loadingEntry.mContiguousEntries.AppendElement(
-          isReplaced ? info : *entry->SessionHistoryInfo());
+          isReplaced ? info.MakeAssociatedSessionHistoryEntry()
+                     : *entry->SessionHistoryInfo());
     }
   }
   if (!replaced) {
-    loadingEntry.mContiguousEntries.AppendElement(info);
+    loadingEntry.mContiguousEntries.AppendElement(
+        info.MakeAssociatedSessionHistoryEntry());
   }
   return loadingEntry;
 }
@@ -6945,21 +6947,19 @@ void nsDocShell::ReportBFCacheComboTelemetry(uint32_t aCombo) {
     // recorded as unload
     UNLOAD = mozilla::dom::BFCacheStatus::UNLOAD_LISTENER,
     UNLOAD_REQUEST = mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
-                     mozilla::dom::BFCacheStatus::REQUEST,
+        mozilla::dom::BFCacheStatus::REQUEST,
     REQUEST = mozilla::dom::BFCacheStatus::REQUEST,
     UNLOAD_REQUEST_PEER = mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
-                          mozilla::dom::BFCacheStatus::REQUEST |
-                          mozilla::dom::BFCacheStatus::ACTIVE_PEER_CONNECTION,
-    UNLOAD_REQUEST_PEER_MSE =
-        mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
+        mozilla::dom::BFCacheStatus::REQUEST |
+        mozilla::dom::BFCacheStatus::ACTIVE_PEER_CONNECTION,
+    UNLOAD_REQUEST_PEER_MSE = mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
         mozilla::dom::BFCacheStatus::REQUEST |
         mozilla::dom::BFCacheStatus::ACTIVE_PEER_CONNECTION |
         mozilla::dom::BFCacheStatus::CONTAINS_MSE_CONTENT,
     UNLOAD_REQUEST_MSE = mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
-                         mozilla::dom::BFCacheStatus::REQUEST |
-                         mozilla::dom::BFCacheStatus::CONTAINS_MSE_CONTENT,
-    SUSPENDED_UNLOAD_REQUEST_PEER =
-        mozilla::dom::BFCacheStatus::SUSPENDED |
+        mozilla::dom::BFCacheStatus::REQUEST |
+        mozilla::dom::BFCacheStatus::CONTAINS_MSE_CONTENT,
+    SUSPENDED_UNLOAD_REQUEST_PEER = mozilla::dom::BFCacheStatus::SUSPENDED |
         mozilla::dom::BFCacheStatus::UNLOAD_LISTENER |
         mozilla::dom::BFCacheStatus::REQUEST |
         mozilla::dom::BFCacheStatus::ACTIVE_PEER_CONNECTION,
@@ -10073,7 +10073,8 @@ nsresult nsDocShell::DoURILoad(nsDocShellLoadState* aLoadState,
     entry->SetTransient();
     mozilla::dom::LoadingSessionHistoryInfo info(*entry);
     if (Navigation::IsAPIEnabled()) {
-      info.mContiguousEntries.AppendElement(*entry);
+      info.mContiguousEntries.AppendElement(
+          entry->MakeAssociatedSessionHistoryEntry());
     }
     SetLoadingSessionHistoryInfo(info, true);
   }
@@ -13438,7 +13439,7 @@ void nsDocShell::MaybeDisconnectChildListenersOnPageHide() {
 }
 
 bool nsDocShell::IsSameDocumentAsActiveEntry(
-    const mozilla::dom::SessionHistoryInfo& aSHInfo) {
+    const mozilla::dom::AssociatedSessionHistoryEntry& aSHInfo) {
   return mActiveEntry ? mActiveEntry->SharesDocumentWith(aSHInfo) : false;
 }
 

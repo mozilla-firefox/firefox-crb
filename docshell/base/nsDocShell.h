@@ -49,6 +49,7 @@ class ScrollContainerFrame;
 enum class TaskCategory;
 class PresShell;
 namespace dom {
+class AssociatedSessionHistoryEntry;
 class ClientInfo;
 class ClientSource;
 class EventTarget;
@@ -1157,7 +1158,7 @@ class nsDocShell final : public nsDocLoader,
       nsIURI* aCurrentURI, bool aEqualURIs, bool aFiredNavigateEvent = true);
 
   bool IsSameDocumentAsActiveEntry(
-      const mozilla::dom::SessionHistoryInfo& aSHInfo);
+      const mozilla::dom::AssociatedSessionHistoryEntry& aSHInfo);
 
   using nsIWebNavigation::Reload;
 

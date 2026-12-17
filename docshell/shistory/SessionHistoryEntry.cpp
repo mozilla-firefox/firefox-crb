@@ -261,6 +261,17 @@ void SessionHistoryInfo::SetNavigationAPIState(
   mNavigationAPIState = static_cast<nsStructuredCloneContainer*>(aState);
 }
 
+AssociatedSessionHistoryEntry
+SessionHistoryInfo::MakeAssociatedSessionHistoryEntry() const {
+  AssociatedSessionHistoryEntry entry;
+  entry.NavigationAPIState() = mNavigationAPIState;
+  entry.NavigationId() = mNavigationId;
+  entry.NavigationKey() = mNavigationKey;
+  entry.SharedId() = SharedId();
+  entry.URI() = mURI;
+  return entry;
+}
+
 void SessionHistoryInfo::SetSaveLayoutStateFlag(bool aSaveLayoutStateFlag) {
   MOZ_ASSERT(XRE_IsParentProcess());
   static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mSaveLayoutState =
@@ -405,6 +416,17 @@ static uint64_t gLoadingSessionHistoryInfoLoadId = 0;
 
 nsTHashMap<nsUint64HashKey, SessionHistoryEntry::LoadingEntry>*
     SessionHistoryEntry::sLoadIdToEntry = nullptr;
+
+LoadingSessionHistoryInfo::LoadingSessionHistoryInfo() = default;
+LoadingSessionHistoryInfo::LoadingSessionHistoryInfo(
+    const LoadingSessionHistoryInfo&) = default;
+LoadingSessionHistoryInfo::LoadingSessionHistoryInfo(
+    LoadingSessionHistoryInfo&&) = default;
+LoadingSessionHistoryInfo& LoadingSessionHistoryInfo::operator=(
+    const LoadingSessionHistoryInfo&) = default;
+LoadingSessionHistoryInfo& LoadingSessionHistoryInfo::operator=(
+    LoadingSessionHistoryInfo&&) = default;
+LoadingSessionHistoryInfo::~LoadingSessionHistoryInfo() = default;
 
 LoadingSessionHistoryInfo::LoadingSessionHistoryInfo(
     SessionHistoryEntry* aEntry)

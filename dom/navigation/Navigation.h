@@ -31,6 +31,7 @@ struct NavigationResult;
 class PreviousSessionHistoryInfo;
 class ViewTransition;
 
+class AssociatedSessionHistoryEntry;
 class SessionHistoryInfo;
 
 // https://html.spec.whatwg.org/#navigation-api-method-tracker
@@ -53,7 +54,7 @@ struct NavigationAPIMethodTracker final : public nsISupports {
   void ResolveFinishedPromise();
   void RejectFinishedPromise(JS::Handle<JS::Value> aException);
   void CreateResult(JSContext* aCx, NavigationResult& aResult);
-  void SetSerializedState(nsIStructuredCloneContainer* aSerializedState) {
+  void SetSerializedState(nsStructuredCloneContainer* aSerializedState) {
     mSerializedState = aSerializedState;
   }
 
@@ -70,7 +71,7 @@ struct NavigationAPIMethodTracker final : public nsISupports {
   ~NavigationAPIMethodTracker();
 
   bool mPending;
-  RefPtr<nsIStructuredCloneContainer> mSerializedState;
+  RefPtr<nsStructuredCloneContainer> mSerializedState;
   RefPtr<NavigationHistoryEntry> mCommittedToEntry;
   RefPtr<Promise> mCommittedPromise;
   RefPtr<Promise> mFinishedPromise;
@@ -133,12 +134,12 @@ class Navigation final : public DOMEventTargetHelper {
 
   // https://html.spec.whatwg.org/multipage/nav-history-apis.html#initialize-the-navigation-api-entries-for-a-new-document
   void InitializeHistoryEntries(
-      mozilla::Span<const SessionHistoryInfo> aNewSHInfos,
+      mozilla::Span<const AssociatedSessionHistoryEntry> aNewSHInfos,
       const SessionHistoryInfo* aInitialSHInfo);
 
   // https://html.spec.whatwg.org/multipage/nav-history-apis.html#update-the-navigation-api-entries-for-reactivation
   MOZ_CAN_RUN_SCRIPT
-  void UpdateForReactivation(Span<const SessionHistoryInfo> aNewSHEs,
+  void UpdateForReactivation(Span<const AssociatedSessionHistoryEntry> aNewSHEs,
                              const SessionHistoryInfo* aReactivatedEntry);
 
   MOZ_CAN_RUN_SCRIPT
@@ -220,7 +221,7 @@ class Navigation final : public DOMEventTargetHelper {
       bool aCanHaveActivation, ViewTransition* aViewTransition);
 
   void SetSerializedStateIntoOngoingAPIMethodTracker(
-      nsIStructuredCloneContainer* aSerializedState);
+      nsStructuredCloneContainer* aSerializedState);
 
  private:
   friend struct NavigationAPIMethodTracker;

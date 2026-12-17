@@ -111,7 +111,7 @@ void NavigationPrecommitController::Redirect(
     // 10.1 Let serializedState be the result of calling
     //      StructuredSerializeForStorage(options["state"]). This may throw an
     //      exception.
-    RefPtr<nsIStructuredCloneContainer> serializedState =
+    RefPtr<nsStructuredCloneContainer> serializedState =
         new nsStructuredCloneContainer();
     JS::Rooted<JS::Value> state(aCx, aOptions.mState);
 

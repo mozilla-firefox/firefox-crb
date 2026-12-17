@@ -8,10 +8,11 @@
 #include "mozilla/DOMEventTargetHelper.h"
 
 class nsIGlobalObject;
-class nsIStructuredCloneContainer;
+class nsStructuredCloneContainer;
 
 namespace mozilla::dom {
 
+class AssociatedSessionHistoryEntry;
 class SessionHistoryInfo;
 
 // https://html.spec.whatwg.org/#navigationhistoryentry
@@ -22,7 +23,12 @@ class NavigationHistoryEntry final : public DOMEventTargetHelper {
                                            DOMEventTargetHelper)
 
   NavigationHistoryEntry(nsIGlobalObject* aGlobal,
-                         const SessionHistoryInfo* aSHInfo, int64_t aIndex);
+                         AssociatedSessionHistoryEntry&& aSHInfo,
+                         int64_t aIndex);
+
+  NavigationHistoryEntry(nsIGlobalObject* aGlobal,
+                         const AssociatedSessionHistoryEntry& aSHInfo,
+                         int64_t aIndex);
 
   void GetUrl(nsAString& aResult) const;
   void GetKey(nsAString& aResult) const;
@@ -40,15 +46,16 @@ class NavigationHistoryEntry final : public DOMEventTargetHelper {
                        JS::Handle<JSObject*> aGivenProto) override;
 
   bool IsSameEntry(const SessionHistoryInfo* aSHInfo) const;
-
-  bool SharesDocumentWith(const SessionHistoryInfo& aSHInfo) const;
+  bool IsSameEntry(const AssociatedSessionHistoryEntry* aSHInfo) const;
 
   const nsID& Key() const;
 
-  nsIStructuredCloneContainer* GetNavigationAPIState() const;
-  void SetNavigationAPIState(nsIStructuredCloneContainer* aState);
+  nsStructuredCloneContainer* GetNavigationAPIState() const;
+  void SetNavigationAPIState(nsStructuredCloneContainer* aState);
 
-  class SessionHistoryInfo* SessionHistoryInfo() { return mSHInfo.get(); }
+  class AssociatedSessionHistoryEntry* SessionHistoryInfo() {
+    return mSHInfo.get();
+  }
 
   void ResetIndexForDisposal();
 
@@ -63,7 +70,7 @@ class NavigationHistoryEntry final : public DOMEventTargetHelper {
   bool HasActiveDocument() const;
 
   // https://html.spec.whatwg.org/#nhe-she
-  UniquePtr<class SessionHistoryInfo> mSHInfo;
+  UniquePtr<AssociatedSessionHistoryEntry> mSHInfo;
   int64_t mIndex;
 };
 

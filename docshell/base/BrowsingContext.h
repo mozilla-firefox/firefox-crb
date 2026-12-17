@@ -63,6 +63,7 @@ class IPCResult;
 }  // namespace ipc
 
 namespace dom {
+class AssociatedSessionHistoryEntry;
 class BrowsingContent;
 class BrowsingContextGroup;
 class CanonicalBrowsingContext;
@@ -1223,7 +1224,7 @@ class BrowsingContext : public nsILoadContext,
   MOZ_CAN_RUN_SCRIPT
   void UpdateForReactivation(
       const Maybe<SessionHistoryInfo>& aReactivatedEntry,
-      const nsTArray<SessionHistoryInfo>& aNewSHEs,
+      const nsTArray<AssociatedSessionHistoryEntry>& aNewSHEs,
       const Maybe<PreviousSessionHistoryInfo>& aPreviousEntryForActivation);
 
   bool AllowJavascript() const { return GetAllowJavascript(); }

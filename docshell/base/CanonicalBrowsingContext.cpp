@@ -799,10 +799,13 @@ CanonicalBrowsingContext::CreateLoadingSessionHistoryEntryForLoad(
       for (const auto& entry : loadingInfo->mContiguousEntries) {
         MOZ_LOG_FMT(gNavigationAPILog, LogLevel::Debug,
                     "{}+- {} SHI {} {}\n   URL = {}",
-                    (mActiveEntry && entry == mActiveEntry->Info()) ? ">" : " ",
+                    (mActiveEntry && entry.NavigationId() ==
+                                         mActiveEntry->Info().NavigationId())
+                        ? ">"
+                        : " ",
                     index++, entry.NavigationKey().ToString().get(),
                     entry.NavigationId().ToString().get(),
-                    entry.GetURI()->GetSpecOrDefault());
+                    entry.URI()->GetSpecOrDefault());
       }
     }
 
@@ -977,12 +980,14 @@ void CanonicalBrowsingContext::GetContiguousEntriesForLoad(
               // In the case of a replace navigation, the target entry takes
               // the place of the active entry and all following entries are
               // kept.
-              entries->AppendElement(targetEntry->Info());
+              entries->AppendElement(
+                  targetEntry->Info().MakeAssociatedSessionHistoryEntry());
               replaced = true;
               return true;
             }
 
-            entries->AppendElement(entry->Info());
+            entries->AppendElement(
+                entry->Info().MakeAssociatedSessionHistoryEntry());
 
             // In the case of a push navigation, we end up keeping the
             // current active entry but drop all following entries.
@@ -1000,7 +1005,8 @@ void CanonicalBrowsingContext::GetContiguousEntriesForLoad(
   }
 
   if (!replaced && (aEntry->ForInitialLoad() || !found)) {
-    aLoadingInfo.mContiguousEntries.AppendElement(aEntry->Info());
+    aLoadingInfo.mContiguousEntries.AppendElement(
+        aEntry->Info().MakeAssociatedSessionHistoryEntry());
   }
 }
 
@@ -3311,10 +3317,11 @@ void CanonicalBrowsingContext::ReactivateDocuments(
       if (!activeEntry) {
         return;
       }
-      nsTArray<SessionHistoryInfo> newSHIs;
+      nsTArray<AssociatedSessionHistoryEntry> newSHIs;
       nsSHistory::WalkContiguousEntriesInOrder(
           activeEntry, [&newSHIs](auto* aContiguousEntry) {
-            newSHIs.AppendElement(aContiguousEntry->Info());
+            newSHIs.AppendElement(
+                aContiguousEntry->Info().MakeAssociatedSessionHistoryEntry());
             return true;
           });
       reactivationData.AppendElement(NavigationReactivationData(
