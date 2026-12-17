@@ -13,14 +13,17 @@ import mozilla.components.concept.storage.CreditCardEntry
 /**
  * Adapter for a list of credit cards to be displayed.
  *
+ * @param shouldShowSavedSecurityCode Whether to show which cards have a saved security code.
  * @param onCreditCardSelected Callback invoked when a credit card item is selected.
  */
-class CreditCardsAdapter(private val onCreditCardSelected: (CreditCardEntry) -> Unit) :
-    ListAdapter<CreditCardEntry, CreditCardItemViewHolder>(DiffCallback) {
+class CreditCardsAdapter(
+    private val shouldShowSavedSecurityCode: () -> Boolean = { false },
+    private val onCreditCardSelected: (CreditCardEntry) -> Unit,
+) : ListAdapter<CreditCardEntry, CreditCardItemViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CreditCardItemViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(CreditCardItemViewHolder.LAYOUT_ID, parent, false)
-        return CreditCardItemViewHolder(view, onCreditCardSelected)
+        return CreditCardItemViewHolder(view, onCreditCardSelected, shouldShowSavedSecurityCode)
     }
 
     override fun onBindViewHolder(holder: CreditCardItemViewHolder, position: Int) {

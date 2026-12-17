@@ -5,6 +5,7 @@
 package mozilla.components.feature.prompts.creditcard
 
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
@@ -139,6 +140,20 @@ class CreditCardSelectBarTest {
             assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SUCCESS, facts[0].item)
             assertEquals(true, facts[0].metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.CARD_HAS_CVV))
         }
+    }
+
+    @Test
+    fun `GIVEN save security codes is off WHEN a card with a saved CVV is shown THEN CVV saved is shown`() {
+        creditCardSelectBar.shouldShowSavedSecurityCode = true
+        creditCardSelectBar.showPrompt()
+        creditCardSelectBar.populate(listOf(creditCard.copy(cardCvv = "123")))
+
+        val adapter =
+            creditCardSelectBar.findViewById<RecyclerView>(R.id.credit_cards_list).adapter as CreditCardsAdapter
+        val holder = adapter.onCreateViewHolder(LinearLayout(testContext), 0)
+        adapter.bindViewHolder(holder, 0)
+
+        assertTrue(holder.itemView.findViewById<TextView>(R.id.credit_card_security_code_saved).isVisible)
     }
 
     @Test
