@@ -35,8 +35,11 @@ export class ChromeWindowsLoginCrypto {
    * @param {string} userDataPathSuffix The unique identifier for the variant of
    *   Chrome that is having its logins imported. These are the keys in the
    *   SUB_DIRECTORIES object in ChromeMigrationUtils.getDataPath.
+   * @param {string} [localStateDir] The directory holding the "Local State" file
+   *   to read the key from. Defaults to the user data directory for
+   *   userDataPathSuffix.
    */
-  constructor(userDataPathSuffix) {
+  constructor(userDataPathSuffix, localStateDir) {
     this.osCrypto = new OSCrypto();
 
     // Lazily decrypt the key from "Chrome"s local state using OSCrypto and save
@@ -45,8 +48,10 @@ export class ChromeWindowsLoginCrypto {
       let keyData;
       try {
         // NB: For testing, allow directory service to be faked before getting.
-        const localState =
-          await ChromeMigrationUtils.getLocalState(userDataPathSuffix);
+        const localState = await ChromeMigrationUtils.getLocalState(
+          userDataPathSuffix,
+          localStateDir
+        );
         const withHeader = atob(localState.os_crypt.encrypted_key);
         if (!withHeader.startsWith(DPAPI_KEY_PREFIX)) {
           throw new Error("Invalid key format");

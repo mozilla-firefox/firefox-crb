@@ -88,6 +88,8 @@ run-if = [
 
 ["test_MigrationUtils_timedRetry.js"]
 
+["test_OperaGX_profiles.js"]
+
 ["test_PasswordFileMigrator.js"]
 
 ["test_Safari_bookmarks.js"]

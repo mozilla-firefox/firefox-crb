@@ -13,6 +13,7 @@ import { MigrationUtils } from "moz-src:///browser/components/migration/Migratio
 import { MigratorBase } from "moz-src:///browser/components/migration/MigratorBase.sys.mjs";
 
 const lazy = {};
+const PLATFORM_PATH_SEPARATOR = AppConstants.platform == "win" ? "\\" : "/";
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ArcMigrationUtils:
@@ -309,6 +310,20 @@ export class ChromeProfileMigrator extends MigratorBase {
     return this._chromeUserDataPath;
   }
 
+  /**
+   * Get the directory holding the "Local State" file that contains the key
+   * used to decrypt a profile's saved logins and payment methods. Subclasses
+   * override this if their profiles don't share the browser's user data
+   * directory's "Local State".
+   *
+   * @param {string} aProfileFolder The folder of the profile being imported.
+   * @returns {Promise<string|null>} The directory, or null to use the default
+   *   location for this browser.
+   */
+  async _getLocalStateDirectory(aProfileFolder) {
+    return this._getChromeUserDataPathIfExists();
+  }
+
   async getResources(aProfile) {
     if (!(await this.hasPermissions())) {
       return [];
@@ -318,7 +333,7 @@ export class ChromeProfileMigrator extends MigratorBase {
     if (chromeUserDataPath) {
       let profileFolder = chromeUserDataPath;
       if (aProfile) {
-        profileFolder = PathUtils.join(chromeUserDataPath, aProfile.id);
+        profileFolder = PathUtils.joinRelative(chromeUserDataPath, aProfile.id);
       }
       if (await IOUtils.exists(profileFolder)) {
         let possibleResourcePromises = [
@@ -369,7 +384,7 @@ export class ChromeProfileMigrator extends MigratorBase {
       return new Date(0);
     }
     let datePromises = sourceProfiles.map(async profile => {
-      let basePath = PathUtils.join(chromeUserDataPath, profile.id);
+      let basePath = PathUtils.joinRelative(chromeUserDataPath, profile.id);
       let fileDatePromises = [
         "AccountBookmarks",
         "Bookmarks",
@@ -475,6 +490,7 @@ export class ChromeProfileMigrator extends MigratorBase {
       _keychainAccountName,
       _keychainMockPassphrase = null,
     } = this;
+    let localStateDir = await this._getLocalStateDirectory(aProfileFolder);
 
     let countQuery = `SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0`;
 
@@ -528,7 +544,8 @@ export class ChromeProfileMigrator extends MigratorBase {
               "moz-src:///browser/components/migration/ChromeWindowsLoginCrypto.sys.mjs"
             );
             loginCrypto = new ChromeWindowsLoginCrypto(
-              _chromeUserDataPathSuffix
+              _chromeUserDataPathSuffix,
+              localStateDir
             );
           } else if (AppConstants.platform == "macosx") {
             let { ChromeMacOSLoginCrypto } = ChromeUtils.importESModule(
@@ -686,6 +703,7 @@ export class ChromeProfileMigrator extends MigratorBase {
       _keychainAccountName,
       _keychainMockPassphrase = null,
     } = this;
+    let localStateDir = await this._getLocalStateDirectory(aProfileFolder);
 
     return {
       type: MigrationUtils.resourceTypes.PAYMENT_METHODS,
@@ -699,7 +717,8 @@ export class ChromeProfileMigrator extends MigratorBase {
               "moz-src:///browser/components/migration/ChromeWindowsLoginCrypto.sys.mjs"
             );
             loginCrypto = new ChromeWindowsLoginCrypto(
-              _chromeUserDataPathSuffix
+              _chromeUserDataPathSuffix,
+              localStateDir
             );
           } else if (AppConstants.platform == "macosx") {
             let { ChromeMacOSLoginCrypto } = ChromeUtils.importESModule(
@@ -1412,8 +1431,72 @@ export class OperaGXProfileMigrator extends ChromeProfileMigrator {
   _keychainServiceName = "Opera Safe Storage";
   _keychainAccountName = "Opera";
 
-  getSourceProfiles() {
-    return null;
+  _getLocalStateDirectory(aProfileFolder) {
+    return PathUtils.parent(aProfileFolder);
+  }
+
+  async #getSideProfiles(userDataPath) {
+    let profiles = [];
+    let profilesPath = PathUtils.join(userDataPath, "_side_profiles");
+    if (await IOUtils.exists(profilesPath)) {
+      let children = await IOUtils.getChildren(profilesPath);
+      for (let child of children.sort()) {
+        try {
+          // child path looks like /Opera GX Stable/_side_profiles/{hex}
+          let profileChildren = await IOUtils.getChildren(child);
+          for (let file of profileChildren.sort()) {
+            if (!PathUtils.filename(file).endsWith("_sideprofile.json")) {
+              continue;
+            }
+
+            let json = await IOUtils.readJSON(file);
+            profiles.push({
+              id: ["_side_profiles", PathUtils.filename(child), "Default"].join(
+                PLATFORM_PATH_SEPARATOR
+              ),
+              name: json?.name || `Profile ${profiles.length + 1}`,
+            });
+            break;
+          }
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
+
+    return profiles;
+  }
+
+  async getSourceProfiles() {
+    if ("__gxSourceProfiles" in this) {
+      return this.__gxSourceProfiles;
+    }
+
+    let chromeUserDataPath = await this._getChromeUserDataPathIfExists();
+    if (!chromeUserDataPath || !(await this.hasPermissions())) {
+      return [];
+    }
+
+    // This should only be the /Opera GX Stable/Default profile or []
+    let profiles = await super.getSourceProfiles();
+    let sideProfiles = await this.#getSideProfiles(chromeUserDataPath);
+
+    let profileResources = await Promise.all(
+      sideProfiles.map(async profile => ({
+        profile,
+        resources: await this.getResources(profile),
+      }))
+    );
+
+    let sideProfilesWithData = profileResources
+      .filter(({ resources }) => resources?.length)
+      .map(({ profile }) => profile);
+    let allProfiles = [...profiles, ...sideProfilesWithData];
+
+    // As with Opera, return null when there are no profiles so that data
+    // stored directly in the user data directory can still be imported.
+    this.__gxSourceProfiles = allProfiles.length ? allProfiles : null;
+    return this.__gxSourceProfiles;
   }
 }
 
