@@ -127,6 +127,7 @@ size_t js::jit::NumInputsForCacheKind(CacheKind kind) {
     case CacheKind::NewArray:
     case CacheKind::NewObject:
     case CacheKind::Lambda:
+    case CacheKind::NewGenerator:
     case CacheKind::LazyConstant:
     case CacheKind::GetImport:
       return 0;
