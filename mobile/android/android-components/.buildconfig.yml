@@ -2335,7 +2335,12 @@ projects:
     path: components/lib/tts-engine-android
     publish: false
     upstream_dependencies:
+    - components:concept-audio-cache
+    - components:concept-base
+    - components:concept-fetch
     - components:concept-tts
+    - components:support-base
+    - components:support-test
     - components:tooling-lint
   components:lib-tts-media-media3:
     description: An implementation of concept-tts-media based on the Media3 MediaSession.
