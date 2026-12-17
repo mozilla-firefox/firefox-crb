@@ -92,6 +92,25 @@ service-worker:
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
 
+html-fast-path:
+    description: Run HTML fast path parsing test
+    treeherder:
+        symbol: perftest(html-fast-path)
+        tier: 2
+    attributes:
+        batch: false
+        cron: false
+    run-on-projects: [mozilla-central]
+    run:
+        command: >-
+            mkdir -p $MOZ_FETCHES_DIR/../artifacts &&
+            cd $MOZ_FETCHES_DIR &&
+            python3.exe python/mozperftest/mozperftest/runner.py
+            dom/base/test/performance/test_html_fast_path_perf.html
+            --mochitest-binary ${MOZ_FETCHES_DIR}/firefox/firefox.exe
+            --flavor mochitest
+            --output $MOZ_FETCHES_DIR/../artifacts
+
 domcount:
     description: Run DOM test
     treeherder:

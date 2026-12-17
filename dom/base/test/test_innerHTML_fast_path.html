@@ -202,6 +202,7 @@ const REJECTED = [
   "&#99999999999;",
   "<span title=\"&#x;\">x</span>",
   "<span title=\"&#65\">x</span>",
+  "<button><svg viewBox=\"0 0 24 24\"><path d=\"M12 2z\"/></svg><span>Save</span></button>",
 ];
 
 // The fast path scans text 16 code units at a time, so put characters it has
@@ -418,6 +419,33 @@ add_task(async function test_domparser_matches_full_parser() {
     }
   }
   is(mismatches, 0, `${cases.length} DOMParser cases match`);
+});
+
+// Large markup, parsed only in a div because it is slow to describe.
+const TODO_ITEM = ACCEPTED.find(markup => markup.startsWith("<li class=\"\" data-id"));
+const LARGE = [
+  { markup: TODO_ITEM.repeat(1000), fast: true },
+  { markup: `<p>${"Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(180)}</p>`, fast: true },
+  { markup: `<p>${"Tom &amp; Jerry &lt;3 &#x1F600; &nbsp;".repeat(200)}</p>`, fast: true },
+  { markup: TODO_ITEM.repeat(1000) + "<li><p><div>x</div></p></li>", fast: false },
+];
+
+add_task(async function test_large_markup_matches_full_parser() {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
+  const expected = LARGE.map(c => parse("div", c.markup));
+  await SpecialPowers.popPrefEnv();
+  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
+  const actual = LARGE.map(c => parse("div", c.markup));
+  await SpecialPowers.popPrefEnv();
+
+  for (const [i, c] of LARGE.entries()) {
+    const name = `large case ${i} (${c.markup.length} chars)`;
+    for (const key of ["html", "dom", "nodes"]) {
+      ok(actual[i][key] === expected[i][key], `${name}: same ${key}`);
+    }
+    is(actual[i].fast, c.fast, `${name}: parsed by the fast path`);
+    ok(!expected[i].fast, `${name}: not parsed by the fast path with the pref disabled`);
+  }
 });
 
 add_task(async function test_mutation_records() {

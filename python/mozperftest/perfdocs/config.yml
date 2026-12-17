@@ -129,6 +129,11 @@ suites:
         tests:
             "Queue Write": ""
 
+    dom/base/test/performance:
+        description: "Performance tests for DOM core"
+        tests:
+            "HTML fast path parsing": ""
+
     toolkit/components/url-classifier/tests/performance:
         description: "Performance tests for the URL Classifier"
         tests:

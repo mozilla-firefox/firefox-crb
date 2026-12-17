@@ -1,0 +1,5 @@
+[DEFAULT]
+prefs = ["privacy.reduceTimerPrecision=false"]
+
+["test_html_fast_path_perf.html"]
+disabled = "Disabled as we want to run this only as perftest, not regular CI"

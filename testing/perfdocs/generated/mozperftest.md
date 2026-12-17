@@ -566,6 +566,30 @@ Performance tests for Form Autofill on Firefox Desktop
 ::::
 
 
+## dom/base/test/performance
+
+Performance tests for DOM core
+
+::::{dropdown} HTML fast path parsing
+:class-container: anchor-id-html-fast-path-parsing
+
+
+:owner: DOM Core
+:name: HTML fast path parsing
+:Default options:
+
+::
+
+ --perfherder
+ --perfherder-metrics name:enabled,unit:us, name:disabled,unit:us
+ --manifest perftest.toml
+ --manifest-flavor plain
+ --extra-args headless
+
+**Time per innerHTML or DOMParser call with the HTML fragment fast path enabled and disabled**
+::::
+
+
 ## dom/media/webspeech/recognition/test
 
 Performance tests for on-device speech recognition

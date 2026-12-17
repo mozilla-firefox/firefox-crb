@@ -11,6 +11,7 @@ MOCHITEST_MANIFESTS += [
     "mochitest-bug1.toml",
     "mochitest-bug2.toml",
     "mochitest.toml",
+    "performance/perftest.toml",
 ]
 
 MOCHITEST_CHROME_MANIFESTS += [
