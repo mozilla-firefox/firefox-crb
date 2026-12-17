@@ -2,15 +2,19 @@
 
 exports[`UnsupportedBrowserItem component renders the browser 1`] = `
 <Localized
-  $browsers="Firefox 113 (current)
-Firefox 114 (beta)
-Firefox 115 (release)"
   attrs={
     Object {
       "title": true,
     }
   }
   id="compatibility-issue-browsers-list"
+  vars={
+    Object {
+      "browsers": "Firefox 113 (current)
+Firefox 114 (beta)
+Firefox 115 (release)",
+    }
+  }
 >
   <li
     className="compatibility-browser"
