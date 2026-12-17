@@ -656,6 +656,9 @@ void MacroAssembler::createGeneratorObject(
   uint32_t stackStorageCapacity =
       GetGCKindSlots(stackStorageAllocKind) - ObjectElements::VALUES_PER_HEADER;
   MOZ_RELEASE_ASSERT(stackStorageCapacity >= stackStorageLength);
+  MOZ_RELEASE_ASSERT(
+      shouldNurseryAllocate(stackStorageAllocKind, gc::Heap::Default) &&
+      shouldNurseryAllocate(allocKind, gc::Heap::Default));
 
   Register stackStorage = temp0;
   LoadGeneratorShape(*this, stackStorageShape, temp1);
