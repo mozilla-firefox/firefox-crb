@@ -198,7 +198,8 @@ class TypedOperandId : public OperandId {
   _(NewObject)            \
   _(CloneObject)          \
   _(NewArray)             \
-  _(Lambda)
+  _(Lambda)               \
+  _(NewGenerator)
 
 enum class CacheKind : uint8_t {
 #define DEFINE_KIND(kind) kind,
