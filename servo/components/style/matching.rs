@@ -973,7 +973,19 @@ pub trait MatchMethods: TElement {
         // animating `em`s would still want animation updates, I think. But this matches more
         // closely the previous behavior and avoids useless `SequentialTask`s in the common cases.
         // We probably want to handle more of the animation updates in the style thread....
+        #[cfg(feature = "gecko")]
+        let previous_primary_style = data.styles.primary.as_deref();
+        // A display animation or transition finishing restyles the element for its own
+        // animations only, but may make display compute to none.
+        #[cfg(feature = "gecko")]
+        let display_changed_to_none = crate::pref!("layout.css.display-animations.enabled")
+            && new_styles
+                .primary_style()
+                .is_display_property_changed_to_none(previous_primary_style);
+        #[cfg(feature = "servo")]
+        let display_changed_to_none = false;
         let animation_only = !data.hint.has_non_animation_invalidations()
+            && !display_changed_to_none
             && before_change_style
                 .as_ref()
                 .is_some_and(|s| Arc::ptr_eq(s, &new_styles.primary.style.0));
@@ -984,7 +996,7 @@ pub trait MatchMethods: TElement {
                 &mut new_styles,
                 important_rules_changed,
                 before_change_style.as_ref(),
-                data.styles.primary.as_deref(),
+                previous_primary_style,
             );
             #[cfg(feature = "servo")]
             self.process_animations(
