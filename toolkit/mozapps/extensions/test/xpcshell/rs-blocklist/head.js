@@ -33,20 +33,6 @@ const MLBF_SOFTBLOCK_RECORD = {
   generation_time: 1728321900000,
 };
 
-function enable_blocklist_v2_instead_of_useMLBF() {
-  Blocklist.allowDeprecatedBlocklistV2 = true;
-  Services.prefs.setBoolPref("extensions.blocklist.useMLBF", false);
-  // Sanity check: blocklist v2 has been enabled.
-  const { BlocklistPrivate } = ChromeUtils.importESModule(
-    "resource://gre/modules/Blocklist.sys.mjs"
-  );
-  Assert.equal(
-    Blocklist.ExtensionBlocklist,
-    BlocklistPrivate.ExtensionBlocklistRS,
-    "ExtensionBlocklistRS should have been enabled"
-  );
-}
-
 async function load_mlbf_record_as_blob(
   fileName = "mlbf-blocked1-unblocked2.bin"
 ) {
@@ -55,16 +41,8 @@ async function load_mlbf_record_as_blob(
 }
 
 function getExtensionBlocklistMLBF() {
-  // ExtensionBlocklist.Blocklist is an ExtensionBlocklistMLBF if the useMLBF
-  // pref is set to true.
   const {
     BlocklistPrivate: { ExtensionBlocklistMLBF },
   } = ChromeUtils.importESModule("resource://gre/modules/Blocklist.sys.mjs");
-  if (Blocklist.allowDeprecatedBlocklistV2) {
-    Assert.ok(
-      Services.prefs.getBoolPref("extensions.blocklist.useMLBF", false),
-      "blocklist.useMLBF should be true"
-    );
-  }
   return ExtensionBlocklistMLBF;
 }

@@ -3,8 +3,6 @@
 
 "use strict";
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
-
 const ExtensionBlocklistMLBF = getExtensionBlocklistMLBF();
 
 createAppInfo("xpcshell@tests.mozilla.org", "XPCShell", "1", "1");

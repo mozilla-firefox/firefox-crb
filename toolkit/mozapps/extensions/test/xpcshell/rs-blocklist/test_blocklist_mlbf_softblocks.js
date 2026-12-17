@@ -16,7 +16,6 @@ const defaultSoftBlockEnabledPrefValue =
     ? undefined
     : prefsDefaults.getBoolPref("extensions.blocklist.softblock.enabled");
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
 Services.prefs.setBoolPref("extensions.blocklist.softblock.enabled", true);
 
 const ExtensionBlocklistMLBF = getExtensionBlocklistMLBF();

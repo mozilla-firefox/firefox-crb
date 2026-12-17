@@ -2,7 +2,6 @@
 
 "use strict";
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
 Services.prefs.setBoolPref("extensions.blocklist.softblock.enabled", true);
 
 // Set min version to 42 because the updater defaults to min version 42.
