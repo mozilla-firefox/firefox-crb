@@ -165,6 +165,15 @@ export class AITabPage extends MozLitElement {
   }
 
   /**
+   * Leaves edit mode keeping the staged changes. They are shown but not
+   * stored, so loading the page again brings the stored one back.
+   */
+  #saveStagedChanges() {
+    this.page = this.#pageWithStagedChanges();
+    this.editing = false;
+  }
+
+  /**
    * Fetches the heading font from the parent and installs it. The page does
    * not wait for this: headings use the fallback fonts until the face is
    * added, and keep them if it fails. The returned status is recorded with
@@ -256,6 +265,7 @@ export class AITabPage extends MozLitElement {
       ...page,
       createdAtLabel: info?.createdAtLabel ?? "",
       editable: info?.editable ?? false,
+      editModeEnabled: info?.editModeEnabled ?? false,
     };
   }
 
@@ -360,15 +370,30 @@ export class AITabPage extends MozLitElement {
       document.title = header.title;
     }
 
+    const editable = this.page?.editable ?? true;
+
     // The header block leaves `eyebrow` blank; the run date comes from the
     // stored page, already formatted and localized by AITabParent.
     return html`
       <aitab-header
         data-aitab-component=${componentTypeName(header)}
         .createdAt=${this.page?.createdAtLabel ?? ""}
-        .editable=${this.page?.editable ?? true}
+        .editable=${editable}
+        .canEdit=${editable && !!this.page?.editModeEnabled}
+        .editing=${this.editing}
+        .applying=${this.applying}
+        .pendingRequests=${this.#stagedChanges.filter(
+          ({ type }) => type == "ask"
+        ).length}
         .title=${header.title ?? ""}
         .references=${header.references?.items ?? []}
+        @aitab-header:edit=${() => {
+          this.editing = true;
+        }}
+        @aitab-header:cancel=${() => {
+          this.editing = false;
+        }}
+        @aitab-header:save=${() => this.#saveStagedChanges()}
         @aitab-page-actions:delete=${() => {
           this.#deletePage().catch(error => {
             console.error("Failed to delete AI Tab page:", error);
