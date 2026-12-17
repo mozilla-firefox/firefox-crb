@@ -21,6 +21,7 @@ import {
   MODEL_FEATURES,
   makeJSONSchemaBlob,
   parseAndExtractJSON,
+  toIntegerId,
 } from "../Utils.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs";
@@ -28,6 +29,8 @@ import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/open
 const lazy = XPCOMUtils.declareLazy({
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   loadPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  loadPromptV2:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -38,9 +41,9 @@ import {
   INTENTS,
   INTENTS_LIST,
   MAX_MEMORY_SUMMARY_LENGTH,
+  CONVERSATION_USER_REQUEST as USER,
   HISTORY,
   CONVERSATION,
-  CONVERSATION_USER_REQUEST as USER,
   SESSION,
   MEMORY_TYPE_SHORT_TERM_MEMORY,
   MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE,
@@ -427,63 +430,70 @@ export function getFormattedMemoryAttributeList(attributeName) {
 
 /**
  * Renders a batch of unified session bundles into prompt text. Each session is
- * a time-window bundle of searches, page titles, and chat messages that
- * occurred together. Source IDs are intentionally NOT rendered: they stay
- * client-side and are never sent to the LLM.
+ * one block: an `id: <i> (<date>, <Xm Ys>)` header, where `<i>` is the
+ * session's zero-based position in the batch and the time is its page view
+ * time, then one line per record in time order labelled `[s]` (search), `[p]`
+ * (page) or `[c]` (chat), then `---`. A line that already appeared in the
+ * session is omitted. Source IDs are intentionally NOT rendered: they stay client-side
+ * and are never sent to the LLM.
  *
  * @param {Array<object>} sessions  Session bundles produced by `buildSessions`
  * @returns {string}                Prompt-ready text, one block per session
  */
 export function renderSessionsForPrompt(sessions) {
-  const blocks = [];
+  const lines = [];
   sessions.forEach((session, index) => {
-    const lines = [];
     const date = new Date(session.session_start_ms).toISOString().slice(0, 10);
-    lines.push(`# Session ${index + 1} (${date})`);
+    const viewSec = Math.floor(session.total_view_time_ms / 1000);
+    lines.push(
+      `id: ${index} (${date}, ${Math.floor(viewSec / 60)}m ${viewSec % 60}s)`
+    );
 
-    if (session.search_queries.length) {
-      lines.push("## Web Searches");
-      for (const query of session.search_queries) {
-        lines.push(`- ${query}`);
+    const seen = new Set();
+    for (const { kind, row } of session.events) {
+      let line;
+      if (kind === "search") {
+        line = renderRecordLine("[s]", row.searchQuery);
+      } else if (kind === "visit") {
+        line = renderRecordLine("[p]", row.title);
+      } else {
+        line = renderRecordLine("[c]", row.content);
+      }
+      if (line && !seen.has(line)) {
+        lines.push(line);
+        seen.add(line);
       }
     }
-
-    if (session.titles.length) {
-      lines.push("## Website Titles");
-      for (const title of session.titles) {
-        lines.push(`- ${title}`);
-      }
-    }
-
-    if (session.chats.length) {
-      const chatLines = [];
-      for (const message of session.chats) {
-        const content =
-          typeof message.content === "string" ? message.content.trim() : "";
-        if (content) {
-          chatLines.push(`- ${content}`);
-        }
-      }
-      if (chatLines.length) {
-        lines.push("## Chat", ...chatLines);
-      }
-    }
-
-    blocks.push(lines.join("\n"));
+    lines.push("---");
   });
-  return blocks.join("\n\n").trim();
+  return lines.join("\n");
 }
 
 /**
- * Sanitizes a single memory object from LLM output, checking required fields and normalizing score
- *
- * @param {*} memory               Raw memory object from LLM
- * @returns {Map<{
- *  category: string|null,
- *  intent: string|null,
- *  memory_summary: string|null,
- *  score: number,
- * }>|null}                         Sanitized memory or null if invalid
+ * @param {string} label  Record kind label, e.g. "[p]"
+ * @param {*} text        Record text; whitespace is collapsed to keep one line
+ * @returns {?string}     The labelled line, or null when the text is empty
+ */
+function renderRecordLine(label, text) {
+  const clean =
+    typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+  return clean ? `${label} ${clean}` : null;
+}
+
+/**
+ * @typedef {{
+ *   category: string,
+ *   intent: string,
+ *   memory_summary: string,
+ *   reasoning: string,
+ *   keywords: string[],
+ *   evidence: unknown,
+ * }} MemoryCandidate
+ */
+
+/**
+ * @param {*} memory Raw memory object from the model
+ * @returns {?MemoryCandidate} Sanitized memory or null if invalid
  */
 function sanitizeMemory(memory) {
   // Shortcut to return nothing if memory is bad
@@ -502,110 +512,56 @@ function sanitizeMemory(memory) {
     return null;
   }
 
-  // Check that the candidate memory object has all the required string fields
-  for (const field of ["category", "intent", "memory_summary", "reasoning"]) {
-    if (!(field in memory) || typeof memory[field] !== "string") {
-      return null;
-    }
+  if (
+    !CATEGORIES_LIST.includes(memory.category) ||
+    !INTENTS_LIST.includes(memory.intent) ||
+    typeof memory.memory_summary !== "string" ||
+    !memory.memory_summary.trim() ||
+    typeof memory.reasoning !== "string" ||
+    !memory.reasoning.trim()
+  ) {
+    return null;
   }
-
-  // Clamp score to [1,5]; treat missing/invalid as 1
-  let score = Number.isFinite(memory.score) ? Math.round(memory.score) : 1;
-  if (score < 1) {
-    score = 1;
-  } else if (score > 5) {
-    score = 5;
-  }
-
-  const evidence = Array.isArray(memory.evidence) ? memory.evidence : [];
 
   return {
     category: memory.category,
     intent: memory.intent,
     memory_summary: memory.memory_summary,
     reasoning: memory.reasoning,
-    score,
-    source: deriveSource(evidence),
-    keywords: memory.entities,
-    // Retained transiently so `generateInitialMemoriesList` can attribute
-    // source IDs; stripped before the memory leaves that function.
-    evidence,
+    keywords: memory.entities ?? [],
+    evidence: memory.evidence,
   };
 }
 
 /**
- * Derives a memory's source tag from the types of its supporting evidence.
- * Evidence types come from the LLM as one of "title" | "search" | "chat" |
- * "user". Browsing + any conversational evidence is cross-modal (SESSION);
- * a direct user query (USER) takes precedence over multi-turn chat.
+ * Attributes the real source IDs behind a memory from the sessions it cites.
+ * IDs are never sent to the LLM.
  *
- * @param {Array<object>} evidence  Evidence items, each with a `type`
- * @returns {string}                One of HISTORY, CONVERSATION, USER, or SESSION
- */
-function deriveSource(evidence) {
-  if (!Array.isArray(evidence) || !evidence.length) {
-    return SESSION;
-  }
-  const types = new Set(evidence.map(e => e?.type));
-  const hasBrowse = types.has("title") || types.has("search");
-  const hasUser = types.has("user");
-  const hasChat = types.has("chat");
-  if (hasBrowse && (hasChat || hasUser)) {
-    return SESSION;
-  }
-  if (hasBrowse) {
-    return HISTORY;
-  }
-  if (hasUser) {
-    return USER;
-  }
-  if (hasChat) {
-    return CONVERSATION;
-  }
-  return SESSION;
-}
-
-/**
- * Attributes the real source IDs behind a memory by matching its verbatim
- * evidence strings back to the sessions that produced them. IDs are never sent
- * to the LLM.
+ * Attribution is session-level: every history and conversation source ID of
+ * each cited session is credited to the memory.
  *
- * Attribution is session-level: if any evidence string appears in a session's
- * browse content (titles/queries) or chat content, that session's history /
- * conversation source IDs are credited to the memory.
- *
- * @param {Array<object>} evidence  Evidence items with verbatim `value` strings
- * @param {Array<object>} sessions  The batch's session bundles from `buildSessions`
- * @returns {{history_source_ids: Array<string|number>, conversation_source_ids: Array<string>}}
+ * @param {*} evidence  Model citations, expected to be zero-based batch indices
+ * @param {Array<object>} sessions        The batch's session bundles from `buildSessions`
+ * @returns {?{history_source_ids: Array<string|number>, conversation_source_ids: Array<string>}}
+ *   Null when no index names a session in the batch.
  */
 function attributeSourceIds(evidence, sessions) {
-  const historyIds = new Set();
-  const conversationIds = new Set();
-
-  for (const item of evidence) {
-    const value = typeof item?.value === "string" ? item.value : "";
-    if (!value) {
-      continue;
-    }
-    for (const session of sessions) {
-      const inBrowse =
-        session.search_queries.includes(value) ||
-        session.titles.includes(value);
-      const inChat = session.chats?.some(
-        msg => typeof msg.content === "string" && msg.content.includes(value)
-      );
-      if (inBrowse) {
-        session.history_source_ids.forEach(id => historyIds.add(id));
-      }
-      if (inChat) {
-        session.conversation_source_ids.forEach(id => conversationIds.add(id));
-      }
-    }
+  if (!Array.isArray(evidence)) {
+    return null;
   }
-
+  const cited = evidence
+    .map(toIntegerId)
+    .filter(id => id !== null)
+    .map(id => sessions[id])
+    .filter(Boolean);
+  if (!cited.length) {
+    return null;
+  }
   return {
-    history_source_ids: [...historyIds],
-    conversation_source_ids: [...conversationIds],
+    history_source_ids: [...new Set(cited.flatMap(s => s.history_source_ids))],
+    conversation_source_ids: [
+      ...new Set(cited.flatMap(s => s.conversation_source_ids)),
+    ],
   };
 }
 
@@ -613,12 +569,7 @@ function attributeSourceIds(evidence, sessions) {
  * Normalizes and validates parsed LLM output into a list of memories to handle LLM output variability
  *
  * @param {*} parsed                JSON-parsed LLM output
- * @returns {Array<Map<{
- *  category: string,
- *  intent: string,
- *  memory_summary: string,
- *  score: number,
- * }>>}                             List of sanitized memories
+ * @returns {MemoryCandidate[]} List of sanitized memories
  */
 function normalizeMemoryList(parsed) {
   let list = parsed;
@@ -646,28 +597,31 @@ function normalizeMemoryList(parsed) {
  * Prompts an LLM to generate an initial, unfiltered list of candidate memories from user data
  *
  * @param {Conversation} conversation  Conversation reused across the pipeline (cleared between calls)
- * @param {object} sources  User data source type to aggregrated records (i.e., {history: [domainItems, titleItems, searchItems]})
+ * @param {object} sources  User data containing the batch of session bundles
  * @returns {Promise<Array<object>>}  Promise resolving the list of generated memories
  */
 export async function generateInitialMemoriesList(conversation, sources) {
-  const [{ prompt: systemPrompt }, { prompt: userPromptTemplate }] =
+  const model = conversation.engine?.model;
+  const [{ prompt: systemPromptTemplate }, { prompt: userPromptTemplate }] =
     await Promise.all([
-      lazy.loadPrompt(MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM),
-      lazy.loadPrompt(MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_USER),
+      lazy.loadPrompt(MODEL_FEATURES.MEMORIES_INITIAL_GENERATION, {
+        module: "system-instructions",
+        model,
+      }),
+      lazy.loadPromptV2(MODEL_FEATURES.MEMORIES_INITIAL_GENERATION, {
+        module: "user-data",
+        model,
+      }),
     ]);
-
-  // Build sources string from the unified session bundles.
-  let profileRecordsRenderedStr = "";
-  if (sources.hasOwnProperty(SESSIONS)) {
-    profileRecordsRenderedStr += renderSessionsForPrompt(sources[SESSIONS]);
-  }
-
-  const userPrompt = renderPrompt(userPromptTemplate, {
+  const systemPrompt = renderPrompt(systemPromptTemplate, {
     categoriesList: getFormattedMemoryAttributeList(CATEGORIES),
     intentsList: getFormattedMemoryAttributeList(INTENTS),
-    profileRecordsRenderedStr,
   });
 
+  const sessions = sources[SESSIONS] ?? [];
+  const userPrompt = renderPrompt(userPromptTemplate, {
+    profileRecordsRenderedStr: renderSessionsForPrompt(sessions),
+  });
   conversation.clearMessages();
   conversation.setSystemMessage(systemPrompt);
   conversation.addUserMessage(userPrompt);
@@ -685,24 +639,12 @@ export async function generateInitialMemoriesList(conversation, sources) {
             "category",
             "intent",
             "memory_summary",
-            "score",
           ],
           properties: {
             evidence: {
               type: "array",
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["value", "weight", "type"],
-                properties: {
-                  value: { type: "string" },
-                  weight: { type: "integer", minimum: 1, maximum: 10 },
-                  type: {
-                    type: "string",
-                    enum: ["title", "search", "chat", "user"],
-                  },
-                },
-              },
+              minItems: 1,
+              items: { type: "integer", minimum: 0 },
             },
             entities: {
               type: "array",
@@ -711,18 +653,17 @@ export async function generateInitialMemoriesList(conversation, sources) {
             },
             reasoning: { type: "string" },
             category: {
-              type: ["string", "null"],
-              enum: [...CATEGORIES_LIST, null],
+              type: "string",
+              enum: CATEGORIES_LIST,
             },
             intent: {
-              type: ["string", "null"],
-              enum: [...INTENTS_LIST, null],
+              type: "string",
+              enum: INTENTS_LIST,
             },
             memory_summary: {
-              type: ["string", "null"],
+              type: "string",
               maxLength: MAX_MEMORY_SUMMARY_LENGTH,
             },
-            score: { type: "integer", minimum: 1, maximum: 5 },
           },
         },
       }),
@@ -732,18 +673,31 @@ export async function generateInitialMemoriesList(conversation, sources) {
 
   const parsed = parseAndExtractJSON(response, []);
 
-  // Join real source IDs back from the sessions client-side, then drop the
-  // transient evidence (never persisted).
-  const sessions = sources[SESSIONS] ?? [];
-
   // Add and fill metadata fields for the new memories list
   const now = Date.now();
-  return normalizeMemoryList(parsed).map(memory => {
+  const memories = [];
+  for (const memory of normalizeMemoryList(parsed)) {
+    const sourceIds = attributeSourceIds(memory.evidence, sessions);
+    if (!sourceIds) {
+      continue;
+    }
+
+    const hasHistory = !!sourceIds.history_source_ids.length;
+    const hasConversation = !!sourceIds.conversation_source_ids.length;
+    let source;
+    if (hasHistory && hasConversation) {
+      source = SESSION;
+    } else if (hasConversation) {
+      source = CONVERSATION;
+    } else {
+      source = HISTORY;
+    }
+
     const m = {
       // System fields
       type: MEMORY_TYPE_SHORT_TERM_MEMORY,
-      sources: [memory.source],
-      source_ids: attributeSourceIds(memory.evidence, sessions),
+      sources: [source],
+      source_ids: sourceIds,
       sensitivity_category: MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE,
       is_deleted: false,
 
@@ -766,14 +720,13 @@ export async function generateInitialMemoriesList(conversation, sources) {
       merge_count: 0,
     };
 
-    // Delete the evidence attribute after it's been used to derive the source_ids
-    delete memory.evidence;
     // Compute strength after we've added the necessary calculation components above
     m.strength = computeMemoryStrength(m);
     classifyMemoryAndCapStrength(m);
 
-    return m;
-  });
+    memories.push(m);
+  }
+  return memories;
 }
 
 /**
