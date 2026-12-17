@@ -78,6 +78,8 @@ static DesktopCaptureOptions CreateDesktopCaptureOptions() {
       mozilla::StaticPrefs::media_webrtc_capture_allow_directx());
   options.set_allow_cropping_window_capturer(true);
 #  if defined(RTC_ENABLE_WIN_WGC)
+  // The WGC border tells users what they are sharing; keep it (bug 1868198).
+  options.set_wgc_require_border(true);
   if (mozilla::StaticPrefs::media_webrtc_capture_screen_allow_wgc()) {
     options.set_allow_wgc_screen_capturer(true);
     options.set_allow_wgc_zero_hertz(

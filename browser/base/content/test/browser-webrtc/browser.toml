@@ -140,6 +140,11 @@ run-if = [
 
 ["browser_notification_silencing.js"]
 
+["browser_screen_sharing_wgc_prefs.js"]
+run-if = [
+  "os == 'win'",
+]
+
 ["browser_stop_sharing_button.js"]
 
 ["browser_stop_streams_on_indicator_close.js"]
