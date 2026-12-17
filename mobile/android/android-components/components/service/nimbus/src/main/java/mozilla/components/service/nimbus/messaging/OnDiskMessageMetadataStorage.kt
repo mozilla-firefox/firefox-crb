@@ -38,6 +38,14 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
         addMetadata(metadata)
     }
 
+    /** Removes all the message metadata, in memory and on disk. Intended for testing. */
+    fun clear() {
+        synchronized(diskCacheLock) {
+            metadataMap = hashMapOf()
+            getFile().delete()
+        }
+    }
+
     @VisibleForTesting
     internal fun readFromDisk(): Map<String, Message.Metadata> {
         synchronized(diskCacheLock) {
