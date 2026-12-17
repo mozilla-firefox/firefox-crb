@@ -132,6 +132,9 @@ support-files = ["file_pdfjs_hcm.pdf"]
 ["browser_pdfjs_jpeg2000.js"]
 support-files = ["file_pdfjs_jp2_image.pdf"]
 
+["browser_pdfjs_form_spellcheck_dictionaries.js"]
+support-files = ["file_pdfjs_form.pdf"]
+
 ["browser_pdfjs_js.js"]
 support-files = ["file_pdfjs_js.pdf"]
 
