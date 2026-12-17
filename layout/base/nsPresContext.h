@@ -1233,6 +1233,12 @@ class nsPresContext : public nsISupports,
     bool mIsWaitingForPreviousTransaction = false;
   };
   TransactionInvalidations* GetInvalidations(TransactionId aTransactionId);
+  void RevokeMozAfterPaintForSubtree(TransactionId aTransactionId);
+
+  // Calls aCallback with the existing PerformanceMainThread of this document
+  // and of every in-process subdocument.
+  template <typename Callback>
+  void ForEachPerformanceInSubtree(const Callback& aCallback);
 
   // This should be called only when we update mVisibleArea or
   // mDynamicToolbarMaxHeight or `app units per device pixels` changes.
