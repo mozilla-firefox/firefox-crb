@@ -41,6 +41,10 @@ async function bumpScore(
         EventUtils.synthesizeKey("KEY_Enter", {});
       }
       await promise;
+      await TestUtils.waitForCondition(
+        () => !gURLBar._finishingDeferredEnter,
+        "Wait for the deferred Enter to finish focusing the browser"
+      );
     }
   }
   await PlacesTestUtils.promiseAsyncUpdates();
