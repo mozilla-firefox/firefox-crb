@@ -96,7 +96,7 @@
 #include "linux/minidump_writer/minidump_writer.h"
 #include "common/linux/eintr_wrapper.h"
 #include "third_party/lss/linux_syscall_support.h"
-#include "mozilla/toolkit/crashreporter/rust_minidump_writer_linux_ffi_generated.h"
+#include "mozilla/toolkit/crashreporter/DirectAuxvDumpInfo.h"
 
 #ifdef MOZ_PHC
 #include "PHC.h"

@@ -9,7 +9,7 @@ use crash_helper_common::{
     IPCConnector, RawIPCConnector, RawThreadHandle, ThreadHandle,
 };
 #[cfg(any(target_os = "android", target_os = "linux"))]
-use minidump_writer::minidump_writer::{AuxvType, DirectAuxvDumpInfo};
+use minidump_writer::minidump_writer::DirectAuxvDumpInfo;
 #[cfg(target_os = "android")]
 use std::os::fd::RawFd;
 #[cfg(target_os = "windows")]
@@ -493,10 +493,10 @@ pub unsafe extern "C" fn register_child_auxv_info(
 ) -> bool {
     let client = client.as_mut().unwrap();
     let auxv_info = DirectAuxvDumpInfo {
-        program_header_count: (*auxv_info_ptr).program_header_count as AuxvType,
-        program_header_address: (*auxv_info_ptr).program_header_address as AuxvType,
-        linux_gate_address: (*auxv_info_ptr).linux_gate_address as AuxvType,
-        entry_address: (*auxv_info_ptr).entry_address as AuxvType,
+        program_header_count: (*auxv_info_ptr).program_header_count,
+        program_header_address: (*auxv_info_ptr).program_header_address,
+        linux_gate_address: (*auxv_info_ptr).linux_gate_address,
+        entry_address: (*auxv_info_ptr).entry_address,
     };
 
     client.register_auxv_info(id, auxv_info).is_ok()
