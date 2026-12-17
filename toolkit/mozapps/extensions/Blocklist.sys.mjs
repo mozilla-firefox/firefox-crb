@@ -981,14 +981,12 @@ export let Blocklist = {
     ExtensionBlocklistMLBF.ensureInitialized();
   },
 
-  getAddonBlocklistState(addon, appVersion, toolkitVersion) {
-    // NOTE: appVersion/toolkitVersion are only used by ExtensionBlocklistRS.
-    return ExtensionBlocklistMLBF.getState(addon, appVersion, toolkitVersion);
+  getAddonBlocklistState(addon) {
+    return ExtensionBlocklistMLBF.getState(addon);
   },
 
-  getAddonBlocklistEntry(addon, appVersion, toolkitVersion) {
-    // NOTE: appVersion/toolkitVersion are only used by ExtensionBlocklistRS.
-    return ExtensionBlocklistMLBF.getEntry(addon, appVersion, toolkitVersion);
+  getAddonBlocklistEntry(addon) {
+    return ExtensionBlocklistMLBF.getEntry(addon);
   },
 
   recordAddonBlockChangeTelemetry(addon, reason) {

@@ -587,11 +587,7 @@ export var AddonUpdateChecker = {
       ) {
         continue;
       }
-      let state = await lazy.Blocklist.getAddonBlocklistState(
-        update,
-        aAppVersion,
-        aPlatformVersion
-      );
+      let state = await lazy.Blocklist.getAddonBlocklistState(update);
       if (state != Ci.nsIBlocklistService.STATE_NOT_BLOCKED) {
         if (
           !blocked ||
