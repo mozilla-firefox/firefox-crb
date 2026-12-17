@@ -22264,6 +22264,35 @@ void CodeGenerator::visitModuleGenerator(LModuleGenerator* lir) {
   callVM<Fn, CreateModuleGenerator>(lir);
 }
 
+void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
+  Register callee = ToRegister(lir->callee());
+  Register environmentChain = ToRegister(lir->environmentChain());
+  Register output = ToRegister(lir->output());
+  Register temp0 = ToRegister(lir->temp0());
+  Register temp1 = ToRegister(lir->temp1());
+  Register temp2 = ToRegister(lir->temp2());
+  auto* mir = lir->mir();
+
+  using Fn =
+      JSObject* (*)(JSContext*, HandleFunction, HandleObject, HandleValue);
+  OutOfLineCode* ool = oolCallVM<Fn, CreateGenerator>(
+      lir, ArgList(callee, environmentChain, NullValue()),
+      StoreRegisterTo(output));
+
+  masm.createGeneratorObject(
+      output, temp0, temp1, temp2, mir->allocKind(), ImmGCPtr(mir->shape()),
+      ImmGCPtr(mir->stackStorageShape()), mir->stackStorageLength(),
+      ool->entry(), AllocSiteInput(gc::CatchAllAllocSite::Optimized));
+  masm.storeValue(
+      JSVAL_TYPE_OBJECT, callee,
+      Address(output, AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()));
+  masm.storeValue(
+      JSVAL_TYPE_OBJECT, environmentChain,
+      Address(output, AbstractGeneratorObject::offsetOfEnvironmentChainSlot()));
+
+  masm.bind(ool->rejoin());
+}
+
 void CodeGenerator::visitAsyncResolve(LAsyncResolve* lir) {
   Register generator = ToRegister(lir->generator());
   ValueOperand value = ToValue(lir->value());
