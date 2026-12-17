@@ -260,6 +260,8 @@ fail-if = [
 
 ["browser_rules_pseudo-element_02.js"]
 
+["browser_rules_webvtt-cue.js"]
+
 ["browser_rules_pseudo-visited.js"]
 
 ["browser_rules_pseudo-visited_in_media-query.js"]

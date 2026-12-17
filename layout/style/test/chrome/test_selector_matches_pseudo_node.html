@@ -1,0 +1,47 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CSSStyleRule.selectorMatchesElement() with a pseudo-element node</title>
+  <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="chrome://mochikit/content/tests/SimpleTest/test.css"/>
+  <style>
+    #with-pseudo::before { content: "x"; }
+    #other::before { content: "y"; }
+    #with-pseudo::after { content: "z"; display: list-item; }
+    #with-pseudo::after::marker { color: rgb(1, 2, 3); }
+    #other::after::marker { color: rgb(4, 5, 6); }
+  </style>
+</head>
+<body>
+<div id="with-pseudo"></div>
+<script>
+/**
+ * DevTools can give a pseudo-element node itself, for example a ::before node
+ * when it shows anonymous content. The node is matched as styling matches it.
+ * For a nested pseudo-element such as ::after::marker, DevTools gives the
+ * ::after node, which is then the originating element of the ::marker.
+ */
+add_task(function testSelectorMatchesPseudoElementNode() {
+  const div = document.getElementById("with-pseudo");
+  div.getBoundingClientRect();
+  const rules = document.styleSheets[1].cssRules;
+  const before = pseudoNodeOf(div, "::before");
+  ok(rules[0].selectorMatchesElement(0, before, "::before"),
+     "#with-pseudo::before matches its ::before node");
+  ok(!rules[1].selectorMatchesElement(0, before, "::before"),
+     "#other::before does not match that ::before node");
+  const after = pseudoNodeOf(div, "::after");
+  ok(rules[3].selectorMatchesElement(0, after, "::marker"),
+     "#with-pseudo::after::marker matches the ::marker of that ::after node");
+  ok(!rules[4].selectorMatchesElement(0, after, "::marker"),
+     "#other::after::marker does not match the ::marker of that ::after node");
+});
+
+function pseudoNodeOf(element, pseudo) {
+  return InspectorUtils.getChildrenForNode(element, true, false)
+    .find(node => node.implementedPseudoElement == pseudo);
+}
+</script>
+</body>
+</html>

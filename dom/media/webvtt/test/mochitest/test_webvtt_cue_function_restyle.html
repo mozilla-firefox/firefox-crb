@@ -1,0 +1,186 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset='utf-8'>
+  <title>WebVTT : ::cue() rules follow changes to the page and to the cue</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="manifest.js"></script>
+  <script src="cue_layout_helpers.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+  <style id="rules"></style>
+</head>
+<body>
+<script class="testbody" type="text/javascript">
+// The values that the rules set and the checks expect.
+const DEFAULT_COLOR = "rgb(255, 255, 255)";
+const DEFAULT_OPACITY = "1";
+const COLOR_A = "rgb(1, 2, 3)";
+const COLOR_B = "rgb(4, 5, 6)";
+const OPACITY = "0.5";
+const OTHER_OPACITY = "0.25";
+
+function setRules(text) {
+  $("rules").textContent = text;
+}
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue() rules follow changes to the media element and to the style sheets.
+ */
+add_task(async function testDynamicChanges() {
+  setRules(`
+    video.on::cue(b) {
+      color: ${COLOR_A};
+    }
+    video[data-on]::cue(b) {
+      opacity: ${OPACITY};
+    }
+    .x + video::cue(b) {
+      text-decoration-line: underline;
+    }
+    video:focus::cue(b) {
+      font-style: italic;
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<b>b</b> <c.foo>c</c>"),
+  ]);
+  const b = cueBox.querySelector("b");
+
+  video.classList.add("on");
+  is(computedStyle(b).color, COLOR_A,
+     "adding a class to the video restyles the cue nodes");
+  video.classList.remove("on");
+  is(computedStyle(b).color, DEFAULT_COLOR,
+     "removing a class from the video restyles the cue nodes");
+
+  video.setAttribute("data-on", "");
+  is(computedStyle(b).opacity, OPACITY,
+     "adding an attribute to the video restyles the cue nodes");
+  video.removeAttribute("data-on");
+  is(computedStyle(b).opacity, DEFAULT_OPACITY,
+     "removing an attribute from the video restyles the cue nodes");
+
+  const sibling = document.createElement("span");
+  video.before(sibling);
+  sibling.classList.add("x");
+  is(computedStyle(b).textDecorationLine, "underline",
+     "adding a class to the previous sibling of the video restyles the cue nodes");
+  sibling.classList.remove("x");
+  is(computedStyle(b).textDecorationLine, "none",
+     "removing a class from the previous sibling of the video restyles the cue nodes");
+  sibling.remove();
+
+  await SimpleTest.promiseFocus(window);
+  video.tabIndex = 0;
+  video.focus();
+  is(computedStyle(b).fontStyle, "italic",
+     "focusing the video restyles the cue nodes");
+  video.blur();
+  is(computedStyle(b).fontStyle, "normal",
+     "blurring the video restyles the cue nodes");
+
+  const c = cueBox.querySelector("c");
+  const sheet = $("rules").sheet;
+  const index = sheet.insertRule(`::cue(.foo) { color: ${COLOR_B}; }`,
+                                 sheet.cssRules.length);
+  is(computedStyle(c).color, COLOR_B,
+     "inserting a ::cue() rule restyles the cue nodes");
+  sheet.deleteRule(index);
+  is(computedStyle(c).color, DEFAULT_COLOR,
+     "deleting a ::cue() rule restyles the cue nodes");
+
+  const extra = document.createElement("style");
+  extra.textContent = `::cue(*) { opacity: ${OTHER_OPACITY}; }`;
+  document.head.appendChild(extra);
+  is(computedStyle(cueBox).opacity, OTHER_OPACITY,
+     "adding a style sheet with ::cue() rules restyles the cue root");
+  extra.remove();
+  is(computedStyle(cueBox).opacity, DEFAULT_OPACITY,
+     "removing a style sheet with ::cue() rules restyles the cue root");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue(#id) follows a change of the cue identifier of a displayed cue.
+ */
+add_task(async function testCueIdChange() {
+  setRules(`
+    ::cue(#first) {
+      color: ${COLOR_A};
+    }
+    ::cue(#other) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const cue = new VTTCue(0, 10, "text");
+  cue.id = "first";
+  const [firstBox] = await showCues(video, [cue]);
+  is(computedStyle(firstBox).color, COLOR_A,
+     "::cue(#first) matches the cue root before the identifier changes");
+  is(computedStyle(firstBox).opacity, DEFAULT_OPACITY,
+     "::cue(#other) does not match the cue root before the identifier changes");
+  cue.id = "other";
+  const chromeCue = SpecialPowers.wrap(cue);
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected &&
+          chromeCue.displayState.id == "other",
+    "Wait for the cue to be displayed with its new identifier"
+  );
+  is(computedStyle(chromeCue.displayState).opacity, OPACITY,
+     "::cue(#other) matches the cue root after the identifier changes");
+  is(computedStyle(chromeCue.displayState).color, DEFAULT_COLOR,
+     "::cue(#first) does not match the cue root after the identifier changes");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * The cue root takes the language of its track, also after the srclang of the
+ * track element changes.
+ */
+add_task(async function testTrackLanguageChange() {
+  setRules(`
+    ::cue(:lang(fr)) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const trackElement = document.createElement("track");
+  trackElement.kind = "subtitles";
+  trackElement.srclang = "en";
+  trackElement.src = URL.createObjectURL(
+    new Blob(["WEBVTT\n\n00:00.000 --> 00:10.000\ntext\n"], { type: "text/vtt" }));
+  video.appendChild(trackElement);
+  trackElement.track.mode = "showing";
+  await once(trackElement, "load");
+  const [cue] = trackElement.track.cues;
+  const entered = once(cue, "enter");
+  await video.play();
+  await entered;
+  video.pause();
+  const chromeCue = SpecialPowers.wrap(cue);
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected,
+    "Wait for the cue to be displayed"
+  );
+  is(chromeCue.displayState.lang, "en", "the cue root takes the srclang");
+  is(computedStyle(chromeCue.displayState).opacity, DEFAULT_OPACITY,
+     "::cue(:lang(fr)) does not match before the srclang changes");
+  trackElement.srclang = "fr";
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected &&
+          chromeCue.displayState.lang == "fr",
+    "Wait for the cue to be displayed with the new language"
+  );
+  is(computedStyle(chromeCue.displayState).opacity, OPACITY,
+     "::cue(:lang(fr)) matches after the srclang changes");
+  URL.revokeObjectURL(trackElement.src);
+  removeNodeAndSource(video);
+});
+</script>
+</body>
+</html>

@@ -45,6 +45,8 @@ skip-if = [
 
 ["test_scrollbar_inline_size.html"]
 
+["test_selector_matches_pseudo_node.html"]
+
 ["test_stylesheet_clone_import_rule.html"]
 support-files = [
   "import_useless1.css",
