@@ -8750,6 +8750,66 @@
   value: 512
   mirror: always
 
+# Limits the blob layers that the items of an <svg> are split into. Once the
+# blob images committed under an <svg> root go over the budget below, the
+# remaining items split the blob image less eagerly: an active preceding
+# sibling doesn't pull them out of the blob, and the size of shapes is compared
+# by area with gfx.webrender.blob.largeish-px. Setting the thresholds to their
+# maximum value disables the budget. See
+# WebRenderCommandBuilder::ConservativeBlobSplits.
+#
+# The blob area budget of an <svg> root, as a percentage of the visible area of
+# the root, clamped between the min-px and max-px prefs below.
+- name: gfx.webrender.blob.split-budget.relative-percent
+  type: RelaxedAtomicUint32
+  value: 600
+  mirror: always
+
+# Same as gfx.webrender.blob.split-budget.relative-percent, for software
+# WebRender (SWGL).
+- name: gfx.webrender.blob.split-budget.relative-percent.swgl
+  type: RelaxedAtomicUint32
+  value: 150
+  mirror: always
+
+# Lower bound of the blob area budget of an <svg> root, in device pixels.
+- name: gfx.webrender.blob.split-budget.min-px
+  type: RelaxedAtomicUint32
+  value: 4194304
+  mirror: always
+
+# Same as gfx.webrender.blob.split-budget.min-px, for software WebRender (SWGL).
+- name: gfx.webrender.blob.split-budget.min-px.swgl
+  type: RelaxedAtomicUint32
+  value: 1048576
+  mirror: always
+
+# Upper bound of the blob area budget of an <svg> root, in device pixels.
+- name: gfx.webrender.blob.split-budget.max-px
+  type: RelaxedAtomicUint32
+  value: 33177600
+  mirror: always
+
+# Same as gfx.webrender.blob.split-budget.max-px, for software WebRender (SWGL).
+- name: gfx.webrender.blob.split-budget.max-px.swgl
+  type: RelaxedAtomicUint32
+  value: 4147200
+  mirror: always
+
+# Number of blob images under an <svg> root after which the budget is exceeded
+# regardless of their area.
+- name: gfx.webrender.blob.split-budget.max-blobs
+  type: RelaxedAtomicUint32
+  value: 32
+  mirror: always
+
+# Same as gfx.webrender.blob.split-budget.max-blobs, for software WebRender
+# (SWGL).
+- name: gfx.webrender.blob.split-budget.max-blobs.swgl
+  type: RelaxedAtomicUint32
+  value: 6
+  mirror: always
+
 # When true, an item in the middle of an SVG display list will be promoted to
 # an active WebRender display item more eagerly, even if it risks generating
 # a lot more blob layers.

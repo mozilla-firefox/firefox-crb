@@ -4,6 +4,7 @@
 
 #include "WebRenderCommandBuilder.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdint>
 
@@ -28,6 +29,7 @@
 #include "mozilla/gfx/Blur.h"
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/Types.h"
+#include "mozilla/gfx/gfxVars.h"
 #include "mozilla/image/WebRenderImageProvider.h"
 #include "mozilla/layers/AnimationHelper.h"
 #include "mozilla/layers/ClipManager.h"
@@ -634,6 +636,7 @@ struct DIGroup {
         mLastVisibleRect = mVisibleRect;
         stats.mGroupBlobs++;
         stats.mBlobArea += uint64_t(mVisibleRect.Area());
+        aWrManager->CommandBuilder().CommitBlobToBudget(mVisibleRect);
         PushImage(aBuilder, itemBounds);
       }
       return;
@@ -762,6 +765,7 @@ struct DIGroup {
     stats.mGroupBlobs++;
     stats.mGroupBlobsPainted++;
     stats.mBlobArea += uint64_t(mVisibleRect.Area());
+    aWrManager->CommandBuilder().CommitBlobToBudget(mVisibleRect);
     PushImage(aBuilder, itemBounds);
     GP("End EndGroup\n\n");
   }
@@ -1148,21 +1152,64 @@ static ItemActivity HasActiveChildren(
   return activity;
 }
 
+// Each split adds a blob layer. Software WebRender pays for it on the CPU at
+// every pixel it redraws, and with hardware WebRender the uploads of many blob
+// tiles can become a bottleneck. The budget scales with the visible area of the
+// root, within absolute bounds so that large roots don't produce too many blob
+// pixels and small roots aren't held to a tiny budget. Software WebRender has
+// tighter thresholds.
+bool WebRenderCommandBuilder::ConservativeBlobSplits() const {
+  const bool swgl = gfxVars::UseSoftwareWebRender();
+  const uint64_t maxBlobs =
+      swgl ? StaticPrefs::gfx_webrender_blob_split_budget_max_blobs_swgl()
+           : StaticPrefs::gfx_webrender_blob_split_budget_max_blobs();
+  const uint64_t relativePercent =
+      swgl
+          ? StaticPrefs::gfx_webrender_blob_split_budget_relative_percent_swgl()
+          : StaticPrefs::gfx_webrender_blob_split_budget_relative_percent();
+  const uint64_t minArea =
+      swgl ? StaticPrefs::gfx_webrender_blob_split_budget_min_px_swgl()
+           : StaticPrefs::gfx_webrender_blob_split_budget_min_px();
+  const uint64_t maxArea = std::max(
+      minArea,
+      uint64_t(swgl ? StaticPrefs::gfx_webrender_blob_split_budget_max_px_swgl()
+                    : StaticPrefs::gfx_webrender_blob_split_budget_max_px()));
+
+  const SVGBlobBudget& budget = mSVGBlobBudget;
+  if (budget.mBlobCount >= maxBlobs) {
+    return true;
+  }
+  const uint64_t relativeArea = budget.mRootArea * relativePercent / 100;
+  const uint64_t limit = std::clamp(relativeArea, minArea, maxArea);
+  return budget.mBlobArea >= limit;
+}
+
+void WebRenderCommandBuilder::CommitBlobToBudget(const LayerIntRect& aRect) {
+  mSVGBlobBudget.mBlobArea += uint64_t(aRect.width) * uint64_t(aRect.height);
+  mSVGBlobBudget.mBlobCount++;
+}
+
+// aSizeByArea is set for items whose rasterization cost depends on their area
+// rather than on their largest side, such as shapes.
 static ItemActivity AssessBounds(const StackingContextHelper& aSc,
                                  nsDisplayListBuilder* aDisplayListBuilder,
                                  nsDisplayItem* aItem,
-                                 bool aHasActivePrecedingSibling) {
+                                 RenderRootStateManager* aManager,
+                                 bool aHasActivePrecedingSibling,
+                                 bool aSizeByArea) {
   bool snap = false;
   return AssessBoundsActivity(
       aItem->GetBounds(aDisplayListBuilder, &snap),
       aItem->Frame()->PresContext()->AppUnitsPerDevPixel(),
-      aSc.GetInheritedScale(), aHasActivePrecedingSibling);
+      aSc.GetInheritedScale(), aHasActivePrecedingSibling, aSizeByArea,
+      aManager->CommandBuilder().ConservativeBlobSplits());
 }
 
 ItemActivity AssessBoundsActivity(const nsRect& aBounds,
                                   int32_t aAppUnitsPerDevPixel,
                                   const gfx::MatrixScales& aScale,
-                                  bool aHasActivePrecedingSibling) {
+                                  bool aHasActivePrecedingSibling,
+                                  bool aSizeByArea, bool aConservative) {
   // Arbitrary threshold up for adjustments. What we want to avoid here
   // is alternating between active and non active items and create a lot
   // of overlapping blobs, so we only make images active if they are
@@ -1182,7 +1229,12 @@ ItemActivity AssessBoundsActivity(const nsRect& aBounds,
   // Webrender doesn't handle primitives smaller than a pixel well, so
   // avoid making them active.
   if (width >= 1.0f && height >= 1.0f) {
-    if (aHasActivePrecedingSibling || width > largeish || height > largeish) {
+    // With conservative splits, an active preceding sibling doesn't make the
+    // item active, since each item between two blob items splits the blob.
+    const bool large = aConservative && aSizeByArea
+                           ? width * height > largeish * largeish
+                           : width > largeish || height > largeish;
+    if ((aHasActivePrecedingSibling && !aConservative) || large) {
       return ItemActivity::Should;
     }
 
@@ -1248,8 +1300,9 @@ static ItemActivity IsItemProbablyActive(
       if (StaticPrefs::gfx_webrender_svg_shapes() &&
           svgItem->ShouldBeActive(aBuilder, aResources, aSc, aManager,
                                   aDisplayListBuilder, aTransform)) {
-        return AssessBounds(aSc, aDisplayListBuilder, aItem,
-                            aHasActivePrecedingSibling);
+        return AssessBounds(aSc, aDisplayListBuilder, aItem, aManager,
+                            aHasActivePrecedingSibling,
+                            /* aSizeByArea = */ true);
       }
 
       return ItemActivity::No;
@@ -1259,8 +1312,9 @@ static ItemActivity IsItemProbablyActive(
       if (StaticPrefs::gfx_webrender_svg_images() &&
           svgItem->ShouldBeActive(aBuilder, aResources, aSc, aManager,
                                   aDisplayListBuilder)) {
-        return AssessBounds(aSc, aDisplayListBuilder, aItem,
-                            aHasActivePrecedingSibling);
+        return AssessBounds(aSc, aDisplayListBuilder, aItem, aManager,
+                            aHasActivePrecedingSibling,
+                            /* aSizeByArea = */ false);
       }
 
       return ItemActivity::No;
@@ -1515,7 +1569,7 @@ void Grouper::ConstructGroups(nsDisplayListBuilder* aDisplayListBuilder,
       ConstructItemInsideInactive(aCommandBuilder, aBuilder, aResources,
                                   currentGroup, item, aSc, &isInvisible);
       if (!isInvisible) {
-        // Invisible items don't count.
+        // Invisible and empty items don't count.
         isFirst = false;
       }
     }
@@ -1575,6 +1629,9 @@ bool Grouper::ConstructItemInsideInactive(
   // still
   bool invalidated = aGroup->ComputeGeometryChange(aItem, data, mTransform,
                                                    mDisplayListBuilder);
+  if (data->mRect.IsEmpty()) {
+    *aOutIsInvisible = true;
+  }
 
   // Temporarily restrict the image bounds to the bounds of the container so
   // that clipped children within the container know about the clip. This
@@ -1784,6 +1841,13 @@ void WebRenderCommandBuilder::DoGroupingForDisplayList(
   ScrollableLayerGuid::ViewID scrollId = ScrollableLayerGuid::NULL_SCROLL_ID;
   if (const ActiveScrolledRoot* asr = aWrappingItem->GetActiveScrolledRoot()) {
     scrollId = asr->GetNearestScrollASRViewId();
+  }
+
+  // Nested groups, for example under an active transform, share the budget of
+  // the outermost group of the root.
+  if (mSVGBlobBudget.mRootArea == 0 && !visibleRect.IsEmpty()) {
+    mSVGBlobBudget.mRootArea =
+        uint64_t(visibleRect.width) * uint64_t(visibleRect.height);
   }
 
   g.mAppUnitsPerDevPixel = appUnitsPerDevPixel;
@@ -2296,7 +2360,10 @@ void WebRenderCommandBuilder::CreateWebRenderCommandsFromDisplayList(
 
     {  // scope restoreDoGrouping
       AutoRestore<bool> restoreDoGrouping(mDoGrouping);
+      Maybe<AutoRestore<SVGBlobBudget>> restoreBlobBudget;
       if (itemType == DisplayItemType::TYPE_SVG_WRAPPER) {
+        restoreBlobBudget.emplace(mSVGBlobBudget);
+        mSVGBlobBudget = SVGBlobBudget();
         // Inside an <svg>, all display items that are not LAYER_ACTIVE wrapper
         // display items (like animated transforms / opacity) share the same
         // animated geometry root, so we can combine subsequent items of that
