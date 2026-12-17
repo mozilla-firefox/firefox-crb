@@ -1107,6 +1107,10 @@ already_AddRefed<ImageBitmap> ImageBitmap::CreateImageBitmapInternal(
        aCropRect.isSome()) ||
       aMustCopy) {
     dataSurface = surface->GetDataSurface();
+    if (NS_WARN_IF(!dataSurface)) {
+      aRv.ThrowInvalidStateError("Failed to get data surface");
+      return nullptr;
+    }
 
     dataSurface = CropAndCopyDataSourceSurface(dataSurface, cropRect);
     if (NS_WARN_IF(!dataSurface)) {
