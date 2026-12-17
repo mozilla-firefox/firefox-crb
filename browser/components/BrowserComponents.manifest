@@ -57,7 +57,7 @@ category browser-window-domcontentloaded chrome://browser/content/browser.js Fir
 category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
 category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
 category browser-window-load-before-sessionstore-init chrome://browser/content/sidebar/browser-sidebar.js SidebarController.init
-category browser-window-load-before-sessionstore-init chrome://browser/content/downloads/indicator.js DownloadsButton.init
+category browser-window-load-before-sessionstore-init moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs DownloadsButton.init
 
 # The category manager uses the entry name (the URL below) as a unique key
 # per category, so consumers sharing the same module need a `#<id>` suffix
@@ -96,7 +96,7 @@ category browser-window-delayed-startup chrome://browser/content/browser-places.
 category browser-window-delayed-startup chrome://browser/content/browser.js#ctrlTab ctrlTab.observePref
 # The object handling the downloads indicator is initialized here in the delayed startup function,
 # but the actual indicator element is not loaded unless there are downloads to be displayed.
-category browser-window-delayed-startup chrome://browser/content/downloads/indicator.js DownloadsButton.initializeIndicator
+category browser-window-delayed-startup moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs DownloadsButton.initializeIndicator
 category browser-window-delayed-startup chrome://browser/content/browser-fullScreenAndPointerLock.js FullScreen.init
 #ifdef MOZ_DATA_REPORTING
 category browser-window-delayed-startup moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs DataNotificationInfoBar.init
@@ -142,7 +142,7 @@ category browser-window-unload-begin moz-src:///browser/themes/ToolbarIconColor.
 category browser-window-unload-begin moz-src:///browser/components/reportbrokensite/ReportBrokenSite.sys.mjs ReportBrokenSite.uninit
 category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
 
-category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
+category browser-window-unload moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs DownloadsButton.uninit
 category browser-window-unload chrome://browser/content/sidebar/browser-sidebar.js SidebarController.uninit
 category browser-window-unload chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.uninit
 category browser-window-unload moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.uninitWindow

@@ -22,7 +22,15 @@
  * handles the user interaction events raised by the widget.
  */
 
-"use strict";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+  CustomizableUI:
+    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  DownloadsCommon:
+    "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
+});
 
 // DownloadsButton
 
@@ -33,7 +41,47 @@
  * customization palette, or a neutral view as a temporary anchor for the
  * downloads panel.
  */
-class DownloadsButtonController {
+export class DownloadsButton {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {DownloadsButton} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = DownloadsButton.#instances.get(window);
+    if (!instance) {
+      instance = new DownloadsButton(window);
+      DownloadsButton.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    DownloadsButton.forWindow(window).init();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static initializeIndicator(window) {
+    DownloadsButton.forWindow(window).initializeIndicator();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    let instance = DownloadsButton.#instances.get(window);
+    if (instance) {
+      instance.uninit();
+      DownloadsButton.#instances.delete(window);
+    }
+  }
+
   #window;
 
   /**
@@ -72,7 +120,7 @@ class DownloadsButtonController {
    *       startup time.
    */
   initializeIndicator() {
-    this.#window.DownloadsIndicatorView.ensureInitialized();
+    DownloadsIndicatorView.forWindow(this.#window).ensureInitialized();
   }
 
   /**
@@ -82,8 +130,9 @@ class DownloadsButtonController {
    * @return Anchor element, or null if the indicator is not visible.
    */
   #getAnchorInternal() {
-    let { DownloadsIndicatorView, isElementVisible } = this.#window;
-    let indicator = DownloadsIndicatorView.indicator;
+    let { isElementVisible } = this.#window;
+    let view = DownloadsIndicatorView.forWindow(this.#window);
+    let indicator = view.indicator;
     if (!indicator) {
       // Exit now if the button is not in the document.
       return null;
@@ -91,16 +140,16 @@ class DownloadsButtonController {
 
     indicator.open = this.#anchorRequested;
 
-    let widget = CustomizableUI.getWidget("downloads-button");
+    let widget = lazy.CustomizableUI.getWidget("downloads-button");
     // Determine if the indicator is located on an invisible toolbar.
     if (
       !isElementVisible(indicator.parentNode) &&
-      widget.areaType == CustomizableUI.TYPE_TOOLBAR
+      widget.areaType == lazy.CustomizableUI.TYPE_TOOLBAR
     ) {
       return null;
     }
 
-    return DownloadsIndicatorView.indicatorAnchor;
+    return view.indicatorAnchor;
   }
 
   /**
@@ -167,7 +216,7 @@ class DownloadsButtonController {
   }
 
   startAutoHide() {
-    if (this.#window.DownloadsIndicatorView.hasDownloads) {
+    if (DownloadsIndicatorView.forWindow(this.#window).hasDownloads) {
       this.unhide();
     } else {
       this.hide();
@@ -219,7 +268,7 @@ class DownloadsButtonController {
     if (win == this.#window) {
       this.#customizing = false;
       this.checkForAutoHide();
-      this.#window.DownloadsIndicatorView.afterCustomize();
+      DownloadsIndicatorView.forWindow(this.#window).afterCustomize();
     }
   }
 
@@ -232,12 +281,12 @@ class DownloadsButtonController {
       this.checkForAutoHide.bind(this)
     );
 
-    CustomizableUI.addListener(this);
+    lazy.CustomizableUI.addListener(this);
     this.checkForAutoHide();
   }
 
   uninit() {
-    CustomizableUI.removeListener(this);
+    lazy.CustomizableUI.removeListener(this);
   }
 
   get #navBar() {
@@ -248,12 +297,6 @@ class DownloadsButtonController {
   }
 }
 
-Object.defineProperty(this, "DownloadsButton", {
-  value: new DownloadsButtonController(window),
-  enumerable: true,
-  writable: false,
-});
-
 // DownloadsIndicatorView
 
 /**
@@ -262,7 +305,22 @@ Object.defineProperty(this, "DownloadsButton", {
  * removed from the toolbars and only used as a temporary anchor.  In addition,
  * handles the user interaction events raised by the widget.
  */
-class DownloadsIndicatorViewController {
+export class DownloadsIndicatorView {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {DownloadsIndicatorView} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = DownloadsIndicatorView.#instances.get(window);
+    if (!instance) {
+      instance = new DownloadsIndicatorView(window);
+      DownloadsIndicatorView.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
   #window;
 
   /**
@@ -295,7 +353,7 @@ class DownloadsIndicatorViewController {
 
   #progressRaf = null;
 
-  #attention = DownloadsCommon.ATTENTION_NONE;
+  #attention = lazy.DownloadsCommon.ATTENTION_NONE;
 
   #indicator = null;
 
@@ -320,7 +378,7 @@ class DownloadsIndicatorViewController {
 
     this.#window.addEventListener("unload", this);
     this.#window.addEventListener("visibilitychange", this);
-    DownloadsCommon.getIndicatorData(this.#window).addView(this);
+    lazy.DownloadsCommon.getIndicatorData(this.#window).addView(this);
   }
 
   /**
@@ -334,12 +392,12 @@ class DownloadsIndicatorViewController {
 
     this.#window.removeEventListener("unload", this);
     this.#window.removeEventListener("visibilitychange", this);
-    DownloadsCommon.getIndicatorData(this.#window).removeView(this);
+    lazy.DownloadsCommon.getIndicatorData(this.#window).removeView(this);
 
     // Reset the view properties, so that a neutral indicator is displayed if we
     // are visible only temporarily as an anchor.
     this.percentComplete = 0;
-    this.attention = DownloadsCommon.ATTENTION_NONE;
+    this.attention = lazy.DownloadsCommon.ATTENTION_NONE;
   }
 
   /**
@@ -353,7 +411,7 @@ class DownloadsIndicatorViewController {
 
     // If we don't have a _placeholder, there's no chance that everything
     // will load correctly: bail (and don't set #operational to true!)
-    if (!this.#window.DownloadsButton._placeholder) {
+    if (!DownloadsButton.forWindow(this.#window)._placeholder) {
       return;
     }
 
@@ -362,7 +420,7 @@ class DownloadsIndicatorViewController {
     // If the view is initialized, we need to update the elements now that
     // they are finally available in the document.
     if (this.#initialized) {
-      DownloadsCommon.getIndicatorData(this.#window).refreshView(this);
+      lazy.DownloadsCommon.getIndicatorData(this.#window).refreshView(this);
     }
   }
 
@@ -398,9 +456,8 @@ class DownloadsIndicatorViewController {
    *        Set to "start" for new downloads, "finish" for completed downloads.
    */
   #showNotification(aType) {
-    let { DownloadsButton, isElementVisible, requestAnimationFrame } =
-      this.#window;
-    let anchor = DownloadsButton._placeholder;
+    let { isElementVisible, requestAnimationFrame } = this.#window;
+    let anchor = DownloadsButton.forWindow(this.#window)._placeholder;
     if (!anchor || !isElementVisible(anchor.parentNode)) {
       // Our container isn't visible, so can't show the animation:
       return;
@@ -473,17 +530,17 @@ class DownloadsIndicatorViewController {
    * downloads to be displayed.
    */
   set hasDownloads(aValue) {
-    let { DownloadsButton } = this.#window;
+    let button = DownloadsButton.forWindow(this.#window);
     if (this.#hasDownloads != aValue || (!this.#operational && aValue)) {
       this.#hasDownloads = aValue;
 
       // If there is at least one download, ensure that the view elements are
       // operational
       if (aValue) {
-        this.#wasHidden = DownloadsButton.unhide();
+        this.#wasHidden = button.unhide();
         this.#ensureOperational();
       } else {
-        DownloadsButton.checkForAutoHide();
+        button.checkForAutoHide();
       }
     }
   }
@@ -558,19 +615,19 @@ class DownloadsIndicatorViewController {
   #refreshAttention() {
     // Check if the downloads button is in the menu panel, to determine which
     // button needs to get a badge.
-    let widgetGroup = CustomizableUI.getWidget("downloads-button");
-    let inMenu = widgetGroup.areaType == CustomizableUI.TYPE_PANEL;
+    let widgetGroup = lazy.CustomizableUI.getWidget("downloads-button");
+    let inMenu = widgetGroup.areaType == lazy.CustomizableUI.TYPE_PANEL;
 
     // For arrow-Styled indicator, suppress success attention if we have
     // progress in toolbar
     let suppressAttention =
       !inMenu &&
-      this.#attention == DownloadsCommon.ATTENTION_SUCCESS &&
+      this.#attention == lazy.DownloadsCommon.ATTENTION_SUCCESS &&
       this.#percentComplete >= 0;
 
     if (
       suppressAttention ||
-      this.#attention == DownloadsCommon.ATTENTION_NONE
+      this.#attention == lazy.DownloadsCommon.ATTENTION_NONE
     ) {
       this.indicator.removeAttribute("attention");
     } else {
@@ -597,7 +654,7 @@ class DownloadsIndicatorViewController {
       // we don't want to bring up the panel when ctrl key is pressed.
       (aEvent.type == "mousedown" &&
         (aEvent.button != 0 ||
-          (AppConstants.platform == "macosx" && aEvent.ctrlKey))) ||
+          (lazy.AppConstants.platform == "macosx" && aEvent.ctrlKey))) ||
       (aEvent.type == "keypress" && aEvent.key != " " && aEvent.key != "Enter")
     ) {
       return;
@@ -667,8 +724,8 @@ class DownloadsIndicatorViewController {
   }
 
   get indicatorAnchor() {
-    let widgetGroup = CustomizableUI.getWidget("downloads-button");
-    if (widgetGroup.areaType == CustomizableUI.TYPE_PANEL) {
+    let widgetGroup = lazy.CustomizableUI.getWidget("downloads-button");
+    if (widgetGroup.areaType == lazy.CustomizableUI.TYPE_PANEL) {
       let overflowIcon = widgetGroup.forWindow(this.#window).anchor;
       return overflowIcon.icon;
     }
@@ -704,9 +761,3 @@ class DownloadsIndicatorViewController {
     }
   }
 }
-
-Object.defineProperty(this, "DownloadsIndicatorView", {
-  value: new DownloadsIndicatorViewController(window),
-  enumerable: true,
-  writable: false,
-});

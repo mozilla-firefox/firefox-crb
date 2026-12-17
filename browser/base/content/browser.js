@@ -256,11 +256,18 @@ XPCOMUtils.defineLazyScriptGetter(
   ],
   "chrome://browser/content/downloads/downloads.js"
 );
-XPCOMUtils.defineLazyScriptGetter(
-  this,
-  ["DownloadsButton", "DownloadsIndicatorView"],
-  "chrome://browser/content/downloads/indicator.js"
-);
+ChromeUtils.defineLazyGetter(this, "DownloadsButton", () => {
+  let { DownloadsButton } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs"
+  );
+  return DownloadsButton.forWindow(window);
+});
+ChromeUtils.defineLazyGetter(this, "DownloadsIndicatorView", () => {
+  let { DownloadsIndicatorView } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs"
+  );
+  return DownloadsIndicatorView.forWindow(window);
+});
 XPCOMUtils.defineLazyScriptGetter(
   this,
   "gEditItemOverlay",
