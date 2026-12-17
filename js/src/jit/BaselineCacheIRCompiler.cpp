@@ -788,6 +788,15 @@ bool BaselineCacheIRCompiler::emitFrameIsConstructingResult() {
   return true;
 }
 
+bool BaselineCacheIRCompiler::emitLoadFrameCallee(ObjOperandId resultId) {
+  JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
+
+  Register reg = allocator.defineRegister(masm, resultId);
+  Address tokenAddr(baselineFrameReg(), JitFrameLayout::offsetOfCalleeToken());
+  masm.loadFunctionFromCalleeToken(tokenAddr, reg);
+  return true;
+}
+
 bool BaselineCacheIRCompiler::emitLoadConstantStringResult(uint32_t strOffset) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
   AutoOutputRegister output(*this);

@@ -17413,11 +17413,18 @@ AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
   }
 
   // Self-hosted generators always use the default prototype. Otherwise the
-  // callee's .prototype determines the generator's shape, so don't attach.
-  // TODO(bug 2063952): Attach for user-defined generators too.
+  // callee's .prototype determines the generator's shape, so it's guarded
+  // below.
   JSFunction* callee = &generator_->callee();
+  Maybe<PropertyInfo> prototypeProp;
   if (!callee->isSelfHostedBuiltin()) {
-    return AttachDecision::NoAction;
+    // Creating the generator just resolved .prototype.
+    prototypeProp = callee->lookupPure(cx_->names().prototype);
+    MOZ_ASSERT(prototypeProp.isSome());
+    MOZ_ASSERT(prototypeProp->isDataProperty() &&
+               !prototypeProp->configurable());
+    MOZ_RELEASE_ASSERT(prototypeProp->slot() >= callee->numFixedSlots(),
+                       "GuardDynamicSlot ops expect a dynamic slot");
   }
 
 #ifdef DEBUG
@@ -17425,6 +17432,22 @@ AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
   writer.assertNoAllocationMetadataBuilder(
       cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
+
+  if (prototypeProp.isSome()) {
+    ObjOperandId calleeId = writer.loadFrameCallee();
+    writer.guardShape(calleeId, callee->shape());
+
+    uint32_t slot = prototypeProp->slot();
+    uint32_t dynamicSlot = slot - callee->numFixedSlots();
+    const Value& prototype = callee->getSlot(slot);
+    if (prototype.isObject()) {
+      ObjOperandId prototypeId = writer.loadObject(&prototype.toObject());
+      writer.guardDynamicSlotIsSpecificObject(calleeId, prototypeId,
+                                              dynamicSlot);
+    } else {
+      writer.guardDynamicSlotIsNotObject(calleeId, dynamicSlot);
+    }
+  }
 
   gc::AllocKind allocKind = generator_->allocKindForTenure();
   CheckStubMatchesGeneratorLayout(generator_, allocKind);
