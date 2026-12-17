@@ -2661,6 +2661,15 @@
   cost_estimate: 1
   args:
 
+# Load the callee of the frame running this IC. Only valid in function frames:
+# module and global frames don't have a callee function.
+- name: LoadFrameCallee
+  shared: false
+  transpile: true
+  cost_estimate: 1
+  args:
+    result: ObjId
+
 - name: LoadObjectResult
   shared: true
   transpile: true

@@ -1384,6 +1384,10 @@ bool IonCacheIRCompiler::emitFrameIsConstructingResult() {
   MOZ_CRASH("Baseline-specific op");
 }
 
+bool IonCacheIRCompiler::emitLoadFrameCallee(ObjOperandId resultId) {
+  MOZ_CRASH("Baseline-specific op");
+}
+
 bool IonCacheIRCompiler::emitLoadConstantStringResult(uint32_t strOffset) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
   MOZ_CRASH("not used in ion");
