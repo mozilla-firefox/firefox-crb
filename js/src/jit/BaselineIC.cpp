@@ -29,6 +29,7 @@
 #include "vm/BytecodeLocation.h"
 #include "vm/BytecodeUtil.h"
 #include "vm/EqualityOperations.h"
+#include "vm/GeneratorObject.h"
 #include "vm/JSFunction.h"
 #include "vm/JSScript.h"
 #include "vm/Opcodes.h"
@@ -286,6 +287,8 @@ class MOZ_STATIC_CLASS OpToFallbackKindTable {
     setKind(JSOp::CloneObject, BaselineICFallbackKind::CloneObject);
 
     setKind(JSOp::Lambda, BaselineICFallbackKind::Lambda);
+
+    setKind(JSOp::Generator, BaselineICFallbackKind::NewGenerator);
 
     setKind(JSOp::InitElem, BaselineICFallbackKind::SetElem);
     setKind(JSOp::InitHiddenElem, BaselineICFallbackKind::SetElem);
@@ -2669,6 +2672,36 @@ bool FallbackICCodeCompiler::emit_Lambda() {
   using Fn =
       bool (*)(JSContext*, BaselineFrame*, ICFallbackStub*, MutableHandleValue);
   return tailCallVM<Fn, DoLambdaFallback>(masm);
+}
+
+//
+// NewGenerator_Fallback
+//
+
+bool DoNewGeneratorFallback(JSContext* cx, BaselineFrame* frame,
+                            ICFallbackStub* stub, MutableHandleValue res) {
+  stub->incrementEnteredCount();
+  MaybeNotifyWarp(frame->outerScript(), stub);
+  FallbackICSpew(cx, stub, "NewGenerator");
+
+  JSObject* obj = AbstractGeneratorObject::createFromFrame(cx, frame);
+  if (!obj) {
+    return false;
+  }
+
+  res.setObject(*obj);
+  return true;
+}
+
+bool FallbackICCodeCompiler::emit_NewGenerator() {
+  EmitRestoreTailCallReg(masm);
+
+  masm.push(ICStubReg);
+  masm.pushBaselineFramePtr(FramePointer, R0.scratchReg());
+
+  using Fn =
+      bool (*)(JSContext*, BaselineFrame*, ICFallbackStub*, MutableHandleValue);
+  return tailCallVM<Fn, DoNewGeneratorFallback>(masm);
 }
 
 //
