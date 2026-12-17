@@ -14,7 +14,11 @@ from mozdevice import ADBError
 from condprof.tests import fakearsenic
 
 from condprof import android  # isort: skip
-from condprof.util import DEFAULT_PREFS  # isort: skip
+from condprof.util import (  # isort: skip
+    ANDROID_STAGING_DIR,
+    DEFAULT_PREFS,
+    default_remote_test_root,
+)
 
 APP = "org.mozilla.geckoview_example"
 
@@ -47,6 +51,7 @@ class FakeDevice:
 
     def shell_output(self, cmd):
         self._record("shell_output", cmd)
+        return ""
 
     def shell(self, cmd, stdout_callback=None):
         self._record("shell", cmd)
@@ -60,6 +65,12 @@ class FakeDevice:
 
     def chmod(self, path, recursive=False):
         self._record("chmod", path)
+
+    def mkdir(self, path, parents=False):
+        self._record("mkdir", path)
+
+    def cp(self, source, destination, recursive=False):
+        self._record("cp", source, destination)
 
     def exists(self, path):
         return "exists" not in self.fail
@@ -452,6 +463,69 @@ def test_env_check_session_leaves_session_open(env):
     session = Session()
     env.check_session(session)
     assert asyncio.run(session.close()) is None
+
+
+class _RootDevice:
+    def __init__(self, rooted, external="/storage/emulated/0\n"):
+        self.is_rooted = rooted
+        self.external = external
+        self.calls = 0
+
+    def shell_output(self, cmd):
+        self.calls += 1
+        return self.external
+
+
+def test_default_remote_test_root_unrooted_uses_download_dir():
+    assert (
+        default_remote_test_root(_RootDevice(False), "org.mozilla.fenix")
+        == "/storage/emulated/0/Download/condprof"
+    )
+
+
+def test_default_remote_test_root_rooted_uses_app_data_dir():
+    device = _RootDevice(True)
+    assert (
+        default_remote_test_root(device, "org.mozilla.fenix")
+        == "/data/data/org.mozilla.fenix/test_root"
+    )
+    assert device.calls == 0
+
+
+def test_default_remote_test_root_missing_external_storage_defaults_to_sdcard():
+    assert (
+        default_remote_test_root(_RootDevice(False, ""), "org.mozilla.fenix")
+        == "/sdcard/Download/condprof"
+    )
+
+
+def _data_device():
+    device = android.AndroidDevice("org.mozilla.fenix")
+    device.device = FakeDevice()
+    device.remote_test_root = "/data/data/org.mozilla.fenix/test_root"
+    device.remote_profile = device.remote_test_root + "/profile"
+    return device
+
+
+def test_push_into_app_data_is_staged():
+    device = _data_device()
+    device._push(device.device, "/tmp/user.js", device.remote_profile + "/user.js")
+    staging = ANDROID_STAGING_DIR
+    assert device.device.calls == [
+        ("rm", staging),
+        ("push", "/tmp/user.js", staging),
+        ("mkdir", device.remote_profile),
+        ("cp", staging, device.remote_profile + "/user.js"),
+        ("chmod", device.remote_profile + "/user.js"),
+        ("rm", staging),
+    ]
+
+
+def test_push_outside_app_data_is_direct():
+    device = android.AndroidDevice(APP)
+    device.device = FakeDevice()
+    device._push(device.device, "/tmp/profile", "/sdcard/Download/profile")
+    assert device.device.calls == [("push", "/tmp/profile", "/sdcard/Download/profile")]
 
 
 def test_relaunch_pushes_user_js_and_launches(tmp_path, no_sleep):

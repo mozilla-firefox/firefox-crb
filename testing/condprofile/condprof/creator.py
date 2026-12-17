@@ -58,7 +58,7 @@ class ProfileCreator:
         force_new,
         env,
         skip_logs=False,
-        remote_test_root="/sdcard/test_root/",
+        remote_test_root=None,
     ):
         self.env = env
         self.scenario = scenario
