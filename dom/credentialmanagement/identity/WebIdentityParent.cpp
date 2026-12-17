@@ -137,22 +137,6 @@ mozilla::ipc::IPCResult WebIdentityParent::RecvResolveContinuationWindow(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult WebIdentityParent::RecvIsActiveContinuationWindow(
-    const IsActiveContinuationWindowResolver& aResolver) {
-  if (!StaticPrefs::dom_security_credentialmanagement_identity_enabled()) {
-    aResolver(false);
-    return IPC_OK();
-  }
-  IdentityCredentialRequestManager* requestManager =
-      IdentityCredentialRequestManager::GetInstance();
-  if (!requestManager) {
-    aResolver(false);
-    return IPC_OK();
-  }
-  aResolver(requestManager->IsActivePopup(this));
-  return IPC_OK();
-}
-
 namespace identity {
 
 nsresult CanSilentlyCollect(nsIPrincipal* aPrincipal,

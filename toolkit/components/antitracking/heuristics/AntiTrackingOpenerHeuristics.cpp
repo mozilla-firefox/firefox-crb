@@ -7,18 +7,15 @@
 #include "ContentBlockingNotifier.h"
 #include "StorageAccessAPIHelper.h"
 
-#include "mozilla/MozPromise.h"
 #include "mozilla/StaticPrefs_privacy.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
-#include "mozilla/dom/WebIdentityHandler.h"
 #include "nsContentUtils.h"
 #include "nsGlobalWindowOuter.h"
 #include "nsICookieJarSettings.h"
 #include "nsIURI.h"
 #include "nsPIDOMWindow.h"
 #include "nsPIDOMWindowInlines.h"
-#include "nsThreadUtils.h"
 
 namespace mozilla {
 
@@ -98,29 +95,22 @@ void MaybeAllowStorageForOpenerAfterUserInteraction(
     }
   }
 
-  RefPtr<dom::Document> doc(aDocument);
-  dom::WebIdentityHandler* identityHandler =
-      inner->GetOrCreateWebIdentityHandler();
-  MOZ_ASSERT(identityHandler);
-  identityHandler->IsContinuationWindow()->Then(
-      GetCurrentSerialEventTarget(), __func__,
-      [doc, openerBC, aHadPriorUserInteraction](
-          const MozPromise<bool, nsresult, true>::ResolveOrRejectValue&
-              result) {
-        if (!result.IsResolve() || !result.ResolveValue()) {
-          if (XRE_IsParentProcess()) {
-            (void)StorageAccessAPIHelper::AllowAccessForOnParentProcess(
-                doc->NodePrincipal(), openerBC,
-                ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
-                Some(aHadPriorUserInteraction));
-          } else {
-            (void)StorageAccessAPIHelper::AllowAccessForOnChildProcess(
-                doc->NodePrincipal(), openerBC,
-                ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
-                Some(aHadPriorUserInteraction));
-          }
-        }
-      });
+  dom::BrowsingContext* bc = aDocument->GetBrowsingContext();
+  if (!bc || bc->Top()->GetIsFedCMContinuationWindow()) {
+    return;
+  }
+
+  if (XRE_IsParentProcess()) {
+    (void)StorageAccessAPIHelper::AllowAccessForOnParentProcess(
+        aDocument->NodePrincipal(), openerBC,
+        ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
+        Some(aHadPriorUserInteraction));
+  } else {
+    (void)StorageAccessAPIHelper::AllowAccessForOnChildProcess(
+        aDocument->NodePrincipal(), openerBC,
+        ContentBlockingNotifier::eOpenerAfterUserInteraction, nullptr,
+        Some(aHadPriorUserInteraction));
+  }
 }
 
 }  // namespace mozilla

@@ -310,6 +310,7 @@ void CanonicalBrowsingContext::ReplacedBy(
   txn.SetIsMiniWindow(GetIsMiniWindow());
   txn.SetIsCaptivePortalTab(GetIsCaptivePortalTab());
   txn.SetHasSiblings(GetHasSiblings());
+  txn.SetIsFedCMContinuationWindow(GetIsFedCMContinuationWindow());
   txn.SetTopLevelCreatedByWebContent(GetTopLevelCreatedByWebContent());
   txn.SetHistoryID(GetHistoryID());
   txn.SetExplicitActive(GetExplicitActive());

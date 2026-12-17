@@ -70,6 +70,12 @@ IdentityCredentialRequestManager::GetTokenFromPopup(
           // There really shouldn't be more than one request per top window
           MOZ_ASSERT(!self->mPendingTokenRequests.Contains(chromeBC->Id()));
 
+          if (NS_FAILED(bc.get_canonical()->Top()->SetIsFedCMContinuationWindow(
+                  true))) {
+            result->Reject(NS_ERROR_DOM_NETWORK_ERR, __func__);
+            return;
+          }
+
           // Insert a refptr to the promise so we can settle it later, and we
           // can find it by the BC id!
           self->mPendingTokenRequests.InsertOrUpdate(chromeBC->Id(), result);
@@ -126,6 +132,7 @@ nsresult IdentityCredentialRequestManager::MaybeResolvePopup(
   if (!pendingPromise.isSome()) {
     return NS_ERROR_DOM_NOT_ALLOWED_ERR;
   }
+  (void)bc->Top()->SetIsFedCMContinuationWindow(false);
   // Convert the Optional to a Maybe and send a successful response to the RP
   // window that opened this popup.
   Maybe<nsCString> overrideAccountId = Nothing();
@@ -135,26 +142,6 @@ nsresult IdentityCredentialRequestManager::MaybeResolvePopup(
   pendingPromise.value()->Resolve(std::make_tuple(aToken, overrideAccountId),
                                   __func__);
   return NS_OK;
-}
-
-bool IdentityCredentialRequestManager::IsActivePopup(
-    dom::WebIdentityParent* aPopupWindow) {
-  dom::WindowGlobalParent* manager =
-      static_cast<dom::WindowGlobalParent*>(aPopupWindow->Manager());
-  if (!manager) {
-    return false;
-  }
-  dom::CanonicalBrowsingContext* bc = manager->BrowsingContext();
-  if (!bc) {
-    return false;
-  }
-  // Transform the BC ID into its top-chrome-window-bc, so we have
-  // something stable through navigation and can listen for the popup's close.
-  dom::CanonicalBrowsingContext* chromeBC = bc->TopCrossChromeBoundary();
-  if (!chromeBC) {
-    return false;
-  }
-  return mPendingTokenRequests.Contains(chromeBC->Id());
 }
 
 }  // namespace mozilla

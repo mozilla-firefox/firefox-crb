@@ -161,6 +161,10 @@ struct EmbedderColorSchemes {
    * parent window. Used to determine if a given BC is allowed to resize       \
    * and/or move the window or not. */                                         \
   FIELD(HasSiblings, bool, {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})  \
+  /* Whether this is a FedCM continuation window, which the identity provider  \
+   * shows while the relying party waits for a credential. */                  \
+  FIELD(IsFedCMContinuationWindow, bool,                                       \
+        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
   /* Indicate that whether we should delay media playback, which would only    \
      be done on an unvisited tab. And this should only be used on the top      \
      level browsing contexts */                                                \
