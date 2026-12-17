@@ -553,6 +553,10 @@ class _SessionStore {
   // whether the last window was closed and should be restored
   #restoreLastWindow = false;
 
+  // whether #restoreLastWindow reopens all tabs of the window, not only the
+  // pinned tabs. This is true when a private window stayed open.
+  #restoreFullLastWindow = false;
+
   // whether we should restore last session on the next launch
   // of a regular Firefox window. This scenario is triggered
   // when a user closes all regular Firefox windows but the session is not over
@@ -1942,6 +1946,10 @@ class _SessionStore {
     } else if (!this.#isWindowLoaded(aWindow)) {
       // We want to restore windows after all windows have opened (since bug
       // 1034036), so bail out here.
+      if (isRegularWindow) {
+        this.#restoreLastWindow = false;
+        this.#restoreFullLastWindow = false;
+      }
       return;
       // The user opened another window that is not a popup, private window, or web app,
       // after starting up with a single private or web app window.
@@ -1968,10 +1976,8 @@ class _SessionStore {
       this.#deferredInitialState = null;
     } else if (
       this.#restoreLastWindow &&
-      aWindow.toolbar.visible &&
-      this.#closedWindows.length &&
-      !isPrivateWindow &&
-      !isMiniWindow
+      isRegularWindow &&
+      this.#closedWindows.length
     ) {
       // default to the most-recently closed window
       // don't use popup windows
@@ -1988,10 +1994,11 @@ class _SessionStore {
 
       if (closedWindowState) {
         let newWindowState;
-        if (
-          AppConstants.platform == "macosx" ||
-          !lazy.SessionStartup.willRestore()
-        ) {
+        let pinnedTabsOnly = this.#restoreFullLastWindow
+          ? !this.willAutoRestore
+          : AppConstants.platform == "macosx" ||
+            !lazy.SessionStartup.willRestore();
+        if (pinnedTabsOnly) {
           // We want to split the window up into pinned tabs and unpinned tabs.
           // Pinned tabs should be restored. If there are any remaining tabs,
           // they should be added back to #closedWindows.
@@ -2070,11 +2077,12 @@ class _SessionStore {
       this.#shouldRestoreLastSession = false;
     }
 
-    if (this.#restoreLastWindow && aWindow.toolbar.visible && !isMiniWindow) {
+    if (this.#restoreLastWindow && isRegularWindow) {
       // always reset (if not a popup window)
       // we don't want to restore a window directly after, for example,
       // undoCloseWindow was executed.
       this.#restoreLastWindow = false;
+      this.#restoreFullLastWindow = false;
     }
   }
 
@@ -2293,8 +2301,17 @@ class _SessionStore {
         `onClose, closing window isLastRegularWindow? ${isLastRegularWindow}`
       );
 
+      let closesLastRegularWindow =
+        isLastRegularWindow &&
+        !winData.isTaskbarTab &&
+        !winData.isPrivate &&
+        !winData.isMiniWindow;
+
       let taskbarTabsRemains = Object.values(this.#windows).some(
         wData => wData.isTaskbarTab
+      );
+      let privateWindowsRemain = Object.values(this.#windows).some(
+        wData => wData.isPrivate
       );
 
       // Closing the last regular Firefox window with
@@ -2304,10 +2321,7 @@ class _SessionStore {
       // is opened.
       if (
         Services.prefs.getBoolPref("browser.taskbarTabs.enabled", false) &&
-        isLastRegularWindow &&
-        !winData.isTaskbarTab &&
-        !winData.isPrivate &&
-        !winData.isMiniWindow &&
+        closesLastRegularWindow &&
         taskbarTabsRemains
       ) {
         // If the setting is enabled, Firefox should auto-restore
@@ -2324,6 +2338,11 @@ class _SessionStore {
         lazy.PrivacyFilter.filterPrivateWindowsAndTabs(savedState);
         LastSession.setState(savedState);
         this.#restoreWithoutRestart = true;
+      } else if (closesLastRegularWindow && privateWindowsRemain) {
+        // The private windows keep the session alive. Reopen this window
+        // when the next regular window opens.
+        this.#restoreLastWindow = true;
+        this.#restoreFullLastWindow = true;
       }
 
       // clear this window from the list, since it has definitely been closed.
@@ -2767,6 +2786,7 @@ class _SessionStore {
     // do not account for pref(resume_session_once) at this point, as it might be
     // set by another observer getting this notice after us
     this.#restoreLastWindow = true;
+    this.#restoreFullLastWindow = false;
   }
 
   /**
