@@ -48,6 +48,28 @@ class TabsTrayStoreReducerTest {
     }
 
     @Test
+    fun `GIVEN signed out WHEN UpdateIsSignedIn is true THEN isSignedIn is true`() {
+        val resultState =
+            TabsTrayReducer.reduce(
+                TabsTrayState(sync = TabsTrayState.SyncState(isSignedIn = false)),
+                TabsTrayAction.UpdateIsSignedIn(isSignedIn = true),
+            )
+
+        assertTrue(resultState.sync.isSignedIn)
+    }
+
+    @Test
+    fun `GIVEN signed in WHEN UpdateIsSignedIn is false THEN isSignedIn is false`() {
+        val resultState =
+            TabsTrayReducer.reduce(
+                TabsTrayState(sync = TabsTrayState.SyncState(isSignedIn = true)),
+                TabsTrayAction.UpdateIsSignedIn(isSignedIn = false),
+            )
+
+        assertFalse(resultState.sync.isSignedIn)
+    }
+
+    @Test
     fun `WHEN PageSelected THEN the selected page is updated`() {
         val resultState =
             TabsTrayReducer.reduce(
