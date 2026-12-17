@@ -8,9 +8,11 @@ from condprof.scenarii.full import full
 from condprof.scenarii.settled import settled
 from condprof.scenarii.settled2 import settled2
 from condprof.scenarii.settled_youtube import settled_youtube
+from condprof.scenarii.storage_initialization import storage_initialization
 
 scenarii = {
     "full": full,
+    "qm_init": storage_initialization,
     "settled": settled,
     "settled-youtube": settled_youtube,
     "settled2": settled2,
