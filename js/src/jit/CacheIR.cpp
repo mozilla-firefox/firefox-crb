@@ -67,6 +67,7 @@
 #include "vm/Watchtower.h"
 #include "wasm/WasmInstance.h"
 
+#include "gc/ObjectKind-inl.h"
 #include "jit/BaselineFrame-inl.h"
 #include "jit/MacroAssembler-inl.h"
 #include "vm/ArrayBufferObject-inl.h"
@@ -17330,6 +17331,54 @@ void NewGeneratorIRGenerator::trackAttached(const char* name) {
 #endif
 }
 
+#ifdef DEBUG
+// Assert that the objects created by the VM for |generator| match the objects
+// the generator stubs create. |generator| must not have run yet.
+static void AssertGeneratorMatchesStub(AbstractGeneratorObject* generator) {
+  auto assertFixedSlots = [](NativeObject* obj, auto expectedAtOffset) {
+    MOZ_ASSERT(obj->numDynamicSlots() == 0);
+    for (uint32_t i = 0; i < obj->slotSpan(); i++) {
+      MOZ_ASSERT(obj->getFixedSlot(i) ==
+                 expectedAtOffset(NativeObject::getFixedSlotOffset(i)));
+    }
+  };
+
+  assertFixedSlots(generator, [&](size_t offset) -> Value {
+    if (offset == AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()) {
+      return ObjectValue(generator->callee());
+    }
+    if (offset == AbstractGeneratorObject::offsetOfEnvironmentChainSlot()) {
+      return ObjectValue(generator->environmentChain());
+    }
+    if (offset == AbstractGeneratorObject::offsetOfStackStorageSlot()) {
+      return ObjectValue(generator->stackStorage());
+    }
+    return UndefinedValue();
+  });
+
+  MOZ_ASSERT(generator->stackStorage().getDenseInitializedLength() == 0);
+}
+#endif
+
+// Check that the stub's allocation matches |generator|'s layout: the alloc
+// kind fits the shape's fixed slots, the stub initializes the whole slot span,
+// and the stack storage has the capacity the macro assembler will allocate.
+static void CheckStubMatchesGeneratorLayout(AbstractGeneratorObject* generator,
+                                            gc::AllocKind allocKind) {
+  const JSClass* clasp = generator->getClass();
+  MOZ_RELEASE_ASSERT(allocKind == gc::GetGCObjectKind(clasp));
+  MOZ_RELEASE_ASSERT(generator->numFixedSlots() ==
+                     gc::GetGCKindSlots(allocKind));
+  MOZ_RELEASE_ASSERT(generator->slotSpan() == JSCLASS_RESERVED_SLOTS(clasp));
+
+  ArrayObject& stackStorage = generator->stackStorage();
+  MOZ_RELEASE_ASSERT(gc::CanUseFixedElementsForArray(stackStorage.length()));
+  MOZ_RELEASE_ASSERT(
+      stackStorage.getDenseCapacity() ==
+      gc::GetGCKindSlots(GuessArrayGCKind(stackStorage.length())) -
+          ObjectElements::VALUES_PER_HEADER);
+}
+
 bool NewGeneratorIRGenerator::canAllocateInline() const {
   // Module generators have no callee function.
   if (script_->isModule()) {
@@ -17372,11 +17421,13 @@ AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
   }
 
 #ifdef DEBUG
+  AssertGeneratorMatchesStub(generator_);
   writer.assertNoAllocationMetadataBuilder(
       cx_->realm()->addressOfHasAllocationMetadataBuilder());
 #endif
 
   gc::AllocKind allocKind = generator_->allocKindForTenure();
+  CheckStubMatchesGeneratorLayout(generator_, allocKind);
 
   ArrayObject& stackStorage = generator_->stackStorage();
   writer.newGeneratorObjectResult(allocKind, generator_->shape(),
