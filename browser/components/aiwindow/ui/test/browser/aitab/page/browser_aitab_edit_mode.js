@@ -301,6 +301,18 @@ describe("Smart Page edit mode", () => {
         "Focus returns to Edit page"
       );
     });
+
+    it("floats the header without the run date while editing", async () => {
+      const reading = await readState(browser);
+      Assert.ok(reading.eyebrow, "The run date is shown while reading");
+      Assert.ok(!reading.floating, "The header scrolls away while reading");
+
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      const editing = await readState(browser);
+      Assert.ok(!editing.eyebrow, "The run date is not shown while editing");
+      Assert.ok(editing.floating, "The header stays in view while editing");
+    });
   });
 });
 
@@ -359,6 +371,8 @@ function readState(browser) {
       saveDisabled: !!root
         .querySelector(".aitab-action-save")
         ?.hasAttribute("disabled"),
+      eyebrow: !!root.querySelector(".aitab-eyebrow"),
+      floating: content.getComputedStyle(header).position == "sticky",
     };
   });
 }
