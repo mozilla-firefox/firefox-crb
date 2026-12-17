@@ -1151,3 +1151,65 @@ BEGIN_TEST(testRootedRealm) {
   return true;
 }
 END_TEST(testRootedRealm)
+
+struct PlainStructWithGCFields {
+  JSObject* obj = nullptr;
+  JSString* str = nullptr;
+  int count = 0;
+};
+
+template <>
+struct JS::GCPolicy<PlainStructWithGCFields>
+    : public JS::FieldsGCPolicy<&PlainStructWithGCFields::obj,
+                                &PlainStructWithGCFields::str> {};
+
+static bool UsesHandles(JS::HandleObject obj, JS::MutableHandleString str) {
+  return obj && str;
+}
+
+BEGIN_TEST(testFieldsGCPolicy) {
+  using S = PlainStructWithGCFields;
+
+  JS::Rooted<S> rs(cx);
+  CHECK(!rs.get().obj);
+
+  rs.get().obj = JS_NewPlainObject(cx);
+  rs.get().str = JS_NewStringCopyZ(cx, "Hello");
+  rs.get().count = 7;
+  CHECK(js::gc::IsInsideNursery(rs.get().obj));
+
+  JS_GC(cx);
+
+  CHECK(!js::gc::IsInsideNursery(rs.get().obj));
+  CHECK(!js::gc::IsInsideNursery(rs.get().str));
+  CHECK(rs.get().count == 7);
+  CHECK(JS_DefineProperty(cx, rs[&S::obj], "foo", JS::UndefinedHandleValue,
+                          0));
+
+  JS::MutableHandle<S> mh(&rs);
+  CHECK(UsesHandles(mh[&S::obj], mh[&S::str]));
+
+  JS::Handle<S> h(rs);
+  JS::Handle<JSString*> hs = h[&S::str];
+  CHECK(hs == rs.get().str);
+
+  JSString* other = JS_NewStringCopyZ(cx, "other");
+  CHECK(other);
+  rs[&S::str].set(other);
+  CHECK(rs.get().str == other);
+
+  JS::RootedVector<S> vec(cx);
+  for (size_t i = 0; i < 10; i++) {
+    JSObject* obj = JS_NewPlainObject(cx);
+    CHECK(obj);
+    CHECK(vec.append(S{obj, nullptr, int(i)}));
+  }
+  JS_GC(cx);
+  for (size_t i = 0; i < 10; i++) {
+    CHECK(!js::gc::IsInsideNursery(vec[i][&S::obj]));
+    CHECK(vec[i].get().count == int(i));
+  }
+
+  return true;
+}
+END_TEST(testFieldsGCPolicy)

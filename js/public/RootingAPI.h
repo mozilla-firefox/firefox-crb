@@ -11,6 +11,7 @@
 #include "mozilla/LinkedList.h"
 #include "mozilla/Maybe.h"
 
+#include <concepts>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -121,8 +122,27 @@ class Nursery;
 template <typename T, typename Enable = void>
 struct BarrierMethods {};
 
+// For a rooted struct, wrapper[&S::field] gives a Handle (or MutableHandle) to
+// that field.
 template <typename Element, typename Wrapper, typename Enable = void>
-class WrappedPtrOperations {};
+class WrappedPtrOperations {
+ public:
+  template <typename F, typename C>
+    requires std::is_same_v<C, Element>
+  JS::Handle<F> operator[](F C::* member) const {
+    const Element& s = static_cast<const Wrapper*>(this)->get();
+    return JS::Handle<F>::fromMarkedLocation(&(s.*member));
+  }
+
+  template <typename F, typename C>
+    requires std::is_same_v<C, Element> && requires(Wrapper& w) {
+      { w.get() } -> std::same_as<Element&>;
+    }
+  JS::MutableHandle<F> operator[](F C::* member) {
+    Element& s = static_cast<Wrapper*>(this)->get();
+    return JS::MutableHandle<F>::fromMarkedLocation(&(s.*member));
+  }
+};
 
 template <typename Element, typename Wrapper>
 class MutableWrappedPtrOperations

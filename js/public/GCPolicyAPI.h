@@ -220,6 +220,69 @@ struct GCPolicy<std::pair<T1, T2>> : public GCPolicyBase<std::pair<T1, T2>> {
   }
 };
 
+namespace detail {
+template <typename M>
+struct MemberPointerTraits;
+template <typename C, typename F>
+struct MemberPointerTraits<F C::*> {
+  using Class = C;
+  using Field = F;
+};
+template <auto M>
+using MemberClass = typename MemberPointerTraits<decltype(M)>::Class;
+template <auto M>
+using MemberField = typename MemberPointerTraits<decltype(M)>::Field;
+}  // namespace detail
+
+// GC policy for a plain struct whose GC-relevant fields are listed as
+// pointers-to-members. Each field is handled by its own GCPolicy. Example:
+//
+//   struct S {
+//     JSObject* obj = nullptr;
+//     JSString* str = nullptr;
+//     int count = 0;
+//   };
+//   template <>
+//   struct JS::GCPolicy<S> : public JS::FieldsGCPolicy<&S::obj, &S::str> {};
+//
+//   JS::Rooted<S> rs(cx);
+template <auto First, auto... Rest>
+struct FieldsGCPolicy : public GCPolicyBase<detail::MemberClass<First>> {
+  using T = detail::MemberClass<First>;
+  static_assert((std::is_same_v<T, detail::MemberClass<Rest>> && ...),
+                "All fields must be members of the same struct");
+
+  static void trace(JSTracer* trc, T* tp, const char* name) {
+    traceField<First>(trc, tp, name);
+    (traceField<Rest>(trc, tp, name), ...);
+  }
+
+  // Every field is swept, even after one reports that it is dying.
+  static bool traceWeak(JSTracer* trc, T* tp) {
+    bool live = traceWeakField<First>(trc, tp);
+    ((live = traceWeakField<Rest>(trc, tp) && live), ...);
+    return live;
+  }
+
+  static bool isValid(const T& t) {
+    return isFieldValid<First>(t) && (isFieldValid<Rest>(t) && ...);
+  }
+
+ private:
+  template <auto M>
+  static void traceField(JSTracer* trc, T* tp, const char* name) {
+    GCPolicy<detail::MemberField<M>>::trace(trc, &(tp->*M), name);
+  }
+  template <auto M>
+  static bool traceWeakField(JSTracer* trc, T* tp) {
+    return GCPolicy<detail::MemberField<M>>::traceWeak(trc, &(tp->*M));
+  }
+  template <auto M>
+  static bool isFieldValid(const T& t) {
+    return GCPolicy<detail::MemberField<M>>::isValid(t.*M);
+  }
+};
+
 template <>
 struct GCPolicy<JS::Realm*>;  // see Realm.h
 
