@@ -457,16 +457,20 @@ using ComponentNameAnnotations = mozilla::EnumSet<ComponentNameAnnotation>;
 // CacheableName for that purpose.
 struct ComponentName {
   CacheableName name;
+  // Whether this is an interface name, like `wasi:cli/stdout`, rather than a
+  // plain name.
+  bool isInterface;
   ComponentNameAnnotations annotations;
 
   uint8_t annotationsLength;
   uint32_t resourceNameLength;
 
   explicit ComponentName() = default;
-  explicit ComponentName(CacheableName&& name,
+  explicit ComponentName(CacheableName&& name, bool isInterface,
                          ComponentNameAnnotations annotations,
                          uint8_t annotationsLength, uint32_t resourceNameLength)
       : name(std::move(name)),
+        isInterface(isInterface),
         annotations(annotations),
         annotationsLength(annotationsLength),
         resourceNameLength(resourceNameLength) {}
