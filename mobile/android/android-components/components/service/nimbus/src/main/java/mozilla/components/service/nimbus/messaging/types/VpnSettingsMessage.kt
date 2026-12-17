@@ -7,6 +7,7 @@ package mozilla.components.service.nimbus.messaging.types
 import java.util.Collections.emptyList
 import java.util.IllegalFormatException
 import java.util.Locale
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.service.nimbus.messaging.Message
 
 /**
@@ -24,6 +25,7 @@ import mozilla.components.service.nimbus.messaging.Message
  * @property actionText The optional action text of the message.
  */
 @ConsistentCopyVisibility
+@ExperimentalAndroidComponentsApi
 data class VpnSettingsMessage
 private constructor(
     val title: String,
