@@ -22,22 +22,26 @@ from ..util import FileAvoidWrite, simple_diff
 from .configenvironment import ConfigEnvironment
 
 
+def substitution_paths(input_path, output_path, topsrcdir, topobjdir):
+    srcdir = mozpath.dirname(input_path)
+    return {
+        "top_srcdir": topsrcdir,
+        "topobjdir": topobjdir,
+        "srcdir": srcdir,
+        "srcdir_rel": mozpath.relpath(srcdir, mozpath.dirname(output_path)),
+        "relativesrcdir": mozpath.relpath(srcdir, topsrcdir) or ".",
+        "DEPTH": mozpath.relpath(topobjdir, mozpath.dirname(output_path)) or ".",
+    }
+
+
 def make_preprocessor(substs, input_path, output_path, topsrcdir, topobjdir):
     """Returns a preprocessor with a few predefined values depending on the
     given paths, and the given substs."""
     pp = Preprocessor()
-    srcdir = mozpath.dirname(input_path)
     pp.context.update({
         k: " ".join(v) if isinstance(v, list) else v for k, v in substs.items()
     })
-    pp.context.update(
-        top_srcdir=topsrcdir,
-        topobjdir=topobjdir,
-        srcdir=srcdir,
-        srcdir_rel=mozpath.relpath(srcdir, mozpath.dirname(output_path)),
-        relativesrcdir=mozpath.relpath(srcdir, topsrcdir) or ".",
-        DEPTH=mozpath.relpath(topobjdir, mozpath.dirname(output_path)) or ".",
-    )
+    pp.context.update(substitution_paths(input_path, output_path, topsrcdir, topobjdir))
     pp.do_filter("attemptSubstitution")
     pp.setMarker(None)
     return pp
