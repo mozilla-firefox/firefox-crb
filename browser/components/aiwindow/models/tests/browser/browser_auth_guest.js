@@ -889,7 +889,13 @@ add_task(async function test_rejected_token_with_guest_disabled() {
 });
 
 add_task(async function test_signIn_declined_tou() {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF_TOU_CONSENT_TIME, 0]] });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [PREF_TOU_CONSENT_TIME, 0],
+      [PREF_AUTH_IMPL, "guest"],
+    ],
+  });
+  AuthProvider.setImpl(new GuestAuthProviderImpl());
   const sb = sinon.createSandbox();
   const show = sb.stub(ToUSpotlight, "show").resolves(false);
   let verifyRequests = 0;
@@ -902,14 +908,13 @@ add_task(async function test_signIn_declined_tou() {
         return { access_token: "guest-token", token_type: "Bearer" };
       },
       async () => {
-        const impl = new GuestAuthProviderImpl();
         Assert.ok(
-          !(await impl.signIn(gBrowser.selectedBrowser)),
-          "signIn resolves to false"
+          !(await AuthProvider.maybeSignIn(gBrowser.selectedBrowser)),
+          "maybeSignIn resolves to false"
         );
         Assert.ok(show.calledOnce, "The ToU Spotlight is shown");
         Assert.equal(verifyRequests, 0, "MLPA is not contacted");
-        Assert.equal(await impl.getToken(), null, "No token is cached");
+        Assert.equal(await AuthProvider.getToken(), null, "No token is cached");
         Assert.equal(
           Services.prefs.getIntPref(PREF_TOU_CONSENT_TIME),
           0,
@@ -940,8 +945,8 @@ add_task(async function test_signIn_accepted_tou() {
       () => ({ access_token: "guest-token", token_type: "Bearer" }),
       async () => {
         Assert.ok(
-          await AuthProvider.promptSignIn(gBrowser.selectedBrowser),
-          "promptSignIn"
+          await AuthProvider.maybeSignIn(gBrowser.selectedBrowser),
+          "maybeSignIn"
         );
         Assert.ok(show.calledOnce, "The ToU Spotlight is shown");
         Assert.greater(
@@ -959,6 +964,8 @@ add_task(async function test_signIn_accepted_tou() {
 });
 
 add_task(async function test_signIn_skips_tou_with_consent() {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF_AUTH_IMPL, "guest"]] });
+  AuthProvider.setImpl(new GuestAuthProviderImpl());
   const sb = sinon.createSandbox();
   const show = sb.stub(ToUSpotlight, "show").resolves(false);
 
@@ -967,13 +974,17 @@ add_task(async function test_signIn_skips_tou_with_consent() {
       "fetch",
       () => ({ access_token: "guest-token", token_type: "Bearer" }),
       async () => {
-        const impl = new GuestAuthProviderImpl();
-        Assert.ok(await impl.signIn(gBrowser.selectedBrowser), "signIn");
+        Assert.ok(
+          await AuthProvider.maybeSignIn(gBrowser.selectedBrowser),
+          "maybeSignIn"
+        );
         Assert.ok(show.notCalled, "The ToU Spotlight is not shown");
+        Assert.equal(await AuthProvider.getToken(), "guest-token", "getToken");
       }
     );
   } finally {
     sb.restore();
+    await SpecialPowers.popPrefEnv();
   }
 });
 

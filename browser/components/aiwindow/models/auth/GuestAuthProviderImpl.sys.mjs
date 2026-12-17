@@ -21,8 +21,6 @@ const REFRESH_REJECTED = "rejected";
 const REFRESH_TRANSIENT = "transient";
 
 const lazy = XPCOMUtils.declareLazy({
-  AuthProvider:
-    "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
   ToUSpotlight:
@@ -192,13 +190,6 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
   }
 
   async signIn(browser) {
-    if (
-      !lazy.AuthProvider.hasToUConsent &&
-      !(await lazy.ToUSpotlight.show(browser))
-    ) {
-      return false;
-    }
-
     const origin = new URL(lazy.openAIEngine.endpoint).origin;
     const state = crypto.randomUUID();
     const url = `${origin}${VERIFY_PATH}?state=${encodeURIComponent(state)}`;
