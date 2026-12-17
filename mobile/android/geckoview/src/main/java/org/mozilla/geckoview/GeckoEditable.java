@@ -33,6 +33,7 @@ import android.view.inputmethod.EditorInfo;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.UiThread;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.ref.WeakReference;
@@ -156,7 +157,7 @@ import org.mozilla.geckoview.SessionTextInput.EditableListener.IMEState;
     }
   }
 
-  private HideSoftInputTask mHideSoftInputTask;
+  private HideSoftInputTask mHideSoftInputTask; // Used by UI thread.
 
   // Prevent showSoftInput and hideSoftInput from being called multiple times in a row,
   // including reentrant calls on some devices. Used by UI/IC thread.
@@ -1698,6 +1699,14 @@ import org.mozilla.geckoview.SessionTextInput.EditableListener.IMEState;
         });
   }
 
+  @UiThread
+  private void cancelHideSoftInputTask() {
+    if (mHideSoftInputTask != null) {
+      mHideSoftInputTask.cancel();
+      mHideSoftInputTask = null;
+    }
+  }
+
   /* package */ void icNotifyIME(
       final IGeckoEditableChild child, @IMENotificationType final int type) {
     if (DEBUG) {
@@ -1713,10 +1722,13 @@ import org.mozilla.geckoview.SessionTextInput.EditableListener.IMEState;
 
     switch (type) {
       case SessionTextInput.EditableListener.NOTIFY_IME_OF_FOCUS:
-        if (mHideSoftInputTask != null) {
-          mHideSoftInputTask.cancel();
-          mHideSoftInputTask = null;
-        }
+        ThreadUtils.runOnUiThread(
+            new Runnable() {
+              @Override
+              public void run() {
+                cancelHideSoftInputTask();
+              }
+            });
         if (mFocusedChild != null) {
           // Already focused, so blur first.
           icRestartInput(
@@ -2183,10 +2195,7 @@ import org.mozilla.geckoview.SessionTextInput.EditableListener.IMEState;
                 return;
               }
 
-              if (mHideSoftInputTask != null) {
-                mHideSoftInputTask.cancel();
-                mHideSoftInputTask = null;
-              }
+              cancelHideSoftInputTask();
 
               if (state == SessionTextInput.EditableListener.IME_STATE_DISABLED) {
                 mHideSoftInputTask = new HideSoftInputTask(session);
