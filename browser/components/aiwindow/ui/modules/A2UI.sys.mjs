@@ -37,7 +37,7 @@ const IMAGE_POLICY = Object.freeze({
 
 const IMAGE_POLICIES = Object.freeze({
   TextBlock: { policy: IMAGE_POLICY.INDEPENDENT },
-  RankedTable: { policy: IMAGE_POLICY.ALL_OR_NONE, collection: "rows" },
+  RankedTable: { policy: IMAGE_POLICY.INDEPENDENT, collection: "rows" },
   // A timeline also never shows the same image against two entries.
   Timeline: {
     policy: IMAGE_POLICY.ALL_OR_NONE,

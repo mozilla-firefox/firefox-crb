@@ -1675,12 +1675,13 @@ describe("A2UI image policies", () => {
 
     Assert.deepEqual(illustrated.image, image);
     Assert.ok(!Object.hasOwn(plain, "image"));
-    Assert.ok(table.rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.deepEqual(table.rows[0].image, image);
+    Assert.ok(!Object.hasOwn(table.rows[1], "image"));
     Assert.ok(timeline.items.every(item => !Object.hasOwn(item, "image")));
     Assert.ok(highlights.items.every(item => !Object.hasOwn(item, "image")));
   });
 
-  it("hides every RankedTable row image when one row has no image", () => {
+  it("keeps each RankedTable row image when another row has none", () => {
     const [table] = renderComponents([
       {
         id: "table",
@@ -1689,20 +1690,24 @@ describe("A2UI image policies", () => {
       },
     ]);
 
-    Assert.ok(table.rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.deepEqual(table.rows[0].image, image);
+    Assert.ok(!Object.hasOwn(table.rows[1], "image"));
   });
 
-  it("keeps another table and TextBlock images when a table shares their image data", () => {
-    const sharedRow = { name: "Paris", image };
+  it("keeps table and TextBlock images when a Timeline that drops its images shares their data", () => {
+    const sharedImage = image;
     const dataModel = {
-      mixedRows: [sharedRow, { name: "Rome" }],
-      completeRows: [sharedRow],
+      mixedItems: [
+        { date_label: "Monday", title: "Paris", image: sharedImage },
+        { date_label: "Tuesday", title: "Rome" },
+      ],
+      completeRows: [{ name: "Paris", image: sharedImage }],
       hero: image,
     };
     const original = structuredClone(dataModel);
     const [mixed, complete, text] = renderComponents(
       [
-        { id: "mixed", component: "RankedTable", rows: { path: "/mixedRows" } },
+        { id: "mixed", component: "Timeline", items: { path: "/mixedItems" } },
         {
           id: "complete",
           component: "RankedTable",
@@ -1718,38 +1723,49 @@ describe("A2UI image policies", () => {
       dataModel
     );
 
-    Assert.ok(mixed.rows.every(row => !Object.hasOwn(row, "image")));
+    Assert.ok(mixed.items.every(item => !Object.hasOwn(item, "image")));
     Assert.deepEqual(complete.rows[0].image, image);
     Assert.deepEqual(text.image, image);
     Assert.deepEqual(dataModel, original, "the source data is unchanged");
   });
 
-  it("applies RankedTable image consistency separately to each repeater instance", () => {
+  it("applies Timeline image consistency separately to each repeater instance", () => {
     const children = new A2UI({
       components: [
         {
           id: "root",
           component: "Page",
-          children: { componentId: "table", path: "/tables" },
+          children: { componentId: "timeline", path: "/timelines" },
         },
-        { id: "table", component: "RankedTable", rows: { path: "rows" } },
+        { id: "timeline", component: "Timeline", items: { path: "items" } },
       ],
       dataModel: {
-        tables: [
-          { rows: [{ name: "Paris", image }, { name: "Rome" }] },
+        timelines: [
           {
-            rows: [
-              { name: "London", image },
-              { name: "York", image },
+            items: [
+              { date_label: "Monday", title: "Paris", image },
+              { date_label: "Tuesday", title: "Rome" },
+            ],
+          },
+          {
+            items: [
+              { date_label: "Monday", title: "London", image },
+              {
+                date_label: "Tuesday",
+                title: "York",
+                image: { src: "https://example.com/york.png" },
+              },
             ],
           },
         ],
       },
     }).toUI().children;
 
-    Assert.ok(children[0].rows.every(row => !Object.hasOwn(row, "image")));
-    Assert.deepEqual(children[1].rows[0].image, image);
-    Assert.deepEqual(children[1].rows[1].image, image);
+    Assert.ok(children[0].items.every(item => !Object.hasOwn(item, "image")));
+    Assert.deepEqual(children[1].items[0].image, image);
+    Assert.deepEqual(children[1].items[1].image, {
+      src: "https://example.com/york.png",
+    });
   });
 
   it("hides every Timeline image when one entry has no image", () => {

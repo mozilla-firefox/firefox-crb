@@ -112,6 +112,37 @@ describe("AITab table images", () => {
     Assert.ok(rows[0].shown, "The first row's image is shown");
     Assert.ok(rows[1].shown, "The second row's image is shown");
   });
+
+  it("lets the row title take the image's place when the image is too small", async () => {
+    await storeTablePage(slug, imageUrls);
+    const { width, height } = smallestEligibleAITabImageSize(144);
+    await storeTestThumbnail(
+      aitabThumbnailKey(imageUrls[0]),
+      width - 1,
+      height
+    );
+    await storeTestThumbnail(aitabThumbnailKey(imageUrls[1]), width, height);
+
+    const rows = await openPageAndWaitForTableImages(slug);
+
+    Assert.ok(!rows[0].shown, "The too-small image is hidden");
+    Assert.ok(
+      rows[0].nameStartsRowHeader,
+      "The row title starts where the image would have been"
+    );
+    Assert.ok(rows[1].shown, "The other row keeps its image");
+  });
+
+  it("keeps a row's image when another row has none", async () => {
+    await storeTablePage(slug, [imageUrls[0], null]);
+    const { width, height } = smallestEligibleAITabImageSize(144);
+    await storeTestThumbnail(aitabThumbnailKey(imageUrls[0]), width, height);
+
+    const rows = await openPageAndWaitForTableImages(slug);
+
+    Assert.ok(rows[0].shown, "The row with an image shows it");
+    Assert.ok(!rows[1].hasImage, "The row without one renders no image");
+  });
 });
 
 /**

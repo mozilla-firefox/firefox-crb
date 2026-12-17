@@ -81,6 +81,10 @@ tbody tr + tr {
   align-items: flex-start;
   gap: var(--space-small);
   overflow-x: clip;
+
+  .aitab-table-image:state(failed) + & {
+    grid-column: 1 / -1;
+  }
 }
 
 .aitab-table-name {
@@ -106,4 +110,8 @@ tbody tr + tr {
 .aitab-table-image {
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   max-width: min(100%, var(--aitab-table-image-max-width));
+
+  &:state(failed) {
+    display: none;
+  }
 }
