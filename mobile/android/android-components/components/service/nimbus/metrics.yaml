@@ -96,6 +96,48 @@ messaging:
     data_sensitivity:
       - interaction
     expires: never
+  metadata_migrated:
+    type: event
+    description: |
+      A migration of the message metadata file was attempted. Nothing is recorded if the file is
+      already at the current version, or doesn't exist.
+    extra_keys:
+      from_version:
+        description: The version of the file before the migration.
+        type: quantity
+      to_version:
+        description: >
+          The version the file was migrated to, or the version of the step that failed if the
+          migration failed. If every step succeeded but the file couldn't be written, this is the
+          current version and `success` is false.
+        type: quantity
+      success:
+        description: Whether the file was migrated to the current version.
+        type: boolean
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2095717
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D353619
+    notification_emails:
+      - android-probes@mozilla.com
+    data_sensitivity:
+      - technical
+    expires: never
+  metadata_unreadable:
+    type: event
+    description: |
+      The message metadata file exists but couldn't be read or contains a malformed message. It is
+      read as empty and replaced by the next write, losing the metadata it held. Checked once per
+      process, at startup.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2095717
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D353619
+    notification_emails:
+      - android-probes@mozilla.com
+    data_sensitivity:
+      - technical
+    expires: never
   malformed:
     type: event
     description: |
