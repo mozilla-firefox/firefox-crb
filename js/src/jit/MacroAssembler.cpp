@@ -2969,6 +2969,33 @@ void MacroAssembler::loadWasmJSContext(Register instance, Register dest) {
   }
 }
 
+void MacroAssembler::branchIfAsyncStackCaptureEnabled(Register temp,
+                                                      Label* label) {
+  // Keep in sync with JS::IsAsyncStackCaptureEnabledForRealm.
+  static_assert(sizeof(bool) == 1);
+  Label disabled;
+  loadJSContext(temp);
+  size_t optionsOffset = JSContext::offsetOfOptions();
+  branch8(
+      Assembler::Equal,
+      Address(temp, optionsOffset + JS::ContextOptions::offsetOfAsyncStack()),
+      Imm32(0), &disabled);
+  branch8(
+      Assembler::Equal,
+      Address(temp,
+              optionsOffset +
+                  JS::ContextOptions::offsetOfAsyncStackCaptureDebuggeeOnly()),
+      Imm32(0), label);
+  loadPtr(Address(temp, JSContext::offsetOfRealm()), temp);
+  branchTest32(Assembler::NonZero,
+               Address(temp, Realm::offsetOfDebugModeBits()),
+               Imm32(Realm::debugModeIsDebuggeeBit()), label);
+  branch8(Assembler::NotEqual,
+          Address(temp, Realm::offsetOfIsAsyncStackCapturingEnabled()),
+          Imm32(0), label);
+  bind(&disabled);
+}
+
 void MacroAssembler::loadGlobalObjectData(Register dest) {
   loadPtr(contextField(JSContext::offsetOfRealm()), dest);
   loadPtr(Address(dest, Realm::offsetOfActiveGlobal()), dest);
