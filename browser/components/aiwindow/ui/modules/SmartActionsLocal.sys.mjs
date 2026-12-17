@@ -235,6 +235,7 @@ function backToResultsAction(browser) {
   for (let index = history.index - 2; index >= 0; index--) {
     if (isResults(index)) {
       return {
+        type: "back_to_results",
         l10nId: "smart-actions-back-to-results",
         iconSrc: "chrome://browser/skin/back.svg",
         run: () => {
@@ -251,9 +252,10 @@ function backToResultsAction(browser) {
  * @param {MozBrowser} browser
  * @param {(browser: MozBrowser) => void} onChange - Called when something the
  *   actions depend on changes, like what the page declares.
+ * @param {Set<string>} disabled - Action types the user turned off.
  * @returns {ToolbarAction[]} The page's local actions.
  */
-export function localActions(browser, onChange) {
+export function localActions(browser, onChange, disabled) {
   const info = pageInfo(browser, onChange);
   const win = browser.documentGlobal;
   const smartPage = ACTION_TYPES.smart_page.available(win);
@@ -274,7 +276,9 @@ export function localActions(browser, onChange) {
     // Last, since they're the same on each of the window's pages of the kind.
     smartPage && others && compareAction(browser, info, pages, onChange),
     group && others && groupAction(browser, info, pages, onChange),
-  ].filter(Boolean);
+  ]
+    .filter(action => action && !disabled.has(action.type))
+    .map(action => ({ ...action, source: "local" }));
 }
 
 /**
