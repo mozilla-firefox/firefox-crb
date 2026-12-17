@@ -22,6 +22,7 @@
   preview/widgets.ftl                              (../locales-preview/widgets.ftl)
   preview/ipProtection.ftl                         (../locales-preview/ipProtection.ftl)
   preview/screenSharing.ftl                        (../locales-preview/screenSharing.ftl)
+  preview/creditCardLabel.ftl                      (../locales-preview/creditCardLabel.ftl)
 
 @AB_CD@.jar:
 % locale browser @AB_CD@ %locale/browser/
