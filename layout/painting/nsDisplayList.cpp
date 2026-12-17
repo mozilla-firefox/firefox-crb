@@ -8489,6 +8489,7 @@ struct CachedClipPathShape {
   nsPoint mToUserSpace;
   int32_t mAppUnitsPerDevPixel;
   StyleZoom mZoom;
+  gfx::Size mAntialiasOutset;
   RefPtr<CachedWrPath> mPath;
 };
 
@@ -8501,29 +8502,30 @@ template <typename RecordFn>
 static RefPtr<CachedWrPath> GetOrRecordClipPathShape(
     nsIFrame* aFrame, const StyleBasicShape& aShape, const nsRect& aRefBox,
     const nsPoint& aToUserSpace, int32_t aAppUnitsPerDevPixel,
-    RecordFn&& aRecord) {
+    const gfx::Size& aAntialiasOutset, RecordFn&& aRecord) {
   const StyleZoom zoom = aFrame->Style()->EffectiveZoom();
   const auto* cached = aFrame->GetProperty(CachedClipPathShapeProperty());
   if (cached && cached->mShape == aShape && cached->mRefBox == aRefBox &&
       cached->mToUserSpace == aToUserSpace &&
       cached->mAppUnitsPerDevPixel == aAppUnitsPerDevPixel &&
-      cached->mZoom == zoom) {
+      cached->mZoom == zoom && cached->mAntialiasOutset == aAntialiasOutset) {
     return cached->mPath;
   }
   RefPtr<WrPathRecorder> recorder = MakeRefPtr<WrPathRecorder>();
   aRecord(recorder.get());
-  RefPtr<CachedWrPath> path = recorder->TakeCachedPath();
-  aFrame->SetProperty(
-      CachedClipPathShapeProperty(),
-      new CachedClipPathShape{aShape, aRefBox, aToUserSpace,
-                              aAppUnitsPerDevPixel, zoom, path});
+  RefPtr<CachedWrPath> path =
+      recorder->TakeCachedPath(gfx::Matrix(), aAntialiasOutset);
+  aFrame->SetProperty(CachedClipPathShapeProperty(),
+                      new CachedClipPathShape{aShape, aRefBox, aToUserSpace,
+                                              aAppUnitsPerDevPixel, zoom,
+                                              aAntialiasOutset, path});
   return path;
 }
 
 /* static */
 Maybe<wr::WrClipChainId> nsDisplayMasksAndClipPaths::CreateSimpleClipRegion(
     nsIFrame* frame, const nsPoint& aToReferenceFrame,
-    wr::DisplayListBuilder& aBuilder) {
+    const gfx::Matrix& aToDevice, wr::DisplayListBuilder& aBuilder) {
   const auto* style = frame->StyleSVGReset();
   MOZ_ASSERT(style->HasClipPath() || style->HasMask());
   if (!SVGUtils::DetermineMaskUsage(frame, false).IsSimpleClipShape()) {
@@ -8573,12 +8575,14 @@ Maybe<wr::WrClipChainId> nsDisplayMasksAndClipPaths::CreateSimpleClipRegion(
       toReferenceFrame.PostScale(cssToDev.scale, cssToDev.scale)
           .PostTranslate(offset.x, offset.y);
       const gfx::Matrix transform = gfx::ToMatrix(toReferenceFrame);
+      const gfx::Size antialiasOutset =
+          WrPathRecorder::AntialiasOutset(aToDevice);
       RefPtr<CachedWrPath> path = geometry.mElement->GetCachedWrPath();
-      if (!path || !path->Matches(transform)) {
+      if (!path || !path->Matches(transform, antialiasOutset)) {
         RefPtr<WrPathRecorder> recorder = MakeRefPtr<WrPathRecorder>();
         RefPtr<gfx::Path> unused = geometry.mElement->BuildPath(recorder);
         unused = recorder->Finish();
-        path = recorder->TakeCachedPath(transform);
+        path = recorder->TakeCachedPath(transform, antialiasOutset);
         geometry.mElement->SetCachedWrPath(path);
       }
       clipId = path->DefineClip(aBuilder,
@@ -8684,6 +8688,7 @@ Maybe<wr::WrClipChainId> nsDisplayMasksAndClipPaths::CreateSimpleClipRegion(
           ClipPathToUserSpaceOffset(frame, toReferenceFrame);
       RefPtr<CachedWrPath> path = GetOrRecordClipPathShape(
           frame, shape, refBox, toUserSpace, appUnitsPerDevPixel,
+          WrPathRecorder::AntialiasOutset(aToDevice),
           [&](WrPathRecorder* aRecorder) {
             RefPtr<gfx::Path> unused = ShapeUtils::BuildPolygonPath(
                 shape, refBox + toUserSpace, appUnitsPerDevPixel, aRecorder);
@@ -8705,6 +8710,7 @@ Maybe<wr::WrClipChainId> nsDisplayMasksAndClipPaths::CreateSimpleClipRegion(
                                         : shape.AsPathOrShape().AsShape().fill;
       RefPtr<CachedWrPath> path = GetOrRecordClipPathShape(
           frame, shape, refBox, toUserSpace, appUnitsPerDevPixel,
+          WrPathRecorder::AntialiasOutset(aToDevice),
           [&](WrPathRecorder* aRecorder) {
             const gfx::Point offset =
                 LayoutDevicePoint::FromAppUnits(refBox.TopLeft() + toUserSpace,
@@ -8791,7 +8797,8 @@ static Maybe<wr::WrClipChainId> CreateWRClipPathAndMasks(
     const StackingContextHelper& aSc, RenderRootStateManager* aManager,
     nsDisplayListBuilder* aDisplayListBuilder) {
   if (auto clip = nsDisplayMasksAndClipPaths::CreateSimpleClipRegion(
-          aDisplayItem->Frame(), aDisplayItem->ToReferenceFrame(), aBuilder)) {
+          aDisplayItem->Frame(), aDisplayItem->ToReferenceFrame(),
+          aSc.GetInheritedTransform(), aBuilder)) {
     return clip;
   }
 
