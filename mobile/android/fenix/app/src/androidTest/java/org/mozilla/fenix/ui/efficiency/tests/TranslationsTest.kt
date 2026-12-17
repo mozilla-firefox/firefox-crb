@@ -161,13 +161,8 @@ class TranslationsTest : BaseTest(LaunchConfig(isPageLoadTranslationsPromptEnabl
         val customTabPage = mockWebServer.firstForeignWebPageAsset
 
         on.customTabs.launchCustomTab(customTabPage.url.toString(), "TestMenuItem")
-        on.customTabs.openMainMenu().mozClick(CustomTabsSelectors.MENU_OPEN_IN_APP)
-        on.browserPage
-            .navigateToPage()
-            .openMainMenu()
-            .mozClick(MainMenuSelectors.MORE_BUTTON)
-            .mozClick(MainMenuSelectors.TRANSLATE_BUTTON)
-        on.browserPage.verifyTranslationSheetWithReload(customTabPage.url.toString())
+        on.customTabs.openMainMenu().mozClick(CustomTabsSelectors.MENU_TRANSLATE)
+        on.browserPage.verifyTranslationSheetIsDisplayed()
     }
 
     private companion object {

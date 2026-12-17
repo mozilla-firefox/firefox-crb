@@ -111,6 +111,15 @@ object CustomTabsSelectors : SelectorContainer {
             groups = setOf(Group.CUSTOM_TAB_MAIN_MENU_ITEMS),
         )
 
+    // "Translate page"; becomes "Translated" (browser_menu_translated) once the page is translated.
+    val MENU_TRANSLATE =
+        Selector(
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
+            value = getStringResource(R.string.browser_menu_translate_page_2),
+            description = "Custom tab menu: Translate page",
+            groups = setOf(Group.CUSTOM_TAB_MAIN_MENU_ITEMS),
+        )
+
     val MENU_POWERED_BY =
         Selector(
             strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
