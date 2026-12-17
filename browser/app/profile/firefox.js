@@ -2487,6 +2487,7 @@ pref("browser.smartwindow.actionsToolbar.localActions", true);
 pref("browser.smartwindow.actionsToolbar.logLevel", "Error");
 pref("browser.smartwindow.actionsToolbar.metadataListLength", 3);
 pref("browser.smartwindow.actionsToolbar.metadataTextLength", 300);
+pref("browser.smartwindow.actionsToolbar.moveChatsToSidebar", true);
 pref("browser.smartwindow.actionsToolbar.openSearchInTab", true);
 pref("browser.smartwindow.actionsToolbar.pageInfoRetries", 4);
 pref("browser.smartwindow.actionsToolbar.pageInfoWaitMs", 500);

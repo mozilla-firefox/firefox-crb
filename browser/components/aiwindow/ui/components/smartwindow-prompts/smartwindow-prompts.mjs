@@ -6,6 +6,7 @@ import {
   html,
   nothing,
   classMap,
+  ifDefined,
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -19,7 +20,7 @@ const MAX_VISIBLE_FAVICONS = 3;
  * A component for displaying conversation starter prompts.
  * Renders a list of prompt buttons that can be clicked to start a conversation.
  *
- * @property {Array<{text: string, type: string, previewIcons?: Array<{iconSrc: string}>, memory?: object, content?: object, id?: string, highlightExpiresAt?: number}>} prompts
+ * @property {Array<{text: string, type: string, iconSrc?: string, popup?: string, previewIcons?: Array<{iconSrc: string}>, memory?: object, content?: object, id?: string, highlightExpiresAt?: number}>} prompts
  *   - Array of prompt objects to display. "digest" prompts render as
  *   smartwindow-digest-prompt.
  */
@@ -133,15 +134,17 @@ export class SmartWindowPrompts extends MozLitElement {
 
   #promptSelected(swPrompt) {
     const { text, type } = swPrompt;
-    const detail =
-      type === "resume"
-        ? {
-            text,
-            type,
-            memory: swPrompt.memory,
-            content: swPrompt.content,
-          }
-        : { text, type };
+    let detail = { text, type };
+    if (type === "resume") {
+      detail = {
+        text,
+        type,
+        memory: swPrompt.memory,
+        content: swPrompt.content,
+      };
+    } else if (type === "action") {
+      detail = { text, type, run: swPrompt.run };
+    }
 
     const event = new CustomEvent("SmartWindowPrompt:prompt-selected", {
       detail,
@@ -263,6 +266,8 @@ export class SmartWindowPrompts extends MozLitElement {
     const pillButton = html`
       <moz-button
         class="sw-prompt-button"
+        iconsrc=${ifDefined(swPrompt.iconSrc)}
+        .ariaHasPopup=${swPrompt.popup ?? null}
         @click=${() => this.#promptSelected(swPrompt)}
         @mouseenter=${this.#hasInteracted}
         @focusin=${this.#hasInteracted}
