@@ -1130,11 +1130,13 @@ void MFMediaEngineParent::UpdateStatisticsData() {
   const unsigned long renderedFrames = renderedFramesProp.ulVal;
   const unsigned long droppedFrames = droppedFramesProp.ulVal;
 
-  // As the amount of rendered frame MUST increase monotonically. If the new
-  // statistic data show the decreasing, which means the media engine has reset
-  // the statistic data and started a new one. (That will happens after calling
-  // flush internally)
-  if (renderedFrames < mCurrentPlaybackStatisticData.renderedFrames()) {
+  // The rendered and dropped frame counts MUST increase monotonically. If
+  // either of them decreases, the media engine has reset the statistic data
+  // and started a new one. (That happens after calling flush internally.) The
+  // rendered count can stay at zero when nothing is composited, so the dropped
+  // count is checked as well.
+  if (renderedFrames < mCurrentPlaybackStatisticData.renderedFrames() ||
+      droppedFrames < mCurrentPlaybackStatisticData.droppedFrames()) {
     mPrevPlaybackStatisticData =
         StatisticData{mPrevPlaybackStatisticData.renderedFrames() +
                           mCurrentPlaybackStatisticData.renderedFrames(),
