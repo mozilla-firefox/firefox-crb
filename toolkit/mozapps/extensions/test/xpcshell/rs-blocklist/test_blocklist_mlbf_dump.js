@@ -8,8 +8,6 @@
  * correctly registered.
  */
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
-
 const ExtensionBlocklistMLBF = getExtensionBlocklistMLBF();
 
 // A known blocked version from bug 1626602.
