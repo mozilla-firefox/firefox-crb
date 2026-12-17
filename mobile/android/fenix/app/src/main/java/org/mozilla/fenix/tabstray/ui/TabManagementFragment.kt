@@ -585,6 +585,7 @@ class TabManagementFragment : Fragment() {
             onSyncedTabClick = tabManagerInteractor::onSyncedTabClicked,
             onSyncedTabClose = tabManagerInteractor::onSyncedTabClosed,
             onSignInClick = tabManagerInteractor::onSignInClicked,
+            onReauthenticateClick = tabManagerController::handleReauthenticateClicked,
             onShareSelectedTabsClick = tabManagerInteractor::onShareSelectedTabs,
             onTabSettingsClick = tabManagerController::onTabSettingsClicked,
             onRecentlyClosedClick = tabManagerController::onOpenRecentlyClosedClicked,
