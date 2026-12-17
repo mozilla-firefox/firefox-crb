@@ -8,6 +8,7 @@
  * @import { PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs"
  */
 
+import { AccessService } from "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { createEngine } from "chrome://global/content/ml/EngineProcess.sys.mjs";
 import { MLTelemetry } from "chrome://global/content/ml/MLTelemetry.sys.mjs";
@@ -346,11 +347,14 @@ export class openAIEngine {
   async _runWithAuth(content) {
     const { signal, ...engineContent } = content;
     try {
-      return await this.engineInstance.run(engineContent, {
+      const result = await this.engineInstance.run(engineContent, {
         signal,
         flowId: this.#runFlowId,
       });
+      this.#reportSuccess(signal);
+      return result;
     } catch (ex) {
+      this.#reportError(ex);
       // Skip the token retry flow on device or with a custom endpoint,
       // as the retry logic only applies to AuthProvider tokens.
       const rejection = openAIEngine.#getAuthRejection(ex);
@@ -375,11 +379,14 @@ export class openAIEngine {
       const updatedContent = { ...engineContent, token: newToken };
 
       try {
-        return await this.engineInstance.run(updatedContent, {
+        const result = await this.engineInstance.run(updatedContent, {
           signal,
           flowId: this.#runFlowId,
         });
+        this.#reportSuccess(signal);
+        return result;
       } catch (retryEx) {
+        this.#reportError(retryEx);
         const retryRejection = openAIEngine.#getAuthRejection(retryEx);
         if (signal?.aborted || !retryRejection) {
           throw retryEx;
@@ -424,6 +431,35 @@ export class openAIEngine {
   }
 
   /**
+   * Whether requests go to MLPA, so their outcome is reported to AccessService.
+   *
+   * @returns {boolean}
+   */
+  get #usesMLPA() {
+    return !this.isCustomEndpoint && !this.#onDevice;
+  }
+
+  /**
+   * Reports a request MLPA answered, unless the user stopped it first.
+   *
+   * @param {AbortSignal} [signal]
+   */
+  #reportSuccess(signal) {
+    if (this.#usesMLPA && !signal?.aborted) {
+      AccessService.reportSuccess(this.#serviceType);
+    }
+  }
+
+  /**
+   * @param {Error} error
+   */
+  #reportError(error) {
+    if (this.#usesMLPA) {
+      AccessService.reportError(error, this.#serviceType);
+    }
+  }
+
+  /**
    * @param {Error} error
    * @returns {{status: number, error: number|string|undefined}|null} The HTTP
    *   status and body error code if the server rejected the request's token
@@ -451,7 +487,9 @@ export class openAIEngine {
         }),
         signal
       );
+      this.#reportSuccess(signal);
     } catch (ex) {
+      this.#reportError(ex);
       // Skip the token retry flow on device or with a custom endpoint,
       // as the retry logic only applies to AuthProvider tokens.
       const rejection = openAIEngine.#getAuthRejection(ex);
@@ -482,7 +520,9 @@ export class openAIEngine {
           }),
           signal
         );
+        this.#reportSuccess(signal);
       } catch (retryEx) {
+        this.#reportError(retryEx);
         const retryRejection = openAIEngine.#getAuthRejection(retryEx);
         if (!retryRejection) {
           throw retryEx;
