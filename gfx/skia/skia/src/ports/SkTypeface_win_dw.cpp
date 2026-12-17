@@ -1240,8 +1240,13 @@ static SkTScopedComPtr<IDWriteFontFace> create_font_face_from_stream(
     }
 
     SkTScopedComPtr<IDWriteFontFaceReference> fontFaceReference;
+#ifdef __MINGW32__
+    HRN(factory3->CreateFontFaceReference_(
+            fontFile.get(), ttcIndex, simulations, &fontFaceReference));
+#else
     HRN(factory3->CreateFontFaceReference(
             fontFile.get(), ttcIndex, simulations, &fontFaceReference));
+#endif
 
     // DirectWrite applies simulations even to faces that are already bold or italic, as
     // onMakeClone relies on, so failure here means a bad file or an out-of-range index.
