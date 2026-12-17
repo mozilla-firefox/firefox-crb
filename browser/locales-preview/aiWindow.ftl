@@ -497,6 +497,18 @@ smart-actions-suggest-error =
 smart-actions-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
+# Shown instead of suggestions on a page that might be private: its title or
+# web address mentions something sensitive, like a health condition, money, a
+# legal matter, politics or religion, or has personal details, like an email
+# address or a phone or card number. Smart Window asks about such a page only
+# when this is clicked.
+smart-actions-suggest-sensitive =
+    .label = Ask about this page when you’re ready
+    .tooltiptext = This page might be private, so { -smart-window-brand-name } doesn’t look at it until you click
+# The button is disabled while the service asks the browser to wait.
+smart-actions-suggest-paused =
+    .label = Suggestions paused for now
+    .tooltiptext = { -smart-window-brand-name } will suggest next steps again soon
 
 ## Experimental items in the Page Suggestions options menu, for trying out
 ## page suggestions and sharing what the assistant answered. They show only
