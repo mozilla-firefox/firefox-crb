@@ -267,6 +267,14 @@ SlicedInputStream::Read(char* aBuffer, uint32_t aCount, uint32_t* aReadCount) {
 
   // Nothing else to read.
   if (!aCount) {
+    // Only when the slice is actually done (not just a caller-requested
+    // 0-byte read) give the wrapped stream one more empty read, so it
+    // notices it's done too and can close itself. Don't mark ourselves
+    // closed -- a later Seek() can still rewind and read again.
+    if (mCurPos >= mStart + mLength) {
+      uint32_t ignored = 0;
+      mInputStream->Read(aBuffer, 0, &ignored);
+    }
     return NS_OK;
   }
 
@@ -606,6 +614,9 @@ SlicedInputStream::Seek(int32_t aWhence, int64_t aOffset) {
   }
 
   mCurPos = offset;
+  // The seek succeeded, possibly by reopening a closed file, so we're
+  // not closed anymore either.
+  mClosed = false;
   return NS_OK;
 }
 

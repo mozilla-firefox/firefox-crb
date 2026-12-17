@@ -85,6 +85,12 @@ interface nsIFileInputStream : nsIInputStream
      * Check for platform-specific pseudo-files which could cause problems in some cases.
      */
     const long NO_MAGIC_FILES = 1<<6;
+
+    /**
+     * True if seeking this stream after it's closed will quietly reopen
+     * the file (i.e. it was created with REOPEN_ON_REWIND).
+     */
+    readonly attribute boolean reopenOnRewind;
 };
 
 /**

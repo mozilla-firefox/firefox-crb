@@ -171,8 +171,11 @@ nsresult nsFileStreamBase::Close() {
   if (mFD) {
     if (PR_Close(mFD) == PR_FAILURE) rv = NS_BASE_STREAM_OSERROR;
     mFD = nullptr;
-    mState = eClosed;
   }
+  // Closing a stream that was never actually opened (still eDeferredOpen)
+  // still has to leave it in a real closed state, not a half-pending one
+  // with no file left to reopen.
+  mState = eClosed;
   return rv;
 }
 
@@ -684,6 +687,12 @@ bool nsFileInputStream::IsCloneable() const {
 NS_IMETHODIMP
 nsFileInputStream::GetCloneable(bool* aCloneable) {
   *aCloneable = IsCloneable();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsFileInputStream::GetReopenOnRewind(bool* aResult) {
+  *aResult = !!(mBehaviorFlags & REOPEN_ON_REWIND);
   return NS_OK;
 }
 

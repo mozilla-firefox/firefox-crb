@@ -101,6 +101,7 @@
 #include "nsICryptoHash.h"
 #include "nsIDNSRecord.h"
 #include "nsIEffectiveTLDService.h"
+#include "nsIFileStreams.h"
 #include "nsIHttpChannelInternal.h"
 #include "nsIHttpHeaderVisitor.h"
 #include "nsINetworkErrorLogging.h"
@@ -2200,6 +2201,19 @@ nsresult nsHttpChannel::InitTransaction() {
   if (NS_FAILED(rv)) {
     mTransaction = nullptr;
     return rv;
+  }
+
+  // The transaction already has its own clone to read from, so our copy
+  // just sits here waiting for a possible redirect or auth retry. If
+  // it'll reopen itself when that happens, no need to keep it open now.
+  if (mUploadStream) {
+    nsCOMPtr<nsIFileInputStream> fileStream = do_QueryInterface(mUploadStream);
+    bool reopenOnRewind = false;
+    if (fileStream &&
+        NS_SUCCEEDED(fileStream->GetReopenOnRewind(&reopenOnRewind)) &&
+        reopenOnRewind) {
+      mUploadStream->Close();
+    }
   }
 
   return rv;

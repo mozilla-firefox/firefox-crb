@@ -5,9 +5,14 @@
 #include "mozilla/gtest/MozAssertions.h"
 #include "nsCOMPtr.h"
 #include "nsComponentManagerUtils.h"
+#include "nsDirectoryServiceDefs.h"
+#include "nsDirectoryServiceUtils.h"
+#include "nsIFile.h"
+#include "nsIFileStreams.h"
 #include "nsIInputStream.h"
 #include "nsIMultiplexInputStream.h"
 #include "nsIPipe.h"
+#include "nsNetUtil.h"
 #include "nsStreamUtils.h"
 #include "nsString.h"
 #include "nsStringStream.h"
@@ -916,6 +921,45 @@ TEST(TestSlicedInputStream, ExactLengthSeekBack)
   ASSERT_EQ(0u, count);
 }
 
+// A read right at the slice's own declared end (not the wrapped
+// stream's real EOF) must not leave the slice permanently closed -- a
+// later Seek() (e.g. for an HTTP retry) must still be able to rewind
+// and read again. Unlike ExactLengthSeekBack above, this seeks back
+// *after* already having probed past the end once.
+TEST(TestSlicedInputStream, SeekAfterSliceEnd)
+{
+  RefPtr<SlicedInputStream> sis = CreateExactLengthStream(100, 100);
+
+  char buf[200];
+  uint32_t count;
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(0u, count);
+
+  ASSERT_EQ(NS_OK, sis->Seek(nsISeekableStream::NS_SEEK_SET, 0));
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+}
+
+// A caller asking to read 0 bytes mid-slice (not because the slice is
+// exhausted) is a legal no-op and must not be treated the same as
+// reaching the slice's own end -- the rest of the slice must still be
+// readable afterward.
+TEST(TestSlicedInputStream, ZeroByteReadMidSlice)
+{
+  RefPtr<SlicedInputStream> sis = CreateExactLengthStream(100, 100);
+
+  char buf[100];
+  uint32_t count;
+  ASSERT_EQ(NS_OK, sis->Read(buf, 0, &count));
+  ASSERT_EQ(0u, count);
+
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+}
+
 TEST(TestSlicedInputStream, ExactLengthClone)
 {
   RefPtr<SlicedInputStream> sis = CreateExactLengthStream(10, 64);
@@ -928,4 +972,122 @@ TEST(TestSlicedInputStream, ExactLengthClone)
   ASSERT_EQ(NS_OK, clone->Read(buf, sizeof(buf), &count));
   ASSERT_EQ(10u, count);
   ASSERT_EQ(NS_BASE_STREAM_INCOMPLETE, clone->Read(buf, sizeof(buf), &count));
+}
+
+// Helper for the CLOSE_ON_EOF / REOPEN_ON_REWIND tests below: writes
+// aSize bytes to a fresh temp file and wraps it in an exact-length
+// SlicedInputStream covering the whole thing.
+static RefPtr<SlicedInputStream> CreateReopenableFileSlice(uint32_t aSize,
+                                                           nsIFile** aFile) {
+  nsCOMPtr<nsIFile> base;
+  if (NS_FAILED(NS_GetSpecialDirectory(NS_OS_TEMP_DIR, getter_AddRefs(base)))) {
+    return nullptr;
+  }
+  nsCOMPtr<nsIFile> file;
+  base->Clone(getter_AddRefs(file));
+  file->AppendNative("sliced_input_stream_reopen_test"_ns);
+  if (NS_FAILED(file->CreateUnique(nsIFile::NORMAL_FILE_TYPE, 0600))) {
+    return nullptr;
+  }
+
+  nsCOMPtr<nsIOutputStream> out;
+  if (NS_FAILED(NS_NewLocalFileOutputStream(getter_AddRefs(out), file))) {
+    return nullptr;
+  }
+  nsAutoCString data;
+  data.SetLength(aSize);
+  memset(data.BeginWriting(), 'x', aSize);
+  uint32_t written;
+  if (NS_FAILED(out->Write(data.get(), aSize, &written)) || written != aSize) {
+    return nullptr;
+  }
+  out->Close();
+
+  nsCOMPtr<nsIFileInputStream> fileStream =
+      do_CreateInstance("@mozilla.org/network/file-input-stream;1");
+  if (NS_FAILED(fileStream->Init(file, -1, -1,
+                                 nsIFileInputStream::CLOSE_ON_EOF |
+                                     nsIFileInputStream::REOPEN_ON_REWIND))) {
+    return nullptr;
+  }
+
+  file.forget(aFile);
+  nsCOMPtr<nsIInputStream> stream(fileStream);
+  return MakeRefPtr<SlicedInputStream>(stream.forget(), 0, aSize,
+                                       /* aExactLength */ true);
+}
+
+// Rewinding right after the slice's own EOF must replay the file, for a
+// stream that auto-closes on EOF and transparently reopens on seek.
+TEST(TestSlicedInputStream, FileBackedSeekAfterEOF)
+{
+  nsCOMPtr<nsIFile> file;
+  RefPtr<SlicedInputStream> sis =
+      CreateReopenableFileSlice(100, getter_AddRefs(file));
+  ASSERT_TRUE(sis);
+
+  char buf[200];
+  uint32_t count;
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(0u, count);
+
+  ASSERT_EQ(NS_OK, sis->Seek(nsISeekableStream::NS_SEEK_SET, 0));
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+
+  file->Remove(false);
+}
+
+// Same, but with a StreamStatus() check -- which observes the
+// now-auto-closed file and caches that -- between the EOF and the seek.
+TEST(TestSlicedInputStream, FileBackedStreamStatusThenSeekAfterEOF)
+{
+  nsCOMPtr<nsIFile> file;
+  RefPtr<SlicedInputStream> sis =
+      CreateReopenableFileSlice(100, getter_AddRefs(file));
+  ASSERT_TRUE(sis);
+
+  char buf[200];
+  uint32_t count;
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(0u, count);
+
+  ASSERT_EQ(NS_BASE_STREAM_CLOSED, sis->StreamStatus());
+
+  ASSERT_EQ(NS_OK, sis->Seek(nsISeekableStream::NS_SEEK_SET, 0));
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+
+  file->Remove(false);
+}
+
+// Same, but with an Available() check -- which has the same
+// closed-caching branch as StreamStatus() -- between the EOF and the
+// seek.
+TEST(TestSlicedInputStream, FileBackedAvailableThenSeekAfterEOF)
+{
+  nsCOMPtr<nsIFile> file;
+  RefPtr<SlicedInputStream> sis =
+      CreateReopenableFileSlice(100, getter_AddRefs(file));
+  ASSERT_TRUE(sis);
+
+  char buf[200];
+  uint32_t count;
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(0u, count);
+
+  uint64_t available;
+  ASSERT_EQ(NS_BASE_STREAM_CLOSED, sis->Available(&available));
+
+  ASSERT_EQ(NS_OK, sis->Seek(nsISeekableStream::NS_SEEK_SET, 0));
+  ASSERT_EQ(NS_OK, sis->Read(buf, sizeof(buf), &count));
+  ASSERT_EQ(100u, count);
+
+  file->Remove(false);
 }

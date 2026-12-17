@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
     "TestDNS.cpp",
     "TestDNSPacket.cpp",
     "TestEtcHostsParsing.cpp",
+    "TestFileStreams.cpp",
     "TestHeaders.cpp",
     "TestHostRecordQueue.cpp",
     "TestHttp2Compression.cpp",
