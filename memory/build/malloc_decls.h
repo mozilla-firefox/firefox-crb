@@ -72,6 +72,12 @@ MALLOC_DECL(jemalloc_stats_internal, void, jemalloc_stats_t*,
 // Return the size of the jemalloc_bin_stats_t array.
 MALLOC_DECL(jemalloc_stats_num_bins, size_t)
 
+// The counterpart of malloc_good_size that rounds down: return the largest
+// size malloc_good_size returns unchanged that is at most the given size and,
+// for huge allocations, does not need an extra chunk for the trailing guard
+// page. Sizes below the smallest size class return the smallest size class.
+MALLOC_DECL(malloc_good_size_up_to, size_t, size_t)
+
 // Return some of the information that jemalloc_stats returns but works
 // off-main-thread and is faster.
 MALLOC_DECL(jemalloc_stats_lite, void, jemalloc_stats_lite_t*)
