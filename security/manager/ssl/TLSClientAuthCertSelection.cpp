@@ -60,6 +60,7 @@ extern LazyLogModule gPIPNSSLog;
 
 mozilla::pkix::Result BuildChainForCertificate(
     nsTArray<uint8_t>& certBytes, nsTArray<nsTArray<uint8_t>>& certChainBytes,
+    const nsTArray<nsTArray<uint8_t>>& peerCertChain,
     const nsTArray<nsTArray<uint8_t>>& caNames,
     const nsTArray<nsTArray<uint8_t>>& enterpriseCertificates);
 
@@ -160,9 +161,11 @@ nsTArray<nsTArray<uint8_t>> CollectCANames(CERTDistNames* caNames) {
 class ClientAuthCertNonverifyingTrustDomain final : public TrustDomain {
  public:
   ClientAuthCertNonverifyingTrustDomain(
+      const nsTArray<nsTArray<uint8_t>>& peerCertChain,
       const nsTArray<nsTArray<uint8_t>>& caNames,
       const nsTArray<nsTArray<uint8_t>>& thirdPartyCertificates)
-      : mCANames(caNames),
+      : mPeerCertChain(peerCertChain),
+        mCANames(caNames),
         mCertStorage(do_GetService(NS_CERT_STORAGE_CID)),
         mThirdPartyCertificates(thirdPartyCertificates) {}
 
@@ -245,7 +248,8 @@ class ClientAuthCertNonverifyingTrustDomain final : public TrustDomain {
   }
 
  private:
-  const nsTArray<nsTArray<uint8_t>>& mCANames;  // non-owning
+  const nsTArray<nsTArray<uint8_t>>& mPeerCertChain;  // non-owning
+  const nsTArray<nsTArray<uint8_t>>& mCANames;        // non-owning
   nsCOMPtr<nsICertStorage> mCertStorage;
   const nsTArray<nsTArray<uint8_t>>& mThirdPartyCertificates;  // non-owning
   nsTArray<nsTArray<uint8_t>> mBuiltChain;
@@ -302,9 +306,18 @@ mozilla::pkix::Result ClientAuthCertNonverifyingTrustDomain::GetCertTrust(
 // roots here.
 mozilla::pkix::Result ClientAuthCertNonverifyingTrustDomain::FindIssuer(
     pkix::Input encodedIssuerName, IssuerChecker& checker, pkix::Time time) {
-  // First try all relevant certificates known to Gecko, which avoids calling
-  // CERT_CreateSubjectCertList, because that can be expensive.
-  Vector<pkix::Input> geckoCandidates;
+  nsTArray<pkix::Input> candidates;
+  // Consider issuers from the TLS handshake.
+  for (const auto& cert : mPeerCertChain) {
+    pkix::Input certDER;
+    pkix::Result rv = certDER.Init(cert.Elements(), cert.Length());
+    if (rv != pkix::Success) {
+      continue;  // probably too big
+    }
+    candidates.AppendElement(certDER);
+  }
+
+  // Consider issuers from intermediate preloading.
   if (!mCertStorage) {
     return mozilla::pkix::Result::FATAL_ERROR_LIBRARY_FAILURE;
   }
@@ -322,11 +335,10 @@ mozilla::pkix::Result ClientAuthCertNonverifyingTrustDomain::FindIssuer(
     if (rv != pkix::Success) {
       continue;  // probably too big
     }
-    if (!geckoCandidates.append(certDER)) {
-      return mozilla::pkix::Result::FATAL_ERROR_NO_MEMORY;
-    }
+    candidates.AppendElement(certDER);
   }
 
+  // Consider third-party issuers.
   for (const auto& thirdPartyCertificate : mThirdPartyCertificates) {
     pkix::Input thirdPartyCertificateInput;
     mozilla::pkix::Result rv = thirdPartyCertificateInput.Init(
@@ -334,47 +346,39 @@ mozilla::pkix::Result ClientAuthCertNonverifyingTrustDomain::FindIssuer(
     if (rv != pkix::Success) {
       continue;  // probably too big
     }
-    if (!geckoCandidates.append(thirdPartyCertificateInput)) {
-      return mozilla::pkix::Result::FATAL_ERROR_NO_MEMORY;
+    candidates.AppendElement(thirdPartyCertificateInput);
+  }
+
+  // Consider issuers in pkcs#11 modules.
+  nsTArray<UniqueSECMODModule> modules;
+  {
+    AutoSECMODListReadLock lock;
+    for (SECMODModuleList* list = SECMOD_GetDefaultModuleList(); list;
+         list = list->next) {
+      modules.AppendElement(SECMOD_ReferenceModule(list->module));
     }
+  }
+  SECItem encodedIssuerNameItem =
+      pkix::UnsafeMapInputToSECItem(encodedIssuerName);
+  nsTArray<nsTArray<uint8_t>> pkcs11Candidates;
+  {
+    AutoSearchingForCertificates _;
+    for (const auto& module : modules) {
+      FindCertsWithSubject(module.get(), encodedIssuerNameItem,
+                           pkcs11Candidates);
+    }
+  }
+  for (const auto& cert : pkcs11Candidates) {
+    Input certDER;
+    pkix::Result rv = certDER.Init(cert.Elements(), cert.Length());
+    if (rv != pkix::Success) {
+      continue;  // probably too big
+    }
+    candidates.AppendElement(certDER);
   }
 
   bool keepGoing = true;
-  for (pkix::Input candidate : geckoCandidates) {
-    mozilla::pkix::Result rv = checker.Check(candidate, nullptr, keepGoing);
-    if (rv != pkix::Success) {
-      return rv;
-    }
-    if (!keepGoing) {
-      return pkix::Success;
-    }
-  }
-
-  SECItem encodedIssuerNameItem =
-      pkix::UnsafeMapInputToSECItem(encodedIssuerName);
-  AutoSearchingForCertificates _;
-  // NSS seems not to differentiate between "no potential issuers found" and
-  // "there was an error trying to retrieve the potential issuers." We assume
-  // there was no error if CERT_CreateSubjectCertList returns nullptr.
-  UniqueCERTCertList candidates(CERT_CreateSubjectCertList(
-      nullptr, CERT_GetDefaultCertDB(), &encodedIssuerNameItem, 0, false));
-  Vector<pkix::Input> nssCandidates;
-  if (candidates) {
-    for (CERTCertListNode* n = CERT_LIST_HEAD(candidates);
-         !CERT_LIST_END(n, candidates); n = CERT_LIST_NEXT(n)) {
-      pkix::Input certDER;
-      mozilla::pkix::Result rv =
-          certDER.Init(n->cert->derCert.data, n->cert->derCert.len);
-      if (rv != pkix::Success) {
-        continue;  // probably too big
-      }
-      if (!nssCandidates.append(certDER)) {
-        return mozilla::pkix::Result::FATAL_ERROR_NO_MEMORY;
-      }
-    }
-  }
-
-  for (pkix::Input candidate : nssCandidates) {
+  for (pkix::Input candidate : candidates) {
     mozilla::pkix::Result rv = checker.Check(candidate, nullptr, keepGoing);
     if (rv != pkix::Success) {
       return rv;
@@ -427,6 +431,7 @@ nsTArray<nsTArray<uint8_t>> GetEnterpriseCertificates() {
 
 bool FindRememberedDecision(
     const ClientAuthInfo& clientAuthInfo,
+    const nsTArray<nsTArray<uint8_t>>& peerCertChain,
     const nsTArray<nsTArray<uint8_t>>& caNames,
     const nsTArray<nsTArray<uint8_t>>& enterpriseCertificates,
     nsTArray<uint8_t>& rememberedCertBytes,
@@ -477,7 +482,8 @@ bool FindRememberedDecision(
     return false;
   }
   if (BuildChainForCertificate(rememberedCertBytes, rememberedCertChainBytes,
-                               caNames, enterpriseCertificates) != Success) {
+                               peerCertChain, caNames,
+                               enterpriseCertificates) != Success) {
     return false;
   }
   return true;
@@ -489,6 +495,7 @@ bool FindRememberedDecision(
 // re-built later when the user selects a particular client certificate.
 void FilterPotentialClientCertificatesByCANames(
     UniqueCERTCertList& potentialClientCertificates,
+    const nsTArray<nsTArray<uint8_t>>& peerCertChain,
     const nsTArray<nsTArray<uint8_t>>& caNames,
     const nsTArray<nsTArray<uint8_t>>& enterpriseCertificates,
     nsTArray<nsTArray<nsTArray<uint8_t>>>& potentialClientCertificateChains) {
@@ -502,7 +509,7 @@ void FilterPotentialClientCertificatesByCANames(
     nsTArray<uint8_t> certBytes;
     certBytes.AppendElements(n->cert->derCert.data, n->cert->derCert.len);
     mozilla::pkix::Result result = BuildChainForCertificate(
-        certBytes, builtChain, caNames, enterpriseCertificates);
+        certBytes, builtChain, peerCertChain, caNames, enterpriseCertificates);
     if (result != pkix::Success) {
       MOZ_LOG(gPIPNSSLog, LogLevel::Debug,
               ("removing cert '%s'", n->cert->subjectName));
@@ -582,9 +589,10 @@ void SelectClientAuthCertificate::DispatchContinuation(
 // best-effort, so no signature verification occurs.
 mozilla::pkix::Result BuildChainForCertificate(
     nsTArray<uint8_t>& certBytes, nsTArray<nsTArray<uint8_t>>& certChainBytes,
+    const nsTArray<nsTArray<uint8_t>>& peerCertChain,
     const nsTArray<nsTArray<uint8_t>>& caNames,
     const nsTArray<nsTArray<uint8_t>>& enterpriseCertificates) {
-  ClientAuthCertNonverifyingTrustDomain trustDomain(caNames,
+  ClientAuthCertNonverifyingTrustDomain trustDomain(peerCertChain, caNames,
                                                     enterpriseCertificates);
   pkix::Input certDER;
   mozilla::pkix::Result result =
@@ -815,21 +823,23 @@ SECStatus SSLGetClientAuthDataHook(void* arg, PRFileDesc* socket,
     return SECSuccess;
   }
 
-  UniqueCERTCertificate serverCert(SSL_PeerCertificate(socket));
-  if (!serverCert) {
-    PR_SetError(SSL_ERROR_NO_CERTIFICATE, 0);
+  UniqueSECItemArray peerCertChainDER;
+  if (SSL_PeerCertificateChainDER(socket, TempPtrToSetter(&peerCertChainDER)) !=
+      SECSuccess) {
     return SECFailure;
   }
+  nsTArray<nsTArray<uint8_t>> peerCertChain(
+      CreateCertBytesArray(peerCertChainDER));
 
   nsTArray<nsTArray<uint8_t>> caNames(CollectCANames(caNamesDecoded));
-  info->SetClientAuthCertificateRequest(std::move(serverCert),
+  info->SetClientAuthCertificateRequest(std::move(peerCertChain),
                                         std::move(caNames));
   PR_SetError(PR_WOULD_BLOCK_ERROR, 0);
   return SECWouldBlock;
 }
 
 void DoSelectClientAuthCertificate(NSSSocketControl* info,
-                                   UniqueCERTCertificate&& serverCert,
+                                   nsTArray<nsTArray<uint8_t>>&& peerCertChain,
                                    nsTArray<nsTArray<uint8_t>>&& caNames) {
   MOZ_ASSERT(info);
   uint64_t browserId;
@@ -851,8 +861,9 @@ void DoSelectClientAuthCertificate(NSSSocketControl* info,
       GetEnterpriseCertificates());
   nsTArray<uint8_t> rememberedCertBytes;
   nsTArray<nsTArray<uint8_t>> rememberedCertChainBytes;
-  if (FindRememberedDecision(authInfo, caNames, enterpriseCertificates,
-                             rememberedCertBytes, rememberedCertChainBytes)) {
+  if (FindRememberedDecision(authInfo, peerCertChain, caNames,
+                             enterpriseCertificates, rememberedCertBytes,
+                             rememberedCertChainBytes)) {
     continuation->SetSelectedClientAuthData(
         std::move(rememberedCertBytes), std::move(rememberedCertChainBytes));
     (void)continuation->Run();
@@ -878,9 +889,9 @@ void DoSelectClientAuthCertificate(NSSSocketControl* info,
   // issuer is handled by the OS, so `potentialClientCertificates` is expected
   // to be empty here.
 #ifndef MOZ_WIDGET_ANDROID
-  FilterPotentialClientCertificatesByCANames(potentialClientCertificates,
-                                             caNames, enterpriseCertificates,
-                                             potentialClientCertificateChains);
+  FilterPotentialClientCertificatesByCANames(
+      potentialClientCertificates, peerCertChain, caNames,
+      enterpriseCertificates, potentialClientCertificateChains);
   if (CERT_LIST_EMPTY(potentialClientCertificates)) {
     MOZ_LOG(
         gPIPNSSLog, LogLevel::Debug,
@@ -894,7 +905,7 @@ void DoSelectClientAuthCertificate(NSSSocketControl* info,
 
   nsCOMPtr<nsIRunnable> selectClientAuthCertificate(
       new SelectClientAuthCertificate(
-          std::move(authInfo), std::move(serverCert),
+          std::move(authInfo), std::move(peerCertChain),
           std::move(potentialClientCertificates),
           std::move(potentialClientCertificateChains), std::move(caNames),
           continuation, browserId));
