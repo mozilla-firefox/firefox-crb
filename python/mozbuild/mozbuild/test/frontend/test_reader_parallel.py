@@ -3,8 +3,11 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import functools
+import gc
 import multiprocessing
 import os
+import pickle
+import tempfile
 import unittest
 from io import BytesIO
 from unittest import mock
@@ -163,6 +166,56 @@ class TestParallelBuildReader(unittest.TestCase):
                 # deeper and leaves deep/deeper2, [d2] and [d3, d4], and the
                 # worker reading d3 leaves d4.
                 self.assertEqual(receive_subtree.call_count, 8)
+
+    def test_spawn_init_file(self):
+        named_temporary_file = tempfile.NamedTemporaryFile
+        for method in START_METHODS:
+            with self.subTest(method=method):
+                paths = []
+
+                def record(*args, **kwargs):
+                    fh = named_temporary_file(*args, **kwargs)
+                    paths.append(fh.name)
+                    return fh
+
+                reader = self.reader("reader-parallel")
+                with mock.patch.object(tempfile, "NamedTemporaryFile", record):
+                    self.read_parallel(reader, method)
+                self.assertEqual(len(paths), 1 if method == "spawn" else 0)
+                del reader
+                gc.collect()
+                for path in paths:
+                    self.assertFalse(os.path.exists(path))
+
+    def test_spawn_init_file_unpicklable(self):
+        reader = self.reader("reader-parallel")
+        reader._max_workers = max(reader._max_workers, 2)
+        with self.start_method("spawn"), mock.patch.object(
+            tempfile, "NamedTemporaryFile"
+        ) as named_temporary_file:
+            with self.assertRaises((pickle.PicklingError, AttributeError)):
+                list(reader.read_topsrcdir(parallel=True, process=lambda context: None))
+        named_temporary_file.assert_not_called()
+
+    def test_spawn_init_file_write_error(self):
+        named_temporary_file = tempfile.NamedTemporaryFile
+        paths = []
+
+        def failing_write(*args, **kwargs):
+            fh = named_temporary_file(*args, **kwargs)
+            paths.append(fh.name)
+            fh.write = mock.Mock(side_effect=OSError("No space left on device"))
+            return fh
+
+        reader = self.reader("reader-parallel")
+        reader._max_workers = max(reader._max_workers, 2)
+        with self.start_method("spawn"), mock.patch.object(
+            tempfile, "NamedTemporaryFile", failing_write
+        ):
+            with self.assertRaisesRegex(OSError, "No space left on device"):
+                list(reader.read_topsrcdir(parallel=True))
+        self.assertEqual(len(paths), 1)
+        self.assertFalse(os.path.exists(paths[0]))
 
     def test_context_pickler_shared(self):
         shared = [[i] for i in range(300)]

@@ -27,6 +27,7 @@ import os
 import pickle
 import re
 import sys
+import tempfile
 import textwrap
 import time
 import traceback
@@ -1406,6 +1407,11 @@ class BuildReader:
         reader._shared = reader._shared_head() + shared
 
     @staticmethod
+    def _init_worker_from_file(path):
+        with open(path, "rb") as fh:
+            BuildReader._init_worker(*pickle.load(fh))
+
+    @staticmethod
     def _read_subtree_in_worker(read):
         return BuildReader._worker_reader._read_subtree(read)
 
@@ -1509,6 +1515,48 @@ class BuildReader:
         splits = [self._pickle(split) for split in self._deferred_reads]
         return data, splits
 
+    def _create_worker_pool(self, process, shared):
+        # Past that number, the main process unpickling the contexts of the
+        # workers is the bottleneck.
+        max_workers = min(self._max_workers, 16)
+        mp_context = _worker_context()
+        initializer = BuildReader._init_worker
+        initargs = (
+            self.config,
+            None if self.finder is default_finder else self.finder,
+            self._gyp_env,
+            process,
+            self.PARALLEL_READ_SPLIT_TIME,
+            self.PARALLEL_READ_SPLIT_COUNT,
+            shared,
+        )
+        init_path = None
+        # Spawning a worker writes its arguments to a pipe, and a write larger
+        # than the pipe buffer blocks until that worker starts reading it.
+        if mp_context.get_start_method() == "spawn":
+            data = pickle.dumps(initargs, pickle.HIGHEST_PROTOCOL)
+            with tempfile.NamedTemporaryFile(
+                "wb", suffix=".pickle", delete=False
+            ) as fh:
+                try:
+                    fh.write(data)
+                except BaseException:
+                    fh.close()
+                    os.remove(fh.name)
+                    raise
+            init_path = fh.name
+            initializer = BuildReader._init_worker_from_file
+            initargs = (init_path,)
+        pool = ProcessPoolExecutor(
+            max_workers=max_workers,
+            mp_context=mp_context,
+            initializer=initializer,
+            initargs=initargs,
+        )
+        if init_path:
+            weakref.finalize(pool, os.remove, init_path)
+        return pool
+
     def _read_topsrcdir_parallel(self, process):
         """Reads the top of the tree, and the subtrees below it in worker
         processes. Yields the same contexts in the same order as
@@ -1519,23 +1567,7 @@ class BuildReader:
             self._defer_gyp = True
             try:
                 items, shared = self._read_top()
-                # Past that number, the main process unpickling the contexts
-                # of the workers is the bottleneck.
-                max_workers = min(self._max_workers, 16)
-                pool = ProcessPoolExecutor(
-                    max_workers=max_workers,
-                    mp_context=_worker_context(),
-                    initializer=BuildReader._init_worker,
-                    initargs=(
-                        self.config,
-                        None if self.finder is default_finder else self.finder,
-                        self._gyp_env,
-                        process,
-                        self.PARALLEL_READ_SPLIT_TIME,
-                        self.PARALLEL_READ_SPLIT_COUNT,
-                        shared,
-                    ),
-                )
+                pool = self._create_worker_pool(process, shared)
                 # The GYP processors use the same pool, as forking the workers
                 # of a second pool while the threads of this one run could
                 # deadlock.
