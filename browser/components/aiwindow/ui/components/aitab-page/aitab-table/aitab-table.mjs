@@ -10,6 +10,9 @@ import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-chip.mjs";
 
+// Matches --aitab-table-image-max-width.
+const IMAGE_RENDER_WIDTH = 144;
+
 /**
  * A column of the table, as described by the RankedTable `Field` schema in
  * component_schema.json.
@@ -217,6 +220,7 @@ export class AITabTable extends MozLitElement {
             ? html`<aitab-image
                 class="aitab-table-image"
                 .src=${row.image.src}
+                .renderWidth=${IMAGE_RENDER_WIDTH}
               ></aitab-image>`
             : nothing}
           <div class="aitab-table-name-cell">

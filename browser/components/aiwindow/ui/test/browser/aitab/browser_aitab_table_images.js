@@ -8,16 +8,16 @@ const TEST_PAGE = new URL(
   getRootDirectory(gTestPath)
 ).href;
 const ROW_TITLE = "Row title example";
-const IMAGE_SRC = "chrome://branding/content/about-logo.png";
 
 describe("aitab-table row images", () => {
   it("loads the supplied image and renders the row title", async () => {
     await BrowserTestUtils.withNewTab(TEST_PAGE, async browser => {
-      await renderRow(browser, { name: ROW_TITLE, image: { src: IMAGE_SRC } });
+      const imageSrc = await createLargeImageURL(browser);
+      await renderRow(browser, { name: ROW_TITLE, image: { src: imageSrc } });
 
       await SpecialPowers.spawn(
         browser,
-        [ROW_TITLE, IMAGE_SRC],
+        [ROW_TITLE, imageSrc],
         async (title, src) => {
           const table = content.document.getElementById("table");
           const rowHeader = table.shadowRoot.querySelector('th[scope="row"]');
@@ -32,9 +32,12 @@ describe("aitab-table row images", () => {
           }
           img.scrollIntoView();
           await ContentTaskUtils.waitForCondition(
-            () => img.complete && img.naturalWidth > 0,
-            "The row image finishes loading"
+            () =>
+              image.matches(":state(failed)") ||
+              !img.classList.contains("aitab-image-pending"),
+            "The row image is shown or hidden"
           );
+          Assert.ok(!image.matches(":state(failed)"), "The row image is shown");
           Assert.equal(img.currentSrc, src, "The row image loads");
         }
       );
@@ -81,5 +84,20 @@ function renderRow(browser, row) {
     ];
     table.rows = [rowData];
     await table.updateComplete;
+  });
+}
+
+/**
+ * Creates an image in the page large enough for a table row image.
+ *
+ * @param {MozBrowser} browser - The browser showing the table fixture.
+ * @returns {Promise<string>} A blob URL for the image.
+ */
+function createLargeImageURL(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    const canvas = new content.OffscreenCanvas(400, 225);
+    canvas.getContext("2d").fillRect(0, 0, 400, 225);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    return content.URL.createObjectURL(blob);
   });
 }

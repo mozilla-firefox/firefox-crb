@@ -288,3 +288,25 @@ async function hidePopupAndWait(menu) {
   menu.hidePopup();
   await hidden;
 }
+
+/**
+ * @returns {number} The width, in pixels, Smart Pages capture source images at
+ *   on this display.
+ */
+function aitabCaptureWidth() {
+  const captureWidth = Services.prefs.getIntPref(
+    "browser.smartwindow.aitab.imageCaptureWidth"
+  );
+  return Math.ceil(captureWidth * window.devicePixelRatio);
+}
+
+/**
+ * The thumbnail cache key Smart Pages capture a source image under, at the
+ * current capture width pref on this display.
+ *
+ * @param {string} imageUrl - The source's og:image URL.
+ * @returns {string}
+ */
+function aitabThumbnailKey(imageUrl) {
+  return `${imageUrl}#aitab-w${aitabCaptureWidth()}`;
+}

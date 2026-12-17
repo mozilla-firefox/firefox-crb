@@ -12,6 +12,7 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "HistoryThumbnails",
       maxLogLevelPref: "browser.smartwindow.conversation.logLevel",
     }),
+  imageCaptureWidth: { pref: "browser.smartwindow.aitab.imageCaptureWidth" },
 });
 
 /**
@@ -22,11 +23,13 @@ const lazy = XPCOMUtils.declareLazy({
  * conversations. Must run in the parent process.
  *
  * @param {string} thumbnail an og:image url
+ * @param {object} [options]
+ * @param {number} [options.targetWidth] Capture width; PageThumbs' default when omitted.
  * @returns {Promise<string|null>}
  *   A `moz-page-thumb://` URI on success, or null when there was no thumbnail
  *   URL, the capture threw, or the cached file is the empty-failure marker.
  */
-export async function captureThumbnail(thumbnail) {
+export async function captureThumbnail(thumbnail, { targetWidth } = {}) {
   if (!thumbnail) {
     return null;
   }
@@ -37,16 +40,49 @@ export async function captureThumbnail(thumbnail) {
       backgroundColor: "#F9F9FA",
       settleWaitTime: 0,
       timeout: 10000,
+      targetWidth,
     });
-
-    const path = lazy.PageThumbs.getThumbnailPath(thumbnail);
-    const { size } = await IOUtils.stat(path);
-    if (size > 0) {
-      return lazy.PageThumbs.getThumbnailURL(thumbnail);
-    }
+    return await getCachedThumbnail(thumbnail);
   } catch (err) {
     lazy.console.warn(`History image capture failed for ${thumbnail}`, err);
   }
 
   return null;
+}
+
+/**
+ * @param {string} thumbnail - Thumbnail cache key.
+ * @returns {Promise<string|null>} A `moz-page-thumb://` URI, or null without
+ *   a usable file.
+ */
+async function getCachedThumbnail(thumbnail) {
+  const file = await IOUtils.stat(
+    lazy.PageThumbs.getThumbnailPath(thumbnail)
+  ).catch(() => null);
+  return file?.size ? lazy.PageThumbs.getThumbnailURL(thumbnail) : null;
+}
+
+/**
+ * Captures an og:image for Smart Pages at their capture width on this display,
+ * cached apart from the smaller thumbnails other callers use. When the capture
+ * fails, falls back to a thumbnail already cached under the og:image URL.
+ *
+ * @param {string} thumbnail an og:image url
+ * @param {number} [devicePixelRatio] Of the window the page renders in.
+ * @returns {Promise<string|null>} As captureThumbnail.
+ */
+export async function captureAITabThumbnail(thumbnail, devicePixelRatio = 1) {
+  const captureUrl = URL.parse(thumbnail);
+  if (!captureUrl) {
+    return null;
+  }
+  const targetWidth = Math.ceil(lazy.imageCaptureWidth * devicePixelRatio);
+  // The fragment never reaches the network but gives the capture its own cache key.
+  // eslint-disable-next-line no-restricted-syntax -- a cache key, not a Fluent ID
+  const key = `aitab-w${targetWidth}`;
+  captureUrl.hash = captureUrl.hash ? `${captureUrl.hash}&${key}` : key;
+  return (
+    (await captureThumbnail(captureUrl.href, { targetWidth })) ??
+    getCachedThumbnail(thumbnail)
+  );
 }

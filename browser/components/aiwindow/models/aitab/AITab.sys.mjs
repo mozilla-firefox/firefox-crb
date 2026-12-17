@@ -37,7 +37,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
-  captureThumbnail:
+  captureAITabThumbnail:
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
   getImageUrls:
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
@@ -624,8 +624,9 @@ export class AITab {
    *
    * @param {A2UISurface} surface - Saved page surface.
    * @param {AITabSource[]} sources - Sources with preview URLs.
+   * @param {number} [devicePixelRatio] - Of the window the page will open in.
    */
-  static async capturePageThumbnails(surface, sources) {
+  static async capturePageThumbnails(surface, sources, devicePixelRatio) {
     if (!sources.some(source => source?.imageUrl)) {
       return;
     }
@@ -635,7 +636,11 @@ export class AITab {
       lazy.getImageUrls(page),
       sources
     );
-    await Promise.all(Array.from(imageUrls, url => lazy.captureThumbnail(url)));
+    await Promise.all(
+      Array.from(imageUrls, url =>
+        lazy.captureAITabThumbnail(url, devicePixelRatio)
+      )
+    );
   }
 
   /**

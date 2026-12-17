@@ -15,18 +15,11 @@
 // in the content process and cannot call helpers defined in this file.
 
 const AITAB_TEST_PREF = "browser.smartwindow.aitab.enabled";
-const IMAGE_SRC =
-  "chrome://browser/content/aiwindow/assets/aitab-error-kit.svg";
+const IMAGE_SRC = "chrome://browser/content/aiwindow/assets/kit.svg";
 const TIMELINE_ITEMS = [
   { date_label: "Thu, Oct 9", title: "Korinbo" },
   { date_label: "Fri, Oct 10", title: "Kenroku-en" },
 ];
-
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",
-  PageThumbsStorage: "resource://gre/modules/PageThumbs.sys.mjs",
-});
 
 describe("AI Tab blocks", () => {
   usePrefs([[AITAB_TEST_PREF, true]]);
@@ -854,19 +847,12 @@ describe("AI Tab blocks", () => {
 
   describe("aitab-image", () => {
     it("renders a cached thumbnail", async () => {
-      // Use a dummy cache key and seed it with the built-in Firefox logo.
-      const imageUrl = "https://example.com/aitab-blocks-thumbnail.png";
-      const response = await fetch("chrome://branding/content/about-logo.png");
-      const png = await response.arrayBuffer();
-      // A new profile expires unlisted thumbnails about 30s after startup.
-      const keepThumbnail = callback => callback([imageUrl]);
-      lazy.PageThumbs.addExpirationFilter(keepThumbnail);
-      onTestFinished(async () => {
-        lazy.PageThumbs.removeExpirationFilter(keepThumbnail);
-        await lazy.PageThumbsStorage.remove(imageUrl);
-      });
-      await lazy.PageThumbsStorage.writeData(imageUrl, png);
-      const thumbnail = lazy.PageThumbs.getThumbnailURL(imageUrl);
+      const { width, height } = smallestEligibleAITabImageSize();
+      const thumbnail = await storeTestThumbnail(
+        "https://example.com/aitab-blocks-thumbnail.png",
+        width,
+        height
+      );
 
       await SpecialPowers.spawn(browser, [thumbnail], async src => {
         await content.customElements.whenDefined("aitab-image");
@@ -890,11 +876,13 @@ describe("AI Tab blocks", () => {
           throw new Error("aitab-image did not render the thumbnail");
         }
         await ContentTaskUtils.waitForCondition(
-          () => img.complete,
-          "The thumbnail finishes loading"
+          () =>
+            image.matches(":state(failed)") ||
+            !img.classList.contains("aitab-image-pending"),
+          "The thumbnail is shown or hidden"
         );
+        Assert.ok(!image.matches(":state(failed)"), "The thumbnail is shown");
         Assert.equal(img.currentSrc, src, "The cached thumbnail URL is used");
-        Assert.greater(img.naturalWidth, 0, "The thumbnail loads");
         Assert.equal(img.alt, "Smart Page illustration", "The alt text is set");
       });
     });

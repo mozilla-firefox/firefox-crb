@@ -43,9 +43,15 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  */
 
 /**
+ * Image settings the page checks its images against.
+ *
+ * @typedef {{maxImageUpscalePercent: number, devicePixelRatio: number}} AITabImageSettings
+ */
+
+/**
  * Page lookup response sent to the child actor.
  *
- * @typedef {{success: true, page: AITabData|null} |
+ * @typedef {({success: true, page: AITabData|null} & Partial<AITabImageSettings>) |
  *   {success: false, error: string}} AITabPageLookupResponse
  */
 
@@ -57,10 +63,13 @@ const lazy = XPCOMUtils.declareLazy({
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
-  captureThumbnail:
+  captureAITabThumbnail:
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
   getImageUrls:
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
+  maxImageUpscalePercent: {
+    pref: "browser.smartwindow.aitab.maxImageUpscalePercent",
+  },
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   fluentStrings: () => {
@@ -290,12 +299,12 @@ export class AITabParent extends JSWindowActorParent {
 
     // Legacy about:smartpage path, to be removed once pages are always served
     // from their ai: origin.
-    const page = this.#getPageForUI(pageData);
-    if (!page) {
+    const pageWithSettings = this.#getPageForUI(pageData);
+    if (!pageWithSettings) {
       return;
     }
 
-    this.sendAsyncMessage("AITab:RefreshPageData", page);
+    this.sendAsyncMessage("AITab:RefreshPageData", pageWithSettings);
   }
 
   /**
@@ -316,11 +325,25 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
+   * @returns {AITabImageSettings} Uses the DPR of the window showing this
+   *   page, without page zoom.
+   */
+  #getImageSettings() {
+    return {
+      maxImageUpscalePercent: lazy.maxImageUpscalePercent,
+      devicePixelRatio:
+        this.browsingContext.topChromeWindow?.devicePixelRatio ?? 1,
+    };
+  }
+
+  /**
    * Prepares the page and schedules thumbnail recovery after the initial data.
    *
    * @param {AITabRow} pageData - Stored version to hydrate.
    *
-   * @returns {AITabData|null} Renderable page, or null without a surface.
+   * @returns {({page: AITabData} & AITabImageSettings)|null} Renderable page
+   *   and the settings its thumbnails are captured for, or null without a
+   *   surface.
    */
   #getPageForUI(pageData) {
     const surface = pageData?.components?.surface;
@@ -340,30 +363,37 @@ export class AITabParent extends JSWindowActorParent {
       pageData.context?.urlsUsed
     );
 
+    const imageSettings = this.#getImageSettings();
     if (imageUrls.size) {
       // Let the page response reach the child before the thumbnail update.
       Services.tm.dispatchToMainThread(() => {
         if (this.#pageUuid === page.uuid) {
-          this.#sendThumbnails(a2ui, page, imageUrls).catch(console.error);
+          this.#sendThumbnails(a2ui, page, imageUrls, imageSettings).catch(
+            console.error
+          );
         }
       });
     }
 
     const pageWithoutImages = { ...page };
     a2ui.replaceImagesWithThumbnails(pageWithoutImages, new Map());
-    return pageWithoutImages;
+    return { page: pageWithoutImages, ...imageSettings };
   }
 
   /**
    * @param {A2UI} a2ui - Hydrates the saved page's image fields.
    * @param {AITabData} page - The page revision whose images are being resolved.
    * @param {Set<string>} imageUrls - Source preview URLs allowed for this page.
+   * @param {AITabImageSettings} imageSettings - Thumbnails are captured for these.
    */
-  async #sendThumbnails(a2ui, page, imageUrls) {
+  async #sendThumbnails(a2ui, page, imageUrls, imageSettings) {
     const thumbnails = new Map();
     await Promise.all(
       Array.from(imageUrls, async url => {
-        const thumbnail = await lazy.captureThumbnail(url);
+        const thumbnail = await lazy.captureAITabThumbnail(
+          url,
+          imageSettings.devicePixelRatio
+        );
         if (thumbnail) {
           thumbnails.set(url, thumbnail);
         }
@@ -372,7 +402,10 @@ export class AITabParent extends JSWindowActorParent {
 
     if (this.#pageUuid === page.uuid && thumbnails.size) {
       a2ui.replaceImagesWithThumbnails(page, thumbnails);
-      this.sendAsyncMessage("AITab:RefreshPageData", page);
+      this.sendAsyncMessage("AITab:RefreshPageData", {
+        page,
+        ...imageSettings,
+      });
     }
   }
 
@@ -412,14 +445,14 @@ export class AITabParent extends JSWindowActorParent {
         return { success: true, page: null };
       }
 
-      const page = this.#getPageForUI(pageData);
-      if (!page) {
+      const pageWithSettings = this.#getPageForUI(pageData);
+      if (!pageWithSettings) {
         return { success: true, page: null };
       }
 
       this.#storeFavicon(url).catch(console.error);
       this.#pageUuid = pageData.uuid;
-      return { success: true, page };
+      return { success: true, ...pageWithSettings };
     } catch (error) {
       console.error("Failed to retrieve AI Tab page:", error);
       return { success: false, error: "Failed to retrieve page" };
@@ -430,7 +463,7 @@ export class AITabParent extends JSWindowActorParent {
    * Presentation details of a AITab document, whose content the document
    * reads from its own origin.
    *
-   * @returns {Promise<{createdAtLabel: string, editable: boolean}>}
+   * @returns {Promise<{createdAtLabel: string, editable: boolean} & Partial<AITabImageSettings>>}
    */
   async #handleGetPageInfo() {
     const pageDataResults = await this.#getPageData();
@@ -444,6 +477,7 @@ export class AITabParent extends JSWindowActorParent {
     return {
       createdAtLabel: formatCreatedAt(pageData.createdAt),
       editable: isAITabPageEditable(pageData.pageType),
+      ...this.#getImageSettings(),
     };
   }
 

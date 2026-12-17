@@ -92,7 +92,7 @@ NoReferences.args = {
 };
 
 const IMAGE = {
-  src: "chrome://browser/content/aiwindow/assets/aitab-error-kit.svg",
+  src: "chrome://browser/content/aiwindow/assets/kit.svg",
   alt_text: "Smart Page illustration",
 };
 

@@ -10,6 +10,9 @@ import "chrome://browser/content/aiwindow/components/smartwindow-chip.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 
+// The 3fr image column of 1170px blocks less 236px padding and a 48px gap.
+const IMAGE_RENDER_WIDTH = 532;
+
 /** @typedef {{ favicon?: string, title?: string, href: string }} SourceLink */
 
 /**
@@ -68,6 +71,7 @@ export class AITabHighlights extends MozLitElement {
       class="aitab-highlight-image"
       .src=${image.src}
       .alt=${image.alt_text ?? ""}
+      .renderWidth=${IMAGE_RENDER_WIDTH}
     ></aitab-image>`;
   }
 
