@@ -230,6 +230,7 @@ class IonIC {
 
   void trace(JSTracer* trc, IonScript* ionScript,
              const gc::AutoMarkingLock& lock);
+  void traceWeak(JSTracer* trc, IonScript* ionScript);
 
   void attachCacheIRStub(JSContext* cx, const CacheIRWriter& writer,
                          CacheKind kind, IonScript* ionScript, bool* attached);
