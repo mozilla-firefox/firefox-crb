@@ -74,6 +74,7 @@ import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.getPreferenceKey
 import org.mozilla.fenix.ext.nav
+import org.mozilla.fenix.ext.openToBrowser
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.secure
 import org.mozilla.fenix.ext.showToolbar
@@ -300,6 +301,7 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         requirePreference<PreferenceCategory>(R.string.preferences_sync_category).isVisible = !needsReauth
         updateDeviceSyncPreference(needsReauth)
         updateSyncErrorPreference(isVisible = services.syncStore.state.status == SyncStatus.Error)
+        setUpPerDeviceSyncNotice()
     }
 
     private fun setPreferencesVisibility() {
@@ -516,6 +518,33 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                     accountManager.disconnectSync()
                 }
             }
+    }
+
+    @VisibleForTesting
+    internal fun setUpPerDeviceSyncNotice() {
+        val settings = requireComponents.settings
+        requirePreference<PerDeviceSyncNoticePreference>(R.string.pref_key_per_device_sync_notice).apply {
+            isVisible = settings.perDeviceSyncNoticeEnabled && settings.shouldShowPerDeviceSyncNotice
+            onLearnMoreClick = ::openPerDeviceSyncSumoTopic
+            onDismiss = {
+                settings.shouldShowPerDeviceSyncNotice = false
+                isVisible = false
+            }
+        }
+    }
+
+    @VisibleForTesting
+    internal fun openPerDeviceSyncSumoTopic() {
+        findNavController().openToBrowser()
+        requireComponents.useCases.fenixBrowserUseCases.loadUrlOrSearch(
+            searchTermOrURL =
+                SupportUtils.getSumoURLForTopic(
+                    context = requireContext(),
+                    topic = SupportUtils.SumoTopic.SYNC_CHOICES_ACROSS_DEVICES,
+                    useMobilePage = false,
+                ),
+            newTab = true,
+        )
     }
 
     private fun updateDeviceSyncPreference(needsReauth: Boolean) {
