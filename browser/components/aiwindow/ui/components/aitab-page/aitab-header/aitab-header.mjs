@@ -18,6 +18,7 @@ import "chrome://browser/content/aiwindow/components/aitab-page-actions.mjs";
 const EDIT_EVENT = "aitab-header:edit";
 const CANCEL_EVENT = "aitab-header:cancel";
 const SAVE_EVENT = "aitab-header:save";
+const TITLE_CHANGE_EVENT = "aitab-header:title-change";
 
 const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
 
@@ -32,10 +33,11 @@ const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
  * supplied by the renderer from the stored page's creation date rather than
  * from the page config.
  *
- * In edit mode the page actions give way to Cancel and Save. The header
- * performs none of this itself: it fires `aitab-header:edit`,
- * `aitab-header:cancel` and `aitab-header:save`. All of them bubble and cross
- * shadow boundaries.
+ * In edit mode the page actions give way to Cancel and Save, and the title
+ * can be edited in place. The header performs none of this itself: it fires
+ * `aitab-header:edit`, `aitab-header:cancel`, `aitab-header:save` and, with
+ * the new title as `detail.title`, `aitab-header:title-change`. All of them
+ * bubble and cross shadow boundaries.
  *
  * @property {string} createdAt - Ready to display run date, already localized
  *   by AITabParent. The component does no date handling of its own.
@@ -46,8 +48,8 @@ const EDIT_ICON = "chrome://global/skin/icons/edit-outline.svg";
  *   decides the page actions offered.
  * @property {boolean} canEdit - Whether edit mode is offered.
  * @property {boolean} editing - Whether the page is in edit mode.
- * @property {boolean} applying - Whether the edits are being saved. Cancel
- *   and Save are disabled meanwhile.
+ * @property {boolean} applying - Whether the edits are being saved. Cancel,
+ *   Save and the title are disabled meanwhile.
  * @property {number} pendingRequests - How many changes requested from the
  *   assistant wait to be applied. Save says so when there are any.
  */
@@ -80,6 +82,10 @@ export class AITabHeader extends MozLitElement {
     this.pendingRequests = 0;
   }
 
+  get #titleInput() {
+    return this.renderRoot.querySelector(".aitab-title-input");
+  }
+
   willUpdate(changedProperties) {
     if (
       changedProperties.has("editing") &&
@@ -99,6 +105,13 @@ export class AITabHeader extends MozLitElement {
       this.#focusActions = false;
       this.#focusFirstAction();
     }
+
+    // While the title has focus its text is the user's, so that typing is
+    // never overwritten and the caret stays put.
+    const input = this.#titleInput;
+    if (input && this.shadowRoot.activeElement != input) {
+      this.#showTitle(input, this.title);
+    }
   }
 
   async #focusFirstAction() {
@@ -116,10 +129,60 @@ export class AITabHeader extends MozLitElement {
     button.focus();
   }
 
-  #emit(type) {
+  #emit(type, detail) {
     this.dispatchEvent(
-      new CustomEvent(type, { bubbles: true, composed: true })
+      new CustomEvent(type, { bubbles: true, composed: true, detail })
     );
+  }
+
+  /**
+   * Makes the title field hold a title and nothing else.
+   *
+   * @param {HTMLElement} input
+   * @param {string} title
+   */
+  #showTitle(input, title) {
+    if (!input.childElementCount && input.textContent == title) {
+      return;
+    }
+
+    input.textContent = title;
+    // Replacing the text leaves the caret in front of it.
+    if (this.shadowRoot.activeElement == input) {
+      const selection = window.getSelection();
+      selection.selectAllChildren(input);
+      selection.collapseToEnd();
+    }
+  }
+
+  /**
+   * Reports the title as typed, on one line with runs of whitespace
+   * collapsed, and shows it that way. A page always has a title, so an
+   * emptied one stays what it was.
+   *
+   * @param {HTMLElement} input
+   */
+  #commitTitle(input) {
+    // Pasted line breaks are elements, which textContent leaves out, running
+    // the lines together.
+    const title = input.innerText.replace(/\s+/g, " ").trim() || this.title;
+    if (title != this.title) {
+      this.#emit(TITLE_CHANGE_EVENT, { title });
+    }
+    this.#showTitle(input, title);
+  }
+
+  #onTitleKeydown(event) {
+    if (event.isComposing) {
+      return;
+    }
+
+    if (event.key == "Enter") {
+      event.preventDefault();
+      this.#commitTitle(event.target);
+    } else if (event.key == "Escape") {
+      this.#showTitle(event.target, this.title);
+    }
   }
 
   #renderCreatedAt() {
@@ -138,10 +201,20 @@ export class AITabHeader extends MozLitElement {
       </div>`;
     }
 
-    // A template of its own rather than a condition in the one above, so that
-    // the text is created anew and fades in.
+    // The text is set in updated() rather than bound here: it is the user's
+    // to change, and Lit can't keep track of nodes the editor replaces.
     return html`<div class="aitab-header-text">
-      <h1 class="aitab-title">${this.title}</h1>
+      <h1 class="aitab-title">
+        <span
+          class="aitab-title-input"
+          role="textbox"
+          contenteditable=${this.applying ? "false" : "plaintext-only"}
+          aria-readonly=${this.applying}
+          data-l10n-id="aitab-page-edit-title"
+          @blur=${event => this.#commitTitle(event.target)}
+          @keydown=${this.#onTitleKeydown}
+        ></span>
+      </h1>
     </div>`;
   }
 

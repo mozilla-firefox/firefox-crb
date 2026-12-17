@@ -394,6 +394,8 @@ export class AITabPage extends MozLitElement {
           this.editing = false;
         }}
         @aitab-header:save=${() => this.#saveStagedChanges()}
+        @aitab-header:title-change=${event =>
+          this.stageChange({ type: "title", title: event.detail.title })}
         @aitab-page-actions:delete=${() => {
           this.#deletePage().catch(error => {
             console.error("Failed to delete AI Tab page:", error);

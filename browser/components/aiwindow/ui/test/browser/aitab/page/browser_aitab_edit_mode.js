@@ -4,8 +4,9 @@
 "use strict";
 
 // Covers edit mode from the changes the page holds while it is on, up to the
-// header that turns it on and off. Saving to the store is not covered here,
-// because nothing is stored yet; Save only keeps the edits on the open page.
+// header that turns it on and off and the title field in it. Saving to the
+// store is not covered here, because nothing is stored yet; Save only keeps
+// the edits on the open page.
 
 const AITAB_PREF = "browser.smartwindow.aitab.enabled";
 const EDIT_MODE_PREF = "browser.smartwindow.aitab.editMode.enabled";
@@ -313,6 +314,234 @@ describe("Smart Page edit mode", () => {
       Assert.ok(!editing.eyebrow, "The run date is not shown while editing");
       Assert.ok(editing.floating, "The header stays in view while editing");
     });
+
+    it("makes the title a text field while editing", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      const state = await readState(browser);
+      Assert.equal(state.heading, TITLE, "The title is unchanged");
+      Assert.equal(state.titleRole, "textbox", "The title is a text field");
+      Assert.ok(
+        state.titleSizedAsHeading,
+        "The text field keeps the size of the heading it is in"
+      );
+      Assert.equal(
+        state.titleEditable,
+        "plaintext-only",
+        "The title takes text and nothing else"
+      );
+    });
+
+    it("names the title field for assistive technology", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await SpecialPowers.spawn(browser, [], async () => {
+        const input = content.document
+          .querySelector("aitab-page")
+          .shadowRoot.querySelector("aitab-header")
+          .shadowRoot.querySelector(".aitab-title-input");
+        const [message] = await content.document.l10n.formatMessages([
+          "aitab-page-edit-title",
+        ]);
+        const { value } = message.attributes.find(
+          attribute => attribute.name == "aria-label"
+        );
+        const accService = Cc["@mozilla.org/accessibilityService;1"].getService(
+          Ci.nsIAccessibilityService
+        );
+
+        await ContentTaskUtils.waitForCondition(
+          () => accService.getAccessibleFor(input)?.name == value,
+          `The title field is named "${value}"`
+        );
+      });
+    });
+
+    it("leaves the page as it was when cancelled", async () => {
+      const before = await readState(browser);
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+      await typeTitle(browser, NEW_TITLE, "KEY_Enter");
+      const staged = await readState(browser);
+      Assert.deepEqual(
+        staged.stagedChanges,
+        [{ type: "title", title: NEW_TITLE }],
+        "There is a change to throw away"
+      );
+
+      await clickHeaderButton(browser, ".aitab-action-cancel");
+
+      Assert.deepEqual(
+        await readState(browser),
+        before,
+        "The page looks the same as before edit mode was entered"
+      );
+    });
+
+    it("stages the title on Enter and keeps it on Save", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+      await typeTitle(browser, NEW_TITLE, "KEY_Enter");
+
+      const staged = await readState(browser);
+      Assert.deepEqual(
+        staged.stagedChanges,
+        [{ type: "title", title: NEW_TITLE }],
+        "Enter stages the new title"
+      );
+      Assert.equal(staged.heading, NEW_TITLE, "The header shows the new title");
+      Assert.equal(
+        staged.documentTitle,
+        TITLE,
+        "The tab keeps the old title until the new one is saved"
+      );
+      await waitForHeaderFocus(
+        browser,
+        ".aitab-title-input",
+        "Enter keeps focus in the title"
+      );
+
+      await clickHeaderButton(browser, ".aitab-action-save");
+
+      const saved = await readState(browser);
+      Assert.ok(!saved.editing, "Save leaves edit mode");
+      Assert.equal(saved.heading, NEW_TITLE, "The new title is kept");
+      Assert.equal(saved.documentTitle, NEW_TITLE, "The tab takes the title");
+      Assert.deepEqual(saved.stagedChanges, [], "Nothing is left staged");
+    });
+
+    it("drops what was typed since the title was last staged on Escape", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+      await typeTitle(browser, NEW_TITLE, "KEY_Enter");
+
+      await typeTitle(browser, "A third title", "KEY_Escape");
+
+      const reverted = await readState(browser);
+      Assert.equal(
+        reverted.heading,
+        NEW_TITLE,
+        "Escape shows the title staged before"
+      );
+      Assert.deepEqual(
+        reverted.stagedChanges,
+        [{ type: "title", title: NEW_TITLE }],
+        "That title is still staged"
+      );
+    });
+
+    it("stages nothing when Escape returns to the stored title", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await typeTitle(browser, NEW_TITLE, "KEY_Escape");
+
+      const reverted = await readState(browser);
+      Assert.equal(reverted.heading, TITLE, "Escape shows the stored title");
+      Assert.deepEqual(reverted.stagedChanges, [], "Nothing is staged");
+    });
+
+    it("stages the title and moves on when Tab is pressed", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await typeTitle(browser, NEW_TITLE, "KEY_Tab");
+
+      const staged = await readState(browser);
+      Assert.deepEqual(
+        staged.stagedChanges,
+        [{ type: "title", title: NEW_TITLE }],
+        "Leaving the field stages the new title"
+      );
+      await waitForHeaderFocus(
+        browser,
+        ":not(.aitab-title-input)",
+        "Tab moves focus on to the next control"
+      );
+    });
+
+    it("keeps the title when the field is emptied", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await typeTitle(browser, "", "KEY_Tab");
+
+      const state = await readState(browser);
+      Assert.equal(state.heading, TITLE, "The title is put back");
+      Assert.deepEqual(state.stagedChanges, [], "Nothing is staged");
+    });
+
+    it("collapses whitespace in the title", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await typeTitle(browser, "  Where   to stay ", "KEY_Tab");
+
+      const state = await readState(browser);
+      Assert.equal(state.heading, "Where to stay", "The title is tidied");
+      Assert.deepEqual(
+        state.stagedChanges,
+        [{ type: "title", title: "Where to stay" }],
+        "The tidied title is what is staged"
+      );
+    });
+
+    it("shows the title the way Enter stages it", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await typeTitle(browser, "  Where   to stay ", "KEY_Enter");
+
+      Assert.equal(
+        (await readState(browser)).titleMarkup,
+        "Where to stay",
+        "The field shows the tidied title"
+      );
+
+      await typeTitle(browser, "!", "KEY_Enter", { replace: false });
+
+      Assert.deepEqual(
+        (await readState(browser)).stagedChanges,
+        [{ type: "title", title: "Where to stay!" }],
+        "Typing carries on from the end of the title"
+      );
+    });
+
+    it("puts the lines of a pasted title on one line", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await pasteTitle(browser, "Where to stay\nin Lisbon", "KEY_Tab");
+
+      const state = await readState(browser);
+      Assert.deepEqual(
+        state.stagedChanges,
+        [{ type: "title", title: NEW_TITLE }],
+        "The lines are staged with a space between them"
+      );
+      Assert.equal(
+        state.titleMarkup,
+        NEW_TITLE,
+        "The field holds the title and no line break"
+      );
+    });
+
+    it("drops a line break pasted after the title", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await pasteTitle(browser, `${TITLE}\n`, "KEY_Tab");
+
+      const state = await readState(browser);
+      Assert.deepEqual(state.stagedChanges, [], "Nothing is staged");
+      Assert.equal(
+        state.titleMarkup,
+        TITLE,
+        "The field holds the title and no line break"
+      );
+    });
+
+    it("stops the title being edited while changes are applied", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      await setOnPage(browser, "applying", true);
+
+      Assert.equal(
+        (await readState(browser)).titleEditable,
+        "false",
+        "The title can't be edited"
+      );
+    });
   });
 });
 
@@ -352,6 +581,7 @@ function readState(browser) {
     const header = page.shadowRoot.querySelector("aitab-header");
     await header.wrappedJSObject.updateComplete;
     const root = header.shadowRoot;
+    const input = root.querySelector(".aitab-title-input");
 
     return {
       editing: page.wrappedJSObject.editing,
@@ -373,6 +603,13 @@ function readState(browser) {
         ?.hasAttribute("disabled"),
       eyebrow: !!root.querySelector(".aitab-eyebrow"),
       floating: content.getComputedStyle(header).position == "sticky",
+      titleRole: input?.getAttribute("role"),
+      titleEditable: input?.getAttribute("contenteditable"),
+      titleMarkup: input?.innerHTML,
+      titleSizedAsHeading:
+        !!input &&
+        content.getComputedStyle(input).fontSize ==
+          content.getComputedStyle(root.querySelector("h1")).fontSize,
     };
   });
 }
@@ -508,5 +745,65 @@ function waitForSaveLabel(browser, id, args) {
       `Save is labelled "${value}"`
     );
     return save.wrappedJSObject.iconSrc;
+  });
+}
+
+/**
+ * Types into the title field, then presses a key.
+ *
+ * @param {MozBrowser} browser
+ * @param {string} text - What to type.
+ * @param {string} key - The key that ends the edit, like "KEY_Enter".
+ * @param {object} [options]
+ * @param {boolean} [options.replace] - Whether the text takes the place of
+ *   the title. If not, it goes in at the caret.
+ */
+function typeTitle(browser, text, key, { replace = true } = {}) {
+  return SpecialPowers.spawn(
+    browser,
+    [text, key, replace],
+    async (newText, endKey, replaceTitle) => {
+      const page = content.document.querySelector("aitab-page");
+      const header = page.shadowRoot.querySelector("aitab-header");
+      const input = header.shadowRoot.querySelector(".aitab-title-input");
+
+      input.focus();
+      if (replaceTitle) {
+        EventUtils.synthesizeKey("a", { accelKey: true }, content);
+        EventUtils.synthesizeKey("KEY_Backspace", {}, content);
+      }
+      EventUtils.sendString(newText, content);
+      EventUtils.synthesizeKey(endKey, {}, content);
+      await page.wrappedJSObject.updateComplete;
+      await header.wrappedJSObject.updateComplete;
+    }
+  );
+}
+
+/**
+ * Replaces the text of the title field by pasting, then presses a key.
+ *
+ * @param {MozBrowser} browser
+ * @param {string} text - What to paste in place of the title.
+ * @param {string} key - The key that ends the edit, like "KEY_Tab".
+ */
+async function pasteTitle(browser, text, key) {
+  await SimpleTest.promiseClipboardChange(text, () =>
+    SpecialPowers.clipboardCopyString(text)
+  );
+
+  await SpecialPowers.spawn(browser, [key], async endKey => {
+    const page = content.document.querySelector("aitab-page");
+    const header = page.shadowRoot.querySelector("aitab-header");
+    const input = header.shadowRoot.querySelector(".aitab-title-input");
+
+    input.focus();
+    EventUtils.synthesizeKey("a", { accelKey: true }, content);
+    const pasted = ContentTaskUtils.waitForEvent(input, "input");
+    EventUtils.synthesizeKey("v", { accelKey: true }, content);
+    await pasted;
+    EventUtils.synthesizeKey(endKey, {}, content);
+    await page.wrappedJSObject.updateComplete;
+    await header.wrappedJSObject.updateComplete;
   });
 }
