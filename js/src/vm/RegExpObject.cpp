@@ -645,7 +645,10 @@ bool js::StringHasRegExpMetaChars(const JSLinearString* str) {
 /* RegExpShared */
 
 RegExpShared::RegExpShared(JSAtom* source, RegExpFlags flags)
-    : CellWithTenuredGCPointer(source), pairCount_(0), flags(flags) {}
+    : CellWithTenuredGCPointer(source),
+      pairCount_(0),
+      flags(flags),
+      ticks_(jit::JitOptions.regexpWarmUpThreshold) {}
 
 void RegExpShared::traceChildren(JSTracer* trc) {
   TraceCellHeaderEdge(trc, this, "RegExpShared source");
@@ -691,12 +694,9 @@ bool RegExpShared::compileIfNecessary(JSContext* cx,
                                       Handle<JSLinearString*> input,
                                       RegExpShared::CodeKind codeKind) {
   if (codeKind == RegExpShared::CodeKind::Any) {
-    // We start by interpreting regexps, then compile them once they are
-    // sufficiently hot. For very long input strings, we tier up eagerly.
-    codeKind = RegExpShared::CodeKind::Bytecode;
-    if (re->markedForTierUp() || input->length() > 1000) {
-      codeKind = RegExpShared::CodeKind::Jitcode;
-    }
+    codeKind = re->shouldUseNativeCode(input)
+                   ? RegExpShared::CodeKind::Jitcode
+                   : RegExpShared::CodeKind::Bytecode;
   }
 
   // Fall back to bytecode if native codegen is not available.
@@ -870,7 +870,6 @@ void RegExpShared::useRegExpMatch(size_t pairCount) {
   MOZ_ASSERT(kind() == RegExpShared::Kind::Unparsed);
   kind_ = RegExpShared::Kind::RegExp;
   pairCount_ = pairCount;
-  ticks_ = jit::JitOptions.regexpWarmUpThreshold;
 }
 
 /* static */
@@ -907,14 +906,16 @@ void RegExpShared::tierUpTick() {
   }
 }
 
-bool RegExpShared::markedForTierUp() const {
+bool RegExpShared::shouldUseNativeCode(JSLinearString* input) const {
   if (!IsNativeRegExpEnabled()) {
     return false;
   }
-  if (kind() != RegExpShared::Kind::RegExp) {
-    return false;
-  }
-  return ticks_ == 0;
+
+  // By default (warm-up threshold 0) we compile regexps directly to native
+  // code. With a non-zero threshold, we start by interpreting regexps and
+  // compile them once they are sufficiently hot. For very long input strings,
+  // we always tier up eagerly.
+  return ticks_ == 0 || input->length() > 1000;
 }
 
 // When either unicode flag is set and if |index| points to a trail surrogate,
