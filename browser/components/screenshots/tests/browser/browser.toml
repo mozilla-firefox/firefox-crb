@@ -77,6 +77,8 @@ run-if = [
 
 ["browser_screenshots_test_screenshot_too_big.js"]
 
+["browser_screenshots_test_content_context_menu_command.js"]
+
 ["browser_screenshots_test_toggle_pref.js"]
 
 ["browser_screenshots_test_toolbar_button.js"]
