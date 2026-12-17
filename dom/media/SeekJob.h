@@ -23,6 +23,9 @@ struct SeekJob {
 
   Maybe<SeekTarget> mTarget;
   MozPromiseHolder<MediaDecoder::SeekPromise> mPromise;
+  // Suppressed for an internal seek that the page does not see.
+  MediaDecoderEventVisibility mVisibility =
+      MediaDecoderEventVisibility::Observable;
 };
 
 }  // namespace mozilla
