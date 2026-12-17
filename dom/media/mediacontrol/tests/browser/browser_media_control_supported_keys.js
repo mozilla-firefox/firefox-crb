@@ -108,21 +108,6 @@ add_task(async function testSettingActionsWhichAreNotDefaultKeys() {
 /**
  * The following are helper functions.
  */
-async function supportedKeysShouldEqualTo(tab, expectedKeys) {
-  const controller = tab.linkedBrowser.browsingContext.mediaController;
-  const supportedKeys = controller.supportedKeys;
-  while (JSON.stringify(expectedKeys) != JSON.stringify(supportedKeys)) {
-    await new Promise(r => (controller.onsupportedkeyschange = r));
-  }
-  for (let idx = 0; idx < expectedKeys.length; idx++) {
-    is(
-      supportedKeys[idx],
-      expectedKeys[idx],
-      `'${supportedKeys[idx]}' should equal to '${expectedKeys[idx]}'`
-    );
-  }
-}
-
 function setMediaSessionSupportedAction(tab, actions) {
   return SpecialPowers.spawn(tab.linkedBrowser, [actions], actionArr => {
     for (let action of actionArr) {

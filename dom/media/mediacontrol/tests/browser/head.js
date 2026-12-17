@@ -533,3 +533,93 @@ function setContentAudioSessionType(browser, type) {
     content.navigator.audioSession.type = t;
   });
 }
+
+// Wait until the controller's supported keys equal `expectedKeys`, in order.
+async function supportedKeysShouldEqualTo(tab, expectedKeys) {
+  const controller = tab.linkedBrowser.browsingContext.mediaController;
+  while (
+    JSON.stringify(expectedKeys) != JSON.stringify(controller.supportedKeys)
+  ) {
+    await new Promise(r => (controller.onsupportedkeyschange = r));
+  }
+  Assert.deepEqual(
+    controller.supportedKeys,
+    expectedKeys,
+    "supported keys are as expected"
+  );
+}
+
+// Following are helpers for the enterpictureinpicture tests, which use
+// file_enter_picture_in_picture.html.
+
+const ENTER_PIP_KEY = "enterpictureinpicture";
+const DEFAULT_KEYS = [
+  "focus",
+  "play",
+  "pause",
+  "playpause",
+  "stop",
+  "seekto",
+  "seekforward",
+  "seekbackward",
+  "mute",
+  "unmute",
+  "setvolume",
+];
+const DEFAULT_KEYS_WITH_PIP = [...DEFAULT_KEYS, ENTER_PIP_KEY];
+
+function setPageHandler(tab, videoIdToEnter) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [videoIdToEnter], id =>
+    content.wrappedJSObject.setEnterPictureInPictureHandler(id)
+  );
+}
+
+function waitForPageHandler(tab) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.wrappedJSObject.waitForEnterPictureInPictureHandler()
+  );
+}
+
+async function getPageHandlerDetails(tab) {
+  return JSON.parse(
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+      content.wrappedJSObject.getReceivedDetails()
+    )
+  );
+}
+
+function startObservingPictureInPictureEvents(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const counts = { toggle: 0, stop: 0 };
+    content.windowRoot.addEventListener(
+      "MozTogglePictureInPicture",
+      () => counts.toggle++,
+      true
+    );
+    content.windowRoot.addEventListener(
+      "MozStopPictureInPicture",
+      () => counts.stop++,
+      true
+    );
+    content.wrappedJSObject.getPictureInPictureEventCounts = () =>
+      JSON.stringify(counts);
+  });
+}
+
+async function getPictureInPictureEventCounts(browser) {
+  return JSON.parse(
+    await SpecialPowers.spawn(browser, [], () =>
+      content.wrappedJSObject.getPictureInPictureEventCounts()
+    )
+  );
+}
+
+function countPictureInPictureWindows() {
+  let count = 0;
+  for (const win of Services.wm.getEnumerator("Toolkit:PictureInPicture")) {
+    if (!win.closed) {
+      count++;
+    }
+  }
+  return count;
+}

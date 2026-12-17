@@ -66,6 +66,8 @@ inline MediaControlKey ConvertMediaSessionActionToControlKey(
       return MediaControlKey::Skipad;
     case MediaSessionAction::Seekto:
       return MediaControlKey::Seekto;
+    case MediaSessionAction::Enterpictureinpicture:
+      return MediaControlKey::Enterpictureinpicture;
     default:
       MOZ_ASSERT(aAction == MediaSessionAction::Stop);
       return MediaControlKey::Stop;
