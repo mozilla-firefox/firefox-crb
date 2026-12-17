@@ -466,10 +466,10 @@ constexpr static uint32_t scBytesPerEntry = 8;
 //
 class ActivePS {
  private:
-  constexpr static uint32_t ChunkSizeForEntries(uint32_t aEntries) {
+  static uint32_t ChunkSizeForEntries(uint32_t aEntries) {
     return uint32_t(std::min(size_t(ClampToAllowedEntries(aEntries)) *
                                  scBytesPerEntry / scMinimumNumberOfChunks,
-                             size_t(scMaximumChunkSize)));
+                             size_t(MaximumChunkBufferBytes())));
   }
 
   static uint32_t AdjustFeatures(uint32_t aFeatures, uint32_t aFilterCount) {
