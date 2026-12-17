@@ -33,19 +33,37 @@
  * customization palette, or a neutral view as a temporary anchor for the
  * downloads panel.
  */
-const DownloadsButton = {
+class DownloadsButtonController {
+  #window;
+
+  /**
+   * Indicates whether toolbar customization is in progress.
+   */
+  #customizing = false;
+
+  /**
+   * Indicates whether we should try and show the indicator temporarily as an
+   * anchor for the panel, even if the indicator would be hidden by default.
+   */
+  #anchorRequested = false;
+
+  #navBarElement = null;
+
+  /**
+   * @param {Window} window The browser window whose downloads button this
+   *   manages.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
+
   /**
    * Returns a reference to the downloads button position placeholder, or null
    * if not available because it has been removed from the toolbars.
    */
   get _placeholder() {
-    return document.getElementById("downloads-button");
-  },
-
-  /**
-   * Indicates whether toolbar customization is in progress.
-   */
-  _customizing: false,
+    return this.#window.document.getElementById("downloads-button");
+  }
 
   /**
    * This function is called asynchronously just after window initialization.
@@ -54,8 +72,8 @@ const DownloadsButton = {
    *       startup time.
    */
   initializeIndicator() {
-    DownloadsIndicatorView.ensureInitialized();
-  },
+    this.#window.DownloadsIndicatorView.ensureInitialized();
+  }
 
   /**
    * Determines the position where the indicator should appear, and moves its
@@ -63,14 +81,15 @@ const DownloadsButton = {
    *
    * @return Anchor element, or null if the indicator is not visible.
    */
-  _getAnchorInternal() {
+  #getAnchorInternal() {
+    let { DownloadsIndicatorView, isElementVisible } = this.#window;
     let indicator = DownloadsIndicatorView.indicator;
     if (!indicator) {
       // Exit now if the button is not in the document.
       return null;
     }
 
-    indicator.open = this._anchorRequested;
+    indicator.open = this.#anchorRequested;
 
     let widget = CustomizableUI.getWidget("downloads-button");
     // Determine if the indicator is located on an invisible toolbar.
@@ -82,13 +101,7 @@ const DownloadsButton = {
     }
 
     return DownloadsIndicatorView.indicatorAnchor;
-  },
-
-  /**
-   * Indicates whether we should try and show the indicator temporarily as an
-   * anchor for the panel, even if the indicator would be hidden by default.
-   */
-  _anchorRequested: false,
+  }
 
   /**
    * Ensures that there is an anchor available for the panel.
@@ -99,21 +112,21 @@ const DownloadsButton = {
    */
   getAnchor() {
     // Do not allow anchoring the panel to the element while customizing.
-    if (this._customizing) {
+    if (this.#customizing) {
       return null;
     }
 
-    this._anchorRequested = true;
-    return this._getAnchorInternal();
-  },
+    this.#anchorRequested = true;
+    return this.#getAnchorInternal();
+  }
 
   /**
    * Allows the temporary anchor to be hidden.
    */
   releaseAnchor() {
-    this._anchorRequested = false;
-    this._getAnchorInternal();
-  },
+    this.#anchorRequested = false;
+    this.#getAnchorInternal();
+  }
 
   /**
    * Unhide the button. Generally, this only needs to use the placeholder.
@@ -131,39 +144,40 @@ const DownloadsButton = {
     let button = this._placeholder;
     let wasHidden = false;
     if (!button && includePalette) {
-      button = gNavToolbox.palette.querySelector("#downloads-button");
+      button =
+        this.#window.gNavToolbox.palette.querySelector("#downloads-button");
     }
     if (button && button.hasAttribute("hidden")) {
       button.removeAttribute("hidden");
-      if (this._navBar.contains(button)) {
-        this._navBar.setAttribute("downloadsbuttonshown", "true");
+      if (this.#navBar.contains(button)) {
+        this.#navBar.setAttribute("downloadsbuttonshown", "true");
       }
       wasHidden = true;
     }
     return wasHidden;
-  },
+  }
 
   hide() {
     let button = this._placeholder;
     if (this.autoHideDownloadsButton && button && button.closest("toolbar")) {
-      DownloadsPanel.hidePanel();
+      this.#window.DownloadsPanel.hidePanel();
       button.hidden = true;
-      this._navBar.removeAttribute("downloadsbuttonshown");
+      this.#navBar.removeAttribute("downloadsbuttonshown");
     }
-  },
+  }
 
   startAutoHide() {
-    if (DownloadsIndicatorView.hasDownloads) {
+    if (this.#window.DownloadsIndicatorView.hasDownloads) {
       this.unhide();
     } else {
       this.hide();
     }
-  },
+  }
 
   checkForAutoHide() {
     let button = this._placeholder;
     if (
-      !this._customizing &&
+      !this.#customizing &&
       this.autoHideDownloadsButton &&
       button &&
       button.closest("toolbar")
@@ -172,7 +186,7 @@ const DownloadsButton = {
     } else {
       this.unhide();
     }
-  },
+  }
 
   // Callback from CustomizableUI when nodes get moved around.
   // We use this to track whether our node has moved somewhere
@@ -181,7 +195,7 @@ const DownloadsButton = {
     if (node == this._placeholder) {
       this.checkForAutoHide();
     }
-  },
+  }
 
   /**
    * This function is called when toolbar customization starts.
@@ -192,22 +206,22 @@ const DownloadsButton = {
    * moved freely between the toolbars and the customization palette.
    */
   onCustomizeStart(win) {
-    if (win == window) {
+    if (win == this.#window) {
       // Prevent the indicator from being displayed as a temporary anchor
       // during customization, even if requested using the getAnchor method.
-      this._customizing = true;
-      this._anchorRequested = false;
+      this.#customizing = true;
+      this.#anchorRequested = false;
       this.unhide(true);
     }
-  },
+  }
 
   onCustomizeEnd(win) {
-    if (win == window) {
-      this._customizing = false;
+    if (win == this.#window) {
+      this.#customizing = false;
       this.checkForAutoHide();
-      DownloadsIndicatorView.afterCustomize();
+      this.#window.DownloadsIndicatorView.afterCustomize();
     }
-  },
+  }
 
   init() {
     XPCOMUtils.defineLazyPreferenceGetter(
@@ -220,25 +234,22 @@ const DownloadsButton = {
 
     CustomizableUI.addListener(this);
     this.checkForAutoHide();
-  },
+  }
 
   uninit() {
     CustomizableUI.removeListener(this);
-  },
+  }
 
-  get _tabsToolbar() {
-    delete this._tabsToolbar;
-    return (this._tabsToolbar = document.getElementById("TabsToolbar"));
-  },
-
-  get _navBar() {
-    delete this._navBar;
-    return (this._navBar = document.getElementById("nav-bar"));
-  },
-};
+  get #navBar() {
+    if (!this.#navBarElement) {
+      this.#navBarElement = this.#window.document.getElementById("nav-bar");
+    }
+    return this.#navBarElement;
+  }
+}
 
 Object.defineProperty(this, "DownloadsButton", {
-  value: DownloadsButton,
+  value: new DownloadsButtonController(window),
   enumerable: true,
   writable: false,
 });
@@ -251,100 +262,111 @@ Object.defineProperty(this, "DownloadsButton", {
  * removed from the toolbars and only used as a temporary anchor.  In addition,
  * handles the user interaction events raised by the widget.
  */
-const DownloadsIndicatorView = {
+class DownloadsIndicatorViewController {
+  #window;
+
   /**
    * True when the view is connected with the underlying downloads data.
    */
-  _initialized: false,
+  #initialized = false;
 
   /**
    * True when the user interface elements required to display the indicator
    * have finished loading in the browser window, and can be referenced.
    */
-  _operational: false,
-
-  /**
-   * Prepares the downloads indicator to be displayed.
-   */
-  ensureInitialized() {
-    if (this._initialized) {
-      return;
-    }
-    this._initialized = true;
-
-    window.addEventListener("unload", this);
-    window.addEventListener("visibilitychange", this);
-    DownloadsCommon.getIndicatorData(window).addView(this);
-  },
-
-  /**
-   * Frees the internal resources related to the indicator.
-   */
-  ensureTerminated() {
-    if (!this._initialized) {
-      return;
-    }
-    this._initialized = false;
-
-    window.removeEventListener("unload", this);
-    window.removeEventListener("visibilitychange", this);
-    DownloadsCommon.getIndicatorData(window).removeView(this);
-
-    // Reset the view properties, so that a neutral indicator is displayed if we
-    // are visible only temporarily as an anchor.
-    this.percentComplete = 0;
-    this.attention = DownloadsCommon.ATTENTION_NONE;
-  },
-
-  /**
-   * Ensures that the user interface elements required to display the indicator
-   * are loaded.
-   */
-  _ensureOperational() {
-    if (this._operational) {
-      return;
-    }
-
-    // If we don't have a _placeholder, there's no chance that everything
-    // will load correctly: bail (and don't set _operational to true!)
-    if (!DownloadsButton._placeholder) {
-      return;
-    }
-
-    this._operational = true;
-
-    // If the view is initialized, we need to update the elements now that
-    // they are finally available in the document.
-    if (this._initialized) {
-      DownloadsCommon.getIndicatorData(window).refreshView(this);
-    }
-  },
-
-  // Direct control functions
+  #operational = false;
 
   /**
    * Set to the type ("start" or "finish") when display of a notification is in-progress
    */
-  _currentNotificationType: null,
+  #currentNotificationType = null;
 
   /**
    * Set to the type ("start" or "finish") when a notification arrives while we
    * are waiting for the timeout of the previous notification
    */
-  _nextNotificationType: null,
+  #nextNotificationType = null;
+
+  #wasHidden = false;
+
+  #hasDownloads = false;
+
+  #percentComplete = -1;
+
+  #progressRaf = null;
+
+  #attention = DownloadsCommon.ATTENTION_NONE;
+
+  #indicator = null;
+
+  #progressIconElement = null;
 
   /**
-   * Check if the panel containing aNode is open.
-   *
-   * @param aNode
-   *        the node whose panel we're interested in.
+   * @param {Window} window The browser window whose downloads indicator this
+   *   updates.
    */
-  _isAncestorPanelOpen(aNode) {
-    while (aNode && aNode.localName != "panel") {
-      aNode = aNode.parentNode;
+  constructor(window) {
+    this.#window = window;
+  }
+
+  /**
+   * Prepares the downloads indicator to be displayed.
+   */
+  ensureInitialized() {
+    if (this.#initialized) {
+      return;
     }
-    return aNode && aNode.state == "open";
-  },
+    this.#initialized = true;
+
+    this.#window.addEventListener("unload", this);
+    this.#window.addEventListener("visibilitychange", this);
+    DownloadsCommon.getIndicatorData(this.#window).addView(this);
+  }
+
+  /**
+   * Frees the internal resources related to the indicator.
+   */
+  ensureTerminated() {
+    if (!this.#initialized) {
+      return;
+    }
+    this.#initialized = false;
+
+    this.#window.removeEventListener("unload", this);
+    this.#window.removeEventListener("visibilitychange", this);
+    DownloadsCommon.getIndicatorData(this.#window).removeView(this);
+
+    // Reset the view properties, so that a neutral indicator is displayed if we
+    // are visible only temporarily as an anchor.
+    this.percentComplete = 0;
+    this.attention = DownloadsCommon.ATTENTION_NONE;
+  }
+
+  /**
+   * Ensures that the user interface elements required to display the indicator
+   * are loaded.
+   */
+  #ensureOperational() {
+    if (this.#operational) {
+      return;
+    }
+
+    // If we don't have a _placeholder, there's no chance that everything
+    // will load correctly: bail (and don't set #operational to true!)
+    if (!this.#window.DownloadsButton._placeholder) {
+      return;
+    }
+
+    this.#operational = true;
+
+    // If the view is initialized, we need to update the elements now that
+    // they are finally available in the document.
+    if (this.#initialized) {
+      DownloadsCommon.getIndicatorData(this.#window).refreshView(this);
+    }
+  }
+
+  // Direct control functions
 
   /**
    * Display or enqueue a visual notification of a relevant event, like a new download.
@@ -353,20 +375,20 @@ const DownloadsIndicatorView = {
    *        Set to "start" for new downloads, "finish" for completed downloads.
    */
   showEventNotification(aType) {
-    if (!this._initialized) {
+    if (!this.#initialized) {
       return;
     }
 
     // enqueue this notification while the current one is being displayed
-    if (this._currentNotificationType) {
+    if (this.#currentNotificationType) {
       // only queue up the notification if it is different to the current one
-      if (this._currentNotificationType != aType) {
-        this._nextNotificationType = aType;
+      if (this.#currentNotificationType != aType) {
+        this.#nextNotificationType = aType;
       }
     } else {
-      this._showNotification(aType);
+      this.#showNotification(aType);
     }
-  },
+  }
 
   /**
    * If the status indicator is visible in its assigned position, shows for a
@@ -375,7 +397,9 @@ const DownloadsIndicatorView = {
    * @param aType
    *        Set to "start" for new downloads, "finish" for completed downloads.
    */
-  _showNotification(aType) {
+  #showNotification(aType) {
+    let { DownloadsButton, isElementVisible, requestAnimationFrame } =
+      this.#window;
     let anchor = DownloadsButton._placeholder;
     if (!anchor || !isElementVisible(anchor.parentNode)) {
       // Our container isn't visible, so can't show the animation:
@@ -391,10 +415,10 @@ const DownloadsIndicatorView = {
     anchor.setAttribute("animate", "");
 
     // are we animating from an initially-hidden state?
-    anchor.toggleAttribute("washidden", !!this._wasHidden);
-    delete this._wasHidden;
+    anchor.toggleAttribute("washidden", !!this.#wasHidden);
+    this.#wasHidden = false;
 
-    this._currentNotificationType = aType;
+    this.#currentNotificationType = aType;
 
     let finalized = false;
     let fallbackTimer = 0;
@@ -412,11 +436,11 @@ const DownloadsIndicatorView = {
         anchor.removeAttribute("animate");
 
         requestAnimationFrame(() => {
-          let nextType = this._nextNotificationType;
-          this._currentNotificationType = null;
-          this._nextNotificationType = null;
+          let nextType = this.#nextNotificationType;
+          this.#currentNotificationType = null;
+          this.#nextNotificationType = null;
           if (nextType && isElementVisible(anchor.parentNode)) {
-            this._showNotification(nextType);
+            this.#showNotification(nextType);
           }
         });
       });
@@ -440,7 +464,7 @@ const DownloadsIndicatorView = {
       finalize,
       durationMs + 250
     );
-  },
+  }
 
   // Callback functions from DownloadsIndicatorData
 
@@ -449,90 +473,89 @@ const DownloadsIndicatorView = {
    * downloads to be displayed.
    */
   set hasDownloads(aValue) {
-    if (this._hasDownloads != aValue || (!this._operational && aValue)) {
-      this._hasDownloads = aValue;
+    let { DownloadsButton } = this.#window;
+    if (this.#hasDownloads != aValue || (!this.#operational && aValue)) {
+      this.#hasDownloads = aValue;
 
       // If there is at least one download, ensure that the view elements are
       // operational
       if (aValue) {
-        this._wasHidden = DownloadsButton.unhide();
-        this._ensureOperational();
+        this.#wasHidden = DownloadsButton.unhide();
+        this.#ensureOperational();
       } else {
         DownloadsButton.checkForAutoHide();
       }
     }
-  },
+  }
   get hasDownloads() {
-    return this._hasDownloads;
-  },
-  _hasDownloads: false,
+    return this.#hasDownloads;
+  }
 
   /**
    * Progress indication to display, from 0 to 100, or -1 if unknown.
    * Progress is not visible if the current progress is unknown.
    */
   set percentComplete(aValue) {
-    if (!this._operational) {
+    if (!this.#operational) {
       return;
     }
     aValue = Math.min(100, aValue);
-    if (this._percentComplete !== aValue) {
+    if (this.#percentComplete !== aValue) {
       // Initial progress may fire before the start event gets to us.
       // To avoid flashing, trip the start event first.
-      if (this._percentComplete < 0 && aValue >= 0) {
+      if (this.#percentComplete < 0 && aValue >= 0) {
         this.showEventNotification("start");
       }
-      this._percentComplete = aValue;
-      this._refreshAttention();
-      this._maybeScheduleProgressUpdate();
+      this.#percentComplete = aValue;
+      this.#refreshAttention();
+      this.#maybeScheduleProgressUpdate();
     }
-  },
+  }
 
-  _maybeScheduleProgressUpdate() {
+  #maybeScheduleProgressUpdate() {
     if (
       this.indicator &&
-      !this._progressRaf &&
-      document.visibilityState == "visible"
+      !this.#progressRaf &&
+      this.#window.document.visibilityState == "visible"
     ) {
-      this._progressRaf = requestAnimationFrame(() => {
+      this.#progressRaf = this.#window.requestAnimationFrame(() => {
         // indeterminate downloads (unknown content-length) will show up as aValue = 0
-        if (this._percentComplete >= 0) {
+        if (this.#percentComplete >= 0) {
           if (!this.indicator.hasAttribute("progress")) {
             this.indicator.setAttribute("progress", "true");
           }
           // For arrow type only: Set the % complete on the pie-chart.
           // We use a minimum of 10% to ensure something is always visible
-          this._progressIcon.style.setProperty(
+          this.#progressIcon.style.setProperty(
             "--download-progress-pcent",
-            `${Math.max(10, this._percentComplete)}%`
+            `${Math.max(10, this.#percentComplete)}%`
           );
         } else {
           this.indicator.removeAttribute("progress");
-          this._progressIcon.style.setProperty(
+          this.#progressIcon.style.setProperty(
             "--download-progress-pcent",
             "0%"
           );
         }
-        this._progressRaf = null;
+        this.#progressRaf = null;
       });
     }
-  },
-  _percentComplete: -1,
+  }
 
   /**
    * Set when the indicator should draw user attention to itself.
    */
   set attention(aValue) {
-    if (!this._operational) {
+    if (!this.#operational) {
       return;
     }
-    if (this._attention != aValue) {
-      this._attention = aValue;
-      this._refreshAttention();
+    if (this.#attention != aValue) {
+      this.#attention = aValue;
+      this.#refreshAttention();
     }
-  },
+  }
 
-  _refreshAttention() {
+  #refreshAttention() {
     // Check if the downloads button is in the menu panel, to determine which
     // button needs to get a badge.
     let widgetGroup = CustomizableUI.getWidget("downloads-button");
@@ -542,19 +565,18 @@ const DownloadsIndicatorView = {
     // progress in toolbar
     let suppressAttention =
       !inMenu &&
-      this._attention == DownloadsCommon.ATTENTION_SUCCESS &&
-      this._percentComplete >= 0;
+      this.#attention == DownloadsCommon.ATTENTION_SUCCESS &&
+      this.#percentComplete >= 0;
 
     if (
       suppressAttention ||
-      this._attention == DownloadsCommon.ATTENTION_NONE
+      this.#attention == DownloadsCommon.ATTENTION_NONE
     ) {
       this.indicator.removeAttribute("attention");
     } else {
-      this.indicator.setAttribute("attention", this._attention);
+      this.indicator.setAttribute("attention", this.#attention);
     }
-  },
-  _attention: DownloadsCommon.ATTENTION_NONE,
+  }
 
   // User interface event functions
   handleEvent(aEvent) {
@@ -564,10 +586,10 @@ const DownloadsIndicatorView = {
         break;
 
       case "visibilitychange":
-        this._maybeScheduleProgressUpdate();
+        this.#maybeScheduleProgressUpdate();
         break;
     }
-  },
+  }
 
   onCommand(aEvent) {
     if (
@@ -581,16 +603,16 @@ const DownloadsIndicatorView = {
       return;
     }
 
-    DownloadsPanel.showPanel(
+    this.#window.DownloadsPanel.showPanel(
       /* openedManually */ true,
       aEvent.type.startsWith("key")
     );
     aEvent.stopPropagation();
-  },
+  }
 
   onDragOver(aEvent) {
-    ToolbarDropHandler.onDragOver(aEvent);
-  },
+    this.#window.ToolbarDropHandler.onDragOver(aEvent);
+  }
 
   onDrop(aEvent) {
     let dt = aEvent.dataTransfer;
@@ -600,6 +622,7 @@ const DownloadsIndicatorView = {
       return;
     }
 
+    let { document, saveURL } = this.#window;
     let links = Services.droppedLinkHandler.dropLinks(aEvent);
     if (!links.length) {
       return;
@@ -628,61 +651,62 @@ const DownloadsIndicatorView = {
     if (handled) {
       aEvent.preventDefault();
     }
-  },
-
-  _indicator: null,
-  __progressIcon: null,
+  }
 
   /**
    * Returns a reference to the main indicator element, or null if the element
    * is not present in the browser window yet.
    */
   get indicator() {
-    if (!this._indicator) {
-      this._indicator = document.getElementById("downloads-button");
+    if (!this.#indicator) {
+      this.#indicator =
+        this.#window.document.getElementById("downloads-button");
     }
 
-    return this._indicator;
-  },
+    return this.#indicator;
+  }
 
   get indicatorAnchor() {
     let widgetGroup = CustomizableUI.getWidget("downloads-button");
     if (widgetGroup.areaType == CustomizableUI.TYPE_PANEL) {
-      let overflowIcon = widgetGroup.forWindow(window).anchor;
+      let overflowIcon = widgetGroup.forWindow(this.#window).anchor;
       return overflowIcon.icon;
     }
 
     return this.indicator.badgeStack;
-  },
+  }
 
-  get _progressIcon() {
-    return (
-      this.__progressIcon ||
-      (this.__progressIcon = document.getElementById(
+  get #progressIcon() {
+    if (!this.#progressIconElement) {
+      this.#progressIconElement = this.#window.document.getElementById(
         "downloads-indicator-progress-inner"
-      ))
-    );
-  },
+      );
+    }
+    return this.#progressIconElement;
+  }
 
-  _onCustomizedAway() {
-    this._indicator = null;
-    this.__progressIcon = null;
-  },
+  #onCustomizedAway() {
+    this.#indicator = null;
+    this.#progressIconElement = null;
+  }
 
   afterCustomize() {
     // If the cached indicator is not the one currently in the document,
     // invalidate our references
-    if (this._indicator != document.getElementById("downloads-button")) {
-      this._onCustomizedAway();
-      this._operational = false;
+    if (
+      this.#indicator !=
+      this.#window.document.getElementById("downloads-button")
+    ) {
+      this.#onCustomizedAway();
+      this.#operational = false;
       this.ensureTerminated();
       this.ensureInitialized();
     }
-  },
-};
+  }
+}
 
 Object.defineProperty(this, "DownloadsIndicatorView", {
-  value: DownloadsIndicatorView,
+  value: new DownloadsIndicatorViewController(window),
   enumerable: true,
   writable: false,
 });
