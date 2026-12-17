@@ -15,8 +15,7 @@ import "chrome://browser/content/aiwindow/components/aitab-timeline.mjs";
 import "chrome://browser/content/aiwindow/components/aitab-table.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-highlights.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
+import { AITabImage } from "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-error.mjs";
@@ -156,6 +155,20 @@ export class AITabPage extends MozLitElement {
   };
 
   /**
+   * @param {object} settings - Image prefs from the parent.
+   * @param {number} [settings.maxImageUpscalePercent]
+   * @param {number} [settings.maxImageRenderWidth]
+   */
+  #applyImageSettings({ maxImageUpscalePercent, maxImageRenderWidth } = {}) {
+    if (Number.isFinite(maxImageUpscalePercent)) {
+      AITabImage.maxUpscale = maxImageUpscalePercent / 100;
+    }
+    if (Number.isFinite(maxImageRenderWidth)) {
+      AITabImage.maxRenderWidth = maxImageRenderWidth;
+    }
+  }
+
+  /**
    * Reads the page of a AITab document from its own URL, has the parent
    * prepare it for rendering, and asks the parent for its presentation
    * details.
@@ -174,6 +187,7 @@ export class AITabPage extends MozLitElement {
     const { page } = await this.#request(HYDRATE_PAGE_EVENT, {
       surface: components?.surface,
     });
+    this.#applyImageSettings(info);
     return {
       ...page,
       createdAtLabel: info?.createdAtLabel ?? "",
@@ -196,6 +210,7 @@ export class AITabPage extends MozLitElement {
     if (!response?.success) {
       throw new Error(response?.error ?? "No response from the parent process");
     }
+    this.#applyImageSettings(response);
     return response.page ?? null;
   }
 

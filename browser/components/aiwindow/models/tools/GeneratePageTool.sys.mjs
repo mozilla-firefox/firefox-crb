@@ -176,6 +176,8 @@ export function isAITabModification(modify_slug) {
  * @param {object} [options]
  * @param {number} [options.pageType] - One of AITAB_PAGE_TYPES for a new
  *   page; a modification keeps the type of the page it modifies.
+ * @param {number} [options.devicePixelRatio] - Of the window the page will
+ *   open in, so its images are captured at the size they render.
  * @returns {Promise<
  *   {success: true,
  *    toolResult: {message: string, page: {slug: string}},
@@ -189,7 +191,7 @@ export async function createAITab(
   { url_list, focus, raw_content, modify_slug, modify_instructions },
   conversation,
   signal,
-  { pageType } = {}
+  { pageType, devicePixelRatio } = {}
 ) {
   lazy.console.log(
     "[Tool] aiTab",
@@ -263,7 +265,8 @@ export async function createAITab(
   if (!signal?.aborted) {
     lazy.AITab.capturePageThumbnails(
       result.surface,
-      result.metadata.context.urlsUsed
+      result.metadata.context.urlsUsed,
+      devicePixelRatio
     ).catch(error =>
       lazy.console.warn("[Tool] Could not prepare Smart Page thumbnails", error)
     );
@@ -402,7 +405,8 @@ class GeneratePageToolImpl extends Tool {
     const { success, toolResult, uiData } = await createAITab(
       params,
       conversation,
-      signal
+      signal,
+      { devicePixelRatio: browsingContext?.topChromeWindow?.devicePixelRatio }
     );
     if (uiData) {
       return { result: toolResult, ui: uiData, endsTurn: true };

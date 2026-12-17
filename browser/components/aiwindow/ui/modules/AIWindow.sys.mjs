@@ -687,7 +687,8 @@ export const AIWindow = {
       result = await lazy.createAITab(
         { url_list: pageUrls, focus },
         conversation,
-        generation.signal
+        generation.signal,
+        { devicePixelRatio: win.devicePixelRatio }
       );
     } catch (error) {
       console.error("Failed to create a Smart Page:", error);

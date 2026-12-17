@@ -2571,6 +2571,14 @@ pref("browser.smartwindow.aitab.menus", true);
 pref("browser.smartwindow.aitab.menus", false);
 #endif
 
+// How far, in percent, a page image may be upscaled at its largest render size
+// before Smart Pages hide it.
+pref("browser.smartwindow.aitab.maxImageUpscalePercent", 150);
+
+// Largest CSS width a Smart Page image renders at. Images are captured at this
+// width times the device pixel ratio.
+pref("browser.smartwindow.aitab.maxImageRenderWidth", 660);
+
 // Also stores generated pages in the storage of their ai: origin.
 pref("browser.smartwindow.aitab.ai-scheme.enabled", false);
 

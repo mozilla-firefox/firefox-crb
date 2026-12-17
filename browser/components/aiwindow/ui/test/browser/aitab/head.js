@@ -288,3 +288,17 @@ async function hidePopupAndWait(menu) {
   menu.hidePopup();
   await hidden;
 }
+
+/**
+ * The thumbnail cache key Smart Pages capture a source image under, at the
+ * current render width pref on this display.
+ *
+ * @param {string} imageUrl - The source's og:image URL.
+ * @returns {string}
+ */
+function aitabThumbnailKey(imageUrl) {
+  const renderWidth = Services.prefs.getIntPref(
+    "browser.smartwindow.aitab.maxImageRenderWidth"
+  );
+  return `${imageUrl}#aitab-w${Math.ceil(renderWidth * window.devicePixelRatio)}`;
+}

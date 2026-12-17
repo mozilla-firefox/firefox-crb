@@ -45,7 +45,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 /**
  * Page lookup response sent to the child actor.
  *
- * @typedef {{success: true, page: AITabData|null} |
+ * @typedef {{success: true, page: AITabData|null, maxImageUpscalePercent?: number, maxImageRenderWidth?: number} |
  *   {success: false, error: string}} AITabPageLookupResponse
  */
 
@@ -57,10 +57,18 @@ const lazy = XPCOMUtils.declareLazy({
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
-  captureThumbnail:
+  captureAITabThumbnail:
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
   getImageUrls:
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
+  maxImageRenderWidth: {
+    pref: "browser.smartwindow.aitab.maxImageRenderWidth",
+    default: 660,
+  },
+  maxImageUpscalePercent: {
+    pref: "browser.smartwindow.aitab.maxImageUpscalePercent",
+    default: 150,
+  },
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   fluentStrings: () => {
@@ -341,10 +349,14 @@ export class AITabParent extends JSWindowActorParent {
     );
 
     if (imageUrls.size) {
+      const devicePixelRatio =
+        this.browsingContext.topChromeWindow?.devicePixelRatio;
       // Let the page response reach the child before the thumbnail update.
       Services.tm.dispatchToMainThread(() => {
         if (this.#pageUuid === page.uuid) {
-          this.#sendThumbnails(a2ui, page, imageUrls).catch(console.error);
+          this.#sendThumbnails(a2ui, page, imageUrls, devicePixelRatio).catch(
+            console.error
+          );
         }
       });
     }
@@ -358,12 +370,16 @@ export class AITabParent extends JSWindowActorParent {
    * @param {A2UI} a2ui - Hydrates the saved page's image fields.
    * @param {AITabData} page - The page revision whose images are being resolved.
    * @param {Set<string>} imageUrls - Source preview URLs allowed for this page.
+   * @param {number} [devicePixelRatio] - Of the window showing the page.
    */
-  async #sendThumbnails(a2ui, page, imageUrls) {
+  async #sendThumbnails(a2ui, page, imageUrls, devicePixelRatio) {
     const thumbnails = new Map();
     await Promise.all(
       Array.from(imageUrls, async url => {
-        const thumbnail = await lazy.captureThumbnail(url);
+        const thumbnail = await lazy.captureAITabThumbnail(
+          url,
+          devicePixelRatio
+        );
         if (thumbnail) {
           thumbnails.set(url, thumbnail);
         }
@@ -419,7 +435,12 @@ export class AITabParent extends JSWindowActorParent {
 
       this.#storeFavicon(url).catch(console.error);
       this.#pageUuid = pageData.uuid;
-      return { success: true, page };
+      return {
+        success: true,
+        page,
+        maxImageUpscalePercent: lazy.maxImageUpscalePercent,
+        maxImageRenderWidth: lazy.maxImageRenderWidth,
+      };
     } catch (error) {
       console.error("Failed to retrieve AI Tab page:", error);
       return { success: false, error: "Failed to retrieve page" };
@@ -430,7 +451,7 @@ export class AITabParent extends JSWindowActorParent {
    * Presentation details of a AITab document, whose content the document
    * reads from its own origin.
    *
-   * @returns {Promise<{createdAtLabel: string, editable: boolean}>}
+   * @returns {Promise<{createdAtLabel: string, editable: boolean, maxImageUpscalePercent?: number, maxImageRenderWidth?: number}>}
    */
   async #handleGetPageInfo() {
     const pageDataResults = await this.#getPageData();
@@ -444,6 +465,8 @@ export class AITabParent extends JSWindowActorParent {
     return {
       createdAtLabel: formatCreatedAt(pageData.createdAt),
       editable: isAITabPageEditable(pageData.pageType),
+      maxImageUpscalePercent: lazy.maxImageUpscalePercent,
+      maxImageRenderWidth: lazy.maxImageRenderWidth,
     };
   }
 

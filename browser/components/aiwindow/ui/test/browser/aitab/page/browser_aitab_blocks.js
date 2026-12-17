@@ -22,12 +22,6 @@ const TIMELINE_ITEMS = [
   { date_label: "Fri, Oct 10", title: "Kenroku-en" },
 ];
 
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",
-  PageThumbsStorage: "resource://gre/modules/PageThumbs.sys.mjs",
-});
-
 describe("AI Tab blocks", () => {
   usePrefs([[AITAB_TEST_PREF, true]]);
   const tabs = useTabs();
@@ -854,19 +848,12 @@ describe("AI Tab blocks", () => {
 
   describe("aitab-image", () => {
     it("renders a cached thumbnail", async () => {
-      // Use a dummy cache key and seed it with the built-in Firefox logo.
-      const imageUrl = "https://example.com/aitab-blocks-thumbnail.png";
-      const response = await fetch("chrome://branding/content/about-logo.png");
-      const png = await response.arrayBuffer();
-      // A new profile expires unlisted thumbnails about 30s after startup.
-      const keepThumbnail = callback => callback([imageUrl]);
-      lazy.PageThumbs.addExpirationFilter(keepThumbnail);
-      onTestFinished(async () => {
-        lazy.PageThumbs.removeExpirationFilter(keepThumbnail);
-        await lazy.PageThumbsStorage.remove(imageUrl);
-      });
-      await lazy.PageThumbsStorage.writeData(imageUrl, png);
-      const thumbnail = lazy.PageThumbs.getThumbnailURL(imageUrl);
+      const { width, height } = smallestEligibleAITabImageSize();
+      const thumbnail = await storeTestThumbnail(
+        "https://example.com/aitab-blocks-thumbnail.png",
+        width,
+        height
+      );
 
       await SpecialPowers.spawn(browser, [thumbnail], async src => {
         await content.customElements.whenDefined("aitab-image");

@@ -11,6 +11,9 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 
+// The single column of .aitab-blocks at a 900px viewport.
+const IMAGE_RENDER_WIDTH = 660;
+
 /**
  * @typedef {object} TimelineItem
  * @property {string} date_label - Date or time, already written for display
@@ -115,6 +118,7 @@ export class AITabTimeline extends MozLitElement {
         ? html`<aitab-image
               class="aitab-timeline-image"
               .src=${item.image.src}
+              .renderWidth=${IMAGE_RENDER_WIDTH}
               @error=${() => (this.imageFailed = true)}
             ></aitab-image>
             <div class="aitab-timeline-item-text">${text}</div>`
