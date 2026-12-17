@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+use crate::browser::SESSION_DIR_PREFIX;
 use crate::command::LogOptions;
 use crate::logging::Level;
 use crate::marionette::MarionetteSettings;
@@ -11,6 +12,7 @@ use mozdevice::AndroidStorageInput;
 use mozprofile::preferences::Pref;
 use mozprofile::profile::Profile;
 use mozrunner::firefox_args::{Arg, get_arg_value, parse_args};
+use mozrunner::runner::SessionData;
 use mozrunner::runner::platform::firefox_default_path;
 use mozversion::{Version, firefox_binary_version, firefox_version};
 use regex::bytes::Regex;
@@ -384,6 +386,8 @@ impl AndroidOptions {
 #[derive(Debug, Default, PartialEq)]
 pub enum ProfileType {
     Path(Profile),
+    /// Profile owned by the session data of the options.
+    Session,
     Named,
     #[default]
     Temporary,
@@ -405,6 +409,7 @@ pub struct FirefoxOptions {
     pub prefs: Vec<(String, Pref)>,
     pub android: Option<AndroidOptions>,
     pub use_websocket: bool,
+    pub(crate) session: Option<SessionData>,
 }
 
 impl FirefoxOptions {
@@ -441,10 +446,11 @@ impl FirefoxOptions {
             rv.env = FirefoxOptions::load_env(options)?;
             rv.log = FirefoxOptions::load_log(options)?;
             rv.prefs = FirefoxOptions::load_prefs(options)?;
-            if let Some(profile) =
+            if let Some(session) =
                 FirefoxOptions::load_profile(settings.profile_root.as_deref(), options)?
             {
-                rv.profile = ProfileType::Path(profile);
+                rv.profile = ProfileType::Session;
+                rv.session = Some(session);
             }
         }
 
@@ -579,7 +585,7 @@ impl FirefoxOptions {
     fn load_profile(
         profile_root: Option<&Path>,
         options: &Capabilities,
-    ) -> WebDriverResult<Option<Profile>> {
+    ) -> WebDriverResult<Option<SessionData>> {
         if let Some(profile_json) = options.get("profile") {
             let profile_base64 = profile_json.as_str().ok_or_else(|| {
                 WebDriverError::new(ErrorStatus::InvalidArgument, "Profile is not a string")
@@ -587,17 +593,11 @@ impl FirefoxOptions {
             let profile_zip = &*BASE64_STANDARD.decode(profile_base64)?;
 
             // Create an emtpy profile directory
-            let profile = Profile::new(profile_root)?;
-            unzip_buffer(
-                profile_zip,
-                profile
-                    .temp_dir
-                    .as_ref()
-                    .expect("Profile doesn't have a path")
-                    .path(),
-            )?;
+            let mut session = SessionData::new(SESSION_DIR_PREFIX, profile_root)?;
+            let profile = session.create_profile()?;
+            unzip_buffer(profile_zip, &profile.path)?;
 
-            Ok(Some(profile))
+            Ok(Some(session))
         } else {
             Ok(None)
         }
@@ -1549,10 +1549,12 @@ mod tests {
         firefox_opts.insert("profile".into(), encoded_profile);
 
         let opts = make_options(firefox_opts, None).expect("valid firefox options");
-        let mut profile = match opts.profile {
-            ProfileType::Path(profile) => profile,
-            _ => panic!("Expected ProfileType::Path"),
-        };
+        assert!(matches!(opts.profile, ProfileType::Session));
+        let mut session = opts.session.expect("session data");
+        let session_path = session.path().to_path_buf();
+        let profile = session.profile_mut().expect("profile");
+        assert_eq!(profile.path, session_path.join("profile"));
+
         let prefs = profile.user_prefs().expect("valid preferences");
 
         println!("{:#?}", prefs.prefs);

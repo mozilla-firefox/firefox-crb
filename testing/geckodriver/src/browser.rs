@@ -8,7 +8,7 @@ use crate::logging;
 use crate::prefs;
 use mozprofile::preferences::Pref;
 use mozprofile::profile::{PrefFile, Profile};
-use mozrunner::runner::{FirefoxProcess, FirefoxRunner, Runner, RunnerProcess};
+use mozrunner::runner::{FirefoxProcess, FirefoxRunner, Runner, RunnerProcess, SessionData};
 use std::env;
 use std::fs;
 use std::io::prelude::*;
@@ -19,6 +19,9 @@ use webdriver::error::{ErrorStatus, WebDriverError, WebDriverResult};
 /// Fallback timeout to wait for the browser process to shutdown, used when the
 /// session didn't report a "moz:shutdownTimeout" capability.
 pub(crate) const DEFAULT_SHUTDOWN_TIMEOUT: time::Duration = time::Duration::from_secs(90);
+
+/// Prefix of the temporary session directory of a browser instance.
+pub(crate) const SESSION_DIR_PREFIX: &str = "geckodriver";
 
 // Status of the browser process.
 pub(crate) enum BrowserStatus {
@@ -106,15 +109,37 @@ impl LocalBrowser {
             )
         })?;
 
-        let is_custom_profile = matches!(options.profile, ProfileType::Path(_));
+        let is_custom_profile =
+            matches!(options.profile, ProfileType::Path(_) | ProfileType::Session);
+
+        let mut session = options.session;
+        if session.is_none()
+            && !matches!(options.profile, ProfileType::Named)
+            && SessionData::is_needed(
+                options.args.as_deref().unwrap_or_default(),
+                matches!(options.profile, ProfileType::Path(_)),
+            )
+        {
+            session = Some(SessionData::new(SESSION_DIR_PREFIX, profile_root)?);
+        }
 
         let mut profile = match options.profile {
-            ProfileType::Named => None,
+            ProfileType::Named | ProfileType::Session => None,
             ProfileType::Path(x) => Some(x),
-            ProfileType::Temporary => Some(Profile::new(profile_root)?),
+            ProfileType::Temporary => match session.as_mut() {
+                Some(session) => {
+                    session.create_profile()?;
+                    None
+                }
+                None => Some(Profile::new(profile_root)?),
+            },
         };
 
-        let (profile_path, prefs_backup) = if let Some(ref mut profile) = profile {
+        let active_profile = match profile.as_mut() {
+            Some(profile) => Some(profile),
+            None => session.as_mut().and_then(|s| s.profile_mut()),
+        };
+        let (profile_path, prefs_backup) = if let Some(profile) = active_profile {
             let profile_path = profile.path.clone();
             let prefs_backup = set_prefs(
                 marionette_port,
@@ -153,6 +178,10 @@ impl LocalBrowser {
 
         if system_access {
             runner.env("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1");
+        }
+
+        if let Some(session) = session {
+            runner.session(session);
         }
 
         let process = match runner.start() {
@@ -291,20 +320,29 @@ impl RemoteBrowser {
         )?;
 
         // Profile management.
-        let (mut profile, is_custom_profile) = match options.profile {
+        let mut session = options.session;
+        let mut local_profile = None;
+        let (profile, is_custom_profile): (&mut Profile, bool) = match options.profile {
             ProfileType::Named => {
                 return Err(WebDriverError::new(
                     ErrorStatus::SessionNotCreated,
                     "Cannot use a named profile on Android",
                 ));
             }
-            ProfileType::Path(x) => (x, true),
-            ProfileType::Temporary => (Profile::new(profile_root)?, false),
+            ProfileType::Path(x) => (local_profile.insert(x), true),
+            ProfileType::Session => (
+                session
+                    .as_mut()
+                    .and_then(|s| s.profile_mut())
+                    .expect("Session doesn't have a profile"),
+                true,
+            ),
+            ProfileType::Temporary => (local_profile.insert(Profile::new(profile_root)?), false),
         };
 
         let prefs_backup = set_prefs(
             handler.marionette_target_port,
-            &mut profile,
+            profile,
             is_custom_profile,
             options.prefs,
             false,
@@ -316,7 +354,7 @@ impl RemoteBrowser {
             )
         })?;
 
-        handler.prepare(&profile, options.args, options.env.unwrap_or_default())?;
+        handler.prepare(profile, options.args, options.env.unwrap_or_default())?;
 
         let pid = handler.launch()?;
 
@@ -616,12 +654,11 @@ mod tests {
         let opts = FirefoxOptions::from_capabilities(None, &marionette_settings, &mut caps)
             .expect("Valid profile and prefs");
 
-        let mut profile = match opts.profile {
-            ProfileType::Path(profile) => profile,
-            _ => panic!("Expected ProfileType::Path"),
-        };
+        assert!(matches!(opts.profile, ProfileType::Session));
+        let mut session = opts.session.expect("session data");
+        let profile = session.profile_mut().expect("profile");
 
-        set_prefs(2828, &mut profile, true, opts.prefs, false).expect("set preferences");
+        set_prefs(2828, profile, true, opts.prefs, false).expect("set preferences");
 
         let prefs_set = profile.user_prefs().expect("valid user preferences");
         println!("{:#?}", prefs_set.prefs);
