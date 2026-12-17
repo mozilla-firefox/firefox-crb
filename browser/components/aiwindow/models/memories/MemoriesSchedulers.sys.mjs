@@ -19,6 +19,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   GENERATION_RUN_OUTCOME:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
+  DEFAULT_HISTORY_LOOKBACK_DAYS:
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   GENERATION_RUN_ERROR_STAGE:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   GENERATION_RUN_MERGE_STATUS:
@@ -69,7 +71,6 @@ const MEMORIES_SCHEDULER_TRANSIENT_BACKOFF_MS = Services.prefs.getIntPref(
 // Minimum recent visits (over the lookback window) required before browsing is
 // worth processing at all.
 const MIN_RECENT_VISITS = 10;
-const MIN_RECENT_VISITS_DAYS = 60;
 
 /**
  * Unified scheduler for memory generation from browsing AND chat activity.
@@ -230,9 +231,9 @@ export class MemoriesSchedulers {
       if (isFirstRun) {
         // First run has no `#pagesVisited` delta yet: gate the existing history
         // backlog on `MIN_RECENT_VISITS` so we don't sessionize a near-empty
-        // profile. This 60-day count is meaningful only here.
+        // profile.
         const recentVisitCount = await lazy.MemoriesManager.countRecentVisits({
-          days: MIN_RECENT_VISITS_DAYS,
+          days: lazy.DEFAULT_HISTORY_LOOKBACK_DAYS,
         });
         if (recentVisitCount >= MIN_RECENT_VISITS) {
           lazy.console.debug(
