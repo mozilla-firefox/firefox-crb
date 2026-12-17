@@ -269,6 +269,21 @@ async function withScheduler(
   }
 }
 
+add_task(async function test_first_run_history_window() {
+  await withScheduler(
+    { watermarkMs: 0 },
+    async ({ scheduler, sandbox, generate }) => {
+      const count = sandbox
+        .stub(MemoriesManager, "countRecentVisits")
+        .resolves(9);
+      await scheduler.runNowForTesting();
+
+      Assert.ok(count.calledWithExactly({ days: 7 }));
+      Assert.ok(generate.notCalled, "Nine visits are below the threshold.");
+    }
+  );
+});
+
 /**
  * A full tick with the cooldown cleared and a real page visit pending runs
  * maintenance, journey maintenance, generation, merging and journey generation,
