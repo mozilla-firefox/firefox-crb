@@ -878,6 +878,14 @@ void BaselineScript::trace(JSTracer* trc) {
   TraceEdge(trc, &method_, "baseline-method");
 }
 
+void BaselineScript::traceWeak(JSTracer* trc) {
+  if (method_) {
+    MOZ_RELEASE_ASSERT(
+        !method_->hasWeakPointers(),
+        "Weak pointers in Baseline scripts are not supported yet");
+  }
+}
+
 void BaselineScript::addSizeOfIncludingThis(JS::Zone* zone,
                                             size_t* data) const {
   *data += gc::GetAllocSize(zone, this);

@@ -481,7 +481,8 @@ class Assembler : public vixl::Assembler {
   void setUnlimitedBuffer() { armbuffer_.setUnlimited(); }
   bool oom() const {
     return AssemblerShared::oom() || armbuffer_.oom() ||
-           jumpRelocations_.oom() || dataRelocations_.oom();
+           jumpRelocations_.oom() || dataRelocations_.oom() ||
+           weakDataRelocations_.oom();
   }
 
   void copyJumpRelocationTable(uint8_t* dest) const {
@@ -494,12 +495,21 @@ class Assembler : public vixl::Assembler {
       memcpy(dest, dataRelocations_.buffer(), dataRelocations_.length());
     }
   }
+  void copyWeakDataRelocationTable(uint8_t* dest) const {
+    if (weakDataRelocations_.length()) {
+      memcpy(dest, weakDataRelocations_.buffer(),
+             weakDataRelocations_.length());
+    }
+  }
 
   size_t jumpRelocationTableBytes() const { return jumpRelocations_.length(); }
   size_t dataRelocationTableBytes() const { return dataRelocations_.length(); }
+  size_t weakDataRelocationTableBytes() const {
+    return weakDataRelocations_.length();
+  }
   size_t bytesNeeded() const {
     return SizeOfCodeGenerated() + jumpRelocationTableBytes() +
-           dataRelocationTableBytes();
+           dataRelocationTableBytes() + weakDataRelocationTableBytes();
   }
 
   void processCodeLabels(uint8_t* rawCode) {
@@ -604,11 +614,13 @@ class Assembler : public vixl::Assembler {
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (auto& j : pendingJumps_) {
       MOZ_ASSERT(j.kind == RelocationKind::HARDCODED);
     }
@@ -663,6 +675,7 @@ class Assembler : public vixl::Assembler {
   // Final output formatters.
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
 };
 
 static const uint32_t NumIntArgRegs = 8;

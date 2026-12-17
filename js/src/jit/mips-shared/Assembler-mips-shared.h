@@ -803,6 +803,7 @@ class AssemblerMIPSShared : public AssemblerShared {
 
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
 
   MIPSBufferWithExecutableCopy m_buffer;
 
@@ -836,13 +837,18 @@ class AssemblerMIPSShared : public AssemblerShared {
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(nextOffset().getOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(nextOffset().getOffset());
+      } else {
+        dataRelocations_.writeUnsigned(nextOffset().getOffset());
+      }
     }
   }
 
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (auto& j : jumps_) {
       MOZ_ASSERT(j.kind == RelocationKind::HARDCODED);
     }
@@ -903,6 +909,7 @@ class AssemblerMIPSShared : public AssemblerShared {
   void executableCopy(void* buffer);
   void copyJumpRelocationTable(uint8_t* dest);
   void copyDataRelocationTable(uint8_t* dest);
+  void copyWeakDataRelocationTable(uint8_t* dest);
 
   // Size of the instruction stream, in bytes.  Note this doesn't take
   // into account the size of any un-flushed constant pools.
@@ -914,6 +921,7 @@ class AssemblerMIPSShared : public AssemblerShared {
   // Size of the jump relocation table, in bytes.
   size_t jumpRelocationTableBytes() const;
   size_t dataRelocationTableBytes() const;
+  size_t weakDataRelocationTableBytes() const;
 
   // Size of the data table, in bytes.
   size_t bytesNeeded() const;

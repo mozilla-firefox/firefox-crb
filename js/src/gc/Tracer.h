@@ -272,6 +272,9 @@ inline TraceWeakResult<T> TraceWeakEdge(JSTracer* trc,
               gc::TraceEdgeInternal(trc, gc::ConvertToBase(addr), name);
   return TraceWeakResult<T>{live, initial, *addr};
 }
+
+// Like TraceWeakEdge, but for edges that do not use one of the automatic
+// barrier classes.
 template <typename T>
 inline TraceWeakResult<T> TraceManuallyBarrieredWeakEdge(JSTracer* trc,
                                                          T* thingp,
@@ -281,6 +284,22 @@ inline TraceWeakResult<T> TraceManuallyBarrieredWeakEdge(JSTracer* trc,
   bool live = !InternalBarrierMethods<T>::isMarkable(initial) ||
               gc::TraceEdgeInternal(trc, gc::ConvertToBase(thingp), name);
   return TraceWeakResult<T>{live, initial, *thingp};
+}
+
+// Like TraceOrClearWeakEdge, but for edges that do not use one of the
+// automatic barrier classes.
+template <typename T>
+inline bool TraceOrClearManuallyBarrieredWeakEdge(
+    JSTracer* trc, T* thingp, const char* name,
+    T&& clearValue = JS::SafelyInitialized<T>::create()) {
+  T initial = *thingp;
+  if (!InternalBarrierMethods<T>::isMarkable(initial) ||
+      gc::TraceEdgeInternal(trc, gc::ConvertToBase(thingp), name)) {
+    return true;
+  }
+
+  *thingp = clearValue;
+  return false;
 }
 
 // Trace through a weak edge. If tracing returns false (indicating the target is
@@ -298,6 +317,10 @@ inline bool TraceOrClearWeakEdge(JSTracer* trc, BarrieredBase<T>* thingp,
   *addr = JS::SafelyInitialized<T>::create();
   return false;
 }
+
+bool TraceOrClearManuallyBarrieredGenericPointerWeakEdge(JSTracer* trc,
+                                                         gc::Cell** thingp,
+                                                         const char* name);
 
 // Trace all edges contained in the given array.
 

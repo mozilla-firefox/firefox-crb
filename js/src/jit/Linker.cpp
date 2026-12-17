@@ -56,8 +56,8 @@ JitCode* Linker::newCode(JSContext* cx, CodeKind kind,
   uint32_t headerSize = codeStart - result;
   JitCode* code = JitCode::New<NoGC>(
       cx, codeStart, bytesNeeded, headerSize, masm.instructionsSize(),
-      masm.jumpRelocationTableBytes(), masm.dataRelocationTableBytes(), pool,
-      kind, localTracingSlots);
+      masm.jumpRelocationTableBytes(), masm.dataRelocationTableBytes(),
+      masm.weakDataRelocationTableBytes(), pool, kind, localTracingSlots);
   if (!code) {
     return fail(cx);
   }
