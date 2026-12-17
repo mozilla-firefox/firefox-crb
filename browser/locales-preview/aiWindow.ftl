@@ -292,6 +292,9 @@ smart-actions-customize-group =
 smart-actions-customize-jump =
     .label = Jump to section
     .accesskey = J
+smart-actions-customize-resume =
+    .label = Related past journeys
+    .accesskey = R
 smart-actions-customize-search =
     .label = Search suggestion
     .accesskey = S
@@ -513,6 +516,14 @@ smart-actions-jump-steps =
 smart-actions-back-to-results =
     .label = Back to results
     .tooltiptext = Go back to the search results this page came from
+# Offered on a page that belongs to a journey, the pages someone browsed for
+# one goal that Smart Window remembers, to reopen them and pick it up again.
+# Variables:
+#   $headline (String) - The journey's title as Smart Window's model wrote
+#     it, like "Pick up your trip planning". It's shown as written, so the
+#     translation should only contain the variable.
+smart-actions-resume-journey =
+    .tooltiptext = { $headline }
 
 ## Labels and tooltips for the button asking for page suggestions, which
 ## changes in place as the request state changes.
