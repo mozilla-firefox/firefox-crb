@@ -34,6 +34,13 @@ runTests([
 {name:'9ed59950764468c4ef2948d71cf75c3f2b60c74d', input:'%26notin%3B', expected:'%23document-fragment%0A%7C%20%22%E2%88%89%22'},
 {name:'71a6efcfab81264fb95bb3234c59687c11c72baf', input:'%26not%3B', expected:'%23document-fragment%0A%7C%20%22%C2%AC%22'},
 {name:'86d7c20ca3c060f9e699c7da43927c4a07a5d569', input:'%26not', expected:'%23document-fragment%0A%7C%20%22%C2%AC%22'},
-{name:'314cd94292df37044e90ce27b5606bf8ec636b94', input:'%26notit%3B', expected:'%23document-fragment%0A%7C%20%22%C2%ACit%3B%22'}
+{name:'314cd94292df37044e90ce27b5606bf8ec636b94', input:'%26notit%3B', expected:'%23document-fragment%0A%7C%20%22%C2%ACit%3B%22'},
+{name:'e7935980169c53d0bde17196ed5ed3ff5ecee863', input:'%26%2338%3Blt%3B', expected:'%23document-fragment%0A%7C%20%22%26lt%3B%22'},
+{name:'579e503f3f727ebff70a4a11ade4914f87aff0bf', input:'%26%230%3B', expected:'%23document-fragment%0A%7C%20%22%EF%BF%BD%22'},
+{name:'f3b4053ceafddf1ac40707c12b54fbd15c88cb34', input:'%26%23x80%3B', expected:'%23document-fragment%0A%7C%20%22%E2%82%AC%22'},
+{name:'4447932042b4aed87bffeff228f6a6238959db12', input:'%26%23x9F%3B', expected:'%23document-fragment%0A%7C%20%22%C5%B8%22'},
+{name:'fb253a647ce2ad288998fa0680fe01a00a593e74', input:'%26%23x81%3B', expected:'%23document-fragment%0A%7C%20%22%C2%81%22'},
+{name:'36333b6e6b93e94b81fe6a6e8d7bfa6361ffa773', input:'%26%23xD800%3B', expected:'%23document-fragment%0A%7C%20%22%EF%BF%BD%22'},
+{name:'0e1878eabef5b4806b47217744ad4e35327970ca', input:'%26%23x110000%3B', expected:'%23document-fragment%0A%7C%20%22%EF%BF%BD%22'}
 ]);
 </script>
