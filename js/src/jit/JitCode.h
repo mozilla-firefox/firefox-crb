@@ -115,7 +115,7 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
   size_t allocatedSize() const { return bufferSize_ + headerSize_; }
 
   void traceChildren(JSTracer* trc);
-  void traceWeakChildren(JSTracer* trc);
+  bool traceWeakChildren(JSTracer* trc);
   void finalize(JS::GCContext* gcx);
 
   gc::MarkingLock& markingLock() { return markingLock_; }

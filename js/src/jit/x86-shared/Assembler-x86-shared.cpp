@@ -44,9 +44,10 @@ void AssemblerX86Shared::copyWeakDataRelocationTable(uint8_t* dest) {
 }
 
 /* static */
-void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
+bool AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
                                               CompactBufferReader& reader,
                                               ImmGCPtr::Type type) {
+  bool allSurvived = true;
   mozilla::Maybe<AutoWritableJitCode> awjc;
 
   while (reader.more()) {
@@ -69,9 +70,11 @@ void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
       MOZ_ASSERT_IF(value.isGCThing(),
                     gc::IsCellPointerValid(value.toGCThing()));
       if (type == ImmGCPtr::Weak) {
-        TraceOrClearManuallyBarrieredWeakEdge(trc, &value,
-                                              "jit-masm-weak-value",
-                                              JS::MagicValue(JS_DEAD_WEAK_REF));
+        if (!TraceOrClearManuallyBarrieredWeakEdge(
+                trc, &value, "jit-masm-weak-value",
+                JS::MagicValue(JS_DEAD_WEAK_REF))) {
+          allSurvived = false;
+        }
       } else {
         TraceManuallyBarrieredEdge(trc, &value, "jit-masm-value");
       }
@@ -92,8 +95,10 @@ void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
         continue;
       }
       MOZ_ASSERT(gc::IsCellPointerValid(cell));
-      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(trc, &cell,
-                                                          "jit-masm-weak-ptr");
+      if (!TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+              trc, &cell, "jit-masm-weak-ptr")) {
+        allSurvived = false;
+      }
     } else {
       MOZ_ASSERT(gc::IsCellPointerValid(cell));
       TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
@@ -105,6 +110,7 @@ void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
       X86Encoding::SetPointer(src, cell);
     }
   }
+  return allSurvived;
 }
 
 void AssemblerX86Shared::executableCopy(void* buffer) {

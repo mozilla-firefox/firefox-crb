@@ -239,7 +239,7 @@ void JitScript::traceWeak(JSTracer* trc) {
   }
 
   if (hasIonScript()) {
-    ionScript()->traceWeak(trc);
+    ionScript()->traceWeak(trc, owningScript()->zone());
   }
 }
 

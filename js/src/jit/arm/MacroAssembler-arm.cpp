@@ -4731,6 +4731,11 @@ void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
                                ImmGCPtr::Type type) {
   ma_mov(Imm32(src.toNunboxTag()), dest.typeReg());
   if (src.isGCThing()) {
+    // When tracing, ImmGCPtr::Weak pointers can be reset to nullptr without
+    // changing the tag, creating an invalid Value. For now, this is ok because
+    // only ICs use weak pointers and the IC stub will be discarded if any of
+    // its weak pointers die. Note that arm64 uses a different reset value because
+    // it relocates the tag along with the pointer.
     ma_mov(ImmGCPtr(src.toGCThing(), type), dest.payloadReg());
   } else {
     ma_mov(Imm32(src.toNunboxPayload()), dest.payloadReg());

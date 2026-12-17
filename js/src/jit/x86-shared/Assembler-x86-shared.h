@@ -449,7 +449,7 @@ class AssemblerX86Shared : public AssemblerShared {
     return static_cast<Condition>(cond & ~DoubleConditionBits);
   }
 
-  static void TraceDataRelocations(JSTracer* trc, JitCode* code,
+  static bool TraceDataRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader,
                                    ImmGCPtr::Type type);
 
