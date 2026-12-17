@@ -70,7 +70,9 @@ const KIND_CHAT = "chat";
  *   search_count: number,
  *   chat_count: number,
  *   total_view_time_ms: number,
+ *   events: Array<{kind: string, timestampMs: number, row: object}>,
  *   chats: Array<object>,
+ *   history_rows: Array<object>,
  *   history_source_ids: Array<string|number>,
  *   conversation_source_ids: Array<string>,
  *   domains: Array<string>,
@@ -80,7 +82,8 @@ const KIND_CHAT = "chat";
  *   Sessions in ascending start-time order. `history_source_ids`,
  *   `conversation_source_ids`, `domains`, `titles`, and `search_queries`
  *   are deduped. `visit_count` / `search_count` / `chat_count` are raw
- *   event tallies. `chats` keeps the raw user messages.
+ *   event tallies. `chats` keeps the raw user messages and `history_rows`
+ *   the raw visit and search rows, each in ascending time order.
  */
 export function buildSessions(history = [], chats = [], opts = {}) {
   const gapMs = (opts.gapSec ?? DEFAULT_GAP_SEC) * MS_PER_SEC;
@@ -137,12 +140,18 @@ export function buildSessions(history = [], chats = [], opts = {}) {
         _visitCount: 0,
         _searchCount: 0,
         _totalViewTimeMs: 0,
+        events: [],
         chats: [],
+        history_rows: [],
       };
       sessions.push(cur);
     }
 
+    cur.events.push(ev);
     const row = ev.row;
+    if (ev.kind !== KIND_CHAT) {
+      cur.history_rows.push(row);
+    }
     if (ev.kind === KIND_VISIT) {
       cur._visitCount++;
       cur._totalViewTimeMs += row.totalViewTimeMs || 0;
@@ -184,7 +193,9 @@ export function buildSessions(history = [], chats = [], opts = {}) {
     search_count: s._searchCount,
     chat_count: s.chats.length,
     total_view_time_ms: s._totalViewTimeMs,
+    events: s.events,
     chats: s.chats,
+    history_rows: s.history_rows,
     history_source_ids: [...s._urlHashes],
     conversation_source_ids: [...s._convIds],
     domains: [...s._domains],
@@ -193,6 +204,10 @@ export function buildSessions(history = [], chats = [], opts = {}) {
   }));
 }
 
+/**
+ * @param {object} msg  Chat message with `createdDate` (epoch ms number or Date)
+ * @returns {number}    Epoch ms, or NaN when `createdDate` is missing or invalid
+ */
 function getMessageTimestampMs(msg) {
   return typeof msg.createdDate === "number"
     ? msg.createdDate
