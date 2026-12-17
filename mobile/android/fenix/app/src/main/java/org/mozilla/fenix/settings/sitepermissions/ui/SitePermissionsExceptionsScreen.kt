@@ -21,12 +21,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.paging.LoadState
-import androidx.paging.LoadStates
-import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import kotlinx.coroutines.flow.flowOf
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.DestructiveButton
 import mozilla.components.compose.base.list.FaviconListItem
@@ -54,16 +50,49 @@ internal fun SitePermissionsExceptionsScreen(
     onClearAllClick: () -> Unit,
 ) {
     val loadState = exceptions.loadState
+    SitePermissionsExceptionsContent(
+        itemCount = exceptions.itemCount,
+        exceptionAt = { exceptions[it] },
+        exceptionKey = exceptions.itemKey { it.origin },
+        isLoading = loadState.refresh is LoadState.Loading,
+        isEmpty = loadState.refresh is LoadState.NotLoading && loadState.append.endOfPaginationReached,
+        onExceptionClick = onExceptionClick,
+        onClearAllClick = onClearAllClick,
+    )
+}
+
+/**
+ * The content of [SitePermissionsExceptionsScreen], decoupled from [LazyPagingItems].
+ *
+ * @param itemCount The number of exceptions currently available.
+ * @param exceptionAt Returns the exception at the given index, or null if it isn't loaded yet.
+ * @param exceptionKey Returns a stable key for the exception at the given index.
+ * @param isLoading Whether the initial load is in progress.
+ * @param isEmpty Whether loading finished without any exceptions.
+ * @param onExceptionClick Invoked when a site is clicked, to open its permissions.
+ * @param onClearAllClick Invoked when the button to clear the permissions on all sites is clicked.
+ */
+@Composable
+internal fun SitePermissionsExceptionsContent(
+    itemCount: Int,
+    exceptionAt: (Int) -> SitePermissions?,
+    exceptionKey: (Int) -> Any,
+    isLoading: Boolean,
+    isEmpty: Boolean,
+    onExceptionClick: (SitePermissions) -> Unit,
+    onClearAllClick: () -> Unit,
+) {
     when {
-        exceptions.itemCount > 0 ->
+        itemCount > 0 ->
             SitePermissionsExceptionsList(
-                exceptions = exceptions,
+                itemCount = itemCount,
+                exceptionAt = exceptionAt,
+                exceptionKey = exceptionKey,
                 onExceptionClick = onExceptionClick,
                 onClearAllClick = onClearAllClick,
             )
-        loadState.refresh is LoadState.Loading -> SitePermissionsExceptionsLoading()
-        loadState.refresh is LoadState.NotLoading && loadState.append.endOfPaginationReached ->
-            SitePermissionsExceptionsEmptyState()
+        isLoading -> SitePermissionsExceptionsLoading()
+        isEmpty -> SitePermissionsExceptionsEmptyState()
     }
 }
 
@@ -88,7 +117,9 @@ private fun SitePermissionsExceptionsEmptyState() {
 
 @Composable
 private fun SitePermissionsExceptionsList(
-    exceptions: LazyPagingItems<SitePermissions>,
+    itemCount: Int,
+    exceptionAt: (Int) -> SitePermissions?,
+    exceptionKey: (Int) -> Any,
     onExceptionClick: (SitePermissions) -> Unit,
     onClearAllClick: () -> Unit,
 ) {
@@ -96,8 +127,8 @@ private fun SitePermissionsExceptionsList(
         modifier = Modifier.fillMaxSize().testTag(SITE_PERMISSIONS_EXCEPTIONS_LIST_TEST_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        items(count = exceptions.itemCount, key = exceptions.itemKey { it.origin }) { index ->
-            val exception = exceptions[index] ?: return@items
+        items(count = itemCount, key = exceptionKey) { index ->
+            val exception = exceptionAt(index) ?: return@items
             val origin = exception.origin.stripDefaultPort()
 
             FaviconListItem(
@@ -150,20 +181,12 @@ private fun SitePermissionsExceptionsScreenPreview(
 ) {
     FirefoxTheme(exceptions.theme) {
         Surface {
-            SitePermissionsExceptionsScreen(
-                exceptions =
-                    flowOf(
-                            PagingData.from(
-                                data = exceptions.value,
-                                sourceLoadStates =
-                                    LoadStates(
-                                        refresh = LoadState.NotLoading(endOfPaginationReached = false),
-                                        prepend = LoadState.NotLoading(endOfPaginationReached = true),
-                                        append = LoadState.NotLoading(endOfPaginationReached = true),
-                                    ),
-                            )
-                        )
-                        .collectAsLazyPagingItems(),
+            SitePermissionsExceptionsContent(
+                itemCount = exceptions.value.size,
+                exceptionAt = { exceptions.value[it] },
+                exceptionKey = { exceptions.value[it].origin },
+                isLoading = false,
+                isEmpty = exceptions.value.isEmpty(),
                 onExceptionClick = {},
                 onClearAllClick = {},
             )
