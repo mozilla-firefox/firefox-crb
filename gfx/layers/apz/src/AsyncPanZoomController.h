@@ -1173,6 +1173,41 @@ class AsyncPanZoomController {
   // deltas. Should only be accessed on the controller thread.
   RecentEventsBuffer<PanGestureDisplacement> mPanGestureEventBuffer;
 
+  // Autodir for pan gestures: if the dominant direction of a pan gesture is
+  // perpendicular to the only direction in which this APZC scrolls, the
+  // displacement is redirected along the scrollable direction.
+  enum class PanAutoDirState : uint8_t {
+    // Autodir does not apply to the current pan gesture, or no pan gesture
+    // has begun yet.
+    Disabled,
+    // Autodir applies, but the pan has not yet shown a dominant direction.
+    Undecided,
+    // The pan is perpendicular to the scrollable direction. Displacements are
+    // redirected until the end of the gesture, including its momentum phase.
+    Redirecting,
+    // The pan is along the scrollable direction. Displacements are untouched.
+    NotRedirecting,
+  };
+
+  // Whether autodir for pan gestures honours the root, see
+  // |apz.touchpad.autodir.honourroot|.
+  enum class AutoDirHonoursRoot : uint8_t { No, Yes };
+
+  // The direction in which this APZC scrolls when autodir applies, and whether
+  // autodir honours the root.
+  struct PanAutoDirInfo {
+    ScrollDirection mScrollDirection;
+    AutoDirHonoursRoot mHonoursRoot;
+  };
+
+  // Autodir state of the current pan gesture. Reset in OnPanBegin(). Hold
+  // mRecursiveMutex when accessing these.
+  PanAutoDirState mPanAutoDirState = PanAutoDirState::Disabled;
+  PanAutoDirInfo mPanAutoDirInfo = {ScrollDirection::eHorizontal,
+                                    AutoDirHonoursRoot::No};
+  // Physical displacement accumulated while the state is Undecided.
+  ScreenPoint mPanAutoDirDisplacement;
+
   // Most up-to-date constraints on zooming. These should always be reasonable
   // values; for example, allowing a min zoom of 0.0 can cause very bad things
   // to happen. Hold mRecursiveMutex when accessing this.
@@ -1433,10 +1468,69 @@ class AsyncPanZoomController {
 
   /**
    * Returns a pair of displacements both in logical/physical units for
-   * |aEvent|.
+   * |aEvent|, redirected for autodir if it applies.
    */
   std::tuple<ParentLayerPoint, ScreenPoint> GetDisplacementsForPanGesture(
       const PanGestureInput& aEvent);
+
+  /**
+   * Returns whether autodir applies to pan gestures on this APZC at all, and if
+   * so the direction in which it scrolls and whether it honours the root. It
+   * applies if |apz.touchpad.autodir.enabled| is set, either
+   * |mousewheel.autodir.enabled| is set or the scroll metadata forces
+   * mousewheel autodir, and this APZC scrolls in exactly one direction.
+   * Whether it honours the root comes from the scroll metadata if it forces
+   * mousewheel autodir, and from |apz.touchpad.autodir.honourroot| otherwise.
+   * This is the only place that checks which directions this APZC scrolls in,
+   * so that all the callers see a consistent answer.
+   */
+  Maybe<PanAutoDirInfo> GetPanAutoDirInfo() const;
+
+  /**
+   * Resets the autodir state and decides again whether autodir applies. This
+   * runs every time OnPanBegin() does, including when it is re-entered
+   * mid-gesture. Returns true if autodir applies.
+   */
+  bool BeginPanAutoDir();
+
+  /**
+   * Returns what |aLogicalDisplacement| would become after
+   * AdjustPanDisplacementsForAutoDir() for a pan event with
+   * |aPhysicalDisplacement|, without changing any state.
+   */
+  ParentLayerPoint PeekAutoDirDisplacement(
+      const ParentLayerPoint& aLogicalDisplacement,
+      const ScreenPoint& aPhysicalDisplacement,
+      const PanGestureInput& aPanGestureEvent);
+
+  /**
+   * Returns |aLogicalDisplacement| redirected along the scrollable direction if
+   * |aAccumulatedDisplacement| is dominantly along the other axis, or if
+   * |aState| is Redirecting. Otherwise returns it unchanged. Does not
+   * read or change any autodir state, so it can decide for the first event of
+   * a pan gesture.
+   */
+  ParentLayerPoint RedirectForAutoDirIfDominant(
+      const ParentLayerPoint& aLogicalDisplacement,
+      const ScreenPoint& aAccumulatedDisplacement,
+      const PanGestureInput& aPanGestureEvent, const PanAutoDirInfo& aInfo,
+      PanAutoDirState aState) const;
+
+  /**
+   * Redirects |aLogicalDisplacement| and |aPhysicalDisplacement| for autodir if
+   * the current pan gesture requires it. Also latches the decision once the pan
+   * has moved far enough to have a dominant direction, and actually has a
+   * dominant direction.
+   */
+  void AdjustPanDisplacementsForAutoDir(
+      ParentLayerPoint& aLogicalDisplacement,
+      ScreenPoint& aPhysicalDisplacement,
+      const PanGestureInput& aPanGestureEvent);
+
+  // Whether |aAccumulatedDisplacement| is far enough for a pan gesture to have
+  // a dominant direction, using the axis lock break-out threshold.
+  bool ExceedsAutoDirBreakThreshold(
+      const ScreenPoint& aAccumulatedDisplacement) const;
 
   CSSPoint ToCSSPixels(ParentLayerPoint value) const;
   CSSCoord ToCSSPixels(ParentLayerCoord value) const;
