@@ -13,14 +13,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessaging
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
+import mozilla.telemetry.glean.testing.GleanTestRule
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyLong
@@ -35,6 +39,7 @@ import org.mozilla.experiments.nimbus.internal.NimbusException
 
 @RunWith(AndroidJUnit4::class)
 class OnDiskMessageMetadataStorageTest {
+    @get:Rule val gleanTestRule = GleanTestRule(testContext)
 
     private lateinit var storage: OnDiskMessageMetadataStorage
     private val events: NimbusEventStore = mock()
@@ -162,6 +167,15 @@ class OnDiskMessageMetadataStorageTest {
 
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertEquals(setOf("id"), OnDiskMessageMetadataStorage(testContext).getMetadata().keys)
+        assertEquals(1, GleanMessaging.metadataUnreadable.testGetValue()!!.size)
+    }
+
+    @Test
+    fun `GIVEN no file WHEN migrating THEN nothing is recorded`() = runTest {
+        storage.maybeMigrateMessageMetadataStorage(this, events).join()
+
+        assertNull(GleanMessaging.metadataUnreadable.testGetValue())
+        assertNull(GleanMessaging.metadataMigrated.testGetValue())
     }
 
     @Test
@@ -181,6 +195,7 @@ class OnDiskMessageMetadataStorageTest {
                 setOf("pressed", "dismissed", "normal"),
                 OnDiskMessageMetadataStorage(testContext).getMetadata().keys,
             )
+            assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION, success = true)
         }
 
     @Test
@@ -192,6 +207,7 @@ class OnDiskMessageMetadataStorageTest {
 
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertEquals(json, file().readText())
+        assertNull(GleanMessaging.metadataMigrated.testGetValue())
     }
 
     @Test
@@ -204,6 +220,7 @@ class OnDiskMessageMetadataStorageTest {
         storage.maybeMigrateMessageMetadataStorage(this, events).join()
 
         assertEquals(VERSION_1_JSON, file().readText())
+        assertMigrationRecorded(fromVersion = 1, toVersion = 1, success = false)
     }
 
     @Test
@@ -236,6 +253,19 @@ class OnDiskMessageMetadataStorageTest {
     }
 
     @Test
+    fun `GIVEN the migrated file can't be written WHEN migrating THEN the migration is recorded as failed`() = runTest {
+        file().writeText(VERSION_1_JSON)
+        val spiedStorage = spy(storage)
+        doReturn(false).`when`(spiedStorage).writeToDisk()
+
+        spiedStorage.maybeMigrateMessageMetadataStorage(this, events).join()
+        spiedStorage.addMetadata(Message.Metadata(id = "normal", displayCount = 2))
+
+        assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION, success = false)
+        verify(spiedStorage).writeToDisk()
+    }
+
+    @Test
     fun `GIVEN a migration is in progress WHEN calling getMetadata THEN it waits for the migration`() = runTest {
         file().writeText(VERSION_1_JSON)
         val recorded = CompletableDeferred<Unit>()
@@ -255,6 +285,14 @@ class OnDiskMessageMetadataStorageTest {
     }
 
     private fun file() = File(testContext.filesDir, FILE_NAME)
+
+    private fun assertMigrationRecorded(fromVersion: Int, toVersion: Int, success: Boolean) {
+        val extra = GleanMessaging.metadataMigrated.testGetValue()!!.single().extra!!
+        assertEquals(
+            mapOf("from_version" to "$fromVersion", "to_version" to "$toVersion", "success" to "$success"),
+            extra,
+        )
+    }
 
     private companion object {
         const val VERSION_1_JSON =
