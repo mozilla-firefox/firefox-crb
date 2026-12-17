@@ -11,6 +11,7 @@
   --light-theme-foreground: rgb(21, 20, 26);
   --dark-theme-background: rgb(28, 27, 34);
   --dark-theme-foreground: rgb(251, 251, 254);
+  --sepia-theme-background: rgb(244, 236, 216);
   --body-padding: 64px;
   --font-size: 12;
   --content-width: 22em;
@@ -77,7 +78,7 @@ body.light {
 
 body.sepia {
   color-scheme: light;
-  --main-background: rgb(244, 236, 216);
+  --main-background: var(--sepia-theme-background);
   --main-foreground: rgb(91, 70, 54);
   --toolbar-border: var(--main-foreground);
   --icon-fill: var(--main-foreground);
@@ -198,6 +199,7 @@ body.hcm .colors-dropdown {
 
 body {
   margin: 0;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching space design token */
   padding: var(--body-padding);
   background-color: var(--main-background);
   color: var(--main-foreground);
@@ -249,10 +251,12 @@ blockquote {
 /* Loading/error message */
 
 .reader-message {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching space design token */
   margin-top: 40px;
   display: none;
   text-align: center;
   width: 100%;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 0.9em;
 }
 
@@ -261,6 +265,7 @@ blockquote {
   position: absolute;
   top: 0;
   width: 0;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching space design token */
   height: 5px;
   pointer-events: none;
 }
@@ -273,33 +278,37 @@ blockquote {
 }
 
 .domain {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 0.9em;
   line-height: 1.48em;
-  padding-bottom: 4px;
+  padding-bottom: var(--space-xsmall);
   font-family: sans-serif;
   text-decoration: underline var(--main-foreground) !important;
   color: var(--link-foreground);
 }
 
 .header > h1 {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 1.6em;
   line-height: 1.25em;
   width: 100%;
-  margin: 30px 0;
+  margin: var(--space-xxlarge) 0;
   padding: 0;
 }
 
 .header > .credits {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 0.9em;
   line-height: 1.48em;
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-medium);
   padding: 0;
   font-style: italic;
 }
 
 .header > .meta-data {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 0.65em;
-  margin: 0 0 15px;
+  margin: 0 0 var(--space-large);
 }
 
 .reader-estimated-time {
@@ -311,25 +320,27 @@ blockquote {
 .toolbar-container {
   position: sticky;
   z-index: 2;
-  top: 32px;
+  top: var(--space-xxlarge);
   height: 0; /* take up no space, so body is at the top. */
 
   /* As a stick container, we're positioned relative to the body. Move us to
    * the edge of the viewport using margins, and take the width of
    * the body padding into account for calculating our width.
    */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline-start: calc(-1 * var(--body-padding));
   width: max(var(--body-padding), calc((100% - var(--content-width)) / 2 + var(--body-padding)));
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   font-size: var(--font-size); /* Needed to ensure `em` units match, is reset for .reader-controls */
 }
 
 .toolbar {
-  padding-block: 16px;
+  padding-block: var(--space-large);
   border: 1px solid var(--toolbar-border);
   border-radius: var(--border-radius-small);
   box-shadow: var(--box-shadow-level-4);
 
-  width: 32px; /* basic width, without padding/border */
+  width: var(--size-item-large); /* basic width, without padding/border */
 
   /* padding should be 16px, except if there's not enough space for that, in
    * which case use half the available space for padding (=25% on each side).
@@ -337,6 +348,7 @@ blockquote {
    * to know this size for the margin calculation.
    */
   --inline-padding: min(16px, calc(25% - 0.25 * 34px));
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   padding-inline: var(--inline-padding);
 
   /* Keep a maximum of 96px distance to the body, but center once the margin
@@ -346,6 +358,7 @@ blockquote {
    * When the other margin would be 96px, we want 100% - 96px - the complete
    * width of the actual toolbar (34px + 2 * padding)
    */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline-start: max(calc(50% - 17px - var(--inline-padding)), calc(100% - 96px - 34px - 2 * var(--inline-padding)));
 
   font-family: system-ui;
@@ -370,6 +383,7 @@ blockquote {
 
   .toolbar-container.scrolled > .toolbar:not(:hover, :focus-within) {
     border-color: var(--toolbar-transparent-border);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching shadow design token */
     box-shadow: 0 2px 8px transparent;
   }
 
@@ -384,17 +398,20 @@ blockquote {
 }
 
 .toolbar-container.overlaps .toolbar-button {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching opacity design token */
   opacity: 0.1;
 }
 
 .dropdown-open .toolbar {
   border-color: var(--toolbar-transparent-border);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching shadow design token */
   box-shadow: 0 2px 8px transparent;
 }
 
 .reader-controls {
   /* We use `em`s above this node to get it to the right size. However,
    * the UI inside the toolbar should use a fixed, smaller size. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   font-size: 11px;
 }
 
@@ -411,12 +428,12 @@ button:disabled {
 
 .toolbar-button {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: var(--button-size-icon);
+  height: var(--button-size-icon);
   padding: 0;
-  border: 1px solid var(--toolbar-button-border);
+  border: var(--border-width) solid var(--toolbar-button-border);
   border-radius: var(--border-radius-small);
-  margin: 4px 0;
+  margin: var(--space-xsmall) 0;
   background-color: var(--toolbar-button-background);
   background-size: 16px 16px;
   background-position: center;
@@ -444,13 +461,14 @@ button:disabled {
 
 .hover-label {
   position: relative;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching space design token */
   inset-inline-start: 36px;
   line-height: 16px;
   white-space: pre; /* make sure we don't wrap */
   background-color: var(--tooltip-background);
   color: var(--tooltip-foreground);
-  padding: 4px 8px;
-  border: 1px solid var(--tooltip-border);
+  padding: var(--space-xsmall) var(--space-small);
+  border: var(--border-width) solid var(--tooltip-border);
   border-radius: var(--border-radius-xsmall);
   visibility: hidden;
   pointer-events: none;
@@ -485,12 +503,13 @@ button:disabled {
 .dropdown .dropdown-popup {
   text-align: start;
   position: absolute;
-  inset-inline-start: 32px;
+  inset-inline-start: var(--space-xxlarge);
   z-index: 1000;
   background-color: var(--popup-background);
   visibility: hidden;
   border-radius: var(--border-radius-small);
   border: 1px solid var(--popup-border);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching shadow design token */
   box-shadow: 0 0 10px 0 var(--popup-shadow);
   top: var(--space-xsmall);
 
@@ -577,30 +596,17 @@ body.hcm .color-scheme-buttons {
   display: none;
 }
 
-.color-scheme-buttons > label {
-  padding: 12px;
-  height: 34px;
-  font-size: 12px;
-  /* Center the labels horizontally as well as vertically */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* We want 10px between items, but there's no margin collapsing in flexbox. */
-  margin: 10px 5px;
-  border-radius: var(--border-radius-xsmall);
-  border-color: var(--popup-border);
-}
-
 /* Improved text and layout menu popup */
 
 #text-layout-controls {
   display: flex;
   flex-direction: column;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   width: 340px;
   padding: var(--space-small) var(--space-large);
   max-height: calc(100vh - 7em);
   overflow-y: auto;
-  font-size: 15px;
+  font-size: var(--font-size-root);
   color: var(--popup-foreground);
 }
 
@@ -618,7 +624,7 @@ body.hcm .color-scheme-buttons {
 .text-size-buttons > button {
   height: var(--size-item-large);
   width: var(--size-item-large);
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
   border-radius: var(--border-radius-small);
   background-color: var(--popup-button-background);
 
@@ -660,7 +666,7 @@ body.hcm .color-scheme-buttons {
   > select {
     appearance: none;
     min-height: var(--button-min-height);
-    border: 1px solid transparent;
+    border: var(--border-width) solid transparent;
     border-radius: var(--border-radius-small);
     background-color: var(--popup-button-background);
     color: var(--popup-button-foreground);
@@ -718,7 +724,7 @@ body.hcm .color-scheme-buttons {
     fill: currentColor;
     height: var(--size-item-large);
     width: var(--size-item-large);
-    border: 1px solid transparent;
+    border: var(--border-width) solid transparent;
     border-radius: var(--border-radius-small);
 
     #about-reader-advanced-layout[open] & {
@@ -817,7 +823,7 @@ label[for="text-alignment-buttons"] {
 
 #color-controls {
   padding-block: var(--space-small);
-  width: 400px;
+  width: var(--size-layout-large);
 }
 
 #about-reader-colors-menu-header {
@@ -833,7 +839,7 @@ button-group {
 button[is="named-deck-button"] {
   background: none;
   color: var(--popup-button-foreground);
-  border: 1px var(--popup-button-border);
+  border: var(--border-width) var(--popup-button-border);
   border-style: solid none;
   padding: var(--space-small);
   flex-basis: 50%;
@@ -854,7 +860,7 @@ div[name="customtheme"] {
   gap: var(--space-small);
   padding: var(--space-small) 0;
   list-style-type: none;
-  font-size: 15px;
+  font-size: var(--font-size-root);
   color: var(--popup-button-foreground);
 }
 
@@ -864,11 +870,13 @@ div[name="customtheme"] {
 }
 
 .color-scheme-buttons > label {
+  padding: var(--space-medium);
   height: var(--size-item-xlarge);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   width: calc(50% - 21px);
-  font-size: 15px;
+  font-size: var(--font-size-root);
   color: var(--popup-button-foreground);
-  border: 1px solid var(--popup-button-border);
+  border: var(--border-width) solid var(--popup-button-border);
   border-radius: var(--border-radius-small);
   /* Center content vertically and justify left horizontally */
   display: inline-flex;
@@ -880,10 +888,10 @@ div[name="customtheme"] {
 .color-scheme-buttons > label:before {
   content: "";
   display: inline-block;
-  width: 24px;
-  height: 24px;
+  width: var(--size-item-medium);
+  height: var(--size-item-medium);
   border-radius: var(--border-radius-circle);
-  outline: 1px solid var(--popup-button-border);
+  outline: var(--border-width) solid var(--popup-button-border);
   margin-inline: var(--space-medium);
 }
 
@@ -893,15 +901,18 @@ div[name="customtheme"] {
   }
 
   .light-button:before {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Locally-defined theme variable */
     background-color: var(--light-theme-background);
   }
 
   .dark-button:before {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Locally-defined theme variable */
     background-color: var(--dark-theme-background);
   }
 
   .sepia-button:before {
-    background-color: #f4ecd8;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Locally-defined theme variable */
+    background-color: var(--sepia-theme-background);
   }
 
   .contrast-button:before {
@@ -918,7 +929,7 @@ div[name="customtheme"] {
   border: none;
   color: var(--link-color);
   text-decoration: underline;
-  font-size: 15px;
+  font-size: var(--font-size-root);
   padding-block: var(--space-small);
   cursor: pointer;
 
@@ -962,6 +973,7 @@ div[name="customtheme"] {
  * Readability.js doesn't strip them out */
 
 /* Variables in .container are for user customization and should not be replaced with design tokens */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
 .container {
   margin: 0 auto;
   font-size: var(--font-size);
@@ -976,6 +988,7 @@ div[name="customtheme"] {
     text-align: var(--text-alignment);
   }
 }
+/* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
 pre {
   font-family: monospace;
@@ -1000,6 +1013,7 @@ pre {
   .moz-reader-content li,
   .moz-reader-content figure,
   .moz-reader-content .wp-caption {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
     margin: 0 0 10px !important;
     padding: 0 !important;
   }
@@ -1012,11 +1026,13 @@ pre {
 }
 
 .moz-reader-content h1 {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 1.6em;
   line-height: 1.25em;
 }
 
 .moz-reader-content h2 {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 1.2em;
   line-height: 1.51em;
 }
@@ -1046,7 +1062,9 @@ pre {
   height: auto;
 }
 
-.moz-reader-content p,
+/* -10px margin matches 10px padding so the narration highlight can extend past
+   the text. blockquote, ul, and ol reset their padding below, so for them
+   the margins only shift the box. */
 .moz-reader-content p,
 .moz-reader-content code,
 .moz-reader-content pre,
@@ -1056,8 +1074,10 @@ pre {
 .moz-reader-content li,
 .moz-reader-content figure,
 .moz-reader-content .wp-caption {
+  /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens*/
   margin: -10px -10px calc(8px + var(--line-height) * 0.4);
   padding: 10px;
+  /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
   border-radius: var(--border-radius-small);
 }
 
@@ -1067,6 +1087,7 @@ pre {
 
 .moz-reader-content li > ul,
 .moz-reader-content li > ol {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens*/
   margin-bottom: -10px;
 }
 
@@ -1091,6 +1112,7 @@ pre {
 .moz-reader-content .caption,
 .moz-reader-content .wp-caption-text,
 .moz-reader-content figcaption {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- em units scale to set --font-size */
   font-size: 0.9em;
   line-height: 1.48em;
   font-style: italic;
@@ -1102,21 +1124,19 @@ pre {
 
 .moz-reader-content blockquote {
   padding: 0;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
   padding-inline-start: 16px;
 }
 
 .moz-reader-content ul,
 .moz-reader-content ol {
   padding: 0;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
+  padding-inline-start: 30px;
 }
 
 .moz-reader-content ul {
-  padding-inline-start: 30px;
   list-style: disc;
-}
-
-.moz-reader-content ol {
-  padding-inline-start: 30px;
 }
 
 table,
@@ -1124,11 +1144,13 @@ th,
 td {
   border: 1px solid currentColor;
   border-collapse: collapse;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
   padding: 6px;
   vertical-align: top;
 }
 
 table {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
   margin: 5px;
 }
 
@@ -1169,6 +1191,7 @@ table {
 
 /* Provide extra spacing for images that may be aided with accompanying element such as <figcaption> */
 .moz-reader-block-img:not(:last-child) {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- simplified printing doesn't import token values */
   margin-block-end: 12px;
 }
 

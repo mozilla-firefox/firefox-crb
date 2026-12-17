@@ -234,7 +234,6 @@ module.exports = [
       "toolkit/themes/shared/aboutNetError.css",
       "toolkit/themes/shared/aboutNetworking.css",
       "toolkit/themes/shared/aboutProfiles.css",
-      "toolkit/themes/shared/aboutReader.css",
       "toolkit/themes/shared/aboutServiceWorkers.css",
       "toolkit/themes/shared/aboutSupport.css",
       "toolkit/themes/shared/alert.css",
