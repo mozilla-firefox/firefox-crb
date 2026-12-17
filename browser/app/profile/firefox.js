@@ -493,6 +493,9 @@ pref("browser.urlbar.aboutprivatebrowsing.featureGate", false);
 // ConsoleInstance.webidl.
 pref("browser.urlbar.loglevel", "Error");
 
+// Log level of the RedirectAdSupport module in browser/components/ads.
+pref("browser.ads.redirectAdSupport.loglevel", "Warn");
+
 // The maximum number of mentions to show.
 pref("browser.urlbar.mentions.maxResults", 5);
 

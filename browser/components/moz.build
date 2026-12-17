@@ -25,6 +25,7 @@ DIRS += [
     "about",
     "aboutlogins",
     "aboutwelcome",
+    "ads",
     "ai",
     "aiwindow",
     "asrouter",
