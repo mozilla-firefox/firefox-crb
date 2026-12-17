@@ -26,6 +26,8 @@ import {
  * @import { ToolbarAction } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs"
  */
 
+const OPTIONS_BUTTON_ID = "smart-actions-toolbar-options";
+const OPTIONS_MENU_ID = "smart-actions-toolbar-menu";
 const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 // Tab changes that can change which tabs a page compares or groups with.
 const TAB_EVENTS = [
@@ -114,6 +116,11 @@ const lazy = XPCOMUtils.declareLazy({
   },
   toolbarKeyNav: {
     pref: "browser.toolbars.keyboard_navigation",
+    onUpdate: () => SmartActionsToolbar.updateAll(),
+  },
+  // Off hides the toolbar and stops toolbar-initiated requests.
+  visible: {
+    pref: "browser.smartwindow.actionsToolbar.visible",
     onUpdate: () => SmartActionsToolbar.updateAll(),
   },
 });
@@ -286,7 +293,7 @@ function canShow(win) {
  * @returns {boolean} Whether the toolbar follows navigation in this window.
  */
 function isActive(win) {
-  return canShow(win);
+  return lazy.visible && canShow(win);
 }
 
 /**
@@ -306,6 +313,34 @@ function runAction(browser, action, event) {
   }
   running.add(key);
   return (async () => action.run(event))().finally(() => running.delete(key));
+}
+
+/**
+ * Adds the button at the end of the bar that opens its options menu, which a
+ * right-click on the bar opens too, as the bookmarks toolbar has its own.
+ *
+ * @param {Document} doc
+ */
+function addOptions(doc) {
+  const popup = doc.createXULElement("menupopup");
+  popup.id = OPTIONS_MENU_ID;
+  popup.addEventListener("popupshowing", event => {
+    if (event.target == popup) {
+      popup.replaceChildren(lazy.SmartActionsMenu.createOptionsItems(popup));
+    }
+  });
+  doc.getElementById("mainPopupSet").append(popup);
+  const button = doc.createXULElement("toolbarbutton");
+  button.id = OPTIONS_BUTTON_ID;
+  button.className = "toolbarbutton-1";
+  button.setAttribute("aria-haspopup", "menu");
+  doc.l10n.setAttributes(button, "smart-actions-options");
+  button.addEventListener("command", () =>
+    popup.openPopup(button, "after_end")
+  );
+  const toolbar = doc.getElementById(TOOLBAR_ID);
+  toolbar.setAttribute("context", OPTIONS_MENU_ID);
+  toolbar.append(button);
 }
 
 /**
@@ -580,7 +615,7 @@ function render(win, actions) {
   if (draws.get(toolbar) !== draw) {
     return false;
   }
-  toolbar.append(...created);
+  doc.getElementById(OPTIONS_BUTTON_ID).before(...created);
   buttons.push(...created);
   toolbar.hidden = !actions.length;
 
@@ -662,6 +697,7 @@ export const SmartActionsToolbar = {
    */
   init(win) {
     windowStates.set(win, new ToolbarWindow(win));
+    addOptions(win.document);
     this.update(win);
   },
 
@@ -679,15 +715,16 @@ export const SmartActionsToolbar = {
    *
    * @param {XULPopupElement} popup - The toolbar menu, or another menu
    *   listing the toolbars.
-   * @param {Element} _before - The item the toolbars' items go before.
+   * @param {Element} before - The item the toolbars' items go before.
    */
-  fillToolbarMenu(popup, _before) {
-    if (popup.triggerNode?.closest(`#${TOOLBAR_ID}`)) {
-      const items = lazy.SmartActionsMenu.createOptionsItems(popup);
-      for (const item of items.children) {
-        item.setAttribute("toolbarId", TOOLBAR_ID);
-      }
-      popup.prepend(items);
+  fillToolbarMenu(popup, before) {
+    const win = popup.documentGlobal;
+    // Not before consent, which the toolbar needs to show.
+    if (canShow(win) && lazy.AIWindow.isEnabled) {
+      const menu = lazy.SmartActionsMenu.createVisibilityMenu(win);
+      menu.id = `toggle_${TOOLBAR_ID}`;
+      menu.setAttribute("toolbarId", TOOLBAR_ID);
+      popup.insertBefore(menu, before);
     }
   },
 
