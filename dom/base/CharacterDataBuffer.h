@@ -42,9 +42,6 @@ class CharacterDataBuffer final {
   constexpr static unsigned char kNBSP = 0xA0;
 
  public:
-  static nsresult Init();
-  static void Shutdown();
-
   /**
    * Default constructor. Initialize the buffer to be empty.
    */

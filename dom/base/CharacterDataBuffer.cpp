@@ -11,6 +11,7 @@
 #include "CharacterDataBuffer.h"
 
 #include <algorithm>
+#include <array>
 
 #include "CharacterDataBufferImpl.h"
 #include "mozilla/CheckedInt.h"
@@ -26,51 +27,46 @@
 #define TEXTFRAG_WHITE_AFTER_NEWLINE 50
 #define TEXTFRAG_MAX_NEWLINES 7
 
+static constexpr size_t kSharedWhitespaceLength =
+    1 + TEXTFRAG_MAX_NEWLINES + TEXTFRAG_WHITE_AFTER_NEWLINE;
+
+using SharedWhitespaceStrings =
+    std::array<std::array<char, kSharedWhitespaceLength>,
+               TEXTFRAG_MAX_NEWLINES + 1>;
+
+static constexpr SharedWhitespaceStrings MakeSharedWhitespaceStrings(
+    char aSpace) {
+  SharedWhitespaceStrings strings{};
+  for (size_t i = 0; i <= TEXTFRAG_MAX_NEWLINES; ++i) {
+    strings[i][0] = ' ';
+    size_t j = 1;
+    for (; j < 1 + i; ++j) {
+      strings[i][j] = '\n';
+    }
+    for (; j < kSharedWhitespaceLength; ++j) {
+      strings[i][j] = aSpace;
+    }
+  }
+  return strings;
+}
+
+static constexpr std::array<char, 256> MakeSingleCharSharedString() {
+  std::array<char, 256> string{};
+  for (size_t i = 0; i < 256; ++i) {
+    string[i] = static_cast<char>(i);
+  }
+  return string;
+}
+
 // Static buffer used for common fragments
-static char* sSpaceSharedString[TEXTFRAG_MAX_NEWLINES + 1];
-static char* sTabSharedString[TEXTFRAG_MAX_NEWLINES + 1];
-static char sSingleCharSharedString[256];
+static constexpr SharedWhitespaceStrings sSpaceSharedString =
+    MakeSharedWhitespaceStrings(' ');
+static constexpr SharedWhitespaceStrings sTabSharedString =
+    MakeSharedWhitespaceStrings('\t');
+static constexpr std::array<char, 256> sSingleCharSharedString =
+    MakeSingleCharSharedString();
 
 using namespace mozilla::dom;
-
-// static
-nsresult CharacterDataBuffer::Init() {
-  // Create whitespace strings
-  uint32_t i;
-  for (i = 0; i <= TEXTFRAG_MAX_NEWLINES; ++i) {
-    sSpaceSharedString[i] = new char[1 + i + TEXTFRAG_WHITE_AFTER_NEWLINE];
-    sTabSharedString[i] = new char[1 + i + TEXTFRAG_WHITE_AFTER_NEWLINE];
-    sSpaceSharedString[i][0] = ' ';
-    sTabSharedString[i][0] = ' ';
-    uint32_t j;
-    for (j = 1; j < 1 + i; ++j) {
-      sSpaceSharedString[i][j] = '\n';
-      sTabSharedString[i][j] = '\n';
-    }
-    for (; j < (1 + i + TEXTFRAG_WHITE_AFTER_NEWLINE); ++j) {
-      sSpaceSharedString[i][j] = ' ';
-      sTabSharedString[i][j] = '\t';
-    }
-  }
-
-  // Create single-char strings
-  for (i = 0; i < 256; ++i) {
-    sSingleCharSharedString[i] = i;
-  }
-
-  return NS_OK;
-}
-
-// static
-void CharacterDataBuffer::Shutdown() {
-  uint32_t i;
-  for (i = 0; i <= TEXTFRAG_MAX_NEWLINES; ++i) {
-    delete[] sSpaceSharedString[i];
-    delete[] sTabSharedString[i];
-    sSpaceSharedString[i] = nullptr;
-    sTabSharedString[i] = nullptr;
-  }
-}
 
 CharacterDataBuffer::~CharacterDataBuffer() {
   ReleaseBuffer();
@@ -244,7 +240,7 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
   char16_t firstChar = *aBuffer;
   if (!aForce2b && aLength == 1 && firstChar < 256) {
     ReleaseBuffer();
-    m1b = sSingleCharSharedString + firstChar;
+    m1b = sSingleCharSharedString.data() + firstChar;
     mState.mInHeap = false;
     mState.mIs2b = false;
     mState.mLength = 1;
@@ -256,7 +252,7 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
 
   // Check if we can use a shared string
   if (!aForce2b &&
-      aLength <= 1 + TEXTFRAG_WHITE_AFTER_NEWLINE + TEXTFRAG_MAX_NEWLINES &&
+      aLength <= kSharedWhitespaceLength &&
       (firstChar == ' ' || firstChar == '\n' || firstChar == '\t')) {
     if (firstChar == ' ') {
       ++ucp;
@@ -274,10 +270,11 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
     }
 
     if (ucp == uend && endNewLine - start <= TEXTFRAG_MAX_NEWLINES &&
-        ucp - endNewLine <= TEXTFRAG_WHITE_AFTER_NEWLINE) {
+        ucp - start < ptrdiff_t(kSharedWhitespaceLength)) {
       ReleaseBuffer();
-      char** strings = space == ' ' ? sSpaceSharedString : sTabSharedString;
-      m1b = strings[endNewLine - start];
+      const SharedWhitespaceStrings& strings =
+          space == ' ' ? sSpaceSharedString : sTabSharedString;
+      m1b = strings[endNewLine - start].data();
 
       // If we didn't find a space in the beginning, skip it now.
       if (firstChar != ' ') {

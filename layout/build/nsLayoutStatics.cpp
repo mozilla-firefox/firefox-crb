@@ -17,7 +17,6 @@
 #include "mozilla/GlobalStyleSheetCache.h"
 #include "mozilla/css/ErrorReporter.h"
 #include "mozilla/dom/Attr.h"
-#include "mozilla/dom/CharacterDataBuffer.h"
 #include "mozilla/dom/HTMLDNSPrefetch.h"
 #include "mozilla/dom/HTMLInputElement.h"
 #include "mozilla/dom/PopupBlocker.h"
@@ -154,12 +153,6 @@ nsresult nsLayoutStatics::Initialize() {
   }
 
   nsAttrValue::Init();
-
-  rv = CharacterDataBuffer::Init();
-  if (NS_FAILED(rv)) {
-    NS_ERROR("Could not initialize CharacterDataBuffer");
-    return rv;
-  }
 
   nsCellMap::Init();
 
@@ -323,8 +316,6 @@ void nsLayoutStatics::Shutdown() {
   nsImageFrame::ReleaseGlobals();
 
   mozilla::css::ErrorReporter::ReleaseGlobals();
-
-  CharacterDataBuffer::Shutdown();
 
   nsAttrValue::Shutdown();
   nsContentUtils::Shutdown();

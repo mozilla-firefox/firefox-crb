@@ -640,4 +640,61 @@ TEST(CharacterDataBufferTest, EqualsCString2b)
   EXPECT_EQ(characterDataBuffer.Equals(EmptyCString()), false);
 }
 
+static size_t NonZeroMallocSizeOf(const void* aPtr) { return aPtr ? 1 : 0; }
+
+TEST(CharacterDataBufferTest, SharedWhitespace)
+{
+  const RefPtr<Document> doc = CreateHTMLDoc();
+  const RefPtr<nsTextNode> textNode = doc->CreateTextNode(EmptyString());
+  MOZ_RELEASE_ASSERT(textNode);
+  CharacterDataBuffer& characterDataBuffer =
+      const_cast<CharacterDataBuffer&>(textNode->DataBuffer());
+
+  auto whitespace = [](bool aLeadingSpace, uint32_t aNewLines,
+                       char16_t aSpace, uint32_t aSpaces) {
+    nsString string;
+    if (aLeadingSpace) {
+      string.Append(u' ');
+    }
+    for (uint32_t i = 0; i < aNewLines; ++i) {
+      string.Append(u'\n');
+    }
+    for (uint32_t i = 0; i < aSpaces; ++i) {
+      string.Append(aSpace);
+    }
+    return string;
+  };
+
+  struct {
+    nsString mString;
+    bool mExpectShared;
+  } const tests[] = {
+      {whitespace(true, 7, u' ', 50), true},
+      {whitespace(true, 7, u' ', 51), false},
+      {whitespace(true, 8, u' ', 0), false},
+      {whitespace(true, 0, u' ', 57), true},
+      {whitespace(true, 0, u' ', 58), false},
+      {whitespace(true, 1, u'\t', 56), true},
+      {whitespace(true, 1, u'\t', 57), false},
+      {whitespace(false, 1, u' ', 56), true},
+      {whitespace(false, 1, u' ', 57), false},
+      {whitespace(false, 0, u'\t', 57), true},
+      {whitespace(false, 0, u'\t', 58), false},
+      {whitespace(false, 7, u'\t', 50), true},
+      {whitespace(false, 7, u'\t', 51), false},
+  };
+
+  for (const auto& test : tests) {
+    MOZ_RELEASE_ASSERT(characterDataBuffer.SetTo(
+        test.mString, /* aUpdateBidi = */ false, /* aForce2b = */ false));
+    EXPECT_FALSE(characterDataBuffer.Is2b());
+    EXPECT_EQ(characterDataBuffer.GetLength(), test.mString.Length());
+    EXPECT_TRUE(
+        characterDataBuffer.Equals(NS_LossyConvertUTF16toASCII(test.mString)));
+    EXPECT_EQ(characterDataBuffer.SizeOfExcludingThis(NonZeroMallocSizeOf) == 0,
+              test.mExpectShared)
+        << "length " << test.mString.Length();
+  }
+}
+
 };  // namespace mozilla::dom
