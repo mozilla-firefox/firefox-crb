@@ -10,7 +10,7 @@ html {
 
 body {
   width: 90%;
-  margin-inline: 5%;
+  margin-inline: auto;
 }
 
 .page-subtitle {
@@ -26,8 +26,8 @@ body {
 
 #copy-raw-data-to-clipboard,
 #copy-to-clipboard {
-  padding-block: 2%;
-  margin: 1%;
+  padding-block: var(--button-padding-block);
+  margin: var(--space-xxsmall);
   width: 100%;
 }
 
@@ -45,7 +45,7 @@ table {
 th,
 td {
   border: 1px dotted ThreeDShadow;
-  padding: 3px;
+  padding: var(--space-xsmall);
 }
 
 thead th {
