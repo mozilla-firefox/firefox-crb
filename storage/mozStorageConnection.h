@@ -409,6 +409,9 @@ class Connection final : public mozIStorageConnection,
   bool findFunctionByInstance(mozIStorageFunction* aInstance);
 
   static int sProgressHelper(void* aArg);
+
+  static int sWalHook(void* aArg, sqlite3* aNativeConnection,
+                      const char* aDatabaseName, int aFrames);
   // Generic progress handler
   // Dispatch call to registered progress handler,
   // if there is one. Do nothing in other cases.
@@ -481,6 +484,15 @@ class Connection final : public mozIStorageConnection,
   const int mFlags;
 
   uint32_t mTransactionNestingLevel;
+
+  /**
+   * State of deferWalAutoCheckpoint(): the wal_autocheckpoint threshold taken
+   * over while deferring, whether deferring, and whether a commit made while
+   * deferring reached the threshold.
+   */
+  uint32_t mWalAutoCheckpointFrames = 0;
+  bool mWalAutoCheckpointDeferred = false;
+  bool mWalAutoCheckpointPending = false;
 
   /**
    * Indicates which operations are supported on this connection.

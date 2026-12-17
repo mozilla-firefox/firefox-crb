@@ -1609,6 +1609,16 @@ int Connection::sProgressHelper(void* aArg) {
   return _this->progressHandler();
 }
 
+/* static */
+int Connection::sWalHook(void* aArg, sqlite3* aNativeConnection,
+                         const char* aDatabaseName, int aFrames) {
+  Connection* const self = static_cast<Connection*>(aArg);
+  self->mWalAutoCheckpointPending |=
+      aFrames >= 0 &&
+      static_cast<uint32_t>(aFrames) >= self->mWalAutoCheckpointFrames;
+  return SQLITE_OK;
+}
+
 int Connection::progressHandler() {
   sharedDBMutex.assertCurrentThreadOwns();
   if (mProgressHandler) {
@@ -2274,6 +2284,15 @@ nsresult Connection::initializeClone(Connection* aClone, bool aReadOnly) {
 
     nsAutoCString pragmaQuery("PRAGMA ");
     pragmaQuery.Append(pragma);
+    if (mWalAutoCheckpointDeferred &&
+        ::strcmp(pragma, "wal_autocheckpoint") == 0) {
+      // The pragma reports 0 while the deferring WAL hook is installed.
+      pragmaQuery.AppendLiteral(" = ");
+      pragmaQuery.AppendInt(mWalAutoCheckpointFrames);
+      rv = aClone->ExecuteSimpleSQL(pragmaQuery);
+      NS_ENSURE_SUCCESS(rv, rv);
+      continue;
+    }
     nsCOMPtr<mozIStorageStatement> stmt;
     rv = CreateStatement(pragmaQuery, getter_AddRefs(stmt));
     NS_ENSURE_SUCCESS(rv, rv);
@@ -3325,6 +3344,56 @@ Connection::DisableCheckpointOnClose() {
   int srv = ::sqlite3_db_config(mDBConn, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1,
                                 nullptr);
   return convertResultCode(srv);
+}
+
+NS_IMETHODIMP
+Connection::DeferWalAutoCheckpoint(bool aDefer, bool* _due) {
+  NS_ENSURE_ARG_POINTER(_due);
+  *_due = false;
+
+  if (!connectionReady()) {
+    return NS_ERROR_NOT_INITIALIZED;
+  }
+  nsresult rv = ensureOperationSupported(SYNCHRONOUS);
+  if (NS_FAILED(rv)) {
+    return rv;
+  }
+
+  SQLiteMutexAutoLock lockedScope(sharedDBMutex);
+
+  if (aDefer == mWalAutoCheckpointDeferred) {
+    return NS_OK;
+  }
+
+  if (!aDefer) {
+    (void)::sqlite3_wal_autocheckpoint(mDBConn, mWalAutoCheckpointFrames);
+    mWalAutoCheckpointDeferred = false;
+    *_due = mWalAutoCheckpointPending;
+    mWalAutoCheckpointPending = false;
+    return NS_OK;
+  }
+
+  sqlite3_stmt* stmt;
+  int srv = prepareStatement(mDBConn, "PRAGMA wal_autocheckpoint"_ns, &stmt);
+  if (srv != SQLITE_OK) {
+    return convertResultCode(srv);
+  }
+  srv = stepStatement(mDBConn, stmt);
+  if (srv == SQLITE_ROW) {
+    mWalAutoCheckpointFrames = std::max(0, ::sqlite3_column_int(stmt, 0));
+  }
+  (void)::sqlite3_finalize(stmt);
+  if (srv != SQLITE_ROW) {
+    return convertResultCode(srv);
+  }
+  if (!mWalAutoCheckpointFrames) {
+    return NS_OK;
+  }
+
+  (void)::sqlite3_wal_hook(mDBConn, sWalHook, this);
+  mWalAutoCheckpointDeferred = true;
+  mWalAutoCheckpointPending = false;
+  return NS_OK;
 }
 
 NS_IMETHODIMP
