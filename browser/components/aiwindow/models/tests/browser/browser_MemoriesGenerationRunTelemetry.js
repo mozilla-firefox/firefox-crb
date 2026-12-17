@@ -80,7 +80,7 @@ async function seedMemories(count) {
 }
 
 /**
- * Store a burst of activity close enough together to form one session.
+ * Store linked activity that forms one V2 Action.
  *
  * @param {number} startMs                    Time of the first visit
  * @param {object} options
@@ -95,31 +95,49 @@ async function seedSession(
   startMs,
   { visits = 0, sensitiveVisit = false, searches = [], chats = [] }
 ) {
+  let previousPage;
   for (let i = 0; i < visits; i++) {
+    const url = `https://example.com/${startMs}/trail-${i}`;
     await writePageVisitToMozPlaces(
-      `https://example.com/${startMs}/trail-${i}`,
+      url,
       `Beginner hiking trails near Denver, part ${i}`,
-      startMs + i * MINUTE_MS
+      startMs + i * MINUTE_MS,
+      previousPage
     );
+    previousPage = url;
   }
   if (sensitiveVisit) {
+    const url = `https://example.com/${startMs}/contact`;
     await writePageVisitToMozPlaces(
-      `https://example.com/${startMs}/contact`,
+      url,
       "Contact me at user@example.com",
-      startMs + visits * MINUTE_MS
+      startMs + visits * MINUTE_MS,
+      previousPage
     );
+    previousPage = url;
   }
   for (let i = 0; i < searches.length; i++) {
+    const url = `https://www.google.com/search?q=${encodeURIComponent(searches[i])}`;
     await PlacesUtils.history.insertMany([
       {
-        url: `https://www.google.com/search?q=${encodeURIComponent(searches[i])}`,
+        url,
         title: `${searches[i]} - Google Search`,
-        visits: [{ date: new Date(startMs + (visits + 1 + i) * MINUTE_MS) }],
+        visits: [
+          {
+            date: new Date(startMs + (visits + 1 + i) * MINUTE_MS),
+            referrer: previousPage,
+          },
+        ],
       },
     ]);
+    previousPage = url;
   }
   for (let i = 0; i < chats.length; i++) {
-    await addChatMessage(startMs + (i + 1) * 30 * 1000, chats[i]);
+    await addChatMessage(
+      startMs + (i + 1) * 30 * 1000,
+      chats[i],
+      visits ? `https://example.com/${startMs}/trail-0` : undefined
+    );
   }
 }
 
@@ -332,7 +350,10 @@ add_task(async function test_generation_not_triggered() {
 
       // The tick above restarted the cooldown, so new activity is not enough,
       // and nothing more is recorded.
-      await visitPage("https://example.com/inside-cooldown");
+      await visitPage(
+        "https://example.com/inside-cooldown",
+        new Date(Date.now() - MINUTE_MS)
+      );
       await scheduler.runNowForTesting();
       assertGenerationRunEvent(Glean.smartWindow.memoriesGenerationRun, {
         generation_triggered: false,
@@ -383,7 +404,7 @@ add_task(async function test_full_run() {
       generation_triggered: true,
       memories_before: 0, // No memories in the store before generation ran
       is_first_run: true, // Flag that this is the first generation run
-      history_rows_pulled: 12,
+      history_rows_pulled: 24,
       history_rows_kept: 11, // 1 sensitive visit seeded
       chat_messages_pulled: 2,
       chat_messages_kept: 1, // 1 sensitive chat seeded
@@ -432,7 +453,10 @@ add_task(async function test_session_sizes() {
         chats: ["What are good beginner hiking trails near Denver?"],
       });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/session-sizes");
+      await visitPage(
+        "https://example.com/session-sizes",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, () => answerGeneration([]));
 
@@ -440,16 +464,16 @@ add_task(async function test_session_sizes() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 7,
+        history_rows_pulled: 14,
         history_rows_kept: 7,
         chat_messages_pulled: 1,
         chat_messages_kept: 1,
         sessions_built: 2,
         sessions_skipped: 0,
         sessions_processed: 2,
-        sessions_processed_events: 8, // 8 events total: 6 visits and 2 chats
-        sessions_processed_events_min: 3, // 1st session is the smallest: 2 visits + 1 chat
-        sessions_processed_events_max: 5, // 2nd session is the biggest: 4 visits + 1 chat
+        sessions_processed_events: 8, // 8 records total: 6 interactions, 1 search, and 1 chat
+        sessions_processed_events_min: 3, // First Action: 2 interactions and 1 search
+        sessions_processed_events_max: 5, // Second Action: 4 interactions and 1 chat
         generation_batches: 1,
         generation_batches_skipped: 0,
         generation_candidates: 0,
@@ -471,7 +495,10 @@ add_task(async function test_merge_below_threshold() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/below-threshold");
+      await visitPage(
+        "https://example.com/below-threshold",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, async () => {
         await answerGeneration(["Plans beginner hikes near Denver"]);
@@ -482,7 +509,7 @@ add_task(async function test_merge_below_threshold() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false, // Flag as not the first run
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -513,7 +540,10 @@ add_task(async function test_all_filtered() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/all-filtered");
+      await visitPage(
+        "https://example.com/all-filtered",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, async () => {
         await answerGeneration(["Too vague", "Also too vague"]);
@@ -524,7 +554,7 @@ add_task(async function test_all_filtered() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -553,7 +583,10 @@ add_task(async function test_no_candidates() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/no-candidates");
+      await visitPage(
+        "https://example.com/no-candidates",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, () => answerGeneration([]));
 
@@ -561,7 +594,7 @@ add_task(async function test_no_candidates() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -618,7 +651,10 @@ add_task(async function test_filter_server_rejected() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/filter-rejected");
+      await visitPage(
+        "https://example.com/filter-rejected",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, async () => {
         await answerGeneration(["Plans beginner hikes near Denver"]);
@@ -629,7 +665,7 @@ add_task(async function test_filter_server_rejected() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -659,7 +695,10 @@ add_task(async function test_filter_rate_limited() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/filter-rate-limited");
+      await visitPage(
+        "https://example.com/filter-rate-limited",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, async () => {
         await answerGeneration(["Plans beginner hikes near Denver"]);
@@ -672,7 +711,7 @@ add_task(async function test_filter_rate_limited() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -702,7 +741,10 @@ add_task(async function test_every_batch_failed() {
     async ({ startScheduler }) => {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/every-batch-failed");
+      await visitPage(
+        "https://example.com/every-batch-failed",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, () =>
         rejectNextRequest(new Error("Simulated generation failure"))
@@ -712,7 +754,7 @@ add_task(async function test_every_batch_failed() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -743,7 +785,10 @@ add_task(async function test_merge_failed() {
       const seeded = await seedMemories(6);
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const scheduler = startScheduler();
-      await visitPage("https://example.com/merge-failed");
+      await visitPage(
+        "https://example.com/merge-failed",
+        new Date(Date.now() - MINUTE_MS)
+      );
 
       await runTick(scheduler, async () => {
         await answerGeneration(["Plans beginner hikes near Denver", seeded[5]]);
@@ -755,7 +800,7 @@ add_task(async function test_merge_failed() {
         generation_triggered: true,
         memories_before: 6,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -802,7 +847,7 @@ add_task(async function test_one_batch_failed() {
       Glean.smartWindow.memoriesGenerationRun,
       {
         is_first_run: true,
-        history_rows_pulled: 6,
+        history_rows_pulled: 12,
         history_rows_kept: 6,
         sessions_built: 2,
         sessions_skipped: 0,
@@ -843,7 +888,7 @@ add_task(async function test_batch_rate_limited() {
       Glean.smartWindow.memoriesGenerationRun,
       {
         is_first_run: true,
-        history_rows_pulled: 3,
+        history_rows_pulled: 6,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -872,12 +917,15 @@ add_task(async function test_sources_failed() {
       await seedSession(Date.now() - 30 * MINUTE_MS, { visits: 3 });
       const sandbox = sinon.createSandbox();
       try {
-        // Stub findMessagesByDate, so it raises an error
+        // Fail the chat activity read.
         sandbox
-          .stub(ChatStore, "findMessagesByDate")
+          .stub(MemoriesManager, "_readChatActivity")
           .rejects(new Error("Simulated chat store failure"));
         const scheduler = startScheduler();
-        await visitPage("https://example.com/sources-failed");
+        await visitPage(
+          "https://example.com/sources-failed",
+          new Date(Date.now() - MINUTE_MS)
+        );
 
         await scheduler.runNowForTesting();
       } finally {
@@ -888,8 +936,6 @@ add_task(async function test_sources_failed() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
-        history_rows_kept: 3,
         merge_status: "not_reached",
         memories_after: 0,
         outcome: "error",
@@ -901,8 +947,7 @@ add_task(async function test_sources_failed() {
 });
 
 /**
- * Test stats record a failed history read as a sources error, even though the
- * history source swallows it and the run carries on.
+ * Test stats record a failed Places activity read before generation.
  */
 add_task(async function test_history_source_failed() {
   await withGenerationRun({ conversationEnabled: false }, async () => {
@@ -911,9 +956,12 @@ add_task(async function test_history_source_failed() {
     const stats = {};
     try {
       sandbox
-        .stub(PlacesUtils, "withConnectionWrapper")
+        .stub(PlacesUtils, "promiseDBConnection")
         .rejects(new Error("Simulated Places failure"));
-      await MemoriesManager.generateMemoriesFromSessions({ stats });
+      await Assert.rejects(
+        MemoriesManager.generateMemoriesFromSessions({ stats }),
+        /Simulated Places failure/
+      );
     } finally {
       sandbox.restore();
     }
@@ -922,10 +970,7 @@ add_task(async function test_history_source_failed() {
       Glean.smartWindow.memoriesGenerationRun,
       {
         is_first_run: true,
-        sessions_built: 0,
-        sessions_skipped: 0,
-        sessions_processed: 0,
-        outcome: "error", // Not overwritten by no_sessions
+        outcome: "error",
         error_stage: "sources", // Error recorded in sources
         error_type: "firefox_internal",
       },
@@ -949,7 +994,10 @@ add_task(async function test_save_failed() {
           .stub(MemoryStore, "addMemory")
           .rejects(new Error("Simulated memory store failure"));
         const scheduler = startScheduler();
-        await visitPage("https://example.com/save-failed");
+        await visitPage(
+          "https://example.com/save-failed",
+          new Date(Date.now() - MINUTE_MS)
+        );
 
         await runTick(scheduler, async () => {
           await answerGeneration(["Plans beginner hikes near Denver"]);
@@ -963,7 +1011,7 @@ add_task(async function test_save_failed() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -1000,7 +1048,10 @@ add_task(async function test_other_failed() {
           .stub(MemoriesManager, "setLastGenerationRunTimestamp")
           .rejects(new Error("Simulated bookkeeping failure"));
         const scheduler = startScheduler();
-        await visitPage("https://example.com/other-failed");
+        await visitPage(
+          "https://example.com/other-failed",
+          new Date(Date.now() - MINUTE_MS)
+        );
 
         await runTick(scheduler, async () => {
           await answerGeneration(["Plans beginner hikes near Denver"]);
@@ -1014,7 +1065,7 @@ add_task(async function test_other_failed() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,
@@ -1053,7 +1104,10 @@ add_task(async function test_other_failed_after_early_outcome() {
           .stub(MemoriesManager, "setLastGenerationRunTimestamp")
           .rejects(new Error("Simulated bookkeeping failure"));
         const scheduler = startScheduler();
-        await visitPage("https://example.com/other-failed-early-outcome");
+        await visitPage(
+          "https://example.com/other-failed-early-outcome",
+          new Date(Date.now() - MINUTE_MS)
+        );
 
         await runTick(scheduler, () => answerGeneration([]));
       } finally {
@@ -1064,7 +1118,7 @@ add_task(async function test_other_failed_after_early_outcome() {
         generation_triggered: true,
         memories_before: 0,
         is_first_run: false,
-        history_rows_pulled: 3,
+        history_rows_pulled: 7,
         history_rows_kept: 3,
         sessions_built: 1,
         sessions_skipped: 0,

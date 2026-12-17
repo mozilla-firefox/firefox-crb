@@ -1166,38 +1166,38 @@ smart_window:
         type: quantity
         unit: count
         description: >
-          Number of sessions the kept history rows and chat messages were
-          grouped into. Absent when the run failed before grouping.
+          Number of nonempty V2 Actions after finalization. Absent when the run
+          failed before grouping.
       sessions_skipped:
         type: quantity
         unit: count
         description: >
-          Number of those sessions dropped as too trivial to generate memories
-          from. Absent when the run failed before grouping.
+          Number of Actions dropped by the heuristic gate. Absent when the run
+          failed before grouping.
       sessions_processed:
         type: quantity
         unit: count
         description: >
-          Number of sessions eligible for memory generation: those not skipped.
-          Absent when the run failed before grouping.
+          Number of Actions sent for memory generation after the gate and record
+          cap. Absent when the run failed before grouping.
       sessions_processed_events:
         type: quantity
         unit: count
         description: >
-          Total number of page visits, searches and chat messages across the
-          processed sessions. Absent when no session was processed.
+          Total number of source records across the processed Actions. Absent
+          when no Action was processed.
       sessions_processed_events_min:
         type: quantity
         unit: count
         description: >
-          Number of page visits, searches and chat messages in the smallest
-          processed session. Absent when no session was processed.
+          Number of source records in the smallest processed Action. Absent
+          when no Action was processed.
       sessions_processed_events_max:
         type: quantity
         unit: count
         description: >
-          Number of page visits, searches and chat messages in the largest
-          processed session. Absent when no session was processed.
+          Number of source records in the largest processed Action. Absent
+          when no Action was processed.
       generation_batches:
         type: quantity
         unit: count

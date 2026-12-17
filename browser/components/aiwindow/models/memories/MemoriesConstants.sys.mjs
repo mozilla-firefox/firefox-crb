@@ -115,12 +115,12 @@ export const GENERATION_RUN_MERGE_STATUS = Object.freeze({
  * @property {number} [history_rows_kept] History rows left after filtering
  * @property {number} [chat_messages_pulled] Chat messages read
  * @property {number} [chat_messages_kept] Chat messages left after filtering
- * @property {number} [sessions_built] Sessions built from the kept rows and messages
- * @property {number} [sessions_skipped] Sessions dropped by the heuristic gate
- * @property {number} [sessions_processed] Sessions sent for generation after the gate and cap
- * @property {number} [sessions_processed_events] Count of visits, searches and chat messages across processed sessions
- * @property {number} [sessions_processed_events_min] Count of events in the smallest processed session
- * @property {number} [sessions_processed_events_max] Count of events in the largest processed session
+ * @property {number} [sessions_built] Nonempty Actions after finalization
+ * @property {number} [sessions_skipped] Actions dropped by the heuristic gate
+ * @property {number} [sessions_processed] Actions sent for generation after the gate and record cap
+ * @property {number} [sessions_processed_events] Count of source records across processed Actions
+ * @property {number} [sessions_processed_events_min] Count of source records in the smallest processed Action
+ * @property {number} [sessions_processed_events_max] Count of source records in the largest processed Action
  * @property {number} [generation_batches] Generation batches attempted
  * @property {number} [generation_batches_skipped] Batches skipped after a non-retryable error
  * @property {number} [generation_candidates] Candidate memories generated

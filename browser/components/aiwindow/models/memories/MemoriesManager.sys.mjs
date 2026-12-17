@@ -5,9 +5,10 @@
 import {
   getRecentHistory,
   countRecentVisits,
+  readPlacesActivity,
 } from "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs";
-import { getRecentChats } from "./MemoriesChatSource.sys.mjs";
-import { buildSessions } from "./MemoriesSessions.sys.mjs";
+import { getRecentChats, readChatActivity } from "./MemoriesChatSource.sys.mjs";
+import { buildActions } from "./MemoriesSessions.sys.mjs";
 import { runHeuristicGate } from "./MemoriesSessionGate.sys.mjs";
 import {
   MODEL_FEATURES,
@@ -81,11 +82,6 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
-const DEFAULT_HISTORY_FULL_MAX_RESULTS = 500;
-const DEFAULT_HISTORY_DELTA_MAX_RESULTS = 500;
-const DEFAULT_CHAT_FULL_MAX_RESULTS = 50;
-const DEFAULT_CHAT_HALF_LIFE_DAYS_FULL_RESULTS = 7;
-
 const LAST_SESSION_MEMORY_TS_ATTRIBUTE = "last_session_memory_ts";
 const LAST_GENERATION_RUN_TS_ATTRIBUTE = "last_generation_run_ts";
 
@@ -141,9 +137,9 @@ const _sensitiveInfoDetector = new SensitiveInfoDetector();
 function takeMostRecentSessions(sessions, maxRecords) {
   let remaining = maxRecords;
   return sessions
-    .toSorted((a, b) => b.session_end_ms - a.session_end_ms)
+    .toSorted((a, b) => b.ended_at - a.ended_at)
     .filter(session => {
-      const size = session.events.length;
+      const size = session.sources.length;
       if (size > remaining) {
         return false;
       }
@@ -160,6 +156,8 @@ export class MemoriesManager {
   // Exposed to be stubbed for testing
   static _getRecentChats = getRecentChats;
   static _getRecentHistory = getRecentHistory;
+  static _readChatActivity = readChatActivity;
+  static _readPlacesActivity = readPlacesActivity;
 
   // Cached Conversation for the 3 serial LLM steps in one generateMemories()
   // pass. Callers MUST NOT invoke generation concurrently — clearMessages /
@@ -352,21 +350,79 @@ export class MemoriesManager {
   }
 
   /**
-   * Unified entry point: generates and persists memories from cross-modal
-   * session bundles built from the user's recent browsing history AND chats.
+   * Prepare V2 Actions for a memory generation window.
    *
-   *  1. Resolves which sources are enabled (history and/or conversation).
-   *  2. Reads the single {@link getLastSessionMemoryTimestamp} watermark and
-   *     pulls recent history rows and/or chat messages since it (delta), or a
-   *     full lookup on first run. Disabled sources contribute `[]`.
-   *  3. Builds unified sessions via {@link buildSessions}, drops sessions the
-   *     heuristic gate marks `SKIP`, and keeps only the most recent
-   *     {@link MAX_RECORDS_FIRST_RUN} (first run) or
-   *     {@link MAX_RECORDS_DELTA_RUN} (delta) records, so one run cannot
-   *     issue an unbounded number of LLM calls.
-   *  4. Runs the batched generate -> global filter pipeline.
-   *  5. Persists survivors once and advances the unified watermark to the
-   *     contiguous successfully-processed point.
+   * @param {object} options Preparation options.
+   * @param {number} options.cutoffMs Inclusive start in epoch milliseconds.
+   * @param {number} options.endMs Exclusive end in epoch milliseconds.
+   * @param {boolean} [options.historyEnabled] Include Places activity.
+   * @param {boolean} [options.conversationEnabled] Include chat activity.
+   * @param {?number} [options.maxRecords] Maximum retained source count.
+   * @param {MemoriesGenerationRunStats} [options.stats] Run telemetry counters.
+   * @returns {Promise<object>} Gated and capped sessions, and the sessions
+   *   before gating.
+   */
+  static async prepareSessions({
+    cutoffMs,
+    endMs,
+    historyEnabled = true,
+    conversationEnabled = true,
+    maxRecords = null,
+    stats = {},
+  }) {
+    let places;
+    let chat;
+    try {
+      [places, chat] = await Promise.all([
+        historyEnabled
+          ? this._readPlacesActivity(cutoffMs, endMs)
+          : { visits: [], interactions: [] },
+        conversationEnabled
+          ? this._readChatActivity(cutoffMs, endMs)
+          : { userMessages: [], chatEvidence: [] },
+      ]);
+    } catch (error) {
+      setGenerationRunError(stats, GENERATION_RUN_ERROR_STAGE.SOURCES, error);
+      throw error;
+    }
+
+    const sessionsBuilt = buildActions({ ...places, ...chat });
+    const gated = sessionsBuilt.filter(
+      session => runHeuristicGate(session).decision !== GATE_SKIP
+    );
+    const sessions =
+      maxRecords === null ? gated : takeMostRecentSessions(gated, maxRecords);
+
+    const sources = sessionsBuilt.flatMap(session => session.sources);
+    const chatSources = sources.filter(
+      source => source.source_type === "chat_message"
+    ).length;
+    if (historyEnabled) {
+      stats.history_rows_pulled =
+        places.visits.filter(visit => !visit.contextOnly).length +
+        places.interactions.length;
+      stats.history_rows_kept = sources.length - chatSources;
+    }
+    if (conversationEnabled) {
+      stats.chat_messages_pulled = chat.userMessages.length;
+      stats.chat_messages_kept = chatSources;
+    }
+    stats.sessions_built = sessionsBuilt.length;
+    stats.sessions_skipped = sessionsBuilt.length - gated.length;
+    stats.sessions_processed = sessions.length;
+    if (sessions.length) {
+      const sizes = sessions.map(session => session.sources.length);
+      stats.sessions_processed_events = sizes.reduce((a, b) => a + b, 0);
+      stats.sessions_processed_events_min = Math.min(...sizes);
+      stats.sessions_processed_events_max = Math.max(...sizes);
+    }
+    return { sessions, sessionsBuilt };
+  }
+
+  /**
+   * Generate and persist memories from V2 Actions in the unprocessed window.
+   * The first run looks back seven days. Delta runs start one millisecond
+   * after the session watermark.
    *
    * @param {object} [pipelineOpts={}]
    *        Options forwarded to {@link runSessionMemoryPipeline} (e.g.
@@ -388,72 +444,26 @@ export class MemoriesManager {
     const stats = pipelineOpts.stats ?? {};
     const watermarkMs = await this.getLastSessionMemoryTimestamp();
     const isDelta = watermarkMs > 0;
-    const deltaStartMs = this.getSessionMemoryDeltaStartMs(watermarkMs);
+    const endMs = Date.now();
+    const cutoffMs = isDelta
+      ? this.getSessionMemoryDeltaStartMs(watermarkMs)
+      : endMs - DEFAULT_HISTORY_LOOKBACK_DAYS * 86_400_000;
     stats.is_first_run = !isDelta;
 
-    let historyRows = [];
-    let chatMessages = [];
-    try {
-      if (historyEnabled) {
-        const recentHistoryOpts = isDelta
-          ? {
-              sinceMicros: deltaStartMs * 1000,
-              maxResults: DEFAULT_HISTORY_DELTA_MAX_RESULTS,
-            }
-          : {
-              days: DEFAULT_HISTORY_LOOKBACK_DAYS,
-              maxResults: DEFAULT_HISTORY_FULL_MAX_RESULTS,
-            };
-        historyRows = await this._getRecentHistory({
-          ...recentHistoryOpts,
-          stats,
-        });
-      }
+    const { sessions, sessionsBuilt } = await this.prepareSessions({
+      cutoffMs,
+      endMs,
+      historyEnabled,
+      conversationEnabled,
+      maxRecords: isDelta ? MAX_RECORDS_DELTA_RUN : MAX_RECORDS_FIRST_RUN,
+      stats,
+    });
 
-      if (conversationEnabled) {
-        chatMessages = await this._getRecentChats(
-          deltaStartMs,
-          DEFAULT_CHAT_FULL_MAX_RESULTS,
-          DEFAULT_CHAT_HALF_LIFE_DAYS_FULL_RESULTS,
-          stats
-        );
-      }
-    } catch (e) {
-      setGenerationRunError(stats, GENERATION_RUN_ERROR_STAGE.SOURCES, e);
-      throw e;
-    }
-
-    const sessions = buildSessions(historyRows, chatMessages);
-    const gatedSessions = sessions.filter(
-      session => runHeuristicGate(session).decision !== GATE_SKIP
-    );
-    stats.sessions_built = sessions.length;
-    stats.sessions_skipped = sessions.length - gatedSessions.length;
-
-    // Cap sessions after gating.
-    const maxRecords = isDelta ? MAX_RECORDS_DELTA_RUN : MAX_RECORDS_FIRST_RUN;
-    const retainedSessions = takeMostRecentSessions(gatedSessions, maxRecords);
-    stats.sessions_processed = retainedSessions.length;
-    if (retainedSessions.length) {
-      const sizes = retainedSessions.map(
-        session =>
-          session.visit_count + session.search_count + session.chat_count
-      );
-      stats.sessions_processed_events = sizes.reduce(
-        (sum, size) => sum + size,
-        0
-      );
-      stats.sessions_processed_events_min = Math.min(...sizes);
-      stats.sessions_processed_events_max = Math.max(...sizes);
-    }
-
-    if (!retainedSessions.length) {
+    if (!sessions.length) {
       stats.outcome ??= GENERATION_RUN_OUTCOME.NO_SESSIONS;
-      // Since no retainedSessions are present due to SKIP decisions, then advance
-      // the watermark past them to avoid re-pulling and re-gating the same
-      // trivial sessions next run.
-      const maxSessionEndMs = sessions.reduce(
-        (max, session) => Math.max(max, session.session_end_ms),
+      // Advance past Actions already considered by the gate and cap.
+      const maxSessionEndMs = sessionsBuilt.reduce(
+        (max, session) => Math.max(max, session.ended_at),
         0
       );
       if (maxSessionEndMs > watermarkMs) {
@@ -461,7 +471,7 @@ export class MemoriesManager {
       }
       lazy.console.debug(
         "[generateMemoriesFromSessions] " +
-          "No sessions to process after gating; skipping memory generation."
+          "No Actions to process after gating and capping."
       );
       return [];
     }
@@ -476,7 +486,7 @@ export class MemoriesManager {
 
     let result;
     try {
-      result = await runSessionMemoryPipeline(conversation, retainedSessions, {
+      result = await runSessionMemoryPipeline(conversation, sessions, {
         ...pipelineOpts,
         stats,
       });

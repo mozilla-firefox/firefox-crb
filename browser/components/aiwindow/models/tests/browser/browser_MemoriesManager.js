@@ -228,44 +228,24 @@ function sessionMemorySummaryFor(batch) {
 }
 
 /**
- * Build history rows that sessionize into exactly `count` single-visit sessions.
- *
- * Visits are spaced 2h apart: comfortably past the sessionizer's 15m gap, so
- * every visit opens a new session, while still keeping the whole fixture inside
- * the production first-run lookback window. Row 0 is the oldest.
- *
- * @param {number} count        How many sessions to produce
- * @param {number} baseMicros   Visit date of the oldest row, in microseconds
- * @returns {Array<object>}     Rows shaped like getRecentHistory() output
+ * @param {number} count How many independent search visits to produce.
+ * @param {number} baseMs Anchor of the oldest visit.
+ * @returns {object[]} One retained visit per V2 Action.
  */
-function buildSessionHistoryRows(count, baseMicros) {
-  const twoHoursMicros = 2 * 60 * 60 * 1000 * 1000;
-  const rows = [];
-  for (let i = 0; i < count; i++) {
-    rows.push({
+function buildSessionVisits(count, baseMs) {
+  return Array.from({ length: count }, (_, i) => {
+    const searchQuery = sessionQueryFor(i);
+    const url = `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`;
+    return {
+      id: String(i),
+      url,
+      pageURL: url,
       urlHash: i,
-      domain: "mozilla.org",
       title: `Topic ${i}`,
-      searchQuery: sessionQueryFor(i),
-      visitDateMicros: baseMicros + i * twoHoursMicros,
-      totalViewTimeMs: 1000,
-      source: "search",
-    });
-  }
-  return rows;
-}
-
-/**
- * Visit date of the last row buildSessionHistoryRows() would produce, in ms.
- * This is the session end the watermark should advance to.
- *
- * @param {number} count       How many sessions the fixture holds
- * @param {number} baseMicros  Visit date of the oldest row, in microseconds
- * @returns {number}           Newest session end, in milliseconds
- */
-function newestSessionEndMs(count, baseMicros) {
-  const rows = buildSessionHistoryRows(count, baseMicros);
-  return Math.floor(rows[rows.length - 1].visitDateMicros / 1000);
+      searchQuery,
+      anchorMs: baseMs + i,
+    };
+  });
 }
 
 /**
@@ -1199,7 +1179,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
     MAX_RECORDS_FIRST_RUN / BATCH_SIZE
   );
   const UNCAPPED_GENERATION_REQUESTS = Math.ceil(SESSION_COUNT / BATCH_SIZE);
-  const baseMicros = 1_700_000_000_000_000;
+  const baseMs = Date.now() - 60_000;
 
   const sandbox = sinon.createSandbox();
   try {
@@ -1207,10 +1187,16 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
     sandbox
       .stub(MemoriesManager, "shouldEnableMemoriesFromSchedulers")
       .returns(true);
-    const getRecentHistory = sandbox
-      .stub(MemoriesManager, "_getRecentHistory")
-      .resolves(buildSessionHistoryRows(SESSION_COUNT, baseMicros));
-    sandbox.stub(MemoriesManager, "_getRecentChats").resolves([]);
+    const readPlaces = sandbox
+      .stub(MemoriesManager, "_readPlacesActivity")
+      .resolves({
+        visits: buildSessionVisits(SESSION_COUNT, baseMs),
+        interactions: [],
+      });
+    sandbox.stub(MemoriesManager, "_readChatActivity").resolves({
+      userMessages: [],
+      chatEvidence: [],
+    });
     const setWatermark = sandbox.spy(
       MemoriesManager,
       "setLastSessionMemoryTimestamp"
@@ -1226,11 +1212,14 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
         stats,
       });
 
-    // The sources are stubbed, so they report no counts.
     assertGenerationRunEvent(
       Glean.smartWindow.memoriesGenerationRun,
       {
         is_first_run: true,
+        history_rows_pulled: SESSION_COUNT,
+        history_rows_kept: SESSION_COUNT,
+        chat_messages_pulled: 0,
+        chat_messages_kept: 0,
         sessions_built: SESSION_COUNT,
         sessions_skipped: 0,
         sessions_processed: MAX_RECORDS_FIRST_RUN,
@@ -1247,15 +1236,11 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
       { stats }
     );
 
-    const historyOpts = getRecentHistory.firstCall.args[0];
+    const [cutoffMs, endMs] = readPlaces.firstCall.args;
     Assert.equal(
-      historyOpts.sinceMicros,
-      undefined,
-      "A full-lookup run should leave sinceMicros undefined."
-    );
-    Assert.ok(
-      Number.isFinite(historyOpts.days),
-      "A full-lookup run should define days to look up."
+      endMs - cutoffMs,
+      7 * 86_400_000,
+      "A first run should read a seven-day window."
     );
 
     Assert.equal(
@@ -1285,7 +1270,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
     );
     Assert.equal(
       setWatermark.firstCall.args[0],
-      newestSessionEndMs(SESSION_COUNT, baseMicros),
+      baseMs + SESSION_COUNT - 1,
       "The watermark should advance to the newest session end."
     );
   } finally {
@@ -1312,11 +1297,11 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
     MAX_RECORDS_DELTA_RUN / BATCH_SIZE
   );
   const UNCAPPED_GENERATION_REQUESTS = Math.ceil(SESSION_COUNT / BATCH_SIZE);
-  const baseMicros = 1_700_000_000_000_000;
+  const baseMs = Date.now() - 60_000;
 
   // Any non-zero watermark makes this a delta run. Set just before the oldest
   // visit so the whole fixture is genuinely new work.
-  const watermarkMs = Math.floor(baseMicros / 1000) - 1;
+  const watermarkMs = baseMs - 1;
   await MemoryStore.updateMeta({
     last_session_memory_ts: watermarkMs,
     last_history_memory_ts: 0,
@@ -1329,10 +1314,16 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
     sandbox
       .stub(MemoriesManager, "shouldEnableMemoriesFromSchedulers")
       .returns(true);
-    const getRecentHistory = sandbox
-      .stub(MemoriesManager, "_getRecentHistory")
-      .resolves(buildSessionHistoryRows(SESSION_COUNT, baseMicros));
-    sandbox.stub(MemoriesManager, "_getRecentChats").resolves([]);
+    const readPlaces = sandbox
+      .stub(MemoriesManager, "_readPlacesActivity")
+      .resolves({
+        visits: buildSessionVisits(SESSION_COUNT, baseMs),
+        interactions: [],
+      });
+    sandbox.stub(MemoriesManager, "_readChatActivity").resolves({
+      userMessages: [],
+      chatEvidence: [],
+    });
     const setWatermark = sandbox.spy(
       MemoriesManager,
       "setLastSessionMemoryTimestamp"
@@ -1348,11 +1339,14 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
         stats,
       });
 
-    // The sources are stubbed, so they report no counts.
     assertGenerationRunEvent(
       Glean.smartWindow.memoriesGenerationRun,
       {
         is_first_run: false,
+        history_rows_pulled: SESSION_COUNT,
+        history_rows_kept: SESSION_COUNT,
+        chat_messages_pulled: 0,
+        chat_messages_kept: 0,
         sessions_built: SESSION_COUNT,
         sessions_skipped: 0,
         sessions_processed: MAX_RECORDS_DELTA_RUN,
@@ -1372,8 +1366,8 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
     // Guards against the run silently taking the first-run path, which would
     // apply the wrong cap and make the count below pass for the wrong reason.
     Assert.equal(
-      getRecentHistory.firstCall.args[0].sinceMicros,
-      MemoriesManager.getSessionMemoryDeltaStartMs(watermarkMs) * 1000,
+      readPlaces.firstCall.args[0],
+      MemoriesManager.getSessionMemoryDeltaStartMs(watermarkMs),
       "A set watermark should pull history from one ms past the watermark."
     );
 
@@ -1404,7 +1398,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
     );
     Assert.equal(
       setWatermark.firstCall.args[0],
-      newestSessionEndMs(SESSION_COUNT, baseMicros),
+      baseMs + SESSION_COUNT - 1,
       "The watermark should advance past the whole delta window, including the " +
         "sessions the cap dropped."
     );

@@ -626,6 +626,7 @@ add_task(async function test_chat_pull_excludes_watermark_boundary() {
       await addChatMessage(laterMs, laterBody);
 
       const findMessagesByDate = sandbox.spy(ChatStore, "findMessagesByDate");
+      const readChat = sandbox.spy(MemoriesManager, "_readChatActivity");
 
       const tick = scheduler.runNowForTesting();
 
@@ -638,23 +639,22 @@ add_task(async function test_chat_pull_excludes_watermark_boundary() {
         "A genuinely new message should still trigger generation."
       );
 
-      Assert.equal(
-        findMessagesByDate.callCount,
-        2,
-        "The trigger and generation should each have pulled chats."
+      Assert.ok(findMessagesByDate.calledOnce, "The trigger pulled chats.");
+      Assert.ok(readChat.calledOnce, "Generation pulled chat activity.");
+      const triggerCall = findMessagesByDate.firstCall;
+      const activityCall = readChat.firstCall;
+      Assert.equal(triggerCall.args[0].getTime(), boundaryMs + 1);
+      Assert.equal(activityCall.args[0], boundaryMs + 1);
+      Assert.deepEqual(
+        (await triggerCall.returnValue).map(message => message.content?.body),
+        [laterBody]
       );
-      for (const call of findMessagesByDate.getCalls()) {
-        Assert.equal(
-          call.args[0].getTime(),
-          boundaryMs + 1,
-          "Every chat pull should start one ms past the watermark."
-        );
-        Assert.deepEqual(
-          (await call.returnValue).map(message => message.content?.body),
-          [laterBody],
-          "Only the message past the watermark should be pulled; the one exactly on the watermark was already consumed."
-        );
-      }
+      Assert.deepEqual(
+        (await activityCall.returnValue).userMessages.map(
+          message => message.text
+        ),
+        [laterBody]
+      );
 
       const serializedArgs = JSON.stringify(turn.request.args);
       Assert.ok(
@@ -706,10 +706,7 @@ add_task(async function test_history_pull_excludes_watermark_boundary() {
       await writePageVisitToMozPlaces(boundaryUrl, boundaryTitle, boundaryMs);
       await writePageVisitToMozPlaces(laterUrl, laterTitle, laterMs);
 
-      const getRecentHistory = sandbox.spy(
-        MemoriesManager,
-        "_getRecentHistory"
-      );
+      const readPlaces = sandbox.spy(MemoriesManager, "_readPlacesActivity");
 
       // Arm the browsing trigger. This page gets no moz_places_metadata row, so
       // it cannot turn up in the pull being asserted on.
@@ -723,20 +720,20 @@ add_task(async function test_history_pull_excludes_watermark_boundary() {
 
       Assert.ok(generate.calledOnce, "Generation should have run for real.");
       Assert.ok(
-        getRecentHistory.calledOnce,
+        readPlaces.calledOnce,
         "The run should have made exactly one history pull."
       );
 
-      const pulled = await getRecentHistory.firstCall.returnValue;
+      const { interactions } = await readPlaces.firstCall.returnValue;
       Assert.deepEqual(
-        pulled.map(row => row.url),
+        interactions.map(record => record.url),
         [laterUrl],
         "Only the visit past the watermark should be pulled; the one exactly on the watermark was already processed."
       );
 
       Assert.equal(
-        getRecentHistory.firstCall.args[0].sinceMicros,
-        (boundaryMs + 1) * 1000,
+        readPlaces.firstCall.args[0],
+        boundaryMs + 1,
         "The pull should start one ms past the watermark."
       );
 

@@ -571,6 +571,120 @@ add_task(async function test_saveRequestedMemory_happy_path_creates() {
   }
 });
 
+add_task(async function test_prepare_sessions_builds_and_gates_actions() {
+  const sb = sinon.createSandbox();
+  try {
+    const url = "https://www.google.com/search";
+    const places = {
+      visits: [
+        {
+          id: "1",
+          anchorMs: 10,
+          pageURL: url,
+          url,
+          title: "Google search",
+          urlHash: 123,
+        },
+        {
+          id: "2",
+          anchorMs: 20,
+          pageURL: url + "?q=train",
+          url: url + "?q=train",
+          title: "Train search",
+          searchQuery: "train",
+          urlHash: 456,
+        },
+      ],
+      interactions: [
+        {
+          id: "1",
+          anchorMs: 10,
+          attachedVisitId: "1",
+          url,
+          title: "Google search",
+          activeMs: 6_000,
+          urlHash: 123,
+        },
+      ],
+    };
+    const history = sb
+      .stub(MemoriesManager, "_readPlacesActivity")
+      .resolves(places);
+    const chat = sb.stub(MemoriesManager, "_readChatActivity").resolves({
+      userMessages: [],
+      chatEvidence: [],
+    });
+    const stats = {};
+    const { sessions, sessionsBuilt } = await MemoriesManager.prepareSessions({
+      cutoffMs: 0,
+      endMs: 100,
+      conversationEnabled: false,
+      stats,
+    });
+    Assert.ok(history.calledWithExactly(0, 100));
+    Assert.ok(chat.notCalled);
+    Assert.deepEqual(
+      sessions.map(session => session.sources.map(source => source.source_id)),
+      [["2"]]
+    );
+    Assert.equal(sessionsBuilt.length, 2);
+    Assert.equal(stats.history_rows_pulled, 3);
+    Assert.equal(stats.history_rows_kept, 2);
+    Assert.equal(stats.sessions_skipped, 1);
+    Assert.equal(stats.sessions_processed_events, 1);
+  } finally {
+    sb.restore();
+  }
+});
+
+add_task(async function test_prepare_sessions_caps_by_record_count() {
+  const sb = sinon.createSandbox();
+  try {
+    const userMessages = [2, 2, 3].flatMap((size, index) =>
+      Array.from({ length: size }, (_, offset) => ({
+        id: `${index}-${offset}`,
+        anchorMs: index * 100 + offset,
+        convId: String(index),
+        text: "Find train connections",
+      }))
+    );
+    sb.stub(MemoriesManager, "_readChatActivity").resolves({
+      userMessages,
+      chatEvidence: [],
+    });
+    const options = {
+      cutoffMs: 0,
+      endMs: 300,
+      historyEnabled: false,
+    };
+    const exact = await MemoriesManager.prepareSessions({
+      ...options,
+      maxRecords: 5,
+    });
+    Assert.deepEqual(
+      exact.sessions.map(session => [
+        session.started_at,
+        session.sources.length,
+      ]),
+      [
+        [100, 2],
+        [200, 3],
+      ]
+    );
+    const below = await MemoriesManager.prepareSessions({
+      ...options,
+      maxRecords: 4,
+    });
+    Assert.deepEqual(
+      below.sessions.map(session => session.sources.length),
+      [3]
+    );
+    Assert.equal(below.sessionsBuilt.length, 3);
+  } finally {
+    sb.restore();
+  }
+});
+
 /**
  * Tests the unified entry point short-circuits when neither source is enabled.
  */
@@ -609,19 +723,24 @@ add_task(async function test_generateMemoriesFromSessions_happy_path() {
       true
     );
 
-    const visitDateMicros = 1_700_000_000_000_000;
-    sb.stub(MemoriesManager, "_getRecentHistory").resolves([
-      {
-        urlHash: 1,
-        domain: "mozilla.org",
-        title: "Mozilla",
-        searchQuery: "firefox privacy",
-        visitDateMicros,
-        totalViewTimeMs: 1000,
-        source: "search",
-      },
-    ]);
-    sb.stub(MemoriesManager, "_getRecentChats").resolves([]);
+    const anchorMs = 1_700_000_000_000;
+    sb.stub(MemoriesManager, "_readPlacesActivity").resolves({
+      interactions: [],
+      visits: [
+        {
+          id: "1",
+          anchorMs,
+          url: "https://www.google.com/search?q=firefox+privacy",
+          urlHash: 1,
+          title: "Mozilla",
+          searchQuery: "firefox privacy",
+        },
+      ],
+    });
+    sb.stub(MemoriesManager, "_readChatActivity").resolves({
+      userMessages: [],
+      chatEvidence: [],
+    });
 
     let callIndex = 0;
     const fakeEngine = {
@@ -676,7 +795,7 @@ add_task(async function test_generateMemoriesFromSessions_happy_path() {
     Assert.ok(setWatermark.calledOnce, "Watermark should be advanced once");
     Assert.equal(
       setWatermark.firstCall.args[0],
-      Math.floor(visitDateMicros / 1000),
+      anchorMs,
       "Watermark should advance to the session end (visit time in ms)"
     );
   } finally {
@@ -705,19 +824,25 @@ add_task(
         true
       );
 
-      const visitDateMicros = 1_700_000_000_000_000;
+      const anchorMs = 1_700_000_000_000;
       // Auth-domain visit with a nav title and no query -> gate SKIPs it.
-      sb.stub(MemoriesManager, "_getRecentHistory").resolves([
-        {
-          urlHash: 2,
-          domain: "accounts.google.com",
-          title: "Sign in",
-          visitDateMicros,
-          totalViewTimeMs: 100,
-          source: "typed",
-        },
-      ]);
-      sb.stub(MemoriesManager, "_getRecentChats").resolves([]);
+      sb.stub(MemoriesManager, "_readPlacesActivity").resolves({
+        visits: [],
+        interactions: [
+          {
+            id: "1",
+            anchorMs,
+            url: "https://accounts.google.com/sign-in",
+            urlHash: 2,
+            title: "Sign in",
+            activeMs: 6_000,
+          },
+        ],
+      });
+      sb.stub(MemoriesManager, "_readChatActivity").resolves({
+        userMessages: [],
+        chatEvidence: [],
+      });
 
       const setWatermark = sb.spy(
         MemoriesManager,
@@ -740,7 +865,7 @@ add_task(
       );
       Assert.equal(
         setWatermark.firstCall.args[0],
-        Math.floor(visitDateMicros / 1000),
+        anchorMs,
         "Watermark should advance to the skipped session end (visit time in ms)"
       );
     } finally {
@@ -758,21 +883,26 @@ add_task(
  * @param {Function} runFn  Implementation for the fake engine's run()
  */
 function stubPipelineWithEngine(sb, runFn) {
-  const visitDateMicros = 1_700_000_000_000_000;
+  const anchorMs = 1_700_000_000_000;
   sb.stub(MemoriesManager, "shouldEnableMemoriesFromSchedulers").returns(true);
   // A search session with a query passes the gate, so the pipeline runs.
-  sb.stub(MemoriesManager, "_getRecentHistory").resolves([
-    {
-      urlHash: 1,
-      domain: "mozilla.org",
-      title: "Mozilla",
-      searchQuery: "firefox privacy",
-      visitDateMicros,
-      totalViewTimeMs: 1000,
-      source: "search",
-    },
-  ]);
-  sb.stub(MemoriesManager, "_getRecentChats").resolves([]);
+  sb.stub(MemoriesManager, "_readPlacesActivity").resolves({
+    interactions: [],
+    visits: [
+      {
+        id: "1",
+        anchorMs,
+        url: "https://www.google.com/search?q=firefox+privacy",
+        urlHash: 1,
+        title: "Mozilla",
+        searchQuery: "firefox privacy",
+      },
+    ],
+  });
+  sb.stub(MemoriesManager, "_readChatActivity").resolves({
+    userMessages: [],
+    chatEvidence: [],
+  });
 
   const fakeEngine = {
     run(...args) {
