@@ -544,6 +544,111 @@ class LinuxToolchainTest(BaseToolchainTest):
             environ={"CC": "gcc", "CXX": "g++"},
         )
 
+    def test_compiler_wrappers(self):
+        ccache = mozpath.abspath("/usr/bin/ccache")
+        wrapper = mozpath.abspath("/usr/bin/wrapper")
+        cc_wrapper = mozpath.abspath("/usr/bin/cc-wrapper")
+        programs = {mozpath.abspath(k): v for k, v in self.PATHS.items()}
+        calls = []
+        nested = False
+        broken = {}
+
+        def gen_invoke_wrapper(path):
+            def invoke(stdin, args):
+                nonlocal nested
+                if tuple(args) == ("--version",):
+                    return 0, "1.0\n", ""
+                if not nested:
+                    calls.append([])
+                calls[-1].append(path)
+                args = [arg for arg in args if arg != "--wrapper-flag"]
+                if broken.get(path) == "fails":
+                    return 1, "", "broken"
+                if broken.get(path) == "does nothing":
+                    return 0, "", ""
+                if broken.get(path) == "fails wrapping" and args[0] in (
+                    wrapper,
+                    cc_wrapper,
+                ):
+                    return 1, "", "broken"
+                nested = True
+                result = programs[args[0]](stdin, args[1:])
+                nested = False
+                if result[0] == 0 and args[0] not in (ccache, wrapper, cc_wrapper):
+                    with open(args[args.index("-o") + 1], "w"):
+                        pass
+                return result
+
+            return invoke
+
+        for path in (ccache, wrapper, cc_wrapper):
+            programs[path] = gen_invoke_wrapper(path)
+        paths = dict(
+            self.PATHS, **{p: programs[p] for p in (ccache, wrapper, cc_wrapper)}
+        )
+        args = [
+            "--with-ccache=ccache",
+            f"--with-compiler-wrapper={wrapper} --wrapper-flag",
+        ]
+        environ = {"CC": f"{cc_wrapper} gcc", "CXX": "g++"}
+        wrappers = [ccache, wrapper, "--wrapper-flag"]
+        self.do_toolchain_test(
+            paths,
+            {
+                "c_compiler": self.DEFAULT_GCC_RESULT
+                + {"wrapper": wrappers + [cc_wrapper]},
+                "cxx_compiler": self.DEFAULT_GXX_RESULT + {"wrapper": wrappers},
+                "host_c_compiler": self.DEFAULT_GCC_RESULT + {"wrapper": wrappers},
+            },
+            args=args,
+            environ=environ,
+        )
+        self.assertEqual(calls, [])
+
+        sandbox = self.toolchain_sandbox(paths, environ, args)
+        self.assertTrue(sandbox._value_for(sandbox["c_compiler_wrappers"]))
+        self.assertEqual(
+            calls, [[cc_wrapper], [wrapper, cc_wrapper], [ccache, wrapper, cc_wrapper]]
+        )
+
+        for path, failure, message in (
+            (wrapper, "fails", f"doesn't work with `{wrapper} --wrapper-flag`."),
+            (wrapper, "does nothing", f"doesn't work with `{wrapper} --wrapper-flag`."),
+            (ccache, "fails", f"doesn't work with `{ccache}`."),
+            (
+                ccache,
+                "fails wrapping",
+                f"works with `{ccache}` and with `{wrapper} --wrapper-flag`, but "
+                "not with both.",
+            ),
+        ):
+            with self.subTest(path=path, failure=failure):
+                broken.clear()
+                broken[path] = failure
+                self.out.truncate(0)
+                self.out.seek(0)
+                sandbox = self.toolchain_sandbox(paths, environ, args)
+                with self.assertRaises(SystemExit):
+                    sandbox._value_for(sandbox["cxx_compiler_wrappers"])
+                self.assertEqual(
+                    self.out.getvalue().strip(),
+                    f"The C++ compiler {message}",
+                )
+
+        broken.clear()
+        self.out.truncate(0)
+        self.out.seek(0)
+        missing = mozpath.abspath("/usr/bin/missing")
+        sandbox = self.toolchain_sandbox(paths, {"CC": f"{missing} gcc"}, [])
+        with self.assertRaises(SystemExit):
+            sandbox._value_for(sandbox["c_compiler_wrappers"])
+        self.assertTrue(
+            self.out.getvalue().startswith(
+                f"The C compiler doesn't work with `{missing}`. ("
+            ),
+            self.out.getvalue(),
+        )
+
     def test_unsupported_gcc(self):
         self.do_toolchain_test(
             self.PATHS,
