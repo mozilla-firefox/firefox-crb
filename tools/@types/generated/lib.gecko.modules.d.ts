@@ -414,6 +414,7 @@ export interface Modules {
   "moz-src:///browser/components/distribution.sys.mjs": typeof import("moz-src:///browser/components/distribution.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadSpamProtection.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs"),
+  "moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsIndicator.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsMacFinderProgress.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsMacFinderProgress.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsTaskbar.sys.mjs"),
   "moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs": typeof import("moz-src:///browser/components/downloads/DownloadsViewUI.sys.mjs"),

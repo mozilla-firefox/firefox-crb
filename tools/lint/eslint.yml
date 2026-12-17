@@ -24,7 +24,6 @@ eslint:
         - 'browser/base/content/utilityOverlay.js'
         - 'browser/components/customizableui/content/panelUI.js'
         - 'browser/components/downloads/content/downloads.js'
-        - 'browser/components/downloads/content/indicator.js'
         - 'testing/mochitest/tests/SimpleTest/EventUtils.js'
         - 'testing/mochitest/tests/SimpleTest/GleanTest.js'
         - 'testing/mochitest/tests/SimpleTest/MockObjects.js'

@@ -22,7 +22,6 @@ import { getScriptGlobals } from "./utils.mjs";
 // but via other includes.
 const EXTRA_SCRIPTS = [
   "browser/components/downloads/content/downloads.js",
-  "browser/components/downloads/content/indicator.js",
   "toolkit/content/customElements.js",
   "toolkit/content/editMenuOverlay.js",
 ];
