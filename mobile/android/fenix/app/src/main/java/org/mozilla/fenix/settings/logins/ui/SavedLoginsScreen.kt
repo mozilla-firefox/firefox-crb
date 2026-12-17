@@ -109,7 +109,7 @@ internal fun SavedLoginsScreen(
             }
             composable(route = LoginsDestinations.LOGIN_DETAILS) {
                 BackHandler { store.dispatch(LoginsDetailBackClicked) }
-                LoginDetailsScreen(store = store)
+                LoginDetailsScreen(store)
             }
         }
     }
