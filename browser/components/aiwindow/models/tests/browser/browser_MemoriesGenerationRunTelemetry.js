@@ -9,6 +9,9 @@ const { MemoriesSchedulers } = ChromeUtils.importESModule(
 const { MemoriesManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs"
 );
+const { JourneyManager } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs"
+);
 const { JourneyStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs"
 );
@@ -142,12 +145,11 @@ async function answerGeneration(summaries) {
       summaries.map(summary => ({
         reasoning: "Repeatedly read about this topic",
         category: "Internet & Telecom",
-        // A non-digest intent and no evidence keep these memories from
-        // backing digest suggestions or journeys, which would send more requests
+        // A non-digest intent keeps these memories from backing digest
+        // suggestions, which would send more requests
         intent: "Entertain / Relax",
         memory_summary: summary,
-        score: 4,
-        evidence: [],
+        evidence: [0],
       }))
     )
   );
@@ -222,6 +224,14 @@ add_setup(async function () {
 
   gMockEngineManager = new MockEngineManager();
   registerCleanupFunction(() => gMockEngineManager.cleanupMocks());
+
+  // Generated memories cite a session with history, so they can back journeys,
+  // which would send more requests. Journeys are covered by
+  // browser_JourneysGenerationRunTelemetry.js.
+  const journeysStub = sinon
+    .stub(JourneyManager, "generateAndPersistJourneys")
+    .resolves([]);
+  registerCleanupFunction(() => journeysStub.restore());
 
   // Hold both sources off while the window opens.
   await SpecialPowers.pushPrefEnv({
