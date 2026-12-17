@@ -221,16 +221,16 @@ class MockProcessedMediaTrack : public ProcessedMediaTrack {
 /*
  * The set of tests here are a bit special. In part because they're async and
  * depends on the graph thread to function. In part because they depend on main
- * thread stable state to send messages to the graph.
+ * thread tail dispatch to send messages to the graph.
  *
  * Any message sent from the main thread to the graph through the graph's
- * various APIs are scheduled to run in stable state. Stable state occurs after
- * a task in the main thread eventloop has run to completion.
+ * various APIs is tail dispatched, so it is handed to the graph once a task in
+ * the main thread eventloop has run to completion.
  *
  * Since gtests are generally sync and on main thread, calling into the graph
- * may schedule a stable state runnable but with no task in the eventloop to
- * trigger stable state. Therefore care must be taken to always call into the
- * graph from a task, typically via InvokeAsync or a dispatch to main thread.
+ * may tail dispatch a message but with no task in the eventloop to trigger
+ * tail dispatch. Therefore care must be taken to always call into the graph
+ * from a task, typically via InvokeAsync or a dispatch to main thread.
  */
 
 TEST_WithTailDispatch(TestAudioTrackGraph, DifferentDeviceIDs) {
@@ -4184,6 +4184,13 @@ NS_INTERFACE_MAP_BEGIN(TestRunnable)
   NS_INTERFACE_MAP_ENTRY_CONDITIONAL(nsIDiscardableRunnable, mDiscardable)
 NS_INTERFACE_MAP_END_INHERITING(Runnable)
 
+namespace {
+void WaitForMainThreadCleanup(MediaTrackGraphImpl* aGraph) {
+  SpinEventLoopUntil("TestAudioTrackGraph, MainThreadCleanup"_ns,
+                     [&] { return !aGraph->mGraphDriverRunning; });
+}
+}  // namespace
+
 TEST(TestAudioTrackGraph, ShutdownMessages)
 {
   MockCubeb* cubeb = new MockCubeb(MockCubeb::RunningMode::Manual);
@@ -4318,7 +4325,8 @@ TEST(TestAudioTrackGraph, ShutdownMessages)
     checkpoint.Call("Forced shutdown");
   });
 
-  // These will be processed in the main-thread-cleanup stable state runnable.
+  // These will be processed in the main thread update that does the
+  // main-thread cleanup.
   DispatchFunction([&] {
     MOZ_ALWAYS_SUCCEEDS(graph->Dispatch(
         MakeAndAddRef<TestRunnable>("NonShutdownRunnable_OnShutdown",
@@ -4332,6 +4340,8 @@ TEST(TestAudioTrackGraph, ShutdownMessages)
 
     checkpoint.Call("Before main thread cleanup");
   });
+
+  WaitForMainThreadCleanup(graph);
 
   DispatchFunction([&] {
     checkpoint.Call("After main thread cleanup");
@@ -4403,8 +4413,7 @@ namespace {
 // Runs a function from a microtask. The microtask checkpoint runs after
 // XPCOMThreadWrapper::AfterProcessNextEvent has fired the tail dispatcher for
 // this turn of the event loop, so tasks the function dispatches land in a fresh
-// tail dispatcher, and will not drain before the graph processes main thread
-// updates in stable state.
+// tail dispatcher, which does not fire until the event loop's next task.
 class MicroTaskDispatcher final : public MicroTaskRunnable {
  public:
   explicit MicroTaskDispatcher(MoveOnlyFunction<void()>&& aFunction)
@@ -4442,19 +4451,21 @@ TEST(TestAudioTrackGraph, TailDispatchFromMicroTaskDuringShutdown)
     EXPECT_CALL(checkpoint, Call(StrEq("Now manual")));
     EXPECT_CALL(checkpoint, Call(StrEq("Forced shutdown")));
     EXPECT_CALL(checkpoint, Call(StrEq("Before main thread cleanup")));
-    EXPECT_CALL(checkpoint, Call(StrEq("After main thread cleanup")));
 
     // Both of these TestRunnables were queued from a microtask, i.e. after the
     // tail dispatcher had fired for that turn. Neither may be left in its tail
     // dispatcher.
     EXPECT_CALL(checkpoint, Call(StrEq("MicroTask_OnShutdown::OnDiscard")));
     EXPECT_CALL(checkpoint, Call(StrEq("~MicroTask_OnShutdown")));
+
+    // A message queued by a direct task that is pending when the tail
+    // dispatcher fires must be handed over after the held tasks, not run ahead
+    // of them.
+    EXPECT_CALL(checkpoint, Call(StrEq("DirectTask_OnShutdown::Run")));
+
+    EXPECT_CALL(checkpoint, Call(StrEq("After main thread cleanup")));
     EXPECT_CALL(checkpoint, Call(StrEq("MicroTask_AfterShutdown::OnDiscard")));
     EXPECT_CALL(checkpoint, Call(StrEq("~MicroTask_AfterShutdown")));
-
-    // A message queued by a direct task that is pending at stable state must
-    // be handed over after the held tasks, not run ahead of them.
-    EXPECT_CALL(checkpoint, Call(StrEq("DirectTask_AfterShutdown::Run")));
 
     EXPECT_CALL(checkpoint, Call(StrEq("Final call")));
   }
@@ -4504,35 +4515,28 @@ TEST(TestAudioTrackGraph, TailDispatchFromMicroTaskDuringShutdown)
     checkpoint.Call("Forced shutdown");
   });
 
-  // The control message dispatched from this microtask will be handled in the
-  // main-thread-cleanup stable state runnable.
   DispatchFunction([&] {
     QueueMicroTaskDispatch("MicroTask_OnShutdown");
+    QueueMicroTask([&] {
+      AbstractThread::DispatchDirectTask(NS_NewRunnableFunction(__func__, [&] {
+        graph->QueueControlOrShutdownMessage([&](MediaTrack::IsInShutdown) {
+          checkpoint.Call("DirectTask_OnShutdown::Run");
+        });
+      }));
+    });
     checkpoint.Call("Before main thread cleanup");
     // As this function exits, the event loop runs the microtask checkpoint,
-    // which dispatches the MicroTask_OnShutdown runnable to the graph. It only
-    // reaches the tail dispatcher, which fires in the event loop's next
-    // OnProcessNextEvent event, i.e. after "After main thread cleanup". The
-    // tail dispatcher firing posts the stable state runnable, which runs after
-    // the second microtask. This is why MicroTask_OnShutdown is expected to be
-    // processed after the "After main thread cleanup" event.
-
-    // Note that the graph processing the forced shutdown queued a regular
-    // runnable to the main thread, to queue the stable state runnable. It gets
-    // queued after all the other tasks already queued in the test and is
-    // therefore irrelevant.
+    // which dispatches from the microtasks to the graph. They reach the tail
+    // dispatcher, which the next task's OnProcessNextEvent fires, draining
+    // direct tasks first. The graph's main thread update then hands them over
+    // in order.
   });
+
+  WaitForMainThreadCleanup(graph);
 
   DispatchFunction([&] {
     checkpoint.Call("After main thread cleanup");
     QueueMicroTaskDispatch("MicroTask_AfterShutdown");
-    QueueMicroTask([&] {
-      AbstractThread::DispatchDirectTask(NS_NewRunnableFunction(__func__, [&] {
-        graph->QueueControlOrShutdownMessage([&](MediaTrack::IsInShutdown) {
-          checkpoint.Call("DirectTask_AfterShutdown::Run");
-        });
-      }));
-    });
   });
 
   DispatchFunction([&] {
@@ -4758,7 +4762,7 @@ TEST(TestAudioTrackGraph, IOThreadDispatchDuringShutdown)
               MockCubebStream::KeepProcessing::No);
   });
 
-  // Let the main-thread-cleanup stable state runnable run.
+  // Let the main thread update that does the main-thread cleanup run.
   DispatchFunction([&] {
     processedTrack->RemoveListener(fallbackListener);
     processedTrack->Destroy();
