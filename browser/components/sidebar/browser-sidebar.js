@@ -761,7 +761,10 @@ var SidebarController = {
     if (this.isLauncherDragging) {
       this._state.launcherDragActive = true;
     }
-    if (this._launcherCollapsedWidthStale) {
+    if (
+      this._launcherCollapsedWidthStale ||
+      document.documentElement.hasAttribute("sidebar-expand-on-hover")
+    ) {
       this.refreshLauncherCollapsedWidth();
     }
   },
