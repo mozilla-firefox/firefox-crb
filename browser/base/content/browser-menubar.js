@@ -94,10 +94,7 @@ document.addEventListener(
           openTroubleshootingPage();
           break;
         case "menu_HelpPopup_reportPhishingtoolmenu":
-          openUILink(gSafeBrowsing.getReportURL("Phish"), event, {
-            triggeringPrincipal:
-              Services.scriptSecurityManager.createNullPrincipal({}),
-          });
+          gSafeBrowsing.reportDeceptiveSite(event);
           break;
         case "menu_HelpPopup_reportPhishingErrortoolmenu":
           gSafeBrowsing.reportFalseDeceptiveSite();

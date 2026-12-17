@@ -918,10 +918,7 @@ const PanelUI = {
         openTroubleshootingPage();
         break;
       case "appMenu_menu_HelpPopup_reportPhishingtoolmenu":
-        openUILink(gSafeBrowsing.getReportURL("Phish"), aEvent, {
-          triggeringPrincipal:
-            Services.scriptSecurityManager.createNullPrincipal({}),
-        });
+        gSafeBrowsing.reportDeceptiveSite(aEvent);
         break;
       case "appMenu_menu_HelpPopup_reportPhishingErrortoolmenu":
         gSafeBrowsing.reportFalseDeceptiveSite();
