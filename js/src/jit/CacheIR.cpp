@@ -56,6 +56,7 @@
 #include "vm/BytecodeUtil.h"
 #include "vm/Compartment.h"
 #include "vm/DateObject.h"
+#include "vm/GeneratorObject.h"
 #include "vm/Iteration.h"
 #include "vm/PlainObject.h"  // js::PlainObject
 #include "vm/ProxyObject.h"
@@ -17309,6 +17310,85 @@ AttachDecision LambdaIRGenerator::tryAttachStub() {
   AutoAssertNoPendingException aanpe(cx_);
 
   TRY_ATTACH(tryAttachFunctionClone());
+
+  trackAttached(IRGenerator::NotAttached);
+  return AttachDecision::NoAction;
+}
+
+NewGeneratorIRGenerator::NewGeneratorIRGenerator(
+    JSContext* cx, HandleScript script, jsbytecode* pc, ICState state,
+    Handle<AbstractGeneratorObject*> generator)
+    : IRGenerator(cx, script, pc, CacheKind::NewGenerator, state),
+      generator_(generator) {}
+
+void NewGeneratorIRGenerator::trackAttached(const char* name) {
+  stubName_ = name ? name : "NotAttached";
+#ifdef JS_CACHEIR_SPEW
+  if (const CacheIRSpewer::Guard& sp = CacheIRSpewer::Guard(*this, name)) {
+    sp.valueProperty("generator", ObjectValue(*generator_));
+  }
+#endif
+}
+
+bool NewGeneratorIRGenerator::canAllocateInline() const {
+  // Module generators have no callee function.
+  if (script_->isModule()) {
+    return false;
+  }
+
+  // The stub leaves the generator's arguments object slot undefined.
+  if (script_->needsArgsObj()) {
+    return false;
+  }
+
+  // Stub doesn't support metadata builder.
+  if (cx_->realm()->hasAllocationMetadataBuilder()) {
+    return false;
+  }
+
+  // The macro assembler only supports creating arrays with fixed elements.
+  if (generator_->stackStorage().hasDynamicElements()) {
+    return false;
+  }
+
+  return true;
+}
+
+AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
+  if (!generator_->is<GeneratorObject>()) {
+    return AttachDecision::NoAction;
+  }
+
+  if (!canAllocateInline()) {
+    return AttachDecision::NoAction;
+  }
+
+  // Self-hosted generators always use the default prototype. Otherwise the
+  // callee's .prototype determines the generator's shape, so don't attach.
+  // TODO(bug 2063952): Attach for user-defined generators too.
+  JSFunction* callee = &generator_->callee();
+  if (!callee->isSelfHostedBuiltin()) {
+    return AttachDecision::NoAction;
+  }
+
+#ifdef DEBUG
+  writer.assertNoAllocationMetadataBuilder(
+      cx_->realm()->addressOfHasAllocationMetadataBuilder());
+#endif
+
+  gc::AllocKind allocKind = generator_->allocKindForTenure();
+
+  ArrayObject& stackStorage = generator_->stackStorage();
+  writer.newGeneratorObjectResult(allocKind, generator_->shape(),
+                                  stackStorage.shape(), stackStorage.length());
+  trackAttached("NewGenerator.Generator");
+  return AttachDecision::Attach;
+}
+
+AttachDecision NewGeneratorIRGenerator::tryAttachStub() {
+  AutoAssertNoPendingException aanpe(cx_);
+
+  TRY_ATTACH(tryAttachGeneratorObject());
 
   trackAttached(IRGenerator::NotAttached);
   return AttachDecision::NoAction;
