@@ -809,7 +809,41 @@ function setEventAsAvailable(resource, networkEvents) {
  */
 async function decodeResponseChunks(chunks, options) {
   const charset = options.charset || null;
-  const { compressionEncodings = [], encodedBodySize, encoding } = options;
+  const { encoding } = options;
+
+  let decodedContent = await decompressResponseChunks(chunks, options);
+
+  decodedContent = lazy.NetworkHelper.convertToUnicode(decodedContent, charset);
+  if (encoding === "base64") {
+    try {
+      decodedContent = btoa(decodedContent);
+    } catch {
+      // Ignore `btoa` errors because encoding="base64" does not guarantee the
+      // content is actually base64 (loosely based on the mime type not being
+      // a text mime type).
+    }
+  }
+
+  return decodedContent;
+}
+
+/**
+ * Helper to remove the compression encodings from the content of a response
+ * object built by a NetworkResponseListener, without any charset conversion.
+ *
+ * @param {Array<TypedArray>} chunks
+ *     Array of response chunks read via NetUtil.readInputStream.
+ * @param {object} options
+ * @param {Array<string>} options.compressionEncodings
+ *     Array of compression encodings applied to the response.
+ * @param {number} options.encodedBodySize
+ *     The total size of the encoded response.
+ * @returns {Promise<string>}
+ *     The decompressed content, as a binary string where each character
+ *     represents one byte.
+ */
+async function decompressResponseChunks(chunks, options) {
+  const { compressionEncodings = [], encodedBodySize } = options;
 
   const bytes = new Uint8Array(encodedBodySize);
   let offset = 0;
@@ -829,34 +863,15 @@ async function decodeResponseChunks(chunks, options) {
     bytes.byteLength
   );
 
-  let decodedContent;
   if (compressionEncodings.length) {
-    decodedContent = await decodeCompressedStream(
+    return decodeCompressedStream(
       bodyStream,
       bytes.byteLength,
-      compressionEncodings,
-      charset
-    );
-  } else {
-    decodedContent = decodeUncompressedStream(
-      bodyStream,
-      bytes.byteLength,
-      charset
+      compressionEncodings
     );
   }
 
-  decodedContent = lazy.NetworkHelper.convertToUnicode(decodedContent, charset);
-  if (encoding === "base64") {
-    try {
-      decodedContent = btoa(decodedContent);
-    } catch {
-      // Ignore `btoa`` errors because encoding="base64" does not guarantee the
-      // content is actually base64 (loosely based on the mime type not being
-      // a text mime type).
-    }
-  }
-
-  return decodedContent;
+  return decodeUncompressedStream(bodyStream, bytes.byteLength);
 }
 
 function decodeUncompressedStream(stream, length) {
@@ -944,6 +959,7 @@ function removeChromeFrames(stacktrace) {
 export const NetworkUtils = {
   ACCEPTED_COMPRESSION_ENCODINGS,
   decodeResponseChunks,
+  decompressResponseChunks,
   fetchRequestHeadersAndCookies,
   fetchResponseHeadersAndCookies,
   getBlockedReason,
