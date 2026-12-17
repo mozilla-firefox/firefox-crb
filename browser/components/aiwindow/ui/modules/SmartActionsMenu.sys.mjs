@@ -41,6 +41,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  SmartActionsGlean:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsGlean.sys.mjs",
   SmartActionsToolbar:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
   console: () =>
@@ -184,13 +186,14 @@ function onCommand(win, item, shown) {
 
 /**
  * @param {DocumentFragment} items - Includes the Page Suggestions submenu.
+ * @param {string} source - Where the visibility choice was made.
  */
-function setupVisibility(items) {
+function setupVisibility(items, source) {
   for (const item of items.querySelectorAll("[data-visible]")) {
     const visible = item.dataset.visible == "true";
     item.toggleAttribute("checked", prefValues.visible == visible);
     item.addEventListener("command", () =>
-      Services.prefs.setBoolPref(PREFS.visible, visible)
+      lazy.SmartActionsGlean.setVisible(visible, source)
     );
   }
 }
@@ -202,7 +205,7 @@ export const SmartActionsMenu = {
    */
   createVisibilityMenu(win) {
     const items = win.MozXULElement.parseXULToFragment(VISIBILITY_MARKUP);
-    setupVisibility(items);
+    setupVisibility(items, "toolbar_menu");
     return items.firstElementChild;
   },
 
@@ -215,7 +218,7 @@ export const SmartActionsMenu = {
   createOptionsItems(popup) {
     const win = popup.documentGlobal;
     const items = win.MozXULElement.parseXULToFragment(OPTIONS_MARKUP);
-    setupVisibility(items);
+    setupVisibility(items, "options_menu");
     if (prefValues.experimental) {
       items.append(
         popup.ownerDocument.createXULElement("menuseparator"),

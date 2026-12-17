@@ -29,6 +29,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @property {number} [durationMs] - How long reading the page and asking
  *   took.
  * @property {string} [error] - Why the request failed.
+ * @property {string} [flowId] - Joins the request to its
+ *   firefox_ai_runtime engine_run telemetry.
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
@@ -382,9 +384,10 @@ export async function generateFromPrompt(
     values[`can_${type}`] = true;
   }
   signal.throwIfAborted();
+  request.flowId = Services.uuid.generateUUID().toString().slice(1, -1);
   const conversation = await lazy.buildConversation(
     lazy.MODEL_FEATURES.SMART_ACTIONS,
-    { maxRetries: 0 }
+    { flowId: request.flowId, maxRetries: 0 }
   );
   request.model = conversation.engine.model;
   conversation.addUserMessage(lazy.renderPrompt(template, values));
