@@ -7,7 +7,6 @@
  * @file Checks that the MLBF updating logic works reasonably.
  */
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
 const ExtensionBlocklistMLBF = getExtensionBlocklistMLBF();
 
 // This test needs to interact with the RemoteSettings client.

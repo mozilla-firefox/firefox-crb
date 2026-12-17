@@ -12,13 +12,6 @@ run-if = [
   "os == 'android'",
 ]
 
-["test_blocklist_addonBlockURL.js"]
-
-["test_blocklist_appversion.js"]
-skip-if = [
-  "os == 'android' && verify", # times out
-]
-
 ["test_blocklist_attention.js"]
 
 ["test_blocklist_clients.js"]
@@ -26,7 +19,8 @@ tags = "remote-settings"
 
 ["test_blocklist_gfx.js"]
 
-["test_blocklist_metadata_filters.js"]
+["test_blocklist_gfx_targetapp_filter.js"]
+tags = "remote-settings"
 
 ["test_blocklist_mlbf.js"]
 
@@ -48,26 +42,12 @@ run-if = [
 
 ["test_blocklist_mlbf_update.js"]
 
-["test_blocklist_osabi.js"]
-skip-if = [
-  "os == 'android' && verify", # times out
-]
-
-["test_blocklist_prefs.js"]
-
-["test_blocklist_regexp_split.js"]
-
 ["test_blocklist_severities.js"]
-
-["test_blocklist_severities_v2.js"]
 
 ["test_blocklist_statechange_telemetry.js"]
 run-if = [
   "appname != 'thunderbird'", # Data irrelevant to Thunderbird. Bug 1641400.
 ]
-
-["test_blocklist_targetapp_filter.js"]
-tags = "remote-settings"
 
 ["test_blocklist_telemetry.js"]
 tags = "remote-settings"
@@ -78,11 +58,6 @@ run-if = [
 ["test_blocklistchange.js"]
 skip-if = [
   "os == 'android' && verify", # times out because it takes too much time to run the full test
-]
-
-["test_blocklistchange_v2.js"]
-skip-if = [
-  "os == 'android' && verify", # times out in chaos mode on Android because several minutes are spent waiting at https://hg.mozilla.org/mozilla-central/file/3350b680/toolkit/mozapps/extensions/Blocklist.jsm#l698
 ]
 
 ["test_gfxBlocklist_AdapterMatch_Any.js"]
@@ -130,5 +105,3 @@ skip-if = [
 ["test_gfxBlocklist_refreshRateStatus_match.js"]
 
 ["test_softblocked.js"]
-
-["test_softblocked_v2.js"]

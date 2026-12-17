@@ -7,7 +7,6 @@ const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
 Services.prefs.setBoolPref("extensions.blocklist.softblock.enabled", true);
 
 createAppInfo("xpcshell@tests.mozilla.org", "XPCShell", "1", "1");

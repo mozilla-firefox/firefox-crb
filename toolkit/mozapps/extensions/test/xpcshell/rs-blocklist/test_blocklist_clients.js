@@ -30,15 +30,10 @@ add_task(async function setup() {
   );
 
   // This will initialize the remote settings clients for blocklists.
-  BlocklistPrivate.ExtensionBlocklistRS.ensureInitialized();
   BlocklistPrivate.GfxBlocklistRS._ensureInitialized();
 
   // ExtensionBlocklistMLBF is covered by test_blocklist_mlbf_dump.js.
   gBlocklistClients = [
-    {
-      client: BlocklistPrivate.ExtensionBlocklistRS._client,
-      expectHasDump: false,
-    },
     {
       client: BlocklistPrivate.GfxBlocklistRS._client,
       expectHasDump: true,
@@ -62,79 +57,6 @@ add_task(
     }
   }
 );
-add_task(clear_state);
-
-add_task(async function test_data_is_filtered_for_target() {
-  const initial = [
-    {
-      guid: "foo",
-      matchName: "foo",
-      versionRange: [
-        {
-          targetApplication: [],
-          maxVersion: "*",
-          minVersion: "0",
-          severity: "1",
-        },
-      ],
-    },
-  ];
-  const noMatchingTarget = [
-    {
-      guid: "foo",
-      matchName: "foo",
-      versionRange: [
-        {
-          targetApplication: [{ guid: "Foo" }],
-          maxVersion: "*",
-          minVersion: "0",
-          severity: "3",
-        },
-      ],
-    },
-    {
-      guid: "foo",
-      matchName: "foo",
-      versionRange: [
-        {
-          targetApplication: [{ guid: "XPCShell", maxVersion: "0.1" }],
-          maxVersion: "*",
-          minVersion: "0",
-          severity: "1",
-        },
-      ],
-    },
-  ];
-  const oneMatch = [
-    {
-      guid: "foo",
-      matchName: "foo",
-      versionRange: [
-        {
-          targetApplication: [
-            {
-              guid: "XPCShell",
-            },
-          ],
-        },
-      ],
-    },
-  ];
-
-  const records = initial.concat(noMatchingTarget).concat(oneMatch);
-
-  for (let { client } of gBlocklistClients) {
-    // Initialize the collection with some data
-    for (const record of records) {
-      await client.db.create(record);
-    }
-
-    const internalData = await client.db.list();
-    Assert.equal(internalData.length, records.length);
-    let filtered = await client.get({ syncIfEmpty: false });
-    Assert.equal(filtered.length, 2); // only two matches.
-  }
-});
 add_task(clear_state);
 
 add_task(
@@ -163,38 +85,6 @@ add_task(
         willMatch: false,
         filter_expression: "1 == 2",
       },
-      {
-        guid: "foo",
-        matchName: "foo",
-        willMatch: true,
-        filter_expression: "1 == 1",
-        versionRange: [
-          {
-            targetApplication: [
-              {
-                guid: "some-guid",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        guid: "foo",
-        matchName: "foo",
-        willMatch: false, // jexl prevails over versionRange.
-        filter_expression: "1 == 2",
-        versionRange: [
-          {
-            targetApplication: [
-              {
-                guid: "xpcshell@tests.mozilla.org",
-                minVersion: "0",
-                maxVersion: "*",
-              },
-            ],
-          },
-        ],
-      },
     ];
     for (let { client } of gBlocklistClients) {
       for (const record of records) {
@@ -204,7 +94,7 @@ add_task(
         loadDumpIfNewer: false,
         syncIfEmpty: false,
       });
-      equal(list.length, 4);
+      equal(list.length, 3);
       ok(list.every(e => e.willMatch));
     }
   }

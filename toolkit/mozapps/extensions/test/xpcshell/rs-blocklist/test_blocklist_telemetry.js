@@ -29,7 +29,6 @@ add_task(async function test_blocklist_lastModified_rs_scalars() {
   const now = Date.now();
 
   const lastEntryTimes = {
-    addons: now - 5000,
     addons_mlbf: now - 4000,
   };
 
@@ -40,11 +39,7 @@ add_task(async function test_blocklist_lastModified_rs_scalars() {
   }
 
   const {
-    BlocklistPrivate: {
-      BlocklistTelemetry,
-      ExtensionBlocklistMLBF,
-      ExtensionBlocklistRS,
-    },
+    BlocklistPrivate: { BlocklistTelemetry, ExtensionBlocklistMLBF },
   } = ChromeUtils.importESModule("resource://gre/modules/Blocklist.sys.mjs");
 
   // Return a promise resolved when the recordRSBlocklistLastModified method
@@ -66,19 +61,6 @@ add_task(async function test_blocklist_lastModified_rs_scalars() {
     await rsClient.db.importChanges({}, lastModified);
     await rsClient.emit("sync");
   }
-
-  Assert.equal(
-    undefined,
-    Glean.blocklist.lastModifiedRsAddonsMblf.testGetValue()
-  );
-
-  info("Test RS addon blocklist lastModified scalar");
-
-  await ExtensionBlocklistRS.ensureInitialized();
-  await Promise.all([
-    promiseScalarRecorded(),
-    fakeRemoteSettingsSync(ExtensionBlocklistRS._client, lastEntryTimes.addons),
-  ]);
 
   Assert.equal(
     undefined,
