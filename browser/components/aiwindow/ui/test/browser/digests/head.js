@@ -20,3 +20,19 @@ async function deleteAllDigests() {
     await DigestStore.deleteDigest(id);
   }
 }
+
+/**
+ * Waits for a popover to report its new state.
+ *
+ * @param {HTMLElement} popover
+ * @param {"open"|"closed"} state
+ * @returns {Promise<Event>}
+ */
+function waitForPopoverState(popover, state) {
+  return BrowserTestUtils.waitForEvent(
+    popover,
+    "toggle",
+    false,
+    event => event.newState === state
+  );
+}
