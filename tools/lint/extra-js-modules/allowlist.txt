@@ -409,7 +409,6 @@ toolkit/components/telemetry/pings/BackgroundTask_pingsender.sys.mjs
 toolkit/components/telemetry/pings/EventPing.sys.mjs
 toolkit/components/telemetry/pings/HealthPing.sys.mjs
 toolkit/components/telemetry/pings/TelemetrySession.sys.mjs
-toolkit/components/telemetry/pings/UninstallPing.sys.mjs
 toolkit/components/telemetry/pings/UntrustedModulesPing.sys.mjs
 toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
 toolkit/components/thumbnails/PageThumbUtils.sys.mjs
