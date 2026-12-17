@@ -6,6 +6,8 @@
 const { SmartActionsToolbar } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs"
 );
+const CHATS_TO_SIDEBAR_PREF =
+  "browser.smartwindow.actionsToolbar.moveChatsToSidebar";
 const CONTINUE_CHAT_PREF = "browser.smartwindow.actionsToolbar.continueChat";
 const DISABLED_PREF = "browser.smartwindow.actionsToolbar.disabledActions";
 const EXPERIMENTAL_PREF = "browser.smartwindow.actionsToolbar.experimental";
@@ -22,6 +24,7 @@ describe("Smart actions toolbar menu", () => {
   usePrefs({
     set: [
       [AUTO_SUGGEST_PREF, false],
+      [CHATS_TO_SIDEBAR_PREF, true],
       [CONTINUE_CHAT_PREF, true],
       customPrompt("Suggest for {url}"),
       [EXPERIMENTAL_PREF, true],
@@ -51,6 +54,7 @@ describe("Smart actions toolbar menu", () => {
         "smart-actions-menu-local-actions",
         "smart-actions-menu-search-in-tab",
         "smart-actions-menu-continue-chat",
+        "smart-actions-menu-chats-to-sidebar",
         "smart-actions-menu-copy-details",
       ],
       "The button's items come first"
@@ -158,6 +162,23 @@ describe("Smart actions toolbar menu", () => {
     Assert.ok(
       !Services.prefs.getBoolPref(SEARCH_IN_TAB_PREF),
       "Searches open in the current tab"
+    );
+  });
+
+  it("turns moving chats to the sidebar off", async () => {
+    const menu = await openMenu(page.win, await waitForSuggestButton(page.win));
+    Assert.ok(
+      menu
+        .querySelector("[data-pref=moveChatsToSidebar]")
+        .hasAttribute("checked"),
+      "Starts checked"
+    );
+
+    await chooseItem(menu, "smart-actions-menu-chats-to-sidebar");
+
+    Assert.ok(
+      !Services.prefs.getBoolPref(CHATS_TO_SIDEBAR_PREF),
+      "The bar keeps its chats"
     );
   });
 
