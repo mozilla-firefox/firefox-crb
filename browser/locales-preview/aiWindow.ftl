@@ -252,6 +252,41 @@ ai-clarifying-question-close =
 smart-actions-toolbar =
     .aria-label = Page Suggestions
 
+# Asks for the page’s suggestions again.
+smart-actions-refresh =
+    .label = Reload Suggestions
+    .accesskey = l
+# Submenu for choosing which kinds of page suggestions show.
+smart-actions-customize =
+    .label = Customize Suggestions
+    .accesskey = z
+smart-actions-customize-back =
+    .label = Back to search results
+    .accesskey = B
+smart-actions-customize-chat =
+    .label = Page questions
+    .accesskey = P
+smart-actions-customize-smart-page =
+    .label = Create a { -smart-page-brand-name }
+    .accesskey = C
+smart-actions-customize-group =
+    .label = Group related tabs
+    .accesskey = G
+smart-actions-customize-jump =
+    .label = Jump to section
+    .accesskey = J
+smart-actions-customize-search =
+    .label = Search suggestion
+    .accesskey = S
+smart-actions-customize-watch =
+    .label = Watch for changes
+    .accesskey = W
+# Checked, the Page Suggestions options menu also shows experimental items for
+# trying out its suggestions.
+smart-actions-experimental =
+    .label = Experimental items
+    .accesskey = x
+
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
 ## Variables:
@@ -462,6 +497,46 @@ smart-actions-suggest-error =
 smart-actions-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
+
+## Experimental items in the Page Suggestions options menu, for trying out
+## page suggestions and sharing what the assistant answered. They show only
+## while Experimental items is checked, and the ones that say where a
+## suggestion came from or copy it only when the menu opens on a suggestion.
+
+# Shown on an action the browser offers from what it already knows about the
+# page, without sending the page anywhere.
+smart-actions-menu-from-local =
+    .label = Found on this device
+# Shown on an action the assistant suggested after reading the page.
+smart-actions-menu-from-model =
+    .label = Suggested by { -smart-window-brand-name }
+smart-actions-menu-copy-action =
+    .label = Copy action details
+    .accesskey = i
+smart-actions-menu-auto-suggest =
+    .label = Suggest on every page
+    .accesskey = n
+smart-actions-menu-local-actions =
+    .label = Show actions found on this device
+    .accesskey = h
+# Unchecked, a suggested search opens its results in the current tab.
+smart-actions-menu-search-in-tab =
+    .label = Open searches in a new tab
+    .accesskey = w
+# Checked, a suggested question from Page Suggestions is asked in the
+# sidebar’s current conversation, and picking it again scrolls back to it.
+# Unchecked, each one starts a new conversation.
+smart-actions-menu-continue-chat =
+    .label = Continue the sidebar conversation
+    .accesskey = s
+# Prompt settings for page suggestions. Checkboxes use the untranslated
+# placeholder name, such as {page_text}.
+smart-actions-menu-prompt =
+    .label = Prompt skip placeholders
+    .accesskey = t
+smart-actions-menu-copy-details =
+    .label = Copy debugging details
+    .accesskey = d
 
 ## Smart Window digest modal
 ## The dialog that holds the digest form.
