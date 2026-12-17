@@ -568,5 +568,34 @@ add_task(function test_bug1742039() {
   ], "FCITX with preedit disabled");
 });
 
+// In some cases, IBus handles key events asynchronously without
+// resynthesizing the key event.
+add_task(function test_bug1810406() {
+  emulator.setContextID("ibus");
+  emulator.sendKeyPress("a", true);
+  emulator.sendPreeditStartSignal();
+  emulator.sendPreeditChangedSignal("abc", 0);
+  emulator.sendKeyRelease("a", true);
+  emulator.sendKeyRelease({keyval: "a", state: IBUS_IGNORED_MASK}, false);
+  emulator.sendKeyPress(" ", true);
+  emulator.sendCommitSignal("def");
+  emulator.sendPreeditEndSignal();
+  emulator.sendKeyRelease(" ", true);
+  emulator.sendKeyRelease({keyval: " ", state: IBUS_IGNORED_MASK}, false);
+  checkEvents([
+    {type:"keydown", key:"Process"},
+    {type:"compositionstart", data:""},
+    {type:"compositionupdate", data:"abc"},
+    {type:"input", data:"abc"},
+    {type:"keyup", key:"a"},
+    {type:"keydown", key:"Process"},
+    {type:"compositionupdate", data:"def"},
+    {type:"input", data:"def"},
+    {type:"compositionend", data:"def"},
+    {type:"input", data:"def"},
+    {type:"keyup", key:" "},
+  ], "IBus handling key press without resynthesizing the event");
+});
+
 </script>
 </body>
