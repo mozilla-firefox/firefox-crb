@@ -431,11 +431,10 @@ void MFMediaEngineParent::RecoverProtectedPlayback(HRESULT aResult) {
   // SendNotifyHardwareReset drives the content side to tear this engine down
   // and build a fresh one (new IMFMediaEngine + SetSource), which re-drives
   // Media Foundation instead of leaving it wedged in the error state.
-  sPendingHDCPCheck = nullptr;
   if (RefPtr<MFCDMParent> cdmParent =
           mProxyId ? MFCDMParent::GetCDMById(*mProxyId) : nullptr) {
     cdmParent->OnHardwareContextReset();
-    sPendingHDCPCheck = cdmParent->WaitForHDCPSettleAfterReset();
+    cdmParent->StartHDCPSettleCheck();
   }
   (void)SendNotifyHardwareReset(static_cast<uint32_t>(aResult));
 }
@@ -906,9 +905,8 @@ mozilla::ipc::IPCResult MFMediaEngineParent::RecvSetCDMProxyId(
   // handle that as well.
   if (mMediaSource) {
     mMediaSource->SetCDMProxy(proxy);
-    if (sPendingHDCPCheck) {
+    if (RefPtr<GenericPromise> hdcpCheck = cdmParent->TakeHDCPSettleCheck()) {
       LOG("Deferring SetMediaSourceOnEngine until HDCP settle check completes");
-      RefPtr<GenericPromise> hdcpCheck = std::move(sPendingHDCPCheck);
       hdcpCheck
           ->Then(mManagerThread, __func__,
                  [self = RefPtr{this}](GenericPromise::ResolveOrRejectValue&&) {
