@@ -35,12 +35,14 @@ class UnsupportedBrowserItem extends PureComponent {
     return Localized(
       {
         id: "compatibility-issue-browsers-list",
-        $browsers: unsupportedVersions
-          .map(
-            ({ version: v, status }) =>
-              `${name} ${v}${status ? ` (${status})` : ""}`
-          )
-          .join("\n"),
+        vars: {
+          browsers: unsupportedVersions
+            .map(
+              ({ version: v, status }) =>
+                `${name} ${v}${status ? ` (${status})` : ""}`
+            )
+            .join("\n"),
+        },
         attrs: { title: true },
       },
       dom.li(
