@@ -2790,7 +2790,7 @@ Maybe<nsBlockFrame::LineClampTarget> nsBlockFrame::FindLineClampNumberedTarget(
 }
 
 void nsBlockFrame::ApplyLineClamp(
-    nsBlockFrame::LineClampTarget aLineClampTarget,
+    BlockReflowState& aState, nsBlockFrame::LineClampTarget aLineClampTarget,
     nsBlockFrame* aLineClampRoot) {
   auto [targetFrame, targetLine, clampedContentSize] = aLineClampTarget;
 
@@ -2804,6 +2804,7 @@ void nsBlockFrame::ApplyLineClamp(
   }
 
   // need to traverse to mark necessary descendant flags
+  nsPoint offset;
   for (nsIFrame* f = targetFrame; f; f = f->GetParent()) {
     MOZ_ASSERT(f->IsBlockFrameOrSubclass(),
                "GetAsLineClampDescendant guarantees this");
@@ -2817,6 +2818,25 @@ void nsBlockFrame::ApplyLineClamp(
       // The clamped line is not in our subtree.
       return;
     }
+    offset += f->GetPosition();
+  }
+
+  if (this == aLineClampRoot) {
+    // The ellipsis must not overlap floats even if the line's content fits, so
+    // store the float edges for TextOverflow. Only needs to happen once.
+    const WritingMode wm = GetWritingMode();
+    const nsSize& containerSize = aState.ContainerSize();
+    const LogicalRect lineRect(wm, targetLine->GetPhysicalBounds() + offset,
+                               containerSize);
+    nsFlowAreaRect r = aState.GetFloatAvailableSpaceForBSize(
+        wm, lineRect.BStart(wm), lineRect.BSize(wm), nullptr);
+    if (r.HasFloats()) {
+      const nscoord frameIStart =
+          LogicalRect(wm, nsRect(offset, targetFrame->GetSize()), containerSize)
+              .IStart(wm);
+      targetLine->SetFloatEdges(r.mRect.IStart(wm) - frameIStart,
+                                r.mRect.IEnd(wm) - frameIStart);
+    }
   }
 
   // Mark the line as having an ellipsis so that TextOverflow will render it.
@@ -2829,6 +2849,7 @@ void nsBlockFrame::ApplyLineClamp(
 // Applies the smallest line-clamp value between auto and line-based and returns
 // the nscoord of the one applied.
 Maybe<nscoord> nsBlockFrame::ApplySmallestLineClamp(
+    BlockReflowState& aState,
     Maybe<nsBlockFrame::LineClampTarget> aLineClampAutoTarget,
     Maybe<nsBlockFrame::LineClampTarget> aLineClampNumberedTarget,
     nsBlockFrame* aLineClampRoot) {
@@ -2851,7 +2872,7 @@ Maybe<nscoord> nsBlockFrame::ApplySmallestLineClamp(
     return aLineClampNumberedTarget.ref();
   }();
 
-  ApplyLineClamp(picked, aLineClampRoot);
+  ApplyLineClamp(aState, picked, aLineClampRoot);
   return Some(picked.clampedBSize);
 }
 
@@ -2974,8 +2995,8 @@ nscoord nsBlockFrame::ComputeFinalSize(const ReflowInput& aReflowInput,
       const auto autoLineClampTarget =
           FindLineClampAutoTarget(aReflowInput, lineClampRoot);
 
-      ApplySmallestLineClamp(autoLineClampTarget, numberedLineClampTarget,
-                             lineClampRoot);
+      ApplySmallestLineClamp(aState, autoLineClampTarget,
+                             numberedLineClampTarget, lineClampRoot);
     }
 
     finalSize.BSize(wm) = ComputeFinalBSize(aState, contentBSizeWithBStartBP);
@@ -3037,7 +3058,7 @@ nscoord nsBlockFrame::ComputeFinalSize(const ReflowInput& aReflowInput,
           FindLineClampAutoTarget(aReflowInput, lineClampRoot);
 
       Maybe<nscoord> clampedSize = ApplySmallestLineClamp(
-          autoLineClampTarget, numberedLineClampTarget, lineClampRoot);
+          aState, autoLineClampTarget, numberedLineClampTarget, lineClampRoot);
       if (clampedSize) {
         autoBSize = aReflowInput.ApplyMinMaxBSize(clampedSize.ref() - bpBStart,
                                                   aState.mConsumedBSize);
