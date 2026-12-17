@@ -1324,15 +1324,13 @@ class NetworkModule extends RootBiDiModule {
       );
     }
 
-    const value = await collectedData.bytes.getBytesValue();
+    const { isBase64, value } = await collectedData.bytes.getBytesValue();
 
     if (disown) {
       this.#removeCollectorFromData(collectedData, collector);
     }
 
-    const type = collectedData.bytes.isBase64
-      ? BytesValueType.Base64
-      : BytesValueType.String;
+    const type = isBase64 ? BytesValueType.Base64 : BytesValueType.String;
 
     // The data retrieved here is already either a UTF8-decoded string or a
     // base64 encoded binary. No need to re-apply the serializeAsBytesValue
@@ -2471,15 +2469,16 @@ class NetworkModule extends RootBiDiModule {
 
       readAndProcessBodyFn = () =>
         new lazy.NetworkDataBytes({
-          getBytesValue: () => body,
-          isBase64: !isText,
+          getBytesValue: () => ({ isBase64: !isText, value: body }),
         });
       size = body.length;
     } else if (response.hasCachedResponseBody) {
       readAndProcessBodyFn = () =>
         new lazy.NetworkDataBytes({
-          getBytesValue: () => response.cachedResponseBody,
-          isBase64: false,
+          getBytesValue: () => ({
+            isBase64: false,
+            value: response.cachedResponseBody,
+          }),
         });
       size = response.cachedResponseBody.length;
     } else {
