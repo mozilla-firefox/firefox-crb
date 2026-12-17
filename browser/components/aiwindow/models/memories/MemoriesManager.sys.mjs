@@ -40,8 +40,8 @@ import {
   MEMORY_FRECENCY_MAX_DAYS,
   MEMORY_MERGE_MIN_MEMORY_COUNT,
   DEFAULT_HISTORY_LOOKBACK_DAYS,
-  MAX_SESSIONS_FIRST_RUN,
-  MAX_SESSIONS_DELTA_RUN,
+  MAX_RECORDS_FIRST_RUN,
+  MAX_RECORDS_DELTA_RUN,
   GENERATION_RUN_OUTCOME,
   GENERATION_RUN_ERROR_STAGE,
   GENERATION_RUN_MERGE_STATUS,
@@ -134,27 +134,22 @@ function getMaintenanceStatKeyForTypeChange(fromType, toType) {
 const _sensitiveInfoDetector = new SensitiveInfoDetector();
 
 /**
- * Keeps at most `maxSessions` sessions, selecting the most recent ones.
- *
- * Selection is newest-first so that a backlog contributes its most recent
- * activity rather than an arbitrary prefix. The result is returned in
- * chronological order because the pipeline batches sessions in array order and
- * advances `processedThroughMs` monotonically as batches complete, so an
- * ascending run keeps that watermark contiguous with the work actually done.
- *
- * @param {Array<object>} sessions  Gated session bundles from `buildSessions`
- * @param {number} maxSessions      Hard cap on sessions handed to the pipeline
- * @returns {Array<object>}
- *        At most `maxSessions` sessions, ascending by `session_end_ms`.
+ * @param {object[]} sessions Gated sessions.
+ * @param {number} maxRecords Maximum total source count.
+ * @returns {object[]} The most recent sessions that fit, oldest first.
  */
-function takeMostRecentSessions(sessions, maxSessions) {
-  if (sessions.length <= maxSessions) {
-    return sessions;
-  }
+function takeMostRecentSessions(sessions, maxRecords) {
+  let remaining = maxRecords;
   return sessions
-    .slice()
-    .sort((a, b) => b.session_end_ms - a.session_end_ms)
-    .slice(0, maxSessions)
+    .toSorted((a, b) => b.session_end_ms - a.session_end_ms)
+    .filter(session => {
+      const size = session.events.length;
+      if (size > remaining) {
+        return false;
+      }
+      remaining -= size;
+      return true;
+    })
     .reverse();
 }
 
@@ -366,8 +361,8 @@ export class MemoriesManager {
    *     full lookup on first run. Disabled sources contribute `[]`.
    *  3. Builds unified sessions via {@link buildSessions}, drops sessions the
    *     heuristic gate marks `SKIP`, and keeps only the most recent
-   *     {@link MAX_SESSIONS_FIRST_RUN} (first run) or
-   *     {@link MAX_SESSIONS_DELTA_RUN} (delta) survivors, so one run cannot
+   *     {@link MAX_RECORDS_FIRST_RUN} (first run) or
+   *     {@link MAX_RECORDS_DELTA_RUN} (delta) records, so one run cannot
    *     issue an unbounded number of LLM calls.
    *  4. Runs the batched generate -> global filter pipeline.
    *  5. Persists survivors once and advances the unified watermark to the
@@ -436,10 +431,8 @@ export class MemoriesManager {
     stats.sessions_skipped = sessions.length - gatedSessions.length;
 
     // Cap sessions after gating.
-    const maxSessions = isDelta
-      ? MAX_SESSIONS_DELTA_RUN
-      : MAX_SESSIONS_FIRST_RUN;
-    const retainedSessions = takeMostRecentSessions(gatedSessions, maxSessions);
+    const maxRecords = isDelta ? MAX_RECORDS_DELTA_RUN : MAX_RECORDS_FIRST_RUN;
+    const retainedSessions = takeMostRecentSessions(gatedSessions, maxRecords);
     stats.sessions_processed = retainedSessions.length;
     if (retainedSessions.length) {
       const sizes = retainedSessions.map(
@@ -452,14 +445,6 @@ export class MemoriesManager {
       );
       stats.sessions_processed_events_min = Math.min(...sizes);
       stats.sessions_processed_events_max = Math.max(...sizes);
-    }
-    if (retainedSessions.length < gatedSessions.length) {
-      lazy.console.debug(
-        "[generateMemoriesFromSessions] " +
-          `Capped ${gatedSessions.length} sessions to the ${maxSessions} most ` +
-          `recent; the older ${gatedSessions.length - retainedSessions.length} ` +
-          "will not be processed."
-      );
     }
 
     if (!retainedSessions.length) {

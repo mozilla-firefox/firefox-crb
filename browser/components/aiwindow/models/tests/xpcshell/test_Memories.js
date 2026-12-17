@@ -973,6 +973,44 @@ add_task(async function test_renderSessionsForPrompt() {
   Assert.ok(!rendered.includes("secret"), "Should not render source IDs.");
 });
 
+add_task(async function test_runSessionMemoryPipeline_batches_whole_sessions() {
+  const conversation = new Conversation({
+    feature: MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM,
+    model: TEST_MODEL,
+    serviceType: SERVICE_TYPES.MEMORIES,
+    purpose: PURPOSES.MEMORY_GENERATION,
+    parameters: {},
+    flowId: null,
+    engine: { run: () => ({ finalOutput: "[]" }) },
+  });
+  const addMessage = sinon.spy(conversation, "addUserMessage");
+  const sessions = [60, 40, 101, 1].map((size, index) => {
+    const anchorMs = (index + 1) * STRENGTH_DAY_MS;
+    const events = Array.from({ length: size }, (_, record) => ({
+      kind: "visit",
+      row: { title: `Page ${index} record ${record}` },
+    }));
+    return {
+      session_start_ms: anchorMs,
+      session_end_ms: anchorMs,
+      total_view_time_ms: 0,
+      events,
+    };
+  });
+  await runSessionMemoryPipeline(conversation, sessions);
+  Assert.deepEqual(
+    addMessage.args.map(([text]) => [
+      (text.match(/^id: /gm) ?? []).length,
+      (text.match(/^\[p\] /gm) ?? []).length,
+    ]),
+    [
+      [2, 100],
+      [1, 101],
+      [1, 1],
+    ]
+  );
+});
+
 /**
  * Both batches cite index zero. Each must resolve against its own input.
  */

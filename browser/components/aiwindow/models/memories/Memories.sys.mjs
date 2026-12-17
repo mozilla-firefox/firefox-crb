@@ -6,14 +6,14 @@
  * This module defines functions to generate, filter, and merge memories.
  *
  * The primary method is `runSessionMemoryPipeline`, which orchestrates the
- * pipeline over a batch of unified session bundles (see `buildSessions`):
- * 1. Generates initial memories, one LLM call per chunk of <=MAX_SESSIONS_PER_BATCH sessions
+ * pipeline over a batch of unified session bundles:
+ * 1. Generates initial memories in batches of up to MAX_RECORDS_PER_BATCH records
  * 2. Filters out low-quality (generic/ephemeral) AND sensitive memories (one global call)
  * 3. Returns the final memory objects plus the watermark the caller should advance to
  *
  * `runSessionMemoryPipeline` requires:
  * 1. `conversation`: a Conversation instance, reused across every LLM call (each step clears messages before setSystemMessage / addUserMessage)
- * 2. `sessions`: gate-filtered session bundles from `buildSessions`
+ * 2. `sessions`: gate-filtered session bundles
  */
 
 import {
@@ -74,7 +74,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const SESSIONS = "sessions";
 
 // Max number of session bundles sent to the LLM in a single generation call.
-const MAX_SESSIONS_PER_BATCH = 10;
+const MAX_RECORDS_PER_BATCH = 100;
 
 // Max number of retries on transient errors for a single batch before raising the 429 up to the caller.
 const MAX_RETRIES_PER_BATCH = 3;
@@ -115,7 +115,8 @@ export function setGenerationRunError(stats, stage, error) {
  * Generates, filters, and deduplicates memories from a batch of unified session
  * bundles.
  *
- * Sessions are processed in chunks of at most {@link MAX_SESSIONS_PER_BATCH}:
+ * Batches contain up to {@link MAX_RECORDS_PER_BATCH} records. A session that
+ * exceeds the limit is processed alone, since a session cannot be split.
  * each chunk is one generation call. Candidate memories from every chunk are
  * accumulated, then the expensive quality+sensitivity filter and the dedup pass
  * each run ONCE over the whole pool (cheap rejection first, single global
@@ -129,9 +130,9 @@ export function setGenerationRunError(stats, stage, error) {
  * it would only wedge the pipeline.
  *
  * @param {Conversation} conversation           Conversation reused across the pipeline (cleared between calls)
- * @param {Array<object>} sessions              Session bundles from `buildSessions` (gate-filtered by the caller)
+ * @param {Array<object>} sessions              Session bundles gated by the caller
  * @param {object} [opts]
- * @param {number} [opts.batchSize]             Max sessions per generation call
+ * @param {number} [opts.batchSize]             Record limit for a multi-session batch
  * @param {number} [opts.maxBatchRetries]       Max retries per batch per generation call
  * @param {number} [opts.initialMemoryGenerationRetryDelayMS] Number of MS to delay before retrying a transient error
  * @param {MemoriesGenerationRunStats} [opts.stats] Stats object to record telemetry information
@@ -147,7 +148,7 @@ export async function runSessionMemoryPipeline(
   conversation,
   sessions,
   {
-    batchSize = MAX_SESSIONS_PER_BATCH,
+    batchSize = MAX_RECORDS_PER_BATCH,
     maxBatchRetries = MAX_RETRIES_PER_BATCH,
     initialMemoryGenerationRetryDelayMS = INITIAL_MEMORY_GENERATION_BATCH_RETRY_DELAY_MS,
     stats = {},
@@ -160,8 +161,19 @@ export async function runSessionMemoryPipeline(
   stats.generation_batches_skipped = 0;
 
   // Step 1: Per-batch generation. Accumulate candidates across all batches.
-  for (let i = 0; i < sessions.length; i += batchSize) {
-    const batch = sessions.slice(i, i + batchSize);
+  for (let i = 0; i < sessions.length; ) {
+    const batch = [];
+    let records = 0;
+    do {
+      const session = sessions[i];
+      const size = session.events.length;
+      if (batch.length && records + size > batchSize) {
+        break;
+      }
+      batch.push(session);
+      records += size;
+      i++;
+    } while (i < sessions.length);
     const batchMaxEndMs = batch.reduce(
       (max, session) => Math.max(max, session.session_end_ms),
       0
