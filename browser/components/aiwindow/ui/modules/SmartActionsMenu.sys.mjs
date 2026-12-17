@@ -20,6 +20,7 @@ const PREFS = {
   // TODO: Bug 2104010 - off by default before the toolbar is offered to users
   experimental: "browser.smartwindow.actionsToolbar.experimental",
   localActions: "browser.smartwindow.actionsToolbar.localActions",
+  moveChatsToSidebar: "browser.smartwindow.actionsToolbar.moveChatsToSidebar",
   openSearchInTab: "browser.smartwindow.actionsToolbar.openSearchInTab",
   skipPlaceholders: "browser.smartwindow.actionsToolbar.skipPlaceholders",
   visible: "browser.smartwindow.actionsToolbar.visible",
@@ -96,6 +97,8 @@ const EXPERIMENTAL_MARKUP = `
             data-l10n-id="smart-actions-menu-search-in-tab"/>
   <menuitem type="checkbox" data-pref="continueChat"
             data-l10n-id="smart-actions-menu-continue-chat"/>
+  <menuitem type="checkbox" data-pref="moveChatsToSidebar"
+            data-l10n-id="smart-actions-menu-chats-to-sidebar"/>
   <menu data-l10n-id="smart-actions-menu-prompt" hidden="true">
     <menupopup data-prompts=""/>
   </menu>
