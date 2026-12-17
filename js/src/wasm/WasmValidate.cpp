@@ -5345,22 +5345,55 @@ enum class ComponentExternNameFlagsRaw : uint8_t {
   return DecodeComponentName(d, thing, name, /*allowInterfaceName=*/true);
 }
 
-// The type index space that types are decoded in.
+// The type index space that types are decoded in. This is a component's, or
+// that of an instance type being declared.
 class ComponentTypeScope {
+  // We are scoped to a component's types.
   Component* component_;
 
- public:
-  explicit ComponentTypeScope(Component* component) : component_(component) {}
+  // Or else we're scoped to an instance type's types. This instance type is
+  // defined within an outer scope that we can refer to with outer aliases.
+  const ComponentTypeScope* outer_;
+  ComponentTypeVector localTypes_;
 
-  // The component whose index space this is.
+ public:
+  // The root type scope of a component.
+  explicit ComponentTypeScope(Component* component)
+      : component_(component), outer_(nullptr) {}
+
+  // The scope of an instance type declared in `outer`.
+  explicit ComponentTypeScope(const ComponentTypeScope& outer)
+      : component_(nullptr), outer_(&outer) {}
+
+  // The component whose index space this is, or null for an instance type.
   Component* component() const { return component_; }
 
-  uint32_t numTypes() const { return component_->types().length(); }
+  // The scope `count` levels out from this one, or null if there is none.
+  const ComponentTypeScope* outer(uint32_t count) const {
+    const ComponentTypeScope* scope = this;
+    for (uint32_t i = 0; i < count && scope; i++) {
+      scope = scope->outer_;
+    }
+    return scope;
+  }
+
+  uint32_t numTypes() const {
+    if (component_) {
+      return component_->types().length();
+    }
+    return localTypes_.length();
+  }
   ComponentType getType(uint32_t index) const {
-    return component_->getType(index);
+    if (component_) {
+      return component_->getType(index);
+    }
+    return localTypes_[index];
   }
   [[nodiscard]] bool addType(ComponentType&& type) {
-    return component_->addType(std::move(type));
+    if (component_) {
+      return component_->addType(std::move(type));
+    }
+    return localTypes_.append(std::move(type));
   }
 };
 
@@ -5440,6 +5473,9 @@ enum class ComponentTypeKindRaw : uint8_t {
 
   Resource = 0x3f,
 };
+
+[[nodiscard]] static bool DecodeComponentInstanceType(
+    Decoder& d, const ComponentTypeScope& outer, ComponentType* t);
 
 [[nodiscard]] static bool DecodeComponentType(Decoder& d,
                                               ComponentTypeScope& scope) {
@@ -5831,8 +5867,17 @@ enum class ComponentTypeKindRaw : uint8_t {
     case uint8_t(ComponentTypeKindRaw::AsyncFunc):
       return d.fail("async functions are not supported");
 
+    case uint8_t(ComponentTypeKindRaw::Instance): {
+      if (!DecodeComponentInstanceType(d, scope, &t)) {
+        return false;
+      }
+    } break;
+
     case uint8_t(ComponentTypeKindRaw::Resource): {
       const Component* c = scope.component();
+      if (!c) {
+        return d.fail("resource types cannot be defined in instance types");
+      }
       uint8_t repType;
       if (!d.readFixedU8(&repType)) {
         return d.fail("expected rep type for resource type");
@@ -6234,11 +6279,158 @@ static bool ValidateComponentNameAnnotations(
   return true;
 }
 
+enum class ComponentInstanceDeclKindRaw : uint8_t {
+  CoreType = 0x00,
+  Type = 0x01,
+  Alias = 0x02,
+  Export = 0x04,
+};
+
 enum class AliasKindRaw : uint8_t {
   ComponentExport = 0x00,
   CoreExport = 0x01,
   Outer = 0x02,
 };
+
+// Decodes an alias in an instance type, which must be an outer alias of a
+// type.
+[[nodiscard]] static bool DecodeComponentInstanceTypeAlias(
+    Decoder& d, ComponentTypeScope& scope) {
+  ComponentSort sort;
+  if (!DecodeComponentSort(d, &sort, /*forExterndesc=*/false)) {
+    return false;
+  }
+
+  uint8_t targetType;
+  if (!d.readFixedU8(&targetType)) {
+    return d.fail("expected alias target");
+  }
+  if (targetType != uint8_t(AliasKindRaw::Outer)) {
+    return d.fail("instance types can only contain outer aliases");
+  }
+  if (sort != ComponentSort::Type) {
+    // TODO(wasm-cm): Support core type aliases.
+    return d.fail("instance types can only alias types");
+  }
+
+  // Get the target indices of the alias.
+  uint32_t count;
+  uint32_t typeIndex;
+  if (!d.readVarU32(&count) || !d.readVarU32(&typeIndex)) {
+    return d.fail("expected outer alias count and index");
+  }
+
+  // Find the scope for the outer index.
+  const ComponentTypeScope* target = scope.outer(count);
+  if (!target) {
+    return d.failf("invalid outer alias count %d", count);
+  }
+
+  // Check if the type index is valid in that scope.
+  if (target->numTypes() <= typeIndex) {
+    return d.failf("invalid type index %d", typeIndex);
+  }
+
+  // Check if we have room to add another type.
+  if (scope.numTypes() >= MaxComponentTypes) {
+    return d.failf("too many types (max %d)", MaxComponentTypes);
+  }
+
+  return scope.addType(target->getType(typeIndex));
+}
+
+// Decodes the declarations of an instance type (`instancetype`) declared in
+// the scope `outer`.
+[[nodiscard]] static bool DecodeComponentInstanceType(
+    Decoder& d, const ComponentTypeScope& outer, ComponentType* t) {
+  uint32_t numDecls;
+  if (!d.readVarU32(&numDecls)) {
+    return d.fail("expected number of instance type declarations");
+  }
+
+  ComponentTypeScope scope(outer);
+  ComponentInstanceType instanceType;
+  StronglyUniqueNameSet exportNameDedup;
+  for (uint32_t i = 0; i < numDecls; i++) {
+    uint8_t kind;
+    if (!d.readFixedU8(&kind)) {
+      return d.fail("expected instance type declaration");
+    }
+
+    switch (kind) {
+      case uint8_t(ComponentInstanceDeclKindRaw::CoreType):
+        // TODO(wasm-cm): Support core types.
+        return d.fail("core types in instance types are not supported yet");
+      case uint8_t(ComponentInstanceDeclKindRaw::Type): {
+        if (scope.numTypes() >= MaxComponentTypes) {
+          return d.failf("too many types (max %d)", MaxComponentTypes);
+        }
+        if (!DecodeComponentType(d, scope)) {
+          return false;
+        }
+      } break;
+      case uint8_t(ComponentInstanceDeclKindRaw::Alias): {
+        if (!DecodeComponentInstanceTypeAlias(d, scope)) {
+          return false;
+        }
+      } break;
+      case uint8_t(ComponentInstanceDeclKindRaw::Export): {
+        if (instanceType.exports().length() >= MaxComponentExports) {
+          return d.failf("too many exports (max %d)", MaxComponentExports);
+        }
+        ComponentName name;
+        if (!DecodeComponentExternName(d, "export", &name)) {
+          return false;
+        }
+        ComponentExternDesc desc;
+        bool unused;
+        if (!DecodeComponentExternDesc(d, scope, &desc, &unused)) {
+          return false;
+        }
+
+        bool duplicate;
+        if (!exportNameDedup.add(name.name.utf8Bytes(), &duplicate)) {
+          return false;
+        }
+        if (duplicate) {
+          return d.failf("export name \"%.*s\" is not strongly-unique",
+                         ComponentName_Printf(name.name));
+        }
+
+        if (!ValidateComponentNameAnnotations(
+                d, name, desc,
+                [&](mozilla::Span<const char> name) -> bool {
+                  return instanceType.findExport(name);
+                },
+                [&](mozilla::Span<const char> name)
+                    -> const ComponentExternDesc& {
+                  return instanceType.findExport(name)->desc;
+                })) {
+          return false;
+        }
+
+        // If the exported extern decl was a type, then we need to add it to
+        // types.
+        if (desc.sort() == ComponentSort::Type) {
+          if (scope.numTypes() >= MaxComponentTypes) {
+            return d.failf("too many types (max %d)", MaxComponentTypes);
+          }
+          if (!scope.addType(desc.asType())) {
+            return false;
+          }
+        }
+
+        if (!instanceType.addExport(std::move(name), std::move(desc))) {
+          return false;
+        }
+      } break;
+      default:
+        return d.failf("unexpected instance type declaration 0x%02x", kind);
+    }
+  }
+
+  return ComponentType::instance(std::move(instanceType), t);
+}
 
 static const char* DefinitionKindName(DefinitionKind kind) {
   switch (kind) {
