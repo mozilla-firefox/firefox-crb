@@ -104,12 +104,11 @@ AST_MATCHER(DeclaratorDecl, isNotSpiderMonkey) {
 /// This matcher will match if the file is located in a given path
 AST_MATCHER_P(Decl, isInPath, std::string, Substring) {
   SourceManager &SM = Finder->getASTContext().getSourceManager();
-  std::string PresumedName =
-      SM.getPresumedLoc(Node.getBeginLoc()).getFilename();
+  SmallString<1024> FileName = getAbsoluteFilename(SM, Node.getBeginLoc());
   llvm::SmallString<256> RealPath;
-  llvm::sys::fs::real_path(PresumedName, RealPath, /*expand_tilde=*/false);
-  llvm::StringRef Path = RealPath.empty() ? llvm::StringRef(PresumedName)
-                                          : llvm::StringRef(RealPath);
+  llvm::sys::fs::real_path(FileName, RealPath, /*expand_tilde=*/false);
+  llvm::StringRef Path =
+      RealPath.empty() ? llvm::StringRef(FileName) : llvm::StringRef(RealPath);
   return Path.find(Substring) != llvm::StringRef::npos;
 }
 
