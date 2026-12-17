@@ -66,6 +66,8 @@ support-files = [
   "foo.txt^headers^",
 ]
 
+["browser_downloads_contextmenu_save_page.js"]
+
 ["browser_downloads_panel_dontshow.js"]
 
 ["browser_downloads_panel_focus.js"]
