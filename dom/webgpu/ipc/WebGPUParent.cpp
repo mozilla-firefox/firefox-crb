@@ -333,40 +333,19 @@ extern void wgpu_parent_post_request_device(WGPUWebGPUParentPtr aParent,
   parent->PostAdapterRequestDevice(aDeviceId);
 }
 
-extern ffi::WGPUBufferMapClosure wgpu_parent_build_buffer_map_closure(
-    WGPUWebGPUParentPtr aParent, RawId aDeviceId, RawId aBufferId,
-    ffi::WGPUHostMap aMode, uint64_t aOffset, uint64_t aSize) {
+extern void wgpu_parent_buffer_map_callback(
+    WGPUWebGPUParentPtr aParent, WGPUBufferId aBufferId, ffi::WGPUHostMap aMode,
+    uint64_t aOffset, uint64_t aSize, ffi::WGPUBufferMapAsyncStatus aStatus) {
   auto* parent = static_cast<WebGPUParent*>(aParent);
-
-  auto request =
-      std::make_unique<WebGPUParent::MapRequest>(WebGPUParent::MapRequest{
-          parent, aDeviceId, aBufferId, aMode, aOffset, aSize});
-
-  ffi::WGPUBufferMapClosure closure = {
-      &WebGPUParent::MapCallback,
-      reinterpret_cast<uint8_t*>(request.release())};
-
-  return closure;
-}
-
-extern ffi::WGPUSubmittedWorkDoneClosure
-wgpu_parent_build_submitted_work_done_closure(WGPUWebGPUParentPtr aParent,
-                                              WGPUQueueId aQueueId) {
-  auto* parent = static_cast<WebGPUParent*>(aParent);
-
-  auto request = std::make_unique<WebGPUParent::OnSubmittedWorkDoneRequest>(
-      WebGPUParent::OnSubmittedWorkDoneRequest{parent, aQueueId});
-
-  ffi::WGPUSubmittedWorkDoneClosure closure = {
-      &WebGPUParent::OnSubmittedWorkDoneCallback,
-      reinterpret_cast<uint8_t*>(request.release())};
-
-  return closure;
+  parent->MapCallback(aBufferId, aMode, aOffset, aSize, aStatus);
 }
 
 extern void wgpu_parent_send_server_message(WGPUWebGPUParentPtr aParent,
                                             struct WGPUByteBuf* aMessage) {
   auto* parent = static_cast<WebGPUParent*>(aParent);
+  if (!parent->CanSend()) {
+    return;
+  }
   auto* message = FromFFI(aMessage);
   if (!parent->SendServerMessage(std::move(*message))) {
     NS_ERROR("SendServerMessage failed");
@@ -511,15 +490,10 @@ Maybe<MappedRangeGuard> WebGPUParent::LockMappedRange(
   return MappedRangeGuard::Create(mContext.get(), aBufferId, aStart, aSize);
 }
 
-void WebGPUParent::MapCallback(uint8_t* aUserData,
+void WebGPUParent::MapCallback(RawId aBufferId, ffi::WGPUHostMap aHostMap,
+                               uint64_t aOffset, uint64_t aSize,
                                ffi::WGPUBufferMapAsyncStatus aStatus) {
-  auto req =
-      std::unique_ptr<MapRequest>(reinterpret_cast<MapRequest*>(aUserData));
-
-  if (!req->mParent) {
-    return;
-  }
-  if (!req->mParent->CanSend()) {
+  if (!CanSend()) {
     return;
   }
 
@@ -527,28 +501,25 @@ void WebGPUParent::MapCallback(uint8_t* aUserData,
     auto error = nsPrintfCString("Mapping WebGPU buffer failed: %s",
                                  MapStatusString(aStatus));
 
-    ffi::wgpu_server_send_buffer_map_error(req->mParent, req->mBufferId,
-                                           &error);
+    ffi::wgpu_server_send_buffer_map_error(this, aBufferId, &error);
     return;
   }
 
-  auto* mapData = req->mParent->GetBufferMapData(req->mBufferId);
+  auto* mapData = GetBufferMapData(aBufferId);
 
   // The buffer mapping callback can race with buffer.destroy()
   // since the callback is not directly called by wgpu-core; it's
   // called later by a task on the same thread as the WebGPU parent actor.
   if (!mapData) {
     auto error = nsCString("Mapping WebGPU buffer failed: Map aborted");
-    ffi::wgpu_server_send_buffer_map_error(req->mParent, req->mBufferId,
-                                           &error);
+    ffi::wgpu_server_send_buffer_map_error(this, aBufferId, &error);
     return;
   }
 
-  auto size = req->mSize;
-  auto offset = req->mOffset;
+  auto size = aSize;
+  auto offset = aOffset;
 
-  Maybe<MappedRangeGuard> maybeSrc =
-      req->mParent->LockMappedRange(req->mBufferId, offset, size);
+  Maybe<MappedRangeGuard> maybeSrc = LockMappedRange(aBufferId, offset, size);
 
   // The buffer mapping callback can race with buffer.destroy() and
   // buffer.unmap() since the callback is not directly called by wgpu-core;
@@ -556,14 +527,13 @@ void WebGPUParent::MapCallback(uint8_t* aUserData,
   // actor.
   if (!maybeSrc) {
     auto error = nsCString("Mapping WebGPU buffer failed: Map aborted");
-    ffi::wgpu_server_send_buffer_map_error(req->mParent, req->mBufferId,
-                                           &error);
+    ffi::wgpu_server_send_buffer_map_error(this, aBufferId, &error);
     return;
   }
 
   const std::span<uint8_t> src = maybeSrc->AsSpan();
 
-  if (req->mHostMap == ffi::WGPUHostMap_Read && size > 0) {
+  if (aHostMap == ffi::WGPUHostMap_Read && size > 0) {
     auto shmSize = mapData->mShmem->Size();
     MOZ_RELEASE_ASSERT(offset <= shmSize);
     MOZ_RELEASE_ASSERT(size <= shmSize - offset);
@@ -580,9 +550,9 @@ void WebGPUParent::MapCallback(uint8_t* aUserData,
   mapData->mMappedSize = size;
   mapData->mIsMapped = true;
 
-  bool is_writable = req->mHostMap == ffi::WGPUHostMap_Write;
-  ffi::wgpu_server_send_buffer_map_success(req->mParent, req->mBufferId,
-                                           is_writable, offset, size);
+  bool is_writable = aHostMap == ffi::WGPUHostMap_Write;
+  ffi::wgpu_server_send_buffer_map_success(this, aBufferId, is_writable, offset,
+                                           size);
 }
 
 void WebGPUParent::BufferUnmap(RawId aDeviceId, RawId aBufferId, bool aFlush) {
@@ -718,23 +688,6 @@ void WebGPUParent::QueueSubmit(RawId aQueueId,
         }
       }
     }
-  }
-}
-
-void WebGPUParent::OnSubmittedWorkDoneCallback(uint8_t* userdata) {
-  auto req = std::unique_ptr<OnSubmittedWorkDoneRequest>(
-      reinterpret_cast<OnSubmittedWorkDoneRequest*>(userdata));
-  if (!req->mParent) {
-    return;
-  }
-  if (!req->mParent->CanSend()) {
-    return;
-  }
-
-  ipc::ByteBuf bb;
-  ffi::wgpu_server_pack_work_done(ToFFI(&bb), req->mQueueId);
-  if (!req->mParent->SendServerMessage(std::move(bb))) {
-    NS_ERROR("SendServerMessage failed");
   }
 }
 

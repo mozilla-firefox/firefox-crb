@@ -1995,18 +1995,14 @@ extern "C" {
     #[cfg(target_os = "windows")]
     fn wgpu_parent_get_compositor_device_luid(out_luid: *mut crate::FfiLUID) -> bool;
     fn wgpu_parent_post_request_device(parent: WebGPUParentPtr, device_id: id::DeviceId);
-    fn wgpu_parent_build_buffer_map_closure(
+    fn wgpu_parent_buffer_map_callback(
         parent: WebGPUParentPtr,
-        device_id: id::DeviceId,
         buffer_id: id::BufferId,
         mode: HostMap,
         offset: u64,
         size: u64,
-    ) -> BufferMapClosure;
-    fn wgpu_parent_build_submitted_work_done_closure(
-        parent: WebGPUParentPtr,
-        queue_id: id::QueueId,
-    ) -> SubmittedWorkDoneClosure;
+        status: BufferMapAsyncStatus,
+    );
     fn wgpu_parent_send_server_message(parent: WebGPUParentPtr, message: &mut ByteBuf);
     fn wgpu_parent_weak_ptr_new(parent: WebGPUParentPtr) -> *mut core::ffi::c_void;
     fn wgpu_parent_weak_ptr_get(weak_ptr: *mut core::ffi::c_void) -> WebGPUParentPtr;
@@ -2888,11 +2884,6 @@ pub unsafe extern "C" fn wgpu_server_send_buffer_map_error(
     unsafe { wgpu_parent_send_server_message(parent, &mut byte_buf) };
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn wgpu_server_pack_work_done(bb: &mut ByteBuf, queue_id: id::QueueId) {
-    *bb = make_byte_buf(&ServerMessage::QueueOnSubmittedWorkDoneResponse(queue_id));
-}
-
 /// # Panics
 ///
 /// If the size of `buffer_ids` is not [`crate::MAX_SWAPCHAIN_BUFFER_COUNT`].
@@ -2974,19 +2965,26 @@ fn process_buffer_map(global: &Global, msg: Message, response_byte_buf: &mut Byt
         }
     };
 
-    let closure = unsafe {
-        wgpu_parent_build_buffer_map_closure(global.owner, device_id, buffer_id, mode, offset, size)
-    };
-
     // Create a one-shot channel to carry the map result from the
     // `buffer_map_async` callback to this thread.
     let (map_result_sender, map_result_receiver) = futures_channel::oneshot::channel();
 
     // Spawn a task on this thread to wait for that map result.
+    let parent = WebGPUParentWeakPtr::new(global.owner);
     moz_task::spawn_local("process_buffer_map callback", async move {
         let result = map_result_receiver.await.unwrap();
+        let Some(parent) = parent.get() else {
+            return;
+        };
         unsafe {
-            (closure.callback)(closure.user_data, BufferMapAsyncStatus::from(result));
+            wgpu_parent_buffer_map_callback(
+                parent,
+                buffer_id,
+                mode,
+                offset,
+                size,
+                BufferMapAsyncStatus::from(result),
+            );
         }
     })
     .detach();
@@ -3233,11 +3231,16 @@ unsafe fn process_message(
             device_id,
             queue_id,
         } => {
-            let closure = wgpu_parent_build_submitted_work_done_closure(global.owner, queue_id);
             let (work_done_sender, work_done_receiver) = futures_channel::oneshot::channel();
+            let parent = WebGPUParentWeakPtr::new(global.owner);
             moz_task::spawn_local("WebGPU onSubmittedWorkDone callback", async move {
                 work_done_receiver.await.unwrap();
-                (closure.callback)(closure.user_data)
+                let Some(parent) = parent.get() else {
+                    return;
+                };
+                let mut byte_buf =
+                    make_byte_buf(&ServerMessage::QueueOnSubmittedWorkDoneResponse(queue_id));
+                wgpu_parent_send_server_message(parent, &mut byte_buf);
             })
             .detach();
             let index = global.queue_on_submitted_work_done(
@@ -3648,12 +3651,6 @@ pub unsafe extern "C" fn wgpu_server_queue_submit(
 
     // NOTE: `0` means "no index to follow up with".
     submission_index_opt.unwrap_or(0)
-}
-
-#[repr(C)]
-pub struct SubmittedWorkDoneClosure {
-    pub callback: unsafe extern "C" fn(user_data: *mut u8),
-    pub user_data: *mut u8,
 }
 
 /// Creates a binary semaphore, registers it as a signal semaphore of the next

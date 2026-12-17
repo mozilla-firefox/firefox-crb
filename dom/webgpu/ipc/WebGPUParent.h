@@ -136,25 +136,8 @@ class WebGPUParent final : public PWebGPUParent, public SupportsWeakPtr {
   static Maybe<ffi::WGPUFfiLUID> GetCompositorDeviceLuid();
 #endif
 
-  struct MapRequest {
-    WeakPtr<WebGPUParent> mParent;
-    ffi::WGPUDeviceId mDeviceId;
-    ffi::WGPUBufferId mBufferId;
-    ffi::WGPUHostMap mHostMap;
-    uint64_t mOffset;
-    uint64_t mSize;
-  };
-
-  static void MapCallback(/* std::unique_ptr<MapRequest> */ uint8_t* aUserData,
-                          ffi::WGPUBufferMapAsyncStatus aStatus);
-
-  struct OnSubmittedWorkDoneRequest {
-    WeakPtr<WebGPUParent> mParent;
-    ffi::WGPUDeviceId mQueueId;
-  };
-
-  static void OnSubmittedWorkDoneCallback(
-      /* std::unique_ptr<OnSubmittedWorkDoneRequest> */ uint8_t* userdata);
+  void MapCallback(RawId aBufferId, ffi::WGPUHostMap aHostMap, uint64_t aOffset,
+                   uint64_t aSize, ffi::WGPUBufferMapAsyncStatus aStatus);
 
   std::vector<std::shared_ptr<ipc::SharedMemoryMapping>> mTempMappings;
 
