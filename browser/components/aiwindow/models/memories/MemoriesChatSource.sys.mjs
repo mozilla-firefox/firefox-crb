@@ -85,20 +85,9 @@ export async function getRecentChats(
     maxResults
   );
 
-  const filtered = messages.filter(msg => {
-    const body = msg.content?.body;
-    if (!body || typeof body !== "string") {
-      return true;
-    }
-    if (
-      _mgr.matchAtWordBoundary({ text: body.toLowerCase() }) ||
-      _sensitiveInfoDetector.containsSensitiveInfo(body) ||
-      _sensitiveInfoDetector.containsSensitiveKeywords(body)
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const filtered = messages.filter(
+    msg => !getChatPrivacyExclusion(msg.content?.body)
+  );
 
   if (stats) {
     stats.chat_messages_pulled = messages.length;
@@ -123,6 +112,26 @@ export async function getRecentChats(
   });
 
   return chatMessages;
+}
+
+/**
+ * @param {string} body The complete message before prompt truncation.
+ * @returns {?string} The privacy exclusion reason, if any.
+ */
+export function getChatPrivacyExclusion(body) {
+  if (!body || typeof body !== "string") {
+    return null;
+  }
+  if (_mgr.matchAtWordBoundary({ text: body.toLowerCase() })) {
+    return "blocklist";
+  }
+  if (
+    _sensitiveInfoDetector.containsSensitiveInfo(body) ||
+    _sensitiveInfoDetector.containsSensitiveKeywords(body)
+  ) {
+    return "sensitive";
+  }
+  return null;
 }
 
 /**
