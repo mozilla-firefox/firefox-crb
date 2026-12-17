@@ -213,6 +213,9 @@ class MachLogger:
     def group_end(self, msg=None, name="mozperftest", **kwargs):
         self._logger(logging.INFO, name, kwargs, msg or "")
 
+    def crash(self, msg=None, name="mozperftest", **kwargs):
+        self._logger(logging.ERROR, name, kwargs, msg or "")
+
 
 def install_package(virtualenv_manager, package, ignore_failure=False):
     """Installs a package using the virtualenv manager.
@@ -328,7 +331,10 @@ _TRY_MAPPING = {
         Path("mochitest", "tests", "dom"),
         Path("mochitest", "browser", "dom"),
     ],
-    Path("toolkit"): [Path("mochitest", "browser", "toolkit")],
+    Path("toolkit"): [
+        Path("mochitest", "browser", "toolkit"),
+        Path("xpcshell", "tests", "toolkit"),
+    ],
 }
 
 
