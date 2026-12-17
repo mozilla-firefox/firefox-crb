@@ -50,7 +50,7 @@
 #include "linux/log/log.h"
 #include "common/linux/eintr_wrapper.h"
 #include "common/linux/safe_readlink.h"
-#include "mozilla/toolkit/crashreporter/rust_minidump_writer_linux_ffi_generated.h"
+#include "mozilla/toolkit/crashreporter/DirectAuxvDumpInfo.h"
 
 static const char kCommandQuit = 'x';
 
