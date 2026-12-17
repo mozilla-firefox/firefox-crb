@@ -25,7 +25,7 @@ const {
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const App = require("resource://devtools/client/netmonitor/src/components/App.js");
 const {
-  FluentL10n,
+  getReactLocalization,
 } = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
 const {
@@ -76,8 +76,9 @@ class NetMonitorApp {
 
     const sourceMapURLService = toolbox.sourceMapURLService;
 
-    const fluentL10n = new FluentL10n();
-    await fluentL10n.init(["devtools/client/netmonitor.ftl"]);
+    const reactLocalization = await getReactLocalization([
+      "devtools/client/netmonitor.ftl",
+    ]);
 
     // Render the root Application component.
     render(
@@ -88,7 +89,7 @@ class NetMonitorApp {
         //  and isn't bound to the netmonitor document)
         { store: visibilityHandlerStore(store) },
         LocalizationProvider(
-          { bundles: fluentL10n.getBundles() },
+          { l10n: reactLocalization },
           createElement(
             ToolboxProvider,
             { store: toolbox.store },
