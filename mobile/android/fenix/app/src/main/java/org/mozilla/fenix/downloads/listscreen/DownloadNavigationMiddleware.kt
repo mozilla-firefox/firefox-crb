@@ -10,6 +10,7 @@ import mozilla.components.lib.state.Store
 import org.mozilla.fenix.downloads.listscreen.store.DownloadUIAction
 import org.mozilla.fenix.downloads.listscreen.store.DownloadUIState
 import org.mozilla.fenix.settings.settingssearch.PreferenceFileInformation
+import org.mozilla.fenix.settings.settingssearch.navigateToPreferenceFile
 
 /**
  * Middleware that handles navigation events for the download feature.
@@ -34,7 +35,7 @@ class DownloadNavigationMiddleware(private val navController: NavController) :
                 }
             }
             is DownloadUIAction.SettingsIconClicked -> {
-                navController.navigate(resId = PreferenceFileInformation.DownloadsSettingsPreferences.fragmentId)
+                navController.navigateToPreferenceFile(PreferenceFileInformation.DownloadsSettingsPreferences)
             }
             else -> {} // no-op
         }
