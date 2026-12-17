@@ -3,12 +3,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import {
-  getRecentHistory,
   countRecentVisits,
   readPlacesActivity,
 } from "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs";
-import { getRecentChats, readChatActivity } from "./MemoriesChatSource.sys.mjs";
-import { buildActions } from "./MemoriesSessions.sys.mjs";
+import { readChatActivity } from "./MemoriesChatSource.sys.mjs";
+import { buildSessions } from "./MemoriesSessions.sys.mjs";
 import { runHeuristicGate } from "./MemoriesSessionGate.sys.mjs";
 import {
   MODEL_FEATURES,
@@ -154,8 +153,6 @@ function takeMostRecentSessions(sessions, maxRecords) {
  */
 export class MemoriesManager {
   // Exposed to be stubbed for testing
-  static _getRecentChats = getRecentChats;
-  static _getRecentHistory = getRecentHistory;
   static _readChatActivity = readChatActivity;
   static _readPlacesActivity = readPlacesActivity;
 
@@ -386,7 +383,7 @@ export class MemoriesManager {
       throw error;
     }
 
-    const sessionsBuilt = buildActions({ ...places, ...chat });
+    const { actions: sessionsBuilt } = buildSessions({ ...places, ...chat });
     const gated = sessionsBuilt.filter(
       session => runHeuristicGate(session).decision !== GATE_SKIP
     );

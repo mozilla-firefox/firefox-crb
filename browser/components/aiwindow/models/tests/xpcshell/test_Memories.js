@@ -56,12 +56,12 @@ const {
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs"
 );
 
-const { buildActions, toAction } = ChromeUtils.importESModule(
+const { buildSessions, toAction } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessions.sys.mjs"
 );
 
 const SAMPLE_SEARCH_URL = "https://www.google.com/search?q=firefox+history";
-const SAMPLE_SESSIONS = buildActions({
+const { actions: SAMPLE_SESSIONS } = buildSessions({
   visits: [
     {
       id: "1",
@@ -1256,7 +1256,7 @@ add_task(
  * Session bundles for attribution tests: sessions 0 and 1 share page "h2",
  * session 2 holds only a chat.
  */
-const ATTRIBUTION_SESSIONS = buildActions({
+const { actions: ATTRIBUTION_SESSIONS } = buildSessions({
   visits: ["h1", "h2", "h2", "h3"].map((urlHash, i) => {
     const url = `https://www.google.com/search?q=topic+${urlHash}`;
     return {

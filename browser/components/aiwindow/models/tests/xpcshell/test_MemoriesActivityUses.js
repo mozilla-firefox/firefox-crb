@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const { buildActions, getExclusion, groupUses, prepareUses } =
+const { buildSessions, getExclusion, groupUses, prepareUses } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessions.sys.mjs"
   );
@@ -169,7 +169,7 @@ add_task(function test_build_actions_applies_v2_rules_and_exclusions() {
     ],
   };
 
-  const actions = buildActions(records);
+  const { actions } = buildSessions(records);
   Assert.deepEqual(
     actions.map(({ started_at, ended_at, time_spent, sources }) => ({
       started_at,
@@ -272,7 +272,7 @@ add_task(function test_short_view_bridge_keeps_group_connected() {
     userMessages: [],
     chatEvidence: [],
   };
-  const actions = buildActions(records);
+  const { actions } = buildSessions(records);
   Assert.equal(actions.length, 1);
   Assert.equal(actions[0].time_spent, 40_000);
   Assert.deepEqual(
