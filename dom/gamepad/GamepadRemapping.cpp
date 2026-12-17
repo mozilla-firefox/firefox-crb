@@ -1438,22 +1438,39 @@ class SwitchProRemapper final : public GamepadRemapper {
     return SWITCHPRO_BUTTON_COUNT;
   }
 
+  // Axes and buttons are those of the simple HID report (0x3F) the controller
+  // sends until it is switched to its full report.
   virtual void RemapAxisMoveEvent(GamepadHandle aHandle, uint32_t aAxis,
                                   double aValue) const override {
-    if (GetAxisCount() <= aAxis) {
-      NS_WARNING(
-          nsPrintfCString(
-              "Axis idx '%d' doesn't support in SwitchProRemapper().", aAxis)
-              .get());
-      return;
-    }
     RefPtr<GamepadPlatformService> service =
         GamepadPlatformService::GetParentService();
     if (!service) {
       return;
     }
 
-    service->NewAxisMoveEvent(aHandle, AXIS_INDEX_LEFT_STICK_X, aValue);
+    switch (aAxis) {
+      case 0:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_LEFT_STICK_X, aValue);
+        break;
+      case 1:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_LEFT_STICK_Y, aValue);
+        break;
+      case 3:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_RIGHT_STICK_X, aValue);
+        break;
+      case 4:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_RIGHT_STICK_Y, aValue);
+        break;
+      case 9:
+        FetchDpadFromAxis(aHandle, aValue);
+        break;
+      default:
+        NS_WARNING(
+            nsPrintfCString(
+                "Axis idx '%d' doesn't support in SwitchProRemapper().", aAxis)
+                .get());
+        break;
+    }
   }
 
   virtual void RemapButtonEvent(GamepadHandle aHandle, uint32_t aButton,
@@ -1464,7 +1481,19 @@ class SwitchProRemapper final : public GamepadRemapper {
       return;
     }
 
-    service->NewButtonEvent(aHandle, aButton, aPressed);
+    if (GetButtonCount() <= aButton) {
+      NS_WARNING(nsPrintfCString(
+                     "Button idx '%d' doesn't support in SwitchProRemapper().",
+                     aButton)
+                     .get());
+      return;
+    }
+
+    static constexpr ButtonRemapEntry buttonMapping[] = {
+        {12, BUTTON_INDEX_META}, {13, SWITCHPRO_BUTTON_EXTRA}};
+
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 
  private:
