@@ -122,6 +122,8 @@ browsertime:
     - browsertime-nav-bench-a11y
     - browsertime-indexeddb
     - browsertime-opfs
+    - browsertime-quota-usage
+    - browsertime-storage-initialization
     - browsertime-video-playback-latency
     - browsertime-network-bench
     - browsertime-webcodecs
@@ -656,6 +658,8 @@ android-hw-browsertime:
     - browsertime-benchmark-jetstream3
     - browsertime-video-playback-latency-mobile
     - browsertime-youtube-playback-power-mobile
+    - browsertime-quota-usage-mobile
+    - browsertime-storage-initialization-mobile
     - browsertime-trr-performance-m
     - browsertime-hev3-connection-m
     - browsertime-doh-busy-site-m
