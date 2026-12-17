@@ -23,7 +23,7 @@ tags = "os_integration"
 support-files = [ "../browser-general/video.webm"  ]
 tags = "fullscreen"
 skip-if = [
-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64'", # Bug 2057831
+  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 2057831
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
   "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 1853186
 ]
@@ -69,6 +69,9 @@ support-files = ["browser_contextmenu_loadblobinnewtab.html"]
 run-if = [
   "os == 'mac'",
 ]
+
+["browser_contextmenu_paste_image_html.js"]
+support-files = ["file_contextmenu_paste_image_html.html"]
 
 ["browser_contextmenu_plaintextlinks.js"]
 
