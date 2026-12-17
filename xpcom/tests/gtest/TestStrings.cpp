@@ -5,10 +5,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <algorithm>
+
 #include "gtest/BlackBox.h"
 #include "gtest/MozGTestBench.h"  // For MOZ_GTEST_BENCH
 #include "gtest/gtest.h"
 #include "js/String.h"
+#include "mozilla/Literals.h"
+#include "mozilla/MathAlgorithms.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StringBuffer.h"
 #include "mozilla/TextUtils.h"
@@ -21,6 +25,10 @@
 #include "nsReadableUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
+
+#ifdef MOZ_MEMORY
+#  include "mozmemory.h"
+#endif
 
 #define CONVERSION_ITERATIONS 50000
 
@@ -2414,6 +2422,90 @@ TEST_F(Strings, printf) {
 // We don't need these macros following the printf test.
 #undef verify_printf_strings
 #undef create_printf_strings
+
+#ifdef MOZ_MEMORY
+// mozjemalloc reserves CHUNK_CEILING(size + page size) for huge allocations,
+// so an allocation of a whole number of MiB reserves an extra MiB. Large
+// strings stop 16 KiB short of whole MiB sizes when the wanted size still
+// fits, and keep the plain rounded size otherwise.
+template <typename T>
+static void HugeBufferSizesHelper() {
+  using size_type = typename nsTString<T>::size_type;
+  constexpr size_t margin = 16_KiB;
+  // Sizes in bytes, including the header, around which to test, and to grow
+  // from so that the minimum growth takes part in the rounding.
+  constexpr size_t boundaries[] = {1_MiB,  2_MiB,  4_MiB,  8_MiB, 9_MiB,
+                                   16_MiB, 17_MiB, 32_MiB, 33_MiB};
+  constexpr ptrdiff_t offsets[] = {-32768, -16385, -16384, -16383,
+                                   -1,     0,      1,      16384};
+  constexpr size_t initialSizes[] = {0,           12345,        1_MiB - 5000,
+                                     3_MiB + 777, 9_MiB + 4321, 15_MiB - 3};
+
+  const size_t header = sizeof(mozilla::StringBuffer);
+  const size_type extra = header / sizeof(T) + 1;
+  auto toCapacity = [&](size_t aBytes) -> size_type {
+    return (aBytes - header) / sizeof(T) - 1;
+  };
+
+  for (size_t initial : initialSizes) {
+    for (size_t boundary : boundaries) {
+      for (ptrdiff_t offset : offsets) {
+        nsTString<T> s;
+        size_type curCapacity = 0;
+        if (initial) {
+          auto handle = s.BulkWrite(toCapacity(initial), 0, false);
+          ASSERT_TRUE(handle.isOk());
+          curCapacity = handle.inspect().Length();
+        }
+
+        size_type capacity = toCapacity(boundary + offset);
+        if (capacity <= curCapacity) {
+          continue;
+        }
+
+        size_type wanted;
+        size_type old;
+        if (capacity >= 8 * 1024 * 1024) {
+          size_type minNewCapacity = curCapacity + (curCapacity >> 3);
+          wanted = std::max(capacity, minNewCapacity) + extra;
+          old = 1_MiB * ((wanted + 1_MiB - 1) / 1_MiB);
+        } else {
+          wanted = capacity + extra;
+          old = mozilla::RoundUpPow2(wanted);
+        }
+        size_t wantedBytes = wanted * sizeof(T);
+        size_t oldBytes = old * sizeof(T);
+
+        auto handle = s.BulkWrite(capacity, 0, false);
+        ASSERT_TRUE(handle.isOk());
+        size_t allocated = header + (handle.inspect().Length() + 1) * sizeof(T);
+        const void* buffer =
+            mozilla::StringBuffer::FromData(handle.inspect().Elements());
+
+        SCOPED_TRACE(testing::Message()
+                     << "initial " << initial << ", wanted " << wantedBytes
+                     << ", old " << oldBytes << ", allocated " << allocated);
+        jemalloc_ptr_info_t info;
+        jemalloc_ptr_info(buffer, &info);
+        ASSERT_EQ(info.tag, TagLiveAlloc);
+        EXPECT_EQ(info.addr, buffer);
+        EXPECT_EQ(info.size, allocated);
+
+        EXPECT_GE(allocated, wantedBytes);
+        if (wantedBytes + margin <= oldBytes) {
+          EXPECT_EQ(allocated, oldBytes - margin);
+          EXPECT_NE(allocated % 1_MiB, 0u);
+        } else {
+          EXPECT_EQ(allocated, oldBytes);
+        }
+      }
+    }
+  }
+}
+
+TEST_F(Strings, HugeBufferSizes) { HugeBufferSizesHelper<char>(); }
+TEST_F(Strings, HugeBufferSizesW) { HugeBufferSizesHelper<char16_t>(); }
+#endif
 
 TEST(String, SpaceshipCompare)
 {
