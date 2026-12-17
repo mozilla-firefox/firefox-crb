@@ -46,7 +46,10 @@ add_setup(async function () {
 
 async function ensureIcon(tab, expectedIcon) {
   let response = await fetch(expectedIcon);
-  const expectedType = response.headers.get("content-type");
+  // The type of a packaged icon isn't passed to the content process.
+  const expectedType = expectedIcon.startsWith("resource:")
+    ? ""
+    : response.headers.get("content-type");
   let blobURL = await SpecialPowers.spawn(
     tab.linkedBrowser,
     [expectedIcon],
@@ -56,14 +59,16 @@ async function ensureIcon(tab, expectedIcon) {
       let computedStyle = content.window.getComputedStyle(
         content.document.body
       );
+      // The content process gets a copy of the data of these.
+      let isCopied = /^(?:blob|resource):/.test(icon);
       await ContentTaskUtils.waitForCondition(() => {
         let value = computedStyle.getPropertyValue("--newtab-search-icon");
-        return icon.startsWith("blob:")
+        return isCopied
           ? value.startsWith("url(blob:")
           : value == `url(${icon})`;
       }, "Search icon not updated");
 
-      if (icon.startsWith("blob:")) {
+      if (isCopied) {
         // We don't check the data here as `browser_contentSearch.js` performs
         // those checks.
         Assert.ok(
@@ -88,7 +93,7 @@ async function ensureIcon(tab, expectedIcon) {
   if (blobURL) {
     try {
       response = await fetch(blobURL);
-      const type = response.headers.get("content-type");
+      const type = response.headers.get("content-type") || "";
       Assert.equal(type, expectedType, "Should have the correct MIME type");
     } catch (error) {
       console.error("Error retrieving url: ", error);

@@ -122,18 +122,29 @@ class IconHandler {
   }
 
   /**
-   * Creates an object URL for the icon of the given record.
+   * Creates a URL for the icon of the given record.
    *
    * @param {object} iconRecord
    *   The record of the icon.
    * @returns {Promise<?string>}
-   *   An object URL that can be used to reference the contents of the specified
-   *   source object or null of there is no icon with the supplied width.
+   *   The URL of the icon if it is packaged with the application, otherwise an
+   *   object URL that can be used to reference the contents of the specified
+   *   source object, or null of there is no icon with the supplied width.
    */
   async createIconObjectURL(iconRecord) {
     let iconData = await this.#getIconData(iconRecord);
     if (!iconData) {
       return null;
+    }
+    // An icon that is packaged with the application is referenced by its own
+    // URL, so that it is treated like any other image that ships with the
+    // application. The packaged files have no file extension, and the type of
+    // an SVG image can't be determined from its content.
+    if (
+      iconData.dumpURL &&
+      iconData.record.attachment.mimetype != "image/svg+xml"
+    ) {
+      return iconData.dumpURL;
     }
     return URL.createObjectURL(
       new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
@@ -164,7 +175,7 @@ class IconHandler {
    *
    * @param {object} iconRecord
    *   The record of the icon.
-   * @returns {Promise<?{buffer: ArrayBuffer, record: object}>}
+   * @returns {Promise<?{buffer: ArrayBuffer, record: object, dumpURL?: string}>}
    */
   async #getIconData(iconRecord) {
     let iconData;

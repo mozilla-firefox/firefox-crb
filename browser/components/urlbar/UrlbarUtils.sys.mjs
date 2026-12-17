@@ -364,8 +364,10 @@ export var UrlbarUtils = {
   /**
    * Returns an engine's icon URL in a form the view can load. A config
    * engine's icon is a blob URL, which only resolves in the process that
-   * created it, and an add-on engine's is a moz-extension URL, which a content
-   * document may not load, so a view in a content process gets a data URL.
+   * created it, or the resource URL of an icon that is packaged with the
+   * application, and an add-on engine's is a moz-extension URL. A content
+   * document may not load the latter two, so a view in a content process gets
+   * a data URL.
    *
    * @param {SearchEngine} engine The engine whose icon to return.
    * @param {UrlbarParentController} [controller]
@@ -379,7 +381,7 @@ export var UrlbarUtils = {
     let url = await engine.getIconURL();
     if (
       !controller?.rendersInContentProcess ||
-      !/^(?:blob|moz-extension):/.test(url ?? "")
+      !/^(?:blob|moz-extension|resource):/.test(url ?? "")
     ) {
       return url;
     }

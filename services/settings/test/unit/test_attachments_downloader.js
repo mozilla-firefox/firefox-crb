@@ -449,6 +449,13 @@ add_task(async function test_download_from_dump() {
     );
     Assert.deepEqual(result.record, expectedRecord, "expected record for dump");
     Assert.equal(result._source, expectedSource, "expected source of dump");
+    Assert.equal(
+      result.dumpURL,
+      expectedSource.startsWith("dump")
+        ? `resource://rs-downloader-test/settings/dump-bucket/dump-collection/${RECORD_OF_DUMP.id}`
+        : undefined,
+      "expected URL of dump"
+    );
   }
 
   // If record matches, should happen before network request.

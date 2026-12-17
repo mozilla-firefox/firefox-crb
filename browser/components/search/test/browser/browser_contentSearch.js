@@ -508,14 +508,16 @@ async function iconDataFromURI(uri) {
     return "chrome://browser/skin/search-engine-placeholder.png";
   }
 
-  if (!uri.startsWith("data:") && !uri.startsWith("blob:")) {
+  if (!/^(?:data|blob|resource):/.test(uri)) {
     plainURIIconTested = true;
     return uri;
   }
 
   try {
     const response = await fetch(uri);
-    const mimeType = response.headers.get("Content-Type") || "";
+    const mimeType = uri.startsWith("resource:")
+      ? ""
+      : response.headers.get("Content-Type") || "";
     const data = await response.arrayBuffer();
     arrayBufferIconTested = true;
     return { icon: data, mimeType };
