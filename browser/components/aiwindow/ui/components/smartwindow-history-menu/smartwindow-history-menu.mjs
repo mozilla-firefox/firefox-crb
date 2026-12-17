@@ -29,11 +29,15 @@ const FULLPAGE_MORE_MENU_ID = "fullpage-more-menu";
  *
  * @property {"sidebar"|"fullpage"} mode - Layout to render.
  * @property {RecentChat[]} recentChats - Recent conversations to list.
+ * @property {?("toolbar"|"sidebar")} suggestionsMode - Where the
+ *   page's suggestions show, offered as a submenu in the sidebar, or null to
+ *   leave it out. Choosing one dispatches set-suggestions (detail `{ mode }`).
  */
 export class SmartwindowHistoryMenu extends MozLitElement {
   static properties = {
     mode: { type: String, reflect: true },
     recentChats: { type: Array },
+    suggestionsMode: { type: String },
     view: { type: String, state: true },
   };
 
@@ -84,6 +88,11 @@ export class SmartwindowHistoryMenu extends MozLitElement {
     this.view = "main";
   }
 
+  #onSuggestionsNavClick(event) {
+    event.stopPropagation();
+    this.view = "suggestions";
+  }
+
   /**
    * @param {RecentChat} chat
    */
@@ -124,6 +133,13 @@ export class SmartwindowHistoryMenu extends MozLitElement {
         data-l10n-id="aiwindow-history-menu-chat-history"
         @click=${this.#onChatHistoryNavClick}
       ></panel-item>
+      ${this.suggestionsMode
+        ? html`<panel-item
+            class="history-menu-nav"
+            @click=${this.#onSuggestionsNavClick}
+            data-l10n-id="smart-actions-placement"
+          ></panel-item>`
+        : ""}
       <panel-item
         data-l10n-id="aiwindow-history-menu-settings"
         @click=${this.#onOpenSettings}
@@ -131,7 +147,29 @@ export class SmartwindowHistoryMenu extends MozLitElement {
     `;
   }
 
-  #chatHistoryViewTemplate() {
+  #suggestionsViewTemplate() {
+    return html`
+      ${this.#subviewHeaderTemplate("smart-actions-placement")}
+      <hr />
+      ${[
+        ["toolbar", "smart-actions-placement-toolbar"],
+        ["sidebar", "smart-actions-placement-sidebar"],
+      ].map(
+        ([mode, l10nId]) =>
+          html`<panel-item
+            ?checked=${this.suggestionsMode === mode}
+            @click=${() => this.#dispatch("set-suggestions", { mode })}
+            data-l10n-id=${l10nId}
+            type="checkbox"
+          ></panel-item>`
+      )}
+    `;
+  }
+
+  /**
+   * @param {string} titleL10nId
+   */
+  #subviewHeaderTemplate(titleL10nId) {
     return html`
       <div class="history-menu-header">
         <moz-button
@@ -144,9 +182,15 @@ export class SmartwindowHistoryMenu extends MozLitElement {
         ></moz-button>
         <span
           class="history-menu-header-title"
-          data-l10n-id="aiwindow-history-menu-chat-history"
+          data-l10n-id=${titleL10nId}
         ></span>
       </div>
+    `;
+  }
+
+  #chatHistoryViewTemplate() {
+    return html`
+      ${this.#subviewHeaderTemplate("aiwindow-history-menu-chat-history")}
       <hr />
       ${this.#recentChatsListTemplate()}
     `;
@@ -167,9 +211,10 @@ export class SmartwindowHistoryMenu extends MozLitElement {
         class="history-menu"
         @shown=${this.#onSidebarMenuShown}
       >
-        ${this.view === "chats"
-          ? this.#chatHistoryViewTemplate()
-          : this.#mainViewTemplate()}
+        ${{
+          chats: () => this.#chatHistoryViewTemplate(),
+          suggestions: () => this.#suggestionsViewTemplate(),
+        }[this.view]?.() ?? this.#mainViewTemplate()}
       </panel-list>
     `;
   }
