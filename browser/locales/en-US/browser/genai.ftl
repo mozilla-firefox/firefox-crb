@@ -96,6 +96,7 @@ genai-shortcut-more-actions-button =
     .aria-label = More options
 genai-more-actions-panel =
     .aria-label = Choose which actions to show
+genai-more-actions-header = Show when you select text:
 # $provider (string) - name of the chatbot provider
 genai-more-actions-ai-provider =
     .label = Ask { $provider }
