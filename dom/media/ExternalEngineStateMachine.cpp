@@ -1843,13 +1843,10 @@ void ExternalEngineStateMachine::DecodeError(const MediaResult& aError) {
     DecodeError(MediaResult(NS_ERROR_DOM_MEDIA_NOT_SUPPORTED_ERR, message));
     return;
   }
-  if (aError != NS_ERROR_DOM_MEDIA_WAITING_FOR_DATA ||
-      aError != NS_ERROR_DOM_MEDIA_CANCELED) {
-    mHasFatalError = true;
-    // Playback cannot continue, so no engine gets the CDM again.
-    mPendingCDMProxy = nullptr;
-    mAppliedCDMProxy = nullptr;
-  }
+  mHasFatalError = true;
+  // Playback cannot continue, so no engine gets the CDM again.
+  mPendingCDMProxy = nullptr;
+  mAppliedCDMProxy = nullptr;
   MediaDecoderStateMachineBase ::DecodeError(aError);
 }
 
