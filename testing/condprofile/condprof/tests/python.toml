@@ -13,6 +13,8 @@ subsuite = "condprof"
 
 ["test_client.py"]
 
+["test_client_cache.py"]
+
 ["test_creator.py"]
 
 ["test_customization.py"]
