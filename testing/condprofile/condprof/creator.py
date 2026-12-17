@@ -155,7 +155,8 @@ class ProfileCreator:
         if metadata.get("result", 0) != 0:
             logger.info("The scenario returned a bad exit code")
             raise Exception(metadata.get("result_message", "scenario error"))
-        self.changelog.append("update", **metadata)
+        if self.changelog is not None:
+            self.changelog.append("update", **metadata)
 
     def _delete_after_build(self, profile, patterns):
         root = Path(profile).resolve()
