@@ -7,6 +7,7 @@ const lazy = {};
 import {
   classMap,
   html,
+  live,
   nothing,
   when,
 } from "chrome://global/content/vendor/lit.all.mjs";
@@ -288,12 +289,26 @@ export class SidebarOpenTabs extends SidebarPage {
     `;
   }
 
+  /**
+   * While searching, groups are shown expanded so that their matching tabs are
+   * visible, and toggling a group does not change it in the tab strip. Once the
+   * search is cleared, each group goes back to its state in the tab strip.
+   *
+   * @param {object} group
+   * @param {Array} tabItems
+   * @param {boolean} isCurrent
+   * @returns {TemplateResult}
+   */
   #tabGroupTemplate(group, tabItems, isCurrent) {
     return html`<sidebar-tab-group
       label=${group.name || nothing}
+      data-l10n-id=${group.name ? nothing : "sidebar-tab-group-unnamed"}
       color=${group.color}
-      .expanded=${!group.collapsed}
+      .expanded=${this.searchQuery ? true : live(!group.collapsed)}
       @toggle=${e => {
+        if (this.searchQuery) {
+          return;
+        }
         group.tabElement.collapsed = !e.target.expanded;
         this.requestUpdate();
       }}
