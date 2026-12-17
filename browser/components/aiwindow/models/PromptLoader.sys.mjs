@@ -40,9 +40,19 @@ const lazy = XPCOMUtils.declareLazy({
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
   SmartWindowAvailability:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
+  customPrompts: {
+    pref: "browser.smartwindow.customPrompts",
+    default: "",
+    transform: value => {
+      try {
+        return JSON.parse(value) || {};
+      } catch {
+        return {};
+      }
+    },
+  },
 });
 
-const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
 const MODEL_CHOICE_PREF = "browser.smartwindow.firstrun.modelChoice";
 
 // Core modules that define the assistant; if either is missing
@@ -84,6 +94,8 @@ export const FEATURE_PURPOSES = Object.freeze({
   [MODEL_FEATURES.AGENT_MONITOR_SETUP]: PURPOSES.MONITOR,
   [MODEL_FEATURES.SEARCH_ANSWER_GENERATION]: PURPOSES.CHAT,
   [MODEL_FEATURES.AITAB]: PURPOSES.AITAB,
+  // TODO: Bug 2103986 - its own purpose once MLPA accepts one
+  [MODEL_FEATURES.SMART_ACTIONS]: PURPOSES.CHAT,
 });
 
 function getDefaultServiceType(feature) {
@@ -514,6 +526,7 @@ const MODEL_SOURCE_FEATURES = new Map([
   [MODEL_FEATURES.AITAB, MODEL_FEATURES.CHAT],
   [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION, MODEL_FEATURES.CHAT],
   [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION_STARTER, MODEL_FEATURES.CHAT],
+  [MODEL_FEATURES.SMART_ACTIONS, MODEL_FEATURES.CHAT],
 ]);
 
 /**
@@ -611,31 +624,28 @@ export async function buildConversation(feature, opts = {}) {
 // ===========================================================================
 
 /**
- * Load the prompt text for a feature. CHAT is assembled from v2 modular
- * records for the given model (`opts.model`, recoverable from the engine);
- * every other feature reads its prompt from the v1 main-config record.
- * Honors the `customPrompts` pref override.
+ * @param {string} feature - Feature identifier from MODEL_FEATURES.
+ * @returns {string} The configured prompt override, or an empty string.
+ */
+export function getCustomPrompt(feature) {
+  return lazy.customPrompts[feature] || "";
+}
+
+/**
+ * A custom prompt overrides the requested module, assembled chat prompt
+ * or legacy main-config prompt.
  *
  * @param {string} feature
  * @param {object} [opts]
- * @param {string} [opts.model] - Model to assemble the CHAT prompt for.
+ * @param {string} [opts.module] - Named v2 module to load.
+ * @param {string} [opts.model] - Model to resolve the module or chat prompt for.
  * @param {string} [opts.modelChoiceIdOverride]
  * @returns {Promise<{prompt: string, version: string}>}
  */
 export async function loadPrompt(feature, opts = {}) {
-  const customPromptsRaw = Services.prefs.getStringPref(
-    CUSTOM_PROMPTS_PREF,
-    ""
-  );
-  if (customPromptsRaw) {
-    try {
-      const override = JSON.parse(customPromptsRaw)?.[feature];
-      if (override) {
-        return { prompt: override, version: "" };
-      }
-    } catch (_e) {
-      // invalid JSON — fall through to RS
-    }
+  const override = getCustomPrompt(feature);
+  if (override) {
+    return { prompt: override, version: "" };
   }
 
   if (opts.module) {
@@ -648,7 +658,7 @@ export async function loadPrompt(feature, opts = {}) {
     return buildChatSystemPrompt(opts.model);
   }
 
-  // Every other feature still reads its prompt from the v1 main-config record.
+  // Legacy callers read the prompt from the v1 main-config record.
   const mainConfig = await selectFeatureConfig(feature, opts);
   if (!mainConfig.prompts) {
     const err = new Error(`No prompts field in record for feature: ${feature}`);
