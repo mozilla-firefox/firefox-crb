@@ -294,8 +294,17 @@ void ExternalEngineStateMachine::OnEngineInitSuccess() {
   // We just recovered from CDM process crash or a hardware reset, seek to
   // previous position.
   ReportRecoveryTelemetry(true);
-  SeekTarget target(mCurrentPosition.Ref(), SeekTarget::Type::Accurate);
-  SeekInternal(target, MediaDecoderEventVisibility::Suppressed);
+  if (!mPendingSeek.Exists()) {
+    // Seek back to the position before the recovery, which the page does not
+    // see.
+    MOZ_ASSERT(mPositionAtLastRecovery);
+    mPendingSeek.mTarget =
+        Some(SeekTarget(*mPositionAtLastRecovery, SeekTarget::Type::Accurate));
+    RefPtr<MediaDecoder::SeekPromise> p =
+        mPendingSeek.mPromise.Ensure(__func__);
+    mPendingSeek.mVisibility = MediaDecoderEventVisibility::Suppressed;
+  }
+  RunPendingSeek();
 }
 
 void ExternalEngineStateMachine::OnEngineInitFailure() {
@@ -452,32 +461,29 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::InvokeSeek(
         if (mState.IsShutdownEngine()) {
           return MediaDecoder::SeekPromise::CreateAndReject(true, __func__);
         }
+        // We don't support these type of seek, because they're depending on
+        // the implementation of the external engine, which might not be
+        // supported.
+        if (target.IsNextFrame() || target.IsVideoOnly()) {
+          return MediaDecoder::SeekPromise::CreateAndReject(true, __func__);
+        }
+        // The page sees the seek start now, even if the engine is not ready
+        // and runs the seek later.
+        mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
         if (!mIsEngineReady) {
           LOG("Can't perform seek ({}) now, add a pending seek task",
               target.GetTime().ToMicroseconds());
           // We haven't added any pending seek before
           if (mPendingSeek.mPromise.IsEmpty()) {
-            mPendingTasks.AppendElement(NS_NewRunnableFunction(
-                "ExternalEngineStateMachine::InvokeSeek",
-                [self = RefPtr{this}, this] {
-                  if (!mPendingSeek.Exists()) {
-                    return;
-                  }
-                  Seek(*mPendingSeek.mTarget)
-                      ->Then(OwnerThread(), __func__,
-                             [self = RefPtr{this},
-                              this](const MediaDecoder::SeekPromise::
-                                        ResolveOrRejectValue& aVal) {
-                               mPendingSeekRequest.Complete();
-                               if (aVal.IsResolve()) {
-                                 mPendingSeek.Resolve(__func__);
-                               } else {
-                                 mPendingSeek.RejectIfExists(__func__);
-                               }
-                               mPendingSeek = SeekJob();
-                             })
-                      ->Track(mPendingSeekRequest);
-                }));
+            // A recovery that starts before this task runs resumes the
+            // pending seek itself once the engine is ready.
+            mPendingTasks.AppendElement(
+                NS_NewRunnableFunction("ExternalEngineStateMachine::InvokeSeek",
+                                       [self = RefPtr{this}, this] {
+                                         if (mIsEngineReady) {
+                                           RunPendingSeek();
+                                         }
+                                       }));
           } else {
             // Reject previous pending promise, as we will create a new one
             LOG("Replace previous pending seek with a new one");
@@ -485,6 +491,7 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::InvokeSeek(
             mPendingSeekRequest.DisconnectIfExists();
           }
           mPendingSeek.mTarget = Some(target);
+          mPendingSeek.mVisibility = MediaDecoderEventVisibility::Observable;
           return mPendingSeek.mPromise.Ensure(__func__);
         }
         if (mPendingSeek.Exists()) {
@@ -502,17 +509,52 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::Seek(
   return SeekInternal(aTarget, MediaDecoderEventVisibility::Observable);
 }
 
+void ExternalEngineStateMachine::RunPendingSeek() {
+  AssertOnTaskQueue();
+  MOZ_ASSERT(mIsEngineReady);
+  if (!mPendingSeek.Exists() || mPendingSeekRequest.Exists()) {
+    return;
+  }
+  SeekInternal(*mPendingSeek.mTarget, mPendingSeek.mVisibility)
+      ->Then(OwnerThread(), __func__,
+             [self = RefPtr{this}, this](
+                 const MediaDecoder::SeekPromise::ResolveOrRejectValue& aVal) {
+               mPendingSeekRequest.Complete();
+               if (aVal.IsResolve()) {
+                 mPendingSeek.Resolve(__func__);
+               } else {
+                 mPendingSeek.RejectIfExists(__func__);
+               }
+               mPendingSeek = SeekJob();
+             })
+      ->Track(mPendingSeekRequest);
+}
+
+void ExternalEngineStateMachine::KeepSeekForRecovery() {
+  AssertOnTaskQueue();
+  auto* state = mState.AsSeekingData();
+  if (mPendingSeekRequest.Exists()) {
+    // Leaving the seeking state rejects the seek on the old engine. Ignore that
+    // result, so that mPendingSeek stays pending and runs again on the
+    // recreated engine.
+    mPendingSeekRequest.Disconnect();
+  } else if (state && state->mSeekJob.Exists()) {
+    MOZ_ASSERT(!mPendingSeek.Exists());
+    mPendingSeek = std::move(state->mSeekJob);
+  }
+  mPositionAtLastRecovery =
+      Some(mPendingSeek.Exists() ? mPendingSeek.mTarget->GetTime()
+                                 : mCurrentPosition.Ref());
+  LOG("Keep seek for recovery, position={}, pendingSeek={}",
+      mPositionAtLastRecovery->ToMicroseconds(), mPendingSeek.Exists());
+}
+
 RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::SeekInternal(
     const SeekTarget& aTarget, MediaDecoderEventVisibility aVisibility) {
   AssertOnTaskQueue();
   if (!mState.IsRunningEngine() && !mState.IsSeekingData() &&
       !mState.IsRecoverEngine()) {
     MOZ_ASSERT(false, "Can't seek due to unsupported state.");
-    return MediaDecoder::SeekPromise::CreateAndReject(true, __func__);
-  }
-  // We don't support these type of seek, because they're depending on the
-  // implementation of the external engine, which might not be supported.
-  if (aTarget.IsNextFrame() || aTarget.IsVideoOnly()) {
     return MediaDecoder::SeekPromise::CreateAndReject(true, __func__);
   }
   if (IsBeingProfiledOrLogEnabled()) {
@@ -533,9 +575,6 @@ RefPtr<MediaDecoder::SeekPromise> ExternalEngineStateMachine::SeekInternal(
   // Update related status. A recovery seek is internal and only restores the
   // position, so the page sees it as buffering rather than as a seek.
   mSentPlaybackEndedEvent = false;
-  if (aVisibility == MediaDecoderEventVisibility::Observable) {
-    mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
-  }
   mOnNextFrameStatus.Notify(NextFrameStatusWhileSeeking(aVisibility));
 
   // Notify the external playback engine about seeking. After the engine changes
@@ -1170,7 +1209,11 @@ void ExternalEngineStateMachine::OnLoadedData() {
   if (!mSentFirstFrameLoadedEvent) {
     OnLoadedFirstFrame();
   }
-  mOnNextFrameStatus.Notify(MediaDecoderOwner::NEXT_FRAME_AVAILABLE);
+  // The seek completion reports the next frame. A report before it would
+  // raise the ready state while the page still seeks.
+  if (!mState.IsSeekingData()) {
+    mOnNextFrameStatus.Notify(MediaDecoderOwner::NEXT_FRAME_AVAILABLE);
+  }
 }
 
 void ExternalEngineStateMachine::OnWaiting() {
@@ -1457,6 +1500,7 @@ void ExternalEngineStateMachine::RecoverFromCDMProcessCrashIfNeeded() {
     PROFILER_MARKER_TEXT("EESM::RecoverFromCDMProcessCrashIfNeeded",
                          MEDIA_PLAYBACK, {}, msg);
   }
+  mPositionAtLastRecovery = Some(mCurrentPosition.Ref());
   mIsEngineReady = false;
   ChangeStateTo(State::RecoverEngine);
   if (HasVideo()) {
@@ -1503,7 +1547,7 @@ void ExternalEngineStateMachine::RecoverFromHardwareReset() {
                     platformError));
     return;
   }
-  mPositionAtLastRecovery = Some(mCurrentPosition.Ref());
+  KeepSeekForRecovery();
   mRecoveryCountWithoutProgress++;
   if (IsBeingProfiledOrLogEnabled()) {
     nsPrintfCString msg(
@@ -1562,7 +1606,18 @@ bool ExternalEngineStateMachine::HasPlaybackProgressSinceLastRecovery() const {
   // Unlike Chromium, a move back, from a seek or a loop, also counts as
   // progress.
   constexpr auto kMinProgress = media::TimeUnit::FromMilliseconds(100);
-  const media::TimeUnit position = mCurrentPosition.Ref();
+  // A seek moves the current position only when it completes, so a reset
+  // during a seek compares with the seek target.
+  media::TimeUnit position = mCurrentPosition.Ref();
+  if (mPendingSeek.Exists()) {
+    position = mPendingSeek.mTarget->GetTime();
+  } else if (mState.IsSeekingData()) {
+    const media::TimeUnit target =
+        mState.mData.as<StateObject::SeekingData>().GetTargetTime();
+    if (target.IsValid()) {
+      position = target;
+    }
+  }
   const media::TimeUnit last = *mPositionAtLastRecovery;
   return (position > last ? position - last : last - position) > kMinProgress;
 }
