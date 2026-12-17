@@ -2544,7 +2544,7 @@ pref("browser.smartwindow.autoTabGrouping.minCandidateTabs", 2);
 pref("browser.smartwindow.autoTabGrouping.maxCandidateTabs", 200);
 pref("browser.smartwindow.autoTabGrouping.minCohesion", "0.15");
 pref("browser.smartwindow.autoTabGrouping.timeoutMs", 8000);
-pref("browser.smartwindow.autoTabGrouping.supportedRegions", '[["*",["en-*","fr-*"]]]');
+pref("browser.smartwindow.autoTabGrouping.supportedRegions", '[["*",["en-*","fr-*"]],["DE",["de-*"]]]');
 pref("browser.smartwindow.autoTabGrouping.nonEnglishThresholdInt", 550);
 pref("browser.smartwindow.autoTabGrouping.logLevel", "Warn");
 
@@ -2572,7 +2572,7 @@ pref("browser.smartwindow.smartformfill.maxTabs", 30);
 #ifdef NIGHTLY_BUILD
 pref("browser.smartwindow.aitab.supportedRegions", '[["*",["*"]]]');
 #else
-pref("browser.smartwindow.aitab.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]]]');
+pref("browser.smartwindow.aitab.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]],["DE",["de-*","en-*"]]]');
 #endif
 pref("browser.smartwindow.aitab.components", "");
 
@@ -2590,7 +2590,7 @@ pref("browser.smartwindow.manageTabs.includeChatTab", false);
 
 // Smart Window Agent
 pref("browser.smartwindow.agent.enabled", true);
-pref("browser.smartwindow.agent.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]],["FR",["fr-*","en-*"]]]');
+pref("browser.smartwindow.agent.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]],["FR",["fr-*","en-*"]],["DE",["de-*","en-*"]]]');
 // Toolbar button that opens the monitor creation panel (bug 2062113).
 pref("browser.smartwindow.agent.toolbar.enabled", true);
 // Announces the monitor agent as a new feature with a dot on the toolbar
