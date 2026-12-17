@@ -64,7 +64,8 @@ class Runner:
 
         # early checks to avoid extra work
         if self.customization != "all":
-            if find_customization(self.customization) is None:
+            path, _ = find_customization(self.customization, scenario=self.scenario)
+            if path is None:
                 raise OSError(f"Cannot find customization {self.customization!r}")
 
         if self.scenario != "all" and self.scenario not in scenarii:
