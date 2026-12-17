@@ -33,10 +33,12 @@ class ServiceWorkersWarning extends PureComponent {
       Localized(
         {
           id: "about-debugging-runtime-service-workers-not-compatible",
-          a: dom.a({
-            href: DOC_URL,
-            target: "_blank",
-          }),
+          elems: {
+            a: dom.a({
+              href: DOC_URL,
+              target: "_blank",
+            }),
+          },
         },
         dom.p(
           {
