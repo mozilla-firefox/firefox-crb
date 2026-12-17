@@ -2,6 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { sanitizeUntrustedContent } from "../ChatUtils.sys.mjs";
+import { MESSAGE_LENGTH_THRESHOLD } from "./MemoriesChatSource.sys.mjs";
+import { formatHistoryTitle } from "./MemoriesHistorySource.sys.mjs";
+
 /**
  * Cross-source sessionization for memory generation.
  *
@@ -245,6 +249,12 @@ function getMessageTimestampMs(msg) {
  *   Kind of record referenced.
  * @property {string} source_id
  *   Exact store primary key. Places keys are canonical decimal strings.
+ * @property {number} anchor_ms The record anchor in epoch milliseconds.
+ * @property {string} text The text to render for generation.
+ * @property {boolean} is_search Whether the source represents a search query.
+ * @property {?string} domain The browsing host, or null for chat.
+ * @property {number} [url_hash] The Places URL hash for a browsing record.
+ * @property {string} [conv_id] The conversation ID for a chat message.
  */
 
 /**
@@ -520,7 +530,33 @@ export function toAction(members) {
     start = Math.min(start, use.anchorMs);
     end = Math.max(end, use.anchorMs);
     timeSpent += use.activeMs ?? 0;
-    sources.push({ source_type: use.source_type, source_id: use.id });
+    const identity = {
+      source_type: use.source_type,
+      source_id: use.id,
+      anchor_ms: use.anchorMs,
+    };
+    if (use.source_type === "chat_message") {
+      sources.push({
+        ...identity,
+        text: use.text?.slice(0, MESSAGE_LENGTH_THRESHOLD) ?? "",
+        is_search: false,
+        domain: null,
+        conv_id: use.convId,
+      });
+    } else {
+      const domain = new URL(use.url).host;
+      const isSearch =
+        use.source_type === "places_visit" && use.searchQuery != null;
+      sources.push({
+        ...identity,
+        text: isSearch
+          ? sanitizeUntrustedContent(use.searchQuery, true)
+          : formatHistoryTitle(use.title, domain),
+        is_search: isSearch,
+        domain,
+        url_hash: use.urlHash,
+      });
+    }
   }
   return { started_at: start, ended_at: end, time_spent: timeSpent, sources };
 }
