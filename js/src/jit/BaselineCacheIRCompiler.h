@@ -168,6 +168,9 @@ class MOZ_RAII BaselineCacheIRCompiler : public CacheIRCompiler {
                                       ObjOperandId trapId, IdType id,
                                       uint32_t nargsAndFlags);
 
+  template <typename EmitAllocate>
+  bool emitNewGeneratorObjectShared(const EmitAllocate& emitAllocate);
+
   BaselineICPerfSpewer perfSpewer_;
 
  public:

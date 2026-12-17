@@ -266,6 +266,9 @@ class CodeGenerator final : public CodeGeneratorSpecific {
 
   void emitInstanceOf(LInstruction* ins, Register protoReg);
 
+  template <class LNewGenerator>
+  void emitNewGeneratorObject(LNewGenerator* lir);
+
   void emitIteratorHasIndicesAndBranch(Register iterator, Register object,
                                        Register temp, Register temp2,
                                        Label* ifFalse);

@@ -2428,6 +2428,13 @@ bool IonCacheIRCompiler::emitNewGeneratorObjectResult(
   MOZ_CRASH("Generator ICs not used in ion");
 }
 
+bool IonCacheIRCompiler::emitNewAsyncFunctionGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    uint32_t promiseShapeOffset, gc::AllocKind promiseAllocKind) {
+  MOZ_CRASH("Generator ICs not used in ion");
+}
+
 bool IonCacheIRCompiler::emitNewFunctionCloneResult(uint32_t canonicalOffset,
                                                     gc::AllocKind allocKind,
                                                     uint32_t siteOffset) {

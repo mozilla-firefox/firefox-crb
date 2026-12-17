@@ -3501,6 +3501,18 @@
     stackStorageLength: UInt32Imm
     isAsyncGenerator: BoolImm
 
+- name: NewAsyncFunctionGeneratorObjectResult
+  shared: false
+  transpile: true
+  cost_estimate: 5
+  args:
+    allocKind: AllocKindImm
+    shape: ShapeField
+    stackStorageShape: ShapeField
+    stackStorageLength: UInt32Imm
+    promiseShape: ShapeField
+    promiseAllocKind: AllocKindImm
+
 - name: ConcatStringsResult
   shared: true
   transpile: true

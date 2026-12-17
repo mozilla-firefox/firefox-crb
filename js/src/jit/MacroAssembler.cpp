@@ -35,6 +35,7 @@
 #include "util/Unicode.h"
 #include "vm/ArgumentsObject.h"
 #include "vm/ArrayBufferViewObject.h"
+#include "vm/AsyncFunction.h"
 #include "vm/AsyncIteration.h"
 #include "vm/BoundFunctionObject.h"
 #include "vm/DateObject.h"
@@ -45,6 +46,7 @@
 #include "vm/Iteration.h"
 #include "vm/JSContext.h"
 #include "vm/JSFunction.h"
+#include "vm/PromiseObject.h"
 #include "vm/StringType.h"
 #include "vm/TypedArrayObject.h"
 #include "wasm/WasmBuiltins.h"
@@ -649,9 +651,9 @@ static void LoadGeneratorShape(MacroAssembler& masm, ImmGCPtr shape,
 }
 
 template <typename ShapeOperand>
-void MacroAssembler::createGeneratorObject(
+void MacroAssembler::allocateGeneratorAndStackStorage(
     Register result, Register temp0, Register temp1, Register temp2,
-    bool isAsyncGenerator, gc::AllocKind allocKind, ShapeOperand shape,
+    const JSClass* clasp, gc::AllocKind allocKind, ShapeOperand shape,
     ShapeOperand stackStorageShape, uint32_t stackStorageLength, Label* fail,
     const AllocSiteInput& allocSite) {
   gc::AllocKind stackStorageAllocKind = GuessArrayGCKind(stackStorageLength);
@@ -670,8 +672,6 @@ void MacroAssembler::createGeneratorObject(
                                allocSite);
   AssertGeneratorObjectInNursery(*this, stackStorage, temp2);
 
-  const JSClass* clasp = isAsyncGenerator ? &AsyncGeneratorObject::class_
-                                          : &GeneratorObject::class_;
   uint32_t numReservedSlots = JSCLASS_RESERVED_SLOTS(clasp);
   MOZ_RELEASE_ASSERT(numReservedSlots <= GetGCKindSlots(allocKind));
 
@@ -686,6 +686,19 @@ void MacroAssembler::createGeneratorObject(
       Address(result, AbstractGeneratorObject::offsetOfStackStorageSlot()));
   storeValue(UndefinedValue(),
              Address(result, AbstractGeneratorObject::offsetOfArgsObjSlot()));
+}
+
+template <typename ShapeOperand>
+void MacroAssembler::createGeneratorObject(
+    Register result, Register temp0, Register temp1, Register temp2,
+    bool isAsyncGenerator, gc::AllocKind allocKind, ShapeOperand shape,
+    ShapeOperand stackStorageShape, uint32_t stackStorageLength, Label* fail,
+    const AllocSiteInput& allocSite) {
+  const JSClass* clasp = isAsyncGenerator ? &AsyncGeneratorObject::class_
+                                          : &GeneratorObject::class_;
+  allocateGeneratorAndStackStorage(result, temp0, temp1, temp2, clasp,
+                                   allocKind, shape, stackStorageShape,
+                                   stackStorageLength, fail, allocSite);
   storeValue(
       UndefinedValue(),
       Address(result, AbstractGeneratorObject::offsetOfResumeIndexSlot()));
@@ -712,6 +725,57 @@ template void MacroAssembler::createGeneratorObject<ImmGCPtr>(
     Register result, Register temp0, Register temp1, Register temp2,
     bool isAsyncGenerator, gc::AllocKind allocKind, ImmGCPtr shape,
     ImmGCPtr stackStorageShape, uint32_t stackStorageLength, Label* fail,
+    const AllocSiteInput& allocSite);
+
+template <typename ShapeOperand>
+void MacroAssembler::createAsyncFunctionGeneratorObject(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, ShapeOperand shape, ShapeOperand stackStorageShape,
+    uint32_t stackStorageLength, ShapeOperand promiseShape,
+    gc::AllocKind promiseAllocKind, Label* fail,
+    const AllocSiteInput& allocSite) {
+  allocateGeneratorAndStackStorage(
+      result, temp0, temp1, temp2, &AsyncFunctionGeneratorObject::class_,
+      allocKind, shape, stackStorageShape, stackStorageLength, fail, allocSite);
+  storeValue(
+      Int32Value(AbstractGeneratorObject::RESUME_INDEX_RUNNING),
+      Address(result, AbstractGeneratorObject::offsetOfResumeIndexSlot()));
+
+  uint32_t promiseReservedSlots =
+      JSCLASS_RESERVED_SLOTS(&PromiseObject::class_);
+  MOZ_RELEASE_ASSERT(promiseReservedSlots <= GetGCKindSlots(promiseAllocKind));
+  MOZ_RELEASE_ASSERT(
+      shouldNurseryAllocate(promiseAllocKind, gc::Heap::Default));
+
+  Register promise = temp0;
+  LoadGeneratorShape(*this, promiseShape, temp1);
+  createPlainGCObject(promise, temp1, temp2, temp1, promiseReservedSlots, 0,
+                      promiseAllocKind, gc::Heap::Default, fail, allocSite,
+                      /* initContents = */ false);
+  AssertGeneratorObjectInNursery(*this, promise, temp2);
+  storeValue(
+      Int32Value(PROMISE_FLAG_DEFAULT_RESOLVING_FUNCTIONS | PROMISE_FLAG_ASYNC),
+      Address(promise, PromiseObject::offsetOfFlagsSlot()));
+  static_assert(PromiseObject::FLAGS_SLOT.index() == 0);
+  fillSlotsWithUndefined(Address(promise, NativeObject::getFixedSlotOffset(1)),
+                         temp2, 1, promiseReservedSlots);
+  storeValue(
+      JSVAL_TYPE_OBJECT, promise,
+      Address(result, AsyncFunctionGeneratorObject::offsetOfPromiseSlot()));
+}
+
+template void MacroAssembler::createAsyncFunctionGeneratorObject<Address>(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, Address shape, Address stackStorageShape,
+    uint32_t stackStorageLength, Address promiseShape,
+    gc::AllocKind promiseAllocKind, Label* fail,
+    const AllocSiteInput& allocSite);
+
+template void MacroAssembler::createAsyncFunctionGeneratorObject<ImmGCPtr>(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, ImmGCPtr shape, ImmGCPtr stackStorageShape,
+    uint32_t stackStorageLength, ImmGCPtr promiseShape,
+    gc::AllocKind promiseAllocKind, Label* fail,
     const AllocSiteInput& allocSite);
 
 // Inline version of Nursery::allocateString.

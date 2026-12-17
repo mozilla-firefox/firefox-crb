@@ -5979,6 +5979,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
                              gc::AllocKind allocKind, Label* fail);
   void allocateString(Register result, Register temp, gc::AllocKind allocKind,
                       gc::Heap initialHeap, Label* fail);
+  template <typename ShapeOperand>
+  void allocateGeneratorAndStackStorage(
+      Register result, Register temp0, Register temp1, Register temp2,
+      const JSClass* clasp, gc::AllocKind allocKind, ShapeOperand shape,
+      ShapeOperand stackStorageShape, uint32_t stackStorageLength, Label* fail,
+      const AllocSiteInput& allocSite);
   void nurseryAllocateBigInt(Register result, Register temp, Label* fail);
   void copySlotsFromTemplate(Register obj, Register temp,
                              const TemplateNativeObject& templateObj,
@@ -6032,6 +6038,13 @@ class MacroAssembler : public MacroAssemblerSpecific {
                              ShapeOperand stackStorageShape,
                              uint32_t stackStorageLength, Label* fail,
                              const AllocSiteInput& allocSite);
+  template <typename ShapeOperand>
+  void createAsyncFunctionGeneratorObject(
+      Register result, Register temp0, Register temp1, Register temp2,
+      gc::AllocKind allocKind, ShapeOperand shape,
+      ShapeOperand stackStorageShape, uint32_t stackStorageLength,
+      ShapeOperand promiseShape, gc::AllocKind promiseAllocKind, Label* fail,
+      const AllocSiteInput& allocSite);
 
   void initGCThing(Register obj, Register temp,
                    const TemplateObject& templateObj, bool initContents = true);

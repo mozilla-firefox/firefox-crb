@@ -22264,7 +22264,8 @@ void CodeGenerator::visitModuleGenerator(LModuleGenerator* lir) {
   callVM<Fn, CreateModuleGenerator>(lir);
 }
 
-void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
+template <class LNewGenerator>
+void CodeGenerator::emitNewGeneratorObject(LNewGenerator* lir) {
   Register callee = ToRegister(lir->callee());
   Register environmentChain = ToRegister(lir->environmentChain());
   Register output = ToRegister(lir->output());
@@ -22279,11 +22280,22 @@ void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
       lir, ArgList(callee, environmentChain, NullValue()),
       StoreRegisterTo(output));
 
-  masm.createGeneratorObject(
-      output, temp0, temp1, temp2, mir->isAsyncGenerator(), mir->allocKind(),
-      ImmGCPtr(mir->shape()), ImmGCPtr(mir->stackStorageShape()),
-      mir->stackStorageLength(), ool->entry(),
-      AllocSiteInput(gc::CatchAllAllocSite::Optimized));
+  if constexpr (std::is_same_v<LNewGenerator,
+                               LNewAsyncFunctionGeneratorObject>) {
+    // Promises created while async stack capture is enabled need debug info.
+    masm.branchIfAsyncStackCaptureEnabled(temp1, ool->entry());
+    masm.createAsyncFunctionGeneratorObject(
+        output, temp0, temp1, temp2, mir->allocKind(), ImmGCPtr(mir->shape()),
+        ImmGCPtr(mir->stackStorageShape()), mir->stackStorageLength(),
+        ImmGCPtr(mir->promiseShape()), mir->promiseAllocKind(), ool->entry(),
+        AllocSiteInput(gc::CatchAllAllocSite::Optimized));
+  } else {
+    masm.createGeneratorObject(
+        output, temp0, temp1, temp2, mir->isAsyncGenerator(), mir->allocKind(),
+        ImmGCPtr(mir->shape()), ImmGCPtr(mir->stackStorageShape()),
+        mir->stackStorageLength(), ool->entry(),
+        AllocSiteInput(gc::CatchAllAllocSite::Optimized));
+  }
   masm.storeValue(
       JSVAL_TYPE_OBJECT, callee,
       Address(output, AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()));
@@ -22292,6 +22304,15 @@ void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
       Address(output, AbstractGeneratorObject::offsetOfEnvironmentChainSlot()));
 
   masm.bind(ool->rejoin());
+}
+
+void CodeGenerator::visitNewGeneratorObject(LNewGeneratorObject* lir) {
+  emitNewGeneratorObject(lir);
+}
+
+void CodeGenerator::visitNewAsyncFunctionGeneratorObject(
+    LNewAsyncFunctionGeneratorObject* lir) {
+  emitNewGeneratorObject(lir);
 }
 
 void CodeGenerator::visitAsyncResolve(LAsyncResolve* lir) {

@@ -7466,6 +7466,23 @@ bool WarpCacheIRTranspiler::emitNewGeneratorObjectResult(
   return resumeAfter(ins);
 }
 
+bool WarpCacheIRTranspiler::emitNewAsyncFunctionGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    uint32_t promiseShapeOffset, gc::AllocKind promiseAllocKind) {
+  MDefinition* callee = getCallee();
+  MDefinition* env =
+      unboxObjectInfallible(currentBlock()->environmentChain(), IsMovable::Yes);
+
+  auto* ins = MNewAsyncFunctionGeneratorObject::New(
+      alloc(), callee, env, allocKind, shapeStubField(shapeOffset),
+      shapeStubField(stackStorageShapeOffset), stackStorageLength,
+      shapeStubField(promiseShapeOffset), promiseAllocKind);
+  addEffectful(ins);
+  pushResult(ins);
+  return resumeAfter(ins);
+}
+
 bool WarpCacheIRTranspiler::emitNewFunctionCloneResult(uint32_t canonicalOffset,
                                                        gc::AllocKind allocKind,
                                                        uint32_t siteOffset) {

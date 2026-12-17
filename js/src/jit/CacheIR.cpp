@@ -52,6 +52,7 @@
 #include "util/DifferentialTesting.h"
 #include "util/Unicode.h"
 #include "vm/ArrayBufferObject.h"
+#include "vm/AsyncFunction.h"
 #include "vm/AsyncIteration.h"
 #include "vm/BoundFunctionObject.h"
 #include "vm/BytecodeUtil.h"
@@ -17344,6 +17345,11 @@ static void AssertGeneratorMatchesStub(AbstractGeneratorObject* generator) {
     }
   };
 
+  PromiseObject* promise =
+      generator->is<AsyncFunctionGeneratorObject>()
+          ? generator->as<AsyncFunctionGeneratorObject>().promise()
+          : nullptr;
+
   assertFixedSlots(generator, [&](size_t offset) -> Value {
     if (offset == AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()) {
       return ObjectValue(generator->callee());
@@ -17363,10 +17369,36 @@ static void AssertGeneratorMatchesStub(AbstractGeneratorObject* generator) {
         return NullValue();
       }
     }
+    if (promise) {
+      if (offset == AbstractGeneratorObject::offsetOfResumeIndexSlot()) {
+        return Int32Value(AbstractGeneratorObject::RESUME_INDEX_RUNNING);
+      }
+      if (offset == AsyncFunctionGeneratorObject::offsetOfPromiseSlot()) {
+        return ObjectValue(*promise);
+      }
+    }
     return UndefinedValue();
   });
 
   MOZ_ASSERT(generator->stackStorage().getDenseInitializedLength() == 0);
+
+  if (promise) {
+    assertFixedSlots(promise, [&](size_t offset) -> Value {
+      if (offset == PromiseObject::offsetOfFlagsSlot()) {
+        return Int32Value(PROMISE_FLAG_DEFAULT_RESOLVING_FUNCTIONS |
+                          PROMISE_FLAG_ASYNC);
+      }
+      // The VM adds debug info while async stacks are captured, and the stub
+      // calls the VM then.
+      if (offset == NativeObject::getFixedSlotOffsetTyped(
+                        PromiseObject::DEBUG_INFO_SLOT)) {
+        const Value& debugInfo =
+            promise->getFixedSlotTyped(PromiseObject::DEBUG_INFO_SLOT);
+        return debugInfo.isObject() ? debugInfo : UndefinedValue();
+      }
+      return UndefinedValue();
+    });
+  }
 }
 #endif
 
@@ -17472,10 +17504,47 @@ AttachDecision NewGeneratorIRGenerator::tryAttachGeneratorObject() {
   return AttachDecision::Attach;
 }
 
+AttachDecision NewGeneratorIRGenerator::tryAttachAsyncFunction() {
+  if (!generator_->is<AsyncFunctionGeneratorObject>()) {
+    return AttachDecision::NoAction;
+  }
+
+  if (!canAllocateInline()) {
+    return AttachDecision::NoAction;
+  }
+
+#ifdef DEBUG
+  AssertGeneratorMatchesStub(generator_);
+  writer.assertNoAllocationMetadataBuilder(
+      cx_->realm()->addressOfHasAllocationMetadataBuilder());
+#endif
+
+  // Async functions always use the default prototype, so the stub needs no
+  // guards.
+  gc::AllocKind allocKind = generator_->allocKindForTenure();
+
+  PromiseObject* promise =
+      generator_->as<AsyncFunctionGeneratorObject>().promise();
+  gc::AllocKind promiseAllocKind = promise->allocKindForTenure();
+  CheckStubMatchesGeneratorLayout(generator_, allocKind);
+  MOZ_RELEASE_ASSERT(promise->slotSpan() ==
+                     JSCLASS_RESERVED_SLOTS(promise->getClass()));
+  MOZ_RELEASE_ASSERT(promiseAllocKind ==
+                     gc::GetGCObjectKind(promise->getClass()));
+
+  ArrayObject& stackStorage = generator_->stackStorage();
+  writer.newAsyncFunctionGeneratorObjectResult(
+      allocKind, generator_->shape(), stackStorage.shape(),
+      stackStorage.length(), promise->shape(), promiseAllocKind);
+  trackAttached("NewGenerator.AsyncFunction");
+  return AttachDecision::Attach;
+}
+
 AttachDecision NewGeneratorIRGenerator::tryAttachStub() {
   AutoAssertNoPendingException aanpe(cx_);
 
   TRY_ATTACH(tryAttachGeneratorObject());
+  TRY_ATTACH(tryAttachAsyncFunction());
 
   trackAttached(IRGenerator::NotAttached);
   return AttachDecision::NoAction;

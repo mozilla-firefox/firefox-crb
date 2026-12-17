@@ -1273,6 +1273,7 @@ class MOZ_RAII NewGeneratorIRGenerator : public IRGenerator {
   bool canAllocateInline() const;
 
   AttachDecision tryAttachGeneratorObject();
+  AttachDecision tryAttachAsyncFunction();
 
  public:
   NewGeneratorIRGenerator(JSContext* cx, HandleScript script, jsbytecode* pc,

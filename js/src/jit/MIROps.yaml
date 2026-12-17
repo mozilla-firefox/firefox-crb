@@ -4199,6 +4199,24 @@
   generate_lir: true
   lir_temps: 3
 
+- name: NewAsyncFunctionGeneratorObject
+  doc: |
+    Allocate an async function generator and its result promise, whose layouts
+    are known at compile time, inline.
+  operands:
+    callee: Object
+    environmentChain: Object
+  arguments:
+    allocKind: gc::AllocKind
+    shape: Shape*
+    stackStorageShape: Shape*
+    stackStorageLength: uint32_t
+    promiseShape: Shape*
+    promiseAllocKind: gc::AllocKind
+  result_type: Object
+  generate_lir: true
+  lir_temps: 3
+
 - name: CanSkipAwait
   operands:
     value: Value

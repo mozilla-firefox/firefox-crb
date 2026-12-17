@@ -3981,12 +3981,9 @@ bool BaselineCacheIRCompiler::emitNewFunctionCloneResult(
   return true;
 }
 
-bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
-    gc::AllocKind allocKind, uint32_t shapeOffset,
-    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
-    bool isAsyncGenerator) {
-  JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
-
+template <typename EmitAllocate>
+bool BaselineCacheIRCompiler::emitNewGeneratorObjectShared(
+    const EmitAllocate& emitAllocate) {
   AutoOutputRegister output(*this);
   AutoScratchRegisterMaybeOutput result(allocator, masm, output);
   AutoScratchRegister scratch0(allocator, masm);
@@ -3997,11 +3994,7 @@ bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
 
   Label done, fail;
 
-  masm.createGeneratorObject(
-      result, scratch0, scratch1, scratch2, isAsyncGenerator, allocKind,
-      stubAddress(shapeOffset), stubAddress(stackStorageShapeOffset),
-      stackStorageLength, &fail,
-      AllocSiteInput(gc::CatchAllAllocSite::Unknown));
+  emitAllocate(result, scratch0, scratch1, scratch2, &fail);
 
   Address calleeTokenAddr(baselineFrameReg(),
                           JitFrameLayout::offsetOfCalleeToken());
@@ -4037,6 +4030,40 @@ bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
   masm.bind(&done);
   masm.tagValue(JSVAL_TYPE_OBJECT, result, output.valueReg());
   return true;
+}
+
+bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    bool isAsyncGenerator) {
+  JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
+  auto allocate = [&](Register result, Register temp0, Register temp1,
+                      Register temp2, Label* fail) {
+    masm.createGeneratorObject(result, temp0, temp1, temp2, isAsyncGenerator,
+                               allocKind, stubAddress(shapeOffset),
+                               stubAddress(stackStorageShapeOffset),
+                               stackStorageLength, fail,
+                               AllocSiteInput(gc::CatchAllAllocSite::Unknown));
+  };
+  return emitNewGeneratorObjectShared(allocate);
+}
+
+bool BaselineCacheIRCompiler::emitNewAsyncFunctionGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength,
+    uint32_t promiseShapeOffset, gc::AllocKind promiseAllocKind) {
+  JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
+  auto allocate = [&](Register result, Register temp0, Register temp1,
+                      Register temp2, Label* fail) {
+    // Promises created while async stack capture is enabled need debug info.
+    masm.branchIfAsyncStackCaptureEnabled(temp1, fail);
+    masm.createAsyncFunctionGeneratorObject(
+        result, temp0, temp1, temp2, allocKind, stubAddress(shapeOffset),
+        stubAddress(stackStorageShapeOffset), stackStorageLength,
+        stubAddress(promiseShapeOffset), promiseAllocKind, fail,
+        AllocSiteInput(gc::CatchAllAllocSite::Unknown));
+  };
+  return emitNewGeneratorObjectShared(allocate);
 }
 
 bool BaselineCacheIRCompiler::emitCloseIterScriptedResult(
