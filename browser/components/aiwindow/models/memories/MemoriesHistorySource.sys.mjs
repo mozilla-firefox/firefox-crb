@@ -37,7 +37,7 @@ const SECONDS_PER_DAY = 86_400;
 
 // History fetch defaults
 const DEFAULT_MAX_RESULTS = 3000;
-const DEFAULT_PAGE_VIEWTIME = 5000;
+export const DEFAULT_PAGE_VIEWTIME = 5000;
 
 // Sessionization defaults
 const DEFAULT_GAP_SEC = 900;
@@ -306,21 +306,8 @@ export async function getRecentHistory(opts = {}) {
           const searchQuery = safeDecodeURIComponent(
             row.getResultByName("search_query") || ""
           );
-          const onlyTitle = row.getResultByName("title") || "";
-          let title;
-          if (onlyTitle) {
-            const sanitizedTitle = sanitizeTitle(onlyTitle);
-            title = sanitizedTitle + " | " + host;
-          } else {
-            title = onlyTitle;
-          }
-          if (
-            _mgr.matchAtWordBoundary({ text: title.toLowerCase() }) ||
-            _sensitiveInfoDetector.containsSensitiveInfo(title) ||
-            _sensitiveInfoDetector.containsSensitiveInfo(url) ||
-            _sensitiveInfoDetector.containsSensitiveKeywords(title) ||
-            _sensitiveInfoDetector.containsSensitiveKeywords(url)
-          ) {
+          const title = historyTitle(row.getResultByName("title"), host);
+          if (getHistoryPrivacyExclusion(title, url)) {
             continue;
           }
           const visitDateMicros = row.getResultByName("visit_date") || 0;
@@ -1213,6 +1200,26 @@ function detectSearchQuery(page) {
  */
 export function historyTitle(title, host) {
   return title ? sanitizeTitle(title) + " | " + host : "";
+}
+
+/**
+ * @param {string} title The formatted Places title before prompt truncation.
+ * @param {string} url The visited URL.
+ * @returns {?string} The privacy exclusion reason, if any.
+ */
+export function getHistoryPrivacyExclusion(title, url) {
+  if (_mgr.matchAtWordBoundary({ text: title.toLowerCase() })) {
+    return "blocklist";
+  }
+  if (
+    _sensitiveInfoDetector.containsSensitiveInfo(title) ||
+    _sensitiveInfoDetector.containsSensitiveInfo(url) ||
+    _sensitiveInfoDetector.containsSensitiveKeywords(title) ||
+    _sensitiveInfoDetector.containsSensitiveKeywords(url)
+  ) {
+    return "sensitive";
+  }
+  return null;
 }
 
 /**

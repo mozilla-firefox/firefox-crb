@@ -6,6 +6,9 @@ const { buildActions, getExclusion, groupUses, prepareUses } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessions.sys.mjs"
   );
+const { _setBlockListManagerForTesting } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
+);
 
 add_task(function test_prepare_uses_preserves_record_keys_and_evidence() {
   const visit = {
@@ -211,5 +214,69 @@ add_task(function test_build_actions_applies_v2_rules_and_exclusions() {
       },
       chatAction,
     ]
+  );
+});
+
+add_task(function test_production_exclusions() {
+  _setBlockListManagerForTesting({
+    matchAtWordBoundary: ({ text }) => /\bblockme\b/.test(text),
+  });
+
+  const visit = {
+    source_type: "places_visit",
+    id: "1",
+    url: "https://www.google.com/search?q=train",
+    title: "Train arrivals",
+    searchQuery: "train",
+    anchorMs: 1_000,
+  };
+  const interaction = { ...visit, source_type: "places_interaction" };
+  const cases = [
+    [{ ...visit, title: "blockme" }, "blocklist"],
+    [{ ...visit, title: "Card 4111 1111 1111 1111" }, "sensitive"],
+    [{ ...visit, title: null }, "no-title"],
+    [{ ...interaction, activeMs: 5_000 }, "short-view"],
+    [{ ...interaction, activeMs: 0 }, "short-view"],
+    [{ ...visit, searchQuery: "ab" }, "short-query"],
+    [{ ...visit, searchQuery: null }, "no-view-time"],
+    [
+      {
+        source_type: "chat_message",
+        id: "chat",
+        text: "a".repeat(1_001) + " Card 4111 1111 1111 1111",
+      },
+      "sensitive",
+    ],
+  ];
+  for (const [use, reason] of cases) {
+    Assert.equal(getExclusion(use, new Set()), reason);
+  }
+  const chat = { source_type: "chat_message", id: "safe", text: "Train times" };
+  Assert.equal(getExclusion(visit, new Set()), null);
+  Assert.equal(getExclusion(chat, new Set()), null);
+});
+
+add_task(function test_short_view_bridge_keeps_group_connected() {
+  const url = "https://trains.example/arrivals";
+  const records = {
+    visits: [],
+    interactions: [20_000, 3_000, 20_000].map((activeMs, index) => ({
+      id: String(index),
+      anchorMs: index * 600_000,
+      activeMs,
+      pageURL: url,
+      url,
+      title: "Train arrivals",
+      urlHash: 123,
+    })),
+    userMessages: [],
+    chatEvidence: [],
+  };
+  const actions = buildActions(records);
+  Assert.equal(actions.length, 1);
+  Assert.equal(actions[0].time_spent, 40_000);
+  Assert.deepEqual(
+    actions[0].sources.map(source => source.source_id),
+    ["0", "2"]
   );
 });
