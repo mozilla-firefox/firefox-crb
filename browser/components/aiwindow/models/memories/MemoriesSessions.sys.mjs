@@ -3,8 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { sanitizeUntrustedContent } from "../ChatUtils.sys.mjs";
-import { MESSAGE_LENGTH_THRESHOLD } from "./MemoriesChatSource.sys.mjs";
-import { formatHistoryTitle } from "./MemoriesHistorySource.sys.mjs";
+import {
+  getChatPrivacyExclusion,
+  MESSAGE_LENGTH_THRESHOLD,
+} from "./MemoriesChatSource.sys.mjs";
+import {
+  DEFAULT_PAGE_VIEWTIME,
+  formatHistoryTitle,
+  getHistoryPrivacyExclusion,
+  historyTitle,
+} from "./MemoriesHistorySource.sys.mjs";
 
 /**
  * Cross-source sessionization for memory generation.
@@ -512,7 +520,25 @@ export function getExclusion(use, redirectSourceIds) {
   if (redirectSourceIds.has(use.attachedVisitId)) {
     return "redirect-interaction";
   }
-  return null;
+  if (use.source_type === "chat_message") {
+    return getChatPrivacyExclusion(use.text);
+  }
+
+  const title = historyTitle(use.title, new URL(use.url).host);
+  const privacyExclusion = getHistoryPrivacyExclusion(title, use.url);
+  if (privacyExclusion) {
+    return privacyExclusion;
+  }
+  if (use.title == null) {
+    return "no-title";
+  }
+  if (use.source_type === "places_interaction") {
+    return use.activeMs <= DEFAULT_PAGE_VIEWTIME ? "short-view" : null;
+  }
+  if (use.searchQuery == null) {
+    return "no-view-time";
+  }
+  return use.searchQuery.length <= 2 ? "short-query" : null;
 }
 
 /**
