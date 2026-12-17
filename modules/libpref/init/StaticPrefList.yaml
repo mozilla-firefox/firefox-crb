@@ -8750,6 +8750,51 @@
   value: 512
   mirror: always
 
+# Limits the blob layers that the items of an <svg> are split into. Once the
+# blob images committed under an <svg> root go over the budget below, the
+# remaining items split the blob image less eagerly: an active preceding
+# sibling doesn't pull them out of the blob, and the size of shapes is compared
+# by area with gfx.webrender.blob.largeish-px. Under budget, a split is also
+# allowed whenever the blob image it ends is small. See
+# WebRenderCommandBuilder::ConservativeBlobSplits.
+- name: gfx.webrender.blob.split-budget
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
+# The blob area budget of an <svg> root, as a percentage of the visible area of
+# the root, clamped between the min-px and max-px prefs below.
+- name: gfx.webrender.blob.split-budget.relative-percent
+  type: RelaxedAtomicUint32
+  value: 200
+  mirror: always
+
+# Lower bound of the blob area budget of an <svg> root, in device pixels.
+- name: gfx.webrender.blob.split-budget.min-px
+  type: RelaxedAtomicUint32
+  value: 1048576
+  mirror: always
+
+# Upper bound of the blob area budget of an <svg> root, in device pixels.
+- name: gfx.webrender.blob.split-budget.max-px
+  type: RelaxedAtomicUint32
+  value: 8294400
+  mirror: always
+
+# Number of blob images under an <svg> root after which the budget is exceeded
+# regardless of their area.
+- name: gfx.webrender.blob.split-budget.max-blobs
+  type: RelaxedAtomicUint32
+  value: 8
+  mirror: always
+
+# A split that ends a blob image of at most this many device pixels is always
+# allowed while the split budget is enabled.
+- name: gfx.webrender.blob.split-budget.small-blob-px
+  type: RelaxedAtomicUint32
+  value: 16384
+  mirror: always
+
 # When true, an item in the middle of an SVG display list will be promoted to
 # an active WebRender display item more eagerly, even if it risks generating
 # a lot more blob layers.

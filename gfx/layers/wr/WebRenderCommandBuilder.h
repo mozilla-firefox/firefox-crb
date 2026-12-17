@@ -59,11 +59,14 @@ enum class ItemActivity : uint8_t {
 
 // The size heuristic for items WebRender can draw: aBounds (in
 // aAppUnitsPerDevPixel units, scaled by aScale) under a device pixel can't be
-// active, and only large ones or ones after an active sibling should be.
+// active, and only large ones or, unless aConservative is set, ones after an
+// active sibling should be. aSizeByArea compares the area instead of the
+// largest side when aConservative is set.
 ItemActivity AssessBoundsActivity(const nsRect& aBounds,
                                   int32_t aAppUnitsPerDevPixel,
                                   const gfx::MatrixScales& aScale,
-                                  bool aHasActivePrecedingSibling);
+                                  bool aHasActivePrecedingSibling,
+                                  bool aSizeByArea, bool aConservative);
 
 class WebRenderCommandBuilder final {
   typedef nsTHashSet<RefPtr<WebRenderUserData>> WebRenderUserDataRefTable;
@@ -371,6 +374,25 @@ class WebRenderCommandBuilder final {
   // True if the most recently build display list contained an svg that
   // we did grouping for.
   bool mContainsSVGGroup;
+
+  // The blob images committed under the <svg> root being grouped, measured
+  // against the gfx.webrender.blob.split-budget prefs.
+  struct SVGBlobBudget {
+    // Visible area of the root's group, in device pixels. Zero until the
+    // root's group is set up.
+    uint64_t mRootArea = 0;
+    // Sum of the visible areas of the committed blob images, in device
+    // pixels.
+    uint64_t mBlobArea = 0;
+    uint32_t mBlobCount = 0;
+  };
+  SVGBlobBudget mSVGBlobBudget;
+
+  // Whether the items of the current <svg> root split blob images
+  // conservatively, because the root went over its blob budget.
+  bool ConservativeBlobSplits() const;
+  // Counts a blob image of the current <svg> root against its budget.
+  void CommitBlobToBudget(const LayerIntRect& aRect);
 
   // Per display list build counters describing how much content went through
   // blob images. Reset in BuildWebRenderCommands and reported as a profiler
