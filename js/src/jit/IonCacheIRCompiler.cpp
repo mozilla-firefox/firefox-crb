@@ -2417,6 +2417,12 @@ bool IonCacheIRCompiler::emitNewPlainObjectResult(uint32_t numFixedSlots,
   MOZ_CRASH("NewObject ICs not used in ion");
 }
 
+bool IonCacheIRCompiler::emitNewGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength) {
+  MOZ_CRASH("Generator ICs not used in ion");
+}
+
 bool IonCacheIRCompiler::emitNewFunctionCloneResult(uint32_t canonicalOffset,
                                                     gc::AllocKind allocKind,
                                                     uint32_t siteOffset) {

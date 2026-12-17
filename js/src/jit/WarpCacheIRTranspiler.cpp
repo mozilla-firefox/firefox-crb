@@ -252,6 +252,8 @@ class MOZ_RAII WarpCacheIRTranspiler : public WarpBuilderShared {
 
   [[nodiscard]] bool emitTruthyResult(OperandId inputId);
 
+  MDefinition* getCallee();
+
   [[nodiscard]] bool emitNewIteratorResult(MNewIterator::Type type,
                                            uint32_t templateObjectOffset);
 
@@ -5090,6 +5092,15 @@ bool WarpCacheIRTranspiler::emitFrameIsConstructingResult() {
   return true;
 }
 
+MDefinition* WarpCacheIRTranspiler::getCallee() {
+  if (const CallInfo* callInfo = builder_->inlineCallInfo()) {
+    return callInfo->callee();
+  }
+  auto* ins = MCallee::New(alloc());
+  add(ins);
+  return ins;
+}
+
 bool WarpCacheIRTranspiler::emitNewIteratorResult(
     MNewIterator::Type type, uint32_t templateObjectOffset) {
   JSObject* templateObj = tenuredObjectStubField(templateObjectOffset);
@@ -7432,6 +7443,19 @@ bool WarpCacheIRTranspiler::emitNewArrayObjectResult(uint32_t length,
 
   pushResult(obj);
   return true;
+}
+
+bool WarpCacheIRTranspiler::emitNewGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength) {
+  MDefinition* callee = getCallee();
+  MDefinition* env =
+      unboxObjectInfallible(currentBlock()->environmentChain(), IsMovable::Yes);
+
+  auto* ins = MGenerator::New(alloc(), callee, env, constant(NullValue()));
+  addEffectful(ins);
+  pushResult(ins);
+  return resumeAfter(ins);
 }
 
 bool WarpCacheIRTranspiler::emitNewFunctionCloneResult(uint32_t canonicalOffset,
