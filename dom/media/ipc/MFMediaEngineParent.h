@@ -164,6 +164,10 @@ class MFMediaEngineParent final : public PMFMediaEngineParent {
   bool mDCompModeEnabled = false;
   bool mIsFrameServerMode = false;
 #ifdef MOZ_WMF_CDM
+  // True means this engine already asked to be recreated to recover protected
+  // playback. It asks only once, as the recreated engine replaces it.
+  bool mProtectedPlaybackRecoveryRequested = false;
+
   // True means this engine already reported an error injected by a test.
   bool mErrorInjectedForTesting = false;
 #endif
