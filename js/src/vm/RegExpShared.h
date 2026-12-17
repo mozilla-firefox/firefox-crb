@@ -225,7 +225,7 @@ class RegExpShared
   PlainObject* getGroupsTemplate() { return groupsTemplate_; }
 
   void tierUpTick();
-  bool markedForTierUp() const;
+  bool shouldUseNativeCode(const JSLinearString* input) const;
 
   void setByteCode(ByteCode* code, bool latin1) {
     compilation(latin1).byteCode = code;
