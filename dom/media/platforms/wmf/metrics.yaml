@@ -112,13 +112,14 @@ mfcdm:
     type: event
     description:
       Record an attempt to recover the media engine after a hardware context
-      reset, and whether the engine became ready again afterwards.
+      reset, and whether playback resumed afterwards.
     metadata:
       tags:
         - 'Core :: Audio/Video: Playback'
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2047749
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2097928
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101179
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2047749
     data_sensitivity:
@@ -127,7 +128,7 @@ mfcdm:
       - media-alerts@mozilla.com
     extra_keys:
       recovered:
-        description: Whether the engine became ready again after the recovery attempt
+        description: Whether playback resumed after the recovery attempt
         type: boolean
       attempts:
         description: The number of recovery attempts made in this recovery sequence

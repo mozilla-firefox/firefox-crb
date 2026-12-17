@@ -293,7 +293,6 @@ void ExternalEngineStateMachine::OnEngineInitSuccess() {
   }
   // We just recovered from CDM process crash or a hardware reset, seek to
   // previous position.
-  ReportRecoveryTelemetry(true);
   if (!mPendingSeek.Exists()) {
     // Seek back to the position before the recovery, which the page does not
     // see.
@@ -717,6 +716,10 @@ void ExternalEngineStateMachine::CheckIfSeekCompleted() {
       nsPrintfCString("currentTime %" PRId64,
                       mCurrentPosition.Ref().ToMicroseconds()));
   state->Resolve(__func__);
+  // A paused engine cannot advance, so the seek is the end of its recovery.
+  if (mRecoveryAttempts > 0 && mPlayState != MediaDecoder::PLAY_STATE_PLAYING) {
+    ReportRecoveryTelemetry(true);
+  }
   mOnPlaybackEvent.Notify(MediaPlaybackEvent::Invalidate);
   mOnNextFrameStatus.Notify(MediaDecoderOwner::NEXT_FRAME_AVAILABLE);
   StartRunningEngine();
@@ -758,6 +761,9 @@ RefPtr<ShutdownPromise> ExternalEngineStateMachine::Shutdown() {
   }
 
   LOG("Shutdown");
+  if (mRecoveryAttempts > 0) {
+    ReportRecoveryTelemetry(false);
+  }
   mIsEngineReady = false;
   ChangeStateTo(State::ShutdownEngine);
   ResetDecode();
@@ -1305,6 +1311,10 @@ void ExternalEngineStateMachine::OnTimeupdate() {
   if (mDuration.Ref().ref() < mCurrentPosition.Ref()) {
     mDuration = Some(mCurrentPosition.Ref());
   }
+  if (mRecoveryAttempts > 0 && mState.IsRunningEngine() &&
+      HasPlaybackProgressSinceLastRecovery()) {
+    ReportRecoveryTelemetry(true);
+  }
   if (IsBeingProfiledOrLogEnabled()) {
     nsPrintfCString msg("current time=%" PRId64 ", duration=%" PRId64,
                         mCurrentPosition.Ref().ToMicroseconds(),
@@ -1501,6 +1511,7 @@ void ExternalEngineStateMachine::RecoverFromCDMProcessCrashIfNeeded() {
                          MEDIA_PLAYBACK, {}, msg);
   }
   mPositionAtLastRecovery = Some(mCurrentPosition.Ref());
+  mRecoveryAttempts++;
   mIsEngineReady = false;
   ChangeStateTo(State::RecoverEngine);
   if (HasVideo()) {
@@ -1816,6 +1827,9 @@ void ExternalEngineStateMachine::ReportRecoveryTelemetry(bool aRecovered) {
 }
 
 void ExternalEngineStateMachine::DecodeError(const MediaResult& aError) {
+  if (mRecoveryAttempts > 0) {
+    ReportRecoveryTelemetry(false);
+  }
   // The normal state machine cannot use a Media Foundation CDM, so falling back
   // to it with one pending or applied would leave playback waiting for a key
   // forever.
