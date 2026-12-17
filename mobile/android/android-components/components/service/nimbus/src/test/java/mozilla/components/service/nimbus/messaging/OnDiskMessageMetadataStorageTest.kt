@@ -7,8 +7,13 @@
 package mozilla.components.service.nimbus.messaging
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,19 +23,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.mozilla.experiments.nimbus.NimbusEventStore
+import org.mozilla.experiments.nimbus.internal.NimbusException
 
 @RunWith(AndroidJUnit4::class)
 class OnDiskMessageMetadataStorageTest {
 
     private lateinit var storage: OnDiskMessageMetadataStorage
+    private val events: NimbusEventStore = mock()
 
     @Before
     fun setup() {
         storage = OnDiskMessageMetadataStorage(testContext)
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenReturn(CompletableDeferred(Unit))
     }
 
     @Test
@@ -61,7 +72,7 @@ class OnDiskMessageMetadataStorageTest {
 
         assertTrue(spiedStorage.metadataMap.isEmpty())
 
-        `when`(spiedStorage.writeToDisk()).then {}
+        `when`(spiedStorage.writeToDisk()).thenReturn(true)
 
         spiedStorage.addMetadata(Message.Metadata("id"))
 
@@ -73,7 +84,7 @@ class OnDiskMessageMetadataStorageTest {
     fun `WHEN calling updateMetadata THEN delegate to addMetadata`() = runTest {
         val spiedStorage = spy(storage)
         val metadata = Message.Metadata("id")
-        `when`(spiedStorage.writeToDisk()).then {}
+        `when`(spiedStorage.writeToDisk()).thenReturn(true)
 
         spiedStorage.updateMetadata(metadata)
 
@@ -86,14 +97,11 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
 
-        val expected =
-            """{"id":"id","displayCount":1,"pressed":false,"dismissed":false,"lastTimeShown":0,"latestBootIdentifier":"9"}"""
+        val expected = """{"id":"id","displayCount":1,"lastTimeShown":0,"latestBootIdentifier":"9"}"""
 
         assertEquals(expected, metadata.toJson())
     }
@@ -109,8 +117,6 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
@@ -129,12 +135,104 @@ class OnDiskMessageMetadataStorageTest {
             Message.Metadata(
                 id = "id",
                 displayCount = 1,
-                pressed = false,
-                dismissed = false,
                 lastTimeShown = 0L,
                 latestBootIdentifier = "9",
             )
 
         assertEquals(metadata, jsonArray.toMetadataMap()[metadata.id])
+    }
+
+    @Test
+    fun `WHEN metadata is written THEN it is written with the current version and read back`() = runTest {
+        val metadata = Message.Metadata(id = "id", displayCount = 1, lastTimeShown = 0L, latestBootIdentifier = "9")
+
+        storage.addMetadata(metadata)
+
+        assertEquals(CURRENT_VERSION, JSONObject(file().readText()).getInt("v"))
+        assertEquals(mapOf("id" to metadata), OnDiskMessageMetadataStorage(testContext).getMetadata())
+    }
+
+    @Test
+    fun `GIVEN a version 1 file WHEN migrating THEN the legacy flags are recorded as blocked events and dropped`() =
+        runTest {
+            file().writeText(LEGACY_JSON)
+
+            storage.migrate(this, events).join()
+
+            verify(events).recordEventOrThrow(1, "messaging.pressed.blocked")
+            verify(events).recordEventOrThrow(1, "messaging.dismissed.blocked")
+            verify(events, never()).recordEventOrThrow(1, "messaging.normal.blocked")
+            val json = JSONObject(file().readText())
+            assertEquals(CURRENT_VERSION, json.getInt("v"))
+            assertFalse(json.toString().contains("pressed\":true") || json.toString().contains("dismissed\":true"))
+            assertEquals(
+                setOf("pressed", "dismissed", "normal"),
+                OnDiskMessageMetadataStorage(testContext).getMetadata().keys,
+            )
+        }
+
+    @Test
+    fun `GIVEN a current version file WHEN migrating THEN nothing is recorded nor written`() = runTest {
+        storage.addMetadata(Message.Metadata("id"))
+        val json = file().readText()
+
+        OnDiskMessageMetadataStorage(testContext).migrate(this, events).join()
+
+        verify(events, never()).recordEventOrThrow(anyLong(), anyString())
+        assertEquals(json, file().readText())
+    }
+
+    @Test
+    fun `GIVEN a blocked event can't be recorded WHEN migrating THEN the file is left unchanged`() = runTest {
+        file().writeText(LEGACY_JSON)
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenAnswer {
+            throw NimbusException.DatabaseNotReady("")
+        }
+
+        storage.migrate(this, events).join()
+
+        assertEquals(LEGACY_JSON, file().readText())
+    }
+
+    @Test
+    fun `GIVEN a migration failed WHEN metadata is added THEN it is kept in memory but not written`() = runTest {
+        file().writeText(LEGACY_JSON)
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenAnswer {
+            throw NimbusException.DatabaseNotReady("")
+        }
+
+        storage.migrate(this, events).join()
+        storage.addMetadata(Message.Metadata(id = "normal", displayCount = 2))
+
+        assertEquals(2, storage.getMetadata().getValue("normal").displayCount)
+        assertEquals(LEGACY_JSON, file().readText())
+    }
+
+    @Test
+    fun `GIVEN a migration is in progress WHEN calling getMetadata THEN it waits for the migration`() = runTest {
+        file().writeText(LEGACY_JSON)
+        val recorded = CompletableDeferred<Unit>()
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenReturn(recorded)
+
+        val migration = storage.migrate(this, events)
+        val metadata = async { storage.getMetadata() }
+        yield()
+
+        assertFalse(metadata.isCompleted)
+
+        recorded.complete(Unit)
+        migration.join()
+
+        assertEquals(setOf("pressed", "dismissed", "normal"), metadata.await().keys)
+        assertEquals(CURRENT_VERSION, JSONObject(file().readText()).getInt("v"))
+    }
+
+    private fun file() = File(testContext.filesDir, FILE_NAME)
+
+    private companion object {
+        const val LEGACY_JSON =
+            """[{"id":"pressed","displayCount":1,"pressed":true,"dismissed":false,"lastTimeShown":0},""" +
+                """{"id":"dismissed","displayCount":1,"pressed":false,"dismissed":true,"lastTimeShown":0},""" +
+                """{"id":"normal","displayCount":1,"pressed":false,"dismissed":false,"lastTimeShown":0}]"""
     }
 }

@@ -10,59 +10,162 @@ import android.content.Context
 import android.util.AtomicFile
 import androidx.annotation.VisibleForTesting
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.util.readAndDeserialize
 import mozilla.components.support.ktx.util.writeString
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
+import org.mozilla.experiments.nimbus.NimbusEventStore
+import org.mozilla.experiments.nimbus.internal.NimbusException
 
 internal const val FILE_NAME = "nimbus_messages_metadata.json"
+
+private const val VERSION_KEY = "v"
+private const val MESSAGES_KEY = "messages"
+
+/**
+ * The version of the metadata file written by [OnDiskMessageMetadataStorage]:
+ * - 1: a JSON array of metadata objects, which may have the legacy `pressed` and `dismissed` flags.
+ * - 2: a JSON object with the version under `v` and the array of metadata objects under `messages`.
+ */
+@VisibleForTesting internal const val CURRENT_VERSION = 2
 
 /** A storage that persists [Message.Metadata] into disk. */
 @ExperimentalAndroidComponentsApi
 class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetadataStorage {
     private val diskCacheLock = Any()
+    private val logger = Logger("OnDiskMessageMetadataStorage")
+
+    /** Held by [migrate] until the migration completes, so that the metadata is only read or written after it. */
+    private val migrationLock = Mutex()
 
     @VisibleForTesting internal var metadataMap: MutableMap<String, Message.Metadata> = hashMapOf()
 
-    override suspend fun getMetadata(): Map<String, Message.Metadata> {
+    /**
+     * Whether a legacy file still needs to be migrated. Suppresses normal disk writes while true. Guarded by
+     * [migrationLock].
+     */
+    private var migrationPending = false
+
+    override suspend fun getMetadata(): Map<String, Message.Metadata> = migrationLock.withLock {
         if (metadataMap.isEmpty()) {
             metadataMap = readFromDisk().toMutableMap()
         }
-        return metadataMap
+        metadataMap
     }
 
-    override suspend fun addMetadata(metadata: Message.Metadata): Message.Metadata {
+    override suspend fun addMetadata(metadata: Message.Metadata): Message.Metadata = migrationLock.withLock {
         metadataMap[metadata.id] = metadata
-        writeToDisk()
-        return metadata
+        // Writing would mark the file as migrated, so that a pending migration would never be attempted again.
+        if (!migrationPending) writeToDisk()
+        metadata
     }
 
     override suspend fun updateMetadata(metadata: Message.Metadata) {
         addMetadata(metadata)
     }
 
+    /**
+     * Migrates the metadata file to [CURRENT_VERSION] in the background. Call this once per process at startup, using a
+     * scope that lives as long as the process, before anything else uses this storage. Metadata access waits for the
+     * migration attempt to finish.
+     *
+     * The file is migrated one version at a time and written once it reaches [CURRENT_VERSION]. If a migration step or
+     * the file write fails, the file is left unchanged and migration is retried at the next startup. Until then,
+     * metadata changes are kept in memory and are lost when the process ends.
+     *
+     * If a migration step fails, previously blocked messages whose blocked event was not recorded may be shown until a
+     * later startup completes the migration.
+     */
+    fun migrate(scope: CoroutineScope, events: NimbusEventStore): Job =
+        // Undispatched so that, as nothing else holds the lock at startup, it is held before this returns.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            migrationLock.withLock {
+                // There is nothing to migrate without a file.
+                var json = withContext(Dispatchers.IO) { readJson() } ?: return@withLock
+
+                val version = json.optInt(VERSION_KEY, CURRENT_VERSION)
+                // A file of a newer version, e.g. written before a downgrade, isn't migrated.
+                if (version >= CURRENT_VERSION) return@withLock
+
+                // Only cleared once the file is written, so that it stays set if anything fails or throws.
+                migrationPending = true
+
+                // Applies each step to the JSON in turn, and returns the version of the first step that fails, if any,
+                // so that the file isn't written and the migration is attempted again next time.
+                val failedVersion =
+                    (version until CURRENT_VERSION).firstOrNull { stepVersion ->
+                        migrateFromVersion(stepVersion, json, events)?.also { json = it } == null
+                    }
+
+                if (failedVersion != null) return@withLock
+
+                // Write the file once all migration steps have succeeded.
+                metadataMap = json.messages().toMetadataMap().toMutableMap()
+                // Cleared along with the write, so that it matches the file even if this is cancelled.
+                withContext(Dispatchers.IO) { writeToDisk().also { migrationPending = !it } }
+            }
+        }
+
+    /** Returns the given [json] of the given [version] migrated to the next version, or null if it can't be. */
+    private suspend fun migrateFromVersion(version: Int, json: JSONObject, events: NimbusEventStore): JSONObject? =
+        when (version) {
+            // Records a `blocked` Nimbus event for each message with the legacy `pressed` or `dismissed` flag, which
+            // are dropped when the file is written. A retry records the events again, which is harmless as `blocked`
+            // is only queried for whether it was recorded at all.
+            1 -> json.takeIf { json.messages().toLegacyBlockedIds().all { recordBlockedEvent(events, it) } }
+            // Only reached if CURRENT_VERSION is increased without adding the step from the previous version.
+            else -> error("No migration from version $version")
+        }
+
+    private suspend fun recordBlockedEvent(events: NimbusEventStore, messageId: String): Boolean =
+        try {
+            events.recordEventOrThrow(eventId = blockedEventId(messageId)).await()
+            true
+        } catch (e: NimbusException) {
+            logger.error("Unable to migrate the legacy flags of $messageId", e)
+            false
+        }
+
     @VisibleForTesting
     internal fun readFromDisk(): Map<String, Message.Metadata> {
         synchronized(diskCacheLock) {
-            return getFile().readAndDeserialize {
-                JSONArray(it).toMetadataMap()
-            } ?: emptyMap()
+            return readJson()?.messages()?.toMetadataMap() ?: emptyMap()
         }
     }
 
-    @VisibleForTesting
-    internal fun writeToDisk() {
+    /**
+     * Returns the [JSONObject] in the file, or null if there is none. A version 1 file, a JSON array, is returned as an
+     * object with the version under `v` and the array under `messages`, as later versions are.
+     */
+    private fun readJson(): JSONObject? =
         synchronized(diskCacheLock) {
-            val json =
-                metadataMap.values.toList().fold("") { acc, next ->
-                    if (acc.isEmpty()) {
-                        next.toJson()
-                    } else {
-                        "$acc,${next.toJson()}"
-                    }
+            getFile().readAndDeserialize {
+                when (val json = JSONTokener(it).nextValue()) {
+                    is JSONArray -> JSONObject().put(VERSION_KEY, 1).put(MESSAGES_KEY, json)
+                    else -> json as? JSONObject
                 }
-            getFile().writeString { "[$json]" }
+            }
+        }
+
+    private fun JSONObject.messages(): JSONArray = optJSONArray(MESSAGES_KEY) ?: JSONArray()
+
+    /** Returns true if the file was written. */
+    @VisibleForTesting
+    internal fun writeToDisk(): Boolean {
+        synchronized(diskCacheLock) {
+            val messages = metadataMap.values.joinToString(",") { it.toJson() }
+            return getFile().writeString { """{"$VERSION_KEY":$CURRENT_VERSION,"$MESSAGES_KEY":[$messages]}""" }
         }
     }
 
@@ -81,17 +184,23 @@ internal fun JSONArray.toMetadataMap(): Map<String, Message.Metadata> {
         }
 }
 
+/** Returns the ids of the messages with the legacy `pressed` or `dismissed` flags. */
+internal fun JSONArray.toLegacyBlockedIds(): Set<String> =
+    (0 until length())
+        .map { getJSONObject(it) }
+        .filter { it.optBoolean("pressed") || it.optBoolean("dismissed") }
+        .map { it.optString("id") }
+        .toSet()
+
 @Suppress("MaxLineLength") // To avoid adding any extra space to the string.
 internal fun Message.Metadata.toJson(): String {
-    return """{"id":"$id","displayCount":$displayCount,"pressed":$pressed,"dismissed":$dismissed,"lastTimeShown":$lastTimeShown,"latestBootIdentifier":"$latestBootIdentifier"}"""
+    return """{"id":"$id","displayCount":$displayCount,"lastTimeShown":$lastTimeShown,"latestBootIdentifier":"$latestBootIdentifier"}"""
 }
 
 internal fun JSONObject.toMetadata(): Message.Metadata {
     return Message.Metadata(
         id = optString("id"),
         displayCount = optInt("displayCount"),
-        pressed = optBoolean("pressed"),
-        dismissed = optBoolean("dismissed"),
         lastTimeShown = optLong("lastTimeShown"),
         latestBootIdentifier = optString("latestBootIdentifier"),
     )
