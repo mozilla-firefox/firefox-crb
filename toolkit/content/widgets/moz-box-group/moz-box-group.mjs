@@ -36,6 +36,7 @@ export const GROUP_TYPES = {
 
 export class MozBoxGroup extends MozLitElement {
   #tabbable = true;
+  #focusedPosition = null;
 
   static properties = {
     type: { type: String },
@@ -356,13 +357,14 @@ export class MozBoxGroup extends MozLitElement {
   }
 
   handleFocus(event) {
+    let activeElement = event.target.closest("[position]");
+    if (!activeElement) {
+      // Focus landed on the list container itself (e.g. clicking on
+      // whitespace)
+      return;
+    }
+    this.#focusedPosition = parseInt(activeElement.getAttribute("position"));
     if (this.#tabbable) {
-      let activeElement = event.target.closest("[position]");
-      if (!activeElement) {
-        // Focus landed on the list container itself (e.g. clicking on
-        // whitespace)
-        return;
-      }
       this.#tabbable = false;
       let activeMozBox = this.getMozBoxElement(activeElement);
       let allItems = [...this.listItems, ...this.staticItems];
@@ -383,6 +385,7 @@ export class MozBoxGroup extends MozLitElement {
   }
 
   handleBlur() {
+    this.#focusedPosition = null;
     if (!this.#tabbable) {
       this.#tabbable = true;
       let allItems = [...this.listItems, ...this.staticItems];
@@ -390,6 +393,20 @@ export class MozBoxGroup extends MozLitElement {
         this.restoreTabindex(item);
       });
     }
+  }
+
+  /**
+   * Moves focus to the item at the last focused position when the focused
+   * item is no longer in the group.
+   */
+  #restoreFocus() {
+    if (this.#focusedPosition == null || this.matches(":focus-within")) {
+      return;
+    }
+    let allItems = [...this.listItems, ...this.staticItems];
+    let position = Math.min(this.#focusedPosition, allItems.length - 1);
+    this.#focusedPosition = null;
+    allItems[position]?.focus();
   }
 
   updateItems() {
@@ -471,6 +488,13 @@ export class MozBoxGroup extends MozLitElement {
 
     if (changedProperties.has("type") && this.isListType) {
       this.updateItems();
+    }
+
+    if (
+      changedProperties.has("listItems") ||
+      changedProperties.has("staticItems")
+    ) {
+      this.#restoreFocus();
     }
   }
 }

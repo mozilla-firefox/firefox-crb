@@ -90,6 +90,8 @@ When `type` is set to `"list"`, the component wraps the grouped elements in an u
 
 **Tab key (again):** After navigating through the list with arrow keys, pressing `Tab` again will move focus out of the list to the next focusable element outside the group.
 
+**Removing the focused item:** When the focused item is removed from the list, focus moves to the item that takes its position, or to the new last item when the removed item was last.
+
 ```html
 <moz-box-group type="list">
   <moz-box-item label="I'm the first item in a list">
