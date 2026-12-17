@@ -131,10 +131,13 @@ class MFCDMParent final : public PMFCDMParent {
       const dom::HDCPVersion& aMinHdcpVersion,
       GetStatusForPolicyResolver&& aResolver);
 
-  // Checks whether the HDCP 2.2 link has settled after a hardware reset.
-  // The result is used as a timing signal only; playback proceeds regardless
-  // of whether the check succeeds or fails.
-  RefPtr<GenericPromise> WaitForHDCPSettleAfterReset();
+  // Starts a check of whether the HDCP 2.2 link has settled after a hardware
+  // reset, for the engine that is created after the reset. The result is used
+  // as a timing signal only; playback proceeds regardless of whether the check
+  // succeeds or fails.
+  void StartHDCPSettleCheck();
+  // Returns the started check, if any, and clears it.
+  already_AddRefed<GenericPromise> TakeHDCPSettleCheck();
 
   // Resolves with the IsHDCPVersionSupported result (NS_OK iff supported) on
   // the manager thread, after running the blocking query on a background queue;
@@ -182,6 +185,8 @@ class MFCDMParent final : public PMFCDMParent {
 
  private:
   ~MFCDMParent();
+
+  RefPtr<GenericPromise> mHDCPSettleCheck;
 
   enum class CapabilitesFlag {
     HarewareDecryption,

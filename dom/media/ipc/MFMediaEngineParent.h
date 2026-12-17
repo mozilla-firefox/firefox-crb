@@ -177,10 +177,6 @@ class MFMediaEngineParent final : public PMFMediaEngineParent {
   float mPlaybackRate = 1.0;
 
 #ifdef MOZ_WMF_CDM
-  // Pending HDCP readiness check started at hardware reset time. Shared
-  // across engine instances so the new engine created after recovery can
-  // chain SetMediaSourceOnEngine() on the already-running check.
-  static inline RefPtr<GenericPromise> sPendingHDCPCheck;
   MozPromiseRequestHolder<GenericPromise> mHDCPRequestHolder;
 
   // When the protected activation gate holds the topology build,
