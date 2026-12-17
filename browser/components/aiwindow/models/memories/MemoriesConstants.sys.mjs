@@ -70,8 +70,8 @@ export const MEMORY_MERGE_MIN_MEMORY_COUNT = 5;
  * Memory generation constants
  */
 export const DEFAULT_HISTORY_LOOKBACK_DAYS = 7;
-export const MAX_SESSIONS_FIRST_RUN = 50;
-export const MAX_SESSIONS_DELTA_RUN = 30;
+export const MAX_RECORDS_FIRST_RUN = 500;
+export const MAX_RECORDS_DELTA_RUN = 300;
 
 /**
  * Memories generation run telemetry

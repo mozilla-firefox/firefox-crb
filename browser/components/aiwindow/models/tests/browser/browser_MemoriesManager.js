@@ -23,8 +23,8 @@ const {
   MEMORY_TYPE_LONG_TERM_TO_DURABLE_STRENGTH_THRESHOLD,
   MEMORY_MERGE_MIN_MEMORY_COUNT,
   MAX_MEMORY_SUMMARY_LENGTH,
-  MAX_SESSIONS_FIRST_RUN,
-  MAX_SESSIONS_DELTA_RUN,
+  MAX_RECORDS_FIRST_RUN,
+  MAX_RECORDS_DELTA_RUN,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs"
 );
@@ -1193,10 +1193,10 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
 
   // A backlog deliberately larger than the cap.
   const EXCESS_SESSIONS = 25;
-  const SESSION_COUNT = MAX_SESSIONS_FIRST_RUN + EXCESS_SESSIONS;
-  const BATCH_SIZE = 10;
+  const SESSION_COUNT = MAX_RECORDS_FIRST_RUN + EXCESS_SESSIONS;
+  const BATCH_SIZE = 100;
   const EXPECTED_GENERATION_REQUESTS = Math.ceil(
-    MAX_SESSIONS_FIRST_RUN / BATCH_SIZE
+    MAX_RECORDS_FIRST_RUN / BATCH_SIZE
   );
   const UNCAPPED_GENERATION_REQUESTS = Math.ceil(SESSION_COUNT / BATCH_SIZE);
   const baseMicros = 1_700_000_000_000_000;
@@ -1233,8 +1233,8 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
         is_first_run: true,
         sessions_built: SESSION_COUNT,
         sessions_skipped: 0,
-        sessions_processed: MAX_SESSIONS_FIRST_RUN,
-        sessions_processed_events: MAX_SESSIONS_FIRST_RUN,
+        sessions_processed: MAX_RECORDS_FIRST_RUN,
+        sessions_processed_events: MAX_RECORDS_FIRST_RUN,
         sessions_processed_events_min: 1,
         sessions_processed_events_max: 1,
         generation_batches: EXPECTED_GENERATION_REQUESTS,
@@ -1262,7 +1262,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
       generationPrompts.length,
       EXPECTED_GENERATION_REQUESTS,
       `A ${SESSION_COUNT}-session backlog should be capped to ` +
-        `${MAX_SESSIONS_FIRST_RUN} sessions, costing ` +
+        `${MAX_RECORDS_FIRST_RUN} sessions, costing ` +
         `${EXPECTED_GENERATION_REQUESTS} generation requests instead of ` +
         `${UNCAPPED_GENERATION_REQUESTS}.`
     );
@@ -1270,7 +1270,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_first_run() {
     assertRetainedNewestSessions(
       generationPrompts,
       SESSION_COUNT,
-      MAX_SESSIONS_FIRST_RUN
+      MAX_RECORDS_FIRST_RUN
     );
 
     Assert.deepEqual(
@@ -1306,10 +1306,10 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
   await clearMemories();
 
   const EXCESS_SESSIONS = 25;
-  const SESSION_COUNT = MAX_SESSIONS_DELTA_RUN + EXCESS_SESSIONS;
-  const BATCH_SIZE = 10;
+  const SESSION_COUNT = MAX_RECORDS_DELTA_RUN + EXCESS_SESSIONS;
+  const BATCH_SIZE = 100;
   const EXPECTED_GENERATION_REQUESTS = Math.ceil(
-    MAX_SESSIONS_DELTA_RUN / BATCH_SIZE
+    MAX_RECORDS_DELTA_RUN / BATCH_SIZE
   );
   const UNCAPPED_GENERATION_REQUESTS = Math.ceil(SESSION_COUNT / BATCH_SIZE);
   const baseMicros = 1_700_000_000_000_000;
@@ -1355,8 +1355,8 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
         is_first_run: false,
         sessions_built: SESSION_COUNT,
         sessions_skipped: 0,
-        sessions_processed: MAX_SESSIONS_DELTA_RUN,
-        sessions_processed_events: MAX_SESSIONS_DELTA_RUN,
+        sessions_processed: MAX_RECORDS_DELTA_RUN,
+        sessions_processed_events: MAX_RECORDS_DELTA_RUN,
         sessions_processed_events_min: 1,
         sessions_processed_events_max: 1,
         generation_batches: EXPECTED_GENERATION_REQUESTS,
@@ -1381,7 +1381,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
       generationPrompts.length,
       EXPECTED_GENERATION_REQUESTS,
       `A ${SESSION_COUNT}-session delta backlog should be capped to ` +
-        `${MAX_SESSIONS_DELTA_RUN} sessions, costing ` +
+        `${MAX_RECORDS_DELTA_RUN} sessions, costing ` +
         `${EXPECTED_GENERATION_REQUESTS} generation requests instead of ` +
         `${UNCAPPED_GENERATION_REQUESTS}.`
     );
@@ -1389,7 +1389,7 @@ add_task(async function test_generateMemoriesFromSessions_caps_delta_run() {
     assertRetainedNewestSessions(
       generationPrompts,
       SESSION_COUNT,
-      MAX_SESSIONS_DELTA_RUN
+      MAX_RECORDS_DELTA_RUN
     );
 
     Assert.deepEqual(
