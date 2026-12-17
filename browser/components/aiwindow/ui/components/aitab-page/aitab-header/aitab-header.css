@@ -12,8 +12,29 @@
   --aitab-header-title-size: 40px;
   --aitab-header-title-line-height: 1;
   --aitab-header-compact-padding-block: 60px 20px;
+  --aitab-header-compact-row-gap: 12px;
   --aitab-header-compact-inset: 20px;
   --aitab-header-compact-actions-inset-block: 16px;
+  --aitab-header-title-outline-color: currentColor;
+  --aitab-header-title-outline-color-hover: currentColor;
+  --aitab-header-title-background-color-hover: transparent;
+  --aitab-header-title-background-color-focus: transparent;
+
+  @media not (forced-colors) {
+    --aitab-header-title-outline-color: light-dark(
+      var(--color-violet-desaturated-30, var(--color-violet-30)),
+      var(--color-violet-desaturated-50, var(--color-violet-60))
+    );
+    --aitab-header-title-outline-color-hover: light-dark(
+      color-mix(in srgb, var(--color-violet-50) 75%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 75%, transparent)
+    );
+    --aitab-header-title-background-color-hover: light-dark(
+      color-mix(in srgb, var(--color-violet-60) 8%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 8%, transparent)
+    );
+    --aitab-header-title-background-color-focus: var(--aitab-sheet-background-color, var(--background-color-box));
+  }
 
   @media (width <= 820px) {
     --aitab-header-title-size: 36px;
@@ -22,6 +43,24 @@
 
   @media (width <= 390px) {
     --aitab-header-title-size: 27.3px;
+  }
+}
+
+:host([editing]) {
+  --aitab-header-min-height: 80px;
+
+  @media (width > 820px) {
+    --aitab-header-title-size: 32px;
+  }
+
+  @media (width <= 820px) {
+    --aitab-header-compact-padding-block: 60px 32px;
+    --aitab-header-compact-row-gap: 16px;
+  }
+
+  @media (width <= 390px) {
+    --aitab-header-compact-padding-block: 76px 20px;
+    --aitab-header-compact-row-gap: 12px;
   }
 }
 
@@ -45,7 +84,7 @@
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    row-gap: 12px;
+    row-gap: var(--aitab-header-compact-row-gap);
     min-block-size: auto;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     padding-block: var(--aitab-header-compact-padding-block);
@@ -66,6 +105,24 @@
 
   @media not (forced-colors) {
     background-image: linear-gradient(var(--aitab-header-background-start), var(--aitab-header-background-end));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* The height is animated although it moves the page below: it changes
+       once, when edit mode is entered or left. */
+    transition:
+      min-block-size 200ms var(--motion-easing-emphasized),
+      border-radius 200ms var(--motion-easing-emphasized),
+      box-shadow 200ms var(--motion-easing-standard);
+  }
+
+  :host([editing]) & {
+    border-radius: var(--border-radius-xlarge);
+    box-shadow: var(--box-shadow-level-4);
+
+    @media (forced-colors) {
+      border-block-start: var(--border-width) solid var(--button-border-color);
+    }
   }
 }
 
@@ -89,6 +146,12 @@
 
   @media (width <= 820px) {
     justify-items: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .aitab-header-mode-changed > & {
+      animation: aitab-header-fade-in 80ms ease;
+    }
   }
 }
 
@@ -118,13 +181,85 @@
   }
 }
 
+.aitab-title-input {
+  display: inline-block;
+  min-inline-size: 1em;
+  border-radius: var(--border-radius-small);
+  /* The shared base styles size every span as body text. */
+  font-size: inherit;
+
+  &[contenteditable="plaintext-only"] {
+    outline: var(--border-width) dashed var(--aitab-header-title-outline-color);
+
+    &:hover {
+      outline: 1.5px solid var(--aitab-header-title-outline-color-hover);
+      background-color: var(--aitab-header-title-background-color-hover);
+    }
+
+    &:focus-visible {
+      outline: var(--focus-outline);
+      background-color: var(--aitab-header-title-background-color-focus);
+    }
+  }
+}
+
 .aitab-header-actions {
+  --aitab-header-actions-slide-from: 16px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+
+  &:dir(rtl) {
+    --aitab-header-actions-slide-from: -16px;
+  }
+
   @media (width <= 820px) {
     position: absolute;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inset-block-start: var(--aitab-header-compact-actions-inset-block);
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inset-inline-end: var(--aitab-header-compact-inset);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .aitab-header-mode-changed & {
+      animation:
+        aitab-header-fade-in 120ms var(--motion-easing-standard),
+        aitab-header-slide-in 200ms var(--motion-easing-emphasized);
+    }
+  }
+}
+
+@media (width <= 820px) {
+  .aitab-action-edit-labelled {
+    display: none;
+  }
+}
+
+@media (width > 820px) {
+  .aitab-action-edit-compact {
+    display: none;
+  }
+}
+
+@keyframes aitab-header-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes aitab-header-slide-in {
+  from {
+    translate: var(--aitab-header-actions-slide-from);
+  }
+
+  to {
+    translate: 0;
   }
 }
 

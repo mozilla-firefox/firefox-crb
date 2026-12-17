@@ -40,24 +40,43 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  */
 
 /**
+ * An edit made in edit mode, held until the page is saved.
+ *
+ * @typedef {object} StagedChange
+ * @property {"title"|"ask"} type - "title" replaces the page title. "ask" is
+ *   a change requested from the assistant.
+ * @property {string} [title] - The new page title, for a "title" change.
+ */
+
+/**
  * Root component for about:smartpage. Looks up the page config for the
  * generated page named in the page URL and renders it.
  *
  * @property {AITabData|null} page - Page config to render, or null when there is none.
  * @property {"loading"|"unavailable"|"error"|"ready"} status - Determines which page state is rendered.
+ * @property {boolean} editing - Whether the page is in edit mode. Reflected
+ *   as an attribute.
+ * @property {boolean} applying - Whether the staged changes are being saved.
+ *   Nothing can be staged or edited meanwhile.
  */
 export class AITabPage extends MozLitElement {
   #renderers;
+  /** @type {StagedChange[]} */
+  #stagedChanges = [];
 
   static properties = {
     page: { type: Object },
     status: { type: String },
+    editing: { type: Boolean, reflect: true },
+    applying: { type: Boolean, reflect: true },
   };
 
   constructor() {
     super();
     this.page = null;
     this.status = "loading";
+    this.editing = false;
+    this.applying = false;
 
     this.#renderers = new Map();
     this.#renderers.set("highlights", this.#renderHighlights.bind(this));
@@ -84,6 +103,74 @@ export class AITabPage extends MozLitElement {
       "AITab:RefreshPageData",
       this.#onRefreshPageData
     );
+  }
+
+  willUpdate() {
+    if (this.status != "ready") {
+      this.editing = false;
+    }
+    if (!this.editing && this.#stagedChanges.length) {
+      this.#stagedChanges = [];
+    }
+  }
+
+  /**
+   * The edits staged since edit mode was entered, oldest first.
+   *
+   * @returns {StagedChange[]}
+   */
+  get stagedChanges() {
+    return [...this.#stagedChanges];
+  }
+
+  /**
+   * Holds an edit until the page is saved. Leaving edit mode without saving
+   * throws it away.
+   *
+   * @param {StagedChange} change
+   */
+  stageChange(change) {
+    if (!this.editing || this.applying) {
+      throw new Error("Changes can only be staged while editing");
+    }
+
+    // A page has one title: a later one replaces an earlier one, and going
+    // back to the title the page already has leaves nothing to save.
+    const isTitle = change.type == "title";
+    const staged = isTitle
+      ? this.#stagedChanges.filter(({ type }) => type != "title")
+      : [...this.#stagedChanges];
+    if (!isTitle || change.title != this.page.children[0].title) {
+      staged.push(change);
+    }
+    this.#stagedChanges = staged;
+    this.requestUpdate();
+  }
+
+  /**
+   * @returns {AITabData} The page with the staged title, if any, in its
+   *   header.
+   */
+  #pageWithStagedChanges() {
+    const staged = this.#stagedChanges.find(({ type }) => type == "title");
+    if (!staged) {
+      return this.page;
+    }
+
+    const [header, ...blocks] = this.page.children;
+    return {
+      ...this.page,
+      children: [{ ...header, title: staged.title }, ...blocks],
+    };
+  }
+
+  /**
+   * Leaves edit mode keeping the staged changes. They are shown but not
+   * stored, so loading the page again brings the stored one back.
+   */
+  #saveStagedChanges() {
+    this.page = this.#pageWithStagedChanges();
+    this.editing = false;
   }
 
   /**
@@ -178,6 +265,7 @@ export class AITabPage extends MozLitElement {
       ...page,
       createdAtLabel: info?.createdAtLabel ?? "",
       editable: info?.editable ?? false,
+      editModeEnabled: info?.editModeEnabled ?? false,
     };
   }
 
@@ -276,10 +364,13 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderHeader(header) {
-    // The title is what shows up for this page in history and in the tab strip.
-    if (header.title) {
+    // The title is what shows up for this page in history and in the tab
+    // strip, so a title staged in edit mode waits there until it is saved.
+    if (header.title && !this.editing) {
       document.title = header.title;
     }
+
+    const editable = this.page?.editable ?? true;
 
     // The header block leaves `eyebrow` blank; the run date comes from the
     // stored page, already formatted and localized by AITabParent.
@@ -287,9 +378,24 @@ export class AITabPage extends MozLitElement {
       <aitab-header
         data-aitab-component=${componentTypeName(header)}
         .createdAt=${this.page?.createdAtLabel ?? ""}
-        .editable=${this.page?.editable ?? true}
+        .editable=${editable}
+        .canEdit=${editable && !!this.page?.editModeEnabled}
+        .editing=${this.editing}
+        .applying=${this.applying}
+        .pendingRequests=${this.#stagedChanges.filter(
+          ({ type }) => type == "ask"
+        ).length}
         .title=${header.title ?? ""}
         .references=${header.references?.items ?? []}
+        @aitab-header:edit=${() => {
+          this.editing = true;
+        }}
+        @aitab-header:cancel=${() => {
+          this.editing = false;
+        }}
+        @aitab-header:save=${() => this.#saveStagedChanges()}
+        @aitab-header:title-change=${event =>
+          this.stageChange({ type: "title", title: event.detail.title })}
         @aitab-page-actions:delete=${() => {
           this.#deletePage().catch(error => {
             console.error("Failed to delete AI Tab page:", error);
@@ -400,7 +506,7 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderPage() {
-    const children = this.page.children ?? [];
+    const children = this.#pageWithStagedChanges().children ?? [];
     const hasHeader = children[0]?.component === "Header";
 
     return html`<main class="aitab-sheet">
