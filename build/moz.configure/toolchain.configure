@@ -478,11 +478,9 @@ def toolchain_prefix(value, host, target, cross_compiling):
 include("compilers-util.configure")
 
 
-def try_preprocess(
-    configure_cache, compiler, language, source, onerror=None, wrapper=[]
-):
+def try_preprocess(configure_cache, compiler, language, source, onerror=None):
     return try_invoke_compiler(
-        configure_cache, compiler, language, source, ["-E"], onerror, wrapper
+        configure_cache, compiler, language, source, ["-E"], onerror
     )
 
 
@@ -505,7 +503,7 @@ def minimum_clang_version():
 @imports(_from="mozbuild.configure.constants", _import="OS_preprocessor_checks")
 @imports(_from="textwrap", _import="dedent")
 @imports(_from="__builtin__", _import="Exception")
-def get_compiler_info(configure_cache, compiler, language, wrapper=[]):
+def get_compiler_info(configure_cache, compiler, language):
     """Returns information about the given `compiler` (command line in the
     form of a list or tuple), in the given `language`.
 
@@ -579,7 +577,7 @@ def get_compiler_info(configure_cache, compiler, language, wrapper=[]):
     """
     )
 
-    result = try_preprocess(configure_cache, compiler, language, check, wrapper=wrapper)
+    result = try_preprocess(configure_cache, compiler, language, check)
 
     if not result:
         raise FatalCheckError("Unknown compiler or compiler not supported.")
@@ -663,10 +661,8 @@ def same_arch_different_bits():
 
 @imports(_from="mozshellutil", _import="quote")
 @imports(_from="mozbuild.configure.constants", _import="OS_preprocessor_checks")
-def check_compiler(
-    configure_cache, compiler, language, target, android_version, wrapper=[]
-):
-    info = get_compiler_info(configure_cache, compiler, language, wrapper)
+def check_compiler(configure_cache, compiler, language, target, android_version):
+    info = get_compiler_info(configure_cache, compiler, language)
 
     flags = []
 
@@ -1594,7 +1590,6 @@ def compiler(
             language,
             host_or_target,
             android_version,
-            wrapper=wrapper,
         )
 
         if host_or_target.os == "OSX" and macos_target:
@@ -1629,7 +1624,6 @@ def compiler(
                     language,
                     host_or_target,
                     android_version,
-                    wrapper=wrapper,
                 )
         except FatalCheckError:
             pass
@@ -1862,6 +1856,94 @@ host_cxx_compiler = compiler(
     other_c_compiler=c_compiler,
 )
 
+
+# The other compiler checks run the compilers without their wrappers. Compile
+# once through each level of wrapping, from the innermost one, so that a broken
+# wrapper fails configure and is named. The paths are fixed so that a compiler
+# cache can hit.
+@template
+def check_compiler_wrappers(compiler, what, stem):
+    @depends(compiler, compiler_wrapper, ccache)
+    def wrapper_levels(compiler, compiler_wrapper, ccache):
+        cache = [ccache] if ccache else []
+        common = list(compiler_wrapper or ())
+        levels = [
+            cache,
+            common[len(cache) :],
+            compiler.wrapper[len(common) :],
+        ]
+        return [level for level in levels if level] or None
+
+    @depends(compiler, wrapper_levels, build_environment, when=wrapper_levels)
+    @checking(f"whether the {what} works with its wrappers")
+    @imports("os")
+    @imports(_from="__builtin__", _import="open")
+    @imports(_from="__builtin__", _import="OSError")
+    @imports(_from="mozshellutil", _import="quote")
+    def compiler_works_with_wrappers(compiler, levels, build_env):
+        suffix = "cpp" if compiler.language == "C++" else "c"
+        source = os.path.join(build_env.topobjdir, f"conftest_{stem}.{suffix}")
+        obj = os.path.join(build_env.topobjdir, f"conftest_{stem}.o")
+
+        def remove(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+        def compile_error(wrappers):
+            remove(obj)
+            try:
+                output = check_cmd_output(
+                    *wrappers,
+                    compiler.compiler,
+                    *compiler.flags,
+                    source,
+                    "-c",
+                    "-o",
+                    obj,
+                    onerror=lambda: None,
+                )
+            except OSError as e:
+                return f" ({e})"
+            if output is None or not os.path.exists(obj):
+                return ""
+            return None
+
+        try:
+            with open(source, "w") as fh:
+                fh.write("int main(void) { return 0; }\n")
+            for i in reversed(range(len(levels))):
+                level = levels[i]
+                below = [arg for inner in levels[i + 1 :] for arg in inner]
+                if (error := compile_error(level + below)) is None:
+                    continue
+                if below and compile_error(level) is None:
+                    die(
+                        f"The {what} works with `{quote(*level)}` and with "
+                        f"`{quote(*below)}`, but not with both.{error}"
+                    )
+                die(f"The {what} doesn't work with `{quote(*level)}`.{error}")
+        finally:
+            remove(source)
+            remove(obj)
+        return True
+
+    return compiler_works_with_wrappers
+
+
+c_compiler_wrappers = check_compiler_wrappers(c_compiler, "C compiler", "c_wrappers")
+cxx_compiler_wrappers = check_compiler_wrappers(
+    cxx_compiler, "C++ compiler", "cxx_wrappers"
+)
+host_c_compiler_wrappers = check_compiler_wrappers(
+    host_c_compiler, "host C compiler", "host_c_wrappers"
+)
+host_cxx_compiler_wrappers = check_compiler_wrappers(
+    host_cxx_compiler, "host C++ compiler", "host_cxx_wrappers"
+)
+
+
 # Generic compiler-based conditions.
 building_with_gcc = depends(c_compiler)(lambda info: info.type == "gcc")
 building_with_gnu_compatible_cc = depends(c_compiler)(
@@ -1993,7 +2075,7 @@ def select_linker_tmpl(host_or_target):
 
         # Check the kind of linker
         version_check = ["-Wl,--version"]
-        cmd_base = c_compiler.wrapper + [c_compiler.compiler] + c_compiler.flags
+        cmd_base = [c_compiler.compiler] + c_compiler.flags
 
         def try_linker(linker):
             # Generate the compiler flag
@@ -3769,7 +3851,6 @@ def ar_supports_response_files(c_compiler, extra_toolchain_flags, ar, ar_config)
                 c_compiler.language,
                 "void foo() {}",
                 ["-c", "-o", obj_path] + extra_toolchain_flags,
-                wrapper=c_compiler.wrapper,
                 onerror=lambda: None,
             )
             is not None
