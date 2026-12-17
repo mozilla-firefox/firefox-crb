@@ -13,13 +13,32 @@ const { MonitorPanel } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs"
 );
 const TOOLBAR_PREF = "browser.smartwindow.actionsToolbar.enabled";
-const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
+const PROMPT_PREF = "browser.smartwindow.customPrompts";
 const AUTO_SUGGEST_PREF = "browser.smartwindow.actionsToolbar.autoSuggest";
 const CONSENT_PREF = "browser.smartwindow.tos.consentTime";
 const TOOLBAR_ID = "smart-actions-toolbar";
 const PAGE_URL = "https://example.com/";
 const OTHER_URL = "https://example.org/";
 const SUGGESTION = "What is this page about";
+
+// The toolbar's records from the packaged dump, for the mocked Remote Settings.
+add_setup(async () => {
+  const response = await fetch(
+    "resource://app/defaults/settings/main/ai-window-prompts.json"
+  );
+  const { data } = await response.json();
+  MOCK_RS_RECORDS.push(
+    ...data.filter(({ feature }) => feature == "smart-actions")
+  );
+});
+
+/**
+ * @param {string} template
+ * @returns {Array} The prompt override preference and value, for usePrefs.
+ */
+function customPrompt(template) {
+  return [PROMPT_PREF, JSON.stringify({ "smart-actions": template })];
+}
 
 /**
  * @param {...string} labels
@@ -31,21 +50,13 @@ function chatActions(...labels) {
   });
 }
 
-/**
- * @param {string} template
- * @returns {Array} The prompt override preference and value, for usePrefs.
- */
-function customPrompt(template) {
-  return [PROMPT_PREF, template];
-}
-
 useFilePrefs([
   [TOOLBAR_PREF, true],
   // Toolbar tests request suggestions explicitly by default.
   [AUTO_SUGGEST_PREF, false],
   ["browser.smartwindow.actionsToolbar.actionCount", 3],
   [CONSENT_PREF, 1],
-  // Short, so tests read only what they’re about.
+  // Short, so tests read only what they're about.
   customPrompt("Suggest for {url}"),
   ["browser.smartwindow.sidebar.openByDefault", false],
 ]);
