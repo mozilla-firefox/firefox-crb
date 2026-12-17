@@ -3481,6 +3481,16 @@
     allocKind: AllocKindImm
     site: AllocSiteField
 
+- name: NewGeneratorObjectResult
+  shared: false
+  transpile: true
+  cost_estimate: 4
+  args:
+    allocKind: AllocKindImm
+    shape: ShapeField
+    stackStorageShape: ShapeField
+    stackStorageLength: UInt32Imm
+
 - name: ConcatStringsResult
   shared: true
   transpile: true

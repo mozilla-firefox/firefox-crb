@@ -3972,6 +3972,62 @@ bool BaselineCacheIRCompiler::emitNewFunctionCloneResult(
   return true;
 }
 
+bool BaselineCacheIRCompiler::emitNewGeneratorObjectResult(
+    gc::AllocKind allocKind, uint32_t shapeOffset,
+    uint32_t stackStorageShapeOffset, uint32_t stackStorageLength) {
+  JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
+
+  AutoOutputRegister output(*this);
+  AutoScratchRegisterMaybeOutput result(allocator, masm, output);
+  AutoScratchRegister scratch0(allocator, masm);
+  AutoScratchRegister scratch1(allocator, masm);
+  AutoScratchRegister scratch2(allocator, masm);
+
+  allocator.discardStack(masm);
+
+  Label done, fail;
+
+  masm.createGeneratorObject(
+      result, scratch0, scratch1, scratch2, allocKind, stubAddress(shapeOffset),
+      stubAddress(stackStorageShapeOffset), stackStorageLength, &fail,
+      AllocSiteInput(gc::CatchAllAllocSite::Unknown));
+
+  Address calleeTokenAddr(baselineFrameReg(),
+                          JitFrameLayout::offsetOfCalleeToken());
+  masm.loadFunctionFromCalleeToken(calleeTokenAddr, scratch1);
+  masm.storeValue(
+      JSVAL_TYPE_OBJECT, scratch1.get(),
+      Address(result, AbstractGeneratorObject::offsetOfCalleeOrModuleSlot()));
+  masm.loadPtr(Address(baselineFrameReg(),
+                       BaselineFrame::reverseOffsetOfEnvironmentChain()),
+               scratch1);
+  masm.storeValue(
+      JSVAL_TYPE_OBJECT, scratch1.get(),
+      Address(result, AbstractGeneratorObject::offsetOfEnvironmentChainSlot()));
+  masm.jump(&done);
+
+  {
+    masm.bind(&fail);
+
+    masm.loadBaselineFramePtr(baselineFrameReg(), scratch2);
+
+    AutoStubFrame stubFrame(*this);
+    stubFrame.enter(masm, scratch1);
+
+    masm.Push(scratch2);
+
+    using Fn = JSObject* (*)(JSContext*, BaselineFrame*);
+    callVM<Fn, CreateGeneratorFromFrame>(masm);
+
+    stubFrame.leave(masm);
+    masm.storeCallPointerResult(result);
+  }
+
+  masm.bind(&done);
+  masm.tagValue(JSVAL_TYPE_OBJECT, result, output.valueReg());
+  return true;
+}
+
 bool BaselineCacheIRCompiler::emitCloseIterScriptedResult(
     ObjOperandId iterId, ObjOperandId calleeId, uint32_t calleeNargs) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
