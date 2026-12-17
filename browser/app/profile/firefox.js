@@ -952,6 +952,9 @@ pref("browser.urlbar.resultExplanations.featureGate", true);
 pref("browser.urlbar.resultExplanations.featureGate", false);
 #endif
 
+// Log level of the RedirectAdSupport module in browser/components/ads.
+pref("browser.ads.redirectAdSupport.loglevel", "Warn");
+
 pref("browser.altClickSave", false);
 
 // Number of milliseconds to wait for the http headers (and thus
