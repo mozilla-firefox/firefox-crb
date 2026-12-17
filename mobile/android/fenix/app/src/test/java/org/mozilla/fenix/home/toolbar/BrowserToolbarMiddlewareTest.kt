@@ -58,6 +58,10 @@ import mozilla.components.compose.browser.toolbar.store.BrowserToolbarMenuItem.B
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
 import mozilla.components.concept.engine.history.HistoryItem
 import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
+import mozilla.components.feature.tabdata.coordinator.DefaultTabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabgroups.storage.fakes.FakeTabGroupRepository
+import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.support.test.middleware.CaptureActionsMiddleware
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.ClipboardHandler
@@ -90,6 +94,7 @@ import org.mozilla.fenix.components.appstate.VoiceSearchAction.VoiceInputRequest
 import org.mozilla.fenix.components.appstate.search.SearchState
 import org.mozilla.fenix.components.appstate.search.SelectedSearchEngine
 import org.mozilla.fenix.components.menu.MenuAccessPoint
+import org.mozilla.fenix.components.tabs.DefaultTabRepository
 import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.nav
@@ -1681,6 +1686,7 @@ class BrowserToolbarMiddlewareTest {
         translationsFeatureSettings: TranslationsEnabledSettings = this.translationsFeatureSettings,
         isWideScreen: () -> Boolean = { false },
         isTallScreen: () -> Boolean = { true },
+        tabDataCoordinator: TabDataCoordinator = buildTabDataCoordinator(browserStore),
     ) =
         BrowserToolbarMiddleware(
             uiContext = uiContext,
@@ -1695,6 +1701,7 @@ class BrowserToolbarMiddlewareTest {
             translationsFeatureSettings = translationsFeatureSettings,
             isWideScreen = isWideScreen,
             isTallScreen = isTallScreen,
+            tabDataCoordinator = tabDataCoordinator,
             scope = testScope,
         )
 
@@ -1702,6 +1709,22 @@ class BrowserToolbarMiddlewareTest {
         BrowserToolbarStore(middleware = listOf(middleware)).also {
             testDispatcher.scheduler.advanceUntilIdle() // to complete the initial setup happening in coroutines
         }
+
+    private fun buildTabDataCoordinator(browserStore: BrowserStore): TabDataCoordinator =
+        DefaultTabDataCoordinator(
+                tabRepository =
+                    DefaultTabRepository(
+                        browserStore = browserStore,
+                        tabsUseCases = TabsUseCases(browserStore),
+                        fenixBrowserUseCases = mockk(relaxed = true),
+                    ),
+                tabGroupRepository = FakeTabGroupRepository(),
+                isInactiveTabsEnabled = { false },
+                isTabGroupsEnabled = { true },
+                scope = testScope,
+                dispatcher = testDispatcher,
+            )
+            .also { it.initialize() }
 
     private fun registerSpeechRecognizer() {
         val component = ComponentName("com.test", "VoiceTest")

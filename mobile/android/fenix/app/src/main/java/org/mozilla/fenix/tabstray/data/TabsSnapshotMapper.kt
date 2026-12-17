@@ -29,7 +29,6 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
     val normalItems: MutableList<Any> = mutableListOf()
     val inactiveTabs: MutableList<TabsTrayItem.Tab> = mutableListOf()
     val groupsIncludedInNormalItems = hashSetOf<String>()
-    var normalTabCount = 0
     var selectedNormalItemIndex = 0
 
     normalTabs.forEach { tab ->
@@ -38,9 +37,6 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
 
         when {
             assignedGroup != null -> {
-                if (!assignedGroup.metaData.closed) {
-                    normalTabCount++
-                }
                 addToTabGroup(
                     tab = displayTab,
                     assignedGroup = assignedGroup,
@@ -53,7 +49,6 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
             inactiveTabsEnabled && displayTab.inactive -> inactiveTabs.add(displayTab)
 
             else -> {
-                normalTabCount++
                 normalItems.add(displayTab)
                 if (displayTab.isFocused) {
                     selectedNormalItemIndex = normalItems.lastIndex
@@ -68,7 +63,7 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
     return TabStorageUpdate(
         selectedTabId = selectedTab?.id,
         normalItems = displayNormalItems,
-        normalTabCount = normalTabCount,
+        normalTabCount = browsableNormalTabs.size,
         selectedNormalItemIndex = selectedNormalItemIndex,
         inactiveTabs = inactiveTabs,
         privateTabs = displayPrivateTabs,

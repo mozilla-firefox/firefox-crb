@@ -108,6 +108,7 @@ object BrowserToolbarStoreBuilder {
                                     settings = components.settings,
                                     summarizationFeatureSettings = components.core.summarizeFeatureSettings,
                                     translationsFeatureSettings = TranslationsEnabledSettings.dataStore(activity),
+                                    tabDataCoordinator = components.tabDataCoordinator,
                                     listenSettings = components.listenToPage.settings,
                                     pictureInPictureUseCases = components.useCases.pictureInPictureUseCases,
                                     menuCustomizationRepository = components.menuCustomizationRepository,

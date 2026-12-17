@@ -381,6 +381,31 @@ class DefaultTabDataCoordinatorTest {
     }
 
     @Test
+    fun `GIVEN inactive tabs are enabled WHEN an inactive tab is in an open tab group THEN it is browsable`() =
+        runTest {
+            val inactiveTab = createTab(id = "1", inactive = true)
+            val group = createStoredTabGroup(id = "group-1", tabIds = listOf(inactiveTab.id))
+            val coordinator =
+                createCoordinator(
+                    tabRepository = createTabRepository(tabs = listOf(inactiveTab)),
+                    tabGroupRepository =
+                        createTabGroupRepository(
+                            tabGroups = listOf(group),
+                            tabGroupAssignments = mapOf(inactiveTab.id to group.id),
+                        ),
+                    isInactiveTabsEnabled = { true },
+                )
+
+            coordinator.initialize()
+            runCurrent()
+
+            assertEquals(
+                expected = listOf(inactiveTab.copy(tabGroupId = group.id)),
+                actual = coordinator.tabsSnapshot.value?.browsableNormalTabs,
+            )
+        }
+
+    @Test
     fun `GIVEN an inactive tab is in an open tab group THEN its ID still appears in the tab group`() = runTest {
         val inactiveTab = createTab(id = "1", inactive = true)
         val group = createStoredTabGroup(id = "group-1", tabIds = listOf(inactiveTab.id))

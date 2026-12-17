@@ -117,9 +117,11 @@ class TabsSnapshotMapperTest {
 
     @Test
     fun `GIVEN inactive tabs are enabled WHEN a tab is inactive THEN it is not a normal item`() {
+        val activeTab = createTab(id = "1")
         val update =
             createSnapshot(
-                    normalTabs = listOf(createTab(id = "1"), createTab(id = "2", inactive = true)),
+                    normalTabs = listOf(activeTab, createTab(id = "2", inactive = true)),
+                    browsableNormalTabs = listOf(activeTab),
                     inactiveTabsEnabled = true,
                 )
                 .toTabStorageUpdate()
@@ -230,9 +232,11 @@ class TabsSnapshotMapperTest {
     @Test
     fun `GIVEN a tab group is closed WHEN it is mapped THEN it is not a normal item`() {
         val group = createTabGroup(id = "group-1", closed = true)
+        val ungroupedTab = createTab(id = "1")
         val update =
             createSnapshot(
-                    normalTabs = listOf(createTab(id = "1"), createTab(id = "2", tabGroupId = group.id)),
+                    normalTabs = listOf(ungroupedTab, createTab(id = "2", tabGroupId = group.id)),
+                    browsableNormalTabs = listOf(ungroupedTab),
                     tabGroups = listOf(group),
                 )
                 .toTabStorageUpdate()
@@ -318,6 +322,7 @@ class TabsSnapshotMapperTest {
     private fun createSnapshot(
         selectedTab: Tab? = null,
         normalTabs: List<Tab> = emptyList(),
+        browsableNormalTabs: List<Tab> = normalTabs,
         privateTabs: List<Tab> = emptyList(),
         tabGroups: List<TabGroup> = emptyList(),
         inactiveTabsEnabled: Boolean = true,
@@ -325,6 +330,7 @@ class TabsSnapshotMapperTest {
         TabsSnapshot(
             selectedTab = selectedTab,
             normalTabs = normalTabs,
+            browsableNormalTabs = browsableNormalTabs,
             privateTabs = privateTabs,
             tabGroups = tabGroups,
             inactiveTabsEnabled = inactiveTabsEnabled,

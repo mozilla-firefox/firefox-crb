@@ -101,6 +101,9 @@ import mozilla.components.feature.pictureinpicture.PictureInPictureUseCases
 import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.session.TrackingProtectionUseCases
 import mozilla.components.feature.summarize.R as summariesR
+import mozilla.components.feature.tabdata.coordinator.DefaultTabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabgroups.storage.fakes.FakeTabGroupRepository
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import mozilla.components.lib.state.Middleware
@@ -162,6 +165,7 @@ import org.mozilla.fenix.components.search.HISTORY_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.search.TABS_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.share.ShareSheetLauncher
 import org.mozilla.fenix.components.share.ShareSource
+import org.mozilla.fenix.components.tabs.DefaultTabRepository
 import org.mozilla.fenix.components.toolbar.BrowserToolbarMiddleware.ToolbarAction
 import org.mozilla.fenix.components.toolbar.BrowserToolbarTestTags.SITE_INFO_INSECURE_CONNECTION
 import org.mozilla.fenix.components.toolbar.BrowserToolbarTestTags.SITE_INFO_LOCAL_FILE
@@ -4655,6 +4659,7 @@ class BrowserToolbarMiddlewareTest {
         settings: Settings = this.settings,
         summarizationSettingsCache: SummarizationFeatureDiscoveryConfiguration = this.summarizationFeatureSettings,
         translationsFeatureSettings: TranslationsEnabledSettings = this.translationsFeatureSettings,
+        tabDataCoordinator: TabDataCoordinator = buildTabDataCoordinator(browserStore),
         listenSettings: ListenSettings = ListenSettings.inMemory(available = false),
         menuCustomizationRepository: MenuCustomizationRepository? = null,
         navController: NavController = this.navController,
@@ -4685,6 +4690,7 @@ class BrowserToolbarMiddlewareTest {
             settings = settings,
             summarizationFeatureSettings = summarizationSettingsCache,
             translationsFeatureSettings = translationsFeatureSettings,
+            tabDataCoordinator = tabDataCoordinator,
             listenSettings = listenSettings,
             menuCustomizationRepository = menuCustomizationRepository,
             navController = navController,
@@ -4702,6 +4708,22 @@ class BrowserToolbarMiddlewareTest {
         BrowserToolbarStore(middleware = listOf(middleware)).also {
             testDispatcher.scheduler.advanceUntilIdle() // to complete the initial setup happening in coroutines
         }
+
+    private fun buildTabDataCoordinator(browserStore: BrowserStore): TabDataCoordinator =
+        DefaultTabDataCoordinator(
+                tabRepository =
+                    DefaultTabRepository(
+                        browserStore = browserStore,
+                        tabsUseCases = TabsUseCases(browserStore),
+                        fenixBrowserUseCases = mockk(relaxed = true),
+                    ),
+                tabGroupRepository = FakeTabGroupRepository(),
+                isInactiveTabsEnabled = { false },
+                isTabGroupsEnabled = { true },
+                scope = testScope,
+                dispatcher = testDispatcher,
+            )
+            .also { it.initialize() }
 
     private fun buildBrowserScreenStore(
         initialState: BrowserScreenState = BrowserScreenState(),

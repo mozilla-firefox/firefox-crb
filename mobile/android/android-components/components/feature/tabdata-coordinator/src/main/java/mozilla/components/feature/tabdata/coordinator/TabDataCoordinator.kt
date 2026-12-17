@@ -501,8 +501,12 @@ class DefaultTabDataCoordinator(
         normalTabs: List<Tab>,
         closedTabGroupIds: Set<String>,
     ): List<Tab> {
-        return normalTabs.filterNot { tab ->
-            (isInactiveTabsEnabled() && tab.inactive) || tab.tabGroupId in closedTabGroupIds
+        return normalTabs.filter { tab ->
+            if (tab.tabGroupId != null) {
+                tab.tabGroupId !in closedTabGroupIds
+            } else {
+                !(isInactiveTabsEnabled() && tab.inactive)
+            }
         }
     }
 }

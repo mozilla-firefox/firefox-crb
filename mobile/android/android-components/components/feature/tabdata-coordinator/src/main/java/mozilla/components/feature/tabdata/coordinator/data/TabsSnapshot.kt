@@ -9,8 +9,9 @@ package mozilla.components.feature.tabdata.coordinator.data
  *
  * @property selectedTab The active [Tab] in the browser.
  * @property normalTabs The complete collection of normal browsing [Tab]s.
- * @property browsableNormalTabs The collection of normal browsing [Tab]s which are neither inactive nor belong to a
- *   closed tab group. This factors in whether each respective feature is enabled.
+ * @property browsableNormalTabs The collection of normal browsing [Tab]s displayed in the Tab Manager: ANY tabs in an
+ *   open tab group, and ungrouped tabs which are not inactive. This factors in whether each respective feature is
+ *   enabled.
  * @property privateTabs The collection of private browsing [Tab]s.
  * @property inactiveTabs The complete collection of normal browsing [Tab]s which are inactive.
  * @property tabGroups The complete collection of [TabGroup]s.
