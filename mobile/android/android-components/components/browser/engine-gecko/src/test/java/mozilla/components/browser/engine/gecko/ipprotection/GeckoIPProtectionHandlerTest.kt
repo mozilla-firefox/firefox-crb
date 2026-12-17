@@ -7,9 +7,11 @@ package mozilla.components.browser.engine.gecko.ipprotection
 import androidx.annotation.OptIn
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.concept.engine.ipprotection.IPProtectionHandler.RequestError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
@@ -31,6 +33,16 @@ class GeckoIPProtectionHandlerTest {
     }
 
     @Test
+    fun `GIVEN a GeckoView quota exhausted error WHEN it becomes a request error THEN it is quota exhausted`() {
+        val exception = IPProxyException.fromErrorString("quota-exhausted")
+
+        val requestError = exception.intoRequestError()
+
+        assertEquals(IPProxyException.ERROR_QUOTA_EXHAUSTED, requestError.errorCode)
+        assertTrue(requestError.isQuotaExhausted())
+    }
+
+    @Test
     fun `GIVEN an exception that is not a GeckoView proxy error WHEN it becomes a request error THEN it has no error code AND carries the original exception`() {
         val exception = RuntimeException("rejected")
 
@@ -38,5 +50,24 @@ class GeckoIPProtectionHandlerTest {
 
         assertNull(requestError.errorCode)
         assertSame(exception, requestError.cause)
+    }
+
+    @Test
+    fun `GIVEN request errors with the quota exhausted code, another code or no code THEN only the quota one is quota exhausted`() {
+        val cases =
+            listOf(
+                IPProxyException.ERROR_QUOTA_EXHAUSTED to true,
+                IPProxyException.ERROR_NETWORK to false,
+                null to false,
+            )
+
+        cases.forEach { (errorCode, expected) ->
+            val requestError = RequestError(errorCode = errorCode, cause = RuntimeException())
+            assertEquals(
+                "Code $errorCode should be quota exhausted: $expected",
+                expected,
+                requestError.isQuotaExhausted(),
+            )
+        }
     }
 }

@@ -57,11 +57,33 @@ class IPProtectionSnackbarMiddlewareTest {
     }
 
     @Test
-    fun `WHEN ActivationFailed is dispatched THEN ShowSnackbar action is dispatched`() {
-        ipProtectionStore.dispatch(IPProtectionAction.ActivationAction.ToggleFailed(ActivationOperation.Activate))
+    fun `GIVEN a failed activation WHEN the error is the data limit THEN no snackbar is shown AND another reason or no reason shows it`() {
+        val cases =
+            listOf(
+                IPProtectionHandler.RequestError(
+                    errorCode = IPProxyException.ERROR_QUOTA_EXHAUSTED,
+                    cause = RuntimeException("quota-exhausted"),
+                ) to false,
+                IPProtectionHandler.RequestError(
+                    errorCode = IPProxyException.ERROR_NETWORK,
+                    cause = RuntimeException("network-error"),
+                ) to true,
+                null to true,
+            )
 
-        captureMiddleware.assertLastAction(AppAction.IPProtectionSnackbarAction.ShowSnackbar::class) { action ->
-            assertEquals(connectionError, action.title)
+        cases.forEach { (error, expectedSnackbar) ->
+            captureMiddleware.reset()
+            ipProtectionStore.dispatch(
+                IPProtectionAction.ActivationAction.ToggleFailed(ActivationOperation.Activate, error)
+            )
+
+            if (expectedSnackbar) {
+                captureMiddleware.assertLastAction(AppAction.IPProtectionSnackbarAction.ShowSnackbar::class) { action ->
+                    assertEquals(connectionError, action.title)
+                }
+            } else {
+                captureMiddleware.assertNotDispatched(AppAction.IPProtectionSnackbarAction.ShowSnackbar::class)
+            }
         }
     }
 

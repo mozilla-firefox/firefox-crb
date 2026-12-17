@@ -7,6 +7,7 @@
 package org.mozilla.fenix.ipprotection.store
 
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.browser.engine.gecko.ipprotection.isQuotaExhausted
 import mozilla.components.feature.ipprotection.store.IPProtectionAction
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
 import mozilla.components.lib.state.Middleware
@@ -43,7 +44,11 @@ class IPProtectionSnackbarMiddleware(
         next(action)
         when (action) {
             is IPProtectionAction.ActivationAction.ToggleFailed ->
-                lazyAppStore.value.dispatch(IPProtectionSnackbarAction.ShowSnackbar(title = messages.connectionError))
+                if (action.error?.isQuotaExhausted() != true) {
+                    lazyAppStore.value.dispatch(
+                        IPProtectionSnackbarAction.ShowSnackbar(title = messages.connectionError)
+                    )
+                }
 
             is IPProtectionAction.LocationAction.LocationReset ->
                 lazyAppStore.value.dispatch(

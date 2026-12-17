@@ -77,6 +77,8 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Removed `ContainerToolbarFeature` and `ContainerToolbarAction` with their colors. Their container icons moved to **feature-containers** as `mozac_feature_containers_ic_*`. [Bug 2097984](https://bugzilla.mozilla.org/show_bug.cgi?id=2097984)
 * **concept-engine**
   * 🆕 Added `DownloadDelegate.getContentFileName`, which returns the filename a content provider has for a `content://` URI. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
+* **browser-engine-gecko**
+  * 🆕 Added `IPProtectionHandler.RequestError.isQuotaExhausted`, which returns whether the engine reported that the bandwidth limit was reached for a failed activate, deactivate or country list update request. [Bug 2071319](https://bugzilla.mozilla.org/show_bug.cgi?id=2071319)
 * **support-ktx**
   * 🆕 Added `Uri.getFileNameOrNullForContentUris`, which finds the filename a content provider has for a `content://` Uri. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
 * **support-utils**

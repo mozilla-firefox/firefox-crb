@@ -220,3 +220,9 @@ internal fun Throwable.intoRequestError(): IPProtectionHandler.RequestError =
         errorCode = (this as? IPProtectionController.IPProxyException)?.code,
         cause = this,
     )
+
+/** Whether the engine reported that the request failed because the bandwidth limit was reached. */
+@ExperimentalAndroidComponentsApi
+@OptIn(ExperimentalGeckoViewApi::class)
+fun IPProtectionHandler.RequestError.isQuotaExhausted(): Boolean =
+    errorCode == IPProtectionController.IPProxyException.ERROR_QUOTA_EXHAUSTED
