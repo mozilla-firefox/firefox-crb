@@ -17,6 +17,28 @@ const NEWLINE_MERGED_HEADERS = [
 ];
 
 /**
+ * Serialize bytes as a string if they are valid UTF-8, or as base64 otherwise.
+ *
+ * @see https://w3c.github.io/webdriver-bidi/#serialize-protocol-bytes
+ *
+ * @param {Uint8Array} bytes
+ *     The bytes to serialize.
+ * @returns {{isBase64: boolean, value: string}}
+ *     The serialized bytes.
+ */
+function serializeBytes(bytes) {
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  try {
+    return { isBase64: false, value: decoder.decode(bytes) };
+  } catch (e) {
+    if (!(e instanceof TypeError)) {
+      throw e;
+    }
+    return { isBase64: true, value: bytes.toBase64() };
+  }
+}
+
+/**
  * The NetworkResponse class is a wrapper around the internal channel which
  * provides getters and methods closer to fetch's response concept
  * (https://fetch.spec.whatwg.org/#concept-response).
@@ -210,20 +232,21 @@ export class NetworkResponse {
     return new lazy.NetworkDataBytes({
       getBytesValue: async () => {
         if (responseContent.isContentEncoded) {
-          return lazy.NetworkUtils.decodeResponseChunks(
+          const bytes = await lazy.NetworkUtils.decompressResponseChunks(
             responseContent.encodedData,
             {
-              // Should always attempt to decode as UTF-8.
-              charset: "UTF-8",
               compressionEncodings: responseContent.compressionEncodings,
               encodedBodySize: responseContent.encodedBodySize,
-              encoding: responseContent.encoding,
             }
           );
+          return serializeBytes(bytes);
         }
-        return responseContent.text;
+
+        return {
+          isBase64: responseContent.encoding === "base64",
+          value: responseContent.text,
+        };
       },
-      isBase64: responseContent.encoding === "base64",
     });
   };
 
