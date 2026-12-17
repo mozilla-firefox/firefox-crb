@@ -22,12 +22,14 @@
 #include "mozilla/BinarySearch.h"
 #include "mozilla/CheckedInt.h"
 #include "mozilla/FunctionTypeTraits.h"
+#include "mozilla/Literals.h"
 #include "mozilla/MathAlgorithms.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/NotNull.h"
 #include "mozilla/Span.h"
 #include "mozilla/fallible.h"
 #include "mozilla/mozalloc.h"
+#include "mozmemory.h"
 #include "nsAlgorithm.h"
 #include "nsDebug.h"
 #include "nsISupports.h"
@@ -3130,18 +3132,37 @@ nsTArray_base<RelocationStrategy>::EnsureCapacityImpl(size_type aCapacity,
   // to the nearest MiB.
   const size_t slowGrowthThreshold = 8 * 1024 * 1024;
 
+  // A buffer that stopped short of a power of two should not grow by just the
+  // difference, but take the next step.
+  size_t currSize = sizeof(Header) + Capacity() * aElemSize;
+  if (reqSize < slowGrowthThreshold) {
+    size_t rounded = mozilla::RoundUpPow2(reqSize);
+    size_t good = malloc_good_size_up_to(rounded);
+    if (reqSize > good && currSize >= good) {
+      reqSize = rounded + 1;
+    }
+  }
+
+  size_t wanted;
   size_t bytesToAlloc;
   if (reqSize >= slowGrowthThreshold) {
-    size_t currSize = sizeof(Header) + Capacity() * aElemSize;
     size_t minNewSize = currSize + (currSize >> 3);  // multiply by 1.125
-    bytesToAlloc = reqSize > minNewSize ? reqSize : minNewSize;
+    wanted = reqSize > minNewSize ? reqSize : minNewSize;
 
     // Round up to the next multiple of MiB.
-    const size_t MiB = 1 << 20;
-    bytesToAlloc = MiB * ((bytesToAlloc + MiB - 1) / MiB);
+    bytesToAlloc = 1_MiB * ((wanted + 1_MiB - 1) / 1_MiB);
   } else {
     // Round up to the next power of two.
+    wanted = reqSize;
     bytesToAlloc = mozilla::RoundUpPow2(reqSize);
+  }
+
+  // Stay below the rounded size if the request still fits, e.g. to leave room
+  // for the allocator's trailing guard page without reserving an extra chunk
+  // of address space.
+  size_t good = malloc_good_size_up_to(bytesToAlloc);
+  if (wanted <= good) {
+    bytesToAlloc = good;
   }
 
   Header* header;
