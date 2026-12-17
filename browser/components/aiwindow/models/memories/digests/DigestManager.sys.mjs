@@ -102,6 +102,9 @@ const MAX_NUM_DOMAIN_RESULTS_PER_DIGEST = 6;
 const MAX_NUM_DOMAIN_RESULTS_PER_SITE = 3;
 // Max number of report pages kept per digest; older pages are deleted.
 const MAX_NUM_REPORTS_PER_DIGEST = 30;
+// Minimum time between an on-demand digest's runs before getDigestReport
+// generates a new report.
+const ON_DEMAND_REPORT_REFRESH_INTERVAL_MS = 60_000;
 
 // Digest failed LLM call retry params
 const DIGEST_SUGGESTION_MAX_ATTEMPTS = 3;
@@ -736,6 +739,66 @@ export const DigestManager = {
       `Recent content for a report about: ${digest.title.trim()}`,
       `Scope of the report, which decides what content to find: ${digest.description.trim()}`,
     ].join("\n");
+  },
+
+  /**
+   * Return the slug of a digest's latest report.
+   *
+   * Daily and weekly schedule reports return immediately.
+   *
+   * An enabled on-demand digest first checks if it has never run or last ran
+   * at least {@link ON_DEMAND_REPORT_REFRESH_INTERVAL_MS} ago. If true, it
+   * generates a new report and returns that slug.
+   *
+   * @param {string} id - Digest ID
+   * @param {object} [options]
+   * @param {boolean} [options.skipRefresh=false] - Return the latest existing
+   *   report without refreshing, even for an on-demand digest that is due.
+   * @returns {Promise<string|null>} The latest report's slug, or null if no
+   *   digest has that id or it has no report.
+   */
+  async getDigestReport(id, { skipRefresh = false } = {}) {
+    let digest = await this.getDigestById(id);
+    if (
+      !skipRefresh &&
+      digest?.status === lazy.DIGEST_STATUS.ENABLED &&
+      digest.schedule?.type === lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND &&
+      (digest.last_run_time === null ||
+        Date.now() - digest.last_run_time >=
+          ON_DEMAND_REPORT_REFRESH_INTERVAL_MS)
+    ) {
+      try {
+        await this.generateDigestReport(id);
+      } catch (error) {
+        lazy.console.error("Could not refresh an on-demand digest", error);
+      }
+      digest = await this.getDigestById(id);
+    }
+    return (
+      digest?.ai_tab_slug.findLast(({ ran_at }) => ran_at !== null)?.slug ??
+      null
+    );
+  },
+
+  /**
+   * Generate a new, refreshed digest report regardless of schedule, optionally
+   * applying edits if provided.
+   *
+   * @param {string} id - Digest ID
+   * @param {object} [edits] - Edits for {@link DigestManager.editDigest}.
+   * @returns {Promise<string|null>} The new report's slug, or null if no
+   *   digest has that id, no content was found, or the report could not be
+   *   generated.
+   * @throws {TypeError} Rejects edits that editDigest rejects, without
+   *   generating a report.
+   * @throws {Error} Errors from {@link DigestManager.generateDigestReport}.
+   */
+  async refreshDigestReport(id, edits) {
+    if (edits) {
+      await this.editDigest(id, edits);
+    }
+    const page = await this.generateDigestReport(id);
+    return page?.slug ?? null;
   },
 
   /**
