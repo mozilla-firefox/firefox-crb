@@ -120,7 +120,7 @@ const AboutDebugging = {
           store: this.store,
         },
         LocalizationProvider(
-          { bundles: l10n.getBundles() },
+          { l10n: l10n.reactLocalization },
           Router({}, App({}))
         )
       ),
