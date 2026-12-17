@@ -13,6 +13,7 @@
   --aitab-sheet-radius: 128px;
   --aitab-sheet-padding-block-end: 60px;
   --aitab-header-gap: 56px;
+  --aitab-header-floating-inset: 8px;
   --aitab-section-gap: 56px;
 
   @media (width > 820px) {
@@ -48,6 +49,26 @@ aitab-header {
     max-width: 1170px;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: max(120px, (100% - 1170px) / 2);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* The inset is animated although it moves the page below: it changes
+       once, when edit mode is entered or left. */
+    transition: margin 200ms var(--motion-easing-emphasized);
+  }
+
+  :host([editing]) & {
+    position: sticky;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    inset-block-start: var(--aitab-header-floating-inset);
+    z-index: 1;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    margin-block-start: var(--aitab-header-floating-inset);
+
+    @media (width <= 820px) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      margin-inline: var(--aitab-header-floating-inset);
+    }
   }
 }
 
