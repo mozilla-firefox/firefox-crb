@@ -27,6 +27,15 @@ export const DIGEST_SCHEDULE_TYPE = Object.freeze({
 });
 
 /**
+ * Schedule given to new digest suggestions
+ */
+export const DEFAULT_DIGEST_SCHEDULE = Object.freeze({
+  type: DIGEST_SCHEDULE_TYPE.DAILY,
+  hour: 9,
+  minute: 0,
+});
+
+/**
  * Digest lengths
  */
 export const DIGEST_LENGTH = Object.freeze({

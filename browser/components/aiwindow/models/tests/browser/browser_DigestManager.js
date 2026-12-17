@@ -1282,6 +1282,83 @@ add_task(
 );
 
 /**
+ * Tests deleteDigest deletes the digest's AI tab pages, their conversations
+ * and their history
+ */
+add_task(async function test_delete_digest_deletes_its_pages() {
+  const report = await seedDigestPage("lisbon-digest-report");
+  const created = await DigestStore.addDigest(
+    makeDigestPartial({
+      ai_tab_slug: [{ slug: report.page.slug, ran_at: 1000 }],
+      last_run_time: 1000,
+    })
+  );
+
+  Assert.ok(
+    await DigestManager.deleteDigest(created.id),
+    "deleteDigest returns true; digest is deleted"
+  );
+  Assert.strictEqual(
+    await DigestManager.getDigestById(created.id),
+    null,
+    "The digest is gone from the store"
+  );
+  Assert.strictEqual(
+    await AITabStore.getBySlug(report.page.slug),
+    null,
+    "The report page is deleted"
+  );
+  Assert.ok(
+    !(await ConversationStore.findConversationById(report.toolConvId)),
+    "The conversation that generated the report is deleted"
+  );
+  Assert.ok(
+    !(await PlacesUtils.history.hasVisits(report.url)),
+    "The report page is removed from history"
+  );
+
+  await PlacesUtils.history.clear();
+  await resetStore();
+});
+
+/**
+ * Tests deleteDigest keeps the digest when its page can't be deleted
+ */
+add_task(async function test_delete_digest_keeps_digest_if_page_delete_fails() {
+  const { page, toolConvId } = await seedDigestPage("lisbon-digest-undeleted");
+  const created = await DigestStore.addDigest(
+    makeDigestPartial({
+      ai_tab_slug: [{ slug: page.slug, ran_at: 1000 }],
+      last_run_time: 1000,
+    })
+  );
+  const sandbox = sinon.createSandbox();
+  sandbox
+    .stub(AITabStore, "deleteBySlug")
+    .rejects(new Error("database is locked"));
+
+  try {
+    await Assert.rejects(
+      DigestManager.deleteDigest(created.id),
+      /database is locked/,
+      "The failed page delete is reported"
+    );
+  } finally {
+    sandbox.restore();
+  }
+  Assert.deepEqual(
+    await DigestManager.getDigestById(created.id),
+    created,
+    "The digest is kept"
+  );
+
+  await AITabStore.deleteBySlug(page.slug);
+  await ConversationStore.deleteConversationById(toolConvId);
+  await PlacesUtils.history.clear();
+  await resetStore();
+});
+
+/**
  * Tests markDigestRead clears unread and records when it was read
  */
 add_task(async function test_mark_digest_read() {
