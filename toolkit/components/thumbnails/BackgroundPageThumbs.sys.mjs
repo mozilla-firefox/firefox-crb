@@ -672,6 +672,7 @@ Capture.prototype = {
           isBackgroundThumb: true,
           isImage: this.options.isImage,
           backgroundColor: this.options.backgroundColor,
+          targetWidth: this.options.targetWidth,
         },
         true
       );
