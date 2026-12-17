@@ -26,9 +26,8 @@ def make_task_worker(config, jobs):
     for job in jobs:
         job["worker"]["entries"] = craft_bouncer_entries(config, job)
 
-        del job["bouncer-products-per-alias"]
-        if "partner-bouncer-products-per-alias" in job:
-            del job["partner-bouncer-products-per-alias"]
+        job.pop("bouncer-products-per-alias", None)
+        job.pop("partner-bouncer-products-per-alias", None)
 
         if job["worker"]["entries"]:
             yield job
@@ -44,7 +43,7 @@ def craft_bouncer_entries(config, job):
 
     product = job["shipping-product"]
     current_version = release_config["version"]
-    bouncer_products_per_alias = job["bouncer-products-per-alias"]
+    bouncer_products_per_alias = job.get("bouncer-products-per-alias", {})
 
     entries = {
         bouncer_alias: craft_bouncer_product_name(

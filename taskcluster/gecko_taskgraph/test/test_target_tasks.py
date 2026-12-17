@@ -955,6 +955,11 @@ def test_partner_targets_are_phase_specific(repack, attribution, expected):
             attributes={"shipping_phase": "promote"},
         ),
         make_task(
+            label="firefox-partner-push-to-release",
+            kind="release-partner-beetmover-push-to-release",
+            attributes={"shipping_phase": "push"},
+        ),
+        make_task(
             label="firefox-push-to-release",
             kind="release-beetmover-push-to-release",
             attributes={"shipping_phase": "push"},
@@ -969,7 +974,7 @@ def test_partner_targets_are_phase_specific(repack, attribution, expected):
     }
     assert set(target_tasks.target_tasks_promote_partner(graph, params, {})) == expected
     assert target_tasks.target_tasks_push_partner(graph, params, {}) == [
-        "firefox-push-to-release"
+        "firefox-partner-push-to-release"
     ]
 
 

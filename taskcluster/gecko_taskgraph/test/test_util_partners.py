@@ -168,16 +168,18 @@ def test_attribution_uploads_use_each_partner_build_number():
 
 
 @pytest.mark.parametrize(
-    "product,release_partners,repack_build,attribution_build",
+    "kind,product,release_partners,repack_build,attribution_build",
     [
-        ("firefox", [], 1, 1),
-        ("firefox", ["acme"], 4, 7),
-        ("devedition", [], 1, 1),
+        ("release-partner-beetmover-push-to-release", "firefox", [], 1, 1),
+        ("release-partner-beetmover-push-to-release", "firefox", ["acme"], 4, 7),
+        ("release-beetmover-push-to-release", "firefox", [], 1, 1),
+        ("release-beetmover-push-to-release", "devedition", [], 1, 1),
     ],
 )
 def test_push_payload_uses_resolved_partner_config(
     partner_config,
     mocker,
+    kind,
     product,
     release_partners,
     repack_build,
@@ -203,6 +205,7 @@ def test_push_payload_uses_resolved_partner_config(
     resolved_config = fix_partner_config(partner_config)
     original = deepcopy(resolved_config)
     config = FakeTransformConfig(
+        kind=kind,
         params={
             "release_partners": release_partners,
             "release_partner_config": resolved_config,
@@ -213,7 +216,7 @@ def test_push_payload_uses_resolved_partner_config(
         config, {"worker": {"product": product}}, result
     )
     expected_payload = {"product": product, "version": "160.0", "build_number": 2}
-    if product == "firefox":
+    if kind == "release-partner-beetmover-push-to-release":
         published_repacks = {
             "acme": {
                 "one": {"build_number": repack_build, "publish_to_releases": True}

@@ -526,7 +526,7 @@ release-promotion:
             product: firefox
             target-tasks-method: push_partner
             required-rebuild-kinds:
-                - release-beetmover-push-to-release
+                - release-partner-beetmover-push-to-release
         push_devedition:
             product: devedition
             target-tasks-method: push_desktop

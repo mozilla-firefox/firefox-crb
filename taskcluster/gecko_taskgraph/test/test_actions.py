@@ -1902,6 +1902,7 @@ def test_explicit_partner_push_uses_saved_configuration(
     check.assert_called_once()
     assert params["release_partner_config"] == config
     assert params["target_tasks_method"] == "push_partner"
+    assert params["existing_tasks"]["firefox-push-to-release"] == "completed-push"
     assert params["enable_always_target"] is False
     assert params["release_enable_partner_repack"] is True
     assert params["release_enable_partner_attribution"] is False
@@ -1909,7 +1910,7 @@ def test_explicit_partner_push_uses_saved_configuration(
     from gecko_taskgraph.actions import release_promotion as promotion
 
     assert (
-        "release-beetmover-push-to-release"
+        "release-partner-beetmover-push-to-release"
         in promotion.find_existing_tasks_from_previous_kinds.call_args.args[2]
     )
 

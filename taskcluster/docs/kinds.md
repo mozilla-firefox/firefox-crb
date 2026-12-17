@@ -292,6 +292,12 @@ release-beetmover-push-to-release publishes promoted releases from the
 candidates directory to the release directory. This is part of release
 promotion.
 
+## release-partner-beetmover-push-to-release
+
+Publishes partner repacks and partner attributed builds from the candidates
+directory to the release directory, separately from the rest of the release so
+that partner failures don't block it.
+
 ## beetmover-source
 
 Beetmover-source publishes release source. This is part of release promotion.
@@ -401,6 +407,11 @@ Marks releases as shipped in Ship-It v1
 ## release-bouncer-aliases
 
 Update Bouncer's (download.mozilla.org) "latest" aliases.
+
+## release-partner-bouncer-aliases
+
+Update Bouncer's (download.mozilla.org) "latest" aliases for partner repacks
+and partner attributed builds.
 
 ## cron-bouncer-check
 
