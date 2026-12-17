@@ -5,6 +5,7 @@
 package mozilla.components.service.nimbus.messaging
 
 import android.content.Intent
+import mozilla.components.ExperimentalAndroidComponentsApi
 
 /**
  * API for interacting with the messaging component.
@@ -16,6 +17,7 @@ import android.content.Intent
  *   for the message.
  * - [onMessageDismissed] to be called when the user dismisses the message.
  */
+@ExperimentalAndroidComponentsApi
 interface NimbusMessagingControllerInterface {
     /** Get all messages currently on the system. This includes any that have expired, dismissed or clicked upon. */
     suspend fun getMessages(): List<Message>
