@@ -68,7 +68,6 @@ class App extends Component {
       closeActiveSearch: PropTypes.func.isRequired,
       closeQuickOpen: PropTypes.func.isRequired,
       endPanelCollapsed: PropTypes.bool.isRequired,
-      fluentBundles: PropTypes.array.isRequired,
       openQuickOpen: PropTypes.func.isRequired,
       orientation: PropTypes.oneOf(["horizontal", "vertical"]).isRequired,
       quickOpenEnabled: PropTypes.bool.isRequired,
@@ -84,7 +83,6 @@ class App extends Component {
 
   getChildContext() {
     return {
-      fluentBundles: this.props.fluentBundles,
       toolboxDoc: this.props.toolboxDoc,
       shortcuts: this.#shortcuts,
       l10n: L10N,
@@ -361,7 +359,6 @@ App.childContextTypes = {
   toolboxDoc: PropTypes.object,
   shortcuts: PropTypes.object,
   l10n: PropTypes.object,
-  fluentBundles: PropTypes.array,
 };
 
 const mapStateToProps = state => {
