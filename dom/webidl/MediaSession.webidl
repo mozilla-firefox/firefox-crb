@@ -22,6 +22,13 @@ enum MediaSessionAction {
   "skipad",
   "seekto",
   "stop",
+  "enterpictureinpicture",
+};
+
+enum MediaSessionEnterPictureInPictureReason {
+  "other",
+  "useraction",
+  "contentoccluded"
 };
 
 callback MediaSessionActionHandler = undefined(MediaSessionActionDetails details);
@@ -75,6 +82,7 @@ dictionary MediaSessionActionDetails {
   double seekOffset;
   double seekTime;
   boolean fastSeek;
+  MediaSessionEnterPictureInPictureReason enterPictureInPictureReason;
 };
 
 dictionary MediaPositionState {
