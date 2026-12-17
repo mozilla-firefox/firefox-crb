@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>WebVTT rendering, ::cue(i, u)</title>
+<link rel="help" href="https://w3c.github.io/webvtt/#the-cue-pseudo-element">
+<link rel="match" href="selector_list-ref.html">
+<meta name="assert" content="::cue() with a selector list matches the nodes that match any selector of the list.">
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(i, u) { color: lime; }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_cue_function_nodes.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>
