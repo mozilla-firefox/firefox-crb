@@ -8129,7 +8129,6 @@ interface GleanImpl {
     channel: GleanString;
     enabled: GleanBoolean;
     serviceEnabled: GleanBoolean;
-    autoDisableStagedUpdates: GleanEventNoExtras;
     autoReenableStagedUpdates: GleanEventNoExtras;
     bitsResultComplete: GleanCustomDistribution;
     bitsResultPartial: GleanCustomDistribution;
@@ -8176,9 +8175,6 @@ interface GleanImpl {
     pingCountExternal: GleanCounter;
     pingCountNotify: GleanCounter;
     pingCountSubsequent: GleanCounter;
-    prefServiceErrorsExternal: GleanCustomDistribution;
-    prefServiceErrorsNotify: GleanCustomDistribution;
-    prefServiceErrorsSubsequent: GleanCustomDistribution;
     prefUpdateCancelationsExternal: GleanCustomDistribution;
     prefUpdateCancelationsNotify: GleanCustomDistribution;
     prefUpdateCancelationsSubsequent: GleanCustomDistribution;

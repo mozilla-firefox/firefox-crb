@@ -69,6 +69,11 @@ skip-if = [
 
 ["downloadResumeForSameAppVersion.js"]
 
+["elevationCanceledRetriesService.js"]
+run-if = [
+  "os == 'win'",
+]
+
 ["elevatedHelperInstallFailed.js"]
 run-if = [
   "os == 'mac'",
@@ -96,6 +101,11 @@ requesttimeoutfactor = 3 # Staging runs the updater in a separate process.
 ["perInstallationPrefs.js"]
 
 ["remoteUpdateXML.js"]
+
+["serviceErrorsKeepServiceEnabled.js"]
+run-if = [
+  "os == 'win'",
+]
 
 ["servicePrefTelemetry.js"]
 run-if = [
