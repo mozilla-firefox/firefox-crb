@@ -23,14 +23,15 @@ private val logger = Logger("NotificationDismissedReceiver")
 private const val NOTIFICATION_REMINDER_DELAY_MS = 5 * 60 * 1000L // 5 minutes
 
 /**
- * Listens for the recording devices notification being dismissed by the user and invokes [onDismissed] after a reminder
- * delay.
+ * Listens for the recording devices notification being dismissed by the user. [onSwiped] is invoked right away and
+ * [onDismissed] after a reminder delay.
  *
  * A single instance is registered at most once at a time, so repeated calls to [register] do not leak receivers.
  */
 internal class NotificationDismissedReceiver(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val onSwiped: () -> Unit = {},
     private val onDismissed: () -> Unit,
 ) : BroadcastReceiver() {
     private var isRegistered = false
@@ -39,6 +40,7 @@ internal class NotificationDismissedReceiver(
     override fun onReceive(context: Context, intent: Intent) {
         val callingAppInfo = context.packageManager.getNameForUid(Binder.getCallingUid())
         if (callingAppInfo.equals(context.packageName)) {
+            onSwiped()
             scheduleReminder()
         }
     }
