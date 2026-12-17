@@ -471,8 +471,12 @@ tab-split-view-wrapper[dragtarget] {
     background-position: center;
     background-repeat: no-repeat;
     -moz-context-properties: fill;
-    fill: currentColor;
+    fill: var(--tab-icon-fill-loading);
     opacity: 0.4;
+
+    @media (forced-colors) {
+      fill: currentColor;
+    }
 
     &[progress] {
       opacity: var(--opacity-deemphasized);
@@ -495,8 +499,13 @@ tab-split-view-wrapper[dragtarget] {
           height: 100%;
           animation: tab-throbber-animation 1s steps(30) infinite;
           -moz-context-properties: fill;
-          fill: currentColor;
-          opacity: 0.7;
+          fill: var(--tab-icon-fill-loading);
+          opacity: 1;
+
+          /* stylelint-disable-next-line max-nesting-depth */
+          @media (forced-colors) {
+            fill: currentColor;
+          }
         }
 
         &:-moz-locale-dir(rtl)::before {
@@ -504,13 +513,10 @@ tab-split-view-wrapper[dragtarget] {
         }
       }
 
-      &[progress]::before {
-        fill: var(--tab-icon-fill-loading);
-        opacity: 1;
-      }
-
-      #TabsToolbar[brighttext] &[progress]:not([selected])::before {
-        fill: #84c1ff;
+      @media not (forced-colors) {
+        #TabsToolbar[brighttext] &:not([selected])::before {
+          fill: #84c1ff;
+        }
       }
     }
   }
