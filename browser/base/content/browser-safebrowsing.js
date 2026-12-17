@@ -70,6 +70,17 @@ var gSafeBrowsing = {
     return SafeBrowsing.getReportURL(name, reportInfo);
   },
 
+  reportDeceptiveSite(event) {
+    let reportUrl = this.getReportURL("Phish");
+    if (reportUrl) {
+      openUILink(reportUrl, event, {
+        triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal(
+          {}
+        ),
+      });
+    }
+  },
+
   reportFalseDeceptiveSite() {
     let contextsToVisit = [gBrowser.selectedBrowser.browsingContext];
     while (contextsToVisit.length) {
