@@ -14,18 +14,18 @@ def inline(doc):
 
 
 # The page blocks its content process for this long, which has to outlast the
-# loose timer's first beat, one second into the shutdown flush.
+# countdown's first beat, one second into the shutdown flush.
 CONTENT_BUSY_MS = 10000
 
 # Give the navigation time to settle before the block starts, so that it is the
 # shutdown flush that gets stuck rather than the test's own setup.
 CONTENT_BUSY_DELAY_MS = 500
 
-TIMED_OUT_PATTERN = r"looseTimer of \d+ timed out"
+TIMED_OUT_PATTERN = r"shutdownCountdown of \d+ timed out"
 
 
 class TestShutdownFlushTimeout(WindowManagerMixin, MarionetteTestCase):
-    """Shutdown races the window flushes against a loose timer, so that an
+    """Shutdown races the window flushes against a countdown, so that an
     unresponsive content process cannot stall quitting. This covers the timer
     winning that race, which only happens when its callback can reach the
     logger."""
@@ -86,7 +86,7 @@ class TestShutdownFlushTimeout(WindowManagerMixin, MarionetteTestCase):
         self.assertRegex(
             self.getLogContents(),
             TIMED_OUT_PATTERN,
-            "The loose timer resolved the shutdown flush race",
+            "The countdown resolved the shutdown flush race",
         )
 
         self.marionette.start_session()

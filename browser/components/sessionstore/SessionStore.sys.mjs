@@ -2675,16 +2675,16 @@ class _SessionStore {
         0,
         lazy.AsyncShutdown.DELAY_CRASH_MS - 10000
       );
-      let timer = this.#looseTimer(waitTimeMaxMs);
+      let timer = this.#shutdownCountdown(waitTimeMaxMs);
 
       let isDone = false;
-      Promise.race([this.#flushAllWindowsAsync(progress), timer.promise])
-        .then(() => {
-          timer.reject();
-        })
-        .finally(() => {
-          isDone = true;
-        });
+      Promise.race([
+        this.#flushAllWindowsAsync(progress),
+        timer.promise,
+      ]).finally(() => {
+        timer.reject();
+        isDone = true;
+      });
       Services.tm.spinEventLoopUntil(
         "Wait until SessionStore.#flushAllWindowsAsync finishes.",
         () => isDone
@@ -8632,27 +8632,26 @@ class _SessionStore {
   }
 
   /**
-   * Countdown for a given duration, skipping beats if the computer is too busy,
-   * sleeping or otherwise unavailable.
+   * Countdown that uses the same clock as the AsyncShutdown crash timer, so
+   * that it still fires first when the main thread is janky.
    *
-   * @param {number} delay An approximate delay to wait in milliseconds (rounded
-   * up to the closest second).
+   * @param {number} delay A delay to wait in milliseconds. We may resolve up to
+   * one beat late.
    *
-   * @return Promise
+   * @return Deferred
    */
-  #looseTimer(delay) {
+  #shutdownCountdown(delay) {
     let DELAY_BEAT = 1000;
     let timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
-    let beats = Math.ceil(delay / DELAY_BEAT);
+    let deadline = ChromeUtils.awakeNow() + delay;
     let deferred = Promise.withResolvers();
     timer.initWithCallback(
       () => {
-        if (beats <= 0) {
-          this.#log.debug(`looseTimer of ${delay} timed out`);
+        if (ChromeUtils.awakeNow() >= deadline) {
+          this.#log.debug(`shutdownCountdown of ${delay} timed out`);
           Glean.sessionRestore.shutdownFlushAllOutcomes.timed_out.add(1);
           deferred.resolve();
         }
-        --beats;
       },
       DELAY_BEAT,
       Ci.nsITimer.TYPE_REPEATING_PRECISE_CAN_SKIP

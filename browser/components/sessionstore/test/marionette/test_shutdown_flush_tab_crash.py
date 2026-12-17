@@ -14,7 +14,7 @@ from marionette_driver import Wait, errors
 from session_store_test_case import SessionStoreTestCase, inline
 
 # How long the blocker ties up its content process. Must outlast
-# CRASH_DELAY_MS, and stay well under the loose timer (10s, see setUp) so the
+# CRASH_DELAY_MS, and stay well under the shutdown countdown (10s, see setUp) so the
 # control's flush completes on its own.
 BLOCKER_BUSY_MS = 5000
 
@@ -64,7 +64,7 @@ class TestShutdownFlushTabCrash(SessionStoreTestCase):
             "browser.sessionstore.debug.no_auto_updates": True,
             "browser.sessionstore.loglevel": "Debug",
             "browser.sessionstore.log.appender.file.logOnSuccess": True,
-            # Puts the loose timer at DELAY_CRASH_MS - 10000 = 10s.
+            # The shutdown countdown waits crash_timeout - 10s, so 10s here.
             "toolkit.asyncshutdown.crash_timeout": 20000,
             "network.dns.localDomains": ",".join([
                 BLOCKER_HOST,
