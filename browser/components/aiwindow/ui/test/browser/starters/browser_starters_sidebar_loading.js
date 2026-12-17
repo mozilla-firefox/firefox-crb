@@ -17,41 +17,58 @@ describe("sidebar conversation starter prompts", () => {
   const smartWindow = useAIWindowPerTest();
 
   describe("when switching tabs while starter prompts load", () => {
-    it("should not load prompts to the wrong tab", async () => {
+    it("cancels another tab's load and retries it on return", async () => {
       // Trigger opening the sidebar so initial starter prompts display
-      await navigateTo("https://example.com", smartWindow.win);
+      const prompts = await navigateToSidebarStarters(
+        "https://example.com",
+        smartWindow.win
+      );
       const firstTab = smartWindow.win.gBrowser.selectedTab;
 
-      await TestUtils.waitForCondition(
-        () => AIWindowUI.isSidebarOpen(smartWindow.win),
-        "Sidebar should be open"
-      );
-      await TestUtils.waitForCondition(
-        () => getSidebarPromptButtons(smartWindow.win).includes("prompt 1"),
-        "First set of prompts should be rendered"
-      );
-
       Assert.deepEqual(
-        getSidebarPromptButtons(smartWindow.win),
+        prompts,
         ["prompt 1", "prompt 2"],
         "Should display first set of prompts"
       );
 
       // Open up second tab
+      const secondStarters = promiseSidebarStarters(
+        smartWindow.win,
+        ({ tab, pageUrl, outcome }) =>
+          tab !== firstTab &&
+          pageUrl === "https://example.net/" &&
+          outcome === "published"
+      );
       const secondTab = await smartWindow.openTab("https://example.net");
+      await secondStarters;
 
       // Start a conversation so that starter prompts should not be displayed
       const sidebarBrowser =
         smartWindow.win.document.getElementById("ai-window-browser");
+      const aiWindow = AIWindowUI.findAiWindow(sidebarBrowser);
+      const secondConversationId = aiWindow.conversationId;
+      const finished = promiseChatTurnFinished(aiWindow, secondConversationId);
+      const hidden = BrowserTestUtils.waitForEvent(
+        smartWindow.win,
+        "ai-window:starters-visibility-changed",
+        false,
+        ({ detail }) =>
+          detail.mode === "sidebar" &&
+          detail.tab === secondTab &&
+          !detail.visible
+      );
       await typeInSmartbar(sidebarBrowser, "Hello world");
       await submitSmartbar(sidebarBrowser);
       await mock.engine.respondTo({
         purpose: "chat",
         response: "Hi",
       });
-      await TestUtils.waitForCondition(
-        () => !getSidebarPromptButtons(smartWindow.win).length,
-        "Starter prompts should be hidden after starting a conversation on tab 2"
+      await hidden;
+      await finished;
+      Assert.greater(
+        aiWindow.conversationMessageCount,
+        0,
+        "Tab 2 has chat messages"
       );
 
       // Navigate tab 1 in the background so switching back to it triggers
@@ -66,43 +83,51 @@ describe("sidebar conversation starter prompts", () => {
       );
       await firstTabLoaded;
 
-      // wait for conversation messages
-      await TestUtils.waitForCondition(() => {
-        const el = sidebarBrowser?.contentDocument?.querySelector("ai-window");
-        return el && el.conversationMessageCount > 0;
-      }, "Tab 2's conversation should have messages after submit");
-
       // Hold the starter prompts mocked response
       const { promise: startersReleased, resolve: releaseStarters } =
         Promise.withResolvers();
       starters.released = startersReleased;
-      const requestCountBeforeSwitch = starters.requestCount;
+      const requested = starters.nextRequest;
 
       // Switch back to tab 1 to trigger loading starter prompts, and before
       // they are answered switch back to tab 2 where starter prompts should
       // not display
       await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, firstTab);
-      await TestUtils.waitForCondition(
-        () => starters.requestCount > requestCountBeforeSwitch,
-        "Switching to tab 1 should request starter prompts"
+      await requested;
+      const canceled = promiseSidebarStarters(
+        smartWindow.win,
+        ({ tab, outcome }) => tab === firstTab && outcome === "canceled"
+      );
+      const restored = BrowserTestUtils.waitForEvent(
+        smartWindow.win,
+        "ai-window:opened-conversation",
+        false,
+        ({ detail }) =>
+          detail.tab === secondTab &&
+          detail.conversationId === secondConversationId
       );
       await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, secondTab);
+      const interrupted = await canceled;
 
       starters.released = null;
       releaseStarters();
+      Assert.equal(
+        interrupted.starters,
+        null,
+        "An interrupted load publishes no set"
+      );
 
-      // Wait for conversation to start and starters to hide
-      const sidebarBrowser2 =
-        smartWindow.win.document.getElementById("ai-window-browser");
-      await TestUtils.waitForCondition(() => {
-        const aiWindowEl =
-          sidebarBrowser2?.contentDocument?.querySelector("ai-window");
-        return (
-          aiWindowEl &&
-          aiWindowEl.conversationMessageCount > 0 &&
-          !aiWindowEl.showStarters
-        );
-      }, "Sidebar should have settled on tab 2's conversation with starters hidden");
+      await restored;
+      await aiWindow.updateComplete;
+      Assert.greater(
+        aiWindow.conversationMessageCount,
+        0,
+        "Tab 2's messages were restored"
+      );
+      Assert.ok(
+        !aiWindow.showStarters,
+        "The restored conversation hides starters"
+      );
 
       // Verify that starter prompts aren't being displayed on tab 2
       Assert.deepEqual(
@@ -110,17 +135,31 @@ describe("sidebar conversation starter prompts", () => {
         [],
         "Starter prompts from tab 1 should not appear on tab 2"
       );
+
+      responseContent[0] = "Retried prompt 1\nRetried prompt 2";
+      const retry = promiseSidebarStarters(
+        smartWindow.win,
+        ({ tab, conversationId, loadId, outcome }) =>
+          tab === firstTab &&
+          conversationId === interrupted.conversationId &&
+          loadId > interrupted.loadId &&
+          outcome === "published"
+      );
+      await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, firstTab);
+      const { starters: newStarters } = await retry;
+
+      Assert.deepEqual(
+        newStarters.map(({ text }) => text),
+        ["Retried prompt 1", "Retried prompt 2"],
+        "Returning to the tab publishes its new starter set"
+      );
     });
   });
 
   describe("when switching tabs while another tab's reply is pending", () => {
     it("should load starter prompts for the empty tab", async () => {
-      await navigateTo("https://example.com", smartWindow.win);
+      await navigateToSidebarStarters("https://example.com", smartWindow.win);
       const firstTab = smartWindow.win.gBrowser.selectedTab;
-      await TestUtils.waitForCondition(
-        () => getSidebarPromptButtons(smartWindow.win).includes("prompt 1"),
-        "First set of prompts should be rendered"
-      );
 
       // Navigate tab 1 in the background before switching back to it, so it
       // needs an uncached starter request.
@@ -141,41 +180,25 @@ describe("sidebar conversation starter prompts", () => {
       const { respond } = await mock.engine.captureRequest({
         purpose: "chat",
       });
-      const aiWindow =
-        sidebarBrowser.contentDocument.querySelector("ai-window");
+      const aiWindow = AIWindowUI.findAiWindow(sidebarBrowser);
       Assert.ok(aiWindow.isGenerating, "Tab 2's reply is pending");
 
-      const requestCountBeforeSwitch = starters.requestCount;
+      const finished = promiseChatTurnFinished(aiWindow);
+      const requested = starters.nextRequest;
       await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, firstTab);
-      await TestUtils.waitForCondition(
-        () => starters.requestCount > requestCountBeforeSwitch,
-        "Switching to tab 1 should request starter prompts"
-      );
+      await requested;
       Assert.ok(aiWindow.isGenerating, "Tab 2's reply is still pending");
 
       respond("Hi");
-      await TestUtils.waitForCondition(
-        () => !aiWindow.isGenerating,
-        "Tab 2's reply should finish"
-      );
+      await finished;
+      Assert.ok(!aiWindow.isGenerating, "Tab 2's reply finished");
     });
   });
 
   describe("with starter loads held open", () => {
-    let aiWindow = null;
     let loads = [];
     let releaseGeneration = null;
     let olderLoad, newerLoad;
-
-    afterEach(async () => {
-      if (aiWindow) {
-        await TestUtils.waitForCondition(
-          () => !aiWindow.isGenerating,
-          "Chat generation should finish before closing the window"
-        );
-      }
-      aiWindow = null;
-    });
 
     const sandbox = useSandbox();
 
@@ -190,15 +213,11 @@ describe("sidebar conversation starter prompts", () => {
     });
 
     it("should cancel the latest starter load after an older load finishes", async () => {
-      await navigateTo("https://example.com", smartWindow.win);
-      await TestUtils.waitForCondition(
-        () => getSidebarPromptButtons(smartWindow.win).includes("prompt 1"),
-        "Initial starter prompts should be rendered"
-      );
+      await navigateToSidebarStarters("https://example.com", smartWindow.win);
 
       const sidebarBrowser =
         smartWindow.win.document.getElementById("ai-window-browser");
-      aiWindow = sidebarBrowser.contentDocument.querySelector("ai-window");
+      const aiWindow = AIWindowUI.findAiWindow(sidebarBrowser);
       const tab = smartWindow.win.gBrowser.selectedTab;
       loads = Array.from({ length: 3 }, () => ({
         entered: Promise.withResolvers(),
@@ -274,11 +293,13 @@ describe("sidebar conversation starter prompts", () => {
         "Canceled starter prompts should not reappear before messages arrive"
       );
 
+      const finished = promiseChatTurnFinished(aiWindow);
       releaseGeneration.resolve();
       await mock.engine.respondTo({
         purpose: "chat",
         response: "Hi",
       });
+      await finished;
     });
   });
 });
