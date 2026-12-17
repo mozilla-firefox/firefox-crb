@@ -20,6 +20,7 @@ import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
  * @import { UrlbarLoadRequest, LoadURLParams } from "chrome://browser/content/urlbar/UrlbarShared.mjs"
  * @import { UrlbarAutofillData } from "chrome://browser/content/urlbar/UrlbarResult.mjs"
  * @import { UrlbarSearchData } from "moz-src:///browser/components/urlbar/UrlbarParentController.sys.mjs"
+ * @import { SapLocation } from "chrome://browser/content/urlbar/SmartbarInput.mjs"
  */
 
 /**
@@ -921,6 +922,47 @@ ${
   }
 
   /**
+   * Whether the input may autofill at all, both its placeholder and its first
+   * result.
+   *
+   * @type {boolean}
+   */
+  get autofillAllowed() {
+    return true;
+  }
+
+  /**
+   * Whether the autofill placeholder is left alone when the input already
+   * shows it with the same selection, instead of being autofilled again.
+   *
+   * @type {boolean}
+   */
+  get skipsUnchangedAutofillPlaceholder() {
+    return false;
+  }
+
+  /**
+   * Writes a value into the input field, without any of setValue()'s
+   * trimming, formatting or state updates.
+   *
+   * @param {string} val
+   */
+  setInputFieldValue(val) {
+    this.inputField.value = val;
+  }
+
+  /**
+   * Where the input is shown, for telemetry.
+   *
+   * TODO (Bug 2024631): Support location for all SAPs.
+   *
+   * @type {?SapLocation}
+   */
+  get sapLocation() {
+    return null;
+  }
+
+  /**
    * Gets the window mode for telemetry.
    *
    * @returns {WindowMode} The window mode.
@@ -938,8 +980,19 @@ ${
     return this.controller.parentController;
   }
 
+  /**
+   * What `blur()`, `focus()`, `select()` and `setSelectionRange()` forward to.
+   * This is the native input here, but subclasses whose editor isn't an
+   * <input>, such as the smartbar's multiline editor, override it.
+   *
+   * @type {{blur: Function, focus: Function, select: Function, setSelectionRange: Function}}
+   */
+  get focusAndSelectionTarget() {
+    return this.inputField;
+  }
+
   blur() {
-    this.inputField.blur();
+    this.focusAndSelectionTarget.blur();
   }
 
   set readOnly(val) {
@@ -1018,7 +1071,7 @@ ${
       return;
     }
 
-    this.inputField.focus();
+    this.focusAndSelectionTarget.focus();
   }
 
   select() {
@@ -1034,7 +1087,7 @@ ${
     // See _on_select().  HTMLInputElement.select() dispatches a "select"
     // event but does not set the primary selection.
     this._suppressPrimaryAdjustment = true;
-    this.inputField.select();
+    this.focusAndSelectionTarget.select();
     this._suppressPrimaryAdjustment = false;
   }
 
@@ -1051,7 +1104,10 @@ ${
     // See _on_select().  HTMLInputElement.select() dispatches a "select"
     // event but does not set the primary selection.
     this._suppressPrimaryAdjustment = true;
-    this.inputField.setSelectionRange(selectionStart, selectionEnd);
+    this.focusAndSelectionTarget.setSelectionRange(
+      selectionStart,
+      selectionEnd
+    );
     this._suppressPrimaryAdjustment = false;
   }
 
@@ -1081,7 +1137,7 @@ ${
     let state = this.getBrowserState(browser);
     if (state.selection) {
       if (state.selection.shouldUntrim) {
-        this.#maybeUntrimUrl();
+        this.maybeUntrimUrl();
       }
       this.setSelectionRange(
         state.selection.start,
@@ -1473,7 +1529,7 @@ ${
    *
    * @type {?number}
    */
-  get #selectedBrowserId() {
+  get selectedBrowserId() {
     return this.browserWindow?.gBrowser?.selectedBrowser?.browserId ?? null;
   }
 
@@ -1489,7 +1545,7 @@ ${
    */
   #recordEngagementAndTrackBounce(event, details) {
     this.controller.session
-      .startTrackingBounceEvent(this.#selectedBrowserId, event, details)
+      .startTrackingBounceEvent(this.selectedBrowserId, event, details)
       .catch(e => logger().error(e));
     this.controller.session.record(event, details);
   }
@@ -1532,7 +1588,7 @@ ${
       searchSource: this.getSearchSource(event),
       windowMode: this.windowMode,
     });
-    let searchData = this.#getSearchData({
+    let searchData = this.getSearchData({
       engine,
       event,
       query: searchString,
@@ -1550,7 +1606,7 @@ ${
       event,
       where,
       params: openParams,
-      browserId: this.#selectedBrowserId,
+      browserId: this.selectedBrowserId,
       searchData,
     });
   }
@@ -1729,7 +1785,7 @@ ${
     // before it resolves must not steal the load. The chrome address bar reads
     // its selected tab here; a content-process moz-urlbar has no gBrowser and
     // leaves the target to the parent (its own tab).
-    let browserId = this.#selectedBrowserId;
+    let browserId = this.selectedBrowserId;
 
     // Search bars force keyword lookup in the heuristic, so a value URIFixup
     // would turn into a search must not be loaded directly.
@@ -1765,7 +1821,7 @@ ${
     // TODO (Bug 1604927): If the urlbar results are restricted to a specific
     // engine, here we must search with that specific engine; indeed the
     // docshell wouldn't know about our engine restriction.
-    // Also remember to pass the search data from this.#getSearchData to the
+    // Also remember to pass the search data from this.getSearchData to the
     // load, after replacing url with the appropriate engine submission url.
     //
     // The heuristic fetch and its uriFixup fallback are parent-only, and they
@@ -2221,7 +2277,7 @@ ${
           result.payload.engine
         );
 
-        searchData = this.#getSearchData({
+        searchData = this.getSearchData({
           engine,
           event,
           query: result.payload.suggestion || result.payload.query,
@@ -2595,7 +2651,7 @@ ${
    *   The first result.
    */
   _autofillFirstResult(result) {
-    if (!result.autofill) {
+    if (!result.autofill || !this.autofillAllowed) {
       return;
     }
 
@@ -2632,9 +2688,8 @@ ${
     let currentSelectionEnd = this.selectionEnd;
 
     // Overriding this value clears the selection.
-    this.inputField.value = this.value.substring(
-      0,
-      this._autofillPlaceholder.selectionStart
+    this.setInputFieldValue(
+      this.value.substring(0, this._autofillPlaceholder.selectionStart)
     );
     this._autofillPlaceholder = null;
     // Restore selection
@@ -2849,7 +2904,7 @@ ${
         value += " ";
       }
     }
-    this.inputField.value = value;
+    this.setInputFieldValue(value);
     // Avoid selecting the text if this method is called twice in a row.
     this.selectionStart = -1;
 
@@ -2922,7 +2977,7 @@ ${
     let trimmedValue = value.trim();
     this._lastSearchString = trimmedValue;
     if (trimmedValue) {
-      let searchData = this.#getSearchData({
+      let searchData = this.getSearchData({
         engine: searchEngine,
         query: trimmedValue,
         event,
@@ -2951,7 +3006,7 @@ ${
         trimmedValue,
         where,
         inBackground,
-        this.#selectedBrowserId,
+        this.selectedBrowserId,
         searchData
       );
     } else {
@@ -2960,7 +3015,7 @@ ${
         searchEngine.id,
         where,
         inBackground,
-        this.#selectedBrowserId
+        this.selectedBrowserId
       );
     }
   }
@@ -3516,7 +3571,17 @@ ${
         this._resultForCurrentValue = null;
         break;
     }
+    this.sapSearchEngineUpdated(modifiedType, engine);
   };
+
+  /**
+   * Hook called at the end of onSearchEngineUpdate(), after the input has
+   * handled the engine change. Default no-op.
+   *
+   * @param {"removed"|"changed"|"default"} _modifiedType
+   * @param {PartialSearchEngine} _engine
+   */
+  sapSearchEngineUpdated(_modifiedType, _engine) {}
 
   /**
    * Get search source for telemetry.
@@ -3682,7 +3747,7 @@ ${
 
     this.valueIsTyped = valueIsTyped;
     this._resultForCurrentValue = null;
-    this.inputField.value = val;
+    this.setInputFieldValue(val);
     this.formatValue();
 
     if (actionType !== undefined) {
@@ -3846,7 +3911,8 @@ ${
     let allowAutofill =
       this.selectionEnd == value.length &&
       !this.searchMode?.engineName &&
-      this.searchMode?.source != UrlbarShared.RESULT_SOURCE.SEARCH;
+      this.searchMode?.source != UrlbarShared.RESULT_SOURCE.SEARCH &&
+      this.autofillAllowed;
 
     if (!allowAutofill) {
       this.#clearAutofill();
@@ -3889,6 +3955,14 @@ ${
     ) {
       let autofillValue =
         value + this._autofillPlaceholder.value.substring(value.length);
+      if (
+        this.skipsUnchangedAutofillPlaceholder &&
+        this.value === autofillValue &&
+        this.selectionStart === value.length &&
+        this.selectionEnd === autofillValue.length
+      ) {
+        return true;
+      }
       this._autofillValue({
         value: autofillValue,
         selectionStart: value.length,
@@ -3903,16 +3977,26 @@ ${
   }
 
   /**
+   * Whether the input fades its text where it overflows.
+   *
+   * The main purpose of overflow fading is to make it clear when URLs
+   * overflow. We don't need this in more traditional search inputs where
+   * the text is controlled by the users. Fading also doesn't work correctly
+   * when the search input has a clear button.
+   *
+   * @type {boolean}
+   */
+  get textOverflowFadeEnabled() {
+    return this.#isAddressbar;
+  }
+
+  /**
    * Invoked on overflow/underflow/scrollend events to update attributes
    * related to the input text directionality. Overflow fade masks use these
    * attributes to appear at the proper side of the urlbar.
    */
   updateTextOverflow() {
-    if (!this.#isAddressbar) {
-      // The main purpose of overflow fading is to make it clear when URLs
-      // overflow. We don't need this in more traditional search inputs where
-      // the text is controlled by the users. Fading also doesn't work correctly
-      // when the search input has a clear button.
+    if (!this.textOverflowFadeEnabled) {
       return;
     }
 
@@ -4136,7 +4220,7 @@ ${
    *   Whether the search opens in a new private window.
    * @returns {UrlbarSearchData}
    */
-  #getSearchData({
+  getSearchData({
     engine,
     query,
     event,
@@ -4533,7 +4617,7 @@ ${
    * @param {boolean} [options.ignoreSelection]
    *  Whether this should untrim, regardless of the current selection state.
    */
-  #maybeUntrimUrl({ moveCursorToStart = false, ignoreSelection = false } = {}) {
+  maybeUntrimUrl({ moveCursorToStart = false, ignoreSelection = false } = {}) {
     // Check if we can untrim the current value.
     if (
       !UrlbarPrefs.getScotchBonnetPref("untrimOnUserInteraction.featureGate") ||
@@ -4672,6 +4756,24 @@ ${
     stripOnShare.removeAttribute("disabled");
   }
 
+  /**
+   * Whether Paste and Go should be enabled.
+   *
+   * @returns {boolean}
+   */
+  pasteAndGoEnabled() {
+    return document.commandDispatcher
+      .getControllerForCommand("cmd_paste")
+      .isCommandEnabled("cmd_paste");
+  }
+
+  /**
+   * Pastes the clipboard into the input for Paste and Go.
+   */
+  pasteForPasteAndGo() {
+    window.goDoCommand("cmd_paste");
+  }
+
   initPasteAndGo() {
     this.addContextMenuItems({
       after: "edit-contextmenu-paste",
@@ -4685,7 +4787,7 @@ ${
           this._suppressStartQuery = true;
 
           this.select();
-          window.goDoCommand("cmd_paste");
+          this.pasteForPasteAndGo();
           this.setResultForCurrentValue(null);
           this.handleCommand();
           this.parentController.clearLastQueryContextCache();
@@ -4702,9 +4804,7 @@ ${
         // popover once it's open keeps it from showing (bug 2037468).
         this.view.close();
 
-        let controller =
-          document.commandDispatcher.getControllerForCommand("cmd_paste");
-        let enabled = controller.isCommandEnabled("cmd_paste");
+        let enabled = this.pasteAndGoEnabled();
         pasteAndGo.toggleAttribute("disabled", !enabled);
         if (!enabled) {
           return;
@@ -5344,6 +5444,17 @@ ${
     }
   }
 
+  /**
+   * Whether a blur of the input closes the view.
+   *
+   * @param {FocusEvent} _event
+   *   The blur event.
+   * @returns {boolean}
+   */
+  shouldCloseViewOnBlur(_event) {
+    return true;
+  }
+
   _on_blur(event) {
     if (this.view.isResultMenuOpen()) {
       return;
@@ -5401,7 +5512,10 @@ ${
 
     // Respect the autohide preference for easier inspecting/debugging via
     // the browser toolbox.
-    if (!UrlbarPrefs.get("ui.popup.disable_autohide")) {
+    if (
+      !UrlbarPrefs.get("ui.popup.disable_autohide") &&
+      this.shouldCloseViewOnBlur(event)
+    ) {
       this.view.close();
     }
 
@@ -5433,7 +5547,7 @@ ${
       case this.inputField:
       case this._inputContainer:
         this.#maybeSelectAll();
-        this.#maybeUntrimUrl();
+        this.maybeUntrimUrl();
         break;
 
       case this._searchModeIndicatorClose:
@@ -5466,7 +5580,7 @@ ${
       case this.inputField:
       case this._inputContainer:
         this.#maybeSelectAll();
-        this.#maybeUntrimUrl();
+        this.maybeUntrimUrl();
         break;
 
       case this.goButton:
@@ -5533,7 +5647,7 @@ ${
         // While the mousedown focus has more complex implications due to drag
         // and double-click select, we can untrim immediately when the urlbar is
         // focused by a keyboard shortcut.
-        this.#maybeUntrimUrl({ ignoreSelection: true });
+        this.maybeUntrimUrl({ ignoreSelection: true });
       }
 
       if (this.inputField.hasAttribute("refocused-by-panel")) {
@@ -6088,7 +6202,7 @@ ${
       if (moveCursorToStart) {
         this.selectionStart = this.selectionEnd = 0;
       }
-      this.#maybeUntrimUrl({ moveCursorToStart });
+      this.maybeUntrimUrl({ moveCursorToStart });
     }
     if (event.keyCode === KeyEvent.DOM_VK_META) {
       this._isKeyDownWithMeta = false;
