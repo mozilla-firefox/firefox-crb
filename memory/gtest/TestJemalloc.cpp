@@ -74,6 +74,92 @@ TEST(Jemalloc, UsableSizeInAdvance)
     ASSERT_NO_FATAL_FAILURE(TestThree(n));
 }
 
+static size_t HugeMappedDelta(size_t aSize) {
+  jemalloc_stats_t before, after;
+  jemalloc_stats(&before);
+  void* volatile p = malloc(aSize);
+  jemalloc_stats(&after);
+  free(p);
+  return after.mapped - before.mapped;
+}
+
+// Other threads can map or unmap memory meanwhile, so retry a few times.
+static bool ReservesExactly(size_t aSize, size_t aReserved) {
+  for (int i = 0; i < 10; i++) {
+    if (HugeMappedDelta(aSize) == aReserved) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Address space a malloc(aSize) reserves beyond its arena chunks: huge
+// allocations get a trailing guard page.
+static size_t HugeReservation(const jemalloc_stats_t& aStats, size_t aSize) {
+  if (aSize <= aStats.large_max) {
+    return 0;
+  }
+  return ALIGNMENT_CEILING(aSize + aStats.real_page_size, aStats.chunksize);
+}
+
+static void TestGoodSizeUpTo(const jemalloc_stats_t& aStats, size_t aSize) {
+  size_t good = malloc_good_size_up_to(aSize);
+  SCOPED_TRACE(testing::Message() << "size " << aSize << ", good " << good);
+  ASSERT_NE(good, 0u);
+  EXPECT_EQ(malloc_good_size(good), good);
+  if (aSize < 16) {
+    EXPECT_EQ(good, 16u);
+    return;
+  }
+  EXPECT_LE(good, aSize);
+  size_t limit = ALIGNMENT_CEILING(aSize, aStats.chunksize);
+  EXPECT_LE(HugeReservation(aStats, good), limit);
+  size_t next = malloc_good_size(good + 1);
+  EXPECT_TRUE(next > aSize || HugeReservation(aStats, next) > limit)
+      << "next " << next;
+}
+
+TEST(Jemalloc, GoodSizeUpTo)
+{
+  AutoDisablePHCOnCurrentThread disable;
+
+  jemalloc_stats_t stats;
+  jemalloc_stats(&stats);
+  const size_t page = stats.real_page_size;
+
+  for (size_t n = 0; n < 16_KiB; n++) {
+    ASSERT_NO_FATAL_FAILURE(TestGoodSizeUpTo(stats, n));
+  }
+  for (size_t n = 16_KiB; n < 1_MiB; n += 4_KiB) {
+    for (size_t m : {n - 1, n, n + 1}) {
+      ASSERT_NO_FATAL_FAILURE(TestGoodSizeUpTo(stats, m));
+    }
+  }
+  for (size_t n = 1_MiB; n < 8_MiB; n += 128_KiB) {
+    for (size_t m : {n - 1, n, n + 1}) {
+      ASSERT_NO_FATAL_FAILURE(TestGoodSizeUpTo(stats, m));
+    }
+  }
+
+  for (size_t mib = 1; mib <= 4; mib++) {
+    const size_t whole = mib * 1_MiB;
+    for (size_t n = whole - 2 * page; n <= whole + page; n += page / 2) {
+      ASSERT_NO_FATAL_FAILURE(TestGoodSizeUpTo(stats, n));
+      size_t good = malloc_good_size_up_to(n);
+      if (good > stats.large_max) {
+        SCOPED_TRACE(testing::Message() << "n " << n << ", good " << good);
+        EXPECT_TRUE(
+            ReservesExactly(good, ALIGNMENT_CEILING(n, stats.chunksize)));
+      }
+    }
+    EXPECT_TRUE(ReservesExactly(whole, whole + stats.chunksize));
+  }
+
+  size_t largest = malloc_good_size_up_to(SIZE_MAX);
+  EXPECT_EQ(malloc_good_size(largest), largest);
+  EXPECT_GT(ALIGNMENT_CEILING(largest + page, stats.chunksize), largest);
+}
+
 static int gStaticVar;
 
 bool InfoEq(jemalloc_ptr_info_t& aInfo, PtrInfoTag aTag, void* aAddr,
