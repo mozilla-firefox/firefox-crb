@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessaging
 
 /**
@@ -16,6 +17,7 @@ import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessagin
  * @param messagingStorage a NimbusMessagingStorage instance.
  * @param deepLinkScheme the deepLinkScheme for the app.
  */
+@ExperimentalAndroidComponentsApi
 open class NimbusMessagingController(
     private val messagingStorage: NimbusMessagingStorage,
     private val deepLinkScheme: String,
