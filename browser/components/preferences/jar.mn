@@ -7,7 +7,6 @@ browser.jar:
    content/browser/preferences/extensionControlled.js
 *  content/browser/preferences/preferences.xhtml
 
-   content/browser/preferences/main.js
    content/browser/preferences/translations.js
    content/browser/preferences/fxaPairDevice.xhtml
    content/browser/preferences/fxaPairDevice.js
@@ -51,6 +50,7 @@ browser.jar:
    content/browser/preferences/settings/default-browser-state.mjs       (settings/default-browser-state.mjs)
    content/browser/preferences/settings/passwords.mjs                   (settings/passwords.mjs)
    content/browser/preferences/settings/permissions.mjs                 (settings/permissions.mjs)
+   content/browser/preferences/settings/privateBrowsing.mjs             (settings/privateBrowsing.mjs)
    content/browser/preferences/widgets/browser-language-restart-message.mjs          (widgets/browser-language-restart-message/browser-language-restart-message.mjs)
    content/browser/preferences/widgets/browser-language-restart-message.css          (widgets/browser-language-restart-message/browser-language-restart-message.css)
    content/browser/preferences/widgets/placeholder-message.mjs          (widgets/placeholder-message/placeholder-message.mjs)
