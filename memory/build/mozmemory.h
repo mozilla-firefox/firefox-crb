@@ -62,6 +62,11 @@ static inline void jemalloc_stats(jemalloc_stats_t* aStats) {
 }
 #  endif
 
+#else  // MOZ_MEMORY
+// On OSX, malloc/malloc.h declares malloc_good_size even without MOZ_MEMORY.
+#  ifndef XP_DARWIN
+static inline size_t malloc_good_size(size_t aSize) { return aSize; }
+#  endif
 #endif  // MOZ_MEMORY
 
 #define NOTHROW_MALLOC_DECL(name, return_type, ...) \
