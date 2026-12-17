@@ -33,6 +33,7 @@ def test_registry_contains_expected_scenario_names():
     assert sorted(scenarii) == [
         "full",
         "qm_init",
+        "qm_use",
         "settled",
         "settled-youtube",
         "settled2",
