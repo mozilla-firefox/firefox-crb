@@ -1,0 +1,4 @@
+[DEFAULT]
+subsuite = "changelog"
+
+["test_generate_changelog.py"]

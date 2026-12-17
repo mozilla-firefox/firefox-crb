@@ -82,6 +82,7 @@ MACH_COMMANDS = {
     "buildtokens": MachCommandReference("toolkit/content/widgets/mach_commands.py"),
     "busted": MachCommandReference("tools/mach_commands.py"),
     "cargo": MachCommandReference("python/mozbuild/mozbuild/mach_commands.py"),
+    "changelog": MachCommandReference("tools/changelog/mach_commands.py"),
     "clang-format": MachCommandReference(
         "python/mozbuild/mozbuild/code_analysis/mach_commands.py"
     ),

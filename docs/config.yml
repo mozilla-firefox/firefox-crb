@@ -10,6 +10,7 @@ categories:
         - setup
     contributing_doc:
         - contributing
+        - changelogs
         - bug-mgmt
         - crash-reporting
     user_guide:

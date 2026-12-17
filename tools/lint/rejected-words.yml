@@ -267,6 +267,7 @@ avoid-blacklist-and-whitelist:
         - toolkit/components/url-classifier/tests/UrlClassifierTestUtils.sys.mjs
         - toolkit/content/aboutTelemetry.js
         - toolkit/content/tests/browser/browser_delay_autoplay_webAudio.js
+        - toolkit/content/widgets/CHANGELOG.md
         - toolkit/modules/PermissionsUtils.sys.mjs
         - toolkit/modules/tests/browser/browser_AsyncPrefs.js
         - toolkit/modules/tests/xpcshell/test_PermissionsUtils.js
@@ -282,6 +283,7 @@ avoid-blacklist-and-whitelist:
         - toolkit/mozapps/extensions/test/xpinstall/browser_localfile4.js
         - toolkit/mozapps/extensions/test/xpinstall/browser_localfile4_postDownload.js
         - toolkit/mozapps/extensions/test/xpinstall/head.js
+        - toolkit/themes/shared/design-system/CHANGELOG.md
         - tools/fuzzing/messagemanager/MessageManagerFuzzer.cpp
         - tools/fuzzing/messagemanager/MessageManagerFuzzer.h
         - tools/lint/mozcheck/src/batch.rs
