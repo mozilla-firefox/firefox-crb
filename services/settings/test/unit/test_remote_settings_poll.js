@@ -1084,7 +1084,6 @@ add_task(async function test_syncs_clients_with_local_database() {
   }
 
   // The `main/some-unknown` should be skipped because it has no local database.
-  // The `blocklists/addons` should be skipped because it is not the main bucket.
   // The `recipes` has a local database, and should cause a network error because the test
   // does not setup the server to receive the requests of `maybeSync()`.
   Assert.ok(/HTTP 404/.test(error.message), "server will return 404 on sync");
@@ -1132,7 +1131,6 @@ add_task(async function test_syncs_clients_with_local_dump() {
   }
 
   // The `main/some-unknown` should be skipped because it has no dump.
-  // The `blocklists/addons` should be skipped because it is not the main bucket.
   // The `example` has a dump, and should cause a network error because the test
   // does not setup the server to receive the requests of `maybeSync()`.
   Assert.ok(/HTTP 404/.test(error.message), "server will return 404 on sync");

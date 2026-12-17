@@ -540,8 +540,7 @@ RemoteSecuritySettings.init();
 const {BlocklistPrivate} =
   ChromeUtils.importESModule("resource://gre/modules/Blocklist.sys.mjs");
 
-BlocklistPrivate.ExtensionBlocklistRS._ensureInitialized();
-BlocklistPrivate.PluginBlocklistRS._ensureInitialized();
+BlocklistPrivate.ExtensionBlocklistMLBF.ensureInitialized();
 BlocklistPrivate.GfxBlocklistRS._ensureInitialized();
 ```
 
