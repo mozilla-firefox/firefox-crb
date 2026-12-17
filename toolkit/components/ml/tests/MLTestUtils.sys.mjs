@@ -402,34 +402,46 @@ export class MockLLMEngine {
   }
 
   /**
-   * Wait until the engine has a pending run request.
+   * Wait for a pending run request matching the predicate. The request stays
+   * pending until it is answered, rejected, or aborted.
    *
-   * @returns {Promise<void>}
+   * @param {(request: EngineRequests[FeatureID]) => boolean} [predicate]
+   * @returns {Promise<[number, MockedRequest]>}
    */
-  async waitForRunRequest() {
+  async waitForRunRequest(predicate = () => true) {
     if (!Cu.isInAutomation) {
       throw new Error(
         "The MockLLMEngine#waitForRunRequest method must only be used in automation."
       );
     }
-    if (this.#runRequests.size) {
-      return;
+    const entry = this.#runRequests
+      .entries()
+      .find(([, { request }]) => predicate(request));
+    if (entry) {
+      return entry;
     }
 
-    const { promise, resolve } = Promise.withResolvers();
-    this.#runRequestWaiters.add(resolve);
-    try {
-      await promise;
-    } finally {
-      this.#runRequestWaiters.delete(resolve);
-    }
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const onRequest = pendingRequest => {
+      try {
+        if (predicate(pendingRequest[1].request)) {
+          this.#runRequestWaiters.delete(onRequest);
+          resolve(pendingRequest);
+        }
+      } catch (error) {
+        this.#runRequestWaiters.delete(onRequest);
+        reject(error);
+      }
+    };
+    this.#runRequestWaiters.add(onRequest);
+    return promise;
   }
 
-  #notifyRunRequestWaiters() {
-    for (const resolve of this.#runRequestWaiters) {
-      resolve();
+  #notifyRunRequestWaiters(requestId) {
+    const entry = [requestId, this.#runRequests.get(requestId)];
+    for (const onRequest of this.#runRequestWaiters) {
+      onRequest(entry);
     }
-    this.#runRequestWaiters.clear();
   }
 
   /**
@@ -515,7 +527,7 @@ export class MockLLMEngine {
       reject(signal.reason);
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    this.#notifyRunRequestWaiters();
+    this.#notifyRunRequestWaiters(requestId);
     let response;
     try {
       response = await promise;
@@ -605,7 +617,7 @@ export class MockLLMEngine {
     // For manual testing without mockResponse, store the request and wait for respond()
     const { resolve, reject, promise } = Promise.withResolvers();
     this.#runRequests.set(requestId, { request, resolve, reject });
-    this.#notifyRunRequestWaiters();
+    this.#notifyRunRequestWaiters(requestId);
 
     // Wait for respond() to be called with a response
     const response = await promise;
