@@ -19,7 +19,7 @@ sys.path.insert(0, raptor_dir)
 
 import raptor_profiling
 import simpleperf
-from simpleperf import SimpleperfProfile
+from simpleperf import SimpleperfProfile, add_speedometer_chrome_markers
 
 
 @pytest.fixture(autouse=True)
@@ -109,6 +109,52 @@ def make_perf_data(profiler, name="cycle-1"):
     return perf
 
 
+def test_merge_chrome_timing_on_sampled_renderer():
+    renderer = {
+        "pid": "123",
+        "tid": "456",
+        "samples": {"length": 3, "timeDeltas": [2, 4, 4]},
+        "markers": {
+            "length": 0,
+            "name": [],
+            "category": [],
+            "phase": [],
+            "startTime": [],
+            "endTime": [],
+            "data": [],
+        },
+    }
+    profile = {
+        "meta": {
+            "startTimeAsClockMonotonicNanosecondsSinceBoot": 2_000_000_000,
+            "categories": [{"name": "Other"}],
+        },
+        "shared": {"stringArray": []},
+        "threads": [renderer],
+    }
+    measure = {
+        "name": "suite-TodoMVC-JavaScript-ES5",
+        "cat": "blink.user_timing",
+        "pid": 123,
+        "tid": 456,
+        "id2": {"local": "1"},
+    }
+    trace = {
+        "traceEvents": [
+            dict(measure, ph="b", ts=2_003_000),
+            dict(measure, ph="e", ts=2_009_000),
+            dict(measure, ph="X", ts=2_003_000, dur=2000, tid=999),
+            dict(measure, ph="X", ts=2_020_000, dur=2000),
+        ]
+    }
+
+    assert add_speedometer_chrome_markers(profile, trace) == 1
+    assert renderer["markers"]["startTime"] == [3]
+    assert renderer["markers"]["endTime"] == [9]
+    [marker] = renderer["markers"]["data"]
+    assert profile["shared"]["stringArray"][marker["name"]] == measure["name"]
+
+
 def test_init_local(upload_dir):
     """Check that a local run has no symbols or samply and writes under the test name."""
     profiler = make_profiler(upload_dir)
@@ -130,6 +176,26 @@ def test_init_automation(upload_dir, fetches):
     profiler = make_profiler(upload_dir)
     assert profiler.breakpad_symbol_dir == fetches / "target.crashreporter-symbols"
     assert profiler.samply_path == fetches / "samply" / "samply"
+
+
+def test_symbolicate_android_car_with_unstripped_libraries(upload_dir, fetches, run):
+    profiler = make_profiler(
+        upload_dir, {"app": "cstm-car-m", "binary": "org.chromium.chrome"}
+    )
+    symbol_dir = fetches / "lib.unstripped"
+    symbol_dir.mkdir()
+    profiler.samply_path.parent.mkdir()
+    profiler.samply_path.touch()
+    make_perf_data(profiler)
+
+    profiler.symbolicate()
+
+    [(command, _)] = run.calls
+    assert command[command.index("--symbol-dir") + 1] == str(symbol_dir)
+    assert "--breakpad-symbol-dir" not in command
+    assert command[command.index("--name") + 1] == "org.chromium.chrome"
+    with zipfile.ZipFile(upload_dir / "profile_speedometer3.zip") as archive:
+        assert archive.namelist() == ["simpleperf/cycle-1.json"]
 
 
 def test_symbolicate_no_symbol_dir(upload_dir, mock_log, run):

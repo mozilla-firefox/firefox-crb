@@ -6,16 +6,122 @@
 Module to handle Simpleperf profiling.
 """
 
+import json
 import os
 import shutil
 import subprocess
 import zipfile
 from pathlib import Path
 
+from cmdline import CHROMIUM_RELEASE_ANDROID
 from logger.logger import RaptorLogger
 from raptor_profiling import RaptorProfiling
 
 LOG = RaptorLogger(component="raptor-simpleperf")
+
+
+def add_speedometer_chrome_markers(profile, trace):
+    """Join Chrome's monotonic UserTiming events to the sampled renderer thread."""
+    meta = profile["meta"]
+    origin_ns = meta.get("startTimeAsClockMonotonicNanosecondsSinceBoot")
+    if origin_ns is None:
+        return 0
+
+    threads = {}
+    for thread in profile["threads"]:
+        samples = thread["samples"]
+        if not samples["length"]:
+            continue
+        if "timeDeltas" in samples:
+            first, last = samples["timeDeltas"][0], sum(samples["timeDeltas"])
+        else:
+            first, last = samples["time"][0], samples["time"][-1]
+        threads[(str(thread["pid"]), str(thread["tid"]))] = (thread, first, last)
+
+    strings = profile["shared"]["stringArray"]
+    string_indices = {s: i for i, s in enumerate(strings)}
+    category = next(
+        (i for i, c in enumerate(meta["categories"]) if c["name"] == "Other"), 0
+    )
+    pending = {}
+    changed = set()
+    suites = 0
+    for event in trace.get("traceEvents", []):
+        if "blink.user_timing" not in event.get("cat", "").split(","):
+            continue
+        name = event.get("name", "")
+        if not (
+            name.startswith(("suite-", "iteration-"))
+            or name.endswith(("-sync", "-async"))
+        ):
+            continue
+        key = (str(event.get("pid")), str(event.get("tid")))
+        if key not in threads or "ts" not in event:
+            continue
+        thread, first, last = threads[key]
+        start = (event["ts"] * 1000 - origin_ns) / 1_000_000
+        phase = event["ph"]
+        if phase == "X":
+            end = start + event["dur"] / 1000
+        elif phase in ("b", "e"):
+            event_id = json.dumps(event.get("id2", event.get("id")), sort_keys=True)
+            event_key = (key, name, event_id)
+            if phase == "b":
+                pending[event_key] = start
+                continue
+            start, end = pending.pop(event_key, None), start
+        else:
+            continue
+        if start is None or start >= end or end <= first or start >= last:
+            continue
+
+        for label in ("UserTiming", name):
+            if label not in string_indices:
+                string_indices[label] = len(strings)
+                strings.append(label)
+        marker = {
+            "name": string_indices["UserTiming"],
+            "startTime": start,
+            "endTime": end,
+            "phase": 1,
+            "category": category,
+            "data": {
+                "type": "UserTiming",
+                "entryType": "measure",
+                "name": string_indices[name],
+            },
+        }
+        markers = thread["markers"]
+        for column in markers:
+            if column != "length":
+                markers[column].append(marker.get(column))
+        markers["length"] += 1
+        changed.add(key)
+        if name.startswith("suite-") and not name.endswith("-prepare"):
+            suites += 1
+
+    schemas = meta.setdefault("markerSchema", [])
+    if changed and not any(schema["name"] == "UserTiming" for schema in schemas):
+        schemas.append({
+            "name": "UserTiming",
+            "display": ["marker-chart", "marker-table"],
+            "chartLabel": "{marker.data.name}",
+            "fields": [{"key": "name", "label": "Name", "format": "unique-string"}],
+        })
+    for key in changed:
+        markers = threads[key][0]["markers"]
+        order = sorted(
+            range(markers["length"]),
+            key=lambda i: (
+                markers["startTime"][i]
+                if markers["startTime"][i] is not None
+                else markers["endTime"][i]
+            ),
+        )
+        for column in markers:
+            if column != "length":
+                markers[column] = [markers[column][i] for i in order]
+    return suites
 
 
 class SimpleperfProfile(RaptorProfiling):
@@ -31,11 +137,15 @@ class SimpleperfProfile(RaptorProfiling):
         self.upload_dir = Path(upload_dir)
 
         self.breakpad_symbol_dir = None
+        self.chromium_symbol_dir = None
         self.samply_path = None
 
         if "MOZ_AUTOMATION" in os.environ:
             moz_fetch = Path(os.environ["MOZ_FETCHES_DIR"])
-            self.breakpad_symbol_dir = moz_fetch / "target.crashreporter-symbols"
+            if self.raptor_config.get("app") == CHROMIUM_RELEASE_ANDROID:
+                self.chromium_symbol_dir = moz_fetch / "lib.unstripped"
+            else:
+                self.breakpad_symbol_dir = moz_fetch / "target.crashreporter-symbols"
             self.samply_path = moz_fetch / "samply" / "samply"
 
         self.dest_dir = (
@@ -45,7 +155,8 @@ class SimpleperfProfile(RaptorProfiling):
         )
 
     def symbolicate(self):
-        if not self.breakpad_symbol_dir:
+        symbol_dir = self.chromium_symbol_dir or self.breakpad_symbol_dir
+        if not symbol_dir:
             LOG.info("symbols directory not set, skipping symbolication")
             return
 
@@ -57,14 +168,25 @@ class SimpleperfProfile(RaptorProfiling):
             LOG.info("samply not found, skipping symbolication")
             return
 
-        symbol_zip = Path(f"{self.breakpad_symbol_dir}.zip")
-        if "MOZ_AUTOMATION" in os.environ and symbol_zip.exists():
-            with zipfile.ZipFile(symbol_zip, "r") as zipf:
-                zipf.extractall(self.breakpad_symbol_dir)
+        if self.breakpad_symbol_dir and "MOZ_AUTOMATION" in os.environ:
+            symbol_zip = Path(f"{self.breakpad_symbol_dir}.zip")
+            if symbol_zip.exists():
+                with zipfile.ZipFile(symbol_zip, "r") as zipf:
+                    zipf.extractall(self.breakpad_symbol_dir)
 
-        if not self.breakpad_symbol_dir.exists():
+        if not symbol_dir.is_dir():
             LOG.info("symbols directory not found, skipping symbolication")
             return
+
+        if self.chromium_symbol_dir:
+            symbol_args = ["--symbol-dir", str(symbol_dir)]
+        else:
+            symbol_args = [
+                "--breakpad-symbol-dir",
+                str(symbol_dir),
+                "--breakpad-symbol-server",
+                "https://symbols.mozilla.org/",
+            ]
 
         # Find all perf.data files
         perf_files = list(self.dest_dir.rglob("perf.data"))
@@ -96,10 +218,7 @@ class SimpleperfProfile(RaptorProfiling):
                         "-o",
                         str(profile),
                         "--presymbolicate",
-                        "--breakpad-symbol-dir",
-                        str(self.breakpad_symbol_dir),
-                        "--breakpad-symbol-server",
-                        "https://symbols.mozilla.org/",
+                        *symbol_args,
                         "--aux-file-dir",
                         str(perf_file.parent),
                         "--name",
@@ -118,6 +237,8 @@ class SimpleperfProfile(RaptorProfiling):
                 if not profile.exists():
                     LOG.error(f"samply did not produce a profile at {profile}")
                 else:
+                    if self.chromium_symbol_dir:
+                        self._merge_chromium_trace(profile)
                     LOG.info(
                         f"Profile converted: {profile} ({profile.stat().st_size} bytes)"
                     )
@@ -145,6 +266,24 @@ class SimpleperfProfile(RaptorProfiling):
                 )
             elif profile_archive:
                 LOG.error(f"Failed to archive profiles to {profile_archive}")
+
+    def _merge_chromium_trace(self, profile_path):
+        trace_path = profile_path.with_name("chrome-user-timing.json")
+        if not trace_path.is_file():
+            LOG.error(f"Missing Chrome UserTiming trace for {profile_path.name}")
+            return
+        profile = self._open_profile_file(str(profile_path))
+        trace = self._open_profile_file(str(trace_path))
+        suites = add_speedometer_chrome_markers(profile, trace)
+        if not suites:
+            LOG.error(
+                f"No Chrome suite measures overlap samples in {profile_path.name}"
+            )
+            return
+        profile_path.write_text(
+            json.dumps(profile, separators=(",", ":")), encoding="utf-8"
+        )
+        LOG.info(f"Matched {suites} Chrome suite measures in {profile_path.name}")
 
     def clean(self):
         if self.breakpad_symbol_dir and self.breakpad_symbol_dir.exists():
