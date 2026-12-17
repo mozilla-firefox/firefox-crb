@@ -373,8 +373,12 @@ interface nsIAlertsService : nsISupports
    *              - App is in presentation mode.
    *              - Videogame is in full-screen mode.
    *              - Videogame is in exclusive full-screen mode.
+   *              On macOS if a fullscreen Space of the frontmost app is on
+   *              screen, or a window of the frontmost app fills the screen
+   *              it is on. On a screen with a notch, the strip above the
+   *              safe area doesn't need to be filled.
    *
-   * @retval false On Windows if none of the above apply, or on other platforms.
+   * @retval false On Windows or macOS if none of the above apply. false on Linux.
    */
   boolean isFullscreen();
 };

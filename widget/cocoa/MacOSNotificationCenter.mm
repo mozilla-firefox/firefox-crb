@@ -4,6 +4,7 @@
 
 #include "MacOSNotificationCenter.h"
 #import <AppKit/AppKit.h>
+#include <dlfcn.h>
 #include "imgIContainer.h"
 #include "imgIRequest.h"
 #include "nsAlertsUtils.h"
@@ -494,10 +495,119 @@ MacOSNotificationCenter::GetHistory(nsTArray<nsString>& aResult) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 
+extern "C" {
+// CGSPrivate.h
+typedef NSInteger CGSConnection;
+extern CGSConnection _CGSDefaultConnection(void);
+}
+
+// Whether a display is showing a fullscreen Space of the given process.
+static bool IsShowingFullscreenSpaceOf(pid_t aPid) {
+  static const int kCGSSpaceTypeFullscreen = 4;
+  static auto copyManagedDisplaySpaces =
+      reinterpret_cast<CFArrayRef (*)(CGSConnection)>(
+          dlsym(RTLD_DEFAULT, "CGSCopyManagedDisplaySpaces"));
+  if (!copyManagedDisplaySpaces) {
+    return false;
+  }
+
+  NSArray* displays =
+      CFBridgingRelease(copyManagedDisplaySpaces(_CGSDefaultConnection()));
+  for (NSDictionary* display in displays) {
+    NSDictionary* space = display[@"Current Space"];
+    if ([space isKindOfClass:[NSDictionary class]] &&
+        [space[@"type"] intValue] == kCGSSpaceTypeFullscreen &&
+        [space[@"pid"] intValue] == aPid) {
+      return true;
+    }
+  }
+  return false;
+}
+
 NS_IMETHODIMP
 MacOSNotificationCenter::IsFullscreen(bool* aRetVal) {
-  *aRetVal = false;
-  return NS_ERROR_NOT_IMPLEMENTED;
+  NS_OBJC_BEGIN_TRY_BLOCK_RETURN
+
+  // Unlike Windows, macOS has no public API that says whether the user is
+  // looking at a fullscreen window. Check whether the frontmost application
+  // has a fullscreen Space on screen, or a window that fills the screen it is
+  // on, which some games use instead of a fullscreen Space. The window size
+  // alone isn't enough: on a screen with a notch, a fullscreen window has the
+  // same frame as a zoomed one.
+  NSRunningApplication* activeApp =
+      [[NSWorkspace sharedWorkspace] frontmostApplication];
+  if (!activeApp) {
+    // No active app, no fullscreen window
+    *aRetVal = false;
+    return NS_OK;
+  }
+  pid_t activePid = [activeApp processIdentifier];
+
+  if (IsShowingFullscreenSpaceOf(activePid)) {
+    *aRetVal = true;
+    return NS_OK;
+  }
+
+  NSArray<NSScreen*>* screens = [NSScreen screens];
+  if (screens.count == 0) {
+    *aRetVal = false;
+    return NS_OK;
+  }
+  // The first entry is always the primary screen. Its height is needed to
+  // flip the y coordinates, because the NSScreen origin is the bottom left of
+  // the primary screen and increases up, but the Quartz coordinates reported
+  // by CGWindow are taken from the top left of the primary screen and increase
+  // down. Not flipping can cause problems when multiple screens of different
+  // heights are used.
+  CGFloat primaryScreenHeight = NSHeight([screens[0] frame]);
+
+  NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+      kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+      kCGNullWindowID));
+
+  bool foundFullscreenWindow = false;
+  for (NSDictionary* window in windows) {
+    int windowPid = [window[(NSString*)kCGWindowOwnerPID] intValue];
+    if (windowPid != activePid) {
+      continue;
+    }
+
+    CFDictionaryRef windowBoundsDict =
+        (CFDictionaryRef)window[(NSString*)kCGWindowBounds];
+    if (!windowBoundsDict) {
+      continue;
+    }
+
+    CGRect windowBounds;
+    if (!CGRectMakeWithDictionaryRepresentation(windowBoundsDict,
+                                                &windowBounds)) {
+      continue;
+    }
+
+    for (NSScreen* screen in screens) {
+      NSRect screenFrame = [screen frame];
+      screenFrame.origin.y = primaryScreenHeight - NSMaxY(screenFrame);
+      if (!NSPointInRect(windowBounds.origin, screenFrame)) {
+        continue;
+      }
+
+      // On a screen with a notch, a window may only fill the area below it.
+      CGFloat notchHeight = 0;
+      if (@available(macOS 12.0, *)) {
+        notchHeight = [screen safeAreaInsets].top;
+      }
+      if (windowBounds.size.width >= screenFrame.size.width &&
+          windowBounds.size.height >= screenFrame.size.height - notchHeight) {
+        foundFullscreenWindow = true;
+      }
+      break;
+    }
+  }
+
+  *aRetVal = foundFullscreenWindow;
+  return NS_OK;
+
+  NS_OBJC_END_TRY_BLOCK_RETURN(NS_ERROR_FAILURE)
 }
 
 // nsIAlertsDoNotDisturb
