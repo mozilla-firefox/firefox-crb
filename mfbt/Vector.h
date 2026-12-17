@@ -17,6 +17,7 @@
 #include "mozilla/Attributes.h"
 #include "mozilla/CheckedArithmetic.h"
 #include "mozilla/Likely.h"
+#include "mozilla/Literals.h"
 #include "mozilla/MathAlgorithms.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/OperatorNewExtensions.h"
@@ -32,14 +33,30 @@ class Vector;
 namespace detail {
 
 /*
+ * RoundUpPow2(aMinSize), except that allocations of 1 MiB or more stop 16 KiB
+ * short of it if aMinSize still fits, so that the allocator's trailing guard
+ * page does not spill into an extra MiB of address space, on systems with
+ * pages of up to 16 KiB.
+ */
+constexpr size_t RoundUpPow2LeavingGuardRoom(size_t aMinSize) {
+  size_t size = RoundUpPow2(aMinSize);
+  if (size >= 1_MiB && aMinSize + 16_KiB <= size) {
+    size -= 16_KiB;
+  }
+  return size;
+}
+
+/*
  * Check that the given capacity wastes the minimal amount of space if
  * allocated on the heap. This means that aCapacity*EltSize is as close to a
- * power-of-two as possible. growStorageBy() is responsible for ensuring this.
+ * power-of-two as possible, leaving room for a guard page if huge (see
+ * RoundUpPow2LeavingGuardRoom). growStorageBy() is responsible for ensuring
+ * this.
  */
 template <size_t EltSize>
 bool CapacityHasExcessSpace(size_t aCapacity) {
   size_t size = aCapacity * EltSize;
-  return RoundUpPow2(size) - size >= EltSize;
+  return RoundUpPow2LeavingGuardRoom(size) - size >= EltSize;
 }
 
 /*
@@ -64,11 +81,12 @@ bool CapacityHasExcessSpace(size_t aCapacity) {
 template <size_t EltSize>
 inline size_t GrowEltsByDoubling(size_t aOldElts, size_t aIncr) {
   /*
-   * When choosing a new capacity, its size in bytes should is as close to 2**N
+   * When choosing a new capacity, its size in bytes should be as close to 2**N
    * bytes as possible.  2**N-sized requests are best because they are unlikely
    * to be rounded up by the allocator.  Asking for a 2**N number of elements
    * isn't as good, because if EltSize is not a power-of-two that would
-   * result in a non-2**N request size.
+   * result in a non-2**N request size.  Huge requests stay a little under 2**N
+   * to leave room for the allocator's guard page.
    */
 
   if (aIncr == 1) {
@@ -94,14 +112,10 @@ inline size_t GrowEltsByDoubling(size_t aOldElts, size_t aIncr) {
 
     /*
      * If we reach here, the existing capacity will have a size that is already
-     * as close to 2^N as sizeof(T) will allow.  Just double the capacity, and
-     * then there might be space for one more element.
+     * as close to 2^N as sizeof(T) will allow.  Just double its size, and then
+     * there might be space for one more element.
      */
-    size_t newElts = aOldElts * 2;
-    if (CapacityHasExcessSpace<EltSize>(newElts)) {
-      newElts += 1;
-    }
-    return newElts;
+    return RoundUpPow2LeavingGuardRoom(aOldElts * 2 * EltSize) / EltSize;
   }
 
   /* This case occurs in ~2% of the calls to Vector::growStorageBy. */
@@ -116,7 +130,18 @@ inline size_t GrowEltsByDoubling(size_t aOldElts, size_t aIncr) {
   }
 
   size_t newMinSize = newMinCap * EltSize;
-  size_t newSize = RoundUpPow2(newMinSize);
+
+  /*
+   * A buffer that stopped short of a power of two should not grow by just the
+   * margin, but take the next step.
+   */
+  size_t rounded = RoundUpPow2(newMinSize);
+  if (rounded >= 1_MiB && newMinSize + 16_KiB > rounded &&
+      aOldElts * EltSize + 16_KiB >= rounded) {
+    newMinSize = rounded + 1;
+  }
+
+  size_t newSize = RoundUpPow2LeavingGuardRoom(newMinSize);
   return newSize / EltSize;
 };
 
@@ -1083,7 +1108,8 @@ MOZ_NEVER_INLINE bool Vector<T, N, AP>::growStorageBy(size_t aIncr) {
 
   if (aIncr == 1 && usingInlineStorage()) {
     /* This case occurs in ~70--80% of the calls to this function. */
-    constexpr size_t newSize = RoundUpPow2((kInlineCapacity + 1) * sizeof(T));
+    constexpr size_t newSize =
+        detail::RoundUpPow2LeavingGuardRoom((kInlineCapacity + 1) * sizeof(T));
     static_assert(newSize / sizeof(T) > 0,
                   "overflow when exceeding inline Vector storage");
     newCap = newSize / sizeof(T);

@@ -5,10 +5,13 @@
 #include <utility>
 
 #include "mozilla/IntegerRange.h"
+#include "mozilla/Literals.h"
+#include "mozilla/MathAlgorithms.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/Vector.h"
 
 using mozilla::IntegerRange;
+using mozilla::RoundUpPow2;
 using mozilla::UniquePtr;
 using mozilla::Vector;
 using mozilla::detail::VectorTesting;
@@ -25,6 +28,9 @@ struct mozilla::detail::VectorTesting {
   static void testErase();
   static void testShrinkStorageToFit();
   static void testAppend();
+  template <typename E>
+  static void testHugeCapacitiesHelper();
+  static void testHugeCapacities();
 };
 
 void mozilla::detail::VectorTesting::testReserved() {
@@ -775,6 +781,81 @@ static void TestVectorBeginNonNull() {
   MOZ_RELEASE_ASSERT(vbvec64.begin() != nullptr);
 }
 
+// mozjemalloc reserves CHUNK_CEILING(size + page size) for huge allocations,
+// so an allocation of a whole number of MiB reserves an extra MiB. Large
+// vectors stop 16 KiB short of power-of-two sizes when the wanted size still
+// fits, and keep the plain rounded size otherwise.
+template <typename E>
+void mozilla::detail::VectorTesting::testHugeCapacitiesHelper() {
+  constexpr size_t margin = 16_KiB;
+  constexpr size_t boundaries[] = {1_MiB, 2_MiB, 4_MiB, 8_MiB};
+  constexpr ptrdiff_t offsets[] = {-32768, -16385, -16384, -16383,
+                                   -1,     0,      1,      16384};
+  constexpr size_t initialSizes[] = {12345, 1_MiB - 5000, 2_MiB - margin,
+                                     3_MiB + 777};
+
+  auto expectedSize = [](size_t aWanted) {
+    size_t rounded = RoundUpPow2(aWanted);
+    if (rounded >= 1_MiB && aWanted + margin <= rounded) {
+      MOZ_RELEASE_ASSERT((rounded - margin) % 1_MiB != 0);
+      return rounded - margin;
+    }
+    return rounded;
+  };
+
+  for (size_t initial : initialSizes) {
+    for (size_t boundary : boundaries) {
+      for (ptrdiff_t offset : offsets) {
+        Vector<E, 0> v;
+        MOZ_RELEASE_ASSERT(v.initCapacity(initial / sizeof(E)));
+        MOZ_RELEASE_ASSERT(v.growByUninitialized(v.capacity()));
+
+        size_t capacity = (boundary + offset) / sizeof(E);
+        if (capacity <= v.capacity()) {
+          continue;
+        }
+        size_t wanted = capacity * sizeof(E);
+
+        // A buffer that stopped short of a power of two grows by a whole
+        // step, not just by the margin.
+        size_t minSize = wanted;
+        size_t rounded = RoundUpPow2(wanted);
+        if (rounded >= 1_MiB && wanted + margin > rounded &&
+            v.capacity() * sizeof(E) + margin >= rounded) {
+          minSize = rounded + 1;
+        }
+        size_t expected = expectedSize(minSize);
+
+        MOZ_RELEASE_ASSERT(v.reserve(capacity));
+        size_t usable = v.capacity() * sizeof(E);
+        MOZ_RELEASE_ASSERT(usable >= wanted);
+        MOZ_RELEASE_ASSERT(usable <= expected);
+        MOZ_RELEASE_ASSERT(expected - usable < sizeof(E));
+        if (minSize != wanted) {
+          MOZ_RELEASE_ASSERT(usable > rounded);
+        }
+
+        // Appending to a full vector doubles its size before rounding.
+        size_t doubled = expectedSize(2 * usable);
+        MOZ_RELEASE_ASSERT(v.growByUninitialized(v.capacity() - v.length()));
+        MOZ_RELEASE_ASSERT(v.append(E()));
+        usable = v.capacity() * sizeof(E);
+        MOZ_RELEASE_ASSERT(usable <= doubled);
+        MOZ_RELEASE_ASSERT(doubled - usable < sizeof(E));
+      }
+    }
+  }
+}
+
+struct Element12 {
+  char mBytes[12];
+};
+
+void mozilla::detail::VectorTesting::testHugeCapacities() {
+  testHugeCapacitiesHelper<uint8_t>();
+  testHugeCapacitiesHelper<Element12>();
+}
+
 int main() {
   VectorTesting::testReserved();
   VectorTesting::testConstRange();
@@ -787,5 +868,6 @@ int main() {
   VectorTesting::testErase();
   VectorTesting::testShrinkStorageToFit();
   VectorTesting::testAppend();
+  VectorTesting::testHugeCapacities();
   TestVectorBeginNonNull();
 }
