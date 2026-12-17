@@ -415,8 +415,8 @@ if (typeof Mozilla == "undefined") {
    * @param {string} [options.anchorId] - ID of the node to anchor the panel to.
    * @param {string} [options.widgetId] - ID of the toolbar widget to anchor the
    *   panel to. Ignored if anchorId is given.
-   * @param {boolean} [options.fallbackToAppMenu=false] - Anchor the panel to the
-   *   app menu button if no other anchor is found.
+   * @param {boolean} [options.fallbackToAppMenu=false] - Open the app menu
+   *   instead if the panel or its anchor can't be found.
    *
    * @since 164
    */
