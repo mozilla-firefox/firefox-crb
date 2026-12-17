@@ -7,7 +7,9 @@
 button {
   /* The horizontal margin used here come from the Aqua Human Interface
      Guidelines, there should be 12 pixels between two buttons. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Aqua button spacing has no space tokens */
   margin: 5px 6px 3px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- native macOS button minimum width has no size token */
   min-width: 79px;
   color: ButtonText;
   text-shadow: none;
@@ -20,12 +22,15 @@ button:where(:hover:active) {
 /* When the window isn't focused, the default button background isn't drawn,
  * so don't change the text color then: */
 button:where([default]:not(:-moz-window-inactive)) {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- macOS system color for the native default button label */
   color: -moz-mac-defaultbuttontext;
 }
 
 .button-text {
   margin-block: 1px;
-  margin-inline: 3px 2px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no space token for this macOS metric */
+  margin-inline-start: 3px;
+  margin-inline-end: var(--space-xxsmall);
   text-align: center;
 }
 

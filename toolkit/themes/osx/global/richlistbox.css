@@ -7,7 +7,7 @@
 richlistbox {
   appearance: auto;
   -moz-default-appearance: listbox;
-  margin: 2px 4px;
+  margin: var(--space-xxsmall) var(--space-xsmall);
   background-color: Field;
   color: FieldText;
   border: 1px solid ThreeDShadow;
@@ -38,7 +38,7 @@ richlistbox.theme-listbox:not(:focus) > richlistitem[selected] {
 richlistbox.theme-listbox > richlistitem > label {
   margin: 0;
   padding-bottom: 1px;
-  padding-inline-start: 4px;
+  padding-inline-start: var(--space-xsmall);
   white-space: nowrap;
 }
 

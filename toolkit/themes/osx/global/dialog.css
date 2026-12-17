@@ -5,6 +5,7 @@
 @namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
 
 :host {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no space token for this macOS metric */
   padding: 14px;
 }
 
