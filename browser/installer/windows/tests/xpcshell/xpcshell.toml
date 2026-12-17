@@ -1,0 +1,6 @@
+[DEFAULT]
+firefox-appdir = "browser"
+run-if = ["os == 'win'"]
+
+["test_UninstallPing.js"]
+support-files = ["file_UninstallPing.worker.js"]

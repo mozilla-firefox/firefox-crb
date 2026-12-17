@@ -29,6 +29,10 @@ DIRS += [
 if CONFIG["MAKENSISU"]:
     DIRS += ["installer/windows"]
 
+if CONFIG["OS_ARCH"] == "WINNT":
+    MOZ_SRC_FILES += ["installer/windows/UninstallPing.sys.mjs"]
+    XPCSHELL_TESTS_MANIFESTS += ["installer/windows/tests/xpcshell/xpcshell.toml"]
+
 TEST_DIRS += [
     "tools/mozscreenshots",
 ]

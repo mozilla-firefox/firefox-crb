@@ -113,11 +113,6 @@ EXTRA_JS_MODULES.backgroundtasks += [
     "pings/BackgroundTask_pingsender.sys.mjs",
 ]
 
-if CONFIG["OS_ARCH"] == "WINNT":
-    EXTRA_JS_MODULES += [
-        "pings/UninstallPing.sys.mjs",
-    ]
-
 TESTING_JS_MODULES += [
     "tests/unit/TelemetryArchiveTesting.sys.mjs",
     "tests/unit/TelemetryEnvironmentTesting.sys.mjs",
