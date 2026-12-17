@@ -6306,7 +6306,22 @@ template <typename Handler>
 bool BaselineCodeGen<Handler>::emit_Generator() {
   frame.assertStackDepth(0);
 
-  if (!emitNextIC()) {
+  auto ifDebuggee = [this]() {
+    masm.loadBaselineFramePtr(FramePointer, R0.scratchReg());
+
+    prepareVMCall();
+    pushArg(R0.scratchReg());
+
+    using Fn = JSObject* (*)(JSContext*, BaselineFrame*);
+    if (!callVM<Fn, jit::CreateGeneratorFromFrame>()) {
+      return false;
+    }
+
+    masm.tagValue(JSVAL_TYPE_OBJECT, ReturnReg, R0);
+    return true;
+  };
+  auto ifNotDebuggee = [this]() { return emitNextIC(); };
+  if (!emitDebugInstrumentation(ifDebuggee, mozilla::Some(ifNotDebuggee))) {
     return false;
   }
 
