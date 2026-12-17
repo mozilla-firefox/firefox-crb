@@ -19,8 +19,11 @@ import atexit
 import functools
 import json
 import os
+import shutil
 import sys
 import tempfile
+import threading
+import time
 
 from __main__ import print_line
 
@@ -67,7 +70,25 @@ def write_empty_profile(profile_path):
         pass
 
 
+def start_car_disk_monitor():
+    directory = os.getcwd()
+    path = os.path.join(directory, "car-disk-samples.txt")
+    os.environ["MOZ_CAR_DISK_SAMPLES"] = path
+    with open(path, "w") as stream:
+        stream.write(f"{shutil.disk_usage(directory).free}\n")
+
+    def sample():
+        with open(path, "a", buffering=1) as stream:
+            while True:
+                time.sleep(2)
+                stream.write(f"{shutil.disk_usage(directory).free}\n")
+
+    threading.Thread(target=sample, daemon=True, name="car-disk-monitor").start()
+
+
 def start_resource_monitor():
+    if IS_MACOSX and os.environ.get("MOZ_CAR_TRIMMED") == "1":
+        start_car_disk_monitor()
     profile_path = os.environ.pop("RUN_TASK_RESOURCE_USAGE", None)
     if not profile_path:
         return None

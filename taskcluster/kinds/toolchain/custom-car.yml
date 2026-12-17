@@ -17,13 +17,15 @@ macosx64-aarch64-custom-car:
         symbol: TMA64(custom-car)
         tier: 2
     worker:
-        max-run-time: 15000
+        max-run-time: 30000
+        env:
+            MOZ_CAR_TRIMMED: "1"
     run:
         arguments: [
             car_macosx_arm.tar.zst,
-            blink_symbol_level=0,
             chrome_pgo_phase=2,
             dcheck_always_on=false,
+            enable_dsyms=true,
             enable_nacl=false,
             enable_resource_allowlist_generation=false,
             is_chrome_branded=false,
@@ -31,16 +33,21 @@ macosx64-aarch64-custom-car:
             is_component_build=false,
             is_debug=false,
             is_official_build=true,
-            symbol_level=0,
+            symbol_level=2,
+            blink_symbol_level=2,
+            v8_symbol_level=2,
+            use_dwarf5=true,
+            use_thin_lto=true,
             target_cpu="arm64",
             use_clang_modules=false,
-            v8_symbol_level=0,
             # metagen re-runs gn in a temp out dir, where the
             # //out/Default/MacOSX.sdk path falls outside root_build_dir.
             v8_use_metagen=false
         ]
         toolchain-artifact: public/build/car_macosx_arm.tar.zst
     fetches:
+        fetch:
+            - applesauce-macos-aarch64
         toolchain:
             - MacOSX27.2.sdk
             - macosx64-aarch64-uv

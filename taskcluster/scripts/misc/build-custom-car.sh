@@ -9,6 +9,17 @@ shift
 
 # Use the rest of the arguments as the build config for gn
 CONFIG=$(echo $* | tr -d "'")
+CAR_TRIMMED="${MOZ_CAR_TRIMMED:-0}"
+
+if [[ "$CAR_TRIMMED" = 1 ]]; then
+  set -o pipefail
+  test "$(uname -s)" = "Darwin"
+  CAR_DISK_SAMPLES="${MOZ_CAR_DISK_SAMPLES:-$PWD/car-disk-samples.txt}"
+  test -s "$CAR_DISK_SAMPLES"
+  CAR_SCRIPTS="$GECKO_PATH/taskcluster/scripts/misc"
+  CAR_APFS="$MOZ_FETCHES_DIR/applesauce-cli-aarch64-apple-darwin/applesauce"
+  test -x "$CAR_APFS"
+fi
 
 # Android build flag
 IS_ANDROID=false
@@ -157,12 +168,29 @@ fi
 mkdir "$CHROMIUM_DIR_NAME"
 cd "$CHROMIUM_DIR_NAME"
 
-fetch --no-history --nohooks $FETCH_NAME
+if [[ "$CAR_TRIMMED" = 1 ]]; then
+  gclient config --spec 'solutions = [{
+      "name": "src",
+      "url": "https://chromium.googlesource.com/chromium/src.git",
+      "managed": True,
+      "custom_vars": {
+        "checkout_pgo_profiles": True,
+        "checkout_press_benchmarks": False,
+        "checkout_gpu_meet_effects": False,
+      },
+      "custom_deps": {
+        "src/third_party/angle/third_party/VK-GL-CTS/src": None,
+      },
+    }]'
+  gclient sync --no-history --nohooks --revision src@6188b7530bbee77c6811a2ff98164fbe605eb64a
+else
+  fetch --no-history --nohooks $FETCH_NAME
 
-# Setup the .gclient file to ensure pgo profiles are downloaded.
-# For some reason we need to set --name flag even though it already exists.
-# Currently the gclient.py file does NOT recognize --custom-var as it's own argument
-gclient config --name src "https://chromium.googlesource.com/chromium/src.git" --custom-var="checkout_pgo_profiles=True" --unmanaged
+  # Setup the .gclient file to ensure pgo profiles are downloaded.
+  # For some reason we need to set --name flag even though it already exists.
+  # Currently the gclient.py file does NOT recognize --custom-var as it's own argument
+  gclient config --name src "https://chromium.googlesource.com/chromium/src.git" --custom-var="checkout_pgo_profiles=True" --unmanaged
+fi
 
 cd src
 
@@ -235,11 +263,9 @@ if [[ $(uname -s) == "Linux" ]] || [[ $(uname -s) == "Darwin" ]]; then
 fi
 
 # fetch --nohooks skips CIPD deps. re-sync on macOS & Android to pull them.
-if [ "$IS_ANDROID" = true ] || [[ $(uname -s) == "Darwin" ]]; then
+if [[ "$CAR_TRIMMED" != 1 ]] && { [ "$IS_ANDROID" = true ] || [[ $(uname -s) == "Darwin" ]]; }; then
   gclient sync
 fi
-
-# Now we can run hooks and fetch PGO + everything else
 gclient runhooks
 
 # PGO data should be in src/chrome/build/pgo_profiles/
@@ -267,6 +293,26 @@ fi
 
 CONFIG=$(echo $CONFIG pgo_data_path='"'$PGO_FILE'"')
 
+if [[ "$CAR_TRIMMED" = 1 ]]; then
+  test "$CHROMIUM_REV" = 6188b7530bbee77c6811a2ff98164fbe605eb64a
+  test "$(basename "$PGO_FILE")" = "chrome-mac-arm-main-1796867951-c24a19879420d20f94bc701f50fc7acb1ad59f71-f3cc72264f34abcc4b02359fecb08d9e8b8fd484.profdata"
+  third_party/llvm-build/Release+Asserts/bin/clang --version |
+    grep -F '87a9299d09d9eed3c6f2c3d652b231ae208b8a13'
+  python3 "$CAR_SCRIPTS/trim-car-test-data.py"
+  CAR_SOURCE_DIRS=()
+  for directory in */; do
+    if [[ "$directory" != out/ && ! -L "${directory%/}" ]]; then
+      CAR_SOURCE_DIRS+=("$directory")
+    fi
+  done
+  "$CAR_APFS" compress --verify -- "${CAR_SOURCE_DIRS[@]}"
+  mkdir -p "$UPLOAD_DIR"
+  python3 "$CAR_SCRIPTS/patch-car-linker.py" build/toolchain/apple/linker_driver.py \
+    "$CAR_APFS" "$UPLOAD_DIR/car-link-disk.tsv" \
+    --during-link "$CAR_SCRIPTS/link-with-native-compression.py"
+  CONFIG="$CONFIG cc_wrapper=\"/bin/bash $CAR_SCRIPTS/compress-car-object.sh $CAR_APFS\""
+fi
+
 # Set up then build chrome
 if [[ $(uname -s) == "Darwin" ]]; then
   # Bug 2045375/2066139: Chromium requires sdk_inputs to be inside root_build_dir.
@@ -276,6 +322,11 @@ fi
 
 gn gen out/Default --args="$CONFIG"
 autoninja -C out/Default $FINAL_BIN
+
+if [[ "$CAR_TRIMMED" = 1 ]]; then
+  test -f "out/Default/Chromium Framework.dSYM/Contents/Resources/DWARF/Chromium Framework"
+  rm -rf -- out/Default/obj out/Default/thinlto-cache
+fi
 
 # Make artifact smaller for win/linux
 if [[ $(uname -s) == "Linux" ]] || [[ $(uname -o) == "Msys" ]]; then
@@ -309,4 +360,17 @@ if [ "$IS_ANDROID" = true ]; then
   tar -C "$(dirname "$SYM_DIR")" -c "$(basename "$SYM_DIR")" \
     | python3 "$GECKO_PATH/taskcluster/scripts/misc/zstdpy" > "$SYM_ARTIFACT"
   mv "$SYM_ARTIFACT" "$UPLOAD_DIR"
+elif [[ $(uname -s) == "Darwin" ]]; then
+  SYM_ARTIFACT="${ARTIFACT_NAME%.tar.zst}_symbols.tar.zst"
+  SYM_DIR="chromium-symbols"
+  mkdir "$SYM_DIR"
+  mv src/out/Default/*.dSYM "$SYM_DIR/"
+  tar -c "$SYM_DIR" \
+    | python3 "$GECKO_PATH/taskcluster/scripts/misc/zstdpy" > "$SYM_ARTIFACT"
+  mv "$SYM_ARTIFACT" "$UPLOAD_DIR"
+fi
+
+if [[ "$CAR_TRIMMED" = 1 ]]; then
+  python3 "$CAR_SCRIPTS/verify-car-macos-archives.py" "$UPLOAD_DIR" > "$UPLOAD_DIR/car-archive-verification.json"
+  python3 "$CAR_SCRIPTS/car-disk-usage.py" "$CAR_DISK_SAMPLES" "$UPLOAD_DIR"
 fi
