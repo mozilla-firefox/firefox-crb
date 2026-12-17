@@ -783,7 +783,11 @@ static uint32_t GetThreadStackSize() {
   static_assert(kWindowsThreadStackSize > nsIThreadManager::DEFAULT_STACK_SIZE);
   return kWindowsThreadStackSize;
 #else
-  return nsIThreadManager::DEFAULT_STACK_SIZE;
+  // NSS needs about 300KB of stack to sign with ML-DSA-87 for TLS client
+  // authentication. Bug 2107037 tracks reducing that.
+  const uint32_t kThreadStackSize = 1024 * 1024;
+  static_assert(kThreadStackSize > nsIThreadManager::DEFAULT_STACK_SIZE);
+  return kThreadStackSize;
 #endif
 }
 
