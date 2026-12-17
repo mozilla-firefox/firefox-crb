@@ -3121,6 +3121,16 @@ export class Tabbrowser {
     }
   }
 
+  /**
+   * Lets `setTabTitle` replace a label set by `setInitialTabTitle` even
+   * without a content title, once the load it was set for has finished.
+   *
+   * @param {MozTabbrowserTab} aTab
+   */
+  releaseInitialTabTitle(aTab) {
+    Tabbrowser.#tabsWithInitialTitle.delete(aTab);
+  }
+
   static #dataURLRegEx = /^data:[^,]+;base64,/i;
 
   static #shortenURLRegEx = /^[^:]+:\/\/(?:www\.)?/;
@@ -11900,6 +11910,9 @@ class TabProgressListener {
           }
         } else if (isSuccessful) {
           this._browser.setLoadStartedSinceUrlbarOverride(false);
+          if (!ignoreBlank) {
+            this.#tabbrowser.releaseInitialTabTitle(this._tab);
+          }
         }
       }
 

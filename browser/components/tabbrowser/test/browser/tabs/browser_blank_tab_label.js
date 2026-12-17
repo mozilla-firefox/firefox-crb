@@ -47,3 +47,22 @@ add_task(async function test_ensure_printable_label() {
     tabLabelChecker();
   });
 });
+
+/**
+ * Ensure that the label of a tab opened with a URL follows navigations
+ * between documents without a title.
+ */
+add_task(async function test_untitled_navigation_label() {
+  const FIRST_URL = "data:text/html,first";
+  const SECOND_URL = "data:text/html,second";
+
+  await BrowserTestUtils.withNewTab(FIRST_URL, async browser => {
+    let tab = gBrowser.getTabForBrowser(browser);
+    is(tab.label, FIRST_URL, "Label is the URL of the first document");
+
+    BrowserTestUtils.startLoadingURIString(browser, SECOND_URL);
+    await BrowserTestUtils.browserLoaded(browser, false, SECOND_URL);
+
+    is(tab.label, SECOND_URL, "Label is the URL of the second document");
+  });
+});
