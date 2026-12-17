@@ -9,6 +9,7 @@ kind-dependencies:
     - fetch
     - generate-profile
     - generate-cs-profile
+    - bolt-input-profile
 
 transforms:
     - gecko_taskgraph.transforms.reproducible:transforms

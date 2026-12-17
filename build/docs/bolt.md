@@ -135,8 +135,8 @@ there:
 
 ## BOLT in CI
 
-The Linux x86-64 and AArch64 Nightly builds that use the PGO profile (the
-shippable builds) are configured with `--enable-link-for-bolt`. Collecting a
+The Linux x86-64 and AArch64 builds that use the PGO profile (the shippable
+builds) are configured with `--enable-link-for-bolt`. Collecting a
 profile and optimizing libxul happen in different tasks, so that the build
 doesn't run the training: each mozilla-central push collects a profile, and
 the builds of the next push optimize their libxul with it. In the diagram, each
@@ -215,7 +215,17 @@ on x86-64, where `llvm-bolt` optimizes its libxul, but the
 `bolt-profile-linux64-aarch64-shippable` task runs the training on an AArch64
 worker, with the `llvm-bolt` of the AArch64 clang toolchain.
 
-Only mozilla-central uses a profile. `use-bolt-profile` also takes the index
+### Beta, release and ESR
+
+The shippable builds of beta, release and ESR always use a profile of their
+own push (`use-bolt-profile: same-push`), so that it matches their code and a
+missing profile doesn't ship an unoptimized libxul. A `bolt-input-build` task
+first builds the same libxul, without a profile, a `bolt-input-profile` task
+profiles it like `bolt-profile` does, and the shippable build depends on it.
+This adds a build and a training run, about 70 minutes, to the critical path
+of these pushes.
+
+Other branches don't use a profile. `use-bolt-profile` also takes the index
 path of a `bolt-profile` task, such as
 `gecko.v2.mozilla-central.revision.REV.firefox.linux64-bolt-profile`, to pin a
 profile, for example on try. The build logs show how much of the profile

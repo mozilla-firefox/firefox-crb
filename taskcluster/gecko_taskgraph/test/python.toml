@@ -29,6 +29,8 @@ subsuite = "taskgraph"
 
 ["test_transforms_beetmover_apt.py"]
 
+["test_transforms_bolt.py"]
+
 ["test_transforms_build.py"]
 
 ["test_transforms_build_schedules.py"]
