@@ -155,8 +155,7 @@ class NimbusMessagingStorage(
      * The messages have the JEXL triggers and actions that came from the Nimbus SDK, but these themselves are not
      * validated at this time.
      *
-     * The messages also have state attached, which manage how many times the messages has been shown, and if the user
-     * has interacted with it or not.
+     * The messages also have state attached, which manage how many times the messages has been shown.
      *
      * The list of messages may also contain control messages which should not be shown to the user.
      *
@@ -201,8 +200,7 @@ class NimbusMessagingStorage(
                     it.surface == surface
                 }
                 .filter {
-                    // Messages clicked or dismissed before those were recorded as Nimbus events stay blocked.
-                    !it.isExpired && !it.metadata.dismissed && !it.metadata.pressed
+                    !it.isExpired
                 }
         return createMessagingHelper(triggerContext).use {
             getNextMessage(
@@ -508,7 +506,7 @@ private fun clickedEventId(messageId: String) = "messaging.$messageId.clicked"
 private fun actionClickedEventId(messageId: String, actionName: String) = "messaging.$messageId.$actionName.clicked"
 
 /** The id of the Nimbus event recorded when the message with the given [messageId] is blocked. */
-private fun blockedEventId(messageId: String) = "messaging.$messageId.blocked"
+internal fun blockedEventId(messageId: String) = "messaging.$messageId.blocked"
 
 // The event store's longest window. Once true, this stays true for 4 years, so true results can be cached.
 private fun hasEvent(eventId: String) = "'$eventId'|eventSum('Years', 4, 0) >= 1"
