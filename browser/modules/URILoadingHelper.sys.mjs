@@ -547,10 +547,6 @@ export const URILoadingHelper = {
    *                  Options for the load, in the five groups above.
    */
   openLinkIn(window, url, where, params) {
-    if (!where || !url) {
-      return;
-    }
-
     let {
       allowThirdPartyFixup,
       postData,
