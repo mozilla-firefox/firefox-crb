@@ -16,6 +16,7 @@ permalink: /changelog/
   * 🆕 Added an optional `itemToScrollTo` parameter to `AccessibilitySettings` that scrolls the given `AccessibilitySettingsItem` into view when the screen is first shown. [Bug 2102968](https://bugzilla.mozilla.org/show_bug.cgi?id=2102968)
   * ⚠️ **Behavior change**: Switching off automatic font sizing in `AccessibilitySettings` no longer calls `AccessibilitySettingChanged.onFontSizeFactorChanged`. The factor is unchanged, so consumers that reload the page on both callbacks now reload once. [Bug 2102968](https://bugzilla.mozilla.org/show_bug.cgi?id=2102968)
 * **compose-base**
+  * 🆕 Added `Modifier.safeImePadding()`, which pads for the keyboard only on Android 13 and up, while on below SDKs this will be no-op with a recommendation to rely on the `adjustResize` API. [Bug 2078585](https://bugzilla.mozilla.org/show_bug.cgi?id=2078585)
   * 🆕 Added an `AcornTheme` overload that takes a `Theme` and applies its colors, color scheme and gradients. [Bug 2101359](https://bugzilla.mozilla.org/show_bug.cgi?id=2101359)
   * ⚠️ **Behavior change**: `StatusBadge(status: String, ...)` no longer uppercases `status`. Pass a string that is already cased for display. [Bug 2092187](https://bugzilla.mozilla.org/show_bug.cgi?id=2092187)
 * **feature-enterprise**
