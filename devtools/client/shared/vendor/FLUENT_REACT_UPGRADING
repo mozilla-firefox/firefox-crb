@@ -11,23 +11,27 @@ git clone https://github.com/projectfluent/fluent.js
 cd fluent.js
 ```
 
-Then checkout the version/tag you want, e.g. `@fluent/react@0.10.0`.
+Then checkout the version/tag you want, e.g. `@fluent/react@0.15.2`.
 
 ## Building fluent-react
 
 ```bash
-npm install
-cd fluent-gecko
-make fluent-react.js
-cp dist/fluent-react.js <gecko-dev>/devtools/client/shared/vendor/fluent-react.js
+npm ci
+npm run build --workspace fluent-bundle --workspace fluent-sequence --workspace fluent-syntax --workspace fluent-react
+npm run build --workspace fluent-gecko
+cp fluent-gecko/dist/fluent-react.js <gecko-dev>/devtools/client/shared/vendor/fluent-react.js
 ```
 
 ## Patching fluent-react
 
 - Open `fluent-react.js`
-- Replace `require('react')` with `require('resource://devtools/client/shared/vendor/react.js')`
-- Replace `require('prop-types')` with `require('resource://devtools/client/shared/vendor/react-prop-types.js')`
+- Replace `const React = require('react');` with:
+  ```js
+  const ReactModule = require("resource://devtools/client/shared/vendor/react.mjs");
+  const React = ReactModule.default || ReactModule;
+  ```
+  The DevTools loaders return the default export of ES modules, but Jest returns the module namespace.
 
 ## Update the version:
 
-The current version is 0.10.0. Update this version number everywhere in this file.
+The current version is 0.15.2. Update this version number everywhere in this file.
