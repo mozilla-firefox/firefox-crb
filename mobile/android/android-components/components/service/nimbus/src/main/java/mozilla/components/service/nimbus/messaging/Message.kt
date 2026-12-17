@@ -5,6 +5,7 @@
 package mozilla.components.service.nimbus.messaging
 
 import androidx.annotation.VisibleForTesting
+import mozilla.components.ExperimentalAndroidComponentsApi
 
 /**
  * A data class that holds a representation of a message from Nimbus.
@@ -21,6 +22,7 @@ import androidx.annotation.VisibleForTesting
  *   if _any_ expressions evaluate to `true`.
  * @property metadata Metadata that help to identify if a message should shown.
  */
+@ExperimentalAndroidComponentsApi
 data class Message(
     val id: String,
     internal val data: MessageData,
