@@ -2692,23 +2692,7 @@ bool WarpBuilder::build_CheckThisReinit(BytecodeLocation loc) {
 
 bool WarpBuilder::build_Generator(BytecodeLocation loc) {
   MOZ_ASSERT(usesEnvironmentChain());
-
-  MDefinition* environmentChain = current->environmentChain();
-
-  MInstruction* generator;
-  if (script_->isModule()) {
-    MDefinition* module = constant(ObjectValue(*script_->module()));
-    generator = MModuleGenerator::New(alloc(), module, environmentChain);
-  } else {
-    MDefinition* callee = getCallee();
-    MDefinition* argsObj = info().needsArgsObj() ? current->argumentsObject()
-                                                 : constant(NullValue());
-    generator = MGenerator::New(alloc(), callee, environmentChain, argsObj);
-  }
-
-  current->add(generator);
-  current->push(generator);
-  return resumeAfter(generator, loc);
+  return buildIC(loc, CacheKind::NewGenerator, {});
 }
 
 bool WarpBuilder::build_AfterYield(BytecodeLocation loc) {
@@ -4196,6 +4180,24 @@ bool WarpBuilder::buildIC(BytecodeLocation loc, CacheKind kind,
       current->push(ins);
       return resumeAfter(ins, loc);
     }
+    case CacheKind::NewGenerator: {
+      MOZ_ASSERT(numInputs == 0);
+      MDefinition* env = current->environmentChain();
+      MInstruction* ins;
+      if (script_->isModule()) {
+        MDefinition* module = constant(ObjectValue(*script_->module()));
+        ins = MModuleGenerator::New(alloc(), module, env);
+      } else {
+        MDefinition* callee = getCallee();
+        MDefinition* argsObj = info().needsArgsObj()
+                                   ? current->argumentsObject()
+                                   : constant(NullValue());
+        ins = MGenerator::New(alloc(), callee, env, argsObj);
+      }
+      current->add(ins);
+      current->push(ins);
+      return resumeAfter(ins, loc);
+    }
     case CacheKind::LazyConstant:
     case CacheKind::ToBool:
     case CacheKind::Call:
@@ -4236,6 +4238,7 @@ bool WarpBuilder::buildBailoutForColdIC(BytecodeLocation loc, CacheKind kind) {
     case CacheKind::NewObject:
     case CacheKind::CloneObject:
     case CacheKind::Lambda:
+    case CacheKind::NewGenerator:
       resultType = MIRType::Object;
       break;
     case CacheKind::TypeOf:
