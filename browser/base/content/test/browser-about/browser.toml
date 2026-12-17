@@ -82,6 +82,8 @@ support-files = [
   "server_error.sjs",
 ]
 
+["browser_aboutNetError_domainCorrection.js"]
+
 ["browser_aboutNetError_fileNotFound.js"]
 
 ["browser_aboutNetError_httpAuthDisabled.js"]
