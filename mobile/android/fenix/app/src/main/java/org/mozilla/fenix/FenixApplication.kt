@@ -354,6 +354,7 @@ open class FenixApplication : Application(), Provider, ThemeProvider, LegacyTabS
 
         // Initialize Nimbus and its backend.
         initializeNimbus()
+        components.nimbus.migrateMessageMetadata(applicationScope)
 
         ProfilerMarkerFactProcessor.create { components.core.engine.profiler }.register()
 
