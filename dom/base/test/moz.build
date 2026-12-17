@@ -16,6 +16,7 @@ MOCHITEST_MANIFESTS += [
 MOCHITEST_CHROME_MANIFESTS += [
     "chrome.toml",
     "chrome/chrome.toml",
+    "structuredclone/chrome.toml",
 ]
 
 BROWSER_CHROME_MANIFESTS += [

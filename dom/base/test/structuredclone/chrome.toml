@@ -1,0 +1,7 @@
+[DEFAULT]
+support-files = [
+  "golden/**",
+  "sc_corpus.js",
+]
+
+["test_structuredclone_compat.html"]

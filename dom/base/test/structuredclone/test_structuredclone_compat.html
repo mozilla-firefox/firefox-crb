@@ -1,0 +1,47 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Structured clone data written by older Firefox versions is still readable</title>
+  <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="sc_corpus.js"></script>
+  <link rel="stylesheet" type="text/css" href="chrome://mochikit/content/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script>
+"use strict";
+
+// Golden files are produced by generate_sc_golden.py. Each maps corpus entry
+// names to the base64 structured clone data that version produced.
+
+async function fetchJSON(name) {
+  const response = await fetch(`golden/${name}`);
+  return response.json();
+}
+
+add_task(async function golden_files() {
+  const corpus = await StructuredCloneCorpus.build(window);
+  const files = await fetchJSON("index.json");
+  ok(files.length, "have golden files");
+
+  for (const file of files) {
+    const golden = await fetchJSON(file);
+    info(`${file}: Firefox ${golden.version} (${golden.buildID})`);
+    const results = await StructuredCloneCorpus.checkGolden(
+      window,
+      file,
+      golden,
+      corpus
+    );
+    for (const { name, actual, expected, knownIssue } of results) {
+      const label = `${name} written by Firefox ${golden.version}`;
+      if (knownIssue) {
+        todo_is(actual, expected, `${label}: ${knownIssue}`);
+      } else {
+        is(actual, expected, label);
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
