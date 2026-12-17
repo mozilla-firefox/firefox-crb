@@ -1,12 +1,15 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Test for ::cue property restrictions.</title>
+<title>Test for ::cue and ::cue() property restrictions.</title>
 <script src="/tests/SimpleTest/SimpleTest.js"></script>
 <script src="property_database.js"></script>
+<script src="/tests/dom/media/webvtt/test/mochitest/manifest.js"></script>
+<script src="/tests/dom/media/webvtt/test/mochitest/cue_layout_helpers.js"></script>
 <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
 <style id="s"></style>
 <video id="test"></video>
 <video id="control"></video>
+<style id="cue-selector-rules"></style>
 <script>
 const test = getComputedStyle($("test"), "::cue");
 const control = getComputedStyle($("control"), "::cue");
@@ -31,4 +34,78 @@ for (const prop in gCSSProperties) {
     get_computed_value(control, prop),
     `${prop} should ${info.applies_to_cue ? "" : "not "}apply to ::cue`);
 }
+
+// Every cue node takes only the ::cue properties: the cue root from plain ::cue
+// rules and the internal nodes from ::cue() rules. The cue background box
+// inherits the background properties of the cue root.
+// https://w3c.github.io/webvtt/#the-cue-pseudo-element
+async function showBoldCue(id) {
+  const video = createVideo("/tests/dom/media/test/seek.webm");
+  video.id = id;
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>bold</b>")]);
+  return {
+    video,
+    bStyle: computedStyle(cueBox.querySelector("b")),
+    rootStyle: computedStyle(cueBox),
+    backgroundStyle: computedStyle(backgroundBoxOf(cueBox)),
+  };
+}
+
+function appliesToCue(info) {
+  return info.applies_to_cue || gCSSProperties[info.alias_for]?.applies_to_cue;
+}
+
+function isBackgroundProperty(prop, info) {
+  return (info.alias_for || prop).startsWith("background");
+}
+
+add_task(async function test_cue_node_restrictions() {
+  const testCue = await showBoldCue("cue-selector-test");
+  const controlCue = await showBoldCue("cue-selector-control");
+
+  for (const prop in gCSSProperties) {
+    const info = gCSSProperties[prop];
+    if (info.type == CSS_TYPE_TRUE_SHORTHAND)
+      continue;
+
+    // A prerequisite that ::cue drops could make a check pass for the wrong
+    // reason, so skip these properties.
+    const prereqNames = Object.keys(info.prerequisites || {});
+    if (!prereqNames.every(name => appliesToCue(gCSSProperties[name]))) {
+      continue;
+    }
+    let prereqs = "";
+    for (let name of prereqNames) {
+      prereqs += `${name}: ${info.prerequisites[name]} !important; `;
+    }
+
+    // The rules are important, so that they win over the style attribute that
+    // the cue root takes from the cue settings.
+    const setRules = pseudo => {
+      $("cue-selector-rules").textContent = `
+        #cue-selector-control${pseudo} {
+          ${prop}: ${info.initial_values[0]} !important; ${prereqs}
+        }
+        #cue-selector-test${pseudo} {
+          ${prop}: ${info.other_values[0]} !important; ${prereqs}
+        }
+      `;
+    };
+    const check = (node, desc) => (appliesToCue(info) ? isnot : is)(
+      get_computed_value(testCue[node], prop),
+      get_computed_value(controlCue[node], prop),
+      `${prop} should ${appliesToCue(info) ? "" : "not "}apply to ${desc}`);
+
+    setRules("::cue(b)");
+    check("bStyle", "::cue(b)");
+
+    setRules("::cue");
+    check("rootStyle", "::cue on the cue root");
+    if (appliesToCue(info) && isBackgroundProperty(prop, info)) {
+      check("backgroundStyle", "the cue background box from ::cue");
+    }
+  }
+  removeNodeAndSource(testCue.video);
+  removeNodeAndSource(controlCue.video);
+});
 </script>
