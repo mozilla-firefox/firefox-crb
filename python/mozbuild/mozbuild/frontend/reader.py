@@ -243,6 +243,16 @@ def _picklable_metadata(metadata):
     }
 
 
+class _Deferred:
+    """Stands for the subtrees at ``index`` in BuildReader._deferred_reads,
+    among the contexts read."""
+
+    __slots__ = ("index",)
+
+    def __init__(self, index):
+        self.index = index
+
+
 class _SubtreeError(Exception):
     pass
 
@@ -1385,7 +1395,7 @@ class BuildReader:
         """Reads the moz.build files down to PARALLEL_READ_DEPTH.
 
         Returns the contexts read, where each subtree below them is replaced
-        by its index in self._deferred_reads, and the objects to share with
+        by a _Deferred, and the objects to share with
         the worker processes, which they get once rather than with each
         subtree.
         """
@@ -1410,7 +1420,7 @@ class BuildReader:
     def _defer(self, config, relpath, children):
         """Leaves the given (moz.build path, directory, metadata) of the DIRS
         of the moz.build file at the top of the execution stack to read in a
-        worker process, and returns their index in self._deferred_reads."""
+        worker process, and returns the _Deferred that stands for them."""
         self._deferred_reads.append((
             relpath,
             config,
@@ -1420,7 +1430,7 @@ class BuildReader:
             ],
             list(self._execution_stack),
         ))
-        return len(self._deferred_reads) - 1
+        return _Deferred(len(self._deferred_reads) - 1)
 
     def _pickle(self, obj):
         data = BytesIO()
@@ -1447,7 +1457,7 @@ class BuildReader:
 
         Returns the pickled contexts and the pickled items of
         self._deferred_reads for the subtrees left to read as subtrees of
-        their own, which the contexts refer to by their index, or the error
+        their own, which _Deferred among the contexts refer to, or the error
         message if reading fails.
         """
         relpath, config, children, stack = self._unpickle(read)
@@ -1467,7 +1477,7 @@ class BuildReader:
                 if results is not None:
                     results.append(
                         None
-                        if isinstance(item, (int, SubContext))
+                        if isinstance(item, (_Deferred, SubContext))
                         else self._process(item)
                     )
         except BuildReaderError as e:
@@ -1516,8 +1526,8 @@ class BuildReader:
                         for read in self._deferred_reads
                     ]
                 for item in items:
-                    if isinstance(item, int):
-                        contexts = self._receive_subtree(futures[item])
+                    if isinstance(item, _Deferred):
+                        contexts = self._receive_subtree(futures[item.index])
                     else:
                         contexts = (item,)
                     for out in contexts:
@@ -1581,8 +1591,8 @@ class BuildReader:
         self._file_count += file_count
         self._execution_time += time.monotonic() - start
         for i, context in enumerate(contexts):
-            if isinstance(context, int):
-                yield from self._receive_subtree(split_futures[context])
+            if isinstance(context, _Deferred):
+                yield from self._receive_subtree(split_futures[context.index])
             elif results is None or isinstance(context, SubContext):
                 yield context
             else:
@@ -1768,7 +1778,7 @@ class BuildReader:
         """Leaves the given children of the moz.build file at the top of the
         execution stack to read as subtrees of their own, in at most
         PARALLEL_READ_SPLIT_COUNT groups of consecutive directories, and
-        yields the indices of these groups in self._deferred_reads."""
+        yields the _Deferred that stand for these groups."""
         groups = min(len(children), self.PARALLEL_READ_SPLIT_COUNT)
         for g in range(groups):
             start = g * len(children) // groups
