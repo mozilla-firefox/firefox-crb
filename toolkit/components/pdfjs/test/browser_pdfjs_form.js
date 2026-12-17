@@ -84,3 +84,81 @@ add_task(async function test_disabling() {
     }
   );
 });
+
+add_task(async function test_form_values_after_zoom() {
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:blank" },
+    async browser => {
+      await waitForPdfJSAnnotationLayer(
+        browser,
+        TESTROOT + "file_pdfjs_form_zoom.pdf#zoom=100"
+      );
+      try {
+        await SpecialPowers.spawn(browser, [], async () => {
+          const { document } = content;
+          const field = selector =>
+            document.querySelector(`.annotationLayer ${selector}`);
+          const name = field("input[name=name]");
+          name.focus();
+          name.value = "John Doe";
+          name.dispatchEvent(new content.Event("input", { bubbles: true }));
+          field("input[name=subscribe]").click();
+          field("input[name=contact]:not(:checked)").click();
+          const color = field("select[name=color]");
+          color.value = "Green";
+          color.dispatchEvent(new content.Event("input", { bubbles: true }));
+
+          function checkValues() {
+            Assert.equal(
+              field("input[name=name]").value,
+              "John Doe",
+              "Text is retained"
+            );
+            Assert.ok(
+              field("input[name=subscribe]").checked,
+              "Checkbox stays checked"
+            );
+            Assert.equal(
+              document.querySelectorAll(
+                ".annotationLayer input[name=contact]"
+              )[1].checked,
+              true,
+              "Phone stays selected"
+            );
+            Assert.equal(
+              field("select[name=color]").value,
+              "Green",
+              "Dropdown keeps its selection"
+            );
+          }
+          checkValues();
+          const viewer = content.wrappedJSObject.PDFViewerApplication.pdfViewer;
+          for (const button of [
+            "zoomInButton",
+            "zoomOutButton",
+            "zoomOutButton",
+          ]) {
+            const before = viewer.currentScale;
+            const rendered = ContentTaskUtils.waitForEvent(
+              document,
+              "annotationlayerrendered",
+              true,
+              null,
+              true
+            );
+            document.getElementById(button).click();
+            await rendered;
+            if (button === "zoomInButton") {
+              Assert.greater(viewer.currentScale, before, "Zoom increased");
+            } else {
+              Assert.less(viewer.currentScale, before, "Zoom decreased");
+            }
+            checkValues();
+          }
+        });
+      } finally {
+        await waitForPdfJSClose(browser);
+      }
+    }
+  );
+});
