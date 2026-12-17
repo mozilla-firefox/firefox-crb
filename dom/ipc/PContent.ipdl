@@ -1688,13 +1688,6 @@ parent:
     async BHRThreadHang(HangDetails aHangDetails);
 
     /*
-     * Determines whether storage access can be granted automatically by the
-     * storage access API without showing a user prompt.
-     */
-    async AutomaticStorageAccessPermissionCanBeGranted(nsIPrincipal aPrincipal)
-          returns (bool success);
-
-    /*
      * A 3rd party tracking origin (aTrackingOrigin) has received the permission
      * granted to have access to aGrantedOrigin when loaded by aParentWindowId.
      */

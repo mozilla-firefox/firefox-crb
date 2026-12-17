@@ -6613,18 +6613,6 @@ mozilla::ipc::IPCResult ContentParent::RecvBHRThreadHang(
 }
 
 mozilla::ipc::IPCResult
-ContentParent::RecvAutomaticStorageAccessPermissionCanBeGranted(
-    Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal,
-    AutomaticStorageAccessPermissionCanBeGrantedResolver&& aResolver) {
-  auto principal = ValidatePrincipal(aPrincipal);
-  if (!principal) {
-    return PrincipalValidationIpcFail(aPrincipal, this, __func__);
-  }
-  aResolver(Document::AutomaticStorageAccessPermissionCanBeGranted(*principal));
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult
 ContentParent::RecvStorageAccessPermissionGrantedForOrigin(
     uint64_t aTopLevelWindowId,
     const MaybeDiscarded<BrowsingContext>& aParentContext,

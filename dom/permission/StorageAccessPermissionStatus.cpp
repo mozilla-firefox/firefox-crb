@@ -110,20 +110,22 @@ class StorageAccessPermissionStatusSink final : public PermissionStatusSink {
             nsIPermissionManager::PROMPT_ACTION, __func__);
       }
 
-      return wgc->SendGetStorageAccessPermission(false)->Then(
-          GetMainThreadSerialEventTarget(), __func__,
-          [self = RefPtr(this)](uint32_t aAction) {
-            // We never reveal PermissionState::Denied here
-            return PermissionStatePromise::CreateAndResolve(
-                aAction == nsIPermissionManager::ALLOW_ACTION
-                    ? aAction
-                    : nsIPermissionManager::PROMPT_ACTION,
-                __func__);
-          },
-          [](mozilla::ipc::ResponseRejectReason aError) {
-            return PermissionStatePromise::CreateAndReject(NS_ERROR_FAILURE,
-                                                           __func__);
-          });
+      return wgc->SendGetStorageAccessPermission(false, false)
+          ->Then(
+              GetMainThreadSerialEventTarget(), __func__,
+              [self = RefPtr(this)](std::tuple<uint32_t, bool>&& aResult) {
+                uint32_t action = std::get<0>(aResult);
+                // We never reveal PermissionState::Denied here
+                return PermissionStatePromise::CreateAndResolve(
+                    action == nsIPermissionManager::ALLOW_ACTION
+                        ? action
+                        : nsIPermissionManager::PROMPT_ACTION,
+                    __func__);
+              },
+              [](mozilla::ipc::ResponseRejectReason aError) {
+                return PermissionStatePromise::CreateAndReject(NS_ERROR_FAILURE,
+                                                               __func__);
+              });
     }
 
     // For workers we already have the correct value in workerPrivate.

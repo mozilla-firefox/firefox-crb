@@ -248,7 +248,12 @@ parent:
 
   async ReloadWithHttpsOnlyException();
 
-  async GetStorageAccessPermission(bool aIncludeIdentityCredential) returns(uint32_t permission_action);
+  // Returns the storage access permission of this document. If
+  // aCheckAutomaticGrant is true and there is no permission yet, also
+  // returns whether it can be granted automatically, without a prompt.
+  async GetStorageAccessPermission(bool aIncludeIdentityCredential,
+                                   bool aCheckAutomaticGrant)
+      returns(uint32_t permission_action, bool can_grant_automatically);
 
 
   async SetCookies(OriginAttributes attrs,

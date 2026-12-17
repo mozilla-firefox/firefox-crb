@@ -423,7 +423,7 @@ class WindowGlobalParent final : public WindowContext,
   mozilla::ipc::IPCResult RecvReloadWithHttpsOnlyException();
 
   mozilla::ipc::IPCResult RecvGetStorageAccessPermission(
-      bool aIncludeIdentityCredential,
+      bool aIncludeIdentityCredential, bool aCheckAutomaticGrant,
       GetStorageAccessPermissionResolver&& aResolve);
 
   mozilla::ipc::IPCResult RecvSetCookies(

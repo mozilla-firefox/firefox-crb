@@ -21102,17 +21102,23 @@ Document::CreatePermissionGrantPromise(nsPIDOMWindowInner* aInnerWindow,
     WindowGlobalChild* wgc = inner->GetWindowGlobalChild();
     MOZ_ASSERT(wgc);
 
-    promise = wgc->SendGetStorageAccessPermission(true);
+    bool isThirdPartyTracker =
+        nsContentUtils::IsThirdPartyTrackingResourceWindow(inner);
+    promise = wgc->SendGetStorageAccessPermission(
+        true, MayGrantStorageAccessAutomatically(aHasUserInteraction,
+                                                 isThirdPartyTracker));
     MOZ_ASSERT(promise);
     promise->Then(
         GetCurrentSerialEventTarget(), __func__,
         [self, p, inner, principal, aHasUserInteraction,
-         aRequireUserInteraction, aFrameOnly](uint32_t aAction) {
-          if (aAction == nsIPermissionManager::ALLOW_ACTION) {
+         aRequireUserInteraction,
+         aFrameOnly](std::tuple<uint32_t, bool>&& aResult) {
+          auto [action, canGrantAutomatically] = aResult;
+          if (action == nsIPermissionManager::ALLOW_ACTION) {
             p->Resolve(StorageAccessAPIHelper::eAllow, __func__);
             return;
           }
-          if (aAction == nsIPermissionManager::DENY_ACTION) {
+          if (action == nsIPermissionManager::DENY_ACTION) {
             p->Reject(false, __func__);
             return;
           }
@@ -21163,74 +21169,48 @@ Document::CreatePermissionGrantPromise(nsPIDOMWindowInner* aInnerWindow,
                 .Add();
           }
 
-          bool isThirdPartyTracker =
-              nsContentUtils::IsThirdPartyTrackingResourceWindow(inner);
-
           // Try to auto-grant the storage access so the user doesn't see the
           // prompt.
-          self->AutomaticStorageAccessPermissionCanBeGranted(
-                  aHasUserInteraction, isThirdPartyTracker)
-              ->Then(
-                  GetCurrentSerialEventTarget(), __func__,
-                  // If the autogrant check didn't fail, call this function
-                  [p, pr, sapr,
-                   inner](const Document::
-                              AutomaticStorageAccessPermissionGrantPromise::
-                                  ResolveOrRejectValue& aValue) -> void {
-                    // Make a copy because we can't modified copy-captured
-                    // lambda variables.
-                    PromptResult pr2 = pr;
+          bool autoGrant = false;
+          if (pr == PromptResult::Pending && canGrantAutomatically) {
+            pr = PromptResult::Granted;
+            autoGrant = true;
 
-                    // If the user didn't already click "allow" and we can
-                    // autogrant, do that!
-                    bool storageAccessCanBeGrantedAutomatically =
-                        aValue.IsResolve() && aValue.ResolveValue();
-                    bool autoGrant = false;
-                    if (pr2 == PromptResult::Pending &&
-                        storageAccessCanBeGrantedAutomatically) {
-                      pr2 = PromptResult::Granted;
-                      autoGrant = true;
+            glean::dom::storage_access_api_ui
+                .EnumGet(
+                    glean::dom::StorageAccessApiUiLabel::eAllowautomatically)
+                .Add();
+          }
 
-                      glean::dom::storage_access_api_ui
-                          .EnumGet(glean::dom::StorageAccessApiUiLabel::
-                                       eAllowautomatically)
-                          .Add();
-                    }
+          // If we can complete the permission request, do so.
+          if (pr != PromptResult::Pending) {
+            MOZ_ASSERT_IF(pr != PromptResult::Granted,
+                          pr == PromptResult::Denied);
+            if (pr == PromptResult::Granted) {
+              if (!autoGrant) {
+                p->Resolve(StorageAccessAPIHelper::eAllow, __func__);
+              } else {
+                // We capture sapr here to prevent it from destructing
+                // before the callbacks complete.
+                sapr->MaybeDelayAutomaticGrants()->Then(
+                    GetCurrentSerialEventTarget(), __func__,
+                    [p, sapr] {
+                      p->Resolve(StorageAccessAPIHelper::eAllowAutoGrant,
+                                 __func__);
+                    },
+                    [p, sapr] { p->Reject(false, __func__); });
+              }
+              return;
+            }
+            p->Reject(false, __func__);
+            return;
+          }
 
-                    // If we can complete the permission request, do so.
-                    if (pr2 != PromptResult::Pending) {
-                      MOZ_ASSERT_IF(pr2 != PromptResult::Granted,
-                                    pr2 == PromptResult::Denied);
-                      if (pr2 == PromptResult::Granted) {
-                        StorageAccessAPIHelper::StorageAccessPromptChoices
-                            choice = StorageAccessAPIHelper::eAllow;
-                        if (autoGrant) {
-                          choice = StorageAccessAPIHelper::eAllowAutoGrant;
-                        }
-                        if (!autoGrant) {
-                          p->Resolve(choice, __func__);
-                        } else {
-                          // We capture sapr here to prevent it from destructing
-                          // before the callbacks complete.
-                          sapr->MaybeDelayAutomaticGrants()->Then(
-                              GetCurrentSerialEventTarget(), __func__,
-                              [p, sapr, choice] {
-                                p->Resolve(choice, __func__);
-                              },
-                              [p, sapr] { p->Reject(false, __func__); });
-                        }
-                        return;
-                      }
-                      p->Reject(false, __func__);
-                      return;
-                    }
-
-                    // If we get here, the auto-decision failed and we need to
-                    // wait for the user prompt to complete.
-                    sapr->RequestDelayedTask(
-                        GetMainThreadSerialEventTarget(),
-                        ContentPermissionRequestBase::DelayedTaskType::Request);
-                  });
+          // If we get here, the auto-decision failed and we need to wait for
+          // the user prompt to complete.
+          sapr->RequestDelayedTask(
+              GetMainThreadSerialEventTarget(),
+              ContentPermissionRequestBase::DelayedTaskType::Request);
         },
         [p](mozilla::ipc::ResponseRejectReason aError) {
           p->Reject(false, __func__);
@@ -21610,57 +21590,19 @@ void Document::UnlockAllWakeLocks(WakeLockType aType) {
   }
 }
 
-RefPtr<Document::AutomaticStorageAccessPermissionGrantPromise>
-Document::AutomaticStorageAccessPermissionCanBeGranted(
-    bool hasUserActivation, bool isThirdPartyTracker) {
+/* static */
+bool Document::MayGrantStorageAccessAutomatically(bool aHasUserActivation,
+                                                  bool aIsThirdPartyTracker) {
   // requestStorageAccessForOrigin may not require user activation. If we don't
   // have user activation at this point we should always show the prompt.
-  if (!hasUserActivation ||
+  if (!aHasUserActivation ||
       !StaticPrefs::privacy_antitracking_enableWebcompat()) {
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        false, __func__);
+    return false;
   }
 
-  if (isThirdPartyTracker &&
-      StaticPrefs::
-          dom_storage_access_auto_grants_exclude_third_party_trackers()) {
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        false, __func__);
-  }
-
-  if (XRE_IsContentProcess()) {
-    // In the content process, we need to ask the parent process to compute
-    // this.  The reason is that nsIPermissionManager::GetAllWithTypePrefix()
-    // isn't accessible in the content process.
-    ContentChild* cc = ContentChild::GetSingleton();
-    MOZ_ASSERT(cc);
-
-    return cc
-        ->SendAutomaticStorageAccessPermissionCanBeGranted(
-            WrapNotNull(NodePrincipal()))
-        ->Then(GetCurrentSerialEventTarget(), __func__,
-               [](const ContentChild::
-                      AutomaticStorageAccessPermissionCanBeGrantedPromise::
-                          ResolveOrRejectValue& aValue) {
-                 if (aValue.IsResolve()) {
-                   return AutomaticStorageAccessPermissionGrantPromise::
-                       CreateAndResolve(aValue.ResolveValue(), __func__);
-                 }
-
-                 return AutomaticStorageAccessPermissionGrantPromise::
-                     CreateAndReject(false, __func__);
-               });
-  }
-
-  if (XRE_IsParentProcess()) {
-    // In the parent process, we can directly compute this.
-    return AutomaticStorageAccessPermissionGrantPromise::CreateAndResolve(
-        AutomaticStorageAccessPermissionCanBeGranted(NodePrincipal()),
-        __func__);
-  }
-
-  return AutomaticStorageAccessPermissionGrantPromise::CreateAndReject(
-      false, __func__);
+  return !aIsThirdPartyTracker ||
+         !StaticPrefs::
+             dom_storage_access_auto_grants_exclude_third_party_trackers();
 }
 
 bool Document::AutomaticStorageAccessPermissionCanBeGranted(

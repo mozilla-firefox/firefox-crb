@@ -1868,8 +1868,11 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvReloadWithHttpsOnlyException() {
 }
 
 IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
-    bool aIncludeIdentityCredential,
+    bool aIncludeIdentityCredential, bool aCheckAutomaticGrant,
     GetStorageAccessPermissionResolver&& aResolve) {
+  auto resolve = [&aResolve](uint32_t aAction, bool aCanGrantAutomatically) {
+    aResolve(std::make_tuple(aAction, aCanGrantAutomatically));
+  };
   WindowGlobalParent* top = TopWindowContext();
   if (!top) {
     return IPC_FAIL_NO_REASON(this);
@@ -1880,11 +1883,11 @@ IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
   nsresult rv = AntiTrackingUtils::TestStoragePermissionInParent(
       topPrincipal, principal, &result);
   if (NS_WARN_IF(NS_FAILED(rv))) {
-    aResolve(nsIPermissionManager::UNKNOWN_ACTION);
+    resolve(nsIPermissionManager::UNKNOWN_ACTION, false);
     return IPC_OK();
   }
   if (result == nsIPermissionManager::ALLOW_ACTION) {
-    aResolve(nsIPermissionManager::ALLOW_ACTION);
+    resolve(nsIPermissionManager::ALLOW_ACTION, false);
     return IPC_OK();
   }
 
@@ -1892,16 +1895,19 @@ IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
     bool canCollect;
     rv = identity::CanSilentlyCollect(topPrincipal, principal, &canCollect);
     if (NS_WARN_IF(NS_FAILED(rv))) {
-      aResolve(nsIPermissionManager::UNKNOWN_ACTION);
+      resolve(nsIPermissionManager::UNKNOWN_ACTION, false);
       return IPC_OK();
     }
     if (canCollect) {
-      aResolve(nsIPermissionManager::ALLOW_ACTION);
+      resolve(nsIPermissionManager::ALLOW_ACTION, false);
       return IPC_OK();
     }
   }
 
-  aResolve(result);
+  bool canGrantAutomatically =
+      aCheckAutomaticGrant && result != nsIPermissionManager::DENY_ACTION &&
+      Document::AutomaticStorageAccessPermissionCanBeGranted(principal);
+  resolve(result, canGrantAutomatically);
   return IPC_OK();
 }
 

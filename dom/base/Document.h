@@ -5114,11 +5114,10 @@ class Document : public nsINode,
   Promise* GetReadinessPromise(RefPtr<Promise>& aPromise, bool aResolved,
                                ErrorResult& aRv);
 
-  using AutomaticStorageAccessPermissionGrantPromise =
-      MozPromise<bool, bool, true>;
-  [[nodiscard]] RefPtr<AutomaticStorageAccessPermissionGrantPromise>
-  AutomaticStorageAccessPermissionCanBeGranted(bool hasUserActivation,
-                                               bool aIsThirdPartyTracker);
+  // Whether it is worth checking if storage access can be granted
+  // automatically, see AutomaticStorageAccessPermissionCanBeGranted.
+  static bool MayGrantStorageAccessAutomatically(bool aHasUserActivation,
+                                                 bool aIsThirdPartyTracker);
 
   static void AddToplevelLoadingDocument(Document* aDoc);
   static void RemoveToplevelLoadingDocument(Document* aDoc);

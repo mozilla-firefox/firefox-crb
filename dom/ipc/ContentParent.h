@@ -1235,10 +1235,6 @@ class ContentParent final : public PContentParent,
 
   mozilla::ipc::IPCResult RecvBHRThreadHang(const HangDetails& aHangDetails);
 
-  mozilla::ipc::IPCResult RecvAutomaticStorageAccessPermissionCanBeGranted(
-      Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal,
-      AutomaticStorageAccessPermissionCanBeGrantedResolver&& aResolver);
-
   mozilla::ipc::IPCResult RecvStorageAccessPermissionGrantedForOrigin(
       uint64_t aTopLevelWindowId,
       const MaybeDiscarded<BrowsingContext>& aParentContext,
