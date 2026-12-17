@@ -30,7 +30,6 @@ import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview
 
 const OPTIONS_BUTTON_ID = "smart-actions-toolbar-options";
 const OPTIONS_MENU_ID = "smart-actions-toolbar-menu";
-const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 // Tab changes that can change which tabs a page compares or groups with.
 const TAB_EVENTS = [
   "TabAttrModified",
@@ -52,12 +51,15 @@ const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  getCustomPrompt:
+    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   JOURNEY_DISMISSED_TOPIC:
     "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs",
   JOURNEY_RESUMED_TOPIC:
     "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs",
   MAX_SIDEBAR_STARTERS:
     "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   parsePrefList:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -87,6 +89,10 @@ const lazy = XPCOMUtils.declareLazy({
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
   // Whether the toolbar asks automatically on eligible new pages.
   autoSuggest: { pref: "browser.smartwindow.actionsToolbar.autoSuggest" },
+  customPrompts: {
+    pref: "browser.smartwindow.customPrompts",
+    onUpdate: forgetSuggestions,
+  },
   disabledActions: {
     pref: "browser.smartwindow.actionsToolbar.disabledActions",
     transform: value => lazy.parsePrefList(value),
@@ -105,13 +111,6 @@ const lazy = XPCOMUtils.declareLazy({
   moveChatsToSidebar: {
     pref: "browser.smartwindow.actionsToolbar.moveChatsToSidebar",
     onUpdate: () => SmartActionsToolbar.updateAll(),
-  },
-  // Template for the selected chat model, which answers with JSON actions that
-  // each have a type, a label and an optional detail.
-  // TODO: Bug 2093449 - review the page content the default prompt includes
-  prompt: {
-    pref: PROMPT_PREF,
-    onUpdate: forgetSuggestions,
   },
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
@@ -475,8 +474,9 @@ async function requestSuggestions(tab, signal, request) {
     getLocalLabels: () =>
       Promise.all(local.map(action => actionLabel(tab.ownerDocument, action))),
     metadata,
-    pageInfo: pageInfo(tab.linkedBrowser, redrawWindow),
-    prompt: SmartActionsToolbar.prompt,
+    pageInfo: lazy.showLocalActions
+      ? pageInfo(tab.linkedBrowser, redrawWindow)
+      : null,
     request,
     signal,
     skipped: lazy.parsePrefList(lazy.skipPlaceholders),
@@ -862,17 +862,6 @@ function render(win, actions) {
 
 export const SmartActionsToolbar = {
   /**
-   * @returns {string} The prompt template, using the default for an empty
-   *   override.
-   */
-  get prompt() {
-    return (
-      lazy.prompt ||
-      Services.prefs.getDefaultBranch("").getStringPref(PROMPT_PREF)
-    );
-  },
-
-  /**
    * @param {ChromeWindow} win
    */
   init(win) {
@@ -945,6 +934,8 @@ export const SmartActionsToolbar = {
         onSidebarStartersChanged,
         "smartwindow-sidebar-starters-changed"
       );
+      // Read for its onUpdate, which observes the pref once read.
+      lazy.customPrompts;
       for (const topic of [
         lazy.JOURNEY_DISMISSED_TOPIC,
         lazy.JOURNEY_RESUMED_TOPIC,
@@ -1113,6 +1104,9 @@ export const SmartActionsToolbar = {
     const state = windowStates.get(win);
     const toolbar = win.document.getElementById(TOOLBAR_ID);
     const request = state?.requests.get(state.page);
+    const customPrompt = lazy.getCustomPrompt(
+      lazy.MODEL_FEATURES.SMART_ACTIONS
+    );
     return {
       actions: [...toolbar.querySelectorAll(":scope > moz-button")].map(
         button => ({
@@ -1128,15 +1122,15 @@ export const SmartActionsToolbar = {
         autoSuggest: lazy.autoSuggest,
         disabledActions: [...lazy.disabledActions],
         localActions: lazy.showLocalActions,
-        prompt:
-          lazy.prompt && Services.prefs.prefHasUserValue(PROMPT_PREF)
-            ? lazy.prompt
-            : "default",
+        prompt: customPrompt || "default",
       },
       // A prompt's answer has the suggestions.
       request: request && {
         ...request,
-        settings: { skipPlaceholders: lazy.skipPlaceholders },
+        settings: {
+          prompt: customPrompt ? "custom" : "default",
+          skipPlaceholders: lazy.skipPlaceholders,
+        },
         suggestions: "answer" in request ? undefined : request.suggestions,
       },
     };
