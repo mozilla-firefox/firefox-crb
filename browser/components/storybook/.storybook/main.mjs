@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeConfig, normalizePath, transformWithOxc } from "vite";
 import markdownStoryGenerator from "./markdown-story-generator.js";
+import mozPrefPlugin from "./moz-pref-loader.js";
 import { createMozillaResourcePlugin } from "./moz-vite-plugin.mjs";
 
 const configDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -120,6 +121,23 @@ export default {
         },
       },
       server: { fs: { allow: [projectRoot] } },
+      css: {
+        postcss: {
+          // The tracker count pill story loads the real address bar
+          // stylesheets, whose rules are mostly behind -moz-pref() media
+          // queries.
+          plugins: [
+            mozPrefPlugin({
+              prefs: {
+                "browser.nova.enabled": true,
+                "browser.urlbar.trustPanel.featureGate": true,
+              },
+              filePattern:
+                /\/(?:themes\/shared\/(?:urlbar|identity-block)|controlcenter\/content\/components)\//,
+            }),
+          ],
+        },
+      },
       plugins: [
         {
           name: "firefox-storybook-jsx",

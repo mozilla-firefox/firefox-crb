@@ -405,6 +405,7 @@ export default [
       "browser/components/storybook/.storybook/addon-fluent/index.js",
       "browser/components/storybook/.storybook/markdown-story-generator.js",
       "browser/components/storybook/.storybook/markdown-story-utils.js",
+      "browser/components/storybook/.storybook/moz-pref-loader.js",
       "browser/components/storybook/.storybook/moz-uri-utils.js",
       "browser/components/storybook/.storybook/moz-vite-plugin.mjs",
       "browser/tools/mozsrcUriPlugin.js",

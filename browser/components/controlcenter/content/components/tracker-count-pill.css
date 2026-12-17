@@ -1,0 +1,75 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The pill itself is styled by identity-block.css. These rules only stand in
+   for the parts of the browser window that aren't loaded in Storybook. */
+
+:host {
+  display: block;
+  /* From urlbar/variables.css, which only applies to :root, with Nova's
+     --urlbarview-border-radius and --urlbarview-padding. */
+  --urlbar-height: max(32px, 1.4em);
+  --urlbar-inner-border-radius: calc(var(--urlbar-border-radius) - (var(--space-large) - var(--space-xsmall)));
+  /* urlbar.css derives this from env(hairline), which is chrome-only. */
+  --urlbar-snapped-1px-border-width: 1px;
+}
+
+#urlbar {
+  display: flex;
+  height: var(--urlbar-height);
+  border-radius: var(--urlbar-border-radius);
+  background-color: var(--urlbar-background-color);
+  color: var(--toolbar-field-text-color);
+  /* .urlbar in browser/themes/osx/browser.css, relative to the browser
+     window's root font, which TrackerCountPill applies to the document. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  font-size: 1.25rem;
+  /* Matches #urlbar-container. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  min-width: var(--urlbar-container-min-width);
+}
+
+/* Stands in for the XUL align="center" attribute in the real markup. */
+#trust-icon-container {
+  align-items: center;
+}
+
+/* Default xul|label margins from global-shared.css, without specificity so
+   identity-block.css still overrides them. */
+:where(#trust-label, #trust-icon-tracker-count-longform, #trust-icon-tracker-count-shortform) {
+  margin-block: var(--space-xxsmall);
+  margin-inline: var(--space-xsmall);
+}
+
+/* Stands in for the XUL <image>, which draws the inherited list-style-image. */
+#trust-icon {
+  display: list-item;
+  list-style-position: inside;
+  width: var(--size-item-small);
+  height: var(--size-item-small);
+  line-height: 0;
+}
+
+.urlbar-input {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Overrides set from the Storybook controls. */
+.override-duration #trust-icon-container {
+  --tracker-count-duration: var(--tracker-pill-duration) !important;
+}
+
+.override-easing #trust-icon-container {
+  --tracker-count-easing: var(--tracker-pill-easing) !important;
+}
+
+.override-initial-delay #trust-icon-container {
+  --initial-delay: var(--tracker-pill-initial-delay) !important;
+}
+
+.override-longform-presence #trust-icon-container {
+  --longform-presence: var(--tracker-pill-longform-presence) !important;
+}
