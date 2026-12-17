@@ -163,10 +163,12 @@ numbered caption naming the shot and the regimes it stands for: before, after
 and difference side by side, or stacked when side by side would be wider
 than 1600 px, and below them the three cropped to the differing pixels and
 enlarged without smoothing, or the whole capture enlarged when those cover
-half its width or more and it is small enough, laid out the same way. OUTDIR/notes.md, the Markdown to post the sheets with, gives
-the notes of each numbered regime grouped by sheet, then the rows identical
-in every regime compared, the cells that failed, did not run or have a stale
-stamp, and each cell's context; a failed cell still adds the shots it read.
+half its width or more and it is small enough, laid out the same way.
+OUTDIR/notes.md, the per-row notes to write the comment from, gives the
+notes of each numbered regime grouped by sheet, with the caption numbers on
+each part of a split sheet, then the rows identical in every regime
+compared, the cells that failed, did not run or have a stale stamp, and each
+cell's context; a failed cell still adds the shots it read.
 `render` prints one line per row (its list, the shot, and per regime shown the
 pixels that differ and the first note), one per identical shot and one per
 cell with context. --notes is a JSON file mapping SET/NAME or SET/REGIME/NAME to a note shown on that row or
@@ -1406,17 +1408,22 @@ def draw_and_note(outdir, data):
                 number += 1
                 section += md_entry(number, e)
                 blocks.append(entry_block(outdir, number, row, e, fonts))
-        paths = sheet.write_sheets(
+        written = sheet.write_sheets(
             outdir / f"{key}.png", f"{label}: {data['title']}", blocks, fonts
         )
-        sheets += paths
-        md += [
-            "",
-            f"## {label}",
-            "",
-            ("Sheets: " if len(paths) > 1 else "Sheet: ")
-            + ", ".join(p.name for p in paths),
-        ]
+        sheets += [p for p, _ in written]
+        if len(written) > 1:
+            first = number - len(blocks) + 1
+            parts = []
+            for p, count in written:
+                last = first + count - 1
+                span = f"{first}–{last}" if last > first else f"{first}"
+                parts.append(f"{p.name} ({span})")
+                first += count
+            listing = "Sheets: " + ", ".join(parts)
+        else:
+            listing = f"Sheet: {written[0][0].name}"
+        md += ["", f"## {label}", "", listing]
         md += section
     if data["identical"]:
         md += ["", "## Identical in every regime", ""]
