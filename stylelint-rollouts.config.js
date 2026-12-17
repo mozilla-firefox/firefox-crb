@@ -243,8 +243,6 @@ module.exports = [
       "toolkit/themes/shared/downloads/unknownContentType.css",
       "toolkit/themes/shared/findbar.css",
       "toolkit/themes/shared/narrate.css",
-      "toolkit/themes/shared/pictureinpicture/player.css",
-      "toolkit/themes/shared/pictureinpicture/texttracks.css",
       "toolkit/themes/shared/profileDowngrade.css",
       "toolkit/themes/shared/radio.css",
       "toolkit/themes/shared/splitter.css",
@@ -279,6 +277,8 @@ module.exports = [
       "browser/themes/shared/urlbar/dynamic-results.css",
       "browser/themes/shared/urlbar/view-nova.css",
       "browser/themes/shared/urlbar/view-proton.css",
+      "toolkit/themes/shared/pictureinpicture/player.css",
+      "toolkit/themes/shared/pictureinpicture/texttracks.css",
     ],
   },
   {
