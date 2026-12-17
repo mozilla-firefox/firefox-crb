@@ -937,10 +937,18 @@
         boxGroup.reorderableList.getItems();
         let reordered = BrowserTestUtils.waitForEvent(boxGroup, "reorder");
         let announced = waitForAnnouncement();
+        let focusedLabels = [];
+        let logFocus = event => focusedLabels.push(event.target.label);
+        boxGroup.addEventListener("focusin", logFocus);
         await moveItem(item3, "up");
         await reordered;
         await reorderableWrapper.updateComplete;
         let announcement = await announced;
+        boxGroup.removeEventListener("focusin", logFocus);
+        ok(
+          focusedLabels.every(label => label == item3.label),
+          "Only the moved item receives focus during a reorder."
+        );
         is(
           announcement.announcement,
           "Item moved to position 2 of 3",
@@ -1089,6 +1097,9 @@
         await boxGroup.updateComplete;
         await Promise.all(boxGroup.listItems.map(item => item.updateComplete));
 
+        // Ensure that we can tab navigate back to the box group
+        beforeButton.focus();
+
         // Ensure each remaining list item is restored to the focusable
         // tabindex so the user can tab back into the group.
         boxGroup.listItems.forEach(item => {
@@ -1099,13 +1110,98 @@
           );
         });
 
-        // Ensure that we can tab navigate back to the box group
-        beforeButton.focus();
         await synthesizeKey("KEY_Tab");
 
         ok(
           boxGroup.contains(document.activeElement),
           "Focus should be able to move back into the box group after a list item is removed"
+        );
+      });
+
+      add_task(async function testFocusAfterFocusedItemRemoved() {
+        let listTemplate = html` <moz-button>Focus me!</moz-button>
+          <moz-box-group type="list">
+            <moz-box-item label="item 1">
+              <moz-button slot="actions" label="item 1 action"></moz-button>
+            </moz-box-item>
+            <moz-box-item label="item 2">
+              <moz-button slot="actions" label="item 2 action"></moz-button>
+            </moz-box-item>
+            <moz-box-item label="item 3">
+              <moz-button slot="actions" label="item 3 action"></moz-button>
+            </moz-box-item>
+            <moz-box-item label="item 4"></moz-box-item>
+            <moz-box-item label="item 5"></moz-box-item>
+            <moz-box-item label="item 6"></moz-box-item>
+          </moz-box-group>`;
+        let {
+          children: [beforeButton, boxGroup],
+        } = await testHelpers.renderTemplate(listTemplate);
+
+        async function removeItem(item) {
+          let slotChanged = BrowserTestUtils.waitForEvent(
+            boxGroup.shadowRoot,
+            "slotchange"
+          );
+          item.remove();
+          await slotChanged;
+          await boxGroup.updateComplete;
+        }
+
+        beforeButton.focus();
+        await synthesizeKey("KEY_Tab");
+        await keyboardNavigate("down", boxGroup);
+        await synthesizeKey("KEY_Tab");
+        is(
+          document.activeElement.label,
+          "item 2 action",
+          "The second item's action is focused."
+        );
+
+        await removeItem(boxGroup.listItems[1]);
+        is(
+          document.activeElement.label,
+          "item 3",
+          "Focus moves to the item that took the removed item's position."
+        );
+
+        await removeItem(boxGroup.listItems[0]);
+        is(
+          document.activeElement.label,
+          "item 3",
+          "Focus stays on the focused item when another item is removed."
+        );
+        await removeItem(boxGroup.listItems[0]);
+        is(
+          document.activeElement.label,
+          "item 4",
+          "Focus moves to the item that took the removed item's updated position."
+        );
+
+        await keyboardNavigate("down", boxGroup);
+        await keyboardNavigate("down", boxGroup);
+        is(document.activeElement.label, "item 6", "The last item is focused.");
+        await removeItem(boxGroup.listItems[2]);
+        is(
+          document.activeElement.label,
+          "item 5",
+          "Focus moves to the new last item when the last item is removed."
+        );
+
+        beforeButton.focus();
+        await removeItem(boxGroup.listItems[0]);
+        is(
+          document.activeElement,
+          beforeButton,
+          "Focus stays put when an item is removed while focus is outside the group."
+        );
+
+        await synthesizeKey("KEY_Tab");
+        is(document.activeElement.label, "item 5", "The only item is focused.");
+        await removeItem(boxGroup.listItems[0]);
+        ok(
+          !boxGroup.contains(document.activeElement),
+          "Focus leaves the group when its only item is removed."
         );
       });
 
