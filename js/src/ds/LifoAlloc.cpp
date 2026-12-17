@@ -90,7 +90,9 @@ static size_t NextSize(size_t start, size_t used) {
   // After 1 MB, grow more gradually, to waste less memory.
   // The sequence (in megabytes) begins:
   // 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, ...
-  return RoundUp(used / 8, mb);
+  // Each size stops short of the whole MiB, so that the allocator's trailing
+  // guard page does not spill into an extra MiB of address space.
+  return std::max(start, malloc_good_size_up_to(RoundUp(used / 8, mb)));
 }
 
 LifoAlloc::UniqueBumpChunk LifoAlloc::newChunkWithCapacity(size_t n,
