@@ -93,6 +93,8 @@ On top of the errors of {ref}`every call <gecko-ai-service-errors>`, `embed` rej
 
 A context keeps the working memory of the longest text it has embedded, until it is unloaded. For the model in the example, that is about 15 MiB after a 100-token text, 38 MiB after 256 tokens, and 80 MiB at 512 tokens, the model's limit. If your texts can be long and their beginning is enough for your feature, set `maxTokens`.
 
+On machines that have both performance and efficiency cores, the threads of a context are kept on the performance cores when there are at least `numThreads` of them. This applies on Linux and Windows.
+
 ## Profiling
 
-Each successful call adds an `ML:TextEmbedding` marker on the `TextEmbedder` thread of the HWInference process. Its fields are the `purpose`, the number of `texts`, the `inputTokens` before any cut, and the number of `threads`.
+Each successful call adds an `ML:TextEmbedding` marker on the `TextEmbedder` thread of the HWInference process. Its fields are the `purpose`, the number of `texts`, the `inputTokens` before any cut, the number of `threads`, and whether they were `pinned` to the performance cores.
