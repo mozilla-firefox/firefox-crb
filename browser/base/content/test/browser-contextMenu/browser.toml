@@ -19,6 +19,9 @@ tags = "os_integration"
 
 ["browser_bug1798178.js"]
 
+["browser_contextmenu_paste_image_html.js"]
+support-files = ["file_contextmenu_paste_image_html.html"]
+
 ["browser_contextmenu.js"]
 support-files = [ "../browser-general/video.webm"  ]
 tags = "fullscreen"
