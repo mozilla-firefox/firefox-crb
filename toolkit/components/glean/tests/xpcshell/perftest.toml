@@ -1,0 +1,8 @@
+[DEFAULT]
+support-files = [
+  "head.js",
+]
+headless = true
+
+["test_FOGIPCLimit.js"]
+["test_FOGIPCTransportLimit.js"]

@@ -8,6 +8,10 @@ run-if = [
 ]
 
 ["test_FOGIPCLimit.js"]
+headless = true
+
+["test_FOGIPCTransportLimit.js"]
+headless = true
 
 ["test_FOGInit.js"]
 run-if = [

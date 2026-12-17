@@ -11,6 +11,38 @@ const { ContentTaskUtils } = ChromeUtils.importESModule(
   "resource://testing-common/ContentTaskUtils.sys.mjs"
 );
 
+const PREF_ENABLE_FOG_TRANSPORT = "telemetry.fog.enable_fog_transport";
+
+// eslint-disable-next-line no-unused-vars
+const perfMetadata = {
+  owner: "Glean Team",
+  author: "chumphreys@mozilla.com",
+  name: "test_FOGIPCLimit.js",
+  description: "Tests the performance of the default transport layer.",
+  options: {
+    default: {
+      perfherder: true,
+      perfherder_metrics: [
+        {
+          name: "child_create_time",
+          unit: "ms",
+          shouldAlert: true,
+          lowerIsBetter: true,
+        },
+        {
+          name: "transport_time",
+          unit: "ms",
+          shouldAlert: true,
+          lowerIsBetter: true,
+        },
+      ],
+      verbose: true,
+      manifest: "perftest.toml",
+      try_platform: ["linux", "mac", "win"],
+    },
+  },
+};
+
 add_setup(
   /* on Android FOG is set up through head.js */
   { skip_if: () => !runningInParent || AppConstants.platform == "android" },
@@ -36,11 +68,19 @@ add_task({ skip_if: () => runningInParent }, async function run_child_stuff() {
 add_task(
   { skip_if: () => !runningInParent },
   async function test_fog_ipc_limit() {
+    Services.prefs.setBoolPref(PREF_ENABLE_FOG_TRANSPORT, false);
+    const child_create_time_start = Date.now();
     await run_test_in_child("test_FOGIPCLimit.js");
+    const child_create_time = Date.now() - child_create_time_start;
 
+    const child_transport_time_start = Date.now();
     await ContentTaskUtils.waitForCondition(() => {
       return !!Glean.testOnly.badCode.testGetValue();
     }, "Waiting for IPC.");
+    info("perfMetrics", {
+      transport_time: Date.now() - child_transport_time_start,
+      child_create_time,
+    });
 
     // The child exceeded the number of accesses to trigger an IPC flush.
     Assert.greater(
