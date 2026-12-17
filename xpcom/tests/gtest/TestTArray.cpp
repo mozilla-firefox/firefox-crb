@@ -2,10 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#include <algorithm>
+
 #include "gtest/gtest.h"
+#include "mozilla/Literals.h"
+#include "mozilla/MathAlgorithms.h"
 #include "mozilla/RefPtr.h"
 #include "nsTArray.h"
 #include "nsTHashMap.h"
+
+#ifdef MOZ_MEMORY
+#  include "mozmemory.h"
+#endif
 
 using namespace mozilla;
 
@@ -41,6 +49,94 @@ struct Movable {
 
   uint32_t* mDestructionCounter;
 };
+
+#ifdef MOZ_MEMORY
+// mozjemalloc reserves CHUNK_CEILING(size + page size) for huge allocations,
+// so an allocation of a whole number of MiB reserves an extra MiB. Large
+// arrays stop 16 KiB short of whole MiB sizes when the wanted size still
+// fits, and keep the plain rounded size otherwise.
+template <typename E>
+static void HugeBufferSizesHelper() {
+  constexpr size_t margin = 16_KiB;
+  // Sizes in bytes, including the header, around which to test, and to grow
+  // from so that the minimum growth takes part in the rounding. The first
+  // allocation of an empty array has exactly the requested size, so there is
+  // always an initial one.
+  constexpr size_t boundaries[] = {1_MiB,  2_MiB,  4_MiB,  8_MiB, 9_MiB,
+                                   16_MiB, 17_MiB, 32_MiB, 33_MiB};
+  constexpr ptrdiff_t offsets[] = {-32768, -16385, -16384, -16383,
+                                   -1,     0,      1,      16384};
+  constexpr size_t initialSizes[] = {12345, 1_MiB - 5000, 3_MiB + 777,
+                                     9_MiB + 4321, 15_MiB - 3};
+
+  const size_t header = sizeof(nsTArrayHeader);
+
+  for (size_t initial : initialSizes) {
+    for (size_t boundary : boundaries) {
+      for (ptrdiff_t offset : offsets) {
+        nsTArray<E> a;
+        a.SetCapacity((initial - header) / sizeof(E));
+
+        size_t capacity = (boundary + offset - header) / sizeof(E);
+        if (capacity <= a.Capacity()) {
+          continue;
+        }
+        size_t reqSize = header + capacity * sizeof(E);
+
+        size_t wanted;
+        size_t old;
+        if (reqSize >= 8_MiB) {
+          size_t currSize = header + a.Capacity() * sizeof(E);
+          wanted = std::max(reqSize, currSize + (currSize >> 3));
+          old = 1_MiB * ((wanted + 1_MiB - 1) / 1_MiB);
+        } else {
+          wanted = reqSize;
+          old = RoundUpPow2(wanted);
+        }
+
+        a.SetCapacity(capacity);
+        const void* buffer =
+            reinterpret_cast<const char*>(a.Elements()) - header;
+        jemalloc_ptr_info_t info;
+        jemalloc_ptr_info(buffer, &info);
+        size_t allocated = info.size;
+        size_t usable = header + a.Capacity() * sizeof(E);
+
+        SCOPED_TRACE(testing::Message()
+                     << "initial " << initial << ", wanted " << wanted
+                     << ", old " << old << ", allocated " << allocated);
+        ASSERT_EQ(info.tag, TagLiveAlloc);
+        EXPECT_EQ(info.addr, buffer);
+        EXPECT_GE(usable, reqSize);
+        EXPECT_LE(usable, allocated);
+        EXPECT_LT(allocated - usable, sizeof(E));
+
+        EXPECT_GE(allocated, wanted);
+        if (wanted + margin <= old) {
+          EXPECT_EQ(allocated, old - margin);
+          EXPECT_NE(allocated % 1_MiB, 0u);
+        } else {
+          EXPECT_EQ(allocated, old);
+        }
+      }
+    }
+  }
+}
+
+struct Element12 {
+  char mBytes[12];
+};
+
+TEST(TArray, HugeBufferSizes)
+{
+  HugeBufferSizesHelper<uint8_t>();
+}
+
+TEST(TArray, HugeBufferSizesOddElements)
+{
+  HugeBufferSizesHelper<Element12>();
+}
+#endif
 
 }  // namespace TestTArray
 
