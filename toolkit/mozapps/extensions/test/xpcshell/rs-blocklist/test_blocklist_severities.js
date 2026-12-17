@@ -3,32 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
-// TODO bug 1649906: strip blocklist v2-specific parts of this test.
-const useMLBF = Services.prefs.getBoolPref(
-  "extensions.blocklist.useMLBF",
-  true
-);
-
 // Enable soft-blocks support on MLBF blocklist by default while running
 // this test file.
-if (useMLBF) {
-  Services.prefs.setBoolPref("extensions.blocklist.softblock.enabled", true);
-}
-
-// TODO bug 1649906: This dialog has been removed quite some time ago,
-// we should remove it along with cleanups needed on this test along
-// with removing blocklist v2 parts.
-const URI_EXTENSION_BLOCKLIST_DIALOG =
-  "chrome://mozapps/content/extensions/blocklist.xhtml";
+Services.prefs.setBoolPref("extensions.blocklist.softblock.enabled", true);
 
 // Workaround for Bug 658720 - URL formatter can leak during xpcshell tests
-const PREF_BLOCKLIST_ITEM_URL = "extensions.blocklist.itemURL";
-Services.prefs.setCharPref(
-  PREF_BLOCKLIST_ITEM_URL,
-  "http://example.com/blocklist/%blockID%"
-);
-
-// Blocklistv3 URLs are based on this pref.
 const PREF_BLOCKLIST_ADDONITEM_URL = "extensions.blocklist.addonItemURL";
 Services.prefs.setCharPref(
   PREF_BLOCKLIST_ADDONITEM_URL,
@@ -106,31 +85,6 @@ var ADDONS = [
   },
 ];
 
-var gNotificationCheck = null;
-
-// Don't need the full interface, attempts to call other methods will just
-// throw which is just fine
-var WindowWatcher = {
-  openWindow(parent, url, name, features, windowArguments) {
-    // Should be called to list the newly blocklisted items
-    equal(url, URI_EXTENSION_BLOCKLIST_DIALOG);
-
-    if (gNotificationCheck) {
-      gNotificationCheck(windowArguments.wrappedJSObject);
-    }
-
-    // run the code after the blocklist is closed
-    Services.obs.notifyObservers(null, "addon-blocklist-closed");
-  },
-
-  QueryInterface: ChromeUtils.generateQI(["nsIWindowWatcher"]),
-};
-
-MockRegistrar.register(
-  "@mozilla.org/embedcomp/window-watcher;1",
-  WindowWatcher
-);
-
 function createAddon(addon) {
   return promiseInstallWebExtension({
     manifest: {
@@ -165,24 +119,6 @@ const BLOCKLIST_DATA = {
         },
       },
     ],
-    extensions: [
-      {
-        guid: "test_bug455906_4@tests.mozilla.org",
-        versionRange: [{ severity: "-1" }],
-      },
-      {
-        guid: "test_bug455906_5@tests.mozilla.org",
-        versionRange: [{ severity: "1" }],
-      },
-      {
-        guid: "test_bug455906_6@tests.mozilla.org",
-        versionRange: [{ severity: "2" }],
-      },
-      {
-        guid: "dummy_bug455906_1@tests.mozilla.org",
-        versionRange: [],
-      },
-    ],
   },
   // warn for all test add-ons:
   warn: {
@@ -193,10 +129,6 @@ const BLOCKLIST_DATA = {
         unblocked: [],
       },
     })),
-    extensions: ADDONS.filter(a => a.id.startsWith("test_")).map(a => ({
-      guid: a.id,
-      versionRange: [{ severity: "-1" }],
-    })),
   },
   // block all test add-ons:
   block: {
@@ -206,11 +138,6 @@ const BLOCKLIST_DATA = {
         softblocked: [],
         unblocked: [],
       },
-    })),
-    extensions: ADDONS.filter(a => a.id.startsWith("test_")).map(a => ({
-      guid: a.id,
-      blockID: a.id,
-      versionRange: [],
     })),
   },
   // Block a dummy so there's a change:
@@ -224,27 +151,14 @@ const BLOCKLIST_DATA = {
         },
       },
     ],
-    extensions: [
-      {
-        guid: "dummy_bug455906_2@tests.mozilla.org",
-        versionRange: [],
-      },
-    ],
   },
 };
 
-async function loadBlocklist(id, callback) {
-  gNotificationCheck = callback;
-
+async function loadBlocklist(id) {
   await AddonTestUtils.loadBlocklistRawData(BLOCKLIST_DATA[id]);
 }
 
 function create_blocklistURL(addon) {
-  if (!useMLBF) {
-    let url = Services.urlFormatter.formatURLPref(PREF_BLOCKLIST_ITEM_URL);
-    url = url.replace(/%blockID%/g, addon.id);
-    return url;
-  }
   let url = Services.urlFormatter.formatURLPref(PREF_BLOCKLIST_ADDONITEM_URL);
   const { id, version } = addon;
   return url.replace(/%addonID%/g, id).replace(/%addonVersion%/g, version);
@@ -364,13 +278,7 @@ add_task(async function test_1() {
   await promiseRestartManager();
   await checkInitialState();
 
-  await loadBlocklist("warn", args => {
-    dump("Checking notification pt 2\n");
-    // This test is artificial, we don't notify for add-ons anymore, see
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=1257565#c111 . Cleaning this up
-    // should happen but this patchset is too huge as it is so I'm deferring it.
-    equal(args.list.length, 2);
-  });
+  await loadBlocklist("warn");
 
   await promiseRestartManager();
   dump("Checking results pt 2\n");
@@ -428,10 +336,7 @@ add_task(async function test_pt3() {
   await promiseRestartManager();
   await checkInitialState();
 
-  await loadBlocklist("block", args => {
-    dump("Checking notification pt 3\n");
-    equal(args.list.length, 3);
-  });
+  await loadBlocklist("block");
 
   await promiseRestartManager();
   dump("Checking results pt 3\n");
@@ -497,11 +402,7 @@ add_task(async function test_pt4() {
   await promiseRestartManager();
   await checkInitialState();
 
-  await loadBlocklist("empty", () => {
-    dump("Checking notification pt 4\n");
-    // See note in other callback - we no longer notify for non-blocked add-ons.
-    ok(false, "Should not get a notification as there are no blocked addons.");
-  });
+  await loadBlocklist("empty");
 
   await promiseRestartManager();
   dump("Checking results pt 4\n");

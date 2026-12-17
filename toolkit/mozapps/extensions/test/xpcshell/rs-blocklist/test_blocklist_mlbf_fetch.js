@@ -7,8 +7,6 @@
  * @file Tests the MLBF and RemoteSettings synchronization logic.
  */
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
-
 const { Downloader } = ChromeUtils.importESModule(
   "resource://services-settings/Attachments.sys.mjs"
 );

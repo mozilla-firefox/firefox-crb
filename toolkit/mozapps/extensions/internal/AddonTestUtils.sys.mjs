@@ -735,35 +735,6 @@ export var AddonTestUtils = {
   },
 
   /**
-   * Load the data from the specified files into the *real* blocklist providers.
-   * Loads using loadBlocklistRawData, which will treat this as an update.
-   *
-   * @param {nsIFile} dir
-   *        The directory in which the files live.
-   * @param {string} prefix
-   *        a prefix for the files which ought to be loaded.
-   *        This method will suffix -extensions.json
-   *        to the prefix it is given, and attempt to load it.
-   *        If it exists, its data will be dumped into
-   *        the respective store, and the update handler
-   *        will be called.
-   */
-  async loadBlocklistData(dir, prefix) {
-    let loadedData = {};
-    let fileSuffix = "extensions";
-    const fileName = `${prefix}-${fileSuffix}.json`;
-
-    try {
-      loadedData[fileSuffix] = await IOUtils.readJSON(
-        PathUtils.join(dir.path, fileName)
-      );
-      this.info(`Loaded ${fileName}`);
-    } catch (e) {}
-
-    return this.loadBlocklistRawData(loadedData);
-  },
-
-  /**
    * Load the following data into the *real* blocklist providers.
    * Fires update methods as would happen if this data came from
    * an actual blocklist update, etc.
@@ -776,9 +747,14 @@ export var AddonTestUtils = {
       "resource://gre/modules/Blocklist.sys.mjs"
     );
     const blocklistMapping = {
-      extensions: BlocklistPrivate.ExtensionBlocklistRS,
       extensionsMLBF: BlocklistPrivate.ExtensionBlocklistMLBF,
     };
+
+    for (const key of Object.keys(data)) {
+      if (!Object.hasOwn(blocklistMapping, key)) {
+        throw new Error(`Unexpected blocklist data key: ${key}`);
+      }
+    }
 
     for (const [dataProp, blocklistObj] of Object.entries(blocklistMapping)) {
       let newData = data[dataProp];
