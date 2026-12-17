@@ -107,6 +107,12 @@ class IMediaInfoUpdater {
   virtual void SetIsInPictureInPictureMode(uint64_t aBrowsingContextId,
                                            bool aIsInPictureInPictureMode) = 0;
 
+  // Use this method when controlled media starts or stops being able to enter
+  // Picture-in-Picture by the default enterpictureinpicture action handler.
+  // Do not notify the same state twice for the same media.
+  virtual void NotifyPictureInPictureCapabilityChanged(
+      uint64_t aBrowsingContextId, const nsID& aMediaId, bool aCanEnter) = 0;
+
   // Use these methods to update the supported media session action for the
   // specific media session. For a media session from a given browsing context,
   // do not re-enable the same action, or disable the action without enabling it
@@ -232,6 +238,10 @@ class MediaStatusManager : public IMediaInfoUpdater {
   void NotifyPageTitleChanged();
 
  protected:
+  const nsTArray<uint64_t>& GetPlayedContextIds() const {
+    return mPlaybackStatusDelegate.GetPlayedContextIds();
+  }
+
   ~MediaStatusManager() = default;
 
   // This event would be notified when the active media session changes its
@@ -251,6 +261,11 @@ class MediaStatusManager : public IMediaInfoUpdater {
   Maybe<uint64_t> mActiveMediaSessionContextId;
 
   void ClearActiveMediaSessionContextIdIfNeeded();
+
+  // Return a copyable array filled with the supported media session actions.
+  // Use copyable array so that we can use the result as a parameter for the
+  // media event.
+  CopyableTArray<MediaSessionAction> GetSupportedActions() const;
 
  private:
   nsString GetDefaultFaviconURL() const;
@@ -274,11 +289,6 @@ class MediaStatusManager : public IMediaInfoUpdater {
   void UpdateActiveMediaSessionContext();
 
   void NotifySupportedKeysChangedIfNeeded(uint64_t aBrowsingContextId);
-
-  // Return a copyable array filled with the supported media session actions.
-  // Use copyable array so that we can use the result as a parameter for the
-  // media event.
-  CopyableTArray<MediaSessionAction> GetSupportedActions() const;
 
   void StoreMediaSessionContextIdOnWindowContext();
 

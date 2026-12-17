@@ -1965,6 +1965,15 @@ void WindowGlobalParent::ActorDestroy(ActorDestroyReason aWhy) {
     }
   }
 
+  // A crashed process sends no stop notifications for its media.
+  if (aWhy == AbnormalShutdown) {
+    if (auto* top = BrowsingContext()->Top();
+        top && top->HasCreatedMediaController()) {
+      top->GetMediaController()->ClearPictureInPictureCapabilityFor(
+          BrowsingContext()->Id());
+    }
+  }
+
   // Note that our WindowContext has become discarded.
   WindowContext::Discard();
 

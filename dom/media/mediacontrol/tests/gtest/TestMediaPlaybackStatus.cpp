@@ -301,3 +301,30 @@ TEST(MediaPlaybackStatus, EffectiveTypeForBc_RemovingWinnerFallsBackToNextRank)
                                  AudioSessionType::Transient);
   EXPECT_EQ(status.EffectiveTypeForBc(kBcA), AudioSessionType::Ambient);
 }
+
+// GetPlayedContextIds() is in play order: the context where media started
+// playing last is the last element.
+TEST(MediaPlaybackStatus, PlayedContexts_FollowPlayAndStop)
+{
+  MediaPlaybackStatus status;
+  EXPECT_TRUE(status.GetPlayedContextIds().IsEmpty());
+
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::eStarted);
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::ePlayed);
+  status.UpdateMediaPlaybackState(kBcB, MediaPlaybackState::eStarted);
+  status.UpdateMediaPlaybackState(kBcB, MediaPlaybackState::ePlayed);
+  EXPECT_EQ(status.GetPlayedContextIds(), (nsTArray<uint64_t>{kBcA, kBcB}));
+
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::ePaused);
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::ePlayed);
+  EXPECT_EQ(status.GetPlayedContextIds(), (nsTArray<uint64_t>{kBcB, kBcA}));
+
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::ePaused);
+  EXPECT_EQ(status.GetPlayedContextIds(), (nsTArray<uint64_t>{kBcB, kBcA}));
+
+  status.UpdateMediaPlaybackState(kBcA, MediaPlaybackState::eStopped);
+  EXPECT_EQ(status.GetPlayedContextIds(), (nsTArray<uint64_t>{kBcB}));
+
+  status.ClearBrowsingContext(kBcB);
+  EXPECT_TRUE(status.GetPlayedContextIds().IsEmpty());
+}

@@ -4,12 +4,15 @@
 
 #include "MediaController.h"
 
+#include <algorithm>
+
 #include "AudioSessionManager.h"
 #include "ContentMediaController.h"
 #include "MediaControlKeySource.h"
 #include "MediaControlService.h"
 #include "MediaControlUtils.h"
 #include "mozilla/AsyncEventDispatcher.h"
+#include "mozilla/ReverseIterator.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
@@ -82,9 +85,13 @@ static const MediaControlKey sDefaultSupportedKeys[] = {
     MediaControlKey::Mute,        MediaControlKey::Unmute,
     MediaControlKey::Setvolume};
 
-static void GetDefaultSupportedKeys(nsTArray<MediaControlKey>& aKeys) {
+void MediaController::GetDefaultSupportedKeys(
+    nsTArray<MediaControlKey>& aKeys) const {
   for (const auto& key : sDefaultSupportedKeys) {
     aKeys.AppendElement(key);
+  }
+  if (!mPictureInPictureCapableMedia.IsEmpty()) {
+    aKeys.AppendElement(MediaControlKey::Enterpictureinpicture);
   }
 }
 
@@ -303,11 +310,26 @@ void MediaController::UpdateMediaControlActionToContentMediaIfNeeded(
   // For some actions which have default action handler, we want to propagate
   // them on all contexts in order to trigger the default handler on each
   // context separately. Otherwise, other action should only be propagated to
-  // the context where active media session exists.
+  // the context where active media session exists, except
+  // enterpictureinpicture, see below.
   const bool propateToAll = ShouldPropagateActionToAllContexts(aAction);
-  const uint64_t targetContextId = propateToAll || !mActiveMediaSessionContextId
-                                       ? Id()
-                                       : *mActiveMediaSessionContextId;
+  const bool isEnterPictureInPicture =
+      aAction.mKey == Some(MediaControlKey::Enterpictureinpicture);
+  uint64_t targetContextId = Id();
+  if (!propateToAll) {
+    if (mActiveMediaSessionContextId &&
+        (!isEnterPictureInPicture ||
+         IsActiveSessionActionSupported(
+             MediaSessionAction::Enterpictureinpicture))) {
+      targetContextId = *mActiveMediaSessionContextId;
+    } else if (isEnterPictureInPicture) {
+      // The default handler only sees the media of the context it runs in.
+      targetContextId = GetPictureInPictureContextId().valueOr(Id());
+    }
+  }
+  LOG("Send action {} to {} context {}",
+      aAction.mKey ? GetEnumString(*aAction.mKey).get() : "none",
+      propateToAll ? "all contexts from" : "only", targetContextId);
   RefPtr<BrowsingContext> context = BrowsingContext::Get(targetContextId);
   if (!context || context->IsDiscarded()) {
     return;
@@ -495,6 +517,7 @@ void MediaController::NotifyBrowsingContextDiscarded(
   if (IsAudible() != oldAudible) {
     DispatchAsyncEvent(u"audiblechange"_ns);
   }
+  ClearPictureInPictureCapabilityFor(aBrowsingContextId);
   // A discarded context takes its media session with it. For controllable
   // media this is already covered by the stop notification that accompanies
   // teardown, but an uncontrollable source sends no such notification.
@@ -583,6 +606,60 @@ void MediaController::Deactivate() {
       MOZ_ASSERT(!mIsActive, "Fail to unregister controller!");
       DispatchAsyncEvent(u"deactivated"_ns);
     }
+  }
+}
+
+void MediaController::NotifyPictureInPictureCapabilityChanged(
+    uint64_t aBrowsingContextId, const nsID& aMediaId, bool aCanEnter) {
+  if (mShutdown) {
+    return;
+  }
+  const PictureInPictureCapableMedia media{aBrowsingContextId, aMediaId};
+  if (aCanEnter) {
+    if (mPictureInPictureCapableMedia.Contains(media)) {
+      LOG("Media {} in BC {} is already able to enter Picture-in-Picture",
+          aMediaId.ToString().get(), aBrowsingContextId);
+      return;
+    }
+    mPictureInPictureCapableMedia.AppendElement(media);
+    LOG("Add media {} in BC {} that can enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+  } else if (mPictureInPictureCapableMedia.RemoveElement(media)) {
+    LOG("Remove media {} in BC {} that cannot enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+  } else {
+    LOG("Media {} in BC {} was not able to enter Picture-in-Picture",
+        aMediaId.ToString().get(), aBrowsingContextId);
+    return;
+  }
+  HandleSupportedMediaSessionActionsChanged(GetSupportedActions());
+}
+
+Maybe<uint64_t> MediaController::GetPictureInPictureContextId() const {
+  for (uint64_t contextId : Reversed(GetPlayedContextIds())) {
+    if (std::any_of(mPictureInPictureCapableMedia.begin(),
+                    mPictureInPictureCapableMedia.end(),
+                    [contextId](const PictureInPictureCapableMedia& aMedia) {
+                      return aMedia.mBrowsingContextId == contextId;
+                    })) {
+      return Some(contextId);
+    }
+  }
+  return Nothing();
+}
+
+void MediaController::ClearPictureInPictureCapabilityFor(
+    uint64_t aBrowsingContextId) {
+  if (mShutdown) {
+    return;
+  }
+  if (mPictureInPictureCapableMedia.RemoveElementsBy(
+          [aBrowsingContextId](const PictureInPictureCapableMedia& aMedia) {
+            return aMedia.mBrowsingContextId == aBrowsingContextId;
+          })) {
+    LOG("Remove media of BC {} that can enter Picture-in-Picture",
+        aBrowsingContextId);
+    HandleSupportedMediaSessionActionsChanged(GetSupportedActions());
   }
 }
 

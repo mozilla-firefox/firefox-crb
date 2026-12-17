@@ -15,6 +15,10 @@ const sDefaultSupportedKeys = [
   "unmute",
   "setvolume",
 ];
+// The test video can enter Picture-in-Picture by the default handler.
+const sVideoSupportedKeys = sDefaultSupportedKeys.concat([
+  "enterpictureinpicture",
+]);
 
 add_task(async function setupTestingPref() {
   await SpecialPowers.pushPrefEnv({
@@ -38,7 +42,7 @@ add_task(async function testDefaultSupportedKeys() {
   await playMedia(tab, testVideoId);
 
   info(`should use default supported keys`);
-  await supportedKeysShouldEqualTo(tab, sDefaultSupportedKeys);
+  await supportedKeysShouldEqualTo(tab, sVideoSupportedKeys);
 
   info(`remove tab`);
   await tab.close();
@@ -58,7 +62,7 @@ add_task(async function testNoActionHandlerBeingSet() {
     `should use default supported keys even if ` +
       `media session doesn't have any action handler`
   );
-  await supportedKeysShouldEqualTo(tab, sDefaultSupportedKeys);
+  await supportedKeysShouldEqualTo(tab, sVideoSupportedKeys);
 
   info(`remove tab`);
   await tab.close();
@@ -78,7 +82,7 @@ add_task(async function testSettingActionsWhichAreAlreadyDefaultKeys() {
     `those actions has already been included in default supported keys, so ` +
       `the result should still be default supported keys`
   );
-  await supportedKeysShouldEqualTo(tab, sDefaultSupportedKeys);
+  await supportedKeysShouldEqualTo(tab, sVideoSupportedKeys);
 
   info(`remove tab`);
   await tab.close();
@@ -98,7 +102,7 @@ add_task(async function testSettingActionsWhichAreNotDefaultKeys() {
   info(
     `supported keys should include those actions which are not default supported keys`
   );
-  let expectedKeys = sDefaultSupportedKeys.concat(nonDefaultActions);
+  let expectedKeys = sVideoSupportedKeys.concat(nonDefaultActions);
   await supportedKeysShouldEqualTo(tab, expectedKeys);
 
   info(`remove tab`);

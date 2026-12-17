@@ -68,6 +68,10 @@ tags = "os_integration"
 
 ["browser_media_control_enter_picture_in_picture.js"]
 
+["browser_media_control_enter_picture_in_picture_default_handler.js"]
+
+["browser_media_control_enter_picture_in_picture_supported_keys.js"]
+
 ["browser_media_control_keys_event.js"]
 
 ["browser_media_control_live_stream.js"]

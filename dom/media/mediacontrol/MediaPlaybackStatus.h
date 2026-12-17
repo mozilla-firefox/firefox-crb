@@ -97,6 +97,10 @@ class MediaPlaybackStatus final {
 
   Maybe<uint64_t> GetActiveAudibleControllableContextId() const;
 
+  // The contexts whose controlled media played, audible or not, ordered by when
+  // media last started playing in them. The newest is the last.
+  const nsTArray<uint64_t>& GetPlayedContextIds() const;
+
   // Whether the given browsing context currently has at least one audible
   // source.
   bool IsBcAudible(uint64_t aBcId) const;
@@ -223,6 +227,7 @@ class MediaPlaybackStatus final {
   // This contains all the media status of browsing contexts within a tab.
   nsTHashMap<uint64_t, UniquePtr<ContextMediaInfo>> mContextInfoMap;
   Maybe<uint64_t> mActiveAudibleControllableContextId;
+  nsTArray<uint64_t> mPlayedContextIds;
 };
 
 }  // namespace mozilla::dom

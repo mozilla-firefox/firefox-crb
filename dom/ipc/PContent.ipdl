@@ -1750,6 +1750,14 @@ parent:
     async NotifyPictureInPictureModeChanged(
         MaybeDiscardedBrowsingContext aContext, bool aEnabled);
 
+    /**
+     * This method is used to notify the media controller in the chrome process
+     * when a media starts or stops being able to enter Picture-in-Picture by
+     * the default enterpictureinpicture action handler.
+     */
+    async NotifyPictureInPictureCapabilityChanged(
+        MaybeDiscardedBrowsingContext aContext, nsID aMediaId, bool aCanEnter);
+
    /**
     * This method is used to update media session's status when it's being
     * created or destroyed.

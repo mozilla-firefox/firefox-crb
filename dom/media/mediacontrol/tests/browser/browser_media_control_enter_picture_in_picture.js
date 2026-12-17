@@ -58,8 +58,8 @@ add_task(async function testPageHandlerEntersPictureInPicture() {
     is(countPictureInPictureWindows(), 1, "one PiP window is open");
     Assert.deepEqual(
       await getPictureInPictureEventCounts(tab.linkedBrowser),
-      { toggle: 0, stop: 0 },
-      "default handler does not run"
+      { request: 0, enter: 1, leave: 0 },
+      "enterpictureinpicture fires once"
     );
 
     await ensureMessageAndClosePiP(tab.linkedBrowser, "video", pipWindow);

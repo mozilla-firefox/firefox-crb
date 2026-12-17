@@ -152,6 +152,9 @@ class MediaController final : public DOMEventTargetHelper,
   void NotifyBrowsingContextDiscarded(uint64_t aBrowsingContextId) override;
   void SetIsInPictureInPictureMode(uint64_t aBrowsingContextId,
                                    bool aIsInPictureInPictureMode) override;
+  void NotifyPictureInPictureCapabilityChanged(uint64_t aBrowsingContextId,
+                                               const nsID& aMediaId,
+                                               bool aCanEnter) override;
   void NotifyMediaFullScreenState(uint64_t aBrowsingContextId,
                                   bool aIsInFullScreen) override;
 
@@ -189,6 +192,9 @@ class MediaController final : public DOMEventTargetHelper,
 
   // Forget any per-AudioSession state stored for the given browsing context.
   void ClearAudioSessionFor(uint64_t aBrowsingContextId);
+
+  // Forget the media of the given context that can enter Picture-in-Picture.
+  void ClearPictureInPictureCapabilityFor(uint64_t aBrowsingContextId);
 
   // Interrupt or restore the tab's selected audio session on an audio-focus
   // change. aKind distinguishes a non-resumable loss from a transient one.
@@ -249,11 +255,27 @@ class MediaController final : public DOMEventTargetHelper,
   bool ShouldPropagateActionToAllContexts(
       const MediaControlAction& aAction) const;
 
+  // Append the keys that a default handler supports without a page handler.
+  void GetDefaultSupportedKeys(nsTArray<MediaControlKey>& aKeys) const;
+
+  // The context where media played last among the contexts that have media
+  // that can enter Picture-in-Picture.
+  Maybe<uint64_t> GetPictureInPictureContextId() const;
+
   bool mIsActive = false;
   bool mShutdown = false;
   bool mIsMuted = false;
   bool mIsInPictureInPictureMode = false;
   bool mIsInFullScreenMode = false;
+
+  struct PictureInPictureCapableMedia {
+    uint64_t mBrowsingContextId;
+    nsID mMediaId;
+    bool operator==(const PictureInPictureCapableMedia&) const = default;
+  };
+  // The media that can enter Picture-in-Picture by the default
+  // enterpictureinpicture action handler.
+  nsTArray<PictureInPictureCapableMedia> mPictureInPictureCapableMedia;
 
   // We would monitor the change of media session actions and convert them to
   // the media keys, then determine the supported media keys.

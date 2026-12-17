@@ -27,6 +27,8 @@ void MediaPlaybackStatus::UpdateMediaPlaybackState(uint64_t aContextId,
     info.DecreaseControlledMediaNum();
   } else if (aState == MediaPlaybackState::ePlayed) {
     info.IncreasePlayingMediaNum();
+    mPlayedContextIds.RemoveElement(aContextId);
+    mPlayedContextIds.AppendElement(aContextId);
   } else {
     MOZ_ASSERT(aState == MediaPlaybackState::ePaused);
     info.DecreasePlayingMediaNum();
@@ -42,6 +44,7 @@ void MediaPlaybackStatus::DestroyContextInfo(uint64_t aContextId) {
   MOZ_ASSERT(NS_IsMainThread());
   LOG("Remove context {}", aContextId);
   mContextInfoMap.Remove(aContextId);
+  mPlayedContextIds.RemoveElement(aContextId);
   // If the removed context was the active audible controllable context,
   // re-derive it from the remaining contexts (or clear it if none qualify).
   if (IsActiveAudibleControllableContext(aContextId)) {
@@ -184,6 +187,10 @@ MediaPlaybackStatus::GetNotNullContextInfo(uint64_t aContextId) {
 Maybe<uint64_t> MediaPlaybackStatus::GetActiveAudibleControllableContextId()
     const {
   return mActiveAudibleControllableContextId;
+}
+
+const nsTArray<uint64_t>& MediaPlaybackStatus::GetPlayedContextIds() const {
+  return mPlayedContextIds;
 }
 
 void MediaPlaybackStatus::ChooseNewActiveAudibleControllableContext() {

@@ -549,6 +549,31 @@ async function supportedKeysShouldEqualTo(tab, expectedKeys) {
   );
 }
 
+// The media reports its playback state to the controller before it dispatches
+// `MozStartMediaControl`, so the controller knows the media after it.
+function playMediaAndWaitForMediaControl(browsingContext, videoId) {
+  return SpecialPowers.spawn(browsingContext, [videoId], id => {
+    return new Promise(r => {
+      docShell.chromeEventHandler.addEventListener(
+        "MozStartMediaControl",
+        () => r(),
+        { once: true }
+      );
+      content.document.getElementById(id).play();
+    });
+  });
+}
+
+// Load `url` in the element with id "iframe" of the page in `browser`.
+function loadCrossOriginIframe(browser, url) {
+  return SpecialPowers.spawn(browser, [url], async src => {
+    const iframe = content.document.getElementById("iframe");
+    const loaded = new Promise(r => (iframe.onload = r));
+    iframe.src = src;
+    await loaded;
+  });
+}
+
 // Following are helpers for the enterpictureinpicture tests, which use
 // file_enter_picture_in_picture.html.
 
@@ -590,15 +615,20 @@ async function getPageHandlerDetails(tab) {
 
 function startObservingPictureInPictureEvents(browser) {
   return SpecialPowers.spawn(browser, [], () => {
-    const counts = { toggle: 0, stop: 0 };
+    const counts = { request: 0, enter: 0, leave: 0 };
     content.windowRoot.addEventListener(
-      "MozTogglePictureInPicture",
-      () => counts.toggle++,
+      "MozMediaControlRequestPictureInPicture",
+      () => counts.request++,
       true
     );
     content.windowRoot.addEventListener(
-      "MozStopPictureInPicture",
-      () => counts.stop++,
+      "enterpictureinpicture",
+      () => counts.enter++,
+      true
+    );
+    content.windowRoot.addEventListener(
+      "leavepictureinpicture",
+      () => counts.leave++,
       true
     );
     content.wrappedJSObject.getPictureInPictureEventCounts = () =>
@@ -622,4 +652,57 @@ function countPictureInPictureWindows() {
     }
   }
   return count;
+}
+
+function clearPageHandler(tab) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.wrappedJSObject.clearEnterPictureInPictureHandler()
+  );
+}
+
+function setDisablePictureInPicture(browser, videoId, disabled) {
+  return SpecialPowers.spawn(browser, [videoId, disabled], (id, value) => {
+    content.document.getElementById(id).disablePictureInPicture = value;
+  });
+}
+
+async function removeIframe(tab) {
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.document.getElementById("iframe").remove()
+  );
+  await TestUtils.waitForCondition(
+    () => !tab.linkedBrowser.browsingContext.children.length,
+    "iframe context is discarded"
+  );
+}
+
+/**
+ * The content process handles media control actions in the order they are
+ * sent, so once the media pauses from a later `pause`, the earlier action has
+ * been handled.
+ */
+async function waitUntilActionsAreHandled(tab, mediaId) {
+  tab.controller.pause("user");
+  await checkOrWaitUntilMediaStoppedPlaying(tab, mediaId);
+}
+
+// Like waitUntilActionsAreHandled, for media in another frame of the tab.
+async function waitUntilFrameActionsAreHandled(tab, browsingContext, mediaId) {
+  tab.controller.pause("user");
+  await SpecialPowers.spawn(browsingContext, [mediaId], async id => {
+    const media = content.document.getElementById(id);
+    if (!media.paused) {
+      await new Promise(r => (media.onpause = r));
+    }
+  });
+}
+
+async function playMediaInCrossOriginIframe(tab) {
+  await loadCrossOriginIframe(
+    tab.linkedBrowser,
+    GetTestWebBasedURL("file_iframe_media.html", { crossOrigin: true })
+  );
+  const iframe = tab.linkedBrowser.browsingContext.children[0];
+  await playMediaAndWaitForMediaControl(iframe, "video");
+  return iframe;
 }

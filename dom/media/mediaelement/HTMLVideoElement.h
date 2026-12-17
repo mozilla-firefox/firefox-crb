@@ -145,6 +145,11 @@ class HTMLVideoElement final : public HTMLMediaElement {
 
   already_AddRefed<Promise> RequestPictureInPicture(ErrorResult& aRv);
 
+  // Like RequestPictureInPicture(), for a request that the user agent makes
+  // for the user, so it needs no user activation.
+  already_AddRefed<Promise> RequestPictureInPictureByUserAgent(
+      ErrorResult& aRv);
+
   // Picture-in-Picture event handlers
   EventHandlerNonNull* GetOnenterpictureinpicture();
   void SetOnenterpictureinpicture(EventHandlerNonNull* aCallback);
@@ -254,6 +259,10 @@ class HTMLVideoElement final : public HTMLMediaElement {
   void FinishedVideoFrameRequestCallbacks();
 
  private:
+  enum class UserActivationRequirement { Required, NotRequired };
+  already_AddRefed<Promise> RequestPictureInPictureInternal(
+      UserActivationRequirement aUserActivationRequirement, ErrorResult& aRv);
+
   static void MapAttributesIntoRule(MappedDeclarationsBuilder&);
 
   static bool IsVideoStatsEnabled();

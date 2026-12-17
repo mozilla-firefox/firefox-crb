@@ -31,6 +31,10 @@ class ContentMediaControlKeyReceiver {
 
   virtual bool IsPlaying() const = 0;
 
+  // Return true if the default enterpictureinpicture action handler can make
+  // this receiver enter Picture-in-Picture.
+  virtual bool CanEnterPictureInPicture() const { return false; }
+
   // Audio-focus interrupt verbs. These are distinct from the user Pause/Play
   // media-key path: an interrupt suspends every potentially audible receiver
   // and a later resume resumes only what the interrupt suspended. Default no-op
@@ -73,6 +77,9 @@ class ContentMediaAgent : public IMediaInfoUpdater {
       AudioSessionType aSessionType = AudioSessionType::Playback) override;
   void SetIsInPictureInPictureMode(uint64_t aBrowsingContextId,
                                    bool aIsInPictureInPictureMode) override;
+  void NotifyPictureInPictureCapabilityChanged(uint64_t aBrowsingContextId,
+                                               const nsID& aMediaId,
+                                               bool aCanEnter) override;
   void SetDeclaredPlaybackState(uint64_t aBrowsingContextId,
                                 MediaSessionPlaybackState aState) override;
   void NotifySessionCreated(uint64_t aBrowsingContextId) override;
