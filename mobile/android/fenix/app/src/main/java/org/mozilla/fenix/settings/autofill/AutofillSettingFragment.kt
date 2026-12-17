@@ -185,6 +185,8 @@ class AutofillSettingFragment : BiometricPromptPreferenceFragment(), SystemInset
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             val buildStore = { _: NavHostController ->
                 val syncEnginesStatus = SyncEnginesStorage(requireContext()).getStatus()
+                val isAddressFeatureEnabled = requireComponents.settings.addressFeature
+                val isAddressSyncEnabled = requireComponents.settings.isAddressSyncEnabled
                 val autofillStore by
                     fragmentStore(
                         AutofillSettingsState.default.copy(
@@ -198,10 +200,16 @@ class AutofillSettingFragment : BiometricPromptPreferenceFragment(), SystemInset
                                 } else {
                                     AccountAuthState.LoggedOut
                                 },
+                            isAddressFeatureEnabled = isAddressFeatureEnabled,
+                            isAddressSyncEnabled = isAddressSyncEnabled,
                         )
                     ) {
                         AutofillSettingsStore(
-                            initialState = it,
+                            initialState =
+                                it.copy(
+                                    isAddressFeatureEnabled = isAddressFeatureEnabled,
+                                    isAddressSyncEnabled = isAddressSyncEnabled,
+                                ),
                             middleware =
                                 listOf(
                                     LogMiddleware(
@@ -220,7 +228,6 @@ class AutofillSettingFragment : BiometricPromptPreferenceFragment(), SystemInset
                     AutofillSettingsScreen(
                         buildStore = buildStore,
                         accountManager = requireComponents.backgroundServices.accountManager,
-                        isAddressSyncEnabled = requireComponents.settings.isAddressSyncEnabled,
                     )
                 }
             }
