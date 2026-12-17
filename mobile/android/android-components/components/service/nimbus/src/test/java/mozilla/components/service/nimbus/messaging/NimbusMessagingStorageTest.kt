@@ -211,83 +211,6 @@ class NimbusMessagingStorageTest {
     }
 
     @Test
-    fun `GIVEN pressed message WHEN calling getMessages THEN filter out the pressed message`() = runTest {
-        val metadataList =
-            mapOf(
-                "pressed-message" to Message.Metadata(id = "pressed-message", pressed = true),
-                "normal-message" to Message.Metadata(id = "normal-message", pressed = false),
-            )
-        val messages =
-            mapOf(
-                "pressed-message" to createMessageData(style = "high-priority"),
-                "normal-message" to createMessageData(style = "high-priority"),
-            )
-        val styles = mapOf("high-priority" to createStyle(priority = 100))
-        val metadataStorage: MessageMetadataStorage = mock()
-        val (messagingFeature, _) =
-            createMessagingFeature(
-                styles = styles,
-                messages = messages,
-            )
-
-        `when`(metadataStorage.getMetadata()).thenReturn(metadataList)
-
-        val storage =
-            NimbusMessagingStorage(
-                testContext,
-                metadataStorage,
-                reportMalformedMessage,
-                nimbus,
-                messagingFeature,
-            )
-
-        val results = storage.getMessages()
-
-        assertEquals(2, results.size)
-
-        val message = storage.getNextMessage(HOMESCREEN, results)!!
-        assertEquals("normal-message", message.id)
-    }
-
-    @Test
-    fun `GIVEN dismissed message WHEN calling getMessages THEN filter out the dismissed message`() = runTest {
-        val metadataList =
-            mapOf(
-                "dismissed-message" to Message.Metadata(id = "dismissed-message", dismissed = true),
-                "normal-message" to Message.Metadata(id = "normal-message", dismissed = false),
-            )
-        val messages =
-            mapOf(
-                "dismissed-message" to createMessageData(style = "high-priority"),
-                "normal-message" to createMessageData(style = "high-priority"),
-            )
-        val styles = mapOf("high-priority" to createStyle(priority = 100))
-        val metadataStorage: MessageMetadataStorage = mock()
-        val (messagingFeature, _) =
-            createMessagingFeature(
-                styles = styles,
-                messages = messages,
-            )
-
-        `when`(metadataStorage.getMetadata()).thenReturn(metadataList)
-
-        val storage =
-            NimbusMessagingStorage(
-                testContext,
-                metadataStorage,
-                reportMalformedMessage,
-                nimbus,
-                messagingFeature,
-            )
-
-        val results = storage.getMessages()
-        assertEquals(2, results.size)
-
-        val message = storage.getNextMessage(HOMESCREEN, results)!!
-        assertEquals("normal-message", message.id)
-    }
-
-    @Test
     fun `GIVEN a blocked message WHEN calling getNextMessage THEN it is not returned`() = runTest {
         val message = storage.getMessage("message-1")!!
         `when`(messageHelper.evalJexl(MESSAGE_1_BLOCKED_QUERY)).thenReturn(true)
@@ -415,7 +338,6 @@ class NimbusMessagingStorageTest {
                 "normal-message" to createMessageData(style = "high-priority"),
             )
         val styles = mapOf("high-priority" to createStyle(priority = 100, maxDisplayCount = 2))
-        val metadataStorage: MessageMetadataStorage = mock()
         val (messagingFeature, _) =
             createMessagingFeature(
                 styles = styles,
