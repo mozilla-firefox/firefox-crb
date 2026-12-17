@@ -67,6 +67,8 @@ const lazy = XPCOMUtils.declareLazy({
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   skipReason:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  SmartActionsGlean:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsGlean.sys.mjs",
   SmartActionsMenu:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs",
   SuggestionRequests:
@@ -149,6 +151,13 @@ class ToolbarWindow {
    * @type {?string}
    */
   page = null;
+  /**
+   * The page's request when it was shown, which makes its suggestions ones
+   * kept from an earlier view.
+   *
+   * @type {?SuggestionRequest}
+   */
+  viewRequest = null;
 
   /**
    * @param {ChromeWindow} win
@@ -267,6 +276,7 @@ class ToolbarWindow {
   reset({ keepAnswers = false } = {}) {
     this.#requests?.clear({ keepAnswers });
     this.#sidebarAllocation = null;
+    this.viewRequest = null;
     this.page = null;
   }
 
@@ -591,14 +601,18 @@ function suggest(
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
-      request.skipped = lazy.skipReason(tab.linkedBrowser, automatic);
-      if (request.skipped) {
-        lazy.console.debug("Not asking the model:", request.skipped);
-        return [];
-      }
+      const browser = tab.linkedBrowser;
+      request.skipped = lazy.skipReason(browser, automatic);
+      const kind = pageKind(browser);
+      let suggestions;
       const start = ChromeUtils.now();
       try {
-        return await requestSuggestions(tab, signal, request);
+        if (request.skipped) {
+          lazy.console.debug("Not asking the model:", request.skipped);
+          return [];
+        }
+        suggestions = await requestSuggestions(tab, signal, request);
+        return suggestions;
       } catch (error) {
         if (!signal.aborted) {
           lazy.console.error("Failed to suggest smart actions:", error);
@@ -608,6 +622,12 @@ function suggest(
         if (!request.skipped) {
           request.durationMs = Math.round(ChromeUtils.now() - start);
         }
+        lazy.SmartActionsGlean.recordRequest(request, {
+          aborted: signal.aborted,
+          automatic,
+          pageKind: kind,
+          suggestions,
+        });
       }
     },
     delayMs
@@ -684,6 +704,14 @@ function requestAction(state, request) {
 }
 
 /**
+ * @param {MozBrowser} browser
+ * @returns {string} What the page declares it is, for telemetry.
+ */
+function pageKind(browser) {
+  return pageInfo(browser, redrawWindow).kind ?? "none";
+}
+
+/**
  * @param {Document} doc
  * @returns {MozButton} A toolbar button running its current action.
  */
@@ -700,7 +728,17 @@ function createButton(doc) {
     ) {
       return;
     }
-    runAction(doc.defaultView.gBrowser.selectedBrowser, action, event);
+    const buttons = [
+      ...button.parentNode.querySelectorAll(":scope > moz-button"),
+    ];
+    const browser = doc.defaultView.gBrowser.selectedBrowser;
+    const click = {
+      count: buttons.length,
+      pageKind: pageKind(browser),
+      position: buttons.indexOf(button) + 1,
+    };
+    const run = runAction(browser, action, event);
+    lazy.SmartActionsGlean.recordClick(action, click, run);
   };
   button.addEventListener("click", onClick);
   button.addEventListener("auxclick", onClick);
@@ -863,6 +901,7 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   init(win) {
+    lazy.SmartActionsGlean.init();
     windowStates.set(win, new ToolbarWindow(win));
     addOptions(win.document);
     this.update(win);
@@ -950,6 +989,9 @@ export const SmartActionsToolbar = {
       }
     }
     const request = page ? state.requests.get(page) : null;
+    if (enteredPage) {
+      state.viewRequest = request;
+    }
     // A page left waiting by a pause asks once the pause ends.
     if (
       page &&
@@ -986,6 +1028,10 @@ export const SmartActionsToolbar = {
     if (!render(win, actions)) {
       return;
     }
+    lazy.SmartActionsGlean.recordShown(win, page, actions, {
+      cached: !!state.viewRequest && request === state.viewRequest,
+      pageKind: pageKind(browser),
+    });
     if (request?.suggestions && !request.skipped && !request.error) {
       state.publishSidebarAllocation(page, sidebar);
     }
@@ -1007,7 +1053,7 @@ export const SmartActionsToolbar = {
    * @param {"toolbar"|"sidebar"} mode - Where to show page suggestions.
    */
   setSuggestionsMode(mode) {
-    Services.prefs.setBoolPref(VISIBLE_PREF, mode == "toolbar");
+    lazy.SmartActionsGlean.setVisible(mode == "toolbar", "sidebar_menu");
   },
 
   /**
