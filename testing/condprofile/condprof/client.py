@@ -181,7 +181,7 @@ def get_profile(
     task_id=None,
     download_cache=True,
     repo="mozilla-central",
-    remote_test_root="/sdcard/test_root/",
+    remote_test_root=None,
     version=None,
     retries=RETRIES,
 ):

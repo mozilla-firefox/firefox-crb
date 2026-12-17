@@ -17,8 +17,10 @@ from mozdevice import ADBDeviceFactory, ADBError
 
 from condprof.helpers import quit_browser
 from condprof.util import (
+    ANDROID_STAGING_DIR,
     DEFAULT_PREFS,
     BaseEnv,
+    default_remote_test_root,
     logger,
     write_yml_file,
 )
@@ -31,7 +33,7 @@ class AndroidDevice:
         app_name,
         marionette_port=2828,
         verbose=False,
-        remote_test_root="/sdcard/test_root/",
+        remote_test_root=None,
     ):
         self.app_name = app_name
 
@@ -99,6 +101,10 @@ class AndroidDevice:
         # checking that the app is installed
         if not device.is_app_installed(self.app_name):
             raise Exception(f"{self.app_name} is not installed")
+
+        if self.remote_test_root is None:
+            self.remote_test_root = default_remote_test_root(device, self.app_name)
+            logger.info(f"Using {self.remote_test_root} as the remote test root")
 
         if not device.confirm_clear_app_data(self.app_name):
             raise Exception(
@@ -190,7 +196,7 @@ class AndroidDevice:
             )
 
         logger.info(f"Pushing {self.profile} on the phone")
-        device.push(profile, remote_profile)
+        self._push(device, profile, remote_profile)
 
         # best-effort, FAT/scoped-storage paths reject chmod, push sets perms though
         try:
@@ -281,7 +287,7 @@ class AndroidDevice:
         if Path(user_js).exists():
             remote_user_js = posixpath.join(self.remote_profile, "user.js")
             logger.info(f"Pushing {user_js} to {remote_user_js}")
-            self.device.push(user_js, remote_user_js)
+            self._push(self.device, user_js, remote_user_js)
         logger.info(f"Launching {self.app_name} again")
         self._launch_app()
 
@@ -305,9 +311,35 @@ class AndroidDevice:
                 time.sleep(1)
         logger.info(f"{self.app_name} stopped")
 
+    @staticmethod
+    def _in_app_data(path):
+        return path.startswith("/data/data/")
+
+    def _push(self, device, local, remote):
+        if not self._in_app_data(remote):
+            device.push(local, remote)
+            return
+        device.rm(ANDROID_STAGING_DIR, force=True, recursive=True)
+        try:
+            device.push(local, ANDROID_STAGING_DIR)
+            device.mkdir(posixpath.dirname(remote), parents=True)
+            device.cp(ANDROID_STAGING_DIR, remote, recursive=True)
+            device.chmod(remote, recursive=True)
+        finally:
+            device.rm(ANDROID_STAGING_DIR, force=True, recursive=True)
+
     def collect_profile(self):
         logger.info(f"Collecting profile from {self.remote_profile}")
-        self.device.pull(self.remote_profile, self.profile)
+        if not self._in_app_data(self.remote_profile):
+            self.device.pull(self.remote_profile, self.profile)
+            return
+        self.device.rm(ANDROID_STAGING_DIR, force=True, recursive=True)
+        try:
+            self.device.cp(self.remote_profile, ANDROID_STAGING_DIR, recursive=True)
+            self.device.chmod(ANDROID_STAGING_DIR, recursive=True)
+            self.device.pull(ANDROID_STAGING_DIR, self.profile)
+        finally:
+            self.device.rm(ANDROID_STAGING_DIR, force=True, recursive=True)
 
     def close(self):
         self._unset_adb_logger()
@@ -321,9 +353,7 @@ class AndroidDevice:
 
 # XXX redundant, remove
 @contextlib.contextmanager
-def device(
-    app_name, marionette_port=2828, verbose=True, remote_test_root="/sdcard/test_root/"
-):
+def device(app_name, marionette_port=2828, verbose=True, remote_test_root=None):
     device_ = AndroidDevice(
         app_name, marionette_port, verbose, remote_test_root=remote_test_root
     )
