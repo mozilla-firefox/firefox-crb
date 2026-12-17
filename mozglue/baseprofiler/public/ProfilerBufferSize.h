@@ -31,7 +31,16 @@ constexpr static uint32_t scMinimumNumberOfChunks = 4;
 // - A small size, which helps with equalizing the duration of recorded data
 //   (as the inter-process controller will discard the oldest chunks in all
 //   Firefox processes).
+// This size includes the chunk header.
 constexpr static uint32_t scMaximumChunkSize = 1024 * 1024;
+
+// The largest chunk buffer size whose chunk is at most scMaximumChunkSize and
+// does not make the allocator reserve more address space than that, e.g. for
+// its trailing guard page.
+static inline uint32_t MaximumChunkBufferBytes() {
+  return uint32_t(malloc_good_size_up_to(scMaximumChunkSize) -
+                  mozilla::ProfileBufferChunk::SizeofChunkMetadata());
+}
 
 // Limit to 128MiB as a lower buffer size usually isn't enough.
 constexpr static uint32_t scMinimumBufferSize = 128u * 1024u * 1024u;
