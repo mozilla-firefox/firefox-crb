@@ -15,6 +15,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 /** @typedef {import("./MemoriesConstants.sys.mjs").MemoriesGenerationRunStats} MemoriesGenerationRunStats */
 
 const lazy = XPCOMUtils.declareLazy({
+  isAllowedURLProtocol:
+    "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",
   extractVectorFromTensor:
     "moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs",
   getPlacesSemanticHistoryManager:
@@ -1184,4 +1186,240 @@ async function resolveUrlsBySummarySimilarity(memories, distanceThreshold) {
     console.error("Failed to semantically resolve URLs for memories:", error);
     return null;
   }
+}
+
+const ATTACHMENT_BEFORE_MS = 5_000;
+const ATTACHMENT_AFTER_MS = 1_000;
+const ATTACHMENT_MARGIN_MS = 1_000;
+const ATTACHMENT_RATIO = 2;
+const SELECT_VISITS = `
+  SELECT CAST(v.id AS TEXT) AS id, CAST(v.place_id AS TEXT) AS place_id,
+  CAST(NULLIF(v.from_visit, 0) AS TEXT) AS parent_visit_id,
+  p.url, p.url_hash, p.title, v.visit_date, v.visit_type
+  FROM moz_historyvisits v JOIN moz_places p ON p.id = v.place_id
+`;
+
+/**
+ * @param {object} row A Places visit result.
+ * @param {boolean} contextOnly Whether the visit predates the window.
+ * @returns {object} The visit with its recorded lineage.
+ */
+function readVisit(row, contextOnly) {
+  return {
+    id: row.getResultByName("id"),
+    placeId: row.getResultByName("place_id"),
+    urlHash: row.getResultByName("url_hash"),
+    parentVisitId: row.getResultByName("parent_visit_id"),
+    url: row.getResultByName("url"),
+    title: row.getResultByName("title"),
+    anchorMs: Math.floor(row.getResultByName("visit_date") / MICROS_PER_MS),
+    visitType: row.getResultByName("visit_type"),
+    contextOnly,
+    redirectSource: false,
+  };
+}
+
+/**
+ * @param {object} record A browsing record with an eligible URL.
+ * @returns {object} The record with fields for URL and content comparisons.
+ */
+function prepareBrowsingEvidence(record) {
+  const page = new URL(record.url);
+  page.hash = "";
+  return { ...record, pageURL: page.href };
+}
+
+/**
+ * @param {object} db The Places connection.
+ * @param {number} cutoff Inclusive start in epoch microseconds.
+ * @param {number} end Exclusive end in epoch microseconds.
+ * @returns {Promise<object[]>} Eligible in-window visits.
+ */
+async function readWindowVisits(db, cutoff, end) {
+  const rows = await db.executeCached(
+    `${SELECT_VISITS}
+     WHERE v.visit_date >= :cutoff AND v.visit_date < :end
+     ORDER BY v.visit_date, v.id`,
+    { cutoff, end }
+  );
+  return rows
+    .map(row => readVisit(row, false))
+    .filter(({ url }) => lazy.isAllowedURLProtocol(url))
+    .map(prepareBrowsingEvidence);
+}
+
+/**
+ * Follow recorded parents back from the window and append eligible pre-cutoff
+ * ancestors to `visits` as context-only visits.
+ *
+ * @param {object} db The Places connection.
+ * @param {object[]} visits In-window visits, extended in place.
+ * @param {number} cutoff Inclusive window start in epoch microseconds.
+ */
+async function addContextAncestors(db, visits, cutoff) {
+  const seen = new Set(visits.map(visit => visit.id));
+  const pending = [...visits];
+  while (pending.length) {
+    const { parentVisitId } = pending.shift();
+    if (!parentVisitId || seen.has(parentVisitId)) {
+      continue;
+    }
+    seen.add(parentVisitId);
+    const [row] = await db.executeCached(
+      `${SELECT_VISITS} WHERE v.id = :id AND v.visit_date < :cutoff`,
+      { id: parentVisitId, cutoff }
+    );
+    if (row && lazy.isAllowedURLProtocol(row.getResultByName("url"))) {
+      const ancestor = prepareBrowsingEvidence(readVisit(row, true));
+      visits.push(ancestor);
+      pending.push(ancestor);
+    }
+  }
+}
+
+/**
+ * Mark the recorded parents of redirect visits as redirect sources.
+ *
+ * @param {object[]} visits In-window visits and their context ancestors.
+ */
+function markRedirectSources(visits) {
+  const visitsById = new Map(visits.map(visit => [visit.id, visit]));
+  for (const { parentVisitId, visitType } of visits) {
+    const parent = visitsById.get(parentVisitId);
+    if (
+      parent &&
+      (visitType === Ci.nsINavHistoryService.TRANSITION_REDIRECT_PERMANENT ||
+        visitType === Ci.nsINavHistoryService.TRANSITION_REDIRECT_TEMPORARY)
+    ) {
+      parent.redirectSource = true;
+    }
+  }
+}
+
+/**
+ * Read interactions overlapping the window and drop exact twins of pre-cutoff
+ * visits.
+ *
+ * @param {object} db The Places connection.
+ * @param {number} cutoffMs Inclusive start in epoch milliseconds.
+ * @param {number} endMs Exclusive end in epoch milliseconds.
+ * @returns {Promise<object[]>} Eligible interactions.
+ */
+async function readInteractions(db, cutoffMs, endMs) {
+  const rows = await db.executeCached(
+    `SELECT CAST(m.id AS TEXT) AS id, CAST(m.place_id AS TEXT) AS place_id,
+            CAST(m.referrer_place_id AS TEXT) AS referrer_place_id,
+            p.url, p.url_hash, p.title, m.created_at, m.updated_at,
+            m.total_view_time
+     FROM moz_places_metadata m JOIN moz_places p ON p.id = m.place_id
+     WHERE m.created_at < :endMs AND m.updated_at >= :cutoffMs
+       AND NOT EXISTS (
+         SELECT 1 FROM moz_historyvisits v
+         WHERE m.created_at < :cutoffMs AND v.place_id = m.place_id
+           AND v.visit_date >= m.created_at * 1000
+           AND v.visit_date < (m.created_at + 1) * 1000
+       )
+     ORDER BY m.created_at, m.id`,
+    { cutoffMs, endMs }
+  );
+  return rows
+    .map(row => ({
+      id: row.getResultByName("id"),
+      placeId: row.getResultByName("place_id"),
+      urlHash: row.getResultByName("url_hash"),
+      referrerPlaceId: row.getResultByName("referrer_place_id"),
+      url: row.getResultByName("url"),
+      title: row.getResultByName("title"),
+      createdAt: row.getResultByName("created_at"),
+      updatedAt: row.getResultByName("updated_at"),
+      activeMs: row.getResultByName("total_view_time"),
+    }))
+    .filter(({ url }) => lazy.isAllowedURLProtocol(url))
+    .map(prepareBrowsingEvidence);
+}
+
+/**
+ * Read Places records for the window with their pre-cutoff navigation context.
+ *
+ * @param {number} cutoffMs Inclusive start in epoch milliseconds.
+ * @param {number} endMs Exclusive end in epoch milliseconds.
+ * @returns {Promise<object>} Eligible visits and interactions.
+ */
+export async function readPlacesActivity(cutoffMs, endMs) {
+  const db = await PlacesUtils.promiseDBConnection();
+  const cutoff = cutoffMs * MICROS_PER_MS;
+  const visits = await readWindowVisits(db, cutoff, endMs * MICROS_PER_MS);
+  await addContextAncestors(db, visits, cutoff);
+  markRedirectSources(visits);
+  const interactions = await readInteractions(db, cutoffMs, endMs);
+  return {
+    visits,
+    interactions: anchorInteractions(visits, interactions, cutoffMs, endMs),
+  };
+}
+
+/**
+ * Resolve at most one interaction per visit. Unattached interactions retain
+ * their resume anchors and every interaction retains its original creation time.
+ *
+ * @param {object[]} visits In-window visits.
+ * @param {object[]} interactions Interactions overlapping the window.
+ * @param {number} cutoffMs Inclusive start in epoch milliseconds.
+ * @param {number} endMs Exclusive end in epoch milliseconds.
+ * @returns {object[]} Interactions anchored in the window, with their owners.
+ */
+function anchorInteractions(visits, interactions, cutoffMs, endMs) {
+  const visitsByPlace = Map.groupBy(
+    visits.filter(visit => !visit.contextOnly),
+    visit => visit.placeId
+  );
+
+  const bestByVisit = new Map();
+  for (const interaction of interactions) {
+    const candidates = [];
+    for (const visit of visitsByPlace.get(interaction.placeId) ?? []) {
+      const offset = visit.anchorMs - interaction.createdAt;
+      if (offset >= -ATTACHMENT_BEFORE_MS && offset <= ATTACHMENT_AFTER_MS) {
+        candidates.push({ visit, distance: Math.abs(offset) });
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    const [nearest, next] = candidates;
+    if (
+      !nearest ||
+      (next &&
+        (next.distance - nearest.distance < ATTACHMENT_MARGIN_MS ||
+          next.distance < ATTACHMENT_RATIO * nearest.distance))
+    ) {
+      continue;
+    }
+    const { visit, distance } = nearest;
+    const previous = bestByVisit.get(visit.id);
+    if (
+      !previous ||
+      distance < previous.distance ||
+      (distance === previous.distance && interaction.id < previous.id)
+    ) {
+      bestByVisit.set(visit.id, { id: interaction.id, distance, visit });
+    }
+  }
+
+  const attachedVisits = new Map(
+    Array.from(bestByVisit.values(), ({ id, visit }) => [id, visit])
+  );
+  const selected = [];
+  for (const interaction of interactions) {
+    const { id, createdAt, updatedAt } = interaction;
+    const visit = attachedVisits.get(id);
+    const anchorMs =
+      visit?.anchorMs ?? (createdAt < cutoffMs ? updatedAt : createdAt);
+    if (anchorMs < endMs) {
+      selected.push({
+        ...interaction,
+        anchorMs,
+        attachedVisitId: visit?.id ?? null,
+      });
+    }
+  }
+  return selected;
 }
