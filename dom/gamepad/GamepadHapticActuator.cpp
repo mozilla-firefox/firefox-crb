@@ -189,7 +189,8 @@ already_AddRefed<Promise> GamepadHapticActuator::PlayEffect(
   RefPtr<Promise> effectDone = Promise::CreateInfallible(GetParentObject());
   gamepadManager->PlayHapticEffect(
       mGamepadHandle, mIndex, aType, aParams.mDuration, aParams.mStartDelay,
-      aParams.mStrongMagnitude, aParams.mWeakMagnitude, effectDone);
+      aParams.mStrongMagnitude, aParams.mWeakMagnitude, aParams.mLeftTrigger,
+      aParams.mRightTrigger, effectDone);
   mPlayingEffectPromise = promise;
 
   auto completeIfCurrent = [](JSContext*, JS::Handle<JS::Value> aResult,
