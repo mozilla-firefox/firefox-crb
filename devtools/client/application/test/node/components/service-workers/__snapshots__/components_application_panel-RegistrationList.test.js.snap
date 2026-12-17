@@ -43,11 +43,13 @@ Array [
     className="aboutdebugging-plug"
   >
     <Localized
-      a={
-        <a
-          className="aboutdebugging-plug__link"
-          onClick={[Function]}
-        />
+      elems={
+        Object {
+          "a": <a
+            className="aboutdebugging-plug__link"
+            onClick={[Function]}
+          />,
+        }
       }
       id="serviceworker-list-aboutdebugging"
       key="serviceworkerlist-footer"
@@ -143,11 +145,13 @@ Array [
     className="aboutdebugging-plug"
   >
     <Localized
-      a={
-        <a
-          className="aboutdebugging-plug__link"
-          onClick={[Function]}
-        />
+      elems={
+        Object {
+          "a": <a
+            className="aboutdebugging-plug__link"
+            onClick={[Function]}
+          />,
+        }
       }
       id="serviceworker-list-aboutdebugging"
       key="serviceworkerlist-footer"
