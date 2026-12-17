@@ -34,6 +34,7 @@ import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.utils.DefaultDateTimeProvider
 import mozilla.components.support.utils.SafeIntent
 import mozilla.components.support.utils.StatusBarUtils
+import mozilla.components.support.utils.SwitchTabIntent
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.experiments.nimbus.internal.FeatureHolder
 import org.mozilla.focus.GleanMetrics.AppOpened
@@ -205,7 +206,7 @@ open class MainActivity : EdgeToEdgeActivity() {
                 override fun onPreDraw(): Boolean {
                     return if (currentTimeProvider() >= endTime) {
                         ExternalIntentNavigation.handleAppNavigation(
-                            bundle = safeIntent.extras,
+                            bundle = safeIntent.navigationExtras(),
                             context = this@MainActivity,
                         )
                         binding.container.viewTreeObserver.removeOnPreDrawListener(this)
@@ -319,15 +320,24 @@ open class MainActivity : EdgeToEdgeActivity() {
         components.appStore.dispatch(AppAction.ResetHomeAccessPoint)
 
         if (components.appStore.state.screen is Screen.Locked) {
-            components.appStore.dispatch(AppAction.Lock(intent.extras))
+            components.appStore.dispatch(AppAction.Lock(intent.navigationExtras()))
         } else if (settings.getAppLaunchCount() == 0) {
             setSplashScreenPreDrawListener(intent)
         } else {
             ExternalIntentNavigation.handleAppNavigation(
-                bundle = intent.extras,
+                bundle = intent.navigationExtras(),
                 context = this,
             )
         }
+    }
+
+    /** The tab to switch to is only honoured for [SwitchTabIntent.ACTION_SWITCH_TAB] intents. */
+    private fun SafeIntent.navigationExtras(): Bundle? {
+        val extras = extras ?: return null
+        if (action == SwitchTabIntent.ACTION_SWITCH_TAB || !extras.containsKey(SwitchTabIntent.EXTRA_TAB_ID)) {
+            return extras
+        }
+        return Bundle(extras).apply { remove(SwitchTabIntent.EXTRA_TAB_ID) }
     }
 
     private fun processEraseAction(intent: SafeIntent) {
