@@ -15,6 +15,7 @@ from condprof import runner, util  # isort: skip
 from condprof.android import AndroidEnv  # isort: skip
 from condprof.changelog import Changelog  # isort: skip
 from condprof.client import ProfileNotFoundError  # isort: skip
+from condprof.customization import get_customizations  # isort: skip
 from condprof.desktop import DesktopEnv  # isort: skip
 
 
@@ -261,7 +262,7 @@ def test_run_all_counts_failures_across_all_combinations(
     run.prepare("all", "all")
     failures, results = asyncio.run(run.run_all())
     assert failures == 1
-    assert len(results) == len(runner.scenarii) * 3 - 1
+    assert len(results) == len(runner.scenarii) * len(list(get_customizations())) - 1
     assert ("settled", "youtube.json") in results
 
     run.prepare("all", "default")
