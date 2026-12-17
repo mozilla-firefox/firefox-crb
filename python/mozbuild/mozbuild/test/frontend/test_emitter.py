@@ -1896,6 +1896,7 @@ class TestEmitterBasic(unittest.TestCase):
             self.assertEqual(
                 sources.files, [mozpath.join(reader.config.topsrcdir, f) for f in files]
             )
+            self.assertEqual(sources.source_include_dir, reader.config.topsrcdir)
 
             # Unified sources are not required
             if sources.have_unified_mapping:
@@ -1911,6 +1912,25 @@ class TestEmitterBasic(unittest.TestCase):
                         ),
                         linkable.objs,
                     )
+
+    def test_unified_sources_local_includes(self):
+        reader = self.reader("unified-sources-local-includes")
+        objs = self.read_topsrcdir(reader)
+        sources = [o for o in objs if isinstance(o, UnifiedSources)]
+        self.assertEqual(
+            [o.source_include_dir for o in sources],
+            [mozpath.join(reader.config.topsrcdir, "js")],
+        )
+
+    def test_unified_sources_no_include_dir(self):
+        reader = self.reader(
+            "unified-sources-no-include-dir",
+            extra_substs={"ENABLE_UNIFIED_BUILD": True},
+        )
+        with self.assertRaisesRegex(
+            SandboxValidationError, "UNIFIED_SOURCES needs its directory"
+        ):
+            self.read_topsrcdir(reader)
 
     def test_unified_sources_non_unified(self):
         """Test that UNIFIED_SOURCES with FILES_PER_UNIFIED_FILE=1 works properly."""

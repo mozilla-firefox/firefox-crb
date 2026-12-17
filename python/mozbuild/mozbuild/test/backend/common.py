@@ -77,6 +77,15 @@ CONFIGS = defaultdict(
                 "LIB_SUFFIX": "a",
             },
         },
+        "unified-sources": {
+            "defines": {},
+            "substs": {
+                "COMPILE_ENVIRONMENT": "1",
+                "ENABLE_UNIFIED_BUILD": "1",
+                "LIB_PREFIX": "lib",
+                "LIB_SUFFIX": "a",
+            },
+        },
         "objdir-local-includes": {
             "defines": {},
             "substs": {

@@ -468,7 +468,11 @@ class CommonBackend(BuildBackend):
                 return True
 
             if obj.have_unified_mapping:
-                self._write_unified_files(obj.unified_source_mapping, obj.objdir)
+                self._write_unified_files(
+                    obj.unified_source_mapping,
+                    obj.objdir,
+                    source_include_dir=obj.source_include_dir,
+                )
             if hasattr(self, "_process_unified_sources"):
                 self._process_unified_sources(obj)
 
@@ -885,7 +889,12 @@ class CommonBackend(BuildBackend):
             json.dump(o, fh, sort_keys=True, indent=2)
 
     def _write_unified_file(
-        self, unified_file, source_filenames, output_directory, poison_windows_h=False
+        self,
+        unified_file,
+        source_filenames,
+        output_directory,
+        poison_windows_h=False,
+        source_include_dir=None,
     ):
         with self._write_file(mozpath.join(output_directory, unified_file)) as f:
             # A single source shares its file with nothing, so it is not unified.
@@ -916,19 +925,31 @@ class CommonBackend(BuildBackend):
             for s in source_filenames:
                 # Prefer a relative path to make the output not depend on the sourcedir.
                 # This makes caching across worktrees possible.
-                if os.path.isabs(s):
-                    rel_path = mozpath.relpath(s, output_directory)
-                else:
+                if not os.path.isabs(s):
                     rel_path = s
+                elif mozpath.basedir(
+                    s, [self.environment.topsrcdir]
+                ) and not mozpath.basedir(s, [self.environment.topobjdir]):
+                    rel_path = mozpath.relpath(s, source_include_dir)
+                else:
+                    rel_path = mozpath.relpath(s, output_directory)
                 f.write(includeTemplate % {"cppfile": rel_path})
                 f.write("\n")
 
     def _write_unified_files(
-        self, unified_source_mapping, output_directory, poison_windows_h=False
+        self,
+        unified_source_mapping,
+        output_directory,
+        poison_windows_h=False,
+        source_include_dir=None,
     ):
         for unified_file, source_filenames in unified_source_mapping:
             self._write_unified_file(
-                unified_file, source_filenames, output_directory, poison_windows_h
+                unified_file,
+                source_filenames,
+                output_directory,
+                poison_windows_h,
+                source_include_dir,
             )
 
     def localized_path(self, relativesrcdir, filename):
