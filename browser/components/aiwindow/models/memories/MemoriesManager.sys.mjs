@@ -39,6 +39,7 @@ import {
   MAX_MEMORY_SUMMARY_LENGTH,
   MEMORY_FRECENCY_MAX_DAYS,
   MEMORY_MERGE_MIN_MEMORY_COUNT,
+  DEFAULT_HISTORY_LOOKBACK_DAYS,
   MAX_SESSIONS_FIRST_RUN,
   MAX_SESSIONS_DELTA_RUN,
   GENERATION_RUN_OUTCOME,
@@ -80,7 +81,6 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
-const DEFAULT_HISTORY_FULL_LOOKUP_DAYS = 7;
 const DEFAULT_HISTORY_FULL_MAX_RESULTS = 500;
 const DEFAULT_HISTORY_DELTA_MAX_RESULTS = 500;
 const DEFAULT_CHAT_FULL_MAX_RESULTS = 50;
@@ -406,7 +406,7 @@ export class MemoriesManager {
               maxResults: DEFAULT_HISTORY_DELTA_MAX_RESULTS,
             }
           : {
-              days: DEFAULT_HISTORY_FULL_LOOKUP_DAYS,
+              days: DEFAULT_HISTORY_LOOKBACK_DAYS,
               maxResults: DEFAULT_HISTORY_FULL_MAX_RESULTS,
             };
         historyRows = await this._getRecentHistory({
