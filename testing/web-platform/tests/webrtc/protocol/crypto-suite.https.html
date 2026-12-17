@@ -35,8 +35,18 @@ const acceptableSrtpCiphersuites = new Set([
   'SRTP_AEAD_AES_256_GCM',
 ]);
 
+// "Value" column of the IANA TLS Supported Groups registry:
+// https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
+const acceptableTlsGroups = new Set([
+  23,    // secp256r1
+  24,    // secp384r1
+  29,    // x25519
+  4588,  // X25519MLKEM768
+]);
+
 const acceptableValues = {
   'tlsVersion': acceptableTlsVersions,
+  'tlsGroup': acceptableTlsGroups,
   'dtlsCipher': acceptableDtlsCiphersuites,
   'srtpCipher': acceptableSrtpCiphersuites,
 };
@@ -44,7 +54,9 @@ const acceptableValues = {
 function verifyStat(name, transportStats) {
   assert_not_equals(typeof transportStats, 'undefined');
   assert_true(name in transportStats, 'Value present:');
-  assert_true(acceptableValues[name].has(transportStats[name]));
+  assert_true(acceptableValues[name].has(transportStats[name]),
+              `${transportStats[name]} should be one of ` +
+              `${JSON.stringify([...acceptableValues[name]])}`);
 }
 
 for (const name of Object.keys(acceptableValues)) {
