@@ -341,3 +341,256 @@ add_task(async function testNoSharedTabAttributeForCamera() {
   await closeStream(false, null, true);
   BrowserTestUtils.removeTab(tab);
 });
+
+function listenForTabShareChanges() {
+  let changes = { count: 0 };
+  let listener = () => changes.count++;
+  webrtcUI.on("tab-share-changed", listener);
+  changes.stop = () => webrtcUI.off("tab-share-changed", listener);
+  registerCleanupFunction(changes.stop);
+  return changes;
+}
+
+function waitForTabShareCount(aCount) {
+  return TestUtils.waitForCondition(
+    () => webrtcUI.getTabShares().length == aCount,
+    `Waiting for ${aCount} tab shares`
+  );
+}
+
+/**
+ * Tests that getTabShares() lists the shared and sharing tabs, and that
+ * tab-share-changed fires once when sharing starts and once when it stops.
+ */
+add_task(async function testTabSharesForAnotherTab() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+  let changes = listenForTabShareChanges();
+
+  await shareTab(browser, sharedTab);
+  await waitForTabShareCount(1);
+  let [share] = webrtcUI.getTabShares();
+  is(share.sharedBrowser, sharedTab.linkedBrowser, "The shared tab is listed");
+  is(share.sharingBrowser, browser, "The sharing tab is listed");
+  is(changes.count, 1, "tab-share-changed fired once when sharing started");
+
+  await closeStream(false, null, true);
+  await waitForTabShareCount(0);
+  is(changes.count, 2, "tab-share-changed fired once when sharing stopped");
+
+  changes.stop();
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+});
+
+function setVideoTrackEnabled(aBrowser, aEnabled) {
+  return SpecialPowers.spawn(aBrowser, [aEnabled], enabled => {
+    content.wrappedJSObject.gStreams[0].getVideoTracks()[0].enabled = enabled;
+  });
+}
+
+function waitForScreenState(aBrowser, aState) {
+  return TestUtils.waitForCondition(
+    () => aBrowser.sharingState?.webRTC?.screen == aState,
+    `Waiting for the screen sharing state to be ${aState}`
+  );
+}
+
+/**
+ * Tests that a paused tab share is still listed, and that pausing or resuming
+ * doesn't fire tab-share-changed.
+ */
+add_task(async function testTabSharesNoEventOnPause() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+  let changes = listenForTabShareChanges();
+
+  await shareTab(browser, sharedTab);
+  await waitForTabShareCount(1);
+  is(changes.count, 1, "tab-share-changed fired once when sharing started");
+
+  await setVideoTrackEnabled(browser, false);
+  await waitForScreenState(browser, "BrowserPaused");
+  is(webrtcUI.getTabShares().length, 1, "A paused share is still listed");
+  is(changes.count, 1, "Pausing doesn't fire tab-share-changed");
+
+  await setVideoTrackEnabled(browser, true);
+  await waitForScreenState(browser, "Browser");
+  is(webrtcUI.getTabShares().length, 1, "A resumed share is still listed");
+  is(changes.count, 1, "Resuming doesn't fire tab-share-changed");
+
+  await closeStream(false, null, true);
+  await waitForTabShareCount(0);
+
+  changes.stop();
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * Unlike closeStream(), doesn't check that the global indicator is hidden, so
+ * it can stop one share while another continues.
+ *
+ * @param {Element} aBrowser - The browser whose streams to close.
+ */
+function closeStreamInBrowser(aBrowser) {
+  return SpecialPowers.spawn(aBrowser, [], () =>
+    content.wrappedJSObject.closeStream()
+  );
+}
+
+/**
+ * Tests that two tab shares are listed oldest first, and that stopping one
+ * leaves the other.
+ */
+add_task(async function testTabSharesTwoShares() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let changes = listenForTabShareChanges();
+
+  let firstTab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    TEST_PAGE
+  );
+  let firstSharedTab = await addTabToShare();
+  await shareTab(firstTab.linkedBrowser, firstSharedTab);
+  await waitForTabShareCount(1);
+
+  let secondTab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    TEST_PAGE
+  );
+  let secondSharedTab = await addTabToShare();
+  await shareTab(secondTab.linkedBrowser, secondSharedTab);
+  await waitForTabShareCount(2);
+
+  let shares = webrtcUI.getTabShares();
+  is(
+    shares[0].sharedBrowser,
+    firstSharedTab.linkedBrowser,
+    "The first shared tab is listed first"
+  );
+  is(
+    shares[0].sharingBrowser,
+    firstTab.linkedBrowser,
+    "The first sharing tab is listed first"
+  );
+  is(
+    shares[1].sharedBrowser,
+    secondSharedTab.linkedBrowser,
+    "The second shared tab is listed second"
+  );
+  is(
+    shares[1].sharingBrowser,
+    secondTab.linkedBrowser,
+    "The second sharing tab is listed second"
+  );
+  is(changes.count, 2, "tab-share-changed fired once for each share");
+
+  await closeStreamInBrowser(firstTab.linkedBrowser);
+  await waitForTabShareCount(1);
+  let [share] = webrtcUI.getTabShares();
+  is(
+    share.sharedBrowser,
+    secondSharedTab.linkedBrowser,
+    "The second shared tab is still listed"
+  );
+  is(
+    share.sharingBrowser,
+    secondTab.linkedBrowser,
+    "The second sharing tab is still listed"
+  );
+  is(changes.count, 3, "tab-share-changed fired once when one share stopped");
+
+  await closeStream(false, null, true);
+  await waitForTabShareCount(0);
+  is(changes.count, 4, "tab-share-changed fired once when sharing stopped");
+
+  changes.stop();
+  BrowserTestUtils.removeTab(secondSharedTab);
+  BrowserTestUtils.removeTab(secondTab);
+  BrowserTestUtils.removeTab(firstSharedTab);
+  BrowserTestUtils.removeTab(firstTab);
+});
+
+/**
+ * Tests that an unloaded shared tab isn't listed, and that tab-share-changed
+ * fires once the share stops. Unloading doesn't end the capture yet (bug
+ * 2102622).
+ */
+add_task(async function testTabSharesSharedTabDiscarded() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+  let changes = listenForTabShareChanges();
+
+  await shareTab(browser, sharedTab);
+  await waitForTabShareCount(1);
+  is(changes.count, 1, "tab-share-changed fired once when sharing started");
+
+  ok(gBrowser.discardBrowser(sharedTab), "The shared tab was unloaded");
+  is(webrtcUI.getTabShares().length, 0, "An unloaded shared tab isn't listed");
+
+  await closeStream(false, null, true);
+  is(changes.count, 2, "tab-share-changed fired once when sharing stopped");
+
+  changes.stop();
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * Tests that a share follows the shared tab into a new window, without firing
+ * tab-share-changed.
+ */
+add_task(async function testTabSharesAfterTearOff() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+  let changes = listenForTabShareChanges();
+
+  await shareTab(browser, sharedTab);
+  await waitForTabShareCount(1);
+  is(changes.count, 1, "tab-share-changed fired once when sharing started");
+
+  let win = gBrowser.replaceTabWithWindow(sharedTab);
+  await whenDelayedStartupFinished(win);
+  let movedBrowser = win.gBrowser.selectedBrowser;
+  let [share] = webrtcUI.getTabShares();
+  is(share.sharedBrowser, movedBrowser, "The share follows the torn off tab");
+  is(share.sharingBrowser, browser, "The sharing tab is unchanged");
+  is(
+    changes.count,
+    1,
+    "Tearing off the shared tab doesn't fire tab-share-changed"
+  );
+
+  await closeStream(
+    false,
+    null,
+    true,
+    browser.browsingContext,
+    browser.browsingContext
+  );
+  await waitForTabShareCount(0);
+  is(changes.count, 2, "tab-share-changed fired once when sharing stopped");
+
+  changes.stop();
+  await BrowserTestUtils.closeWindow(win);
+  BrowserTestUtils.removeTab(tab);
+});

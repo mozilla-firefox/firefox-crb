@@ -547,17 +547,36 @@ export var webrtcUI = {
   // browserIds of the tabs currently captured by a "browser" media source.
   _sharedTabBrowserIds: new Set(),
 
+  // Tab shares in the order they started, each with the top browsing context
+  // of the page doing the sharing and the browserId of the tab being shared.
+  _tabShares: [],
+
   /**
    * Sets the is-being-shared attribute on tabs whose content is being
    * captured by a tab-sharing stream, and removes it from tabs that no
    * longer are. This is the tab being shared, not the tab doing the sharing.
+   *
+   * Also records which page is sharing which tab, for getTabShares(), and
+   * emits "tab-share-changed" when that list changes.
    */
   _updateSharedTabs() {
     let sharedIds = new Set();
-    for (let { state } of this._streams) {
+    let tabShares = [];
+    let tabShareKeys = new Set();
+    for (let { topBrowsingContext, state } of this._streams) {
       for (let { mediaSource, rawId } of state.devices) {
         if (mediaSource == "browser") {
-          sharedIds.add(Number(rawId));
+          let sharedBrowserId = Number(rawId);
+          sharedIds.add(sharedBrowserId);
+          let key = `${topBrowsingContext.id}:${sharedBrowserId}`;
+          if (!tabShareKeys.has(key)) {
+            tabShareKeys.add(key);
+            tabShares.push({
+              key,
+              sharingBrowsingContext: topBrowsingContext,
+              sharedBrowserId,
+            });
+          }
         }
       }
     }
@@ -582,6 +601,13 @@ export var webrtcUI = {
       setShared(id, true);
     }
     this._sharedTabBrowserIds = sharedIds;
+
+    let keysOf = shares => shares.map(share => share.key).join(",");
+    let changed = keysOf(tabShares) != keysOf(this._tabShares);
+    this._tabShares = tabShares;
+    if (changed) {
+      this.emitter.emit("tab-share-changed");
+    }
   },
 
   /**
@@ -921,6 +947,31 @@ export var webrtcUI = {
       return this.SHARING_WINDOW;
     }
     return this.SHARING_NONE;
+  },
+
+  /**
+   * Returns the tabs being shared and the tabs sharing them, oldest share
+   * first. A page sharing its own tab gives the same browser on both sides.
+   *
+   * A share whose tab has been closed or unloaded is left out, but
+   * "tab-share-changed" only fires once the share stops (bug 2102622). A tab
+   * moved to another window gets a new browser without the event, so call this
+   * when the browsers are needed rather than keeping them.
+   *
+   * @returns {Array<{sharedBrowser: Element, sharingBrowser: Element}>}
+   */
+  getTabShares() {
+    let shares = [];
+    for (let { sharingBrowsingContext, sharedBrowserId } of this._tabShares) {
+      let sharingBrowser = sharingBrowsingContext.embedderElement;
+      let sharedBrowsingContext =
+        BrowsingContext.getCurrentTopByBrowserId(sharedBrowserId);
+      let sharedBrowser = sharedBrowsingContext?.embedderElement;
+      if (sharingBrowser && sharedBrowser) {
+        shares.push({ sharedBrowser, sharingBrowser });
+      }
+    }
+    return shares;
   },
 
   tabAddedWhileSharing(tab) {
