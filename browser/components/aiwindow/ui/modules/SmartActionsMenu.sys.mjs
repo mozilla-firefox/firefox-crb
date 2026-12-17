@@ -67,6 +67,8 @@ const OPTIONS_MARKUP = `
                 data-l10n-id="smart-actions-customize-group"/>
       <menuitem type="checkbox" data-action="jump"
                 data-l10n-id="smart-actions-customize-jump"/>
+      <menuitem type="checkbox" data-action="resume"
+                data-l10n-id="smart-actions-customize-resume"/>
       <menuitem type="checkbox" data-action="search"
                 data-l10n-id="smart-actions-customize-search"/>
       <menuitem type="checkbox" data-action="watch"
@@ -215,7 +217,10 @@ export const SmartActionsMenu = {
     }
     const button = popup.triggerNode?.closest("moz-button");
     // Read now, since the button's action can change while the menu is open.
-    const shown = button && { action: button.smartAction, label: button.label };
+    const shown = button && {
+      action: button.smartAction,
+      label: button.label ?? button.smartAction.label,
+    };
     const source = shown?.action.source;
     for (const item of items.querySelectorAll("[data-for]")) {
       const { for: shownFor } = item.dataset;
