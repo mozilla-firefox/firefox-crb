@@ -7452,7 +7452,9 @@ bool WarpCacheIRTranspiler::emitNewGeneratorObjectResult(
   MDefinition* env =
       unboxObjectInfallible(currentBlock()->environmentChain(), IsMovable::Yes);
 
-  auto* ins = MGenerator::New(alloc(), callee, env, constant(NullValue()));
+  auto* ins = MNewGeneratorObject::New(
+      alloc(), callee, env, allocKind, shapeStubField(shapeOffset),
+      shapeStubField(stackStorageShapeOffset), stackStorageLength);
   addEffectful(ins);
   pushResult(ins);
   return resumeAfter(ins);
