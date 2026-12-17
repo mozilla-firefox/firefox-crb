@@ -9,10 +9,12 @@
 #include "fmt/xchar.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/CheckedInt.h"
+#include "mozilla/Literals.h"
 #include "mozilla/MathAlgorithms.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/Printf.h"
 #include "mozilla/ResultExtensions.h"
+#include "mozmemory.h"
 #include "nsASCIIMask.h"
 #include "nsCharSeparatedTokenizer.h"
 #include "nsCharTraits.h"
@@ -152,24 +154,51 @@ auto nsTSubstring<T>::StartBulkWriteImpl(size_type aCapacity,
     const size_type neededExtraSpace =
         sizeof(mozilla::StringBuffer) / sizeof(char_type) + 1;
 
-    size_type temp;
-    if (aCapacity >= slowGrowthThreshold) {
-      size_type minNewCapacity =
-          curCapacity + (curCapacity >> 3);  // multiply by 1.125
-      temp = XPCOM_MAX(aCapacity, minNewCapacity) + neededExtraSpace;
+    // The largest length up to aLength that the allocator considers a good
+    // size, e.g. one that leaves room for a trailing guard page without
+    // reserving an extra chunk of address space.
+    auto goodLengthUpTo = [](size_type aLength) -> size_type {
+      return malloc_good_size_up_to(size_t(aLength) * sizeof(char_type)) /
+             sizeof(char_type);
+    };
 
-      // Round up to the next multiple of MiB, but ensure the expected
-      // capacity doesn't include the extra space required by
-      // mozilla::StringBuffer and null-termination.
-      const size_t MiB = 1 << 20;
-      temp = (MiB * ((temp + MiB - 1) / MiB)) - neededExtraSpace;
-    } else {
-      // Round up to the next power of two.
-      temp =
-          mozilla::RoundUpPow2(aCapacity + neededExtraSpace) - neededExtraSpace;
+    // A buffer that stopped short of a power of two should not grow by just
+    // the difference, but take the next step.
+    size_type minCapacity = aCapacity;
+    if (aCapacity < slowGrowthThreshold && curCapacity) {
+      size_type rounded = mozilla::RoundUpPow2(aCapacity + neededExtraSpace);
+      size_type good = goodLengthUpTo(rounded);
+      if (aCapacity + neededExtraSpace > good &&
+          curCapacity + neededExtraSpace >= good) {
+        minCapacity = rounded + 1 - neededExtraSpace;
+      }
     }
 
-    newCapacity = XPCOM_MIN(temp, base_string_type::kMaxCapacity);
+    size_type wanted;
+    size_type allocLength;
+    if (minCapacity >= slowGrowthThreshold) {
+      size_type minNewCapacity =
+          curCapacity + (curCapacity >> 3);  // multiply by 1.125
+      wanted = XPCOM_MAX(minCapacity, minNewCapacity) + neededExtraSpace;
+
+      // Round up to the next multiple of MiB.
+      allocLength = 1_MiB * ((wanted + 1_MiB - 1) / 1_MiB);
+    } else {
+      // Round up to the next power of two.
+      wanted = minCapacity + neededExtraSpace;
+      allocLength = mozilla::RoundUpPow2(wanted);
+    }
+
+    // Stay below the rounded size if the request still fits.
+    size_type good = goodLengthUpTo(allocLength);
+    if (wanted <= good) {
+      allocLength = good;
+    }
+
+    // Ensure the expected capacity doesn't include the extra space required by
+    // mozilla::StringBuffer and null-termination.
+    newCapacity = XPCOM_MIN(allocLength - neededExtraSpace,
+                            base_string_type::kMaxCapacity);
     MOZ_ASSERT(newCapacity >= aCapacity,
                "should have hit the early return at the top");
     // Avoid shrinking if the new buffer size is close to the old. Note that
