@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const {
+  countRecentVisits,
   getRecentHistory,
   sessionizeVisits,
   generateProfileInputs,
@@ -267,28 +268,21 @@ add_task(async function test_maxResults_is_respected() {
 add_task(async function test_days_cutoff_is_respected() {
   await PlacesUtils.history.clear();
 
-  // One old (2 days), one recent (within 1 hour)
+  const day = 86_400_000;
   const now = Date.now();
   const visits = [
-    makeVisit(
-      "https://old.example.com/",
-      "Old Visit",
-      now,
-      -2 * 24 * 60 * 60 * 1000
-    ),
-    makeVisit(
-      "https://recent.example.com/",
-      "Recent Visit",
-      now,
-      -30 * 60 * 1000
-    ),
+    makeVisit("https://old.example.com/", "Old Visit", now, -7.5 * day),
+    makeVisit("https://recent.example.com/", "Recent Visit", now, -6.5 * day),
   ];
   await PlacesUtils.history.insertMany(visits);
   for (const { url, visits: v } of visits) {
     await insertPlacesMetadata(url, v[0].date.getTime());
   }
 
-  const rows = await getRecentHistory({ days: 1, maxResults: 50 });
+  Assert.equal(await countRecentVisits(), 1);
+  Assert.equal(await countRecentVisits({ days: 8 }), 2);
+  Assert.equal((await getRecentHistory({ days: 8 })).length, 2);
+  const rows = await getRecentHistory();
   const urls = rows.map(r => r.url);
   Assert.ok(
     urls.includes("https://recent.example.com/"),
