@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.service.nimbus.GleanMetrics.Messaging as GleanMessaging
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.util.readAndDeserialize
 import mozilla.components.support.ktx.util.writeString
@@ -46,8 +47,8 @@ private const val LEGACY_ARRAY_VERSION = 1
 /** A storage that persists [Message.Metadata] into disk. */
 @ExperimentalAndroidComponentsApi
 class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetadataStorage {
-    private val diskCacheLock = Any()
     private val logger = Logger("OnDiskMessageMetadataStorage")
+    private val diskCacheLock = Any()
 
     /**
      * Held by [maybeMigrateMessageMetadataStorage] until the migration completes, so that the metadata is only read or
@@ -118,10 +119,16 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
                         migrateFromVersion(stepVersion, json, events)?.also { json = it } == null
                     }
 
-                if (failedVersion != null) return@withLock
-
                 // Write the file once all migration steps have succeeded.
-                writeMigratedFile(json)
+                val written = failedVersion == null && writeMigratedFile(json)
+
+                GleanMessaging.metadataMigrated.record(
+                    GleanMessaging.MetadataMigratedExtra(
+                        fromVersion = version,
+                        toVersion = failedVersion ?: CURRENT_VERSION,
+                        success = written,
+                    )
+                )
             }
         }
 
@@ -174,6 +181,7 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
         val json = readJson()
         if (json == null && getFile().baseFile.exists()) {
             logger.warn("Unable to read the message metadata file, which is read as empty")
+            GleanMessaging.metadataUnreadable.record()
         }
         return json
     }
