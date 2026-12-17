@@ -1192,6 +1192,38 @@ const ATTACHMENT_BEFORE_MS = 5_000;
 const ATTACHMENT_AFTER_MS = 1_000;
 const ATTACHMENT_MARGIN_MS = 1_000;
 const ATTACHMENT_RATIO = 2;
+const SEARCH_HOST_PATTERN =
+  /(?:google|bing|duckduckgo|yahoo|ecosia|startpage|baidu|yandex)\.|brave\.com$/;
+
+/**
+ * @param {URL} page The visited page.
+ * @returns {?string} The query from a recognized search URL, if present.
+ */
+function detectSearchQuery(page) {
+  if (!SEARCH_HOST_PATTERN.test(page.host)) {
+    return null;
+  }
+  return page.searchParams.get("search_query") ?? page.searchParams.get("q");
+}
+
+/**
+ * @param {?string} title The original Places title.
+ * @param {string} host The visited host.
+ * @returns {string} The title and host before prompt truncation.
+ */
+export function historyTitle(title, host) {
+  return title ? sanitizeTitle(title) + " | " + host : "";
+}
+
+/**
+ * @param {?string} title The original Places title.
+ * @param {string} host The visited host.
+ * @returns {string} The title and host prepared for the prompt.
+ */
+export function formatHistoryTitle(title, host) {
+  return sanitizeUntrustedContent(historyTitle(title, host), true);
+}
+
 const SELECT_VISITS = `
   SELECT CAST(v.id AS TEXT) AS id, CAST(v.place_id AS TEXT) AS place_id,
   CAST(NULLIF(v.from_visit, 0) AS TEXT) AS parent_visit_id,
@@ -1226,7 +1258,11 @@ function readVisit(row, contextOnly) {
 function prepareBrowsingEvidence(record) {
   const page = new URL(record.url);
   page.hash = "";
-  return { ...record, pageURL: page.href };
+  return {
+    ...record,
+    pageURL: page.href,
+    searchQuery: detectSearchQuery(page),
+  };
 }
 
 /**
