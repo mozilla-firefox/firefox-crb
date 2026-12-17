@@ -12,7 +12,6 @@ var { XPCOMUtils } = ChromeUtils.importESModule(
 );
 
 ChromeUtils.defineESModuleGetters(this, {
-  Blocklist: "resource://gre/modules/Blocklist.sys.mjs",
   EventDispatcher: "resource://gre/modules/Messaging.sys.mjs",
   GeckoViewActorManager: "resource://gre/modules/GeckoViewActorManager.sys.mjs",
   GeckoViewPictureInPictureController:
@@ -20,8 +19,6 @@ ChromeUtils.defineESModuleGetters(this, {
   GeckoViewSettings: "resource://gre/modules/GeckoViewSettings.sys.mjs",
   GeckoViewUtils: "resource://gre/modules/GeckoViewUtils.sys.mjs",
   InitializationTracker: "resource://gre/modules/GeckoViewTelemetry.sys.mjs",
-  RemoteSecuritySettings:
-    "moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs",
   SafeBrowsing:
     "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs",
   CaptchaDetectionPingUtils:
@@ -867,26 +864,9 @@ function startup() {
     });
 
     InitLater(() => {
-      // TODO bug 1730026: this runs too often. It should run once.
-      RemoteSecuritySettings.init();
-    });
-
-    InitLater(() => {
       // Initialize safe browsing module. This is required for content
       // blocking features and manages blocklist downloads and updates.
       SafeBrowsing.init();
-    });
-
-    InitLater(() => {
-      // It's enough to run this once to set up FOG.
-      // (See also bug 1730026.)
-      Services.fog.registerCustomPings();
-    });
-
-    InitLater(() => {
-      // Initialize the blocklist module.
-      // TODO bug 1730026: this runs too often. It should run once.
-      Blocklist.loadBlocklistAsync();
     });
 
     InitLater(() => {
