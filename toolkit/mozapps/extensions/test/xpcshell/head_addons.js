@@ -1135,17 +1135,6 @@ Services.prefs.setBoolPref(PREF_XPI_SIGNATURES_REQUIRED, true);
 
 Services.prefs.setBoolPref("extensions.experiments.enabled", true);
 
-// Copies blocklistFile (an nsIFile) to gProfD/blocklist.xml.
-function copyBlocklistToProfile(blocklistFile) {
-  var dest = gProfD.clone();
-  dest.append("blocklist.xml");
-  if (dest.exists()) {
-    dest.remove(false);
-  }
-  blocklistFile.copyTo(gProfD, "blocklist.xml");
-  dest.lastModifiedTime = Date.now();
-}
-
 async function mockGfxBlocklistItemsFromDisk(path) {
   let response = await fetch(Services.io.newFileURI(do_get_file(path)).spec);
   let json = await response.json();

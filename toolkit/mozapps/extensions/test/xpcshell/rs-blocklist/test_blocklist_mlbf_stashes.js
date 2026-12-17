@@ -3,8 +3,6 @@
 
 "use strict";
 
-Services.prefs.setBoolPref("extensions.blocklist.useMLBF", true);
-
 createAppInfo("xpcshell@tests.mozilla.org", "XPCShell", "1", "1");
 
 const { STATE_NOT_BLOCKED, STATE_SOFTBLOCKED, STATE_BLOCKED } =
