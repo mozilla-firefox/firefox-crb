@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>HTML parsing speed with and without the HTML fragment fast path</title>
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=1821615">
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<link rel="stylesheet" href="/tests/SimpleTest/test.css">
+<script>
+var perfMetadata = {
+  owner: "DOM Core",
+  name: "HTML fast path parsing",
+  description:
+    "Time per innerHTML or DOMParser call with the HTML fragment fast path enabled and disabled",
+  test: "mochitest",
+  options: {
+    default: {
+      perfherder: true,
+      perfherder_metrics: [
+        { name: "fast-path-on", unit: "us" },
+        { name: "fast-path-off", unit: "us" },
+      ],
+      manifest: "perftest.toml",
+      manifest_flavor: "plain",
+      extra_args: ["headless"],
+    },
+  },
+};
+</script>
+<script>
+"use strict";
+
+SimpleTest.requestLongerTimeout(4);
+
+const PREF = "dom.html_fragment_fast_path.enabled";
+const utils = SpecialPowers.getDOMWindowUtils(window);
+const ROUNDS = 12;
+const SAMPLE_MS = 20;
+
+const TODO_ITEM =
+  "<li class=\"\" data-id=\"1\" data-priority=\"0\"><div class=\"view\"><input class=\"toggle\" type=\"checkbox\" checked><label>Item</label><button class=\"destroy\"></button></div><input class=\"edit\" value=\"Item\"></li>";
+const LIST_ITEMS = Array.from({ length: 100 },
+  (_, i) => `<li class=item data-id=${i}><span class=label>Item ${i}</span><button class=destroy></button></li>`).join("");
+const CARD =
+  "<!--?lit$1234$--><div class=\"card\"><?lit$1234$><h2><!--?lit$1234$--></h2><p class=\"body\"><!--?lit$1234$--></p><a href=\"#\"><!--?lit$1234$--></a></div>";
+const LOREM = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ";
+const RICH_TEXT =
+  "<p>Use <code>innerHTML</code> to <b>set</b> the <em>markup</em> of an <a href=\"#el\">element</a>, <strong>not</strong> its <i>text</i>.</p>";
+
+// fast: whether the fast path parses the markup. Rejected markup measures what
+// trying the fast path costs before the fallback.
+const CASES = [
+  { name: "tiny", context: "div", markup: "<span>x</span>", fast: true },
+  { name: "todomvc-item", context: "ul", markup: TODO_ITEM, fast: true },
+  { name: "attrs-16", context: "div", fast: true,
+    markup: `<div ${Array.from({ length: 16 }, (_, i) => `data-a${i}="value ${i}"`).join(" ")}>x</div>` },
+  { name: "charrefs", context: "div", fast: true,
+    markup: `<p>${"Tom &amp; Jerry &lt;3 &#x1F600; &nbsp;".repeat(20)}</p>` },
+  { name: "lit-card-template", context: "template", markup: CARD, fast: true },
+  { name: "list-100", context: "ul", markup: LIST_ITEMS, fast: true },
+  { name: "todomvc-1000", context: "ul", markup: TODO_ITEM.repeat(1000), fast: true },
+  { name: "deep-128", context: "div", fast: true,
+    markup: "<span>".repeat(128) + "x" + "</span>".repeat(128) },
+  { name: "text-10k", context: "div", fast: true,
+    markup: `<p>${LOREM.repeat(180)}</p>` },
+  { name: "formatting-20", context: "div", markup: RICH_TEXT.repeat(20), fast: true },
+  { name: "domparser-tiny", markup: "<div class=a>x</div>", fast: true },
+  { name: "domparser-list-100", markup: `<ul>${LIST_ITEMS}</ul>`, fast: true },
+  { name: "reject-early-table", context: "div", fast: false,
+    markup: "<table><tr><td>x</td></tr></table>" },
+  { name: "reject-late-1000", context: "ul", fast: false,
+    markup: TODO_ITEM.repeat(1000) + "<li><p><div>x</div></p></li>" },
+  { name: "reject-crlf-100", context: "ul", fast: false,
+    markup: Array.from({ length: 100 }, () => TODO_ITEM).join("\r\n") },
+  { name: "svg-icons-20", context: "div", fast: false,
+    markup: "<button class=btn><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path d=\"M12 2L2 7l10 5 10-5-10-5z\"/></svg><span>Save</span></button>".repeat(20) },
+];
+
+function collectGarbage() {
+  SpecialPowers.forceGC();
+  SpecialPowers.forceCC();
+  SpecialPowers.forceGC();
+}
+
+// Returns milliseconds for c.iterations calls.
+function time(c) {
+  const start = performance.now();
+  for (let i = 0; i < c.iterations; i++) {
+    c.run();
+  }
+  return performance.now() - start;
+}
+
+// Returns microseconds per call, and adds a UserTiming marker for profiles.
+function sample(c, mode) {
+  collectGarbage();
+  const start = performance.now();
+  const elapsed = time(c);
+  performance.measure(`${c.name} ${mode}`, { start, duration: elapsed });
+  return (elapsed * 1000) / c.iterations;
+}
+
+function setFastPath(enabled) {
+  return SpecialPowers.pushPrefEnv({ set: [[PREF, enabled]] });
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+add_task(async function measure() {
+  // Comma-separated case names to run instead of all of them, e.g. to profile
+  // one. Content processes can't read arbitrary string prefs.
+  const only = await SpecialPowers.spawnChrome([], () =>
+    Services.prefs.getStringPref("test.html_fast_path_perf.cases", ""));
+  const names = only ? only.split(",") : [];
+  for (const name of names) {
+    ok(CASES.some(c => c.name == name), `${name} is a case`);
+  }
+  const cases = names.length ? CASES.filter(c => names.includes(c.name)) : CASES;
+  info(`running ${cases.map(c => c.name).join(", ")}`);
+  for (const c of cases) {
+    if (c.context) {
+      const el = document.createElement(c.context);
+      c.run = () => { el.innerHTML = c.markup; };
+    } else {
+      const parser = new DOMParser();
+      c.run = () => { parser.parseFromString(c.markup, "text/html"); };
+    }
+  }
+
+  // test_innerHTML_fast_path.html covers which markup the fast path takes.
+  // This only guards the measurements: a case that changes path fails here
+  // instead of shifting its numbers.
+  for (const enabled of [false, true]) {
+    await setFastPath(enabled);
+    for (const c of cases) {
+      const before = utils.innerHTMLFastPathCount;
+      c.run();
+      is(utils.innerHTMLFastPathCount - before, enabled && c.fast ? 1 : 0,
+         `${c.name}: parsed by the fast path`);
+    }
+  }
+
+  await setFastPath(true);
+  for (const c of cases) {
+    c.iterations = 1;
+    while (time(c) < SAMPLE_MS) {
+      c.iterations *= 2;
+    }
+    c.samples = { enabled: [], disabled: [] };
+  }
+
+  // Round -1 warms up both modes and isn't recorded.
+  for (let round = -1; round < ROUNDS; round++) {
+    for (const enabled of round % 2 ? [true, false] : [false, true]) {
+      await setFastPath(enabled);
+      const mode = enabled ? "enabled" : "disabled";
+      for (const c of cases) {
+        const us = sample(c, mode);
+        if (round >= 0) {
+          c.samples[mode].push(us);
+        }
+      }
+    }
+  }
+  await SpecialPowers.flushPrefEnv();
+
+  const metrics = [];
+  const rows = ["| case | chars | enabled us | disabled us | disabled/enabled |", "|---|---|---|---|---|"];
+  for (const c of cases) {
+    const enabled = median(c.samples.enabled);
+    const disabled = median(c.samples.disabled);
+    metrics.push(
+      { name: `${c.name} fast-path-on`, values: c.samples.enabled, value: enabled },
+      { name: `${c.name} fast-path-off`, values: c.samples.disabled, value: disabled },
+    );
+    rows.push(`| ${c.name} | ${c.markup.length} | ${enabled.toFixed(2)} | ${disabled.toFixed(2)} | ${(disabled / enabled).toFixed(2)} |`);
+  }
+  info(`HTML fast path medians over ${ROUNDS} rounds:\n${rows.join("\n")}`);
+  info("perfMetrics", JSON.stringify(metrics));
+});
+</script>
