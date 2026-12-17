@@ -101,6 +101,42 @@ def get_profile_archive_name(platform, scenario, customization, version=None):
     }
 
 
+def save_profile_to_cache(
+    profile_dir, platform, scenario, customization, cache_dir=CONDPROF_CACHE
+):
+    """Archive a locally built profile under the name get_profile(run_local=True)
+    looks up. Returns the archive path."""
+    cache_dir = Path(cache_dir).expanduser()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = str(
+        cache_dir / get_profile_archive_name(platform, scenario, customization)
+    )
+    # Build into a temporary file and rename, so a failure part-way through
+    # can't leave a truncated archive that later runs would treat as a valid
+    # cache hit. The name is unique per writer so concurrent builds of the
+    # same profile cannot truncate or rename each other's archive.
+    fd, partial_path = tempfile.mkstemp(
+        dir=cache_dir, prefix=Path(archive_path).name + ".", suffix=".partial"
+    )
+    os.close(fd)
+    try:
+        with tarfile.open(partial_path, "w:gz", dereference=True) as tar:
+            for name in os.listdir(profile_dir):
+                # "lock" is a symlink to <ip>:+<pid> that a dirty shutdown
+                # leaves dangling, which dereference=True cannot stat. Firefox
+                # recreates it on startup.
+                if name == "lock":
+                    continue
+                tar.add(Path(profile_dir, name), name)
+    except Exception:
+        if Path(partial_path).exists():
+            os.remove(partial_path)
+        raise
+    os.replace(partial_path, archive_path)
+    logger.info(f"Cached conditioned profile to {archive_path}")
+    return archive_path
+
+
 def _check_service(url):
     """Sanity check to see if we can reach the service root url."""
 
@@ -173,7 +209,26 @@ def _retries(callable, onerror=None, retries=RETRIES):
     raise RetriesError()
 
 
-def get_profile(
+def _extract_profile(archive_path, target_dir):
+    with tarfile.open(archive_path, "r:gz") as tar:
+        logger.info(f"Extracting the tarball content in {target_dir}")
+        size = len(list(tar))
+        with progress.Bar(expected_size=size) as bar:
+
+            def _extract(self, *args, **kw):
+                if not TASK_CLUSTER:
+                    bar.show(bar.last_progress + 1)
+                return self.old(*args, **kw)
+
+            tar.old = tar.extract
+            try:
+                tar.extract = functools.partial(_extract, tar)
+                tar.extractall(target_dir)
+            finally:
+                tar.extract = tar.old
+
+
+def get_profile(  # noqa: PLR0913
     target_dir,
     platform,
     scenario,
@@ -184,11 +239,15 @@ def get_profile(
     remote_test_root=None,
     version=None,
     retries=RETRIES,
+    run_local=False,
 ):
     """Extract a conditioned profile in the target directory.
 
     If task_id is provided, will grab the profile from that task. when not
     provided (default) will grab the latest profile.
+
+    If run_local is True, only the local cache is checked; no network
+    download is attempted.
     """
 
     # XXX assert values
@@ -214,12 +273,6 @@ def get_profile(
         "date": str(oldday.date()).replace("-", "."),
     }
     logger.info(f"Getting conditioned profile with arguments: {params}")
-    if task_id is None:
-        url = TC_LINK % params + filename
-        _check_service(TC_SERVICE)
-    else:
-        url = DIRECT_LINK % params + filename
-        _check_service(ARTIFACTS_SERVICE)
 
     logger.info("preparing download dir")
     if not download_cache:
@@ -232,26 +285,9 @@ def get_profile(
     downloaded_archive = str(Path(download_dir, filename))
     logger.info(f"Downloaded archive path: {downloaded_archive}")
 
-    def _get_profile():
-        logger.info(f"Getting {url}")
+    def _get_profile_archive(archive):
         try:
-            archive = download_file(url, target=downloaded_archive)
-        except ArchiveNotFound:
-            raise ProfileNotFoundError(url)
-        try:
-            with tarfile.open(archive, "r:gz") as tar:
-                logger.info(f"Extracting the tarball content in {target_dir}")
-                size = len(list(tar))
-                with progress.Bar(expected_size=size) as bar:
-
-                    def _extract(self, *args, **kw):
-                        if not TASK_CLUSTER:
-                            bar.show(bar.last_progress + 1)
-                        return self.old(*args, **kw)
-
-                    tar.old = tar.extract
-                    tar.extract = functools.partial(_extract, tar)
-                    tar.extractall(target_dir)
+            _extract_profile(archive, target_dir)
         except (OSError, tarfile.ReadError) as e:
             logger.info("Failed to extract the tarball")
             if download_cache and Path(archive).exists():
@@ -273,6 +309,30 @@ def get_profile(
                 os.remove(downloaded_archive)
             except Exception:
                 logger.error("Could not remove the file")
+
+    # In local-only mode, use the cache without network checks
+    if run_local:
+        if Path(downloaded_archive).exists():
+            return _get_profile_archive(downloaded_archive)
+        raise ProfileNotFoundError(
+            f"Could not get profile from local cache: {downloaded_archive}"
+        )
+
+    # Network download
+    if task_id is None:
+        url = TC_LINK % params + filename
+        _check_service(TC_SERVICE)
+    else:
+        url = DIRECT_LINK % params + filename
+        _check_service(ARTIFACTS_SERVICE)
+
+    def _get_profile():
+        logger.info(f"Getting {url}")
+        try:
+            archive = download_file(url, target=downloaded_archive)
+        except ArchiveNotFound:
+            raise ProfileNotFoundError(url)
+        return _get_profile_archive(archive)
 
     try:
         return _retries(_get_profile, onerror, retries)
