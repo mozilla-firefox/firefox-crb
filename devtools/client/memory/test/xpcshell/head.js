@@ -46,7 +46,8 @@ add_setup(async function () {
     Services.locale.requestedLocales = requestedLocales;
   });
 
-  await l10n.init(MEMORY_FTL_RESOURCES);
+  // There is no document to parse the markup of messages in xpcshell.
+  await l10n.init(MEMORY_FTL_RESOURCES, { parseMarkup: null });
 });
 
 registerCleanupFunction(function () {
