@@ -1174,7 +1174,7 @@ GetStorageConnection(const nsAString& aDatabaseFilePath,
 class DatabaseConnection final : public CachingDatabaseConnection {
   friend class ConnectionPool;
 
-  enum class CheckpointMode { Full, Restart, Truncate };
+  enum class CheckpointMode { Passive, Full, Restart, Truncate };
 
  public:
   class AutoSavepoint;
@@ -1251,6 +1251,11 @@ class DatabaseConnection final : public CachingDatabaseConnection {
   nsresult Init();
 
   nsresult CheckpointInternal(CheckpointMode aMode);
+
+  // Restores the default synchronous mode after a relaxed transaction and runs
+  // the WAL auto-checkpoint deferred during it. Checkpoints copy the frames of
+  // all earlier transactions, so they must never run with synchronous = OFF.
+  nsresult RestoreDefaultDurability();
 
   Result<uint32_t, nsresult> GetFreelistCount(
       CachedStatement& aCachedStatement);
@@ -7014,6 +7019,13 @@ nsresult DatabaseConnection::BeginWriteTransaction(
                                                 synchronousMode + ";"_ns)));
 
     mLastDurability = aDurability;
+
+    if (aDurability == IDBTransaction::Durability::Relaxed) {
+      QM_TRY_UNWRAP(const DebugOnly<bool> due,
+                    MOZ_TO_RESULT_INVOKE_MEMBER(MutableStorageConnection(),
+                                                DeferWalAutoCheckpoint, true));
+      MOZ_ASSERT(!due);
+    }
   }
 
   if (!mUpdateRefcountFunction) {
@@ -7147,6 +7159,8 @@ void DatabaseConnection::FinishWriteTransaction() {
 
   mWriteTransactionAborted = false;
 
+  QM_WARNONLY_TRY(MOZ_TO_RESULT(RestoreDefaultDurability()));
+
   QM_WARNONLY_TRY(MOZ_TO_RESULT(ExecuteCachedStatement("BEGIN;"_ns))
                       .andThen([&](const auto) -> Result<Ok, nsresult> {
                         mInReadTransaction = true;
@@ -7226,10 +7240,18 @@ nsresult DatabaseConnection::CheckpointInternal(CheckpointMode aMode) {
 
   AUTO_PROFILER_LABEL("DatabaseConnection::CheckpointInternal", DOM);
 
+  QM_TRY(MOZ_TO_RESULT(RestoreDefaultDurability()));
+
   nsAutoCString stmtString;
   stmtString.AssignLiteral("PRAGMA wal_checkpoint(");
 
   switch (aMode) {
+    case CheckpointMode::Passive:
+      // What SQLite's automatic checkpoint does: checkpoints as many frames as
+      // possible without waiting for readers or writers.
+      stmtString.AppendLiteral("PASSIVE");
+      break;
+
     case CheckpointMode::Full:
       // Ensures that the database is completely checkpointed and flushed to
       // disk.
@@ -7254,6 +7276,30 @@ nsresult DatabaseConnection::CheckpointInternal(CheckpointMode aMode) {
   stmtString.AppendLiteral(");");
 
   QM_TRY(MOZ_TO_RESULT(ExecuteCachedStatement(stmtString)));
+
+  return NS_OK;
+}
+
+nsresult DatabaseConnection::RestoreDefaultDurability() {
+  AssertIsOnConnectionThread();
+  MOZ_ASSERT(!mInWriteTransaction);
+
+  if (mLastDurability != IDBTransaction::Durability::Relaxed) {
+    return NS_OK;
+  }
+
+  QM_TRY(MOZ_TO_RESULT(ExecuteCachedStatement(
+      "PRAGMA synchronous = "_ns + GetDefaultSynchronousMode() + ";"_ns)));
+
+  mLastDurability = IDBTransaction::Durability::Default;
+
+  QM_TRY_INSPECT(const bool& due,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(MutableStorageConnection(),
+                                             DeferWalAutoCheckpoint, false));
+
+  if (due) {
+    QM_TRY(MOZ_TO_RESULT(CheckpointInternal(CheckpointMode::Passive)));
+  }
 
   return NS_OK;
 }
@@ -7487,6 +7533,14 @@ void DatabaseConnection::Close() {
     MOZ_ALWAYS_SUCCEEDS(
         MutableStorageConnection().RemoveFunction("update_refcount"_ns));
     mUpdateRefcountFunction = nullptr;
+  }
+
+  if (mLastDurability == IDBTransaction::Durability::Relaxed) {
+    // Restoring the default synchronous mode failed, so closing would
+    // checkpoint the frames of earlier transactions with synchronous = OFF.
+    // Leave them in the WAL instead; the next open recovers them.
+    QM_WARNONLY_TRY(
+        MOZ_TO_RESULT(MutableStorageConnection().DisableCheckpointOnClose()));
   }
 
   CachingDatabaseConnection::Close();
