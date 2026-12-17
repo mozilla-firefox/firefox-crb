@@ -637,9 +637,20 @@ static void AssertGeneratorObjectInNursery(MacroAssembler& masm, Register obj,
 #endif
 }
 
+static void LoadGeneratorShape(MacroAssembler& masm, const Address& shape,
+                               Register dest) {
+  masm.loadPtr(shape, dest);
+}
+
+static void LoadGeneratorShape(MacroAssembler& masm, ImmGCPtr shape,
+                               Register dest) {
+  masm.movePtr(shape, dest);
+}
+
+template <typename ShapeOperand>
 void MacroAssembler::createGeneratorObject(
     Register result, Register temp0, Register temp1, Register temp2,
-    gc::AllocKind allocKind, Address shape, Address stackStorageShape,
+    gc::AllocKind allocKind, ShapeOperand shape, ShapeOperand stackStorageShape,
     uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite) {
   gc::AllocKind stackStorageAllocKind = GuessArrayGCKind(stackStorageLength);
   uint32_t stackStorageCapacity =
@@ -647,7 +658,7 @@ void MacroAssembler::createGeneratorObject(
   MOZ_RELEASE_ASSERT(stackStorageCapacity >= stackStorageLength);
 
   Register stackStorage = temp0;
-  loadPtr(stackStorageShape, temp1);
+  LoadGeneratorShape(*this, stackStorageShape, temp1);
   createArrayWithFixedElements(stackStorage, temp1, temp2, InvalidReg,
                                stackStorageLength, stackStorageCapacity, 0, 0,
                                stackStorageAllocKind, gc::Heap::Default, fail,
@@ -657,7 +668,7 @@ void MacroAssembler::createGeneratorObject(
   uint32_t numReservedSlots = JSCLASS_RESERVED_SLOTS(&GeneratorObject::class_);
   MOZ_RELEASE_ASSERT(numReservedSlots <= GetGCKindSlots(allocKind));
 
-  loadPtr(shape, temp1);
+  LoadGeneratorShape(*this, shape, temp1);
   createPlainGCObject(result, temp1, temp2, temp1, numReservedSlots, 0,
                       allocKind, gc::Heap::Default, fail, allocSite,
                       /* initContents = */ false);
@@ -672,6 +683,16 @@ void MacroAssembler::createGeneratorObject(
       UndefinedValue(),
       Address(result, AbstractGeneratorObject::offsetOfResumeIndexSlot()));
 }
+
+template void MacroAssembler::createGeneratorObject<Address>(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, Address shape, Address stackStorageShape,
+    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite);
+
+template void MacroAssembler::createGeneratorObject<ImmGCPtr>(
+    Register result, Register temp0, Register temp1, Register temp2,
+    gc::AllocKind allocKind, ImmGCPtr shape, ImmGCPtr stackStorageShape,
+    uint32_t stackStorageLength, Label* fail, const AllocSiteInput& allocSite);
 
 // Inline version of Nursery::allocateString.
 void MacroAssembler::nurseryAllocateString(Register result, Register temp,
