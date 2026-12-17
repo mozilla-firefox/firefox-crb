@@ -8,6 +8,7 @@ package org.mozilla.fenix.components
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import mozilla.appservices.remotesettings.RemoteSettingsService
 import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.concept.engine.Engine
@@ -111,12 +112,21 @@ class NimbusComponents(
     private val messagingStorage by lazy {
         NimbusMessagingStorage(
             context = context,
-            metadataStorage = OnDiskMessageMetadataStorage(context),
+            metadataStorage = messageMetadataStorage,
             nimbus = sdk,
             messagingFeature = FxNimbusMessaging.features.messaging,
             attributeProvider = CustomAttributeProvider,
         )
     }
+
+    private val messageMetadataStorage by lazy { OnDiskMessageMetadataStorage(context) }
+
+    /**
+     * Migrates the stored message metadata to its current version, if it is of an older version. Call once at startup,
+     * before any message is evaluated.
+     */
+    fun migrateMessageMetadata(scope: CoroutineScope) =
+        messageMetadataStorage.maybeMigrateMessageMetadataStorage(scope, events)
 
     /**
      * Return the list of enrolled experiments for the crash reporter.
