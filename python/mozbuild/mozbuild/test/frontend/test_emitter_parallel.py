@@ -2,11 +2,9 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import functools
 import multiprocessing
 import os
 import unittest
-from concurrent.futures import ProcessPoolExecutor
 from unittest import mock
 
 import mozpack.path as mozpath
@@ -80,10 +78,8 @@ class TestEmitterInWorkers(unittest.TestCase):
         reader.PARALLEL_READ_SPLIT_TIME = split_time
         with mock.patch.object(
             reader_module,
-            "ProcessPoolExecutor",
-            functools.partial(
-                ProcessPoolExecutor, mp_context=multiprocessing.get_context(method)
-            ),
+            "_worker_context",
+            return_value=multiprocessing.get_context(method),
         ):
             return list(
                 TreeMetadataEmitter(config).emit(

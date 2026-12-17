@@ -6,7 +6,6 @@ import functools
 import multiprocessing
 import os
 import unittest
-from concurrent.futures import ProcessPoolExecutor
 from io import BytesIO
 from unittest import mock
 
@@ -102,10 +101,8 @@ class TestParallelBuildReader(unittest.TestCase):
         """Makes the reader use the given multiprocessing start method."""
         return mock.patch.object(
             reader_module,
-            "ProcessPoolExecutor",
-            functools.partial(
-                ProcessPoolExecutor, mp_context=multiprocessing.get_context(method)
-            ),
+            "_worker_context",
+            return_value=multiprocessing.get_context(method),
         )
 
     def read_parallel(self, reader, method):
@@ -185,6 +182,35 @@ class TestParallelBuildReader(unittest.TestCase):
             self.assertEqual(result[3], new)
             self.assertIsNot(result[3], new)
             self.assertIs(result[4], result[3])
+
+    def test_worker_context(self):
+        for methods, method, expected in (
+            (["fork", "spawn", "forkserver"], None, "fork"),
+            (["forkserver", "fork", "spawn"], None, "forkserver"),
+            (["spawn", "fork", "forkserver"], None, "forkserver"),
+            (["spawn", "fork", "forkserver"], "fork", "fork"),
+            (["spawn", "fork", "forkserver"], "spawn", "forkserver"),
+            (["spawn"], None, "spawn"),
+        ):
+            with self.subTest(methods=methods, method=method):
+                with mock.patch.object(
+                    multiprocessing, "get_all_start_methods", return_value=methods
+                ), mock.patch.object(
+                    multiprocessing, "get_start_method", return_value=method
+                ), mock.patch.object(
+                    multiprocessing,
+                    "get_context",
+                    side_effect=lambda method: mock.Mock(name=method),
+                ):
+                    context = reader_module._worker_context()
+                self.assertEqual(context._mock_name, expected)
+                self.assertEqual(
+                    context.set_forkserver_preload.called, expected == "forkserver"
+                )
+                if expected == "forkserver":
+                    preload = context.set_forkserver_preload.call_args.args[0]
+                    self.assertIn("__main__", preload)
+                    self.assertIn("mozbuild.backend.recursivemake", preload)
 
     def test_gyp_in_subtree(self):
         def reader():
