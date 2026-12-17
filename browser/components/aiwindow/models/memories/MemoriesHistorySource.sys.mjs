@@ -19,6 +19,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs",
   getPlacesSemanticHistoryManager:
     "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs",
+  DEFAULT_HISTORY_LOOKBACK_DAYS:
+    "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   GENERATION_RUN_ERROR_STAGE:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   setGenerationRunError:
@@ -32,7 +34,6 @@ const MICROS_PER_SEC = 1_000_000;
 const SECONDS_PER_DAY = 86_400;
 
 // History fetch defaults
-const DEFAULT_DAYS = 60;
 const DEFAULT_MAX_RESULTS = 3000;
 const DEFAULT_PAGE_VIEWTIME = 5000;
 
@@ -65,6 +66,13 @@ const DEFAULT_SESSION_WEIGHT = 1.0;
 let _mgr = BlockListManager.initializeFromDefault({ language: "en" });
 let _sensitiveInfoDetector = new SensitiveInfoDetector();
 
+function cutoffFromDays(days) {
+  if (!Number.isFinite(days)) {
+    throw new TypeError("A finite lookback in days is required");
+  }
+  return Math.max(0, (Date.now() - days * MS_PER_DAY) * MICROS_PER_MS);
+}
+
 /**
  * Fetch recent browsing history from Places (SQL), aggregate by URL,
  * tag "search" vs "history", and attach simple frequency percentiles.
@@ -77,11 +85,10 @@ let _sensitiveInfoDetector = new SensitiveInfoDetector();
  *   1. Pass `sinceMicros` (microseconds since epoch, Places visit_date-style)
  *      to fetch visits with `visit_date >= sinceMicros`, or
  *   2. Omit `sinceMicros` and let `days` define a relative cutoff window
- *      from "now" (e.g., last 60 days).
+ *      from "now" (default: 7 days).
  *
  * Typical usage:
  *   - Day 0:   getRecentHistory({ sinceMicros: 0, maxResults: 3000 })
- *              // or: getRecentHistory({ days: 60, maxResults: 3000 })
  *   - Incremental:
  *        const rows = await getRecentHistory({ sinceMicros: lastWatermark });
  *        const nextWatermark = Math.max(...rows.map(r => r.visitDateMicros));
@@ -99,8 +106,8 @@ let _sensitiveInfoDetector = new SensitiveInfoDetector();
  *        store the max `visitDateMicros` from the previous run and pass
  *        it (or max + 1) back in as `sinceMicros`.
  *
- * @param {number} [opts.days=DEFAULT_DAYS]
- *        How far back to look if `sinceMicros` is not provided.
+ * @param {number} [opts.days=DEFAULT_HISTORY_LOOKBACK_DAYS]
+ *        Lookback in days if `sinceMicros` is not provided.
  *        The cutoff is computed as:
  *          cutoff = now() - days * MS_PER_DAY
  *
@@ -135,7 +142,7 @@ export async function getRecentHistory(opts = {}) {
   // When non-null, `days` is ignored and we use `sinceMicros` directly.
   const {
     sinceMicros = null,
-    days = DEFAULT_DAYS,
+    days = lazy.DEFAULT_HISTORY_LOOKBACK_DAYS,
     maxResults = DEFAULT_MAX_RESULTS,
     minPageViewtime = DEFAULT_PAGE_VIEWTIME,
     stats,
@@ -146,10 +153,7 @@ export async function getRecentHistory(opts = {}) {
   if (sinceMicros != null) {
     cutoffMicros = Math.max(0, sinceMicros);
   } else {
-    cutoffMicros = Math.max(
-      0,
-      (Date.now() - days * MS_PER_DAY) * MICROS_PER_MS
-    );
+    cutoffMicros = cutoffFromDays(days);
   }
 
   const SQL = `
@@ -919,15 +923,14 @@ export function _sanitizeTitleForTesting(title) {
 /**
  * Return the number of history visits since `days` ago.
  *
- * @param {object} opts
- * @param {number} opts.days - lookback in days (default 60)
+ * @param {object} [opts]
+ * @param {number} [opts.days=DEFAULT_HISTORY_LOOKBACK_DAYS] - lookback in days
  * @returns {Promise<number>} number of visits
  */
-export async function countRecentVisits({ days = DEFAULT_DAYS } = {}) {
-  const cutoffMicros = Math.max(
-    0,
-    (Date.now() - days * MS_PER_DAY) * MICROS_PER_MS
-  );
+export async function countRecentVisits({
+  days = lazy.DEFAULT_HISTORY_LOOKBACK_DAYS,
+} = {}) {
+  const cutoffMicros = cutoffFromDays(days);
 
   const SQL = `
     SELECT COUNT(*) AS cnt
