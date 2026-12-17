@@ -56,27 +56,35 @@ const {
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs"
 );
 
-const { buildSessions } = ChromeUtils.importESModule(
+const { buildActions, toAction } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessions.sys.mjs"
 );
 
-const SAMPLE_SESSIONS = buildSessions(
-  [
+const SAMPLE_SEARCH_URL = "https://www.google.com/search?q=firefox+history";
+const SAMPLE_SESSIONS = buildActions({
+  visits: [
     {
-      source: "search",
-      visitDateMicros: 1_700_000_000_000_000,
+      id: "1",
+      anchorMs: 1_700_000_000_000,
+      pageURL: SAMPLE_SEARCH_URL,
+      url: SAMPLE_SEARCH_URL,
+      title: "firefox history - Google Search",
       searchQuery: "firefox history",
       urlHash: "h1",
     },
   ],
-  [
+  interactions: [],
+  userMessages: [
     {
-      content: "tell me about firefox",
-      createdDate: 1_700_000_100_000,
+      id: "m1",
+      text: "tell me about firefox",
+      anchorMs: 1_700_000_100_000,
+      pageURL: SAMPLE_SEARCH_URL,
       convId: "c1",
     },
-  ]
-);
+  ],
+  chatEvidence: [],
+});
 
 /**
  * Constants for preference keys and test values
@@ -916,43 +924,35 @@ add_task(async function test_mapFilteredMemoriesToInitialList() {
  */
 add_task(async function test_renderSessionsForPrompt() {
   const t = 1_700_000_000_000; // 2023-11-14T22:13:20Z
-  const page = (offsetMs, title) => ({
-    source: "history",
-    visitDateMicros: (t + offsetMs) * 1000,
-    title,
+  const visit = (offset, text, isSearch = false, activeMs = 0) => ({
+    source_type: isSearch ? "places_visit" : "places_interaction",
+    id: String(offset),
+    anchorMs: t + offset,
+    url: "https://example.com/",
+    title: text,
+    searchQuery: isSearch ? text : null,
+    urlHash: "h-secret",
+    activeMs,
   });
-  const sessions = buildSessions(
-    [
-      {
-        source: "search",
-        visitDateMicros: t * 1000,
-        searchQuery: "hiking boots",
-        title: "hiking boots - Google Search",
-      },
-      {
-        source: "search",
-        visitDateMicros: (t + 5_000) * 1000,
-        searchQuery: null,
-        title: "Search results",
-      },
-      { ...page(20_000, "A"), totalViewTimeMs: 125_400, urlHash: "h-secret" },
-      page(30_000, "A"),
-      page(40_000, "B"),
-      page(50_000, "A"),
-    ],
-    [
-      {
-        content: "which  boots\nare best?",
-        createdDate: t + 10_000,
-        convId: "c-secret",
-      },
-      {
-        content: "hello",
-        createdDate: new Date(t + STRENGTH_DAY_MS),
-        convId: "c2",
-      },
-    ]
-  );
+  const chat = (offset, text, convId) => ({
+    source_type: "chat_message",
+    id: convId,
+    anchorMs: t + offset,
+    text,
+    convId,
+  });
+  const sessions = [
+    toAction([
+      visit(0, "hiking boots", true),
+      visit(5_000, "", true),
+      visit(20_000, "A", false, 125_400),
+      visit(30_000, "A"),
+      visit(40_000, "B"),
+      visit(50_000, "A"),
+      chat(10_000, "which  boots\nare best?", "c-secret"),
+    ]),
+    toAction([chat(STRENGTH_DAY_MS, "hello", "c2")]),
+  ];
 
   const rendered = renderSessionsForPrompt(sessions);
   Assert.equal(
@@ -961,8 +961,9 @@ add_task(async function test_renderSessionsForPrompt() {
       "id: 0 (2023-11-14, 2m 5s)",
       "[s] hiking boots",
       "[c] which boots are best?",
-      "[p] A",
-      "[p] B",
+      "[p] A | example.com",
+      "[p] B | example.com",
+      "[p] A | example.com",
       "---",
       "id: 1 (2023-11-15, 0m 0s)",
       "[c] hello",
@@ -986,16 +987,14 @@ add_task(async function test_runSessionMemoryPipeline_batches_whole_sessions() {
   const addMessage = sinon.spy(conversation, "addUserMessage");
   const sessions = [60, 40, 101, 1].map((size, index) => {
     const anchorMs = (index + 1) * STRENGTH_DAY_MS;
-    const events = Array.from({ length: size }, (_, record) => ({
-      kind: "visit",
-      row: { title: `Page ${index} record ${record}` },
+    const members = Array.from({ length: size }, (_, record) => ({
+      source_type: "places_interaction",
+      id: `${index}-${record}`,
+      anchorMs,
+      url: "https://example.com/",
+      title: `Page ${index} record ${record}`,
     }));
-    return {
-      session_start_ms: anchorMs,
-      session_end_ms: anchorMs,
-      total_view_time_ms: 0,
-      events,
-    };
+    return toAction(members);
   });
   await runSessionMemoryPipeline(conversation, sessions);
   Assert.deepEqual(
@@ -1054,12 +1053,14 @@ add_task(async function test_runSessionMemoryPipeline_happy_path() {
     );
     Assert.deepEqual(
       result.memories.map(m => m.source_ids.history_source_ids),
-      sessions.map(session => session.history_source_ids),
+      sessions.map(session => [
+        ...new Set(session.sources.map(source => source.url_hash)),
+      ]),
       "Index zero should refer to the first session in each batch"
     );
     Assert.equal(
       result.processedThroughMs,
-      sessions[1].session_end_ms,
+      sessions[1].ended_at,
       "Watermark should advance to the max processed session end"
     );
   } finally {
@@ -1076,8 +1077,8 @@ add_task(
     const sb = sinon.createSandbox();
     try {
       const twoSessions = [
-        { ...SAMPLE_SESSIONS[0], session_end_ms: 1_000 },
-        { ...SAMPLE_SESSIONS[0], session_end_ms: 2_000 },
+        { ...SAMPLE_SESSIONS[0], ended_at: 1_000 },
+        { ...SAMPLE_SESSIONS[0], ended_at: 2_000 },
       ];
 
       let callIndex = 0;
@@ -1133,7 +1134,7 @@ add_task(
 add_task(async function test_runSessionMemoryPipeline_filter_429_throws() {
   const sb = sinon.createSandbox();
   try {
-    const oneSession = [{ ...SAMPLE_SESSIONS[0], session_end_ms: 1_000 }];
+    const oneSession = [{ ...SAMPLE_SESSIONS[0], ended_at: 1_000 }];
 
     let callIndex = 0;
     const fakeEngine = {
@@ -1189,8 +1190,8 @@ add_task(
     const sb = sinon.createSandbox();
     try {
       const twoSessions = [
-        { ...SAMPLE_SESSIONS[0], session_end_ms: 1_000 },
-        { ...SAMPLE_SESSIONS[0], session_end_ms: 2_000 },
+        { ...SAMPLE_SESSIONS[0], ended_at: 1_000 },
+        { ...SAMPLE_SESSIONS[0], ended_at: 2_000 },
       ];
 
       let callIndex = 0;
@@ -1255,15 +1256,26 @@ add_task(
  * Session bundles for attribution tests: sessions 0 and 1 share page "h2",
  * session 2 holds only a chat.
  */
-const ATTRIBUTION_SESSIONS = buildSessions(
-  ["h1", "h2", "h2", "h3"].map((urlHash, i) => ({
-    source: "history",
-    visitDateMicros: (Math.floor(i / 2) + 1) * STRENGTH_DAY_MS * 1000,
-    title: urlHash,
-    urlHash,
-  })),
-  [{ convId: "c1", content: "hello", createdDate: 3 * STRENGTH_DAY_MS }]
-);
+const ATTRIBUTION_SESSIONS = buildActions({
+  visits: ["h1", "h2", "h2", "h3"].map((urlHash, i) => {
+    const url = `https://www.google.com/search?q=topic+${urlHash}`;
+    return {
+      id: String(i),
+      anchorMs: (Math.floor(i / 2) + 1) * STRENGTH_DAY_MS,
+      parentVisitId: i % 2 ? String(i - 1) : null,
+      pageURL: url,
+      url,
+      title: `Topic ${urlHash}`,
+      searchQuery: `topic ${urlHash}`,
+      urlHash,
+    };
+  }),
+  interactions: [],
+  userMessages: [
+    { id: "m1", convId: "c1", text: "hello", anchorMs: 3 * STRENGTH_DAY_MS },
+  ],
+  chatEvidence: [],
+});
 
 function generateCandidates(output) {
   const conversation = new Conversation({

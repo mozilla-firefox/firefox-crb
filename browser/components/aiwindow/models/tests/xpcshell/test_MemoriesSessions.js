@@ -2,8 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const { buildEdges, buildSessions } = ChromeUtils.importESModule(
+const { buildActions, buildEdges, buildSessions } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessions.sys.mjs"
+);
+const { runHeuristicGate } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/MemoriesSessionGate.sys.mjs"
 );
 
 const MS = 1_000;
@@ -359,4 +362,30 @@ add_task(function test_v2_chat_edge_rules() {
     ["v-forward", "m-from-page", "chat-citation"],
     ["v-at-gap", "m-from-page", "chat-response-link"],
   ]);
+});
+
+add_task(function test_action_gate_decisions() {
+  const domain = "www.google.com";
+  const url = `https://${domain}/search`;
+  const interaction = {
+    id: "1",
+    anchorMs: 1_000,
+    pageURL: url,
+    url,
+    title: "Search page",
+    activeMs: 6_000,
+    urlHash: 123,
+  };
+  for (const text of ["", "Plan a train journey to Lisbon"]) {
+    const userMessages = text
+      ? [{ id: "m", anchorMs: 2_000, convId: "c", pageURL: url, text }]
+      : [];
+    const [action] = buildActions({
+      visits: [],
+      interactions: [interaction],
+      userMessages,
+      chatEvidence: [],
+    });
+    Assert.equal(runHeuristicGate(action).decision, text ? "KEEP" : "SKIP");
+  }
 });

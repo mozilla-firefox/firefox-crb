@@ -189,8 +189,13 @@ async function callTool(mockEngine, conversation, { toolName, toolParams }) {
  *
  * @param {number} createdDate  Message creation time in ms since epoch
  * @param {string} body         Message body
+ * @param {string} [pageUrl]    Page recorded with the message
  */
-async function addChatMessage(createdDate, body) {
+async function addChatMessage(
+  createdDate,
+  body,
+  pageUrl = "https://example.com/chat"
+) {
   const { ChatStore, ChatConversation, ChatMessage, MESSAGE_ROLE } =
     ChromeUtils.importESModule(
       "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
@@ -199,7 +204,7 @@ async function addChatMessage(createdDate, body) {
     new ChatConversation({
       title: body,
       description: "",
-      pageUrl: new URL("https://example.com/chat"),
+      pageUrl: new URL(pageUrl),
       pageMeta: {},
       messages: [
         new ChatMessage({
@@ -207,7 +212,7 @@ async function addChatMessage(createdDate, body) {
           ordinal: 0,
           role: MESSAGE_ROLE.USER,
           content: { body },
-          pageUrl: new URL("https://example.com/chat"),
+          pageUrl: new URL(pageUrl),
         }),
       ],
     })
@@ -218,19 +223,17 @@ async function addChatMessage(createdDate, body) {
  * Store a page visit at an exact visit date so tasks can place visits on either
  * side of the watermark boundary.
  *
- * `getRecentHistory` reads page visits from moz_places_metadata rather than
- * moz_historyvisits, so the metadata row has to be written by hand. Its
- * `total_view_time` must exceed the source's own minimum viewtime filter for the
- * visit to be returned at all.
+ * Record interaction metadata so the visit contributes a retained browsing record.
  *
  * @param {string} url            URL to record a visit for
  * @param {string} title          Page title, which cannot be null or the source
  *                                filters the visit out
  * @param {number} visitDateMs    Visit time in ms since epoch
+ * @param {string} [referrer]    URL of the navigation parent
  */
-async function writePageVisitToMozPlaces(url, title, visitDateMs) {
+async function writePageVisitToMozPlaces(url, title, visitDateMs, referrer) {
   await PlacesUtils.history.insertMany([
-    { url, title, visits: [{ date: new Date(visitDateMs) }] },
+    { url, title, visits: [{ date: new Date(visitDateMs), referrer }] },
   ]);
 
   await PlacesUtils.withConnectionWrapper(
@@ -260,8 +263,9 @@ async function writePageVisitToMozPlaces(url, title, visitDateMs) {
  * have been dispatched, arming the memories scheduler's browsing trigger.
  *
  * @param {string} url  The URL to record a visit for
+ * @param {Date} [visitDate] The time to record for the visit
  */
-async function visitPage(url) {
+async function visitPage(url, visitDate) {
   const { PlacesTestUtils } = ChromeUtils.importESModule(
     "resource://testing-common/PlacesTestUtils.sys.mjs"
   );
@@ -272,7 +276,7 @@ async function visitPage(url) {
     };
     PlacesUtils.observers.addListener(["page-visited"], listener);
   });
-  await PlacesTestUtils.addVisits(url);
+  await PlacesTestUtils.addVisits(visitDate ? { url, visitDate } : url);
   await visited;
 }
 

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Heuristic gate for session bundles produced by `buildSessions`.
+ * Heuristic gate for finalized V2 Actions.
  *
  * `runHeuristicGate(session)` returns a binary decision (`KEEP` or `SKIP`)
  * so the orchestrator can drop sessions that are structurally guaranteed
@@ -39,22 +39,28 @@ import {
  * Decide whether a session bundle should be processed by the memory
  * pipeline or dropped as trivial.
  *
- * @param {object} session  A session bundle produced by `buildSessions`.
+ * @param {object} session  The Action to check.
  * @returns {{decision: "KEEP"|"SKIP", reason: string}}
  *   `KEEP` means the session is worth running through downstream LLM
  *   steps. `SKIP` means drop it. `reason` is a short string suitable for
  *   logging; empty string when `KEEP`.
  */
 export function runHeuristicGate(session) {
-  const hasBrowse = session.visit_count + session.search_count > 0;
-  const hasChat = session.chat_count > 0;
+  const browsing = session.sources.filter(
+    source => source.source_type !== "chat_message"
+  );
+  const chats = session.sources.filter(
+    source => source.source_type === "chat_message"
+  );
+  const hasBrowse = !!browsing.length;
+  const hasChat = !!chats.length;
 
   if (!hasBrowse && !hasChat) {
     return { decision: GATE_SKIP, reason: "empty session" };
   }
 
-  const browseReason = hasBrowse ? checkBrowse(session) : null;
-  const chatReason = hasChat ? checkChat(session) : null;
+  const browseReason = hasBrowse ? checkBrowse(browsing) : null;
+  const chatReason = hasChat ? checkChat(chats) : null;
 
   // Permissive policy: only skip when every present modality would skip.
   if (hasBrowse && hasChat) {
@@ -73,9 +79,11 @@ export function runHeuristicGate(session) {
   return { decision: GATE_KEEP, reason: "" };
 }
 
-function checkBrowse(session) {
-  const queryCount = session.search_queries.length;
-  const domains = session.domains;
+function checkBrowse(browsing) {
+  const queryCount = browsing.filter(
+    source => source.is_search && source.text
+  ).length;
+  const domains = browsing.map(source => source.domain).filter(Boolean);
   const hasDomains = !!domains.length;
 
   // Pure SERP bounce: only search-engine hosts, no queries surfaced.
@@ -100,8 +108,10 @@ function checkBrowse(session) {
   // Structural zero-content: no queries and no usable titles. Anything
   // with even one query or one meaningful title is handed to the LLM.
   if (queryCount === 0) {
-    const meaningfulTitles = session.titles.filter(
-      t =>
+    const meaningfulTitles = browsing.filter(
+      ({ is_search, text: t }) =>
+        !is_search &&
+        t &&
         t.length >= MIN_TITLE_LENGTH &&
         !GENERIC_TITLES.has(t) &&
         !NAV_TITLE_PATTERNS.some(re => re.test(t))
@@ -114,10 +124,9 @@ function checkBrowse(session) {
   return null;
 }
 
-function checkChat(session) {
-  const hasMeaningful = session.chats.some(msg => {
-    const body =
-      typeof msg.content === "string" ? msg.content.trim().toLowerCase() : "";
+function checkChat(chats) {
+  const hasMeaningful = chats.some(source => {
+    const body = source.text.trim().toLowerCase();
     return body.length >= MIN_MESSAGE_LENGTH && !TRIVIAL_MESSAGES.has(body);
   });
   if (!hasMeaningful) {

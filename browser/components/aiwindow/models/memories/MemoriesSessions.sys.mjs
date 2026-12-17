@@ -23,10 +23,10 @@ import {
  * time, so the model sees browsing context and chat context that occurred
  * together in time as one bundle.
  *
- * Source IDs are tracked separately by sources (`history_source_ids` for
- * `url_hash` values, `conversation_source_ids` for `convId` values) so a
- * revocation hook can match the right kind of ID when the user deletes
- * history or a conversation.
+ * Browsing sources carry `url_hash` and chat sources carry `conv_id`, so a
+ * memory can record `history_source_ids` and `conversation_source_ids`
+ * separately and a revocation hook can match the right kind of ID when the
+ * user deletes history or a conversation.
  *
  * This function is pure: it does not read prefs. Callers gate via
  * `MemoriesManager.shouldEnableMemoriesFromSchedulers` and pass `[]` for

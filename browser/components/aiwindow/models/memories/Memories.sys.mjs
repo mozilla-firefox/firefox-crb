@@ -6,14 +6,14 @@
  * This module defines functions to generate, filter, and merge memories.
  *
  * The primary method is `runSessionMemoryPipeline`, which orchestrates the
- * pipeline over a batch of unified session bundles:
+ * pipeline over a batch of finalized V2 Actions:
  * 1. Generates initial memories in batches of up to MAX_RECORDS_PER_BATCH records
  * 2. Filters out low-quality (generic/ephemeral) AND sensitive memories (one global call)
  * 3. Returns the final memory objects plus the watermark the caller should advance to
  *
  * `runSessionMemoryPipeline` requires:
  * 1. `conversation`: a Conversation instance, reused across every LLM call (each step clears messages before setSystemMessage / addUserMessage)
- * 2. `sessions`: gate-filtered session bundles
+ * 2. `sessions`: gate-filtered V2 Actions
  */
 
 import {
@@ -130,7 +130,7 @@ export function setGenerationRunError(stats, stage, error) {
  * it would only wedge the pipeline.
  *
  * @param {Conversation} conversation           Conversation reused across the pipeline (cleared between calls)
- * @param {Array<object>} sessions              Session bundles gated by the caller
+ * @param {Array<object>} sessions              Actions gated by the caller
  * @param {object} [opts]
  * @param {number} [opts.batchSize]             Record limit for a multi-session batch
  * @param {number} [opts.maxBatchRetries]       Max retries per batch per generation call
@@ -138,7 +138,7 @@ export function setGenerationRunError(stats, stage, error) {
  * @param {MemoriesGenerationRunStats} [opts.stats] Stats object to record telemetry information
  * @returns {Promise<{memories: Array<object>, processedThroughMs: number}>}
  *   `memories` is the final list of generated, filtered objects.
- *   `processedThroughMs` is the max `session_end_ms` the caller should
+ *   `processedThroughMs` is the max `ended_at` the caller should
  *   advance its watermark to: the latest chunk that either succeeded or failed
  *   deterministically.
  * @throws Re-throws a 429 (rate limit) error from any LLM call so the caller can
@@ -166,7 +166,7 @@ export async function runSessionMemoryPipeline(
     let records = 0;
     do {
       const session = sessions[i];
-      const size = session.events.length;
+      const size = session.sources.length;
       if (batch.length && records + size > batchSize) {
         break;
       }
@@ -175,7 +175,7 @@ export async function runSessionMemoryPipeline(
       i++;
     } while (i < sessions.length);
     const batchMaxEndMs = batch.reduce(
-      (max, session) => Math.max(max, session.session_end_ms),
+      (max, session) => Math.max(max, session.ended_at),
       0
     );
 
@@ -449,31 +449,33 @@ export function getFormattedMemoryAttributeList(attributeName) {
  * session is omitted. Source IDs are intentionally NOT rendered: they stay client-side
  * and are never sent to the LLM.
  *
- * @param {Array<object>} sessions  Session bundles produced by `buildSessions`
+ * @param {Array<object>} sessions  The Actions to render.
  * @returns {string}                Prompt-ready text, one block per session
  */
 export function renderSessionsForPrompt(sessions) {
   const lines = [];
   sessions.forEach((session, index) => {
-    const date = new Date(session.session_start_ms).toISOString().slice(0, 10);
-    const viewSec = Math.floor(session.total_view_time_ms / 1000);
+    const date = new Date(session.started_at).toISOString().slice(0, 10);
+    const viewSec = Math.floor(session.time_spent / 1000);
     lines.push(
       `id: ${index} (${date}, ${Math.floor(viewSec / 60)}m ${viewSec % 60}s)`
     );
 
-    const seen = new Set();
-    for (const { kind, row } of session.events) {
-      let line;
-      if (kind === "search") {
-        line = renderRecordLine("[s]", row.searchQuery);
-      } else if (kind === "visit") {
-        line = renderRecordLine("[p]", row.title);
-      } else {
-        line = renderRecordLine("[c]", row.content);
+    let previousLine;
+    const sources = session.sources.toSorted(
+      (a, b) => a.anchor_ms - b.anchor_ms
+    );
+    for (const source of sources) {
+      let label = "[p]";
+      if (source.is_search) {
+        label = "[s]";
+      } else if (source.source_type === "chat_message") {
+        label = "[c]";
       }
-      if (line && !seen.has(line)) {
+      const line = renderRecordLine(label, source.text);
+      if (line && line !== previousLine) {
         lines.push(line);
-        seen.add(line);
+        previousLine = line;
       }
     }
     lines.push("---");
@@ -553,7 +555,7 @@ function sanitizeMemory(memory) {
  * each cited session is credited to the memory.
  *
  * @param {*} evidence  Model citations, expected to be zero-based batch indices
- * @param {Array<object>} sessions        The batch's session bundles from `buildSessions`
+ * @param {Array<object>} sessions        The batch's Actions.
  * @returns {?{history_source_ids: Array<string|number>, conversation_source_ids: Array<string>}}
  *   Null when no index names a session in the batch.
  */
@@ -569,10 +571,17 @@ function attributeSourceIds(evidence, sessions) {
   if (!cited.length) {
     return null;
   }
+  const sources = cited.flatMap(session => session.sources);
   return {
-    history_source_ids: [...new Set(cited.flatMap(s => s.history_source_ids))],
+    history_source_ids: [
+      ...new Set(
+        sources.map(source => source.url_hash).filter(id => id != null)
+      ),
+    ],
     conversation_source_ids: [
-      ...new Set(cited.flatMap(s => s.conversation_source_ids)),
+      ...new Set(
+        sources.map(source => source.conv_id).filter(id => id != null)
+      ),
     ],
   };
 }
