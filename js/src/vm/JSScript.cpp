@@ -688,10 +688,9 @@ ScriptSourceObject* ScriptSourceObject::create(JSContext* cx,
   // The matching decref is in ScriptSourceObject::finalize.
   obj->initReservedSlot(SOURCE_SLOT, PrivateValue(do_AddRef(source).take()));
 
-  // The slots below should be populated by a call to initFromOptions. Poison
-  // them.
+  // The slot below should be populated by a call to initFromOptions. Poison
+  // it.
   obj->initReservedSlot(ELEMENT_PROPERTY_SLOT, MagicValue(JS_GENERIC_MAGIC));
-  obj->initReservedSlot(INTRODUCTION_SCRIPT_SLOT, MagicValue(JS_GENERIC_MAGIC));
 
   obj->initReservedSlot(STENCILS_SLOT, UndefinedValue());
 
@@ -744,8 +743,6 @@ bool ScriptSourceObject::initFromOptions(
   cx->releaseCheck(source);
   MOZ_ASSERT(
       source->getReservedSlot(ELEMENT_PROPERTY_SLOT).isMagic(JS_GENERIC_MAGIC));
-  MOZ_ASSERT(source->getReservedSlot(INTRODUCTION_SCRIPT_SLOT)
-                 .isMagic(JS_GENERIC_MAGIC));
   MOZ_ASSERT(source->hasSource());
 
   if (!MaybeValidateFilename(cx, source, options)) {
@@ -756,17 +753,10 @@ bool ScriptSourceObject::initFromOptions(
     return true;
   }
 
-  // Initialize the element attribute slot and introduction script slot
-  // this marks the SSO as initialized for asserts.
-
+  // Initialize the element attribute slot. This marks the SSO as initialized
+  // for asserts.
   RootedString elementAttributeName(cx);
-  if (!initElementProperties(cx, source, elementAttributeName)) {
-    return false;
-  }
-
-  source->setReservedSlot(INTRODUCTION_SCRIPT_SLOT, UndefinedValue());
-
-  return true;
+  return initElementProperties(cx, source, elementAttributeName);
 }
 
 /* static */
