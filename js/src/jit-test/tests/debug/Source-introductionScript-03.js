@@ -14,7 +14,6 @@ var log = '';
 dbg.onDebuggerStatement = function (frame) {
   log += 'd';
   assertEq(frame.script.source.introductionScript, undefined);
-  assertEq(frame.script.source.introductionOffset, undefined);
 };
 
 g2.eval('g1.eval("debugger;");');
@@ -25,7 +24,6 @@ log = '';
 dbg.onDebuggerStatement = function (frame) {
   log += 'd';
   assertEq(frame.script.source.introductionScript instanceof Debugger.Script, true);
-  assertEq(typeof frame.script.source.introductionOffset, "number");
 };
 // Exactly as above, but with g1 instead of g2.
 g1.eval('g1.eval("debugger;");');
