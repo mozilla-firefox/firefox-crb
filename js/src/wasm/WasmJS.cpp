@@ -76,7 +76,6 @@
 #include "gc/GCContext-inl.h"
 #include "gc/StableCellHasher-inl.h"
 #include "vm/ArrayBufferObject-inl.h"
-#include "vm/EnvironmentObject-inl.h"
 #include "vm/JSObject-inl.h"
 #include "vm/NativeObject-inl.h"
 #include "wasm/WasmInstance-inl.h"
@@ -1191,10 +1190,8 @@ bool js::WasmModuleExecute(JSContext* cx, Handle<ModuleObject*> record) {
       MOZ_ASSERT(env);
 
       // Step 9.9.2. Let v be ? env.GetBindingValue(resolvedName, true).
-      mozilla::Maybe<PropertyInfo> prop = env->lookup(cx, resolvedName);
-      MOZ_ASSERT(prop.isSome());
       RootedValue v(cx);
-      if (!env->getBindingValue(cx, prop->slot(), &v)) {
+      if (!GetProperty(cx, env, env, resolvedName, &v)) {
         return false;
       }
       if (v.isMagic(JS_UNINITIALIZED_LEXICAL)) {
