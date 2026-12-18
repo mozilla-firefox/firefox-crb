@@ -42,9 +42,9 @@
 #define REQUESTED_LOCALES_PREF "intl.locale.requested"
 #define WEB_EXPOSED_LOCALES_PREF "intl.locale.privacy.web_exposed"
 
-static const char* kObservedPrefs[] = {REQUESTED_LOCALES_PREF,
-                                       WEB_EXPOSED_LOCALES_PREF,
-                                       PSEUDO_LOCALE_PREF, nullptr};
+static const char* kObservedPrefs[] = {
+    REQUESTED_LOCALES_PREF, WEB_EXPOSED_LOCALES_PREF, PSEUDO_LOCALE_PREF,
+    ACCEPT_LANGUAGES_PREF, nullptr};
 
 using namespace mozilla::intl::ffi;
 using namespace mozilla::intl;
@@ -184,6 +184,8 @@ LocaleService* LocaleService::GetInstance() {
         obs->AddObserver(sInstance, INTL_SYSTEM_LOCALES_CHANGED, true);
         obs->AddObserver(sInstance, NS_XPCOM_SHUTDOWN_OBSERVER_ID, true);
       }
+    } else {
+      Preferences::AddWeakObserver(sInstance, ACCEPT_LANGUAGES_PREF);
     }
     // DOM might use ICUUtils and LocaleService during UnbindFromTree by
     // final cycle collection.
@@ -219,6 +221,7 @@ void LocaleService::AssignAppLocales(const nsTArray<nsCString>& aAppLocales) {
 
   mAppLocales = aAppLocales.Clone();
   NotifyAppLocaleChanged();
+  WebLocalesChanged();
 }
 
 void LocaleService::AssignRequestedLocales(
@@ -259,6 +262,23 @@ void LocaleService::WebExposedLocalesChanged() {
   }
 }
 
+void LocaleService::WebLocalesChanged() {
+  nsTArray<nsCString> newLocales;
+  ReadAcceptLanguages(newLocales);
+  if (mWebLocales == newLocales) {
+    return;
+  }
+  bool hadCachedLocales = !mWebLocales.IsEmpty();
+  mWebLocales = std::move(newLocales);
+  if (!hadCachedLocales) {
+    return;
+  }
+  nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService();
+  if (obs) {
+    obs->NotifyObservers(nullptr, "intl:web-locales-changed", nullptr);
+  }
+}
+
 void LocaleService::LocalesChanged() {
   MOZ_ASSERT(mIsServer, "This should only be called in the server mode.");
 
@@ -273,6 +293,7 @@ void LocaleService::LocalesChanged() {
   if (mAppLocales != newLocales) {
     mAppLocales = std::move(newLocales);
     NotifyAppLocaleChanged();
+    WebLocalesChanged();
   }
 }
 
@@ -300,7 +321,11 @@ bool LocaleService::IsAppLocaleRTL() {
 NS_IMETHODIMP
 LocaleService::Observe(nsISupports* aSubject, const char* aTopic,
                        const char16_t* aData) {
-  MOZ_ASSERT(mIsServer, "This should only be called in the server mode.");
+  if (!mIsServer) {
+    // Client instances only observe the accept-languages pref.
+    WebLocalesChanged();
+    return NS_OK;
+  }
 
   if (!strcmp(aTopic, INTL_SYSTEM_LOCALES_CHANGED)) {
     RequestedLocalesChanged();
@@ -317,6 +342,8 @@ LocaleService::Observe(nsISupports* aSubject, const char* aTopic,
       WebExposedLocalesChanged();
     } else if (pref.EqualsLiteral(PSEUDO_LOCALE_PREF)) {
       NotifyAppLocaleChanged();
+    } else if (pref.EqualsLiteral(ACCEPT_LANGUAGES_PREF)) {
+      WebLocalesChanged();
     }
   }
 
@@ -759,8 +786,7 @@ LocaleService::GetInsertSeparatorBeforeAccesskeys(bool* aRetVal) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-LocaleService::GetAcceptLanguages(nsTArray<nsCString>& aRetVal) {
+void LocaleService::ReadAcceptLanguages(nsTArray<nsCString>& aRetVal) {
   nsAutoCString acceptLang;
 
   // if there is a user (or locked) value, use it
@@ -801,6 +827,14 @@ LocaleService::GetAcceptLanguages(nsTArray<nsCString>& aRetVal) {
 
   MOZ_ASSERT(!aRetVal.IsEmpty(),
              "The accept-languages value should never be empty.");
+}
+
+NS_IMETHODIMP
+LocaleService::GetAcceptLanguages(nsTArray<nsCString>& aRetVal) {
+  ReadAcceptLanguages(aRetVal);
+  if (mWebLocales.IsEmpty()) {
+    mWebLocales = aRetVal.Clone();
+  }
   return NS_OK;
 }
 
