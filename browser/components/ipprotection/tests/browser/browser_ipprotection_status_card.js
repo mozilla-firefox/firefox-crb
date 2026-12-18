@@ -643,6 +643,10 @@ add_task(async function test_unlimited_bandwidth_promo() {
     "ipprotection-unlimited-bandwidth-promo",
     "Promo string should be shown"
   );
+  Assert.ok(
+    content.shadowRoot.querySelector(".unlimited-bandwidth-icon"),
+    "Unlimited icon should be shown"
+  );
   Assert.deepEqual(
     JSON.parse(bandwidthEl.getAttribute("data-l10n-args")),
     { endDate: new Date(2027, 0, 31).getTime() },
@@ -680,6 +684,10 @@ add_task(async function test_unlimited_bandwidth_upgraded() {
     bandwidthEl.getAttribute("data-l10n-id"),
     "ipprotection-unlimited-bandwidth-upgraded",
     "Upgraded string should be shown"
+  );
+  Assert.ok(
+    content.shadowRoot.querySelector(".unlimited-bandwidth-icon"),
+    "Unlimited icon should be shown"
   );
   Assert.ok(
     !bandwidthEl.hasAttribute("data-l10n-args"),

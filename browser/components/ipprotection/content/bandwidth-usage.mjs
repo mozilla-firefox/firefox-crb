@@ -57,6 +57,13 @@ export default class BandwidthUsageCustomElement extends MozLitElement {
     return (this.max - this.remaining) / BANDWIDTH.BYTES_IN_GB;
   }
 
+  get showWarning() {
+    return (
+      this.remaining > 0 &&
+      this.remaining / this.max <= BANDWIDTH.SECOND_THRESHOLD
+    );
+  }
+
   get remainingRounded() {
     return formatRemainingBandwidth(this.remaining).value;
   }
@@ -148,14 +155,23 @@ export default class BandwidthUsageCustomElement extends MozLitElement {
     }
 
     if (this.remaining > 0) {
-      return html`<span
-        id="progress-description"
-        data-l10n-id=${this.bandwidthLeftThisMonthDataL10nId}
-        data-l10n-args=${JSON.stringify({
-          usageLeft: this.remainingRounded,
-          maxUsage: this.maxGB,
-        })}
-      ></span>`;
+      const warningIcon = this.showWarning
+        ? html`<img
+            id="bandwidth-warning-icon"
+            src="chrome://global/skin/icons/warning.svg"
+            role="presentation"
+          />`
+        : null;
+
+      return html`${warningIcon}
+        <span
+          id="progress-description"
+          data-l10n-id=${this.bandwidthLeftThisMonthDataL10nId}
+          data-l10n-args=${JSON.stringify({
+            usageLeft: this.remainingRounded,
+            maxUsage: this.maxGB,
+          })}
+        ></span>`;
     }
 
     return html`<span

@@ -8,6 +8,23 @@
   --progress-color: var(--icon-color-success);
 }
 
+:host([numeric]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+}
+
+#bandwidth-warning-icon {
+  flex-shrink: 0;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  -moz-context-properties: fill;
+  fill: var(--icon-color-warning);
+  /* Match the inset of icons inside the bordered moz-buttons below. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-inline-start: var(--border-width);
+}
+
 .container {
   display: flex;
   flex-direction: column;
@@ -47,7 +64,7 @@
   }
 }
 
-#progress-description {
+.container #progress-description {
   margin-block-start: var(--space-small);
 }
 
