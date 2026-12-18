@@ -636,7 +636,7 @@ function checkBandwidth(bandwidthEl, bandwidthUsage) {
 
 function getBandwidthElement(content) {
   return content.shadowRoot.querySelector(
-    "bandwidth-usage, .unlimited-bandwidth"
+    "bandwidth-usage, .unlimited-bandwidth-label"
   );
 }
 
