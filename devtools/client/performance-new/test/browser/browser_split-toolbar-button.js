@@ -22,9 +22,14 @@ function forceFocus(elem) {
 }
 
 async function waitForProfileAndCloseTab() {
-  await waitUntil(
+  info("Waiting until the profiler is no longer paused");
+  // The button stays disabled while the profile is gathered, which can take
+  // longer than the default mutation timeout on slow builds such as TSan.
+  await BrowserTestUtils.waitForMutationCondition(
+    button,
+    { attributeFilter: ["disabled"] },
     () => !button.disabled,
-    "Waiting until the profiler is no longer paused"
+    { timeout: Infinity }
   );
 
   await checkTabLoadedProfile({
