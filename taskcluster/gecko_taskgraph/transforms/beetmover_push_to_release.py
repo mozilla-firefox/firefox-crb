@@ -11,6 +11,8 @@ from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import Schema, taskref_or_string_msgspec
 
 from gecko_taskgraph.transforms.task import TaskDescriptionSchema
+from gecko_taskgraph.util.partner_releases import PARTNER_PUSH_KIND
+from gecko_taskgraph.util.partners import get_partner_config_to_publish
 from gecko_taskgraph.util.scriptworker import (
     add_scope_prefix,
     get_beetmover_bucket_scope,
@@ -40,17 +42,22 @@ transforms.add_validate(BeetmoverPushToReleaseDescriptionSchema)
 
 @transforms.add
 def make_beetmover_push_to_release_description(config, jobs):
+    partner_push = config.kind == PARTNER_PUSH_KIND
+    if partner_push and not get_partner_config_to_publish(config):
+        return
+
     for job in jobs:
         treeherder = job.get("treeherder", {})
-        treeherder.setdefault("symbol", "Rel(BM-C)")
+        treeherder.setdefault("symbol", "Rel(BM-CP)" if partner_push else "Rel(BM-C)")
         treeherder.setdefault("tier", 1)
         treeherder.setdefault("kind", "build")
         treeherder.setdefault("platform", job["treeherder-platform"])
 
         label = job["name"]
-        description = "Beetmover push to release for '{product}'".format(
-            product=job["product"]
-        )
+        if partner_push:
+            description = "Push Firefox partner builds to releases"
+        else:
+            description = f"Beetmover push to release for '{job['product']}'"
 
         bucket_scope = get_beetmover_bucket_scope(config)
         action_scope = add_scope_prefix(config, "beetmover:action:push-to-releases")

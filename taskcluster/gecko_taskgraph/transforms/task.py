@@ -49,7 +49,8 @@ from gecko_taskgraph.util.attributes import TRUNK_PROJECTS
 from gecko_taskgraph.util.chunking import TEST_VARIANTS
 from gecko_taskgraph.util.hash import hash_path
 from gecko_taskgraph.util.partner_releases import (
-    PARTNER_BEETMOVER_KINDS,
+    PARTNER_PUSH_KIND,
+    filter_partner_upload_dependencies,
     get_partner_upload_tasks,
 )
 from gecko_taskgraph.util.partners import get_partner_config_to_publish
@@ -1123,18 +1124,22 @@ def build_beetmover_push_to_release_payload(config, task, task_def):
         "version": release_config["version"],
         "build_number": release_config["build_number"],
     }
-    if worker["product"] == "firefox":
+
+    if config.kind == PARTNER_PUSH_KIND:
         task_def["payload"]["partner_config"] = get_partner_config_to_publish(config)
+        dependencies = task.get("dependencies", {})
+        filter_partner_upload_dependencies(config, dependencies)
         uploads = get_partner_upload_tasks(
             config.params["release_partner_config"] or {}
         )
         if uploads:
-            dependencies = task.get("dependencies", {})
-            for name, label in list(dependencies.items()):
-                dependency = config.kind_dependencies_tasks.get(label)
-                if dependency and dependency.kind in PARTNER_BEETMOVER_KINDS:
-                    del dependencies[name]
             task_def.setdefault("dependencies", []).extend(uploads)
+
+        if config.params.get("target_tasks_method") == "push_partner":
+            # A label dependency would pull the completed push's entire graph back in.
+            dependencies.pop("firefox-push-to-release")
+            completed_push = config.params["existing_tasks"]["firefox-push-to-release"]
+            task_def.setdefault("dependencies", []).append(completed_push)
 
 
 class BeetmoverImportFromGcsSchema(Schema, forbid_unknown_fields=False, kw_only=True):
