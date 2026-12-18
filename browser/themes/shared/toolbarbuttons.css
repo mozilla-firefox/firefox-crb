@@ -29,7 +29,6 @@
   }
   &:where([uidensity="compact"]) {
     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
-    --bookmark-block-padding: 1px;
   }
   &:where([mini-window]) {
     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
@@ -490,8 +489,14 @@ toolbar .toolbaritem-combined-buttons {
 
 #personal-toolbar-empty-description,
 toolbarbutton.bookmark-item:not(.subviewbutton) {
-  margin: 2px;
+  margin: 0 2px 4px;
   padding: var(--bookmark-block-padding) 4px;
+
+  @media not -moz-pref("sidebar.verticalTabs") {
+    :root[uidensity="compact"] & {
+      margin-block-end: 3px;
+    }
+  }
 }
 
 #PersonalToolbar {
@@ -574,7 +579,7 @@ toolbarbutton.bookmark-item:not(.subviewbutton) {
 
   /* Ensure that the description is always at least as big as a bookmarks item,
    * where its icon is 16px (which may be more than inline text height); */
-  min-height: calc(16px + 2 * var(--bookmark-block-padding));
+  min-height: calc(var(--size-item-small) + 2 * var(--bookmark-block-padding));
 }
 
 #bookmarks-toolbar-placeholder {
