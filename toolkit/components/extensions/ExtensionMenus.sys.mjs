@@ -224,6 +224,19 @@ class ExtensionMenusStore {
     await this.#store.delete(extensionId);
     this.#notifyPersistedMenusUpdatedForTesting(extensionId);
   }
+
+  async uninitForTest() {
+    if (!this.#initPromise) {
+      return;
+    }
+    try {
+      await this.#initPromise;
+      await this.#store?.close();
+    } finally {
+      this.#store = null;
+      this.#initPromise = null;
+    }
+  }
 }
 
 let store = new ExtensionMenusStore();
@@ -559,8 +572,10 @@ export const ExtensionMenus = {
     return store;
   },
 
-  _recreateStoreForTesting() {
+  async _recreateStoreForTesting() {
+    const oldStore = store;
     store = new ExtensionMenusStore();
+    await oldStore.uninitForTest();
     return store;
   },
 
