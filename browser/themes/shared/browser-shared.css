@@ -966,6 +966,13 @@ toolbarpaletteitem > #personal-bookmarks > #PlacesToolbar,
   flex-wrap: wrap;
 }
 
+/* A website in the tab sharing infobar isn't a link while its tab is selected. */
+notification-message[value="webrtc-sharing-tab"] > [slot="message"] > a:not([href]) {
+  color: inherit;
+  cursor: inherit;
+  text-decoration: none;
+}
+
 notification-message img.inline-icon {
   vertical-align: middle;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */

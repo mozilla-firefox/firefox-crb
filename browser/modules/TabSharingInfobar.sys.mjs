@@ -28,12 +28,14 @@ export class TabSharingInfobar {
   constructor(window) {
     this.#window = window;
     lazy.webrtcUI.on("tab-share-changed", this.#onTabShareChanged);
+    window.gBrowser.tabContainer.addEventListener("TabSelect", this);
     this.update();
   }
 
   destroy() {
     this.#destroyed = true;
     lazy.webrtcUI.off("tab-share-changed", this.#onTabShareChanged);
+    this.#window.gBrowser?.tabContainer.removeEventListener("TabSelect", this);
     this.#updateCount++;
     this.#removeNotification();
   }
@@ -42,6 +44,27 @@ export class TabSharingInfobar {
   // change when a tab moves to another window, so this isn't cached.
   get #share() {
     return lazy.webrtcUI.getTabShares()[0];
+  }
+
+  handleEvent(event) {
+    switch (event.type) {
+      case "TabSelect":
+        this.update();
+        break;
+      case "click": {
+        let link = event.target.closest("a[href]");
+        let share = this.#share;
+        if (link && share) {
+          event.preventDefault();
+          this.#selectTab(
+            link.dataset.l10nName == "shared-tab"
+              ? share.sharedBrowser
+              : share.sharingBrowser
+          );
+        }
+        break;
+      }
+    }
   }
 
   /**
@@ -59,7 +82,7 @@ export class TabSharingInfobar {
       return;
     }
     let { sharedBrowser, sharingBrowser } = share;
-    let { document, gNotificationBox } = this.#window;
+    let { document, gBrowser, gNotificationBox } = this.#window;
 
     if (!this.#notification) {
       let notification = await gNotificationBox.appendNotification(
@@ -94,11 +117,38 @@ export class TabSharingInfobar {
         sharingBrowser.currentURI
       ),
     });
+    let { selectedBrowser } = gBrowser;
+    // Each website links to its tab, unless that's the tab the user is on.
+    for (let [name, browser] of [
+      ["shared-tab", sharedBrowser],
+      ["sharing-tab", sharingBrowser],
+    ]) {
+      // A localization may have left a website out of the message.
+      let link = message.querySelector(`a[data-l10n-name='${name}']`);
+      if (!link) {
+        continue;
+      }
+      if (browser == selectedBrowser) {
+        link.removeAttribute("href");
+      } else {
+        link.setAttribute("href", "#");
+      }
+    }
+  }
+
+  #selectTab(browser) {
+    let win = browser.documentGlobal;
+    let tab = win.gBrowser?.getTabForBrowser(browser);
+    if (tab) {
+      win.gBrowser.selectedTab = tab;
+      win.focus();
+    }
   }
 
   #createMessage() {
     let message = this.#window.document.createElement("span");
     message.slot = "message";
+    message.addEventListener("click", this);
     for (let name of ["shared-tab", "sharing-tab"]) {
       let link = this.#window.document.createElement("a");
       link.dataset.l10nName = name;
