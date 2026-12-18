@@ -17,7 +17,7 @@ assertEq(getDefaultLocale() === "en-US", true);
 assertEq(getRealmLocale(), "en-US");
 
 // Ensure case mapping fuse is intact.
-assertEq(getFuseState().DefaultLocaleHasDefaultCaseMappingFuse.intact, true);
+assertEq(getFuseState().LocalesHaveDefaultCaseMappingFuse.intact, true);
 
 // Run default case mapping test.
 testDefaultCaseMapping();
@@ -28,7 +28,7 @@ assertEq(getDefaultLocale(), "fr-FR");
 assertEq(getRealmLocale(), "fr-FR");
 
 // Ensure case mapping fuse is still intact.
-assertEq(getFuseState().DefaultLocaleHasDefaultCaseMappingFuse.intact, true);
+assertEq(getFuseState().LocalesHaveDefaultCaseMappingFuse.intact, true);
 
 // Run default case mapping test again.
 testDefaultCaseMapping();
@@ -39,7 +39,7 @@ assertEq(getDefaultLocale(), "tr-TR");
 assertEq(getRealmLocale(), "tr-TR");
 
 // Case mapping fuse is no longer intact.
-assertEq(getFuseState().DefaultLocaleHasDefaultCaseMappingFuse.intact, false);
+assertEq(getFuseState().LocalesHaveDefaultCaseMappingFuse.intact, false);
 
 testTurkishCaseMapping();
 
@@ -49,7 +49,7 @@ assertEq(getDefaultLocale(), "en-US");
 assertEq(getRealmLocale(), "en-US");
 
 // Fuse is still popped.
-assertEq(getFuseState().DefaultLocaleHasDefaultCaseMappingFuse.intact, false);
+assertEq(getFuseState().LocalesHaveDefaultCaseMappingFuse.intact, false);
 
 // Run default case mapping test.
 testDefaultCaseMapping();

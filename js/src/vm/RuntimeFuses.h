@@ -36,11 +36,8 @@ class HasSeenArrayExceedsInt32LengthFuse final
   void popFuse(JSContext* cx) override;
 };
 
-class DefaultLocaleHasDefaultCaseMappingFuse final
-    : public InvalidatingRuntimeFuse {
-  const char* name() override {
-    return "DefaultLocaleHasDefaultCaseMappingFuse";
-  }
+class LocalesHaveDefaultCaseMappingFuse final : public InvalidatingRuntimeFuse {
+  const char* name() override { return "LocalesHaveDefaultCaseMappingFuse"; }
 
   bool checkInvariant(JSContext* cx) override;
 
@@ -51,8 +48,7 @@ class DefaultLocaleHasDefaultCaseMappingFuse final
 #define FOR_EACH_RUNTIME_FUSE(FUSE)                                            \
   FUSE(HasSeenObjectEmulateUndefinedFuse, hasSeenObjectEmulateUndefinedFuse)   \
   FUSE(HasSeenArrayExceedsInt32LengthFuse, hasSeenArrayExceedsInt32LengthFuse) \
-  FUSE(DefaultLocaleHasDefaultCaseMappingFuse,                                 \
-       defaultLocaleHasDefaultCaseMappingFuse)
+  FUSE(LocalesHaveDefaultCaseMappingFuse, localesHaveDefaultCaseMappingFuse)
 
 struct RuntimeFuses {
   RuntimeFuses() = default;

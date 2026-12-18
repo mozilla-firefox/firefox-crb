@@ -40,12 +40,14 @@ void XPCLocaleObserver::Init() {
       mozilla::services::GetObserverService();
 
   observerService->AddObserver(this, "intl:app-locales-changed", false);
+  observerService->AddObserver(this, "intl:web-locales-changed", false);
 }
 
 NS_IMETHODIMP
 XPCLocaleObserver::Observe(nsISupports* aSubject, const char* aTopic,
                            const char16_t* aData) {
-  if (!strcmp(aTopic, "intl:app-locales-changed")) {
+  if (!strcmp(aTopic, "intl:app-locales-changed") ||
+      !strcmp(aTopic, "intl:web-locales-changed")) {
     JSRuntime* rt = CycleCollectedJSRuntime::Get()->Runtime();
     if (!xpc_LocalizeRuntime(rt)) {
       return NS_ERROR_OUT_OF_MEMORY;
@@ -122,11 +124,18 @@ bool xpc_LocalizeRuntime(JSRuntime* rt) {
     JS_SetLocaleCallbacks(rt, new XPCLocaleCallbacks());
   }
 
-  // Set the default locale from the regional prefs locale.
+  // Set the default locale from the web content locale.
+  nsTArray<nsCString> webLocales;
+  LocaleService::GetInstance()->GetAcceptLanguages(webLocales);
+  MOZ_ASSERT(!webLocales.IsEmpty());
+  bool defaultSet = JS_SetDefaultLocale(rt, webLocales[0].get());
+
+  // Set the system locale from the regional prefs locale.
   nsAutoCString rpLocale;
   LocaleService::GetInstance()->GetRegionalPrefsLocale(rpLocale);
+  bool systemSet = JS_SetSystemLocale(rt, rpLocale.get());
 
-  return JS_SetDefaultLocale(rt, rpLocale.get());
+  return defaultSet && systemSet;
 }
 
 void xpc_DelocalizeRuntime(JSRuntime* rt) {

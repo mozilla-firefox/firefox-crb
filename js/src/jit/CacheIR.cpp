@@ -8704,7 +8704,7 @@ AttachDecision InlinableNativeIRGenerator::tryAttachStringToLocaleLowerCase() {
   // Default case mapping fuse must still be intact.
   if (!cx_->runtime()
            ->runtimeFuses.ref()
-           .defaultLocaleHasDefaultCaseMappingFuse.intact()) {
+           .localesHaveDefaultCaseMappingFuse.intact()) {
     return AttachDecision::NoAction;
   }
 
@@ -8720,7 +8720,7 @@ AttachDecision InlinableNativeIRGenerator::tryAttachStringToLocaleLowerCase() {
 
   // Guard runtime default locale uses default case mapping.
   writer.guardRuntimeFuse(
-      RuntimeFuses::FuseIndex::DefaultLocaleHasDefaultCaseMappingFuse);
+      RuntimeFuses::FuseIndex::LocalesHaveDefaultCaseMappingFuse);
 
   // Return string converted to lower-case.
   writer.stringToLowerCaseResult(strId);
@@ -8753,7 +8753,7 @@ AttachDecision InlinableNativeIRGenerator::tryAttachStringToLocaleUpperCase() {
   // Default case mapping fuse must still be intact.
   if (!cx_->runtime()
            ->runtimeFuses.ref()
-           .defaultLocaleHasDefaultCaseMappingFuse.intact()) {
+           .localesHaveDefaultCaseMappingFuse.intact()) {
     return AttachDecision::NoAction;
   }
 
@@ -8769,7 +8769,7 @@ AttachDecision InlinableNativeIRGenerator::tryAttachStringToLocaleUpperCase() {
 
   // Guard runtime default locale uses default case mapping.
   writer.guardRuntimeFuse(
-      RuntimeFuses::FuseIndex::DefaultLocaleHasDefaultCaseMappingFuse);
+      RuntimeFuses::FuseIndex::LocalesHaveDefaultCaseMappingFuse);
 
   // Return string converted to upper-case.
   writer.stringToUpperCaseResult(strId);

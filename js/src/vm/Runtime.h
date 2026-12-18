@@ -667,6 +667,9 @@ struct JSRuntime {
   /* Default locale for Internationalization API */
   js::MainThreadData<js::LanguageId> defaultLocale;
 
+  /* System locale for Internationalization API */
+  js::MainThreadData<js::LanguageId> systemLocale;
+
   /* If true, new scripts must be created with PC counter information. */
   js::MainThreadOrIonCompileData<bool> profilingScripts;
 
@@ -744,6 +747,7 @@ struct JSRuntime {
   //-------------------------------------------------------------------------
 
   void setDefaultLocale(js::LanguageId locale);
+  void setSystemLocale(js::LanguageId locale);
 
  public:
   /*
@@ -779,6 +783,25 @@ struct JSRuntime {
   js::LanguageId getDefaultLocaleIfInitialized() const {
     return defaultLocale.ref();
   }
+
+  /*
+   * Set the default locale for the ECMAScript Internationalization API
+   * for system/privileged contexts, overriding the default locale.
+   *
+   * The locale string remains owned by the caller.
+   *
+   * A null-pointer input is ignored.
+   */
+  bool setSystemLocale(const char* locale);
+
+  /*
+   * Gets the current system locale.
+   *
+   * The returned locale is canonicalized, but not necessarily an available
+   * locale for the ECMA-402 Intl API. `intl::GlobalIntlData::defaultLocale()`
+   * returns the *actual* default locale used for `Intl` objects.
+   */
+  js::LanguageId getSystemLocale() const { return systemLocale.ref(); }
 
   /* Garbage collector state. */
   js::gc::GCRuntime gc;
