@@ -498,8 +498,10 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
         parameters["version"] = input["version"]
 
     previous_partner_config = None
+    completed_push = None
     if release_promotion_flavor == "push_firefox_partner":
-        if find_completed_release_push(previous_graph_ids, parameters) is None:
+        completed_push = find_completed_release_push(previous_graph_ids, parameters)
+        if completed_push is None:
             raise ValueError(
                 "Partner publication requires a completed regular Firefox push in previous_graph_ids"
             )
@@ -520,6 +522,8 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     parameters["existing_tasks"] = find_existing_tasks_from_previous_kinds(
         combined_full_task_graph, previous_graph_ids, rebuild_kinds
     )
+    if completed_push:
+        parameters["existing_tasks"]["firefox-push-to-release"] = completed_push
     if (
         release_promotion_flavor == "push_firefox_partner"
         or explicit_partner_config is not None

@@ -82,11 +82,13 @@ def test_merge_partner_configs_preserves_unrelated_entries(replace_repack_partne
 
 @pytest.fixture
 def upload_config():
-    checksums = make_task(
-        label="checksums", kind="release-generate-checksums-beetmover"
+    regular_push = make_task(
+        label="firefox-push-to-release",
+        kind="release-beetmover-push-to-release",
+        attributes={"shipping_product": "firefox", "shipping_phase": "push"},
     )
     return FakeTransformConfig(
-        kind="release-beetmover-push-to-release",
+        kind="release-partner-beetmover-push-to-release",
         params={
             "target_tasks_method": "push_desktop",
             "release_partner_config": {
@@ -104,15 +106,21 @@ def upload_config():
             },
             "release_partners": [],
         },
-        kind_dependencies_tasks={"checksums": checksums},
+        kind_dependencies_tasks={regular_push.label: regular_push},
     )
 
 
-def test_push_uses_recorded_upload_ids(upload_config, mocker):
+@pytest.mark.parametrize("method", ["push_desktop", "push_partner"])
+def test_push_uses_recorded_upload_ids(upload_config, mocker, method):
     upload_config.kind_dependencies_tasks["upload"] = make_task(
         label="upload", kind="release-partner-repack-beetmover"
     )
+    upload_config.params["target_tasks_method"] = method
     upload_config.params["existing_tasks"] = {"upload": "uploaded-partner"}
+    if method == "push_partner":
+        upload_config.params["existing_tasks"]["firefox-push-to-release"] = (
+            "completed-push"
+        )
     mocker.patch.object(
         task_transforms,
         "get_release_config",
@@ -120,12 +128,21 @@ def test_push_uses_recorded_upload_ids(upload_config, mocker):
     )
     task = {
         "worker": {"product": "firefox"},
-        "dependencies": {"checksums": "checksums", "upload": "upload"},
+        "dependencies": {
+            "firefox-push-to-release": "firefox-push-to-release",
+            "upload": "upload",
+        },
     }
     result = {}
     task_transforms.build_beetmover_push_to_release_payload(upload_config, task, result)
-    assert task["dependencies"] == {"checksums": "checksums"}
-    assert result["dependencies"] == ["uploaded-partner"]
+    if method == "push_partner":
+        assert task["dependencies"] == {}
+        assert set(result["dependencies"]) == {"uploaded-partner", "completed-push"}
+    else:
+        assert task["dependencies"] == {
+            "firefox-push-to-release": "firefox-push-to-release"
+        }
+        assert result["dependencies"] == ["uploaded-partner"]
     assert result["payload"]["partner_config"] == {
         "release-partner-repack": {
             "acme": {"one": {"build_number": 7, "publish_to_releases": True}}
@@ -143,6 +160,7 @@ def test_unpublished_partner_requires_no_uploads(upload_config):
     entry = config["release-partner-repack"]["acme"]["one"]
     entry["publish_to_releases"] = "false"
     assert get_partner_upload_tasks(config) == []
+    assert not list(make_beetmover_push_to_release_description(upload_config, [{}]))
 
     del entry["upload_tasks"]
     record_partner_upload_tasks(config, {}, {})
@@ -214,18 +232,22 @@ def test_partner_push_requires_completed_regular_push(
 
 @pytest.mark.parametrize(
     "labels",
-    [[], ["firefox-push-to-release"], ["firefox-push-to-release", "checksums"]],
+    [
+        [],
+        ["firefox-partner-push-to-release"],
+        ["firefox-partner-push-to-release", "firefox-push-to-release"],
+    ],
 )
 def test_verify_partner_push_graph(labels):
     from pytest_taskgraph import make_graph
 
     graph = make_graph(*(make_task(label=label) for label in labels))
     params = {"target_tasks_method": "push_partner"}
-    if labels == ["firefox-push-to-release"]:
+    if labels == ["firefox-partner-push-to-release"]:
         verify_partner_push_graph(None, graph, {}, None, params)
     else:
         with pytest.raises(
-            ValueError, match="must schedule only firefox-push-to-release"
+            ValueError, match="must schedule only firefox-partner-push-to-release"
         ):
             verify_partner_push_graph(None, graph, {}, None, params)
 
@@ -242,16 +264,45 @@ def test_push_depends_on_uploads_created_in_the_same_graph(upload_config, mocker
         return_value={"version": "160.0b2", "build_number": 1},
     )
     upload_config.params["target_tasks_method"] = "ship_desktop"
-    upload_config.params["release_partner_config"]["release-partner-repack"]["acme"][
-        "one"
-    ].pop("upload_tasks")
-    upload_config.kind_dependencies_tasks["new-upload"] = make_task(
-        label="new-upload",
-        kind="release-partner-repack-beetmover",
-        attributes={"shipping_product": "firefox", "shipping_phase": "promote"},
-    )
+    config = upload_config.params["release_partner_config"]
+    repacks = config["release-partner-repack"]["acme"]
+    repacks["one"].pop("upload_tasks")
+    repacks["two"] = {**repacks["one"], "publish_to_releases": False}
+    config["release-partner-attribution"] = {
+        "configs": [
+            {
+                "campaign": "ad",
+                "content": "one",
+                "build_number": 3,
+                "publish_to_releases": True,
+            },
+            {
+                "campaign": "ad",
+                "content": "two",
+                "build_number": 3,
+                "publish_to_releases": False,
+            },
+        ]
+    }
+
+    def add_upload(label, kind, *paths):
+        artifacts = [
+            {"locale": f"partner-repacks/{path}/win32/en-US"} for path in paths
+        ]
+        upload_config.kind_dependencies_tasks[label] = make_task(
+            label=label,
+            kind=f"release-partner-{kind}-beetmover",
+            attributes={"shipping_product": "firefox", "shipping_phase": "promote"},
+            task_def={"payload": {"upstreamArtifacts": artifacts}},
+        )
+
+    add_upload("new-upload", "repack", "acme/one/v7")
+    add_upload("old-upload", "repack", "acme/one/v1")
+    add_upload("candidates-only", "repack", "acme/two/v7")
+    add_upload("mixed-attribution", "attribution", "ad/two/v3", "ad/one/v3")
+    add_upload("unpublished-attribution", "attribution", "ad/two/v3")
     job = {
-        "name": "firefox-push-to-release",
+        "name": "firefox-partner-push-to-release",
         "product": "firefox",
         "shipping-product": "firefox",
         "shipping-phase": "push",
@@ -267,13 +318,19 @@ def test_push_depends_on_uploads_created_in_the_same_graph(upload_config, mocker
     task_transforms.build_beetmover_push_to_release_payload(
         upload_config, definition, result
     )
-    assert definition["dependencies"] == {"new-upload": "new-upload"}
-    assert "dependencies" not in result
-    assert result["payload"]["partner_config"] == {
-        "release-partner-repack": {
-            "acme": {"one": {"build_number": 7, "publish_to_releases": True}}
-        }
+    assert definition["dependencies"] == {
+        "firefox-push-to-release": "firefox-push-to-release",
+        "new-upload": "new-upload",
+        "mixed-attribution": "mixed-attribution",
     }
+    assert "dependencies" not in result
+    published = result["payload"]["partner_config"]
+    assert published["release-partner-repack"] == {
+        "acme": {"one": {"build_number": 7, "publish_to_releases": True}}
+    }
+    assert published["release-partner-attribution"]["configs"] == [
+        config["release-partner-attribution"]["configs"][0]
+    ]
 
 
 def test_uploads_with_colliding_labels_keep_distinct_producers(mocker):
@@ -318,11 +375,12 @@ def test_uploads_with_colliding_labels_keep_distinct_producers(mocker):
         record_partner_upload_tasks(config, graph, {"same-label": task_id})
         configs.append(config)
     config = FakeTransformConfig(
+        kind="release-partner-beetmover-push-to-release",
         params={
             "target_tasks_method": "push_desktop",
             "release_partner_config": merge_partner_configs(configs),
             "release_partners": [],
-        }
+        },
     )
     assert get_partner_upload_tasks(config.params["release_partner_config"]) == [
         "first-upload",
