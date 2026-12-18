@@ -8312,7 +8312,7 @@ static bool EvalStencil(JSContext* cx, uint32_t argc, Value* vp) {
   if (useDebugMetadata) {
     instantiateOptions.hideScriptFromDebugger = false;
     if (!JS::UpdateDebugMetadata(cx, script, instantiateOptions, privateValue,
-                                 elementAttributeName, nullptr, nullptr)) {
+                                 elementAttributeName, nullptr)) {
       return false;
     }
   }
@@ -8496,7 +8496,7 @@ static bool EvalStencilXDR(JSContext* cx, uint32_t argc, Value* vp) {
   if (useDebugMetadata) {
     instantiateOptions.hideScriptFromDebugger = false;
     if (!JS::UpdateDebugMetadata(cx, script, instantiateOptions, privateValue,
-                                 elementAttributeName, nullptr, nullptr)) {
+                                 elementAttributeName, nullptr)) {
       return false;
     }
   }

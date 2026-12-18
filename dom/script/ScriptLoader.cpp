@@ -3227,8 +3227,7 @@ nsresult ScriptLoader::FillCompileOptionsForRequest(
   } else {
     introductionType = "injectedScript";
   }
-  aOptions->setIntroductionInfoToCaller(aCx, introductionType,
-                                        aIntroductionScript);
+  aOptions->setIntroductionInfoToCaller(aCx, introductionType);
   aOptions->setFileAndLine(aRequest->mURL.get(),
                            aRequest->GetScriptLoadContext()->mLineNo);
   // The column is only relevant for inline scripts in order for SpiderMonkey to
@@ -3854,8 +3853,7 @@ void ScriptLoader::InstantiateStencil(
     // InstantiateClassicScriptFromAny in ScriptLoader::EvaluateScript.
     JS::Rooted<JS::Value> unused(aCx);
     if (!JS::UpdateDebugMetadata(aCx, aScript, instantiateOptions, unused,
-                                 nullptr, aDebuggerIntroductionScript,
-                                 nullptr)) {
+                                 nullptr, nullptr)) {
       aRv = NS_ERROR_OUT_OF_MEMORY;
     }
   }

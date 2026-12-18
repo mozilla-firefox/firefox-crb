@@ -3122,7 +3122,7 @@ static bool EvaluateInner(JSContext* cx, HandleString code,
     }
 
     if (!JS::UpdateDebugMetadata(cx, script, instantiateOptions, privateValue,
-                                 elementAttributeName, nullptr, nullptr)) {
+                                 elementAttributeName, nullptr)) {
       return false;
     }
 

@@ -649,9 +649,8 @@ class MOZ_STACK_CLASS JS_PUBLIC_API CompileOptions final
   }
 
   // Set introduction information according to any currently executing script.
-  CompileOptions& setIntroductionInfoToCaller(
-      JSContext* cx, const char* introductionType,
-      JS::MutableHandle<JSScript*> introductionScript);
+  CompileOptions& setIntroductionInfoToCaller(JSContext* cx,
+                                              const char* introductionType);
 
   CompileOptions& setDiscardSource() {
     discardSource = true;
