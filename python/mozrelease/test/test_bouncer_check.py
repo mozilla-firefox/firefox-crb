@@ -52,6 +52,38 @@ def test_get_urls():
     ]
 
 
+def test_get_urls_product_locales():
+    config = {
+        "products": {
+            "partner": {
+                "product-name": "Firefox-100.0-acme-acme-001",
+                "platforms": ["win"],
+                "locales": ["en-GB"],
+            },
+        },
+    }
+    urls = list(get_urls(config, "https://b.example/", "100.0", ["en-US"], []))
+    assert urls == [
+        "https://b.example/?product=Firefox-100.0-acme-acme-001&os=win&lang=en-GB",
+    ]
+
+
+def test_parse_args_config_json():
+    args = parse_args(["--config-json", "{}", "--bouncer-prefix", "https://b/"])
+    assert args.config_json == "{}"
+    with pytest.raises(SystemExit):
+        parse_args([
+            "--config",
+            "c.yml",
+            "--config-json",
+            "{}",
+            "--bouncer-prefix",
+            "https://b/",
+        ])
+    with pytest.raises(SystemExit):
+        parse_args(["--bouncer-prefix", "https://b/"])
+
+
 def test_parse_args_defaults():
     args = parse_args(["--config", "c.yml", "--bouncer-prefix", "https://b/"])
     assert args.locales == ["en-US", "de", "it", "zh-TW"]

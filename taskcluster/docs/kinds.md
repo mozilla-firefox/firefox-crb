@@ -413,6 +413,11 @@ Update Bouncer's (download.mozilla.org) "latest" aliases.
 Update Bouncer's (download.mozilla.org) "latest" aliases for partner repacks
 and partner attributed builds.
 
+## release-partner-bouncer-check
+
+Checks one locale per platform for each partner Bouncer product after
+registration and publication. Partner aliases wait for this check.
+
 ## cron-bouncer-check
 
 Checks Bouncer (download.mozilla.org) uptake.

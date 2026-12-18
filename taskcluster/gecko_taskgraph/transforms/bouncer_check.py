@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
 import logging
 from shlex import quote as shell_quote
 
@@ -20,11 +21,14 @@ def add_command(config, jobs):
 
     for job in jobs:
         run = job["run"]
+        if "config-json" in run:
+            config_args = ["--config-json", json.dumps(run.pop("config-json"))]
+        else:
+            config_args = ["--config", run.pop("config")]
         command = [
             "python",
             "python/mozrelease/mozrelease/bouncer_check.py",
-            "--config",
-            run.pop("config"),
+            *config_args,
             "--bouncer-prefix",
             run.pop("bouncer-prefix"),
         ]
@@ -40,7 +44,7 @@ def add_command(config, jobs):
                 "--products-url",
                 run.pop("products-url"),
             ])
-        elif config.kind == "release-bouncer-check":
+        elif config.kind in ("release-bouncer-check", "release-partner-bouncer-check"):
             command.extend(["--version", release_config["version"]])
 
         for partial in release_config.get("partial_versions", "").split(","):
