@@ -92,11 +92,14 @@ void OngoingEarlyHints::OpenDeferred(
   // preloads and clear mPreloaders.
   for (const RefPtr<EarlyHintPreloader>& preloader : mPreloaders.Clone()) {
     if (!preloader->IsOpenDeferred() ||
-        (aPolicyClientInfo &&
+        (!preloader->RequestedByContent() && aPolicyClientInfo &&
          preloader->CheckPolicyAndOpen(*aPolicyClientInfo))) {
       continue;
     }
-    preloader->CancelChannel(NS_ERROR_ABORT, "not-allowed"_ns,
+    preloader->CancelChannel(NS_ERROR_ABORT,
+                             preloader->RequestedByContent()
+                                 ? "requested-by-content"_ns
+                                 : "not-allowed"_ns,
                              /* aDeleteEntry */ true);
     mPreloaders.RemoveElement(preloader);
   }
@@ -594,6 +597,13 @@ void EarlyHintPreloader::SetLinkHeader(const LinkHeader& aLinkHeader) {
 
 bool EarlyHintPreloader::IsFromContentParent(dom::ContentParentId aCpId) const {
   return aCpId == mCpId;
+}
+
+bool EarlyHintPreloader::IsDeferredFor(nsIURI* aURI) const {
+  bool equals = false;
+  return mOpenArgs && aURI &&
+         NS_SUCCEEDED(mOpenArgs->mURI->EqualsExceptRef(aURI, &equals)) &&
+         equals;
 }
 
 bool EarlyHintPreloader::MatchesRequest(nsIURI* aURI,

@@ -167,6 +167,12 @@ class EarlyHintPreloader final : public nsIStreamListener,
   void OnParentReady(nsIParentChannel* aParent);
 
   bool IsOpenDeferred() const { return !!mOpenArgs; }
+  // Whether this is a deferred preload of aURI that hasn't been opened yet.
+  bool IsDeferredFor(nsIURI* aURI) const;
+  // Content asked for the resource before this deferred preload was opened
+  // and loads it itself, so the preload must not be opened.
+  void MarkRequestedByContent() { mRequestedByContent = true; }
+  bool RequestedByContent() const { return mRequestedByContent; }
   // Checks the load against the content policies and starts it.  Returns
   // false if it wasn't started.
   bool CheckPolicyAndOpen(const Maybe<dom::ClientInfo>& aPolicyClientInfo);
@@ -273,6 +279,7 @@ class EarlyHintPreloader final : public nsIStreamListener,
     ePreloaderTimeout,
   };
   EHPreloaderState mState = ePreloaderCreated;
+  bool mRequestedByContent = false;
   void SetState(EHPreloaderState aState) { mState = aState; }
 };
 
