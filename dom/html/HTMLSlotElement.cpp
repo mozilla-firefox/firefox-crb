@@ -174,11 +174,12 @@ const nsTArray<nsINode*>& HTMLSlotElement::ManuallyAssignedNodes() const {
 void HTMLSlotElement::Assign(const Sequence<OwningElementOrText>& aNodes) {
   nsAutoScriptBlocker scriptBlocker;
 
-  // no-op if the input nodes and the assigned nodes are identical
+  // no-op if the input nodes and the manually assigned nodes are identical
   // This also works if the two 'assign' calls are like
   //   > slot.assign(node1, node2);
   //   > slot.assign(node1, node2, node1, node2);
-  if (!mAssignedNodes.IsEmpty() && aNodes.Length() >= mAssignedNodes.Length()) {
+  if (!mManuallyAssignedNodes.IsEmpty() &&
+      aNodes.Length() >= mManuallyAssignedNodes.Length()) {
     nsTHashMap<nsPtrHashKey<nsIContent>, size_t> nodeIndexMap;
     for (size_t i = 0; i < aNodes.Length(); ++i) {
       nsIContent* content;
@@ -193,11 +194,11 @@ void HTMLSlotElement::Assign(const Sequence<OwningElementOrText>& aNodes) {
       nodeIndexMap.LookupOrInsert(content, i);
     }
 
-    if (nodeIndexMap.Count() == mAssignedNodes.Length()) {
+    if (nodeIndexMap.Count() == mManuallyAssignedNodes.Length()) {
       bool isIdentical = true;
-      for (size_t i = 0; i < mAssignedNodes.Length(); ++i) {
+      for (size_t i = 0; i < mManuallyAssignedNodes.Length(); ++i) {
         size_t indexInInputNodes;
-        if (!nodeIndexMap.Get(mAssignedNodes[i]->AsContent(),
+        if (!nodeIndexMap.Get(mManuallyAssignedNodes[i]->AsContent(),
                               &indexInInputNodes) ||
             indexInInputNodes != i) {
           isIdentical = false;
