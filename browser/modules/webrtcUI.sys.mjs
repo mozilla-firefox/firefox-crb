@@ -9,7 +9,10 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  EveryWindow: "resource:///modules/EveryWindow.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
+  TabSharingInfobar: "moz-src:///browser/modules/TabSharingInfobar.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(
   lazy,
@@ -869,6 +872,47 @@ export var webrtcUI = {
     return this.emitter.off(...args);
   },
 
+  // The notification bar of each browser window, while a tab is being shared.
+  _tabSharingInfobars: new WeakMap(),
+  _watchingScreenSharingFeature: false,
+  _onScreenSharingFeatureUpdate: () => webrtcUI._updateTabSharingInfobars(),
+
+  /**
+   * Keeps a TabSharingInfobar in every browser window for as long as a tab is
+   * being shared and the screenSharing Nimbus feature is enabled.
+   */
+  _updateTabSharingInfobars() {
+    const CALLBACK_ID = "webrtcUI-tab-sharing-infobar";
+    let isSharingTab = !!this.getTabShares().length;
+    let { screenSharing } = lazy.NimbusFeatures;
+    // The feature can be turned on or off in the middle of a tab share.
+    if (isSharingTab != this._watchingScreenSharingFeature) {
+      this._watchingScreenSharingFeature = isSharingTab;
+      if (isSharingTab) {
+        screenSharing.onUpdate(this._onScreenSharingFeatureUpdate);
+      } else {
+        screenSharing.offUpdate(this._onScreenSharingFeatureUpdate);
+      }
+    }
+
+    if (isSharingTab && screenSharing.getVariable("enabled")) {
+      lazy.EveryWindow.registerCallback(
+        CALLBACK_ID,
+        win => {
+          if (!this._tabSharingInfobars.has(win)) {
+            this._tabSharingInfobars.set(win, new lazy.TabSharingInfobar(win));
+          }
+        },
+        win => {
+          this._tabSharingInfobars.get(win)?.destroy();
+          this._tabSharingInfobars.delete(win);
+        }
+      );
+    } else {
+      lazy.EveryWindow.unregisterCallback(CALLBACK_ID);
+    }
+  },
+
   getHostOrExtensionName(uri, href) {
     let host;
     try {
@@ -1041,6 +1085,8 @@ export var webrtcUI = {
     );
   },
 };
+
+webrtcUI.on("tab-share-changed", () => webrtcUI._updateTabSharingInfobars());
 
 function getGlobalIndicator() {
   const INDICATOR_CHROME_URI = "chrome://browser/content/webrtcIndicator.xhtml";

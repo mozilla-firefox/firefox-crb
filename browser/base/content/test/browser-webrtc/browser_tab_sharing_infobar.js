@@ -1,0 +1,179 @@
+/* Any copyright is dedicated to the Public Domain.
+   http://creativecommons.org/publicdomain/zero/1.0/ */
+
+"use strict";
+
+/**
+ * Tests the tab sharing infobar against the shared-tab state of webrtcUI,
+ * without capturing a tab for real.
+ */
+
+const { NimbusTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/NimbusTestUtils.sys.mjs"
+);
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
+);
+
+function getInfobars(aWindow) {
+  return aWindow.document.querySelectorAll(
+    "notification-message[value='webrtc-sharing-tab']"
+  );
+}
+
+async function waitForInfobar(aWindow, aShown) {
+  await TestUtils.waitForCondition(
+    () => !!getInfobars(aWindow).length == aShown,
+    `Waiting for the tab sharing infobar to be ${aShown ? "shown" : "removed"}`
+  );
+  return getInfobars(aWindow)[0];
+}
+
+function getMessageArgs(aInfobar) {
+  let message = aInfobar.querySelector("[slot='message']");
+  let { id, args } = document.l10n.getAttributes(message);
+  is(id, "webrtc-sharing-tab", "The infobar has the tab sharing message");
+  return args;
+}
+
+/**
+ * Makes webrtcUI report the given tabs as shared by aSharingTab, and notifies
+ * about the change.
+ */
+function setSharedTabs(aStub, aSharedTabs, aSharingTab) {
+  aStub.returns(
+    aSharedTabs.map(tab => ({
+      sharedBrowser: tab.linkedBrowser,
+      sharingBrowser: aSharingTab.linkedBrowser,
+    }))
+  );
+  webrtcUI.emitter.emit("tab-share-changed");
+}
+
+async function addTab(aUrl) {
+  let tab = BrowserTestUtils.addTab(gBrowser, aUrl);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  return tab;
+}
+
+add_task(async function testNoInfobarWithFeatureDisabled() {
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let sharedTab = await addTab("https://example.org/");
+
+  setSharedTabs(stub, [sharedTab], gBrowser.selectedTab);
+  // The infobar is appended asynchronously, so give it a chance to show up.
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await TestUtils.waitForTick();
+  is(getInfobars(window).length, 0, "There is no tab sharing infobar");
+
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  await waitForInfobar(window, true);
+  ok(true, "Enabling the feature while sharing shows the infobar");
+
+  await doExperimentCleanup();
+  await waitForInfobar(window, false);
+  ok(true, "Disabling the feature while sharing removes the infobar");
+
+  setSharedTabs(stub, [], gBrowser.selectedTab);
+  stub.restore();
+  BrowserTestUtils.removeTab(sharedTab);
+});
+
+add_task(async function testInfobarInEachWindow() {
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let sharingTab = await addTab("https://example.com/");
+  let sharedTab = await addTab("https://example.org/");
+  let otherTab = await addTab("https://example.net/");
+  let otherWin = await BrowserTestUtils.openNewBrowserWindow();
+  is(getInfobars(window).length, 0, "No infobar before sharing");
+
+  setSharedTabs(stub, [sharedTab], sharingTab);
+  for (let win of [window, otherWin]) {
+    let infobar = await waitForInfobar(win, true);
+    Assert.deepEqual(
+      getMessageArgs(infobar),
+      { sharedTab: "example.org", sharingTab: "example.com" },
+      "The infobar names the shared tab and the tab doing the sharing"
+    );
+    ok(!infobar.dismissable, "The infobar can't be dismissed");
+    is(
+      infobar.parentNode,
+      win.gNotificationBox.stack,
+      "The infobar is in the window's notification box"
+    );
+  }
+
+  let newWin = await BrowserTestUtils.openNewBrowserWindow();
+  await waitForInfobar(newWin, true);
+  ok(true, "A window opened while sharing shows the infobar");
+
+  setSharedTabs(stub, [otherTab], sharingTab);
+  for (let win of [window, otherWin, newWin]) {
+    is(getInfobars(win).length, 1, "There is still a single infobar");
+    is(
+      getMessageArgs(getInfobars(win)[0]).sharedTab,
+      "example.net",
+      "The infobar names the newly shared tab"
+    );
+  }
+
+  setSharedTabs(stub, [otherTab, sharedTab], sharingTab);
+  is(
+    getMessageArgs(getInfobars(window)[0]).sharedTab,
+    "example.net",
+    "With two shared tabs, the infobar names the oldest share"
+  );
+
+  await BrowserTestUtils.closeWindow(newWin);
+
+  setSharedTabs(stub, [], sharingTab);
+  for (let win of [window, otherWin]) {
+    await waitForInfobar(win, false);
+  }
+  ok(true, "The infobar is removed from every window");
+
+  let lateWin = await BrowserTestUtils.openNewBrowserWindow();
+  is(
+    getInfobars(lateWin).length,
+    0,
+    "A window opened after sharing ended has no infobar"
+  );
+
+  await BrowserTestUtils.closeWindow(lateWin);
+  await BrowserTestUtils.closeWindow(otherWin);
+  stub.restore();
+  BrowserTestUtils.removeTab(otherTab);
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(sharingTab);
+  await doExperimentCleanup();
+});
+
+/**
+ * Tests that the infobar doesn't stay behind if sharing ends while it is
+ * still being appended.
+ */
+add_task(async function testSharingEndsWhileAppending() {
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let sharedTab = await addTab("https://example.org/");
+
+  setSharedTabs(stub, [sharedTab], gBrowser.selectedTab);
+  setSharedTabs(stub, [], gBrowser.selectedTab);
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await TestUtils.waitForTick();
+  is(getInfobars(window).length, 0, "There is no tab sharing infobar");
+
+  stub.restore();
+  BrowserTestUtils.removeTab(sharedTab);
+  await doExperimentCleanup();
+});
