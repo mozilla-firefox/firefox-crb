@@ -116,7 +116,6 @@
 #endif
 
 #define HTTP_PREF_PREFIX "network.http."
-#define INTL_ACCEPT_LANGUAGES "intl.accept_languages"
 #define BROWSER_PREF_PREFIX "browser.cache."
 #define H2MANDATORY_SUITE "security.ssl3.ecdhe_rsa_aes_128_gcm_sha256"
 #define SAFE_HINT_HEADER_VALUE "safeHint.enabled"
@@ -323,7 +322,6 @@ void nsHttpHandler::Shutdown() {
 static const char* gCallbackPrefs[] = {
     HTTP_PREF_PREFIX,
     UA_PREF_PREFIX,
-    INTL_ACCEPT_LANGUAGES,
     BROWSER_PREF("disk_cache_ssl"),
     H2MANDATORY_SUITE,
     HTTP_PREF("tcp_keepalive.short_lived_connections"),
@@ -519,7 +517,7 @@ nsresult nsHttpHandler::Init() {
     obsService->AddObserver(this, "application-background", true);
     obsService->AddObserver(this, "psm:user-certificate-added", true);
     obsService->AddObserver(this, "psm:user-certificate-deleted", true);
-    obsService->AddObserver(this, "intl:app-locales-changed", true);
+    obsService->AddObserver(this, "intl:web-locales-changed", true);
     obsService->AddObserver(this, "browser-delayed-startup-finished", true);
     obsService->AddObserver(this, "network:reset-http3-excluded-list", true);
     obsService->AddObserver(this, "network:reset_third_party_roots_check",
@@ -1766,17 +1764,6 @@ void nsHttpHandler::PrefsChanged(const char* pref) {
   }
 
   //
-  // INTL options
-  //
-
-  if (PREF_CHANGED(INTL_ACCEPT_LANGUAGES)) {
-    // We don't want to set the new accept languages here since
-    // this pref is a complex type and it may be racy with flushing
-    // string resources.
-    mAcceptLanguagesIsDirty = true;
-  }
-
-  //
   // Tracking options
   //
 
@@ -2382,8 +2369,7 @@ nsHttpHandler::Observe(nsISupports* subject, const char* topic,
         }
       }
     }
-  } else if (!strcmp(topic, "intl:app-locales-changed")) {
-    // If the locale changed, there's a chance the accept language did too
+  } else if (!strcmp(topic, "intl:web-locales-changed")) {
     mAcceptLanguagesIsDirty = true;
   } else if (!strcmp(topic, "network:reset-http3-excluded-list")) {
     MutexAutoLock lock(mHttpExclusionLock);
