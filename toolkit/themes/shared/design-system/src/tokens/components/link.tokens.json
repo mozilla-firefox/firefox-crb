@@ -2,7 +2,7 @@
   "border": {
     "radius": {
       "focus": {
-        "value": "{border.radius.small}"
+        "value": "{border.radius.xsmall}"
       }
     }
   },

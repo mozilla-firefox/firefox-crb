@@ -99,7 +99,7 @@
   },
   "gap": {
     "@base": {
-      "value": "{card.padding.@base}"
+      "value": "{space.medium}"
     },
     "compact": {
       "value": "{space.small}"
@@ -113,7 +113,7 @@
       "color": {
         "@base": {
           "value": {
-            "default": "initial",
+            "default": "{button.background.color.@base}",
             "forcedColors": "{button.background.color.@base}"
           }
         },

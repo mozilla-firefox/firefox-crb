@@ -7,13 +7,12 @@
   "border": {
     "color": {
       "value": {
-        "light": "rgb(240, 240, 244)",
-        "dark": "rgb(82, 82, 94)",
-        "nativeTheme": "{border.color.deemphasized.@base}"
+        "nativeTheme": "{border.color.deemphasized.@base}",
+        "default": "{border.color.deemphasized.@base}"
       }
     },
     "radius": {
-      "value": "{border.radius.medium}"
+      "value": "{border.radius.xlarge}"
     }
   },
   "box": {
@@ -23,15 +22,8 @@
   },
   "text": {
     "color": {
-      "value": {
-        "default": "{text.color.@base}",
-        "nova": {
-          "comment": "TODO(bug 2102887): Repeated under Nova so that New Tab's Nova sheet declares it, for a train-hopped New Tab on a Firefox without this token",
-          "value": {
-            "default": "{text.color.@base}"
-          }
-        }
-      }
+      "ignoreFigma": "TODO(bug 2102887): Repeated under Nova so that New Tab's Nova sheet declares it, for a train-hopped New Tab on a Firefox without this token",
+      "value": "{text.color.@base}"
     }
   }
 }
