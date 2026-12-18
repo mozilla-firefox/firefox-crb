@@ -109,6 +109,7 @@ add_task(
     const { prompt } = await buildChatSystemPrompt(CHAT_MODEL);
 
     for (const placeholder of [
+      "{feature_names}",
       "{skill_list}",
       "{locale}",
       "{timezone}",
@@ -118,6 +119,10 @@ add_task(
     ]) {
       Assert.ok(!prompt.includes(placeholder), `${placeholder} is rendered`);
     }
+    Assert.ok(
+      prompt.includes("Smart Window -> Smart Window"),
+      "The chat prompt lists the localized Smart Window name"
+    );
 
     let previousIndex = -1;
     for (const skillName of gSkillNames) {

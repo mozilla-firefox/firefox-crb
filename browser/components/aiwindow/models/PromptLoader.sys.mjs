@@ -40,6 +40,11 @@ const lazy = XPCOMUtils.declareLazy({
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
   SmartWindowAvailability:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
+  l10n: () =>
+    new Localization([
+      "browser/aiWindow.ftl",
+      "toolkit/branding/brandings.ftl",
+    ]),
 });
 
 const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
@@ -215,6 +220,20 @@ function renderTemplate(rawContent, substitutions = {}) {
 }
 
 /**
+ * Formats the Firefox feature names that chat prompts refer to in English as
+ * "English name -> localized name" pairs, so that the model can name them the
+ * same way the user sees them in the interface.
+ *
+ * @returns {Promise<string>}
+ */
+async function getFeatureNames() {
+  const smartWindow = await lazy.l10n.formatValue(
+    "smartwindow-prompt-brand-name"
+  );
+  return `Smart Window -> ${smartWindow}`;
+}
+
+/**
  * Assemble the chat system prompt from modular v2 records. The chat params
  * record for this build's major version carries a `modules` manifest — an
  * ordered [{name, version}] list — that dictates the module set, order, and
@@ -297,7 +316,14 @@ export async function buildChatSystemPrompt(model) {
     SmartWindowLocation.refresh();
   }
 
+  const featureNames = sections.some(section =>
+    section.includes("{feature_names}")
+  )
+    ? await getFeatureNames()
+    : "";
+
   const prompt = renderTemplate(sections.join("\n\n\n"), {
+    feature_names: featureNames,
     skill_list: skillList,
     locale: Services.locale.appLocale,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
