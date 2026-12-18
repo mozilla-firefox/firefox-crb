@@ -8,6 +8,7 @@
 #include "FileSystemEncryptedFileStreams.h"
 #include "FileSystemParentTypes.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/dom/FileBlobImpl.h"
 #include "mozilla/dom/FileSystemAccessHandle.h"
 #include "mozilla/dom/FileSystemAccessHandleControlParent.h"
@@ -421,6 +422,12 @@ FileSystemManagerParent::GetFileProperties(const fs::EntryId& aEntryId,
   // TODO: Currently, there is no way to assign type and it is empty.
   // See bug 1826780.
   RefPtr<BlobImpl> blob;
+  // Turn off snapshot state invalidation behavior if pref is not set, to keep
+  // the old behavior. This was needed because the new implementation caused
+  // performance regression (see bug 2107262).
+  if (!StaticPrefs::dom_fs_getFile_snapshotStateInvalidation_enabled()) {
+    aLive = true;
+  }
   if (aLive) {
     blob = MakeRefPtr<FileBlobImpl>(fileObject, path.LastElement(),
                                     NS_ConvertUTF8toUTF16(type));
