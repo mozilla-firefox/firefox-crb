@@ -151,6 +151,57 @@ add_task(async function basic_test() {
   await BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function test_blocker_count_color_with_lwtheme() {
+  const tab = await BrowserTestUtils.openNewForegroundTab({
+    gBrowser,
+    opening: "https://example.com",
+    waitForLoad: true,
+  });
+  await UrlbarTestUtils.openTrustPanel(window);
+
+  const headers = [
+    "trustpanel-blocker-section-header",
+    "trustpanel-blocker-section-header-redesign",
+  ].map(id => document.getElementById(id));
+  const colors = header => {
+    const span = header.querySelector("span");
+    Assert.ok(span, `${header.id} has a count element`);
+    return [getComputedStyle(header).color, getComputedStyle(span).color];
+  };
+
+  for (const header of headers) {
+    const [headerColor, countColor] = colors(header);
+    Assert.notEqual(
+      countColor,
+      headerColor,
+      `${header.id} count uses the accent color with the default theme`
+    );
+  }
+
+  const alpenglow = await AddonManager.getAddonByID(
+    "firefox-alpenglow@mozilla.org"
+  );
+  await alpenglow.enable();
+  try {
+    for (const header of headers) {
+      const [headerColor, countColor] = colors(header);
+      Assert.equal(
+        countColor,
+        headerColor,
+        `${header.id} count uses the panel text color with a lightweight theme`
+      );
+    }
+  } finally {
+    const defaultTheme = await AddonManager.getAddonByID(
+      "default-theme@mozilla.org"
+    );
+    await defaultTheme.enable();
+  }
+
+  await UrlbarTestUtils.closeTrustPanel(window);
+  await BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function test_notsecure_label() {
   const tab = await BrowserTestUtils.openNewForegroundTab({
     gBrowser,

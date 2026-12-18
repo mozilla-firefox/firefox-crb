@@ -1123,8 +1123,11 @@
   margin-inline: var(--space-xlarge);
 }
 
-#trustpanel-blocker-section-header span {
-  color: var(--color-accent-primary);
+#trustpanel-blocker-section-header,
+#trustpanel-blocker-section-header-redesign {
+  :root:is([theme-in-app], :not([lwtheme])) & > span {
+    color: var(--color-accent-primary);
+  }
 }
 
 .trustpanel-blocker-section[hidden] + toolbarseparator {
@@ -1416,10 +1419,6 @@
   text-align: center;
   margin: 0;
   font-size: var(--font-size-heading-large);
-
-  span {
-    color: var(--color-accent-primary);
-  }
 }
 
 #trustpanel-no-trackers-header-redesign {
