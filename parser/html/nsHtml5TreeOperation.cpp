@@ -729,22 +729,56 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
   // https://html.spec.whatwg.org/#create-an-element-for-the-token
   // 1. If the active speculative HTML parser is not null, then return the
   // result of creating a speculative mock element given namespace, token's tag
-  // name, and token's attributes.
-  // 2. Otherwise, optionally create a speculative mock element given namespace,
-  // token's tag name, and token's attributes.
-  // (Speculative mocks handled elsewhere).
+  // name, token's attributes, and the parser's Document (not the isomorphic
+  // representation of it that the active speculative HTML parser parses into).
+  // (Speculative mocks are handled elsewhere.)
+  // 2. Let (targetParent, referenceChild) be the adjusted insertion location
+  // given (intendedParent, null).
+  // (The caller resolves this; aIntendedParent is targetParent.)
+  // 3. Let isDropped be true if the parser's fragment parser abort requested is
+  // true, or if referenceChild is non-null and referenceChild's parent is not
+  // targetParent; otherwise false.
+  // TODO(keithamus): ^
+  // 4. Let sanitizerConfig be the parser's parser sanitizer configuration.
+  // (Steps 4, 8, 9, 11 and 12 are done by nsHtml5TreeBuilder::createElement,
+  // which sanitizes the token before calling this.)
   RefPtr<NodeInfo> nodeInfo = aNodeInfoManager->GetNodeInfo(
       aName, nullptr, kNameSpaceID_XHTML, nsINode::ELEMENT_NODE);
   NS_ASSERTION(nodeInfo, "Got null nodeinfo.");
 
-  // 3. Let document be intendedParent's node document.
+  // 6. Let document be targetParent's node document.
   Document* document = nodeInfo->GetDocument();
 
-  // 4. Let localName be token's tag name.
+  // 7. Let localName be token's tag name.
   // (this is `aName`).
 
-  // 5. Let is be the value of the "is" attribute in token, if such an attribute
-  // exists; otherwise null.
+  // 8. Let sanitizerAction be "Keep".
+  // 9. If sanitizerConfig is not null, then set sanitizerAction to the result
+  // of getting the sanitizer action for an element name given localName,
+  // namespace, and sanitizerConfig.
+  // 10. If sanitizerAction is not "Keep" or isDropped is true, then set
+  // document to document's appropriate template contents owner document.
+  // TODO(keithamus): ^
+  // 11. Let attributes be a new list.
+  // 12. For each attribute of token's attributes:
+  // 12.1. If sanitizerConfig is not null:
+  // 12.1.1. Let attrLocalName be attribute's local name if attribute is a
+  // namespaced attribute; otherwise attribute's name.
+  // 12.1.2. Let attrNamespace be attribute's namespace if attribute is a
+  // namespaced attribute; otherwise null.
+  // 12.1.3. If the result of checking if a sanitizer config allows an attribute
+  // given attrLocalName, attrNamespace, attribute's value, localName,
+  // namespace, and sanitizerConfig is false, then continue.
+  // 12.2. Append attribute to attributes.
+  // (aAttributes is attributes.)
+
+  // 13. If document's browsing context is non-null, then optionally create a
+  // speculative mock element given namespace, localName, attributes, and
+  // document.
+  // (Speculative mocks are handled elsewhere.)
+
+  // 14. Let is be the value of the "is" attribute in attributes, if such an
+  // attribute exists; otherwise null.
   RefPtr<nsAtom> isAtom;
   if (aAttributes) {
     nsHtml5String is = aAttributes->getValue(nsHtml5AttributeName::ATTR_IS);
@@ -755,8 +789,11 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     }
   }
 
-  // 6. Let registry be the result of looking up a custom element registry given
-  // intendedParent.
+  // 5. Let registry be null if isDropped is true; otherwise the result of
+  // looking up a custom element registry given targetParent if targetParent is
+  // not intendedParent and targetParent is an Element or a ShadowRoot;
+  // otherwise given intendedParent.
+  // TODO(keithamus): ^
   //
   // (intendedParent may specify its own registry (the common case during
   // fragment parsing). It might specify a scoped or "null" registry
@@ -771,10 +808,10 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     customElementRegistry = aContextRegistry;
   }
 
-  // https://github.com/whatwg/html/pull/12000
-  // https://html.spec.whatwg.org/#create-an-element-for-the-token
-  // Step 6: "If token has a customelementregistry attribute, then set registry
-  // to null." This opts the element (and its descendants, which inherit via
+  // 15. Let keepRegistryNull be true if namespace is the HTML namespace and a
+  // customelementregistry attribute exists in attributes; otherwise false.
+  // 16. If keepRegistryNull is true, then set registry to null.
+  // This opts the element (and its descendants, which inherit via
   // intendedParent) out of all registries, overriding any inherited or context
   // registry.
   if (aAttributes &&
@@ -783,8 +820,15 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     customElementRegistry = Some(RefPtr<CustomElementRegistry>(nullptr));
   }
 
-  // 7. Let definition be the result of looking up a custom element definition
-  // given registry, namespace, localName, and is.
+  // 17. Let creationRegistry be registry if sanitizerAction is "Keep";
+  // otherwise null.
+  // (nsHtml5TreeBuilder::createElement passes a null context registry for
+  // elements the sanitizer does not keep. It is only used when document is the
+  // parser's Document.)
+
+  // 18. Let definition be null if creationRegistry is null; otherwise the
+  // result of looking up a custom element definition given creationRegistry,
+  // namespace, localName, and is.
   const bool isCustomElementName = !aCreator;
   const bool isCustomElement = isCustomElementName || isAtom;
   RefPtr<CustomElementDefinition> customElementDefinition;
@@ -798,9 +842,6 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     RefPtr<nsAtom> typeAtom = isCustomElementName ? tagAtom : isAtom;
 
     MOZ_ASSERT(nodeInfo->NameAtom()->Equals(nodeInfo->LocalName()));
-    // https://html.spec.whatwg.org/#create-an-element-for-the-token
-    // Step 7: "Let definition be the result of looking up a custom element
-    // definition given registry, namespace, localName, and is."
     // https://html.spec.whatwg.org/#look-up-a-custom-element-definition
     // Step 1: "If registry is null, then return null."
     RefPtr<CustomElementRegistry> registry =
@@ -812,15 +853,17 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     }
   }
 
-  // 8. Let willExecuteScript be true if definition is non-null and the parser
-  // was not created as part of the HTML fragment parsing algorithm; otherwise
-  // false.
+  // 19. Let willExecuteScript be true if definition is non-null and the
+  // parser's fragment context element is null; otherwise false.
   const bool willExecuteScript =
       customElementDefinition && aFromParser != FROM_PARSER_FRAGMENT;
 
+  // 20. Let parserDocument be the parser's Document.
+
   auto DoCreateElement = [&](HTMLContentCreatorFunction aCreator) -> Element* {
-    // 10. Let element be the result of creating an element given document,
-    // localName, namespace, null, is, willExecuteScript, and registry.
+    // 22. Let element be the result of creating an element given document,
+    // localName, namespace, prefix, is, willExecuteScript, and
+    // creationRegistry.
     nsCOMPtr<Element> newElement;
     if (aCreator) {
       newElement = aCreator(nodeInfo.forget(), aFromParser);
@@ -848,6 +891,16 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
       }
     }
 
+    // 23. If sanitizerAction is "Replace with children", then set element's
+    // custom element registry to registry.
+    // (nsHtml5TreeBuilder::createElement creates the children of a replaced
+    // element against the parent they are inserted into instead, so they look
+    // up their registry from it.)
+
+    // 24. If keepRegistryNull is true, then set element's keep custom element
+    // registry null to true.
+    // TODO(keithamus): ^
+
     if (aName == nsGkAtoms::link || aName == nsGkAtoms::style) [[unlikely]] {
       if (auto* linkStyle = LinkStyle::FromNode(*element)) {
         linkStyle->DisableUpdates();
@@ -858,7 +911,7 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
       return element;
     }
 
-    // 11. Append each attribute in the given token to element.
+    // 25. For each attribute of attributes, append attribute to element.
     //
     // aCreator is nullptr if this is a custom element. We can use
     // the fast path when we have a non-custom (HTML) element.
@@ -871,29 +924,57 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     return element;
   };
 
-  // 9. If willExecuteScript is true:
-  // 12. If willExecuteScript is true:
+  // 21. If willExecuteScript is true:
+  // 26. If willExecuteScript is true:
   if (willExecuteScript) {
-    // 9.1. Increment document's throw-on-dynamic-markup-insertion counter.
+    // 21.1. Increment document's throw-on-dynamic-markup-insertion counter.
+    // TODO(keithamus): ^ This increments parserDocument's counter.
     AutoSetThrowOnDynamicMarkupInsertionCounter
         throwOnDynamicMarkupInsertionCounter(aBuilder->GetDocument());
+    // 21.2. If parserDocument is not document, then increment parserDocument's
+    // throw-on-dynamic-markup-insertion counter.
+    // TODO(keithamus): ^
     nsHtml5AutoPauseUpdate autoPauseContentUpdate(aBuilder);
-    // 9.2. If the JavaScript execution context stack is empty, then perform a
+    // 21.3. If the JavaScript execution context stack is empty, then perform a
     // microtask checkpoint.
     {
       nsAutoMicroTaskForDocument mt(document);
     }
-    // 9.3. Push a new element queue onto document's relevant agent's custom
+    // 21.4. Push a new element queue onto document's relevant agent's custom
     // element reactions stack.
-    // 12.1. Let queue be the result of popping from document's relevant agent's
+    // 26.1. Let queue be the result of popping from document's relevant agent's
     // custom element reactions stack. (This will be the same element queue as
     // was pushed above.)
-    // 12.2. Invoke custom element reactions in queue.
-    // 12.3. Decrement document's throw-on-dynamic-markup-insertion counter.
+    // 26.2. Invoke custom element reactions in queue.
+    // 26.3. If parserDocument is not document, then decrement parserDocument's
+    // throw-on-dynamic-markup-insertion counter.
+    // TODO(keithamus): ^
+    // 26.4. Decrement document's throw-on-dynamic-markup-insertion counter.
     AutoCEReaction autoCEReaction(
         document->GetDocGroup()->CustomElementReactionsStack(), nullptr);
     return DoCreateElement(nullptr);
   }
+  // Steps 27-30 apply to both paths above.
+  // 27. If element has an xmlns attribute in the XMLNS namespace whose value is
+  // not exactly the same as the element's namespace, that is a parse error.
+  // Similarly, if element has an xmlns:xlink attribute in the XMLNS namespace
+  // whose value is not the XLink Namespace, that is a parse error.
+  // (Not reported here.)
+  // 28. If element is a resettable element and not a form-associated custom
+  // element, then invoke its reset algorithm. (This initializes the element's
+  // value and checkedness based on the element's attributes.)
+  // (Done by the opDoneCreatingElement tree op.)
+  // 29. If element is a form-associated element and not a form-associated
+  // custom element, the form element pointer is not null, the parser is not
+  // parsing template contents, the parser's fragment context element is null,
+  // element is either not listed or doesn't have a form attribute, the
+  // intendedParent is in the same tree as the element pointed to by the form
+  // element pointer, and the parser's insertion target redirection map[the
+  // element pointed to by the form element pointer] does not exist, then
+  // associate element with the form element pointed to by the form element
+  // pointer and set element's parser inserted flag.
+  // (Done by the opSetFormElement tree op.)
+  // 30. Return element.
   return DoCreateElement(isCustomElement ? nullptr : aCreator);
 }
 
