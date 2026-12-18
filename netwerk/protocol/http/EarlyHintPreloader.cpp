@@ -16,6 +16,7 @@
 #include "mozilla/LoadInfo.h"
 #include "mozilla/Logging.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StaticPrefs_security.h"
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/PolicyContainer.h"
 #include "mozilla/dom/ReferrerInfo.h"
@@ -83,6 +84,22 @@ void OngoingEarlyHints::CancelAll(const nsACString& aReason) {
   }
   mPreloaders.Clear();
   mStartedPreloads.Clear();
+}
+
+void OngoingEarlyHints::OpenDeferred(
+    const Maybe<dom::ClientInfo>* aPolicyClientInfo) {
+  // Opening runs content policies and observers, which could cancel the
+  // preloads and clear mPreloaders.
+  for (const RefPtr<EarlyHintPreloader>& preloader : mPreloaders.Clone()) {
+    if (!preloader->IsOpenDeferred() ||
+        (aPolicyClientInfo &&
+         preloader->CheckPolicyAndOpen(*aPolicyClientInfo))) {
+      continue;
+    }
+    preloader->CancelChannel(NS_ERROR_ABORT, "not-allowed"_ns,
+                             /* aDeleteEntry */ true);
+    mPreloaders.RemoveElement(preloader);
+  }
 }
 
 bool OngoingEarlyHints::Contains(const PreloadHashKey& aKey) {
@@ -244,7 +261,8 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
     const Maybe<dom::ClientInfo>& aPolicyClientInfo,
     uint64_t aBrowsingContextID,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext,
-    bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType) {
+    bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType,
+    bool aDeferOpen) {
   nsAttrValue as;
   ParseAsValue(aLinkHeader.mAs, as);
 
@@ -389,22 +407,18 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
   }
   nsCOMPtr<nsILoadInfo> secCheckLoadInfo = maybeLoadInfo.unwrap();
 
-  if (aPolicyClientInfo) {
-    secCheckLoadInfo->SetClientInfo(*aPolicyClientInfo);
-  }
-
   dom::RequestMode requestMode =
       nsContentSecurityManager::SecurityModeToRequestMode(
           nsContentSecurityManager::ComputeSecurityMode(securityFlags));
   secCheckLoadInfo->SetRequestMode(Some(requestMode));
-
-  int16_t shouldLoad = nsIContentPolicy::ACCEPT;
-  nsresult rv = NS_CheckContentLoadPolicy(uri, secCheckLoadInfo, &shouldLoad,
-                                          nsContentUtils::GetContentPolicy());
-
-  if (NS_FAILED(rv) || NS_CP_REJECTED(shouldLoad)) {
-    return;
+  if (!aInitiatorType.IsEmpty()) {
+    // The document's own load reports violations; a hint doesn't know the
+    // element's nonce.
+    secCheckLoadInfo->SetSendCSPViolationEvents(false);
   }
+  // A parser-inserted script isn't allowed by 'strict-dynamic'.
+  secCheckLoadInfo->SetParserCreatedScript(
+      aInitiatorType.EqualsLiteral("script"));
 
   earlyHintPreloader->mBlocking = aBlocking;
   earlyHintPreloader->mInitiatorType = aInitiatorType;
@@ -416,15 +430,41 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
         destination, aBlocking, aInitiatorType.EqualsLiteral("script"),
         fetchPriority);
   }
-  NS_ENSURE_SUCCESS_VOID(earlyHintPreloader->OpenChannel(
-      uri, aPrincipal, securityFlags, contentPolicyType, referrerInfo,
-      aCookieJarSettings, aBrowsingContextID));
+  earlyHintPreloader->mOpenArgs = std::make_unique<OpenArgs>(
+      OpenArgs{uri, aPrincipal, securityFlags, contentPolicyType, referrerInfo,
+               aCookieJarSettings, aBrowsingContextID, secCheckLoadInfo});
+  if (!aDeferOpen &&
+      !earlyHintPreloader->CheckPolicyAndOpen(aPolicyClientInfo)) {
+    return;
+  }
 
   earlyHintPreloader->SetLinkHeader(aLinkHeader);
 
   DebugOnly<bool> result =
       aOngoingEarlyHints->Add(*hashKey, earlyHintPreloader);
   MOZ_ASSERT(result);
+}
+
+bool EarlyHintPreloader::CheckPolicyAndOpen(
+    const Maybe<dom::ClientInfo>& aPolicyClientInfo) {
+  UniquePtr<OpenArgs> args = std::move(mOpenArgs);
+  if (aPolicyClientInfo) {
+    args->mSecCheckLoadInfo->SetClientInfo(*aPolicyClientInfo);
+  }
+  if (IsDocumentHint()) {
+    mPolicyLoadInfo = args->mSecCheckLoadInfo;
+  }
+  int16_t shouldLoad = nsIContentPolicy::ACCEPT;
+  nsresult rv = NS_CheckContentLoadPolicy(args->mURI, args->mSecCheckLoadInfo,
+                                          &shouldLoad,
+                                          nsContentUtils::GetContentPolicy());
+  if (NS_FAILED(rv) || NS_CP_REJECTED(shouldLoad)) {
+    return false;
+  }
+  return NS_SUCCEEDED(
+      OpenChannel(args->mURI, args->mPrincipal, args->mSecurityFlags,
+                  args->mContentPolicyType, args->mReferrerInfo,
+                  args->mCookieJarSettings, args->mBrowsingContextID));
 }
 
 nsresult EarlyHintPreloader::OpenChannel(
@@ -631,6 +671,9 @@ bool EarlyHintPreloader::MatchesRequest(nsIURI* aURI,
 
 bool EarlyHintPreloader::Register(dom::ContentParentId aCpId,
                                   EarlyHintConnectArgs& aOut) {
+  if (mState == ePreloaderCancelled) {
+    return false;
+  }
   mCpId = aCpId;
 
   // Set minimum delay of 1ms to always start the timer after the function call
@@ -664,6 +707,8 @@ nsresult EarlyHintPreloader::CancelChannel(nsresult aStatus,
     mTimer->Cancel();
     mTimer = nullptr;
   }
+  // A deferred preload mustn't be opened once cancelled.
+  mOpenArgs = nullptr;
   if (aDeleteEntry) {
     RefPtr<EarlyHintRegistrar> registrar = EarlyHintRegistrar::GetOrCreate();
     registrar->DeleteEntry(mCpId, mConnectArgs.earlyHintPreloaderId());
@@ -939,6 +984,31 @@ EarlyHintPreloader::AsyncOnChannelRedirect(
     return NS_OK;
   }
 
+  // For a preload from the document, CSP and mixed content allow a same-origin
+  // redirect as they did its first URL.  A redirect to another origin cancels
+  // the preload if content hasn't taken it, so content makes its own load, and
+  // otherwise the target is checked against the document's policies.
+  // Connection-Allowlist can block same-origin redirects too.
+  if (mPolicyLoadInfo &&
+      (StaticPrefs::security_connection_allowlists_enabled() ||
+       !RedirectIsSameOrigin(aOldChannel, newURI))) {
+    if (!mParent && !mClaimedByContent) {
+      CancelChannel(NS_ERROR_ABORT, "redirect-not-checked"_ns,
+                    /* aDeleteEntry */ true);
+      callback->OnRedirectVerifyCallback(NS_ERROR_ABORT);
+      return NS_OK;
+    }
+    int16_t shouldLoad = nsIContentPolicy::ACCEPT;
+    if (!nsMixedContentBlocker::IsPotentiallyTrustworthyOrigin(newURI) ||
+        NS_FAILED(
+            NS_CheckContentLoadPolicy(newURI, mPolicyLoadInfo, &shouldLoad,
+                                      nsContentUtils::GetContentPolicy())) ||
+        NS_CP_REJECTED(shouldLoad)) {
+      callback->OnRedirectVerifyCallback(NS_ERROR_DOM_BAD_URI);
+      return NS_OK;
+    }
+  }
+
   // HTTP request headers are not automatically forwarded to the new channel.
   nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aNewChannel);
   NS_ENSURE_STATE(httpChannel);
@@ -952,6 +1022,17 @@ EarlyHintPreloader::AsyncOnChannelRedirect(
 
   callback->OnRedirectVerifyCallback(NS_OK);
   return NS_OK;
+}
+
+// static
+bool EarlyHintPreloader::RedirectIsSameOrigin(nsIChannel* aOldChannel,
+                                              nsIURI* aNewURI) {
+  nsCOMPtr<nsIURI> oldURI;
+  if (NS_FAILED(aOldChannel->GetURI(getter_AddRefs(oldURI)))) {
+    return false;
+  }
+  return NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+      oldURI, aNewURI, false, false));
 }
 
 //-----------------------------------------------------------------------------
@@ -998,6 +1079,7 @@ EarlyHintPreloader::Notify(nsITimer* timer) {
 
   mTimer = nullptr;
   mRedirectChannel = nullptr;
+  mOpenArgs = nullptr;
   if (mChannel) {
     SetWarningReporterOn(mChannel, nullptr);
     if (mSuspended) {
