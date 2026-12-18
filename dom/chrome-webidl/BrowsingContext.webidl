@@ -426,10 +426,12 @@ interface CanonicalBrowsingContext : BrowsingContext {
     * @param aOuterWindowID the ID of the outer window to print
     * @param aPrintSettings print settings to use; printSilent can be
     *                       set to prevent prompting.
+    * @param aSignal an optional signal to abort the print job.
     * @return A Promise that resolves once printing is finished.
     */
   [NewObject, BinaryName="printJS"]
-  Promise<undefined> print(nsIPrintSettings aPrintSettings);
+  Promise<undefined> print(nsIPrintSettings aPrintSettings,
+                           optional AbortSignal? aSignal = null);
 
   /**
    * These methods implement the nsIWebNavigation methods of the same names

@@ -69,6 +69,17 @@ mozilla::ipc::IPCResult RemotePrintJobParent::RecvInitializePrint(
   return IPC_OK();
 }
 
+void RemotePrintJobParent::Abort(nsresult aRv) {
+  MOZ_ASSERT(NS_FAILED(aRv));
+  if (!CanSend()) {
+    return;
+  }
+  mStatus = aRv;
+  (void)SendAbortPrint(aRv);
+  // Leave the cleanup to `ActorDestroy()`.
+  (void)Send__delete__(this);
+}
+
 void RemotePrintJobParent::FailInitialization(nsresult aRv) {
   MOZ_ASSERT(NS_FAILED(aRv));
   (void)SendPrintInitializationResult(aRv, FileDescriptor());
@@ -82,6 +93,11 @@ void RemotePrintJobParent::InitializePrint(const nsAString& aDocumentTitle,
                                            const int32_t& aEndPage) {
   PROFILER_MARKER_TEXT("RemotePrintJobParent", LAYOUT_Printing, {},
                        "RemotePrintJobParent::InitializePrint"_ns);
+
+  // We might have been aborted while waiting for the accessibility tree.
+  if (!CanSend()) {
+    return;
+  }
 
   nsresult rv = InitializePrintDevice(aDocumentTitle, aWindowContext,
                                       aStartPage, aEndPage);

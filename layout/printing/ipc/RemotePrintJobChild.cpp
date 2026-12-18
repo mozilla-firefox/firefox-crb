@@ -19,6 +19,11 @@ RemotePrintJobChild::RemotePrintJobChild() = default;
 nsresult RemotePrintJobChild::InitializePrint(
     const nsString& aDocumentTitle, dom::WindowContext* aWindowContext,
     const int32_t& aStartPage, const int32_t& aEndPage) {
+  if (mDestroyed) {
+    // We got aborted or destroyed before initialization.
+    MOZ_ASSERT(mPrintInitialized && NS_FAILED(mInitializationResult));
+    return mInitializationResult;
+  }
   // Print initialization can sometimes display a dialog in the parent, so we
   // need to spin a nested event loop until initialization completes.
   (void)SendInitializePrint(aDocumentTitle, aWindowContext, aStartPage,
@@ -76,9 +81,14 @@ mozilla::ipc::IPCResult RemotePrintJobChild::RecvPageProcessed(
 
 mozilla::ipc::IPCResult RemotePrintJobChild::RecvAbortPrint(
     const nsresult& aRv) {
-  MOZ_ASSERT(mPrintJob);
-
-  mPrintJob->CleanupOnFailure(aRv, true);
+  if (!mPrintInitialized) {
+    // The parent aborted before initialization finished, stop waiting for it.
+    mPrintInitialized = true;
+    mInitializationResult = aRv;
+  }
+  if (RefPtr printJob = mPrintJob) {
+    printJob->CleanupOnFailure(aRv, true);
+  }
   return IPC_OK();
 }
 
@@ -161,6 +171,11 @@ RemotePrintJobChild::~RemotePrintJobChild() = default;
 void RemotePrintJobChild::ActorDestroy(ActorDestroyReason aWhy) {
   mPagePrintTimer = nullptr;
   mPrintJob = nullptr;
+
+  if (!mPrintInitialized) {
+    mPrintInitialized = true;
+    mInitializationResult = NS_ERROR_ABORT;
+  }
 
   mDestroyed = true;
 }
