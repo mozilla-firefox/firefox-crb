@@ -785,6 +785,10 @@ class nsBlockFrame : public nsContainerFrame {
     }
   };
   nsBlockFrame* GetLineClampRoot() const;
+  // Returns the float paint clip at the clamp root's block-end content edge,
+  // in display-list reference-frame coordinates.
+  // https://drafts.csswg.org/css-overflow-4/#line-clamp-containers
+  Maybe<nsRect> GetLineClampFloatClip(nsDisplayListBuilder* aBuilder) const;
   Maybe<LineClampTarget> FindLineClampAutoTarget(
       const ReflowInput& aReflowInput, nsBlockFrame* aLineClampRoot);
   Maybe<LineClampTarget> FindLineClampNumberedTarget(

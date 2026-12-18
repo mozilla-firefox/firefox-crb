@@ -1532,7 +1532,8 @@ void nsDisplayListBuilder::ClearFixedBackgroundDisplayData() {
 }
 
 void nsDisplayListBuilder::MarkFramesForDisplayList(
-    nsIFrame* aDirtyFrame, const nsFrameList& aFrames) {
+    nsIFrame* aDirtyFrame, const nsFrameList& aFrames,
+    const Maybe<nsRect>& aFloatClip) {
   nsRect visibleRect = GetVisibleRect();
   nsRect dirtyRect = GetDirtyRect();
 
@@ -1603,9 +1604,19 @@ void nsDisplayListBuilder::MarkFramesForDisplayList(
     OutOfFlowDisplayData* data = new OutOfFlowDisplayData(
         clipChain, combinedClipChain, asr, mCurrentScrollParentId, visibleRect,
         dirtyRect, mInViewTransitionCapture);
-    aDirtyFrame->SetProperty(
-        nsDisplayListBuilder::OutOfFlowDisplayDataProperty(), data);
-    mFramesWithOOFData.AppendElement(aDirtyFrame);
+    if (auto* previous =
+            aDirtyFrame->GetProperty(OutOfFlowDisplayDataProperty())) {
+      data->mClippedFloatChain = previous->mClippedFloatChain;
+    } else {
+      mFramesWithOOFData.AppendElement(aDirtyFrame);
+    }
+    if (aFloatClip) {
+      DisplayListClipState::AutoSaveRestore clipState(this);
+      clipState.ClipContainingBlockDescendants(*aFloatClip);
+      data->mClippedFloatChain = CopyWholeChain(
+          mClipState.GetClipChainForContainingBlockDescendants());
+    }
+    aDirtyFrame->SetProperty(OutOfFlowDisplayDataProperty(), data);
   }
 
   if (!aDirtyFrame->GetParent()) {

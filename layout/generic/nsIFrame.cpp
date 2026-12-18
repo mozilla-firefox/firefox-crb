@@ -4547,17 +4547,20 @@ void nsIFrame::BuildDisplayListForChild(nsDisplayListBuilder* aBuilder,
       asr = DisplayPortUtils::GetASRForAbsPosFrame(child, asr, aBuilder);
     }
 
+    const auto* containingBlockClip =
+        child->IsFloating() && savedOutOfFlowData->mClippedFloatChain
+            ? savedOutOfFlowData->mClippedFloatChain
+            : savedOutOfFlowData->mContainingBlockClipChain;
     if (aBuilder->IsInViewTransitionCapture()) {
       if (!savedOutOfFlowData->mContainingBlockInViewTransitionCapture) {
         clipState.Clear();
       } else {
         clipState.SetClipChainForContainingBlockDescendants(
-            savedOutOfFlowData->mContainingBlockClipChain);
+            containingBlockClip);
       }
       asrSetter.SetCurrentActiveScrolledRoot(nullptr);
     } else {
-      clipState.SetClipChainForContainingBlockDescendants(
-          savedOutOfFlowData->mContainingBlockClipChain);
+      clipState.SetClipChainForContainingBlockDescendants(containingBlockClip);
       asrSetter.SetCurrentActiveScrolledRoot(asr);
       asrSetter.SetCurrentScrollParentId(savedOutOfFlowData->mScrollParentId);
     }

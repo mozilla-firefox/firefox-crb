@@ -845,7 +845,8 @@ class nsDisplayListBuilder {
    * destroyed.
    */
   void MarkFramesForDisplayList(nsIFrame* aDirtyFrame,
-                                const nsFrameList& aFrames);
+                                const nsFrameList& aFrames,
+                                const Maybe<nsRect>& aFloatClip = Nothing());
   void MarkFrameForDisplay(nsIFrame* aFrame, const nsIFrame* aStopAtFrame);
   void MarkFrameForDisplayIfVisible(nsIFrame* aFrame,
                                     const nsIFrame* aStopAtFrame);
@@ -1417,6 +1418,7 @@ class nsDisplayListBuilder {
           mContainingBlockInViewTransitionCapture(
               aContainingBlockInViewTransitionCapture) {}
     const DisplayItemClipChain* mContainingBlockClipChain;
+    const DisplayItemClipChain* mClippedFloatChain = nullptr;
     const DisplayItemClipChain*
         mCombinedClipChain;  // only necessary for the special case of top layer
     const ActiveScrolledRoot* mContainingBlockActiveScrolledRoot;
