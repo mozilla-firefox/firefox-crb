@@ -11,6 +11,9 @@ import ReactDOM from "devtools/client/shared/vendor/react-dom";
 const {
   Provider,
 } = require("resource://devtools/client/shared/vendor/react-redux.js");
+const {
+  LocalizationProvider,
+} = require("resource://devtools/client/shared/vendor/fluent-react.js");
 
 import ToolboxProvider from "devtools/client/framework/store-provider";
 import flags from "devtools/shared/flags";
@@ -83,11 +86,16 @@ export function teardownWorkers() {
  *
  * @param {ReduxStore} store
  * @param {ReduxStore} toolboxStore
+ * @param {ReactLocalization} reactLocalization
  * @param {object} appComponentAttributes
- * @param {Array} appComponentAttributes.fluentBundles
  * @param {Document} appComponentAttributes.toolboxDoc
  */
-export function bootstrapApp(store, toolboxStore, appComponentAttributes = {}) {
+export function bootstrapApp(
+  store,
+  toolboxStore,
+  reactLocalization,
+  appComponentAttributes = {}
+) {
   const mount = getMountElement();
   if (!mount) {
     return;
@@ -100,7 +108,11 @@ export function bootstrapApp(store, toolboxStore, appComponentAttributes = {}) {
       React.createElement(
         ToolboxProvider,
         { store: toolboxStore },
-        React.createElement(App, appComponentAttributes)
+        React.createElement(
+          LocalizationProvider,
+          { l10n: reactLocalization },
+          React.createElement(App, appComponentAttributes)
+        )
       )
     ),
     mount
