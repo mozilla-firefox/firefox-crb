@@ -18,7 +18,7 @@ buildscript {
             mavenCentral()
         }
     } else {
-        // big copy/paste from mobile/android/shared-settings.gradle.
+        // big copy/paste from `configureMavenRepositories` in mobile/android/gradle/mozconfig.gradle.
         repositories {
             gradle.mozconfig.substs.GRADLE_MAVEN_REPOSITORIES.each { repository ->
                 maven {
