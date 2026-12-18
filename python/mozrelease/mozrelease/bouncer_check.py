@@ -4,6 +4,7 @@
 """Check the HTTP status of the Bouncer products of a release."""
 
 import argparse
+import json
 import logging
 import sys
 from concurrent import futures
@@ -36,10 +37,14 @@ DEFAULT_LOCALES = ["en-US", "de", "it", "zh-TW"]
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    config_group = parser.add_mutually_exclusive_group(required=True)
+    config_group.add_argument(
         "--config",
-        required=True,
         help="YAML file listing the products and partials to check",
+    )
+    config_group.add_argument(
+        "--config-json",
+        help="Products and partials to check, in the same format as --config",
     )
     parser.add_argument(
         "--bouncer-prefix",
@@ -120,7 +125,7 @@ def get_urls(config, bouncer_prefix, version, locales, prev_versions):
     for product in config["products"].values():
         product_name = product["product-name"] % {"version": version}
         for bouncer_platform in product["platforms"]:
-            for locale in locales:
+            for locale in product.get("locales", locales):
                 yield BOUNCER_URL_PATTERN.format(
                     bouncer_prefix=bouncer_prefix,
                     product=product_name,
@@ -194,8 +199,11 @@ def check_bouncer(config, args, version):
 def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
     args = parse_args(argv)
-    with open(args.config, encoding="utf-8") as fh:
-        config = yaml.safe_load(fh)
+    if args.config_json:
+        config = json.loads(args.config_json)
+    else:
+        with open(args.config, encoding="utf-8") as fh:
+            config = yaml.safe_load(fh)
     version = resolve_version(args)
     if not version:
         raise SystemExit("One of --version or --product-field is required")

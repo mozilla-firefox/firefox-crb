@@ -6,7 +6,7 @@ import pytest
 from mozunit import main
 
 from gecko_taskgraph.test.conftest import FakeTransformConfig
-from gecko_taskgraph.transforms import bouncer_aliases
+from gecko_taskgraph.transforms import bouncer_aliases, bouncer_check_partners
 from gecko_taskgraph.transforms import bouncer_submission_partners as submission
 
 MAC = "macosx64-shippable"
@@ -118,6 +118,44 @@ def assert_products_and_aliases(config, expected):
         assert aliases["acme-one-stub"] == STUB
         for path in entries[STUB]["paths_per_bouncer_platform"].values():
             assert "/win32/" in path
+
+
+@pytest.mark.parametrize(
+    "locales, expected",
+    [
+        pytest.param(
+            ["de", "en-US"], {"win": "en-US", "osx": "en-US"}, id="prefer-en-US"
+        ),
+        pytest.param(
+            ["ja", "ja-JP-mac"],
+            {"win": "ja", "osx": "ja-JP-mac"},
+            id="platform-specific-japanese",
+        ),
+        pytest.param(["ja-JP-mac"], {"osx": "ja-JP-mac"}, id="mac-only"),
+        pytest.param([], {}, id="no-locales"),
+    ],
+)
+def test_partner_bouncer_check_samples_supported_locales(locales, expected):
+    config = make_config({"platforms": [WIN, MAC], "locales": locales})
+    job = {
+        "shipping-product": "firefox",
+        "bouncer-products": ["installer", "stub-installer"],
+        "run": {},
+    }
+    jobs = list(bouncer_check_partners.add_partner_products(config, [job]))
+    if not expected:
+        assert not jobs
+        return
+
+    (check,) = jobs
+    products = check["run"]["config-json"]["products"]
+    samples = [
+        (platform, locale)
+        for product in products.values()
+        for platform in product["platforms"]
+        for locale in product["locales"]
+    ]
+    assert sorted(samples) == sorted(expected.items())
 
 
 if __name__ == "__main__":

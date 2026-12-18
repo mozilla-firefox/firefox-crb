@@ -11,8 +11,7 @@ transforms:
     - gecko_taskgraph.transforms.task:transforms
 
 kind-dependencies:
-    - release-partner-beetmover-push-to-release
-    - release-partner-repack-bouncer-sub
+    - release-partner-bouncer-check
 
 tasks:
     firefox:

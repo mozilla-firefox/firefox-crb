@@ -131,9 +131,13 @@ The second kind moves it under the release directory. In the case of partner bui
 
 ### Bouncer
 
-- kinds: `release-partner-repack-bouncer-sub` and `release-partner-bouncer-aliases`.
+- kinds: `release-partner-repack-bouncer-sub`, `release-partner-bouncer-check` and `release-partner-bouncer-aliases`.
 
 We check `publish_to_releases` for each `campaign` and `content` pair.
 If the flag is `true`, we add Bouncer entries and update aliases only
 for the installers we build. All Windows download links use the Win32
 stub. The macOS link points to the DMG.
+
+Once the products are registered and the files are published, the check follows
+each product's download link for one supported locale per platform. The aliases
+are updated only after the check succeeds.
