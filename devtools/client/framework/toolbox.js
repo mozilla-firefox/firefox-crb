@@ -33,7 +33,7 @@ const {
 var { DOMHelpers } = require("resource://devtools/shared/dom-helpers.js");
 const { KeyCodes } = require("resource://devtools/client/shared/keycodes.js");
 const {
-  FluentL10n,
+  getFluentBundles,
 } = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 const {
   START_IGNORE_ACTION,
@@ -2066,8 +2066,9 @@ class Toolbox extends EventEmitter {
    */
   async #initializeReactComponent() {
     // Kick off async loading the Fluent bundles.
-    const fluentL10n = new FluentL10n();
-    const fluentInitPromise = fluentL10n.init(["devtools/client/toolbox.ftl"]);
+    const fluentBundlesPromise = getFluentBundles([
+      "devtools/client/toolbox.ftl",
+    ]);
 
     // To avoid any possible artifact, wait for the document to be fully loaded
     // before creating the Browser Loader based on toolbox window object.
@@ -2093,8 +2094,10 @@ class Toolbox extends EventEmitter {
     }).require;
 
     // Wait for the bundles to be ready to use
-    await fluentInitPromise;
-    const fluentBundles = fluentL10n.getBundles();
+    const { ReactLocalization } = this.browserRequire(
+      "devtools/client/shared/vendor/fluent-react"
+    );
+    const reactLocalization = new ReactLocalization(await fluentBundlesPromise);
 
     // ToolboxController is wrapped into AppErrorBoundary in order to nicely
     // show any exception that may happen in React updates/renders.
@@ -2109,7 +2112,7 @@ class Toolbox extends EventEmitter {
           this.component = r;
         },
         L10N,
-        fluentBundles,
+        reactLocalization,
         currentToolId: this.currentToolId,
         selectTool: this.selectTool,
         toggleOptions: this.toggleOptions,
