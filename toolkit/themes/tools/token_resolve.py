@@ -611,7 +611,9 @@ def marked(value):
 
 
 def squash(value):
-    return re.sub(r"\s+", " ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"\s*,\s*", ", ", value)
+    return re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", value))
 
 
 def effective_changes(sa, sb):
