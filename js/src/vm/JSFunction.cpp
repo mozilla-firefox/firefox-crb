@@ -1343,6 +1343,9 @@ static bool CreateDynamicFunction(JSContext* cx, const CallArgs& args,
   if (maybeScript && maybeScript->scriptSource()->introducerFilename()) {
     introducerFilename = maybeScript->scriptSource()->introducerFilename();
   }
+  if (!introducerFilename) {
+    introducerFilename = "<unknown>";
+  }
 
   CompileOptions options(cx);
   options.setMutedErrors(mutedErrors)
