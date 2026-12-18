@@ -8,8 +8,15 @@
 const sharedJestConfig = require(
   `${__dirname}/../../../shared/test-helpers/shared-jest.config`
 );
+const vendoredReactMapper = require(
+  `${__dirname}/../../../shared/test-helpers/vendored-react-jest-mapper`
+);
 
 module.exports = {
   ...sharedJestConfig,
+  moduleNameMapper: {
+    ...vendoredReactMapper,
+    ...sharedJestConfig.moduleNameMapper,
+  },
   setupFiles: ["<rootDir>setup.js"],
 };
