@@ -85,7 +85,9 @@ class EarlyHintRegistrar final : public RefCounted<EarlyHintRegistrar> {
   void AllowMatchByURL(uint64_t aEarlyHintPreloaderId, uint64_t aBrowserId);
 
   // Returns the id of a preload allowed by AllowMatchByURL that aURI and
-  // aLoadInfo's request from aCpId in the tab aBrowserId can use, or 0.
+  // aLoadInfo's request from aCpId in the tab aBrowserId can use, or 0.  A
+  // deferred preload for aURI that hasn't been opened yet is marked as
+  // requested by content instead.
   uint64_t FindByURL(dom::ContentParentId aCpId, uint64_t aBrowserId,
                      nsIURI* aURI, nsILoadInfo* aLoadInfo);
 
