@@ -619,10 +619,10 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-green-70)",
-        dark: "var(--color-green-40)",
+        light: "var(--color-green-50)",
+        dark: "var(--color-green-20)",
         forcedColors: "AccentColor",
-        default: "light-dark(var(--color-green-70), var(--color-green-40))",
+        default: "light-dark(var(--color-green-50), var(--color-green-20))",
       },
       name: "--badge-background-color-filled",
     },
@@ -643,31 +643,37 @@ export const tokensTable = {
       name: "--box-button-background-color-disabled",
     },
     {
-      value: "var(--button-background-color-ghost)",
+      value: "var(--button-background-color)",
       name: "--input-color-background-color",
     },
     {
-      value: "var(--button-background-color-ghost-active)",
+      value: {
+        light: "var(--button-background-color-active)",
+        dark: "var(--color-violet-desaturated-60)",
+        forcedColors: "var(--button-background-color-active)",
+        default:
+          "light-dark(var(--button-background-color-active), var(--color-violet-desaturated-60))",
+      },
       name: "--input-color-background-color-active",
     },
     {
-      value: "var(--button-background-color-ghost-hover)",
+      value: "var(--button-background-color-hover)",
       name: "--input-color-background-color-hover",
     },
     {
-      value: "var(--background-color-information)",
+      value: "var(--background-color-box)",
       name: "--message-bar-background-color",
     },
     {
-      value: "var(--background-color-warning)",
+      value: "var(--background-color-box)",
       name: "--message-bar-background-color-warning",
     },
     {
-      value: "var(--background-color-success)",
+      value: "var(--background-color-box)",
       name: "--message-bar-background-color-success",
     },
     {
-      value: "var(--background-color-critical)",
+      value: "var(--background-color-box)",
       name: "--message-bar-background-color-critical",
     },
     {
@@ -691,34 +697,42 @@ export const tokensTable = {
       name: "--page-nav-button-background-color",
     },
     {
-      value: "var(--button-background-color-ghost-hover)",
+      value: "var(--button-background-color-hover)",
       name: "--page-nav-button-background-color-hover",
     },
     {
-      value: "var(--button-background-color-ghost-active)",
+      value: "var(--button-background-color-active)",
       name: "--page-nav-button-background-color-active",
     },
     {
-      value: "color-mix(in srgb, currentColor 8%, transparent)",
+      value: {
+        default: "var(--button-background-color-primary)",
+        forcedColors: "var(--button-background-color-selected)",
+      },
       name: "--page-nav-button-background-color-selected",
     },
     {
-      value: "var(--color-accent-primary)",
+      value: "transparent",
       name: "--page-nav-button-indicator-background-color",
     },
-    { value: "var(--border-color)", name: "--page-nav-hr-background-color" },
+    {
+      value: "var(--border-color-deemphasized)",
+      name: "--page-nav-hr-background-color",
+    },
     {
       value: {
-        default: "color-mix(in lch, currentColor 8%, transparent)",
+        default: "var(--background-color-box-info)",
         prefersContrast: "var(--background-color-canvas)",
       },
       name: "--promo-background-color",
     },
     {
       value: {
-        light: "var(--color-violet-0)",
-        dark: "var(--color-violet-90)",
-        default: "light-dark(var(--color-violet-0), var(--color-violet-90))",
+        light: "var(--color-violet-desaturated-10)",
+        dark: "var(--color-violet-desaturated-70)",
+        forcedColors: "Canvas",
+        default:
+          "light-dark(var(--color-violet-desaturated-10), var(--color-violet-desaturated-70))",
       },
       name: "--promo-background-color-vibrant",
     },
@@ -755,15 +769,15 @@ export const tokensTable = {
       name: "--toggle-background-color-disabled",
     },
     {
-      value: "var(--color-accent-primary)",
+      value: "var(--button-background-color-primary)",
       name: "--toggle-background-color-pressed",
     },
     {
-      value: "var(--color-accent-primary-hover)",
+      value: "var(--button-background-color-primary-hover)",
       name: "--toggle-background-color-pressed-hover",
     },
     {
-      value: "var(--color-accent-primary-active)",
+      value: "var(--button-background-color-primary-active)",
       name: "--toggle-background-color-pressed-active",
     },
     {
@@ -781,14 +795,14 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--toggle-dot-background-color)",
+        default: "var(--toggle-border-color-hover)",
         forcedColors: "var(--color-accent-primary-hover)",
       },
       name: "--toggle-dot-background-color-hover",
     },
     {
       value: {
-        default: "var(--toggle-dot-background-color)",
+        default: "var(--toggle-border-color-active)",
         forcedColors: "var(--color-accent-primary-active)",
       },
       name: "--toggle-dot-background-color-active",
@@ -799,7 +813,7 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--background-color-canvas)",
+        default: "var(--background-color-box)",
         forcedColors: "var(--button-background-color)",
       },
       name: "--toggle-dot-background-color-on-pressed",
@@ -1326,7 +1340,15 @@ export const tokensTable = {
       },
       name: "--toolbar-field-border-color-focus",
     },
-    { value: "var(--border-color)", name: "--badge-border-color" },
+    {
+      value: {
+        light: "rgba(21, 20, 26, 0.4)",
+        dark: "rgba(251, 251, 254, 0.4)",
+        forcedColors: "CanvasText",
+        default: "light-dark(rgba(21, 20, 26, 0.4), rgba(251, 251, 254, 0.4))",
+      },
+      name: "--badge-border-color",
+    },
     {
       value: {
         light: "rgba(251, 251, 254, 0.4)",
@@ -1355,17 +1377,29 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "oklch(from var(--message-bar-icon-color) l c h / 20%)",
+        default: "oklch(from var(--message-bar-icon-color) l c h / 12%)",
         prefersContrast: "var(--border-color)",
       },
       name: "--message-bar-border-color",
     },
-    { value: "transparent", name: "--message-bar-icon-container-border-color" },
+    {
+      value: {
+        default: "transparent",
+        forcedColors: "var(--message-bar-icon-color)",
+      },
+      name: "--message-bar-icon-container-border-color",
+    },
     {
       value: "var(--border-color-transparent)",
       name: "--page-nav-border-color",
     },
-    { value: "unset", name: "--page-nav-button-border-color" },
+    {
+      value: {
+        default: "var(--border-color-transparent)",
+        forcedColors: "ButtonText",
+      },
+      name: "--page-nav-button-border-color",
+    },
     {
       value: "var(--button-border-color-ghost-hover)",
       name: "--page-nav-button-border-color-hover",
@@ -1376,8 +1410,9 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "color-mix(in lch, currentColor 8%, transparent)",
+        default: "color-mix(in lch, currentColor 12%, transparent)",
         prefersContrast: "var(--border-color)",
+        forcedColors: "CanvasText",
       },
       name: "--promo-border-color",
     },
@@ -1385,36 +1420,33 @@ export const tokensTable = {
       value: "var(--border-color-interactive)",
       name: "--segmented-control-border-color",
     },
-    { value: "var(--button-border-color)", name: "--select-border-color" },
+    { value: "var(--border-color-interactive)", name: "--select-border-color" },
     {
-      value: "var(--button-border-color-hover)",
+      value: "var(--border-color-interactive-hover)",
       name: "--select-border-color-hover",
     },
     {
-      value: "var(--button-border-color-disabled)",
+      value: "var(--border-color-interactive-disabled)",
       name: "--select-border-color-disabled",
     },
     {
       value: {
-        light: "var(--color-gray-70)",
-        dark: "var(--border-color-interactive)",
         prefersContrast: "var(--border-color-interactive)",
         forcedColors: "var(--border-color-interactive)",
-        default:
-          "light-dark(var(--color-gray-70), var(--border-color-interactive))",
+        default: "var(--border-color-interactive)",
       },
       name: "--toggle-border-color",
     },
     {
       value: {
-        default: "var(--toggle-border-color)",
+        default: "var(--border-color-interactive-hover)",
         forcedColors: "var(--border-color-interactive-hover)",
       },
       name: "--toggle-border-color-hover",
     },
     {
       value: {
-        default: "var(--toggle-border-color)",
+        default: "var(--border-color-interactive-active)",
         forcedColors: "var(--border-color-interactive-active)",
       },
       name: "--toggle-border-color-active",
@@ -1427,10 +1459,7 @@ export const tokensTable = {
       value: "var(--border-color-interactive)",
       name: "--visual-picker-item-border-color",
     },
-    {
-      value: { default: "var(--border-color-deemphasized)" },
-      name: "--panel-list-border-color",
-    },
+    { value: "var(--panel-border-color)", name: "--panel-list-border-color" },
     { value: "var(--toolbarbutton-outline-color)", name: "--tab-border-color" },
     {
       value: "var(--toolbarbutton-outline-color-hover)",
@@ -1497,7 +1526,7 @@ export const tokensTable = {
       value: "var(--button-border-radius)",
       name: "--toolbarbutton-border-radius",
     },
-    { value: "var(--border-radius-small)", name: "--badge-border-radius" },
+    { value: "var(--border-radius-circle)", name: "--badge-border-radius" },
     { value: "var(--border-radius-medium)", name: "--box-border-radius" },
     {
       value: "calc(var(--box-border-radius) - var(--box-border-width))",
@@ -1516,31 +1545,28 @@ export const tokensTable = {
       name: "--message-bar-border-radius",
     },
     {
-      value: { default: "var(--border-radius-circle)" },
+      value: "calc(var(--message-bar-border-radius) - 1px)",
       name: "--message-bar-icon-container-border-radius",
     },
     {
-      value: { default: "var(--message-bar-icon-container-border-radius)" },
+      value: "var(--message-bar-icon-container-border-radius)",
       name: "--message-bar-icon-container-border-radius-start-start",
     },
     {
-      value: { default: "var(--message-bar-icon-container-border-radius)" },
+      value: "0",
       name: "--message-bar-icon-container-border-radius-start-end",
     },
     {
-      value: { default: "var(--message-bar-icon-container-border-radius)" },
+      value: "var(--message-bar-icon-container-border-radius)",
       name: "--message-bar-icon-container-border-radius-end-start",
     },
+    { value: "0", name: "--message-bar-icon-container-border-radius-end-end" },
     {
-      value: { default: "var(--message-bar-icon-container-border-radius)" },
-      name: "--message-bar-icon-container-border-radius-end-end",
-    },
-    {
-      value: "var(--button-border-radius)",
+      value: "var(--border-radius-circle)",
       name: "--page-nav-button-border-radius",
     },
     {
-      value: "var(--border-radius-small)",
+      value: "var(--border-radius-circle)",
       name: "--page-nav-button-border-radius-focused",
     },
     { value: "var(--border-radius-medium)", name: "--promo-border-radius" },
@@ -1555,7 +1581,10 @@ export const tokensTable = {
       value: "var(--border-radius-medium)",
       name: "--visual-picker-item-border-radius",
     },
-    { value: { default: "0" }, name: "--panel-item-button-border-radius" },
+    {
+      value: "var(--panel-menuitem-border-radius)",
+      name: "--panel-item-button-border-radius",
+    },
     { value: "var(--panel-border-radius)", name: "--panel-list-border-radius" },
     {
       value: "var(--toolbarbutton-border-radius)",
@@ -1660,10 +1689,7 @@ export const tokensTable = {
       name: "--panel-box-shadow",
     },
     { value: "var(--box-shadow-level-3)", name: "--popup-box-shadow" },
-    {
-      value: { default: "var(--popup-box-shadow)" },
-      name: "--panel-list-box-shadow",
-    },
+    { value: "var(--panel-box-shadow)", name: "--panel-list-box-shadow" },
     { value: "var(--box-shadow-level-1)", name: "--tab-box-shadow-selected" },
   ],
   color: [
@@ -2009,7 +2035,7 @@ export const tokensTable = {
       name: "--toolbarbutton-outline-offset",
     },
     {
-      value: "var(--focus-outline-inset)",
+      value: "var(--focus-outline-offset)",
       name: "--page-nav-focus-outline-offset",
     },
     { value: "calc(-1 * var(--border-width))", name: "--tab-outline-offset" },
@@ -2042,8 +2068,8 @@ export const tokensTable = {
     { value: "var(--font-size-root)", name: "--card-font-size" },
     { value: "var(--font-size-small)", name: "--card-font-size-compact" },
     { value: "10px", name: "--toolbarbutton-badge-font-size" },
-    { value: "var(--button-font-size)", name: "--select-font-size" },
-    { value: "var(--select-font-size)", name: "--select-font-size-small" },
+    { value: "var(--font-size-root)", name: "--select-font-size" },
+    { value: "var(--font-size-small)", name: "--select-font-size-small" },
   ],
   "font-weight": [
     { value: "normal", name: "--font-weight" },
@@ -2182,11 +2208,8 @@ export const tokensTable = {
       value: "var(--size-item-large)",
       name: "--message-bar-container-min-height",
     },
-    {
-      value: { default: "min-content" },
-      name: "--message-bar-icon-container-height",
-    },
-    { value: "4px", name: "--page-nav-button-indicator-width" },
+    { value: "auto", name: "--message-bar-icon-container-height" },
+    { value: "0", name: "--page-nav-button-indicator-width" },
     { value: "var(--icon-size-large)", name: "--page-nav-heading-logo-size" },
     { value: "var(--size-image-xlarge)", name: "--promo-image-size" },
     {
@@ -2195,7 +2218,10 @@ export const tokensTable = {
     },
     { value: "2px", name: "--reorderable-list-indicator-size" },
     { value: "var(--button-min-height)", name: "--select-min-height" },
-    { value: "var(--select-min-height)", name: "--select-min-height-small" },
+    {
+      value: "var(--button-min-height-small)",
+      name: "--select-min-height-small",
+    },
     { value: "var(--size-item-small)", name: "--toggle-height" },
     { value: "var(--size-item-large)", name: "--toggle-width" },
     {
@@ -2287,59 +2313,50 @@ export const tokensTable = {
     { value: "6px", name: "--toolbarbutton-padding-inner-compact" },
     { value: "9px", name: "--toolbarbutton-padding-inner-touch" },
     { value: "8px", name: "--toolbarbutton-padding-inner-touch-narrow" },
-    { value: "0", name: "--badge-padding-block" },
+    { value: "1px", name: "--badge-padding-block" },
     {
-      value: { default: "var(--space-xsmall)" },
+      value: "calc(var(--space-xsmall) + var(--space-xxsmall))",
       name: "--badge-padding-inline",
     },
     { value: "var(--space-large)", name: "--box-padding" },
     { value: "var(--space-small)", name: "--breadcrumb-gap" },
     { value: "var(--space-small)", name: "--input-color-gap" },
     { value: "var(--space-small)", name: "--input-color-space-padding-block" },
-    {
-      value: "var(--space-medium)",
-      name: "--input-color-space-padding-inline",
-    },
+    { value: "var(--space-small)", name: "--input-color-space-padding-inline" },
     { value: "var(--space-medium)", name: "--input-folder-gap" },
     {
       value: "var(--space-xsmall) var(--space-large)",
       name: "--message-bar-actions-button-padding",
     },
     { value: "var(--space-small)", name: "--message-bar-actions-gap" },
+    { value: "8px", name: "--message-bar-close-margin-inline-end" },
     {
-      value: { default: "0px" },
-      name: "--message-bar-close-margin-inline-end",
-    },
-    {
-      value: { default: "0px" },
+      value: "var(--space-small)",
       name: "--message-bar-close-margin-block-start",
     },
     { value: "var(--space-small)", name: "--message-bar-container-gap" },
-    {
-      value: { default: "var(--space-small)" },
-      name: "--message-bar-container-padding-block",
-    },
-    {
-      value: { default: "var(--space-medium) var(--space-small)" },
-      name: "--message-bar-container-padding-inline",
-    },
+    { value: "0", name: "--message-bar-container-padding-block" },
+    { value: "0", name: "--message-bar-container-padding-inline" },
     {
       value: "var(--space-small) var(--space-medium)",
       name: "--message-bar-content-gap",
     },
-    { value: { default: "0" }, name: "--message-bar-content-padding-block" },
-    { value: { default: "0" }, name: "--message-bar-content-padding-inline" },
     {
-      value: { default: "var(--space-small)" },
-      name: "--message-bar-icon-container-margin-block-start",
+      value: "var(--space-small)",
+      name: "--message-bar-content-padding-block",
     },
+    { value: "8px", name: "--message-bar-content-padding-inline" },
+    { value: "0px", name: "--message-bar-icon-container-margin-block-start" },
     {
-      value: { default: "2px" },
+      value: "0px",
       name: "--message-bar-icon-container-margin-block-start-offset",
     },
-    { value: { default: "0px" }, name: "--message-bar-icon-container-padding" },
     {
-      value: { default: "var(--message-bar-icon-container-padding)" },
+      value: "var(--space-small)",
+      name: "--message-bar-icon-container-padding",
+    },
+    {
+      value: "calc(var(--space-small) + var(--space-small))",
       name: "--message-bar-icon-container-padding-block-start",
     },
     {
@@ -2350,24 +2367,18 @@ export const tokensTable = {
       value: "var(--space-xsmall) var(--space-small)",
       name: "--message-bar-text-container-gap",
     },
-    {
-      value: {
-        default:
-          "calc((var(--message-bar-container-min-height) - var(--message-bar-icon-size)) / 2)",
-      },
-      name: "--message-bar-text-container-padding-block",
-    },
+    { value: "0", name: "--message-bar-text-container-padding-block" },
     {
       value: "var(--space-xsmall) var(--space-small)",
       name: "--message-bar-text-content-gap",
     },
     { value: "var(--space-xsmall)", name: "--page-nav-button-gap" },
+    { value: "var(--space-medium)", name: "--page-nav-button-padding" },
+    { value: "var(--space-medium)", name: "--page-nav-button-padding-small" },
     {
-      value: "var(--space-small) var(--space-medium)",
-      name: "--page-nav-button-padding",
+      value: "calc(var(--focus-outline-offset) + var(--focus-outline-width))",
+      name: "--page-nav-focus-padding",
     },
-    { value: "var(--space-small)", name: "--page-nav-button-padding-small" },
-    { value: { default: "0px" }, name: "--page-nav-focus-padding" },
     { value: "var(--space-large)", name: "--page-nav-gap" },
     {
       value: "var(--page-space-block-start)",
@@ -2380,34 +2391,37 @@ export const tokensTable = {
       name: "--reorderable-list-indicator-margin",
     },
     { value: "var(--space-xsmall)", name: "--segmented-control-padding" },
-    { value: "var(--space-small)", name: "--select-padding-block" },
+    { value: "var(--button-padding-block)", name: "--select-padding-block" },
     { value: "var(--icon-size)", name: "--select-padding-icon" },
-    { value: "var(--space-large)", name: "--select-space-inline" },
-    { value: "var(--space-large)", name: "--select-space-inline-small" },
+    { value: "var(--button-padding-inline)", name: "--select-space-inline" },
+    { value: "var(--space-medium)", name: "--select-space-inline-small" },
     { value: "1px", name: "--toggle-dot-margin" },
     { value: "-2px", name: "--toggle-inset" },
-    { value: { default: "4px" }, name: "--panel-item-badge-inset-block-start" },
     {
-      value: { default: "24px" },
+      value: "var(--space-xsmall)",
+      name: "--panel-item-badge-inset-block-start",
+    },
+    {
+      value: "calc(var(--panel-menuitem-padding-inline) + var(--icon-size))",
       name: "--panel-item-badge-inset-inline-start",
     },
-    { value: { default: "0" }, name: "--panel-item-button-margin" },
     {
-      value: { default: "var(--space-xsmall) var(--space-small)" },
+      value: "var(--panel-menuitem-margin)",
+      name: "--panel-item-button-margin",
+    },
+    {
+      value: "var(--panel-menuitem-padding)",
       name: "--panel-item-button-padding",
     },
     {
-      value: { default: "var(--space-xxlarge)" },
+      value: "calc(var(--panel-menuitem-padding-inline) + var(--icon-size))",
       name: "--panel-item-button-padding-inline-start",
     },
     {
-      value: { default: "0px" },
+      value: "var(--space-small)",
       name: "--panel-item-button-padding-inline-start-offset",
     },
-    {
-      value: { default: "var(--panel-padding-block)" },
-      name: "--panel-list-padding-block",
-    },
+    { value: "var(--space-small)", name: "--panel-list-padding-block" },
     { value: "6px", name: "--tab-close-button-padding" },
     {
       value: { default: "var(--space-small)" },
@@ -2913,18 +2927,13 @@ export const tokensTable = {
     },
     { value: "currentColor", name: "--toolbox-text-color-current" },
     {
-      value: {
-        default: "var(--text-color-deemphasized)",
-        forcedColors: "CanvasText",
-      },
+      value: { default: "var(--text-color)", forcedColors: "CanvasText" },
       name: "--badge-text-color",
     },
     {
       value: {
-        light: "var(--color-white)",
-        dark: "var(--color-gray-100)",
         forcedColors: "AccentColorText",
-        default: "light-dark(var(--color-white), var(--color-gray-100))",
+        default: "var(--button-text-color-primary)",
       },
       name: "--badge-text-color-filled",
     },
@@ -2977,7 +2986,10 @@ export const tokensTable = {
       name: "--page-nav-button-text-color-active",
     },
     {
-      value: "var(--color-accent-primary)",
+      value: {
+        default: "var(--button-text-color-primary)",
+        forcedColors: "var(--button-text-color-selected)",
+      },
       name: "--page-nav-button-text-color-selected",
     },
     {
@@ -3122,7 +3134,10 @@ export const tokensTable = {
       value: "var(--box-border-width) solid var(--box-border-color)",
       name: "--box-border",
     },
-    { value: { default: "none" }, name: "--message-bar-icon-container-border" },
+    {
+      value: "1px solid var(--message-bar-icon-container-border-color)",
+      name: "--message-bar-icon-container-border",
+    },
     {
       value: "var(--promo-border-width) solid var(--promo-border-color)",
       name: "--promo-border",
@@ -3153,10 +3168,7 @@ export const tokensTable = {
       value: { default: "unset" },
       name: "--toolbox-background-gradient-trailing",
     },
-    {
-      value: { default: "center" },
-      name: "--message-bar-icon-container-align-items",
-    },
+    { value: "flex-start", name: "--message-bar-icon-container-align-items" },
     {
       value: {
         light: "var(--color-blue-50)",
@@ -5275,32 +5287,35 @@ export const variableLookupTable = {
   "toolbox-text-color-current": "currentColor",
   "badge-background-color": { default: "transparent", forcedColors: "Canvas" },
   "badge-background-color-filled": {
-    light: "var(--color-green-70)",
-    dark: "var(--color-green-40)",
+    light: "var(--color-green-50)",
+    dark: "var(--color-green-20)",
     forcedColors: "AccentColor",
-    default: "light-dark(var(--color-green-70), var(--color-green-40))",
+    default: "light-dark(var(--color-green-50), var(--color-green-20))",
   },
-  "badge-border-color": "var(--border-color)",
+  "badge-border-color": {
+    light: "rgba(21, 20, 26, 0.4)",
+    dark: "rgba(251, 251, 254, 0.4)",
+    forcedColors: "CanvasText",
+    default: "light-dark(rgba(21, 20, 26, 0.4), rgba(251, 251, 254, 0.4))",
+  },
   "badge-border-color-filled": {
     light: "rgba(251, 251, 254, 0.4)",
     dark: "rgba(21, 20, 26, 0.4)",
     forcedColors: "CanvasText",
     default: "light-dark(rgba(251, 251, 254, 0.4), rgba(21, 20, 26, 0.4))",
   },
-  "badge-border-radius": "var(--border-radius-small)",
+  "badge-border-radius": "var(--border-radius-circle)",
   "badge-border-width": "1px",
   "badge-font-weight": "var(--font-weight-semibold)",
-  "badge-padding-block": "0",
-  "badge-padding-inline": { default: "var(--space-xsmall)" },
+  "badge-padding-block": "1px",
+  "badge-padding-inline": "calc(var(--space-xsmall) + var(--space-xxsmall))",
   "badge-text-color": {
-    default: "var(--text-color-deemphasized)",
+    default: "var(--text-color)",
     forcedColors: "CanvasText",
   },
   "badge-text-color-filled": {
-    light: "var(--color-white)",
-    dark: "var(--color-gray-100)",
     forcedColors: "AccentColorText",
-    default: "light-dark(var(--color-white), var(--color-gray-100))",
+    default: "var(--button-text-color-primary)",
   },
   "box-border": "var(--box-border-width) solid var(--box-border-color)",
   "box-border-width": "var(--border-width)",
@@ -5329,18 +5344,22 @@ export const variableLookupTable = {
   "breadcrumb-link-color-hover": "var(--link-color-hover)",
   "breadcrumb-link-color-active": "var(--link-color-active)",
   "breadcrumb-link-color-visited": "var(--link-color-visited)",
-  "input-color-background-color": "var(--button-background-color-ghost)",
-  "input-color-background-color-active":
-    "var(--button-background-color-ghost-active)",
-  "input-color-background-color-hover":
-    "var(--button-background-color-ghost-hover)",
+  "input-color-background-color": "var(--button-background-color)",
+  "input-color-background-color-active": {
+    light: "var(--button-background-color-active)",
+    dark: "var(--color-violet-desaturated-60)",
+    forcedColors: "var(--button-background-color-active)",
+    default:
+      "light-dark(var(--button-background-color-active), var(--color-violet-desaturated-60))",
+  },
+  "input-color-background-color-hover": "var(--button-background-color-hover)",
   "input-color-border-color": "var(--border-color-interactive)",
   "input-color-border-color-active": "var(--border-color-interactive-active)",
   "input-color-border-color-hover": "var(--border-color-interactive-hover)",
   "input-color-border-radius": "var(--border-radius-medium)",
   "input-color-gap": "var(--space-small)",
   "input-color-space-padding-block": "var(--space-small)",
-  "input-color-space-padding-inline": "var(--space-medium)",
+  "input-color-space-padding-inline": "var(--space-small)",
   "input-color-swatch-border-color": "var(--border-color-deemphasized)",
   "input-color-swatch-border-radius": "var(--border-radius-circle)",
   "input-color-swatch-size": "var(--size-item-medium)",
@@ -5351,27 +5370,25 @@ export const variableLookupTable = {
   "message-bar-actions-button-padding":
     "var(--space-xsmall) var(--space-large)",
   "message-bar-actions-gap": "var(--space-small)",
-  "message-bar-background-color": "var(--background-color-information)",
-  "message-bar-background-color-warning": "var(--background-color-warning)",
-  "message-bar-background-color-success": "var(--background-color-success)",
-  "message-bar-background-color-critical": "var(--background-color-critical)",
+  "message-bar-background-color": "var(--background-color-box)",
+  "message-bar-background-color-warning": "var(--background-color-box)",
+  "message-bar-background-color-success": "var(--background-color-box)",
+  "message-bar-background-color-critical": "var(--background-color-box)",
   "message-bar-border-color": {
-    default: "oklch(from var(--message-bar-icon-color) l c h / 20%)",
+    default: "oklch(from var(--message-bar-icon-color) l c h / 12%)",
     prefersContrast: "var(--border-color)",
   },
   "message-bar-border-radius": "var(--border-radius-medium)",
   "message-bar-border-width": "var(--border-width)",
-  "message-bar-close-margin-inline-end": { default: "0px" },
-  "message-bar-close-margin-block-start": { default: "0px" },
+  "message-bar-close-margin-inline-end": "8px",
+  "message-bar-close-margin-block-start": "var(--space-small)",
   "message-bar-container-gap": "var(--space-small)",
   "message-bar-container-min-height": "var(--size-item-large)",
-  "message-bar-container-padding-block": { default: "var(--space-small)" },
-  "message-bar-container-padding-inline": {
-    default: "var(--space-medium) var(--space-small)",
-  },
+  "message-bar-container-padding-block": "0",
+  "message-bar-container-padding-inline": "0",
   "message-bar-content-gap": "var(--space-small) var(--space-medium)",
-  "message-bar-content-padding-block": { default: "0" },
-  "message-bar-content-padding-inline": { default: "0" },
+  "message-bar-content-padding-block": "var(--space-small)",
+  "message-bar-content-padding-inline": "8px",
   "message-bar-icon-background-color": "var(--background-color-information)",
   "message-bar-icon-background-color-warning":
     "var(--background-color-warning)",
@@ -5380,33 +5397,27 @@ export const variableLookupTable = {
   "message-bar-icon-background-color-critical":
     "var(--background-color-critical)",
   "message-bar-icon-color": "var(--icon-color-information)",
-  "message-bar-icon-container-align-items": { default: "center" },
-  "message-bar-icon-container-border": { default: "none" },
-  "message-bar-icon-container-border-color": "transparent",
-  "message-bar-icon-container-border-radius": {
-    default: "var(--border-radius-circle)",
+  "message-bar-icon-container-align-items": "flex-start",
+  "message-bar-icon-container-border":
+    "1px solid var(--message-bar-icon-container-border-color)",
+  "message-bar-icon-container-border-color": {
+    default: "transparent",
+    forcedColors: "var(--message-bar-icon-color)",
   },
-  "message-bar-icon-container-border-radius-start-start": {
-    default: "var(--message-bar-icon-container-border-radius)",
-  },
-  "message-bar-icon-container-border-radius-start-end": {
-    default: "var(--message-bar-icon-container-border-radius)",
-  },
-  "message-bar-icon-container-border-radius-end-start": {
-    default: "var(--message-bar-icon-container-border-radius)",
-  },
-  "message-bar-icon-container-border-radius-end-end": {
-    default: "var(--message-bar-icon-container-border-radius)",
-  },
-  "message-bar-icon-container-height": { default: "min-content" },
-  "message-bar-icon-container-margin-block-start": {
-    default: "var(--space-small)",
-  },
-  "message-bar-icon-container-margin-block-start-offset": { default: "2px" },
-  "message-bar-icon-container-padding": { default: "0px" },
-  "message-bar-icon-container-padding-block-start": {
-    default: "var(--message-bar-icon-container-padding)",
-  },
+  "message-bar-icon-container-border-radius":
+    "calc(var(--message-bar-border-radius) - 1px)",
+  "message-bar-icon-container-border-radius-start-start":
+    "var(--message-bar-icon-container-border-radius)",
+  "message-bar-icon-container-border-radius-start-end": "0",
+  "message-bar-icon-container-border-radius-end-start":
+    "var(--message-bar-icon-container-border-radius)",
+  "message-bar-icon-container-border-radius-end-end": "0",
+  "message-bar-icon-container-height": "auto",
+  "message-bar-icon-container-margin-block-start": "0px",
+  "message-bar-icon-container-margin-block-start-offset": "0px",
+  "message-bar-icon-container-padding": "var(--space-small)",
+  "message-bar-icon-container-padding-block-start":
+    "calc(var(--space-small) + var(--space-small))",
   "message-bar-icon-size": "var(--icon-size)",
   "message-bar-message-margin-inline-end": "var(--space-xsmall)",
   "message-bar-text-color": "var(--text-color)",
@@ -5414,55 +5425,64 @@ export const variableLookupTable = {
   "message-bar-text-color-success": "var(--text-color)",
   "message-bar-text-color-critical": "var(--text-color)",
   "message-bar-text-container-gap": "var(--space-xsmall) var(--space-small)",
-  "message-bar-text-container-padding-block": {
-    default:
-      "calc((var(--message-bar-container-min-height) - var(--message-bar-icon-size)) / 2)",
-  },
+  "message-bar-text-container-padding-block": "0",
   "message-bar-text-content-gap": "var(--space-xsmall) var(--space-small)",
   "page-nav-border-color": "var(--border-color-transparent)",
   "page-nav-button-background-color": "var(--button-background-color-ghost)",
   "page-nav-button-background-color-hover":
-    "var(--button-background-color-ghost-hover)",
+    "var(--button-background-color-hover)",
   "page-nav-button-background-color-active":
-    "var(--button-background-color-ghost-active)",
-  "page-nav-button-background-color-selected":
-    "color-mix(in srgb, currentColor 8%, transparent)",
-  "page-nav-button-border-color": "unset",
+    "var(--button-background-color-active)",
+  "page-nav-button-background-color-selected": {
+    default: "var(--button-background-color-primary)",
+    forcedColors: "var(--button-background-color-selected)",
+  },
+  "page-nav-button-border-color": {
+    default: "var(--border-color-transparent)",
+    forcedColors: "ButtonText",
+  },
   "page-nav-button-border-color-hover":
     "var(--button-border-color-ghost-hover)",
   "page-nav-button-border-color-active":
     "var(--button-border-color-ghost-active)",
-  "page-nav-button-border-radius": "var(--button-border-radius)",
-  "page-nav-button-border-radius-focused": "var(--border-radius-small)",
+  "page-nav-button-border-radius": "var(--border-radius-circle)",
+  "page-nav-button-border-radius-focused": "var(--border-radius-circle)",
   "page-nav-button-gap": "var(--space-xsmall)",
-  "page-nav-button-indicator-background-color": "var(--color-accent-primary)",
-  "page-nav-button-indicator-width": "4px",
-  "page-nav-button-padding": "var(--space-small) var(--space-medium)",
-  "page-nav-button-padding-small": "var(--space-small)",
+  "page-nav-button-indicator-background-color": "transparent",
+  "page-nav-button-indicator-width": "0",
+  "page-nav-button-padding": "var(--space-medium)",
+  "page-nav-button-padding-small": "var(--space-medium)",
   "page-nav-button-text-color": "var(--button-text-color-ghost)",
   "page-nav-button-text-color-hover": "var(--button-text-color-ghost-hover)",
   "page-nav-button-text-color-active": "var(--button-text-color-ghost-active)",
-  "page-nav-button-text-color-selected": "var(--color-accent-primary)",
-  "page-nav-focus-outline-offset": "var(--focus-outline-inset)",
-  "page-nav-focus-padding": { default: "0px" },
+  "page-nav-button-text-color-selected": {
+    default: "var(--button-text-color-primary)",
+    forcedColors: "var(--button-text-color-selected)",
+  },
+  "page-nav-focus-outline-offset": "var(--focus-outline-offset)",
+  "page-nav-focus-padding":
+    "calc(var(--focus-outline-offset) + var(--focus-outline-width))",
   "page-nav-gap": "var(--space-large)",
   "page-nav-heading-logo-size": "var(--icon-size-large)",
-  "page-nav-hr-background-color": "var(--border-color)",
+  "page-nav-hr-background-color": "var(--border-color-deemphasized)",
   "page-nav-margin-block-start": "var(--page-space-block-start)",
   "page-nav-margin-inline-start": "40px",
   "promo-background-color": {
-    default: "color-mix(in lch, currentColor 8%, transparent)",
+    default: "var(--background-color-box-info)",
     prefersContrast: "var(--background-color-canvas)",
   },
   "promo-background-color-vibrant": {
-    light: "var(--color-violet-0)",
-    dark: "var(--color-violet-90)",
-    default: "light-dark(var(--color-violet-0), var(--color-violet-90))",
+    light: "var(--color-violet-desaturated-10)",
+    dark: "var(--color-violet-desaturated-70)",
+    forcedColors: "Canvas",
+    default:
+      "light-dark(var(--color-violet-desaturated-10), var(--color-violet-desaturated-70))",
   },
   "promo-border": "var(--promo-border-width) solid var(--promo-border-color)",
   "promo-border-color": {
-    default: "color-mix(in lch, currentColor 8%, transparent)",
+    default: "color-mix(in lch, currentColor 12%, transparent)",
     prefersContrast: "var(--border-color)",
+    forcedColors: "CanvasText",
   },
   "promo-border-width": "var(--border-width)",
   "promo-border-radius": "var(--border-radius-medium)",
@@ -5491,23 +5511,23 @@ export const variableLookupTable = {
   "select-background-color-hover": "var(--button-background-color-hover)",
   "select-background-color-disabled": "var(--button-background-color-disabled)",
   "select-border": "var(--border-width) solid var(--select-border-color)",
-  "select-border-color": "var(--button-border-color)",
-  "select-border-color-hover": "var(--button-border-color-hover)",
-  "select-border-color-disabled": "var(--button-border-color-disabled)",
+  "select-border-color": "var(--border-color-interactive)",
+  "select-border-color-hover": "var(--border-color-interactive-hover)",
+  "select-border-color-disabled": "var(--border-color-interactive-disabled)",
   "select-border-radius": "var(--button-border-radius)",
-  "select-font-size": "var(--button-font-size)",
-  "select-font-size-small": "var(--select-font-size)",
+  "select-font-size": "var(--font-size-root)",
+  "select-font-size-small": "var(--font-size-small)",
   "select-font-weight": "var(--button-font-weight)",
   "select-icon-fill": "var(--button-icon-fill)",
   "select-min-height": "var(--button-min-height)",
-  "select-min-height-small": "var(--select-min-height)",
+  "select-min-height-small": "var(--button-min-height-small)",
   "select-opacity-disabled": "var(--button-opacity-disabled)",
   "select-option-font-weight": "var(--font-weight)",
   "select-option-text-color": "var(--text-color)",
-  "select-padding-block": "var(--space-small)",
+  "select-padding-block": "var(--button-padding-block)",
   "select-padding-icon": "var(--icon-size)",
-  "select-space-inline": "var(--space-large)",
-  "select-space-inline-small": "var(--space-large)",
+  "select-space-inline": "var(--button-padding-inline)",
+  "select-space-inline-small": "var(--space-medium)",
   "select-text-color": "var(--button-text-color)",
   "select-text-color-hover": "var(--button-text-color-hover)",
   "select-text-color-disabled": "var(--button-text-color-disabled)",
@@ -5517,27 +5537,25 @@ export const variableLookupTable = {
   "toggle-background-color-disabled": {
     forcedColors: "var(--button-background-color-disabled)",
   },
-  "toggle-background-color-pressed": "var(--color-accent-primary)",
-  "toggle-background-color-pressed-hover": "var(--color-accent-primary-hover)",
+  "toggle-background-color-pressed": "var(--button-background-color-primary)",
+  "toggle-background-color-pressed-hover":
+    "var(--button-background-color-primary-hover)",
   "toggle-background-color-pressed-active":
-    "var(--color-accent-primary-active)",
+    "var(--button-background-color-primary-active)",
   "toggle-background-color-pressed-disabled": {
     forcedColors: "var(--button-background-color-primary-disabled)",
   },
   "toggle-border-color": {
-    light: "var(--color-gray-70)",
-    dark: "var(--border-color-interactive)",
     prefersContrast: "var(--border-color-interactive)",
     forcedColors: "var(--border-color-interactive)",
-    default:
-      "light-dark(var(--color-gray-70), var(--border-color-interactive))",
+    default: "var(--border-color-interactive)",
   },
   "toggle-border-color-hover": {
-    default: "var(--toggle-border-color)",
+    default: "var(--border-color-interactive-hover)",
     forcedColors: "var(--border-color-interactive-hover)",
   },
   "toggle-border-color-active": {
-    default: "var(--toggle-border-color)",
+    default: "var(--border-color-interactive-active)",
     forcedColors: "var(--border-color-interactive-active)",
   },
   "toggle-border-color-disabled": {
@@ -5552,18 +5570,18 @@ export const variableLookupTable = {
     forcedColors: "var(--color-accent-primary)",
   },
   "toggle-dot-background-color-hover": {
-    default: "var(--toggle-dot-background-color)",
+    default: "var(--toggle-border-color-hover)",
     forcedColors: "var(--color-accent-primary-hover)",
   },
   "toggle-dot-background-color-active": {
-    default: "var(--toggle-dot-background-color)",
+    default: "var(--toggle-border-color-active)",
     forcedColors: "var(--color-accent-primary-active)",
   },
   "toggle-dot-background-color-disabled": {
     forcedColors: "var(--button-text-color-disabled)",
   },
   "toggle-dot-background-color-on-pressed": {
-    default: "var(--background-color-canvas)",
+    default: "var(--background-color-box)",
     forcedColors: "var(--button-background-color)",
   },
   "toggle-dot-background-color-on-pressed-disabled": {
@@ -5581,21 +5599,21 @@ export const variableLookupTable = {
   "visual-picker-item-border-radius": "var(--border-radius-medium)",
   "visual-picker-item-border-width": "var(--border-width)",
   "visual-picker-item-border-width-checked": "calc(var(--border-width) * 3)",
-  "panel-item-badge-inset-block-start": { default: "4px" },
-  "panel-item-badge-inset-inline-start": { default: "24px" },
-  "panel-item-button-border-radius": { default: "0" },
-  "panel-item-button-margin": { default: "0" },
-  "panel-item-button-padding": {
-    default: "var(--space-xsmall) var(--space-small)",
-  },
-  "panel-item-button-padding-inline-start": { default: "var(--space-xxlarge)" },
-  "panel-item-button-padding-inline-start-offset": { default: "0px" },
+  "panel-item-badge-inset-block-start": "var(--space-xsmall)",
+  "panel-item-badge-inset-inline-start":
+    "calc(var(--panel-menuitem-padding-inline) + var(--icon-size))",
+  "panel-item-button-border-radius": "var(--panel-menuitem-border-radius)",
+  "panel-item-button-margin": "var(--panel-menuitem-margin)",
+  "panel-item-button-padding": "var(--panel-menuitem-padding)",
+  "panel-item-button-padding-inline-start":
+    "calc(var(--panel-menuitem-padding-inline) + var(--icon-size))",
+  "panel-item-button-padding-inline-start-offset": "var(--space-small)",
   "panel-item-fill": "currentColor",
   "panel-list-background-color": "var(--background-color-box)",
-  "panel-list-border-color": { default: "var(--border-color-deemphasized)" },
+  "panel-list-border-color": "var(--panel-border-color)",
   "panel-list-border-radius": "var(--panel-border-radius)",
-  "panel-list-box-shadow": { default: "var(--popup-box-shadow)" },
-  "panel-list-padding-block": { default: "var(--panel-padding-block)" },
+  "panel-list-box-shadow": "var(--panel-box-shadow)",
+  "panel-list-padding-block": "var(--space-small)",
   "panel-list-text-color": "var(--text-color)",
   "confirmation-hint-motion-easing": "var(--motion-easing-standard)",
   "confirmation-hint-motion-duration-enter": "130ms",

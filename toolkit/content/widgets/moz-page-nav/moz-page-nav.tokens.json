@@ -11,20 +11,26 @@
           "value": "{button.background.color.ghost.@base}"
         },
         "hover": {
-          "value": "{button.background.color.ghost.hover}"
+          "value": "{button.background.color.hover}"
         },
         "active": {
-          "value": "{button.background.color.ghost.active}"
+          "value": "{button.background.color.active}"
         },
         "selected": {
-          "value": "color-mix(in srgb, currentColor 8%, transparent)"
+          "value": {
+            "default": "{button.background.color.primary.@base}",
+            "forcedColors": "{button.background.color.selected}"
+          }
         }
       }
     },
     "border": {
       "color": {
         "@base": {
-          "value": "unset"
+          "value": {
+            "default": "{border.color.transparent}",
+            "forcedColors": "ButtonText"
+          }
         },
         "hover": {
           "value": "{button.border.color.ghost.hover}"
@@ -35,10 +41,10 @@
       },
       "radius": {
         "@base": {
-          "value": "{button.border.radius}"
+          "value": "{border.radius.circle}"
         },
         "focused": {
-          "value": "{border.radius.small}"
+          "value": "{border.radius.circle}"
         }
       }
     },
@@ -48,19 +54,19 @@
     "indicator": {
       "background": {
         "color": {
-          "value": "{color.accent.primary.@base}"
+          "value": "transparent"
         }
       },
       "width": {
-        "value": "4px"
+        "value": "0"
       }
     },
     "padding": {
       "@base": {
-        "value": "{space.small} {space.medium}"
+        "value": "{space.medium}"
       },
       "small": {
-        "value": "{space.small}"
+        "value": "{space.medium}"
       }
     },
     "text": {
@@ -75,7 +81,10 @@
           "value": "{button.text.color.ghost.active}"
         },
         "selected": {
-          "value": "{color.accent.primary.@base}"
+          "value": {
+            "default": "{button.text.color.primary.@base}",
+            "forcedColors": "{button.text.color.selected}"
+          }
         }
       }
     }
@@ -83,17 +92,12 @@
   "focus": {
     "outline": {
       "offset": {
-        "value": "{focus.outline.inset}"
+        "value": "{focus.outline.offset}"
       }
     },
     "padding": {
-      "value": {
-        "default": "0px",
-        "nova": {
-          "comment": "There is no equivalent value for this token in Figma",
-          "value": "calc({focus.outline.offset} + {focus.outline.width})"
-        }
-      }
+      "ignoreFigma": "There is no equivalent value for this token in Figma",
+      "value": "calc({focus.outline.offset} + {focus.outline.width})"
     }
   },
   "gap": {
@@ -109,7 +113,7 @@
   "hr": {
     "background": {
       "color": {
-        "value": "{border.color.@base}"
+        "value": "{border.color.deemphasized.@base}"
       }
     }
   },
