@@ -10,8 +10,6 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   AIWindowTestUtils: "resource://testing-common/AIWindowTestUtils.sys.mjs",
-  IntentClassifier:
-    "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs",
 });
 
 const SEARCH_URL =
@@ -37,16 +35,7 @@ add_setup(async function () {
     ],
   });
 
-  let intentStub = sinon.stub(IntentClassifier, "_createEngine").resolves({
-    run() {
-      return [
-        { label: "search", score: 0.95 },
-        { label: "chat", score: 0.05 },
-      ];
-    },
-  });
   registerCleanupFunction(async () => {
-    intentStub.restore();
     await PlacesUtils.history.clear();
     await UrlbarTestUtils.formHistory.clear();
   });
@@ -145,6 +134,14 @@ add_task(async function test_detected_search_action() {
   clearSAPTelemetry();
   let win = await AIWindowTestUtils.openReadyAIWindow();
   let browser = win.gBrowser.selectedBrowser;
+  await SpecialPowers.spawn(browser, [], async () => {
+    const aiWindow = content.document.querySelector("ai-window");
+    const smartbar = await ContentTaskUtils.waitForCondition(
+      () => aiWindow.smartbar,
+      "Wait for the Smartbar"
+    );
+    smartbar.defaultSmartbarAction = "search";
+  });
 
   await typeInSmartbar(browser, "detected search");
   await AIWindowTestUtils.waitForSmartbarAction(browser, "search");
