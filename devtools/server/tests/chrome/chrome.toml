@@ -37,7 +37,7 @@ support-files = [
 
 ["test_Debugger.Source.prototype.elementAttribute.html"]
 
-["test_Debugger.Source.prototype.introductionScript.html"]
+["test_Debugger.Source.prototype.introductionFilename.html"]
 
 ["test_Debugger.Source.prototype.introductionType.html"]
 

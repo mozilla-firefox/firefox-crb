@@ -1555,15 +1555,12 @@ class ThreadActor extends Actor {
         }
       }
 
-      // The following check should match the filtering done by `findSourceURLs`:
-      // https://searchfox.org/mozilla-central/rev/ac7a567f036e1954542763f4722fbfce041fb752/js/src/debugger/Debugger.cpp#2406-2409
+      // The following check should match the filtering done by `findSourceURLs`,
+      // which ignores sources that have an `introductionFilename`, such as eval
+      // code or <script> elements inserted by JavaScript code at runtime.
       // Otherwise we may populate `urlMap` incorrectly and resurrect sources that weren't GCed,
       // and spawn duplicated SourceActors/Debugger.Source for the same actual source.
-      // `findSourceURLs` uses !introductionScript check as that allows to identify <script>'s
-      // loaded from the HTML page. This boolean will be defined only when the <script> tag
-      // is added by Javascript code at runtime.
-      // https://searchfox.org/mozilla-central/rev/3d03a3ca09f03f06ef46a511446537563f62a0c6/devtools/docs/user/debugger-api/debugger.source/index.rst#113
-      if (!source.introductionScript && urlMap[source.url]) {
+      if (source.introductionFilename === undefined && urlMap[source.url]) {
         urlMap[source.url].count--;
         urlMap[source.url].sources.push(source);
       }
