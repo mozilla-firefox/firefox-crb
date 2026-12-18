@@ -32,6 +32,7 @@
 #include "mozilla/PerfStats.h"
 #include "mozilla/PresShell.h"
 #include "mozilla/ProfilerMarkers.h"
+#include "mozilla/SVGContainerFrame.h"
 #include "mozilla/ScrollContainerFrame.h"
 #include "mozilla/StaticPrefs_accessibility.h"
 #include "mozilla/StaticPrefs_dom.h"
@@ -650,7 +651,8 @@ nsRect LocalAccessible::ParentRelativeBounds() {
     // expensive and includes the transforms of Accessibles, which we cache
     // separately. Instead, we use the rect stored by layout, which excludes
     // transforms. Transformed SVG elements with children always have
-    // Accessibles, so we don't need to apply any other transforms here.
+    // Accessibles and we cache the viewBox of an outer <svg> separately, so we
+    // don't need to apply any other transforms here.
     if (Maybe<nsRect> svgRect = GetSVGRectRelativeToSelf(frame)) {
       result = *svgRect + frame->GetOffsetTo(boundingFrame);
     } else {
@@ -4140,7 +4142,7 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
         // For an inner <svg viewBox>, layout includes the viewBox (and x/y) in
         // the transforms of its children. For an outer <svg viewBox>, layout
         // applies it to an anonymous child frame instead, so it isn't included
-        // here.
+        // here; see CacheKey::ViewBoxTransform below.
         //
         // An SVG container has no box of its own, so ParentRelativeBounds uses
         // the union of its children, which might start far from the
@@ -4171,6 +4173,31 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
       // to send a DeleteEntry() to remove any
       // transform that was previously cached for this frame.
       fields->SetAttribute(CacheKey::TransformMatrix, DeleteEntry());
+    }
+
+    bool hasViewBoxTransform = false;
+    gfx::Matrix viewBox;
+    if (frame && frame->IsSVGOuterSVGFrame() &&
+        static_cast<SVGContainerFrame*>(frame)->HasChildrenOnlyTransform(
+            &viewBox) &&
+        !viewBox.IsIdentity()) {
+      // Layout applies the viewBox of an outer <svg> via an anonymous child
+      // frame positioned at our content box, but the rects of our descendants
+      // include that position. Therefore, we make the matrix relative to our
+      // content box. For an inner <svg>, the viewBox is included in the
+      // TransformMatrix of its children; see above.
+      gfx::Matrix4x4 mtx = gfx::Matrix4x4::From2D(viewBox);
+      const CSSPoint offset = CSSPoint::FromAppUnits(
+          frame->GetContentRectRelativeToSelf().TopLeft());
+      mtx.PreTranslate(-offset.x, -offset.y, 0);
+      mtx.PostTranslate(offset.x, offset.y, 0);
+      fields->SetAttribute(CacheKey::ViewBoxTransform,
+                           std::make_unique<gfx::Matrix4x4>(mtx));
+      hasViewBoxTransform = true;
+    }
+    if (!hasViewBoxTransform && IsUpdatePush(CacheDomain::TransformMatrix) &&
+        mContent && mContent->IsSVGElement(nsGkAtoms::svg)) {
+      fields->SetAttribute(CacheKey::ViewBoxTransform, DeleteEntry());
     }
   }
 
