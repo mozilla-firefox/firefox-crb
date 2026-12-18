@@ -1,5 +1,10 @@
 [DEFAULT]
 
+["browser_cjk_fallback_web_locales.js"]
+run-if = [
+  "os == 'mac'",
+]
+
 ["browser_fontface_buffer_concurrent.js"]
 support-files = [
   "file_fontface_buffer_concurrent.html",
