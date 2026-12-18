@@ -1142,11 +1142,6 @@ class ScriptSource {
   // TODO: Document the various additional introduction type constants.
   const char* introductionType_ = nullptr;
 
-  // Bytecode offset in caller script that generated this code.  This is
-  // present for eval-ed code, as well as "new Function(...)"-introduced
-  // scripts.
-  mozilla::Maybe<uint32_t> introductionOffset_;
-
   // If this source is for Function constructor, the position of ")" after
   // parameter list in the source.  This is used to get function body.
   // 0 for other cases.
@@ -1301,14 +1296,6 @@ class ScriptSource {
 
   JS::DelazificationOption delazificationMode() const {
     return delazificationMode_;
-  }
-
-  bool hasIntroductionOffset() const { return introductionOffset_.isSome(); }
-  uint32_t introductionOffset() const { return introductionOffset_.value(); }
-  void setIntroductionOffset(uint32_t offset) {
-    MOZ_ASSERT(!hasIntroductionOffset());
-    MOZ_ASSERT(offset <= (uint32_t)INT32_MAX);
-    introductionOffset_.emplace(offset);
   }
 };
 
@@ -2558,7 +2545,7 @@ class SourceLocationIterator {
  */
 extern void DescribeScriptedCallerForCompilation(
     JSContext* cx, MutableHandleScript maybeScript, const char** file,
-    uint32_t* linenop, uint32_t* pcOffset, bool* mutedErrors);
+    uint32_t* linenop, bool* mutedErrors);
 
 /*
  * Like DescribeScriptedCallerForCompilation, but this function avoids looking
@@ -2566,7 +2553,7 @@ extern void DescribeScriptedCallerForCompilation(
  */
 extern void DescribeScriptedCallerForDirectEval(
     JSContext* cx, HandleScript script, jsbytecode* pc, const char** file,
-    uint32_t* linenop, uint32_t* pcOffset, bool* mutedErrors);
+    uint32_t* linenop, bool* mutedErrors);
 
 bool CheckCompileOptionsMatch(const JS::ReadOnlyCompileOptions& options,
                               js::ImmutableScriptFlags flags);

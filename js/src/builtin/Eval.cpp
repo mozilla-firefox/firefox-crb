@@ -295,14 +295,13 @@ static bool EvalKernel(JSContext* cx, HandleValue v, EvalType evalType,
     uint32_t lineno;
     const char* filename;
     bool mutedErrors;
-    uint32_t pcOffset;
     if (evalType == EvalType::Direct) {
       DescribeScriptedCallerForDirectEval(cx, callerScript, pc, &filename,
-                                          &lineno, &pcOffset, &mutedErrors);
+                                          &lineno, &mutedErrors);
       maybeScript = callerScript;
     } else {
       DescribeScriptedCallerForCompilation(cx, &maybeScript, &filename, &lineno,
-                                           &pcOffset, &mutedErrors);
+                                           &mutedErrors);
     }
 
     const char* introducerFilename = filename;
@@ -330,7 +329,7 @@ static bool EvalKernel(JSContext* cx, HandleValue v, EvalType evalType,
 
     if (introducerFilename) {
       options.setFileAndLine(filename, 1);
-      options.setIntroductionInfo(introducerFilename, "eval", lineno, pcOffset);
+      options.setIntroductionInfo(introducerFilename, "eval", lineno);
       introScript = maybeScript;
     } else {
       options.setFileAndLine("eval", 1);
