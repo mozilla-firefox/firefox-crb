@@ -452,6 +452,7 @@ describe("Smart actions toolbar menu", () => {
           ["smart-actions-customize-smart-page", true],
           ["smart-actions-customize-group", true],
           ["smart-actions-customize-back", true],
+          ["smart-actions-customize-resume", true],
         ],
         "All suggestion types start checked"
       );
