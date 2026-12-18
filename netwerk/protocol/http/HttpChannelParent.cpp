@@ -455,25 +455,48 @@ bool HttpChannelParent::DoAsyncOpen(
     return SendFailedAsyncOpen(rv);
   }
 
+  // Preloads the parent found in a document are matched by URL, since content
+  // isn't told about them.  Only a plain load of the kinds of resources the
+  // scan finds can use one: the preload is a GET, made the way the document
+  // would make it.
+  uint64_t earlyHintPreloaderId = aEarlyHintPreloaderId;
+  if (!earlyHintPreloaderId && aURI &&
+      StaticPrefs::network_early_hints_from_document_enabled() &&
+      requestMethod.EqualsLiteral("GET") && uploadStream.isNothing() &&
+      !(aLoadFlags &
+        (nsIRequest::LOAD_BYPASS_CACHE | nsIRequest::INHIBIT_CACHING |
+         nsIRequest::VALIDATE_ALWAYS))) {
+    ExtContentPolicyType type = loadInfo->GetExternalContentPolicyType();
+    if (type == ExtContentPolicy::TYPE_STYLESHEET ||
+        type == ExtContentPolicy::TYPE_SCRIPT ||
+        type == ExtContentPolicy::TYPE_IMAGE ||
+        type == ExtContentPolicy::TYPE_FONT) {
+      RefPtr<EarlyHintRegistrar> registrar = EarlyHintRegistrar::GetOrCreate();
+      earlyHintPreloaderId =
+          registrar->FindByURL(static_cast<dom::ContentParent*>(pcp)->ChildID(),
+                               aBrowserId, aURI, loadInfo);
+    }
+  }
+
   // If the early hint preload is gone or was made for a different request,
   // ignore it and load the resource normally.
   RefPtr<EarlyHintRegistrar> registrar =
-      aEarlyHintPreloaderId ? EarlyHintRegistrar::GetOrCreate() : nullptr;
+      earlyHintPreloaderId ? EarlyHintRegistrar::GetOrCreate() : nullptr;
   if (registrar &&
-      registrar->MatchesRequest(aEarlyHintPreloaderId, aURI, loadInfo)) {
+      registrar->MatchesRequest(earlyHintPreloaderId, aURI, loadInfo)) {
     // Wait for HttpBackgrounChannel to continue the async open procedure.
-    mEarlyHintPreloaderId = aEarlyHintPreloaderId;
+    mEarlyHintPreloaderId = earlyHintPreloaderId;
     RefPtr<HttpChannelParent> self = this;
     WaitForBgParent(aChannelId)
         ->Then(
             GetMainThreadSerialEventTarget(), __func__,
-            [self, aEarlyHintPreloaderId]() {
+            [self, earlyHintPreloaderId]() {
               self->mRequest.Complete();
-              self->InvokeEarlyHintPreloader(NS_OK, aEarlyHintPreloaderId);
+              self->InvokeEarlyHintPreloader(NS_OK, earlyHintPreloaderId);
             },
-            [self, aEarlyHintPreloaderId](nsresult aStatus) {
+            [self, earlyHintPreloaderId](nsresult aStatus) {
               self->mRequest.Complete();
-              self->InvokeEarlyHintPreloader(aStatus, aEarlyHintPreloaderId);
+              self->InvokeEarlyHintPreloader(aStatus, earlyHintPreloaderId);
             })
         ->Track(mRequest);
     return true;

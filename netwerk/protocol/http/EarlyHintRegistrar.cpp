@@ -134,4 +134,35 @@ bool EarlyHintRegistrar::MatchesRequest(uint64_t aEarlyHintPreloaderId,
   return ehp && ehp->MatchesRequest(aURI, aLoadInfo);
 }
 
+void EarlyHintRegistrar::AllowMatchByURL(uint64_t aEarlyHintPreloaderId,
+                                         uint64_t aBrowserId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  mMatchByURL.InsertOrUpdate(aEarlyHintPreloaderId, aBrowserId);
+}
+
+uint64_t EarlyHintRegistrar::FindByURL(dom::ContentParentId aCpId,
+                                       uint64_t aBrowserId, nsIURI* aURI,
+                                       nsILoadInfo* aLoadInfo) {
+  MOZ_ASSERT(NS_IsMainThread());
+  uint64_t found = 0;
+  nsTArray<uint64_t> gone;
+  for (const auto& entry : mMatchByURL) {
+    RefPtr<EarlyHintPreloader> ehp = mEarlyHint.Get(entry.GetKey());
+    if (!ehp) {
+      gone.AppendElement(entry.GetKey());
+    } else if (!found && entry.GetData() == aBrowserId &&
+               ehp->IsFromContentParent(aCpId) &&
+               ehp->MatchesRequest(aURI, aLoadInfo)) {
+      found = entry.GetKey();
+    }
+  }
+  for (uint64_t id : gone) {
+    mMatchByURL.Remove(id);
+  }
+  if (found) {
+    mMatchByURL.Remove(found);
+  }
+  return found;
+}
+
 }  // namespace mozilla::net
