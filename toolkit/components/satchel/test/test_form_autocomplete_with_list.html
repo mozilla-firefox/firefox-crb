@@ -146,6 +146,14 @@ add_task(async function autocomplete_on_datalist_with_cached_results(){
     "Google");
 });
 
+add_task(async function filters_datalist_by_value(){
+  const { input } = await openPopupOn("#form3 > input");
+  sendString("le");
+  await notifyMenuChanged(1);
+  assertAutocompleteItems("PASS1");
+  assertValueAfterKeys(input, ["KEY_ArrowDown", "KEY_Enter"], "Google");
+});
+
 add_task(async function fills_with_autocomplete_off_on_form(){
   const { input } = await openPopupOn("#form4 > input");
   assertValueAfterKeys(

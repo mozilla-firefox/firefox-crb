@@ -264,16 +264,16 @@ export class FormHistoryChild extends JSWindowActorChild {
     const upperFieldValue = input.value.toUpperCase();
 
     for (const option of input.list.options) {
-      const label = option.label || option.text || option.value || "";
-
-      if (!label.toUpperCase().includes(upperFieldValue)) {
+      const label = option.label || option.text;
+      const { value } = option;
+      if (
+        !label.toUpperCase().includes(upperFieldValue) &&
+        !value.toUpperCase().includes(upperFieldValue)
+      ) {
         continue;
       }
 
-      items.push({
-        label,
-        value: option.value,
-      });
+      items.push({ label: label || value, value });
     }
 
     return items;
