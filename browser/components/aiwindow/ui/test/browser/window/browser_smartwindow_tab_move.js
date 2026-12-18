@@ -156,8 +156,8 @@ describe("Moving a Smart Window page to another window", () => {
         await SpecialPowers.spawn(reAdoptedTab.linkedBrowser, [], async () => {
           const smartbar = content.document.querySelector("ai-window").smartbar;
           await ContentTaskUtils.waitForCondition(
-            () => smartbar.smartbarAction === "chat",
-            "CTA button should show 'chat' action after typing"
+            () => smartbar.smartbarAction === "search",
+            "CTA button should show 'search' action after typing"
           );
         });
       });

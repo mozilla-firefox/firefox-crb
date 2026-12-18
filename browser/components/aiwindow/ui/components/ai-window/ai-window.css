@@ -144,6 +144,18 @@
 
   position: absolute;
   z-index: 1;
+
+  /* Only chat uses the model, so the switcher shows only for chat, and the
+     action button keeps to the end without it. */
+  &:not([smartbar-action="chat"]) {
+    input-model-select {
+      display: none;
+    }
+
+    input-cta {
+      margin-inline-start: auto;
+    }
+  }
 }
 
 .disclaimer {
