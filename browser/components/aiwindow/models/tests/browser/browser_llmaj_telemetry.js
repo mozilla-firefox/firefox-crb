@@ -26,6 +26,27 @@ const { ChatStore } = ChromeUtils.importESModule(
 // Mirrors the (non-exported) constant in TelemetryManager.sys.mjs.
 const LAST_RUN_PREF = "browser.smartwindow.lastLLMTelemetryRunTime";
 const REQUEST_GAP_PREF = "browser.smartwindow.llmTelemetry.requestGapMs";
+const CONVERSATION_GAP_PREF =
+  "browser.smartwindow.llmTelemetry.conversationGapMs";
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Builds a pending-telemetry record as returned by
+ * ChatStore.getConversationsForTelemetry.
+ *
+ * @param {string} convId - Conversation id
+ * @returns {object}
+ */
+function pendingRecord(convId) {
+  return {
+    convId,
+    modelId: "model",
+    telemetryJobs: { wasSuccessful: 0 },
+    telemetryProbs: {},
+    promptsCompleted: {},
+    triggers: [],
+  };
+}
 
 /**
  * Replaces any scheduler started by the window with one that runs right away.
@@ -408,6 +429,99 @@ add_task(
     }
   }
 );
+
+add_task(async function test_scheduler_waits_between_conversations_it_sent() {
+  const sb = sinon.createSandbox();
+  sb.stub(ChatStore, "getConversationsForTelemetry").resolves(
+    ["c1", "c2"].map(pendingRecord)
+  );
+  sb.stub(ChatStore, "findConversationById").callsFake(async id => ({
+    id,
+    currentTurnIndex: () => 0,
+  }));
+  const markStub = sb.stub(ChatStore, "markLLMTelemetryProcessed").resolves();
+  sb.stub(ChatStore, "addLLMTelemetryPromptsCompleted").resolves();
+  sb.stub(TelemetryEngine.prototype, "buildTelemetryJobs").resolves([{}]);
+  const enqueueStub = sb.stub(TelemetryQueue.prototype, "enqueue").returns({
+    unqueued: [],
+    sent: Promise.resolve(["wasSuccessful"]),
+  });
+  await SpecialPowers.pushPrefEnv({
+    set: [[CONVERSATION_GAP_PREF, ONE_HOUR_MS]],
+  });
+
+  const restoreScheduler = startSchedulerNow();
+  try {
+    await TestUtils.waitForCondition(
+      () => markStub.calledWith("c1"),
+      "the first conversation was sent"
+    );
+
+    // Destroying the scheduler ends the wait, so the run finishes without
+    // reaching the second conversation.
+    TelemetryScheduler.maybeInit().destroy();
+    await TestUtils.waitForCondition(
+      () => Services.prefs.getIntPref(LAST_RUN_PREF, 0) !== 0,
+      "scheduler finished its run"
+    );
+
+    Assert.equal(
+      enqueueStub.callCount,
+      1,
+      "The second conversation isn't queued until the gap has passed"
+    );
+    Assert.ok(markStub.neverCalledWith("c2"), "c2 stays pending");
+  } finally {
+    restoreScheduler();
+    sb.restore();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_scheduler_skips_gap_when_nothing_was_sent() {
+  const sb = sinon.createSandbox();
+  sb.stub(ChatStore, "getConversationsForTelemetry").resolves(
+    ["missing", "empty", "c3"].map(pendingRecord)
+  );
+  sb.stub(ChatStore, "findConversationById").callsFake(async id =>
+    id === "missing" ? null : { id, currentTurnIndex: () => 0 }
+  );
+  const markStub = sb.stub(ChatStore, "markLLMTelemetryProcessed").resolves();
+  sb.stub(ChatStore, "addLLMTelemetryPromptsCompleted").resolves();
+  sb.stub(TelemetryEngine.prototype, "buildTelemetryJobs").callsFake(
+    async conversation => (conversation.id === "empty" ? [] : [{}])
+  );
+  sb.stub(TelemetryQueue.prototype, "enqueue").callsFake(jobs => ({
+    unqueued: [],
+    sent: Promise.resolve(jobs.length ? ["wasSuccessful"] : []),
+  }));
+  await SpecialPowers.pushPrefEnv({
+    set: [[CONVERSATION_GAP_PREF, ONE_HOUR_MS]],
+  });
+
+  const restoreScheduler = startSchedulerNow();
+  try {
+    await TestUtils.waitForCondition(
+      () =>
+        markStub.calledWith("c3") &&
+        Services.prefs.getIntPref(LAST_RUN_PREF, 0),
+      "scheduler reached the last conversation without waiting"
+    );
+
+    Assert.ok(
+      markStub.calledWith("missing"),
+      "A conversation that can't be loaded is marked processed"
+    );
+    Assert.ok(
+      markStub.calledWith("empty"),
+      "A conversation with no jobs is marked processed"
+    );
+  } finally {
+    restoreScheduler();
+    sb.restore();
+    await SpecialPowers.popPrefEnv();
+  }
+});
 
 add_task(async function test_enqueueEventTelemetry_queues_matching_prompts() {
   const sb = sinon.createSandbox();
