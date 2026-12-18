@@ -98,6 +98,9 @@ class TimeUnit final {
     return FromSeconds(aSeconds, aOtherForBase.mBase);
   }
 
+  static constexpr TimeUnit FromMilliseconds(int64_t aValue) {
+    return TimeUnit(aValue, MSECS_PER_S);
+  }
   static constexpr TimeUnit FromMicroseconds(int64_t aValue) {
     return TimeUnit(aValue, USECS_PER_S);
   }
