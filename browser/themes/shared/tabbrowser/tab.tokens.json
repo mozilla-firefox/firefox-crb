@@ -10,30 +10,24 @@
     "color": {
       "@base": {
         "value": {
-          "default": "transparent",
+          "default": "{button.background.color.@base}",
           "nativeTheme": "transparent",
           "forcedColors": "{button.background.color.@base}"
         }
       },
       "hover": {
+        "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
         "value": {
-          "default": "color-mix(in srgb, currentColor 11%, transparent)",
+          "default": "{toolbarbutton.background.color.hover}",
           "forcedColors": "{button.background.color.hover}",
-          "nova": {
-            "comment": "color-mix with currentColor cannot be expressed in Figma",
-            "value": {
-              "nativeTheme": "color-mix(in srgb, currentColor 17%, transparent)",
-              "default": "{toolbarbutton.background.color.hover}"
-            }
-          }
+          "nativeTheme": "color-mix(in srgb, currentColor 17%, transparent)"
         }
       },
       "selected": {
         "value": {
-          "light": "{color.white.@base}",
-          "dark": "rgba(106, 106, 120, 0.7)",
           "nativeTheme": "{toolbar.background.color}",
-          "forcedColors": "SelectedItem"
+          "forcedColors": "{button.background.color.selected}",
+          "default": "{background.color.box.@base}"
         }
       }
     },
@@ -54,20 +48,20 @@
     },
     "color": {
       "@base": {
-        "value": "{toolbarbutton.outline.color.@base}"
+        "value": {
+          "default": "transparent",
+          "forcedColors": "{button.border.color.@base}"
+        }
       },
       "hover": {
-        "value": "{toolbarbutton.outline.color.hover}"
+        "value": {
+          "default": "transparent",
+          "forcedColors": "{button.border.color.hover}"
+        }
       },
       "accent": {
-        "override": true,
-        "value": {
-          "default": "unset",
-          "nova": {
-            "comment": "This linear-gradient cannot be expressed in Figma",
-            "value": "linear-gradient(96deg, {tab.border.color.selected.leading} 20.68%, {tab.border.color.selected.trailing} 79.34%)"
-          }
-        }
+        "ignoreFigma": "This linear-gradient cannot be expressed in Figma",
+        "value": "linear-gradient(96deg, {tab.border.color.selected.leading} 20.68%, {tab.border.color.selected.trailing} 79.34%)"
       },
       "selected": {
         "@base": {
@@ -75,12 +69,16 @@
           "value": "{toolbarbutton.outline.color.selected}"
         },
         "leading": {
-          "override": true,
-          "value": "unset"
+          "value": {
+            "default": "{color.violet.30}",
+            "forcedColors": "{tab.border.color.selected.@base}"
+          }
         },
         "trailing": {
-          "override": true,
-          "value": "unset"
+          "value": {
+            "default": "{color.orange.30}",
+            "forcedColors": "{tab.border.color.selected.@base}"
+          }
         }
       }
     }
@@ -88,7 +86,7 @@
   "box": {
     "shadow": {
       "selected": {
-        "value": "{box-shadow.level-1}"
+        "value": "none"
       }
     }
   },
@@ -123,13 +121,8 @@
       "inline": {
         "pinned": {
           "expanded": {
-            "value": {
-              "default": "{space.small}",
-              "nova": {
-                "comment": "This token's name needs to be updated in Figma to match.",
-                "value": "4px"
-              }
-            }
+            "ignoreFigma": "This token's name needs to be updated in Figma to match.",
+            "value": "4px"
           }
         }
       }
@@ -138,13 +131,8 @@
   "icon": {
     "fill": {
       "loading": {
-        "value": {
-          "default": "{color.blue.50}",
-          "nova": {
-            "comment": "Tab HCM overrides are handled in CSS, so we don't want the forcedColors value from Figma",
-            "value": "{color.accent.primary.@base}"
-          }
-        }
+        "ignoreFigma": "Tab HCM overrides are handled in CSS, so we don't want the forcedColors value from Figma",
+        "value": "{color.accent.primary.@base}"
       }
     },
     "margin": {
@@ -165,7 +153,7 @@
   "margin": {
     "block": {
       "@base": {
-        "value": "4px"
+        "value": "6px"
       },
       "vertical": {
         "value": "2px"
@@ -191,7 +179,7 @@
   },
   "outline": {
     "offset": {
-      "value": "calc(-1 * {border.width})"
+      "value": "-1px"
     }
   },
   "padding": {
@@ -243,10 +231,9 @@
       },
       "selected": {
         "value": {
-          "light": "rgb(21, 20, 26)",
-          "dark": "{color.white.@base}",
           "nativeTheme": "{toolbar.text.color}",
-          "forcedColors": "SelectedItemText"
+          "forcedColors": "SelectedItemText",
+          "default": "{toolbox.text.color.@base}"
         }
       }
     }

@@ -1,49 +1,4 @@
 {
-  "tab/background/color": {
-    "light": "{Theme$button/background/color}",
-    "dark": "{Theme$button/background/color}",
-    "forcedColors": "{Theme$button/background/color}"
-  },
-  "tab/background/color/selected": {
-    "light": "{Theme$background/color/box}",
-    "dark": "{Theme$background/color/box}",
-    "forcedColors": "{Theme$button/background/color/selected}"
-  },
-  "tab/border/color": {
-    "light": "transparent",
-    "dark": "transparent",
-    "forcedColors": "{Theme$button/border/color}"
-  },
-  "tab/border/color/hover": {
-    "light": "transparent",
-    "dark": "transparent",
-    "forcedColors": "{Theme$button/border/color/hover}"
-  },
-  "tab/border/color/selected/leading": {
-    "light": "{Colors$color/violet/30}",
-    "dark": "{Colors$color/violet/30}",
-    "forcedColors": "{Theme$tab/border/color/selected}"
-  },
-  "tab/border/color/selected/trailing": {
-    "light": "{Colors$color/orange/30}",
-    "dark": "{Colors$color/orange/30}",
-    "forcedColors": "{Theme$tab/border/color/selected}"
-  },
-  "tab/text/color/selected": {
-    "light": "{Theme$toolbox/text/color}",
-    "dark": "{Theme$toolbox/text/color}",
-    "forcedColors": "{Theme$toolbox/text/color}"
-  },
-  "tab/background/color/hover": {
-    "light": "{Theme$toolbarbutton/background/color/hover}",
-    "dark": "{Theme$toolbarbutton/background/color/hover}",
-    "forcedColors": "{Theme$toolbarbutton/background/color/hover}"
-  },
-  "tab/icon/fill/loading": {
-    "light": "{Theme$color/accent/primary}",
-    "dark": "{Theme$color/accent/primary}",
-    "forcedColors": "{Theme$color/accent/primary}"
-  },
   "urlbar/box/background/color/focus": {
     "light": "{Theme$urlbar/box/background/color}",
     "dark": "{Theme$urlbar/box/background/color}",

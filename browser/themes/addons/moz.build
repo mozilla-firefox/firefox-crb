@@ -20,7 +20,7 @@ GeneratedFile(
     entry_point="process_tokens",
     inputs=[
         "aiwindow/manifest.in.json",
-        "/browser/themes/shared/tabbrowser/tab.nova.tokens.json",
+        "/browser/themes/shared/tabbrowser/tab.tokens.json",
         "/toolkit/themes/shared/design-system/src/tokens/base/background.tokens.json",
         "/toolkit/themes/shared/design-system/src/tokens/base/color.tokens.json",
         "/toolkit/themes/shared/design-system/src/tokens/base/focus.tokens.json",

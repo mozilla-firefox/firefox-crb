@@ -843,37 +843,38 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "transparent",
+        default: "var(--button-background-color)",
         nativeTheme: "transparent",
         forcedColors: "var(--button-background-color)",
         platform: {
           default: "transparent",
-          browserTheme: { default: "transparent" },
+          browserTheme: { default: "var(--button-background-color)" },
         },
       },
       name: "--tab-background-color",
     },
     {
       value: {
-        default: "color-mix(in srgb, currentColor 11%, transparent)",
+        default: "var(--toolbarbutton-background-color-hover)",
         forcedColors: "var(--button-background-color-hover)",
+        nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
+        platform: {
+          default: "color-mix(in srgb, currentColor 17%, transparent)",
+          browserTheme: {
+            default: "var(--toolbarbutton-background-color-hover)",
+          },
+        },
       },
       name: "--tab-background-color-hover",
     },
     {
       value: {
-        light: "var(--color-white)",
-        dark: "rgba(106, 106, 120, 0.7)",
         nativeTheme: "var(--toolbar-background-color)",
-        forcedColors: "SelectedItem",
-        default: "light-dark(var(--color-white), rgba(106, 106, 120, 0.7))",
+        forcedColors: "var(--button-background-color-selected)",
+        default: "var(--background-color-box)",
         platform: {
           default: "var(--toolbar-background-color)",
-          browserTheme: {
-            light: "var(--color-white)",
-            dark: "rgba(106, 106, 120, 0.7)",
-            default: "light-dark(var(--color-white), rgba(106, 106, 120, 0.7))",
-          },
+          browserTheme: { default: "var(--background-color-box)" },
         },
       },
       name: "--tab-background-color-selected",
@@ -1541,14 +1542,42 @@ export const tokensTable = {
       name: "--visual-picker-item-border-color",
     },
     { value: "var(--panel-border-color)", name: "--panel-list-border-color" },
-    { value: "var(--toolbarbutton-outline-color)", name: "--tab-border-color" },
     {
-      value: "var(--toolbarbutton-outline-color-hover)",
+      value: {
+        default: "transparent",
+        forcedColors: "var(--button-border-color)",
+      },
+      name: "--tab-border-color",
+    },
+    {
+      value: {
+        default: "transparent",
+        forcedColors: "var(--button-border-color-hover)",
+      },
       name: "--tab-border-color-hover",
+    },
+    {
+      value:
+        "linear-gradient(96deg, var(--tab-border-color-selected-leading) 20.68%, var(--tab-border-color-selected-trailing) 79.34%)",
+      name: "--tab-border-color-accent",
     },
     {
       value: "var(--toolbarbutton-outline-color-selected)",
       name: "--tab-border-color-selected",
+    },
+    {
+      value: {
+        default: "var(--color-violet-30)",
+        forcedColors: "var(--tab-border-color-selected)",
+      },
+      name: "--tab-border-color-selected-leading",
+    },
+    {
+      value: {
+        default: "var(--color-orange-30)",
+        forcedColors: "var(--tab-border-color-selected)",
+      },
+      name: "--tab-border-color-selected-trailing",
     },
     {
       value: "var(--tab-border-color)",
@@ -1774,7 +1803,7 @@ export const tokensTable = {
     },
     { value: "var(--box-shadow-level-3)", name: "--popup-box-shadow" },
     { value: "var(--panel-box-shadow)", name: "--panel-list-box-shadow" },
-    { value: "var(--box-shadow-level-1)", name: "--tab-box-shadow-selected" },
+    { value: "none", name: "--tab-box-shadow-selected" },
   ],
   color: [
     { value: "#fcfbff", name: "--color-gray-0" },
@@ -2119,7 +2148,7 @@ export const tokensTable = {
       value: "var(--focus-outline-offset)",
       name: "--page-nav-focus-outline-offset",
     },
-    { value: "calc(-1 * var(--border-width))", name: "--tab-outline-offset" },
+    { value: "-1px", name: "--tab-outline-offset" },
   ],
   "font-size": [
     {
@@ -2497,12 +2526,9 @@ export const tokensTable = {
     },
     { value: "var(--space-small)", name: "--panel-list-padding-block" },
     { value: "6px", name: "--tab-close-button-padding" },
-    {
-      value: { default: "var(--space-small)" },
-      name: "--tab-container-margin-inline-pinned-expanded",
-    },
+    { value: "4px", name: "--tab-container-margin-inline-pinned-expanded" },
     { value: "5.5px", name: "--tab-icon-margin-inline-end" },
-    { value: "4px", name: "--tab-margin-block" },
+    { value: "6px", name: "--tab-margin-block" },
     { value: "2px", name: "--tab-margin-block-vertical" },
     { value: "var(--space-medium)", name: "--tab-margin-inline-inner" },
     {
@@ -3140,18 +3166,12 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "rgb(21, 20, 26)",
-        dark: "var(--color-white)",
         nativeTheme: "var(--toolbar-text-color)",
         forcedColors: "SelectedItemText",
-        default: "light-dark(rgb(21, 20, 26), var(--color-white))",
+        default: "var(--toolbox-text-color)",
         platform: {
           default: "var(--toolbar-text-color)",
-          browserTheme: {
-            light: "rgb(21, 20, 26)",
-            dark: "var(--color-white)",
-            default: "light-dark(rgb(21, 20, 26), var(--color-white))",
-          },
+          browserTheme: { default: "var(--toolbox-text-color)" },
         },
       },
       name: "--tab-text-color-selected",
@@ -3800,10 +3820,7 @@ export const tokensTable = {
     },
     { value: "var(--button-icon-fill)", name: "--select-icon-fill" },
     { value: "currentColor", name: "--panel-item-fill" },
-    {
-      value: { default: "var(--color-blue-50)" },
-      name: "--tab-icon-fill-loading",
-    },
+    { value: "var(--color-accent-primary)", name: "--tab-icon-fill-loading" },
     {
       value: {
         default: "0.72",
@@ -5924,40 +5941,55 @@ export const variableLookupTable = {
   "confirmation-hint-motion-checkmark-draw-duration": "220ms",
   "tab-attention-dot-color": "var(--color-accent-attention)",
   "tab-background-color": {
-    default: "transparent",
+    default: "var(--button-background-color)",
     nativeTheme: "transparent",
     forcedColors: "var(--button-background-color)",
     platform: {
       default: "transparent",
-      browserTheme: { default: "transparent" },
+      browserTheme: { default: "var(--button-background-color)" },
     },
   },
   "tab-background-color-hover": {
-    default: "color-mix(in srgb, currentColor 11%, transparent)",
+    default: "var(--toolbarbutton-background-color-hover)",
     forcedColors: "var(--button-background-color-hover)",
+    nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
+    platform: {
+      default: "color-mix(in srgb, currentColor 17%, transparent)",
+      browserTheme: { default: "var(--toolbarbutton-background-color-hover)" },
+    },
   },
   "tab-background-color-selected": {
-    light: "var(--color-white)",
-    dark: "rgba(106, 106, 120, 0.7)",
     nativeTheme: "var(--toolbar-background-color)",
-    forcedColors: "SelectedItem",
-    default: "light-dark(var(--color-white), rgba(106, 106, 120, 0.7))",
+    forcedColors: "var(--button-background-color-selected)",
+    default: "var(--background-color-box)",
     platform: {
       default: "var(--toolbar-background-color)",
-      browserTheme: {
-        light: "var(--color-white)",
-        dark: "rgba(106, 106, 120, 0.7)",
-        default: "light-dark(var(--color-white), rgba(106, 106, 120, 0.7))",
-      },
+      browserTheme: { default: "var(--background-color-box)" },
     },
   },
   "tab-background-width-pinned-expanded": "40px",
   "tab-border": "var(--border-width) solid var(--tab-border-color)",
   "tab-border-radius": "var(--toolbarbutton-border-radius)",
-  "tab-border-color": "var(--toolbarbutton-outline-color)",
-  "tab-border-color-hover": "var(--toolbarbutton-outline-color-hover)",
+  "tab-border-color": {
+    default: "transparent",
+    forcedColors: "var(--button-border-color)",
+  },
+  "tab-border-color-hover": {
+    default: "transparent",
+    forcedColors: "var(--button-border-color-hover)",
+  },
+  "tab-border-color-accent":
+    "linear-gradient(96deg, var(--tab-border-color-selected-leading) 20.68%, var(--tab-border-color-selected-trailing) 79.34%)",
   "tab-border-color-selected": "var(--toolbarbutton-outline-color-selected)",
-  "tab-box-shadow-selected": "var(--box-shadow-level-1)",
+  "tab-border-color-selected-leading": {
+    default: "var(--color-violet-30)",
+    forcedColors: "var(--tab-border-color-selected)",
+  },
+  "tab-border-color-selected-trailing": {
+    default: "var(--color-orange-30)",
+    forcedColors: "var(--tab-border-color-selected)",
+  },
+  "tab-box-shadow-selected": "none",
   "tab-close-button-padding": "6px",
   "tab-close-button-border-color": "var(--tab-border-color)",
   "tab-close-button-border-color-hover": {
@@ -5968,18 +6000,16 @@ export const variableLookupTable = {
     default: "var(--tab-border-color)",
     prefersContrast: "var(--button-border-color-active)",
   },
-  "tab-container-margin-inline-pinned-expanded": {
-    default: "var(--space-small)",
-  },
-  "tab-icon-fill-loading": { default: "var(--color-blue-50)" },
+  "tab-container-margin-inline-pinned-expanded": "4px",
+  "tab-icon-fill-loading": "var(--color-accent-primary)",
   "tab-icon-margin-inline-end": "5.5px",
   "tab-label-line-height": "1.7",
-  "tab-margin-block": "4px",
+  "tab-margin-block": "6px",
   "tab-margin-block-vertical": "2px",
   "tab-margin-inline-inner": "var(--space-medium)",
   "tab-margin-inline-pinned-expanded": "var(--space-xsmall)",
   "tab-margin-overflow-clip": "2px",
-  "tab-outline-offset": "calc(-1 * var(--border-width))",
+  "tab-outline-offset": "-1px",
   "tab-padding-inline": "8px",
   "tab-padding-inline-vertical": "var(--space-medium)",
   "tab-preview-motion-duration-enter": "130ms",
@@ -5995,18 +6025,12 @@ export const variableLookupTable = {
     forcedColors: "var(--button-text-color-hover)",
   },
   "tab-text-color-selected": {
-    light: "rgb(21, 20, 26)",
-    dark: "var(--color-white)",
     nativeTheme: "var(--toolbar-text-color)",
     forcedColors: "SelectedItemText",
-    default: "light-dark(rgb(21, 20, 26), var(--color-white))",
+    default: "var(--toolbox-text-color)",
     platform: {
       default: "var(--toolbar-text-color)",
-      browserTheme: {
-        light: "rgb(21, 20, 26)",
-        dark: "var(--color-white)",
-        default: "light-dark(rgb(21, 20, 26), var(--color-white))",
-      },
+      browserTheme: { default: "var(--toolbox-text-color)" },
     },
   },
   "tab-group-blue": {
