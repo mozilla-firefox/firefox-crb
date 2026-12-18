@@ -1426,7 +1426,7 @@ pref("privacy.clearSiteData.cache", true);
 pref("privacy.clearSiteData.siteSettings", false);
 pref("privacy.clearSiteData.formdata", false);
 
-pref("privacy.history.custom",              false);
+pref("privacy.sanitize.clearOnShutdown.custom", false);
 
 // What default should we use for the time span in the sanitizer:
 // 0 - Clear everything

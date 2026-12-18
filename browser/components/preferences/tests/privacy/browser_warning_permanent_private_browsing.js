@@ -8,13 +8,10 @@ requestLongerTimeout(3);
 function checkForPrompt(prefVal) {
   return async function () {
     await SpecialPowers.pushPrefEnv({
-      set: [
-        ["privacy.history.custom", true],
-        ["browser.privatebrowsing.autostart", !prefVal],
-      ],
+      set: [["browser.privatebrowsing.autostart", !prefVal]],
     });
 
-    await openPreferencesViaOpenPreferencesAPI("paneHistory", {
+    await openPreferencesViaOpenPreferencesAPI("panePrivacy", {
       leaveOpen: true,
     });
     let doc = gBrowser.contentDocument;
@@ -26,29 +23,25 @@ function checkForPrompt(prefVal) {
       promptFired = true;
       return doc.defaultView.CONFIRM_RESTART_PROMPT_RESTART_NOW;
     };
-    // Tick the checkbox and pretend the user did it:
-    let checkbox = gBrowser.contentWindow.document.querySelector(
-      "setting-group[groupid='historyAdvanced'] #privateBrowsingAutoStart"
-    );
 
+    let checkbox = doc.querySelector(
+      "setting-group[groupid='history'] #privateBrowsingAutoStart"
+    );
     ok(checkbox, "the privateBrowsingAutoStart checkbox should exist");
     is_element_visible(
       checkbox,
       "the privateBrowsingAutoStart checkbox should be visible"
     );
+    is(checkbox.checked, !prefVal, "checkbox reflects the initial pref");
 
-    // No need to click if we're already in the desired state.
-    if (checkbox.checked === prefVal) {
-      return;
-    }
-
-    // Scroll into view for click to succeed.
     checkbox.scrollIntoView();
+    EventUtils.synthesizeMouseAtCenter(
+      checkbox.inputEl,
+      {},
+      checkbox.documentGlobal
+    );
 
-    // Toggle the state.
-    EventUtils.synthesizeMouseAtCenter(checkbox, {}, checkbox.documentGlobal);
-
-    // Now the prompt should have shown.
+    await TestUtils.waitForCondition(() => promptFired);
     ok(
       promptFired,
       `Expect a prompt when turning permanent private browsing ${
@@ -62,7 +55,7 @@ function checkForPrompt(prefVal) {
 
 /**
  * Check we show the prompt if the permanent private browsing pref is false
- * and we flip the checkbox to true.
+ * and we check "Never remember history".
  */
 add_task(checkForPrompt(true));
 

@@ -332,10 +332,10 @@ const CONFIG_PANES = Object.freeze({
     groupIds: [],
     visible: () => !srdSectionPrefs.all,
   },
-  history: {
+  sitedataAdvanced: {
     parent: "privacy",
-    l10nId: "history-header2",
-    groupIds: ["historyAdvanced"],
+    l10nId: "sitedata-advanced-header",
+    groupIds: ["cookiesAndSiteDataAdvanced"],
   },
   home: {
     l10nId: "home-section",

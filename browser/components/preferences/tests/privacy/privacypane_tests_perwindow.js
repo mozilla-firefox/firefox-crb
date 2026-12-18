@@ -21,82 +21,57 @@ function controlChanged(element) {
   element.doCommand();
 }
 
+function isButtonDisabled(button) {
+  return !!(button.disabled || button.parentDisabled);
+}
+
 async function test_dependent_elements_redesigned(win) {
-  let historymode = win.document.getElementById("historyMode");
-  ok(historymode, "history mode options should exist");
+  let customCheckbox = win.document.getElementById("customClearOnClose");
+  ok(customCheckbox, "custom clear on close checkbox should exist");
 
-  let customButton = win.document.getElementById("customHistoryButton");
-  ok(customButton, "advanced settings button should exist");
+  let settingsButton = win.document.getElementById("clearDataSettings");
+  ok(settingsButton, "clear data settings button should exist");
 
-  // Wait for the button to be properly initialized with parentDisabled state
+  await updateCheckBoxElement(customCheckbox, false);
   await BrowserTestUtils.waitForMutationCondition(
-    customButton,
+    settingsButton,
     { attributes: true, subtree: true },
-    () => customButton.parentDisabled
+    () => isButtonDisabled(settingsButton)
   );
+  ok(isButtonDisabled(settingsButton), "button is disabled when unchecked");
 
-  // button should only change in custom mode
-  ok(customButton.parentDisabled, "button is disabled in remember mode");
+  await updateCheckBoxElement(customCheckbox, true);
+  await BrowserTestUtils.waitForMutationCondition(
+    settingsButton,
+    { attributes: true, subtree: true },
+    () => !isButtonDisabled(settingsButton)
+  );
+  ok(!isButtonDisabled(settingsButton), "button is enabled when checked");
 
-  // setting the mode to custom shouldn't change anything
-  await selectHistoryMode(win, "custom");
-  ok(!customButton.parentDisabled, "button is enabled in custom mode");
-
-  await selectHistoryMode(win, "remember");
-  ok(customButton.parentDisabled, "button is disabled in remember mode");
+  await updateCheckBoxElement(customCheckbox, false);
+  await BrowserTestUtils.waitForMutationCondition(
+    settingsButton,
+    { attributes: true, subtree: true },
+    () => isButtonDisabled(settingsButton)
+  );
+  ok(isButtonDisabled(settingsButton), "button is disabled when unchecked");
 }
 
-function test_historymode_retention(mode, expect) {
-  return async function test_historymode_retention_fn(win) {
-    let historymode = win.document.getElementById("historyMode");
-    ok(historymode, "history mode menulist should exist");
-
-    if (
-      (historymode.value == "remember" && mode == "dontremember") ||
-      (historymode.value == "dontremember" && mode == "remember") ||
-      (historymode.value == "custom" && mode == "dontremember")
-    ) {
-      return;
-    }
-
-    if (expect !== undefined) {
-      is(
-        historymode.value,
-        expect,
-        "history mode is expected to remain " + expect
-      );
-    }
-
-    await selectHistoryMode(win, mode);
-  };
-}
-
-function test_custom_retention(controlToChange, expect) {
+function test_custom_retention(controlToChange) {
   return async function test_custom_retention_fn(win) {
-    let historymode = win.document.getElementById("historyMode");
-    ok(historymode, "history mode options should exist");
+    let neverRemember = win.document.getElementById("privateBrowsingAutoStart");
+    ok(neverRemember, "never remember history checkbox should exist");
+    ok(!neverRemember.checked, "history is expected to still be remembered");
 
-    if (expect !== undefined) {
-      is(
-        historymode.value,
-        expect,
-        "history mode is expected to remain " + expect
-      );
-    }
-
-    await selectHistoryMode(win, "custom");
-
-    // Navigate to the custom subpane
-    let paneChange = waitForPaneChange("history");
-    let customButton = win.document.getElementById("customHistoryButton");
-    customButton.click();
+    let paneChange = waitForPaneChange("sitedataAdvanced", win);
+    win.document.getElementById("sitedataAdvancedButton").click();
     await paneChange;
 
-    controlToChange = win.document.querySelector(
-      `setting-group[groupid='historyAdvanced'] #${controlToChange}`
+    let control = win.document.querySelector(
+      `setting-group[groupid='cookiesAndSiteDataAdvanced'] #${controlToChange}`
     );
-    ok(controlToChange, "the control to change should exist");
-    await updateCheckBoxElement(controlToChange, !controlToChange.checked);
+    ok(control, "the control to change should exist");
+    await updateCheckBoxElement(control, !control.checked);
   };
 }
 
