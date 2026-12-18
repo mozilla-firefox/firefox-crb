@@ -31,6 +31,7 @@ add_setup(async function () {
     set: [
       ["network.early-hints.enabled", true],
       ["network.early-hints.from-document.enabled", true],
+      ["network.early-hints.from-document.mark_requests", true],
     ],
   });
 });
@@ -74,6 +75,19 @@ add_task(async function test_document_hints_disabled() {
     set: [["network.early-hints.from-document.enabled", false]],
   });
   await test_preload_hint_and_request(input("pref off", "style"), {
+    hinted: 0,
+    normal: 1,
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
+// Without the test marker, the preload is still the only request for the
+// resource, and it isn't marked as an Early Hint.
+add_task(async function test_document_hints_unmarked() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["network.early-hints.from-document.mark_requests", false]],
+  });
+  await test_preload_hint_and_request(input("unmarked", "style"), {
     hinted: 0,
     normal: 1,
   });
