@@ -3842,7 +3842,6 @@ add_task(async function test_ContileIntegration() {
         id: marsResponseTiles.newtab_tile_1[0].name,
         block_key: marsResponseTiles.newtab_tile_1[0].name,
         image_size: 200,
-        attribution: null,
       },
       {
         url: marsResponseTiles.newtab_tile_2[0].url,
@@ -3854,7 +3853,6 @@ add_task(async function test_ContileIntegration() {
         id: marsResponseTiles.newtab_tile_2[0].name,
         block_key: marsResponseTiles.newtab_tile_2[0].name,
         image_size: 200,
-        attribution: null,
       },
     ];
 
@@ -3924,7 +3922,6 @@ add_task(async function test_ContileIntegration() {
         id: marsResponseTiles.newtab_tile_foo[0].name,
         block_key: marsResponseTiles.newtab_tile_foo[0].name,
         image_size: 200,
-        attribution: null,
       },
       {
         url: marsResponseTiles.newtab_tile_1[0].url,
@@ -3936,7 +3933,6 @@ add_task(async function test_ContileIntegration() {
         id: marsResponseTiles.newtab_tile_1[0].name,
         block_key: marsResponseTiles.newtab_tile_1[0].name,
         image_size: 200,
-        attribution: null,
       },
     ];
     feed._contile.cache.get.returns({ contile: tiles });
@@ -5092,7 +5088,6 @@ add_task(async function test_normalizeTileData_sorts() {
       impression_url: `impression_${i}`,
       report_url: `report_${i}`,
       image_size: 200,
-      attribution: null,
     },
   }));
 

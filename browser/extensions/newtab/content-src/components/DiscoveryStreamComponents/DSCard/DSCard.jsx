@@ -325,7 +325,6 @@ export class _DSCard extends React.PureComponent {
         features: this.props.features,
         matches_selected_topic: matchesSelectedTopic,
         selected_topics: this.props.selectedTopics,
-        attribution: this.props.attribution,
         ...(cardColumn ? { card_column: cardColumn } : {}),
         ...(this.props.format
           ? { format: this.props.format }
@@ -710,7 +709,6 @@ export class _DSCard extends React.PureComponent {
                 ...(format ? { format } : {}),
                 is_ad_eligible_position: this.props.is_ad_eligible_position,
                 category: this.props.category,
-                attribution: this.props.attribution,
                 ...(this.props.section
                   ? {
                       section: this.props.section,

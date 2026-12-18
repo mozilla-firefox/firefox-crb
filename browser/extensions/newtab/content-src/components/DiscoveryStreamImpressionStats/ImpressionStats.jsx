@@ -89,7 +89,6 @@ export class ImpressionStats extends React.PureComponent {
                 // Keep the 0-based position, can be adjusted by the telemetry
                 // sender if necessary.
                 position: card.pos,
-                attribution: card.attribution,
               },
             })
           );
@@ -117,7 +116,6 @@ export class ImpressionStats extends React.PureComponent {
           source_section_id: link.source_section_id,
           topic: link.topic,
           features: link.features,
-          attribution: link.attribution,
           is_ad_eligible_position: link.is_ad_eligible_position,
           ...(cardColumn ? { card_column: cardColumn } : {}),
           ...(link.format

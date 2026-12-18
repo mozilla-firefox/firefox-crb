@@ -69,7 +69,6 @@ describe("<ImpressionStats>", () => {
       received_rank: undefined,
       topic: undefined,
       features: undefined,
-      attribution: undefined,
       is_ad_eligible_position: undefined,
       format: "medium-card",
     };
@@ -200,7 +199,6 @@ describe("<ImpressionStats>", () => {
       source: "newtab",
       advertiser_name: "test advertiser",
       position: 1,
-      attribution: undefined,
     });
   });
 

@@ -22,7 +22,6 @@ const SPOC = {
   domain: "example.com",
   sponsor: "Example",
   shim: { click: "click-shim", impression: "impression-shim" },
-  attribution: [{ format: "lorem", url: "https://example.com/attr" }],
 };
 
 // Everything selectWidgetsRowAd gates on besides the spoc list itself.
