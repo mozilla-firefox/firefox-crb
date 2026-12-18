@@ -278,3 +278,42 @@ addAccessibleTask(
   },
   { chrome: true, topLevel: true, iframe: true, remoteIframe: true }
 );
+
+/**
+ * Test that changing the subtree of an element described by its ancestor does
+ * not fire a description change, since its own subtree is excluded from its
+ * description.
+ */
+addAccessibleTask(
+  `<div id="desc">Hint: <button id="button" aria-describedby="desc">Go <span id="inner">now</span></button></div>`,
+  async function (browser, docAcc) {
+    const button = findAccessibleChildByID(docAcc, "button");
+    testName(button, "Go now");
+    testDescr(button, "Hint:");
+
+    info("Changing inner text node data");
+    let evts = waitForEvents({
+      expected: [[EVENT_NAME_CHANGE, button]],
+      unexpected: [[EVENT_DESCRIPTION_CHANGE, button]],
+    });
+    await invokeContentTask(browser, [], () => {
+      content.document.getElementById("inner").firstChild.data = "later";
+    });
+    await evts;
+    testName(button, "Go later");
+    testDescr(button, "Hint:");
+
+    info("Replacing inner textContent");
+    evts = waitForEvents({
+      expected: [[EVENT_NAME_CHANGE, button]],
+      unexpected: [[EVENT_DESCRIPTION_CHANGE, button]],
+    });
+    await invokeContentTask(browser, [], () => {
+      content.document.getElementById("inner").textContent = "soon";
+    });
+    await evts;
+    testName(button, "Go soon");
+    testDescr(button, "Hint:");
+  },
+  { chrome: true, topLevel: true }
+);
