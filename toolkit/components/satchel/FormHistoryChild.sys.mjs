@@ -273,7 +273,12 @@ export class FormHistoryChild extends JSWindowActorChild {
         continue;
       }
 
-      items.push({ label: label || value, value });
+      const item = { label: value || label, value };
+      const secondary = label.trim();
+      if (secondary && value && secondary != value) {
+        item.comment = JSON.stringify({ secondary });
+      }
+      items.push(item);
     }
 
     return items;
