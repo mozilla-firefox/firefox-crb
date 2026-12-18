@@ -54,8 +54,7 @@ nsDeviceContextSpecProxy::BeginDocument(const nsAString& aTitle,
                                         const nsAString& aPrintToFileName,
                                         dom::WindowContext* aWindowContext,
                                         int32_t aStartPage, int32_t aEndPage) {
-  if (!mRemotePrintJob || mRemotePrintJob->IsDestroyed()) {
-    mRemotePrintJob = nullptr;
+  if (!mRemotePrintJob) {
     return NS_ERROR_NOT_AVAILABLE;
   }
 

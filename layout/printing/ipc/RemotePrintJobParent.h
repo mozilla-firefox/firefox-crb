@@ -55,6 +55,12 @@ class RemotePrintJobParent final : public PRemotePrintJobParent {
   void RegisterListener(nsIWebProgressListener* aListener);
 
   /**
+   * Aborts the print job, notifying the listeners of the failure and telling
+   * the child to stop printing.
+   */
+  void Abort(nsresult aRv);
+
+  /**
    * @return the print settings for this remote print job.
    */
   already_AddRefed<nsIPrintSettings> GetPrintSettings();

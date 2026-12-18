@@ -2164,7 +2164,7 @@ void GeckoViewSupport::CreatePdf(
   printSettings->SetPrintSilent(true);
 
   RefPtr<CanonicalBrowsingContext::PrintPromise> print =
-      aCbc->Print(printSettings);
+      aCbc->Print(printSettings, nullptr);
 
   aGeckoResult->Complete(stream);
   print->Then(

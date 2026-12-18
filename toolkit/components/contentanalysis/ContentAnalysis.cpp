@@ -2614,7 +2614,8 @@ ContentAnalysis::PrintToPDFToDetermineIfPrintAllowed(
   auto promise = MakeRefPtr<PrintAllowedPromise::Private>(__func__);
   nsCOMPtr<nsIPrintSettings> finalPrintSettings(aPrintSettings);
   aBrowsingContext
-      ->PrintWithNoContentAnalysis(contentAnalysisPrintSettings, true, nullptr)
+      ->PrintWithNoContentAnalysis(contentAnalysisPrintSettings, true, nullptr,
+                                   nullptr)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
           [browsingContext, contentAnalysisPrintSettings, finalPrintSettings,
