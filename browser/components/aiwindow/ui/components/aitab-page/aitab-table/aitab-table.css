@@ -17,13 +17,8 @@
 }
 
 table {
-  width: 100%;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-block-start: var(--aitab-table-margin-top);
-  border-collapse: collapse;
-  /* Fixed layout keeps the column widths below stable however long the model's
-     text gets; long values wrap inside their cell instead. */
-  table-layout: fixed;
 }
 
 /* The name column takes two shares, every detail column one. */
@@ -47,8 +42,8 @@ table[data-details="5"] .aitab-table-name-col {
   width: 28.57%;
 }
 
-th,
-td {
+.aitab-table th,
+.aitab-table td {
   padding-inline: var(--space-small);
   text-align: start;
   vertical-align: middle;

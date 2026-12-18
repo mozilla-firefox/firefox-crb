@@ -14,10 +14,11 @@ import "chrome://browser/content/aiwindow/components/aitab-timeline.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-table.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://browser/content/aiwindow/components/aitab-comparison.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-highlights.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
-
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-error.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -64,6 +65,7 @@ export class AITabPage extends MozLitElement {
     this.#renderers.set("sourcelinks", this.#renderSourceLinks.bind(this));
     this.#renderers.set("textblock", this.#renderTextBlock.bind(this));
     this.#renderers.set("rankedtable", this.#renderRankedTable.bind(this));
+    this.#renderers.set("comparison", this.#renderComparison.bind(this));
     this.#renderers.set("cards", this.#renderCards.bind(this));
     this.#renderers.set("timeline", this.#renderTimeline.bind(this));
     this.#renderers.set("list", this.#renderList.bind(this));
@@ -337,6 +339,17 @@ export class AITabPage extends MozLitElement {
     ></aitab-table>`;
 
     return this.#renderBlock(rankedTable, markup);
+  }
+
+  #renderComparison(comparison) {
+    const markup = html`<aitab-comparison
+      .heading=${comparison.title ?? ""}
+      .description=${comparison.description ?? ""}
+      .columns=${comparison.columns ?? []}
+      .rows=${comparison.rows ?? []}
+    ></aitab-comparison>`;
+
+    return this.#renderBlock(comparison, markup);
   }
 
   #renderCards(_cards) {

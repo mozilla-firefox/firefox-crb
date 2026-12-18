@@ -135,3 +135,11 @@ p {
 .aitab-deemphasized {
   color: var(--aitab-text-color-deemphasized);
 }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  /* Fixed layout keeps the column widths below stable however long the model's
+     text gets; long values wrap inside their cell instead. */
+  table-layout: fixed;
+}

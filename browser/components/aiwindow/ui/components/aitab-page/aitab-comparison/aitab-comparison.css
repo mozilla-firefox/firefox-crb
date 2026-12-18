@@ -1,0 +1,55 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+th,
+td {
+  font-size: var(--font-size-large);
+  font-weight: normal;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  padding-block: 20px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+thead th {
+  vertical-align: bottom;
+}
+
+thead tr > td:first-child {
+  inline-size: 20%;
+}
+
+tbody th {
+  color: var(--text-color-deemphasized);
+  font-size: var(--font-size-root);
+  font-variant: all-small-caps;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+}
+
+tbody td {
+  border-block-start: var(--border-width) solid var(--border-color-deemphasized);
+  line-height: 28px;
+}
+
+.aitab-comparison-image {
+  margin-block-end: var(--space-large);
+  inline-size: 100%;
+}
+
+.aitab-eyebrow {
+  font-variant: all-small-caps;
+  margin-block-end: var(--space-medium);
+}
+
+.aitab-comparison-title {
+  font-size: var(--font-size-xlarge);
+  font-weight: var(--font-weight-semibold);
+}
+
+.aitab-comparison-chip {
+  display: block;
+  margin-block-start: var(--space-medium);
+  overflow: auto;
+}

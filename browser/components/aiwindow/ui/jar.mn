@@ -4,6 +4,7 @@
 
 browser.jar:
   content/browser/aiwindow/                                         (content/**)
+  content/browser/aiwindow/modules/AITabFieldFormatter.mjs          (modules/AITabFieldFormatter.mjs)
   content/browser/aiwindow/components/agent-monitor-item.css        (components/agent-monitor-item/agent-monitor-item.css)
   content/browser/aiwindow/components/agent-monitor-item.mjs        (components/agent-monitor-item/agent-monitor-item.mjs)
   content/browser/aiwindow/components/agent-monitor-panel.css       (components/agent-monitor-panel/agent-monitor-panel.css)
@@ -45,6 +46,8 @@ browser.jar:
   content/browser/aiwindow/components/ai-window.css                 (components/ai-window/ai-window.css)
   content/browser/aiwindow/components/ai-window.mjs                 (components/ai-window/ai-window.mjs)
   content/browser/aiwindow/components/aitab-base.css                (components/aitab-page/aitab-base.css)
+  content/browser/aiwindow/components/aitab-comparison.css         (components/aitab-page/aitab-comparison/aitab-comparison.css)
+  content/browser/aiwindow/components/aitab-comparison.mjs         (components/aitab-page/aitab-comparison/aitab-comparison.mjs)
   content/browser/aiwindow/components/aitab-error.css               (components/aitab-page/aitab-error/aitab-error.css)
   content/browser/aiwindow/components/aitab-error.mjs               (components/aitab-page/aitab-error/aitab-error.mjs)
   content/browser/aiwindow/components/aitab-footer.css              (components/aitab-page/aitab-footer/aitab-footer.css)
