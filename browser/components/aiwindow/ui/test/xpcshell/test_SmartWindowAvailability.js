@@ -23,7 +23,7 @@ const originalLocales = Services.locale.requestedLocales;
 const originalAvailableLocales = Services.locale.availableLocales;
 
 add_setup(() => {
-  Services.locale.availableLocales = ["en-US", "en-GB", "fr"];
+  Services.locale.availableLocales = ["en-US", "en-GB", "fr", "de", "it"];
   Services.locale.requestedLocales = ["en-US"];
   Region._setHomeRegion("US", false);
   Services.prefs
@@ -188,16 +188,29 @@ add_task(function test_smartWindowDefaults() {
     ["agent", "GB", "en-GB", true],
     ["agent", "FR", "fr", true],
     ["agent", "FR", "en-US", true],
-    ["agent", "DE", "en-US", false],
+    ["agent", "DE", "en-US", true],
+    ["agent", "DE", "de", true],
+    ["agent", "DE", "fr", false],
+    ["agent", "AT", "de", true],
+    ["agent", "AT", "en-US", true],
+    ["agent", "AT", "fr", false],
     ["smartformfill", "US", "en-US", true],
     ["smartformfill", "FR", "fr", false],
+    ["smartformfill", "DE", "de", true],
     ["autoTabGrouping", "US", "en-US", true],
     ["autoTabGrouping", "DE", "fr", true],
+    ["autoTabGrouping", "DE", "de", true],
+    ["autoTabGrouping", "AT", "de", true],
+    ["autoTabGrouping", "US", "it", false],
     ["aitab", "US", "fr", true],
+    ["aitab", "US", "it", AppConstants.NIGHTLY_BUILD],
+    ["aitab", "DE", "de", true],
+    ["aitab", "DE", "en-US", true],
+    ["aitab", "AT", "de", true],
     ["aitab", "CA", "en-US", true],
-    ["aitab", "CA", "fr", AppConstants.NIGHTLY_BUILD],
+    ["aitab", "CA", "fr", true],
     ["aitab", "GB", "en-GB", true],
-    ["aitab", "FR", "fr", AppConstants.NIGHTLY_BUILD],
+    ["aitab", "FR", "fr", true],
   ];
   for (const [key, region, locale, expected] of cases) {
     Region._setHomeRegion(region, false);
