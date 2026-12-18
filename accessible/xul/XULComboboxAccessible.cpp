@@ -166,7 +166,7 @@ Accessible* XULContentSelectDropdownAccessible::Parent() const {
     // If we get a node here, we're in a non-remote browser.
     DocAccessible* doc =
         GetAccService()->GetDocAccessible(focusedNode->OwnerDoc());
-    focusedAcc = doc->GetAccessible(focusedNode);
+    focusedAcc = doc ? doc->GetAccessible(focusedNode) : nullptr;
   } else {
     nsFocusManager* focusManagerDOM = nsFocusManager::GetFocusManager();
     dom::BrowsingContext* focusedContext =
