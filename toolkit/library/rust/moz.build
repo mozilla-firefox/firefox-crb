@@ -23,6 +23,7 @@ RUST_TESTS = [
     "authenticator",
     "crashreporter",
     "crash_helper_common",
+    "document_head_scan",
     "firefox-on-glean",
     "l10nregistry",
     "noise",
