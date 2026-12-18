@@ -225,6 +225,7 @@ const SMARTBLOCK_EMBED_INFO = [
 ];
 
 class TrustPanel {
+  #window;
   #state = null;
   #secInfo = null;
   /**
@@ -276,17 +277,20 @@ class TrustPanel {
   #closingReason = null;
   #shownAt = null;
 
-  #blockers = {
-    SocialTracking,
-    ThirdPartyCookies,
-    TrackingProtection,
-    Fingerprinting,
-    Cryptomining,
-  };
+  #blockers;
 
   #breachAlertsData = new BreachAlertsData();
 
+  /**
+   * @param {Window} window The browser window whose trust panel this manages.
+   */
+  constructor(window) {
+    this.#window = window;
+    this.#blockers = { ...window.gProtectionsHandler.blockers };
+  }
+
   init() {
+    let { customElements, document } = this.#window;
     for (let blocker of Object.values(this.#blockers)) {
       if (blocker.init) {
         blocker.init();
@@ -332,6 +336,7 @@ class TrustPanel {
   }
 
   get #popup() {
+    let { document } = this.#window;
     return document.getElementById("trustpanel-popup");
   }
 
@@ -369,6 +374,7 @@ class TrustPanel {
   }
 
   #getElement(baseId) {
+    let { document } = this.#window;
     if (!this.#isRedesign) {
       return document.getElementById(baseId);
     }
@@ -418,8 +424,10 @@ class TrustPanel {
 
     // Check whether the user has added an exception for this site.
     this.hasException =
-      ContentBlockingAllowList.canHandle(window.gBrowser.selectedBrowser) &&
-      ContentBlockingAllowList.includes(window.gBrowser.selectedBrowser);
+      ContentBlockingAllowList.canHandle(
+        this.#window.gBrowser.selectedBrowser
+      ) &&
+      ContentBlockingAllowList.includes(this.#window.gBrowser.selectedBrowser);
 
     // Update blocker state and find if they detected or blocked anything.
     for (let blocker of Object.values(this.#blockers)) {
@@ -439,6 +447,7 @@ class TrustPanel {
   }
 
   #initializePopup() {
+    let { document } = this.#window;
     if (!this.#popup) {
       let wrapper = document.getElementById("template-trustpanel-popup");
       wrapper.replaceWith(wrapper.content);
@@ -457,7 +466,7 @@ class TrustPanel {
           .getElementById(getId("trustpanel-privacy-link"))
           .addEventListener("click", () => {
             this.#hidePopup(CLOSING_REASONS.PRIVACY_SETTINGS_OPENED);
-            window.openTrustedLinkIn("about:preferences#privacy", "tab");
+            this.#window.openTrustedLinkIn("about:preferences#privacy", "tab");
           });
         document
           .getElementById(getId("trustpanel-clear-cookies-button"))
@@ -496,7 +505,7 @@ class TrustPanel {
       if (manageSettingsButton) {
         manageSettingsButton.addEventListener("click", () => {
           this.#hidePopup(CLOSING_REASONS.PRIVACY_SETTINGS_OPENED);
-          window.openTrustedLinkIn("about:preferences#privacy", "tab");
+          this.#window.openTrustedLinkIn("about:preferences#privacy", "tab");
         });
       }
 
@@ -579,6 +588,7 @@ class TrustPanel {
   }
 
   async showPopup(opts = {}) {
+    let { document, gBrowser } = this.#window;
     // Avoid flicker between the mouseup and panel shown by manually
     // setting open attribute.
     let anchor = this.#anchor();
@@ -707,6 +717,7 @@ class TrustPanel {
    * @returns {boolean}
    */
   #continuesSiteVisit(uri) {
+    let { gBrowser } = this.#window;
     if (!this.#trackerCountEnabled) {
       return this.#isSameSite(uri, this.#uri);
     }
@@ -723,6 +734,7 @@ class TrustPanel {
    * page's secure check until updateIdentity runs on the security change.
    */
   resetIconForNavigation(targetURI) {
+    let { document, gBrowser } = this.#window;
     if (!this.#enabled) {
       return;
     }
@@ -776,6 +788,7 @@ class TrustPanel {
   }
 
   updateIdentity(state, uri) {
+    let { gBrowser } = this.#window;
     if (!this.#enabled) {
       return;
     }
@@ -886,6 +899,7 @@ class TrustPanel {
    * @returns {DOMElement}
    */
   #anchor() {
+    let { document, PopupNotifications } = this.#window;
     let anchors = [
       document.getElementById("trust-icon-container"),
       document.getElementById("identity-icon-box"),
@@ -896,6 +910,7 @@ class TrustPanel {
   }
 
   #updateUrlbarIcon() {
+    let { document, gBrowser } = this.#window;
     if (!this.#enabled || !this.#uri) {
       return;
     }
@@ -999,6 +1014,7 @@ class TrustPanel {
   }
 
   async #updateMainView() {
+    let { document } = this.#window;
     let assets;
     if (this.#isRedesign) {
       const state = this.#trackingProtectionEnabled ? "enabled" : "disabled";
@@ -1092,7 +1108,7 @@ class TrustPanel {
     this.#updateAttribute(
       toggleElement,
       "disabled",
-      !ContentBlockingAllowList.canHandle(window.gBrowser.selectedBrowser)
+      !ContentBlockingAllowList.canHandle(this.#window.gBrowser.selectedBrowser)
     );
     this.#updateAttribute(
       document.getElementById("trackercount-toggle-section"),
@@ -1102,7 +1118,7 @@ class TrustPanel {
 
     // TODO(Bug 1751045): Show the clear site data footer in private browsing
     // when clearing data in private browsing is supported.
-    const isPrivate = PrivateBrowsingUtils.isWindowPrivate(window);
+    const isPrivate = PrivateBrowsingUtils.isWindowPrivate(this.#window);
     this.#updateAttribute(
       this.#getElement("trustpanel-clear-cookies-footer"),
       "hidden",
@@ -1124,7 +1140,7 @@ class TrustPanel {
     this.#updateAttribute(
       this.#getElement("trustpanel-toggle"),
       "disabled",
-      !ContentBlockingAllowList.canHandle(window.gBrowser.selectedBrowser)
+      !ContentBlockingAllowList.canHandle(this.#window.gBrowser.selectedBrowser)
     );
 
     // Ensure the toolbar tracker count is fully up-to-date and aligns with the
@@ -1144,6 +1160,7 @@ class TrustPanel {
   }
 
   #updateToolbarTrackerCount() {
+    let { document } = this.#window;
     if (!this.#trackerCountActive) {
       this.#resetTrackerCount();
       this.#updateUrlbarIcon();
@@ -1184,12 +1201,15 @@ class TrustPanel {
    * @returns {number|null}
    */
   #shownTrackerCountWidth() {
+    let { document } = this.#window;
     let icon = document.getElementById("trust-icon-container");
     if (!icon.matches(".has-blocked-trackers:not(.breached, .insecure)")) {
       return null;
     }
     // The icon is hidden while the address bar is being edited.
-    return window.windowUtils.getBoundsWithoutFlushing(icon).width || null;
+    return (
+      this.#window.windowUtils.getBoundsWithoutFlushing(icon).width || null
+    );
   }
 
   /**
@@ -1203,6 +1223,7 @@ class TrustPanel {
    *   The icon's width before switching tabs, if it showed a tracker count.
    */
   #animateTrackerCountTabSwitch(previousWidth) {
+    let { document } = this.#window;
     let icon = document.getElementById("trust-icon-container");
     let hasCount = icon.matches(
       ".has-blocked-trackers:not(.breached, .insecure)"
@@ -1212,7 +1233,7 @@ class TrustPanel {
       !icon.matches(".has-blocked-trackers, .breached, .insecure");
     if (
       !(hasCount || shrinksToShield) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      this.#window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       return;
     }
@@ -1232,7 +1253,7 @@ class TrustPanel {
     }
     previousWidth ??=
       document.getElementById("trust-icon").getBoundingClientRect().width +
-      2 * parseFloat(window.getComputedStyle(icon).paddingInlineStart);
+      2 * parseFloat(this.#window.getComputedStyle(icon).paddingInlineStart);
     icon.style.setProperty("--tracker-count-from-width", `${previousWidth}px`);
     icon.style.setProperty("--tracker-count-to-width", `${width}px`);
     icon.toggleAttribute("tracker-count-tab-switch", true);
@@ -1261,6 +1282,7 @@ class TrustPanel {
   }
 
   #updateBlockerView() {
+    let { document } = this.#window;
     let blocked = [];
     let detected = [];
     for (let blocker of Object.values(this.#blockers)) {
@@ -1358,10 +1380,11 @@ class TrustPanel {
   async #showSecurityPopup() {
     Glean.trustpanel.securityInfoPageInfoOpened.record();
     await this.#hidePopup(CLOSING_REASONS.PAGE_INFO_OPENED);
-    window.BrowserCommands.pageInfo(null, "securityTab");
+    this.#window.BrowserCommands.pageInfo(null, "securityTab");
   }
 
   #removeCertException() {
+    let { BrowserCommands, gBrowser } = this.#window;
     let overrideService = Cc["@mozilla.org/security/certoverride;1"].getService(
       Ci.nsICertOverrideService
     );
@@ -1384,6 +1407,7 @@ class TrustPanel {
   }
 
   #updateSecurityInformationSubview() {
+    let { document } = this.#window;
     let view = document.getElementById("trustpanel-securityInformationView");
     let redesign = protectionsPanelRedesignEnabled;
     view.toggleAttribute("redesign", redesign);
@@ -1443,6 +1467,7 @@ class TrustPanel {
   }
 
   #openSecurityInformationSubview(event) {
+    let { document } = this.#window;
     this.#updateSecurityInformationSubview();
     document
       .getElementById("trustpanel-popup-multiView")
@@ -1453,6 +1478,7 @@ class TrustPanel {
   }
 
   #openBlockerSubview(event) {
+    let { document } = this.#window;
     document.l10n.setAttributes(
       document.getElementById("trustpanel-blockerView"),
       "trustpanel-blocker-header",
@@ -1466,6 +1492,7 @@ class TrustPanel {
   }
 
   #openBlockerDetailsSubview(event, blocker, blocking) {
+    let { document } = this.#window;
     const logs = this.#getTrackerLogs();
     let count = blocker.getBlockerCount(logs);
     let blockingKey = blocking ? "blocking" : "not-blocking";
@@ -1515,6 +1542,7 @@ class TrustPanel {
   }
 
   async #showClearCookiesSubview(event) {
+    let { document } = this.#window;
     let redesign = protectionsPanelRedesignEnabled;
     let viewId = redesign
       ? "trustpanel-clearcookiesView-redesign"
@@ -1533,6 +1561,7 @@ class TrustPanel {
   }
 
   #addButtons(section, blockers, blocking) {
+    let { document } = this.#window;
     let sectionElement = document.getElementById(section);
 
     if (!blockers.length) {
@@ -1565,8 +1594,10 @@ class TrustPanel {
 
   get #trackingProtectionEnabled() {
     return (
-      !ContentBlockingAllowList.canHandle(window.gBrowser.selectedBrowser) ||
-      !ContentBlockingAllowList.includes(window.gBrowser.selectedBrowser)
+      !ContentBlockingAllowList.canHandle(
+        this.#window.gBrowser.selectedBrowser
+      ) ||
+      !ContentBlockingAllowList.includes(this.#window.gBrowser.selectedBrowser)
     );
   }
 
@@ -1671,16 +1702,16 @@ class TrustPanel {
 
   #toggleTrackingProtection() {
     if (this.#trackingProtectionEnabled) {
-      ContentBlockingAllowList.add(window.gBrowser.selectedBrowser);
+      ContentBlockingAllowList.add(this.#window.gBrowser.selectedBrowser);
       Glean.securityUiProtectionspopup.clickEtpToggleOff.record();
     } else {
-      ContentBlockingAllowList.remove(window.gBrowser.selectedBrowser);
+      ContentBlockingAllowList.remove(this.#window.gBrowser.selectedBrowser);
       Glean.securityUiProtectionspopup.clickEtpToggleOn.record();
     }
 
     this.#closingReason = CLOSING_REASONS.ETP_TOGGLED;
     PanelMultiView.hidePopup(this.#popup);
-    window.BrowserCommands.reload();
+    this.#window.BrowserCommands.reload();
     // Disabling ETP also disables the tracker count,
     // so we should treat that as a toggle event:
     this.#onTrackerCountToggle();
@@ -1711,6 +1742,7 @@ class TrustPanel {
   }
 
   #resetTrackerCount() {
+    let { document } = this.#window;
     const icon = document.getElementById("trust-icon-container");
     const trackerCountShortform = document.getElementById(
       "trust-icon-tracker-count-shortform"
@@ -1782,6 +1814,7 @@ class TrustPanel {
   }
 
   get #isSecureContext() {
+    let { gBrowser } = this.#window;
     if (gBrowser.contentPrincipal?.originNoSuffix != "resource://pdf.js") {
       return gBrowser.securityUI.isSecureContext;
     }
@@ -1947,6 +1980,7 @@ class TrustPanel {
   }
 
   get #isCertErrorPage() {
+    let { gBrowser } = this.#window;
     let { documentURI } = gBrowser.selectedBrowser;
     if (documentURI?.scheme != "about") {
       return false;
@@ -1960,6 +1994,7 @@ class TrustPanel {
   }
 
   get #isSecurelyConnectedAboutNetErrorPage() {
+    let { gBrowser } = this.#window;
     let { documentURI } = gBrowser.selectedBrowser;
     if (documentURI?.scheme != "about" || documentURI.filePath != "neterror") {
       return false;
@@ -1972,11 +2007,13 @@ class TrustPanel {
   }
 
   get #isAboutNetErrorPage() {
+    let { gBrowser } = this.#window;
     let { documentURI } = gBrowser.selectedBrowser;
     return documentURI?.scheme == "about" && documentURI.filePath == "neterror";
   }
 
   get #isAboutHttpsOnlyErrorPage() {
+    let { gBrowser } = this.#window;
     let { documentURI } = gBrowser.selectedBrowser;
     return (
       documentURI?.scheme == "about" && documentURI.filePath == "httpsonlyerror"
@@ -1984,6 +2021,7 @@ class TrustPanel {
   }
 
   get #isPotentiallyTrustworthy() {
+    let { gBrowser } = this.#window;
     return (
       !this.#isBrokenConnection &&
       (this.#isSecureContext ||
@@ -1992,6 +2030,7 @@ class TrustPanel {
   }
 
   get #isAboutBlockedPage() {
+    let { gBrowser } = this.#window;
     let { documentURI } = gBrowser.selectedBrowser;
     return documentURI?.scheme == "about" && documentURI.filePath == "blocked";
   }
@@ -2009,6 +2048,7 @@ class TrustPanel {
   }
 
   #supplementalText() {
+    let { gNavigatorBundle } = this.#window;
     let supplemental = "";
     let verifier = "";
     let owner = "";
@@ -2050,6 +2090,7 @@ class TrustPanel {
   // The icon's own Fluent message would remove a tooltiptext attribute each
   // time it's translated, so the tooltip is a separate element.
   #updateTooltip() {
+    let { document } = this.#window;
     let icon = document.getElementById("trust-icon-container");
     let label = document.getElementById("trust-icon-tooltip-label");
     let l10nId = this.#trackerCountTooltipL10nId();
@@ -2091,11 +2132,12 @@ class TrustPanel {
   }
 
   #tooltipText() {
+    let { gNavigatorBundle } = this.#window;
     let tooltip = "";
     let warnTextOnInsecure =
       insecureConnectionTextEnabled ||
       (insecureConnectionTextPBModeEnabled &&
-        PrivateBrowsingUtils.isWindowPrivate(window));
+        PrivateBrowsingUtils.isWindowPrivate(this.#window));
 
     if (this.#uriHasHost && this.#isSecureConnection) {
       // This is a secure connection.
@@ -2201,8 +2243,11 @@ class TrustPanel {
   }
 
   #httpsOnlyState() {
+    let { document } = this.#window;
     // If HTTPS-Only Mode is enabled, check the permission status
-    const privateBrowsingWindow = PrivateBrowsingUtils.isWindowPrivate(window);
+    const privateBrowsingWindow = PrivateBrowsingUtils.isWindowPrivate(
+      this.#window
+    );
     const isHttpsOnlyModeActive = this.#isHttpsOnlyModeActive(
       privateBrowsingWindow
     );
@@ -2261,6 +2306,7 @@ class TrustPanel {
    * -1 indicates a incompatible scheme on the current URI.
    */
   #getHttpsOnlyPermission() {
+    let { gBrowser } = this.#window;
     let uri = gBrowser.currentURI;
     if (uri instanceof Ci.nsINestedURI) {
       uri = uri.QueryInterface(Ci.nsINestedURI).innermostURI;
@@ -2291,6 +2337,7 @@ class TrustPanel {
    * Sets/removes HTTPS-Only Mode exception and possibly reloads the page.
    */
   #changeHttpsOnlyPermission() {
+    let { BrowserCommands, document, gBrowser } = this.#window;
     // Get the new value from the menulist and the current value
     // Note: value and permission association is laid out
     //       in _getHttpsOnlyPermission
@@ -2386,6 +2433,7 @@ class TrustPanel {
    * @returns {boolean} true if a smartblock compatible resource is blocked or shimmed, false otherwise
    */
   #addSmartblockEmbedToggles() {
+    let { document, gBrowser } = this.#window;
     if (!smartblockEmbedsEnabledPref) {
       // Do not insert toggles if feature is disabled.
       return false;
@@ -2476,6 +2524,7 @@ class TrustPanel {
   }
 
   #fetchSmartBlocked() {
+    let { gBrowser } = this.#window;
     let blocked = [];
     let contentBlockingLog = JSON.parse(
       gBrowser.selectedBrowser.getContentBlockingLog()
@@ -2513,6 +2562,7 @@ class TrustPanel {
   }
 
   async observe(subject, topic) {
+    let { document, gBrowser } = this.#window;
     if (!this.#enabled) {
       return;
     }
@@ -2549,6 +2599,7 @@ class TrustPanel {
 
   // We handle focus here when the panel is shown.
   handleEvent(event) {
+    let { document } = this.#window;
     switch (event.type) {
       case "focus": {
         let elem = document.activeElement;
@@ -2584,8 +2635,9 @@ class TrustPanel {
   }
 
   onPopupShown(event) {
+    let { performance, PopupNotifications, setTimeout } = this.#window;
     this.#shownAt = performance.now();
-    window.addEventListener("focus", this, true);
+    this.#window.addEventListener("focus", this, true);
     PopupNotifications.suppressWhileOpen(this.#popup);
     // Disable the toggles for a short time after opening via SmartBlock placeholder button
     // to prevent clickjacking.
@@ -2612,6 +2664,7 @@ class TrustPanel {
   }
 
   #showSiteIssueSubview(event) {
+    let { document } = this.#window;
     document.getElementById("trustpanel-site-issue-step-vpn").hidden =
       !Services.prefs.getBoolPref("browser.ipProtection.enabled", false);
     document
@@ -2621,7 +2674,8 @@ class TrustPanel {
   }
 
   onPopupHidden() {
-    window.removeEventListener("focus", this, true);
+    let { document, performance } = this.#window;
+    this.#window.removeEventListener("focus", this, true);
     for (let id of ["trust-icon-container", "identity-icon-box"]) {
       document.getElementById(id)?.removeAttribute("open");
     }
@@ -2645,6 +2699,7 @@ class TrustPanel {
    * @param {string} shimId - the id of the shim blocking the content
    */
   #sendUnblockMessageToSmartblock(shimId) {
+    let { gBrowser } = this.#window;
     Services.obs.notifyObservers(
       gBrowser.selectedTab,
       "smartblock:unblock-embed",
@@ -2658,6 +2713,7 @@ class TrustPanel {
    * @param {string} shimId - the id of the shim blocking the content
    */
   #sendReblockMessageToSmartblock(shimId) {
+    let { gBrowser } = this.#window;
     Services.obs.notifyObservers(
       gBrowser.selectedTab,
       "smartblock:reblock-embed",
@@ -2666,6 +2722,7 @@ class TrustPanel {
   }
 
   #resetToggleSecDelay() {
+    let { clearTimeout, setTimeout } = this.#window;
     clearTimeout(this.#popupToggleDelayTimer);
     this.#popupToggleDelayTimer = setTimeout(() => {
       this.#enablePopupToggles();
@@ -2686,7 +2743,9 @@ class TrustPanel {
     this.#popup.querySelectorAll("moz-toggle").forEach(toggle => {
       if (
         toggle.id != "trustpanel-toggle" ||
-        ContentBlockingAllowList.canHandle(window.gBrowser.selectedBrowser)
+        ContentBlockingAllowList.canHandle(
+          this.#window.gBrowser.selectedBrowser
+        )
       ) {
         toggle.removeAttribute("disabled");
       }
@@ -2802,6 +2861,7 @@ class TrustPanel {
    * @returns {object[]} Content-blocking logs for visited pages on the current site.
    */
   #getTrackerLogs() {
+    let { gBrowser } = this.#window;
     const browser = gBrowser.selectedBrowser;
     if (!UrlbarPrefs.get("trackerCountFeatureGate")) {
       const log = browser.getContentBlockingLog();
@@ -2873,4 +2933,4 @@ function getBreachedStatus(inputData) {
   return "not-breached";
 }
 
-var gTrustPanelHandler = new TrustPanel();
+var gTrustPanelHandler = new TrustPanel(window);
