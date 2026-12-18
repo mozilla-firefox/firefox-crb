@@ -185,20 +185,20 @@ export async function deriveHawkCredentials(tokenHex, context, size = 96) {
 }
 
 // With hawk request, we send the user's accepted-languages with each request.
-// To keep the number of times we read this pref at a minimum, maintain the
-// preference in a stateful object that notices and updates itself when the
-// pref is changed.
+// To keep the number of times we read the languages at a minimum, maintain the
+// value in a stateful object that notices and updates itself when the
+// web content locales change.
 class HawkIntl {
   // We won't actually query the pref until the first time we need it
   #accepted = "";
   #everRead = false;
 
   constructor() {
-    Services.prefs.addObserver("intl.accept_languages", this);
+    Services.obs.addObserver(this, "intl:web-locales-changed");
   }
 
   uninit() {
-    Services.prefs.removeObserver("intl.accept_languages", this);
+    Services.obs.removeObserver(this, "intl:web-locales-changed");
   }
 
   observe() {
