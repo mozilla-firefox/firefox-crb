@@ -226,7 +226,6 @@ module.exports = [
       "toolkit/themes/shared/appPicker.css",
       "toolkit/themes/shared/arrowscrollbox.css",
       "toolkit/themes/shared/checkbox.css",
-      "toolkit/themes/shared/datetimeinputpickers.css",
       "toolkit/themes/shared/design-system/storybook/tokens-table.css",
       "toolkit/themes/shared/dirListing/dirListing.css",
       "toolkit/themes/shared/downloads/unknownContentType.css",
@@ -268,6 +267,7 @@ module.exports = [
       "browser/themes/shared/urlbar/dynamic-results.css",
       "browser/themes/shared/urlbar/view-nova.css",
       "browser/themes/shared/urlbar/view-proton.css",
+      "toolkit/themes/shared/datetimeinputpickers.css",
     ],
   },
   {
