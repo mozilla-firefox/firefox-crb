@@ -501,7 +501,6 @@ bool HttpChannelParent::DoAsyncOpen(
         ->Track(mRequest);
     return true;
   }
-
   if (!aURI) {
     // this check is neccessary to prevent null deref
     // in opt builds
