@@ -31,8 +31,8 @@ class SyncScriptLoader : public JS::loader::ScriptLoaderInterface {
                               const nsTArray<nsString>& aParams) const override;
 
   nsresult FillCompileOptionsForRequest(
-      JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-      JS::MutableHandle<JSScript*> aIntroductionScript) override;
+      JSContext* cx, ScriptLoadRequest* aRequest,
+      JS::CompileOptions* aOptions) override;
 };
 
 class SyncModuleLoader : public JS::loader::ModuleLoaderBase {

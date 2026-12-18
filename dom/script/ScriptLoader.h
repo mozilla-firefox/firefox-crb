@@ -727,7 +727,6 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   void InstantiateStencil(JSContext* aCx, JS::CompileOptions& aCompileOptions,
                           JS::Stencil* aStencil,
                           JS::MutableHandle<JSScript*> aScript,
-                          JS::Handle<JSScript*> aDebuggerIntroductionScript,
                           ErrorResult& aRv,
                           const nsAutoCString& aProfilerLabelString,
                           JS::InstantiationStorage* aStorage = nullptr,
@@ -739,10 +738,11 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   //   * text source
   //   * serialized stencil
   //   * cached stencil
-  void InstantiateClassicScriptFromAny(
-      JSContext* aCx, JS::CompileOptions& aCompileOptions,
-      ScriptLoadRequest* aRequest, JS::MutableHandle<JSScript*> aScript,
-      JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv);
+  void InstantiateClassicScriptFromAny(JSContext* aCx,
+                                       JS::CompileOptions& aCompileOptions,
+                                       ScriptLoadRequest* aRequest,
+                                       JS::MutableHandle<JSScript*> aScript,
+                                       ErrorResult& aRv);
 
   // Instantiate classic script from one of the following data:
   //   * text source
@@ -752,15 +752,14 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   void InstantiateClassicScriptFromMaybeEncodedSource(
       JSContext* aCx, JS::CompileOptions& aCompileOptions,
       ScriptLoadRequest* aRequest, JS::MutableHandle<JSScript*> aScript,
-      JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv);
+      ErrorResult& aRv);
 
   // Instantiate classic script from the following data:
   //   * cached stencil
   void InstantiateClassicScriptFromCachedStencil(
       JSContext* aCx, JS::CompileOptions& aCompileOptions,
       ScriptLoadRequest* aRequest, JS::Stencil* aStencil,
-      JS::MutableHandle<JSScript*> aScript,
-      JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv);
+      JS::MutableHandle<JSScript*> aScript, ErrorResult& aRv);
 
   static nsCString& BytecodeMimeTypeFor(const ScriptLoadRequest* aRequest);
   static nsCString& BytecodeMimeTypeFor(
@@ -857,11 +856,10 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
 
   already_AddRefed<nsIScriptGlobalObject> GetScriptGlobalObject();
 
-  // Fill in CompileOptions, as well as produce the introducer script for
-  // subsequent calls to UpdateDebuggerMetadata
-  nsresult FillCompileOptionsForRequest(
-      JSContext* aCx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-      JS::MutableHandle<JSScript*> aIntroductionScript) override;
+  // Fill in CompileOptions for the request.
+  nsresult FillCompileOptionsForRequest(JSContext* aCx,
+                                        ScriptLoadRequest* aRequest,
+                                        JS::CompileOptions* aOptions) override;
 
   uint32_t NumberOfProcessors();
   int32_t PhysicalSizeOfMemoryInGB();

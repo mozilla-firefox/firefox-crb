@@ -34,8 +34,7 @@ void SyncScriptLoader::ReportWarningToConsole(
     const nsTArray<nsString>& aParams) const {}
 
 nsresult SyncScriptLoader::FillCompileOptionsForRequest(
-    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-    JS::MutableHandle<JSScript*> aIntroductionScript) {
+    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions) {
   return NS_OK;
 }
 

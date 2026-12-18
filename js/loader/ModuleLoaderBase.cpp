@@ -1079,9 +1079,7 @@ nsresult ModuleLoaderBase::CreateModuleScript(ModuleLoadRequest* aRequest) {
     Rooted<JSObject*> module(cx);
 
     CompileOptions options(cx);
-    RootedScript introductionScript(cx);
-    rv = mLoader->FillCompileOptionsForRequest(cx, aRequest, &options,
-                                               &introductionScript);
+    rv = mLoader->FillCompileOptionsForRequest(cx, aRequest, &options);
 
     if (NS_SUCCEEDED(rv)) {
       Rooted<JSObject*> global(cx, mGlobalObject->GetGlobalJSObject());
