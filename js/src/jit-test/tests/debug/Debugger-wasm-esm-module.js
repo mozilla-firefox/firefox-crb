@@ -32,7 +32,7 @@ for (var source of sources) {
   source.startColumn;
   source.id;
   source.displayURL;
-  source.introductionScript;
+  source.introductionFilename;
   source.introductionType;
   source.elementAttributeName;
   source.sourceMapURL;
@@ -55,6 +55,7 @@ assertEq(src.startLine, 0);
 assertEq(src.startColumn, 1);
 assertEq(src.id, 0);
 assertEq(src.displayURL, null);
+assertEq(src.introductionFilename, undefined);
 assertEq(src.introductionType, "wasm");
 assertEq(src.elementAttributeName, undefined);
 assertEq(src.sourceMapURL, null);
@@ -67,7 +68,7 @@ for (var source of sources) {
   source.startColumn;
   source.id;
   source.displayURL;
-  source.introductionScript;
+  source.introductionFilename;
   source.introductionType;
   source.elementAttributeName;
   source.sourceMapURL;

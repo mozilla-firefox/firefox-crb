@@ -1,4 +1,4 @@
-// Dynamically generated sources should have their introduction script set
+// Dynamically generated sources should have their introduction filename set
 // correctly.
 
 var g = newGlobal({newCompartment: true});
@@ -11,7 +11,7 @@ dbg.onDebuggerStatement = function (frame) {
   log += 'd';
   var source = frame.script.source;
   var introducer = frame.older;
-  assertEq(source.introductionScript, introducer.script);
+  assertEq(source.introductionFilename, introducer.script.url);
 };
 log = '';
 g.eval('\n\neval("\\n\\ndebugger;");');
@@ -30,7 +30,7 @@ dbg.onDebuggerStatement = function (frame) {
 log = '';
 g.evaluate('debugger; eval("\\n\\ndebugger;");', { lineNumber: 1812 });
 assertEq(log, 'de1de2');
-assertEq(introduced.introductionScript, introducer);
+assertEq(introduced.introductionFilename, introducer.url);
 assertEq(introduced.url, introducer.url + " line 1812 > eval");
 
 // Indirect eval, while the frame is live.
@@ -38,7 +38,7 @@ dbg.onDebuggerStatement = function (frame) {
   log += 'd';
   var source = frame.script.source;
   var introducer = frame.older;
-  assertEq(source.introductionScript, introducer.script);
+  assertEq(source.introductionFilename, introducer.script.url);
 };
 log = '';
 g.eval('\n\n(0,eval)("\\n\\ndebugger;");');
@@ -57,7 +57,7 @@ dbg.onDebuggerStatement = function (frame) {
 log = '';
 g.evaluate('debugger; (0,eval)("\\n\\ndebugger;");', { lineNumber: 1066 });
 assertEq(log, 'de1de2');
-assertEq(introduced.introductionScript, introducer);
+assertEq(introduced.introductionFilename, introducer.url);
 assertEq(introduced.url, introducer.url + " line 1066 > eval");
 
 // Function constructor.
@@ -67,7 +67,7 @@ dbg.onDebuggerStatement = function (frame) {
   dbg.onDebuggerStatement = function (frame) {
     log += 'i';
     var source = frame.script.source;
-    assertEq(source.introductionScript, outerScript);
+    assertEq(source.introductionFilename, outerScript.url);
   };
 };
 log = '';
@@ -85,18 +85,18 @@ log = '';
 var fDO = gDO.executeInGlobal('debugger; Function("origami;")', { lineNumber: 1685 }).return;
 var source = fDO.script.source;
 assertEq(log, 'F2');
-assertEq(source.introductionScript, introducer);
+assertEq(source.introductionFilename, introducer.url);
 assertEq(source.url, introducer.url + " line 1685 > Function");
 
-// If the introduction script is in a different global from the script it
-// introduced, we don't record it.
+// If the introducer is in a different global from the script it introduced,
+// we still record its filename.
 dbg.onDebuggerStatement = function (frame) {
   log += 'x';
   var source = frame.script.source;
-  assertEq(source.introductionScript, undefined);
+  assertEq(source.introductionFilename, "introducer.js");
 };
 log = '';
-g.eval('debugger;'); // introduction script is this top-level script
+evaluate('g.eval("debugger;")', { fileName: "introducer.js" });
 assertEq(log, 'x');
 
 // If the code is introduced by a function that doesn't provide
@@ -104,8 +104,18 @@ assertEq(log, 'x');
 dbg.onDebuggerStatement = function (frame) {
   log += 'x';
   var source = frame.script.source;
-  assertEq(source.introductionScript, undefined);
+  assertEq(source.introductionFilename, undefined);
 };
 log = '';
 g.eval('evaluate("debugger;", { lineNumber: 1729 });');
 assertEq(log, 'x');
+
+// For eval code introduced by eval code, the introduction filename is the
+// filename of the outermost script.
+dbg.onDebuggerStatement = function (frame) {
+  log += 'n';
+  assertEq(frame.script.source.introductionFilename, "nested.js");
+};
+log = '';
+g.evaluate('eval("eval(\'debugger;\')");', { fileName: "nested.js" });
+assertEq(log, 'n');

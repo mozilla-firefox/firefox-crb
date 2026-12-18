@@ -3,12 +3,12 @@
 <!--
 https://bugzilla.mozilla.org/show_bug.cgi?id=969786
 
-Debugger.Source.prototype.introductionScript should behave when 'eval' is
+Debugger.Source.prototype.introductionFilename should behave when 'eval' is
 called with no scripted frames active at all.
 -->
 <head>
   <meta charset="utf-8">
-  <title>Debugger.Source.prototype.introductionScript with no caller</title>
+  <title>Debugger.Source.prototype.introductionFilename with no caller</title>
   <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
   <link rel="stylesheet" type="text/css" href="chrome://mochikit/content/tests/SimpleTest/test.css">
 </head>
@@ -46,10 +46,10 @@ window.onload = function() {
 
   function timerHandler(frame) {
     // The top stack frame's source should have an undefined introduction
-    // script.
+    // filename.
     const source = frame.script.source;
-    ok(source.introductionScript === undefined,
-       "setTimeout eval introductionScript is undefined");
+    ok(source.introductionFilename === undefined,
+       "setTimeout eval introductionFilename is undefined");
 
     // Check that the above isn't just some quirk of iframes, or the
     // browser milieu destroying information: an eval script should indeed
@@ -71,15 +71,15 @@ window.onload = function() {
 
     ok(source.introductionType === "eval",
        "top frame's source was introduced by 'eval'");
-    ok(source.introductionScript === frame2.script,
-       "eval frame's introduction script is the older frame's script");
+    is(source.introductionFilename, frame2.script.url,
+       "eval frame's introduction filename is the older frame's url");
 
     // The frame that called eval, in turn, was introduced at the call that
     // inserted the script element into the document.
     ok(frame2.script.source.introductionType === "injectedScript",
        "older frame has no introduction type");
-    ok(frame2.script.source.introductionScript === frame3.script,
-       "older frame has introduction script");
+    is(frame2.script.source.introductionFilename, frame3.script.url,
+       "older frame's introduction filename is the inserting frame's url");
 
     SimpleTest.finish();
   }
