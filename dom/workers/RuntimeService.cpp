@@ -1148,18 +1148,6 @@ class WorkerThreadPrimaryRunnable final : public Runnable {
   NS_DECL_NSIRUNNABLE
 };
 
-void PrefLanguagesChanged(const char* /* aPrefName */, void* /* aClosure */) {
-  AssertIsOnMainThread();
-
-  nsTArray<nsString> languages;
-  Navigator::GetAcceptLanguages(languages, nullptr);
-
-  RuntimeService* runtime = RuntimeService::GetService();
-  if (runtime) {
-    runtime->UpdateAllWorkerLanguages(languages);
-  }
-}
-
 void AppVersionOverrideChanged(const char* /* aPrefName */,
                                void* /* aClosure */) {
   AssertIsOnMainThread();
@@ -1596,6 +1584,10 @@ nsresult RuntimeService::Init() {
     NS_WARNING("Failed to register for offline notification event!");
   }
 
+  if (NS_FAILED(obs->AddObserver(this, "intl:web-locales-changed", false))) {
+    NS_WARNING("Failed to register for web locales notifications!");
+  }
+
   MOZ_ASSERT(!gRuntimeServiceDuringInit, "This should be false!");
   gRuntimeServiceDuringInit = true;
 
@@ -1610,7 +1602,6 @@ nsresult RuntimeService::Init() {
           LoadGCZealOptions,
           PREF_JS_OPTIONS_PREFIX PREF_GCZEAL_OPTIONS_PREFIX)) ||
 #endif
-      WORKER_PREF("intl.accept_languages", PrefLanguagesChanged) ||
       WORKER_PREF("general.appversion.override", AppVersionOverrideChanged) ||
       WORKER_PREF("general.platform.override", PlatformOverrideChanged) ||
       NS_FAILED(Preferences::RegisterPrefixCallbackAndCall(
@@ -1863,7 +1854,6 @@ void RuntimeService::Cleanup() {
   if (mObserved) {
     if (NS_FAILED(Preferences::UnregisterPrefixCallback(
             LoadContextOptions, PREF_JS_OPTIONS_PREFIX)) ||
-        WORKER_PREF("intl.accept_languages", PrefLanguagesChanged) ||
         WORKER_PREF("general.appversion.override", AppVersionOverrideChanged) ||
         WORKER_PREF("general.platform.override", PlatformOverrideChanged) ||
 #ifdef JS_GC_ZEAL
@@ -1897,6 +1887,7 @@ void RuntimeService::Cleanup() {
               obs->RemoveObserver(this, NS_IOSERVICE_OFFLINE_STATUS_TOPIC))) {
         NS_WARNING("Failed to unregister for offline notification event!");
       }
+      obs->RemoveObserver(this, "intl:web-locales-changed");
       obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_THREADS_OBSERVER_ID);
       obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID);
       mObserved = false;
@@ -2204,6 +2195,12 @@ RuntimeService::Observe(nsISupports* aSubject, const char* aTopic,
   }
   if (!strcmp(aTopic, NS_IOSERVICE_OFFLINE_STATUS_TOPIC)) {
     SendOfflineStatusChangeEventToAllWorkers(NS_IsOffline());
+    return NS_OK;
+  }
+  if (!strcmp(aTopic, "intl:web-locales-changed")) {
+    nsTArray<nsString> languages;
+    Navigator::GetAcceptLanguages(languages, nullptr);
+    UpdateAllWorkerLanguages(languages);
     return NS_OK;
   }
 
