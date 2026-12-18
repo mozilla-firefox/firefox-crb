@@ -112,6 +112,8 @@ add_task(async function test_migrate_to_separate_kvstore_store_path() {
       [`id-${ADDON_ID_01}`, JSON.stringify(expectedPermsAddon01)],
       [`id-${ADDON_ID_02}`, JSON.stringify(expectedPermsAddon02)],
     ]);
+    // Close the handle so the directory can be removed later in this test.
+    await kvstore.close();
   }
 
   {
@@ -130,6 +132,7 @@ add_task(async function test_migrate_to_separate_kvstore_store_path() {
         JSON.stringify(expectedScriptAddon02),
       ],
     ]);
+    await kvstore.close();
   }
 
   ok(
@@ -181,6 +184,7 @@ add_task(async function test_migrate_to_separate_kvstore_store_path() {
       VERSION_VALUE,
       "Got the expected value set on the kvstore _version key"
     );
+    await newKVStore.close();
   }
 
   // kvstore internally caching behavior doesn't make it easy to make sure
@@ -213,6 +217,7 @@ add_task(async function test_migrate_to_separate_kvstore_store_path() {
       expectedKeys,
       `Got the expected scripts in the kvstore path ${storePath}`
     );
+    await kvstore.close();
   }
 
   info(
