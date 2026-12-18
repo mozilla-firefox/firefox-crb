@@ -3308,12 +3308,17 @@ void nsWindow::OnScrollEvent(GdkEventScroll* aEvent) {
 
           const bool isPageMode =
               StaticPrefs::apz_gtk_pangesture_delta_mode() == 1;
+          // X11 deltas are the libinput finger motion divided by the driver's
+          // ScrollPixelDistance (15 by default) rather than by 10 as on
+          // Wayland, so scale them to scroll the same distance. Page mode
+          // follows GTK's own widgets, which use the raw deltas.
+          const double x11Factor = GdkIsX11Display() ? 1.5 : 1.0;
           const double multiplier =
               isPageMode
                   ? StaticPrefs::apz_gtk_pangesture_page_delta_mode_multiplier()
                   : StaticPrefs::
                             apz_gtk_pangesture_pixel_delta_mode_multiplier() *
-                        FractionalScaleFactor();
+                        FractionalScaleFactor() * x11Factor;
 
           ScreenPoint deltas(float(aEvent->delta_x * multiplier),
                              float(aEvent->delta_y * multiplier));
