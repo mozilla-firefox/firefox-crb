@@ -156,6 +156,8 @@ https_first_disabled = true
 
 ["browser_forgetthissite.js"]
 
+["browser_history_containers.js"]
+
 ["browser_history_sidebar_search.js"]
 
 ["browser_import_button.js"]

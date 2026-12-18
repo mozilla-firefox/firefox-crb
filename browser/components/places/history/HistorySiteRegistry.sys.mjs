@@ -45,6 +45,10 @@ export class HistorySiteContainer extends HistoryContainerBase {
     return this.#host;
   }
 
+  key() {
+    return this.#isLocalFilesContainer ? "local-files" : `site:${this.#host}`;
+  }
+
   get #isLocalFilesContainer() {
     return this.#host == null;
   }
@@ -79,6 +83,15 @@ export class HistorySiteContainer extends HistoryContainerBase {
     );
     return visits;
   }
+
+  /**
+   * Refresh the origins queried by this site after registry rediscovery.
+   *
+   * @param {HistorySiteContainer} newContainer
+   */
+  adoptContainer(newContainer) {
+    this.#originIds = newContainer.#originIds;
+  }
 }
 
 /**
@@ -90,9 +103,9 @@ export class HistorySiteRegistry extends HistoryContainerRegistry {
   /**
    * Create a container for each site that has been visited.
    *
-   * @returns {Promise<HistorySiteRegistry>}
+   * @returns {Promise<HistorySiteContainer[]>}
    */
-  static async create() {
+  async discover() {
     // Group visited origins by their display label.
     const origins = new Map();
     const db = await lazy.PlacesUtils.promiseDBConnection();
@@ -133,6 +146,6 @@ export class HistorySiteRegistry extends HistoryContainerRegistry {
       () => containers.unshift(new HistorySiteContainer(null))
     );
 
-    return new HistorySiteRegistry(containers);
+    return containers;
   }
 }
