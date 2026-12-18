@@ -15,6 +15,7 @@ const PREF_GUEST_REFUSAL = "browser.smartwindow.auth.guest.refusal";
 const lazy = XPCOMUtils.declareLazy({
   AccessService:
     "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
+  bypassFirefoxToU: { pref: "termsofuse.bypassNotification" },
   guestRefusal: {
     pref: PREF_GUEST_REFUSAL,
   },
@@ -27,6 +28,8 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "AuthProvider",
       maxLogLevelPref: "browser.smartwindow.auth.logLevel",
     }),
+  TelemetryReportingPolicy:
+    "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
 });
 
 /**
@@ -93,6 +96,18 @@ class AuthProviderSingleton extends EventTarget {
 
   get hasToUConsent() {
     return !!lazy.hasAIWindowToUConsent;
+  }
+
+  /**
+   * Whether the user accepted the Firefox Terms of Use, or doesn't have to.
+   *
+   * @returns {boolean}
+   */
+  get hasFirefoxToUConsent() {
+    return (
+      lazy.bypassFirefoxToU ||
+      lazy.TelemetryReportingPolicy.userHasAcceptedTOU()
+    );
   }
 
   recordToUConsent() {
