@@ -55,6 +55,9 @@ class EarlyHintsService {
                      const nsACString& aConnectionAllowlistHeader,
                      dom::CanonicalBrowsingContext* aLoadingBrowsingContext);
 
+  // How much of the start of a document ScanDocumentHead looks at.
+  static constexpr size_t kMaxDocumentScanBytes = 64 * 1024;
+
   // Finds stylesheets, classic blocking scripts and preloads in the head of
   // the start of an HTML document.  Stops at anything that could change how
   // later links are resolved or allowed (<base>, a CSP <meta>), and at the end

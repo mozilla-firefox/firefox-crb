@@ -645,6 +645,8 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   // Decodes a copy of the content-encoded document data for the scan.
   nsCOMPtr<nsIStreamListener> mHintDecoder;
   nsCString mHintScanData;
+  // How much of mHintScanData the last scan of it saw.
+  size_t mHintScannedLength = 0;
   // The charset the response gave, if any.
   nsCString mHintCharset;
   // Early hint preloads have been registered for the content process, or
