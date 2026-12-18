@@ -70,8 +70,8 @@
     "fill": {
       "@base": {
         "value": {
-          "light": "color-mix(in srgb, currentColor 69%, transparent)",
-          "dark": "currentColor",
+          "light": "{color.violet-desaturated.50}",
+          "dark": "{color.violet-desaturated.10}",
           "nativeTheme": "currentColor",
           "forcedColors": "{button.text.color.@base}"
         }
@@ -100,9 +100,8 @@
       "attention": {
         "@base": {
           "value": {
-            "light": "{color.blue.60}",
-            "dark": "{color.cyan.30}",
-            "nativeTheme": "AccentColor"
+            "nativeTheme": "AccentColor",
+            "default": "{color.accent.primary.@base}"
           }
         },
         "text": {
@@ -118,7 +117,7 @@
   "opacity": {
     "disabled": {
       "value": {
-        "default": "{button.opacity.disabled}",
+        "default": "0.4",
         "prefersContrast": 0.3,
         "forcedColors": "{button.opacity.disabled}"
       }
@@ -139,16 +138,18 @@
       },
       "hover": {
         "value": {
-          "default": "color-mix(in srgb, currentColor 17%, transparent)",
           "forcedColors": "{button.background.color.ghost.hover}",
-          "nativeTheme": "{button.background.color.ghost.hover}"
+          "nativeTheme": "{button.background.color.ghost.hover}",
+          "light": "rgba(117, 102, 159, 0.25)",
+          "dark": "rgba(182, 170, 217, 0.25)"
         }
       },
       "active": {
         "value": {
-          "default": "color-mix(in srgb, currentColor 30%, transparent)",
           "forcedColors": "{button.background.color.ghost.active}",
-          "nativeTheme": "{button.background.color.ghost.active}"
+          "nativeTheme": "{button.background.color.ghost.active}",
+          "light": "rgba(117, 102, 159, 0.4)",
+          "dark": "rgba(182, 170, 217, 0.4)"
         }
       },
       "disabled": {
@@ -167,33 +168,23 @@
       "@base": {
         "value": {
           "default": "transparent",
-          "forcedColors": "ButtonText"
+          "forcedColors": "{button.border.color.@base}"
         }
       },
       "hover": {
+        "ignoreFigma": "Preserve the base prefersContrast value",
         "value": {
           "default": "transparent",
           "prefersContrast": "currentColor",
-          "forcedColors": "SelectedItem",
-          "nova": {
-            "comment": "Preserve the base prefersContrast value",
-            "value": {
-              "forcedColors": "{button.border.color.hover}"
-            }
-          }
+          "forcedColors": "{button.border.color.hover}"
         }
       },
       "active": {
+        "ignoreFigma": "Preserve the base prefersContrast value",
         "value": {
           "default": "transparent",
           "prefersContrast": "currentColor",
-          "forcedColors": "ButtonText",
-          "nova": {
-            "comment": "Preserve the base prefersContrast value",
-            "value": {
-              "forcedColors": "{button.border.color.active}"
-            }
-          }
+          "forcedColors": "{button.border.color.active}"
         }
       },
       "selected": {
@@ -204,13 +195,13 @@
       },
       "disabled": {
         "value": {
-          "default": "{toolbarbutton.outline.color.@base}",
+          "default": "transparent",
           "forcedColors": "{button.border.color.disabled}"
         }
       }
     },
     "offset": {
-      "value": "calc(-1 * {border.width})"
+      "value": "-1px"
     }
   },
   "motion": {
