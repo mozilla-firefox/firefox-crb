@@ -5,6 +5,7 @@
 if CONFIG["MOZ_BUILD_APP"] == "browser":
     # These collections are only referenced from browser/
     FINAL_TARGET_FILES.defaults.settings.main += [
+        "ads-config.json",
         "ai-window-prompts.json",
         "language-dictionaries.json",
         "newtab-section-layouts.json",
