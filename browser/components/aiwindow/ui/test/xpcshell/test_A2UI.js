@@ -1724,6 +1724,51 @@ describe("A2UI image policies", () => {
     Assert.deepEqual(dataModel, original, "the source data is unchanged");
   });
 
+  it("keeps a repeated image only on the first TextBlock", () => {
+    const [first, second] = renderComponents(
+      [
+        { id: "first", component: "TextBlock", lead: "Paris", image },
+        {
+          id: "second",
+          component: "TextBlock",
+          lead: "Rome",
+          image: { path: "/hero" },
+        },
+      ],
+      { hero: image }
+    );
+
+    Assert.deepEqual(first.image, image);
+    Assert.ok(!Object.hasOwn(second, "image"));
+  });
+
+  it("keeps a repeated image only on the first repeated TextBlock", () => {
+    const children = new A2UI({
+      components: [
+        {
+          id: "root",
+          component: "Page",
+          children: { componentId: "entry", path: "/entries" },
+        },
+        {
+          id: "entry",
+          component: "TextBlock",
+          lead: { path: "lead" },
+          image: { path: "image" },
+        },
+      ],
+      dataModel: {
+        entries: [
+          { lead: "Paris", image },
+          { lead: "Rome", image },
+        ],
+      },
+    }).toUI().children;
+
+    Assert.deepEqual(children[0].image, image);
+    Assert.ok(!Object.hasOwn(children[1], "image"));
+  });
+
   it("applies RankedTable image consistency separately to each repeater instance", () => {
     const children = new A2UI({
       components: [
