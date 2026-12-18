@@ -556,6 +556,28 @@ class TrustPanel {
         .getElementById("trustpanel-clear-cookie-clear-redesign")
         .addEventListener("click", () => this.#clearSiteData());
 
+      const trackerCountPromoClose = document.getElementById(
+        "trustpanel-tracker-count-promo-close"
+      );
+      if (trackerCountPromoClose) {
+        trackerCountPromoClose.addEventListener("click", () =>
+          this.#dismissTrackerCountPromo()
+        );
+      }
+
+      const trackerCountPromoText = document.getElementById(
+        "trustpanel-tracker-count-promo-text"
+      );
+      if (trackerCountPromoText) {
+        trackerCountPromoText.addEventListener("click", event => {
+          if (event.target.closest('[data-l10n-name="promo-link"]')) {
+            event.preventDefault();
+            this.#hidePopup(CLOSING_REASONS.PRIVACY_SETTINGS_OPENED);
+            window.openTrustedLinkIn("about:preferences#privacy", "tab");
+          }
+        });
+      }
+
       this.#popup.addEventListener("popupshown", this);
       this.#popup.addEventListener("popuphidden", this);
       document
@@ -1053,6 +1075,15 @@ class TrustPanel {
       "pressed",
       UrlbarPrefs.get("trackerCount.enabled")
     );
+
+    const trackerCountPromo = document.getElementById(
+      "trustpanel-tracker-count-promo-redesign"
+    );
+    if (trackerCountPromo) {
+      trackerCountPromo.hidden =
+        !UrlbarPrefs.get("trackerCountFeatureGate") ||
+        UrlbarPrefs.get("trackerCountPromoDismissed");
+    }
 
     let hostElement = this.#getElement("trustpanel-popup-host");
     hostElement.setAttribute("value", this.#displayHost);
@@ -1687,6 +1718,16 @@ class TrustPanel {
     // #onTrackerCountToggle handles actually enabling/disabling the
     // tracker count:
     UrlbarPrefs.set("trackerCount.enabled", enabled);
+  }
+
+  #dismissTrackerCountPromo() {
+    const promo = document.getElementById(
+      "trustpanel-tracker-count-promo-redesign"
+    );
+    if (promo) {
+      promo.hidden = true;
+    }
+    UrlbarPrefs.set("trackerCountPromoDismissed", true);
   }
 
   onPrefChanged(pref) {
