@@ -3097,6 +3097,8 @@ export class AIWindow extends MozLitElement {
    * ensureAssistantResponse, attached to the empty assistant message so it
    * renders alongside the streamed response (e.g. a tab-selection card for
    * resume-activity starters).
+   * @param {boolean} [options.continuesTurn=false] - True when this call
+   * resumes a turn another surface started, rather than beginning a new one.
    */
   async #fetchAIResponse(
     inputText,
@@ -3107,6 +3109,7 @@ export class AIWindow extends MozLitElement {
       ensureAssistantResponse = false,
       skipSystemPromptRefresh = false,
       assistantToolUIData,
+      continuesTurn = false,
       ...userOpts
     } = {}
   ) {
@@ -3241,6 +3244,7 @@ export class AIWindow extends MozLitElement {
         signal,
         turnAttemptId: replyTextGapTracking?.turnAttemptId,
         tokenPromise,
+        continuesTurn,
       });
 
       if (turnResult && turnContext && !signal.aborted) {
@@ -3255,8 +3259,8 @@ export class AIWindow extends MozLitElement {
           context_length: turnContext.contextLength,
           model_request_count: turnResult.modelRequestCount,
           tool_call_count: turnResult.toolCallCount,
-          ...(turnResult.outputTokens !== null && {
-            output_tokens: turnResult.outputTokens,
+          ...(turnResult.loopOutputTokens !== null && {
+            output_tokens: turnResult.loopOutputTokens,
           }),
         };
 
@@ -3511,6 +3515,17 @@ export class AIWindow extends MozLitElement {
     return { lastMessage, messageCount: countAtLastMatch };
   }
 
+  /**
+   * Marks the turn's tokens reported, so it may only be called once per
+   * recorded response.
+   *
+   * @param {?Error} error - Null when the turn succeeded.
+   * @param {object} timings
+   * @param {number} timings.duration
+   * @param {number} timings.latency
+   * @param {object} [options]
+   * @param {boolean} [options.isRetry=false]
+   */
   #sendModelResponseTelemetryEvent(
     error,
     { duration, latency },
@@ -3522,13 +3537,23 @@ export class AIWindow extends MozLitElement {
       ? resolveModelResponseError(error)
       : { name: "", httpStatus: 0 };
 
+    // If a conversation is re-entered for instance through search hand-off, some of the
+    // token usage may already have been reported on a glean event. Bookkeep that here.
+    const conversation = this.#conversation;
+    let tokens = 0;
+    if (conversation) {
+      const generated = conversation.turnUsage?.completion_tokens ?? 0;
+      tokens = generated - conversation.reportedTurnTokens;
+      conversation.reportedTurnTokens = generated;
+    }
+
     Glean.smartWindow.modelResponse.record({
       location: this.mode === MODE.FULLPAGE ? "home" : MODE.SIDEBAR,
       chat_id: this.conversationId,
       message_seq: messageCount,
       request_id: lastAssistantMessage?.parentMessageId,
       intent: "chat",
-      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
+      tokens,
       memories: lastAssistantMessage?.memoriesApplied?.length ?? 0,
       latency,
       duration,
@@ -3570,7 +3595,7 @@ export class AIWindow extends MozLitElement {
       request_id: lastUserMessage?.id,
       detected_intent: "chat",
       intent: "chat",
-      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
+      tokens: this.#conversation?.turnUsage?.completion_tokens ?? 0,
       memories: lastUserMessage?.memoriesApplied?.length ?? 0,
     });
   }
@@ -4172,7 +4197,7 @@ export class AIWindow extends MozLitElement {
       this.#getAIWindowEventOptions()
     );
 
-    this.#fetchAIResponse();
+    this.#fetchAIResponse(undefined, { continuesTurn: true });
   }
 
   handleFooterAction(data) {
