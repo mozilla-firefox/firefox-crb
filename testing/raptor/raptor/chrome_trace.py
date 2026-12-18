@@ -9,6 +9,7 @@ Module to handle chrom* profiling.
 import json
 import os
 import zipfile
+from collections import defaultdict
 from pathlib import Path
 
 import mozfile
@@ -17,6 +18,166 @@ from logger.logger import RaptorLogger
 here = Path(__file__).resolve().parent
 LOG = RaptorLogger(component="raptor-chrome-trace")
 from raptor_profiling import RaptorProfiling, _profile_archive_paths
+
+
+def _empty_table(*columns):
+    return {"length": 0, **{column: [] for column in columns}}
+
+
+def _user_timing_entries(events):
+    pending = {}
+    for event in events:
+        category = event.get("cat", "")
+        if "blink.user_timing" not in category.split(","):
+            continue
+        thread = (str(event["pid"]), str(event["tid"]))
+        name, start, phase = event["name"], event["ts"], event["ph"]
+        end = None
+        if phase in ("b", "e"):
+            span = (
+                thread,
+                name,
+                json.dumps(event.get("id2", event.get("id")), sort_keys=True),
+            )
+            if phase == "b":
+                pending[span] = start
+                continue
+            start, end = pending.pop(span, None), start
+            if start is None:
+                continue
+        elif phase == "X":
+            end = start + event.get("dur", 0)
+        elif phase != "I" or category != "blink.user_timing":
+            continue
+        if end is None or end >= start:
+            yield thread, name, start, end
+
+
+def chrome_user_timing_profile(traces):
+    """Build a markers-only profile for profiler-edit's --merge-markers-from."""
+    strings = {"UserTiming": 0}
+    thread_names = {}
+    markers_by_thread = defaultdict(
+        lambda: _empty_table(
+            "category", "data", "endTime", "name", "phase", "startTime"
+        )
+    )
+    for trace in traces:
+        events = trace.get("traceEvents", [])
+        thread_names.update({
+            (str(event["pid"]), str(event["tid"])): event["args"]["name"]
+            for event in events
+            if event.get("ph") == "M" and event.get("name") == "thread_name"
+        })
+        for thread, name, start, end in _user_timing_entries(events):
+            markers = markers_by_thread[thread]
+            markers["category"].append(0)
+            markers["data"].append({
+                "type": "UserTiming",
+                "name": strings.setdefault(name, len(strings)),
+                "entryType": "mark" if end is None else "measure",
+            })
+            markers["endTime"].append(None if end is None else end / 1000)
+            markers["name"].append(strings["UserTiming"])
+            markers["phase"].append(0 if end is None else 1)
+            markers["startTime"].append(start / 1000)
+            markers["length"] += 1
+
+    return {
+        "meta": {
+            "version": 24,
+            "preprocessedProfileVersion": 79,
+            "product": "Chrome UserTiming",
+            "interval": 1,
+            "startTime": 0,
+            # Chrome and Samply use the same macOS clock.
+            "startTimeAsMachAbsoluteTimeNanoseconds": 0,
+            "processType": 0,
+            "symbolicated": True,
+            "pausedRanges": [],
+            "categories": [
+                {"name": "Other", "color": "grey", "subcategories": ["Other"]},
+            ],
+            "markerSchema": [
+                {
+                    "name": "UserTiming",
+                    "display": ["marker-chart", "marker-table"],
+                    "chartLabel": "{marker.data.name}",
+                    "tableLabel": "{marker.data.name}",
+                    "tooltipLabel": "{marker.data.name}",
+                    "fields": [
+                        {
+                            "key": "name",
+                            "label": "Name",
+                            "format": "unique-string",
+                            "searchable": True,
+                        },
+                        {"key": "entryType", "label": "Entry Type", "format": "string"},
+                    ],
+                },
+            ],
+        },
+        "libs": [],
+        "shared": {
+            "stringArray": list(strings),
+            "stackTable": _empty_table("frame", "prefixOffset"),
+            "frameTable": _empty_table(
+                "flags",
+                "address",
+                "category",
+                "subcategory",
+                "func",
+                "lib",
+                "nativeSymbol",
+                "innerWindowID",
+                "line",
+                "column",
+                "originalLocation",
+            ),
+            "funcTable": _empty_table(
+                "flags",
+                "name",
+                "resource",
+                "source",
+                "lineNumber",
+                "columnNumber",
+                "originalLocation",
+            ),
+            "resourceTable": _empty_table("name", "host", "type"),
+            "nativeSymbols": _empty_table(
+                "libIndex", "address", "name", "functionSize"
+            ),
+            "sources": _empty_table(
+                "generatedSource",
+                "id",
+                "filename",
+                "startLine",
+                "startColumn",
+                "sourceMapURL",
+                "content",
+            ),
+            "sourceLocationTable": _empty_table("source", "line", "column"),
+        },
+        "threads": [
+            {
+                "name": thread_names.get((pid, tid), f"Thread <{tid}>"),
+                "isMainThread": False,
+                "pid": pid,
+                "tid": tid,
+                "processType": "default",
+                "registerTime": 0,
+                "unregisterTime": None,
+                "pausedRanges": [],
+                "samples": {
+                    **_empty_table("stack", "timeDeltas"),
+                    "weightType": "samples",
+                    "weight": None,
+                },
+                "markers": markers,
+            }
+            for (pid, tid), markers in markers_by_thread.items()
+        ],
+    }
 
 
 class ChromeTrace(RaptorProfiling):

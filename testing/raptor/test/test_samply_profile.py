@@ -2,6 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import gzip
+import json
 import os
 import subprocess
 import sys
@@ -19,7 +21,7 @@ raptor_dir = str(Path(here).parent / "raptor")
 sys.path.insert(0, raptor_dir)
 
 import samply_profile
-from samply_profile import SamplyProfile
+from samply_profile import ChromeSamplyProfile, SamplyProfile
 
 CRASHREPORTER_VARS = (
     "MOZ_CRASHREPORTER",
@@ -432,15 +434,17 @@ class FakeSubprocess:
         self.popen_calls.append(cmd)
         if self.popen_error:
             raise self.popen_error
+        assert kwargs["stderr"] == subprocess.STDOUT
+        kwargs["stdout"].write(b"samply diagnostics\n")
         if self.env_lines is not None:
             (self.profiler.temp_dir / "env_vars.txt").write_text(
                 "\n".join(self.env_lines) + "\n"
             )
-        proc = mock.Mock()
+        self.process = proc = mock.Mock()
         if self.samply_exits:
-            proc.communicate.return_value = ("samply out", "samply err")
+            proc.wait.return_value = 1
         else:
-            proc.wait.side_effect = subprocess.TimeoutExpired(cmd, 1)
+            proc.wait.side_effect = [subprocess.TimeoutExpired(cmd, 1), 0]
         return proc
 
     def pkill_targets(self):
@@ -474,6 +478,7 @@ def test_start_success(profiler, clock):
     assert profiler.wrapper_binary_path == wrapper
     assert profiler.raptor_config["binary"] == str(wrapper)
     assert fake.pkill_targets() == ["samply"]
+    assert profiler.samply_log.read_bytes() == b"samply diagnostics\n"
     assert fake.popen_calls == [
         [
             str(profiler.samply_path),
@@ -549,7 +554,8 @@ def test_start_env_vars_timeout(profiler, clock, env_lines):
     with FakeSubprocess(profiler, env_lines=env_lines) as fake:
         assert profiler.start() is False
     assert clock.now - start >= 5
-    assert fake.pkill_targets() == ["samply", "samply_helper", "samply"]
+    assert fake.pkill_targets() == ["samply", "samply_helper"]
+    fake.process.kill.assert_called_once_with()
     assert profiler.running is False
     assert Path(profiler.raptor_config["binary"]) == profiler.original_binary_path
 
@@ -569,45 +575,35 @@ def test_stop_when_not_running(profiler):
     run.assert_not_called()
 
 
-def test_stop_waits_for_stable_profile(profiler, clock, monkeypatch):
-    """Check that stop waits until the profile size settles before killing samply."""
-    profiler.running = True
-    pkills = []
-    sizes = iter([b"a", b"ab", b"abc"])
+def test_stop_waits_for_samply_to_exit(profiler, clock):
+    def finish(timeout):
+        assert timeout == profiler.profile_finalize_timeout
+        profiler.profile.write_bytes(b"abc")
+        return 0
 
-    def run(cmd, **kwargs):
-        pkills.append(cmd[1])
-        return CompletedProcess(cmd, 0, b"", b"")
-
-    def sleep(seconds):
-        clock.now += seconds
-        data = next(sizes, None)
-        if data is not None:
-            profiler.profile.write_bytes(data)
-
-    monkeypatch.setattr(samply_profile.time, "sleep", sleep)
-    with mock.patch.object(samply_profile.subprocess, "run", side_effect=run):
-        start = clock.now
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+        fake.process.wait.side_effect = finish
         assert profiler.stop() is True
 
-    assert pkills == ["samply_helper", "samply"]
+    assert fake.pkill_targets() == ["samply", "samply_helper"]
+    fake.process.kill.assert_not_called()
     assert profiler.running is False
+    assert profiler.samply_process is None
     assert profiler.profile.read_bytes() == b"abc"
-    assert 5 <= clock.now - start < 20
 
 
-def test_stop_profile_never_appears(profiler, clock):
-    """Check that stop fails after the wait when no profile is written."""
-    profiler.running = True
-    with mock.patch.object(
-        samply_profile.subprocess,
-        "run",
-        return_value=CompletedProcess([], 0, b"", b""),
-    ) as run:
-        start = clock.now
+def test_stop_discards_partial_profile_after_timeout(profiler, clock):
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+        profiler.profile.write_bytes(b"partial")
+        fake.process.wait.side_effect = [
+            subprocess.TimeoutExpired("samply", profiler.profile_finalize_timeout),
+            -9,
+        ]
         assert profiler.stop() is False
-    assert clock.now - start >= 120
-    assert [c[0][0][1] for c in run.call_args_list] == ["samply_helper", "samply"]
+    fake.process.kill.assert_called_once_with()
+    assert not profiler.profile.exists()
     assert profiler.running is False
 
 
@@ -628,6 +624,115 @@ def test_clean_twice_is_harmless(profiler):
     profiler.raptor_config["binary"] = "other"
     profiler.clean()
     assert profiler.raptor_config["binary"] == "other"
+
+
+def test_car_uses_dsyms_from_its_build(ci_toolchain, upload_dir, clock):
+    symbols = ci_toolchain / "chromium-symbols"
+    dwarf_dir = symbols / "Chromium Framework.dSYM/Contents/Resources/DWARF"
+    dwarf_dir.mkdir(parents=True)
+    config = make_config(
+        app="custom-car",
+        run_local=False,
+        symbols_path="https://example.com/target.crashreporter-symbols.zip",
+    )
+    profiler = ChromeSamplyProfile(upload_dir, config, {})
+    assert profiler.symbol_dir == symbols
+    assert "MOZ_CRASHREPORTER_NO_REPORT" not in os.environ
+    assert "environment" not in config
+
+    with FakeSubprocess(profiler) as fake:
+        assert profiler.start() is True
+    assert fake.popen_calls[0][3:6] == [
+        "--presymbolicate",
+        "--symbol-dir",
+        str(dwarf_dir),
+    ]
+    assert fake.popen_calls[0][6:8] == ["--rate", "4000"]
+
+
+def test_car_passes_a_markers_only_profile_to_profiler_edit(
+    local_toolchain, upload_dir, tmp_path, monkeypatch
+):
+    profiler = ChromeSamplyProfile(upload_dir, make_config(app="custom-car"), {})
+    trace = tmp_path / "trace-1.json.gz"
+    events = [
+        {
+            "cat": "blink.user_timing",
+            "pid": 12,
+            "tid": 34,
+            "name": "test-sync",
+            "id": 1,
+            "ph": "b",
+            "ts": 1000,
+        },
+        {
+            "cat": "blink.user_timing",
+            "pid": 12,
+            "tid": 99,
+            "name": "test-sync",
+            "id": 1,
+            "ph": "e",
+            "ts": 1500,
+        },
+        {
+            "cat": "blink.user_timing",
+            "pid": 12,
+            "tid": 34,
+            "name": "test-sync",
+            "id": 1,
+            "ph": "e",
+            "ts": 2000,
+        },
+        {
+            "cat": "blink.user_timing",
+            "pid": 12,
+            "tid": 34,
+            "name": "test-async",
+            "ph": "X",
+            "ts": 2000,
+            "dur": 1000,
+        },
+        {
+            "cat": "blink.user_timing",
+            "pid": 12,
+            "tid": 34,
+            "name": "done",
+            "ph": "I",
+            "ts": 3000,
+        },
+        {
+            "cat": "blink.user_timing,loading",
+            "pid": 12,
+            "tid": 34,
+            "name": "navigationStart",
+            "ph": "R",
+            "ts": 500,
+        },
+    ]
+    with gzip.open(trace, "wt", encoding="utf-8") as stream:
+        json.dump({"traceEvents": events}, stream)
+    monkeypatch.setattr(profiler, "collect_profiles", lambda: [{"path": str(trace)}])
+    with mock.patch.object(SamplyProfile, "post_process_profiles") as edit:
+        profiler.post_process_profiles()
+    markers_path = Path(profiler.temp_profile_dir) / "chrome-user-timing.json"
+    profile = json.loads(markers_path.read_text(encoding="utf-8"))
+    assert profile["meta"]["startTimeAsMachAbsoluteTimeNanoseconds"] == 0
+    (thread,) = profile["threads"]
+    assert (thread["pid"], thread["tid"]) == ("12", "34")
+    assert thread["samples"]["length"] == 0
+    assert thread["markers"]["startTime"] == [1, 2, 3]
+    assert thread["markers"]["endTime"] == [2, 3, None]
+    strings = profile["shared"]["stringArray"]
+    assert [strings[data["name"]] for data in thread["markers"]["data"]] == [
+        "test-sync",
+        "test-async",
+        "done",
+    ]
+    edit.assert_called_once_with([
+        "--merge-markers-from",
+        str(markers_path),
+        "--js-sources-from-func-names",
+    ])
 
 
 if __name__ == "__main__":
