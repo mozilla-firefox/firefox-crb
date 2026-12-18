@@ -16,7 +16,7 @@
     <button type="submit">Submit</button>
     <datalist id="suggest">
       <option value="Mozilla">
-      <option value="Firefox">
+      <option value="Firefox" label="Browser">
       <option value="Relay is awesome">
     </datalist>
   </form>
@@ -43,6 +43,10 @@ add_task(async function test_duplicate_entries_are_shown_once() {
 
 add_task(async function test_non_duplicate_entries_are_shown_once() {
   await triggerAutofillAndCheckEntriesValue("rel",["Relay", "Relay is awesome"]);
+});
+
+add_task(async function test_label_matches_entry_shown_by_value() {
+  await triggerAutofillAndCheckEntriesValue("brow", ["Firefox"]);
 });
 
 async function triggerAutofillAndCheckEntriesValue(inputValue, expectedValues) {

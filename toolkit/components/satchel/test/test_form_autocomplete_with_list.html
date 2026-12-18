@@ -89,7 +89,7 @@ add_task(async function no_changes_when_opening_popup(){
 
 add_task(async function use_1st_entry() {
   const { input } = await openPopupOn("#form1 > input");
-  assertAutocompleteItems("historyvalue", "PASS1", "PASS2", "final");
+  assertAutocompleteItems("historyvalue", "Google", "Reddit", "final");
   assertValueAfterKeys(
     input,
     ["KEY_ArrowDown", "KEY_Enter"],
@@ -130,7 +130,7 @@ add_task(async function delete_1st_entry(){
 
 add_task(async function can_use_next_item_after_deletion(){
   const { input } = await openPopupOn("#form1 > input");
-  assertAutocompleteItems("PASS1", "PASS2", "final");
+  assertAutocompleteItems("Google", "Reddit", "final");
   assertValueAfterKeys(input, ["KEY_ArrowDown", "KEY_Enter"], "Google");
 });
 
@@ -146,11 +146,58 @@ add_task(async function autocomplete_on_datalist_with_cached_results(){
     "Google");
 });
 
+function getSecondaryTexts(comments) {
+  return comments.map(c => c && JSON.parse(c).secondary);
+}
+
+add_task(async function shows_label_below_differing_value(){
+  await openPopupOn("#form3 > input");
+  const { labels, comments } = getMenuEntries();
+  isDeeply(labels, ["Google", "Reddit", "final"], "values are the labels");
+  isDeeply(
+    getSecondaryTexts(comments),
+    ["PASS1", "PASS2", undefined],
+    "labels are secondary text when they differ from the value"
+  );
+});
+
+add_task(async function no_secondary_text_for_blank_label(){
+  const option = document.getElementById("suggest").options[0];
+  option.label = " ";
+  await openPopupOn("#form3 > input");
+  const { comments } = getMenuEntries();
+  isDeeply(
+    getSecondaryTexts(comments),
+    [undefined, "PASS2", undefined],
+    "blank label is not shown as secondary text"
+  );
+  option.label = "PASS1";
+});
+
+add_task(async function secondary_text_ignores_whitespace_around_value(){
+  const option = document.getElementById("suggest").options[0];
+  for (const { value, secondary } of [
+    { value: " PASS1 ", secondary: undefined },
+    { value: " ", secondary: "PASS1" },
+  ]) {
+    option.value = value;
+    await openPopupOn("#form3 > input");
+    const { labels, comments } = getMenuEntries();
+    is(labels[0], value, `value ${JSON.stringify(value)} is the main text`);
+    is(
+      getSecondaryTexts(comments)[0],
+      secondary,
+      `secondary text for value ${JSON.stringify(value)}`
+    );
+  }
+  option.value = "Google";
+});
+
 add_task(async function filters_datalist_by_value(){
   const { input } = await openPopupOn("#form3 > input");
   sendString("le");
   await notifyMenuChanged(1);
-  assertAutocompleteItems("PASS1");
+  assertAutocompleteItems("Google");
   assertValueAfterKeys(input, ["KEY_ArrowDown", "KEY_Enter"], "Google");
 });
 
@@ -160,7 +207,7 @@ add_task(async function fills_with_autocomplete_off_on_form(){
     input,
     ["KEY_ArrowDown", "KEY_Enter"],
     "Google");
-  assertAutocompleteItems("PASS1", "PASS2", "final");
+  assertAutocompleteItems("Google", "Reddit", "final");
 });
 
 add_task(async function use_1st_entry_with_autocomplete_off_on_form(){
@@ -193,7 +240,7 @@ add_task(async function fills_with_autocomplete_off_on_input(){
     input,
     ["KEY_ArrowDown", "KEY_Enter"],
     "Google");
-  assertAutocompleteItems("PASS1", "PASS2", "final");
+  assertAutocompleteItems("Google", "Reddit", "final");
 });
 
 add_task(async function use_1st_entry_with_autocomplete_off_on_input(){
@@ -368,7 +415,7 @@ add_task(async function cancelled_beforeinput_event(){
 
 add_task(async function attempt_to_delete_datalist_entries(){
   const { input } = await openPopupOn("#form5 > input");
-  assertAutocompleteItems("history1", "history2", "PASS1", "PASS2", "final");
+  assertAutocompleteItems("history1", "history2", "Google", "Reddit", "final");
 
   assertValueAfterKeys(
     input,
@@ -379,7 +426,7 @@ add_task(async function attempt_to_delete_datalist_entries(){
   synthesizeKey("KEY_ArrowUp");
   deleteSelectedAutocompleteItem();
   await notifyMenuChanged(4);
-  assertAutocompleteItems("history1", "PASS1", "PASS2", "final");
+  assertAutocompleteItems("history1", "Google", "Reddit", "final");
   // Delete the second entry, that is the 1st entry of datalist.
   // This has no effect.
   deleteSelectedAutocompleteItem();
@@ -389,7 +436,7 @@ add_task(async function attempt_to_delete_datalist_entries(){
   deleteSelectedAutocompleteItem();
   await notifyMenuChanged(3);
 
-  assertAutocompleteItems("PASS1", "PASS2", "final");
+  assertAutocompleteItems("Google", "Reddit", "final");
   assertValueAfterKeys(input, "KEY_Enter", "Google");
 });
 
