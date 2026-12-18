@@ -1796,37 +1796,46 @@ def test_ship_firefox_builds_partners_from_decision(
     }
 
 
-@pytest.mark.parametrize(
-    "flavor,upload_kind",
-    [
-        ("promote_firefox_partner_repack", "release-partner-repack-beetmover"),
-        (
-            "promote_firefox_partner_attribution",
-            "release-partner-attribution-beetmover",
-        ),
-    ],
-)
-def test_release_promotion_partner_flavors_refresh_config_and_rebuild(
-    mocker, monkeypatch, responses, run_action, flavor, upload_kind
+@pytest.mark.parametrize("partner_kind", ["repack", "attribution"])
+def test_partner_promotion_refreshes_config_and_rebuilds_uploads_and_bouncer(
+    mocker, monkeypatch, responses, run_action, partner_kind
 ):
     from gecko_taskgraph.actions import release_promotion as promotion
 
+    entry = {
+        "platforms": ["win32-shippable"],
+        "locales": ["en-US"],
+        "build_number": 1,
+        "publish_to_releases": True,
+    }
+    manifest = {
+        "release-partner-repack": {"acme": {"one": entry}},
+        "release-partner-attribution": {
+            "defaults": {"source": "mozilla", "medium": "distribution"},
+            "configs": [dict(entry, campaign="sample", content="two")],
+        },
+    }
+
     # No mock for the promote graph's parameters.yml: this flavor must not read
     # it, and `responses` refuses any request it does not recognise.
-    get_partner_config, _ = run_partner_release_promotion(
+    get_partner_config, params = run_partner_release_promotion(
         mocker,
         monkeypatch,
         responses,
         run_action,
-        flavor=flavor,
+        flavor=f"promote_firefox_partner_{partner_kind}",
+        manifest_config=manifest,
         previous_graph_ids=["decision-task-id", "promote-task-id"],
         previous_parameters={"decision-task-id": {}},
         input_overrides={"rebuild_kinds": []},
     )
 
     get_partner_config.assert_called_once()
+    kind = f"release-partner-{partner_kind}"
+    assert params["release_partner_config"] == {kind: manifest[kind]}
     rebuild_kinds = promotion.find_existing_tasks_from_previous_kinds.call_args.args[2]
-    assert upload_kind in rebuild_kinds
+    assert f"{kind}-beetmover" in rebuild_kinds
+    assert "release-partner-repack-bouncer-sub" in rebuild_kinds
 
 
 def test_partner_push_rejects_unpublished_repack(

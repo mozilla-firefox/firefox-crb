@@ -935,13 +935,15 @@ def test_try_auto_excludes_beetmover_integration(platform):
 
 
 @pytest.mark.parametrize(
-    "repack,attribution,expected",
-    [(True, False, {"repack"}), (False, True, {"attribution"}), (False, False, set())],
+    "partner_kind, expected",
+    [
+        pytest.param("repack", {"repack", "bouncer"}, id="repack"),
+        pytest.param("attribution", {"attribution", "bouncer"}, id="attribution"),
+        pytest.param(None, set(), id="partners-disabled"),
+    ],
 )
-def test_partner_targets_are_phase_specific(repack, attribution, expected):
+def test_partner_targets_are_phase_specific(partner_kind, expected):
     from pytest_taskgraph import make_graph, make_task
-
-    from gecko_taskgraph import target_tasks
 
     graph = make_graph(
         make_task(
@@ -952,6 +954,11 @@ def test_partner_targets_are_phase_specific(repack, attribution, expected):
         make_task(
             label="attribution",
             kind="release-partner-attribution",
+            attributes={"shipping_phase": "promote"},
+        ),
+        make_task(
+            label="bouncer",
+            kind="release-partner-repack-bouncer-sub",
             attributes={"shipping_phase": "promote"},
         ),
         make_task(
@@ -969,8 +976,8 @@ def test_partner_targets_are_phase_specific(repack, attribution, expected):
         ),
     )
     params = {
-        "release_enable_partner_repack": repack,
-        "release_enable_partner_attribution": attribution,
+        "release_enable_partner_repack": partner_kind == "repack",
+        "release_enable_partner_attribution": partner_kind == "attribution",
     }
     assert set(target_tasks.target_tasks_promote_partner(graph, params, {})) == expected
     assert target_tasks.target_tasks_push_partner(graph, params, {}) == [
