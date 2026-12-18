@@ -74,6 +74,10 @@ EXPORTS += [
 DEFINES["_GNU_SOURCE"] = 1
 DEFINES["GGML_USE_CPU"] = 1
 DEFINES["GGML_USE_LLAMAFILE"] = 1
+# Register the CPU repack buffer type (interleaved layouts for Q4_0, Q8_0,
+# K-quants, IQ4_NL and MXFP4). Models opt in per load with use_extra_bufts,
+# which LlamaLoadOptions::mUseExtraBufts leaves off by default.
+DEFINES["GGML_USE_CPU_REPACK"] = 1
 DEFINES["GGML_VERSION"] = "\"GGML_VERSION\""
 DEFINES["GGML_COMMIT"] = "\"GGML_COMMIT\""
 # Control symbol visibility

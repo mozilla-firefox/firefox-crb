@@ -56,7 +56,7 @@ Session CreateGenerator(const ipc::FileDescriptor& aModel) {
   session.mGenerator = TextGenerationParent::Create(
       aModel,
       TextGenerationOptions(2, 2, 512, dom::TextGenerationKVCacheDtype::F16,
-                            false, DevicePlacement()));
+                            false, false, DevicePlacement()));
   if (!session.mGenerator) {
     printf_stderr("CreateGenerator: TextGenerationParent::Create() failed\n");
   }

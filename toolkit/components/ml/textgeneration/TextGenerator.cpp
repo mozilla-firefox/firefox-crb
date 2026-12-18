@@ -73,7 +73,7 @@ static TextGenerationOptions ResolveTextGenerationOptions(
                                           : numThreads;
   return TextGenerationOptions(numThreads, numThreadsDecoding,
                                aOptions.mBatchSize, aOptions.mKvCacheDtype,
-                               aOptions.mFlashAttn,
+                               aOptions.mFlashAttn, aOptions.mUseExtraBufts,
                                ToDevicePlacement(aOptions.mPlacement));
 }
 
