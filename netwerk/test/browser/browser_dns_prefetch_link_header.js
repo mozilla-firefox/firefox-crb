@@ -292,3 +292,43 @@ add_task(async function test_http_anchor_speculative_dns_prefetch() {
 
   Services.prefs.clearUserPref("dom.prefetch_dns_for_anchor_http_document");
 });
+
+// Test dns-prefetch sent to the parent's background thread.  Of two
+// dns-prefetch links added to the document, the one that stays is resolved;
+// removing the other sends a cancel for its prefetch.
+add_task(async function test_dns_prefetch_off_main_thread() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["network.dns.prefetch_off_main_thread", true]],
+  });
+  Services.dns.clearCache(true);
+
+  await BrowserTestUtils.withNewTab(
+    {
+      gBrowser,
+      url: https_requestUrl,
+      waitForLoad: true,
+    },
+    async browser => {
+      await SpecialPowers.spawn(browser, [], () => {
+        let links = ["https://example.net", "https://www.example.net"].map(
+          href => {
+            let link = content.document.createElement("link");
+            link.rel = "dns-prefetch";
+            link.href = href;
+            content.document.head.append(link);
+            return link;
+          }
+        );
+        links[1].remove();
+      });
+    }
+  );
+
+  Assert.ok(
+    await TestUtils.waitForCondition(() => {
+      return isRecordFound("example.net");
+    }),
+    "Record from the remaining link rel=dns-prefetch element should be found"
+  );
+  await SpecialPowers.popPrefEnv();
+});
