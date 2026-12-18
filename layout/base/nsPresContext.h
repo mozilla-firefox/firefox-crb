@@ -1164,6 +1164,8 @@ class nsPresContext : public nsISupports,
 
   static void PreferenceChanged(const char* aPrefName, void* aSelf);
   void PreferenceChanged(const char* aPrefName);
+  void ApplyPreferenceChanges(nsChangeHint aChangeHint,
+                              mozilla::RestyleHint aRestyleHint);
 
   void GetUserPreferences();
 
@@ -1178,6 +1180,10 @@ class nsPresContext : public nsISupports,
   // has been updated, potentially affecting font selection and layout.
   void ForceReflowForFontInfoUpdate(bool aNeedsReframe);
   void ForceReflowForFontInfoUpdateFromStyle();
+
+  // Used by the PresShell when the web content locales have changed,
+  // which may affect font selection.
+  void WebLocalesChanged();
 
   void InvalidatePaintedLayers();
 
