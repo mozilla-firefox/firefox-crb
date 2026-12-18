@@ -3862,6 +3862,10 @@ var gSync = {
   },
 
   openSyncedTabsPanel() {
+    if (SidebarController.canShowTool("viewTabsSidebar")) {
+      SidebarController.showTool("viewTabsSidebar");
+      return;
+    }
     let placement = CustomizableUI.getPlacementOfWidget("sync-button");
     let area = placement?.area;
     let anchor = document.getElementById("sync-button");
