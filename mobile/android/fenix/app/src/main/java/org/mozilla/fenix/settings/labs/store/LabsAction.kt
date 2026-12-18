@@ -86,6 +86,34 @@ sealed class LabsAction : Action {
      */
     data class ShowToggleLabsItemDialog(val item: LabsItem) : LabsAction()
 
+    /**
+     * [LabsAction] dispatched to ask the user to confirm a deep link request to turn a [LabsItem] on or off.
+     *
+     * @property item The [LabsItem] the request is for.
+     * @property enable Whether the request is to turn the [LabsItem] on (true) or off (false).
+     */
+    data class ShowConfirmLabsItemDialog(val item: LabsItem, val enable: Boolean) : LabsAction()
+
+    /**
+     * [LabsAction] dispatched when the user confirms a deep link request to turn a Labs item on or off. Ignored if the
+     * item is no longer available or is already in the requested state.
+     *
+     * @property slug The Nimbus slug identifying the [LabsItem].
+     * @property enrolled Whether the [LabsItem] should be turned on (true) or off (false).
+     */
+    data class SetLabsItemEnrolled(val slug: String, val enrolled: Boolean) : LabsAction()
+
+    /**
+     * [LabsAction] dispatched once a deep link request has been resolved against the available Labs.
+     *
+     * @property request The resolved [LabsDeepLinkRequest].
+     * @property outcome How the request was resolved.
+     */
+    data class DeepLinkRequestResolved(
+        val request: LabsDeepLinkRequest,
+        val outcome: DeepLinkOutcome,
+    ) : LabsAction()
+
     /** [LabsAction] dispatched to show the dialog for restoring all the [LabsItem]s to their default disabled state. */
     data object ShowRestoreDefaultsDialog : LabsAction()
 

@@ -58,9 +58,27 @@ private fun reducer(state: LabsState, action: LabsAction): LabsState {
                 dialogState = DialogState.Closed,
             )
 
+        is LabsAction.SetLabsItemEnrolled ->
+            state.copy(
+                labsItems =
+                    state.labsItems.map {
+                        if (it.slug == action.slug && it.available) {
+                            it.copy(enrolled = action.enrolled)
+                        } else {
+                            it
+                        }
+                    },
+                dialogState = DialogState.Closed,
+            )
+
         is LabsAction.ShowToggleLabsItemDialog -> state.copy(dialogState = DialogState.ToggleLabsItem(action.item))
 
         is LabsAction.ShowRestoreDefaultsDialog -> state.copy(dialogState = DialogState.RestoreDefaults)
+
+        is LabsAction.ShowConfirmLabsItemDialog ->
+            state.copy(dialogState = DialogState.ConfirmLabsItem(action.item, action.enable))
+
+        is LabsAction.DeepLinkRequestResolved -> state.copy(pendingRequest = null)
 
         is LabsAction.CloseDialog -> state.copy(dialogState = DialogState.Closed)
     }

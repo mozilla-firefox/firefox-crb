@@ -156,4 +156,24 @@ class LabsStoreTest {
 
         assertTrue(store.state.labsItems.isEmpty())
     }
+
+    @Test
+    fun `GIVEN the confirm dialog is open WHEN SetLabsItemEnrolled is dispatched THEN the item is set to the requested state and the dialog closes`() =
+        runTest {
+            val item = testItem(enrolled = false)
+            val store =
+                LabsStore(
+                    initialState =
+                        LabsState(
+                            labsItems = listOf(item),
+                            dialogState = DialogState.ConfirmLabsItem(item, enable = true),
+                        )
+                )
+
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = item.slug, enrolled = true))
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = item.slug, enrolled = true))
+
+            assertTrue(store.state.labsItems.single().enrolled)
+            assertEquals(DialogState.Closed, store.state.dialogState)
+        }
 }

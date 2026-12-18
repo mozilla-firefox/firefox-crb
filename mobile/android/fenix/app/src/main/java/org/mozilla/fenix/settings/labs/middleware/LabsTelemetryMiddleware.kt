@@ -4,12 +4,17 @@
 
 package org.mozilla.fenix.settings.labs.middleware
 
+import androidx.annotation.VisibleForTesting
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import org.mozilla.fenix.GleanMetrics.FirefoxLabs
+import org.mozilla.fenix.settings.labs.FIREFOX_LABS_ACTION_DISABLE
+import org.mozilla.fenix.settings.labs.FIREFOX_LABS_ACTION_ENABLE
 import org.mozilla.fenix.settings.labs.store.DialogState
 import org.mozilla.fenix.settings.labs.store.LabsAction
 import org.mozilla.fenix.settings.labs.store.LabsState
+
+@VisibleForTesting internal const val UNKNOWN_SLUG_ID = "unknown"
 
 /** Middleware that records Firefox Labs telemetry for the [LabsAction]s dispatched to the Labs store. */
 class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
@@ -27,6 +32,7 @@ class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
                 recordInitialLabsFetch(action)
             }
             is LabsAction.FetchFailed -> FirefoxLabs.fetchFailed.record()
+            is LabsAction.DeepLinkRequestResolved -> recordDeepLinkRequest(store.state, action)
             is LabsAction.ToggleCompleted ->
                 FirefoxLabs.toggleButtonPressed.record(
                     FirefoxLabs.ToggleButtonPressedExtra(
@@ -54,33 +60,17 @@ class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
                     )
                 }
             }
+            is LabsAction.SetLabsItemEnrolled -> {
+                (store.state.dialogState as? DialogState.ConfirmLabsItem)?.let {
+                    recordDeepLinkDialog(dialog = it, didUserConfirm = true)
+                }
+            }
             is LabsAction.ShowRestoreDefaultsDialog -> {
                 FirefoxLabs.restoreDefaultsButtonPressed.record()
             }
             is LabsAction.CloseDialog -> {
                 // Inspect dialogState before next() so we see the dialog that is being closed.
-                when (val dialog = store.state.dialogState) {
-                    is DialogState.ToggleLabsItem -> {
-                        FirefoxLabs.toggledDialog.record(
-                            FirefoxLabs.ToggledDialogExtra(
-                                slugId = dialog.item.slug,
-                                didUserConfirm = false,
-                            )
-                        )
-                    }
-                    // User canceled dialog
-                    is DialogState.RestoreDefaults -> {
-                        FirefoxLabs.restoreDefaultsDialog.record(
-                            FirefoxLabs.RestoreDefaultsDialogExtra(
-                                didUserConfirm = false,
-                                slugIds = "",
-                                count = 0,
-                                succeeded = false,
-                            )
-                        )
-                    }
-                    else -> Unit
-                }
+                recordDialogDismissed(store.state.dialogState)
             }
             is LabsAction.ShareFeedbackClicked -> {
                 FirefoxLabs.shareFeedbackOpened.record(FirefoxLabs.ShareFeedbackOpenedExtra(slugId = action.item.slug))
@@ -90,6 +80,55 @@ class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
 
         next(action)
     }
+
+    private fun recordDeepLinkRequest(state: LabsState, action: LabsAction.DeepLinkRequestResolved) {
+        FirefoxLabs.deeplinkRequest.record(
+            FirefoxLabs.DeeplinkRequestExtra(
+                slugId = action.request.slug.takeIf { slug -> state.labsItems.any { it.slug == slug } }
+                    ?: UNKNOWN_SLUG_ID,
+                action = action.request.enable.toLabActionName(),
+                outcome = action.outcome.telemetryName,
+            ),
+        )
+    }
+
+    private fun recordDialogDismissed(dialog: DialogState) {
+        when (dialog) {
+            is DialogState.ToggleLabsItem -> {
+                FirefoxLabs.toggledDialog.record(
+                    FirefoxLabs.ToggledDialogExtra(
+                        slugId = dialog.item.slug,
+                        didUserConfirm = false,
+                    ),
+                )
+            }
+            is DialogState.ConfirmLabsItem -> recordDeepLinkDialog(dialog = dialog, didUserConfirm = false)
+            // User canceled dialog
+            is DialogState.RestoreDefaults -> {
+                FirefoxLabs.restoreDefaultsDialog.record(
+                    FirefoxLabs.RestoreDefaultsDialogExtra(
+                        didUserConfirm = false,
+                        slugIds = "",
+                        count = 0,
+                        succeeded = false,
+                    ),
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    private fun recordDeepLinkDialog(dialog: DialogState.ConfirmLabsItem, didUserConfirm: Boolean) {
+        FirefoxLabs.deeplinkDialog.record(
+            FirefoxLabs.DeeplinkDialogExtra(
+                slugId = dialog.item.slug,
+                action = dialog.enable.toLabActionName(),
+                didUserConfirm = didUserConfirm,
+            ),
+        )
+    }
+
+    private fun Boolean.toLabActionName() = if (this) FIREFOX_LABS_ACTION_ENABLE else FIREFOX_LABS_ACTION_DISABLE
 
     private fun recordInitialLabsFetch(action: LabsAction.UpdateLabsItems) {
         FirefoxLabs.initialLabsFetch.record(

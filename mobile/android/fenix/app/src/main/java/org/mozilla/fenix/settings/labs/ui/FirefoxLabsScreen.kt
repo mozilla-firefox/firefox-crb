@@ -333,6 +333,21 @@ private fun FirefoxLabsDialog(store: LabsStore) {
             )
         }
 
+        is DialogState.ConfirmLabsItem -> {
+            ConfirmLabsItemDialog(
+                item = currentDialog.item,
+                enable = currentDialog.enable,
+                onConfirm = {
+                    store.dispatch(
+                        LabsAction.SetLabsItemEnrolled(slug = currentDialog.item.slug, enrolled = currentDialog.enable)
+                    )
+                },
+                onDismiss = {
+                    store.dispatch(LabsAction.CloseDialog)
+                },
+            )
+        }
+
         is DialogState.RestoreDefaults -> {
             RestoreDefaultsDialog(
                 onConfirm = {
@@ -387,6 +402,72 @@ private fun ToggleLabsItemDialog(
                             stringResource(R.string.firefox_labs_feature_enable_dialog_message),
                             stringResource(R.string.app_name),
                         )
+                    },
+                style = FirefoxTheme.typography.body2,
+            )
+        },
+    )
+}
+
+@Composable
+private fun ConfirmLabsItemDialog(
+    item: LabsItem,
+    enable: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val appName = stringResource(R.string.app_name)
+    val restartMessage =
+        stringResource(
+            if (enable) {
+                R.string.firefox_labs_feature_enable_dialog_message
+            } else {
+                R.string.firefox_labs_feature_disable_dialog_message
+            },
+            appName,
+        )
+    val confirmText =
+        when {
+            item.requiresRestart -> stringResource(R.string.firefox_labs_dialog_restart_button)
+            enable -> stringResource(R.string.firefox_labs_confirm_enable_dialog_button)
+            else -> stringResource(R.string.firefox_labs_confirm_disable_dialog_button)
+        }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                text = confirmText,
+                onClick = onConfirm,
+            )
+        },
+        dismissButton = {
+            TextButton(
+                text = stringResource(R.string.firefox_labs_dialog_cancel_button),
+                onClick = onDismiss,
+            )
+        },
+        title = {
+            Text(
+                text =
+                    stringResource(
+                        if (enable) {
+                            R.string.firefox_labs_confirm_enable_dialog_title
+                        } else {
+                            R.string.firefox_labs_confirm_disable_dialog_title
+                        },
+                        item.title,
+                    ),
+                style = FirefoxTheme.typography.headline5,
+            )
+        },
+        text = {
+            Text(
+                text =
+                    if (item.requiresRestart) {
+                        "${item.description}\n\n$restartMessage"
+                    } else {
+                        item.description
                     },
                 style = FirefoxTheme.typography.body2,
             )

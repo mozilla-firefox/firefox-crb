@@ -92,7 +92,8 @@ import:
               OPEN_SETTINGS_AI_CONTROLS: ://settings_ai_controls
               OPEN_SETTINGS_DELETE_BROWSING_DATA: ://settings_delete_browsing_data
               OPEN_SETTINGS_FIREFOX_LABS: ://firefox_labs
-              # Requires a `slug` action-param naming the Firefox Labs rollout.
+              # Requires a `slug` action-param naming the Firefox Labs rollout. The user must confirm, and Labs not in
+              # `available_firefox_labs` are ignored, so target with `'my-lab' in available_firefox_labs`.
               ENABLE_FIREFOX_LAB: ://firefox_labs?action=enable
               DISABLE_FIREFOX_LAB: ://firefox_labs?action=disable
               OPEN_SETTINGS_LOGINS: ://settings_logins
