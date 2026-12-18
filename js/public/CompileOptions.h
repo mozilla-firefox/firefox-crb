@@ -643,6 +643,7 @@ class MOZ_STACK_CLASS JS_PUBLIC_API CompileOptions final
   CompileOptions& setIntroductionInfo(const char* introducerFn,
                                       const char* intro, uint32_t line,
                                       uint32_t offset) {
+    MOZ_ASSERT(introducerFn);
     introducerFilename_ = JS::ConstUTF8CharsZ(introducerFn);
     introductionType = intro;
     introductionLineno = line;
