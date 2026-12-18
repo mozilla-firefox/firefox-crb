@@ -3,8 +3,8 @@
 <!--
 https://bugzilla.mozilla.org/show_bug.cgi?id=969786
 
-Debugger.Source.prototype.introductionScript and .introductionOffset should
-behave when 'eval' is called with no scripted frames active at all.
+Debugger.Source.prototype.introductionScript should behave when 'eval' is
+called with no scripted frames active at all.
 -->
 <head>
   <meta charset="utf-8">
@@ -45,13 +45,11 @@ window.onload = function() {
   }
 
   function timerHandler(frame) {
-    // The top stack frame's source should have an undefined
-    // introduction script and introduction offset.
+    // The top stack frame's source should have an undefined introduction
+    // script.
     const source = frame.script.source;
     ok(source.introductionScript === undefined,
        "setTimeout eval introductionScript is undefined");
-    ok(source.introductionOffset === undefined,
-       "setTimeout eval introductionOffset is undefined");
 
     // Check that the above isn't just some quirk of iframes, or the
     // browser milieu destroying information: an eval script should indeed
@@ -75,8 +73,6 @@ window.onload = function() {
        "top frame's source was introduced by 'eval'");
     ok(source.introductionScript === frame2.script,
        "eval frame's introduction script is the older frame's script");
-    ok(source.introductionOffset === frame2.offset,
-       "eval frame's introduction offset is current offset in older frame");
 
     // The frame that called eval, in turn, was introduced at the call that
     // inserted the script element into the document.
@@ -84,8 +80,6 @@ window.onload = function() {
        "older frame has no introduction type");
     ok(frame2.script.source.introductionScript === frame3.script,
        "older frame has introduction script");
-    ok(frame2.script.source.introductionOffset === frame3.offset,
-       "older frame has introduction offset");
 
     SimpleTest.finish();
   }

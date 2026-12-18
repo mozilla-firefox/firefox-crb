@@ -15,7 +15,7 @@ function outerHandler(frame) {
     var source = frame.script.source;
     var introScript = source.introductionScript;
     assertEq(introScript, outerScript);
-    assertEq(introScript.getOffsetMetadata(source.introductionOffset).lineNumber, 1234);
+    assertEq(source.url, outerScript.url + " line 1234 > eval");
   };
 };
 
@@ -37,7 +37,6 @@ log = '';
 dbg.onDebuggerStatement = function (frame) {
   log += 'd';
   assertEq(frame.script.source.introductionScript, undefined);
-  assertEq(frame.script.source.introductionOffset, undefined);
 };
 ["debugger;"].map(g.eval);
 "debugger;".replace(/.*/, g.eval);
