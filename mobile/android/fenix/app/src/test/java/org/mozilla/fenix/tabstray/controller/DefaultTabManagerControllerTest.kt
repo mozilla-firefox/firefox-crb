@@ -78,6 +78,7 @@ import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_PRIVATE_TABS
 import org.mozilla.fenix.tabstray.data.TabGroupTheme
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
+import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
 import org.mozilla.fenix.tabstray.redux.action.TabsTrayAction
 import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
@@ -2139,6 +2140,7 @@ class DefaultTabManagerControllerTest {
         val controller = spyk(createController())
 
         every { trayStore.state.mode.selectedTabs } returns setOf(TabsTrayItem.Tab(tab = createTab(url = "url")))
+        every { trayStore.state.mode.selectedTabGroups } returns emptySet()
         every { controller.deleteMultipleTabs(any()) } just runs
 
         controller.handleDeleteSelectedTabsClicked()
@@ -2149,6 +2151,35 @@ class DefaultTabManagerControllerTest {
         assertEquals("1", snapshot.single().extra?.getValue("tab_count"))
 
         verify { trayStore.dispatch(TabsTrayAction.ExitSelectMode) }
+    }
+
+    @Test
+    fun `GIVEN tabs and tab groups are selected WHEN the delete selected tabs button is clicked THEN report tab and tab group counts`() {
+        val controller = spyk(createController())
+        val group =
+            TabsTrayItem.TabGroup(
+                title = "group",
+                theme = TabGroupTheme.Yellow,
+                tabs =
+                    listOf(
+                        TabsTrayItem.Tab(tab = createTab(url = "url2")),
+                        TabsTrayItem.Tab(tab = createTab(url = "url3")),
+                    ),
+            )
+
+        every { trayStore.state.mode.selectedTabs } returns setOf(TabsTrayItem.Tab(tab = createTab(url = "url")))
+        every { trayStore.state.mode.selectedTabGroups } returns setOf(group)
+        every { controller.deleteMultipleTabs(any()) } just runs
+
+        controller.handleDeleteSelectedTabsClicked()
+
+        assertEquals("3", TabsTray.closeSelectedTabs.testGetValue()!!.single().extra?.getValue("tab_count"))
+        assertEquals(
+            "1",
+            TabsTray.closeSelectedTabGroups.testGetValue()!!.single().extra?.getValue("tab_group_count"),
+        )
+        verify { trayStore.dispatch(TabGroupAction.CloseTabGroupClicked(group = group)) }
+        verify { controller.deleteMultipleTabs(any()) }
     }
 
     @Test

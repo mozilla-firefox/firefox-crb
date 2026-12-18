@@ -62,6 +62,7 @@ import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.data.toTabList
 import org.mozilla.fenix.tabstray.ext.isActiveDownload
 import org.mozilla.fenix.tabstray.ext.isSelect
+import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
 import org.mozilla.fenix.tabstray.redux.action.TabsTrayAction
 import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
@@ -415,10 +416,20 @@ class DefaultTabManagerController(
 
     override fun handleDeleteSelectedTabsClicked() {
         val tabs = tabsTrayStore.state.mode.selectedTabs
+        val tabGroups = tabsTrayStore.state.mode.selectedTabGroups
+        val tabCount = (tabs.map { it.id } + tabGroups.flatMap { group -> group.tabs.map { it.id } }).toSet().size
 
-        TabsTray.closeSelectedTabs.record(TabsTray.CloseSelectedTabsExtra(tabCount = tabs.size))
+        TabsTray.closeSelectedTabs.record(TabsTray.CloseSelectedTabsExtra(tabCount = tabCount))
+        if (tabGroups.isNotEmpty()) {
+            TabsTray.closeSelectedTabGroups.record(TabsTray.CloseSelectedTabGroupsExtra(tabGroupCount = tabGroups.size))
+        }
 
-        deleteMultipleTabs(tabs)
+        if (tabs.isNotEmpty()) {
+            deleteMultipleTabs(tabs)
+        }
+        tabGroups.forEach { group ->
+            tabsTrayStore.dispatch(TabGroupAction.CloseTabGroupClicked(group = group))
+        }
 
         tabsTrayStore.dispatch(TabsTrayAction.ExitSelectMode)
     }
