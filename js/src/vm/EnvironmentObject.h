@@ -735,6 +735,8 @@ class ModuleEnvironmentObject : public DisposableEnvironmentObject {
   static const ObjectOps objectOps_;
   static const JSClassOps classOps_;
 
+  IndirectBindingMap* maybeImportBindings() const;
+
  public:
   using EnvironmentObject::setAliasedBinding;
 
@@ -755,7 +757,6 @@ class ModuleEnvironmentObject : public DisposableEnvironmentObject {
       Handle<ExportNameVector> exportNames);
 
   ModuleObject& module() const;
-  IndirectBindingMap& importBindings() const;
 
   bool createImportBinding(JSContext* cx, Handle<JSAtom*> importName,
                            Handle<ResolvedBindingObject*> binding);
@@ -767,7 +768,7 @@ class ModuleEnvironmentObject : public DisposableEnvironmentObject {
            slot == DEFERRED_NAMESPACE_SLOT.index();
   }
 
-  bool hasImportBinding(Handle<PropertyName*> name);
+  bool hasImportBinding(jsid id);
 
   bool lookupImport(jsid name, ModuleEnvironmentObject** envOut,
                     mozilla::Maybe<PropertyInfo>* propOut);

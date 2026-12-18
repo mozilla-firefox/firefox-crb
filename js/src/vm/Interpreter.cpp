@@ -284,7 +284,8 @@ bool js::GetImportOperation(JSContext* cx, HandleObject envChain,
 
   MOZ_ALWAYS_TRUE(LookupName(cx, name, envChain, &env, &pobj, &prop));
   MOZ_ASSERT(env && env->is<ModuleEnvironmentObject>());
-  MOZ_ASSERT(env->as<ModuleEnvironmentObject>().hasImportBinding(name));
+  MOZ_ASSERT(
+      env->as<ModuleEnvironmentObject>().hasImportBinding(NameToId(name)));
   return FetchName<GetNameMode::Normal>(cx, env, pobj, name, prop, vp);
 }
 

@@ -95,6 +95,7 @@ UNIFIED_SOURCES += [
     "testMapSet.cpp",
     "testMemoryAssociation.cpp",
     "testMicroTask.cpp",
+    "testModuleEnvironment.cpp",
     "testMutedErrors.cpp",
     "testNewObject.cpp",
     "testNewTargetInvokeConstructor.cpp",
