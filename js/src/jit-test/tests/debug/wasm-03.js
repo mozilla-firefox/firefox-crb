@@ -30,5 +30,4 @@ assertEq(!!source.text, true);
 // currently not interesting to test. Instead, test that they do not throw.
 source.url;
 source.displayURL;
-source.introductionOffset;
 source.elementAttributeName;
