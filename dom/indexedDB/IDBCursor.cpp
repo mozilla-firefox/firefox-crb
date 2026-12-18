@@ -197,11 +197,7 @@ void IDBTypedCursor<CursorType>::Reset() {
   AssertIsOnOwningThread();
 
   if constexpr (!IsKeyOnlyCursor) {
-    // May run after GetValue() already deserialized and cleared mCloneInfo in
-    // place (via DeserializeValue's scope-exit guard). That's fine:
-    // ClearCloneReadInfo early-returns once the files are released, so this is
-    // a no-op in that case, and still releases the files when GetValue() was
-    // never called.
+    // GetValue() may have already cleared the data and files.
     IDBObjectStore::ClearCloneReadInfo(mData.mCloneInfo);
   }
 
