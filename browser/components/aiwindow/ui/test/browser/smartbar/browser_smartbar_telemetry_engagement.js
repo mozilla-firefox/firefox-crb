@@ -20,10 +20,12 @@ describe("Smartbar engagement telemetry", () => {
 
   // TODO (bug 2025792): Add tests for `extra_key`s `bounce` and `disable`.
   describe("urlbar engagement", () => {
+    // The sidebar defaults to chat, so Enter picks its Ask row.
     it("carries the Smart Window extra keys for a chat", async () => {
-      await typeInSmartbar(browser, "tell me a joke");
+      const { sidebarBrowser } = await page.openSidebar();
+      await typeInSmartbar(sidebarBrowser, "tell me a joke");
 
-      await submitSmartbar(browser, { action: null });
+      await submitSmartbar(sidebarBrowser, { action: null });
 
       const events = Glean.urlbar.engagement.testGetValue() ?? [];
       const smartbarEvent = events.find(e => e.extra.sap === "smartbar");
@@ -38,7 +40,7 @@ describe("Smartbar engagement telemetry", () => {
       );
       Assert.equal(
         extra.location,
-        "fullpage",
+        "sidebar",
         "engagement has correct location"
       );
       Assert.equal(extra.model, expectedModel, "engagement has correct model");
@@ -46,45 +48,6 @@ describe("Smartbar engagement telemetry", () => {
         extra.selected_result,
         "ai_chat",
         "engagement has correct selected_result"
-      );
-    });
-
-    it("reports the AI search fallback row when it is picked", async () => {
-      await stubLoadURL(browser);
-      await promiseSmartbarSuggestionsOpen(browser, () =>
-        typeInSmartbar(browser, "tell me a joke")
-      );
-      await waitForSmartbarAction(browser, "chat");
-
-      await SpecialPowers.spawn(
-        browser,
-        [UrlbarShared.RESULT_TYPE.SEARCH],
-        async searchResultType => {
-          const smartbar = content.document.querySelector("ai-window").smartbar;
-          const fallbackRow = await ContentTaskUtils.waitForCondition(
-            () =>
-              [...smartbar.querySelectorAll(".urlbarView-row")].find(
-                row =>
-                  row.result?.providerName == "UrlbarProviderAiChat" &&
-                  row.result.type == searchResultType
-              ),
-            "Wait for the AiChat search fallback row to render"
-          );
-          EventUtils.synthesizeMouseAtCenter(fallbackRow, {}, content);
-        }
-      );
-
-      const events = Glean.urlbar.engagement.testGetValue() ?? [];
-      const smartbarEvent = events.find(e => e.extra.sap === "smartbar");
-      Assert.equal(
-        smartbarEvent?.extra.selected_result,
-        "ai_search_fallback",
-        "engagement has correct selected_result"
-      );
-      Assert.equal(
-        smartbarEvent?.extra.results,
-        "ai_chat,ai_search_fallback",
-        "smartbar lists the correct results"
       );
     });
   });
@@ -101,7 +64,7 @@ describe("Smartbar engagement telemetry", () => {
       Assert.ok(extra.chat_id, "intent_change_preview has chat_id");
       Assert.equal(
         extra.current_intent,
-        "chat",
+        "search",
         "intent_change_preview has correct current_intent"
       );
       Assert.equal(

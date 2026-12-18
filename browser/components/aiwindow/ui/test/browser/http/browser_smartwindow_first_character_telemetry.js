@@ -3,20 +3,8 @@
 
 "use strict";
 
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  IntentClassifier:
-    "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs",
-});
-
 describe("SmartWindowFirstCharacterTelemetry", () => {
   usePrefs([["browser.smartwindow.firstrun.modelChoice", "0"]]);
-  const sb = useSandbox();
-
-  beforeEach(() => {
-    sb.stub(lazy.IntentClassifier, "getPromptIntent").resolves("chat");
-  });
-
   useTelemetry();
 
   it("records the first rendered character after non-text tokens", async () => {
