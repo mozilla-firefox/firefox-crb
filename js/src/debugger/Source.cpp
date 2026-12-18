@@ -161,7 +161,7 @@ struct MOZ_STACK_CLASS DebuggerSource::CallData {
   bool getId();
   bool getDisplayURL();
   bool getElementProperty();
-  bool getIntroductionScript();
+  bool getIntroductionFilename();
   bool getIntroductionType();
   bool setSourceMapURL();
   bool getSourceMapURL();
@@ -415,47 +415,31 @@ bool DebuggerSource::CallData::getElementProperty() {
   return obj->owner()->wrapDebuggeeValue(cx, args.rval());
 }
 
-class DebuggerSourceGetIntroductionScriptMatcher {
-  JSContext* cx_;
-  Debugger* dbg_;
-  MutableHandleValue rval_;
-
- public:
-  DebuggerSourceGetIntroductionScriptMatcher(JSContext* cx, Debugger* dbg,
-                                             MutableHandleValue rval)
-      : cx_(cx), dbg_(dbg), rval_(rval) {}
-
-  using ReturnType = bool;
-
+struct DebuggerSourceGetIntroductionFilenameMatcher {
+  using ReturnType = const char*;
   ReturnType match(Handle<ScriptSourceObject*> sourceObject) {
-    Rooted<BaseScript*> script(cx_,
-                               sourceObject->unwrappedIntroductionScript());
-    if (script) {
-      RootedObject scriptDO(cx_, dbg_->wrapScript(cx_, script));
-      if (!scriptDO) {
-        return false;
-      }
-      rval_.setObject(*scriptDO);
-    } else {
-      rval_.setUndefined();
-    }
-    return true;
+    ScriptSource* ss = sourceObject->source();
+    MOZ_ASSERT(ss);
+    return ss->hasIntroducerFilename() ? ss->introducerFilename() : nullptr;
   }
-
   ReturnType match(Handle<WasmInstanceObject*> wasmInstance) {
-    RootedObject ds(cx_, dbg_->wrapWasmScript(cx_, wasmInstance));
-    if (!ds) {
-      return false;
-    }
-    rval_.setObject(*ds);
-    return true;
+    return nullptr;
   }
 };
 
-bool DebuggerSource::CallData::getIntroductionScript() {
-  Debugger* dbg = obj->owner();
-  DebuggerSourceGetIntroductionScriptMatcher matcher(cx, dbg, args.rval());
-  return referent.match(matcher);
+bool DebuggerSource::CallData::getIntroductionFilename() {
+  DebuggerSourceGetIntroductionFilenameMatcher matcher;
+  if (const char* filename = referent.match(matcher)) {
+    JS::UTF8Chars utf8chars(filename, strlen(filename));
+    JSString* str = NewStringCopyUTF8N(cx, utf8chars);
+    if (!str) {
+      return false;
+    }
+    args.rval().setString(str);
+  } else {
+    args.rval().setUndefined();
+  }
+  return true;
 }
 
 struct DebuggerSourceGetIntroductionTypeMatcher {
@@ -671,7 +655,7 @@ const JSPropertySpec DebuggerSource::properties_[] = {
     JS_DEBUG_PSG("startColumn", getStartColumn),
     JS_DEBUG_PSG("id", getId),
     JS_DEBUG_PSG("displayURL", getDisplayURL),
-    JS_DEBUG_PSG("introductionScript", getIntroductionScript),
+    JS_DEBUG_PSG("introductionFilename", getIntroductionFilename),
     JS_DEBUG_PSG("introductionType", getIntroductionType),
     JS_DEBUG_PSG("elementAttributeName", getElementProperty),
     JS_DEBUG_PSGS("sourceMapURL", getSourceMapURL, setSourceMapURL),
