@@ -10,25 +10,13 @@
 :root,
 :host {
   @layer tokens-foundation {
-    --panel-item-badge-inset-block-start: 4px;
-    --panel-item-badge-inset-inline-start: 24px;
-    --panel-item-button-border-radius: 0;
-    --panel-item-button-margin: 0;
-    --panel-item-button-padding: var(--space-xsmall) var(--space-small);
-    --panel-item-button-padding-inline-start: var(--space-xxlarge);
-    --panel-item-button-padding-inline-start-offset: 0px;
+    --panel-item-badge-inset-block-start: var(--space-xsmall);
+    --panel-item-badge-inset-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--icon-size));
+    --panel-item-button-border-radius: var(--panel-menuitem-border-radius);
+    --panel-item-button-margin: var(--panel-menuitem-margin);
+    --panel-item-button-padding: var(--panel-menuitem-padding);
+    --panel-item-button-padding-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--icon-size));
+    --panel-item-button-padding-inline-start-offset: var(--space-small);
     --panel-item-fill: currentColor;
-  }
-
-  @media -moz-pref("browser.nova.enabled") {
-    @layer tokens-foundation-nova {
-      --panel-item-badge-inset-block-start: var(--space-xsmall);
-      --panel-item-badge-inset-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--icon-size));
-      --panel-item-button-border-radius: var(--panel-menuitem-border-radius);
-      --panel-item-button-margin: var(--panel-menuitem-margin);
-      --panel-item-button-padding: var(--panel-menuitem-padding);
-      --panel-item-button-padding-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--icon-size));
-      --panel-item-button-padding-inline-start-offset: var(--space-small);
-    }
   }
 }
