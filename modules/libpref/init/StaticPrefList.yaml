@@ -13612,6 +13612,22 @@
     value: 1
     mirror: always
 
+# [TEST-ONLY] Make an encrypted media engine act as if the GPU was reset.
+# inject-error-at-ms : when non-zero, the engine reports a hardware reset
+#   (DXGI_ERROR_DEVICE_REMOVED) once its playback position reaches this many
+#   milliseconds.
+# inject-error-count : the maximum number of injected errors for a MediaKeys
+#   instance, one per engine.
+-   name: media.wmf.media-engine.test.inject-error-at-ms
+    type: RelaxedAtomicUint32
+    value: 0
+    mirror: always
+
+-   name: media.wmf.media-engine.test.inject-error-count
+    type: RelaxedAtomicUint32
+    value: 1
+    mirror: always
+
 # Bypass the gfx block list check for the media engine playback.
 -   name: media.wmf.media-engine.bypass-gfx-blocklist
     type: RelaxedAtomicBool
