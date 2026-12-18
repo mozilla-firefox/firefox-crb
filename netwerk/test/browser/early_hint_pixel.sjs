@@ -1,8 +1,28 @@
 "use strict";
 
+// With ?typed, scripts and stylesheets get a script or stylesheet; with ?cors,
+// the response allows any origin.
+const TYPED = {
+  script: [
+    "text/javascript",
+    "window.hintedScriptRan = (window.hintedScriptRan || 0) + 1;",
+  ],
+  style: ["text/css", ":root { --hinted: 1; }"],
+};
+
 function handleRequest(request, response) {
-  response.setHeader("Content-Type", "image/png", false);
-  response.setHeader("Cache-Control", "max-age=604800", false);
+  let qs = new URLSearchParams(request.queryString);
+  let typed = qs.has("typed") && TYPED[qs.get("as")];
+  response.setHeader("Content-Type", typed ? typed[0] : "image/png", false);
+  if (qs.has("cors")) {
+    response.setHeader("Access-Control-Allow-Origin", "*", false);
+  }
+  let nocache = qs.has("nocache");
+  response.setHeader(
+    "Cache-Control",
+    nocache ? "no-cache" : "max-age=604800",
+    false
+  );
 
   // the typo in "Referer" is part of the http spec
   if (request.hasHeader("Referer")) {
@@ -33,5 +53,5 @@ function handleRequest(request, response) {
     );
   }
   setSharedState("earlyHintCount", JSON.stringify(count));
-  response.write(image);
+  response.write(typed ? typed[1] : image);
 }
