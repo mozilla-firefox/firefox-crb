@@ -1,24 +1,12 @@
 {
   "color": {
     "@base": {
+      "ignoreFigma": "Figma flattens the platform structure that this token needs",
       "value": {
         "prefersContrast": "CanvasText",
-        "brand": {
-          "light": "{color.gray.100}",
-          "dark": "{color.gray.0}"
-        },
-        "platform": {
-          "default": "currentColor"
-        },
-        "nova": {
-          "comment": "Figma flattens the platform structure that this token needs",
-          "value": {
-            "prefersContrast": "CanvasText",
-            "nativeTheme": "currentColor",
-            "light": "{color.violet-desaturated.90}",
-            "dark": "{color.violet-desaturated.0}"
-          }
-        }
+        "light": "{color.violet-desaturated.90}",
+        "dark": "{color.violet-desaturated.0}",
+        "nativeTheme": "currentColor"
       }
     },
     "deemphasized": {
@@ -36,44 +24,25 @@
       }
     },
     "error": {
+      "ignoreFigma": "Figma flattens the platform structure that this token needs",
       "value": {
-        "light": "{color.red.70}",
+        "light": "{color.red.50}",
         "dark": "{color.red.20}",
-        "prefersContrast": "inherit",
-        "nova": {
-          "comment": "Figma flattens the platform structure that this token needs",
-          "value": {
-            "light": "{color.red.50}",
-            "dark": "{color.red.20}",
-            "prefersContrast": "inherit"
-          }
-        }
+        "prefersContrast": "inherit"
       }
     },
     "accent": {
       "primary": {
         "selected": {
+          "ignoreFigma": "Figma flattens the platform structure that this token needs",
           "value": {
             "forcedColors": "SelectedItemText",
             "brand": {
               "light": "{color.white.@base}",
-              "dark": "{color.gray.100}"
+              "dark": "{color.gray.55}"
             },
             "platform": {
               "default": "SelectedItemText"
-            },
-            "nova": {
-              "comment": "Figma flattens the platform structure that this token needs",
-              "value": {
-                "forcedColors": "SelectedItemText",
-                "brand": {
-                  "light": "{color.white.@base}",
-                  "dark": "{color.gray.55}"
-                },
-                "platform": {
-                  "default": "SelectedItemText"
-                }
-              }
             }
           }
         }

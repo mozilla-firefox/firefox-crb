@@ -112,10 +112,11 @@ Every checked property also accepts `inherit`, `initial`, `revert`, `revert-laye
   | Value | Fixed to |
   | ----- | -------- |
   | `9999px` | `var(--border-radius-circle)` |
-  | `2px` | `var(--border-radius-xsmall)` |
-  | `4px` | `var(--border-radius-small)` |
-  | `8px` | `var(--border-radius-medium)` |
+  | `4px` | `var(--border-radius-xsmall)` |
+  | `8px` | `var(--border-radius-small)` |
+  | `12px` | `var(--border-radius-medium)` |
   | `16px` | `var(--border-radius-large)` |
+  | `24px` | `var(--border-radius-xlarge)` |
   | `50%` | `var(--border-radius-circle)` |
   | `100%` | `var(--border-radius-circle)` |
   | `1000px` | `var(--border-radius-circle)` |
