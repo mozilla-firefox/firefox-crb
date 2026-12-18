@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<title>Filter Effects: pointer events reach content that the filter region doesn't cover</title>
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterProperty">
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterEffectsRegion">
+<meta name="assert" content="Clicking and hovering content whose filter region doesn't cover it targets that content.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<style>
+  body { margin: 0; }
+</style>
+<svg width="300" height="200">
+  <defs>
+    <filter id="far" x="284.818" y="144.319" width="24" height="24">
+      <feOffset dx="1" dy="1"/>
+    </filter>
+  </defs>
+  <rect id="background" width="300" height="200" fill="blue"/>
+  <g filter="url(#far)">
+    <circle id="circle" cx="150" cy="100" r="40" fill="red"/>
+  </g>
+</svg>
+<script>
+  const circle = document.getElementById("circle");
+
+  promise_test(async () => {
+    const pointerover = new Promise(resolve =>
+      document.addEventListener("pointerover", e => resolve(e.target), {once: true}));
+    const click = new Promise(resolve =>
+      document.addEventListener("click", e => resolve(e.target), {once: true}));
+
+    await new test_driver.Actions()
+      .pointerMove(150, 100)
+      .send();
+    assert_equals(await pointerover, circle, "pointerover target");
+    assert_true(circle.matches(":hover"), "circle matches :hover");
+
+    await new test_driver.Actions()
+      .pointerMove(150, 100)
+      .pointerDown()
+      .pointerUp()
+      .send();
+    assert_equals(await click, circle, "click target");
+  }, "Pointer events target content that the filter region doesn't cover");
+</script>

@@ -1625,6 +1625,17 @@ class nsDisplayListBuilder {
 
   bool HitTestIsForVisibility() const { return mVisibleThreshold.isSome(); }
 
+  /**
+   * Returns true if the geometry of filtered frames should be the area that
+   * their filters output, i.e. when painting and for visibility hit-tests.
+   * Filters don't affect hit-testing for event delivery, so this returns false
+   * for that, and the frame's full ink overflow (which includes its pre-filter
+   * area) should be used.
+   */
+  bool FiltersAffectGeometry() const {
+    return !IsForEventDelivery() || HitTestIsForVisibility();
+  }
+
   float VisibilityThreshold() const {
     MOZ_DIAGNOSTIC_ASSERT(HitTestIsForVisibility());
     return mVisibleThreshold.valueOr(1.0f);

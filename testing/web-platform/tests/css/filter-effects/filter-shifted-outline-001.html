@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<title>Filter Effects: an outline is painted when the filter moves its output off the element</title>
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterProperty">
+<link rel="match" href="reference/filter-shifted-outline-001-ref.html">
+<meta name="assert" content="An element's outline is part of what its filter is applied to, so it is painted with the filter output even where that output doesn't overlap the element.">
+<style>
+  body { margin: 0; }
+  #target {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    width: 80px;
+    height: 60px;
+    background: green;
+    outline: 6px solid blue;
+    filter: url(#shift);
+  }
+</style>
+<svg width="0" height="0" style="position: absolute">
+  <filter id="shift" filterUnits="userSpaceOnUse" x="-10" y="-10" width="400" height="120">
+    <feOffset dx="200"/>
+  </filter>
+</svg>
+<div id="target"></div>

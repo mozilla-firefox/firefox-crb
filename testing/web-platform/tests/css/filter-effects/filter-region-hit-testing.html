@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<title>Filter Effects: filters do not affect hit-testing geometry</title>
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterProperty">
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterEffectsRegion">
+<meta name="assert" content="Filters don't affect hit-testing geometry, so content is hit even where the filter region or the filter output doesn't cover it, and the filter output itself is not hit.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { margin: 0; }
+  .box { width: 50px; height: 20px; background: red; }
+  .inline-block { display: inline-block; width: 60px; height: 20px; background: red; }
+  .far { filter: url(#farUser); }
+</style>
+<svg width="400" height="200">
+  <defs>
+    <!-- Default objectBoundingBox units with absolute-looking values, as
+         exported by some authoring tools: the region is far from the shapes. -->
+    <filter id="far" x="284.818" y="144.319" width="24" height="24">
+      <feOffset dx="1" dy="1"/>
+    </filter>
+    <filter id="farUser" filterUnits="userSpaceOnUse" x="1000" y="1000" width="10" height="10">
+      <feOffset dx="1" dy="1"/>
+    </filter>
+    <!-- The region and the output cover #mapGroup, but the output at its
+         center doesn't depend on the source graphic there. -->
+    <filter id="floodAndShift" filterUnits="userSpaceOnUse" x="0" y="50" width="50" height="50">
+      <feFlood flood-color="green" flood-opacity="0.3" result="flood"/>
+      <feOffset in="SourceGraphic" dx="50" result="shifted"/>
+      <feMerge><feMergeNode in="flood"/><feMergeNode in="shifted"/></feMerge>
+    </filter>
+    <!-- The region covers the content, but the output is moved off it. -->
+    <filter id="shift" x="-0.5" y="-0.5" width="4" height="2">
+      <feOffset dx="50"/>
+    </filter>
+    <filter id="defaultRegion">
+      <feOffset dx="0"/>
+    </filter>
+    <filter id="blur" x="-1" y="-1" width="3" height="3">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="dynamicRegion">
+      <feOffset dx="0"/>
+    </filter>
+    <clipPath id="leftHalf" clipPathUnits="objectBoundingBox">
+      <rect width="0.5" height="1"/>
+    </clipPath>
+  </defs>
+  <rect id="background" width="100%" height="100%" fill="blue"/>
+
+  <g filter="url(#far)">
+    <circle id="farGroup" cx="25" cy="25" r="20" fill="red"/>
+  </g>
+  <circle id="farLeaf" cx="75" cy="25" r="20" fill="red" filter="url(#far)"/>
+  <g filter="url(#farUser)">
+    <circle id="farUserGroup" cx="125" cy="25" r="20" fill="red"/>
+  </g>
+  <circle id="farUserLeaf" cx="175" cy="25" r="20" fill="red" filter="url(#farUser)"/>
+  <g>
+    <g filter="url(#farUser)">
+      <circle id="unfilteredAncestor" cx="225" cy="25" r="20" fill="red"/>
+    </g>
+  </g>
+  <g transform="translate(255, 5) scale(0.5)" filter="url(#far)">
+    <circle id="transformedAndFiltered" cx="40" cy="40" r="40" fill="red"/>
+  </g>
+  <g transform="translate(305, 5)">
+    <g filter="url(#farUser)">
+      <circle id="transformedAncestor" cx="20" cy="20" r="20" fill="red"/>
+    </g>
+  </g>
+  <circle id="chain" cx="375" cy="25" r="20" fill="red" style="filter: url(#far) blur(1px)"/>
+
+  <g filter="url(#floodAndShift)">
+    <circle id="mapGroup" cx="25" cy="75" r="20" fill="red"/>
+  </g>
+  <!-- #shiftGroup and #shiftLeaf each leave the next cell empty for their
+       shifted output. -->
+  <g filter="url(#shift)">
+    <circle id="shiftGroup" cx="75" cy="75" r="20" fill="red"/>
+  </g>
+  <circle id="shiftLeaf" cx="175" cy="75" r="20" fill="red" filter="url(#shift)"/>
+  <circle id="clipped" cx="275" cy="75" r="20" fill="red" filter="url(#far)" clip-path="url(#leftHalf)"/>
+  <text id="text" x="308" y="82" font-size="20" filter="url(#far)">XX</text>
+  <svg x="350" y="50" width="50" height="50" filter="url(#farUser)">
+    <circle id="innerSvg" cx="25" cy="25" r="20" fill="red"/>
+  </svg>
+
+  <circle id="stroke" cx="25" cy="125" r="5" fill="none" stroke="red" stroke-width="30" filter="url(#defaultRegion)"/>
+  <g filter="url(#farUser)">
+    <g filter="url(#far)">
+      <circle id="nestedFilters" cx="75" cy="125" r="20" fill="red"/>
+    </g>
+  </g>
+  <circle id="missingFilter" cx="125" cy="125" r="20" fill="red" filter="url(#missing)"/>
+  <circle id="blurred" cx="175" cy="125" r="10" fill="red" filter="url(#blur)"/>
+  <circle id="filterAddedLater" cx="225" cy="125" r="20" fill="red"/>
+  <circle id="regionChangedLater" cx="275" cy="125" r="20" fill="red" filter="url(#dynamicRegion)"/>
+</svg>
+<div id="htmlLeaf" class="box far"></div>
+<div class="far"><div id="htmlChild" class="box"></div></div>
+<div id="htmlTransformedAndFiltered" class="box far" style="transform: translateX(10px)"></div>
+<div style="transform: translateX(10px)"><div id="htmlTransformedAncestor" class="box far"></div></div>
+<div style="width: 100px">
+  <span id="span" class="far"><span class="inline-block"></span> <span id="secondLine" class="inline-block"></span></span>
+</div>
+<div id="scroller" style="width: 60px; height: 20px; overflow: hidden">
+  <div style="height: 200px; padding-top: 100px"><div id="scrolled" class="box far"></div></div>
+</div>
+<script>
+  const background = document.getElementById("background");
+
+  function centerOf(element) {
+    const r = element.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  }
+
+  function testHitAtCenter(id, description) {
+    test(() => {
+      const element = document.getElementById(id);
+      assert_equals(document.elementFromPoint(...centerOf(element)), element);
+    }, `#${id}: ${description}`);
+  }
+
+  function testHitAtPoint(x, y, expectedId, description) {
+    test(() => {
+      assert_equals(document.elementFromPoint(x, y),
+                    document.getElementById(expectedId));
+    }, description);
+  }
+
+  testHitAtCenter("farGroup", "<g> with an objectBoundingBox filter region that doesn't cover its content");
+  testHitAtCenter("farLeaf", "shape with an objectBoundingBox filter region that doesn't cover it");
+  testHitAtCenter("farUserGroup", "<g> with a userSpaceOnUse filter region that doesn't cover its content");
+  testHitAtCenter("farUserLeaf", "shape with a userSpaceOnUse filter region that doesn't cover it");
+  testHitAtCenter("unfilteredAncestor", "filtered <g> inside an unfiltered <g>");
+  testHitAtCenter("transformedAndFiltered", "<g> with both a transform and a filter");
+  testHitAtCenter("transformedAncestor", "filtered <g> inside a transformed <g>");
+  testHitAtCenter("mapGroup", "<g> whose filter output covers its content but doesn't depend on it");
+  testHitAtCenter("shiftGroup", "<g> whose filter moves its output off its content");
+  testHitAtCenter("shiftLeaf", "shape whose filter moves its output off it");
+  testHitAtCenter("chain", "url() filter chained with a filter function");
+  testHitAtCenter("text", "<text> with a filter region that doesn't cover it");
+  testHitAtCenter("innerSvg", "nested <svg> with a filter region that doesn't cover its content");
+  testHitAtCenter("nestedFilters", "nested filters, neither of whose regions covers the content");
+  testHitAtCenter("missingFilter", "filter that references a missing element");
+  testHitAtCenter("htmlLeaf", "HTML element with a filter region that doesn't cover it");
+  testHitAtCenter("htmlChild", "child of an HTML element with a filter region that doesn't cover it");
+  testHitAtCenter("htmlTransformedAndFiltered", "HTML element with both a transform and a filter");
+  testHitAtCenter("htmlTransformedAncestor", "filtered HTML element inside a transformed element");
+
+  testHitAtPoint(25, 140, "stroke",
+                 "stroke outside the default filter region is hit");
+  testHitAtPoint(267, 75, "clipped",
+                 "the part of a filtered shape that clip-path keeps is hit");
+  testHitAtPoint(283, 75, "background",
+                 "the part of a filtered shape that clip-path removes is not hit");
+  testHitAtPoint(125, 75, "background",
+                 "filter output moved off a shape is not hit");
+  testHitAtPoint(193, 125, "background",
+                 "the blurred area around a shape is not hit");
+
+  test(() => {
+    assert_equals(document.getElementById("span").getClientRects().length, 2,
+                  "span should wrap onto two lines");
+    const element = document.getElementById("secondLine");
+    assert_equals(document.elementFromPoint(...centerOf(element)), element);
+  }, "#secondLine: content on the second line of a filtered inline");
+
+  test(() => {
+    document.getElementById("scroller").scrollTop = 100;
+    const element = document.getElementById("scrolled");
+    assert_equals(document.elementFromPoint(...centerOf(element)), element);
+  }, "#scrolled: filtered element in a scrolled scroll container");
+
+  test(() => {
+    const element = document.getElementById("nestedFilters");
+    assert_array_equals(
+        document.elementsFromPoint(...centerOf(element)).slice(0, 2),
+        [element, background]);
+  }, "elementsFromPoint() includes content that the filter region doesn't cover");
+
+  test(() => {
+    const element = document.getElementById("filterAddedLater");
+    assert_equals(document.elementFromPoint(...centerOf(element)), element,
+                  "before adding the filter");
+    element.setAttribute("filter", "url(#far)");
+    assert_equals(document.elementFromPoint(...centerOf(element)), element,
+                  "after adding the filter");
+  }, "#filterAddedLater: filter added after the initial layout");
+
+  test(() => {
+    const element = document.getElementById("regionChangedLater");
+    const filter = document.getElementById("dynamicRegion");
+    const region = {x: "284.818", y: "144.319", width: "24", height: "24"};
+    assert_equals(document.elementFromPoint(...centerOf(element)), element,
+                  "with the default filter region");
+    for (const [name, value] of Object.entries(region)) {
+      filter.setAttribute(name, value);
+    }
+    assert_equals(document.elementFromPoint(...centerOf(element)), element,
+                  "after moving the filter region away");
+    for (const name of Object.keys(region)) {
+      filter.removeAttribute(name);
+    }
+    assert_equals(document.elementFromPoint(...centerOf(element)), element,
+                  "after restoring the default filter region");
+  }, "#regionChangedLater: filter region changed after the initial layout");
+</script>

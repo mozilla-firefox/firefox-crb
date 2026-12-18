@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html style="filter: url(#farUser)">
+<title>Filter Effects: a filter on the root element does not affect hit-testing geometry</title>
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterProperty">
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterEffectsRegion">
+<meta name="assert" content="Content is hit even if the filter region of the root element's filter doesn't cover it.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { margin: 0; }
+  #target { width: 50px; height: 50px; background: red; }
+</style>
+<svg width="0" height="0" style="position: absolute">
+  <filter id="farUser" filterUnits="userSpaceOnUse" x="1000" y="1000" width="10" height="10">
+    <feOffset dx="1" dy="1"/>
+  </filter>
+</svg>
+<div id="target"></div>
+<script>
+  test(() => {
+    assert_equals(document.elementFromPoint(25, 25),
+                  document.getElementById("target"));
+  }, "Content of a root element with a filter region that doesn't cover it is hit");
+</script>
+</html>
