@@ -250,7 +250,7 @@ private fun EditorContent(
                     .focusRequester(focusRequester),
             errorText = stringResource(R.string.credit_cards_number_validation_error_message_2),
             label = stringResource(R.string.credit_cards_card_number),
-            isError = state.showCardNumberError,
+            isError = CreditCardEditorError.CardNumber in state.errors,
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -267,7 +267,7 @@ private fun EditorContent(
                 },
             errorText = stringResource(R.string.credit_cards_name_on_card_validation_error_message_2),
             label = stringResource(R.string.credit_cards_name_on_card),
-            isError = state.showNameOnCardError,
+            isError = CreditCardEditorError.NameOnCard in state.errors,
             value = state.nameOnCard,
             onValueChange = onNameOnCardChanged,
         )
@@ -284,7 +284,7 @@ private fun EditorContent(
         if (state.showSecurityCodeField) {
             SecurityCodeField(
                 securityCode = state.securityCode,
-                isError = state.showSecurityCodeError,
+                isError = CreditCardEditorError.SecurityCode in state.errors,
                 isAmexCard = state.isAmexCard(),
                 onSecurityCodeChanged = onSecurityCodeChanged,
                 onSecurityCodeCleared = onSecurityCodeCleared,
@@ -470,7 +470,7 @@ private data class CreditCardEditorPreviewState(
     val inEditMode: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val securityCode: String = "",
-    val showSecurityCodeError: Boolean = false,
+    val errors: Set<CreditCardEditorError> = emptySet(),
 )
 
 private class CreditCardEditorPreviewProvider :
@@ -478,7 +478,10 @@ private class CreditCardEditorPreviewProvider :
         sequenceOf(
             CreditCardEditorPreviewState(),
             CreditCardEditorPreviewState(inEditMode = true, securityCode = "123"),
-            CreditCardEditorPreviewState(securityCode = "12", showSecurityCodeError = true),
+            CreditCardEditorPreviewState(
+                securityCode = "12",
+                errors = setOf(CreditCardEditorError.SecurityCode),
+            ),
             CreditCardEditorPreviewState(inEditMode = true, showDeleteDialog = true),
         )
     )
@@ -501,7 +504,7 @@ private fun CreditCardEditorScreenPreview(
             showDeleteDialog = state.value.showDeleteDialog,
             showSecurityCodeField = true,
             securityCode = state.value.securityCode,
-            showSecurityCodeError = state.value.showSecurityCodeError,
+            errors = state.value.errors,
         )
     FirefoxTheme(state.theme) {
         CreditCardEditorScreen(store = CreditCardEditorStore(initialState = uiState))
