@@ -133,6 +133,7 @@ The second kind moves it under the release directory. In the case of partner bui
 
 - kinds: `release-partner-repack-bouncer-sub` and `release-partner-bouncer-aliases`.
 
-`release-partner-repack-bouncer-sub` creates the bouncer entries for both partner repacks
-and partner attributed builds. `release-partner-bouncer-aliases` creates/updates the aliases
-of partner repacks and partner attributed builds to point to their latest bouncer entry.
+We check `publish_to_releases` for each `campaign` and `content` pair.
+If the flag is `true`, we add Bouncer entries and update aliases only
+for the installers we build. All Windows download links use the Win32
+stub. The macOS link points to the DMG.

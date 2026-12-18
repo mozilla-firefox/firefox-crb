@@ -14,7 +14,7 @@ from gecko_taskgraph.util.partners import (
     fix_partner_config,
     get_partner_config_entries,
     get_partner_treeherder,
-    get_partners_to_be_published,
+    get_published_partner_entries,
     get_repack_configs,
     parse_config,
 )
@@ -252,8 +252,13 @@ def test_bouncer_skips_unpublished_partners(partner_config):
     config = FakeTransformConfig(
         params={"release_partner_config": partner_config, "release_partners": []}
     )
-    assert get_partners_to_be_published(config) == [
-        ("other", "two", ["win32-shippable"])
+    assert list(get_published_partner_entries(config)) == [
+        (
+            "release-partner-repack",
+            "other",
+            "two",
+            {**repacks["other"]["two"], "publish_to_releases": True},
+        )
     ]
 
 
