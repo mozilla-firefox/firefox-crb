@@ -3,14 +3,15 @@
     "color": {
       "@base": {
         "value": {
-          "default": "color-mix(in lch, currentColor 8%, transparent)",
+          "default": "{background.color.box.info}",
           "prefersContrast": "{background.color.canvas}"
         }
       },
       "vibrant": {
         "value": {
-          "light": "{color.violet.0}",
-          "dark": "{color.violet.90}"
+          "light": "{color.violet-desaturated.10}",
+          "dark": "{color.violet-desaturated.70}",
+          "forcedColors": "Canvas"
         }
       }
     }
@@ -21,16 +22,11 @@
     },
     "color": {
       "@base": {
+        "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
         "value": {
-          "default": "color-mix(in lch, currentColor 8%, transparent)",
+          "default": "color-mix(in lch, currentColor 12%, transparent)",
           "prefersContrast": "{border.color.@base}",
-          "nova": {
-            "comment": "color-mix with currentColor cannot be expressed in Figma",
-            "value": {
-              "default": "color-mix(in lch, currentColor 12%, transparent)",
-              "forcedColors": "CanvasText"
-            }
-          }
+          "forcedColors": "CanvasText"
         }
       }
     },
