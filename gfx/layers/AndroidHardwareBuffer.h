@@ -50,6 +50,11 @@ class AndroidHardwareBuffer
       gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
       uint64_t aUsage = kDefaultUsage);
 
+  // RGBA8 output for GPU rendering and SurfaceControl composition; no CPU
+  // access.
+  static already_AddRefed<AndroidHardwareBuffer> CreateForSurfaceControl(
+      gfx::IntSize aSize);
+
   virtual ~AndroidHardwareBuffer();
 
   // Serializes the AndroidHardwareBuffer to a file descriptor that can, if
