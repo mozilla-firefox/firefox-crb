@@ -7,7 +7,9 @@ requestLongerTimeout(2);
 
 add_task(async function test_download_languages_basic_flow() {
   const { cleanup, remoteClients, translationsSettingsTestUtils } =
-    await setupAboutPreferences(LANGUAGE_PAIRS, {});
+    await setupAboutPreferences(LANGUAGE_PAIRS, {
+      autoDownloadWasmFromRemoteSettings: false,
+    });
 
   const document = gBrowser.selectedBrowser.contentDocument;
 
@@ -117,6 +119,18 @@ add_task(async function test_download_languages_basic_flow() {
     ),
     expectedModelDownloads,
     "French models were downloaded."
+  );
+  is(
+    translationsSettingsTestUtils
+      .getDownloadRemoveButton("fr")
+      ?.getAttribute("type"),
+    "icon ghost",
+    "The language download remains in progress while the engine is pending."
+  );
+  Assert.deepEqual(
+    await remoteClients.translationsWasm.resolvePendingDownloads(1),
+    ["bergamot-translator"],
+    "The shared translation engine is downloaded before the first translation."
   );
   await Promise.all([
     downloadCompleted,
