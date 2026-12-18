@@ -2,11 +2,7 @@
   "main": {
     "content": {
       "width": {
-        "value": {
-          "brand": {
-            "default": "664px"
-          }
-        }
+        "value": "664px"
       }
     }
   },

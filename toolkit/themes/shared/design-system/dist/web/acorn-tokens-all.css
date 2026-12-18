@@ -482,8 +482,8 @@
     --info-bar-margin: 0;
 
     /** input **/
-    --input-background-color-disabled: var(--button-background-color-ghost-disabled);
     --input-background-color: var(--background-color-box);
+    --input-background-color-disabled: var(--button-background-color-ghost-disabled);
     --input-border: var(--border-width) solid var(--input-border-color);
     --input-border-color: var(--border-color-interactive);
     --input-border-color-disabled: var(--border-color-interactive-disabled);
