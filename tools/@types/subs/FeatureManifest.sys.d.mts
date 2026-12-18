@@ -7014,12 +7014,6 @@ export const FeatureManifest: {
                 enum: string[];
                 description: string;
             };
-            smartbarIntent: {
-                type: string;
-                fallbackPref: string;
-                enum: string[];
-                description: string;
-            };
         };
     };
     smartWindowAgentWatch: {
