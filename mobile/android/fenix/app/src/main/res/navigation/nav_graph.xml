@@ -208,6 +208,10 @@
         app:destination="@+id/aiControlsFragment"/>
 
     <action
+        android:id="@+id/action_global_firefoxLabsFragment"
+        app:destination="@id/firefoxLabsFragment" />
+
+    <action
         android:id="@+id/action_global_protections_dashboard"
         app:destination="@+id/global_protections_dashboard"/>
 
@@ -1204,7 +1208,18 @@
     </fragment>
     <fragment
         android:id="@+id/firefoxLabsFragment"
-        android:name="org.mozilla.fenix.settings.labs.FirefoxLabsFragment" />
+        android:name="org.mozilla.fenix.settings.labs.FirefoxLabsFragment">
+        <argument
+            android:name="slug"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="labAction"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
     <fragment
         android:id="@+id/linkSharingFragment"
         android:name="org.mozilla.fenix.settings.LinkSharingFragment" />
