@@ -198,8 +198,10 @@ void EarlyHintsService::Cancel(const nsACString& aReason) {
 }
 
 void EarlyHintsService::RegisterLinksAndGetConnectArgs(
-    dom::ContentParentId aCpId, nsTArray<EarlyHintConnectArgs>& aOutLinks) {
-  mOngoingEarlyHints->RegisterLinksAndGetConnectArgs(aCpId, aOutLinks);
+    dom::ContentParentId aCpId, uint64_t aBrowserId,
+    nsTArray<EarlyHintConnectArgs>& aOutLinks) {
+  mOngoingEarlyHints->RegisterLinksAndGetConnectArgs(aCpId, aBrowserId,
+                                                     aOutLinks);
 }
 
 void EarlyHintsService::Reset() {

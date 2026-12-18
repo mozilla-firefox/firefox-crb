@@ -100,11 +100,18 @@ bool OngoingEarlyHints::Add(const PreloadHashKey& aKey,
 }
 
 void OngoingEarlyHints::RegisterLinksAndGetConnectArgs(
-    dom::ContentParentId aCpId, nsTArray<EarlyHintConnectArgs>& aOutLinks) {
+    dom::ContentParentId aCpId, uint64_t aBrowserId,
+    nsTArray<EarlyHintConnectArgs>& aOutLinks) {
+  RefPtr<EarlyHintRegistrar> registrar = EarlyHintRegistrar::GetOrCreate();
   // register all channels before returning
   for (auto& preload : mPreloaders) {
     EarlyHintConnectArgs args;
-    if (preload->Register(aCpId, args)) {
+    if (!preload->Register(aCpId, args)) {
+      continue;
+    }
+    if (preload->IsDocumentHint()) {
+      registrar->AllowMatchByURL(args.earlyHintPreloaderId(), aBrowserId);
+    } else {
       aOutLinks.AppendElement(std::move(args));
     }
   }

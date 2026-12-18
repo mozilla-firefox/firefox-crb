@@ -52,9 +52,12 @@ class OngoingEarlyHints final {
 
   void CancelAll(const nsACString& aReason);
 
-  // registers all channels and returns the ids
+  // Registers all channels and returns the connect args of those content
+  // asks for by id.  Preloads the parent found in the document are instead
+  // matched by URL to the requests of the tab aBrowserId.
   void RegisterLinksAndGetConnectArgs(
-      dom::ContentParentId aCpId, nsTArray<EarlyHintConnectArgs>& aOutLinks);
+      dom::ContentParentId aCpId, uint64_t aBrowserId,
+      nsTArray<EarlyHintConnectArgs>& aOutLinks);
 
  private:
   ~OngoingEarlyHints() = default;
@@ -121,6 +124,10 @@ class EarlyHintPreloader final : public nsIStreamListener,
   // this preload. Preventing compromised content processes to access Early Hint
   // preloads from other origins
   bool IsFromContentParent(dom::ContentParentId aCpId) const;
+
+  // Whether the parent found the preload in the document rather than in a 103
+  // response.
+  bool IsDocumentHint() const { return !mInitiatorType.IsEmpty(); }
 
   // Returns true if the content channel request described by aURI and
   // aLoadInfo is the request this preload was started for.
