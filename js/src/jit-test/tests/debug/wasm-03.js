@@ -19,7 +19,7 @@ var source = s.source;
 
 assertEq(s.source, source);
 assertEq(source.introductionType, "wasm");
-assertEq(source.introductionScript, s);
+assertEq(source.introductionFilename, undefined);
 // Wasm sources shouldn't be considered source mapped.
 assertEq(!source.sourceMapURL, true);
 assertThrowsInstanceOf(() => source.sourceMapURL = 'foo', Error);

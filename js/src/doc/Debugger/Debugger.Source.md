@@ -225,19 +225,20 @@ one of the following values:
 
 **If the instance refers to WebAssembly code**, `"wasm"`.
 
-### `introductionScript`
+### `introductionFilename`
 **If the instance refers to JavaScript source**, and if this source was
-introduced by calling a function from debuggee code, then
-`introductionScript` is the [`Debugger.Script`][script] instance referring
-to the script containing that call. Otherwise, this is `undefined`.
+introduced by calling a function from script, then `introductionFilename` is
+the [`url`][script] of the script containing that call. Otherwise, this is
+`undefined`. For nested introductions, such as `eval` code calling `eval`, this
+is usually the filename of the outermost script.
 
 For the purposes of this accessor, assignments to accessor properties are
 treated as function calls. Thus, setting a DOM element's event handler IDL
 attribute by assigning to the corresponding JavaScript property creates a
-source whose `introductionScript` refers to the property assignment.
+source whose `introductionFilename` refers to the property assignment.
 
 Since a `<script>` element parsed from a web page's original HTML was not
-introduced by any scripted call, its source's `introductionScript`
+introduced by any scripted call, its source's `introductionFilename`
 accessor returns `undefined`.
 
 If a `<script>` element was dynamically inserted into a document, then this
@@ -249,19 +250,11 @@ node that was later inserted; or the like.
 
 Although the main script of a worker thread is introduced by a call to
 `Worker` or `SharedWorker`, this accessor always returns `undefined` on
-such script's sources. A worker's main script source and the call that
-created the worker are always in separate threads, but
-[`Debugger`][debugger-object] is an inherently single-threaded facility: its
-debuggees must all run in the same thread. Since the global that created the
-worker is in a different thread, it is guaranteed not to be a debuggee of
-the [`Debugger`][debugger-object] instance that owns this source; and thus
-the creating call is never "in debuggee code". Relating a worker to its
-creator, and other multi-threaded debugging concerns, are out of scope for
-[`Debugger`][debugger-object].
+such script's sources, because the worker's script loader doesn't record
+introduction information.
 
-**If the instance refers to WebAssembly code**, `introductionScript` is
-the [`Debugger.Script`][script] instance referring to the same underlying
-WebAssembly module.
+**If the instance refers to WebAssembly code**, `introductionFilename` is
+`undefined`.
 
 ## Function Properties of the Debugger.Source Prototype Object
 

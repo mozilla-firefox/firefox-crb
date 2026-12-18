@@ -13,8 +13,7 @@ function outerHandler(frame) {
   dbg.onDebuggerStatement = function (frame) {
     log += 'i';
     var source = frame.script.source;
-    var introScript = source.introductionScript;
-    assertEq(introScript, outerScript);
+    assertEq(source.introductionFilename, outerScript.url);
     assertEq(source.url, outerScript.url + " line 1234 > eval");
   };
 };
@@ -31,13 +30,14 @@ g.evaluate('debugger; "debugger;".replace(/.*/, eval);',
 assertEq(log, 'oi');
 
 
-// If the call takes place in another global, however, we don't record the
-// introduction script.
+// If the call takes place in another global, we still record the introduction
+// filename.
 log = '';
 dbg.onDebuggerStatement = function (frame) {
   log += 'd';
-  assertEq(frame.script.source.introductionScript, undefined);
+  assertEq(frame.script.source.introductionFilename, "introducer.js");
 };
-["debugger;"].map(g.eval);
-"debugger;".replace(/.*/, g.eval);
+evaluate(`["debugger;"].map(g.eval);
+          "debugger;".replace(/.*/, g.eval);`,
+         { fileName: "introducer.js" });
 assertEq(log, 'dd');
