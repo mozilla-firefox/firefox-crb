@@ -13,15 +13,17 @@ from gecko_taskgraph.util.partners import (
     should_publish_partner,
 )
 
+PARTNER_PUSH_KIND = "release-partner-beetmover-push-to-release"
+PARTNER_PUSH_LABEL = "firefox-partner-push-to-release"
 PARTNER_BEETMOVER_KINDS = (
     "release-partner-repack-beetmover",
     "release-partner-attribution-beetmover",
 )
 
 
-def record_partner_upload_tasks(partner_config, graph, label_to_taskid):
-    """Associate published config entries with the uploads actually scheduled by a graph."""
-    entries = {
+def _partners_needing_uploads(partner_config):
+    """Index published builds whose upload IDs have yet to be resolved."""
+    return {
         (kind, partner, subpartner): entry
         for kind, partner, subpartner, entry in get_partner_config_entries(
             partner_config
@@ -30,18 +32,43 @@ def record_partner_upload_tasks(partner_config, graph, label_to_taskid):
         and should_publish_partner(entry)
         and not entry.get("upload_tasks")
     }
+
+
+def _matching_partner_uploads(kind, payload, entries):
+    """Yield the selected builds uploaded by a single Beetmover task."""
+    for artifact in payload.get("upstreamArtifacts", []):
+        path = artifact.get("locale", "").split("/")
+        if len(path) < 6 or path[0] != "partner-repacks":
+            continue
+        key = (kind.removesuffix("-beetmover"), path[1], path[2])
+        entry = entries.get(key)
+        if entry and path[3] == f"v{entry['build_number']}":
+            yield key
+
+
+def filter_partner_upload_dependencies(config, dependencies):
+    """Keep upload labels only for selected builds without a saved task ID."""
+    entries = _partners_needing_uploads(config.params["release_partner_config"] or {})
+    for name, label in list(dependencies.items()):
+        task = config.kind_dependencies_tasks.get(label)
+        if not task or task.kind not in PARTNER_BEETMOVER_KINDS:
+            continue
+        if not entries or not any(
+            _matching_partner_uploads(task.kind, task.task["payload"], entries)
+        ):
+            del dependencies[name]
+
+
+def record_partner_upload_tasks(partner_config, graph, label_to_taskid):
+    """Associate published config entries with the uploads actually scheduled by a graph."""
+    entries = _partners_needing_uploads(partner_config)
     found = {key: set() for key in entries}
     for label, task in graph.items():
         if task["kind"] not in PARTNER_BEETMOVER_KINDS:
             continue
-        for artifact in task["task"]["payload"].get("upstreamArtifacts", []):
-            path = artifact.get("locale", "").split("/")
-            if len(path) < 6 or path[0] != "partner-repacks":
-                continue
-            key = (task["kind"].removesuffix("-beetmover"), path[1], path[2])
-            entry = entries.get(key)
-            if entry is None or path[3] != f"v{entry['build_number']}":
-                continue
+        for key in _matching_partner_uploads(
+            task["kind"], task["task"]["payload"], entries
+        ):
             if label not in label_to_taskid:
                 raise ValueError(
                     f"Partner upload {label} was not scheduled in its supplied graph"
