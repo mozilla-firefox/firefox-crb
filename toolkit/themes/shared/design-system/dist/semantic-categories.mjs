@@ -9,10 +9,17 @@ export const tokensTable = {
   "background-color": [
     {
       value: {
-        light: "var(--color-white)",
-        dark: "var(--color-gray-80)",
         prefersContrast: "var(--background-color-canvas)",
-        default: "light-dark(var(--color-white), var(--color-gray-80))",
+        brand: {
+          light: "var(--color-white)",
+          dark: "var(--color-gray-70)",
+          default: "light-dark(var(--color-white), var(--color-gray-70))",
+        },
+        platform: {
+          light: "var(--color-white)",
+          dark: "var(--color-gray-80)",
+          default: "light-dark(var(--color-white), var(--color-gray-80))",
+        },
       },
       name: "--background-color-box",
     },
@@ -20,9 +27,9 @@ export const tokensTable = {
       value: {
         prefersContrast: "var(--background-color-canvas)",
         brand: {
-          light: "var(--color-gray-20)",
-          dark: "var(--color-gray-80)",
-          default: "light-dark(var(--color-gray-20), var(--color-gray-80))",
+          light: "var(--color-gray-15)",
+          dark: "var(--color-gray-65)",
+          default: "light-dark(var(--color-gray-15), var(--color-gray-65))",
         },
         platform: {
           default: "color-mix(in srgb, currentColor 6%, transparent)",
@@ -34,9 +41,9 @@ export const tokensTable = {
       value: {
         prefersContrast: "Canvas",
         brand: {
-          light: "var(--color-white)",
-          dark: "var(--color-gray-90)",
-          default: "light-dark(var(--color-white), var(--color-gray-90))",
+          light: "var(--color-gray-05)",
+          dark: "var(--color-gray-85)",
+          default: "light-dark(var(--color-gray-05), var(--color-gray-85))",
         },
         platform: { default: "Canvas" },
       },
@@ -44,37 +51,37 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-red-0)",
-        dark: "var(--color-red-90)",
+        light: "var(--color-red-10)",
+        dark: "var(--color-red-70)",
         prefersContrast: "var(--background-color-canvas)",
-        default: "light-dark(var(--color-red-0), var(--color-red-90))",
+        default: "light-dark(var(--color-red-10), var(--color-red-70))",
       },
       name: "--background-color-critical",
     },
     {
       value: {
-        light: "var(--color-blue-0)",
-        dark: "var(--color-blue-90)",
+        light: "var(--color-violet-10)",
+        dark: "var(--color-violet-70)",
         prefersContrast: "var(--background-color-canvas)",
-        default: "light-dark(var(--color-blue-0), var(--color-blue-90))",
+        default: "light-dark(var(--color-violet-10), var(--color-violet-70))",
       },
       name: "--background-color-information",
     },
     {
       value: {
-        light: "var(--color-green-0)",
-        dark: "var(--color-green-90)",
+        light: "var(--color-green-10)",
+        dark: "var(--color-green-70)",
         prefersContrast: "var(--background-color-canvas)",
-        default: "light-dark(var(--color-green-0), var(--color-green-90))",
+        default: "light-dark(var(--color-green-10), var(--color-green-70))",
       },
       name: "--background-color-success",
     },
     {
       value: {
-        light: "var(--color-yellow-0)",
-        dark: "var(--color-yellow-90)",
+        light: "var(--color-yellow-10)",
+        dark: "var(--color-yellow-70)",
         prefersContrast: "var(--background-color-canvas)",
-        default: "light-dark(var(--color-yellow-0), var(--color-yellow-90))",
+        default: "light-dark(var(--color-yellow-10), var(--color-yellow-70))",
       },
       name: "--background-color-warning",
     },
@@ -96,34 +103,27 @@ export const tokensTable = {
       name: "--background-color-list-item-hover",
     },
     {
-      value: {
-        forcedColors: "ButtonFace",
-        brand: { default: "color-mix(in srgb, currentColor 7%, transparent)" },
-        nativeTheme: "color-mix(in srgb, currentColor 13%, transparent)",
-        platform: {
-          default: "color-mix(in srgb, currentColor 13%, transparent)",
-          browserTheme: {
-            light: "rgba(207, 207, 216, 0.33)",
-            dark: "rgba(0, 0, 0, 0.33)",
-            default:
-              "light-dark(rgba(207, 207, 216, 0.33), rgba(0, 0, 0, 0.33))",
-          },
-        },
-      },
+      value: { forcedColors: "ButtonFace", default: "transparent" },
       name: "--button-background-color",
     },
     {
       value: {
         forcedColors: "SelectedItemText",
-        brand: { default: "color-mix(in srgb, currentColor 14%, transparent)" },
+        brand: {
+          light: "var(--color-violet-desaturated-20)",
+          dark: "var(--color-violet-desaturated-50)",
+          default:
+            "light-dark(var(--color-violet-desaturated-20), var(--color-violet-desaturated-50))",
+        },
         nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
         platform: {
           default: "color-mix(in srgb, currentColor 17%, transparent)",
           browserTheme: {
-            light: "rgba(207, 207, 216, 0.66)",
-            dark: "rgba(207, 207, 216, 0.2)",
+            light:
+              "color-mix(in srgb, var(--color-accent-primary) 32%, transparent)",
+            dark: "color-mix(in srgb, var(--color-accent-primary) 55%, transparent)",
             default:
-              "light-dark(rgba(207, 207, 216, 0.66), rgba(207, 207, 216, 0.2))",
+              "light-dark(color-mix(in srgb, var(--color-accent-primary) 32%, transparent), color-mix(in srgb, var(--color-accent-primary) 55%, transparent))",
           },
         },
       },
@@ -132,14 +132,21 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "SelectedItemText",
-        brand: { default: "color-mix(in srgb, currentColor 21%, transparent)" },
+        brand: {
+          light: "var(--color-violet-desaturated-30)",
+          dark: "var(--color-violet-desaturated-40)",
+          default:
+            "light-dark(var(--color-violet-desaturated-30), var(--color-violet-desaturated-40))",
+        },
         nativeTheme: "color-mix(in srgb, currentColor 30%, transparent)",
         platform: {
           default: "color-mix(in srgb, currentColor 30%, transparent)",
           browserTheme: {
-            light: "rgb(207, 207, 216)",
-            dark: "rgba(207, 207, 216, 0.4)",
-            default: "light-dark(rgb(207, 207, 216), rgba(207, 207, 216, 0.4))",
+            light:
+              "color-mix(in srgb, var(--color-accent-primary) 50%, transparent)",
+            dark: "color-mix(in srgb, var(--color-accent-primary) 75%, transparent)",
+            default:
+              "light-dark(color-mix(in srgb, var(--color-accent-primary) 50%, transparent), color-mix(in srgb, var(--color-accent-primary) 75%, transparent))",
           },
         },
       },
@@ -175,8 +182,11 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--button-background-color-primary)",
-        forcedColors: "var(--button-text-color-disabled)",
+        forcedColors: "GrayText",
+        light: "var(--color-violet-desaturated-50)",
+        dark: "var(--color-violet-desaturated-40)",
+        default:
+          "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-40))",
       },
       name: "--button-background-color-primary-disabled",
     },
@@ -186,19 +196,19 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-red-60)",
+        light: "var(--color-red-50)",
         dark: "var(--color-red-30)",
         forcedColors: "var(--button-background-color-primary)",
-        default: "light-dark(var(--color-red-60), var(--color-red-30))",
+        default: "light-dark(var(--color-red-50), var(--color-red-30))",
       },
       name: "--button-background-color-destructive",
     },
     {
       value: {
-        light: "var(--color-red-80)",
+        light: "var(--color-red-70)",
         dark: "var(--color-red-10)",
         forcedColors: "var(--button-background-color-primary-active)",
-        default: "light-dark(var(--color-red-80), var(--color-red-10))",
+        default: "light-dark(var(--color-red-70), var(--color-red-10))",
       },
       name: "--button-background-color-destructive-active",
     },
@@ -211,10 +221,10 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-red-70)",
+        light: "var(--color-red-60)",
         dark: "var(--color-red-20)",
         forcedColors: "var(--button-background-color-primary-hover)",
-        default: "light-dark(var(--color-red-70), var(--color-red-20))",
+        default: "light-dark(var(--color-red-60), var(--color-red-20))",
       },
       name: "--button-background-color-destructive-hover",
     },
@@ -224,13 +234,13 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "transparent",
+        default: "var(--button-background-color)",
         forcedColors: "ButtonFace",
         brand: { forcedColors: "ButtonFace" },
         nativeTheme: "transparent",
         platform: {
           default: "transparent",
-          browserTheme: { default: "transparent" },
+          browserTheme: { default: "var(--button-background-color)" },
         },
       },
       name: "--button-background-color-ghost",
@@ -251,27 +261,48 @@ export const tokensTable = {
       name: "--button-background-color-ghost-hover",
     },
     {
-      value: "var(--button-background-color-ghost-active)",
+      value: "var(--button-background-color-selected)",
       name: "--button-background-color-ghost-selected",
     },
     {
-      value: "var(--button-background-color)",
+      value: {
+        light: "var(--color-gray-20)",
+        dark: "var(--color-gray-55)",
+        forcedColors: "var(--button-background-color)",
+        default: "light-dark(var(--color-gray-20), var(--color-gray-55))",
+      },
       name: "--button-background-color-muted",
     },
     {
-      value: "var(--button-background-color-active)",
+      value: {
+        light: "var(--color-gray-40)",
+        dark: "var(--color-gray-35)",
+        forcedColors: "var(--button-background-color-active)",
+        default: "light-dark(var(--color-gray-40), var(--color-gray-35))",
+      },
       name: "--button-background-color-muted-active",
     },
     {
-      value: "var(--button-background-color-hover)",
+      value: {
+        light: "var(--color-gray-30)",
+        dark: "var(--color-gray-45)",
+        forcedColors: "var(--button-background-color-hover)",
+        default: "light-dark(var(--color-gray-30), var(--color-gray-45))",
+      },
       name: "--button-background-color-muted-hover",
     },
     {
-      value: "var(--button-background-color-disabled)",
+      value: {
+        default: "var(--button-background-color-muted)",
+        forcedColors: "var(--button-background-color)",
+      },
       name: "--button-background-color-muted-disabled",
     },
     {
-      value: "var(--button-background-color-muted-active)",
+      value: {
+        default: "var(--button-background-color-muted-active)",
+        forcedColors: "var(--button-background-color-ghost-active)",
+      },
       name: "--button-background-color-muted-selected",
     },
     {
@@ -307,7 +338,10 @@ export const tokensTable = {
       name: "--button-background-color-menu-selected",
     },
     {
-      value: "var(--button-background-color-active)",
+      value: {
+        default: "var(--button-background-color-active)",
+        forcedColors: "SelectedItem",
+      },
       name: "--button-background-color-selected",
     },
     {
@@ -343,11 +377,14 @@ export const tokensTable = {
       value: "var(--color-accent-attention)",
       name: "--button-badge-background-color",
     },
-    { value: "transparent", name: "--button-split-separator-background-color" },
+    {
+      value: "var(--button-border-color)",
+      name: "--button-split-separator-background-color",
+    },
     { value: "var(--background-color-box)", name: "--card-background-color" },
     {
       value: {
-        default: "initial",
+        default: "var(--button-background-color)",
         forcedColors: "var(--button-background-color)",
       },
       name: "--card-header-background-color",
@@ -367,35 +404,26 @@ export const tokensTable = {
     {
       value: {
         nativeTheme: "Field",
+        default: "var(--background-color-box)",
         platform: {
           default: "Field",
-          browserTheme: {
-            light: "var(--color-white)",
-            dark: "#42414d",
-            default: "light-dark(var(--color-white), #42414d)",
-          },
+          browserTheme: { default: "var(--background-color-box)" },
         },
       },
       name: "--input-background-color",
     },
     {
-      value: { default: "var(--button-background-color-disabled)" },
+      value: "var(--button-background-color-ghost-disabled)",
       name: "--input-background-color-disabled",
     },
     {
       value: {
-        light: "var(--color-white)",
-        dark: "rgb(66, 65, 77)",
         nativeTheme: "Field",
         forcedColors: "Menu",
-        default: "light-dark(var(--color-white), rgb(66, 65, 77))",
+        default: "var(--popup-background-color)",
         platform: {
           default: "Field",
-          browserTheme: {
-            light: "var(--color-white)",
-            dark: "rgb(66, 65, 77)",
-            default: "light-dark(var(--color-white), rgb(66, 65, 77))",
-          },
+          browserTheme: { default: "var(--popup-background-color)" },
         },
       },
       name: "--panel-background-color",
@@ -451,8 +479,8 @@ export const tokensTable = {
         forcedColors: "AccentColor",
         brand: {
           light: "var(--color-gray-20)",
-          dark: "var(--color-gray-70)",
-          default: "light-dark(var(--color-gray-20), var(--color-gray-70))",
+          dark: "var(--color-gray-60)",
+          default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
         },
         platform: {
           default: "color-mix(in srgb, currentColor 10%, transparent)",
@@ -468,9 +496,9 @@ export const tokensTable = {
       value: {
         forcedColors: "var(--background-color-canvas)",
         brand: {
-          light: "#f0f0f4",
-          dark: "var(--color-gray-80)",
-          default: "light-dark(#f0f0f4, var(--color-gray-80))",
+          light: "var(--color-gray-20)",
+          dark: "var(--color-gray-65)",
+          default: "light-dark(var(--color-gray-20), var(--color-gray-65))",
         },
         platform: {
           light: "rgba(0, 0, 0, 0.05)",
@@ -482,20 +510,21 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "rgba(0, 0, 0, 0.05)",
-        dark: "var(--color-black-alpha-30)",
+        light: "var(--color-white-alpha-40)",
+        dark: "var(--color-black-alpha-20)",
         nativeTheme:
           "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
         prefersContrast: "Field",
-        default: "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
+        default:
+          "light-dark(var(--color-white-alpha-40), var(--color-black-alpha-20))",
         platform: {
           default:
             "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
           browserTheme: {
-            light: "rgba(0, 0, 0, 0.05)",
-            dark: "var(--color-black-alpha-30)",
+            light: "var(--color-white-alpha-40)",
+            dark: "var(--color-black-alpha-20)",
             default:
-              "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
+              "light-dark(var(--color-white-alpha-40), var(--color-black-alpha-20))",
           },
         },
       },
@@ -503,33 +532,30 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-white)",
-        dark: "rgb(66, 65, 77)",
-        nativeTheme: "Field",
-        default: "light-dark(var(--color-white), rgb(66, 65, 77))",
+        nativeTheme: "var(--panel-background-color)",
+        default: "var(--panel-background-color)",
+        prefersContrast: "var(--panel-background-color)",
+        forcedColors: "var(--popup-background-color)",
         platform: {
-          default: "Field",
-          browserTheme: {
-            light: "var(--color-white)",
-            dark: "rgb(66, 65, 77)",
-            default: "light-dark(var(--color-white), rgb(66, 65, 77))",
-          },
+          default: "var(--panel-background-color)",
+          browserTheme: { default: "var(--panel-background-color)" },
         },
       },
       name: "--toolbar-field-background-color-focus",
     },
     {
       value: {
-        light: "#f9f9fb",
-        dark: "rgb(43, 42, 51)",
+        light: "rgba(255, 255, 255, 0.4)",
+        dark: "rgba(0, 0, 0, 0.2)",
         nativeTheme: "color-mix(in srgb, -moz-dialog 85%, var(--color-white))",
-        default: "light-dark(#f9f9fb, rgb(43, 42, 51))",
+        forcedColors: "Canvas",
+        default: "light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.2))",
         platform: {
           default: "color-mix(in srgb, -moz-dialog 85%, var(--color-white))",
           browserTheme: {
-            light: "#f9f9fb",
-            dark: "rgb(43, 42, 51)",
-            default: "light-dark(#f9f9fb, rgb(43, 42, 51))",
+            light: "rgba(255, 255, 255, 0.4)",
+            dark: "rgba(0, 0, 0, 0.2)",
+            default: "light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.2))",
           },
         },
       },
@@ -552,13 +578,19 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "color-mix(in srgb, currentColor 17%, transparent)",
         forcedColors: "var(--button-background-color-ghost-hover)",
         nativeTheme: "var(--button-background-color-ghost-hover)",
+        light: "rgba(117, 102, 159, 0.25)",
+        dark: "rgba(182, 170, 217, 0.25)",
+        default:
+          "light-dark(rgba(117, 102, 159, 0.25), rgba(182, 170, 217, 0.25))",
         platform: {
           default: "var(--button-background-color-ghost-hover)",
           browserTheme: {
-            default: "color-mix(in srgb, currentColor 17%, transparent)",
+            light: "rgba(117, 102, 159, 0.25)",
+            dark: "rgba(182, 170, 217, 0.25)",
+            default:
+              "light-dark(rgba(117, 102, 159, 0.25), rgba(182, 170, 217, 0.25))",
           },
         },
       },
@@ -566,13 +598,19 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "color-mix(in srgb, currentColor 30%, transparent)",
         forcedColors: "var(--button-background-color-ghost-active)",
         nativeTheme: "var(--button-background-color-ghost-active)",
+        light: "rgba(117, 102, 159, 0.4)",
+        dark: "rgba(182, 170, 217, 0.4)",
+        default:
+          "light-dark(rgba(117, 102, 159, 0.4), rgba(182, 170, 217, 0.4))",
         platform: {
           default: "var(--button-background-color-ghost-active)",
           browserTheme: {
-            default: "color-mix(in srgb, currentColor 30%, transparent)",
+            light: "rgba(117, 102, 159, 0.4)",
+            dark: "rgba(182, 170, 217, 0.4)",
+            default:
+              "light-dark(rgba(117, 102, 159, 0.4), rgba(182, 170, 217, 0.4))",
           },
         },
       },
@@ -587,16 +625,16 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "rgb(234, 234, 237)",
-        dark: "var(--color-gray-90)",
+        light: "var(--color-white)",
+        dark: "var(--color-gray-70)",
         nativeTheme: "-moz-headerbar",
-        default: "light-dark(rgb(234, 234, 237), var(--color-gray-90))",
+        default: "light-dark(var(--color-white), var(--color-gray-70))",
         platform: {
           default: "-moz-headerbar",
           browserTheme: {
-            light: "rgb(234, 234, 237)",
-            dark: "var(--color-gray-90)",
-            default: "light-dark(rgb(234, 234, 237), var(--color-gray-90))",
+            light: "var(--color-white)",
+            dark: "var(--color-gray-70)",
+            default: "light-dark(var(--color-white), var(--color-gray-70))",
           },
         },
       },
@@ -604,11 +642,11 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--toolbox-background-color)",
+        default: "transparent",
         nativeTheme: "-moz-headerbarinactive",
         platform: {
           default: "-moz-headerbarinactive",
-          browserTheme: { default: "var(--toolbox-background-color)" },
+          browserTheme: { default: "transparent" },
         },
       },
       name: "--toolbox-background-color-inactive",
@@ -991,9 +1029,9 @@ export const tokensTable = {
     {
       value: {
         brand: {
-          light: "var(--color-gray-50)",
-          dark: "var(--color-gray-70)",
-          default: "light-dark(var(--color-gray-50), var(--color-gray-70))",
+          light: "var(--color-gray-30)",
+          dark: "var(--color-gray-40)",
+          default: "light-dark(var(--color-gray-30), var(--color-gray-40))",
         },
         prefersContrast: "CanvasText",
         platform: {
@@ -1010,7 +1048,7 @@ export const tokensTable = {
       value: {
         default: "color-mix(in srgb, currentColor 24%, transparent)",
         prefersContrast: "currentColor",
-        forcedColors: "ButtonText",
+        forcedColors: "CanvasText",
       },
       name: "--border-color-deemphasized",
     },
@@ -1018,35 +1056,36 @@ export const tokensTable = {
       value: {
         prefersContrast: "var(--text-color)",
         forcedColors: "ButtonText",
-        brand: {
-          light: "var(--color-gray-60)",
-          dark: "var(--color-gray-50)",
-          default: "light-dark(var(--color-gray-60), var(--color-gray-50))",
-        },
-        platform: {
-          default: "color-mix(in srgb, currentColor 15%, var(--color-gray-60))",
-        },
+        light: "var(--color-gray-45)",
+        dark: "var(--color-gray-40)",
+        default: "light-dark(var(--color-gray-45), var(--color-gray-40))",
       },
       name: "--border-color-interactive",
     },
     {
       value: {
-        default: "var(--border-color-interactive)",
         forcedColors: "SelectedItem",
+        light: "var(--color-gray-50)",
+        dark: "var(--color-gray-20)",
+        default: "light-dark(var(--color-gray-50), var(--color-gray-20))",
       },
       name: "--border-color-interactive-hover",
     },
     {
       value: {
-        default: "var(--border-color-interactive)",
         forcedColors: "ButtonText",
+        light: "var(--color-gray-50)",
+        dark: "var(--color-gray-15)",
+        default: "light-dark(var(--color-gray-50), var(--color-gray-15))",
       },
       name: "--border-color-interactive-active",
     },
     {
       value: {
-        default: "var(--border-color-interactive)",
         forcedColors: "GrayText",
+        light: "var(--color-gray-25)",
+        dark: "var(--color-gray-55)",
+        default: "light-dark(var(--color-gray-25), var(--color-gray-55))",
       },
       name: "--border-color-interactive-disabled",
     },
@@ -1059,18 +1098,23 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-red-70)",
+        light: "var(--color-red-50)",
         dark: "var(--color-red-20)",
         prefersContrast: "var(--border-color)",
-        default: "light-dark(var(--color-red-70), var(--color-red-20))",
+        default: "light-dark(var(--color-red-50), var(--color-red-20))",
       },
       name: "--border-color-error",
     },
     {
       value: {
-        default: "transparent",
+        default: "var(--color-accent-primary)",
         prefersContrast: "var(--button-text-color)",
         forcedColors: "var(--border-color-interactive)",
+        nativeTheme: "currentColor",
+        platform: {
+          default: "currentColor",
+          browserTheme: { default: "var(--color-accent-primary)" },
+        },
       },
       name: "--button-border-color",
     },
@@ -1083,7 +1127,7 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "transparent",
+        default: "var(--button-border-color-ghost)",
         forcedColors: "var(--button-border-color-primary)",
       },
       name: "--button-border-color-destructive",
@@ -1110,7 +1154,10 @@ export const tokensTable = {
       name: "--button-border-color-destructive-hover",
     },
     {
-      value: "var(--button-border-color-destructive-active)",
+      value: {
+        default: "var(--button-border-color-destructive)",
+        forcedColors: "var(--button-border-color-destructive-active)",
+      },
       name: "--button-border-color-destructive-selected",
     },
     {
@@ -1122,25 +1169,38 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--button-border-color)",
+        default: "transparent",
         prefersContrast: "var(--button-border-color)",
+        forcedColors: "var(--button-border-color)",
       },
       name: "--button-border-color-ghost",
     },
     {
-      value: { default: "var(--button-border-color-active)" },
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "var(--button-border-color-active)",
+      },
       name: "--button-border-color-ghost-active",
     },
     {
-      value: { default: "var(--button-border-color-disabled)" },
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "var(--button-border-color-disabled)",
+      },
       name: "--button-border-color-ghost-disabled",
     },
     {
-      value: { default: "var(--button-border-color-hover)" },
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "var(--button-border-color-hover)",
+      },
       name: "--button-border-color-ghost-hover",
     },
     {
-      value: "var(--button-border-color-ghost-active)",
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "var(--button-border-color-ghost-active)",
+      },
       name: "--button-border-color-ghost-selected",
     },
     {
@@ -1164,23 +1224,38 @@ export const tokensTable = {
       name: "--button-border-color-menu-selected",
     },
     {
-      value: "var(--button-border-color)",
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "var(--button-border-color)",
+      },
       name: "--button-border-color-muted",
     },
     {
-      value: "var(--button-border-color-active)",
+      value: {
+        default: "var(--button-border-color-muted)",
+        forcedColors: "var(--button-border-color-active)",
+      },
       name: "--button-border-color-muted-active",
     },
     {
-      value: "var(--button-border-color-hover)",
+      value: {
+        default: "var(--button-border-color-muted)",
+        forcedColors: "var(--button-border-color-hover)",
+      },
       name: "--button-border-color-muted-hover",
     },
     {
-      value: "var(--button-border-color-disabled)",
+      value: {
+        default: "var(--button-border-color-muted)",
+        forcedColors: "var(--button-border-color-disabled)",
+      },
       name: "--button-border-color-muted-disabled",
     },
     {
-      value: "var(--button-border-color-muted-active)",
+      value: {
+        default: "var(--button-border-color-muted)",
+        forcedColors: "var(--button-border-color-ghost-active)",
+      },
       name: "--button-border-color-muted-selected",
     },
     {
@@ -1191,7 +1266,10 @@ export const tokensTable = {
       name: "--button-border-color-hover",
     },
     {
-      value: { default: "transparent", forcedColors: "ButtonFace" },
+      value: {
+        default: "var(--button-border-color-ghost)",
+        forcedColors: "ButtonFace",
+      },
       name: "--button-border-color-primary",
     },
     {
@@ -1213,11 +1291,17 @@ export const tokensTable = {
       name: "--button-border-color-primary-hover",
     },
     {
-      value: "var(--button-border-color-primary-active)",
+      value: {
+        default: "var(--button-border-color-primary)",
+        forcedColors: "var(--button-border-color-primary-active)",
+      },
       name: "--button-border-color-primary-selected",
     },
     {
-      value: "var(--button-border-color-active)",
+      value: {
+        default: "var(--button-border-color)",
+        forcedColors: "var(--button-border-color-active)",
+      },
       name: "--button-border-color-selected",
     },
     {
@@ -1275,7 +1359,23 @@ export const tokensTable = {
     },
     { value: "var(--popup-border-color)", name: "--dialog-border-color" },
     {
-      value: { default: "var(--border-color-deemphasized)" },
+      value: {
+        light: "var(--color-violet-desaturated-20)",
+        dark: "var(--color-gray-60)",
+        nativeTheme: "var(--border-color-deemphasized)",
+        prefersContrast: "CanvasText",
+        default:
+          "light-dark(var(--color-violet-desaturated-20), var(--color-gray-60))",
+        platform: {
+          default: "var(--border-color-deemphasized)",
+          browserTheme: {
+            light: "var(--color-violet-desaturated-20)",
+            dark: "var(--color-gray-60)",
+            default:
+              "light-dark(var(--color-violet-desaturated-20), var(--color-gray-60))",
+          },
+        },
+      },
       name: "--info-bar-border-color",
     },
     { value: "var(--border-color-interactive)", name: "--input-border-color" },
@@ -1286,29 +1386,27 @@ export const tokensTable = {
     { value: "var(--popup-border-color)", name: "--panel-border-color" },
     {
       value: {
-        light: "rgb(240, 240, 244)",
-        dark: "rgb(82, 82, 94)",
         nativeTheme: "var(--border-color-deemphasized)",
-        default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
+        default: "var(--border-color-deemphasized)",
         platform: {
           default: "var(--border-color-deemphasized)",
-          browserTheme: {
-            light: "rgb(240, 240, 244)",
-            dark: "rgb(82, 82, 94)",
-            default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
-          },
+          browserTheme: { default: "var(--border-color-deemphasized)" },
         },
       },
       name: "--popup-border-color",
     },
     {
       value: {
-        default: "var(--card-border-color)",
+        default:
+          "var(--chrome-content-separator-color, var(--card-border-color))",
         nativeTheme: "-moz-sidebarborder",
         prefersContrast: "var(--card-border-color)",
         platform: {
           default: "-moz-sidebarborder",
-          browserTheme: { default: "var(--card-border-color)" },
+          browserTheme: {
+            default:
+              "var(--chrome-content-separator-color, var(--card-border-color))",
+          },
         },
       },
       name: "--sidebar-border-color",
@@ -1322,21 +1420,34 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--border-color-transparent)",
         nativeTheme: "var(--border-color-transparent)",
         prefersContrast: "var(--input-border-color)",
+        light: "var(--color-gray-20)",
+        dark: "var(--color-gray-60)",
+        forcedColors: "ButtonText",
+        default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
         platform: {
           default: "var(--border-color-transparent)",
-          browserTheme: { default: "var(--border-color-transparent)" },
+          browserTheme: {
+            light: "var(--color-gray-20)",
+            dark: "var(--color-gray-60)",
+            default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
+          },
         },
       },
       name: "--toolbar-field-border-color",
     },
     {
       value: {
-        default:
-          "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+        default: "var(--focus-outline-color)",
         prefersContrast: "var(--focus-outline-color)",
+        nativeTheme:
+          "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+        platform: {
+          default:
+            "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+          browserTheme: { default: "var(--focus-outline-color)" },
+        },
       },
       name: "--toolbar-field-border-color-focus",
     },
@@ -1493,13 +1604,12 @@ export const tokensTable = {
   ],
   "border-radius": [
     { value: "9999px", name: "--border-radius-circle" },
-    { value: "2px", name: "--border-radius-xsmall" },
-    { value: "4px", name: "--border-radius-small" },
-    { value: "8px", name: "--border-radius-medium" },
+    { value: "4px", name: "--border-radius-xsmall" },
+    { value: "8px", name: "--border-radius-small" },
+    { value: "12px", name: "--border-radius-medium" },
     { value: "16px", name: "--border-radius-large" },
-    { value: "0", name: "--border-radius-xlarge" },
-    { value: "0", name: "--border-radius-xxlarge" },
-    { value: "var(--border-radius-medium)", name: "--button-border-radius" },
+    { value: "24px", name: "--border-radius-xlarge" },
+    { value: "var(--border-radius-xlarge)", name: "--button-border-radius" },
     { value: "var(--border-radius-large)", name: "--card-border-radius" },
     {
       value: "var(--border-radius-medium)",
@@ -1512,16 +1622,19 @@ export const tokensTable = {
     { value: "var(--popup-border-radius)", name: "--dialog-border-radius" },
     { value: "var(--border-radius-medium)", name: "--input-border-radius" },
     {
-      value: { default: "var(--input-border-radius)" },
+      value: "var(--border-radius-circle)",
       name: "--input-search-border-radius",
     },
-    { value: "var(--border-radius-small)", name: "--link-border-radius-focus" },
     {
-      value: "var(--border-radius-small)",
+      value: "var(--border-radius-xsmall)",
+      name: "--link-border-radius-focus",
+    },
+    {
+      value: "var(--border-radius-large)",
       name: "--panel-menuitem-border-radius",
     },
     { value: "var(--popup-border-radius)", name: "--panel-border-radius" },
-    { value: "var(--border-radius-medium)", name: "--popup-border-radius" },
+    { value: "var(--border-radius-xlarge)", name: "--popup-border-radius" },
     {
       value: "var(--button-border-radius)",
       name: "--toolbarbutton-border-radius",
@@ -1598,7 +1711,7 @@ export const tokensTable = {
   ],
   "border-width": [
     { value: "1px", name: "--border-width" },
-    { value: "var(--border-width)", name: "--button-border-width-split" },
+    { value: "0", name: "--button-border-width-split" },
     { value: "var(--border-width)", name: "--card-border-width" },
     { value: "1px", name: "--badge-border-width" },
     { value: "var(--border-width)", name: "--box-border-width" },
@@ -1636,6 +1749,7 @@ export const tokensTable = {
       value: {
         light: "rgba(0, 0, 0, 0.15)",
         dark: "rgba(0, 0, 0, 0.2)",
+        forcedColors: "transparent",
         default: "light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.2))",
       },
       name: "--box-shadow-color-darker-layer-1",
@@ -1644,23 +1758,26 @@ export const tokensTable = {
       value: {
         light: "rgba(0, 0, 0, 0.2)",
         dark: "rgba(0, 0, 0, 0.4)",
+        forcedColors: "transparent",
         default: "light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.4))",
       },
       name: "--box-shadow-color-darker-layer-2",
     },
     {
       value: {
-        light: "rgba(0, 0, 0, 0.03)",
-        dark: "rgba(0, 0, 0, 0.15)",
-        default: "light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.15))",
+        light: "rgba(0, 0, 0, 0.02)",
+        dark: "rgba(0, 0, 0, 0.06)",
+        forcedColors: "transparent",
+        default: "light-dark(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.06))",
       },
       name: "--box-shadow-color-lighter-layer-1",
     },
     {
       value: {
-        light: "rgba(0, 0, 0, 0.05)",
-        dark: "rgba(0, 0, 0, 0.2)",
-        default: "light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2))",
+        light: "rgba(0, 0, 0, 0.04)",
+        dark: "rgba(0, 0, 0, 0.12)",
+        forcedColors: "transparent",
+        default: "light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.12))",
       },
       name: "--box-shadow-color-lighter-layer-2",
     },
@@ -1693,120 +1810,120 @@ export const tokensTable = {
     { value: "var(--box-shadow-level-1)", name: "--tab-box-shadow-selected" },
   ],
   color: [
-    { value: "#fbfbfe", name: "--color-gray-0" },
-    { value: "unset", name: "--color-gray-10" },
-    { value: "unset", name: "--color-gray-15" },
-    { value: "#f0f0f4", name: "--color-gray-20" },
-    { value: "unset", name: "--color-gray-25" },
-    { value: "#bac2ca", name: "--color-gray-30" },
-    { value: "unset", name: "--color-gray-35" },
-    { value: "unset", name: "--color-gray-40" },
-    { value: "unset", name: "--color-gray-45" },
-    { value: "#bfbfc9", name: "--color-gray-50" },
-    { value: "unset", name: "--color-gray-55" },
-    { value: "#8f8f9d", name: "--color-gray-60" },
-    { value: "unset", name: "--color-gray-65" },
-    { value: "#5b5b66", name: "--color-gray-70" },
-    { value: "unset", name: "--color-gray-75" },
-    { value: "#23222b", name: "--color-gray-80" },
-    { value: "unset", name: "--color-gray-85" },
-    { value: "#1c1b22", name: "--color-gray-90" },
+    { value: "#fcfbff", name: "--color-gray-0" },
+    { value: "#efedf2", name: "--color-gray-10" },
+    { value: "#e3e2e7", name: "--color-gray-15" },
+    { value: "#d6d5da", name: "--color-gray-20" },
+    { value: "#c7c6cb", name: "--color-gray-25" },
+    { value: "#b7b6ba", name: "--color-gray-30" },
+    { value: "#a6a4a9", name: "--color-gray-35" },
+    { value: "#949297", name: "--color-gray-40" },
+    { value: "#817f84", name: "--color-gray-45" },
+    { value: "#67666a", name: "--color-gray-50" },
+    { value: "#515054", name: "--color-gray-55" },
+    { value: "#3f3e42", name: "--color-gray-60" },
+    { value: "#312f33", name: "--color-gray-65" },
+    { value: "#252428", name: "--color-gray-70" },
+    { value: "#1d1b1f", name: "--color-gray-75" },
+    { value: "#171519", name: "--color-gray-80" },
+    { value: "#131215", name: "--color-gray-85" },
+    { value: "#121114", name: "--color-gray-90" },
     { value: "#15141a", name: "--color-gray-100" },
-    { value: "unset", name: "--color-gray-05" },
-    { value: "oklch(97% 0.05 15)", name: "--color-red-0" },
-    { value: "oklch(90% 0.1 15)", name: "--color-red-10" },
-    { value: "oklch(83% 0.14 15)", name: "--color-red-20" },
-    { value: "oklch(76% 0.17 15)", name: "--color-red-30" },
-    { value: "oklch(69% 0.19 15)", name: "--color-red-40" },
-    { value: "oklch(62% 0.21 15)", name: "--color-red-50" },
-    { value: "oklch(55% 0.21 15)", name: "--color-red-60" },
-    { value: "oklch(48% 0.2 15)", name: "--color-red-70" },
-    { value: "oklch(41% 0.17 15)", name: "--color-red-80" },
-    { value: "oklch(34% 0.14 15)", name: "--color-red-90" },
-    { value: "oklch(97% 0.05 50)", name: "--color-orange-0" },
-    { value: "oklch(90% 0.10 50)", name: "--color-orange-10" },
-    { value: "oklch(86% 0.14 50)", name: "--color-orange-20" },
-    { value: "oklch(79% 0.17 50)", name: "--color-orange-30" },
-    { value: "oklch(72% 0.19 50)", name: "--color-orange-40" },
-    { value: "oklch(65% 0.21 50)", name: "--color-orange-50" },
-    { value: "oklch(58% 0.21 50)", name: "--color-orange-60" },
-    { value: "oklch(48% 0.20 50)", name: "--color-orange-70" },
-    { value: "oklch(41% 0.17 50)", name: "--color-orange-80" },
-    { value: "oklch(34% 0.14 50)", name: "--color-orange-90" },
-    { value: "oklch(97% 0.05 90)", name: "--color-yellow-0" },
-    { value: "oklch(93% 0.1 90)", name: "--color-yellow-10" },
-    { value: "oklch(86% 0.14 90)", name: "--color-yellow-20" },
-    { value: "oklch(79% 0.2 90)", name: "--color-yellow-30" },
-    { value: "oklch(72% 0.22 90)", name: "--color-yellow-40" },
-    { value: "oklch(65% 0.24 90)", name: "--color-yellow-50" },
-    { value: "oklch(58% 0.24 90)", name: "--color-yellow-60" },
-    { value: "oklch(51% 0.23 90)", name: "--color-yellow-70" },
-    { value: "oklch(41% 0.2 90)", name: "--color-yellow-80" },
-    { value: "oklch(34% 0.17 90)", name: "--color-yellow-90" },
+    { value: "#f7f6fb", name: "--color-gray-05" },
+    { value: "#fcf2f3", name: "--color-red-0" },
+    { value: "#ffd9df", name: "--color-red-10" },
+    { value: "#ffb6bf", name: "--color-red-20" },
+    { value: "#ff8998", name: "--color-red-30" },
+    { value: "#ed566e", name: "--color-red-40" },
+    { value: "#c52d4f", name: "--color-red-50" },
+    { value: "#961e3d", name: "--color-red-60" },
+    { value: "#69172d", name: "--color-red-70" },
+    { value: "#42121f", name: "--color-red-80" },
+    { value: "#211014", name: "--color-red-90" },
+    { value: "#f8f0ec", name: "--color-orange-0" },
+    { value: "#ffdbc5", name: "--color-orange-10" },
+    { value: "#febd99", name: "--color-orange-20" },
+    { value: "#ff9565", name: "--color-orange-30" },
+    { value: "#f4682c", name: "--color-orange-40" },
+    { value: "#cd4208", name: "--color-orange-50" },
+    { value: "#9c2c05", name: "--color-orange-60" },
+    { value: "#701c07", name: "--color-orange-70" },
+    { value: "#461209", name: "--color-orange-80" },
+    { value: "#250e0b", name: "--color-orange-90" },
+    { value: "#f9f5e6", name: "--color-yellow-0" },
+    { value: "#fde8b5", name: "--color-yellow-10" },
+    { value: "#fbcc77", name: "--color-yellow-20" },
+    { value: "#f3a81e", name: "--color-yellow-30" },
+    { value: "#db820e", name: "--color-yellow-40" },
+    { value: "#b26100", name: "--color-yellow-50" },
+    { value: "#854800", name: "--color-yellow-60" },
+    { value: "#5f3100", name: "--color-yellow-70" },
+    { value: "#3e1d00", name: "--color-yellow-80" },
+    { value: "#270f00", name: "--color-yellow-90" },
     { value: "oklch(27% 0.13 90)", name: "--color-yellow-100" },
-    { value: "oklch(97% 0.05 145)", name: "--color-green-0" },
-    { value: "oklch(90% 0.1 145)", name: "--color-green-10" },
-    { value: "oklch(83% 0.14 145)", name: "--color-green-20" },
-    { value: "oklch(76% 0.17 145)", name: "--color-green-30" },
-    { value: "oklch(69% 0.19 145)", name: "--color-green-40" },
-    { value: "oklch(62% 0.21 145)", name: "--color-green-50" },
-    { value: "oklch(55% 0.21 145)", name: "--color-green-60" },
-    { value: "oklch(48% 0.2 145)", name: "--color-green-70" },
-    { value: "oklch(41% 0.17 145)", name: "--color-green-80" },
-    { value: "oklch(34% 0.14 145)", name: "--color-green-90" },
-    { value: "oklch(97% 0.05 205)", name: "--color-cyan-0" },
-    { value: "oklch(90% 0.07 205)", name: "--color-cyan-10" },
-    { value: "oklch(83% 0.11 205)", name: "--color-cyan-20" },
-    { value: "oklch(76% 0.14 205)", name: "--color-cyan-30" },
-    { value: "oklch(69% 0.19 205)", name: "--color-cyan-40" },
-    { value: "oklch(62% 0.21 205)", name: "--color-cyan-50" },
-    { value: "oklch(55% 0.21 205)", name: "--color-cyan-60" },
-    { value: "oklch(48% 0.2 205)", name: "--color-cyan-70" },
-    { value: "oklch(41% 0.17 205)", name: "--color-cyan-80" },
-    { value: "oklch(34% 0.14 205)", name: "--color-cyan-90" },
-    { value: "oklch(97% 0.05 260)", name: "--color-blue-0" },
-    { value: "oklch(90% 0.13 260)", name: "--color-blue-10" },
-    { value: "oklch(83% 0.17 260)", name: "--color-blue-20" },
-    { value: "oklch(76% 0.2 260)", name: "--color-blue-30" },
-    { value: "oklch(69% 0.22 260)", name: "--color-blue-40" },
-    { value: "oklch(62% 0.24 260)", name: "--color-blue-50" },
-    { value: "oklch(55% 0.24 260)", name: "--color-blue-60" },
-    { value: "oklch(48% 0.2 260)", name: "--color-blue-70" },
-    { value: "oklch(41% 0.17 260)", name: "--color-blue-80" },
-    { value: "oklch(34% 0.14 260)", name: "--color-blue-90" },
-    { value: "oklch(97% 0.05 290)", name: "--color-violet-0" },
-    { value: "oklch(90% 0.13 290)", name: "--color-violet-10" },
-    { value: "oklch(83% 0.17 290)", name: "--color-violet-20" },
-    { value: "oklch(76% 0.2 290)", name: "--color-violet-30" },
-    { value: "oklch(69% 0.22 290)", name: "--color-violet-40" },
-    { value: "oklch(62% 0.24 290)", name: "--color-violet-50" },
-    { value: "oklch(55% 0.24 290)", name: "--color-violet-60" },
-    { value: "oklch(48% 0.2 290)", name: "--color-violet-70" },
-    { value: "oklch(41% 0.17 290)", name: "--color-violet-80" },
-    { value: "oklch(34% 0.14 290)", name: "--color-violet-90" },
+    { value: "#ecf4f1", name: "--color-green-0" },
+    { value: "#c4f1e0", name: "--color-green-10" },
+    { value: "#90e3c6", name: "--color-green-20" },
+    { value: "#4acca6", name: "--color-green-30" },
+    { value: "#11ae84", name: "--color-green-40" },
+    { value: "#008865", name: "--color-green-50" },
+    { value: "#06674b", name: "--color-green-60" },
+    { value: "#004933", name: "--color-green-70" },
+    { value: "#003020", name: "--color-green-80" },
+    { value: "#001e12", name: "--color-green-90" },
+    { value: "#ebf4f5", name: "--color-cyan-0" },
+    { value: "#c3eef8", name: "--color-cyan-10" },
+    { value: "#8fddf0", name: "--color-cyan-20" },
+    { value: "#4cc4e1", name: "--color-cyan-30" },
+    { value: "#10a4ca", name: "--color-cyan-40" },
+    { value: "#0a809f", name: "--color-cyan-50" },
+    { value: "#066077", name: "--color-cyan-60" },
+    { value: "#034554", name: "--color-cyan-70" },
+    { value: "#002d38", name: "--color-cyan-80" },
+    { value: "#011c23", name: "--color-cyan-90" },
+    { value: "#ecf3f8", name: "--color-blue-0" },
+    { value: "#c5eafe", name: "--color-blue-10" },
+    { value: "#a2d3ff", name: "--color-blue-20" },
+    { value: "#7bb2ff", name: "--color-blue-30" },
+    { value: "#5a87fd", name: "--color-blue-40" },
+    { value: "#455fe7", name: "--color-blue-50" },
+    { value: "#3246b0", name: "--color-blue-60" },
+    { value: "#23327b", name: "--color-blue-70" },
+    { value: "#17214c", name: "--color-blue-80" },
+    { value: "#111524", name: "--color-blue-90" },
+    { value: "#f5ecff", name: "--color-violet-0" },
+    { value: "#eaddff", name: "--color-violet-10" },
+    { value: "#d4c1ff", name: "--color-violet-20" },
+    { value: "#b89cff", name: "--color-violet-30" },
+    { value: "#9871ff", name: "--color-violet-40" },
+    { value: "#764edd", name: "--color-violet-50" },
+    { value: "#5939a8", name: "--color-violet-60" },
+    { value: "#3e2976", name: "--color-violet-70" },
+    { value: "#271c48", name: "--color-violet-80" },
+    { value: "#161423", name: "--color-violet-90" },
     { value: "oklch(27% 0.1 290)", name: "--color-violet-100" },
     { value: "oklch(20% 0.05 290)", name: "--color-violet-110" },
-    { value: "oklch(97% 0.05 315)", name: "--color-purple-0" },
-    { value: "oklch(90% 0.1 315)", name: "--color-purple-10" },
-    { value: "oklch(83% 0.14 315)", name: "--color-purple-20" },
-    { value: "oklch(76% 0.17 315)", name: "--color-purple-30" },
-    { value: "oklch(69% 0.19 315)", name: "--color-purple-40" },
-    { value: "oklch(62% 0.21 315)", name: "--color-purple-50" },
-    { value: "oklch(55% 0.21 315)", name: "--color-purple-60" },
-    { value: "oklch(48% 0.2 315)", name: "--color-purple-70" },
-    { value: "oklch(41% 0.17 315)", name: "--color-purple-80" },
-    { value: "oklch(34% 0.14 315)", name: "--color-purple-90" },
+    { value: "#faebff", name: "--color-purple-0" },
+    { value: "#f6d7ff", name: "--color-purple-10" },
+    { value: "#e8b7ff", name: "--color-purple-20" },
+    { value: "#d490ff", name: "--color-purple-30" },
+    { value: "#b864ee", name: "--color-purple-40" },
+    { value: "#9540c8", name: "--color-purple-50" },
+    { value: "#702e98", name: "--color-purple-60" },
+    { value: "#4f216b", name: "--color-purple-70" },
+    { value: "#311842", name: "--color-purple-80" },
+    { value: "#1a1220", name: "--color-purple-90" },
     { value: "oklch(27% 0.1 315)", name: "--color-purple-100" },
-    { value: "oklch(97% 0.05 360)", name: "--color-pink-0" },
-    { value: "oklch(90% 0.1 360)", name: "--color-pink-10" },
-    { value: "oklch(83% 0.14 360)", name: "--color-pink-20" },
-    { value: "oklch(76% 0.17 360)", name: "--color-pink-30" },
-    { value: "oklch(69% 0.19 360)", name: "--color-pink-40" },
-    { value: "oklch(62% 0.21 360)", name: "--color-pink-50" },
-    { value: "oklch(55% 0.21 360)", name: "--color-pink-60" },
-    { value: "oklch(48% 0.2 360)", name: "--color-pink-70" },
-    { value: "oklch(41% 0.17 360)", name: "--color-pink-80" },
-    { value: "oklch(34% 0.14 360)", name: "--color-pink-90" },
+    { value: "#f7eff3", name: "--color-pink-0" },
+    { value: "#ffd5ee", name: "--color-pink-10" },
+    { value: "#ffb0e2", name: "--color-pink-20" },
+    { value: "#f585d3", name: "--color-pink-30" },
+    { value: "#db54bf", name: "--color-pink-40" },
+    { value: "#b32e9f", name: "--color-pink-50" },
+    { value: "#882078", name: "--color-pink-60" },
+    { value: "#5f1854", name: "--color-pink-70" },
+    { value: "#3c1334", name: "--color-pink-80" },
+    { value: "#1e111b", name: "--color-pink-90" },
     { value: "#ffffff", name: "--color-white" },
     { value: "oklch(1 0 0 / 10%)", name: "--color-white-alpha-10" },
     { value: "oklch(1 0 0 / 20%)", name: "--color-white-alpha-20" },
@@ -1827,29 +1944,30 @@ export const tokensTable = {
     { value: "oklch(0 0 0 / 70%)", name: "--color-black-alpha-70" },
     { value: "oklch(0 0 0 / 80%)", name: "--color-black-alpha-80" },
     { value: "oklch(0 0 0 / 90%)", name: "--color-black-alpha-90" },
-    { value: "unset", name: "--color-violet-desaturated-0" },
-    { value: "unset", name: "--color-violet-desaturated-10" },
-    { value: "unset", name: "--color-violet-desaturated-20" },
-    { value: "unset", name: "--color-violet-desaturated-30" },
-    { value: "unset", name: "--color-violet-desaturated-40" },
-    { value: "unset", name: "--color-violet-desaturated-50" },
-    { value: "unset", name: "--color-violet-desaturated-60" },
-    { value: "unset", name: "--color-violet-desaturated-70" },
-    { value: "unset", name: "--color-violet-desaturated-80" },
-    { value: "unset", name: "--color-violet-desaturated-90" },
+    { value: "#f2f0f8", name: "--color-violet-desaturated-0" },
+    { value: "#e7e1f8", name: "--color-violet-desaturated-10" },
+    { value: "#d2c8ec", name: "--color-violet-desaturated-20" },
+    { value: "#b6aad9", name: "--color-violet-desaturated-30" },
+    { value: "#9687c0", name: "--color-violet-desaturated-40" },
+    { value: "#75669f", name: "--color-violet-desaturated-50" },
+    { value: "#584a7d", name: "--color-violet-desaturated-60" },
+    { value: "#3e315f", name: "--color-violet-desaturated-70" },
+    { value: "#281d44", name: "--color-violet-desaturated-80" },
+    { value: "#180e30", name: "--color-violet-desaturated-90" },
     {
       value: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
+        light: "var(--color-violet-50)",
+        dark: "var(--color-violet-30)",
         nativeTheme: "AccentColor",
         forcedColors: "ButtonText",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+        default: "light-dark(var(--color-violet-50), var(--color-violet-30))",
         platform: {
           default: "AccentColor",
           browserTheme: {
-            light: "var(--color-blue-60)",
-            dark: "var(--color-cyan-30)",
-            default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+            light: "var(--color-violet-50)",
+            dark: "var(--color-violet-30)",
+            default:
+              "light-dark(var(--color-violet-50), var(--color-violet-30))",
           },
         },
       },
@@ -1858,17 +1976,18 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "SelectedItem",
-        light: "var(--color-blue-70)",
-        dark: "var(--color-cyan-20)",
+        light: "var(--color-violet-60)",
+        dark: "var(--color-violet-20)",
         nativeTheme:
           "color-mix(in srgb, black 10%, var(--color-accent-primary))",
-        default: "light-dark(var(--color-blue-70), var(--color-cyan-20))",
+        default: "light-dark(var(--color-violet-60), var(--color-violet-20))",
         platform: {
           default: "color-mix(in srgb, black 10%, var(--color-accent-primary))",
           browserTheme: {
-            light: "var(--color-blue-70)",
-            dark: "var(--color-cyan-20)",
-            default: "light-dark(var(--color-blue-70), var(--color-cyan-20))",
+            light: "var(--color-violet-60)",
+            dark: "var(--color-violet-20)",
+            default:
+              "light-dark(var(--color-violet-60), var(--color-violet-20))",
           },
         },
       },
@@ -1877,17 +1996,18 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "var(--color-accent-primary-hover)",
-        light: "var(--color-blue-80)",
-        dark: "var(--color-cyan-10)",
+        light: "var(--color-violet-70)",
+        dark: "var(--color-violet-10)",
         nativeTheme:
           "color-mix(in srgb, black 20%, var(--color-accent-primary))",
-        default: "light-dark(var(--color-blue-80), var(--color-cyan-10))",
+        default: "light-dark(var(--color-violet-70), var(--color-violet-10))",
         platform: {
           default: "color-mix(in srgb, black 20%, var(--color-accent-primary))",
           browserTheme: {
-            light: "var(--color-blue-80)",
-            dark: "var(--color-cyan-10)",
-            default: "light-dark(var(--color-blue-80), var(--color-cyan-10))",
+            light: "var(--color-violet-70)",
+            dark: "var(--color-violet-10)",
+            default:
+              "light-dark(var(--color-violet-70), var(--color-violet-10))",
           },
         },
       },
@@ -1896,16 +2016,12 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "SelectedItem",
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
         nativeTheme: "SelectedItem",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+        default: "var(--button-background-color-primary-active)",
         platform: {
           default: "SelectedItem",
           browserTheme: {
-            light: "var(--color-blue-60)",
-            dark: "var(--color-cyan-30)",
-            default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+            default: "var(--button-background-color-primary-active)",
           },
         },
       },
@@ -1914,16 +2030,17 @@ export const tokensTable = {
     {
       value: {
         prefersContrast: "AccentColor",
-        light: "#2ac3a2",
-        dark: "#54ffbd",
+        light: "var(--color-green-50)",
+        dark: "var(--color-green-20)",
         nativeTheme: "AccentColor",
-        default: "light-dark(#2ac3a2, #54ffbd)",
+        forcedColors: "AccentColor",
+        default: "light-dark(var(--color-green-50), var(--color-green-20))",
         platform: {
           default: "AccentColor",
           browserTheme: {
-            light: "#2ac3a2",
-            dark: "#54ffbd",
-            default: "light-dark(#2ac3a2, #54ffbd)",
+            light: "var(--color-green-50)",
+            dark: "var(--color-green-20)",
+            default: "light-dark(var(--color-green-50), var(--color-green-20))",
           },
         },
       },
@@ -1989,14 +2106,17 @@ export const tokensTable = {
       name: "--focus-outline-color",
     },
     {
-      value: { default: "transparent", forcedColors: "ButtonText" },
+      value: {
+        default: "transparent",
+        forcedColors: "var(--button-border-color)",
+      },
       name: "--toolbarbutton-outline-color",
     },
     {
       value: {
         default: "transparent",
         prefersContrast: "currentColor",
-        forcedColors: "SelectedItem",
+        forcedColors: "var(--button-border-color-hover)",
       },
       name: "--toolbarbutton-outline-color-hover",
     },
@@ -2004,7 +2124,7 @@ export const tokensTable = {
       value: {
         default: "transparent",
         prefersContrast: "currentColor",
-        forcedColors: "ButtonText",
+        forcedColors: "var(--button-border-color-active)",
       },
       name: "--toolbarbutton-outline-color-active",
     },
@@ -2017,7 +2137,7 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--toolbarbutton-outline-color)",
+        default: "transparent",
         forcedColors: "var(--button-border-color-disabled)",
       },
       name: "--toolbarbutton-outline-color-disabled",
@@ -2030,10 +2150,7 @@ export const tokensTable = {
     },
     { value: "2px", name: "--focus-outline-offset" },
     { value: "1px", name: "--link-focus-outline-offset" },
-    {
-      value: "calc(-1 * var(--border-width))",
-      name: "--toolbarbutton-outline-offset",
-    },
+    { value: "-1px", name: "--toolbarbutton-outline-offset" },
     {
       value: "var(--focus-outline-offset)",
       name: "--page-nav-focus-outline-offset",
@@ -2191,10 +2308,7 @@ export const tokensTable = {
     { value: "var(--size-item-small)", name: "--input-height" },
     { value: "var(--button-min-height)", name: "--input-min-height" },
     { value: "var(--size-item-small)", name: "--input-width" },
-    {
-      value: { brand: { default: "664px" } },
-      name: "--page-main-content-width",
-    },
+    { value: "664px", name: "--page-main-content-width" },
     { value: "initial", name: "--panel-width" },
     { value: "75vw", name: "--sidebar-max-width" },
     { value: "14em", name: "--sidebar-min-width" },
@@ -2252,7 +2366,7 @@ export const tokensTable = {
     { value: "1rem", name: "--space-large" },
     { value: "1.5rem", name: "--space-xlarge" },
     { value: "2rem", name: "--space-xxlarge" },
-    { value: "var(--space-xxsmall)", name: "--button-gap-split" },
+    { value: "0", name: "--button-gap-split" },
     {
       value: "var(--button-padding-block) var(--button-padding-inline)",
       name: "--button-padding",
@@ -2262,10 +2376,7 @@ export const tokensTable = {
     { value: "var(--space-xxsmall)", name: "--button-padding-block-small" },
     { value: "var(--space-large)", name: "--button-padding-inline" },
     { value: "var(--space-xlarge)", name: "--button-padding-inline-large" },
-    {
-      value: "var(--button-padding-inline)",
-      name: "--button-padding-inline-small",
-    },
+    { value: "var(--space-medium)", name: "--button-padding-inline-small" },
     { value: "0", name: "--button-padding-icon" },
     { value: "var(--space-small)", name: "--card-cover-image-padding" },
     {
@@ -2274,12 +2385,12 @@ export const tokensTable = {
     },
     { value: "var(--space-large)", name: "--card-padding" },
     { value: "var(--space-small)", name: "--card-padding-compact" },
-    { value: "var(--card-padding)", name: "--card-gap" },
+    { value: "var(--space-medium)", name: "--card-gap" },
     { value: "var(--space-small)", name: "--card-gap-compact" },
     { value: "var(--space-small)", name: "--card-gap-article" },
     { value: "var(--space-small)", name: "--checkbox-margin-inline" },
     { value: "var(--space-large)", name: "--dialog-padding" },
-    { value: { default: "4px" }, name: "--info-bar-margin" },
+    { value: "0", name: "--info-bar-margin" },
     { value: { brand: { default: "64px" } }, name: "--page-space-block-start" },
     {
       value: "0 var(--panel-menuitem-margin-inline)",
@@ -2303,7 +2414,7 @@ export const tokensTable = {
     },
     { value: "4px", name: "--panel-separator-padding-block" },
     { value: "8px", name: "--panel-separator-padding-inline" },
-    { value: "8px", name: "--toolbar-padding-inline" },
+    { value: "6px", name: "--toolbar-padding-inline" },
     { value: "2px", name: "--toolbarbutton-badge-padding-inline" },
     { value: "1px", name: "--toolbarbutton-badge-padding-block-end" },
     { value: "2px", name: "--toolbarbutton-padding-outer" },
@@ -2446,12 +2557,20 @@ export const tokensTable = {
     {
       value: {
         prefersContrast: "CanvasText",
-        brand: {
-          light: "var(--color-gray-100)",
-          dark: "var(--color-gray-0)",
-          default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+        light: "var(--color-violet-desaturated-90)",
+        dark: "var(--color-violet-desaturated-0)",
+        nativeTheme: "currentColor",
+        default:
+          "light-dark(var(--color-violet-desaturated-90), var(--color-violet-desaturated-0))",
+        platform: {
+          default: "currentColor",
+          browserTheme: {
+            light: "var(--color-violet-desaturated-90)",
+            dark: "var(--color-violet-desaturated-0)",
+            default:
+              "light-dark(var(--color-violet-desaturated-90), var(--color-violet-desaturated-0))",
+          },
         },
-        platform: { default: "currentColor" },
       },
       name: "--text-color",
     },
@@ -2471,10 +2590,10 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-red-70)",
+        light: "var(--color-red-50)",
         dark: "var(--color-red-20)",
         prefersContrast: "inherit",
-        default: "light-dark(var(--color-red-70), var(--color-red-20))",
+        default: "light-dark(var(--color-red-50), var(--color-red-20))",
       },
       name: "--text-color-error",
     },
@@ -2483,8 +2602,8 @@ export const tokensTable = {
         forcedColors: "SelectedItemText",
         brand: {
           light: "var(--color-white)",
-          dark: "var(--color-gray-100)",
-          default: "light-dark(var(--color-white), var(--color-gray-100))",
+          dark: "var(--color-gray-55)",
+          default: "light-dark(var(--color-white), var(--color-gray-55))",
         },
         platform: { default: "SelectedItemText" },
       },
@@ -2500,18 +2619,16 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "ButtonText",
-        brand: {
-          light: "var(--color-gray-100)",
-          dark: "var(--color-gray-0)",
-          default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
-        },
         nativeTheme: "currentColor",
+        light: "var(--color-violet-90)",
+        dark: "var(--color-gray-0)",
+        default: "light-dark(var(--color-violet-90), var(--color-gray-0))",
         platform: {
           default: "currentColor",
           browserTheme: {
-            light: "rgb(21, 20, 26)",
-            dark: "rgb(251, 251, 254)",
-            default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
+            light: "var(--color-violet-90)",
+            dark: "var(--color-gray-0)",
+            default: "light-dark(var(--color-violet-90), var(--color-gray-0))",
           },
         },
       },
@@ -2527,9 +2644,10 @@ export const tokensTable = {
     {
       value: {
         light: "var(--color-white)",
-        dark: "var(--color-gray-100)",
+        dark: "var(--button-text-color-primary)",
         forcedColors: "var(--button-text-color-primary)",
-        default: "light-dark(var(--color-white), var(--color-gray-100))",
+        default:
+          "light-dark(var(--color-white), var(--button-text-color-primary))",
       },
       name: "--button-text-color-destructive",
     },
@@ -2543,7 +2661,7 @@ export const tokensTable = {
     {
       value: {
         default: "var(--button-text-color-destructive)",
-        forcedColors: "var(--button-text-color-primary-disabled)",
+        forcedColors: "var(--button-text-color-primary)",
       },
       name: "--button-text-color-destructive-disabled",
     },
@@ -2555,7 +2673,13 @@ export const tokensTable = {
       name: "--button-text-color-destructive-hover",
     },
     {
-      value: "var(--button-text-color-destructive-active)",
+      value: {
+        light: "var(--button-text-color-destructive)",
+        dark: "var(--button-text-color-destructive-active)",
+        forcedColors: "var(--button-text-color-destructive-active)",
+        default:
+          "light-dark(var(--button-text-color-destructive), var(--button-text-color-destructive-active))",
+      },
       name: "--button-text-color-destructive-selected",
     },
     {
@@ -2564,15 +2688,19 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "currentColor",
         prefersContrast: "var(--button-text-color)",
         forcedColors: "var(--button-text-color)",
+        brand: {
+          default: "var(--button-text-color)",
+          forcedColors: "ButtonText",
+        },
+        platform: { default: "currentColor" },
       },
       name: "--button-text-color-ghost",
     },
     {
       value: {
-        default: "currentColor",
+        default: "var(--button-text-color-ghost)",
         prefersContrast: "var(--button-text-color-active)",
         forcedColors: "var(--button-text-color-active)",
       },
@@ -2580,39 +2708,61 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "currentColor",
         prefersContrast: "currentColor",
         forcedColors: "var(--button-text-color-disabled)",
+        brand: { default: "var(--button-text-color-ghost)" },
+        platform: { default: "currentColor" },
       },
       name: "--button-text-color-ghost-disabled",
     },
     {
       value: {
-        default: "currentColor",
+        default: "var(--button-text-color-ghost)",
         prefersContrast: "var(--button-text-color-hover)",
-        forcedColors: "var(--button-text-color-hover)",
+        forcedColors: "var(--button-text-color-ghost-active)",
       },
       name: "--button-text-color-ghost-hover",
     },
     {
-      value: { default: "var(--button-text-color-ghost-active)" },
+      value: {
+        default: "var(--button-text-color-ghost-active)",
+        forcedColors: "var(--button-text-color-selected)",
+      },
       name: "--button-text-color-ghost-selected",
     },
-    { value: "var(--button-text-color)", name: "--button-text-color-muted" },
     {
-      value: "var(--button-text-color-active)",
+      value: {
+        default: "var(--button-text-color)",
+        forcedColors: "ButtonText",
+      },
+      name: "--button-text-color-muted",
+    },
+    {
+      value: {
+        default: "var(--button-text-color-muted)",
+        forcedColors: "var(--button-text-color-active)",
+      },
       name: "--button-text-color-muted-active",
     },
     {
-      value: "var(--button-text-color-hover)",
+      value: {
+        default: "var(--button-text-color-muted)",
+        forcedColors: "var(--button-text-color-ghost-active)",
+      },
       name: "--button-text-color-muted-hover",
     },
     {
-      value: "var(--button-text-color-disabled)",
+      value: {
+        default: "var(--button-text-color-muted)",
+        forcedColors: "GrayText",
+      },
       name: "--button-text-color-muted-disabled",
     },
     {
-      value: "var(--button-text-color-muted-active)",
+      value: {
+        default: "var(--button-text-color-muted-active)",
+        forcedColors: "var(--button-text-color-ghost-active)",
+      },
       name: "--button-text-color-muted-selected",
     },
     {
@@ -2666,25 +2816,26 @@ export const tokensTable = {
     {
       value: {
         forcedColors: "ButtonFace",
-        brand: {
-          light: "var(--color-white)",
-          dark: "var(--color-gray-100)",
-          default: "light-dark(var(--color-white), var(--color-gray-100))",
-        },
         nativeTheme: "AccentColorText",
+        light: "var(--color-white)",
+        dark: "var(--color-gray-70)",
+        default: "light-dark(var(--color-white), var(--color-gray-70))",
         platform: {
           default: "AccentColorText",
           browserTheme: {
-            light: "rgb(251, 251, 254)",
-            dark: "rgb(43, 42, 51)",
-            default: "light-dark(rgb(251, 251, 254), rgb(43, 42, 51))",
+            light: "var(--color-white)",
+            dark: "var(--color-gray-70)",
+            default: "light-dark(var(--color-white), var(--color-gray-70))",
           },
         },
       },
       name: "--button-text-color-primary",
     },
     {
-      value: "var(--button-text-color-primary-hover)",
+      value: {
+        default: "var(--button-text-color-primary)",
+        forcedColors: "var(--button-text-color-primary-hover)",
+      },
       name: "--button-text-color-primary-active",
     },
     {
@@ -2703,7 +2854,10 @@ export const tokensTable = {
       name: "--button-text-color-primary-selected",
     },
     {
-      value: "var(--button-text-color-active)",
+      value: {
+        default: "var(--button-text-color)",
+        forcedColors: "SelectedItemText",
+      },
       name: "--button-text-color-selected",
     },
     {
@@ -2807,23 +2961,17 @@ export const tokensTable = {
     { value: "inherit", name: "--panel-footer-text-color" },
     {
       value: {
-        light: "var(--color-black)",
-        dark: "rgb(251, 251, 254)",
         nativeTheme: "FieldText",
         forcedColors: "MenuText",
-        default: "light-dark(var(--color-black), rgb(251, 251, 254))",
+        default: "var(--popup-text-color)",
         platform: {
           default: "FieldText",
-          browserTheme: {
-            light: "var(--color-black)",
-            dark: "rgb(251, 251, 254)",
-            default: "light-dark(var(--color-black), rgb(251, 251, 254))",
-          },
+          browserTheme: { default: "var(--popup-text-color)" },
         },
       },
       name: "--panel-text-color",
     },
-    { value: { default: "var(--text-color)" }, name: "--popup-text-color" },
+    { value: "var(--text-color)", name: "--popup-text-color" },
     {
       value: {
         light: "rgb(21, 20, 26)",
@@ -2847,17 +2995,20 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-gray-100)",
-        dark: "var(--color-gray-0)",
+        light: "var(--color-violet-desaturated-70)",
+        dark: "var(--color-violet-desaturated-10)",
         nativeTheme: "inherit",
         prefersContrast: "FieldText",
-        default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+        forcedColors: "FieldText",
+        default:
+          "light-dark(var(--color-violet-desaturated-70), var(--color-violet-desaturated-10))",
         platform: {
           default: "inherit",
           browserTheme: {
-            light: "var(--color-gray-100)",
-            dark: "var(--color-gray-0)",
-            default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+            light: "var(--color-violet-desaturated-70)",
+            dark: "var(--color-violet-desaturated-10)",
+            default:
+              "light-dark(var(--color-violet-desaturated-70), var(--color-violet-desaturated-10))",
           },
         },
       },
@@ -2865,17 +3016,13 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-black)",
-        dark: "var(--color-gray-0)",
-        nativeTheme: "FieldText",
-        default: "light-dark(var(--color-black), var(--color-gray-0))",
+        nativeTheme: "var(--panel-text-color)",
+        default: "var(--toolbar-field-text-color)",
+        prefersContrast: "var(--panel-text-color)",
+        forcedColors: "var(--popup-text-color)",
         platform: {
-          default: "FieldText",
-          browserTheme: {
-            light: "var(--color-black)",
-            dark: "var(--color-gray-0)",
-            default: "light-dark(var(--color-black), var(--color-gray-0))",
-          },
+          default: "var(--panel-text-color)",
+          browserTheme: { default: "var(--toolbar-field-text-color)" },
         },
       },
       name: "--toolbar-field-text-color-focus",
@@ -2899,17 +3046,11 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-gray-100)",
-        dark: "var(--color-gray-0)",
         nativeTheme: "-moz-headerbartext",
-        default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+        default: "var(--text-color)",
         platform: {
           default: "-moz-headerbartext",
-          browserTheme: {
-            light: "var(--color-gray-100)",
-            dark: "var(--color-gray-0)",
-            default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
-          },
+          browserTheme: { default: "var(--text-color)" },
         },
       },
       name: "--toolbox-text-color",
@@ -2925,7 +3066,10 @@ export const tokensTable = {
       },
       name: "--toolbox-text-color-inactive",
     },
-    { value: "currentColor", name: "--toolbox-text-color-current" },
+    {
+      value: "var(--toolbox-text-color)",
+      name: "--toolbox-text-color-current",
+    },
     {
       value: { default: "var(--text-color)", forcedColors: "CanvasText" },
       name: "--badge-text-color",
@@ -3159,13 +3303,39 @@ export const tokensTable = {
     { value: "center", name: "--button-content-alignment" },
     { value: "cover", name: "--card-cover-image-object-fit-default" },
     { value: "center", name: "--card-cover-image-object-position-default" },
-    { value: { default: "unset" }, name: "--toolbox-background-gradient" },
     {
-      value: { default: "unset" },
+      value: {
+        default:
+          "linear-gradient(96deg, color-mix(var(--toolbox-background-gradient-leading) 50%, transparent) 39.84%, color-mix(var(--toolbox-background-gradient-trailing) 50%, transparent) 101.72%)",
+        nativeTheme: "image(transparent)",
+        forcedColors: "image(transparent)",
+        platform: {
+          default: "image(transparent)",
+          browserTheme: {
+            default:
+              "linear-gradient(96deg, color-mix(var(--toolbox-background-gradient-leading) 50%, transparent) 39.84%, color-mix(var(--toolbox-background-gradient-trailing) 50%, transparent) 101.72%)",
+          },
+        },
+      },
+      name: "--toolbox-background-gradient",
+    },
+    {
+      value: {
+        light: "var(--color-violet-10)",
+        dark: "var(--color-violet-desaturated-70)",
+        forcedColors: "Canvas",
+        default:
+          "light-dark(var(--color-violet-10), var(--color-violet-desaturated-70))",
+      },
       name: "--toolbox-background-gradient-leading",
     },
     {
-      value: { default: "unset" },
+      value: {
+        light: "var(--color-orange-10)",
+        dark: "var(--color-orange-70)",
+        forcedColors: "Canvas",
+        default: "light-dark(var(--color-orange-10), var(--color-orange-70))",
+      },
       name: "--toolbox-background-gradient-trailing",
     },
     { value: "flex-start", name: "--message-bar-icon-container-align-items" },
@@ -3543,65 +3713,72 @@ export const tokensTable = {
     { value: "var(--button-icon-fill)", name: "--button-icon-stroke" },
     {
       value: {
-        light: "var(--color-gray-70)",
-        dark: "var(--color-gray-0)",
         prefersContrast: "var(--text-color)",
-        default: "light-dark(var(--color-gray-70), var(--color-gray-0))",
+        default: "var(--text-color)",
       },
       name: "--icon-color",
     },
-    { value: "unset", name: "--icon-color-accent-primary-desaturated" },
     {
       value: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-blue-20)",
+        light: "var(--color-violet-desaturated-60)",
+        dark: "var(--color-violet-desaturated-40)",
+        forcedColors: "CanvasText",
+        default:
+          "light-dark(var(--color-violet-desaturated-60), var(--color-violet-desaturated-40))",
+      },
+      name: "--icon-color-accent-primary-desaturated",
+    },
+    {
+      value: {
+        light: "var(--color-violet-50)",
+        dark: "var(--color-violet-20)",
         prefersContrast: "var(--icon-color)",
-        default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+        default: "light-dark(var(--color-violet-50), var(--color-violet-20))",
       },
       name: "--icon-color-information",
     },
     {
       value: {
-        light: "var(--color-green-60)",
+        light: "var(--color-green-50)",
         dark: "var(--color-green-20)",
         prefersContrast: "var(--icon-color)",
-        default: "light-dark(var(--color-green-60), var(--color-green-20))",
+        default: "light-dark(var(--color-green-50), var(--color-green-20))",
       },
       name: "--icon-color-success",
     },
     {
       value: {
-        light: "var(--color-yellow-60)",
+        light: "var(--color-yellow-50)",
         dark: "var(--color-yellow-20)",
         prefersContrast: "var(--icon-color)",
-        default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+        default: "light-dark(var(--color-yellow-50), var(--color-yellow-20))",
       },
       name: "--icon-color-warning",
     },
     {
       value: {
-        light: "var(--color-red-60)",
+        light: "var(--color-red-50)",
         dark: "var(--color-red-20)",
         prefersContrast: "var(--icon-color)",
-        default: "light-dark(var(--color-red-60), var(--color-red-20))",
+        default: "light-dark(var(--color-red-50), var(--color-red-20))",
       },
       name: "--icon-color-critical",
     },
     {
       value: {
-        light: "color-mix(in srgb, currentColor 69%, transparent)",
-        dark: "currentColor",
+        light: "var(--color-violet-desaturated-50)",
+        dark: "var(--color-violet-desaturated-10)",
         nativeTheme: "currentColor",
         forcedColors: "var(--button-text-color)",
         default:
-          "light-dark(color-mix(in srgb, currentColor 69%, transparent), currentColor)",
+          "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-10))",
         platform: {
           default: "currentColor",
           browserTheme: {
-            light: "color-mix(in srgb, currentColor 69%, transparent)",
-            dark: "currentColor",
+            light: "var(--color-violet-desaturated-50)",
+            dark: "var(--color-violet-desaturated-10)",
             default:
-              "light-dark(color-mix(in srgb, currentColor 69%, transparent), currentColor)",
+              "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-10))",
           },
         },
       },
@@ -3630,17 +3807,11 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
         nativeTheme: "AccentColor",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+        default: "var(--color-accent-primary)",
         platform: {
           default: "AccentColor",
-          browserTheme: {
-            light: "var(--color-blue-60)",
-            dark: "var(--color-cyan-30)",
-            default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
-          },
+          browserTheme: { default: "var(--color-accent-primary)" },
         },
       },
       name: "--toolbarbutton-icon-fill-attention",
@@ -3703,7 +3874,7 @@ export const tokensTable = {
     },
     {
       value: {
-        default: "var(--button-opacity-disabled)",
+        default: "0.4",
         prefersContrast: "0.3",
         forcedColors: "var(--button-opacity-disabled)",
       },
@@ -3720,17 +3891,14 @@ export const tokensTable = {
   ],
   "icon-size": [
     { value: "var(--icon-size-small)", name: "--icon-size" },
-    { value: "12px", name: "--icon-size-xsmall" },
-    { value: "16px", name: "--icon-size-small" },
+    { value: "var(--size-item-xsmall)", name: "--icon-size-xsmall" },
+    { value: "var(--size-item-small)", name: "--icon-size-small" },
     { value: "20px", name: "--icon-size-medium" },
-    { value: "24px", name: "--icon-size-large" },
-    { value: "32px", name: "--icon-size-xlarge" },
+    { value: "var(--size-item-medium)", name: "--icon-size-large" },
+    { value: "var(--size-item-large)", name: "--icon-size-xlarge" },
     { value: "var(--size-item-xlarge)", name: "--icon-size-xxlarge" },
     { value: "var(--icon-size-xsmall)", name: "--input-icon-size" },
-    {
-      value: { default: "var(--input-icon-size)" },
-      name: "--input-search-icon-size",
-    },
+    { value: "var(--icon-size-small)", name: "--input-search-icon-size" },
     { value: "var(--icon-size)", name: "--box-icon-size" },
     { value: "var(--icon-size-xsmall)", name: "--breadcrumb-icon-size" },
     { value: "var(--icon-size)", name: "--message-bar-icon-size" },
@@ -3739,52 +3907,59 @@ export const tokensTable = {
 
 export const variableLookupTable = {
   "background-color-box": {
-    light: "var(--color-white)",
-    dark: "var(--color-gray-80)",
     prefersContrast: "var(--background-color-canvas)",
-    default: "light-dark(var(--color-white), var(--color-gray-80))",
+    brand: {
+      light: "var(--color-white)",
+      dark: "var(--color-gray-70)",
+      default: "light-dark(var(--color-white), var(--color-gray-70))",
+    },
+    platform: {
+      light: "var(--color-white)",
+      dark: "var(--color-gray-80)",
+      default: "light-dark(var(--color-white), var(--color-gray-80))",
+    },
   },
   "background-color-box-info": {
     prefersContrast: "var(--background-color-canvas)",
     brand: {
-      light: "var(--color-gray-20)",
-      dark: "var(--color-gray-80)",
-      default: "light-dark(var(--color-gray-20), var(--color-gray-80))",
+      light: "var(--color-gray-15)",
+      dark: "var(--color-gray-65)",
+      default: "light-dark(var(--color-gray-15), var(--color-gray-65))",
     },
     platform: { default: "color-mix(in srgb, currentColor 6%, transparent)" },
   },
   "background-color-canvas": {
     prefersContrast: "Canvas",
     brand: {
-      light: "var(--color-white)",
-      dark: "var(--color-gray-90)",
-      default: "light-dark(var(--color-white), var(--color-gray-90))",
+      light: "var(--color-gray-05)",
+      dark: "var(--color-gray-85)",
+      default: "light-dark(var(--color-gray-05), var(--color-gray-85))",
     },
     platform: { default: "Canvas" },
   },
   "background-color-critical": {
-    light: "var(--color-red-0)",
-    dark: "var(--color-red-90)",
+    light: "var(--color-red-10)",
+    dark: "var(--color-red-70)",
     prefersContrast: "var(--background-color-canvas)",
-    default: "light-dark(var(--color-red-0), var(--color-red-90))",
+    default: "light-dark(var(--color-red-10), var(--color-red-70))",
   },
   "background-color-information": {
-    light: "var(--color-blue-0)",
-    dark: "var(--color-blue-90)",
+    light: "var(--color-violet-10)",
+    dark: "var(--color-violet-70)",
     prefersContrast: "var(--background-color-canvas)",
-    default: "light-dark(var(--color-blue-0), var(--color-blue-90))",
+    default: "light-dark(var(--color-violet-10), var(--color-violet-70))",
   },
   "background-color-success": {
-    light: "var(--color-green-0)",
-    dark: "var(--color-green-90)",
+    light: "var(--color-green-10)",
+    dark: "var(--color-green-70)",
     prefersContrast: "var(--background-color-canvas)",
-    default: "light-dark(var(--color-green-0), var(--color-green-90))",
+    default: "light-dark(var(--color-green-10), var(--color-green-70))",
   },
   "background-color-warning": {
-    light: "var(--color-yellow-0)",
-    dark: "var(--color-yellow-90)",
+    light: "var(--color-yellow-10)",
+    dark: "var(--color-yellow-70)",
     prefersContrast: "var(--background-color-canvas)",
-    default: "light-dark(var(--color-yellow-0), var(--color-yellow-90))",
+    default: "light-dark(var(--color-yellow-10), var(--color-yellow-70))",
   },
   "background-color-overlay": "var(--color-black-alpha-50)",
   "background-color-list-item-hover": {
@@ -3797,9 +3972,9 @@ export const variableLookupTable = {
   },
   "border-color": {
     brand: {
-      light: "var(--color-gray-50)",
-      dark: "var(--color-gray-70)",
-      default: "light-dark(var(--color-gray-50), var(--color-gray-70))",
+      light: "var(--color-gray-30)",
+      dark: "var(--color-gray-40)",
+      default: "light-dark(var(--color-gray-30), var(--color-gray-40))",
     },
     prefersContrast: "CanvasText",
     platform: { default: "color-mix(in srgb, currentColor 50%, transparent)" },
@@ -3811,49 +3986,49 @@ export const variableLookupTable = {
   "border-color-deemphasized": {
     default: "color-mix(in srgb, currentColor 24%, transparent)",
     prefersContrast: "currentColor",
-    forcedColors: "ButtonText",
+    forcedColors: "CanvasText",
   },
   "border-color-interactive": {
     prefersContrast: "var(--text-color)",
     forcedColors: "ButtonText",
-    brand: {
-      light: "var(--color-gray-60)",
-      dark: "var(--color-gray-50)",
-      default: "light-dark(var(--color-gray-60), var(--color-gray-50))",
-    },
-    platform: {
-      default: "color-mix(in srgb, currentColor 15%, var(--color-gray-60))",
-    },
+    light: "var(--color-gray-45)",
+    dark: "var(--color-gray-40)",
+    default: "light-dark(var(--color-gray-45), var(--color-gray-40))",
   },
   "border-color-interactive-hover": {
-    default: "var(--border-color-interactive)",
     forcedColors: "SelectedItem",
+    light: "var(--color-gray-50)",
+    dark: "var(--color-gray-20)",
+    default: "light-dark(var(--color-gray-50), var(--color-gray-20))",
   },
   "border-color-interactive-active": {
-    default: "var(--border-color-interactive)",
     forcedColors: "ButtonText",
+    light: "var(--color-gray-50)",
+    dark: "var(--color-gray-15)",
+    default: "light-dark(var(--color-gray-50), var(--color-gray-15))",
   },
   "border-color-interactive-disabled": {
-    default: "var(--border-color-interactive)",
     forcedColors: "GrayText",
+    light: "var(--color-gray-25)",
+    dark: "var(--color-gray-55)",
+    default: "light-dark(var(--color-gray-25), var(--color-gray-55))",
   },
   "border-color-selected": {
     default: "var(--color-accent-primary)",
     forcedColors: "SelectedItem",
   },
   "border-color-error": {
-    light: "var(--color-red-70)",
+    light: "var(--color-red-50)",
     dark: "var(--color-red-20)",
     prefersContrast: "var(--border-color)",
-    default: "light-dark(var(--color-red-70), var(--color-red-20))",
+    default: "light-dark(var(--color-red-50), var(--color-red-20))",
   },
   "border-radius-circle": "9999px",
-  "border-radius-xsmall": "2px",
-  "border-radius-small": "4px",
-  "border-radius-medium": "8px",
+  "border-radius-xsmall": "4px",
+  "border-radius-small": "8px",
+  "border-radius-medium": "12px",
   "border-radius-large": "16px",
-  "border-radius-xlarge": "0",
-  "border-radius-xxlarge": "0",
+  "border-radius-xlarge": "24px",
   "border-width": "1px",
   "box-shadow-level-1":
     "var(--box-shadow-offset-x) var(--box-shadow-offset-y-level-1-layer-1) var(--box-shadow-blur-radius-level-1-layer-1) var(--box-shadow-color-darker-layer-1), var(--box-shadow-offset-x) var(--box-shadow-offset-y-level-1-layer-2) var(--box-shadow-blur-radius-level-1-layer-2) var(--box-shadow-color-darker-layer-2)",
@@ -3866,22 +4041,26 @@ export const variableLookupTable = {
   "box-shadow-color-darker-layer-1": {
     light: "rgba(0, 0, 0, 0.15)",
     dark: "rgba(0, 0, 0, 0.2)",
+    forcedColors: "transparent",
     default: "light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.2))",
   },
   "box-shadow-color-darker-layer-2": {
     light: "rgba(0, 0, 0, 0.2)",
     dark: "rgba(0, 0, 0, 0.4)",
+    forcedColors: "transparent",
     default: "light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.4))",
   },
   "box-shadow-color-lighter-layer-1": {
-    light: "rgba(0, 0, 0, 0.03)",
-    dark: "rgba(0, 0, 0, 0.15)",
-    default: "light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.15))",
+    light: "rgba(0, 0, 0, 0.02)",
+    dark: "rgba(0, 0, 0, 0.06)",
+    forcedColors: "transparent",
+    default: "light-dark(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.06))",
   },
   "box-shadow-color-lighter-layer-2": {
-    light: "rgba(0, 0, 0, 0.05)",
-    dark: "rgba(0, 0, 0, 0.2)",
-    default: "light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2))",
+    light: "rgba(0, 0, 0, 0.04)",
+    dark: "rgba(0, 0, 0, 0.12)",
+    forcedColors: "transparent",
+    default: "light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.12))",
   },
   "box-shadow-offset-x": "0",
   "box-shadow-offset-y-level-1-layer-1": "0",
@@ -3900,120 +4079,120 @@ export const variableLookupTable = {
   "box-shadow-blur-radius-level-3-layer-2": "12px",
   "box-shadow-blur-radius-level-4-layer-1": "2px",
   "box-shadow-blur-radius-level-4-layer-2": "16px",
-  "color-gray-0": "#fbfbfe",
-  "color-gray-10": "unset",
-  "color-gray-15": "unset",
-  "color-gray-20": "#f0f0f4",
-  "color-gray-25": "unset",
-  "color-gray-30": "#bac2ca",
-  "color-gray-35": "unset",
-  "color-gray-40": "unset",
-  "color-gray-45": "unset",
-  "color-gray-50": "#bfbfc9",
-  "color-gray-55": "unset",
-  "color-gray-60": "#8f8f9d",
-  "color-gray-65": "unset",
-  "color-gray-70": "#5b5b66",
-  "color-gray-75": "unset",
-  "color-gray-80": "#23222b",
-  "color-gray-85": "unset",
-  "color-gray-90": "#1c1b22",
+  "color-gray-0": "#fcfbff",
+  "color-gray-10": "#efedf2",
+  "color-gray-15": "#e3e2e7",
+  "color-gray-20": "#d6d5da",
+  "color-gray-25": "#c7c6cb",
+  "color-gray-30": "#b7b6ba",
+  "color-gray-35": "#a6a4a9",
+  "color-gray-40": "#949297",
+  "color-gray-45": "#817f84",
+  "color-gray-50": "#67666a",
+  "color-gray-55": "#515054",
+  "color-gray-60": "#3f3e42",
+  "color-gray-65": "#312f33",
+  "color-gray-70": "#252428",
+  "color-gray-75": "#1d1b1f",
+  "color-gray-80": "#171519",
+  "color-gray-85": "#131215",
+  "color-gray-90": "#121114",
   "color-gray-100": "#15141a",
-  "color-gray-05": "unset",
-  "color-red-0": "oklch(97% 0.05 15)",
-  "color-red-10": "oklch(90% 0.1 15)",
-  "color-red-20": "oklch(83% 0.14 15)",
-  "color-red-30": "oklch(76% 0.17 15)",
-  "color-red-40": "oklch(69% 0.19 15)",
-  "color-red-50": "oklch(62% 0.21 15)",
-  "color-red-60": "oklch(55% 0.21 15)",
-  "color-red-70": "oklch(48% 0.2 15)",
-  "color-red-80": "oklch(41% 0.17 15)",
-  "color-red-90": "oklch(34% 0.14 15)",
-  "color-orange-0": "oklch(97% 0.05 50)",
-  "color-orange-10": "oklch(90% 0.10 50)",
-  "color-orange-20": "oklch(86% 0.14 50)",
-  "color-orange-30": "oklch(79% 0.17 50)",
-  "color-orange-40": "oklch(72% 0.19 50)",
-  "color-orange-50": "oklch(65% 0.21 50)",
-  "color-orange-60": "oklch(58% 0.21 50)",
-  "color-orange-70": "oklch(48% 0.20 50)",
-  "color-orange-80": "oklch(41% 0.17 50)",
-  "color-orange-90": "oklch(34% 0.14 50)",
-  "color-yellow-0": "oklch(97% 0.05 90)",
-  "color-yellow-10": "oklch(93% 0.1 90)",
-  "color-yellow-20": "oklch(86% 0.14 90)",
-  "color-yellow-30": "oklch(79% 0.2 90)",
-  "color-yellow-40": "oklch(72% 0.22 90)",
-  "color-yellow-50": "oklch(65% 0.24 90)",
-  "color-yellow-60": "oklch(58% 0.24 90)",
-  "color-yellow-70": "oklch(51% 0.23 90)",
-  "color-yellow-80": "oklch(41% 0.2 90)",
-  "color-yellow-90": "oklch(34% 0.17 90)",
+  "color-gray-05": "#f7f6fb",
+  "color-red-0": "#fcf2f3",
+  "color-red-10": "#ffd9df",
+  "color-red-20": "#ffb6bf",
+  "color-red-30": "#ff8998",
+  "color-red-40": "#ed566e",
+  "color-red-50": "#c52d4f",
+  "color-red-60": "#961e3d",
+  "color-red-70": "#69172d",
+  "color-red-80": "#42121f",
+  "color-red-90": "#211014",
+  "color-orange-0": "#f8f0ec",
+  "color-orange-10": "#ffdbc5",
+  "color-orange-20": "#febd99",
+  "color-orange-30": "#ff9565",
+  "color-orange-40": "#f4682c",
+  "color-orange-50": "#cd4208",
+  "color-orange-60": "#9c2c05",
+  "color-orange-70": "#701c07",
+  "color-orange-80": "#461209",
+  "color-orange-90": "#250e0b",
+  "color-yellow-0": "#f9f5e6",
+  "color-yellow-10": "#fde8b5",
+  "color-yellow-20": "#fbcc77",
+  "color-yellow-30": "#f3a81e",
+  "color-yellow-40": "#db820e",
+  "color-yellow-50": "#b26100",
+  "color-yellow-60": "#854800",
+  "color-yellow-70": "#5f3100",
+  "color-yellow-80": "#3e1d00",
+  "color-yellow-90": "#270f00",
   "color-yellow-100": "oklch(27% 0.13 90)",
-  "color-green-0": "oklch(97% 0.05 145)",
-  "color-green-10": "oklch(90% 0.1 145)",
-  "color-green-20": "oklch(83% 0.14 145)",
-  "color-green-30": "oklch(76% 0.17 145)",
-  "color-green-40": "oklch(69% 0.19 145)",
-  "color-green-50": "oklch(62% 0.21 145)",
-  "color-green-60": "oklch(55% 0.21 145)",
-  "color-green-70": "oklch(48% 0.2 145)",
-  "color-green-80": "oklch(41% 0.17 145)",
-  "color-green-90": "oklch(34% 0.14 145)",
-  "color-cyan-0": "oklch(97% 0.05 205)",
-  "color-cyan-10": "oklch(90% 0.07 205)",
-  "color-cyan-20": "oklch(83% 0.11 205)",
-  "color-cyan-30": "oklch(76% 0.14 205)",
-  "color-cyan-40": "oklch(69% 0.19 205)",
-  "color-cyan-50": "oklch(62% 0.21 205)",
-  "color-cyan-60": "oklch(55% 0.21 205)",
-  "color-cyan-70": "oklch(48% 0.2 205)",
-  "color-cyan-80": "oklch(41% 0.17 205)",
-  "color-cyan-90": "oklch(34% 0.14 205)",
-  "color-blue-0": "oklch(97% 0.05 260)",
-  "color-blue-10": "oklch(90% 0.13 260)",
-  "color-blue-20": "oklch(83% 0.17 260)",
-  "color-blue-30": "oklch(76% 0.2 260)",
-  "color-blue-40": "oklch(69% 0.22 260)",
-  "color-blue-50": "oklch(62% 0.24 260)",
-  "color-blue-60": "oklch(55% 0.24 260)",
-  "color-blue-70": "oklch(48% 0.2 260)",
-  "color-blue-80": "oklch(41% 0.17 260)",
-  "color-blue-90": "oklch(34% 0.14 260)",
-  "color-violet-0": "oklch(97% 0.05 290)",
-  "color-violet-10": "oklch(90% 0.13 290)",
-  "color-violet-20": "oklch(83% 0.17 290)",
-  "color-violet-30": "oklch(76% 0.2 290)",
-  "color-violet-40": "oklch(69% 0.22 290)",
-  "color-violet-50": "oklch(62% 0.24 290)",
-  "color-violet-60": "oklch(55% 0.24 290)",
-  "color-violet-70": "oklch(48% 0.2 290)",
-  "color-violet-80": "oklch(41% 0.17 290)",
-  "color-violet-90": "oklch(34% 0.14 290)",
+  "color-green-0": "#ecf4f1",
+  "color-green-10": "#c4f1e0",
+  "color-green-20": "#90e3c6",
+  "color-green-30": "#4acca6",
+  "color-green-40": "#11ae84",
+  "color-green-50": "#008865",
+  "color-green-60": "#06674b",
+  "color-green-70": "#004933",
+  "color-green-80": "#003020",
+  "color-green-90": "#001e12",
+  "color-cyan-0": "#ebf4f5",
+  "color-cyan-10": "#c3eef8",
+  "color-cyan-20": "#8fddf0",
+  "color-cyan-30": "#4cc4e1",
+  "color-cyan-40": "#10a4ca",
+  "color-cyan-50": "#0a809f",
+  "color-cyan-60": "#066077",
+  "color-cyan-70": "#034554",
+  "color-cyan-80": "#002d38",
+  "color-cyan-90": "#011c23",
+  "color-blue-0": "#ecf3f8",
+  "color-blue-10": "#c5eafe",
+  "color-blue-20": "#a2d3ff",
+  "color-blue-30": "#7bb2ff",
+  "color-blue-40": "#5a87fd",
+  "color-blue-50": "#455fe7",
+  "color-blue-60": "#3246b0",
+  "color-blue-70": "#23327b",
+  "color-blue-80": "#17214c",
+  "color-blue-90": "#111524",
+  "color-violet-0": "#f5ecff",
+  "color-violet-10": "#eaddff",
+  "color-violet-20": "#d4c1ff",
+  "color-violet-30": "#b89cff",
+  "color-violet-40": "#9871ff",
+  "color-violet-50": "#764edd",
+  "color-violet-60": "#5939a8",
+  "color-violet-70": "#3e2976",
+  "color-violet-80": "#271c48",
+  "color-violet-90": "#161423",
   "color-violet-100": "oklch(27% 0.1 290)",
   "color-violet-110": "oklch(20% 0.05 290)",
-  "color-purple-0": "oklch(97% 0.05 315)",
-  "color-purple-10": "oklch(90% 0.1 315)",
-  "color-purple-20": "oklch(83% 0.14 315)",
-  "color-purple-30": "oklch(76% 0.17 315)",
-  "color-purple-40": "oklch(69% 0.19 315)",
-  "color-purple-50": "oklch(62% 0.21 315)",
-  "color-purple-60": "oklch(55% 0.21 315)",
-  "color-purple-70": "oklch(48% 0.2 315)",
-  "color-purple-80": "oklch(41% 0.17 315)",
-  "color-purple-90": "oklch(34% 0.14 315)",
+  "color-purple-0": "#faebff",
+  "color-purple-10": "#f6d7ff",
+  "color-purple-20": "#e8b7ff",
+  "color-purple-30": "#d490ff",
+  "color-purple-40": "#b864ee",
+  "color-purple-50": "#9540c8",
+  "color-purple-60": "#702e98",
+  "color-purple-70": "#4f216b",
+  "color-purple-80": "#311842",
+  "color-purple-90": "#1a1220",
   "color-purple-100": "oklch(27% 0.1 315)",
-  "color-pink-0": "oklch(97% 0.05 360)",
-  "color-pink-10": "oklch(90% 0.1 360)",
-  "color-pink-20": "oklch(83% 0.14 360)",
-  "color-pink-30": "oklch(76% 0.17 360)",
-  "color-pink-40": "oklch(69% 0.19 360)",
-  "color-pink-50": "oklch(62% 0.21 360)",
-  "color-pink-60": "oklch(55% 0.21 360)",
-  "color-pink-70": "oklch(48% 0.2 360)",
-  "color-pink-80": "oklch(41% 0.17 360)",
-  "color-pink-90": "oklch(34% 0.14 360)",
+  "color-pink-0": "#f7eff3",
+  "color-pink-10": "#ffd5ee",
+  "color-pink-20": "#ffb0e2",
+  "color-pink-30": "#f585d3",
+  "color-pink-40": "#db54bf",
+  "color-pink-50": "#b32e9f",
+  "color-pink-60": "#882078",
+  "color-pink-70": "#5f1854",
+  "color-pink-80": "#3c1334",
+  "color-pink-90": "#1e111b",
   "color-white": "#ffffff",
   "color-white-alpha-10": "oklch(1 0 0 / 10%)",
   "color-white-alpha-20": "oklch(1 0 0 / 20%)",
@@ -4034,88 +4213,85 @@ export const variableLookupTable = {
   "color-black-alpha-70": "oklch(0 0 0 / 70%)",
   "color-black-alpha-80": "oklch(0 0 0 / 80%)",
   "color-black-alpha-90": "oklch(0 0 0 / 90%)",
-  "color-violet-desaturated-0": "unset",
-  "color-violet-desaturated-10": "unset",
-  "color-violet-desaturated-20": "unset",
-  "color-violet-desaturated-30": "unset",
-  "color-violet-desaturated-40": "unset",
-  "color-violet-desaturated-50": "unset",
-  "color-violet-desaturated-60": "unset",
-  "color-violet-desaturated-70": "unset",
-  "color-violet-desaturated-80": "unset",
-  "color-violet-desaturated-90": "unset",
+  "color-violet-desaturated-0": "#f2f0f8",
+  "color-violet-desaturated-10": "#e7e1f8",
+  "color-violet-desaturated-20": "#d2c8ec",
+  "color-violet-desaturated-30": "#b6aad9",
+  "color-violet-desaturated-40": "#9687c0",
+  "color-violet-desaturated-50": "#75669f",
+  "color-violet-desaturated-60": "#584a7d",
+  "color-violet-desaturated-70": "#3e315f",
+  "color-violet-desaturated-80": "#281d44",
+  "color-violet-desaturated-90": "#180e30",
   "color-accent-primary": {
-    light: "var(--color-blue-60)",
-    dark: "var(--color-cyan-30)",
+    light: "var(--color-violet-50)",
+    dark: "var(--color-violet-30)",
     nativeTheme: "AccentColor",
     forcedColors: "ButtonText",
-    default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+    default: "light-dark(var(--color-violet-50), var(--color-violet-30))",
     platform: {
       default: "AccentColor",
       browserTheme: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+        light: "var(--color-violet-50)",
+        dark: "var(--color-violet-30)",
+        default: "light-dark(var(--color-violet-50), var(--color-violet-30))",
       },
     },
   },
   "color-accent-primary-hover": {
     forcedColors: "SelectedItem",
-    light: "var(--color-blue-70)",
-    dark: "var(--color-cyan-20)",
+    light: "var(--color-violet-60)",
+    dark: "var(--color-violet-20)",
     nativeTheme: "color-mix(in srgb, black 10%, var(--color-accent-primary))",
-    default: "light-dark(var(--color-blue-70), var(--color-cyan-20))",
+    default: "light-dark(var(--color-violet-60), var(--color-violet-20))",
     platform: {
       default: "color-mix(in srgb, black 10%, var(--color-accent-primary))",
       browserTheme: {
-        light: "var(--color-blue-70)",
-        dark: "var(--color-cyan-20)",
-        default: "light-dark(var(--color-blue-70), var(--color-cyan-20))",
+        light: "var(--color-violet-60)",
+        dark: "var(--color-violet-20)",
+        default: "light-dark(var(--color-violet-60), var(--color-violet-20))",
       },
     },
   },
   "color-accent-primary-active": {
     forcedColors: "var(--color-accent-primary-hover)",
-    light: "var(--color-blue-80)",
-    dark: "var(--color-cyan-10)",
+    light: "var(--color-violet-70)",
+    dark: "var(--color-violet-10)",
     nativeTheme: "color-mix(in srgb, black 20%, var(--color-accent-primary))",
-    default: "light-dark(var(--color-blue-80), var(--color-cyan-10))",
+    default: "light-dark(var(--color-violet-70), var(--color-violet-10))",
     platform: {
       default: "color-mix(in srgb, black 20%, var(--color-accent-primary))",
       browserTheme: {
-        light: "var(--color-blue-80)",
-        dark: "var(--color-cyan-10)",
-        default: "light-dark(var(--color-blue-80), var(--color-cyan-10))",
+        light: "var(--color-violet-70)",
+        dark: "var(--color-violet-10)",
+        default: "light-dark(var(--color-violet-70), var(--color-violet-10))",
       },
     },
   },
   "color-accent-primary-selected": {
     forcedColors: "SelectedItem",
-    light: "var(--color-blue-60)",
-    dark: "var(--color-cyan-30)",
     nativeTheme: "SelectedItem",
-    default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+    default: "var(--button-background-color-primary-active)",
     platform: {
       default: "SelectedItem",
       browserTheme: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+        default: "var(--button-background-color-primary-active)",
       },
     },
   },
   "color-accent-attention": {
     prefersContrast: "AccentColor",
-    light: "#2ac3a2",
-    dark: "#54ffbd",
+    light: "var(--color-green-50)",
+    dark: "var(--color-green-20)",
     nativeTheme: "AccentColor",
-    default: "light-dark(#2ac3a2, #54ffbd)",
+    forcedColors: "AccentColor",
+    default: "light-dark(var(--color-green-50), var(--color-green-20))",
     platform: {
       default: "AccentColor",
       browserTheme: {
-        light: "#2ac3a2",
-        dark: "#54ffbd",
-        default: "light-dark(#2ac3a2, #54ffbd)",
+        light: "var(--color-green-50)",
+        dark: "var(--color-green-20)",
+        default: "light-dark(var(--color-green-50), var(--color-green-20))",
       },
     },
   },
@@ -4177,12 +4353,20 @@ export const variableLookupTable = {
   "space-xxlarge": "2rem",
   "text-color": {
     prefersContrast: "CanvasText",
-    brand: {
-      light: "var(--color-gray-100)",
-      dark: "var(--color-gray-0)",
-      default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+    light: "var(--color-violet-desaturated-90)",
+    dark: "var(--color-violet-desaturated-0)",
+    nativeTheme: "currentColor",
+    default:
+      "light-dark(var(--color-violet-desaturated-90), var(--color-violet-desaturated-0))",
+    platform: {
+      default: "currentColor",
+      browserTheme: {
+        light: "var(--color-violet-desaturated-90)",
+        dark: "var(--color-violet-desaturated-0)",
+        default:
+          "light-dark(var(--color-violet-desaturated-90), var(--color-violet-desaturated-0))",
+      },
     },
-    platform: { default: "currentColor" },
   },
   "text-color-deemphasized": {
     default: "color-mix(in srgb, currentColor 69%, transparent)",
@@ -4193,17 +4377,17 @@ export const variableLookupTable = {
     forcedColors: "GrayText",
   },
   "text-color-error": {
-    light: "var(--color-red-70)",
+    light: "var(--color-red-50)",
     dark: "var(--color-red-20)",
     prefersContrast: "inherit",
-    default: "light-dark(var(--color-red-70), var(--color-red-20))",
+    default: "light-dark(var(--color-red-50), var(--color-red-20))",
   },
   "text-color-accent-primary-selected": {
     forcedColors: "SelectedItemText",
     brand: {
       light: "var(--color-white)",
-      dark: "var(--color-gray-100)",
-      default: "light-dark(var(--color-white), var(--color-gray-100))",
+      dark: "var(--color-gray-55)",
+      default: "light-dark(var(--color-white), var(--color-gray-55))",
     },
     platform: { default: "SelectedItemText" },
   },
@@ -4213,41 +4397,45 @@ export const variableLookupTable = {
   },
   "button-background-color": {
     forcedColors: "ButtonFace",
-    brand: { default: "color-mix(in srgb, currentColor 7%, transparent)" },
-    nativeTheme: "color-mix(in srgb, currentColor 13%, transparent)",
-    platform: {
-      default: "color-mix(in srgb, currentColor 13%, transparent)",
-      browserTheme: {
-        light: "rgba(207, 207, 216, 0.33)",
-        dark: "rgba(0, 0, 0, 0.33)",
-        default: "light-dark(rgba(207, 207, 216, 0.33), rgba(0, 0, 0, 0.33))",
-      },
-    },
+    default: "transparent",
   },
   "button-background-color-hover": {
     forcedColors: "SelectedItemText",
-    brand: { default: "color-mix(in srgb, currentColor 14%, transparent)" },
+    brand: {
+      light: "var(--color-violet-desaturated-20)",
+      dark: "var(--color-violet-desaturated-50)",
+      default:
+        "light-dark(var(--color-violet-desaturated-20), var(--color-violet-desaturated-50))",
+    },
     nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
     platform: {
       default: "color-mix(in srgb, currentColor 17%, transparent)",
       browserTheme: {
-        light: "rgba(207, 207, 216, 0.66)",
-        dark: "rgba(207, 207, 216, 0.2)",
+        light:
+          "color-mix(in srgb, var(--color-accent-primary) 32%, transparent)",
+        dark: "color-mix(in srgb, var(--color-accent-primary) 55%, transparent)",
         default:
-          "light-dark(rgba(207, 207, 216, 0.66), rgba(207, 207, 216, 0.2))",
+          "light-dark(color-mix(in srgb, var(--color-accent-primary) 32%, transparent), color-mix(in srgb, var(--color-accent-primary) 55%, transparent))",
       },
     },
   },
   "button-background-color-active": {
     forcedColors: "SelectedItemText",
-    brand: { default: "color-mix(in srgb, currentColor 21%, transparent)" },
+    brand: {
+      light: "var(--color-violet-desaturated-30)",
+      dark: "var(--color-violet-desaturated-40)",
+      default:
+        "light-dark(var(--color-violet-desaturated-30), var(--color-violet-desaturated-40))",
+    },
     nativeTheme: "color-mix(in srgb, currentColor 30%, transparent)",
     platform: {
       default: "color-mix(in srgb, currentColor 30%, transparent)",
       browserTheme: {
-        light: "rgb(207, 207, 216)",
-        dark: "rgba(207, 207, 216, 0.4)",
-        default: "light-dark(rgb(207, 207, 216), rgba(207, 207, 216, 0.4))",
+        light:
+          "color-mix(in srgb, var(--color-accent-primary) 50%, transparent)",
+        dark: "color-mix(in srgb, var(--color-accent-primary) 75%, transparent)",
+        default:
+          "light-dark(color-mix(in srgb, var(--color-accent-primary) 50%, transparent), color-mix(in srgb, var(--color-accent-primary) 75%, transparent))",
       },
     },
   },
@@ -4268,43 +4456,46 @@ export const variableLookupTable = {
     forcedColors: "var(--button-background-color-primary-hover)",
   },
   "button-background-color-primary-disabled": {
-    default: "var(--button-background-color-primary)",
-    forcedColors: "var(--button-text-color-disabled)",
+    forcedColors: "GrayText",
+    light: "var(--color-violet-desaturated-50)",
+    dark: "var(--color-violet-desaturated-40)",
+    default:
+      "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-40))",
   },
   "button-background-color-primary-selected":
     "var(--button-background-color-primary-active)",
   "button-background-color-destructive": {
-    light: "var(--color-red-60)",
+    light: "var(--color-red-50)",
     dark: "var(--color-red-30)",
     forcedColors: "var(--button-background-color-primary)",
-    default: "light-dark(var(--color-red-60), var(--color-red-30))",
+    default: "light-dark(var(--color-red-50), var(--color-red-30))",
   },
   "button-background-color-destructive-active": {
-    light: "var(--color-red-80)",
+    light: "var(--color-red-70)",
     dark: "var(--color-red-10)",
     forcedColors: "var(--button-background-color-primary-active)",
-    default: "light-dark(var(--color-red-80), var(--color-red-10))",
+    default: "light-dark(var(--color-red-70), var(--color-red-10))",
   },
   "button-background-color-destructive-disabled": {
     default: "var(--button-background-color-destructive)",
     forcedColors: "var(--button-background-color-primary-disabled)",
   },
   "button-background-color-destructive-hover": {
-    light: "var(--color-red-70)",
+    light: "var(--color-red-60)",
     dark: "var(--color-red-20)",
     forcedColors: "var(--button-background-color-primary-hover)",
-    default: "light-dark(var(--color-red-70), var(--color-red-20))",
+    default: "light-dark(var(--color-red-60), var(--color-red-20))",
   },
   "button-background-color-destructive-selected":
     "var(--button-background-color-destructive-active)",
   "button-background-color-ghost": {
-    default: "transparent",
+    default: "var(--button-background-color)",
     forcedColors: "ButtonFace",
     brand: { forcedColors: "ButtonFace" },
     nativeTheme: "transparent",
     platform: {
       default: "transparent",
-      browserTheme: { default: "transparent" },
+      browserTheme: { default: "var(--button-background-color)" },
     },
   },
   "button-background-color-ghost-active":
@@ -4315,15 +4506,33 @@ export const variableLookupTable = {
   },
   "button-background-color-ghost-hover": "var(--button-background-color-hover)",
   "button-background-color-ghost-selected":
-    "var(--button-background-color-ghost-active)",
-  "button-background-color-muted": "var(--button-background-color)",
-  "button-background-color-muted-active":
-    "var(--button-background-color-active)",
-  "button-background-color-muted-hover": "var(--button-background-color-hover)",
-  "button-background-color-muted-disabled":
-    "var(--button-background-color-disabled)",
-  "button-background-color-muted-selected":
-    "var(--button-background-color-muted-active)",
+    "var(--button-background-color-selected)",
+  "button-background-color-muted": {
+    light: "var(--color-gray-20)",
+    dark: "var(--color-gray-55)",
+    forcedColors: "var(--button-background-color)",
+    default: "light-dark(var(--color-gray-20), var(--color-gray-55))",
+  },
+  "button-background-color-muted-active": {
+    light: "var(--color-gray-40)",
+    dark: "var(--color-gray-35)",
+    forcedColors: "var(--button-background-color-active)",
+    default: "light-dark(var(--color-gray-40), var(--color-gray-35))",
+  },
+  "button-background-color-muted-hover": {
+    light: "var(--color-gray-30)",
+    dark: "var(--color-gray-45)",
+    forcedColors: "var(--button-background-color-hover)",
+    default: "light-dark(var(--color-gray-30), var(--color-gray-45))",
+  },
+  "button-background-color-muted-disabled": {
+    default: "var(--button-background-color-muted)",
+    forcedColors: "var(--button-background-color)",
+  },
+  "button-background-color-muted-selected": {
+    default: "var(--button-background-color-muted-active)",
+    forcedColors: "var(--button-background-color-ghost-active)",
+  },
   "button-background-color-menu": {
     default: "var(--button-background-color-ghost)",
     forcedColors: "Menu",
@@ -4342,7 +4551,10 @@ export const variableLookupTable = {
     default: "var(--button-background-color-ghost-selected)",
     forcedColors: "var(--button-background-color-primary-selected)",
   },
-  "button-background-color-selected": "var(--button-background-color-active)",
+  "button-background-color-selected": {
+    default: "var(--button-background-color-active)",
+    forcedColors: "SelectedItem",
+  },
   "button-background-color-toolbar": "var(--toolbarbutton-background-color)",
   "button-background-color-toolbar-hover":
     "var(--toolbarbutton-background-color-hover)",
@@ -4362,16 +4574,21 @@ export const variableLookupTable = {
   "button-badge-size": "6px",
   "button-border": "var(--border-width) solid var(--button-border-color)",
   "button-border-color": {
-    default: "transparent",
+    default: "var(--color-accent-primary)",
     prefersContrast: "var(--button-text-color)",
     forcedColors: "var(--border-color-interactive)",
+    nativeTheme: "currentColor",
+    platform: {
+      default: "currentColor",
+      browserTheme: { default: "var(--color-accent-primary)" },
+    },
   },
   "button-border-color-active": {
     default: "var(--button-border-color)",
     forcedColors: "var(--border-color-interactive-active)",
   },
   "button-border-color-destructive": {
-    default: "transparent",
+    default: "var(--button-border-color-ghost)",
     forcedColors: "var(--button-border-color-primary)",
   },
   "button-border-color-destructive-active": {
@@ -4386,27 +4603,35 @@ export const variableLookupTable = {
     default: "var(--button-border-color-destructive)",
     forcedColors: "var(--button-border-color-primary-hover)",
   },
-  "button-border-color-destructive-selected":
-    "var(--button-border-color-destructive-active)",
+  "button-border-color-destructive-selected": {
+    default: "var(--button-border-color-destructive)",
+    forcedColors: "var(--button-border-color-destructive-active)",
+  },
   "button-border-color-disabled": {
     default: "var(--button-border-color)",
     forcedColors: "var(--border-color-interactive-disabled)",
   },
   "button-border-color-ghost": {
-    default: "var(--button-border-color)",
+    default: "transparent",
     prefersContrast: "var(--button-border-color)",
+    forcedColors: "var(--button-border-color)",
   },
   "button-border-color-ghost-active": {
-    default: "var(--button-border-color-active)",
+    default: "var(--button-border-color-ghost)",
+    forcedColors: "var(--button-border-color-active)",
   },
   "button-border-color-ghost-disabled": {
-    default: "var(--button-border-color-disabled)",
+    default: "var(--button-border-color-ghost)",
+    forcedColors: "var(--button-border-color-disabled)",
   },
   "button-border-color-ghost-hover": {
-    default: "var(--button-border-color-hover)",
+    default: "var(--button-border-color-ghost)",
+    forcedColors: "var(--button-border-color-hover)",
   },
-  "button-border-color-ghost-selected":
-    "var(--button-border-color-ghost-active)",
+  "button-border-color-ghost-selected": {
+    default: "var(--button-border-color-ghost)",
+    forcedColors: "var(--button-border-color-ghost-active)",
+  },
   "button-border-color-menu": { default: "var(--button-border-color-ghost)" },
   "button-border-color-menu-active": {
     default: "var(--button-border-color-ghost-active)",
@@ -4418,18 +4643,32 @@ export const variableLookupTable = {
     default: "var(--button-border-color-ghost-hover)",
   },
   "button-border-color-menu-selected": "var(--button-border-color-menu-active)",
-  "button-border-color-muted": "var(--button-border-color)",
-  "button-border-color-muted-active": "var(--button-border-color-active)",
-  "button-border-color-muted-hover": "var(--button-border-color-hover)",
-  "button-border-color-muted-disabled": "var(--button-border-color-disabled)",
-  "button-border-color-muted-selected":
-    "var(--button-border-color-muted-active)",
+  "button-border-color-muted": {
+    default: "var(--button-border-color-ghost)",
+    forcedColors: "var(--button-border-color)",
+  },
+  "button-border-color-muted-active": {
+    default: "var(--button-border-color-muted)",
+    forcedColors: "var(--button-border-color-active)",
+  },
+  "button-border-color-muted-hover": {
+    default: "var(--button-border-color-muted)",
+    forcedColors: "var(--button-border-color-hover)",
+  },
+  "button-border-color-muted-disabled": {
+    default: "var(--button-border-color-muted)",
+    forcedColors: "var(--button-border-color-disabled)",
+  },
+  "button-border-color-muted-selected": {
+    default: "var(--button-border-color-muted)",
+    forcedColors: "var(--button-border-color-ghost-active)",
+  },
   "button-border-color-hover": {
     default: "var(--button-border-color)",
     forcedColors: "var(--border-color-interactive-hover)",
   },
   "button-border-color-primary": {
-    default: "transparent",
+    default: "var(--button-border-color-ghost)",
     forcedColors: "ButtonFace",
   },
   "button-border-color-primary-active": {
@@ -4441,9 +4680,14 @@ export const variableLookupTable = {
     default: "var(--button-border-color-primary)",
     forcedColors: "SelectedItemText",
   },
-  "button-border-color-primary-selected":
-    "var(--button-border-color-primary-active)",
-  "button-border-color-selected": "var(--button-border-color-active)",
+  "button-border-color-primary-selected": {
+    default: "var(--button-border-color-primary)",
+    forcedColors: "var(--button-border-color-primary-active)",
+  },
+  "button-border-color-selected": {
+    default: "var(--button-border-color)",
+    forcedColors: "var(--button-border-color-active)",
+  },
   "button-border-color-toolbar": {
     default: "var(--toolbarbutton-outline-color)",
   },
@@ -4458,13 +4702,13 @@ export const variableLookupTable = {
   },
   "button-border-color-toolbar-selected":
     "var(--button-border-color-ghost-active)",
-  "button-border-radius": "var(--border-radius-medium)",
-  "button-border-width-split": "var(--border-width)",
+  "button-border-radius": "var(--border-radius-xlarge)",
+  "button-border-width-split": "0",
   "button-content-alignment": "center",
   "button-font-size": "var(--font-size-root)",
   "button-font-size-small": "var(--font-size-small)",
   "button-font-weight": "var(--font-weight-semibold)",
-  "button-gap-split": "var(--space-xxsmall)",
+  "button-gap-split": "0",
   "button-icon-fill": "currentColor",
   "button-icon-stroke": "var(--button-icon-fill)",
   "button-min-height": "var(--size-item-large)",
@@ -4477,26 +4721,24 @@ export const variableLookupTable = {
   "button-padding-block-small": "var(--space-xxsmall)",
   "button-padding-inline": "var(--space-large)",
   "button-padding-inline-large": "var(--space-xlarge)",
-  "button-padding-inline-small": "var(--button-padding-inline)",
+  "button-padding-inline-small": "var(--space-medium)",
   "button-padding-icon": "0",
   "button-size-icon": "var(--button-min-height)",
   "button-size-icon-small": "var(--button-min-height-small)",
   "button-size-icon-large": "var(--button-min-height-large)",
-  "button-split-separator-background-color": "transparent",
+  "button-split-separator-background-color": "var(--button-border-color)",
   "button-text-color": {
     forcedColors: "ButtonText",
-    brand: {
-      light: "var(--color-gray-100)",
-      dark: "var(--color-gray-0)",
-      default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
-    },
     nativeTheme: "currentColor",
+    light: "var(--color-violet-90)",
+    dark: "var(--color-gray-0)",
+    default: "light-dark(var(--color-violet-90), var(--color-gray-0))",
     platform: {
       default: "currentColor",
       browserTheme: {
-        light: "rgb(21, 20, 26)",
-        dark: "rgb(251, 251, 254)",
-        default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
+        light: "var(--color-violet-90)",
+        dark: "var(--color-gray-0)",
+        default: "light-dark(var(--color-violet-90), var(--color-gray-0))",
       },
     },
   },
@@ -4506,9 +4748,9 @@ export const variableLookupTable = {
   },
   "button-text-color-destructive": {
     light: "var(--color-white)",
-    dark: "var(--color-gray-100)",
+    dark: "var(--button-text-color-primary)",
     forcedColors: "var(--button-text-color-primary)",
-    default: "light-dark(var(--color-white), var(--color-gray-100))",
+    default: "light-dark(var(--color-white), var(--button-text-color-primary))",
   },
   "button-text-color-destructive-active": {
     default: "var(--button-text-color-destructive)",
@@ -4516,46 +4758,69 @@ export const variableLookupTable = {
   },
   "button-text-color-destructive-disabled": {
     default: "var(--button-text-color-destructive)",
-    forcedColors: "var(--button-text-color-primary-disabled)",
+    forcedColors: "var(--button-text-color-primary)",
   },
   "button-text-color-destructive-hover": {
     default: "var(--button-text-color-destructive)",
     forcedColors: "var(--button-text-color-primary-hover)",
   },
-  "button-text-color-destructive-selected":
-    "var(--button-text-color-destructive-active)",
+  "button-text-color-destructive-selected": {
+    light: "var(--button-text-color-destructive)",
+    dark: "var(--button-text-color-destructive-active)",
+    forcedColors: "var(--button-text-color-destructive-active)",
+    default:
+      "light-dark(var(--button-text-color-destructive), var(--button-text-color-destructive-active))",
+  },
   "button-text-color-disabled": {
     default: "var(--button-text-color)",
     forcedColors: "GrayText",
   },
   "button-text-color-ghost": {
-    default: "currentColor",
     prefersContrast: "var(--button-text-color)",
     forcedColors: "var(--button-text-color)",
+    brand: { default: "var(--button-text-color)", forcedColors: "ButtonText" },
+    platform: { default: "currentColor" },
   },
   "button-text-color-ghost-active": {
-    default: "currentColor",
+    default: "var(--button-text-color-ghost)",
     prefersContrast: "var(--button-text-color-active)",
     forcedColors: "var(--button-text-color-active)",
   },
   "button-text-color-ghost-disabled": {
-    default: "currentColor",
     prefersContrast: "currentColor",
     forcedColors: "var(--button-text-color-disabled)",
+    brand: { default: "var(--button-text-color-ghost)" },
+    platform: { default: "currentColor" },
   },
   "button-text-color-ghost-hover": {
-    default: "currentColor",
+    default: "var(--button-text-color-ghost)",
     prefersContrast: "var(--button-text-color-hover)",
-    forcedColors: "var(--button-text-color-hover)",
+    forcedColors: "var(--button-text-color-ghost-active)",
   },
   "button-text-color-ghost-selected": {
     default: "var(--button-text-color-ghost-active)",
+    forcedColors: "var(--button-text-color-selected)",
   },
-  "button-text-color-muted": "var(--button-text-color)",
-  "button-text-color-muted-active": "var(--button-text-color-active)",
-  "button-text-color-muted-hover": "var(--button-text-color-hover)",
-  "button-text-color-muted-disabled": "var(--button-text-color-disabled)",
-  "button-text-color-muted-selected": "var(--button-text-color-muted-active)",
+  "button-text-color-muted": {
+    default: "var(--button-text-color)",
+    forcedColors: "ButtonText",
+  },
+  "button-text-color-muted-active": {
+    default: "var(--button-text-color-muted)",
+    forcedColors: "var(--button-text-color-active)",
+  },
+  "button-text-color-muted-hover": {
+    default: "var(--button-text-color-muted)",
+    forcedColors: "var(--button-text-color-ghost-active)",
+  },
+  "button-text-color-muted-disabled": {
+    default: "var(--button-text-color-muted)",
+    forcedColors: "GrayText",
+  },
+  "button-text-color-muted-selected": {
+    default: "var(--button-text-color-muted-active)",
+    forcedColors: "var(--button-text-color-ghost-active)",
+  },
   "button-text-color-hover": {
     default: "var(--button-text-color)",
     forcedColors: "SelectedItem",
@@ -4588,22 +4853,23 @@ export const variableLookupTable = {
   },
   "button-text-color-primary": {
     forcedColors: "ButtonFace",
-    brand: {
-      light: "var(--color-white)",
-      dark: "var(--color-gray-100)",
-      default: "light-dark(var(--color-white), var(--color-gray-100))",
-    },
     nativeTheme: "AccentColorText",
+    light: "var(--color-white)",
+    dark: "var(--color-gray-70)",
+    default: "light-dark(var(--color-white), var(--color-gray-70))",
     platform: {
       default: "AccentColorText",
       browserTheme: {
-        light: "rgb(251, 251, 254)",
-        dark: "rgb(43, 42, 51)",
-        default: "light-dark(rgb(251, 251, 254), rgb(43, 42, 51))",
+        light: "var(--color-white)",
+        dark: "var(--color-gray-70)",
+        default: "light-dark(var(--color-white), var(--color-gray-70))",
       },
     },
   },
-  "button-text-color-primary-active": "var(--button-text-color-primary-hover)",
+  "button-text-color-primary-active": {
+    default: "var(--button-text-color-primary)",
+    forcedColors: "var(--button-text-color-primary-hover)",
+  },
   "button-text-color-primary-disabled": "var(--button-text-color-primary)",
   "button-text-color-primary-hover": {
     default: "var(--button-text-color-primary)",
@@ -4611,7 +4877,10 @@ export const variableLookupTable = {
   },
   "button-text-color-primary-selected":
     "var(--button-text-color-primary-active)",
-  "button-text-color-selected": "var(--button-text-color-active)",
+  "button-text-color-selected": {
+    default: "var(--button-text-color)",
+    forcedColors: "SelectedItemText",
+  },
   "button-text-color-toolbar": {
     default: "currentColor",
     forcedColors: "var(--button-text-color)",
@@ -4655,11 +4924,11 @@ export const variableLookupTable = {
   "card-font-size-compact": "var(--font-size-small)",
   "card-padding": "var(--space-large)",
   "card-padding-compact": "var(--space-small)",
-  "card-gap": "var(--card-padding)",
+  "card-gap": "var(--space-medium)",
   "card-gap-compact": "var(--space-small)",
   "card-gap-article": "var(--space-small)",
   "card-header-background-color": {
-    default: "initial",
+    default: "var(--button-background-color)",
     forcedColors: "var(--button-background-color)",
   },
   "card-header-background-color-hover": "var(--button-background-color-hover)",
@@ -4690,59 +4959,75 @@ export const variableLookupTable = {
   "dialog-box-shadow": "var(--popup-box-shadow)",
   "dialog-padding": "var(--space-large)",
   "icon-color": {
-    light: "var(--color-gray-70)",
-    dark: "var(--color-gray-0)",
     prefersContrast: "var(--text-color)",
-    default: "light-dark(var(--color-gray-70), var(--color-gray-0))",
+    default: "var(--text-color)",
   },
-  "icon-color-accent-primary-desaturated": "unset",
+  "icon-color-accent-primary-desaturated": {
+    light: "var(--color-violet-desaturated-60)",
+    dark: "var(--color-violet-desaturated-40)",
+    forcedColors: "CanvasText",
+    default:
+      "light-dark(var(--color-violet-desaturated-60), var(--color-violet-desaturated-40))",
+  },
   "icon-color-information": {
-    light: "var(--color-blue-60)",
-    dark: "var(--color-blue-20)",
+    light: "var(--color-violet-50)",
+    dark: "var(--color-violet-20)",
     prefersContrast: "var(--icon-color)",
-    default: "light-dark(var(--color-blue-60), var(--color-blue-20))",
+    default: "light-dark(var(--color-violet-50), var(--color-violet-20))",
   },
   "icon-color-success": {
-    light: "var(--color-green-60)",
+    light: "var(--color-green-50)",
     dark: "var(--color-green-20)",
     prefersContrast: "var(--icon-color)",
-    default: "light-dark(var(--color-green-60), var(--color-green-20))",
+    default: "light-dark(var(--color-green-50), var(--color-green-20))",
   },
   "icon-color-warning": {
-    light: "var(--color-yellow-60)",
+    light: "var(--color-yellow-50)",
     dark: "var(--color-yellow-20)",
     prefersContrast: "var(--icon-color)",
-    default: "light-dark(var(--color-yellow-60), var(--color-yellow-20))",
+    default: "light-dark(var(--color-yellow-50), var(--color-yellow-20))",
   },
   "icon-color-critical": {
-    light: "var(--color-red-60)",
+    light: "var(--color-red-50)",
     dark: "var(--color-red-20)",
     prefersContrast: "var(--icon-color)",
-    default: "light-dark(var(--color-red-60), var(--color-red-20))",
+    default: "light-dark(var(--color-red-50), var(--color-red-20))",
   },
   "icon-size": "var(--icon-size-small)",
-  "icon-size-xsmall": "12px",
-  "icon-size-small": "16px",
+  "icon-size-xsmall": "var(--size-item-xsmall)",
+  "icon-size-small": "var(--size-item-small)",
   "icon-size-medium": "20px",
-  "icon-size-large": "24px",
-  "icon-size-xlarge": "32px",
+  "icon-size-large": "var(--size-item-medium)",
+  "icon-size-xlarge": "var(--size-item-large)",
   "icon-size-xxlarge": "var(--size-item-xlarge)",
-  "info-bar-border-color": { default: "var(--border-color-deemphasized)" },
-  "info-bar-margin": { default: "4px" },
-  "input-background-color": {
-    nativeTheme: "Field",
+  "info-bar-border-color": {
+    light: "var(--color-violet-desaturated-20)",
+    dark: "var(--color-gray-60)",
+    nativeTheme: "var(--border-color-deemphasized)",
+    prefersContrast: "CanvasText",
+    default:
+      "light-dark(var(--color-violet-desaturated-20), var(--color-gray-60))",
     platform: {
-      default: "Field",
+      default: "var(--border-color-deemphasized)",
       browserTheme: {
-        light: "var(--color-white)",
-        dark: "#42414d",
-        default: "light-dark(var(--color-white), #42414d)",
+        light: "var(--color-violet-desaturated-20)",
+        dark: "var(--color-gray-60)",
+        default:
+          "light-dark(var(--color-violet-desaturated-20), var(--color-gray-60))",
       },
     },
   },
-  "input-background-color-disabled": {
-    default: "var(--button-background-color-disabled)",
+  "info-bar-margin": "0",
+  "input-background-color": {
+    nativeTheme: "Field",
+    default: "var(--background-color-box)",
+    platform: {
+      default: "Field",
+      browserTheme: { default: "var(--background-color-box)" },
+    },
   },
+  "input-background-color-disabled":
+    "var(--button-background-color-ghost-disabled)",
   "input-border": "var(--border-width) solid var(--input-border-color)",
   "input-border-color": "var(--border-color-interactive)",
   "input-border-color-disabled": "var(--border-color-interactive-disabled)",
@@ -4751,8 +5036,8 @@ export const variableLookupTable = {
   "input-icon-size": "var(--icon-size-xsmall)",
   "input-min-height": "var(--button-min-height)",
   "input-opacity-disabled": "var(--button-opacity-disabled)",
-  "input-search-border-radius": { default: "var(--input-border-radius)" },
-  "input-search-icon-size": { default: "var(--input-icon-size)" },
+  "input-search-border-radius": "var(--border-radius-circle)",
+  "input-search-icon-size": "var(--icon-size-small)",
   "input-text-color": {
     brand: { default: "var(--text-color)" },
     nativeTheme: "FieldText",
@@ -4770,7 +5055,7 @@ export const variableLookupTable = {
     forcedColors: "GrayText",
   },
   "input-width": "var(--size-item-small)",
-  "link-border-radius-focus": "var(--border-radius-small)",
+  "link-border-radius-focus": "var(--border-radius-xsmall)",
   "link-color": {
     forcedColors: "LinkText",
     default: "var(--color-accent-primary)",
@@ -4805,9 +5090,9 @@ export const variableLookupTable = {
   "link-focus-outline-offset": "1px",
   "opacity-deemphasized-strong": { default: "0.6", prefersContrast: "1" },
   "opacity-deemphasized": { default: "0.8", prefersContrast: "1" },
-  "page-main-content-width": { brand: { default: "664px" } },
+  "page-main-content-width": "664px",
   "page-space-block-start": { brand: { default: "64px" } },
-  "panel-menuitem-border-radius": "var(--border-radius-small)",
+  "panel-menuitem-border-radius": "var(--border-radius-large)",
   "panel-menuitem-margin": "0 var(--panel-menuitem-margin-inline)",
   "panel-menuitem-margin-inline": "8px",
   "panel-menuitem-padding":
@@ -4818,18 +5103,12 @@ export const variableLookupTable = {
     "var(--toolbarbutton-motion-duration-hover)",
   "panel-menuitem-motion-easing": "var(--toolbarbutton-motion-easing)",
   "panel-background-color": {
-    light: "var(--color-white)",
-    dark: "rgb(66, 65, 77)",
     nativeTheme: "Field",
     forcedColors: "Menu",
-    default: "light-dark(var(--color-white), rgb(66, 65, 77))",
+    default: "var(--popup-background-color)",
     platform: {
       default: "Field",
-      browserTheme: {
-        light: "var(--color-white)",
-        dark: "rgb(66, 65, 77)",
-        default: "light-dark(var(--color-white), rgb(66, 65, 77))",
-      },
+      browserTheme: { default: "var(--popup-background-color)" },
     },
   },
   "panel-border-color": "var(--popup-border-color)",
@@ -4877,39 +5156,27 @@ export const variableLookupTable = {
   "panel-subview-motion-easing": "var(--motion-easing-emphasized)",
   "panel-subview-motion-easing-fade": "var(--motion-easing-standard)",
   "panel-text-color": {
-    light: "var(--color-black)",
-    dark: "rgb(251, 251, 254)",
     nativeTheme: "FieldText",
     forcedColors: "MenuText",
-    default: "light-dark(var(--color-black), rgb(251, 251, 254))",
+    default: "var(--popup-text-color)",
     platform: {
       default: "FieldText",
-      browserTheme: {
-        light: "var(--color-black)",
-        dark: "rgb(251, 251, 254)",
-        default: "light-dark(var(--color-black), rgb(251, 251, 254))",
-      },
+      browserTheme: { default: "var(--popup-text-color)" },
     },
   },
   "panel-width": "initial",
   "popup-background-color": "var(--background-color-box)",
   "popup-border-color": {
-    light: "rgb(240, 240, 244)",
-    dark: "rgb(82, 82, 94)",
     nativeTheme: "var(--border-color-deemphasized)",
-    default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
+    default: "var(--border-color-deemphasized)",
     platform: {
       default: "var(--border-color-deemphasized)",
-      browserTheme: {
-        light: "rgb(240, 240, 244)",
-        dark: "rgb(82, 82, 94)",
-        default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
-      },
+      browserTheme: { default: "var(--border-color-deemphasized)" },
     },
   },
-  "popup-border-radius": "var(--border-radius-medium)",
+  "popup-border-radius": "var(--border-radius-xlarge)",
   "popup-box-shadow": "var(--box-shadow-level-3)",
-  "popup-text-color": { default: "var(--text-color)" },
+  "popup-text-color": "var(--text-color)",
   "sidebar-background-color": {
     light: "white",
     dark: "rgb(28, 27, 34)",
@@ -4939,12 +5206,15 @@ export const variableLookupTable = {
     },
   },
   "sidebar-border-color": {
-    default: "var(--card-border-color)",
+    default: "var(--chrome-content-separator-color, var(--card-border-color))",
     nativeTheme: "-moz-sidebarborder",
     prefersContrast: "var(--card-border-color)",
     platform: {
       default: "-moz-sidebarborder",
-      browserTheme: { default: "var(--card-border-color)" },
+      browserTheme: {
+        default:
+          "var(--chrome-content-separator-color, var(--card-border-color))",
+      },
     },
   },
   "sidebar-motion-duration-enter": "200ms",
@@ -4972,8 +5242,8 @@ export const variableLookupTable = {
     forcedColors: "AccentColor",
     brand: {
       light: "var(--color-gray-20)",
-      dark: "var(--color-gray-70)",
-      default: "light-dark(var(--color-gray-20), var(--color-gray-70))",
+      dark: "var(--color-gray-60)",
+      default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
     },
     platform: { default: "color-mix(in srgb, currentColor 10%, transparent)" },
   },
@@ -4985,9 +5255,9 @@ export const variableLookupTable = {
   "table-row-background-color-alternate": {
     forcedColors: "var(--background-color-canvas)",
     brand: {
-      light: "#f0f0f4",
-      dark: "var(--color-gray-80)",
-      default: "light-dark(#f0f0f4, var(--color-gray-80))",
+      light: "var(--color-gray-20)",
+      dark: "var(--color-gray-65)",
+      default: "light-dark(var(--color-gray-20), var(--color-gray-65))",
     },
     platform: {
       light: "rgba(0, 0, 0, 0.05)",
@@ -4995,89 +5265,101 @@ export const variableLookupTable = {
       default: "light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05))",
     },
   },
-  "toolbar-padding-inline": "8px",
+  "toolbar-padding-inline": "6px",
   "toolbar-field-border-color": {
-    default: "var(--border-color-transparent)",
     nativeTheme: "var(--border-color-transparent)",
     prefersContrast: "var(--input-border-color)",
+    light: "var(--color-gray-20)",
+    dark: "var(--color-gray-60)",
+    forcedColors: "ButtonText",
+    default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
     platform: {
       default: "var(--border-color-transparent)",
-      browserTheme: { default: "var(--border-color-transparent)" },
+      browserTheme: {
+        light: "var(--color-gray-20)",
+        dark: "var(--color-gray-60)",
+        default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
+      },
     },
   },
   "toolbar-field-border-color-focus": {
-    default: "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+    default: "var(--focus-outline-color)",
     prefersContrast: "var(--focus-outline-color)",
+    nativeTheme:
+      "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+    platform: {
+      default:
+        "color-mix(in srgb, var(--focus-outline-color) 50%, transparent)",
+      browserTheme: { default: "var(--focus-outline-color)" },
+    },
   },
   "toolbar-field-background-color": {
-    light: "rgba(0, 0, 0, 0.05)",
-    dark: "var(--color-black-alpha-30)",
+    light: "var(--color-white-alpha-40)",
+    dark: "var(--color-black-alpha-20)",
     nativeTheme: "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
     prefersContrast: "Field",
-    default: "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
+    default:
+      "light-dark(var(--color-white-alpha-40), var(--color-black-alpha-20))",
     platform: {
       default: "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
       browserTheme: {
-        light: "rgba(0, 0, 0, 0.05)",
-        dark: "var(--color-black-alpha-30)",
-        default: "light-dark(rgba(0, 0, 0, 0.05), var(--color-black-alpha-30))",
+        light: "var(--color-white-alpha-40)",
+        dark: "var(--color-black-alpha-20)",
+        default:
+          "light-dark(var(--color-white-alpha-40), var(--color-black-alpha-20))",
       },
     },
   },
   "toolbar-field-background-color-focus": {
-    light: "var(--color-white)",
-    dark: "rgb(66, 65, 77)",
-    nativeTheme: "Field",
-    default: "light-dark(var(--color-white), rgb(66, 65, 77))",
+    nativeTheme: "var(--panel-background-color)",
+    default: "var(--panel-background-color)",
+    prefersContrast: "var(--panel-background-color)",
+    forcedColors: "var(--popup-background-color)",
     platform: {
-      default: "Field",
-      browserTheme: {
-        light: "var(--color-white)",
-        dark: "rgb(66, 65, 77)",
-        default: "light-dark(var(--color-white), rgb(66, 65, 77))",
-      },
+      default: "var(--panel-background-color)",
+      browserTheme: { default: "var(--panel-background-color)" },
     },
   },
   "toolbar-field-text-color": {
-    light: "var(--color-gray-100)",
-    dark: "var(--color-gray-0)",
+    light: "var(--color-violet-desaturated-70)",
+    dark: "var(--color-violet-desaturated-10)",
     nativeTheme: "inherit",
     prefersContrast: "FieldText",
-    default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+    forcedColors: "FieldText",
+    default:
+      "light-dark(var(--color-violet-desaturated-70), var(--color-violet-desaturated-10))",
     platform: {
       default: "inherit",
       browserTheme: {
-        light: "var(--color-gray-100)",
-        dark: "var(--color-gray-0)",
-        default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+        light: "var(--color-violet-desaturated-70)",
+        dark: "var(--color-violet-desaturated-10)",
+        default:
+          "light-dark(var(--color-violet-desaturated-70), var(--color-violet-desaturated-10))",
       },
     },
   },
   "toolbar-field-text-color-focus": {
-    light: "var(--color-black)",
-    dark: "var(--color-gray-0)",
-    nativeTheme: "FieldText",
-    default: "light-dark(var(--color-black), var(--color-gray-0))",
+    nativeTheme: "var(--panel-text-color)",
+    default: "var(--toolbar-field-text-color)",
+    prefersContrast: "var(--panel-text-color)",
+    forcedColors: "var(--popup-text-color)",
     platform: {
-      default: "FieldText",
-      browserTheme: {
-        light: "var(--color-black)",
-        dark: "var(--color-gray-0)",
-        default: "light-dark(var(--color-black), var(--color-gray-0))",
-      },
+      default: "var(--panel-text-color)",
+      browserTheme: { default: "var(--toolbar-field-text-color)" },
     },
   },
   "toolbar-background-color": {
-    light: "#f9f9fb",
-    dark: "rgb(43, 42, 51)",
+    light: "rgba(255, 255, 255, 0.4)",
+    dark: "rgba(0, 0, 0, 0.2)",
     nativeTheme: "color-mix(in srgb, -moz-dialog 85%, var(--color-white))",
-    default: "light-dark(#f9f9fb, rgb(43, 42, 51))",
+    forcedColors: "Canvas",
+    default: "light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.2))",
     platform: {
       default: "color-mix(in srgb, -moz-dialog 85%, var(--color-white))",
       browserTheme: {
-        light: "#f9f9fb",
-        dark: "rgb(43, 42, 51)",
-        default: "light-dark(#f9f9fb, rgb(43, 42, 51))",
+        light: "rgba(255, 255, 255, 0.4)",
+        dark: "rgba(0, 0, 0, 0.2)",
+        default: "light-dark(rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.2))",
       },
     },
   },
@@ -5114,19 +5396,19 @@ export const variableLookupTable = {
   "toolbarbutton-padding-inner-touch": "9px",
   "toolbarbutton-padding-inner-touch-narrow": "8px",
   "toolbarbutton-icon-fill": {
-    light: "color-mix(in srgb, currentColor 69%, transparent)",
-    dark: "currentColor",
+    light: "var(--color-violet-desaturated-50)",
+    dark: "var(--color-violet-desaturated-10)",
     nativeTheme: "currentColor",
     forcedColors: "var(--button-text-color)",
     default:
-      "light-dark(color-mix(in srgb, currentColor 69%, transparent), currentColor)",
+      "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-10))",
     platform: {
       default: "currentColor",
       browserTheme: {
-        light: "color-mix(in srgb, currentColor 69%, transparent)",
-        dark: "currentColor",
+        light: "var(--color-violet-desaturated-50)",
+        dark: "var(--color-violet-desaturated-10)",
         default:
-          "light-dark(color-mix(in srgb, currentColor 69%, transparent), currentColor)",
+          "light-dark(var(--color-violet-desaturated-50), var(--color-violet-desaturated-10))",
       },
     },
   },
@@ -5143,17 +5425,11 @@ export const variableLookupTable = {
     forcedColors: "var(--button-text-color-disabled)",
   },
   "toolbarbutton-icon-fill-attention": {
-    light: "var(--color-blue-60)",
-    dark: "var(--color-cyan-30)",
     nativeTheme: "AccentColor",
-    default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
+    default: "var(--color-accent-primary)",
     platform: {
       default: "AccentColor",
-      browserTheme: {
-        light: "var(--color-blue-60)",
-        dark: "var(--color-cyan-30)",
-        default: "light-dark(var(--color-blue-60), var(--color-cyan-30))",
-      },
+      browserTheme: { default: "var(--color-accent-primary)" },
     },
   },
   "toolbarbutton-icon-fill-attention-text": {
@@ -5171,7 +5447,7 @@ export const variableLookupTable = {
     },
   },
   "toolbarbutton-opacity-disabled": {
-    default: "var(--button-opacity-disabled)",
+    default: "0.4",
     prefersContrast: "0.3",
     forcedColors: "var(--button-opacity-disabled)",
   },
@@ -5181,24 +5457,34 @@ export const variableLookupTable = {
     forcedColors: "var(--button-background-color)",
   },
   "toolbarbutton-background-color-hover": {
-    default: "color-mix(in srgb, currentColor 17%, transparent)",
     forcedColors: "var(--button-background-color-ghost-hover)",
     nativeTheme: "var(--button-background-color-ghost-hover)",
+    light: "rgba(117, 102, 159, 0.25)",
+    dark: "rgba(182, 170, 217, 0.25)",
+    default: "light-dark(rgba(117, 102, 159, 0.25), rgba(182, 170, 217, 0.25))",
     platform: {
       default: "var(--button-background-color-ghost-hover)",
       browserTheme: {
-        default: "color-mix(in srgb, currentColor 17%, transparent)",
+        light: "rgba(117, 102, 159, 0.25)",
+        dark: "rgba(182, 170, 217, 0.25)",
+        default:
+          "light-dark(rgba(117, 102, 159, 0.25), rgba(182, 170, 217, 0.25))",
       },
     },
   },
   "toolbarbutton-background-color-active": {
-    default: "color-mix(in srgb, currentColor 30%, transparent)",
     forcedColors: "var(--button-background-color-ghost-active)",
     nativeTheme: "var(--button-background-color-ghost-active)",
+    light: "rgba(117, 102, 159, 0.4)",
+    dark: "rgba(182, 170, 217, 0.4)",
+    default: "light-dark(rgba(117, 102, 159, 0.4), rgba(182, 170, 217, 0.4))",
     platform: {
       default: "var(--button-background-color-ghost-active)",
       browserTheme: {
-        default: "color-mix(in srgb, currentColor 30%, transparent)",
+        light: "rgba(117, 102, 159, 0.4)",
+        dark: "rgba(182, 170, 217, 0.4)",
+        default:
+          "light-dark(rgba(117, 102, 159, 0.4), rgba(182, 170, 217, 0.4))",
       },
     },
   },
@@ -5210,27 +5496,27 @@ export const variableLookupTable = {
     "var(--border-width) solid var(--toolbarbutton-outline-color)",
   "toolbarbutton-outline-color": {
     default: "transparent",
-    forcedColors: "ButtonText",
+    forcedColors: "var(--button-border-color)",
   },
   "toolbarbutton-outline-color-hover": {
     default: "transparent",
     prefersContrast: "currentColor",
-    forcedColors: "SelectedItem",
+    forcedColors: "var(--button-border-color-hover)",
   },
   "toolbarbutton-outline-color-active": {
     default: "transparent",
     prefersContrast: "currentColor",
-    forcedColors: "ButtonText",
+    forcedColors: "var(--button-border-color-active)",
   },
   "toolbarbutton-outline-color-selected": {
     default: "var(--toolbarbutton-outline-color-active)",
     forcedColors: "SelectedItem",
   },
   "toolbarbutton-outline-color-disabled": {
-    default: "var(--toolbarbutton-outline-color)",
+    default: "transparent",
     forcedColors: "var(--button-border-color-disabled)",
   },
-  "toolbarbutton-outline-offset": "calc(-1 * var(--border-width))",
+  "toolbarbutton-outline-offset": "-1px",
   "toolbarbutton-motion-easing": "var(--motion-easing-standard)",
   "toolbarbutton-motion-duration-hover": "100ms",
   "toolbarbutton-motion-duration-press": "60ms",
@@ -5238,42 +5524,59 @@ export const variableLookupTable = {
   "toolbarbutton-motion-scale": "0.95",
   "toolbarseparator-color": "var(--text-color-deemphasized)",
   "toolbox-background-color": {
-    light: "rgb(234, 234, 237)",
-    dark: "var(--color-gray-90)",
+    light: "var(--color-white)",
+    dark: "var(--color-gray-70)",
     nativeTheme: "-moz-headerbar",
-    default: "light-dark(rgb(234, 234, 237), var(--color-gray-90))",
+    default: "light-dark(var(--color-white), var(--color-gray-70))",
     platform: {
       default: "-moz-headerbar",
       browserTheme: {
-        light: "rgb(234, 234, 237)",
-        dark: "var(--color-gray-90)",
-        default: "light-dark(rgb(234, 234, 237), var(--color-gray-90))",
+        light: "var(--color-white)",
+        dark: "var(--color-gray-70)",
+        default: "light-dark(var(--color-white), var(--color-gray-70))",
       },
     },
   },
   "toolbox-background-color-inactive": {
-    default: "var(--toolbox-background-color)",
+    default: "transparent",
     nativeTheme: "-moz-headerbarinactive",
     platform: {
       default: "-moz-headerbarinactive",
-      browserTheme: { default: "var(--toolbox-background-color)" },
+      browserTheme: { default: "transparent" },
     },
   },
-  "toolbox-background-gradient": { default: "unset" },
-  "toolbox-background-gradient-leading": { default: "unset" },
-  "toolbox-background-gradient-trailing": { default: "unset" },
+  "toolbox-background-gradient": {
+    default:
+      "linear-gradient(96deg, color-mix(var(--toolbox-background-gradient-leading) 50%, transparent) 39.84%, color-mix(var(--toolbox-background-gradient-trailing) 50%, transparent) 101.72%)",
+    nativeTheme: "image(transparent)",
+    forcedColors: "image(transparent)",
+    platform: {
+      default: "image(transparent)",
+      browserTheme: {
+        default:
+          "linear-gradient(96deg, color-mix(var(--toolbox-background-gradient-leading) 50%, transparent) 39.84%, color-mix(var(--toolbox-background-gradient-trailing) 50%, transparent) 101.72%)",
+      },
+    },
+  },
+  "toolbox-background-gradient-leading": {
+    light: "var(--color-violet-10)",
+    dark: "var(--color-violet-desaturated-70)",
+    forcedColors: "Canvas",
+    default:
+      "light-dark(var(--color-violet-10), var(--color-violet-desaturated-70))",
+  },
+  "toolbox-background-gradient-trailing": {
+    light: "var(--color-orange-10)",
+    dark: "var(--color-orange-70)",
+    forcedColors: "Canvas",
+    default: "light-dark(var(--color-orange-10), var(--color-orange-70))",
+  },
   "toolbox-text-color": {
-    light: "var(--color-gray-100)",
-    dark: "var(--color-gray-0)",
     nativeTheme: "-moz-headerbartext",
-    default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
+    default: "var(--text-color)",
     platform: {
       default: "-moz-headerbartext",
-      browserTheme: {
-        light: "var(--color-gray-100)",
-        dark: "var(--color-gray-0)",
-        default: "light-dark(var(--color-gray-100), var(--color-gray-0))",
-      },
+      browserTheme: { default: "var(--text-color)" },
     },
   },
   "toolbox-text-color-inactive": {
@@ -5284,7 +5587,7 @@ export const variableLookupTable = {
       browserTheme: { default: "var(--toolbox-text-color)" },
     },
   },
-  "toolbox-text-color-current": "currentColor",
+  "toolbox-text-color-current": "var(--toolbox-text-color)",
   "badge-background-color": { default: "transparent", forcedColors: "Canvas" },
   "badge-background-color-filled": {
     light: "var(--color-green-50)",

@@ -1,72 +1,61 @@
 {
   "gray": {
     "0": {
-      "value": "#fbfbfe"
+      "value": "#fcfbff"
     },
     "05": {
-      "override": true,
-      "value": "unset"
+      "value": "#f7f6fb"
     },
     "10": {
-      "override": true,
-      "value": "unset"
+      "value": "#efedf2"
     },
     "15": {
-      "override": true,
-      "value": "unset"
+      "value": "#e3e2e7"
     },
     "20": {
-      "value": "#f0f0f4"
+      "value": "#d6d5da"
     },
     "25": {
-      "override": true,
-      "value": "unset"
+      "value": "#c7c6cb"
     },
     "30": {
-      "value": "#bac2ca"
+      "value": "#b7b6ba"
     },
     "35": {
-      "override": true,
-      "value": "unset"
+      "value": "#a6a4a9"
     },
     "40": {
-      "override": true,
-      "value": "unset"
+      "value": "#949297"
     },
     "45": {
-      "override": true,
-      "value": "unset"
+      "value": "#817f84"
     },
     "50": {
-      "value": "#bfbfc9"
+      "value": "#67666a"
     },
     "55": {
-      "override": true,
-      "value": "unset"
+      "value": "#515054"
     },
     "60": {
-      "value": "#8f8f9d"
+      "value": "#3f3e42"
     },
     "65": {
-      "override": true,
-      "value": "unset"
+      "value": "#312f33"
     },
     "70": {
-      "value": "#5b5b66"
+      "value": "#252428"
     },
     "75": {
-      "override": true,
-      "value": "unset"
+      "value": "#1d1b1f"
     },
     "80": {
-      "value": "#23222b"
+      "value": "#171519"
     },
     "85": {
-      "override": true,
-      "value": "unset"
+      "value": "#131215"
     },
     "90": {
-      "value": "#1c1b22"
+      "value": "#121114"
     },
     "100": {
       "value": "#15141a"
@@ -74,98 +63,98 @@
   },
   "red": {
     "0": {
-      "value": "oklch(97% 0.05 15)"
+      "value": "#fcf2f3"
     },
     "10": {
-      "value": "oklch(90% 0.1 15)"
+      "value": "#ffd9df"
     },
     "20": {
-      "value": "oklch(83% 0.14 15)"
+      "value": "#ffb6bf"
     },
     "30": {
-      "value": "oklch(76% 0.17 15)"
+      "value": "#ff8998"
     },
     "40": {
-      "value": "oklch(69% 0.19 15)"
+      "value": "#ed566e"
     },
     "50": {
-      "value": "oklch(62% 0.21 15)"
+      "value": "#c52d4f"
     },
     "60": {
-      "value": "oklch(55% 0.21 15)"
+      "value": "#961e3d"
     },
     "70": {
-      "value": "oklch(48% 0.2 15)"
+      "value": "#69172d"
     },
     "80": {
-      "value": "oklch(41% 0.17 15)"
+      "value": "#42121f"
     },
     "90": {
-      "value": "oklch(34% 0.14 15)"
+      "value": "#211014"
     }
   },
   "orange": {
     "0": {
-      "value": "oklch(97% 0.05 50)"
+      "value": "#f8f0ec"
     },
     "10": {
-      "value": "oklch(90% 0.10 50)"
+      "value": "#ffdbc5"
     },
     "20": {
-      "value": "oklch(86% 0.14 50)"
+      "value": "#febd99"
     },
     "30": {
-      "value": "oklch(79% 0.17 50)"
+      "value": "#ff9565"
     },
     "40": {
-      "value": "oklch(72% 0.19 50)"
+      "value": "#f4682c"
     },
     "50": {
-      "value": "oklch(65% 0.21 50)"
+      "value": "#cd4208"
     },
     "60": {
-      "value": "oklch(58% 0.21 50)"
+      "value": "#9c2c05"
     },
     "70": {
-      "value": "oklch(48% 0.20 50)"
+      "value": "#701c07"
     },
     "80": {
-      "value": "oklch(41% 0.17 50)"
+      "value": "#461209"
     },
     "90": {
-      "value": "oklch(34% 0.14 50)"
+      "value": "#250e0b"
     }
   },
   "yellow": {
     "0": {
-      "value": "oklch(97% 0.05 90)"
+      "value": "#f9f5e6"
     },
     "10": {
-      "value": "oklch(93% 0.1 90)"
+      "value": "#fde8b5"
     },
     "20": {
-      "value": "oklch(86% 0.14 90)"
+      "value": "#fbcc77"
     },
     "30": {
-      "value": "oklch(79% 0.2 90)"
+      "value": "#f3a81e"
     },
     "40": {
-      "value": "oklch(72% 0.22 90)"
+      "value": "#db820e"
     },
     "50": {
-      "value": "oklch(65% 0.24 90)"
+      "value": "#b26100"
     },
     "60": {
-      "value": "oklch(58% 0.24 90)"
+      "value": "#854800"
     },
     "70": {
-      "value": "oklch(51% 0.23 90)"
+      "value": "#5f3100"
     },
     "80": {
-      "value": "oklch(41% 0.2 90)"
+      "value": "#3e1d00"
     },
     "90": {
-      "value": "oklch(34% 0.17 90)"
+      "value": "#270f00"
     },
     "100": {
       "value": "oklch(27% 0.13 90)"
@@ -173,130 +162,130 @@
   },
   "green": {
     "0": {
-      "value": "oklch(97% 0.05 145)"
+      "value": "#ecf4f1"
     },
     "10": {
-      "value": "oklch(90% 0.1 145)"
+      "value": "#c4f1e0"
     },
     "20": {
-      "value": "oklch(83% 0.14 145)"
+      "value": "#90e3c6"
     },
     "30": {
-      "value": "oklch(76% 0.17 145)"
+      "value": "#4acca6"
     },
     "40": {
-      "value": "oklch(69% 0.19 145)"
+      "value": "#11ae84"
     },
     "50": {
-      "value": "oklch(62% 0.21 145)"
+      "value": "#008865"
     },
     "60": {
-      "value": "oklch(55% 0.21 145)"
+      "value": "#06674b"
     },
     "70": {
-      "value": "oklch(48% 0.2 145)"
+      "value": "#004933"
     },
     "80": {
-      "value": "oklch(41% 0.17 145)"
+      "value": "#003020"
     },
     "90": {
-      "value": "oklch(34% 0.14 145)"
+      "value": "#001e12"
     }
   },
   "cyan": {
     "0": {
-      "value": "oklch(97% 0.05 205)"
+      "value": "#ebf4f5"
     },
     "10": {
-      "value": "oklch(90% 0.07 205)"
+      "value": "#c3eef8"
     },
     "20": {
-      "value": "oklch(83% 0.11 205)"
+      "value": "#8fddf0"
     },
     "30": {
-      "value": "oklch(76% 0.14 205)"
+      "value": "#4cc4e1"
     },
     "40": {
-      "value": "oklch(69% 0.19 205)"
+      "value": "#10a4ca"
     },
     "50": {
-      "value": "oklch(62% 0.21 205)"
+      "value": "#0a809f"
     },
     "60": {
-      "value": "oklch(55% 0.21 205)"
+      "value": "#066077"
     },
     "70": {
-      "value": "oklch(48% 0.2 205)"
+      "value": "#034554"
     },
     "80": {
-      "value": "oklch(41% 0.17 205)"
+      "value": "#002d38"
     },
     "90": {
-      "value": "oklch(34% 0.14 205)"
+      "value": "#011c23"
     }
   },
   "blue": {
     "0": {
-      "value": "oklch(97% 0.05 260)"
+      "value": "#ecf3f8"
     },
     "10": {
-      "value": "oklch(90% 0.13 260)"
+      "value": "#c5eafe"
     },
     "20": {
-      "value": "oklch(83% 0.17 260)"
+      "value": "#a2d3ff"
     },
     "30": {
-      "value": "oklch(76% 0.2 260)"
+      "value": "#7bb2ff"
     },
     "40": {
-      "value": "oklch(69% 0.22 260)"
+      "value": "#5a87fd"
     },
     "50": {
-      "value": "oklch(62% 0.24 260)"
+      "value": "#455fe7"
     },
     "60": {
-      "value": "oklch(55% 0.24 260)"
+      "value": "#3246b0"
     },
     "70": {
-      "value": "oklch(48% 0.2 260)"
+      "value": "#23327b"
     },
     "80": {
-      "value": "oklch(41% 0.17 260)"
+      "value": "#17214c"
     },
     "90": {
-      "value": "oklch(34% 0.14 260)"
+      "value": "#111524"
     }
   },
   "violet": {
     "0": {
-      "value": "oklch(97% 0.05 290)"
+      "value": "#f5ecff"
     },
     "10": {
-      "value": "oklch(90% 0.13 290)"
+      "value": "#eaddff"
     },
     "20": {
-      "value": "oklch(83% 0.17 290)"
+      "value": "#d4c1ff"
     },
     "30": {
-      "value": "oklch(76% 0.2 290)"
+      "value": "#b89cff"
     },
     "40": {
-      "value": "oklch(69% 0.22 290)"
+      "value": "#9871ff"
     },
     "50": {
-      "value": "oklch(62% 0.24 290)"
+      "value": "#764edd"
     },
     "60": {
-      "value": "oklch(55% 0.24 290)"
+      "value": "#5939a8"
     },
     "70": {
-      "value": "oklch(48% 0.2 290)"
+      "value": "#3e2976"
     },
     "80": {
-      "value": "oklch(41% 0.17 290)"
+      "value": "#271c48"
     },
     "90": {
-      "value": "oklch(34% 0.14 290)"
+      "value": "#161423"
     },
     "100": {
       "value": "oklch(27% 0.1 290)"
@@ -307,34 +296,34 @@
   },
   "purple": {
     "0": {
-      "value": "oklch(97% 0.05 315)"
+      "value": "#faebff"
     },
     "10": {
-      "value": "oklch(90% 0.1 315)"
+      "value": "#f6d7ff"
     },
     "20": {
-      "value": "oklch(83% 0.14 315)"
+      "value": "#e8b7ff"
     },
     "30": {
-      "value": "oklch(76% 0.17 315)"
+      "value": "#d490ff"
     },
     "40": {
-      "value": "oklch(69% 0.19 315)"
+      "value": "#b864ee"
     },
     "50": {
-      "value": "oklch(62% 0.21 315)"
+      "value": "#9540c8"
     },
     "60": {
-      "value": "oklch(55% 0.21 315)"
+      "value": "#702e98"
     },
     "70": {
-      "value": "oklch(48% 0.2 315)"
+      "value": "#4f216b"
     },
     "80": {
-      "value": "oklch(41% 0.17 315)"
+      "value": "#311842"
     },
     "90": {
-      "value": "oklch(34% 0.14 315)"
+      "value": "#1a1220"
     },
     "100": {
       "value": "oklch(27% 0.1 315)"
@@ -342,34 +331,34 @@
   },
   "pink": {
     "0": {
-      "value": "oklch(97% 0.05 360)"
+      "value": "#f7eff3"
     },
     "10": {
-      "value": "oklch(90% 0.1 360)"
+      "value": "#ffd5ee"
     },
     "20": {
-      "value": "oklch(83% 0.14 360)"
+      "value": "#ffb0e2"
     },
     "30": {
-      "value": "oklch(76% 0.17 360)"
+      "value": "#f585d3"
     },
     "40": {
-      "value": "oklch(69% 0.19 360)"
+      "value": "#db54bf"
     },
     "50": {
-      "value": "oklch(62% 0.21 360)"
+      "value": "#b32e9f"
     },
     "60": {
-      "value": "oklch(55% 0.21 360)"
+      "value": "#882078"
     },
     "70": {
-      "value": "oklch(48% 0.2 360)"
+      "value": "#5f1854"
     },
     "80": {
-      "value": "oklch(41% 0.17 360)"
+      "value": "#3c1334"
     },
     "90": {
-      "value": "oklch(34% 0.14 360)"
+      "value": "#1e111b"
     }
   },
   "white": {
@@ -442,52 +431,42 @@
   },
   "violet-desaturated": {
     "0": {
-      "override": true,
-      "value": "unset"
+      "value": "#f2f0f8"
     },
     "10": {
-      "override": true,
-      "value": "unset"
+      "value": "#e7e1f8"
     },
     "20": {
-      "override": true,
-      "value": "unset"
+      "value": "#d2c8ec"
     },
     "30": {
-      "override": true,
-      "value": "unset"
+      "value": "#b6aad9"
     },
     "40": {
-      "override": true,
-      "value": "unset"
+      "value": "#9687c0"
     },
     "50": {
-      "override": true,
-      "value": "unset"
+      "value": "#75669f"
     },
     "60": {
-      "override": true,
-      "value": "unset"
+      "value": "#584a7d"
     },
     "70": {
-      "override": true,
-      "value": "unset"
+      "value": "#3e315f"
     },
     "80": {
-      "override": true,
-      "value": "unset"
+      "value": "#281d44"
     },
     "90": {
-      "override": true,
-      "value": "unset"
+      "value": "#180e30"
     }
   },
   "accent": {
     "primary": {
       "@base": {
         "value": {
-          "light": "{color.blue.60}",
-          "dark": "{color.cyan.30}",
+          "light": "{color.violet.50}",
+          "dark": "{color.violet.30}",
           "nativeTheme": "AccentColor",
           "forcedColors": "ButtonText"
         }
@@ -495,34 +474,34 @@
       "hover": {
         "value": {
           "forcedColors": "SelectedItem",
-          "light": "{color.blue.70}",
-          "dark": "{color.cyan.20}",
+          "light": "{color.violet.60}",
+          "dark": "{color.violet.20}",
           "nativeTheme": "color-mix(in srgb, black 10%, {color.accent.primary.@base})"
         }
       },
       "active": {
         "value": {
           "forcedColors": "{color.accent.primary.hover}",
-          "light": "{color.blue.80}",
-          "dark": "{color.cyan.10}",
+          "light": "{color.violet.70}",
+          "dark": "{color.violet.10}",
           "nativeTheme": "color-mix(in srgb, black 20%, {color.accent.primary.@base})"
         }
       },
       "selected": {
         "value": {
           "forcedColors": "SelectedItem",
-          "light": "{color.blue.60}",
-          "dark": "{color.cyan.30}",
-          "nativeTheme": "SelectedItem"
+          "nativeTheme": "SelectedItem",
+          "default": "{button.background.color.primary.active}"
         }
       }
     },
     "attention": {
       "value": {
         "prefersContrast": "AccentColor",
-        "light": "#2ac3a2",
-        "dark": "#54ffbd",
-        "nativeTheme": "AccentColor"
+        "light": "{color.green.50}",
+        "dark": "{color.green.20}",
+        "nativeTheme": "AccentColor",
+        "forcedColors": "AccentColor"
       }
     }
   }
