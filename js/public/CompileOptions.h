@@ -287,7 +287,6 @@ class JS_PUBLIC_API TransitiveCompileOptions {
   const char* introductionType = nullptr;
 
   unsigned introductionLineno = 0;
-  uint32_t introductionOffset = 0;
   bool hasIntroductionInfo = false;
 
   // WARNING: When adding new fields, don't forget to add them to
@@ -389,7 +388,6 @@ class JS_PUBLIC_API TransitiveCompileOptions {
     PrintFields_(usePinnedBytecode);
     PrintFields_(introductionType);
     PrintFields_(introductionLineno);
-    PrintFields_(introductionOffset);
     PrintFields_(hasIntroductionInfo);
 #  undef PrintFields_
 
@@ -641,13 +639,11 @@ class MOZ_STACK_CLASS JS_PUBLIC_API CompileOptions final
   }
 
   CompileOptions& setIntroductionInfo(const char* introducerFn,
-                                      const char* intro, uint32_t line,
-                                      uint32_t offset) {
+                                      const char* intro, uint32_t line) {
     MOZ_ASSERT(introducerFn);
     introducerFilename_ = JS::ConstUTF8CharsZ(introducerFn);
     introductionType = intro;
     introductionLineno = line;
-    introductionOffset = offset;
     hasIntroductionInfo = true;
     return *this;
   }
@@ -786,7 +782,6 @@ class JS_PUBLIC_API ReadOnlyDecodeOptions {
   const char* introductionType = nullptr;
 
   uint32_t introductionLineno = 0;
-  uint32_t introductionOffset = 0;
 
   ReadOnlyDecodeOptions(const ReadOnlyDecodeOptions&) = delete;
   ReadOnlyDecodeOptions& operator=(const ReadOnlyDecodeOptions&) = delete;
@@ -800,7 +795,6 @@ class JS_PUBLIC_API ReadOnlyDecodeOptions {
     usePinnedBytecode = options.usePinnedBytecode;
     introductionType = options.introductionType;
     introductionLineno = options.introductionLineno;
-    introductionOffset = options.introductionOffset;
   }
 
   template <typename T>
@@ -809,7 +803,6 @@ class JS_PUBLIC_API ReadOnlyDecodeOptions {
     options.usePinnedBytecode = usePinnedBytecode;
     options.introductionType = introductionType;
     options.introductionLineno = introductionLineno;
-    options.introductionOffset = introductionOffset;
   }
 
  public:

@@ -2532,7 +2532,6 @@ void JS::TransitiveCompileOptions::copyPODTransitiveOptions(
 
   introductionType = rhs.introductionType;
   introductionLineno = rhs.introductionLineno;
-  introductionOffset = rhs.introductionOffset;
   hasIntroductionInfo = rhs.hasIntroductionInfo;
 };
 
@@ -2685,13 +2684,12 @@ CompileOptions& CompileOptions::setIntroductionInfoToCaller(
   RootedScript maybeScript(cx);
   const char* filename;
   uint32_t lineno;
-  uint32_t pcOffset;
   bool mutedErrors;
   DescribeScriptedCallerForCompilation(cx, &maybeScript, &filename, &lineno,
-                                       &pcOffset, &mutedErrors);
+                                       &mutedErrors);
   if (filename) {
     introductionScript.set(maybeScript);
-    return setIntroductionInfo(filename, introductionType, lineno, pcOffset);
+    return setIntroductionInfo(filename, introductionType, lineno);
   }
   return setIntroductionType(introductionType);
 }

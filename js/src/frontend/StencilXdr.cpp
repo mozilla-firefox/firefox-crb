@@ -1388,7 +1388,6 @@ XDRResult StencilXDR::codeSource(XDRState<mode>* xdr,
   // The introduction info doesn't persist across encode/decode.
   if (mode == XDR_DECODE) {
     source->introductionType_ = maybeOptions->introductionType;
-    source->setIntroductionOffset(maybeOptions->introductionOffset);
     if (maybeOptions->introducerFilename()) {
       if (!source->setIntroducerFilename(
               fc, maybeOptions->introducerFilename().c_str())) {
