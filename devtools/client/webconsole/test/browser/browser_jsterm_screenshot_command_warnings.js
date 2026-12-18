@@ -45,6 +45,14 @@ const TEST_URI_AREA = `data:text/html;charset=utf8,<!DOCTYPE html>
     .big-area { width:${squareDimensionTooLarge}px; height:${squareDimensionTooLarge}px; }
    </style>
   <div class="big-area"></div>`;
+// At --dpr 1000 the snapshot of this element is too large to be created, but
+// at the fallback DPR of 1 it is small and fast to encode.
+const TEST_URI_DPR = `data:text/html;charset=utf8,<!DOCTYPE html>
+   <style>
+     body { margin:0; }
+    .small { width:100px; height:100px; }
+   </style>
+  <div class="small"></div>`;
 
 add_setup(async function () {
   // The screenshots are saved as downloads, which would otherwise leave the
@@ -175,7 +183,7 @@ add_task(async function test_area_truncation() {
 add_task(async function test_dpr_warning() {
   info("Check that DPR is reduced to 1 after failure");
 
-  await addTab(TEST_URI_AREA);
+  await addTab(TEST_URI_DPR);
   const hud = await openConsole();
   ok(hud, "web console opened for DPR warning");
 
@@ -189,7 +197,7 @@ add_task(async function test_dpr_warning() {
     ],
   });
   const onDownload = waitUntilDownload();
-  execute(hud, ":screenshot --selector .big-area --dpr 1000");
+  execute(hud, ":screenshot --selector .small --dpr 1000");
   const filePath = await onDownload;
   const messages = await onMessages;
   is(messages.length, 1, "Received one DPR warning");
