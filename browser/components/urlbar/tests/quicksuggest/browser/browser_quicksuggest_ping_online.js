@@ -176,6 +176,54 @@ add_task(async function basic() {
   });
 });
 
+// Tests the `supportsRedirectAds` value in impression and click pings.
+add_task(async function supportsRedirectAds() {
+  for (let value of [false, true]) {
+    MerinoTestUtils.setSupportsRedirectAds(value);
+    let common = {
+      matchType,
+      advertiser,
+      blockId: SUGGESTION.block_id.toString(),
+      improveSuggestExperience: true,
+      position,
+      suggestedIndex: "-1",
+      suggestedIndexRelativeToGroup: true,
+      requestId: MerinoTestUtils.server.response.body.request_id,
+      source,
+      contextId: "",
+      suggestionId: SUGGESTION.custom_details.amp.suggestion_id,
+      experimentName: "",
+      experimentBranch: "",
+      supportsRedirectAds: value,
+    };
+    await doQuickSuggestPingTest({
+      index,
+      suggestion: SUGGESTION,
+      impressionOnly: {
+        ...common,
+        pingType: QUICK_SUGGEST_PING_TYPE.IMPRESSION,
+        isClicked: false,
+        reportingUrl: SUGGESTION.impression_url,
+      },
+      click: [
+        {
+          ...common,
+          pingType: QUICK_SUGGEST_PING_TYPE.IMPRESSION,
+          isClicked: true,
+          reportingUrl: SUGGESTION.impression_url,
+        },
+        {
+          ...common,
+          pingType: QUICK_SUGGEST_PING_TYPE.CLICK,
+          reportingUrl: SUGGESTION.click_url,
+        },
+      ],
+      commands: [],
+    });
+  }
+  MerinoTestUtils.setSupportsRedirectAds(true);
+});
+
 // Tests various types of values of `suggestion_id`.
 add_task(async function suggestionId() {
   let tuples = [undefined, null, "", "test-id"].map(sid => [

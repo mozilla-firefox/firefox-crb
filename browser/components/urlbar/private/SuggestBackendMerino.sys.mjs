@@ -8,10 +8,12 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   MerinoClient: "moz-src:///browser/components/urlbar/MerinoClient.sys.mjs",
+  QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
 });
 
 /**
  * @import {MerinoClient} from "moz-src:///browser/components/urlbar/MerinoClient.sys.mjs"
+ * @import {AmpSuggestions} from "moz-src:///browser/components/urlbar/private/AmpSuggestions.sys.mjs"
  */
 
 /**
@@ -65,8 +67,34 @@ export class SuggestBackendMerino extends SuggestBackend {
       this.#client = new lazy.MerinoClient(this.name, { allowOhttp: true });
     }
 
+    let otherParams = {};
+    let amp = /** @type {AmpSuggestions} */ (
+      lazy.QuickSuggest.getFeature("AmpSuggestions")
+    );
+    if (amp?.isEnabled) {
+      // Do not wait when the value is known. A wait here lets the session end
+      // before the fetch, and the fetch then uses a new Merino session.
+      let value = amp.sessionSupportsRedirectAds;
+      if (value === undefined) {
+        value = await amp.checkSessionSupportsRedirectAds();
+        // The session ended or the query was canceled during the check. A
+        // fetch now would start a new Merino session that the next urlbar
+        // session would reuse.
+        if (
+          queryContext.canceled ||
+          amp.sessionSupportsRedirectAds === undefined
+        ) {
+          return [];
+        }
+      }
+      amp.setSupportsRedirectAdsForQuery(queryContext, value);
+      otherParams[lazy.MerinoClient.SEARCH_PARAMS.SUPPORTS_REDIRECT_ADS] =
+        String(value);
+    }
+
     let suggestions = await this.#client.fetch({
       query: searchString,
+      otherParams,
     });
 
     this.logger.debug("Got suggestions", suggestions);

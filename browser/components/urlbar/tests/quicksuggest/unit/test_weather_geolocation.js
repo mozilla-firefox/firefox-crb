@@ -102,6 +102,7 @@ add_task(async function () {
           [MerinoTestUtils.SEARCH_PARAMS.SEQUENCE_NUMBER]: index,
           request_type: "weather",
           source: "urlbar",
+          [MerinoTestUtils.SEARCH_PARAMS.SUPPORTS_REDIRECT_ADS]: undefined,
           ...expected,
         },
       },
