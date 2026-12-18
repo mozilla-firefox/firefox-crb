@@ -492,18 +492,6 @@ JS_PUBLIC_API bool JS::UpdateDebugMetadata(
     return false;
   }
 
-  // There is no equivalent of cross-compartment wrappers for scripts. If the
-  // introduction script and ScriptSourceObject are in different compartments,
-  // we would be creating a cross-compartment script reference, which is
-  // forbidden. We can still store a CCW to the script source object though.
-  RootedValue introductionScript(cx);
-  if (introScript) {
-    if (introScript->compartment() == cx->compartment()) {
-      introductionScript.setPrivateGCThing(introScript);
-    }
-  }
-  sso->setIntroductionScript(introductionScript);
-
   RootedValue privateValueStore(cx, UndefinedValue());
   if (privateValue.isUndefined()) {
     // Set the private value to that of the script or module that this source is
