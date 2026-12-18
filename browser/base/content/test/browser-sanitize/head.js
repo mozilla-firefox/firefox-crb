@@ -297,13 +297,13 @@ function runAllCookiePermissionTests(originAttributes) {
     });
   });
 
-  // All is default, but with SESSION custom permission, data in example.com,
-  // cookie permission set for www.example.com
+  // All is default, but with persist-data-on-shutdown DENY permission, data in
+  // example.com, permission set for www.example.com
   tests.forEach(methods => {
     add_task(async function deleteStorageOnlyCustomPermission() {
       info(
         methods.name +
-          ": All is default, but with SESSION custom permission, data in example.com, cookie permission set for www.example.com - OA: " +
+          ": All is default, but with persist-data-on-shutdown DENY permission, data in example.com, permission set for www.example.com - OA: " +
           originAttributes.name
       );
       await deleteOnShutdown({
@@ -311,7 +311,7 @@ function runAllCookiePermissionTests(originAttributes) {
         createData: methods.createData,
         checkData: methods.checkData,
         originAttributes: originAttributes.oa,
-        cookiePermission: Ci.nsICookiePermission.ACCESS_SESSION,
+        shutdownException: Services.perms.DENY_ACTION,
         expectedForOrg: true,
         // expected data just for example.com when using indexedDB because
         // QuotaManager deletes for principal.
@@ -321,13 +321,13 @@ function runAllCookiePermissionTests(originAttributes) {
     });
   });
 
-  // All is default, but with SESSION custom permission, data in www.example.com,
-  // cookie permission set for www.example.com
+  // All is default, but with persist-data-on-shutdown DENY permission, data in
+  // www.example.com, permission set for www.example.com
   tests.forEach(methods => {
     add_task(async function deleteStorageOnlyCustomPermission() {
       info(
         methods.name +
-          ": All is default, but with SESSION custom permission, data in www.example.com, cookie permission set for www.example.com - OA: " +
+          ": All is default, but with persist-data-on-shutdown DENY permission, data in www.example.com, permission set for www.example.com - OA: " +
           originAttributes.name
       );
       await deleteOnShutdown({
@@ -335,7 +335,7 @@ function runAllCookiePermissionTests(originAttributes) {
         createData: methods.createData,
         checkData: methods.checkData,
         originAttributes: originAttributes.oa,
-        cookiePermission: Ci.nsICookiePermission.ACCESS_SESSION,
+        shutdownException: Services.perms.DENY_ACTION,
         expectedForOrg: true,
         expectedForCom: false,
         fullHost: true,
