@@ -425,6 +425,10 @@ tasks:
                               'repoUrl == "https://github.com/mozilla-firefox/firefox-crb"': "dev"
                               'repoUrl == "https://github.com/mozilla-firefox/firefox"': "prod"
                               $default: null
+                      # Private repos get their own checkout cache; a cache
+                      # shared with public pull requests would hand their
+                      # objects to anyone who can open a PR.
+                      isPrivate: {$eval: 'repoUrl == "https://github.com/mozilla-firefox/firefox-dev-secure"'}
                       shortRef:
                           $if: 'ref[:11] == "refs/heads/"'
                           then: {$eval: 'ref[11:]'}
@@ -554,6 +558,11 @@ tasks:
                                             GECKO_HEAD_REF: '${ref}'
                                             GECKO_HEAD_REV: '${headRev}'
                                             GECKO_REPOSITORY_TYPE: git
+                                            RUN_TASK_SECRETS:
+                                                $json:
+                                                    - type: github-repo-token
+                                                      app: read
+                                                      repo: '${baseRepoUrl}'
                                             REPOSITORIES: {$json: {gecko: "Mozilla Firefox"}}
                                             TASKCLUSTER_CACHES: /builds/worker/checkouts
                                             TASKCLUSTER_VOLUMES: /builds/worker/artifacts
@@ -575,7 +584,11 @@ tasks:
                                                     ACTION_INPUT: {$json: {$eval: 'input'}}
                                                     ACTION_CALLBACK: '${action.cb_name}'
                                   cache:
-                                      "${trustDomain}-level-${level}-checkouts-git-shallow-v1": /builds/worker/checkouts
+                                      $if: 'isPrivate'
+                                      then:
+                                          "${trustDomain}-level-${level}-${project}-private-checkouts-git-shallow-v1": /builds/worker/checkouts
+                                      else:
+                                          "${trustDomain}-level-${level}-checkouts-git-shallow-v1": /builds/worker/checkouts
 
                                   features:
                                       taskclusterProxy: true
