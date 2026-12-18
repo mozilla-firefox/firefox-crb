@@ -4672,14 +4672,6 @@ already_AddRefed<nsINode> nsINode::CloneAndAdopt(
       elem->RecompileScriptEventListeners();
     }
 
-    if (JSObject* wrapper = aNode->GetWrapper()) {
-      // Keep the wrapper alive unless it already lives in the global we're
-      // adopting into.
-      if (xpc::NativeGlobal(wrapper) != aNewScope) {
-        dom::PreserveWrapper(aNode);
-      }
-    }
-
     // At this point, a new node is added to the document, and this
     // node isn't allocated by the NodeInfoManager of this document,
     // so we need to do this SetArenaAllocator logic to bypass
