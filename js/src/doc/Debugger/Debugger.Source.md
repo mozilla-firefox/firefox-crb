@@ -225,34 +225,30 @@ one of the following values:
 
 **If the instance refers to WebAssembly code**, `"wasm"`.
 
-### `introductionScript` & `introductionOffset`
+### `introductionScript`
 **If the instance refers to JavaScript source**, and if this source was
 introduced by calling a function from debuggee code, then
 `introductionScript` is the [`Debugger.Script`][script] instance referring
-to the script containing that call, and `introductionOffset` is the call's
-bytecode offset within that script. Otherwise, these are both `undefined`.
-Taken together, these properties indicate the location of the introducing
-call.
+to the script containing that call. Otherwise, this is `undefined`.
 
-For the purposes of these accessors, assignments to accessor properties are
+For the purposes of this accessor, assignments to accessor properties are
 treated as function calls. Thus, setting a DOM element's event handler IDL
 attribute by assigning to the corresponding JavaScript property creates a
-source whose `introductionScript` and `introductionOffset` refer to the
-property assignment.
+source whose `introductionScript` refers to the property assignment.
 
 Since a `<script>` element parsed from a web page's original HTML was not
-introduced by any scripted call, its source's `introductionScript` and
-`introductionOffset` accessors both return `undefined`.
+introduced by any scripted call, its source's `introductionScript`
+accessor returns `undefined`.
 
-If a `<script>` element was dynamically inserted into a document, then these
-accessors refer to the call that actually caused the script to run—usually
-the call that made the element part of the document. Thus, they do
+If a `<script>` element was dynamically inserted into a document, then this
+accessor refers to the call that actually caused the script to run—usually
+the call that made the element part of the document. Thus, it does
 <i>not</i> refer to the call that created the element; stored the source as
 the element's text child; made the element a child of some uninserted parent
 node that was later inserted; or the like.
 
 Although the main script of a worker thread is introduced by a call to
-`Worker` or `SharedWorker`, these accessors always return `undefined` on
+`Worker` or `SharedWorker`, this accessor always returns `undefined` on
 such script's sources. A worker's main script source and the call that
 created the worker are always in separate threads, but
 [`Debugger`][debugger-object] is an inherently single-threaded facility: its
@@ -265,7 +261,7 @@ creator, and other multi-threaded debugging concerns, are out of scope for
 
 **If the instance refers to WebAssembly code**, `introductionScript` is
 the [`Debugger.Script`][script] instance referring to the same underlying
-WebAssembly module. `introductionOffset` is `undefined`.
+WebAssembly module.
 
 ## Function Properties of the Debugger.Source Prototype Object
 
