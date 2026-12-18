@@ -73,10 +73,14 @@ webauthn-pin-not-set-prompt =
 #  $hostname (String): the origin (website) for which user verification failed.
 webauthn-uv-blocked-prompt =
     User verification failed on { $hostname }. There were too many failed attempts and the built-in user verification method has been blocked.
-webauthn-already-registered-prompt =
-    This device is already registered. Try a different device.
+# Variables:
+#  $hostname (String): the origin (website) for which the selected device was already registered.
+webauthn-device-already-registered-prompt =
+    This device is already registered with { $hostname }. Try a different device.
 webauthn-cancel = Cancel
-    .accesskey = c
+    .accesskey = C
+webauthn-dismiss = Dismiss
+    .accesskey = D
 webauthn-allow = Allow
     .accesskey = A
 webauthn-block = Block
