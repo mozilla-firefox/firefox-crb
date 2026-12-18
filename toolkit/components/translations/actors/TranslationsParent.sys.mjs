@@ -4052,7 +4052,7 @@ export class TranslationsParent extends JSWindowActorParent {
   }
 
   /**
-   * Download language files that match a language.
+   * Downloads the files required to translate a language offline.
    *
    * @param {string} language The BCP 47 language tag.
    */
@@ -4072,6 +4072,10 @@ export class TranslationsParent extends JSWindowActorParent {
       };
       queue.push({ download });
     }
+
+    queue.push({
+      download: () => TranslationsParent.#getBergamotWasmBlob(),
+    });
 
     return downloadManager(queue);
   }

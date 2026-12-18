@@ -2847,6 +2847,8 @@ async function setupActorTest({
  *  - Whether to use a mocked translator.
  * @param {boolean} [options.autoDownloadFromRemoteSettings=false]
  *  - Whether to automatically download from remote settings.
+ * @param {boolean} [options.autoDownloadWasmFromRemoteSettings=autoDownloadFromRemoteSettings]
+ *  - Whether to automatically resolve downloads of the translation engine.
  * @param {{ interval?: number, maxTries?: number }} [options.downloadWaitOptions]
  *  - Wait options for mocked attachment downloads.
  *
@@ -2856,6 +2858,7 @@ async function createAndMockRemoteSettings({
   languagePairs = LANGUAGE_PAIRS,
   useMockedTranslator = true,
   autoDownloadFromRemoteSettings = false,
+  autoDownloadWasmFromRemoteSettings = autoDownloadFromRemoteSettings,
   downloadWaitOptions,
 }) {
   if (TranslationsParent.isTranslationsEngineMocked()) {
@@ -2873,7 +2876,7 @@ async function createAndMockRemoteSettings({
     translationsWasm: await createTranslationsWasmRemoteClient({
       collectionName: "test-translation-wasm",
       uniquePerTestRun: true,
-      autoDownloadFromRemoteSettings,
+      autoDownloadFromRemoteSettings: autoDownloadWasmFromRemoteSettings,
       downloadWaitOptions,
     }),
   };
@@ -4501,7 +4504,12 @@ function assertVisibility({ message = null, visible = {}, hidden = {} }) {
 
 async function setupAboutPreferences(
   languagePairs,
-  { prefs = [], permissionsUrls = [], downloadWaitOptions } = {}
+  {
+    prefs = [],
+    permissionsUrls = [],
+    downloadWaitOptions,
+    autoDownloadWasmFromRemoteSettings = true,
+  } = {}
 ) {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -4529,6 +4537,7 @@ async function setupAboutPreferences(
 
   const { remoteClients, removeMocks } = await createAndMockRemoteSettings({
     languagePairs,
+    autoDownloadWasmFromRemoteSettings,
     downloadWaitOptions,
   });
 
