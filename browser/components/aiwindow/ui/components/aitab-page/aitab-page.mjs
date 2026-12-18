@@ -15,8 +15,7 @@ import "chrome://browser/content/aiwindow/components/aitab-timeline.mjs";
 import "chrome://browser/content/aiwindow/components/aitab-table.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-highlights.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://browser/content/aiwindow/components/aitab-image.mjs";
+import { AITabImage } from "chrome://browser/content/aiwindow/components/aitab-image.mjs";
 
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-error.mjs";
@@ -141,19 +140,36 @@ export class AITabPage extends MozLitElement {
    * Handles the AITab:RefreshPageData event so the page can be refreshed. A
    * AITab document is told to refresh without data, and reads its page again.
    *
-   * @param {CustomEvent<?AITabData>} event - Updated page data from the parent actor.
+   * @param {CustomEvent<?{page: AITabData}>} event - Updated page data and
+   *   image settings from the parent actor.
    */
   #onRefreshPageData = async event => {
     try {
-      this.page = this.#isAITabDocument
-        ? await this.#fetchAITabPage()
-        : event.detail;
+      if (this.#isAITabDocument) {
+        this.page = await this.#fetchAITabPage();
+      } else {
+        this.#applyImageSettings(event.detail);
+        this.page = event.detail?.page ?? null;
+      }
       this.status = this.page ? "ready" : "unavailable";
     } catch (error) {
       console.error("Failed to refresh AI Tab page:", error);
       this.status = "error";
     }
   };
+
+  /**
+   * @param {?{maxImageUpscalePercent?: number, devicePixelRatio?: number}} settings
+   *   Image settings from the parent.
+   */
+  #applyImageSettings(settings) {
+    if (Number.isFinite(settings?.maxImageUpscalePercent)) {
+      AITabImage.maxUpscale = settings.maxImageUpscalePercent / 100;
+    }
+    if (Number.isFinite(settings?.devicePixelRatio)) {
+      AITabImage.devicePixelRatio = settings.devicePixelRatio;
+    }
+  }
 
   /**
    * Reads the page of a AITab document from its own URL, has the parent
@@ -174,6 +190,7 @@ export class AITabPage extends MozLitElement {
     const { page } = await this.#request(HYDRATE_PAGE_EVENT, {
       surface: components?.surface,
     });
+    this.#applyImageSettings(info);
     return {
       ...page,
       createdAtLabel: info?.createdAtLabel ?? "",
@@ -196,6 +213,7 @@ export class AITabPage extends MozLitElement {
     if (!response?.success) {
       throw new Error(response?.error ?? "No response from the parent process");
     }
+    this.#applyImageSettings(response);
     return response.page ?? null;
   }
 

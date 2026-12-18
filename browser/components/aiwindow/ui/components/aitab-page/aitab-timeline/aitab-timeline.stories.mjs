@@ -94,11 +94,12 @@ NoIntro.args = {
 
 // Storybook has no page images to offer, so in-tree art stands in for them.
 // It has to come from a content-accessible package such as chrome://browser,
-// because one image the story page can't load drops all of them.
+// and be large enough to pass the upscale check, because one image the story
+// page can't show drops all of them.
 const IMAGES = [
-  "chrome://browser/content/aiwindow/assets/aitab-error-kit.svg",
+  "chrome://browser/content/aiwindow/assets/kit.svg",
   "chrome://branding/content/about-logo.svg",
-  "chrome://browser/content/aiwindow/assets/kit-meditating.svg",
+  "chrome://browser/content/aiwindow/assets/ai-chat-grid-loading.svg",
 ];
 
 export const WithImages = Template.bind({});

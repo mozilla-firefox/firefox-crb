@@ -24,7 +24,7 @@ const Template = ({ src, alt, width }) => html`
   ></aitab-image>
 `;
 
-const SRC = "chrome://browser/content/aiwindow/assets/aitab-error-kit.svg";
+const SRC = "chrome://browser/content/aiwindow/assets/kit.svg";
 
 export const Large = Template.bind({});
 Large.args = { src: SRC, alt: "Smart Page illustration", width: 640 };

@@ -2571,6 +2571,14 @@ pref("browser.smartwindow.aitab.menus", true);
 pref("browser.smartwindow.aitab.menus", false);
 #endif
 
+// Smart Pages hide an image that would be upscaled past this percentage of its
+// size (150 = 1.5x) at the width it renders at.
+pref("browser.smartwindow.aitab.maxImageUpscalePercent", 150);
+
+// CSS width Smart Page images are captured for, times the device pixel ratio.
+// Below the widest render (660), wide-column images may be hidden.
+pref("browser.smartwindow.aitab.imageCaptureWidth", 660);
+
 // Also stores generated pages in the storage of their ai: origin.
 pref("browser.smartwindow.aitab.ai-scheme.enabled", false);
 

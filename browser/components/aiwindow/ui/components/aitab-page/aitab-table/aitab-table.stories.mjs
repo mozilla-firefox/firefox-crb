@@ -208,7 +208,7 @@ ImageTable.args = {
       price: 180,
       href: "https://www.example.com/pod",
       image: {
-        src: "chrome://browser/content/aiwindow/assets/kit-meditating.svg",
+        src: "chrome://branding/content/about-logo.svg",
       },
     },
   ],
