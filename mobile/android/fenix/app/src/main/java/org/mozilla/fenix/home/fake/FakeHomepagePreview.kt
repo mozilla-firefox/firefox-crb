@@ -50,6 +50,7 @@ import org.mozilla.fenix.home.recentvisits.interactor.RecentVisitsInteractor
 import org.mozilla.fenix.home.search.HomeSearchInteractor
 import org.mozilla.fenix.home.sessioncontrol.CollectionInteractor
 import org.mozilla.fenix.home.sports.LiveMatchRefreshSource
+import org.mozilla.fenix.home.sports.SportsWidgetView
 import org.mozilla.fenix.home.store.NimbusMessageState
 import org.mozilla.fenix.home.termsofuse.PrivacyNoticeBannerInteractor
 import org.mozilla.fenix.home.termsofuse.PrivacyNoticeBannerInteractorNoOp
@@ -118,7 +119,7 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
-                override fun onSportsWidgetMatchesAndResultsClicked() {
+                override fun onSportsWidgetMatchesAndResultsClicked(view: SportsWidgetView) {
                     /* no op */
                 }
 
@@ -126,7 +127,7 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
-                override fun onSportsWidgetWallpapersClicked() {
+                override fun onSportsWidgetWallpapersClicked(view: SportsWidgetView) {
                     /* no op */
                 }
 
@@ -134,11 +135,11 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
-                override fun onSportsWidgetShareClicked(label: String?) {
+                override fun onSportsWidgetShareClicked(label: String?, view: SportsWidgetView) {
                     /* no op */
                 }
 
-                override fun onSportsWidgetRemoveClicked() {
+                override fun onSportsWidgetRemoveClicked(view: SportsWidgetView) {
                     /* no op */
                 }
 
