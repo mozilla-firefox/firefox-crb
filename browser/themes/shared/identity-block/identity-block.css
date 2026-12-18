@@ -415,7 +415,7 @@
       }
     }
 
-    /* Set by browser-trustPanel.js when switching from a tab with a tracker
+    /* Set by TrustPanel.sys.mjs when switching from a tab with a tracker
        count to one without, to shrink the previous tab's pill to the shield. */
     &[tracker-count-tab-switch]:not(.has-blocked-trackers, .breached, .insecure) {
       --tracker-count-shrink-background: var(--urlbar-box-background-color);
@@ -497,7 +497,7 @@
           }
         }
 
-        /* Set by browser-trustPanel.js when switching tabs, to resize from the
+        /* Set by TrustPanel.sys.mjs when switching tabs, to resize from the
            previous tab's width while the count fades in. */
         &[tracker-count-tab-switch] {
           @media (prefers-reduced-motion: no-preference) {

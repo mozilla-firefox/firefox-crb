@@ -224,11 +224,6 @@ XPCOMUtils.defineLazyScriptGetter(
 );
 XPCOMUtils.defineLazyScriptGetter(
   this,
-  "gTrustPanelHandler",
-  "chrome://browser/content/browser-trustPanel.js"
-);
-XPCOMUtils.defineLazyScriptGetter(
-  this,
   ["gGestureSupport", "gHistorySwipeAnimation"],
   "chrome://browser/content/browser-gestureSupport.js"
 );
@@ -291,6 +286,12 @@ ChromeUtils.defineLazyGetter(this, "gProfiles", () => {
     "moz-src:///browser/components/profiles/BrowserProfiles.sys.mjs"
   );
   return BrowserProfiles.forWindow(window);
+});
+ChromeUtils.defineLazyGetter(this, "gTrustPanelHandler", () => {
+  let { TrustPanel } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/controlcenter/TrustPanel.sys.mjs"
+  );
+  return TrustPanel.forWindow(window);
 });
 
 // lazy service getters
