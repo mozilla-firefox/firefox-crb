@@ -114,6 +114,10 @@ class MFMediaEngineParent final : public PMFMediaEngineParent {
   // protected activation errors.
   void RecoverProtectedPlayback(HRESULT aResult);
 
+  // Reports a hardware reset error at the position set by the testing prefs,
+  // once per engine. Returns true if the error was reported.
+  bool MaybeInjectErrorForTesting(double aCurrentTimeInSeconds);
+
   // The point at which a protected_readiness Glean probe is recorded: GateHeld
   // (the gate is holding activation until readiness settles), Succeeded (a
   // protected frame was produced), or Failed (a protected-activation error).
@@ -159,6 +163,10 @@ class MFMediaEngineParent final : public PMFMediaEngineParent {
   // active), DComp setup is skipped and we fall back to frame-server mode.
   bool mDCompModeEnabled = false;
   bool mIsFrameServerMode = false;
+#ifdef MOZ_WMF_CDM
+  // True means this engine already reported an error injected by a test.
+  bool mErrorInjectedForTesting = false;
+#endif
 
   Microsoft::WRL::ComPtr<IMFDXGIDeviceManager> mDXGIDeviceManager;
 
