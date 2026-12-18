@@ -155,9 +155,13 @@ uint64_t EarlyHintRegistrar::FindByURL(dom::ContentParentId aCpId,
     RefPtr<EarlyHintPreloader> ehp = mEarlyHint.Get(entry.GetKey());
     if (!ehp) {
       gone.AppendElement(entry.GetKey());
-    } else if (!found && entry.GetData() == aBrowserId &&
-               ehp->IsFromContentParent(aCpId) &&
-               ehp->MatchesRequest(aURI, aLoadInfo)) {
+    } else if (entry.GetData() != aBrowserId ||
+               !ehp->IsFromContentParent(aCpId)) {
+      continue;
+    } else if (ehp->IsDeferredFor(aURI)) {
+      // Content loads the resource itself, so the preload mustn't be opened.
+      ehp->MarkRequestedByContent();
+    } else if (!found && ehp->MatchesRequest(aURI, aLoadInfo)) {
       found = entry.GetKey();
     }
   }
