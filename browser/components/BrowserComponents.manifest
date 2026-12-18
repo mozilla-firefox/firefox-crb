@@ -91,7 +91,7 @@ category browser-window-delayed-startup moz-src:///browser/components/tabbrowser
 category browser-window-delayed-startup chrome://browser/content/customizableui/panelUI.js PanelUI.init
 category browser-window-delayed-startup chrome://browser/content/browser-places.js#BookmarkingUI BookmarkingUI.init
 category browser-window-delayed-startup chrome://browser/content/browser-siteProtections.js gProtectionsHandler.init
-category browser-window-delayed-startup chrome://browser/content/browser-trustPanel.js gTrustPanelHandler.init
+category browser-window-delayed-startup moz-src:///browser/components/controlcenter/TrustPanel.sys.mjs TrustPanel.init
 category browser-window-delayed-startup chrome://browser/content/browser-places.js#PlacesToolbarHelper PlacesToolbarHelper.init
 category browser-window-delayed-startup chrome://browser/content/browser.js#ctrlTab ctrlTab.observePref
 # The object handling the downloads indicator is initialized here in the delayed startup function,
@@ -166,7 +166,7 @@ category browser-window-unload chrome://browser/content/browser-sync.js gSync.un
 # window's delayed startup actually ran.
 category browser-window-unload-delayed-startup chrome://browser/content/browser.js#ctrlTab ctrlTab.stopObservingPref
 category browser-window-unload-delayed-startup chrome://browser/content/browser-siteProtections.js gProtectionsHandler.uninit
-category browser-window-unload-delayed-startup chrome://browser/content/browser-trustPanel.js gTrustPanelHandler.uninit
+category browser-window-unload-delayed-startup moz-src:///browser/components/controlcenter/TrustPanel.sys.mjs TrustPanel.uninit
 category browser-window-unload-delayed-startup moz-src:///browser/components/tabbrowser/FullZoom.sys.mjs FullZoom.destroy
 category browser-window-unload-delayed-startup chrome://browser/content/browser.js BrowserOffline.uninit
 category browser-window-unload-delayed-startup chrome://browser/content/customizableui/panelUI.js PanelUI.uninit

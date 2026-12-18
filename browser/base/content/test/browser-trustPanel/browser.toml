@@ -48,3 +48,5 @@ https_first_disabled = true
 ["browser_trust_panel_telemetry.js"]
 https_first_disabled = true
 support-files = ["!/browser/base/content/test/browser-protectionsUI/trackingPage.html"]
+
+["browser_trust_panel_windows.js"]

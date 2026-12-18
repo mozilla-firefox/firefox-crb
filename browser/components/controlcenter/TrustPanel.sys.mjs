@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* import-globals-from browser-siteProtections.js */
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-ChromeUtils.defineESModuleGetters(this, {
+const lazy = XPCOMUtils.declareLazy({
   BreachAlertStorage: "resource://gre/modules/BreachAlertStore.sys.mjs",
   BreachAlertsData:
     "moz-src:///toolkit/components/passwordmgr/BreachAlertsData.sys.mjs",
@@ -21,84 +21,58 @@ ChromeUtils.defineESModuleGetters(this, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   privacyMetricsStatsCategories:
     "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   QWACs: "moz-src:///security/manager/ssl/QWACs.sys.mjs",
+  ReportBrokenSite:
+    "moz-src:///browser/components/reportbrokensite/ReportBrokenSite.sys.mjs",
+  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
+  SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   TrustPanelTrackerLogs:
     "moz-src:///browser/components/controlcenter/TrustPanelTrackerLogs.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+  fxAccounts: () =>
+    ChromeUtils.importESModule(
+      "resource://gre/modules/FxAccounts.sys.mjs"
+    ).getFxAccountsSingleton(),
+  insecureConnectionTextEnabled: {
+    pref: "security.insecure_connection_text.enabled",
+  },
+  insecureConnectionTextPBModeEnabled: {
+    pref: "security.insecure_connection_text.pbmode.enabled",
+  },
+  // [pref-trie-audit] "dom.security.https_only_mode" is an ambiguous prefix of
+  // "dom.security.https_only_mode_break_upgrade_downgrade_endless_loop",
+  // "dom.security.https_only_mode_error_page_user_suggestions",
+  // "dom.security.https_only_mode_ever_enabled", "dom.security.https_only_mode_ever_enabled_pbm",
+  // "dom.security.https_only_mode_pbm", "dom.security.https_only_mode_send_http_background_request";
+  // triggers only for the exact pref (all siblings have their own registrations).
+  httpsOnlyModeEnabled: { pref: "dom.security.https_only_mode" },
+  // [pref-trie-audit] "dom.security.https_first" is an ambiguous prefix of
+  // "dom.security.https_first_add_exception_on_failure", "dom.security.https_first_exception_lifetime",
+  // "dom.security.https_first_for_custom_ports", "dom.security.https_first_for_local_addresses",
+  // "dom.security.https_first_for_unknown_suffixes", "dom.security.https_first_schemeless";
+  // triggers only for the exact pref (all siblings have their own registrations).
+  httpsFirstModeEnabled: { pref: "dom.security.https_first" },
+  schemelessHttpsFirstModeEnabled: {
+    pref: "dom.security.https_first_schemeless",
+  },
+  httpsFirstModeEnabledPBM: { pref: "dom.security.https_first_pbm" },
+  httpsOnlyModeEnabledPBM: { pref: "dom.security.https_only_mode_pbm" },
+  popupClickjackDelay: {
+    pref: "security.notification_enable_delay",
+    default: 500,
+  },
+  smartblockEmbedsEnabledPref: {
+    pref: "extensions.webcompat.smartblockEmbeds.enabled",
+    default: false,
+  },
+  protectionsPanelRedesignEnabled: {
+    pref: "browser.protectionsPanelRedesign.enabled",
+    default: false,
+  },
 });
-
-ChromeUtils.defineLazyGetter(this, "fxAccounts", () => {
-  return ChromeUtils.importESModule(
-    "resource://gre/modules/FxAccounts.sys.mjs"
-  ).getFxAccountsSingleton();
-});
-
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "insecureConnectionTextEnabled",
-  "security.insecure_connection_text.enabled"
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "insecureConnectionTextPBModeEnabled",
-  "security.insecure_connection_text.pbmode.enabled"
-);
-// [pref-trie-audit] "dom.security.https_only_mode" is an ambiguous prefix of
-// "dom.security.https_only_mode_break_upgrade_downgrade_endless_loop",
-// "dom.security.https_only_mode_error_page_user_suggestions",
-// "dom.security.https_only_mode_ever_enabled", "dom.security.https_only_mode_ever_enabled_pbm",
-// "dom.security.https_only_mode_pbm", "dom.security.https_only_mode_send_http_background_request";
-// triggers only for the exact pref (all siblings have their own registrations).
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "httpsOnlyModeEnabled",
-  "dom.security.https_only_mode"
-);
-// [pref-trie-audit] "dom.security.https_first" is an ambiguous prefix of
-// "dom.security.https_first_add_exception_on_failure", "dom.security.https_first_exception_lifetime",
-// "dom.security.https_first_for_custom_ports", "dom.security.https_first_for_local_addresses",
-// "dom.security.https_first_for_unknown_suffixes", "dom.security.https_first_schemeless";
-// triggers only for the exact pref (all siblings have their own registrations).
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "httpsFirstModeEnabled",
-  "dom.security.https_first"
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "schemelessHttpsFirstModeEnabled",
-  "dom.security.https_first_schemeless"
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "httpsFirstModeEnabledPBM",
-  "dom.security.https_first_pbm"
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "httpsOnlyModeEnabledPBM",
-  "dom.security.https_only_mode_pbm"
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "popupClickjackDelay",
-  "security.notification_enable_delay",
-  500
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "smartblockEmbedsEnabledPref",
-  "extensions.webcompat.smartblockEmbeds.enabled",
-  false
-);
-XPCOMUtils.defineLazyPreferenceGetter(
-  this,
-  "protectionsPanelRedesignEnabled",
-  "browser.protectionsPanelRedesign.enabled",
-  false
-);
 
 const ETP_ENABLED_ASSETS = {
   label: "trustpanel-etp-label-enabled",
@@ -224,7 +198,45 @@ const SMARTBLOCK_EMBED_INFO = [
   },
 ];
 
-class TrustPanel {
+/**
+ * Manages the trust panel and its urlbar icon in a browser window. Each window
+ * has its own instance, which `forWindow` creates on first use and `init` sets
+ * up.
+ */
+export class TrustPanel {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {TrustPanel} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = TrustPanel.#instances.get(window);
+    if (!instance) {
+      instance = new TrustPanel(window);
+      TrustPanel.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    TrustPanel.forWindow(window).init();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    let instance = TrustPanel.#instances.get(window);
+    if (instance) {
+      instance.uninit();
+      TrustPanel.#instances.delete(window);
+    }
+  }
+
   #window;
   #state = null;
   #secInfo = null;
@@ -279,7 +291,7 @@ class TrustPanel {
 
   #blockers;
 
-  #breachAlertsData = new BreachAlertsData();
+  #breachAlertsData = new lazy.BreachAlertsData();
 
   /**
    * @param {Window} window The browser window whose trust panel this manages.
@@ -305,7 +317,7 @@ class TrustPanel {
 
     // Watch the tracker count pref so the icon reacts to it being changed from
     // anywhere, including about:preferences.
-    UrlbarPrefs.addObserver(this);
+    lazy.UrlbarPrefs.addObserver(this);
 
     customElements.whenDefined("breach-alert-panel").then(() => {
       const breachAlertElement = document.getElementById(
@@ -332,7 +344,7 @@ class TrustPanel {
 
     Services.obs.removeObserver(this, "smartblock:open-protections-panel");
     Services.obs.removeObserver(this, "fxaccounts:onlogout");
-    UrlbarPrefs.removeObserver(this);
+    lazy.UrlbarPrefs.removeObserver(this);
   }
 
   get #popup() {
@@ -341,7 +353,7 @@ class TrustPanel {
   }
 
   get #enabled() {
-    return UrlbarPrefs.get("trustPanel.featureGate");
+    return lazy.UrlbarPrefs.get("trustPanel.featureGate");
   }
 
   /**
@@ -353,8 +365,8 @@ class TrustPanel {
    */
   get #trackerCountEnabled() {
     return (
-      UrlbarPrefs.get("trackerCountFeatureGate") &&
-      UrlbarPrefs.get("trackerCount.enabled")
+      lazy.UrlbarPrefs.get("trackerCountFeatureGate") &&
+      lazy.UrlbarPrefs.get("trackerCount.enabled")
     );
   }
 
@@ -424,10 +436,12 @@ class TrustPanel {
 
     // Check whether the user has added an exception for this site.
     this.hasException =
-      ContentBlockingAllowList.canHandle(
+      lazy.ContentBlockingAllowList.canHandle(
         this.#window.gBrowser.selectedBrowser
       ) &&
-      ContentBlockingAllowList.includes(this.#window.gBrowser.selectedBrowser);
+      lazy.ContentBlockingAllowList.includes(
+        this.#window.gBrowser.selectedBrowser
+      );
 
     // Update blocker state and find if they detected or blocked anything.
     for (let blocker of Object.values(this.#blockers)) {
@@ -575,7 +589,7 @@ class TrustPanel {
       document
         .getElementById("trustpanel-report-broken-site-button")
         .addEventListener("command", event =>
-          ReportBrokenSite.handleParentMenuButtonCommand(event.target)
+          lazy.ReportBrokenSite.handleParentMenuButtonCommand(event.target)
         );
       document
         .getElementById("trustpanel-popup-multiView")
@@ -611,7 +625,7 @@ class TrustPanel {
 
     // Kick off background determination of QWAC status.
     if (this.#isSecureContext && !this.#qwacStatusPromise) {
-      let qwacStatusPromise = QWACs.determineQWACStatus(
+      let qwacStatusPromise = lazy.QWACs.determineQWACStatus(
         this.#secInfo,
         this.#uri,
         gBrowser.selectedBrowser.browsingContext
@@ -630,7 +644,7 @@ class TrustPanel {
 
     this.#openingReason = opts.reason ?? OPENING_REASONS.UNKNOWN;
 
-    PanelMultiView.openPopup(this.#popup, anchor, {
+    lazy.PanelMultiView.openPopup(this.#popup, anchor, {
       position: "bottomleft topleft",
       triggerEvent: opts.event,
     });
@@ -661,7 +675,7 @@ class TrustPanel {
     let hidden = new Promise(c => {
       this.#popup.addEventListener("popuphidden", c, { once: true });
     });
-    PanelMultiView.hidePopup(this.#popup);
+    lazy.PanelMultiView.hidePopup(this.#popup);
     await hidden;
   }
 
@@ -701,7 +715,9 @@ class TrustPanel {
    */
   #siteKey(uri) {
     try {
-      return uri?.host ? SiteDataManager.getBaseDomainFromHost(uri.host) : null;
+      return uri?.host
+        ? lazy.SiteDataManager.getBaseDomainFromHost(uri.host)
+        : null;
     } catch (ex) {
       return null;
     }
@@ -724,7 +740,8 @@ class TrustPanel {
     const site = this.#siteKey(uri);
     return (
       !!site &&
-      TrustPanelTrackerLogs.getVisitedSite(gBrowser.selectedBrowser) === site
+      lazy.TrustPanelTrackerLogs.getVisitedSite(gBrowser.selectedBrowser) ===
+        site
     );
   }
 
@@ -732,6 +749,8 @@ class TrustPanel {
    * Called at navigation start (before the security state is known) so the icon
    * drops to the "scanning" shield immediately, rather than showing the previous
    * page's secure check until updateIdentity runs on the security change.
+   *
+   * @param {nsIURI|null} targetURI The URI being navigated to, if known.
    */
   resetIconForNavigation(targetURI) {
     let { document, gBrowser } = this.#window;
@@ -798,7 +817,7 @@ class TrustPanel {
     // Close the panel if we navigate to a new url.
     if (this.#uri?.spec != uri.spec && this.#popup?.state == "open") {
       this.#closingReason ??= CLOSING_REASONS.NAVIGATED;
-      PanelMultiView.hidePopup(this.#popup);
+      lazy.PanelMultiView.hidePopup(this.#popup);
     }
 
     try {
@@ -828,7 +847,7 @@ class TrustPanel {
         browser.browsingContext?.currentWindowGlobal?.documentURI
       ) === site
     ) {
-      TrustPanelTrackerLogs.setVisitedSite(browser, site);
+      lazy.TrustPanelTrackerLogs.setVisitedSite(browser, site);
     }
     if (!this.#sameTabNavigation) {
       // Store the log of the tab being switched away from, in case it navigates
@@ -869,7 +888,11 @@ class TrustPanel {
     }
   }
 
-  /** Asynchronous check for the current page's breached status, updating the address bar icon if the page was breached */
+  /**
+   * Asynchronous check for the current page's breached status, updating the address bar icon if the page was breached
+   *
+   * @param {nsIURI} uri
+   */
   async #checkForBreaches(uri) {
     const capturedUri = uri;
     const [applicableBreaches, hasMonitorAccountOrStoredPasswords] =
@@ -1055,7 +1078,9 @@ class TrustPanel {
     }
 
     if (this.#uri) {
-      let favicon = await PlacesUtils.favicons.getFaviconForPage(this.#uri);
+      let favicon = await lazy.PlacesUtils.favicons.getFaviconForPage(
+        this.#uri
+      );
       this.#getElement("trustpanel-popup-icon").src = favicon?.uri.spec ?? "";
     }
 
@@ -1072,7 +1097,7 @@ class TrustPanel {
     let trackerCountToggle = document.getElementById("trackercount-toggle");
     trackerCountToggle.toggleAttribute(
       "pressed",
-      UrlbarPrefs.get("trackerCount.enabled")
+      lazy.UrlbarPrefs.get("trackerCount.enabled")
     );
 
     let hostElement = this.#getElement("trustpanel-popup-host");
@@ -1108,17 +1133,19 @@ class TrustPanel {
     this.#updateAttribute(
       toggleElement,
       "disabled",
-      !ContentBlockingAllowList.canHandle(this.#window.gBrowser.selectedBrowser)
+      !lazy.ContentBlockingAllowList.canHandle(
+        this.#window.gBrowser.selectedBrowser
+      )
     );
     this.#updateAttribute(
       document.getElementById("trackercount-toggle-section"),
       "hidden",
-      !UrlbarPrefs.get("trackerCountFeatureGate")
+      !lazy.UrlbarPrefs.get("trackerCountFeatureGate")
     );
 
     // TODO(Bug 1751045): Show the clear site data footer in private browsing
     // when clearing data in private browsing is supported.
-    const isPrivate = PrivateBrowsingUtils.isWindowPrivate(this.#window);
+    const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(this.#window);
     this.#updateAttribute(
       this.#getElement("trustpanel-clear-cookies-footer"),
       "hidden",
@@ -1126,8 +1153,10 @@ class TrustPanel {
     );
     if (!isPrivate) {
       try {
-        let baseDomain = SiteDataManager.getBaseDomainFromHost(this.#uri.host);
-        SiteDataManager.hasSiteData(baseDomain).then(hasSiteData => {
+        let baseDomain = lazy.SiteDataManager.getBaseDomainFromHost(
+          this.#uri.host
+        );
+        lazy.SiteDataManager.hasSiteData(baseDomain).then(hasSiteData => {
           this.#updateAttribute(
             this.#getElement("trustpanel-clear-cookies-button"),
             "disabled",
@@ -1140,7 +1169,9 @@ class TrustPanel {
     this.#updateAttribute(
       this.#getElement("trustpanel-toggle"),
       "disabled",
-      !ContentBlockingAllowList.canHandle(this.#window.gBrowser.selectedBrowser)
+      !lazy.ContentBlockingAllowList.canHandle(
+        this.#window.gBrowser.selectedBrowser
+      )
     );
 
     // Ensure the toolbar tracker count is fully up-to-date and aligns with the
@@ -1153,7 +1184,7 @@ class TrustPanel {
   #computeTrackerCount(log) {
     const logEntriesToCount = Object.values(log).filter(
       entry =>
-        typeof privacyMetricsStatsCategories[identifyType(entry)] !==
+        typeof lazy.privacyMetricsStatsCategories[lazy.identifyType(entry)] !==
         "undefined"
     );
     return logEntriesToCount.length;
@@ -1173,10 +1204,10 @@ class TrustPanel {
       this.#blockersChecked = true;
     }
     const iconContainer = document.getElementById("trust-icon-container");
-    if (count > 0 && !UrlbarPrefs.get("trackerCountShown")) {
+    if (count > 0 && !lazy.UrlbarPrefs.get("trackerCountShown")) {
       // The very first time we show the count of trackers, we set this pref so
       // that we can trigger a feature callout in response.
-      UrlbarPrefs.set("trackerCountShown", true);
+      lazy.UrlbarPrefs.set("trackerCountShown", true);
     }
     const trackerCountLongform = document.getElementById(
       "trust-icon-tracker-count-longform"
@@ -1396,7 +1427,7 @@ class TrustPanel {
     Glean.trustpanel.securityInfoCertExceptionRemoved.record();
     BrowserCommands.reloadSkipCache();
     this.#closingReason = CLOSING_REASONS.CERT_EXCEPTION_REMOVED;
-    PanelMultiView.hidePopup(this.#popup);
+    lazy.PanelMultiView.hidePopup(this.#popup);
   }
 
   #trackingProtectionStatus() {
@@ -1409,7 +1440,7 @@ class TrustPanel {
   #updateSecurityInformationSubview() {
     let { document } = this.#window;
     let view = document.getElementById("trustpanel-securityInformationView");
-    let redesign = protectionsPanelRedesignEnabled;
+    let redesign = lazy.protectionsPanelRedesignEnabled;
     view.toggleAttribute("redesign", redesign);
     view.toggleAttribute("shrink-to-fit", redesign);
     document.l10n.setAttributes(
@@ -1433,7 +1464,9 @@ class TrustPanel {
       document.getElementById("trustpanel-siteinformation-morelink"),
       "shortcut",
       redesign &&
-        ShortcutUtils.prettifyShortcut(document.getElementById("key_viewInfo"))
+        lazy.ShortcutUtils.prettifyShortcut(
+          document.getElementById("key_viewInfo")
+        )
     );
 
     let connection = this.#connectionState();
@@ -1543,7 +1576,7 @@ class TrustPanel {
 
   async #showClearCookiesSubview(event) {
     let { document } = this.#window;
-    let redesign = protectionsPanelRedesignEnabled;
+    let redesign = lazy.protectionsPanelRedesignEnabled;
     let viewId = redesign
       ? "trustpanel-clearcookiesView-redesign"
       : "trustpanel-clearcookiesView";
@@ -1594,27 +1627,29 @@ class TrustPanel {
 
   get #trackingProtectionEnabled() {
     return (
-      !ContentBlockingAllowList.canHandle(
+      !lazy.ContentBlockingAllowList.canHandle(
         this.#window.gBrowser.selectedBrowser
       ) ||
-      !ContentBlockingAllowList.includes(this.#window.gBrowser.selectedBrowser)
+      !lazy.ContentBlockingAllowList.includes(
+        this.#window.gBrowser.selectedBrowser
+      )
     );
   }
 
   async #hasMonitorAccount() {
-    const state = UIState.get();
-    if (state.status !== UIState.STATUS_SIGNED_IN) {
+    const state = lazy.UIState.get();
+    if (state.status !== lazy.UIState.STATUS_SIGNED_IN) {
       return false;
     }
     try {
       const attachedClients =
-        (await fxAccounts.listAttachedOAuthClients(
+        (await lazy.fxAccounts.listAttachedOAuthClients(
           this.#clearFxaOauthClientCache
         )) ?? [];
       this.#clearFxaOauthClientCache = false;
 
       const hasMonitorClient = attachedClients.some(
-        client => client.id === FX_MONITOR_OAUTH_CLIENT_ID
+        client => client.id === lazy.FX_MONITOR_OAUTH_CLIENT_ID
       );
 
       return hasMonitorClient;
@@ -1642,7 +1677,7 @@ class TrustPanel {
 
   async #isFirstVisit(host) {
     const revHost = host.split("").reverse().join("") + ".";
-    const conn = await PlacesUtils.promiseDBConnection();
+    const conn = await lazy.PlacesUtils.promiseDBConnection();
     const rows = await conn.executeCached(
       // Check if the current host was visited before.
       // (With a margin of 2 seconds, in case the current visit was already recorded.)
@@ -1677,7 +1712,7 @@ class TrustPanel {
 
   get #isInternalSecurePage() {
     if (this.#uri?.schemeIs("about")) {
-      let module = E10SUtils.getAboutModule(this.#uri);
+      let module = lazy.E10SUtils.getAboutModule(this.#uri);
       if (module) {
         let flags = module.getURIFlags(this.#uri);
         if (flags & Ci.nsIAboutModule.IS_SECURE_CHROME_UI) {
@@ -1689,8 +1724,8 @@ class TrustPanel {
   }
 
   #clearSiteData() {
-    let baseDomain = SiteDataManager.getBaseDomainFromHost(this.#uri.host);
-    SiteDataManager.remove(baseDomain);
+    let baseDomain = lazy.SiteDataManager.getBaseDomainFromHost(this.#uri.host);
+    lazy.SiteDataManager.remove(baseDomain);
     Glean.trustpanel.clearCookiesConfirmed.record();
     this.#hidePopup(CLOSING_REASONS.SITE_DATA_CLEARED);
   }
@@ -1702,15 +1737,17 @@ class TrustPanel {
 
   #toggleTrackingProtection() {
     if (this.#trackingProtectionEnabled) {
-      ContentBlockingAllowList.add(this.#window.gBrowser.selectedBrowser);
+      lazy.ContentBlockingAllowList.add(this.#window.gBrowser.selectedBrowser);
       Glean.securityUiProtectionspopup.clickEtpToggleOff.record();
     } else {
-      ContentBlockingAllowList.remove(this.#window.gBrowser.selectedBrowser);
+      lazy.ContentBlockingAllowList.remove(
+        this.#window.gBrowser.selectedBrowser
+      );
       Glean.securityUiProtectionspopup.clickEtpToggleOn.record();
     }
 
     this.#closingReason = CLOSING_REASONS.ETP_TOGGLED;
-    PanelMultiView.hidePopup(this.#popup);
+    lazy.PanelMultiView.hidePopup(this.#popup);
     this.#window.BrowserCommands.reload();
     // Disabling ETP also disables the tracker count,
     // so we should treat that as a toggle event:
@@ -1718,11 +1755,11 @@ class TrustPanel {
   }
 
   #toggleTrackerCount() {
-    const enabled = !UrlbarPrefs.get("trackerCount.enabled");
+    const enabled = !lazy.UrlbarPrefs.get("trackerCount.enabled");
     Glean.trustpanel.trackerCountToggled.record({ enabled });
     // #onTrackerCountToggle handles actually enabling/disabling the
     // tracker count:
-    UrlbarPrefs.set("trackerCount.enabled", enabled);
+    lazy.UrlbarPrefs.set("trackerCount.enabled", enabled);
   }
 
   onPrefChanged(pref) {
@@ -1766,25 +1803,31 @@ class TrustPanel {
   }
 
   #isHttpsOnlyModeActive(isWindowPrivate) {
-    return httpsOnlyModeEnabled || (isWindowPrivate && httpsOnlyModeEnabledPBM);
+    return (
+      lazy.httpsOnlyModeEnabled ||
+      (isWindowPrivate && lazy.httpsOnlyModeEnabledPBM)
+    );
   }
 
   #isHttpsFirstModeActive(isWindowPrivate) {
     return (
       !this.#isHttpsOnlyModeActive(isWindowPrivate) &&
-      (httpsFirstModeEnabled || (isWindowPrivate && httpsFirstModeEnabledPBM))
+      (lazy.httpsFirstModeEnabled ||
+        (isWindowPrivate && lazy.httpsFirstModeEnabledPBM))
     );
   }
   #isSchemelessHttpsFirstModeActive(isWindowPrivate) {
     return (
       !this.#isHttpsOnlyModeActive(isWindowPrivate) &&
       !this.#isHttpsFirstModeActive(isWindowPrivate) &&
-      schemelessHttpsFirstModeEnabled
+      lazy.schemelessHttpsFirstModeEnabled
     );
   }
   /**
    * Helper to parse out the important parts of _secInfo (of the SSL cert in
    * particular) for use in constructing identity UI strings
+   *
+   * @param {nsIX509Cert} [cert]
    */
   #getIdentityData(cert = this.#secInfo.serverCert) {
     var result = {};
@@ -1903,7 +1946,7 @@ class TrustPanel {
     if (!this.#uri) {
       return null;
     }
-    return BrowserUtils.formatURIForDisplay(this.#uri, {
+    return lazy.BrowserUtils.formatURIForDisplay(this.#uri, {
       onlyBaseDomain: true,
     });
   }
@@ -2135,9 +2178,9 @@ class TrustPanel {
     let { gNavigatorBundle } = this.#window;
     let tooltip = "";
     let warnTextOnInsecure =
-      insecureConnectionTextEnabled ||
-      (insecureConnectionTextPBModeEnabled &&
-        PrivateBrowsingUtils.isWindowPrivate(this.#window));
+      lazy.insecureConnectionTextEnabled ||
+      (lazy.insecureConnectionTextPBModeEnabled &&
+        lazy.PrivateBrowsingUtils.isWindowPrivate(this.#window));
 
     if (this.#uriHasHost && this.#isSecureConnection) {
       // This is a secure connection.
@@ -2151,7 +2194,7 @@ class TrustPanel {
     } else if (this.#isBrokenConnection) {
       if (this.#isMixedActiveContentLoaded) {
         if (
-          UrlbarPrefs.getScotchBonnetPref("trimHttps") &&
+          lazy.UrlbarPrefs.getScotchBonnetPref("trimHttps") &&
           warnTextOnInsecure
         ) {
           tooltip = gNavigatorBundle.getString("identity.notSecure.tooltip");
@@ -2245,7 +2288,7 @@ class TrustPanel {
   #httpsOnlyState() {
     let { document } = this.#window;
     // If HTTPS-Only Mode is enabled, check the permission status
-    const privateBrowsingWindow = PrivateBrowsingUtils.isWindowPrivate(
+    const privateBrowsingWindow = lazy.PrivateBrowsingUtils.isWindowPrivate(
       this.#window
     );
     const isHttpsOnlyModeActive = this.#isHttpsOnlyModeActive(
@@ -2319,7 +2362,7 @@ class TrustPanel {
       uri,
       gBrowser.contentPrincipal.originAttributes
     );
-    const { state } = SitePermissions.getForPrincipal(
+    const { state } = lazy.SitePermissions.getForPrincipal(
       principal,
       "https-only-load-insecure"
     );
@@ -2374,23 +2417,23 @@ class TrustPanel {
 
     // Set or remove the permission
     if (newValue === 0) {
-      SitePermissions.removeFromPrincipal(
+      lazy.SitePermissions.removeFromPrincipal(
         principal,
         "https-only-load-insecure"
       );
     } else if (newValue === 1) {
-      SitePermissions.setForPrincipal(
+      lazy.SitePermissions.setForPrincipal(
         principal,
         "https-only-load-insecure",
         Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW,
-        SitePermissions.SCOPE_PERSISTENT
+        lazy.SitePermissions.SCOPE_PERSISTENT
       );
     } else {
-      SitePermissions.setForPrincipal(
+      lazy.SitePermissions.setForPrincipal(
         principal,
         "https-only-load-insecure",
         Ci.nsIHttpsOnlyModePermission.LOAD_INSECURE_ALLOW_SESSION,
-        SitePermissions.SCOPE_SESSION
+        lazy.SitePermissions.SCOPE_SESSION
       );
     }
 
@@ -2411,7 +2454,7 @@ class TrustPanel {
           Services.scriptSecurityManager.getSystemPrincipal(),
         loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
       });
-      PanelMultiView.hidePopup(this.#popup);
+      lazy.PanelMultiView.hidePopup(this.#popup);
       return;
     }
     // The page only needs to reload if we switch between allow and block
@@ -2419,7 +2462,7 @@ class TrustPanel {
     // sum of newValue and oldValue is 3.
     if (newValue + oldValue !== 3) {
       BrowserCommands.reloadSkipCache();
-      PanelMultiView.hidePopup(this.#popup);
+      lazy.PanelMultiView.hidePopup(this.#popup);
       // Ensure the browser is focused again, otherwise we may not trigger the
       // security delay on a potential error page following this reload.
       gBrowser.selectedBrowser.focus();
@@ -2434,7 +2477,7 @@ class TrustPanel {
    */
   #addSmartblockEmbedToggles() {
     let { document, gBrowser } = this.#window;
-    if (!smartblockEmbedsEnabledPref) {
+    if (!lazy.smartblockEmbedsEnabledPref) {
       // Do not insert toggles if feature is disabled.
       return false;
     }
@@ -2515,7 +2558,7 @@ class TrustPanel {
           opening_reason: this.#openingReason,
         });
         this.#closingReason = CLOSING_REASONS.SMARTBLOCK_TOGGLED;
-        PanelMultiView.hidePopup(this.#popup);
+        lazy.PanelMultiView.hidePopup(this.#popup);
       });
 
       container.insertAdjacentElement("beforeend", toggle);
@@ -2615,7 +2658,7 @@ class TrustPanel {
           // Hide the panel when focusing an element that is
           // neither an ancestor nor descendant unless the panel has
           // @noautohide (e.g. for a tour).
-          PanelMultiView.hidePopup(this.#popup);
+          lazy.PanelMultiView.hidePopup(this.#popup);
         }
         break;
       }
@@ -2645,7 +2688,7 @@ class TrustPanel {
       this.#disablePopupToggles();
       this.#popupToggleDelayTimer = setTimeout(() => {
         this.#enablePopupToggles();
-      }, popupClickjackDelay);
+      }, lazy.popupClickjackDelay);
     }
 
     // Record Nimbus exposure for protections panel redesign experiment
@@ -2655,12 +2698,12 @@ class TrustPanel {
         false
       )
     ) {
-      NimbusFeatures.protectionsPanelRedesign.recordExposureEvent({
+      lazy.NimbusFeatures.protectionsPanelRedesign.recordExposureEvent({
         once: true,
       });
     }
 
-    ReportBrokenSite.updateParentMenu(event);
+    lazy.ReportBrokenSite.updateParentMenu(event);
   }
 
   #showSiteIssueSubview(event) {
@@ -2726,7 +2769,7 @@ class TrustPanel {
     clearTimeout(this.#popupToggleDelayTimer);
     this.#popupToggleDelayTimer = setTimeout(() => {
       this.#enablePopupToggles();
-    }, popupClickjackDelay);
+    }, lazy.popupClickjackDelay);
   }
 
   #disablePopupToggles() {
@@ -2743,7 +2786,7 @@ class TrustPanel {
     this.#popup.querySelectorAll("moz-toggle").forEach(toggle => {
       if (
         toggle.id != "trustpanel-toggle" ||
-        ContentBlockingAllowList.canHandle(
+        lazy.ContentBlockingAllowList.canHandle(
           this.#window.gBrowser.selectedBrowser
         )
       ) {
@@ -2764,9 +2807,9 @@ class TrustPanel {
   async #getBreachAlertStorage() {
     if (this.#breachAlertStoragePromise === null) {
       const initializeStorage = async () => {
-        const storage = new BreachAlertStorage();
-        await storage.initialize();
-        return storage;
+        const breachAlertStorage = new lazy.BreachAlertStorage();
+        await breachAlertStorage.initialize();
+        return breachAlertStorage;
       };
       this.#breachAlertStoragePromise = initializeStorage();
     }
@@ -2819,7 +2862,7 @@ class TrustPanel {
    * @param {MozBrowser} browser
    */
   #recordCurrentPageLog(browser) {
-    if (!UrlbarPrefs.get("trackerCountFeatureGate")) {
+    if (!lazy.UrlbarPrefs.get("trackerCountFeatureGate")) {
       return;
     }
     const windowGlobal = browser?.browsingContext?.currentWindowGlobal;
@@ -2833,7 +2876,7 @@ class TrustPanel {
     if (!site) {
       return;
     }
-    TrustPanelTrackerLogs.record(
+    lazy.TrustPanelTrackerLogs.record(
       browser,
       site,
       windowGlobal.innerWindowId,
@@ -2863,12 +2906,12 @@ class TrustPanel {
   #getTrackerLogs() {
     let { gBrowser } = this.#window;
     const browser = gBrowser.selectedBrowser;
-    if (!UrlbarPrefs.get("trackerCountFeatureGate")) {
+    if (!lazy.UrlbarPrefs.get("trackerCountFeatureGate")) {
       const log = browser.getContentBlockingLog();
       return log ? [JSON.parse(log)] : [];
     }
     this.#recordCurrentPageLog(browser);
-    return TrustPanelTrackerLogs.getLogs(browser);
+    return lazy.TrustPanelTrackerLogs.getLogs(browser);
   }
 
   async dismissBreachAlert(event) {
@@ -2896,7 +2939,7 @@ class TrustPanel {
 
 /**
  * @param {{ Name: string, Domain: string, BreachDate: string, AddedDate: string }} breach
- * @returns boolean
+ * @returns {boolean}
  */
 function isRecentBreach(breach) {
   const currentDate = Temporal.Now.plainDateISO();
@@ -2911,7 +2954,7 @@ function isRecentBreach(breach) {
 
 function getBreachedStatus(inputData) {
   const { breaches, hasMonitorAccountOrStoredPasswords } = inputData;
-  if (!UrlbarPrefs.get("trustPanel.breachAlerts")) {
+  if (!lazy.UrlbarPrefs.get("trustPanel.breachAlerts")) {
     return "disabled";
   }
 
@@ -2932,5 +2975,3 @@ function getBreachedStatus(inputData) {
 
   return "not-breached";
 }
-
-var gTrustPanelHandler = new TrustPanel(window);
