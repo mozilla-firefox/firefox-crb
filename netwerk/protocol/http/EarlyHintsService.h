@@ -68,7 +68,8 @@ class EarlyHintsService {
   void Cancel(const nsACString& aReason);
 
   void RegisterLinksAndGetConnectArgs(
-      dom::ContentParentId aCpId, nsTArray<EarlyHintConnectArgs>& aOutLinks);
+      dom::ContentParentId aCpId, uint64_t aBrowserId,
+      nsTArray<EarlyHintConnectArgs>& aOutLinks);
 
   uint32_t LinkType() const { return mLinkType; }
 
