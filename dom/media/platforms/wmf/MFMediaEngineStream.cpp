@@ -345,6 +345,9 @@ IFACEMETHODIMP MFMediaEngineStream::RequestSample(IUnknown* aToken) {
   MOZ_ASSERT(mTaskQueue);
   (void)mTaskQueue->Dispatch(NS_NewRunnableFunction(
       "MFMediaEngineStream::RequestSample", [token, self, this]() {
+        if (IsShutdown()) {
+          return;
+        }
         AssertOnTaskQueue();
         mSampleRequestTokens.push(token);
         SLOGV("RequestSample, token amount={}", mSampleRequestTokens.size());
