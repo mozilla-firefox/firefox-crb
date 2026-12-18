@@ -7,6 +7,11 @@ dictionary TextEmbedderOptions {
   required unsigned long numThreads;
   /** Names the embedder in profiler markers. */
   UTF8String purpose = "";
+  /**
+   * Runs attention with llama.cpp's fused flash attention kernel. Faster on
+   * texts of 64 tokens and more, with less memory for the attention scores.
+   */
+  boolean flashAttn = false;
 };
 
 [GenerateConversionToJS]

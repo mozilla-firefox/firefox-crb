@@ -61,15 +61,17 @@ ipc::IPCResult HWInferenceChild::RecvNewTextGeneration(
 
 already_AddRefed<PHWInferenceModelChild>
 HWInferenceChild::AllocPHWInferenceModelChild(
-    const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement) {
+    const ipc::FileDescriptor& aFile, const DevicePlacement& aPlacement,
+    const bool& aUseExtraBufts) {
   return MakeAndAddRef<HWInferenceModelChild>();
 }
 
 ipc::IPCResult HWInferenceChild::RecvPHWInferenceModelConstructor(
     PHWInferenceModelChild* aActor, const ipc::FileDescriptor& aFile,
-    const DevicePlacement& aPlacement) {
+    const DevicePlacement& aPlacement, const bool& aUseExtraBufts) {
   LOGD("[{} - {}]", fmt::ptr(this), __func__);
-  static_cast<HWInferenceModelChild*>(aActor)->Load(aFile, aPlacement);
+  static_cast<HWInferenceModelChild*>(aActor)->Load(aFile, aPlacement,
+                                                    aUseExtraBufts);
   return IPC_OK();
 }
 

@@ -47,6 +47,8 @@ for (let i = 0; i < embeddings[0].length; i++) {
 `options.model`
 : The GGUF file of an embedding model: `{ id, revision, file }` on the model hub. Vectors from different models, or different revisions of a model, cannot be compared with each other.
 
+  Add `useExtraBufts: true` to repack the weights into the CPU backend's interleaved layout at load. That speeds up the matrix multiplications of Q8_0 on ARM, and of Q4_0 and IQ4_NL everywhere, and does nothing for other types. Loading takes longer, and if the process ever maps model files, repacked weights stop being shared with the page cache. The same file with and without it is two loaded models, so pick one value per model.
+
 `options.featureId`
 : The name of your feature. See [options every call takes](gecko-ai-service.md#options-every-call-takes).
 
@@ -59,6 +61,9 @@ for (let i = 0; i < embeddings[0].length; i++) {
   ```{note}
   Keep the thread count fixed for a purpose. It identifies the context along with the purpose, so calling one purpose with two counts opens two contexts.
   ```
+
+`options.flashAttn` (optional)
+: Run the context with llama.cpp's flash attention kernel. The default is `false`. On the CPU it cuts the time of texts of 64 tokens and more, and the memory of their attention scores; short texts don't change. The vectors differ slightly, since the kernel takes K and V in F16. Like the thread count, it identifies the context.
 
 `options.maxTokens` (optional)
 : Each text is cut after this many tokens. The default, `0`, cuts at the model's limit. Longer texts are cut, never refused.

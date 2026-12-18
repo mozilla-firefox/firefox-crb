@@ -24,7 +24,8 @@ HWInferenceModelChild::HWInferenceModelChild() = default;
 HWInferenceModelChild::~HWInferenceModelChild() = default;
 
 static ModelResult LoadModel(const ipc::FileDescriptor& aFile,
-                             const DevicePlacement& aPlacement) {
+                             const DevicePlacement& aPlacement,
+                             bool aUseExtraBufts) {
   auto opened = OpenModelFile(aFile);
   if (opened.isErr()) {
     return Err(llama::Error{
@@ -38,19 +39,20 @@ static ModelResult LoadModel(const ipc::FileDescriptor& aFile,
       placement.mDevices.AppendElements(aPlacement.devices(), fallible));
   MOZ_RELEASE_ASSERT(
       placement.mKinds.AppendElements(aPlacement.kinds(), fallible));
-  return llama::LlamaModel::Load(fp, placement);
+  return llama::LlamaModel::Load(fp, placement, aUseExtraBufts);
 }
 
 void HWInferenceModelChild::Load(const ipc::FileDescriptor& aFile,
-                                 const DevicePlacement& aPlacement) {
+                                 const DevicePlacement& aPlacement,
+                                 bool aUseExtraBufts) {
   LOGD("[{} - {}]", fmt::ptr(this), __func__);
   MOZ_ALWAYS_SUCCEEDS(NS_DispatchBackgroundTask(
       NS_NewRunnableFunction(
           "HWInferenceModelChild::Load",
           [self = RefPtr{this},
            actorThread = nsCOMPtr{GetCurrentSerialEventTarget()}, file = aFile,
-           placement = aPlacement]() mutable {
-            ModelResult loaded = LoadModel(file, placement);
+           placement = aPlacement, useExtraBufts = aUseExtraBufts]() mutable {
+            ModelResult loaded = LoadModel(file, placement, useExtraBufts);
             MOZ_ALWAYS_SUCCEEDS(actorThread->Dispatch(NS_NewRunnableFunction(
                 "HWInferenceModelChild::Ready",
                 [self = std::move(self), loaded = std::move(loaded)]() mutable {

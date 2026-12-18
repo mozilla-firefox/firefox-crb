@@ -23,7 +23,7 @@ class HWInferenceModelChild final : public PHWInferenceModelChild {
   HWInferenceModelChild();
 
   void Load(const ipc::FileDescriptor& aFile,
-            const DevicePlacement& aPlacement);
+            const DevicePlacement& aPlacement, bool aUseExtraBufts);
 
   // Null until the load has succeeded.
   llama::LlamaModel* Model() const { return mModel; }
