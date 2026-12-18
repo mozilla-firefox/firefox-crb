@@ -55,9 +55,6 @@ tasks:
             platform: devedition-release/opt
 
     firefox:
-        task-context:
-            substitution-fields:
-                - partner-bouncer-products-per-alias
         bouncer-products-per-alias:
             by-release-type:
                 beta:
@@ -94,15 +91,6 @@ tasks:
                     firefox-esr-next-msix-latest-ssl: msix
                     firefox-esr-next-pkg-latest-ssl: pkg
                     firefox-esr-next-langpack-latest-ssl: langpack
-                default: {}
-        partner-bouncer-products-per-alias:
-            by-release-type:
-                beta:
-                    partner-firefox-beta-PARTNER-latest: installer
-                    partner-firefox-beta-PARTNER-stub: stub-installer
-                release:
-                    partner-firefox-release-PARTNER-latest: installer
-                    partner-firefox-release-PARTNER-stub: stub-installer
                 default: {}
         shipping-product: firefox
         treeherder:
