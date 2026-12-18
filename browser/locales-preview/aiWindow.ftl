@@ -47,6 +47,19 @@ tab-group-editor-action-create-aitab =
 #   $max (String) - The highest possible rating.
 ai-tab-table-rating = { $value } / { $max }
 
+# Screen reader announcement after sorting a generated table.
+# Variables:
+#   $column (String) - The column heading.
+ai-tab-table-sort-status-ascending = Sorted by { $column }, ascending.
+
+# Screen reader announcement after sorting a generated table.
+# Variables:
+#   $column (String) - The column heading.
+ai-tab-table-sort-status-descending = Sorted by { $column }, descending.
+
+# Screen reader announcement after restoring the original order of a generated table.
+ai-tab-table-sort-status-restored = Restored the original row order.
+
 ## Smartbar command palette
 ## Slash commands shown in the smartbar when the user types "/".
 
