@@ -121,7 +121,7 @@ class DevToolsPresetSelection extends PureComponent {
             " ",
             Localized({
               id: "perftools-range-interval-milliseconds2",
-              $interval: interval,
+              vars: { interval },
             })
           ),
           li(
