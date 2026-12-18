@@ -29,7 +29,7 @@ constexpr size_t kMaxDocumentHints = 16;
 
 // Copies a hint from the Rust scanner, whose bytes are only valid during the
 // callback.
-void AppendRustHint(void* aLinks, const DocumentHeadHint* aHint) {
+void AppendRustHint(void* aHints, const DocumentHeadHint* aHint) {
   auto toString = [](const DocumentHeadBytes& aBytes) {
     return NS_ConvertUTF8toUTF16(AsChars(Span(aBytes.data, aBytes.len)));
   };
@@ -38,7 +38,9 @@ void AppendRustHint(void* aLinks, const DocumentHeadHint* aHint) {
       aOut = toString(aBytes);
     }
   };
-  LinkHeader link;
+  PreloadHint hint;
+  hint.mBlocking = aHint->kind == DocumentHeadHintKind::Stylesheet;
+  LinkHeader& link = hint.mLink;
   link.mRel.AssignLiteral(u"preload");
   link.mHref = toString(aHint->href);
   link.mAs = toString(aHint->as_type);
@@ -48,7 +50,7 @@ void AppendRustHint(void* aLinks, const DocumentHeadHint* aHint) {
   copyOptional(aHint->integrity, link.mIntegrity);
   copyOptional(aHint->fetch_priority, link.mFetchPriority);
   copyOptional(aHint->preload_type, link.mType);
-  static_cast<nsTArray<LinkHeader>*>(aLinks)->AppendElement(std::move(link));
+  static_cast<nsTArray<PreloadHint>*>(aHints)->AppendElement(std::move(hint));
 }
 
 }  // namespace
@@ -56,13 +58,13 @@ void AppendRustHint(void* aLinks, const DocumentHeadHint* aHint) {
 /* static */
 bool EarlyHintsService::ScanDocumentHead(const nsACString& aData,
                                          const nsACString& aCharset,
-                                         nsTArray<LinkHeader>& aLinks) {
+                                         nsTArray<PreloadHint>& aHints) {
   size_t room =
-      kMaxDocumentHints - std::min(kMaxDocumentHints, size_t(aLinks.Length()));
+      kMaxDocumentHints - std::min(kMaxDocumentHints, size_t(aHints.Length()));
   return document_head_scan(
       reinterpret_cast<const uint8_t*>(aData.BeginReading()), aData.Length(),
       reinterpret_cast<const uint8_t*>(aCharset.BeginReading()),
-      aCharset.Length(), room, AppendRustHint, &aLinks);
+      aCharset.Length(), room, AppendRustHint, &aHints);
 }
 
 EarlyHintsService::EarlyHintsService()
@@ -92,22 +94,25 @@ void EarlyHintsService::EarlyHint(
 
   // TODO: find out why LinkHeaderParser uses utf16 and check if it can be
   //       changed to utf8
-  ProcessLinks(ParseLinkHeader(NS_ConvertUTF8toUTF16(aLinkHeader)), aBaseURI,
-               aChannel, aReferrerPolicy, aCSPHeader,
+  nsTArray<PreloadHint> hints;
+  for (auto& link : ParseLinkHeader(NS_ConvertUTF8toUTF16(aLinkHeader))) {
+    hints.AppendElement(PreloadHint{std::move(link)});
+  }
+  ProcessLinks(hints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
                aConnectionAllowlistHeader, aLoadingBrowsingContext);
 }
 
 void EarlyHintsService::DocumentHints(
-    const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI, nsIChannel* aChannel,
+    const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI, nsIChannel* aChannel,
     const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
     const nsACString& aConnectionAllowlistHeader,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
-  ProcessLinks(aLinks, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
+  ProcessLinks(aHints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
                aConnectionAllowlistHeader, aLoadingBrowsingContext);
 }
 
 void EarlyHintsService::ProcessLinks(
-    const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI, nsIChannel* aChannel,
+    const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI, nsIChannel* aChannel,
     const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
     const nsACString& aConnectionAllowlistHeader,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
@@ -147,7 +152,8 @@ void EarlyHintsService::ProcessLinks(
     return;
   }
 
-  for (const auto& linkHeader : aLinks) {
+  for (const auto& hint : aHints) {
+    const LinkHeader& linkHeader = hint.mLink;
     if (linkHeader.mRel.LowerCaseEqualsLiteral("preconnect")) {
       mLinkType |= dom::LinkStyle::ePRECONNECT;
       OriginAttributes originAttributes;
@@ -161,14 +167,14 @@ void EarlyHintsService::ProcessLinks(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, false);
+          aLoadingBrowsingContext, false, hint.mBlocking);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral("modulepreload")) {
       mLinkType |= dom::LinkStyle::eMODULE_PRELOAD;
       EarlyHintPreloader::MaybeCreateAndInsertPreload(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true);
+          aLoadingBrowsingContext, true, false);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral(
                    "compression-dictionary")) {
       mLinkType |= dom::LinkStyle::eCOMPRESSION_DICTIONARY;
@@ -176,7 +182,7 @@ void EarlyHintsService::ProcessLinks(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true);
+          aLoadingBrowsingContext, true, false);
     }
   }
 }
