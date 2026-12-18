@@ -409,6 +409,8 @@ skip-if = [
 
 ["browser_user_input_handling_delay_reload_ticks.js"]
 
+["browser_web_locales_changed.js"]
+
 ["browser_xml_toggle.js"]
 
 ["browser_xml_xslt_disabled.js"]
