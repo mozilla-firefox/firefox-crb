@@ -290,7 +290,7 @@ export class SmartWindowPrompts extends MozLitElement {
       </moz-button>
     `;
 
-    if (swPrompt.type !== "resume" || this.mode !== "fullpage") {
+    if (swPrompt.type !== "resume") {
       return pillButton;
     }
 
