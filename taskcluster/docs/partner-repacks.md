@@ -131,8 +131,10 @@ partner supplies that partner's full list of subpartners. Other partners can
 still come from earlier graphs. To publish subpartners of the same partner
 from different graphs, select each entry explicitly with its `graph_id`.
 
-Only repacks with `publish_to_releases: true` are eligible for publication
-and Bouncer entries.
+Only repacks and attributed builds with `publish_to_releases: true` are eligible
+for publication. On Beta and Release, each partner promotion reruns the Bouncer
+submission task for these builds to ensure new partners and installer paths are
+added.
 
 `firefox-partner-push-to-release` waits for the regular Firefox push and the
 uploads that contain at least one build marked for publication. Uploads intended

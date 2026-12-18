@@ -754,17 +754,21 @@ def target_tasks_promote_desktop(full_task_graph, parameters, graph_config):
 
 @register_target_task("promote_partner")
 def target_tasks_promote_partner(full_task_graph, parameters, graph_config):
-    kinds = []
-    if parameters["release_enable_partner_repack"]:
-        kinds.append("release-partner-repack")
-    if parameters["release_enable_partner_attribution"]:
-        kinds.append("release-partner-attribution")
-    return [
-        label
-        for label, task in full_task_graph.tasks.items()
-        if task.kind.startswith(tuple(kinds))
-        and task.attributes.get("shipping_phase") == "promote"
-    ]
+    repack = parameters["release_enable_partner_repack"]
+    attribution = parameters["release_enable_partner_attribution"]
+
+    def is_target(task):
+        if task.attributes.get("shipping_phase") != "promote":
+            return False
+        if task.kind == "release-partner-repack-bouncer-sub":
+            return repack or attribution
+        if task.kind.startswith("release-partner-repack"):
+            return repack
+        if task.kind.startswith("release-partner-attribution"):
+            return attribution
+        return False
+
+    return [label for label, task in full_task_graph.tasks.items() if is_target(task)]
 
 
 @register_target_task("push_partner")
