@@ -21,8 +21,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
-  IntentClassifier:
-    "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
@@ -31,28 +29,6 @@ const lazy = XPCOMUtils.declareLazy({
   UrlbarSearchUtils:
     "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
 });
-
-// Debounce parameters for intent evaluation.
-const MAX_SEARCHSTRING_DIFF_FOR_DEBOUNCE = 3;
-const MAX_TIME_FOR_DEBOUNCE_MS = 200;
-
-/**
- * Determine if two strings are unrelated for debounce purposes.
- *
- * @param {string} str1
- * @param {string} str2
- * @returns {boolean} True if the strings are unrelated enough.
- */
-function stringsAreUnrelated(str1, str2) {
-  // Not a substring of each other.
-  if (str1.includes(str2) || str2.includes(str1)) {
-    return false;
-  }
-  // Length difference sufficient to debounce.
-  return (
-    Math.abs(str1.length - str2.length) > MAX_SEARCHSTRING_DIFF_FOR_DEBOUNCE
-  );
-}
 
 /**
  * A provider that returns a chat result for the smart window Chat feature.
@@ -88,10 +64,14 @@ export class UrlbarProviderAiChat extends UrlbarProvider {
    * @returns {Promise<boolean>} True if the provider should be invoked.
    */
   async isActive(queryContext, controller) {
+    // Offer chat from the first character when the smartbar would chat.
+    let minChars =
+      queryContext.smartbarAction == "chat"
+        ? 1
+        : UrlbarProviderAiChat.MIN_CHARS_FOR_CHAT;
     return (
       lazy.AIWindow.isAIWindowActiveAndEnabled(controller.browserWindow) &&
-      queryContext.trimmedSearchString.length >=
-        UrlbarProviderAiChat.MIN_CHARS_FOR_CHAT &&
+      queryContext.trimmedSearchString.length >= minChars &&
       !queryContext.restrictInSearchMode()
     );
   }
@@ -128,17 +108,9 @@ export class UrlbarProviderAiChat extends UrlbarProvider {
       }
     }
 
-    let intent = await this.#determineIntent(queryContext);
+    let intent = this.#determineIntent(queryContext);
 
-    // No chat row when the query was canceled, the input is a URL, or this is
-    // the urlbar and the intent is not chat. Pinning search still shows Ask.
-    if (
-      instance != this.queryInstance ||
-      intent == "navigate" ||
-      (intent != "chat" &&
-        queryContext.sapName == "urlbar" &&
-        lazy.IntentClassifier.smartbarIntent != "search")
-    ) {
+    if (intent == "navigate") {
       return;
     }
 
@@ -228,7 +200,7 @@ export class UrlbarProviderAiChat extends UrlbarProvider {
     actor.ask({
       contextMentions: controller.input.getResolvedContextWebsites?.() ?? [],
       contextPageUrl: controller.input.getContextPageUrl?.()?.href ?? null,
-      detectedIntent: this.#lastIntentEvaluation.intent ?? "chat",
+      detectedIntent: this.#determineIntent(queryContext),
       location: controller.input.sapLocation ?? "urlbar",
       submitType: isCtaButtonClick ? "button" : "enter",
       value: queryContext.searchString,
@@ -257,54 +229,19 @@ export class UrlbarProviderAiChat extends UrlbarProvider {
   }
 
   /**
-   * Determine the user intent for the given query context.
+   * Determine the user intent for the given query context: navigate for a URL,
+   * otherwise the smartbar's action, or search in the urlbar.
    *
    * @param {UrlbarQueryContext} queryContext
-   * @returns {Promise<SmartbarAction>} "chat", "search", or "navigate"
+   * @returns {SmartbarAction} "chat", "search", or "navigate"
    */
-  async #determineIntent(queryContext) {
+  #determineIntent(queryContext) {
     // If the string looks like a URL, don't show the chat result.
     if (lazy.UrlbarProviderHeuristicFallback.matchUnknownUrl(queryContext)) {
       return "navigate";
     }
-
-    // For performance reasons we want to debounce here, so only re-evaluate
-    // intent after a meaningful delta from the last evaluation, otherwise keep
-    // the last value.
-    let intent = this.#lastIntentEvaluation.intent;
-    if (
-      !intent ||
-      Date.now() - this.#lastIntentEvaluation.timestamp >
-        MAX_TIME_FOR_DEBOUNCE_MS ||
-      stringsAreUnrelated(
-        queryContext.searchString,
-        this.#lastIntentEvaluation.queryString
-      )
-    ) {
-      try {
-        intent = await lazy.IntentClassifier.getPromptIntent(
-          queryContext.searchString
-        );
-      } catch (e) {
-        this.logger.error(
-          "Error determining intent, defaulting to 'search': " + e
-        );
-        intent = "search";
-      }
-      this.#lastIntentEvaluation = {
-        timestamp: Date.now(),
-        queryString: queryContext.searchString,
-        intent,
-      };
-    }
-    return intent;
+    return /** @type {SmartbarAction} */ (
+      queryContext.smartbarAction ?? "search"
+    );
   }
-
-  // Store the last intent evaluation to debounce.
-  #lastIntentEvaluation = {
-    timestamp: 0,
-    queryString: "",
-    /** @type {?SmartbarAction} */
-    intent: null,
-  };
 }
