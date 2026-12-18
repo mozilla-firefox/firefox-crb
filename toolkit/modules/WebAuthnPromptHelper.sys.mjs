@@ -78,7 +78,7 @@ export let WebAuthnPromptHelper = {
     } else if (data.prompt.type == "select-sign-result") {
       this.select_sign_result(browsingContext, data);
     } else if (data.prompt.type == "already-registered") {
-      this.show_info(
+      this.show_failure(
         browsingContext,
         data.origin,
         data.tid,
@@ -317,6 +317,20 @@ export let WebAuthnPromptHelper = {
     this.show(browsingContext, tid, id, stringId, origin, mainAction);
   },
 
+  /**
+   * Show a failure message with "dismiss" as the default action.
+   *
+   * @param {BrowsingContext} browsingContext
+   * @param {string} origin
+   * @param {number} tid
+   * @param {string} id
+   * @param {string} stringId
+   */
+  show_failure(browsingContext, origin, tid, id, stringId) {
+    let mainAction = this.buildCancelAction(tid, "webauthn-dismiss");
+    this.show(browsingContext, tid, id, stringId, origin, mainAction);
+  },
+
   show(
     browsingContext,
     tid,
@@ -429,10 +443,15 @@ export let WebAuthnPromptHelper = {
     }
   },
 
-  buildCancelAction(tid) {
-    let [cancelMsg] = this._l10n.formatMessagesSync([
-      { id: "webauthn-cancel" },
-    ]);
+  /**
+   * Build a cancel action.
+   *
+   * @param {number} tid
+   * @param {string} cancelStringId String ID to use for cancellation action
+   * @returns {object}
+   */
+  buildCancelAction(tid, cancelStringId = "webauthn-cancel") {
+    let [cancelMsg] = this._l10n.formatMessagesSync([{ id: cancelStringId }]);
     return {
       label: cancelMsg.value,
       accessKey: cancelMsg.attributes.find(a => a.name == "accesskey").value,
