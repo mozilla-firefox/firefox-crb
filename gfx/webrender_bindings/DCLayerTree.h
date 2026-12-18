@@ -85,7 +85,7 @@ class RenderDcompSurfaceTextureHost;
 
 struct GpuOverlayInfo {
   bool mSupportsOverlays = false;
-  bool mSupportsHardwareOverlays = false;
+  bool mYuvVideoOverlayEnabled = false;
   bool mSupportsHardwareOverlayRGB10A2 = false;
   bool mSupportsHardwareOverlayRGBA16F = false;
   DXGI_FORMAT mOverlayFormatUsed = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -203,7 +203,8 @@ class DCLayerTree {
 
   bool SetVideoProcessorAutoHDR(bool aEnable);
 
-  bool SupportsHardwareOverlays();
+  bool IsYuvVideoOverlayEnabled();
+  bool SupportsHardwareOverlayForFormat(DXGI_FORMAT aFormat);
   bool SupportsHardwareOverlayRGB10A2();
   bool SupportsHardwareOverlayRGBA16F();
   DXGI_FORMAT GetOverlayFormatForSDR();
