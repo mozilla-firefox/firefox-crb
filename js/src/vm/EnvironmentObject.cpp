@@ -528,15 +528,18 @@ ModuleObject& ModuleEnvironmentObject::module() const {
   return getReservedSlotTyped(MODULE_SLOT).toObject().as<ModuleObject>();
 }
 
-IndirectBindingMap& ModuleEnvironmentObject::importBindings() const {
-  return module().importBindings();
+IndirectBindingMap* ModuleEnvironmentObject::maybeImportBindings() const {
+  ModuleObject& mod = module();
+  return mod.hasCyclicModuleFields() ? &mod.importBindings() : nullptr;
 }
 
 bool ModuleEnvironmentObject::createImportBinding(
     JSContext* cx, Handle<JSAtom*> importName,
     Handle<ResolvedBindingObject*> binding) {
+  IndirectBindingMap* bindings = maybeImportBindings();
+  MOZ_RELEASE_ASSERT(bindings);
   RootedId importNameId(cx, AtomToId(importName));
-  return importBindings().put(cx, importNameId, binding);
+  return bindings->put(cx, importNameId, binding);
 }
 
 /* static */
@@ -558,14 +561,16 @@ void ModuleEnvironmentObject::initNamespaceSlot(ImportPhase phase,
   setReservedSlotTyped(slot, ObjectValue(*ns));
 }
 
-bool ModuleEnvironmentObject::hasImportBinding(Handle<PropertyName*> name) {
-  return importBindings().has(NameToId(name));
+bool ModuleEnvironmentObject::hasImportBinding(jsid id) {
+  IndirectBindingMap* bindings = maybeImportBindings();
+  return bindings && bindings->has(id);
 }
 
 bool ModuleEnvironmentObject::lookupImport(
     jsid name, ModuleEnvironmentObject** envOut,
     mozilla::Maybe<PropertyInfo>* propOut) {
-  return importBindings().lookup(name, envOut, propOut);
+  IndirectBindingMap* bindings = maybeImportBindings();
+  return bindings && bindings->lookup(name, envOut, propOut);
 }
 
 /* static */
@@ -573,11 +578,9 @@ bool ModuleEnvironmentObject::lookupProperty(JSContext* cx, HandleObject obj,
                                              HandleId id,
                                              MutableHandleObject objp,
                                              PropertyResult* propp) {
-  const IndirectBindingMap& bindings =
-      obj->as<ModuleEnvironmentObject>().importBindings();
   mozilla::Maybe<PropertyInfo> propInfo;
   ModuleEnvironmentObject* env;
-  if (bindings.lookup(id, &env, &propInfo)) {
+  if (obj->as<ModuleEnvironmentObject>().lookupImport(id, &env, &propInfo)) {
     objp.set(env);
     propp->setNativeProperty(*propInfo);
     return true;
@@ -595,7 +598,7 @@ bool ModuleEnvironmentObject::lookupProperty(JSContext* cx, HandleObject obj,
 /* static */
 bool ModuleEnvironmentObject::hasProperty(JSContext* cx, HandleObject obj,
                                           HandleId id, bool* foundp) {
-  if (obj->as<ModuleEnvironmentObject>().importBindings().has(id)) {
+  if (obj->as<ModuleEnvironmentObject>().hasImportBinding(id)) {
     *foundp = true;
     return true;
   }
@@ -608,11 +611,9 @@ bool ModuleEnvironmentObject::hasProperty(JSContext* cx, HandleObject obj,
 bool ModuleEnvironmentObject::getProperty(JSContext* cx, HandleObject obj,
                                           HandleValue receiver, HandleId id,
                                           MutableHandleValue vp) {
-  const IndirectBindingMap& bindings =
-      obj->as<ModuleEnvironmentObject>().importBindings();
   mozilla::Maybe<PropertyInfo> prop;
   ModuleEnvironmentObject* env;
-  if (bindings.lookup(id, &env, &prop)) {
+  if (obj->as<ModuleEnvironmentObject>().lookupImport(id, &env, &prop)) {
     return env->getBindingValue(cx, prop->slot(), vp);
   }
 
@@ -635,7 +636,7 @@ bool ModuleEnvironmentObject::setProperty(JSContext* cx, HandleObject obj,
                                           JS::ObjectOpResult& result) {
   Rooted<ModuleEnvironmentObject*> self(cx,
                                         &obj->as<ModuleEnvironmentObject>());
-  if (self->importBindings().has(id)) {
+  if (self->hasImportBinding(id)) {
     return result.failReadOnly();
   }
 
@@ -646,11 +647,9 @@ bool ModuleEnvironmentObject::setProperty(JSContext* cx, HandleObject obj,
 bool ModuleEnvironmentObject::getOwnPropertyDescriptor(
     JSContext* cx, HandleObject obj, HandleId id,
     MutableHandle<mozilla::Maybe<PropertyDescriptor>> desc) {
-  const IndirectBindingMap& bindings =
-      obj->as<ModuleEnvironmentObject>().importBindings();
   mozilla::Maybe<PropertyInfo> prop;
   ModuleEnvironmentObject* env;
-  if (bindings.lookup(id, &env, &prop)) {
+  if (obj->as<ModuleEnvironmentObject>().lookupImport(id, &env, &prop)) {
     RootedValue value(cx);
     if (!env->getBindingValue(cx, prop->slot(), &value)) {
       return false;
@@ -692,16 +691,20 @@ bool ModuleEnvironmentObject::newEnumerate(JSContext* cx, HandleObject obj,
                                            bool enumerableOnly) {
   Rooted<ModuleEnvironmentObject*> self(cx,
                                         &obj->as<ModuleEnvironmentObject>());
-  const IndirectBindingMap& bs(self->importBindings());
+  const IndirectBindingMap* bindings = self->maybeImportBindings();
 
   MOZ_ASSERT(properties.length() == 0);
-  size_t count = bs.count() + self->slotSpan() - RESERVED_SLOTS;
+  size_t count =
+      (bindings ? bindings->count() : 0) + self->slotSpan() - RESERVED_SLOTS;
   if (!properties.reserve(count)) {
     ReportOutOfMemory(cx);
     return false;
   }
 
-  bs.forEachExportedName([&](jsid name) { properties.infallibleAppend(name); });
+  if (bindings) {
+    bindings->forEachExportedName(
+        [&](jsid name) { properties.infallibleAppend(name); });
+  }
 
   for (ShapePropertyIter<NoGC> iter(self->shape()); !iter.done(); iter++) {
     properties.infallibleAppend(iter->key());

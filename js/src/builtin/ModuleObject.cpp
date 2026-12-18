@@ -1254,7 +1254,7 @@ bool ModuleObject::hasCyclicModuleFields() const {
 }
 
 CyclicModuleFields* ModuleObject::cyclicModuleFields() {
-  MOZ_ASSERT(hasCyclicModuleFields());
+  MOZ_RELEASE_ASSERT(hasCyclicModuleFields());
   void* ptr = getReservedSlotTyped(CYCLIC_MODULE_FIELDS_SLOT).toPrivate();
   MOZ_ASSERT(ptr);
   return static_cast<CyclicModuleFields*>(ptr);
