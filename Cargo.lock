@@ -4257,6 +4257,7 @@ version = "0.1.0"
 dependencies = [
  "atomic_refcell",
  "crossbeam-utils",
+ "firefox-on-glean",
  "futures",
  "libc",
  "log",

@@ -1201,7 +1201,16 @@ add_task(async function stats() {
   Assert.strictEqual(await database.size(), 64);
 });
 
+function assertRecoveries(expected) {
+  assertLabeledCounts(
+    Glean.kvstore.rkvRecovery,
+    ["rejected", "renamed", "discarded", "failed"],
+    expected
+  );
+}
+
 add_task(async function recoveryStrategies() {
+  Services.fog.testResetFOG();
   for (const strategy of Object.values(KeyValueService.RecoveryStrategy)) {
     const dir = await makeDatabaseDir(`recovery-${strategy}`);
     const file = PathUtils.join(dir, "data.safe.bin");
@@ -1216,6 +1225,7 @@ add_task(async function recoveryStrategies() {
         /FileInvalid/
       );
       Assert.ok(await IOUtils.exists(file));
+      assertRecoveries({ rejected: 2 });
     } else {
       const db = await KeyValueService.getOrCreateWithOptions(dir, "db", {
         strategy,
@@ -1228,6 +1238,11 @@ add_task(async function recoveryStrategies() {
       await db.put("key", "recovered");
       Assert.equal(await db.get("key"), "recovered");
       await db.close();
+      assertRecoveries(
+        strategy === KeyValueService.RecoveryStrategy.RENAME
+          ? { renamed: 1 }
+          : { discarded: 1 }
+      );
     }
   }
 });
@@ -1244,6 +1259,7 @@ add_task(async function recoveryRenameFailure() {
     /os error/
   );
   Assert.ok(await IOUtils.exists(file));
+  assertRecoveries({ failed: 1 });
 });
 
 add_task(async function recoveryRejectsInvalidStrategy() {

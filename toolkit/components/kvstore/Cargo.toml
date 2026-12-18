@@ -8,6 +8,7 @@ edition = "2021"
 [dependencies]
 atomic_refcell = "0.1"
 crossbeam-utils = "0.8"
+firefox-on-glean = { path = "../glean/api" }
 libc = "0.2"
 log = "0.4"
 moz_task = { path = "../../../xpcom/rust/moz_task" }
