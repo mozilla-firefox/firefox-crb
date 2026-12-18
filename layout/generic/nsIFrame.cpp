@@ -64,6 +64,7 @@
 #include "mozilla/dom/Selection.h"
 #include "mozilla/dom/Text.h"
 #include "mozilla/gfx/2D.h"
+#include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/PathHelpers.h"
 #include "mozilla/intl/BidiEmbeddingLevel.h"
 #include "nsAnimationManager.h"
@@ -4103,6 +4104,22 @@ static nsDisplayItem* WrapInWrapList(nsDisplayListBuilder* aBuilder,
   // to/from a wrap list without invalidating correctly.
   bool needsWrapList =
       aList->Length() > 1 || item->Frame() != aFrame || item->GetChildren();
+
+#ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
+  // If we used a wrap list last time, nothing here removes it, so it would
+  // stay in the retained display list alongside the explicit container item.
+  if (aBuiltContainerItem && aBuilder->IsPartialUpdate() &&
+      !aBuilder->InInvalidSubtree() &&
+      aFrame->HasDisplayItem(uint32_t(DisplayItemType::TYPE_CONTAINER))) {
+    gfxCriticalNoteOnce
+        << "Explicit container item replaced a wrap list without "
+           "invalidation, frame type "
+        << int(aFrame->Type()) << " position "
+        << int(aFrame->StyleDisplay()->mPosition) << " container type "
+        << int(item->GetType()) << " root content doc "
+        << aFrame->PresContext()->IsRootContentDocumentCrossProcess();
+  }
+#endif
 
   // If we have an explicit container item (that can't change without an
   // invalidation) or we're doing a full build and don't need a wrap list, then
