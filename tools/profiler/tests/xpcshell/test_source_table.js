@@ -128,14 +128,12 @@ add_task(async function test_source_table_with_sourcemap() {
     features: ["js"],
   });
 
-  // Execute JavaScript with a sourceMappingURL comment
+  // Execute JavaScript with a sourceMappingURL comment. Its source only goes
+  // in the sources table if a sample has its function on the stack, so the
+  // function spins until the profiler takes one.
   const testCode = `
     function testFunctionWithSourceMap() {
-      const startTime = Date.now();
-      while (Date.now() - startTime < 10) {
-        // Busy wait for 10ms to ensure profiler captures samples
-      }
-      return 42;
+      ProfilerTestUtils.captureAtLeastOneJsSample();
     }
     testFunctionWithSourceMap();
     //# sourceMappingURL=test-source-map.js.map
@@ -144,8 +142,6 @@ add_task(async function test_source_table_with_sourcemap() {
   // Eval the code to create a source with a sourceMapURL.
   // eslint-disable-next-line no-eval
   eval(testCode);
-
-  await ProfilerTestUtils.captureAtLeastOneJsSample();
 
   const profile = await ProfilerTestUtils.stopNowAndGetProfile();
 
