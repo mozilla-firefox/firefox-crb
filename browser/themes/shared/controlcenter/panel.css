@@ -67,7 +67,7 @@
 #permission-popup,
 #trustpanel-popup,
 #protections-popup {
-  --controlcenter-popup-content-width: 30.81em;
+  --controlcenter-popup-content-width: 31.5em;
   /* Set default fill for icons in the identity popup.
      Individual icons can override this. */
   fill: currentColor;
@@ -1317,10 +1317,23 @@
 
   #trustpanel-popup:is([tracking-protection="warning"], [connection="not-secure"], [connection="cert-error-page"]) & {
     background: none;
+
+    @media (forced-colors) {
+      background: var(--background-color-canvas);
+    }
   }
 
   #trustpanel-popup[tracking-protection="disabled"] & {
     background: var(--trustpanel-redesign-bg-disabled);
+
+    @media (forced-colors) {
+      background: var(--background-color-canvas);
+    }
+  }
+
+  @media (prefers-contrast) {
+    background: var(--background-color-box);
+    border-color: currentColor;
   }
 
   @media (forced-colors) {
@@ -1355,6 +1368,10 @@
   background-position: center;
   background-size: contain;
   fill: var(--icon-color-information);
+
+  @media (forced-colors) {
+    display: none;
+  }
 }
 
 #trustpanel-graphic-section-text-redesign {
@@ -1373,6 +1390,10 @@
   &[disabled] label {
     color: var(--button-text-color-ghost-disabled);
     opacity: var(--button-opacity-disabled);
+  }
+
+  @media (forced-colors) {
+    border-bottom-color: var(--border-color-interactive);
   }
 }
 
@@ -1412,6 +1433,10 @@
     -moz-context-properties: stroke;
     stroke: var(--icon-color);
     opacity: var(--opacity-deemphasized-strong);
+  }
+
+  @media (forced-colors) {
+    display: none;
   }
 }
 
@@ -1488,6 +1513,10 @@
   margin: 0;
   padding-block-end: var(--space-large);
   color: var(--text-color-deemphasized);
+
+  @media (forced-colors) {
+    color: var(--text-color);
+  }
 }
 
 /* Footer button icons for redesigned panel */
@@ -1506,6 +1535,21 @@
 #trustpanel-fix-site-issue-button .toolbarbutton-text,
 #trustpanel-manage-settings-button .toolbarbutton-text {
   flex: 1;
+}
+
+#trustpanel-delete-site-data-button,
+#trustpanel-fix-site-issue-button,
+#trustpanel-manage-settings-button,
+#trustpanel-popup-connection-redesign {
+  @media (prefers-contrast) {
+    border: var(--border-width) solid currentColor;
+  }
+
+  @media (forced-colors) {
+    background-color: var(--button-background-color);
+    color: var(--button-text-color);
+    border-color: var(--button-border-color);
+  }
 }
 
 #trustpanel-blocker-section-redesign {
