@@ -144,6 +144,8 @@ run-if = [
 
 ["browser_stop_streams_on_indicator_close.js"]
 
+["browser_tab_sharing_infobar.js"]
+
 ["browser_tab_switch_warning.js"]
 
 ["browser_webrtc_hooks.js"]

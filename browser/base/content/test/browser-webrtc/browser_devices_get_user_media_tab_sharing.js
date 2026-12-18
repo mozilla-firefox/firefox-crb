@@ -736,3 +736,89 @@ add_task(async function testTabSharesAfterTearOff() {
   await BrowserTestUtils.closeWindow(win);
   BrowserTestUtils.removeTab(tab);
 });
+
+function getSharedTabNotification(aWindow) {
+  return aWindow.document.querySelector(
+    "notification-message[value='webrtc-sharing-tab']"
+  );
+}
+
+async function waitForSharedTabNotification(aWindow, aShown) {
+  await TestUtils.waitForCondition(
+    () => !!getSharedTabNotification(aWindow) == aShown,
+    `Waiting for the tab sharing infobar to be ${aShown ? "shown" : "removed"}`
+  );
+  return getSharedTabNotification(aWindow);
+}
+
+/**
+ * Tests that while the screenSharing feature is disabled, sharing a tab shows
+ * no infobar.
+ */
+add_task(async function testNoInfobarWithFeatureDisabled() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+
+  await shareTab(browser, sharedTab);
+  await waitForBeingShared(sharedTab, true);
+  ok(!getSharedTabNotification(window), "There is no tab sharing infobar");
+
+  await closeStream(false, null, true);
+  await waitForBeingShared(sharedTab, false);
+
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+});
+
+/**
+ * Tests that while a tab is shared, every window shows the tab sharing
+ * infobar, including a window opened during the share, and that the infobar
+ * is removed from all of them once the stream is closed.
+ */
+add_task(async function testInfobarInEachWindow() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let otherWin = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(window);
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+  ok(!getSharedTabNotification(window), "No infobar before sharing");
+
+  await shareTab(browser, sharedTab);
+  for (let win of [window, otherWin]) {
+    let notification = await waitForSharedTabNotification(win, true);
+    is(
+      notification.querySelector("[slot='message']").dataset.l10nId,
+      "webrtc-sharing-tab",
+      "The infobar has the tab sharing message"
+    );
+    ok(!notification.dismissable, "The infobar can't be dismissed");
+  }
+
+  let newWin = await BrowserTestUtils.openNewBrowserWindow();
+  await waitForSharedTabNotification(newWin, true);
+  ok(true, "A window opened while sharing shows the infobar");
+  await SimpleTest.promiseFocus(window);
+
+  await closeStream(false, null, true);
+  for (let win of [window, otherWin, newWin]) {
+    await waitForSharedTabNotification(win, false);
+  }
+  ok(true, "The infobar is removed from every window");
+
+  await BrowserTestUtils.closeWindow(newWin);
+  await BrowserTestUtils.closeWindow(otherWin);
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+  await doExperimentCleanup();
+});
