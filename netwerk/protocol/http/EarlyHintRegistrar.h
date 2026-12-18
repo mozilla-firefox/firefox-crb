@@ -9,6 +9,7 @@
 #include "mozilla/RefCounted.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "nsRefPtrHashtable.h"
+#include "nsTHashMap.h"
 
 class nsILoadInfo;
 class nsIParentChannel;
@@ -77,12 +78,25 @@ class EarlyHintRegistrar final : public RefCounted<EarlyHintRegistrar> {
    */
   static void CleanUp();
 
+  // Lets a request from the tab aBrowserId that matches the preload use it
+  // without its id: for preloads the parent found in a document, which
+  // content isn't told about.  Tabs are identified by their browser id, since
+  // a navigation can replace the browsing context.
+  void AllowMatchByURL(uint64_t aEarlyHintPreloaderId, uint64_t aBrowserId);
+
+  // Returns the id of a preload allowed by AllowMatchByURL that aURI and
+  // aLoadInfo's request from aCpId in the tab aBrowserId can use, or 0.
+  uint64_t FindByURL(dom::ContentParentId aCpId, uint64_t aBrowserId,
+                     nsIURI* aURI, nsILoadInfo* aLoadInfo);
+
   // Singleton accessor
   static already_AddRefed<EarlyHintRegistrar> GetOrCreate();
 
  private:
   // Store unlinked EarlyHintPreloader objects.
   EarlyHintHashtable mEarlyHint;
+  // Preload id to the browser id of its document.
+  nsTHashMap<uint64_t, uint64_t> mMatchByURL;
 };
 
 }  // namespace mozilla::net
