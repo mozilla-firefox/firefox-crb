@@ -4605,7 +4605,37 @@ ${
       },
       onShowing: (input, [stripOnShare, copyOriginal]) => {
         this.#updateStripOnShareItem(stripOnShare, copyOriginal);
+        this.#listenForContextMenuCopy();
       },
+    });
+  }
+
+  #contextMenuCopyListened = false;
+
+  /**
+   * Records the stripped copy telemetry for the Copy item of the text context
+   * menu only, so keyboard shortcut and Edit menu copies aren't counted.
+   */
+  #listenForContextMenuCopy() {
+    if (this.#contextMenuCopyListened) {
+      return;
+    }
+    let copyItem = document.getElementById("edit-contextmenu-copy");
+    if (!copyItem) {
+      return;
+    }
+    this.#contextMenuCopyListened = true;
+    copyItem.addEventListener("command", () => {
+      if (
+        window.EditContextMenu.input == this.inputField &&
+        UrlbarPrefs.get("privacy.query_stripping.strip_on_share.enabled") &&
+        UrlbarPrefs.get(
+          "privacy.query_stripping.strip_on_share.default_clean_copy"
+        ) &&
+        this.#canStrip()
+      ) {
+        Glean.contentblocking.stripOnShareCopyChoice.urlbar_stripped.add(1);
+      }
     });
   }
 
@@ -4642,6 +4672,7 @@ ${
     copyOriginal.id = "copy-original";
 
     copyOriginal.addEventListener("command", () => {
+      Glean.contentblocking.stripOnShareCopyChoice.urlbar_original.add(1);
       lazy.ClipboardHelper.copyString(this._getSelectedValueForClipboard());
     });
 

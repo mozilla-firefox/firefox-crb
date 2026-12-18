@@ -109,6 +109,8 @@ add_task(async function copiesToClipboard() {
 
 // Clicking "Copy Clean Link to Highlight" copies the URL with text fragment and without tracking query params to the clipboard
 add_task(async function copiesCleanLinkToClipboard() {
+  Services.fog.testResetFOG();
+
   await testCopyLinkToHighlight({
     testPage: loremIpsumTestPage(true),
     runTests: async ({ copyCleanLinkToHighlight }) => {
@@ -126,6 +128,9 @@ add_task(async function copiesCleanLinkToClipboard() {
       );
     },
   });
+
+  // Copy choices are only counted when cleaning is the default
+  assertCopyChoice(0, 0);
 });
 
 // If there is already a highlight on the page, "Copy Link to Highlight" should work even if no text is selected.
@@ -341,6 +346,8 @@ add_task(async function defaultCleanCopyWithParamToStrip() {
     set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
   });
 
+  Services.fog.testResetFOG();
+
   await testCopyLinkToHighlight({
     testPage: loremIpsumTestPage(true),
     runTests: async ({
@@ -380,6 +387,8 @@ add_task(async function defaultCleanCopyWithParamToStrip() {
     },
   });
 
+  assertCopyChoice(1, 0);
+
   await SpecialPowers.popPrefEnv();
 });
 
@@ -389,6 +398,8 @@ add_task(async function defaultCleanCopyOriginalLink() {
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
   });
+
+  Services.fog.testResetFOG();
 
   await testCopyLinkToHighlight({
     testPage: loremIpsumTestPage(true),
@@ -408,6 +419,8 @@ add_task(async function defaultCleanCopyOriginalLink() {
     },
   });
 
+  assertCopyChoice(0, 1);
+
   await SpecialPowers.popPrefEnv();
 });
 
@@ -417,6 +430,8 @@ add_task(async function defaultCleanCopyWithNothingToStrip() {
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.query_stripping.strip_on_share.default_clean_copy", true]],
   });
+
+  Services.fog.testResetFOG();
 
   await testCopyLinkToHighlight({
     testPage: loremIpsumTestPage(true),
@@ -453,6 +468,8 @@ add_task(async function defaultCleanCopyWithNothingToStrip() {
     },
   });
 
+  assertCopyChoice(0, 0);
+
   await SpecialPowers.popPrefEnv();
 });
 
@@ -484,6 +501,28 @@ add_task(async function defaultCleanCopyWithExistingHighlight() {
 
   await SpecialPowers.popPrefEnv();
 });
+
+// Bug 2062769 - Tests
+
+/**
+ * Asserts the highlight labels of the stripOnShareCopyChoice counter.
+ *
+ * @param {number} expectedStripped - Expected value of highlight_stripped.
+ * @param {number} expectedOriginal - Expected value of highlight_original.
+ */
+function assertCopyChoice(expectedStripped, expectedOriginal) {
+  let copyChoice = Glean.contentblocking.stripOnShareCopyChoice;
+  Assert.equal(
+    copyChoice.highlight_stripped.testGetValue() ?? 0,
+    expectedStripped,
+    `stripOnShareCopyChoice.highlight_stripped should be ${expectedStripped}`
+  );
+  Assert.equal(
+    copyChoice.highlight_original.testGetValue() ?? 0,
+    expectedOriginal,
+    `stripOnShareCopyChoice.highlight_original should be ${expectedOriginal}`
+  );
+}
 
 /**
  * Creates a document which contains a contenteditable element with some content.
