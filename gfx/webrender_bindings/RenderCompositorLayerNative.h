@@ -6,11 +6,13 @@
 #define MOZILLA_GFX_RENDERCOMPOSITOR_LAYER_NATIVE_H
 
 #include <deque>
+#include <list>
 #include <unordered_map>
 
 #include "GLTypes.h"
 #include "mozilla/HashFunctions.h"
 #include "mozilla/TimeStamp.h"
+#include "mozilla/UniquePtrExtensions.h"
 #include "mozilla/layers/GpuFence.h"
 #include "mozilla/layers/ScreenshotGrabber.h"
 #include "mozilla/webrender/RenderCompositor.h"
@@ -20,6 +22,7 @@ namespace mozilla {
 namespace layers {
 class NativeLayerRootSnapshotter;
 class NativeLayerRoot;
+class NativeLayerRootAndroid;
 class NativeLayer;
 class SurfacePoolHandle;
 }  // namespace layers
@@ -145,6 +148,7 @@ class RenderCompositorLayerNative : public RenderCompositor {
 
 // RenderCompositorLayerNativeOGL is a layer compositor that exposes an
 // OpenGL framebuffer for the respective NativeLayer bound to each Surface.
+// On Android, the NativeLayerRoot is created by Create() instead of the widget.
 class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
  public:
   static UniquePtr<RenderCompositor> Create(
@@ -158,6 +162,38 @@ class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
   bool WaitForGPU() override;
 
   gl::GLContext* gl() const override { return mGL; }
+
+#ifdef MOZ_WIDGET_ANDROID
+  // Android presents the layers as ASurfaceControls. It renders the whole
+  // layer on every update and draws external surfaces into the content layer
+  // instead of giving them their own layer.
+  // BeginFrame() fails without an error while too many frames are in flight;
+  // NeedsRenderRetry() then asks for another attempt.
+  bool BeginFrame() override;
+  bool NeedsRenderRetry() const override { return mRetry; }
+  bool MakeCurrent() override;
+  void CancelFrame() override;
+  void Pause() override;
+  bool Resume() override;
+  bool IsPaused() override;
+  layers::WebRenderCompositor CompositorType() const override {
+    return layers::WebRenderCompositor::DRAW;
+  }
+  // Completion is tracked per frame with the fences of mGPUFrames.
+  RenderedFrameId GetLastCompletedFrameId() override;
+  RenderedFrameId UpdateFrameId() override;
+  uint32_t GetMaxPartialPresentRects() override { return 0; }
+  bool RequestFullRender() override { return mRequestFullRender; }
+  bool SupportAsyncScreenshot() override { return false; }
+  void GetCompositorCapabilities(CompositorCapabilities* aCaps) override;
+  void GetWindowProperties(WindowProperties* aProperties) override;
+  void CompositorEndFrame() override;
+  void SetClearColor(wr::ColorF aColor) override;
+  // External surfaces are unsupported and fail the compositor.
+  void CreateExternalSurface(NativeSurfaceId aId, bool aIsOpaque) override;
+  void MaybeWaitingForPendingReadFence(RenderTextureHost* aTexture) override;
+  RefPtr<layers::Fence> GetAndResetReadFence() override;
+#endif
 
   void BindSwapChain(wr::NativeSurfaceId aId,
                      const wr::DeviceIntRect* aDirtyRects,
@@ -190,6 +226,48 @@ class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
   // Used to apply back-pressure in WaitForGPU().
   UniquePtr<BackPressureFences> mPreviousFrameDoneFences;
   UniquePtr<BackPressureFences> mThisFrameDoneFences;
+
+#ifdef MOZ_WIDGET_ANDROID
+  // Reports NEW_SURFACE to the RenderThread once, which recreates the
+  // compositor.
+  void ReportFailure();
+  bool CollectUnusedBuffersAndMakeCurrent();
+  // Waits for all submitted GL work and marks every frame as completed.
+  bool FinishReads();
+  void DoSwapAndroid();
+
+  // A frame rendered by the GPU, completed once mFence signals.
+  struct GPUFrame {
+    RenderedFrameId mId;
+    UniqueFileHandle mFence;
+  };
+
+  // BeginFrame() does not start a frame while this many are still in flight.
+  static constexpr size_t kMaxPendingGPUFrames = 3;
+
+  RefPtr<layers::NativeLayerRootAndroid> mAndroidRoot;
+  // Signals when the last frame's GL reads of external textures are done.
+  RefPtr<layers::Fence> mReadFence;
+  std::deque<GPUFrame> mGPUFrames;
+  // Image reader textures to give mReadFence to in GetAndResetReadFence().
+  std::list<RefPtr<RenderTextureHost>> mReadTextures;
+  // Id of the latest frame that was or is being rendered.
+  RenderedFrameId mGPUFrameId{2};
+  // Id of the latest frame known to be completed by the GPU.
+  RenderedFrameId mCompletedId{1};
+  // True until a frame is committed after Pause()/Resume(), since the window
+  // content is lost then.
+  bool mRequestFullRender = true;
+  // BeginFrame() failed temporarily; see NeedsRenderRetry().
+  bool mRetry = false;
+  // ReportFailure() was called, or the compositor is being destroyed.
+  bool mFailed = false;
+  // True between a successful BeginFrame() and DoSwap() or CancelFrame().
+  bool mFrameInProgress = false;
+  // Set by the first failed Resume() to let the widget replace the surface
+  // before the compositor is recreated.
+  bool mHandlingNewSurfaceError = false;
+#endif
 };
 
 }  // namespace wr
