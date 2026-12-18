@@ -45,7 +45,7 @@ function Description() {
         Localized(
           {
             id: "accessibility-description-general",
-            a: MDNLink({ url: A11Y_LEARN_MORE_LINK }),
+            elems: { a: MDNLink({ url: A11Y_LEARN_MORE_LINK }) },
           },
           p({})
         ),

@@ -30,19 +30,17 @@ window.onload = async function() {
     const React = browserRequire("devtools/client/shared/vendor/react");
     const { LocalizationProvider } = browserRequire(
       "devtools/client/shared/vendor/fluent-react");
+    const { getReactLocalization } = browserRequire(
+      "devtools/client/shared/fluent-l10n/fluent-l10n");
     const { ColorContrastCheck: ColorContrastCheckClass } = browserRequire(
       "devtools/client/accessibility/components/ColorContrastAccessibility");
 
-    const bundles = [];
-    for await (const bundle of L10nRegistry.getInstance().generateBundles(
-      Services.locale.appLocales,
-      ["devtools/client/accessibility.ftl"]
-    )) {
-      bundles.push(bundle);
-    }
+    const l10n = await getReactLocalization([
+      "devtools/client/accessibility.ftl",
+    ]);
     const ColorContrastCheck = props => React.createElement(
       LocalizationProvider,
-      { bundles },
+      { l10n },
       React.createElement(ColorContrastCheckClass, props)
     );
 
