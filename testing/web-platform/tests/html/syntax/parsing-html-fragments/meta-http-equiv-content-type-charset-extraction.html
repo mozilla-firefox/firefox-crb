@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>
+  Extracting a character encoding from a meta element's content attribute
+</title>
+<link rel="author" href="mailto:wpt@keithcirkel.co.uk" />
+<link
+  rel="help"
+  href="https://html.spec.whatwg.org/multipage/#algorithm-for-extracting-a-character-encoding-from-a-meta-element"
+/>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+  <script>
+    const matching = [
+      "text/html; charset=iso-8859-2",
+      "text/html; charset; charset=iso-8859-2",
+      "text/html; charset charset=iso-8859-2",
+      "text/html; charsetcharset=iso-8859-2",
+      "ccharset=iso-8859-2",
+      "chcharset=iso-8859-2",
+      "CHCHARSET=iso-8859-2",
+      "charsecharset=iso-8859-2",
+    ];
+    const nonMatching = [
+      "charsetx=iso-8859-2",
+      "cha rset=iso-8859-2",
+      "charset;=iso-8859-2",
+      "charset 'iso-8859-2'",
+    ];
+
+    async function loadCharacterSet(t, content) {
+      const html = `<!DOCTYPE html><meta http-equiv="Content-Type" content="${content}">`;
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      t.add_cleanup(() => URL.revokeObjectURL(url));
+      const iframe = document.createElement("iframe");
+      t.add_cleanup(() => iframe.remove());
+      const loaded = new Promise((resolve) => (iframe.onload = resolve));
+      iframe.src = url;
+      document.body.append(iframe);
+      await loaded;
+      return iframe.contentDocument.characterSet;
+    }
+
+    for (const content of matching) {
+      promise_test(async (t) => {
+        assert_equals(await loadCharacterSet(t, content), "ISO-8859-2");
+      }, `content="${content}" declares ISO-8859-2`);
+    }
+
+    for (const content of nonMatching) {
+      promise_test(async (t) => {
+        assert_not_equals(await loadCharacterSet(t, content), "ISO-8859-2");
+      }, `content="${content}" declares no encoding`);
+    }
+  </script>
+</body>

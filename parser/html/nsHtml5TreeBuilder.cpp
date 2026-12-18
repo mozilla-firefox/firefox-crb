@@ -2104,16 +2104,7 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
     char16_t c = buffer[i];
     switch (charsetState) {
       case CHARSET_INITIAL: {
-        switch (c) {
-          case 'c':
-          case 'C': {
-            charsetState = CHARSET_C;
-            continue;
-          }
-          default: {
-            continue;
-          }
-        }
+        break;
       }
       case CHARSET_C: {
         switch (c) {
@@ -2122,11 +2113,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_H;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_H: {
         switch (c) {
@@ -2135,11 +2123,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_A;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_A: {
         switch (c) {
@@ -2148,11 +2133,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_R;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_R: {
         switch (c) {
@@ -2161,11 +2143,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_S;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_S: {
         switch (c) {
@@ -2174,11 +2153,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_E;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_E: {
         switch (c) {
@@ -2187,11 +2163,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_T;
             continue;
           }
-          default: {
-            charsetState = CHARSET_INITIAL;
-            continue;
-          }
         }
+        break;
       }
       case CHARSET_T: {
         switch (c) {
@@ -2206,10 +2179,8 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
             charsetState = CHARSET_EQUALS;
             continue;
           }
-          default: {
-            return nullptr;
-          }
         }
+        break;
       }
       case CHARSET_EQUALS: {
         switch (c) {
@@ -2276,6 +2247,7 @@ nsHtml5String nsHtml5TreeBuilder::extractCharsetFromContent(
         }
       }
     }
+    charsetState = (c == 'c' || c == 'C') ? CHARSET_C : CHARSET_INITIAL;
   }
 charsetloop_end:;
   if (start != -1) {

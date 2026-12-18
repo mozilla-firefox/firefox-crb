@@ -3054,74 +3054,55 @@ public abstract class TreeBuilder<T> implements TokenHandler,
             char c = buffer[i];
             switch (charsetState) {
                 case CHARSET_INITIAL:
-                    switch (c) {
-                        case 'c':
-                        case 'C':
-                            charsetState = CHARSET_C;
-                            continue;
-                        default:
-                            continue;
-                    }
+                    break;
                 case CHARSET_C:
                     switch (c) {
                         case 'h':
                         case 'H':
                             charsetState = CHARSET_H;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_H:
                     switch (c) {
                         case 'a':
                         case 'A':
                             charsetState = CHARSET_A;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_A:
                     switch (c) {
                         case 'r':
                         case 'R':
                             charsetState = CHARSET_R;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_R:
                     switch (c) {
                         case 's':
                         case 'S':
                             charsetState = CHARSET_S;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_S:
                     switch (c) {
                         case 'e':
                         case 'E':
                             charsetState = CHARSET_E;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_E:
                     switch (c) {
                         case 't':
                         case 'T':
                             charsetState = CHARSET_T;
                             continue;
-                        default:
-                            charsetState = CHARSET_INITIAL;
-                            continue;
                     }
+                    break;
                 case CHARSET_T:
                     switch (c) {
                         case '\t':
@@ -3133,9 +3114,8 @@ public abstract class TreeBuilder<T> implements TokenHandler,
                         case '=':
                             charsetState = CHARSET_EQUALS;
                             continue;
-                        default:
-                            return null;
                     }
+                    break;
                 case CHARSET_EQUALS:
                     switch (c) {
                         case '\t':
@@ -3187,6 +3167,8 @@ public abstract class TreeBuilder<T> implements TokenHandler,
                             continue;
                     }
             }
+            // A mismatch may start another "charset" match at this character.
+            charsetState = (c == 'c' || c == 'C') ? CHARSET_C : CHARSET_INITIAL;
         }
         if (start != -1) {
             if (end == -1) {
