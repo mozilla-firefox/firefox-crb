@@ -281,7 +281,18 @@ void ExternalEngineStateMachine::OnEngineInitSuccess() {
     StartRunningEngine();
     return;
   }
-  // We just recovered from CDM process crash, seek to previous position.
+  if (mPendingCDMProxy) {
+    ApplyPendingCDMProxy();
+  } else if (mAppliedCDMProxy) {
+    // Only a hardware reset keeps the applied CDM, as a CDM process crash
+    // clears it. The recreated engine needs that CDM again.
+    LOG("Set CDM proxy {} again on the recovered engine",
+        fmt::ptr(mAppliedCDMProxy.get()));
+    mPendingCDMProxy = std::move(mAppliedCDMProxy);
+    ApplyPendingCDMProxy();
+  }
+  // We just recovered from CDM process crash or a hardware reset, seek to
+  // previous position.
   ReportRecoveryTelemetry(true);
   SeekTarget target(mCurrentPosition.Ref(), SeekTarget::Type::Accurate);
   Seek(target);
@@ -707,6 +718,7 @@ RefPtr<ShutdownPromise> ExternalEngineStateMachine::Shutdown() {
   mMetadataManager.Disconnect();
 
   mPendingCDMProxy = nullptr;
+  mAppliedCDMProxy = nullptr;
   mSetCDMProxyRequest.DisconnectIfExists();
 
   mPendingSeek.RejectIfExists(__func__);
@@ -1428,6 +1440,9 @@ void ExternalEngineStateMachine::RecoverFromCDMProcessCrashIfNeeded() {
   // Ask the reader to shutdown current decoders which are no longer available
   // due to the remote process crash.
   mReader->ReleaseResources();
+  // The crash also ends the MediaKeys, so its proxy cannot be set on the new
+  // engine.
+  mAppliedCDMProxy = nullptr;
   InitEngine();
 }
 
@@ -1506,6 +1521,7 @@ RefPtr<SetCDMPromise> ExternalEngineStateMachine::SetCDMProxy(
     // holding a stale reference to the old proxy, causing use-after-free or
     // silent decryption failures on subsequent playback.
     mPendingCDMProxy = nullptr;
+    mAppliedCDMProxy = nullptr;
     return MediaDecoderStateMachineBase::SetCDMProxy(aProxy);
   }
 
@@ -1527,7 +1543,6 @@ RefPtr<SetCDMPromise> ExternalEngineStateMachine::SetCDMProxy(
     return SetCDMPromise::CreateAndResolve(true, __func__);
   }
 
-  // TODO : set CDM proxy again if we recreate the media engine after crash.
   // A proxy set while the engine was not ready is replaced by this one.
   mPendingCDMProxy = nullptr;
   mKeySystem = NS_ConvertUTF16toUTF8(aProxy->KeySystem());
@@ -1541,8 +1556,10 @@ RefPtr<SetCDMPromise> ExternalEngineStateMachine::SetCDMProxy(
   // TODO : we should check the result of setting CDM proxy in the MFCDM process
   if (!mEngine->SetCDMProxy(aProxy)) {
     LOG("Failed to set CDM proxy on the engine");
+    mAppliedCDMProxy = nullptr;
     return SetCDMPromise::CreateAndReject(NS_ERROR_DOM_MEDIA_CDM_ERR, __func__);
   }
+  mAppliedCDMProxy = aProxy;
   return MediaDecoderStateMachineBase::SetCDMProxy(aProxy);
 }
 
@@ -1677,10 +1694,11 @@ void ExternalEngineStateMachine::ReportRecoveryTelemetry(bool aRecovered) {
 
 void ExternalEngineStateMachine::DecodeError(const MediaResult& aError) {
   // The normal state machine cannot use a Media Foundation CDM, so falling back
-  // to it with one pending would leave playback waiting for a key forever.
+  // to it with one pending or applied would leave playback waiting for a key
+  // forever.
   if (aError == NS_ERROR_DOM_MEDIA_EXTERNAL_ENGINE_NOT_SUPPORTED_ERR &&
-      mPendingCDMProxy) {
-    LOG("Cannot fall back to another state machine with a pending CDM proxy");
+      (mPendingCDMProxy || mAppliedCDMProxy)) {
+    LOG("Cannot fall back to another state machine with a CDM proxy");
     nsAutoCString message("The media engine cannot play this stream");
     if (!aError.Message().IsEmpty()) {
       message.AppendPrintf(": %s", aError.Message().get());
@@ -1691,6 +1709,9 @@ void ExternalEngineStateMachine::DecodeError(const MediaResult& aError) {
   if (aError != NS_ERROR_DOM_MEDIA_WAITING_FOR_DATA ||
       aError != NS_ERROR_DOM_MEDIA_CANCELED) {
     mHasFatalError = true;
+    // Playback cannot continue, so no engine gets the CDM again.
+    mPendingCDMProxy = nullptr;
+    mAppliedCDMProxy = nullptr;
   }
   MediaDecoderStateMachineBase ::DecodeError(aError);
 }
