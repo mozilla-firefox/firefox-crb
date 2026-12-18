@@ -549,7 +549,6 @@ function CardSection({
         isTimeSensitive={rec.isTimeSensitive}
         tabIndex={tabIndex}
         onFocus={onFocus}
-        attribution={rec.attribution}
         isActive={isActive}
         // @nova-cleanup(remove-conditional): Always pass activeColumnLayout
         columnLayout={novaEnabled ? activeColumnLayout : undefined}

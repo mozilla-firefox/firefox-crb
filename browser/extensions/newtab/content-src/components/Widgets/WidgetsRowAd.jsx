@@ -27,8 +27,6 @@ export const WidgetsRowAd = ({ spoc, dispatch, type }) => (
     sponsored_by_override={spoc.sponsored_by_override}
     shim={spoc.shim}
     format={spoc.format}
-    // NewTabAttributionFeed only reports a view or click when this is set.
-    attribution={spoc.attribution}
     // The slot exists to hold an ad, so it always qualifies. AdBanner, the
     // other dedicated ad surface, hardcodes it the same way.
     is_ad_eligible_position={true}
