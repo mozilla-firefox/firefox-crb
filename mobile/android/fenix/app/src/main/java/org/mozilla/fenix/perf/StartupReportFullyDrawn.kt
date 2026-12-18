@@ -7,7 +7,6 @@ package org.mozilla.fenix.perf
 import android.app.Activity
 import android.view.View
 import androidx.core.view.doOnPreDraw
-import mozilla.components.support.ktx.android.view.reportFullyDrawnSafe
 import org.mozilla.fenix.R
 import org.mozilla.fenix.perf.StartupTimelineStateMachine.StartupDestination.APP_LINK
 import org.mozilla.fenix.perf.StartupTimelineStateMachine.StartupDestination.HOMESCREEN
@@ -56,10 +55,10 @@ class StartupReportFullyDrawn {
         // - the difference in timing is minimal (< 7ms on Pixel 2)
         // - if we compare against another app using a preDrawListener, as we are with Fennec, it
         // should be comparable
-        view.doOnPreDraw { activity.reportFullyDrawnSafe(PerformanceLogger.logger) }
+        view.doOnPreDraw { activity.reportFullyDrawn() }
     }
 
     private fun attachReportFullyDrawn(activity: Activity) {
-        activity.reportFullyDrawnSafe(PerformanceLogger.logger)
+        activity.reportFullyDrawn()
     }
 }
