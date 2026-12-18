@@ -77,8 +77,19 @@ campaign names you want to rebuild.
 Use this to publish partner candidates after the regular Firefox push has
 completed. In `previous_graph_ids`, list the decision graph, regular promotion
 graph, graph containing the completed regular push, and partner promotion graphs
-to publish, in that order. The action schedules one push task. It reuses release
-prerequisites by task ID and fails graph generation if any are missing.
+to publish, in that order. Use `release_partner_config` to select just the
+entries you want to publish. The action reuses the completed Firefox push and
+the selected uploads by task ID.
+
+On Beta and Release, the action publishes the files and adds Bouncer entries
+for the selected builds. Once both tasks finish, it checks one supported locale
+per platform for each product. If all checks pass, it updates the partner aliases.
+ESR only publishes the files.
+
+**Check the Firefox version before running this action.** Updating a partner's
+alias for an older release redirects users to that version. Omitting the
+partner selection can update aliases for every published partner in the
+supplied graphs.
 
 ### Publish with the regular push
 

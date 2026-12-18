@@ -33,7 +33,7 @@ from gecko_taskgraph.util.attributes import (
 )
 from gecko_taskgraph.util.constants import TEST_KINDS
 from gecko_taskgraph.util.hg import find_hg_revision_push_info, get_hg_commit_message
-from gecko_taskgraph.util.partner_releases import PARTNER_PUSH_LABEL
+from gecko_taskgraph.util.partner_releases import partner_push_labels
 from gecko_taskgraph.util.perftest import is_detect_task
 from gecko_taskgraph.util.platforms import platform_family
 from gecko_taskgraph.util.taskcluster import find_task, insert_index
@@ -773,7 +773,8 @@ def target_tasks_promote_partner(full_task_graph, parameters, graph_config):
 
 @register_target_task("push_partner")
 def target_tasks_push_partner(full_task_graph, parameters, graph_config):
-    return [label for label in full_task_graph.tasks if label == PARTNER_PUSH_LABEL]
+    labels = partner_push_labels(parameters["release_type"])
+    return [label for label in full_task_graph.tasks if label in labels]
 
 
 @register_target_task("push_desktop")

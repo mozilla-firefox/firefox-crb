@@ -28,7 +28,7 @@ from gecko_taskgraph.util.attributes import (
     RUN_ON_PROJECT_ALIASES,
 )
 from gecko_taskgraph.util.constants import TEST_KINDS
-from gecko_taskgraph.util.partner_releases import PARTNER_PUSH_LABEL
+from gecko_taskgraph.util.partner_releases import partner_push_labels
 from gecko_taskgraph.util.sparse_profiles import (
     is_path_covered_by_taskgraph_sparse_profile,
 )
@@ -79,10 +79,11 @@ verifications.add("optimized_task_graph")(verify_always_optimized)
 def verify_partner_push_graph(task, taskgraph, scratch_pad, graph_config, parameters):
     if task is not None or parameters.get("target_tasks_method") != "push_partner":
         return
-    labels = sorted(task.label for task in taskgraph.tasks.values())
-    if labels != [PARTNER_PUSH_LABEL]:
+    expected = partner_push_labels(parameters["release_type"])
+    labels = {task.label for task in taskgraph.tasks.values()}
+    if labels != expected:
         raise ValueError(
-            f"Partner push must schedule only {PARTNER_PUSH_LABEL}, got {labels}"
+            f"Partner push must schedule exactly {sorted(expected)}, got {sorted(labels)}"
         )
 
 

@@ -114,7 +114,8 @@ We've added `_rc` suffix flavors, to deal with special RC behavior around rollin
 
 Use `promote_firefox_partner_repack` and `promote_firefox_partner_attribution`
 to prepare off-cycle partner builds. Use `push_firefox_partner` to publish them
-after the regular push. See {ref}`off-cycle-partner-repacks`.
+after the regular push and update their Bouncer aliases on Beta and Release.
+See {ref}`off-cycle-partner-repacks`.
 
 The various flavors are defined in the {searchfox}`release promotion action <taskcluster/gecko_taskgraph/actions/release_promotion.py>`.
 

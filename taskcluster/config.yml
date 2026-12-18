@@ -537,6 +537,9 @@ release-promotion:
             target-tasks-method: push_partner
             required-rebuild-kinds:
                 - release-partner-beetmover-push-to-release
+                - release-partner-repack-bouncer-sub
+                - release-partner-bouncer-check
+                - release-partner-bouncer-aliases
         push_devedition:
             product: devedition
             target-tasks-method: push_desktop

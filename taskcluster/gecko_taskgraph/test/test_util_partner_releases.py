@@ -231,25 +231,34 @@ def test_partner_push_requires_completed_regular_push(
 
 
 @pytest.mark.parametrize(
-    "labels",
+    "extra,missing",
     [
-        [],
-        ["firefox-partner-push-to-release"],
-        ["firefox-partner-push-to-release", "firefox-push-to-release"],
+        (None, None),
+        ("firefox-push-to-release", None),
+        (None, "firefox-partner-push-to-release"),
+        (None, "release-partner-bouncer-check-firefox"),
     ],
 )
-def test_verify_partner_push_graph(labels):
+def test_verify_partner_push_graph(extra, missing):
     from pytest_taskgraph import make_graph
 
+    labels = {
+        "firefox-partner-push-to-release",
+        "release-partner-repack-bouncer-sub-firefox",
+        "release-partner-bouncer-check-firefox",
+        "release-partner-bouncer-aliases-firefox",
+    }
+    if extra:
+        labels.add(extra)
+    if missing:
+        labels.remove(missing)
     graph = make_graph(*(make_task(label=label) for label in labels))
-    params = {"target_tasks_method": "push_partner"}
-    if labels == ["firefox-partner-push-to-release"]:
-        verify_partner_push_graph(None, graph, {}, None, params)
-    else:
-        with pytest.raises(
-            ValueError, match="must schedule only firefox-partner-push-to-release"
-        ):
+    params = {"target_tasks_method": "push_partner", "release_type": "release"}
+    if extra or missing:
+        with pytest.raises(ValueError, match="Partner push must schedule exactly"):
             verify_partner_push_graph(None, graph, {}, None, params)
+    else:
+        verify_partner_push_graph(None, graph, {}, None, params)
 
 
 def test_push_depends_on_uploads_created_in_the_same_graph(upload_config, mocker):

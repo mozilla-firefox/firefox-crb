@@ -1918,10 +1918,13 @@ def test_explicit_partner_push_uses_saved_configuration(
     assert "release_partner_build_number" not in params
     from gecko_taskgraph.actions import release_promotion as promotion
 
-    assert (
-        "release-partner-beetmover-push-to-release"
-        in promotion.find_existing_tasks_from_previous_kinds.call_args.args[2]
-    )
+    rebuild_kinds = promotion.find_existing_tasks_from_previous_kinds.call_args.args[2]
+    assert set(rebuild_kinds) == {
+        "release-partner-beetmover-push-to-release",
+        "release-partner-repack-bouncer-sub",
+        "release-partner-bouncer-check",
+        "release-partner-bouncer-aliases",
+    }
 
 
 @pytest.mark.parametrize(
