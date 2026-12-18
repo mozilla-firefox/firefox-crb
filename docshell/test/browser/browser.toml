@@ -83,9 +83,6 @@ support-files = [
 
 ["browser_backforward_userinteraction.js"]
 support-files = ["dummy_iframe_page.html"]
-skip-if = [
-  "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && opt", # Bug 1607713
-]
 
 ["browser_backforward_userinteraction_about.js"]
 
