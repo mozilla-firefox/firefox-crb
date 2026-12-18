@@ -4,6 +4,11 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+// eslint-disable-next-line mozilla/use-static-import
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
+
 const lazy = XPCOMUtils.declareLazy({
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ASRouter: "resource:///modules/asrouter/ASRouter.sys.mjs",
@@ -14,12 +19,14 @@ const lazy = XPCOMUtils.declareLazy({
     "resource:///modules/asrouter/FeatureCalloutBroker.sys.mjs",
   InfoBar: "resource:///modules/asrouter/InfoBar.sys.mjs",
   JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  MenuMessage: "resource:///modules/asrouter/MenuMessage.sys.mjs",
   MessageLoaderUtils: "resource:///modules/asrouter/ASRouter.sys.mjs",
   SidebarChatBotPromo:
     "resource:///modules/asrouter/SidebarChatBotPromo.sys.mjs",
   SpecialMessageActions:
     "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
   Spotlight: "resource:///modules/asrouter/Spotlight.sys.mjs",
+  ToastNotification: "resource:///modules/asrouter/ToastNotification.sys.mjs",
 
   log: () => {
     const { Logger } = ChromeUtils.importESModule(
@@ -114,11 +121,24 @@ const MESSAGE_HANDLERS = Object.freeze({
     lazy.BookmarksBarButton.showBookmarksBarButton(browser, message);
   },
 
+  toast_notification: message => {
+    if (AppConstants.platform !== "win") {
+      lazy.log.error(
+        "Toast notifications can only be shown on Windows platforms."
+      );
+    } else {
+      lazy.ToastNotification.showToastNotification(message, dispatchCFRAction);
+    }
+  },
+
   pb_newtab: (message, browser) =>
     lazy.ASRouter.forcePBWindow(browser, message),
 
   sidebar_chatbot_promo: (message, browser) =>
     lazy.SidebarChatBotPromo.showPromo(browser, message, true),
+
+  menu_message: (message, browser) =>
+    lazy.MenuMessage.showMenuMessage(browser, message, "messagesLoaded", true),
 });
 
 export class AboutMessagePreviewParent extends JSWindowActorParent {
