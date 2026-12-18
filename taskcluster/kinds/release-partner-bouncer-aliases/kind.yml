@@ -1,0 +1,56 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+---
+loader: taskgraph.loader.transform:loader
+
+transforms:
+    - gecko_taskgraph.transforms.release_deps:transforms
+    - taskgraph.transforms.task_context
+    - gecko_taskgraph.transforms.bouncer_aliases:transforms
+    - gecko_taskgraph.transforms.task:transforms
+
+kind-dependencies:
+    - release-partner-beetmover-push-to-release
+    - release-partner-repack-bouncer-sub
+
+tasks:
+    firefox:
+        description: Update partner bouncer aliases job
+        task-context:
+            from-parameters:
+                release-type: release_type
+            from-custom:
+                - release-level
+            substitution-fields:
+                - worker-type
+                - scopes
+                - partner-bouncer-products-per-alias
+        worker-type: bouncer
+        worker:
+            implementation: bouncer-aliases
+        scopes:
+            by-release-level:
+                production:
+                    - project:releng:bouncer:action:aliases
+                    - project:releng:bouncer:server:production
+                staging:
+                    - project:releng:bouncer:action:aliases
+                    - project:releng:bouncer:server:staging
+        run-on-projects: []
+        shipping-phase: ship
+        shipping-product: firefox
+        partner-bouncer-products-per-alias:
+            by-release-type:
+                beta:
+                    partner-firefox-beta-PARTNER-latest: installer
+                    partner-firefox-beta-PARTNER-stub: stub-installer
+                release:
+                    partner-firefox-release-PARTNER-latest: installer
+                    partner-firefox-release-PARTNER-stub: stub-installer
+                default: {}
+        treeherder:
+            symbol: Rel(BncAlias-P)
+            platform: firefox-release/opt
+            kind: test
+            tier: 1

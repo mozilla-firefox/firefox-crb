@@ -118,7 +118,7 @@ the payload is passed as a CLI argument.
 
 ### Beetmover
 
-- kinds: `release-partner-attribution-beetmover`, `release-beetmover-push-to-release`
+- kinds: `release-partner-attribution-beetmover`, `release-partner-beetmover-push-to-release`
 
 The first kind moves and renames the artifacts to their public location in the [candidates directory](https://archive.mozilla.org/pub/firefox/candidates/).
 
@@ -131,9 +131,8 @@ The second kind moves it under the release directory. In the case of partner bui
 
 ### Bouncer
 
-- kinds: `release-partner-repack-bouncer-sub` and `release-bouncer-aliases`.
+- kinds: `release-partner-repack-bouncer-sub` and `release-partner-bouncer-aliases`.
 
 `release-partner-repack-bouncer-sub` creates the bouncer entries for both partner repacks
-and partner attributed builds. `release-bouncer-aliases` creates/updates the aliases of
-all type of builds (standard Firefox, partner repacks, partner attributed builds) to point
-to their latest bouncer entry.
+and partner attributed builds. `release-partner-bouncer-aliases` creates/updates the aliases
+of partner repacks and partner attributed builds to point to their latest bouncer entry.
