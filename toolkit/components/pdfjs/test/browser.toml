@@ -102,7 +102,7 @@ support-files = [
 ["browser_pdfjs_force_opening_files.js"]
 
 ["browser_pdfjs_form.js"]
-support-files = ["file_pdfjs_form.pdf"]
+support-files = ["file_pdfjs_form.pdf", "file_pdfjs_form_zoom.pdf"]
 
 ["browser_pdfjs_frame_pdfs.js"]
 support-files = [
