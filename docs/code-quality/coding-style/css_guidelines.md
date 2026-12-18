@@ -293,9 +293,19 @@ questions:
    *(Either from JavaScript or overridden by another CSS file)*
    **If the answer is no**, consider using a design token or inlining the
    value.
+
+   When no semantic token in the property's own category fits, put the color
+   (i.e. a base palette color, a system color or a semantic token from another
+   color category) in a custom property declared in the same stylesheet, even
+   if only one rule reads it.
+   [`use-design-tokens`](/code-quality/lint/linters/stylelint-plugin-mozilla/rules/use-design-tokens.md)
+   and
+   [`no-base-design-tokens`](/code-quality/lint/linters/stylelint-plugin-mozilla/rules/no-base-design-tokens.md)
+   flag these colors when written directly.
 2. **Is the variable value used multiple times?**
    **If the answer is no and the value isn't changed at runtime**, then
-   you likely don't need a CSS variable.
+   you likely don't need a CSS variable, unless it is a color as described
+   above.
 3. **Is there an alternative to using the variable like inheriting or
    using the \`\`currentcolor\`\` keyword?**
    Using inheriting or using `currentcolor` will prevent repetition of
