@@ -114,6 +114,7 @@ struct StructuredCloneReadInfoBase {
       : mData{std::move(aData)} {}
 
   const JSStructuredCloneData& Data() const { return mData; }
+  void ClearData() { mData.Clear(); }
   JSStructuredCloneData ReleaseData() { return std::move(mData); }
 
  private:

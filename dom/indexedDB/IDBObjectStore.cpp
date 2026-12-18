@@ -735,6 +735,8 @@ void IDBObjectStore::AppendIndexUpdateInfo(
 // static
 void IDBObjectStore::ClearCloneReadInfo(
     StructuredCloneReadInfoChild& aReadInfo) {
+  aReadInfo.ClearData();
+
   // This is kind of tricky, we only want to release stuff on the main thread,
   // but we can end up being called on other threads if we have already been
   // cleared on the main thread.
@@ -768,19 +770,21 @@ bool IDBObjectStore::DeserializeValue(
       nullptr,
       nullptr};
 
-  // Make sure the object is cleared at the end of this function.
-  // Since we moved all the file/DB handles, JS objects, ... to the JS value,
-  // the object can be considered as moved and not usable anymore: clear it to
-  // release now unused memory.
-  auto guard = MakeScopeExit(
-      [&aCloneReadInfo]() { ClearCloneReadInfo(aCloneReadInfo); });
-
   // FIXME: Consider to use StructuredCloneHolder here and in other
   //        deserializing methods.
-  return JS_ReadStructuredClone(
-      aCx, aCloneReadInfo.Data(),
-      JS::StructuredCloneScope::DifferentProcessForIndexedDB, aValue,
-      JS::CloneDataPolicy(), &callbacks, &aCloneReadInfo);
+  if (!JS_ReadStructuredClone(
+          aCx, aCloneReadInfo.Data(),
+          JS::StructuredCloneScope::DifferentProcessForIndexedDB, aValue,
+          JS::CloneDataPolicy(), &callbacks, &aCloneReadInfo)) {
+    // Keep the serialized data so a retry doesn't return undefined.
+    aCloneReadInfo.ReleaseFiles();
+    return false;
+  }
+
+  // IDBCursor and IDBRecord cache the value and would otherwise retain a
+  // serialized copy as well.
+  ClearCloneReadInfo(aCloneReadInfo);
+  return true;
 }
 
 #ifdef DEBUG
