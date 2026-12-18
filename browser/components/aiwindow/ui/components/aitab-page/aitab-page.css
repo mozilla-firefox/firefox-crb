@@ -49,6 +49,27 @@ aitab-header {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: max(120px, (100% - 1170px) / 2);
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: margin 200ms var(--motion-easing-emphasized);
+  }
+
+  :host([editing]) & {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    margin-block-start: var(--aitab-header-floating-inset);
+
+    @media (width > 820px), (height >= 600px) {
+      position: sticky;
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      inset-block-start: var(--aitab-header-floating-inset);
+      z-index: 1;
+    }
+
+    @media (width <= 820px) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      margin-inline: var(--aitab-header-floating-inset);
+    }
+  }
 }
 
 .aitab-blocks {
