@@ -1047,6 +1047,13 @@ class Settings(
             default = 0L,
         )
 
+    /** Slugs of the Firefox Labs offered to the user at the last successful refresh. */
+    var firefoxLabsAvailableSlugs: Set<String> by
+        stringSetPreference(
+            appContext.getPreferenceKey(R.string.pref_key_firefox_labs_available_slugs),
+            default = emptySet(),
+        )
+
     /**
      * Indicates the last time when the user was interacting with the [BrowserFragment], This is useful to determine if
      * the user has to start on the [HomeFragment] or it should go directly to the [BrowserFragment].
