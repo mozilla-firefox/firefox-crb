@@ -30,28 +30,6 @@ let win;
 useFilePrefs([["browser.ml.enable", true]]);
 
 add_setup(async function () {
-  const fakeIntentEngine = {
-    run({ args: [[query]] }) {
-      const searchKeywords = ["search", "hello"];
-      const formattedPrompt = query.toLowerCase();
-      const isSearch = searchKeywords.some(keyword =>
-        formattedPrompt.includes(keyword)
-      );
-
-      if (isSearch) {
-        return [
-          { label: "search", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      return [
-        { label: "chat", score: 0.95 },
-        { label: "search", score: 0.05 },
-      ];
-    },
-  };
-  gIntentEngineStub.resolves(fakeIntentEngine);
-
   await UrlbarSearchUtils.init();
 
   await Services.fog.testFlushAllChildren();
