@@ -272,8 +272,8 @@ class WorkerScriptLoader : public JS::loader::ScriptLoaderInterface,
   bool EvaluateScript(JSContext* aCx, ScriptLoadRequest* aRequest);
 
   nsresult FillCompileOptionsForRequest(
-      JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-      JS::MutableHandle<JSScript*> aIntroductionScript) override;
+      JSContext* cx, ScriptLoadRequest* aRequest,
+      JS::CompileOptions* aOptions) override;
 
   void ReportErrorToConsole(ScriptLoadRequest* aRequest,
                             nsresult aResult) const override;

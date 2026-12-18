@@ -75,11 +75,10 @@ class ScriptLoaderInterface : public nsISupports {
     return nullptr;
   }
 
-  // Fill in CompileOptions, as well as produce the introducer script for
-  // subsequent calls to UpdateDebuggerMetadata
-  virtual nsresult FillCompileOptionsForRequest(
-      JSContext* cx, ScriptLoadRequest* aRequest, CompileOptions* aOptions,
-      MutableHandle<JSScript*> aIntroductionScript) = 0;
+  // Fill in CompileOptions for the request.
+  virtual nsresult FillCompileOptionsForRequest(JSContext* cx,
+                                                ScriptLoadRequest* aRequest,
+                                                CompileOptions* aOptions) = 0;
 
   virtual nsresult MaybePrepareModuleForDiskCacheAfterExecute(
       ModuleLoadRequest* aRequest, nsresult aRv) {

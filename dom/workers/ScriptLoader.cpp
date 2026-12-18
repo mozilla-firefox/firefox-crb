@@ -1139,8 +1139,7 @@ nsresult WorkerScriptLoader::LoadScript(
 }
 
 nsresult WorkerScriptLoader::FillCompileOptionsForRequest(
-    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-    JS::MutableHandle<JSScript*> aIntroductionScript) {
+    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions) {
   // The full URL shouldn't be exposed to the debugger. See Bug 1634872
   aOptions->setFileAndLine(aRequest->mURL.get(), 1);
   aOptions->setNoScriptRval(true);
@@ -1239,14 +1238,7 @@ bool WorkerScriptLoader::EvaluateScript(JSContext* aCx,
   }
 
   JS::CompileOptions options(aCx);
-  // The introduction script is used by the DOM script loader as a way
-  // to fill the Debugger Metadata for the JS Execution context. We don't use
-  // the JS Execution context as we are not making use of async compilation
-  // (delegation to another worker to produce bytecode or compile a string to a
-  // JSScript), so it is not used in this context.
-  JS::Rooted<JSScript*> unusedIntroductionScript(aCx);
-  nsresult rv = FillCompileOptionsForRequest(aCx, aRequest, &options,
-                                             &unusedIntroductionScript);
+  nsresult rv = FillCompileOptionsForRequest(aCx, aRequest, &options);
 
   MOZ_ASSERT(NS_SUCCEEDED(rv), "Filling compile options should not fail");
 

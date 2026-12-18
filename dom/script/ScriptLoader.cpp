@@ -2442,11 +2442,7 @@ nsresult ScriptLoader::AttemptOffThreadScriptCompile(
   JSContext* cx = jsapi.cx();
   JS::CompileOptions options(cx);
 
-  // Introduction script will actually be computed and set when the script is
-  // collected from offthread
-  JS::Rooted<JSScript*> dummyIntroductionScript(cx);
-  nsresult rv = FillCompileOptionsForRequest(cx, aRequest, &options,
-                                             &dummyIntroductionScript);
+  nsresult rv = FillCompileOptionsForRequest(cx, aRequest, &options);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
@@ -3200,8 +3196,7 @@ static void ApplyEagerBaselineStrategy(JS::CompileOptions* aOptions) {
 }
 
 nsresult ScriptLoader::FillCompileOptionsForRequest(
-    JSContext* aCx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-    JS::MutableHandle<JSScript*> aIntroductionScript) {
+    JSContext* aCx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions) {
   // It's very important to use aRequest->URI(), not the final URI of the
   // channel aRequest ended up getting script data from, as the script filename.
   nsresult rv = aRequest->URI()->GetSpec(aRequest->mURL);
@@ -3819,8 +3814,7 @@ void ScriptLoader::AppendDelazificationCollection(
 // main-thread parsing or decoding.
 void ScriptLoader::InstantiateStencil(
     JSContext* aCx, JS::CompileOptions& aCompileOptions, JS::Stencil* aStencil,
-    JS::MutableHandle<JSScript*> aScript,
-    JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv,
+    JS::MutableHandle<JSScript*> aScript, ErrorResult& aRv,
     const nsAutoCString& aProfilerLabelString,
     JS::InstantiationStorage* aStorage /* = nullptr */,
     CollectDelazifications aCollectDelazifications
@@ -3862,7 +3856,7 @@ void ScriptLoader::InstantiateStencil(
 void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
     JSContext* aCx, JS::CompileOptions& aCompileOptions,
     ScriptLoadRequest* aRequest, JS::MutableHandle<JSScript*> aScript,
-    JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv) {
+    ErrorResult& aRv) {
   MOZ_ASSERT(!aRequest->IsWasmBytes());
   nsAutoCString profilerLabelString;
   aRequest->GetScriptLoadContext()->GetProfilerLabel(profilerLabelString);
@@ -3885,9 +3879,8 @@ void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
 
       aRequest->SetStencil(stencil);
 
-      InstantiateStencil(aCx, aCompileOptions, stencil, aScript,
-                         aDebuggerIntroductionScript, aRv, profilerLabelString,
-                         &storage);
+      InstantiateStencil(aCx, aCompileOptions, stencil, aScript, aRv,
+                         profilerLabelString, &storage);
     } else {
       LOG(("ScriptLoadRequest (%p): Decode and Execute", aRequest));
 
@@ -3903,8 +3896,7 @@ void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
       if (stencil) {
         aRequest->SetStencil(stencil);
 
-        InstantiateStencil(aCx, aCompileOptions, stencil, aScript,
-                           aDebuggerIntroductionScript, aRv,
+        InstantiateStencil(aCx, aCompileOptions, stencil, aScript, aRv,
                            profilerLabelString);
       }
     }
@@ -3939,9 +3931,8 @@ void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
 
     aRequest->SetStencil(stencil);
 
-    InstantiateStencil(aCx, aCompileOptions, stencil, aScript,
-                       aDebuggerIntroductionScript, aRv, profilerLabelString,
-                       &storage, collectDelazifications);
+    InstantiateStencil(aCx, aCompileOptions, stencil, aScript, aRv,
+                       profilerLabelString, &storage, collectDelazifications);
   } else {
     // Main thread parsing (inline and small scripts)
     LOG(("ScriptLoadRequest (%p): Compile And Exec", aRequest));
@@ -3969,8 +3960,7 @@ void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
       if (stencil) {
         aRequest->SetStencil(stencil);
 
-        InstantiateStencil(aCx, aCompileOptions, stencil, aScript,
-                           aDebuggerIntroductionScript, erv,
+        InstantiateStencil(aCx, aCompileOptions, stencil, aScript, erv,
                            profilerLabelString, /* aStorage = */ nullptr,
                            collectDelazifications);
       }
@@ -3983,8 +3973,7 @@ void ScriptLoader::InstantiateClassicScriptFromMaybeEncodedSource(
 void ScriptLoader::InstantiateClassicScriptFromCachedStencil(
     JSContext* aCx, JS::CompileOptions& aCompileOptions,
     ScriptLoadRequest* aRequest, JS::Stencil* aStencil,
-    JS::MutableHandle<JSScript*> aScript,
-    JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv) {
+    JS::MutableHandle<JSScript*> aScript, ErrorResult& aRv) {
   MOZ_ASSERT(!aRequest->IsWasmBytes());
   nsAutoCString profilerLabelString;
   aRequest->GetScriptLoadContext()->GetProfilerLabel(profilerLabelString);
@@ -4000,27 +3989,25 @@ void ScriptLoader::InstantiateClassicScriptFromCachedStencil(
   // For disk cache, ScriptLoader::UpdateDiskCache checks the
   // HasDiskCacheReference condition, and that filters out any loaded scripts
   // queued multiple times.
-  InstantiateStencil(aCx, aCompileOptions, aStencil, aScript,
-                     aDebuggerIntroductionScript, aRv, profilerLabelString,
+  InstantiateStencil(aCx, aCompileOptions, aStencil, aScript, aRv,
+                     profilerLabelString,
                      /* aStorage = */ nullptr, CollectDelazifications::Yes);
 }
 
 void ScriptLoader::InstantiateClassicScriptFromAny(
     JSContext* aCx, JS::CompileOptions& aCompileOptions,
     ScriptLoadRequest* aRequest, JS::MutableHandle<JSScript*> aScript,
-    JS::Handle<JSScript*> aDebuggerIntroductionScript, ErrorResult& aRv) {
+    ErrorResult& aRv) {
   MOZ_ASSERT(!aRequest->IsWasmBytes());
   if (aRequest->IsRetrievedFromMemoryCache()) {
     RefPtr<JS::Stencil> stencil = aRequest->GetStencil();
     InstantiateClassicScriptFromCachedStencil(aCx, aCompileOptions, aRequest,
-                                              stencil, aScript,
-                                              aDebuggerIntroductionScript, aRv);
+                                              stencil, aScript, aRv);
     return;
   }
 
-  InstantiateClassicScriptFromMaybeEncodedSource(
-      aCx, aCompileOptions, aRequest, aScript, aDebuggerIntroductionScript,
-      aRv);
+  InstantiateClassicScriptFromMaybeEncodedSource(aCx, aCompileOptions, aRequest,
+                                                 aScript, aRv);
   if (aRv.Failed()) {
     return;
   }
@@ -4272,9 +4259,7 @@ nsresult ScriptLoader::EvaluateScript(nsIGlobalObject* aGlobalObject,
   MOZ_ASSERT(aRequest->mLoadedScript->IsClassicScript());
 
   JS::CompileOptions options(cx);
-  JS::Rooted<JSScript*> introductionScript(cx);
-  nsresult rv =
-      FillCompileOptionsForRequest(cx, aRequest, &options, &introductionScript);
+  nsresult rv = FillCompileOptionsForRequest(cx, aRequest, &options);
 
   if (NS_FAILED(rv)) {
     return rv;
@@ -4308,8 +4293,7 @@ nsresult ScriptLoader::EvaluateScript(nsIGlobalObject* aGlobalObject,
                                                JS::ProfilingCategoryPair::JS);
   JSAutoRealm autoRealm(cx, global);
   JS::Rooted<JSScript*> script(cx);
-  InstantiateClassicScriptFromAny(cx, options, aRequest, &script,
-                                  introductionScript, erv);
+  InstantiateClassicScriptFromAny(cx, options, aRequest, &script, erv);
 
   if (!erv.Failed()) {
     LOG(("ScriptLoadRequest (%p): Evaluate Script", aRequest));

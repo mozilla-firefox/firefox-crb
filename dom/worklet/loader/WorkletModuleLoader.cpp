@@ -35,8 +35,7 @@ NS_IMPL_CYCLE_COLLECTING_ADDREF(WorkletScriptLoader)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(WorkletScriptLoader)
 
 nsresult WorkletScriptLoader::FillCompileOptionsForRequest(
-    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions,
-    JS::MutableHandle<JSScript*> aIntroductionScript) {
+    JSContext* cx, ScriptLoadRequest* aRequest, JS::CompileOptions* aOptions) {
   aOptions->setIntroductionType("Worklet");
   aOptions->setFileAndLine(aRequest->mURL.get(), 1);
   aOptions->setIsRunOnce(true);
