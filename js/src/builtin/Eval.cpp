@@ -321,8 +321,6 @@ static bool EvalKernel(JSContext* cx, HandleValue v, EvalType evalType,
         .setMutedErrors(mutedErrors)
         .setDeferDebugMetadata();
 
-    RootedScript introScript(cx);
-
     if (evalType == EvalType::Direct && IsStrictEvalPC(pc)) {
       options.setForceStrictMode();
     }
@@ -330,7 +328,6 @@ static bool EvalKernel(JSContext* cx, HandleValue v, EvalType evalType,
     if (introducerFilename) {
       options.setFileAndLine(filename, 1);
       options.setIntroductionInfo(introducerFilename, "eval", lineno);
-      introScript = maybeScript;
     } else {
       options.setFileAndLine("eval", 1);
       options.setIntroductionType("eval");
@@ -358,7 +355,7 @@ static bool EvalKernel(JSContext* cx, HandleValue v, EvalType evalType,
     RootedValue undefValue(cx);
     JS::InstantiateOptions instantiateOptions(options);
     if (!JS::UpdateDebugMetadata(cx, evalScript, instantiateOptions, undefValue,
-                                 nullptr, introScript, maybeScript)) {
+                                 nullptr, maybeScript)) {
       return false;
     }
 

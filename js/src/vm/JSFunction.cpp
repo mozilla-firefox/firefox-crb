@@ -1569,9 +1569,8 @@ static bool CreateDynamicFunction(JSContext* cx, const CallArgs& args,
   RootedValue undefValue(cx);
   RootedScript funScript(cx, JS_GetFunctionScript(cx, fun));
   JS::InstantiateOptions instantiateOptions(options);
-  if (funScript &&
-      !UpdateDebugMetadata(cx, funScript, instantiateOptions, undefValue,
-                           nullptr, maybeScript, maybeScript)) {
+  if (funScript && !UpdateDebugMetadata(cx, funScript, instantiateOptions,
+                                        undefValue, nullptr, maybeScript)) {
     return false;
   }
 

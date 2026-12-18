@@ -208,7 +208,6 @@ extern JS_PUBLIC_API JSFunction* CompileFunctionUtf8(
  * - A privateValue, which is used to keep some object value associated
  *   with the script.
  * - The elementAttributeName is used by Gecko
- * - XXX The introScript is unused and removed in a later patch.
  * - scriptOrModule is used to transfer private value metadata from
  *   script to script
  *
@@ -216,10 +215,12 @@ extern JS_PUBLIC_API JSFunction* CompileFunctionUtf8(
  * in the compile options; this hides the script from the debugger until
  * the debug metadata is provided by the UpdateDebugMetadata call.
  */
-extern JS_PUBLIC_API bool UpdateDebugMetadata(
-    JSContext* cx, Handle<JSScript*> script, const InstantiateOptions& options,
-    HandleValue privateValue, HandleString elementAttributeName,
-    HandleScript introScript, HandleScript scriptOrModule);
+extern JS_PUBLIC_API bool UpdateDebugMetadata(JSContext* cx,
+                                              Handle<JSScript*> script,
+                                              const InstantiateOptions& options,
+                                              HandleValue privateValue,
+                                              HandleString elementAttributeName,
+                                              HandleScript scriptOrModule);
 
 } /* namespace JS */
 
