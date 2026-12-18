@@ -1096,8 +1096,7 @@ nsresult ModuleLoaderBase::CreateModuleScript(ModuleLoadRequest* aRequest) {
         RootedValue privateValue(cx);
         InstantiateOptions instantiateOptions(options);
         if (!UpdateDebugMetadata(cx, moduleScript, instantiateOptions,
-                                 privateValue, nullptr, introductionScript,
-                                 nullptr)) {
+                                 privateValue, nullptr, nullptr)) {
           return NS_ERROR_OUT_OF_MEMORY;
         }
       }

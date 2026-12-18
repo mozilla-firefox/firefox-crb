@@ -2679,8 +2679,7 @@ void JS::InstantiateOptions::assertDefault() const {
 #endif
 
 CompileOptions& CompileOptions::setIntroductionInfoToCaller(
-    JSContext* cx, const char* introductionType,
-    MutableHandle<JSScript*> introductionScript) {
+    JSContext* cx, const char* introductionType) {
   RootedScript maybeScript(cx);
   const char* filename;
   uint32_t lineno;
@@ -2688,7 +2687,6 @@ CompileOptions& CompileOptions::setIntroductionInfoToCaller(
   DescribeScriptedCallerForCompilation(cx, &maybeScript, &filename, &lineno,
                                        &mutedErrors);
   if (filename) {
-    introductionScript.set(maybeScript);
     return setIntroductionInfo(filename, introductionType, lineno);
   }
   return setIntroductionType(introductionType);

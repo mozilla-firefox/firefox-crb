@@ -481,10 +481,12 @@ JS_PUBLIC_API JSFunction* JS::CompileFunctionUtf8(
   return CompileFunction(cx, envChain, options, name, nargs, argnames, srcBuf);
 }
 
-JS_PUBLIC_API bool JS::UpdateDebugMetadata(
-    JSContext* cx, Handle<JSScript*> script, const InstantiateOptions& options,
-    HandleValue privateValue, HandleString elementAttributeName,
-    HandleScript introScript, HandleScript scriptOrModule) {
+JS_PUBLIC_API bool JS::UpdateDebugMetadata(JSContext* cx,
+                                           Handle<JSScript*> script,
+                                           const InstantiateOptions& options,
+                                           HandleValue privateValue,
+                                           HandleString elementAttributeName,
+                                           HandleScript scriptOrModule) {
   Rooted<ScriptSourceObject*> sso(cx, script->sourceObject());
 
   if (!ScriptSourceObject::initElementProperties(cx, sso,
