@@ -513,8 +513,11 @@ FFmpegAudioEncoder<LIBAV_VER>::ToMediaRawData(AVPacket* aPacket) {
 
   data->mTime = media::TimeUnit(aPacket->pts, mConfig.mSampleRate);
   data->mTimecode = data->mTime;
-  data->mDuration =
-      media::TimeUnit(mCodecContext->frame_size, mConfig.mSampleRate);
+  // The packet's duration covers the audio it holds: Vorbis packets vary in
+  // size, and the last packet of a stream can hold less than frame_size.
+  data->mDuration = media::TimeUnit(
+      aPacket->duration > 0 ? aPacket->duration : mCodecContext->frame_size,
+      mConfig.mSampleRate);
 
   // Handle encoder delay
   // Tracked in https://github.com/w3c/webcodecs/issues/626 because not quite
