@@ -696,25 +696,27 @@ export var DownloadIntegration = {
     // the one worth recording in the file metadata.
     const sourceUrl = aDownload.source.originalUrl ?? aDownload.source.url;
 
-    try {
-      // On Windows, this will mark any file saved to the file system as coming
-      // from the Internet security zone unless Group Policy disables the
-      // feature.  We do this by writing to the "Zone.Identifier" Alternate
-      // Data Stream directly, because the Save method of the
-      // IAttachmentExecute interface would trigger operations that may cause
-      // the application to hang, or other performance issues.
-      // The stream created in this way is forward-compatible with all the
-      // current and future versions of Windows.
-      // This currently does nothing on other platforms.
-      await lazy.gDownloadPlatform.maybeWriteDownloadOriginInformation(
-        new lazy.FileUtils.File(aDownload.target.path),
-        lazy.NetUtil.newURI(sourceUrl),
-        aDownload.source.referrerInfo,
-        aDownload.source.isPrivate
-      );
-    } catch (ex) {
-      // Just swallow the error.
-      console.error(ex);
+    if (aDownload.saver.savesDataFromSource) {
+      try {
+        // On Windows, this will mark any file saved to the file system as coming
+        // from the Internet security zone unless Group Policy disables the
+        // feature.  We do this by writing to the "Zone.Identifier" Alternate
+        // Data Stream directly, because the Save method of the
+        // IAttachmentExecute interface would trigger operations that may cause
+        // the application to hang, or other performance issues.
+        // The stream created in this way is forward-compatible with all the
+        // current and future versions of Windows.
+        // This currently does nothing on other platforms.
+        await lazy.gDownloadPlatform.maybeWriteDownloadOriginInformation(
+          new lazy.FileUtils.File(aDownload.target.path),
+          lazy.NetUtil.newURI(sourceUrl),
+          aDownload.source.referrerInfo,
+          aDownload.source.isPrivate
+        );
+      } catch (ex) {
+        // Just swallow the error.
+        console.error(ex);
+      }
     }
 
     // The file with the partially downloaded data has restrictive permissions

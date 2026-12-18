@@ -56,12 +56,6 @@ ChromeUtils.defineESModuleGetters(this, {
   PromptUtils: "resource://gre/modules/PromptUtils.sys.mjs",
 });
 
-if (AppConstants.MOZ_PLACES) {
-  ChromeUtils.defineESModuleGetters(this, {
-    DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
-  });
-}
-
 var PrintUtils = {
   SAVE_TO_PDF_PRINTER: "Mozilla Save to PDF",
 
@@ -579,31 +573,34 @@ var PrintUtils = {
   },
 
   /**
-   * Adds a file produced by Save to PDF to the downloads list, so that it
+   * Adds a Save to PDF operation to the downloads list, so that the saved file
    * shows up in the downloads panel and can be easily found afterwards.
    *
-   * @param {string} aPath The path of the saved PDF file.
-   * @param {string} aSourceURI The URI of the document that was saved.
-   * @param {boolean} aIsPrivate Whether the source document was private.
+   * @param {string} aPath The path the PDF file is being saved to.
+   * @param {string} aSourceURI The URI of the document being saved.
+   * @param {boolean} aIsPrivate Whether the source document is private.
+   * @param {Promise} aSavePromise Settles when the file has been written.
+   * @param {Function} aAbortSave Aborts the save, making aSavePromise reject.
    */
-  async addSavedPdfToDownloads(aPath, aSourceURI, aIsPrivate) {
+  async addPdfSaveToDownloads(
+    aPath,
+    aSourceURI,
+    aIsPrivate,
+    aSavePromise,
+    aAbortSave
+  ) {
     let download = await Downloads.createDownload({
       source: { url: aSourceURI, isPrivate: aIsPrivate },
       target: { path: aPath },
-      succeeded: true,
+      saver: { type: "external", promise: aSavePromise, abort: aAbortSave },
       contentType: "application/pdf",
-      startTime: new Date(),
     });
     let list = await Downloads.getList(
       aIsPrivate ? Downloads.PRIVATE : Downloads.PUBLIC
     );
     await list.add(download);
-    // This picks up the file size and notifies the download views.
-    await download.refresh();
-    if (AppConstants.MOZ_PLACES) {
-      await DownloadHistory.addDownloadToHistory(download);
-      await DownloadHistory.updateMetaData(download);
-    }
+    // Failures are reflected in the download state.
+    download.start().catch(() => {});
   },
 };
 

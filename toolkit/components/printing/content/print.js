@@ -421,14 +421,18 @@ var PrintEventHandler = {
       document.l10n.setAttributes(this.printProgressIndicator, l10nId);
       this.printProgressIndicator.hidden = false;
       let bc = this.printPreviewEl.currentBrowsingContext;
-      await this._doPrint(bc, settings);
+      let abortController = new AbortController();
+      let printPromise = this._doPrint(bc, settings, abortController.signal);
       if (settings.printerName == PrintUtils.SAVE_TO_PDF_PRINTER) {
-        PrintUtils.addSavedPdfToDownloads(
+        PrintUtils.addPdfSaveToDownloads(
           settings.toFileName,
           this.activeURI,
-          this.sourceIsPrivate
+          this.sourceIsPrivate,
+          printPromise,
+          () => abortController.abort()
         ).catch(console.error);
       }
+      await printPromise;
     } catch (e) {
       console.error(e);
     }
@@ -451,8 +455,8 @@ var PrintEventHandler = {
    * Prints the window. This method has been abstracted into a helper for
    * testing purposes.
    */
-  _doPrint(aBrowsingContext, aSettings) {
-    return aBrowsingContext.print(aSettings);
+  _doPrint(aBrowsingContext, aSettings, aSignal) {
+    return aBrowsingContext.print(aSettings, aSignal);
   },
 
   cancelPrint() {
