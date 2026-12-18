@@ -2144,6 +2144,8 @@ bool ScriptSource::initFromOptions(FrontendContext* fc,
   // The parameterListEnd_ is initialized later by setParameterListEnd, before
   // we expose any scripts that use this ScriptSource to the debugger.
 
+  MOZ_ASSERT(options.hasIntroductionInfo == bool(options.introducerFilename()));
+
   if (options.hasIntroductionInfo) {
     MOZ_ASSERT(options.introductionType != nullptr);
     const char* filename =
