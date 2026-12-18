@@ -98,7 +98,7 @@ async function mockBrowserRestart(
     info("Wait for store to be flushed");
     await menusManager._finalizeStoreTaskForTesting();
     info("Recreate menus store");
-    ExtensionMenus._recreateStoreForTesting();
+    await ExtensionMenus._recreateStoreForTesting();
   }
   let promiseMenusRecreated;
   if (waitForMenuRecreated) {
@@ -856,7 +856,7 @@ add_task(async function test_corrupted_menus_store_data() {
   info("Verify invalid stored json menus data is handled gracefully");
 
   await AddonTestUtils.promiseShutdownManager();
-  ExtensionMenus._recreateStoreForTesting();
+  await ExtensionMenus._recreateStoreForTesting();
   let menuStorePath = PathUtils.join(
     PathUtils.profileDir,
     ExtensionMenus.KVSTORE_DIRNAME
@@ -867,6 +867,7 @@ add_task(async function test_corrupted_menus_store_data() {
     { strategy: KeyValueService.RecoveryStrategy.RENAME }
   );
   await kvstore.put(extension.id, "invalid-json-data");
+  await kvstore.close();
 
   {
     const { messages } = await AddonTestUtils.promiseConsoleOutput(async () => {
@@ -906,7 +907,7 @@ add_task(async function test_unnecessary_kvstore_dir_not_created() {
   // Create a new store instance to ensure the lazy store initialization
   // isn't already executed due to the previous test tasks.
   await AddonTestUtils.promiseRestartManager();
-  ExtensionMenus._recreateStoreForTesting();
+  await ExtensionMenus._recreateStoreForTesting();
 
   let menuStorePath = PathUtils.join(
     PathUtils.profileDir,
