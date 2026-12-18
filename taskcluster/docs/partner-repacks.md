@@ -124,7 +124,7 @@ generation. The same rule applies to platform switches such as `win32` in
 
 When ShipIt skips Promote and Push, `ship_firefox` uses the decision graph and
 reads the manifests for the enabled partner builds. Ship creates the partner
-uploads and the push in the same graph, and the push waits for those uploads.
+uploads and both push tasks in the same graph.
 
 When callers omit the config, the latest supplied graph containing a repack
 partner supplies that partner's full list of subpartners. Other partners can
@@ -134,9 +134,13 @@ from different graphs, select each entry explicitly with its `graph_id`.
 Only repacks with `publish_to_releases: true` are eligible for publication
 and Bouncer entries.
 
-The push waits for uploads of the selected builds marked for publication.
-A missing upload from an earlier graph prevents graph generation. A failed
-upload blocks publication even if an older build succeeded.
+`firefox-partner-push-to-release` waits for the regular Firefox push and the
+uploads that contain at least one build marked for publication. Uploads intended
+only for candidates can finish independently. A failed required upload blocks
+partner publication, but Firefox can still ship. A missing upload from an earlier
+graph prevents graph generation.
+
+Ship updates partner Bouncer aliases separately from Firefox aliases.
 
 Run pushes for the same partner and Firefox version one at a time. Beetmover
 copies the selected repack to `releases/partners/<partner>/<subpartner>/<version>/`.
