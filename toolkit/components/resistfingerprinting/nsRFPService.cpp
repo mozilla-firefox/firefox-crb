@@ -13,7 +13,6 @@
 #include <ctime>
 #include <new>
 #include <utility>
-#include <mutex>
 
 #include "MainThreadUtils.h"
 #include "ScopedNSSTypes.h"
@@ -116,7 +115,7 @@ static mozilla::LazyLogModule gTimestamps("Timestamps");
 #define GLEAN_DATA_SUBMISSION_PREF "datareporting.healthreport.uploadEnabled"
 #define USER_CHARACTERISTICS_UUID_PREF \
   "toolkit.telemetry.user_characteristics_ping.uuid"
-#define INTL_ACCEPT_LANGUAGES_PREF "intl.accept_languages"
+#define INTL_WEB_LOCALES_CHANGED_TOPIC "intl:web-locales-changed"
 
 #define RFP_TIMER_UNCONDITIONAL_VALUE 20
 #define LAST_PB_SESSION_EXITED_TOPIC "last-pb-context-exited"
@@ -166,6 +165,8 @@ MOZ_RUNINIT const RFPTargetSet kDefaultFingerprintingProtections = {
 NS_IMPL_ISUPPORTS(nsRFPService, nsIObserver, nsIRFPService)
 
 static StaticRefPtr<nsRFPService> sRFPService;
+
+static bool sFontLocaleAllowlistIsDirty = true;
 static bool sInitialized = false;
 static inline StaticAutoPtr<nsTArray<nsCString>> sAllowedFonts;
 
@@ -209,6 +210,9 @@ nsresult nsRFPService::Init() {
   NS_ENSURE_TRUE(obs, NS_ERROR_NOT_AVAILABLE);
 
   rv = obs->AddObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID, false);
+  NS_ENSURE_SUCCESS(rv, rv);
+
+  rv = obs->AddObserver(this, INTL_WEB_LOCALES_CHANGED_TOPIC, false);
   NS_ENSURE_SUCCESS(rv, rv);
 
   if (XRE_IsParentProcess()) {
@@ -396,6 +400,7 @@ void nsRFPService::StartShutdown() {
 
   if (obs) {
     obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID);
+    obs->RemoveObserver(this, INTL_WEB_LOCALES_CHANGED_TOPIC);
     if (XRE_IsParentProcess()) {
       obs->RemoveObserver(this, LAST_PB_SESSION_EXITED_TOPIC);
       obs->RemoveObserver(this, OBSERVER_TOPIC_IDLE_DAILY);
@@ -462,6 +467,10 @@ nsRFPService::Observe(nsISupports* aObject, const char* aTopic,
 
   if (strcmp(NS_XPCOM_SHUTDOWN_OBSERVER_ID, aTopic) == 0) {
     StartShutdown();
+  }
+
+  if (strcmp(INTL_WEB_LOCALES_CHANGED_TOPIC, aTopic) == 0) {
+    sFontLocaleAllowlistIsDirty = true;
   }
 
   if (strcmp(LAST_PB_SESSION_EXITED_TOPIC, aTopic) == 0) {
@@ -3397,8 +3406,6 @@ nsresult nsRFPService::GenerateRandomizationKeyFromHash(
 
 /* static */
 void nsRFPService::CalculateFontLocaleAllowlist() {
-  static bool sAcceptLanguagesIsDirty = true;
-
   enum MatchSetting : uint8_t { StartsWith, EndsWith, Exact };
 
   struct LocaleMatchingRule {
@@ -3438,16 +3445,9 @@ void nsRFPService::CalculateFontLocaleAllowlist() {
 
 #undef FONT_RULE
 
-  static std::once_flag sOnce;
-  std::call_once(sOnce, []() {
-    Preferences::RegisterCallback(
-        [](const char*, void*) { sAcceptLanguagesIsDirty = true; },
-        INTL_ACCEPT_LANGUAGES_PREF);
-  });
-
   MOZ_ASSERT(NS_IsMainThread());
 
-  if (sAcceptLanguagesIsDirty) {
+  if (sFontLocaleAllowlistIsDirty) {
     if (!sAllowedFonts) {
       sAllowedFonts = new nsTArray<nsCString>();
       ClearOnShutdown(&sAllowedFonts);
@@ -3499,7 +3499,7 @@ void nsRFPService::CalculateFontLocaleAllowlist() {
       }
     }
 
-    sAcceptLanguagesIsDirty = false;
+    sFontLocaleAllowlistIsDirty = false;
   }
 }
 
