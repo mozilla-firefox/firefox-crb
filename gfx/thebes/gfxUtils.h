@@ -89,8 +89,7 @@ class gfxUtils {
 
   /**
    * Draw something drawable while working around limitations like bad support
-   * for EXTEND_PAD, lack of source-clipping, or cairo / pixman bugs with
-   * extreme user-space-to-image-space transforms.
+   * for EXTEND_PAD or lack of source-clipping.
    *
    * The input parameters here usually come from the output of our image
    * snapping algorithm in nsLayoutUtils.cpp.
