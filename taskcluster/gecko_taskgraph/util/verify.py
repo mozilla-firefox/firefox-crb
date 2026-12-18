@@ -28,6 +28,7 @@ from gecko_taskgraph.util.attributes import (
     RUN_ON_PROJECT_ALIASES,
 )
 from gecko_taskgraph.util.constants import TEST_KINDS
+from gecko_taskgraph.util.partner_releases import PARTNER_PUSH_LABEL
 from gecko_taskgraph.util.sparse_profiles import (
     is_path_covered_by_taskgraph_sparse_profile,
 )
@@ -79,9 +80,9 @@ def verify_partner_push_graph(task, taskgraph, scratch_pad, graph_config, parame
     if task is not None or parameters.get("target_tasks_method") != "push_partner":
         return
     labels = sorted(task.label for task in taskgraph.tasks.values())
-    if labels != ["firefox-push-to-release"]:
+    if labels != [PARTNER_PUSH_LABEL]:
         raise ValueError(
-            f"Partner push must schedule only firefox-push-to-release, got {labels}"
+            f"Partner push must schedule only {PARTNER_PUSH_LABEL}, got {labels}"
         )
 
 
