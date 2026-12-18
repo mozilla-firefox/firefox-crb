@@ -235,6 +235,15 @@
     <!-- Error message shown if the entered custom autocomplete URL is not valid or empty. -->
     <string name="preference_autocomplete_add_error">Double-check the URL you entered.</string>
 
+    <!-- Name of the action (used by screen readers, etc.) that moves a website up one position in a list that can be reordered, for example the list of custom URLs for autocomplete. -->
+    <string name="preference_reorderable_list_move_up">Move up</string>
+
+    <!-- Name of the action (used by screen readers, etc.) that moves a website down one position in a list that can be reordered, for example the list of custom URLs for autocomplete. -->
+    <string name="preference_reorderable_list_move_down">Move down</string>
+
+    <!-- Announcement (not visible, for screen readers etc.) once the user moved a website in a list that can be reordered. %1$s is the website, for example "mozilla.org", %2$d its new position, from 1, and %3$d the number of websites in the list. -->
+    <string name="preference_reorderable_list_moved">%1$s moved to position %2$d of %3$d</string>
+
     <string name="preference_language">Language</string>
     <!-- This is shown when the user hasn't set a focus specific language, i.e. when Focus
          is using the system default language. -->
