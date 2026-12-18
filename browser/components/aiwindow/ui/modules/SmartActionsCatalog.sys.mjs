@@ -22,8 +22,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {string} [popup] - What kind of popup the button opens.
  * @property {Array<{iconSrc: string}>} [previewIcons] - Favicons to show with
  *   a journey headline.
- * @property {(event?: MouseEvent) => ?Promise<void>} run - Runs the action and
- *   defers another activation until a returned promise settles.
+ * @property {(event?: MouseEvent) => ?Promise<?string|void>} run - Runs the
+ *   action and defers another activation until a returned promise settles. A
+ *   chat's promise resolves to the id of the chat it started.
  * @property {"local" | "model"} [source] - Whether the browser found it on
  *   the device, from what it knows about the page, or the model suggested
  *   it. The button asking for suggestions has none.
@@ -205,6 +206,7 @@ export function watchSuggestion(
         condition:
           condition ??
           (await win.document.l10n.formatValue(conditionId, l10nArgs)),
+        source: "suggestions_bar",
       }),
     type: "watch",
   };
