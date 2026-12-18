@@ -208,8 +208,7 @@ extern JS_PUBLIC_API JSFunction* CompileFunctionUtf8(
  * - A privateValue, which is used to keep some object value associated
  *   with the script.
  * - The elementAttributeName is used by Gecko
- * - The introductionScript is used by the debugger to identify which
- *   script created which. Only set for dynamicaly generated scripts.
+ * - XXX The introScript is unused and removed in a later patch.
  * - scriptOrModule is used to transfer private value metadata from
  *   script to script
  *
