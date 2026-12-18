@@ -25,14 +25,14 @@ async function copyRkvFixture(fixtureName, destDir) {
 
 add_task(async function getOrCreate() {
   const databaseDir = await makeDatabaseDir("getOrCreate");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
   Assert.ok(database);
   await database.close();
 
   // Test creating a database with a nonexistent path.
   const nonexistentDir = PathUtils.join(PathUtils.profileDir, "nonexistent");
   await Assert.rejects(
-    SQLiteKeyValueService.getOrCreate(nonexistentDir),
+    KeyValueService.getOrCreate(nonexistentDir),
     /storage dir/
   );
 
@@ -41,7 +41,7 @@ add_task(async function getOrCreate() {
   nonNormalizedDir = [nonNormalizedDir, "..", ".", "non-normalized"].join(
     Services.appinfo.OS === "WINNT" ? "\\" : "/"
   );
-  const nonNormalizedRepository = await SQLiteKeyValueService.getOrCreate(
+  const nonNormalizedRepository = await KeyValueService.getOrCreate(
     nonNormalizedDir,
     "db"
   );
@@ -51,7 +51,7 @@ add_task(async function getOrCreate() {
 
 add_task(async function putGetHasDelete() {
   const databaseDir = await makeDatabaseDir("putGetHasDelete");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // Getting key/value pairs that don't exist (yet) returns default values
   // or null, depending on whether you specify a default value.
@@ -118,7 +118,7 @@ add_task(async function putGetHasDelete() {
 
 add_task(async function putWithResizing() {
   const databaseDir = await makeDatabaseDir("putWithResizing");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // The default store size is 1MB, putting key/value pairs bigger than that
   // would trigger auto resizing.
@@ -136,7 +136,7 @@ add_task(async function putWithResizing() {
 
 add_task(async function largeNumbers() {
   const databaseDir = await makeDatabaseDir("largeNumbers");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   const MAX_INT_VARIANT = Math.pow(2, 31) - 1;
   const MIN_DOUBLE_VARIANT = Math.pow(2, 31);
@@ -167,7 +167,7 @@ add_task(async function largeNumbers() {
 
 add_task(async function extendedCharacterKey() {
   const databaseDir = await makeDatabaseDir("extendedCharacterKey");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // Ensure that we can use extended character (i.e. non-ASCII) strings as keys.
 
@@ -184,7 +184,7 @@ add_task(async function extendedCharacterKey() {
 
 add_task(async function deleteRange() {
   const databaseDir = await makeDatabaseDir("deleteRange");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   await database.writeMany({
     "bool/a": true,
@@ -239,7 +239,7 @@ add_task(async function deleteRange() {
 
 add_task(async function clear() {
   const databaseDir = await makeDatabaseDir("clear");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   await database.put("int-key", 1234);
   await database.put("double-key", 56.78);
@@ -255,7 +255,7 @@ add_task(async function clear() {
 
 add_task(async function writeManyFailureCases() {
   const databaseDir = await makeDatabaseDir("writeManyFailureCases");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   Assert.throws(() => database.writeMany(), /unexpected argument/);
   Assert.throws(() => database.writeMany("foo"), /unexpected argument/);
@@ -264,7 +264,7 @@ add_task(async function writeManyFailureCases() {
 
 add_task(async function writeManyPutOnly() {
   const databaseDir = await makeDatabaseDir("writeMany");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   async function test_helper(pairs) {
     Assert.strictEqual(await database.writeMany(pairs), undefined);
@@ -312,7 +312,7 @@ add_task(async function writeManyPutOnly() {
 
 add_task(async function writeManyLargePairsWithResizing() {
   const databaseDir = await makeDatabaseDir("writeManyWithResizing");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // The default store size is 1MB, putting key/value pairs bigger than that
   // would trigger auto resizing.
@@ -336,7 +336,7 @@ add_task(async function writeManyLargePairsWithResizing() {
 
 add_task(async function writeManySmallPairsWithResizing() {
   const databaseDir = await makeDatabaseDir("writeManyWithResizing");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // The default store size is 1MB, putting key/value pairs bigger than that
   // would trigger auto resizing.
@@ -357,7 +357,7 @@ add_task(async function writeManySmallPairsWithResizing() {
 
 add_task(async function writeManyDeleteOnly() {
   const databaseDir = await makeDatabaseDir("writeManyDeletesOnly");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   // writeMany with an object
   const pairs = {
@@ -412,7 +412,7 @@ add_task(async function writeManyDeleteOnly() {
 
 add_task(async function writeManyPutDelete() {
   const databaseDir = await makeDatabaseDir("writeManyPutDelete");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   await database.writeMany([
     ["key1", "val1"],
@@ -451,13 +451,13 @@ add_task(async function writeManyPutDelete() {
 add_task(async function getOrCreateNamedDatabases() {
   const databaseDir = await makeDatabaseDir("getOrCreateNamedDatabases");
 
-  let fooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  let fooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   Assert.ok(fooDB, "retrieval of first named database works");
 
-  let barDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "bar");
+  let barDB = await KeyValueService.getOrCreate(databaseDir, "bar");
   Assert.ok(barDB, "retrieval of second named database works");
 
-  let bazDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "baz");
+  let bazDB = await KeyValueService.getOrCreate(databaseDir, "baz");
   Assert.ok(bazDB, "retrieval of third named database works");
 
   // Key/value pairs that are put into a database don't exist in others.
@@ -499,7 +499,7 @@ add_task(async function getOrCreateNamedDatabases() {
 });
 
 add_task(async function inMemory() {
-  const database = await SQLiteKeyValueService.getOrCreate(":memory:", "db");
+  const database = await KeyValueService.getOrCreate(":memory:", "db");
   await database.put("int-key", 1234);
   await database.put("double-key", 56.78);
   Assert.deepEqual(await allEntries(database), [
@@ -513,10 +513,7 @@ add_task(async function inMemory() {
     },
   ]);
 
-  const otherDatabase = await SQLiteKeyValueService.getOrCreate(
-    ":memory:",
-    "db"
-  );
+  const otherDatabase = await KeyValueService.getOrCreate(":memory:", "db");
   await otherDatabase.put("string-key", "Héllo, wőrld!");
   await otherDatabase.put("bool-key", true);
   Assert.deepEqual(await allEntries(otherDatabase), [
@@ -533,7 +530,7 @@ add_task(async function inMemory() {
 
 add_task(async function enumeration() {
   const databaseDir = await makeDatabaseDir("enumeration");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   await database.put("int-key", 1234);
   await database.put("double-key", 56.78);
@@ -681,7 +678,7 @@ add_task(async function enumeration() {
 
 add_task(async function keysWithWhitespace() {
   const databaseDir = await makeDatabaseDir("keysWithWhitespace");
-  const database = await SQLiteKeyValueService.getOrCreate(databaseDir, "db");
+  const database = await KeyValueService.getOrCreate(databaseDir, "db");
 
   await database.put(" leading", 1234);
   await database.writeMany({
@@ -718,19 +715,16 @@ add_task(async function importFromRkv() {
   const sourceDir = await makeDatabaseDir("importFromRkv-source");
   await copyRkvFixture("rkv-foo-bar", sourceDir);
 
-  const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
-  const newBarDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "bar");
+  const newFooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
+  const newBarDB = await KeyValueService.getOrCreate(databaseDir, "bar");
 
   {
-    const importer = SQLiteKeyValueService.createImporter(
-      SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+    const importer = KeyValueService.createImporter(
+      KeyValueService.Importer.RKV_SAFE_MODE,
       databaseDir
     );
     Assert.strictEqual(importer.path, databaseDir);
-    Assert.strictEqual(
-      importer.type,
-      SQLiteKeyValueService.Importer.RKV_SAFE_MODE
-    );
+    Assert.strictEqual(importer.type, KeyValueService.Importer.RKV_SAFE_MODE);
 
     importer.addPath(sourceDir).addDatabase("foo");
 
@@ -744,8 +738,8 @@ add_task(async function importFromRkv() {
   }
 
   {
-    const importer = SQLiteKeyValueService.createImporter(
-      SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+    const importer = KeyValueService.createImporter(
+      KeyValueService.Importer.RKV_SAFE_MODE,
       databaseDir
     );
 
@@ -768,8 +762,8 @@ add_task(async function importAllFromRkv() {
   const sourceDir = await makeDatabaseDir("importAllFromRkv-source");
   await copyRkvFixture("rkv-foo-bar", sourceDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -777,13 +771,13 @@ add_task(async function importAllFromRkv() {
 
   await importer.import();
 
-  const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const newFooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   Assert.deepEqual(await allEntries(newFooDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
   ]);
 
-  const newBarDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "bar");
+  const newBarDB = await KeyValueService.getOrCreate(databaseDir, "bar");
   Assert.deepEqual(await allEntries(newBarDB), [
     { key: "int-key", value: 1234 },
     { key: "string-key", value: "Héllo, wőrld!" },
@@ -799,12 +793,12 @@ add_task(async function importOrErrorFromRkv() {
   await copyRkvFixture("rkv-foo-bool-int", sourceDir);
 
   // Pre-populate the SQLite database with the same values as the rkv fixture.
-  const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const newFooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   await newFooDB.put("bool-key", true);
   await newFooDB.put("int-key", 1234);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -830,11 +824,11 @@ add_task(async function importOrIgnoreFromRkv() {
   await copyRkvFixture("rkv-foo-int", sourceDir);
 
   // Pre-populate the SQLite database with a different value.
-  const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const newFooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   await newFooDB.put("int-key", 5678);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -858,11 +852,11 @@ add_task(async function importOrReplaceFromRkv() {
   await copyRkvFixture("rkv-foo-int", sourceDir);
 
   // Pre-populate the SQLite database with a different value.
-  const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const newFooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   await newFooDB.put("int-key", 5678);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -885,8 +879,8 @@ add_task(async function importFromRkvAndKeep() {
   const sourceDir = await makeDatabaseDir("importFromRkvAndKeep-source");
   await copyRkvFixture("rkv-foo-bar", sourceDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -895,7 +889,7 @@ add_task(async function importFromRkvAndKeep() {
   await importer.import();
 
   // Verify data was imported correctly.
-  const fooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const fooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   Assert.deepEqual(await allEntries(fooDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
@@ -905,19 +899,19 @@ add_task(async function importFromRkvAndKeep() {
   // Verify the rkv source data was kept by re-importing into a fresh
   // destination directory.
   const destDir = await makeDatabaseDir("importFromRkvAndKeep-verify");
-  const reimporter = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const reimporter = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destDir
   );
   reimporter.addPath(sourceDir).addAllDatabases();
   await reimporter.import();
 
-  const verifyFooDB = await SQLiteKeyValueService.getOrCreate(destDir, "foo");
+  const verifyFooDB = await KeyValueService.getOrCreate(destDir, "foo");
   Assert.deepEqual(await allEntries(verifyFooDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
   ]);
-  const verifyBarDB = await SQLiteKeyValueService.getOrCreate(destDir, "bar");
+  const verifyBarDB = await KeyValueService.getOrCreate(destDir, "bar");
   Assert.deepEqual(await allEntries(verifyBarDB), [
     { key: "int-key", value: 1234 },
     { key: "string-key", value: "Héllo, wőrld!" },
@@ -931,8 +925,8 @@ add_task(async function importFromRkvAndDelete() {
   const sourceDir = await makeDatabaseDir("importFromRkvAndDelete-source");
   await copyRkvFixture("rkv-foo-bar", sourceDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
@@ -944,7 +938,7 @@ add_task(async function importFromRkvAndDelete() {
   await importer.import();
 
   // Verify data was imported correctly.
-  const fooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
+  const fooDB = await KeyValueService.getOrCreate(databaseDir, "foo");
   Assert.deepEqual(await allEntries(fooDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
@@ -954,16 +948,16 @@ add_task(async function importFromRkvAndDelete() {
   // Verify the rkv source data was deleted by re-importing into a fresh
   // destination directory. The rkv databases should be empty after cleanup.
   const destDir = await makeDatabaseDir("importFromRkvAndDelete-verify");
-  const reimporter = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const reimporter = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destDir
   );
   reimporter.addPath(sourceDir).addAllDatabases();
   await reimporter.import();
 
-  const verifyFooDB = await SQLiteKeyValueService.getOrCreate(destDir, "foo");
+  const verifyFooDB = await KeyValueService.getOrCreate(destDir, "foo");
   Assert.deepEqual(await allEntries(verifyFooDB), []);
-  const verifyBarDB = await SQLiteKeyValueService.getOrCreate(destDir, "bar");
+  const verifyBarDB = await KeyValueService.getOrCreate(destDir, "bar");
   Assert.deepEqual(await allEntries(verifyBarDB), []);
   await verifyFooDB.close();
   await verifyBarDB.close();
@@ -982,8 +976,8 @@ add_task(async function importFromMultipleRkvDirs() {
   await copyRkvFixture("rkv-qux-double-blarg-int", fooDatabaseDir);
   await copyRkvFixture("rkv-bork-string", barDatabaseDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destinationDir
   );
 
@@ -1006,22 +1000,10 @@ add_task(async function importFromMultipleRkvDirs() {
 
   await importer.import();
 
-  const newBazDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "baz"
-  );
-  const newQuxDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "qux"
-  );
-  const newBlargDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "blarg"
-  );
-  const newBorkDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "bork"
-  );
+  const newBazDB = await KeyValueService.getOrCreate(destinationDir, "baz");
+  const newQuxDB = await KeyValueService.getOrCreate(destinationDir, "qux");
+  const newBlargDB = await KeyValueService.getOrCreate(destinationDir, "blarg");
+  const newBorkDB = await KeyValueService.getOrCreate(destinationDir, "bork");
 
   Assert.deepEqual(await allEntries(newBazDB), [
     { key: "bool-key", value: true },
@@ -1040,8 +1022,8 @@ add_task(async function importFromMultipleRkvDirs() {
   // destination. baz (KEEP) and blarg (KEEP) should still have data,
   // while qux (DELETE) and bork (DELETE) should be empty.
   const verifyDir = await makeDatabaseDir("importFromMultipleRkvDirs-verify");
-  const reimporter = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const reimporter = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     verifyDir
   );
   reimporter.addPath(sourceDir).addAllDatabases();
@@ -1049,13 +1031,13 @@ add_task(async function importFromMultipleRkvDirs() {
   reimporter.addPath(barDatabaseDir).addAllDatabases();
   await reimporter.import();
 
-  const vBazDB = await SQLiteKeyValueService.getOrCreate(verifyDir, "baz");
+  const vBazDB = await KeyValueService.getOrCreate(verifyDir, "baz");
   Assert.deepEqual(await allKeys(vBazDB), ["bool-key"]);
-  const vQuxDB = await SQLiteKeyValueService.getOrCreate(verifyDir, "qux");
+  const vQuxDB = await KeyValueService.getOrCreate(verifyDir, "qux");
   Assert.deepEqual(await allKeys(vQuxDB), []);
-  const vBlargDB = await SQLiteKeyValueService.getOrCreate(verifyDir, "blarg");
+  const vBlargDB = await KeyValueService.getOrCreate(verifyDir, "blarg");
   Assert.deepEqual(await allKeys(vBlargDB), ["int-key"]);
-  const vBorkDB = await SQLiteKeyValueService.getOrCreate(verifyDir, "bork");
+  const vBorkDB = await KeyValueService.getOrCreate(verifyDir, "bork");
   Assert.deepEqual(await allKeys(vBorkDB), []);
 
   await newBazDB.close();
@@ -1081,8 +1063,8 @@ add_task(async function importOrErrorFromMultipleRkvDirs() {
   await copyRkvFixture("rkv-baz-bool-double", fooDatabaseDir);
   await copyRkvFixture("rkv-baz-double-string", barDatabaseDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destinationDir
   );
 
@@ -1099,10 +1081,7 @@ add_task(async function importOrErrorFromMultipleRkvDirs() {
 
   await Assert.rejects(importer.import(), /conflict: 'double-key'/);
 
-  const newBazDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "baz"
-  );
+  const newBazDB = await KeyValueService.getOrCreate(destinationDir, "baz");
   Assert.deepEqual(await allEntries(newBazDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
@@ -1124,8 +1103,8 @@ add_task(async function importOrIgnoreFromMultipleRkvDirs() {
   await copyRkvFixture("rkv-baz-bool-double-int", fooDatabaseDir);
   await copyRkvFixture("rkv-baz-double-int-string", barDatabaseDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destinationDir
   );
 
@@ -1142,10 +1121,7 @@ add_task(async function importOrIgnoreFromMultipleRkvDirs() {
 
   await importer.import();
 
-  const newBazDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "baz"
-  );
+  const newBazDB = await KeyValueService.getOrCreate(destinationDir, "baz");
   Assert.deepEqual(await allEntries(newBazDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 56.78 },
@@ -1169,8 +1145,8 @@ add_task(async function importOrReplaceFromMultipleRkvDirs() {
   await copyRkvFixture("rkv-baz-bool-double-int", fooDatabaseDir);
   await copyRkvFixture("rkv-baz-double-int-string", barDatabaseDir);
 
-  const importer = SQLiteKeyValueService.createImporter(
-    SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
+  const importer = KeyValueService.createImporter(
+    KeyValueService.Importer.RKV_SAFE_MODE,
     destinationDir
   );
 
@@ -1187,10 +1163,7 @@ add_task(async function importOrReplaceFromMultipleRkvDirs() {
 
   await importer.import();
 
-  const newBazDB = await SQLiteKeyValueService.getOrCreate(
-    destinationDir,
-    "baz"
-  );
+  const newBazDB = await KeyValueService.getOrCreate(destinationDir, "baz");
   Assert.deepEqual(await allEntries(newBazDB), [
     { key: "bool-key", value: true },
     { key: "double-key", value: 12.34 },
@@ -1202,7 +1175,7 @@ add_task(async function importOrReplaceFromMultipleRkvDirs() {
 });
 
 add_task(async function stats() {
-  const database = await SQLiteKeyValueService.getOrCreate(":memory:", "db");
+  const database = await KeyValueService.getOrCreate(":memory:", "db");
   Assert.strictEqual(await database.isEmpty(), true);
   Assert.strictEqual(await database.count(), 0);
   Assert.strictEqual(await database.size(), 0);
@@ -1229,30 +1202,28 @@ add_task(async function stats() {
 });
 
 add_task(async function recoveryStrategies() {
-  for (const strategy of Object.values(
-    SQLiteKeyValueService.RecoveryStrategy
-  )) {
+  for (const strategy of Object.values(KeyValueService.RecoveryStrategy)) {
     const dir = await makeDatabaseDir(`recovery-${strategy}`);
     const file = PathUtils.join(dir, "data.safe.bin");
     await IOUtils.write(file, new Uint8Array([0, 0, 0, 0]));
-    if (strategy === SQLiteKeyValueService.RecoveryStrategy.ERROR) {
+    if (strategy === KeyValueService.RecoveryStrategy.ERROR) {
       await Assert.rejects(
-        SQLiteKeyValueService.getOrCreate(dir, "db"),
+        KeyValueService.getOrCreate(dir, "db"),
         /FileInvalid/
       );
       await Assert.rejects(
-        SQLiteKeyValueService.getOrCreateWithOptions(dir, "db", { strategy }),
+        KeyValueService.getOrCreateWithOptions(dir, "db", { strategy }),
         /FileInvalid/
       );
       Assert.ok(await IOUtils.exists(file));
     } else {
-      const db = await SQLiteKeyValueService.getOrCreateWithOptions(dir, "db", {
+      const db = await KeyValueService.getOrCreateWithOptions(dir, "db", {
         strategy,
       });
       Assert.ok(!(await IOUtils.exists(file)));
       Assert.equal(
         await IOUtils.exists(`${file}.corrupt`),
-        strategy === SQLiteKeyValueService.RecoveryStrategy.RENAME
+        strategy === KeyValueService.RecoveryStrategy.RENAME
       );
       await db.put("key", "recovered");
       Assert.equal(await db.get("key"), "recovered");
@@ -1267,8 +1238,8 @@ add_task(async function recoveryRenameFailure() {
   await IOUtils.write(file, new Uint8Array([0, 0, 0, 0]));
   await IOUtils.makeDirectory(`${file}.corrupt`);
   await Assert.rejects(
-    SQLiteKeyValueService.getOrCreateWithOptions(dir, "db", {
-      strategy: SQLiteKeyValueService.RecoveryStrategy.RENAME,
+    KeyValueService.getOrCreateWithOptions(dir, "db", {
+      strategy: KeyValueService.RecoveryStrategy.RENAME,
     }),
     /os error/
   );
@@ -1278,19 +1249,17 @@ add_task(async function recoveryRenameFailure() {
 add_task(async function recoveryRejectsInvalidStrategy() {
   const dir = await makeDatabaseDir("recovery-invalid-strategy");
   await Assert.rejects(
-    SQLiteKeyValueService.getOrCreateWithOptions(dir, "db", { strategy: 42 }),
+    KeyValueService.getOrCreateWithOptions(dir, "db", { strategy: 42 }),
     ex => ex.result == Cr.NS_ERROR_INVALID_ARG
   );
 });
 
 add_task(async function recoveryMigratesValidLegacyFile() {
-  for (const strategy of Object.values(
-    SQLiteKeyValueService.RecoveryStrategy
-  )) {
+  for (const strategy of Object.values(KeyValueService.RecoveryStrategy)) {
     const dir = await makeDatabaseDir(`recovery-valid-${strategy}`);
     await copyRkvFixture("rkv-foo-bar", dir);
     const file = PathUtils.join(dir, "data.safe.bin");
-    const foo = await SQLiteKeyValueService.getOrCreateWithOptions(dir, "foo", {
+    const foo = await KeyValueService.getOrCreateWithOptions(dir, "foo", {
       strategy,
     });
     Assert.equal(await foo.get("bool-key"), true);
@@ -1302,8 +1271,8 @@ add_task(async function recoveryMigratesValidLegacyFile() {
 
 add_task(async function requestsAreOrderedWithinAHandle() {
   const dir = await makeDatabaseDir("request-order");
-  const first = await SQLiteKeyValueService.getOrCreate(dir, "db");
-  const second = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const first = await KeyValueService.getOrCreate(dir, "db");
+  const second = await KeyValueService.getOrCreate(dir, "db");
   const requests = [];
   for (let value = 0; value < 50; value++) {
     requests.push(first.put("key", value));
@@ -1329,9 +1298,9 @@ add_task(async function requestsAreOrderedWithinAHandle() {
 
 add_task(async function closedHandleCannotWrite() {
   const dir = await makeDatabaseDir("closedHandleCannotWrite");
-  const closed = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const closed = await KeyValueService.getOrCreate(dir, "db");
   await closed.close();
-  const open = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const open = await KeyValueService.getOrCreate(dir, "db");
   await Assert.rejects(closed.put("key", "late"), /abort/i);
   Assert.strictEqual(
     await open.get("key"),
@@ -1343,8 +1312,8 @@ add_task(async function closedHandleCannotWrite() {
 
 add_task(async function closeDrainsAcceptedWrites() {
   const dir = await makeDatabaseDir("close-order");
-  let database = await SQLiteKeyValueService.getOrCreate(dir, "db");
-  const other = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  let database = await KeyValueService.getOrCreate(dir, "db");
+  const other = await KeyValueService.getOrCreate(dir, "db");
   let closed = false;
   const writes = Array.from({ length: 50 }, (_, value) =>
     database.put("key", value).then(() => {
@@ -1360,7 +1329,7 @@ add_task(async function closeDrainsAcceptedWrites() {
     "Closing one handle preserves the shared store"
   );
   await other.close();
-  database = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  database = await KeyValueService.getOrCreate(dir, "db");
   Assert.equal(
     await database.get("key"),
     49,
@@ -1371,13 +1340,13 @@ add_task(async function closeDrainsAcceptedWrites() {
 
 add_task(async function closeRejectsNewRequests() {
   const dir = await makeDatabaseDir("closeRejectsNewRequests");
-  const db = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const db = await KeyValueService.getOrCreate(dir, "db");
   const write = db.put("key", "accepted");
   const close = db.close();
   await Assert.rejects(db.put("key", "late"), /abort/i);
   await Promise.all([write, close]);
   await db.close();
-  const reopened = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const reopened = await KeyValueService.getOrCreate(dir, "db");
   Assert.equal(await reopened.get("key"), "accepted");
   await reopened.close();
 });
