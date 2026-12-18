@@ -694,6 +694,9 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // Whether we've ever shown the pill in the address bar with the number of trackers (used to trigger a Feature Callout).
   ["trackerCountShown", false],
 
+  // Whether the tracker count promo in the trust panel has been dismissed.
+  ["trackerCountPromoDismissed", false],
+
   // Feature gate pref for trending suggestions in the urlbar.
   ["trending.featureGate", true],
 
