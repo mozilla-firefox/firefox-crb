@@ -368,9 +368,9 @@ def get_flavors(graph_config, param):
             "release_partner_config": {
                 "type": "object",
                 "description": (
-                    "Resolved partner configuration. For Firefox push and ship, "
-                    "send the full configuration for the phase with a graph_id "
-                    "on each entry. An empty object selects no partner builds."
+                    "Required for push_firefox_partner. For Firefox push and ship, "
+                    "provide the complete configuration of the selected builds with "
+                    "a graph_id on each entry."
                 ),
                 "properties": {
                     "release-partner-repack": {"type": "object"},
@@ -386,10 +386,26 @@ def get_flavors(graph_config, param):
             },
         },
         "required": ["release_promotion_flavor", "build_number"],
+        "if": {
+            "properties": {
+                "release_promotion_flavor": {"const": "push_firefox_partner"},
+            },
+        },
+        "then": {
+            "required": ["release_partner_config"],
+            "properties": {"release_partner_config": {"minProperties": 1}},
+        },
     },
 )
 def release_promotion_action(parameters, graph_config, input, task_group_id, task_id):  # noqa: PLR0912, PLR0915
     release_promotion_flavor = input["release_promotion_flavor"]
+    if release_promotion_flavor == "push_firefox_partner" and not input.get(
+        "release_partner_config"
+    ):
+        raise ValueError(
+            "push_firefox_partner requires a non-empty release_partner_config"
+        )
+
     promotion_config = graph_config["release-promotion"]["flavors"][
         release_promotion_flavor
     ]
@@ -497,7 +513,6 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     if input.get("version"):
         parameters["version"] = input["version"]
 
-    previous_partner_config = None
     completed_push = None
     if release_promotion_flavor == "push_firefox_partner":
         completed_push = find_completed_release_push(previous_graph_ids, parameters)
@@ -524,19 +539,14 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     )
     if completed_push:
         parameters["existing_tasks"]["firefox-push-to-release"] = completed_push
-    if (
-        release_promotion_flavor == "push_firefox_partner"
-        or explicit_partner_config is not None
-    ):
-        previous_partner_config = get_previous_partner_config(
+    selected_partner_config = None
+    if explicit_partner_config is not None:
+        selected_partner_config = get_previous_partner_config(
             previous_graph_ids,
             parameters,
             previous_graphs,
             explicit_config=explicit_partner_config,
         )
-    selected_partner_config = (
-        previous_partner_config if explicit_partner_config is not None else None
-    )
     parameters["do_not_optimize"] = do_not_optimize
     parameters["target_tasks_method"] = target_tasks_method
     parameters["next_version"] = next_version
@@ -565,15 +575,6 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
         release_enable_partner_attribution = True
         release_enable_emefree = False
         reuse_partner_config = False
-    elif release_promotion_flavor == "push_firefox_partner":
-        release_enable_partner_repack = bool(
-            previous_partner_config.get("release-partner-repack")
-        )
-        release_enable_partner_attribution = bool(
-            previous_partner_config.get("release-partner-attribution")
-        )
-        release_enable_emefree = False
-        reuse_partner_config = True
     else:
         # for promotion or ship phases, we use the action input to turn the repacks/attribution off
         release_enable_partner_repack = input.get(
@@ -615,7 +616,7 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     )
     parameters["release_enable_emefree"] = release_enable_emefree
 
-    partner_config = input.get("release_partner_config") or previous_partner_config
+    partner_config = input.get("release_partner_config")
     if selected_partner_config is not None:
         partner_config = selected_partner_config
     elif not partner_config and any([

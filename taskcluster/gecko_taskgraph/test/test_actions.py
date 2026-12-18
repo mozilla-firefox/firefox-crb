@@ -1838,6 +1838,26 @@ def test_partner_promotion_refreshes_config_and_rebuilds_uploads_and_bouncer(
     assert "release-partner-repack-bouncer-sub" in rebuild_kinds
 
 
+@pytest.mark.parametrize(
+    "selection",
+    [{}, {"release_partners": ["acme"]}, {"release_partner_config": {}}],
+)
+def test_partner_push_requires_explicit_config(run_action, selection):
+    with pytest.raises(
+        ValueError, match="push_firefox_partner requires .*release_partner_config"
+    ):
+        run_action(
+            "release-promotion",
+            params={"project": "try", "level": "1"},
+            input={
+                "release_promotion_flavor": "push_firefox_partner",
+                "build_number": 1,
+                "previous_graph_ids": ["decision-task-id", "partner-promote"],
+                **selection,
+            },
+        )
+
+
 def test_partner_push_rejects_unpublished_repack(
     mocker, monkeypatch, responses, run_action
 ):
@@ -1861,6 +1881,13 @@ def test_partner_push_rejects_unpublished_repack(
             previous_parameters={
                 "decision-task-id": {},
                 "partner-promote": {"release_partner_config": config},
+            },
+            input_overrides={
+                "release_partner_config": {
+                    "release-partner-repack": {
+                        "acme": {"acme-001": entry | {"graph_id": "partner-promote"}}
+                    }
+                }
             },
         )
 

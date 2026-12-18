@@ -77,9 +77,11 @@ campaign names you want to rebuild.
 Use this to publish partner candidates after the regular Firefox push has
 completed. In `previous_graph_ids`, list the decision graph, regular promotion
 graph, graph containing the completed regular push, and partner promotion graphs
-to publish, in that order. Use `release_partner_config` to select just the
-entries you want to publish. The action reuses the completed Firefox push and
+to publish, in that order. The action reuses the completed Firefox push and
 the selected uploads by task ID.
+
+`release_partner_config` is required and must include at least one build
+marked `publish_to_releases: true`. Omit `release_partners`.
 
 On Beta and Release, the action publishes the files and adds Bouncer entries
 for the selected builds. Once both tasks finish, it checks one supported locale
@@ -87,15 +89,14 @@ per platform for each product. If all checks pass, it updates the partner aliase
 ESR only publishes the files.
 
 **Check the Firefox version before running this action.** Updating a partner's
-alias for an older release redirects users to that version. Omitting the
-partner selection can update aliases for every published partner in the
-supplied graphs.
+alias for an older release redirects users to that version.
 
 ### Publish with the regular push
 
-If the regular push is still ahead, append the selected partner promotion graph
-IDs to `previous_graph_ids` for `push_firefox`, after the decision and regular
-promotion graph IDs.
+For `push_firefox`, append the selected partner promotion graph IDs to
+`previous_graph_ids` after the decision and regular promotion graph IDs.
+If you supply `release_partner_config`, include unchanged builds too.
+Pass the same config to `ship_firefox` if it reuses that push graph.
 
 ### Shared configuration and publication rules
 
@@ -103,9 +104,13 @@ Both promotions read the current manifests unless you supply `release_partner_co
 Apply overrides during promotion. Publication uses the saved entries from the
 graphs you supply. See the [off-cycle repack procedure](https://moz-releng-docs.readthedocs.io/en/latest/procedures/misc-operations/off-cycle-partner-repacks-and-funnelcake.html).
 
-All graphs must match the project, revision, Firefox version, and Firefox build
-number. Send the complete resolved `release_partner_config` for the push or ship
-phase, with `graph_id` on each entry to identify its source promotion graph:
+All graphs must match the project, revision, Firefox version, and build number.
+List each source graph in `previous_graph_ids` so Gecko can find its uploads.
+
+To select builds explicitly, copy each build's full entry from the promotion
+graph's `public/parameters.yml` into `release_partner_config`. Set `graph_id` to
+the promotion action's task ID. The example below uses a UTC timestamp as the
+partner build number.
 
 ```yaml
 release_partner_config:
@@ -120,13 +125,6 @@ release_partner_config:
         publish_to_releases: true
 ```
 
-The example uses a UTC timestamp as the partner build number. Copy the resolved
-entries from each source graph's `public/parameters.yml`, including unchanged
-builds for the regular push. List each source graph in
-`previous_graph_ids` so Gecko can verify the config and find the upload tasks.
-An empty config selects no partner builds. Use the same config in Ship when it
-inherits an existing push.
-
 Use YAML booleans for `upload_to_candidates`, `publish_to_releases` and
 `repack_stub_installer`. Gecko also accepts the strings `"true"` and `"false"`
 regardless of capitalization. Any other value, including `null`, stops graph
@@ -134,13 +132,14 @@ generation. The same rule applies to platform switches such as `win32` in
 `repack.cfg`.
 
 When ShipIt skips Promote and Push, `ship_firefox` uses the decision graph and
-reads the manifests for the enabled partner builds. Ship creates the partner
+reads the manifests for the enabled partner builds. It creates the partner
 uploads and both push tasks in the same graph.
 
-When callers omit the config, the latest supplied graph containing a repack
-partner supplies that partner's full list of subpartners. Other partners can
-still come from earlier graphs. To publish subpartners of the same partner
-from different graphs, select each entry explicitly with its `graph_id`.
+For `push_firefox` and `ship_firefox`, set `release_partner_config: {}` to
+select no partner builds. If you omit the field, Gecko takes each repack
+partner's full list of subpartners from the last graph in `previous_graph_ids`
+that contains that partner. To combine subpartners from different graphs,
+select each entry explicitly.
 
 Only repacks and attributed builds with `publish_to_releases: true` are eligible
 for publication. On Beta and Release, each partner promotion reruns the Bouncer
@@ -153,7 +152,7 @@ only for candidates can finish independently. A failed required upload blocks
 partner publication, but Firefox can still ship. A missing upload from an earlier
 graph prevents graph generation.
 
-Ship updates partner Bouncer aliases separately from Firefox aliases.
+`ship_firefox` updates partner Bouncer aliases separately from Firefox aliases.
 
 Run pushes for the same partner and Firefox version one at a time. Beetmover
 copies the selected repack to `releases/partners/<partner>/<subpartner>/<version>/`.
