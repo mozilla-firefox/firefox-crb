@@ -28,9 +28,29 @@ export class AddonsBackupResource extends BackupResource {
       "extension-preferences.json",
       "addonStartup.json.lz4",
       "browser-extension-data",
-      "extension-store-permissions",
     ];
     await BackupResource.copyFiles(profilePath, stagingPath, toCopy);
+
+    // The permissions store is a live SQLite database, so back it up through
+    // copySqliteDatabases rather than copying its files. A leftover rkv
+    // data.safe.bin is a plain file; it is migrated on first open after restore.
+    let permissionsPath = PathUtils.join(
+      profilePath,
+      "extension-store-permissions"
+    );
+    let stagingPermissionsPath = PathUtils.join(
+      stagingPath,
+      "extension-store-permissions"
+    );
+    await IOUtils.makeDirectory(stagingPermissionsPath);
+    await BackupResource.copyFiles(permissionsPath, stagingPermissionsPath, [
+      "data.safe.bin",
+    ]);
+    await BackupResource.copySqliteDatabases(
+      permissionsPath,
+      stagingPermissionsPath,
+      ["kvstore.sqlite"]
+    );
 
     // Backup only the XPIs in the extensions directory.
     let xpiFiles = [];
@@ -105,15 +125,22 @@ export class AddonsBackupResource extends BackupResource {
     }
     Glean.browserBackup.extensionsJsonSize.set(extensionsJsonSize);
 
-    // Report the size of permissions store data, if present.
-    let extensionStorePermissionsDataPath = PathUtils.join(
+    // Report the size of permissions store data, if present: the database, and
+    // a legacy file that hasn't been migrated yet.
+    let extensionStorePermissionsPath = PathUtils.join(
       profilePath,
-      "extension-store-permissions",
-      "data.safe.bin"
+      "extension-store-permissions"
     );
-    let extensionStorePermissionsDataSize = await BackupResource.getFileSize(
-      extensionStorePermissionsDataPath
-    );
+    let extensionStorePermissionsDataSize = null;
+    for (let fileName of ["kvstore.sqlite", "data.safe.bin"]) {
+      let fileSize = await BackupResource.getFileSize(
+        PathUtils.join(extensionStorePermissionsPath, fileName)
+      );
+      if (Number.isInteger(fileSize)) {
+        extensionStorePermissionsDataSize =
+          (extensionStorePermissionsDataSize ?? 0) + fileSize;
+      }
+    }
     if (Number.isInteger(extensionStorePermissionsDataSize)) {
       Glean.browserBackup.extensionStorePermissionsDataSize.set(
         extensionStorePermissionsDataSize
