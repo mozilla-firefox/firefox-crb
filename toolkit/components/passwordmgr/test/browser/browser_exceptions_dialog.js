@@ -70,13 +70,11 @@ add_task(async function test_block_button_with_enter_key() {
   await BrowserTestUtils.waitForEvent(dialog, "load");
   await new Promise(resolve => waitForFocus(resolve, dialog));
   let btnBlock = dialog.document.getElementById("btnBlock");
-  let btnCookieSession = dialog.document.getElementById("btnCookieSession");
   let btnHttpsOnlyOff = dialog.document.getElementById("btnHttpsOnlyOff");
   let btnHttpsOnlyOffTmp = dialog.document.getElementById("btnHttpsOnlyOffTmp");
   let btnAllow = dialog.document.getElementById("btnAllow");
 
   Assert.ok(!btnBlock.hidden, "Block button is visible");
-  Assert.ok(btnCookieSession.hidden, "Cookie session button is not visible");
   Assert.ok(btnAllow.hidden, "Allow button is not visible");
   Assert.ok(btnHttpsOnlyOff.hidden, "HTTPS-Only session button is not visible");
   Assert.ok(
@@ -84,10 +82,6 @@ add_task(async function test_block_button_with_enter_key() {
     "HTTPS-Only session button is not visible"
   );
   Assert.ok(btnBlock.disabled, "Block button is initially disabled");
-  Assert.ok(
-    btnCookieSession.disabled,
-    "Cookie session button is initially disabled"
-  );
   Assert.ok(btnAllow.disabled, "Allow button is initially disabled");
   Assert.ok(
     btnHttpsOnlyOff.disabled,
@@ -103,10 +97,6 @@ add_task(async function test_block_button_with_enter_key() {
   Assert.ok(
     !btnBlock.disabled,
     "Block button is enabled after entering text in the URL input"
-  );
-  Assert.ok(
-    btnCookieSession.disabled,
-    "Cookie session button is still disabled after entering text in the URL input"
   );
   Assert.ok(
     btnAllow.disabled,
