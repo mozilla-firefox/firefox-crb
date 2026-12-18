@@ -1083,6 +1083,8 @@ already_AddRefed<Promise> IOUtils::GetWindowsAttributes(GlobalObject& aGlobal,
                   attrs.mReadOnly.Construct(aAttrs & FILE_ATTRIBUTE_READONLY);
                   attrs.mHidden.Construct(aAttrs & FILE_ATTRIBUTE_HIDDEN);
                   attrs.mSystem.Construct(aAttrs & FILE_ATTRIBUTE_SYSTEM);
+                  attrs.mNotContentIndexed.Construct(
+                      aAttrs & FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
 
                   promise->MaybeResolve(attrs);
                 },
@@ -1128,6 +1130,14 @@ already_AddRefed<Promise> IOUtils::SetWindowsAttributes(
             setAttrs |= FILE_ATTRIBUTE_SYSTEM;
           } else {
             clearAttrs |= FILE_ATTRIBUTE_SYSTEM;
+          }
+        }
+
+        if (aAttrs.mNotContentIndexed.WasPassed()) {
+          if (aAttrs.mNotContentIndexed.Value()) {
+            setAttrs |= FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+          } else {
+            clearAttrs |= FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
           }
         }
 

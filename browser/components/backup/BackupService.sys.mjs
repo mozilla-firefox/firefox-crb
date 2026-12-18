@@ -2080,6 +2080,19 @@ export class BackupService extends EventTarget {
     lazy.logConsole.log("Moving single-file archive to ", destPath);
     await IOUtils.move(sourcePath, destPath);
 
+    if (AppConstants.platform == "win") {
+      try {
+        await IOUtils.setWindowsAttributes(destPath, {
+          notContentIndexed: true,
+        });
+      } catch (e) {
+        lazy.logConsole.warn(
+          "Failed to mark single-file archive as not content indexed: ",
+          e
+        );
+      }
+    }
+
     Services.prefs.setStringPref(LAST_BACKUP_FILE_NAME_PREF_NAME, FILENAME);
 
     for (let childFilePath of existingChildren) {

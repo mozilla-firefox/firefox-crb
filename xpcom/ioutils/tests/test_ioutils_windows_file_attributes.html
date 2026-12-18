@@ -122,6 +122,25 @@
         ok(attrs.system === false, `Updated file ${filePath} is no longer a system file`);
       }
 
+      {
+        info("Setting not-content-indexed on an existing file.");
+        await IOUtils.setWindowsAttributes(filePath, { notContentIndexed: true });
+        const attrs = await IOUtils.getWindowsAttributes(filePath);
+
+        ok(attrs.notContentIndexed === true, `Updated file ${filePath} is not content indexed`);
+        ok(attrs.readOnly === false, `Updated file ${filePath} is still not a read-only file`);
+        ok(attrs.hidden === false, `Updated file ${filePath} is still not a hidden file`);
+        ok(attrs.system === false, `Updated file ${filePath} is still not a system file`);
+      }
+
+      {
+        info("Clearing not-content-indexed on an existing file.");
+        await IOUtils.setWindowsAttributes(filePath, { notContentIndexed: false });
+        const attrs = await IOUtils.getWindowsAttributes(filePath);
+
+        ok(attrs.notContentIndexed === false, `Updated file ${filePath} is content indexed again`);
+      }
+
       await cleanup(tmpDir);
     });
 

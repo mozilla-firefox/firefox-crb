@@ -778,6 +778,10 @@ dictionary WindowsFileAttributes {
    * Whether or not the file is classified as a system file.
    */
   boolean system;
+  /**
+   * Whether or not the file is excluded from content indexing.
+   */
+  boolean notContentIndexed;
 };
 #endif
 
