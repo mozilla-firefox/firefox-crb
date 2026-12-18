@@ -1264,6 +1264,19 @@ void ExternalEngineStateMachine::NotifyEventInternal(
   }
   PROFILER_MARKER_TEXT("EESM::NotifyEventInternal", MEDIA_PLAYBACK, {},
                        nsPrintfCString("%s", ExternalEngineEventToStr(aEvent)));
+  // While the engine is recreated, an event can come from the old engine,
+  // which queued it before its shutdown, or from the new one, which starts at
+  // zero. As with errors, such events are ignored. Only the data requests are
+  // kept.
+  if (mState.IsRecoverEngine() &&
+      aEvent != ExternalEngineEvent::RequestForAudio &&
+      aEvent != ExternalEngineEvent::RequestForVideo &&
+      aEvent != ExternalEngineEvent::AudioEnough &&
+      aEvent != ExternalEngineEvent::VideoEnough) {
+    LOG("Ignore event {} during engine recovery",
+        ExternalEngineEventToStr(aEvent));
+    return;
+  }
   switch (aEvent) {
     case ExternalEngineEvent::LoadedMetaData:
       // We read metadata by ourselves, ignore this if there is any.
