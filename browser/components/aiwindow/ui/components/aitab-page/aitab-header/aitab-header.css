@@ -15,6 +15,26 @@
   --aitab-header-compact-row-gap: 12px;
   --aitab-header-compact-inset: 20px;
   --aitab-header-compact-actions-inset-block: 16px;
+  --aitab-header-title-outline-color: currentColor;
+  --aitab-header-title-outline-color-hover: currentColor;
+  --aitab-header-title-background-color-hover: transparent;
+  --aitab-header-title-background-color-focus: transparent;
+
+  @media not (forced-colors) {
+    --aitab-header-title-outline-color: light-dark(
+      var(--color-violet-desaturated-30, var(--color-violet-30)),
+      var(--color-violet-desaturated-50, var(--color-violet-60))
+    );
+    --aitab-header-title-outline-color-hover: light-dark(
+      color-mix(in srgb, var(--color-violet-50) 75%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 75%, transparent)
+    );
+    --aitab-header-title-background-color-hover: light-dark(
+      color-mix(in srgb, var(--color-violet-60) 8%, transparent),
+      color-mix(in srgb, var(--color-violet-30) 8%, transparent)
+    );
+    --aitab-header-title-background-color-focus: var(--aitab-sheet-background-color, var(--background-color-box));
+  }
 
   @media (width <= 820px) {
     --aitab-header-title-size: 36px;
@@ -158,6 +178,28 @@
 
   @media (width <= 820px) {
     display: contents;
+  }
+}
+
+.aitab-title-input {
+  display: inline-block;
+  min-inline-size: 1em;
+  border-radius: var(--border-radius-small);
+  /* The shared base styles size every span as body text. */
+  font-size: inherit;
+
+  &[contenteditable="plaintext-only"] {
+    outline: var(--border-width) dashed var(--aitab-header-title-outline-color);
+
+    &:hover {
+      outline: calc(1.5 * var(--border-width)) solid var(--aitab-header-title-outline-color-hover);
+      background-color: var(--aitab-header-title-background-color-hover);
+    }
+
+    &:focus-visible {
+      outline: var(--focus-outline);
+      background-color: var(--aitab-header-title-background-color-focus);
+    }
   }
 }
 

@@ -161,6 +161,10 @@ aitab-page-edit-apply =
            *[other] Apply { $count } changes
         }
 
+# Accessible name of the title of the generated page while it can be edited.
+aitab-page-edit-title =
+    .aria-label = Page title
+
 # Credit at the bottom of a generated page.
 aitab-page-footer-brand = { -smart-window-brand-name }
 
