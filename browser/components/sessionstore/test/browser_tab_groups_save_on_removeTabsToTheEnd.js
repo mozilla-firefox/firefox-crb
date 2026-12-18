@@ -110,3 +110,36 @@ add_task(
     forgetSavedTabGroups();
   }
 );
+
+add_task(async function test_removeTabs_closes_tab_groups_in_private_window() {
+  let win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  let tab1 = BrowserTestUtils.addTab(win.gBrowser, "about:robots");
+  let tab2 = BrowserTestUtils.addTab(win.gBrowser, "about:robots");
+  let tabGroup = win.gBrowser.addTabGroup([tab1, tab2]);
+  let tabGroupId = tabGroup.id;
+
+  await TabStateFlusher.flushWindow(win);
+
+  win.gBrowser.removeTabs([tab1, tab2]);
+
+  await TestUtils.waitForCondition(
+    () => !win.gBrowser.tabGroups.length,
+    "waiting for the tab group to close"
+  );
+  await TabStateFlusher.flushWindow(win);
+
+  Assert.equal(win.gBrowser.tabs.length, 1, "grouped tabs should be closed");
+  Assert.ok(
+    !SessionStore.getSavedTabGroup(tabGroupId),
+    "should not have saved the tab group"
+  );
+  Assert.ok(
+    SessionStore.getClosedTabGroups({ sourceWindow: win }).some(
+      group => group.id == tabGroupId
+    ),
+    "should have recorded the tab group as closed"
+  );
+
+  await BrowserTestUtils.closeWindow(win);
+  forgetClosedWindows();
+});

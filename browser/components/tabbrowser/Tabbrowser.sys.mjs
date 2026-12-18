@@ -7321,9 +7321,12 @@ export class Tabbrowser {
       // If selection includes entire groups, we might want to save them
       if (!skipGroupCheck) {
         let [groups, leftoverTabs] = Tabbrowser.#separateWholeGroups(tabs);
+        let saveGroups =
+          !skipSessionStore &&
+          !lazy.PrivateBrowsingUtils.isWindowPrivate(this.documentGlobal);
         groupRemovalPromises = groups.map(group => {
           groupTabsToClose.push(...group.tabs);
-          if (!skipSessionStore) {
+          if (saveGroups) {
             group.save();
           }
 
