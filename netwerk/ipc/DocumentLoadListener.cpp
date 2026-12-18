@@ -1910,7 +1910,9 @@ void DocumentLoadListener::RegisterEarlyHintLinksAndGetConnectArgs(
     dom::ContentParentId aCpId, nsTArray<EarlyHintConnectArgs>& aOutLinks) {
   FinishDocumentScan(true);
   mEarlyHintArgsRegistered = true;
-  mEarlyHintsService.RegisterLinksAndGetConnectArgs(aCpId, aOutLinks);
+  CanonicalBrowsingContext* loadingContext = GetLoadingBrowsingContext();
+  mEarlyHintsService.RegisterLinksAndGetConnectArgs(
+      aCpId, loadingContext ? loadingContext->BrowserId() : 0, aOutLinks);
 }
 
 void DocumentLoadListener::SerializeRedirectData(
@@ -2663,9 +2665,7 @@ DocumentLoadListener::RedirectToRealChannel(
     }
 
     nsTArray<EarlyHintConnectArgs> ehArgs;
-    FinishDocumentScan(true);
-    mEarlyHintArgsRegistered = true;
-    mEarlyHintsService.RegisterLinksAndGetConnectArgs(cp->ChildID(), ehArgs);
+    RegisterEarlyHintLinksAndGetConnectArgs(cp->ChildID(), ehArgs);
 
     RedirectToRealChannelArgs args;
     SerializeRedirectData(args, /* aIsCrossProcess */ true, aRedirectFlags,
