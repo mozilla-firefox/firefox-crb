@@ -350,7 +350,7 @@ async function renderComponent(element, container) {
     const component = ReactDOM.render(
       React.createElement(
         LocalizationProvider,
-        { bundles: l10n.getBundles() },
+        { l10n: l10n.reactLocalization },
         element
       ),
       container,
