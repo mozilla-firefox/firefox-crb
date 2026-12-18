@@ -12,9 +12,8 @@ from taskgraph.transforms.base import TransformSequence
 
 from gecko_taskgraph.transforms.bouncer_submission import craft_bouncer_product_name
 from gecko_taskgraph.transforms.bouncer_submission_partners import (
-    craft_partner_bouncer_product_name,
+    get_partner_bouncer_products,
 )
-from gecko_taskgraph.util.partners import get_partners_to_be_published
 
 logger = logging.getLogger(__name__)
 
@@ -54,21 +53,15 @@ def craft_bouncer_entries(config, job):
         for bouncer_alias, bouncer_product in bouncer_products_per_alias.items()
     }
 
-    partner_bouncer_products_per_alias = job.get("partner-bouncer-products-per-alias")
-    if partner_bouncer_products_per_alias:
-        partners = get_partners_to_be_published(config)
-        for partner, sub_config_name, _ in partners:
-            entries.update({
-                bouncer_alias.replace(
-                    "PARTNER", f"{partner}-{sub_config_name}"
-                ): craft_partner_bouncer_product_name(
-                    product,
-                    bouncer_product,
-                    current_version,
-                    partner,
-                    sub_config_name,
-                )
-                for bouncer_alias, bouncer_product in partner_bouncer_products_per_alias.items()  # NOQA: E501
-            })
+    partner_aliases = job.get("partner-bouncer-products-per-alias", {})
+    if partner_aliases:
+        products = get_partner_bouncer_products(
+            config, product, partner_aliases.values(), current_version
+        )
+        for partner_product in products:
+            for alias, bouncer_product in partner_aliases.items():
+                if bouncer_product == partner_product.bouncer_product:
+                    partner = f"{partner_product.partner}-{partner_product.sub_config}"
+                    entries[alias.replace("PARTNER", partner)] = partner_product.name
 
     return entries

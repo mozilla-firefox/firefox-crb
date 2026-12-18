@@ -6,6 +6,7 @@ Add from parameters.yml into bouncer submission tasks.
 """
 
 import logging
+from typing import NamedTuple
 
 from mozilla_taskgraph.worker_types import get_release_config
 from taskgraph.transforms.base import TransformSequence
@@ -19,8 +20,8 @@ from gecko_taskgraph.transforms.bouncer_submission import (
     _craft_ftp_product,
 )
 from gecko_taskgraph.util.partners import (
-    check_if_partners_enabled,
-    get_partners_to_be_published,
+    get_published_partner_entries,
+    locales_per_build_platform,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,8 +60,17 @@ CONFIG_PER_BOUNCER_PRODUCT = {
     },
 }
 
+
+class PartnerBouncerProduct(NamedTuple):
+    partner: str
+    sub_config: str
+    bouncer_product: str
+    name: str
+    paths_per_bouncer_platform: dict
+    locales_by_platform: dict[str, list[str]]
+
+
 transforms = TransformSequence()
-transforms.add(check_if_partners_enabled)
 
 
 @transforms.add
@@ -81,34 +91,62 @@ def make_task_worker(config, jobs):
 def craft_bouncer_entries(config, job):
     release_config = get_release_config(config)
 
-    product = job["shipping-product"]
-    current_version = release_config["version"]
-    bouncer_products = job["bouncer-products"]
+    return {
+        p.name: {
+            "options": {
+                "add_locales": False,  # partners may use different sets of locales
+                "ssl_only": craft_ssl_only(p.bouncer_product),
+            },
+            "paths_per_bouncer_platform": p.paths_per_bouncer_platform,
+        }
+        for p in get_partner_bouncer_products(
+            config,
+            job["shipping-product"],
+            job["bouncer-products"],
+            release_config["version"],
+        )
+    }
 
-    partners = get_partners_to_be_published(config)
-    entries = {}
-    for partner, sub_config_name, platforms in partners:
-        platforms = [PARTNER_PLATFORMS_TO_BOUNCER[p] for p in platforms]
-        entries.update({
-            craft_partner_bouncer_product_name(
-                product, bouncer_product, current_version, partner, sub_config_name
-            ): {
-                "options": {
-                    "add_locales": False,  # partners may use different sets of locales
-                    "ssl_only": craft_ssl_only(bouncer_product),
-                },
-                "paths_per_bouncer_platform": craft_paths_per_bouncer_platform(
-                    product,
-                    bouncer_product,
-                    platforms,
-                    current_version,
-                    partner,
-                    sub_config_name,
-                ),
-            }
-            for bouncer_product in bouncer_products
-        })
-    return entries
+
+def get_partner_bouncer_products(config, product, bouncer_products, current_version):
+    """Yield products with at least one published installer path."""
+    for kind, partner, sub_config, entry in get_published_partner_entries(config):
+        for bouncer_product in bouncer_products:
+            locales = get_partner_bouncer_locales(kind, entry, bouncer_product)
+            if not locales:
+                continue
+            paths = craft_paths_per_bouncer_platform(
+                product, bouncer_product, locales, current_version, partner, sub_config
+            )
+            name = craft_partner_bouncer_product_name(
+                product, bouncer_product, current_version, partner, sub_config
+            )
+            yield PartnerBouncerProduct(
+                partner, sub_config, bouncer_product, name, paths, locales
+            )
+
+
+def get_partner_bouncer_locales(kind, entry, bouncer_product):
+    """Map each supported Bouncer platform to the locales built for it."""
+    platforms = entry["platforms"]
+    attribution = kind == "release-partner-attribution"
+    if bouncer_product == "stub-installer":
+        # All Windows stub URLs point to the same Win32 installer.
+        if "win32-shippable" not in platforms:
+            return {}
+        if not attribution and not entry.get("repack_stub_installer"):
+            return {}
+        platforms = [p for p in platforms if p.startswith("win")]
+    elif attribution:
+        # Attribution produces a DMG on macOS and only a stub on Windows.
+        platforms = [p for p in platforms if p == "macosx64-shippable"]
+
+    locales_by_platform = {}
+    for platform in platforms:
+        locales = locales_per_build_platform(platform, entry["locales"])
+        if locales:
+            locales_by_platform[PARTNER_PLATFORMS_TO_BOUNCER[platform]] = locales
+    return locales_by_platform
 
 
 def craft_paths_per_bouncer_platform(
