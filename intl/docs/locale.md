@@ -447,8 +447,9 @@ Usage of language negotiation etc. shouldn't rely on this behavior.
 
 ## Events
 
-{js}`LocaleService` emits two events: {js}`intl:app-locales-changed` and
-{js}`intl:requested-locales-changed` which all code can listen to.
+{js}`LocaleService` emits three events: {js}`intl:app-locales-changed`,
+{js}`intl:requested-locales-changed` and {js}`intl:web-locales-changed`,
+which all code can listen to.
 
 Those events may be broadcasted in response to new language packs being installed, or
 uninstalled, or user selection of languages changing.
@@ -456,6 +457,10 @@ uninstalled, or user selection of languages changing.
 In most cases, the code should observe the {js}`intl:app-locales-changed`
 and react to only that event since this is the one indicating a change
 in the currently used language settings that the components should follow.
+
+Code that depends on the user's web content locales should observe
+the {js}`intl:web-locales-changed` event rather than the {js}`intl.accept_languages` pref,
+or the app locales event, as it covers changes to both.
 
 ## Testing
 

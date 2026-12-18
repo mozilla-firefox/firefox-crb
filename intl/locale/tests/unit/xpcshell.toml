@@ -26,3 +26,5 @@ run-if = [
 ["test_localeService_negotiateLanguages.js"]
 
 ["test_osPreferences.js"]
+
+["test_webLocalesChanged.js"]
