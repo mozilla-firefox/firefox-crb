@@ -14,6 +14,8 @@
 #include "mozilla/ErrorResult.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/AsyncEventDispatcher.h"
+#include "mozilla/dom/AbortFollower.h"
+#include "mozilla/dom/AbortSignal.h"
 #include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/BrowsingContextBinding.h"
 #include "mozilla/dom/BrowsingContextGroup.h"
@@ -1116,14 +1118,36 @@ class PrintListenerAdapter final : public nsIWebProgressListener {
 
 NS_IMPL_ISUPPORTS(PrintListenerAdapter, nsIWebProgressListener)
 
+// Aborts a remote print job when the AbortSignal it follows is aborted.
+class PrintAbortFollower final : public AbortFollower {
+ public:
+  NS_DECL_ISUPPORTS
+
+  explicit PrintAbortFollower(layout::RemotePrintJobParent* aPrintJob)
+      : mPrintJob(aPrintJob) {}
+
+  void RunAbortAlgorithm() override {
+    if (RefPtr printJob = std::move(mPrintJob)) {
+      printJob->Abort(NS_ERROR_ABORT);
+    }
+  }
+
+ private:
+  ~PrintAbortFollower() = default;
+
+  RefPtr<layout::RemotePrintJobParent> mPrintJob;
+};
+
+NS_IMPL_ISUPPORTS0(PrintAbortFollower)
+
 already_AddRefed<Promise> CanonicalBrowsingContext::PrintJS(
-    nsIPrintSettings* aPrintSettings, ErrorResult& aRv) {
+    nsIPrintSettings* aPrintSettings, AbortSignal* aSignal, ErrorResult& aRv) {
   RefPtr<Promise> promise = Promise::Create(GetIncumbentGlobal(), aRv);
   if (NS_WARN_IF(aRv.Failed())) {
     return promise.forget();
   }
 
-  Print(aPrintSettings)
+  Print(aPrintSettings, aSignal)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
           [promise](MaybeDiscardedBrowsingContext) {
@@ -1134,7 +1158,10 @@ already_AddRefed<Promise> CanonicalBrowsingContext::PrintJS(
 }
 
 RefPtr<PrintPromise> CanonicalBrowsingContext::Print(
-    nsIPrintSettings* aPrintSettings) {
+    nsIPrintSettings* aPrintSettings, AbortSignal* aSignal) {
+  if (aSignal && aSignal->Aborted()) {
+    return PrintPromise::CreateAndReject(NS_ERROR_ABORT, __func__);
+  }
   bool needContentAnalysis = false;
   nsCOMPtr<nsIContentAnalysis> contentAnalysis =
       mozilla::components::nsIContentAnalysis::Service();
@@ -1150,13 +1177,18 @@ RefPtr<PrintPromise> CanonicalBrowsingContext::Print(
         ->Then(
             GetCurrentSerialEventTarget(), __func__,
             [done, aPrintSettings = RefPtr{aPrintSettings},
-             self = RefPtr{this}](
+             signal = RefPtr{aSignal}, self = RefPtr{this}](
                 contentanalysis::ContentAnalysis::PrintAllowedResult aResponse)
                 MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA mutable {
-                  if (aResponse.mAllowed) {
+                  if (signal && signal->Aborted()) {
+                    self->ReleaseClonedPrint(
+                        aResponse.mCachedStaticDocumentBrowsingContext);
+                    done->Reject(NS_ERROR_ABORT, __func__);
+                  } else if (aResponse.mAllowed) {
                     self->PrintWithNoContentAnalysis(
                             aPrintSettings, false,
-                            aResponse.mCachedStaticDocumentBrowsingContext)
+                            aResponse.mCachedStaticDocumentBrowsingContext,
+                            signal)
                         ->ChainTo(done.forget(), __func__);
                   } else {
                     // Since we are not doing the second print in this case,
@@ -1177,7 +1209,7 @@ RefPtr<PrintPromise> CanonicalBrowsingContext::Print(
             });
     return done;
   }
-  return PrintWithNoContentAnalysis(aPrintSettings, false, nullptr);
+  return PrintWithNoContentAnalysis(aPrintSettings, false, nullptr, aSignal);
 }
 
 void CanonicalBrowsingContext::ReleaseClonedPrint(
@@ -1191,7 +1223,8 @@ void CanonicalBrowsingContext::ReleaseClonedPrint(
 
 RefPtr<PrintPromise> CanonicalBrowsingContext::PrintWithNoContentAnalysis(
     nsIPrintSettings* aPrintSettings, bool aForceStaticDocument,
-    const MaybeDiscardedBrowsingContext& aCachedStaticDocument) {
+    const MaybeDiscardedBrowsingContext& aCachedStaticDocument,
+    AbortSignal* aSignal) {
   auto promise = MakeRefPtr<PrintPromise::Private>(__func__);
   auto listener = MakeRefPtr<PrintListenerAdapter>(promise);
   if (IsInProcess()) {
@@ -1257,6 +1290,15 @@ RefPtr<PrintPromise> CanonicalBrowsingContext::PrintWithNoContentAnalysis(
   }
 
   remotePrintJob->RegisterListener(listener);
+
+  if (aSignal) {
+    auto follower = MakeRefPtr<PrintAbortFollower>(remotePrintJob);
+    follower->Follow(aSignal);
+    promise->Then(GetMainThreadSerialEventTarget(), __func__,
+                  [follower](const PrintPromise::ResolveOrRejectValue&) {
+                    follower->Unfollow();
+                  });
+  }
 
   if (!aCachedStaticDocument.IsNullOrDiscarded()) {
     // There is no cloned static browsing context that

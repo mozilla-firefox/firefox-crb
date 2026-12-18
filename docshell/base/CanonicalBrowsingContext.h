@@ -50,6 +50,7 @@ class DocumentLoadListener;
 
 namespace dom {
 
+class AbortSignal;
 class BrowserParent;
 class BrowserBridgeParent;
 class PermissionsPolicy;
@@ -150,12 +151,15 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   using PrintPromise =
       MozPromise<MaybeDiscardedBrowsingContext, nsresult, false>;
-  MOZ_CAN_RUN_SCRIPT RefPtr<PrintPromise> Print(nsIPrintSettings*);
+  MOZ_CAN_RUN_SCRIPT RefPtr<PrintPromise> Print(nsIPrintSettings*,
+                                                AbortSignal* aSignal);
   MOZ_CAN_RUN_SCRIPT already_AddRefed<Promise> PrintJS(nsIPrintSettings*,
+                                                       AbortSignal* aSignal,
                                                        ErrorResult&);
   MOZ_CAN_RUN_SCRIPT RefPtr<PrintPromise> PrintWithNoContentAnalysis(
       nsIPrintSettings* aPrintSettings, bool aForceStaticDocument,
-      const MaybeDiscardedBrowsingContext& aClonedStaticBrowsingContext);
+      const MaybeDiscardedBrowsingContext& aClonedStaticBrowsingContext,
+      AbortSignal* aSignal);
   MOZ_CAN_RUN_SCRIPT void ReleaseClonedPrint(
       const MaybeDiscardedBrowsingContext& aClonedStaticBrowsingContext);
 
