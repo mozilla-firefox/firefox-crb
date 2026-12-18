@@ -15,7 +15,7 @@ describe("Smartbar Ask row and query", () => {
 
   // Arrowing down to an "Ask" row in the smartbar should not delete the typed
   // query.
-  it("keeps the query after arrowing back to the Ask row", async () => {
+  it("keeps the query after arrowing to the Ask row", async () => {
     await promiseSmartbarSuggestionsOpen(browser, () =>
       typeInSmartbar(browser, QUERY)
     );
@@ -25,23 +25,15 @@ describe("Smartbar Ask row and query", () => {
       smartbar.querySelector(".urlbarView-row[selected]")?.getAttribute("type");
     Assert.equal(
       selectedType(),
-      "ai_chat",
-      "Initial selection should be the AI_CHAT heuristic row"
+      "search",
+      "Search is the heuristic row on New Tab"
     );
 
-    // ArrowDown away from AI_CHAT to the next row.
-    EventUtils.synthesizeKey("KEY_ArrowDown", {}, browser.contentWindow);
-    await waitForChange(
-      smartbar,
-      () => selectedType() !== "ai_chat",
-      "Selection should move away from ai_chat"
-    );
-    // ArrowDown again to wrap back to the AI_CHAT row.
     EventUtils.synthesizeKey("KEY_ArrowDown", {}, browser.contentWindow);
     await waitForChange(
       smartbar,
       () => selectedType() === "ai_chat",
-      "Selection should wrap back to ai_chat"
+      "Selection should move to ai_chat"
     );
 
     Assert.equal(
@@ -127,7 +119,7 @@ describe("Smartbar Ask row and query", () => {
         "Blurring should not discard the query"
       );
 
-      await submitSmartbar(browser, { useButton: true, action: null });
+      await submitSmartbar(browser, { useButton: true });
 
       await mock.engine.captureRequest({ purpose: "chat" });
       Assert.equal(
@@ -203,30 +195,7 @@ describe("Smartbar Ask row and query", () => {
       );
     });
 
-    describe("when the intent is search", () => {
-      beforeEach(() => {
-        // Return "search" intent so the "ask" row is not a heuristic result.
-        gIntentEngineStub.resolves({
-          run() {
-            return [
-              { label: "search", score: 0.95 },
-              { label: "chat", score: 0.05 },
-            ];
-          },
-        });
-      });
-
-      afterEach(() => {
-        gIntentEngineStub.resolves({
-          run() {
-            return [
-              { label: "chat", score: 0.95 },
-              { label: "search", score: 0.05 },
-            ];
-          },
-        });
-      });
-
+    describe("when search is the default", () => {
       it("submits the query when Enter picks the Ask row", async () => {
         const query = "test";
         await promiseSmartbarSuggestionsOpen(browser, () =>
