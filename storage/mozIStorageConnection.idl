@@ -262,6 +262,22 @@ interface mozIStorageConnection : mozIStorageAsyncConnection {
   [noscript] void disableCheckpointOnClose();
 
   /**
+   * While deferred, the automatic WAL checkpoint set with
+   * PRAGMA wal_autocheckpoint doesn't run after a commit; the connection only
+   * remembers whether one became due. A checkpoint syncs according to the
+   * synchronous setting of the connection that runs it and carries the frames
+   * of all earlier transactions, so a caller that commits with
+   * PRAGMA synchronous = OFF defers it until the setting has been restored.
+   * Don't change wal_autocheckpoint while deferred.
+   *
+   * @param aDefer
+   *        Whether to defer automatic checkpoints from now on.
+   * @return whether a deferred checkpoint is due. Only true when aDefer is
+   *         false; the caller then runs PRAGMA wal_checkpoint itself.
+   */
+  [noscript] boolean deferWalAutoCheckpoint(in boolean aDefer);
+
+  /**
    * Get quota objects.
    *
    * @param[out] aDatabaseQuotaObject
