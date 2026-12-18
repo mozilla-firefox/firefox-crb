@@ -42,11 +42,13 @@ class TemporaryExtensionDetail extends PureComponent {
     return Localized(
       {
         id: "about-debugging-tmp-extension-temporary-id",
-        a: dom.a({
-          className: "qa-temporary-id-link",
-          href: TEMP_ID_DOC_URL,
-          target: "_blank",
-        }),
+        elems: {
+          a: dom.a({
+            className: "qa-temporary-id-link",
+            href: TEMP_ID_DOC_URL,
+            target: "_blank",
+          }),
+        },
       },
       dom.div({
         className: "qa-temporary-id-message",
