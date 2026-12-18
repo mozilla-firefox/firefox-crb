@@ -415,8 +415,13 @@ class DefaultTabManagerController(
 
     override fun handleDeleteSelectedTabsClicked() {
         val tabs = tabsTrayStore.state.mode.selectedTabs
+        val tabGroups = tabsTrayStore.state.mode.selectedTabGroups
+        val tabCount = (tabs.map { it.id } + tabGroups.flatMap { group -> group.tabs.map { it.id } }).toSet().size
 
-        TabsTray.closeSelectedTabs.record(TabsTray.CloseSelectedTabsExtra(tabCount = tabs.size))
+        TabsTray.closeSelectedTabs.record(TabsTray.CloseSelectedTabsExtra(tabCount = tabCount))
+        if (tabGroups.isNotEmpty()) {
+            TabsTray.closeSelectedTabGroups.record(TabsTray.CloseSelectedTabGroupsExtra(tabGroupCount = tabGroups.size))
+        }
 
         deleteMultipleTabs(tabs)
 
