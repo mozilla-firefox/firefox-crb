@@ -156,6 +156,32 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   Maybe<uint32_t> mImageProgramClipMask;
   Maybe<uint32_t> mImageProgramClipBounds;
   Maybe<uint32_t> mImageProgramTexMode;
+  // Program, vertex array and instance buffer used to draw many solid color
+  // quads (such as lines) with a single instanced draw call.
+  RefPtr<WebGLProgram> mLineProgram;
+  Maybe<uint32_t> mLineProgramViewport;
+  Maybe<uint32_t> mLineProgramClipBounds;
+  Maybe<uint32_t> mLineProgramClipMask;
+  RefPtr<WebGLVertexArray> mLineVertexArray;
+  RefPtr<WebGLBuffer> mLineInstanceBuffer;
+  bool mLineProgramInit = false;
+  struct LineProgramUniformState {
+    Maybe<Array<float, 2>> mViewport;
+    Maybe<Array<float, 4>> mClipBounds;
+  } mLineProgramUniformState;
+  struct LineInstance {
+    float mTransform[6];
+    float mColor[4];
+  };
+  // Pending instances that were not yet submitted to the GPU.
+  std::vector<LineInstance> mLineBatch;
+  struct QueuedLine {
+    Matrix mRectXform;
+    Matrix mTransform;
+    DeviceColor mColor;
+    DrawOptions mOptions;
+  };
+  std::vector<QueuedLine> mQueuedLines;
   RefPtr<WebGLProgram> mBlurProgram;
   Maybe<uint32_t> mBlurProgramViewport;
   Maybe<uint32_t> mBlurProgramTransform;
@@ -322,6 +348,20 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
                         const Array<T, N>& aData, Maybe<Array<T, N>>& aCached);
 
   void SetProgram(const RefPtr<WebGLProgram>& aProgram);
+
+  static constexpr size_t kMaxLineBatch = 2048;
+  static constexpr size_t kMinInstancedLines = 4;
+  void CreateLineProgram();
+  // Queues a solid color unit rect mapped by aRectXform for batched drawing.
+  // Returns false if the draw is not eligible and must use DrawRectAccel.
+  bool BatchLine(const Matrix& aRectXform, const Pattern& aPattern,
+                 const DrawOptions& aOptions);
+  void FlushLineBatch() {
+    if (!mLineBatch.empty()) {
+      FlushLineBatchImpl();
+    }
+  }
+  void FlushLineBatchImpl();
   void SetImageProgram(bool aTexMode = true);
   void SetSolidColorProgram();
 
@@ -334,7 +374,10 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void RestoreCurrentTarget(const RefPtr<WebGLTexture>& aClipMask = nullptr);
 
   // Reset the current target.
-  void ClearTarget() { mCurrentTarget = nullptr; }
+  void ClearTarget() {
+    FlushLineBatch();
+    mCurrentTarget = nullptr;
+  }
   // Reset the last used texture to force binding next use.
   void ClearLastTexture(bool aFullClear = false);
 

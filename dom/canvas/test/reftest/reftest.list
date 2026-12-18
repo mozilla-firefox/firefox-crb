@@ -255,3 +255,16 @@ skip-if(isDebugBuild) == draw-large-image.html draw-large-image-ref.html
 == 2074107-1.html 2074107-1-ref.html
 == 2082349-1.html 2082349-1-ref.html
 == 2094571-1.html 2094571-1-ref.html
+
+# Canvas2D accelerated line batching
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?basic batch-lines.html?basic&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?global-alpha batch-lines.html?global-alpha&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?many batch-lines.html?many&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?clip-rect batch-lines.html?clip-rect&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?clip-path batch-lines.html?clip-path&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?interleave-fill batch-lines.html?interleave-fill&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?interleave-composite batch-lines.html?interleave-composite&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?interleave-path batch-lines.html?interleave-path&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?clear batch-lines.html?clear&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?large-opaque batch-lines.html?large-opaque&ref
+fuzzy(0-2,0-300) pref(gfx.canvas.accelerated.batch-lines,true) == batch-lines.html?reuse-canvas batch-lines.html?reuse-canvas&ref
