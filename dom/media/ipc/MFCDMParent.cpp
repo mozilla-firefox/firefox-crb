@@ -580,6 +580,16 @@ MFCDMParent::MFCDMParent(const nsAString& aKeySystem,
   RETURN_VOID_IF_FAILED(GetOrCreateFactory(mKeySystem, mFactory));
 }
 
+bool MFCDMParent::ShouldInjectErrorForTesting() {
+  ASSERT_CDM_ACCESS_ON_MANAGER_THREAD();
+  if (mInjectedErrorsForTesting >=
+      StaticPrefs::media_wmf_media_engine_test_inject_error_count()) {
+    return false;
+  }
+  mInjectedErrorsForTesting++;
+  return true;
+}
+
 void MFCDMParent::OnHardwareContextReset() {
   ASSERT_CDM_ACCESS_ON_MANAGER_THREAD();
   MFCDM_PARENT_LOG("OnHardwareContextReset");
