@@ -25,6 +25,23 @@
     --trustpanel-card-border-color: var(--border-color);
     --trustpanel-card-divider-color: var(--border-color);
   }
+
+  @media (prefers-contrast) {
+    --trustpanel-inner-border: var(--border-width) solid currentColor;
+    --trustpanel-inner-warning-border: var(--border-width) solid currentColor;
+  }
+
+  @media (forced-colors) {
+    --trustpanel-graphic-bg: var(--background-color-canvas);
+    --trustpanel-highlight-bg: var(--background-color-canvas);
+    --trustpanel-warning-bg: var(--background-color-canvas);
+    --trustpanel-inner-border: var(--border-width) solid var(--border-color-interactive);
+    --trustpanel-inner-warning-border: var(--border-width) solid var(--border-color-interactive);
+    --trustpanel-redesign-overlay: transparent;
+    --trustpanel-redesign-gradient-start: transparent;
+    --trustpanel-redesign-gradient-end: transparent;
+    --trustpanel-redesign-bg-disabled: var(--background-color-canvas);
+  }
 }
 
 /* On the tinted cards (violet for enabled, box-info for disabled) the border
@@ -33,6 +50,11 @@
   @media -moz-pref("browser.nova.enabled") {
     --trustpanel-card-border-color: light-dark(color-mix(in srgb, black 6%, transparent), color-mix(in srgb, white 12%, transparent));
     --trustpanel-card-divider-color: light-dark(color-mix(in srgb, black 12%, transparent), color-mix(in srgb, white 12%, transparent));
+
+    @media (forced-colors) {
+      --trustpanel-card-border-color: var(--border-color-interactive);
+      --trustpanel-card-divider-color: var(--border-color-interactive);
+    }
   }
 }
 
@@ -749,6 +771,13 @@
 }
 /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
+@media (forced-colors) {
+  #protections-popup[milestone] #protections-popup-milestones-illustration {
+    fill: var(--icon-color);
+    stroke: var(--icon-color);
+  }
+}
+
 .permission-popup-section {
   padding-bottom: 12px;
 }
@@ -1125,6 +1154,10 @@
 
 #trustpanel-blocker-section-header span {
   color: var(--color-accent-primary);
+
+  @media (forced-colors) {
+    color: var(--text-color);
+  }
 }
 
 .trustpanel-blocker-section[hidden] + toolbarseparator {
@@ -1145,6 +1178,11 @@
     padding: 0;
     border-radius: 0;
     background: none;
+  }
+
+  @media (forced-colors) {
+    background: var(--background-color-canvas);
+    border: var(--border-width) solid var(--border-color-interactive);
   }
 }
 
@@ -1284,6 +1322,11 @@
   #trustpanel-popup[tracking-protection="disabled"] & {
     background: var(--trustpanel-redesign-bg-disabled);
   }
+
+  @media (forced-colors) {
+    background: var(--background-color-canvas);
+    border-color: var(--border-color-interactive);
+  }
 }
 
 #trustpanel-graphic-section-inner-redesign {
@@ -1419,6 +1462,10 @@
 
   span {
     color: var(--color-accent-primary);
+
+    @media (forced-colors) {
+      color: var(--text-color);
+    }
   }
 }
 
