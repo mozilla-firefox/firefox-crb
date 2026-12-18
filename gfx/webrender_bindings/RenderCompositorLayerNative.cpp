@@ -26,6 +26,15 @@
 #  include "mozilla/webrender/RenderLinuxTextureHost.h"
 #endif
 
+#ifdef MOZ_WIDGET_ANDROID
+#  include <memory>
+
+#  include "mozilla/java/GeckoSurfaceTextureWrappers.h"
+#  include "mozilla/layers/Fence.h"
+#  include "mozilla/layers/NativeLayerAndroid.h"
+#  include "mozilla/widget/AndroidCompositorWidget.h"
+#endif
+
 namespace mozilla::wr {
 
 extern LazyLogModule gRenderThreadLog;
@@ -351,18 +360,22 @@ void RenderCompositorLayerNative::AttachExternalImage(
 
 void RenderCompositorLayerNativeOGL::AttachExternalImage(
     wr::NativeSurfaceId aId, wr::ExternalImageId aExternalImage) {
+#ifdef MOZ_WIDGET_ANDROID
+  ReportFailure();
+#else
   RenderTextureHost* image =
       RenderThread::Get()->GetRenderTexture(aExternalImage);
 
   bool useGL = true;
-#if defined(MOZ_WAYLAND)
+#  if defined(MOZ_WAYLAND)
   // LinuxTextureHost doesn't use GL context for direct composition.
   useGL = !(image->AsRenderLinuxTextureHost() &&
             image->AsRenderLinuxTextureHost()->SupportsDirectComposition());
-#endif
+#  endif
   image->Lock(0, useGL ? mGL.get() : nullptr);
 
   RenderCompositorLayerNative::AttachExternalImage(aId, aExternalImage);
+#endif
 }
 
 void RenderCompositorLayerNative::DestroySurface(NativeSurfaceId aId) {
@@ -427,6 +440,29 @@ void RenderCompositorLayerNative::AddSurface(
 /* static */
 UniquePtr<RenderCompositor> RenderCompositorLayerNativeOGL::Create(
     const RefPtr<widget::CompositorWidget>& aWidget, nsACString& aError) {
+#ifdef MOZ_WIDGET_ANDROID
+  // Returning nullptr lets RenderCompositor::Create() fall back to another
+  // compositor. This one needs an EGL context, native fence syncs to track the
+  // GPU work of each frame, and a surface pool for that context.
+  RefPtr<gl::GLContext> gl = RenderThread::Get()->SingletonGL(aError);
+  if (!gl || gl->GetContextType() != gl::GLContextType::EGL ||
+      !gl->MakeCurrent()) {
+    return nullptr;
+  }
+  auto* egl = gl::GLContextEGL::Cast(gl)->mEgl.get();
+  if (!egl->IsExtensionSupported(gl::EGLExtension::KHR_fence_sync) ||
+      !egl->IsExtensionSupported(gl::EGLExtension::ANDROID_native_fence_sync)) {
+    return nullptr;
+  }
+  auto pool = RenderThread::Get()->SharedSurfacePool();
+  if (!pool || !pool->GetHandleForGL(gl)) {
+    return nullptr;
+  }
+  RefPtr<layers::NativeLayerRootAndroid> root =
+      new layers::NativeLayerRootAndroid();
+  return std::make_unique<RenderCompositorLayerNativeOGL>(aWidget,
+                                                          std::move(gl), root);
+#else
   RefPtr<gl::GLContext> gl = RenderThread::Get()->SingletonGL();
   if (!gl) {
     gl = gl::GLContextProvider::CreateForCompositorWidget(
@@ -440,6 +476,7 @@ UniquePtr<RenderCompositor> RenderCompositorLayerNativeOGL::Create(
   }
   return std::make_unique<RenderCompositorLayerNativeOGL>(aWidget,
                                                           std::move(gl));
+#endif
 }
 
 RenderCompositorLayerNativeOGL::RenderCompositorLayerNativeOGL(
@@ -447,9 +484,24 @@ RenderCompositorLayerNativeOGL::RenderCompositorLayerNativeOGL(
     RefPtr<gl::GLContext>&& aGL, layers::NativeLayerRoot* aRoot)
     : RenderCompositorLayerNative(aWidget, aGL, aRoot), mGL(aGL) {
   MOZ_ASSERT(mGL);
+#ifdef MOZ_WIDGET_ANDROID
+  mAndroidRoot = static_cast<layers::NativeLayerRootAndroid*>(aRoot);
+  MOZ_ASSERT(mAndroidRoot);
+  // The initial WebRender clear color on Android, used until it is set.
+  mAndroidRoot->SetClearColor(gfx::DeviceColor(1.0f, 1.0f, 1.0f, 1.0f));
+#endif
 }
 
 RenderCompositorLayerNativeOGL::~RenderCompositorLayerNativeOGL() {
+#ifdef MOZ_WIDGET_ANDROID
+  // Do not report errors to the RenderThread while being destroyed.
+  mFailed = true;
+  CancelFrame();
+  mAndroidRoot->Shutdown();
+  if (MakeCurrent()) {
+    java::GeckoSurfaceTexture::DestroyUnused((int64_t)gl());
+  }
+#endif
   if (!mGL->MakeCurrent()) {
     gfxCriticalNote
         << "Failed to make render context current during destroying.";
@@ -472,7 +524,17 @@ bool RenderCompositorLayerNativeOGL::InitDefaultFramebuffer() {
   return true;
 }
 
-void RenderCompositorLayerNativeOGL::DoSwap() { InsertFrameDoneSync(); }
+void RenderCompositorLayerNativeOGL::DoSwap() {
+#ifdef MOZ_WIDGET_ANDROID
+  mFrameInProgress = false;
+  mGPUFrames.BeginSubmit(mLatestRenderFrameId);
+  if (CollectUnusedBuffersAndMakeCurrent() && !mGPUFrames.EndSubmit(mGL)) {
+    ReportFailure();
+  }
+#else
+  InsertFrameDoneSync();
+#endif
+}
 
 void RenderCompositorLayerNativeOGL::DoFlush() {
   if (mGL->GetContextType() == gl::GLContextType::EGL) {
@@ -573,5 +635,190 @@ void RenderCompositorLayerNativeOGL::PresentSwapChain(
 
   UnbindNativeLayer();
 }
+
+#ifdef MOZ_WIDGET_ANDROID
+void RenderCompositorLayerNativeOGL::ReportFailure() {
+  if (mFailed) {
+    return;
+  }
+  mFailed = true;
+  RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
+}
+
+bool RenderCompositorLayerNativeOGL::MakeCurrent() {
+  // Layers are rendered into AHardwareBuffers, so no window surface is bound.
+  gl::GLContextEGL::Cast(mGL)->SetEGLSurfaceOverride(EGL_NO_SURFACE);
+  return mGL->MakeCurrent();
+}
+
+bool RenderCompositorLayerNativeOGL::CollectUnusedBuffersAndMakeCurrent() {
+  mSurfacePoolHandle->AsSurfacePoolHandleAndroid()->CollectUnusedBuffers();
+  // Collecting buffers may select another context.
+  if (!MakeCurrent() || mGL->IsContextLost()) {
+    ReportFailure();
+    return false;
+  }
+  return true;
+}
+
+bool RenderCompositorLayerNativeOGL::IsPaused() {
+  return mAndroidRoot->IsPaused();
+}
+
+bool RenderCompositorLayerNativeOGL::BeginFrame() {
+  mRetry = false;
+  if (IsPaused() || mFailed) {
+    return false;
+  }
+  // Retire the frames that the GPU has finished; this can also fail.
+  GetLastCompletedFrameId();
+  if (mFailed) {
+    return false;
+  }
+  // Too many frames in flight is not an error: ask the RenderThread to retry
+  // later. An error of the root is reported instead.
+  if (!mAndroidRoot->CanDraw() ||
+      mGPUFrames.PendingCount() >= kMaxPendingGPUFrames) {
+    if (mAndroidRoot->HasFailed()) {
+      ReportFailure();
+    } else {
+      mRetry = true;
+    }
+    return false;
+  }
+  if (!CollectUnusedBuffersAndMakeCurrent() ||
+      !RenderCompositorLayerNative::BeginFrame()) {
+    return false;
+  }
+  // Destroying surface textures may select another GL context.
+  java::GeckoSurfaceTexture::DestroyUnused((int64_t)gl());
+  if (!MakeCurrent()) {
+    return false;
+  }
+  mFrameInProgress = true;
+  return true;
+}
+
+void RenderCompositorLayerNativeOGL::CancelFrame() {
+  // Wait for the GL commands already issued for this frame, so that the
+  // buffers and textures that they use can be released.
+  if (mFrameInProgress) {
+    FinishReads();
+    mFrameInProgress = false;
+  }
+  mCurrentlyBoundNativeLayer = nullptr;
+  mAndroidRoot->CancelFrame();
+  mAddedLayers.Clear();
+}
+
+void RenderCompositorLayerNativeOGL::Pause() {
+  CancelFrame();
+  mAndroidRoot->Pause();
+  mRequestFullRender = true;
+  mRetry = false;
+}
+
+bool RenderCompositorLayerNativeOGL::Resume() {
+  if (mFailed) {
+    return false;
+  }
+  Pause();
+  if (mFailed) {
+    return false;
+  }
+  // Give the widget one chance to replace the surface before requesting
+  // compositor recreation, like RenderCompositorEGL. The first failure only
+  // sets mHandlingNewSurfaceError; a failure while it is set is reported.
+  const auto fail = [this]() {
+    if (mHandlingNewSurfaceError) {
+      ReportFailure();
+    } else {
+      mHandlingNewSurfaceError = true;
+    }
+    return false;
+  };
+  if (!mWidget->OnResumeComposition()) {
+    return fail();
+  }
+  const auto surface = mWidget->AsAndroid()->GetEGLNativeWindow();
+  if (!surface || !mAndroidRoot->Resume(reinterpret_cast<jobject>(surface))) {
+    return fail();
+  }
+  mHandlingNewSurfaceError = false;
+  mRequestFullRender = true;
+  return true;
+}
+
+void RenderCompositorLayerNativeOGL::GetCompositorCapabilities(
+    CompositorCapabilities* aCaps) {
+  RenderCompositorLayerNative::GetCompositorCapabilities(aCaps);
+  aCaps->max_update_rects = 0;
+}
+
+void RenderCompositorLayerNativeOGL::GetWindowProperties(
+    WindowProperties* aProperties) {
+  RenderCompositorLayerNative::GetWindowProperties(aProperties);
+  // WebRender does not create external layers (or the rounded clips that only
+  // apply to them) when the window is in screenshot mode. It draws external
+  // surfaces into the content layer instead.
+  aProperties->enable_screenshot = true;
+}
+
+void RenderCompositorLayerNativeOGL::SetClearColor(wr::ColorF aColor) {
+  mAndroidRoot->SetClearColor(
+      gfx::DeviceColor(aColor.r, aColor.g, aColor.b, aColor.a));
+}
+
+void RenderCompositorLayerNativeOGL::CompositorEndFrame() {
+  // Present the layers of this frame. CommitToScreen() can also decline
+  // without failing, in which case the next frame is again a full render.
+  mAndroidRoot->SetLayers(mAddedLayers);
+  if (mAndroidRoot->CommitToScreen()) {
+    mRequestFullRender = false;
+  } else if (mAndroidRoot->HasFailed()) {
+    ReportFailure();
+  }
+  mSurfacePoolHandle->OnEndFrame();
+}
+
+void RenderCompositorLayerNativeOGL::CreateExternalSurface(NativeSurfaceId,
+                                                           bool) {
+  ReportFailure();
+}
+
+// Blocks until the GPU has finished all submitted GL work, so that the
+// buffers and textures that it uses can be released.
+bool RenderCompositorLayerNativeOGL::FinishReads() {
+  if (!MakeCurrent() || !mGPUFrames.Finish(mGL)) {
+    ReportFailure();
+    return false;
+  }
+  return true;
+}
+
+RenderedFrameId RenderCompositorLayerNativeOGL::GetLastCompletedFrameId() {
+  if (!mGPUFrames.Poll()) {
+    ReportFailure();
+  }
+  return mGPUFrames.CompletedId();
+}
+
+RenderedFrameId RenderCompositorLayerNativeOGL::UpdateFrameId() {
+  auto id = RenderCompositor::UpdateFrameId();
+  if (!mFailed) {
+    mGPUFrames.UpdateFrameId(id);
+  }
+  return id;
+}
+
+void RenderCompositorLayerNativeOGL::MaybeWaitingForPendingReadFence(
+    RenderTextureHost* aTexture) {
+  mGPUFrames.AddReadTexture(aTexture);
+}
+
+RefPtr<layers::Fence> RenderCompositorLayerNativeOGL::GetAndResetReadFence() {
+  return mGPUFrames.GetAndResetReadFence();
+}
+#endif
 
 }  // namespace mozilla::wr
