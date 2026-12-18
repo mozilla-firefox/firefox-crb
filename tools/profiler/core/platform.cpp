@@ -4758,7 +4758,7 @@ static void ScheduledDumpProgressEmitterThread(void* aArg) {
       stream << emitter->mProgress->Progress().ToDouble() << "\n";
     }
     // ~1s cadence (a consumer polls far less often), split into short steps so
-    // the join on the non-exit-after-dump path returns promptly once mDone set.
+    // the join returns promptly once mDone is set.
     for (int i = 0; i < 10 && !emitter->mDone; ++i) {
       PR_Sleep(PR_MillisecondsToInterval(100));
     }
@@ -5400,14 +5400,14 @@ void SamplerThread::Run() {
       profiler_save_profile_to_file_with_progress(scheduledDumpPath.get(),
                                                   dumpProgress);
       emitter.mDone = true;
+      if (emitterThread) {
+        PR_JoinThread(emitterThread);
+      }
       if (scheduledDumpExitAfter) {
         // The profile is fully written; exit now as requested. A caller parked
         // in profiler_wait_for_scheduled_dump() stays blocked on the mutex
         // until the process exits here, so it never runs its abort.
         AppShutdown::DoImmediateExit();
-      }
-      if (emitterThread) {
-        PR_JoinThread(emitterThread);
       }
     }
 
