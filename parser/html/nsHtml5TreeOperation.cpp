@@ -859,6 +859,7 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
       customElementDefinition && aFromParser != FROM_PARSER_FRAGMENT;
 
   // 20. Let parserDocument be the parser's Document.
+  Document* parserDocument = aBuilder->GetDocument();
 
   auto DoCreateElement = [&](HTMLContentCreatorFunction aCreator) -> Element* {
     // 22. Let element be the result of creating an element given document,
@@ -928,12 +929,16 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
   // 26. If willExecuteScript is true:
   if (willExecuteScript) {
     // 21.1. Increment document's throw-on-dynamic-markup-insertion counter.
-    // TODO(keithamus): ^ This increments parserDocument's counter.
     AutoSetThrowOnDynamicMarkupInsertionCounter
-        throwOnDynamicMarkupInsertionCounter(aBuilder->GetDocument());
+        throwOnDynamicMarkupInsertionCounter(document);
     // 21.2. If parserDocument is not document, then increment parserDocument's
     // throw-on-dynamic-markup-insertion counter.
-    // TODO(keithamus): ^
+    Maybe<AutoSetThrowOnDynamicMarkupInsertionCounter>
+        parserDocumentThrowOnDynamicMarkupInsertionCounter;
+    if (parserDocument != document) {
+      parserDocumentThrowOnDynamicMarkupInsertionCounter.emplace(
+          parserDocument);
+    }
     nsHtml5AutoPauseUpdate autoPauseContentUpdate(aBuilder);
     // 21.3. If the JavaScript execution context stack is empty, then perform a
     // microtask checkpoint.
@@ -948,7 +953,6 @@ static MOZ_NEVER_INLINE nsIContent* CreateHTMLElementWithRegistry(
     // 26.2. Invoke custom element reactions in queue.
     // 26.3. If parserDocument is not document, then decrement parserDocument's
     // throw-on-dynamic-markup-insertion counter.
-    // TODO(keithamus): ^
     // 26.4. Decrement document's throw-on-dynamic-markup-insertion counter.
     AutoCEReaction autoCEReaction(
         document->GetDocGroup()->CustomElementReactionsStack(), nullptr);
