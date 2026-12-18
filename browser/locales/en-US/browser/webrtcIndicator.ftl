@@ -39,6 +39,8 @@ webrtc-sharing-screen = You are sharing your entire screen.
 #   $sharedTab (String): The website in the tab that is being shared (e.g. www.mozilla.org)
 #   $sharingTab (String): The website that the tab is being shared with (e.g. meet.example.com)
 webrtc-sharing-tab = Sharing <a data-l10n-name="shared-tab">{ $sharedTab }</a> to <a data-l10n-name="sharing-tab">{ $sharingTab }</a>
+webrtc-sharing-tab-stop-button =
+    .label = Stop sharing
 webrtc-stop-sharing-button = Stop Sharing
 webrtc-microphone-unmuted =
     .title = Turn microphone off

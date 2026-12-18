@@ -822,3 +822,43 @@ add_task(async function testInfobarInEachWindow() {
   BrowserTestUtils.removeTab(tab);
   await doExperimentCleanup();
 });
+
+/**
+ * Tests that the stop sharing button of the infobar ends the tab share
+ * without switching tabs.
+ */
+add_task(async function testInfobarStopSharingButton() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.getusermedia.browser.enabled", true]],
+  });
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+  let browser = tab.linkedBrowser;
+  let sharedTab = await addTabToShare();
+
+  await shareTab(browser, sharedTab);
+  let otherTab = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+  let notification = await waitForSharedTabNotification(window, true);
+  let button = notification.buttonContainer.querySelector("moz-button");
+  await TestUtils.waitForCondition(
+    () => !button.disabled,
+    "Waiting for the button to be enabled"
+  );
+
+  button.click();
+  await waitForBeingShared(sharedTab, false);
+  await waitForSharedTabNotification(window, false);
+  await TestUtils.waitForCondition(
+    () => !browser.sharingState?.webRTC?.screen,
+    "Waiting for the tab doing the sharing to stop sharing"
+  );
+  is(gBrowser.selectedTab, otherTab, "The selected tab didn't change");
+
+  BrowserTestUtils.removeTab(otherTab);
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(tab);
+  await doExperimentCleanup();
+});
