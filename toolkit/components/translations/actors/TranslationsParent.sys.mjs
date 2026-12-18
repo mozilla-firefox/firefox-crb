@@ -28,13 +28,12 @@ const NEVER_TRANSLATE_LANGS_PREF =
   "browser.translations.neverTranslateLanguages";
 const MOST_RECENT_TARGET_LANGS_PREF =
   "browser.translations.mostRecentTargetLanguages";
-const TOPIC_NS_PREF_CHANGED = "nsPref:changed";
 const TOPIC_TRANSLATIONS_PREF_CHANGED = "translations:pref-changed";
 const TOPIC_TRANSLATIONS_ENABLED_STATE_CHANGED =
   "translations:enabled-state-changed";
 const TOPIC_MAYBE_UPDATE_USER_LANG_TAG =
   "translations:maybe-update-user-lang-tag";
-const TOPIC_APP_LOCALES_CHANGED = "intl:app-locales-changed";
+const TOPIC_WEB_LOCALES_CHANGED = "intl:web-locales-changed";
 const USE_LEXICAL_SHORTLIST_PREF = "browser.translations.useLexicalShortlist";
 
 /**
@@ -2522,16 +2521,6 @@ export class TranslationsParent extends JSWindowActorParent {
     }
 
     /**
-     * Observe the website language pref to invalidate the cached languages.
-     *
-     * @see {TranslationsParent.getWebContentLanguages}
-     */
-    Services.prefs.addObserver(
-      ACCEPT_LANGUAGES_PREF,
-      TranslationsParent.#observeStatic
-    );
-
-    /**
      * An observer for all other Translations-relevant pref changes.
      */
     Services.obs.addObserver(
@@ -2540,11 +2529,11 @@ export class TranslationsParent extends JSWindowActorParent {
     );
 
     /**
-     * An observer for if the application locales change.
+     * An observer for if the web content locales change.
      */
     Services.obs.addObserver(
       TranslationsParent.#observeStatic,
-      TOPIC_APP_LOCALES_CHANGED
+      TOPIC_WEB_LOCALES_CHANGED
     );
 
     TranslationsParent.#observingPrefs = true;
@@ -2720,17 +2709,8 @@ export class TranslationsParent extends JSWindowActorParent {
       data,
     });
     switch (topic) {
-      case TOPIC_APP_LOCALES_CHANGED: {
+      case TOPIC_WEB_LOCALES_CHANGED: {
         TranslationsParent.#invalidateUserSettingsLanguages();
-        break;
-      }
-      case TOPIC_NS_PREF_CHANGED: {
-        switch (data) {
-          case ACCEPT_LANGUAGES_PREF: {
-            TranslationsParent.#invalidateUserSettingsLanguages();
-            break;
-          }
-        }
         break;
       }
       case TOPIC_TRANSLATIONS_PREF_CHANGED: {
