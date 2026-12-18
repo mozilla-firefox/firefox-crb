@@ -600,7 +600,17 @@ void nsAccessibilityService::NotifyOfPossibleBoundsChange(
     return;
   }
   if (IPCAccessibilityActive()) {
-    document->QueueCacheUpdate(accessible, CacheDomain::Bounds);
+    uint64_t domains = CacheDomain::Bounds;
+    if (aContent->IsSVGElement(nsGkAtoms::svg)) {
+      if (nsIFrame* frame = accessible->GetFrame();
+          frame && frame->IsSVGOuterSVGFrame()) {
+        // The viewBox transform we cache for an outer <svg> depends on its
+        // size and its viewBox and preserveAspectRatio attributes, so it can
+        // change without a change to the transform style.
+        domains |= CacheDomain::TransformMatrix;
+      }
+    }
+    document->QueueCacheUpdate(accessible, domains);
   }
   MOZ_ASSERT(!aContent->IsText() || accessible->IsTextLeaf(),
              "A DOM Text node should only ever have a TextLeafAccessible");
