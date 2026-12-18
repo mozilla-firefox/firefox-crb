@@ -155,6 +155,14 @@ class LocaleService final : public mozILocaleService,
   void WebExposedLocalesChanged();
 
   /**
+   * Recomputes the accept-languages list, and notifies
+   * "intl:web-locales-changed" observers if it has changed.
+   */
+  void WebLocalesChanged();
+
+  void ReadAcceptLanguages(nsTArray<nsCString>& aRetVal);
+
+  /**
    * Returns whether the locale is RTL.
    */
   static bool IsLocaleRTL(const nsACString& aLocale);
@@ -197,6 +205,7 @@ class LocaleService final : public mozILocaleService,
   nsTArray<nsCString> mAvailableLocales;
   nsTArray<nsCString> mPackagedLocales;
   nsTArray<nsCString> mWebExposedLocales;
+  nsTArray<nsCString> mWebLocales;
   const bool mIsServer;
 
   static StaticRefPtr<LocaleService> sInstance;
