@@ -406,6 +406,7 @@ bool DCLayerTree::InitializeVideoOverlaySupport() {
   mDevice->QueryInterface((IDXGIDevice**)getter_AddRefs(dxgiDevice));
   dxgiDevice->GetAdapter(getter_AddRefs(adapter));
 
+  DXGI_FORMAT yuvOverlayFormat = DXGI_FORMAT_UNKNOWN;
   unsigned int i = 0;
   while (true) {
     RefPtr<IDXGIOutput> output;
@@ -439,35 +440,29 @@ bool DCLayerTree::InitializeVideoOverlaySupport() {
       info->mSupportsHardwareOverlayRGBA16F = true;
     }
 
-    if (!info->mSupportsHardwareOverlays &&
-        FlagsSupportsOverlays(info->mNv12OverlaySupportFlags)) {
-      // NV12 format is preferred if it's supported.
-      info->mOverlayFormatUsed = DXGI_FORMAT_NV12;
-      info->mSupportsHardwareOverlays = true;
+    // Prefer NV12 to YUY2 on this output.
+    if (FlagsSupportsOverlays(info->mNv12OverlaySupportFlags)) {
+      yuvOverlayFormat = DXGI_FORMAT_NV12;
+    } else if (FlagsSupportsOverlays(info->mYuy2OverlaySupportFlags)) {
+      yuvOverlayFormat = DXGI_FORMAT_YUY2;
     }
 
-    if (!info->mSupportsHardwareOverlays &&
-        FlagsSupportsOverlays(info->mYuy2OverlaySupportFlags)) {
-      // If NV12 isn't supported, fallback to YUY2 if it's supported.
-      info->mOverlayFormatUsed = DXGI_FORMAT_YUY2;
-      info->mSupportsHardwareOverlays = true;
-    }
-
-    // Early out after the first output that reports overlay support. All
+    // Early out after the first output that reports YUV overlay support. All
     // outputs are expected to report the same overlay support according to
     // Microsoft's WDDM documentation:
     // https://docs.microsoft.com/en-us/windows-hardware/drivers/display/multiplane-overlay-hardware-requirements
-    if (info->mSupportsHardwareOverlays) {
+    if (yuvOverlayFormat != DXGI_FORMAT_UNKNOWN) {
       break;
     }
   }
 
-  if (!StaticPrefs::gfx_webrender_dcomp_video_yuv_overlay_win_AtStartup()) {
-    info->mOverlayFormatUsed = DXGI_FORMAT_B8G8R8A8_UNORM;
-    info->mSupportsHardwareOverlays = false;
+  if (yuvOverlayFormat != DXGI_FORMAT_UNKNOWN &&
+      StaticPrefs::gfx_webrender_dcomp_video_yuv_overlay_win_AtStartup()) {
+    info->mOverlayFormatUsed = yuvOverlayFormat;
+    info->mYuvVideoOverlayEnabled = true;
   }
 
-  info->mSupportsOverlays = info->mSupportsHardwareOverlays;
+  info->mSupportsOverlays = info->mYuvVideoOverlayEnabled;
 
   // Check VpSuperResolution and VpAutoHDR support.
   const auto size = gfx::IntSize(100, 100);
@@ -1301,8 +1296,27 @@ bool DCLayerTree::SetVideoProcessorAutoHDR(bool aEnable) {
   return true;
 }
 
-bool DCLayerTree::SupportsHardwareOverlays() {
-  return sGpuOverlayInfo->mSupportsHardwareOverlays;
+bool DCLayerTree::IsYuvVideoOverlayEnabled() {
+  return sGpuOverlayInfo->mYuvVideoOverlayEnabled;
+}
+
+bool DCLayerTree::SupportsHardwareOverlayForFormat(DXGI_FORMAT aFormat) {
+  switch (aFormat) {
+    case DXGI_FORMAT_NV12:
+      return FlagsSupportsOverlays(sGpuOverlayInfo->mNv12OverlaySupportFlags);
+    case DXGI_FORMAT_YUY2:
+      return FlagsSupportsOverlays(sGpuOverlayInfo->mYuy2OverlaySupportFlags);
+    case DXGI_FORMAT_B8G8R8A8_UNORM:
+      return FlagsSupportsOverlays(sGpuOverlayInfo->mBgra8OverlaySupportFlags);
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+      return FlagsSupportsOverlays(
+          sGpuOverlayInfo->mRgb10a2OverlaySupportFlags);
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+      return FlagsSupportsOverlays(
+          sGpuOverlayInfo->mRgba16fOverlaySupportFlags);
+    default:
+      return false;
+  }
 }
 
 bool DCLayerTree::SupportsHardwareOverlayRGB10A2() {
@@ -1380,7 +1394,7 @@ static layers::OverlaySupportType FlagsToOverlaySupportType(
 layers::OverlayInfo DCLayerTree::GetOverlayInfo() {
   layers::OverlayInfo info;
 
-  info.mSupportsOverlays = sGpuOverlayInfo->mSupportsHardwareOverlays;
+  info.mSupportsOverlays = sGpuOverlayInfo->mYuvVideoOverlayEnabled;
   info.mNv12Overlay =
       FlagsToOverlaySupportType(sGpuOverlayInfo->mNv12OverlaySupportFlags,
                                 /* aSoftwareOverlaySupported */ false);
@@ -2348,54 +2362,26 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
   gfx::Matrix transform = aTransform;
   const bool isDRM = mRenderTextureHost->IsFromDRMSource();
 
-  // When video is rendered to axis aligned integer rectangle, video scaling
-  // could be done by VideoProcessor
-  bool scaleVideoAtVideoProcessor = false;
-  if (StaticPrefs::gfx_webrender_dcomp_video_vp_scaling_win_AtStartup() &&
-      aTransform.PreservesAxisAlignedRectangles() &&
-      !aTransform.HasNegativeScaling()) {
-    gfx::Size scaledSize = gfx::Size(mVideoSize) * aTransform.ScaleFactors();
-    gfx::IntSize size(int32_t(std::round(scaledSize.width)),
-                      int32_t(std::round(scaledSize.height)));
-    if (gfx::FuzzyEqual(scaledSize.width, size.width, 0.1f) &&
-        gfx::FuzzyEqual(scaledSize.height, size.height, 0.1f)) {
-      scaleVideoAtVideoProcessor = true;
-      swapChainSize = size;
-    }
-  }
-
-  if (scaleVideoAtVideoProcessor) {
-    // 4:2:2 subsampled formats like YUY2 must have an even width, and 4:2:0
-    // subsampled formats like NV12 must have an even width and height.
-    if (swapChainSize.width % 2 == 1) {
-      swapChainSize.width += 1;
-    }
-    if (swapChainSize.height % 2 == 1) {
-      swapChainSize.height += 1;
-    }
-    transform = gfx::Matrix::Translation(aTransform.GetTranslation());
-  }
-
-  if (!mDCLayerTree->EnsureVideoProcessor(mVideoSize, swapChainSize)) {
-    gfxCriticalNote << "EnsureVideoProcessor Failed";
-    return false;
-  }
-
-  MOZ_ASSERT(mDCLayerTree->GetVideoContext());
-  MOZ_ASSERT(mDCLayerTree->GetVideoProcessor());
-
-  const UINT vendorId = GetVendorId(mDCLayerTree->GetVideoDevice());
-  const bool driverSupportsAutoHDR =
-      GetVpAutoHDRSupported(vendorId, mDCLayerTree->GetVideoContext(),
-                            mDCLayerTree->GetVideoProcessor());
   const bool contentIsHDR = mContentIsHDR;
   const bool monitorIsHDR =
       gfx::DeviceManagerDx::Get()->WindowHDREnabled(mDCLayerTree->GetHwnd());
   const bool powerIsCharging = RenderThread::Get()->GetPowerIsCharging();
 
-  bool useVpAutoHDR = gfx::gfxVars::WebRenderOverlayVpAutoHDR() &&
-                      !contentIsHDR && monitorIsHDR && driverSupportsAutoHDR &&
-                      powerIsCharging && !mVpAutoHDRFailed;
+  bool driverSupportsAutoHDR = false;
+  if (gfx::gfxVars::WebRenderOverlayVpAutoHDR() && !contentIsHDR &&
+      monitorIsHDR && powerIsCharging && !mVpAutoHDRFailed) {
+    // The driver query needs a video processor before we know the swap chain
+    // format and output size.
+    if (!mDCLayerTree->EnsureVideoProcessor(mVideoSize, mVideoSize)) {
+      gfxCriticalNote << "EnsureVideoProcessor Failed";
+      return false;
+    }
+    const UINT vendorId = GetVendorId(mDCLayerTree->GetVideoDevice());
+    driverSupportsAutoHDR =
+        GetVpAutoHDRSupported(vendorId, mDCLayerTree->GetVideoContext(),
+                              mDCLayerTree->GetVideoProcessor());
+  }
+  bool useVpAutoHDR = driverSupportsAutoHDR;
 
   const bool contentIsHLG =
       mRenderTextureHost->AsRenderDXGITextureHost()->GetTransferFunction() ==
@@ -2424,8 +2410,45 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
     PROFILER_MARKER_TEXT("DCSurfaceVideo", GRAPHICS, {}, str);
   }
 
+  // Recompute the swap chain size and transform before preparing the processor
+  // for the selected format, including when creation falls back to another.
+  auto prepareVideoProcessorForSwapChainFormat =
+      [&](DXGI_FORMAT aFormat) -> bool {
+    swapChainSize = mVideoSize;
+    transform = aTransform;
+
+    // Recreating a large scaled swap chain can flicker on hardware that lacks
+    // overlay support for its format, so only scale when it is supported.
+    if (StaticPrefs::gfx_webrender_dcomp_video_vp_scaling_win_AtStartup() &&
+        mDCLayerTree->SupportsHardwareOverlayForFormat(aFormat) &&
+        aTransform.PreservesAxisAlignedRectangles() &&
+        !aTransform.HasNegativeScaling()) {
+      const gfx::Size scaledSize =
+          gfx::Size(mVideoSize) * aTransform.ScaleFactors();
+      const gfx::IntSize size(int32_t(std::round(scaledSize.width)),
+                              int32_t(std::round(scaledSize.height)));
+      if (gfx::FuzzyEqual(scaledSize.width, size.width, 0.1f) &&
+          gfx::FuzzyEqual(scaledSize.height, size.height, 0.1f)) {
+        // Allow for swap chain formats that require even dimensions.
+        swapChainSize.width = size.width + size.width % 2;
+        swapChainSize.height = size.height + size.height % 2;
+        transform = gfx::Matrix::Translation(aTransform.GetTranslation());
+      }
+    }
+
+    if (!mDCLayerTree->EnsureVideoProcessor(mVideoSize, swapChainSize)) {
+      gfxCriticalNote << "EnsureVideoProcessor Failed";
+      return false;
+    }
+    return true;
+  };
+
   auto swapChainFormat =
       GetSwapChainFormat(useVpAutoHDR, useHDRRGB10A2, useHDRRGBA16F);
+  if (!prepareVideoProcessorForSwapChainFormat(swapChainFormat)) {
+    return false;
+  }
+
   if (!mVideoSwapChain || mSwapChainSize != swapChainSize || mIsDRM != isDRM ||
       mUseVpAutoHDR != useVpAutoHDR || mSwapChainFormat != swapChainFormat) {
     needsToPresent = true;
@@ -2446,6 +2469,10 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
         ReleaseDecodeSwapChainResources();
         swapChainFormat =
             GetSwapChainFormat(useVpAutoHDR, useHDRRGB10A2, useHDRRGBA16F);
+        if (!prepareVideoProcessorForSwapChainFormat(swapChainFormat)) {
+          return false;
+        }
+        mSwapChainSize = swapChainSize;
 
         gfxCriticalNote << "Fallback to RGB SwapChain";
       }
@@ -2465,6 +2492,11 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
       useVpAutoHDR = false;
       swapChainFormat =
           GetSwapChainFormat(useVpAutoHDR, useHDRRGB10A2, useHDRRGBA16F);
+      if (!prepareVideoProcessorForSwapChainFormat(swapChainFormat)) {
+        return false;
+      }
+      mSwapChainSize = swapChainSize;
+
       nsPrintfCString str(
           "Creating video swapchain for RGB as DXGI format %d after fallback "
           "from VpAutoHDR",
@@ -2627,7 +2659,7 @@ DXGI_FORMAT DCSurfaceVideo::GetSwapChainFormat(bool aUseVpAutoHDR,
   if (aUseRGBA16F) {
     return DXGI_FORMAT_R16G16B16A16_FLOAT;
   }
-  if (mFailedYuvSwapChain || !mDCLayerTree->SupportsHardwareOverlays()) {
+  if (mFailedYuvSwapChain || !mDCLayerTree->IsYuvVideoOverlayEnabled()) {
     return DXGI_FORMAT_B8G8R8A8_UNORM;
   }
   return mDCLayerTree->GetOverlayFormatForSDR();
