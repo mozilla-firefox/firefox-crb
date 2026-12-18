@@ -65,7 +65,17 @@ export class TabSharingInfobar {
       let notification = await gNotificationBox.appendNotification(
         NOTIFICATION_VALUE,
         { priority: gNotificationBox.PRIORITY_INFO_MEDIUM },
-        null,
+        [
+          {
+            "l10n-id": "webrtc-sharing-tab-stop-button",
+            primary: true,
+            callback: () => {
+              this.stopSharing();
+              // The bar is removed once the share has actually ended.
+              return true;
+            },
+          },
+        ],
         false,
         false
       );
@@ -95,6 +105,20 @@ export class TabSharingInfobar {
       message.append(link);
     }
     return message;
+  }
+
+  /**
+   * Ends the tab share the notification bar is about, without switching to
+   * the tab doing the sharing.
+   */
+  stopSharing() {
+    let share = this.#share;
+    if (share) {
+      lazy.webrtcUI.clearPermissionsAndStopSharing(
+        ["screen"],
+        share.sharingBrowser
+      );
+    }
   }
 
   #removeNotification() {

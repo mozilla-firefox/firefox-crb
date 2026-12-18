@@ -177,3 +177,66 @@ add_task(async function testSharingEndsWhileAppending() {
   BrowserTestUtils.removeTab(sharedTab);
   await doExperimentCleanup();
 });
+
+/**
+ * Tests that the infobar's button stops the share of the tab doing the
+ * sharing, and leaves the selected tab alone.
+ */
+add_task(async function testStopSharingButton() {
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let stopStub = sinon.stub(webrtcUI, "clearPermissionsAndStopSharing");
+  let selectedTab = gBrowser.selectedTab;
+  let sharingTab = await addTab("https://example.com/");
+  let sharedTab = await addTab("https://example.org/");
+  let otherWin = await BrowserTestUtils.openNewBrowserWindow();
+
+  setSharedTabs(stub, [sharedTab], sharingTab);
+  await waitForInfobar(window, true);
+  let infobar = await waitForInfobar(otherWin, true);
+  let button = infobar.buttonContainer.querySelector("moz-button");
+  is(
+    button.dataset.l10nId,
+    "webrtc-sharing-tab-stop-button",
+    "The infobar has a stop sharing button"
+  );
+  is(button.type, "primary", "It is the primary button");
+  await TestUtils.waitForCondition(
+    () => !button.disabled,
+    "Waiting for the button to be enabled"
+  );
+
+  button.click();
+  is(stopStub.callCount, 1, "Sharing was stopped once");
+  Assert.deepEqual(
+    stopStub.firstCall.args[0],
+    ["screen"],
+    "The screen share was stopped"
+  );
+  is(
+    stopStub.firstCall.args[1],
+    sharingTab.linkedBrowser,
+    "It was stopped for the tab doing the sharing"
+  );
+  is(gBrowser.selectedTab, selectedTab, "The selected tab didn't change");
+  is(
+    getInfobars(otherWin).length,
+    1,
+    "The infobar stays until the share has ended"
+  );
+
+  setSharedTabs(stub, [], sharingTab);
+  for (let win of [window, otherWin]) {
+    await waitForInfobar(win, false);
+  }
+
+  await BrowserTestUtils.closeWindow(otherWin);
+  stopStub.restore();
+  stub.restore();
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(sharingTab);
+  await doExperimentCleanup();
+});
