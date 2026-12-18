@@ -222,7 +222,6 @@ module.exports = [
       "toolkit/themes/osx/global/wizard.css",
       "toolkit/themes/osx/mozapps/handling/handling.css",
       "toolkit/themes/osx/mozapps/update/updates.css",
-      "toolkit/themes/shared/aboutReader.css",
       "toolkit/themes/shared/appPicker.css",
       "toolkit/themes/shared/arrowscrollbox.css",
       "toolkit/themes/shared/checkbox.css",
