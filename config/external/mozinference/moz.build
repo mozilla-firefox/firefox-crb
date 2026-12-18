@@ -13,6 +13,7 @@ SHARED_LIBRARY_NAME = "mozinference"
 SYMBOLS_FILE = "mozinference.symbols"
 
 SOURCES += [
+    "/toolkit/components/ml/backends/llama/LlamaChatCompletions.cpp",
     "/toolkit/components/ml/backends/llama/LlamaCommonLog.cpp",
     "/toolkit/components/ml/backends/mozinference/MozInferenceExceptionGuard.cpp",
 ]
@@ -31,3 +32,9 @@ LOCAL_INCLUDES += [
 # catch around llama.cpp's C API.
 DisableStlWrapping()
 EnableExceptions()
+
+# libcommon's headers trigger these warnings.
+SOURCES["/toolkit/components/ml/backends/llama/LlamaChatCompletions.cpp"].flags += [
+    "-Wno-unused-function",
+    "-Wno-constant-conversion",
+]
