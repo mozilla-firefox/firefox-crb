@@ -32,12 +32,15 @@ const GET_PAGE_INFO_EVENT = "AITab:GetPageInfo";
 const HYDRATE_PAGE_EVENT = "AITab:HydratePage";
 const GET_HEADING_FONT_EVENT = "AITab:GetHeadingFont";
 const DELETE_PAGE_EVENT = "AITab:DeletePage";
+const SET_CHECKLIST_ITEM_CHECKED_EVENT = "AITab:SetChecklistItemChecked";
 
 /**
  * Page data received from the parent actor.
  *
  * @typedef {import("../../actors/AITabParent.sys.mjs").AITabData} AITabData
  */
+
+/** @typedef {{ itemId: string, checked: boolean }} ChecklistChange */
 
 /**
  * Root component for about:smartpage. Looks up the page config for the
@@ -48,6 +51,8 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  */
 export class AITabPage extends MozLitElement {
   #renderers;
+  #pendingChecklistChecks = new Map();
+  #savingChecklistChecks = false;
 
   static properties = {
     page: { type: Object },
@@ -79,6 +84,7 @@ export class AITabPage extends MozLitElement {
 
     this.status = "loading";
     this.page = null;
+    this.#pendingChecklistChecks.clear();
 
     window.removeEventListener(
       "AITab:RefreshPageData",
@@ -353,12 +359,108 @@ export class AITabPage extends MozLitElement {
     return this.#renderBlock(timeline, markup);
   }
 
+  /**
+   * Finds an item in the currently rendered page data.
+   *
+   * @param {string} itemId
+   * @returns {{ id: string, checked?: boolean, userChecked?: boolean } | null}
+   */
+  #findChecklistItem(itemId) {
+    for (const list of this.page?.children ?? []) {
+      if (list.component !== "List" || list.checklist !== true) {
+        continue;
+      }
+      for (const group of list.groups ?? []) {
+        const item = group?.items?.find(entry => entry?.id === itemId);
+        if (item) {
+          return item;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Updates the displayed state and keeps the latest pending change per item.
+   *
+   * @param {CustomEvent<ChecklistChange>} event
+   * @returns {Promise<void>}
+   */
+  async #queueChecklistCheck({ detail }) {
+    this.#pendingChecklistChecks.set(detail.itemId, detail);
+    this.requestUpdate();
+    if (this.#savingChecklistChecks) {
+      return;
+    }
+
+    this.#savingChecklistChecks = true;
+    try {
+      while (this.#pendingChecklistChecks.size) {
+        const [itemId, change] = this.#pendingChecklistChecks
+          .entries()
+          .next().value;
+        await this.#saveChecklistCheck(change);
+        if (this.#pendingChecklistChecks.get(itemId) === change) {
+          this.#pendingChecklistChecks.delete(itemId);
+        }
+        this.requestUpdate();
+      }
+    } finally {
+      this.#savingChecklistChecks = false;
+    }
+  }
+
+  /**
+   * Saves a changed value and updates the confirmed state on success.
+   *
+   * @param {ChecklistChange} change
+   * @returns {Promise<void>}
+   */
+  async #saveChecklistCheck(change) {
+    const { itemId, checked } = change;
+    const item = this.#findChecklistItem(itemId);
+    if (!item || checked === (item.userChecked ?? item.checked ?? false)) {
+      return;
+    }
+
+    try {
+      const response = await this.#request(
+        SET_CHECKLIST_ITEM_CHECKED_EVENT,
+        change
+      );
+      if (response?.success === true) {
+        const currentItem = this.#findChecklistItem(itemId);
+        if (currentItem) {
+          currentItem.userChecked = checked;
+        }
+      }
+    } catch (error) {
+      console.error("Failed to save a Smart Page checklist item:", error);
+    }
+  }
+
   #renderList(list) {
+    const checklist = list.checklist === true;
+    const groups = list.groups ?? [];
     const markup = html`<aitab-list
       .title=${list.title ?? ""}
       description=${list.description ?? ""}
-      .groups=${list.groups ?? []}
+      ?checklist=${checklist}
+      .groups=${checklist
+        ? groups.map(group => ({
+            ...group,
+            items: group?.items?.map(item => ({
+              ...item,
+              checked:
+                this.#pendingChecklistChecks.get(item?.id)?.checked ??
+                item?.userChecked ??
+                item?.checked ??
+                false,
+            })),
+          }))
+        : groups}
       layout=${list.layout ?? "column"}
+      @aitab-checklist-change=${this.#queueChecklistCheck}
     ></aitab-list>`;
 
     return this.#renderBlock(list, markup);
