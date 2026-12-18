@@ -82,7 +82,7 @@ void ShapeZone::checkTablesAfterMovingGC(JS::Zone* zone) {
     CheckProtoAfterMovingGC(shape->proto(), zone);
 
     return WasmGCShapeHasher::Lookup(shape->getObjectClass(), shape->realm(),
-                                     shape->proto(), shape->recGroup(),
+                                     shape->proto(), shape->superTypeVector(),
                                      shape->objectFlags());
   });
 }

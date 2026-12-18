@@ -174,17 +174,16 @@ using ProxyShapeSet =
 // objects in the zone.
 struct WasmGCShapeHasher : public ShapeBaseHasher {
   struct Lookup : public ShapeBaseHasher::Lookup {
-    const wasm::RecGroup* recGroup;
+    const wasm::SuperTypeVector* stv;
 
     Lookup(const JSClass* clasp, JS::Realm* realm, const TaggedProto& proto,
-           const wasm::RecGroup* recGroup, ObjectFlags objectFlags)
-        : ShapeBaseHasher::Lookup(clasp, realm, proto, objectFlags),
-          recGroup(recGroup) {}
+           const wasm::SuperTypeVector* stv, ObjectFlags objectFlags)
+        : ShapeBaseHasher::Lookup(clasp, realm, proto, objectFlags), stv(stv) {}
   };
 
   static HashNumber hash(const Lookup& lookup) {
     HashNumber hash = ShapeBaseHasher::hash(lookup);
-    hash = mozilla::AddToHash(hash, lookup.recGroup);
+    hash = mozilla::AddToHash(hash, lookup.stv);
     return hash;
   }
 
@@ -192,7 +191,7 @@ struct WasmGCShapeHasher : public ShapeBaseHasher {
                     const Lookup& lookup) {
     const WasmGCShape* shape = key.unbarrieredGet();
     return ShapeBaseHasher::match(shape, lookup) &&
-           shape->recGroup() == lookup.recGroup;
+           shape->superTypeVector() == lookup.stv;
   }
 };
 using WasmGCShapeSet =

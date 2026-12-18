@@ -27,8 +27,6 @@ namespace js {
 
 class WasmGcObject : public JSObject {
  protected:
-  const wasm::SuperTypeVector* superTypeVector_;
-
   static const ObjectOps objectOps_;
 
   [[nodiscard]] static bool obj_lookupProperty(JSContext* cx, HandleObject obj,
@@ -95,11 +93,7 @@ class WasmGcObject : public JSObject {
                                       jsid id, MutableHandleValue vp);
 
   const wasm::SuperTypeVector& superTypeVector() const {
-    return *superTypeVector_;
-  }
-
-  static constexpr size_t offsetOfSuperTypeVector() {
-    return offsetof(WasmGcObject, superTypeVector_);
+    return *static_cast<const WasmGCShape*>(shape())->superTypeVector();
   }
 
   // These are both expensive in that they involve a double indirection.
@@ -329,6 +323,7 @@ class WasmArrayObject : public WasmGcObject,
   //   other IL-storage array.
 
   // See the SMDOC above.
+  [[maybe_unused]] uintptr_t headerPadding_;
 #ifdef WASM_ARRAY_OBJECT_NEEDS_PADDING
   uint32_t padding_;
 #endif
@@ -656,7 +651,7 @@ class WasmStructObject : public WasmGcObject,
 
 // This isn't specifically required.  Is merely here to make it obvious when
 // the size does change.
-static_assert(sizeof(WasmStructObject) == 16);
+static_assert(sizeof(WasmStructObject) == 8);
 
 // Both `sizeof(WasmStructObject)` and WasmStructObject_MaxInlineBytes
 // must be multiples of 8 for reasons described in the comment on
@@ -697,7 +692,7 @@ inline constexpr uint32_t WasmArrayObject::maxInlineElementsForElemSize(
 }
 
 inline bool WasmStructObject::hasOOLPointer() const {
-  const wasm::SuperTypeVector* stv = superTypeVector_;
+  const wasm::SuperTypeVector* stv = &superTypeVector();
   const wasm::TypeDef* typeDef = stv->typeDef();
   MOZ_ASSERT(typeDef->superTypeVector() == stv);
   const wasm::StructType& structType = typeDef->structType();
@@ -706,7 +701,7 @@ inline bool WasmStructObject::hasOOLPointer() const {
 }
 
 inline uint8_t** WasmStructObject::addressOfOOLPointer() const {
-  const wasm::SuperTypeVector* stv = superTypeVector_;
+  const wasm::SuperTypeVector* stv = &superTypeVector();
   const wasm::TypeDef* typeDef = stv->typeDef();
   MOZ_ASSERT(typeDef->superTypeVector() == stv);
   const wasm::StructType& structType = typeDef->structType();

@@ -89,6 +89,7 @@ namespace gc {
  /* AllocKind              TraceKind     TypeName               SizedType              Finalize    Nursery Compact */ \
     D(SCRIPT,              Script,       js::BaseScript,        js::BaseScript,        Foreground, false,  true) \
     D(SHAPE,               Shape,        js::Shape,             js::SizedShape,        Background, false,  true) \
+    D(WASM_GC_SHAPE,       Shape,        js::WasmGCShape,       js::WasmGCShape,       Background, false,  true) \
     D(BASE_SHAPE,          BaseShape,    js::BaseShape,         js::BaseShape,         None,       false,  true) \
     D(GETTER_SETTER,       GetterSetter, js::GetterSetter,      js::GetterSetter,      None,       true,   true) \
     D(COMPACT_PROP_MAP,    PropMap,      js::CompactPropMap,    js::CompactPropMap,    Background, false,  true) \
@@ -187,7 +188,7 @@ constexpr bool IsObjectAllocKind(AllocKind kind) {
 }
 
 constexpr bool IsShapeAllocKind(AllocKind kind) {
-  return kind == AllocKind::SHAPE;
+  return kind == AllocKind::SHAPE || kind == AllocKind::WASM_GC_SHAPE;
 }
 
 // Returns a sequence for use in a range-based for loop,
@@ -275,10 +276,6 @@ struct MapTypeToAllocKind<js::DictionaryShape> {
 };
 template <>
 struct MapTypeToAllocKind<js::ProxyShape> {
-  static const AllocKind kind = AllocKind::SHAPE;
-};
-template <>
-struct MapTypeToAllocKind<js::WasmGCShape> {
   static const AllocKind kind = AllocKind::SHAPE;
 };
 

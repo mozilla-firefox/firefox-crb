@@ -65,7 +65,6 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructIL(
   }
 
   structObj->initShape(typeDefData->shape);
-  structObj->superTypeVector_ = typeDefData->superTypeVector;
   if constexpr (ZeroFields) {
     size_t headerSize = typeDefData->cached.strukt.payloadOffsetIL;
     memset((uint8_t*)structObj + headerSize, 0,
@@ -114,7 +113,6 @@ MOZ_ALWAYS_INLINE WasmStructObject* WasmStructObject::createStructOOL(
   }
 
   structObj->initShape(typeDefData->shape);
-  structObj->superTypeVector_ = typeDefData->superTypeVector;
 
   uint8_t* outlineData = AllocateCellBuffer<uint8_t>(
       cx, structObj, outlineBytes, MaxNurseryTrailerSize);
@@ -209,7 +207,6 @@ MOZ_ALWAYS_INLINE WasmArrayObject* WasmArrayObject::createArrayOOL(
   }
 
   arrayObj->initShape(typeDefData->shape);
-  arrayObj->superTypeVector_ = typeDefData->superTypeVector;
 
   uint8_t* oolAlloc = AllocateCellBuffer<uint8_t>(
       cx, arrayObj, sizeof(OOLDataHeader) + arrayDataBytes,
@@ -286,7 +283,6 @@ MOZ_ALWAYS_INLINE WasmArrayObject* WasmArrayObject::createArrayIL(
   }
 
   arrayObj->initShape(typeDefData->shape);
-  arrayObj->superTypeVector_ = typeDefData->superTypeVector;
   arrayObj->numElements_ = numElements;
   arrayObj->data_ = arrayObj->inlineArrayData<uint8_t>();
 

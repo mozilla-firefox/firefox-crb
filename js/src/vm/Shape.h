@@ -25,6 +25,7 @@
 #include "vm/PropertyInfo.h"
 #include "vm/PropMap.h"
 #include "vm/TaggedProto.h"
+#include "wasm/WasmCodegenConstants.h"
 
 // [SMDOC] Shapes
 //
@@ -135,6 +136,7 @@ class MarkingTracerT;
 
 namespace wasm {
 class RecGroup;
+class SuperTypeVector;
 }  // namespace wasm
 
 // Hash policy for ShapeCachePtr's ShapeSetForAdd. Maps the new property key and
@@ -721,36 +723,47 @@ class ProxyShape : public Shape {
 
 // Shape used for a WasmGCObject.
 class WasmGCShape : public Shape {
-  // The shape's recursion group.
-  const wasm::RecGroup* recGroup_;
+  // The type of objects with this shape. Keeps its recursion group alive.
+  const wasm::SuperTypeVector* superTypeVector_;
+  // Copy of the first wasm::MinSuperTypeVectorLength entries of
+  // superTypeVector_, so that casts don't need to load the super type vector.
+  const wasm::SuperTypeVector*
+      inlineSuperTypes_[wasm::MinSuperTypeVectorLength];
 
   friend class js::gc::CellAllocator;
-  WasmGCShape(BaseShape* base, const wasm::RecGroup* recGroup,
-              ObjectFlags objectFlags)
-      : Shape(Kind::WasmGC, base, objectFlags), recGroup_(recGroup) {
-    MOZ_ASSERT(!base->clasp()->isProxyObject());
-    MOZ_ASSERT(!base->clasp()->isNativeObject());
-  }
+  WasmGCShape(BaseShape* base, const wasm::SuperTypeVector* stv,
+              ObjectFlags objectFlags);
 
   static WasmGCShape* new_(JSContext* cx, Handle<BaseShape*> base,
-                           const wasm::RecGroup* recGroup,
+                           const wasm::SuperTypeVector* stv,
                            ObjectFlags objectFlags);
 
   // Take a reference to the recursion group.
-  inline void init();
+  void init();
+
+  friend class Shape;
+  // Release the reference to the recursion group.
+  void releaseType();
 
  public:
   static WasmGCShape* getShape(JSContext* cx, const JSClass* clasp,
                                JS::Realm* realm, TaggedProto proto,
-                               const wasm::RecGroup* recGroup,
+                               const wasm::SuperTypeVector* stv,
                                ObjectFlags objectFlags);
 
-  // Release the reference to the recursion group.
-  inline void finalize(JS::GCContext* gcx);
+  const wasm::RecGroup* recGroup() const;
 
-  const wasm::RecGroup* recGroup() const {
+  const wasm::SuperTypeVector* superTypeVector() const {
     MOZ_ASSERT(isWasmGC());
-    return recGroup_;
+    return superTypeVector_;
+  }
+
+  static constexpr size_t offsetOfSuperTypeVector() {
+    return offsetof(WasmGCShape, superTypeVector_);
+  }
+  static constexpr size_t offsetOfInlineSuperType(uint32_t depth) {
+    return offsetof(WasmGCShape, inlineSuperTypes_) +
+           depth * sizeof(wasm::SuperTypeVector*);
   }
 };
 
@@ -776,7 +789,6 @@ class SizedShape : public Shape {
     static_assert(sizeof(SharedShape) == sizeof(SizedShape));
     static_assert(sizeof(DictionaryShape) == sizeof(SizedShape));
     static_assert(sizeof(ProxyShape) == sizeof(SizedShape));
-    static_assert(sizeof(WasmGCShape) == sizeof(SizedShape));
   }
 };
 

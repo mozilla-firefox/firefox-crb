@@ -92,10 +92,10 @@ namespace js::wasm {
 // ever.
 //
 // See comment on static_assert involving these in WasmGcObject.h.
-const size_t WasmStructObject_Size_ASSUMED = 16;
+const size_t WasmStructObject_Size_ASSUMED = 8;
 
 #ifdef JS_64BIT
-const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 136;
+const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 144;
 #else
 const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 128;
 #endif

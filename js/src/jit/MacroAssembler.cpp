@@ -7494,16 +7494,29 @@ FaultingCodeRange MacroAssembler::branchWasmRefIsSubtypeAny(
   // that it is correct.
 
   MOZ_ASSERT(willLoadSTV);
-  trackFCR(
-      loadPtr(Address(ref, int32_t(WasmGcObject::offsetOfSuperTypeVector())),
-              scratch1));
+  trackFCR(loadPtr(Address(ref, int32_t(JSObject::offsetOfShape())), scratch1));
   if (destType.isTypeRef()) {
-    // Concrete type, do superTypeVector check.
+    uint32_t depth = destType.typeDef()->subTypingDepth();
+    if (depth < wasm::MinSuperTypeVectorLength) {
+      // The super type at this depth is copied in the shape.
+      loadPtr(Address(scratch1,
+                      int32_t(WasmGCShape::offsetOfInlineSuperType(depth))),
+              scratch1);
+      branchPtr(onSuccess ? Assembler::Equal : Assembler::NotEqual, scratch1,
+                superSTV, label);
+      bind(&fallthrough);
+      return fcr;
+    }
+    loadPtr(Address(scratch1, int32_t(WasmGCShape::offsetOfSuperTypeVector())),
+            scratch1);
     branchWasmSTVIsSubtype(scratch1, superSTV, scratch2, destType.typeDef(),
                            label, onSuccess);
     bind(&fallthrough);
     return fcr;
   }
+
+  loadPtr(Address(scratch1, int32_t(WasmGCShape::offsetOfSuperTypeVector())),
+          scratch1);
 
   // Abstract type, do kind check
   loadPtr(
@@ -8003,11 +8016,6 @@ void MacroAssembler::wasmNewStructObject(Register instance, Register result,
                                 wasm::TypeDefInstanceData::offsetOfShape()),
           temp);
   storePtr(temp, Address(result, WasmArrayObject::offsetOfShape()));
-  loadPtr(Address(instance,
-                  offsetOfTypeDefData +
-                      wasm::TypeDefInstanceData::offsetOfSuperTypeVector()),
-          temp);
-  storePtr(temp, Address(result, WasmArrayObject::offsetOfSuperTypeVector()));
 
   if (zeroFields) {
     static_assert(wasm::WasmStructObject_Size_ASSUMED % sizeof(void*) == 0);
@@ -8096,16 +8104,11 @@ void MacroAssembler::wasmNewArrayObject(Register instance, Register result,
   wasmBumpPointerAllocateDynamic(instance, result, allocSite,
                                  /*size=*/numElements, temp, &popAndFail);
 
-  // Initialize the shape and STV fields
+  // Initialize the shape field
   loadPtr(Address(instance, offsetOfTypeDefData +
                                 wasm::TypeDefInstanceData::offsetOfShape()),
           temp);
   storePtr(temp, Address(result, WasmArrayObject::offsetOfShape()));
-  loadPtr(Address(instance,
-                  offsetOfTypeDefData +
-                      wasm::TypeDefInstanceData::offsetOfSuperTypeVector()),
-          temp);
-  storePtr(temp, Address(result, WasmArrayObject::offsetOfSuperTypeVector()));
 
   // Compute the data pointer into `temp`, and initialize `data_`
   computeEffectiveAddress(
@@ -8217,12 +8220,7 @@ void MacroAssembler::wasmNewArrayObjectFixed(
   loadPtr(Address(instance, offsetOfTypeDefData +
                                 wasm::TypeDefInstanceData::offsetOfShape()),
           temp1);
-  loadPtr(Address(instance,
-                  offsetOfTypeDefData +
-                      wasm::TypeDefInstanceData::offsetOfSuperTypeVector()),
-          temp2);
   storePtr(temp1, Address(result, WasmArrayObject::offsetOfShape()));
-  storePtr(temp2, Address(result, WasmArrayObject::offsetOfSuperTypeVector()));
   store32(Imm32(numElements),
           Address(result, WasmArrayObject::offsetOfNumElements()));
 

@@ -112,9 +112,10 @@ static constexpr AllocKinds BackgroundTrivialFinalizePhase = {
     AllocKind::STRING,          AllocKind::EXTERNAL_STRING,
     AllocKind::FAT_INLINE_ATOM, AllocKind::ATOM,
     AllocKind::SYMBOL,          AllocKind::BIGINT,
-    AllocKind::SHAPE,           AllocKind::BASE_SHAPE,
-    AllocKind::GETTER_SETTER,   AllocKind::COMPACT_PROP_MAP,
-    AllocKind::NORMAL_PROP_MAP, AllocKind::DICT_PROP_MAP};
+    AllocKind::SHAPE,           AllocKind::WASM_GC_SHAPE,
+    AllocKind::BASE_SHAPE,      AllocKind::GETTER_SETTER,
+    AllocKind::COMPACT_PROP_MAP, AllocKind::NORMAL_PROP_MAP,
+    AllocKind::DICT_PROP_MAP};
 
 static constexpr AllocKinds AllBackgroundSweptKinds =
     BackgroundObjectFinalizePhase + BackgroundTrivialFinalizePhase;

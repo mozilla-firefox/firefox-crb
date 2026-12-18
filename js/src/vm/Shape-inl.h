@@ -70,13 +70,10 @@ inline void Shape::finalize(JS::GCContext* gcx) {
     purgeCache(gcx);
   }
   if (isWasmGC()) {
-    asWasmGC().finalize(gcx);
+    asWasmGC().releaseType();
   }
 }
 
-inline void WasmGCShape::init() { recGroup_->AddRef(); }
-
-inline void WasmGCShape::finalize(JS::GCContext* gcx) { recGroup_->Release(); }
 
 inline SharedPropMap* SharedShape::propMapMaybeForwarded() const {
   MOZ_ASSERT(isShared());

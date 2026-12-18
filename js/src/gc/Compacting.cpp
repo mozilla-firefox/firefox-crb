@@ -727,6 +727,7 @@ void GCRuntime::updateCellPointers(Zone* zone, AllocKinds kinds) {
 static constexpr AllocKinds UpdatePhaseOne{AllocKind::SCRIPT,
                                            AllocKind::BASE_SHAPE,
                                            AllocKind::SHAPE,
+                                           AllocKind::WASM_GC_SHAPE,
                                            AllocKind::STRING,
                                            AllocKind::JITCODE,
                                            AllocKind::REGEXP_SHARED,

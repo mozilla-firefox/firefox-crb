@@ -436,7 +436,7 @@ bool WasmStructObject::getField(JSContext* cx, uint32_t index,
 
 /* static */
 uint8_t* WasmStructObject::fieldIndexToAddress(uint32_t fieldIndex) {
-  const wasm::SuperTypeVector* stv = superTypeVector_;
+  const wasm::SuperTypeVector* stv = &superTypeVector();
   const wasm::TypeDef* typeDef = stv->typeDef();
   MOZ_ASSERT(typeDef->superTypeVector() == stv);
   const wasm::StructType& structType = typeDef->structType();

@@ -2603,7 +2603,7 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
       const ObjectFlags objectFlags = {ObjectFlag::NotExtensible};
       typeDefData->shape = WasmGCShape::getShape(
           cx, typeDefData->clasp, cx->realm(), TaggedProto(),
-          &typeDef.recGroup(), objectFlags);
+          typeDef.superTypeVector(), objectFlags);
       if (!typeDefData->shape) {
         return false;
       }

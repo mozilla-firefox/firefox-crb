@@ -19,6 +19,7 @@
 #include "vm/ShapeZone.h"
 #include "vm/StringObject.h"
 #include "vm/Watchtower.h"
+#include "wasm/WasmTypeDef.h"
 
 #include "gc/StableCellHasher-inl.h"
 #include "vm/JSContext-inl.h"
@@ -82,10 +83,11 @@ bool Shape::replaceShape(JSContext* cx, HandleObject obj,
       break;
     case Kind::WasmGC:
       MOZ_ASSERT(nfixed == 0);
-      const wasm::RecGroup* recGroup = obj->shape()->asWasmGC().recGroup();
-      newShape = WasmGCShape::getShape(cx, obj->shape()->getObjectClass(),
-                                       obj->shape()->realm(), proto, recGroup,
-                                       objectFlags);
+      const wasm::SuperTypeVector* stv =
+          obj->shape()->asWasmGC().superTypeVector();
+      newShape =
+          WasmGCShape::getShape(cx, obj->shape()->getObjectClass(),
+                                obj->shape()->realm(), proto, stv, objectFlags);
       break;
   }
   if (!newShape) {
@@ -1283,10 +1285,29 @@ ProxyShape* ProxyShape::new_(JSContext* cx, Handle<BaseShape*> base,
 }
 
 // static
+void WasmGCShape::init() { recGroup()->AddRef(); }
+
+void WasmGCShape::releaseType() { recGroup()->Release(); }
+
+const wasm::RecGroup* WasmGCShape::recGroup() const {
+  MOZ_ASSERT(isWasmGC());
+  return &superTypeVector_->typeDef()->recGroup();
+}
+
+WasmGCShape::WasmGCShape(BaseShape* base, const wasm::SuperTypeVector* stv,
+                         ObjectFlags objectFlags)
+    : Shape(Kind::WasmGC, base, objectFlags), superTypeVector_(stv) {
+  MOZ_ASSERT(!base->clasp()->isProxyObject());
+  MOZ_ASSERT(!base->clasp()->isNativeObject());
+  for (uint32_t i = 0; i < wasm::MinSuperTypeVectorLength; i++) {
+    inlineSuperTypes_[i] = stv->type(i);
+  }
+}
+
 WasmGCShape* WasmGCShape::new_(JSContext* cx, Handle<BaseShape*> base,
-                               const wasm::RecGroup* recGroup,
+                               const wasm::SuperTypeVector* stv,
                                ObjectFlags objectFlags) {
-  WasmGCShape* shape = cx->newCell<WasmGCShape>(base, recGroup, objectFlags);
+  WasmGCShape* shape = cx->newCell<WasmGCShape>(base, stv, objectFlags);
   if (shape) {
     shape->init();
   }
@@ -1750,7 +1771,7 @@ ProxyShape* ProxyShape::getShape(JSContext* cx, const JSClass* clasp,
 /* static */
 WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
                                    JS::Realm* realm, TaggedProto proto,
-                                   const wasm::RecGroup* recGroup,
+                                   const wasm::SuperTypeVector* stv,
                                    ObjectFlags objectFlags) {
   MOZ_ASSERT(cx->compartment() == realm->compartment());
   MOZ_ASSERT_IF(proto.isObject(),
@@ -1767,8 +1788,8 @@ WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
   auto& table = realm->zone()->shapeZone().wasmGCShapes;
 
   using Lookup = WasmGCShapeHasher::Lookup;
-  auto ptr = MakeDependentAddPtr(
-      cx, table, Lookup(clasp, realm, proto, recGroup, objectFlags));
+  auto ptr = MakeDependentAddPtr(cx, table,
+                                 Lookup(clasp, realm, proto, stv, objectFlags));
   if (ptr) {
     return *ptr;
   }
@@ -1779,13 +1800,13 @@ WasmGCShape* WasmGCShape::getShape(JSContext* cx, const JSClass* clasp,
     return nullptr;
   }
 
-  Rooted<WasmGCShape*> shape(
-      cx, WasmGCShape::new_(cx, nbase, recGroup, objectFlags));
+  Rooted<WasmGCShape*> shape(cx,
+                             WasmGCShape::new_(cx, nbase, stv, objectFlags));
   if (!shape) {
     return nullptr;
   }
 
-  Lookup lookup(clasp, realm, protoRoot, recGroup, objectFlags);
+  Lookup lookup(clasp, realm, protoRoot, stv, objectFlags);
   if (!ptr.add(cx, table, lookup, shape)) {
     return nullptr;
   }
