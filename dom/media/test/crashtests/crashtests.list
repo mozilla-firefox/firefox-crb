@@ -233,3 +233,4 @@ pref(media.cloneElementVisually.testing,true) pref(media.autoplay.default,0) loa
 load 2014872.html
 load 2014883.html
 load 2087188.html
+load webm-opus-huge-codecdelay.html
