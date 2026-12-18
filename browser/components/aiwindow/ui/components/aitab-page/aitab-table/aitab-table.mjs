@@ -280,6 +280,22 @@ export class AITabTable extends MozLitElement {
     }
     this.#sort = { field, direction };
     this.requestUpdate();
+
+    let sortState = "model_order";
+    if (direction !== null) {
+      sortState = direction === initialDirection ? "best_first" : "reversed";
+    }
+    this.dispatchEvent(
+      new CustomEvent("AITab:RecordTableSort", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          column_type: field.type,
+          goal: field.goal ?? "none",
+          sort_state: sortState,
+        },
+      })
+    );
   }
 
   #label(field) {

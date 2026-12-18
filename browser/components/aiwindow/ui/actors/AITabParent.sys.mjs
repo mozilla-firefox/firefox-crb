@@ -184,6 +184,9 @@ export class AITabParent extends JSWindowActorParent {
       case "AITab:RecordView":
         this.#recordView(data);
         return null;
+      case "AITab:RecordTableSort":
+        this.#recordTableSort(data);
+        return null;
       default:
         console.warn(`AITabParent received unknown message: ${name}`);
         return null;
@@ -605,19 +608,38 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * Records the status the page settled on, and whether the heading font
-   * installed. Content is untrusted, so anything other than the three
-   * statuses the page sets is recorded as an error.
+   * Records the page status, heading font status, and table presence on ready
+   * pages. Content is untrusted, so unknown statuses are recorded as errors.
    *
    * @param {object} data
    * @param {string} [data.outcome]
    * @param {string} [data.font]
+   * @param {boolean} [data.has_ranked_table]
    */
   #recordView(data) {
     const known = ["ready", "unavailable", "error"];
     const outcome = known.includes(data?.outcome) ? data.outcome : "error";
     const font = known.includes(data?.font) ? data.font : "error";
-    Glean.smartWindow.aitabView.record({ outcome, font });
+    const viewExtras = { outcome, font };
+    if (outcome === "ready" && typeof data.has_ranked_table === "boolean") {
+      viewExtras.has_ranked_table = data.has_ranked_table;
+    }
+    Glean.smartWindow.aitabView.record(viewExtras);
+  }
+
+  #recordTableSort(data) {
+    const { column_type, goal, sort_state } = data ?? {};
+    if (
+      ["text", "number", "currency", "rating", "date"].includes(column_type) &&
+      ["none", "min", "max"].includes(goal) &&
+      ["best_first", "reversed", "model_order"].includes(sort_state)
+    ) {
+      Glean.smartWindow.aitabTableSort.record({
+        column_type,
+        goal,
+        sort_state,
+      });
+    }
   }
 
   /**

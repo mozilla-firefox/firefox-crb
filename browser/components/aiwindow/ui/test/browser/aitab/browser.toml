@@ -38,6 +38,8 @@ support-files = [
   "!/browser/components/aiwindow/ui/test/browser/aitab/page/test_aitab_table_page.html",
 ]
 
+["browser_aitab_table_telemetry.js"]
+
 ["browser_aitab_telemetry.js"]
 
 ["browser_aitab_thumbnail_recovery.js"]

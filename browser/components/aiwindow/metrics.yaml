@@ -374,11 +374,14 @@ smart_window:
       about:smartpage finishes looking up a generated page. The outcome is
       the status the page shows. The event is sent after the component
       renders, without waiting for the font. The font extra records
-      whether the heading face was installed at that point.
+      whether the heading face was installed at that point. Successful
+      views also record whether the page contains a ranked table.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2069135
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104262
     data_reviews:
       - https://phabricator.services.mozilla.com/D329058
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104262
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -394,6 +397,42 @@ smart_window:
           Heading font status at render: "ready" when the face was
           added, "unavailable" when it has not been added yet,
           "error" when installing the face already failed.
+      has_ranked_table:
+        type: boolean
+        description: >
+          Whether the page contains at least one ranked table. Recorded
+          only when the outcome is "ready".
+
+  aitab_table_sort:
+    type: event
+    description: |
+      The user activates a column heading to change the sort order of a
+      ranked table on a Smart Page.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104262
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104262
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      column_type:
+        type: string
+        description: >
+          The type of the column: "text", "number", "currency", "rating", or
+          "date".
+      goal:
+        type: string
+        description: >
+          The preferred end of the range: "min", "max", or "none" when
+          the column has no goal.
+      sort_state:
+        type: string
+        description: >
+          The resulting order: "best_first" for the column's preferred or
+          default order, "reversed" for the opposite order, or "model_order"
+          when the original row order is restored.
 
   aitab_link_click:
     type: event

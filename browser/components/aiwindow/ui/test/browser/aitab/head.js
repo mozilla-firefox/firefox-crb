@@ -54,6 +54,25 @@ function makeAITabSurface(title) {
   };
 }
 
+function makeAITabWithRankedTable(slug) {
+  const title = "Ranked options";
+  const surface = makeAITabSurface(title);
+  surface.components[0].children.push("ranked-options");
+  surface.components.push({
+    id: "ranked-options",
+    component: "RankedTable",
+    columns: [
+      { key: "name", label: "Name", type: "text", role: "title" },
+      { key: "rating", label: "Rating", type: "rating", goal: "max" },
+    ],
+    rows: [
+      { name: "Alpha", rating: 3 },
+      { name: "Beta", rating: 5 },
+    ],
+  });
+  return { convId: `conv-${slug}`, slug, title, components: { surface } };
+}
+
 /**
  * Sets the table fixture's properties and waits for rendering and localization.
  *

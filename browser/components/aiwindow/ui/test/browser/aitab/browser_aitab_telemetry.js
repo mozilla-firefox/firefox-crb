@@ -61,6 +61,10 @@ describe("AI Tab telemetry", () => {
     Assert.equal(events.length, 1, "One view is recorded");
     Assert.equal(events[0].extra.outcome, "unavailable");
     Assert.equal(events[0].extra.font, "unavailable");
+    Assert.ok(
+      !("has_ranked_table" in events[0].extra),
+      "Unavailable views omit table presence"
+    );
   });
 
   it("records an unavailable view when the page is not stored", async () => {
@@ -116,11 +120,37 @@ describe("AI Tab telemetry", () => {
               "ready",
             "The ready view is recorded"
           );
+          const { font, has_ranked_table } =
+            Glean.smartWindow.aitabView.testGetValue()[0].extra;
           Assert.equal(
-            Glean.smartWindow.aitabView.testGetValue()[0].extra.font,
+            font,
             "unavailable",
             "No heading font bytes leaves the face uninstalled"
           );
+          Assert.equal(
+            has_ranked_table,
+            "false",
+            "The page has no ranked table"
+          );
+        }
+      );
+    });
+
+    it("records a ready view with a ranked table", async () => {
+      const slug = "view_ranked_table";
+      await AITabStore.create(makeAITabWithRankedTable(slug));
+      await BrowserTestUtils.withNewTab(
+        `about:smartpage?page=${slug}`,
+        async browser => {
+          await waitForReadyPage(browser);
+          await TestUtils.waitForCondition(
+            () => Glean.smartWindow.aitabView.testGetValue()?.length,
+            "The ready view is recorded"
+          );
+          const views = Glean.smartWindow.aitabView.testGetValue();
+          Assert.equal(views.length, 1, "One view is recorded");
+          Assert.equal(views[0].extra.outcome, "ready");
+          Assert.equal(views[0].extra.has_ranked_table, "true");
         }
       );
     });

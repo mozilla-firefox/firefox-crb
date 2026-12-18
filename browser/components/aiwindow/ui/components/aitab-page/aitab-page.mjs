@@ -224,10 +224,11 @@ export class AITabPage extends MozLitElement {
     } finally {
       const outcome = this.status;
       await this.updateComplete;
+      const has_ranked_table = !!this.renderRoot.querySelector("aitab-table");
       this.dispatchEvent(
         new CustomEvent("AITab:RecordView", {
           bubbles: true,
-          detail: { outcome, font },
+          detail: { outcome, font, has_ranked_table },
         })
       );
     }
