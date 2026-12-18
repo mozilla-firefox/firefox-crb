@@ -34,6 +34,11 @@ webrtc-sharing-menu =
 webrtc-sharing-window = You are sharing another application window.
 webrtc-sharing-browser-window = You are sharing { -brand-short-name }.
 webrtc-sharing-screen = You are sharing your entire screen.
+# Shown in a notification bar at the top of every browser window while a tab is being shared.
+# Variables:
+#   $sharedTab (String): The website in the tab that is being shared (e.g. www.mozilla.org)
+#   $sharingTab (String): The website that the tab is being shared with (e.g. meet.example.com)
+webrtc-sharing-tab = Sharing <a data-l10n-name="shared-tab">{ $sharedTab }</a> to <a data-l10n-name="sharing-tab">{ $sharingTab }</a>
 webrtc-stop-sharing-button = Stop Sharing
 webrtc-microphone-unmuted =
     .title = Turn microphone off
