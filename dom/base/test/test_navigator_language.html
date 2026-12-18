@@ -77,7 +77,7 @@ https://bugzilla.mozilla.org/show_bug.cgi?id=889335
     }
 
     setTimeout(function() {
-      SpecialPowers.pushPrefEnv({"set": [['intl.accept_languages', 'testArrayCached']]});
+      SpecialPowers.pushPrefEnv({"set": [['intl.accept_languages', 'de']]});
     }, 0);
   });
 
@@ -90,7 +90,7 @@ https://bugzilla.mozilla.org/show_bug.cgi?id=889335
       "nextTest();");
 
     setTimeout(function() {
-      SpecialPowers.pushPrefEnv({"set": [['intl.accept_languages', 'testEventProperties']]}, function() {});
+      SpecialPowers.pushPrefEnv({"set": [['intl.accept_languages', 'it']]}, function() {});
     }, 0);
   });
 
@@ -127,16 +127,27 @@ https://bugzilla.mozilla.org/show_bug.cgi?id=889335
       ok(defaultValue.length, 'Default value is non-empty')
 
       for (let [prefValue, expected] of Object.entries(testValues)) {
-        setTimeout(function() {
-          SpecialPowers.pushPrefEnv({'set': [['intl.accept_languages', prefValue]]});
-        });
-        expectedLanguageChanges++;
+        expected ??= defaultValue;
+        // The event is only sent if the resulting list of languages changes.
+        const changes = expected.join(',') !== navigator.languages.join(',');
+        if (changes) {
+          setTimeout(function() {
+            SpecialPowers.pushPrefEnv({'set': [['intl.accept_languages', prefValue]]});
+          });
+          expectedLanguageChanges++;
+        } else {
+          setTimeout(function() {
+            SpecialPowers.pushPrefEnv(
+              {'set': [['intl.accept_languages', prefValue]]},
+              checkIfDoneAndProceed
+            );
+          });
+        }
         yield undefined;
 
         is(actualLanguageChangesFromAVL, expectedLanguageChanges);
         is(actualLanguageChangesFromHandler, expectedLanguageChanges);
 
-        expected ??= defaultValue;
         const prefString = JSON.stringify(prefValue);
         is(
           navigator.languages.join(','),
