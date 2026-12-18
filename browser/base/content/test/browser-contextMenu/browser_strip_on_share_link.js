@@ -280,6 +280,39 @@ add_task(async function testErrorHandlingForNestedLinks() {
   });
 });
 
+// Bug 1877421 - Tests
+
+// When cleaning is the default, the clean item is labeled "Copy Link" and
+// copies the clean url, and "Copy Original Link" copies the url as it is.
+add_task(async function testDefaultCleanCopyWithParamToStrip() {
+  let validUrl = "https://www.example.com/?stripParam=1234";
+  let shortenedUrl = "https://www.example.com/";
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: shortenedUrl,
+    canStrip: true,
+    itemToActivate: "#context-stripOnShareLink",
+  });
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: validUrl,
+    canStrip: true,
+    itemToActivate: "#context-copyOriginalLink",
+  });
+});
+
+// When cleaning is the default and there is nothing to strip, only the
+// standard "Copy Link" is shown, without "Copy Original Link".
+add_task(async function testDefaultCleanCopyWithNothingToStrip() {
+  let validUrl = "https://www.example.com/";
+  await testDefaultCleanCopy({
+    originalURI: validUrl,
+    copiedURI: validUrl,
+    canStrip: false,
+    itemToActivate: "#context-copylink",
+  });
+});
+
 /**
  * Opens a new tab, opens the context menu and checks the menu item.
  * Checks that the stripped version of the url is copied to the clipboard.
@@ -372,4 +405,94 @@ async function testStripOnShare({
     }
     await awaitPopupHidden;
   });
+}
+
+/**
+ * Opens a new tab with cleaning as the default, opens the context menu on a
+ * link and checks the copy link items. Checks that the expected url is copied
+ * to the clipboard.
+ *
+ * @param {object} options
+ * @param {string} options.originalURI - The url of the link.
+ * @param {string} options.copiedURI - The expected url on the clipboard.
+ * @param {boolean} options.canStrip - If true, the link has something to strip.
+ * @param {string} options.itemToActivate - Selector of the item to activate.
+ */
+async function testDefaultCleanCopy({
+  originalURI,
+  copiedURI,
+  canStrip,
+  itemToActivate,
+}) {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["privacy.query_stripping.strip_on_share.enabled", true],
+      ["privacy.query_stripping.strip_on_share.default_clean_copy", true],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(url, async function (browser) {
+    // Prepare a link
+    await SpecialPowers.spawn(
+      browser,
+      [originalURI],
+      async function (startingURI) {
+        let link = content.document.createElement("a");
+        link.href = startingURI;
+        link.textContent = "link with query param";
+        link.id = "link";
+        content.document.body.appendChild(link);
+      }
+    );
+    let contextMenu = document.getElementById("contentAreaContextMenu");
+    // Open the context menu
+    let awaitPopupShown = BrowserTestUtils.waitForEvent(
+      contextMenu,
+      "popupshown"
+    );
+    await BrowserTestUtils.synthesizeMouseAtCenter(
+      "#link",
+      { type: "contextmenu", button: 2 },
+      browser
+    );
+    await awaitPopupShown;
+
+    let copyLink = contextMenu.querySelector("#context-copylink");
+    let stripOnShare = contextMenu.querySelector("#context-stripOnShareLink");
+    let copyOriginal = contextMenu.querySelector("#context-copyOriginalLink");
+    Assert.equal(
+      BrowserTestUtils.isVisible(copyLink),
+      !canStrip,
+      "Standard Copy Link visibility"
+    );
+    Assert.equal(
+      BrowserTestUtils.isVisible(stripOnShare),
+      canStrip,
+      "Clean Copy Link visibility"
+    );
+    Assert.equal(
+      BrowserTestUtils.isVisible(copyOriginal),
+      canStrip,
+      "Copy Original Link visibility"
+    );
+    if (canStrip) {
+      Assert.ok(!stripOnShare.disabled, "Clean Copy Link is enabled");
+      Assert.equal(
+        stripOnShare.getAttribute("data-l10n-id"),
+        "main-context-menu-copy-link-simple",
+        "Clean item is labeled Copy Link"
+      );
+    }
+
+    let awaitPopupHidden = BrowserTestUtils.waitForEvent(
+      contextMenu,
+      "popuphidden"
+    );
+    await SimpleTest.promiseClipboardChange(copiedURI, () => {
+      contextMenu.activateItem(contextMenu.querySelector(itemToActivate));
+    });
+    await awaitPopupHidden;
+  });
+
+  await SpecialPowers.popPrefEnv();
 }

@@ -4428,7 +4428,9 @@ ${
     if (this._copyCutController) {
       return;
     }
-    this._copyCutController = new CopyCutController(this);
+    this._copyCutController = new CopyCutController(this, () =>
+      this.#getSelectedValueForCopy()
+    );
     this.inputField.controllers.insertControllerAt(0, this._copyCutController);
   }
 
@@ -4481,6 +4483,26 @@ ${
       console.warn("canStrip failed!", e);
       return false;
     }
+  }
+
+  /**
+   * Returns the string the copy command should put on the clipboard. This is
+   * the stripped URL when cleaning is the default and the selection is a URL
+   * with something to strip, otherwise the selection as it is.
+   *
+   * @returns {string}
+   */
+  #getSelectedValueForCopy() {
+    if (
+      UrlbarPrefs.get("privacy.query_stripping.strip_on_share.enabled") &&
+      UrlbarPrefs.get(
+        "privacy.query_stripping.strip_on_share.default_clean_copy"
+      ) &&
+      this.#canStrip()
+    ) {
+      return this.#stripURI().displaySpec;
+    }
+    return this._getSelectedValueForClipboard();
   }
 
   /**
@@ -4578,10 +4600,11 @@ ${
       createItems: () => {
         let fragment = document.createDocumentFragment();
         fragment.appendChild(this.#createStripOnShareItem());
+        fragment.appendChild(this.#createCopyOriginalItem());
         return fragment;
       },
-      onShowing: (input, [stripOnShare]) => {
-        this.#updateStripOnShareItem(stripOnShare);
+      onShowing: (input, [stripOnShare, copyOriginal]) => {
+        this.#updateStripOnShareItem(stripOnShare, copyOriginal);
       },
     });
   }
@@ -4607,12 +4630,39 @@ ${
 
     return stripOnShare;
   }
+  /**
+   * Builds the copy-original menuitem.
+   *
+   * @returns {XULElement} A newly created menuitem
+   */
+  #createCopyOriginalItem() {
+    let copyOriginal = document.createXULElement("menuitem");
+    document.l10n.setAttributes(copyOriginal, "text-action-copy-original-link");
+    copyOriginal.setAttribute("anonid", "copy-original");
+    copyOriginal.id = "copy-original";
 
-  // Hide the menu item if there is nothing to copy.
-  #updateStripOnShareItem(stripOnShare) {
-    // feature is not enabled
+    copyOriginal.addEventListener("command", () => {
+      lazy.ClipboardHelper.copyString(this._getSelectedValueForClipboard());
+    });
+
+    return copyOriginal;
+  }
+
+  /**
+   * Hides the strip-on-share items if there is nothing to copy. When cleaning
+   * is the default, the standard Copy item already copies the stripped URL, so
+   * stripOnShare is hidden and copyOriginal is only shown if there is
+   * something to strip.
+   *
+   * @param {Element} stripOnShare
+   * @param {Element} copyOriginal
+   */
+  #updateStripOnShareItem(stripOnShare, copyOriginal) {
+    copyOriginal.toggleAttribute("hidden", true);
+
+    // Feature is not enabled.
     if (!UrlbarPrefs.get("privacy.query_stripping.strip_on_share.enabled")) {
-      stripOnShare.setAttribute("hidden", true);
+      stripOnShare.toggleAttribute("hidden", true);
       return;
     }
     let controller =
@@ -4621,15 +4671,21 @@ ${
       !controller.isCommandEnabled("cmd_copy") ||
       !this.#isClipboardURIValid()
     ) {
-      stripOnShare.setAttribute("hidden", true);
+      stripOnShare.toggleAttribute("hidden", true);
+      return;
+    }
+    let canStrip = this.#canStrip();
+    if (
+      UrlbarPrefs.get(
+        "privacy.query_stripping.strip_on_share.default_clean_copy"
+      )
+    ) {
+      stripOnShare.toggleAttribute("hidden", true);
+      copyOriginal.toggleAttribute("hidden", !canStrip);
       return;
     }
     stripOnShare.removeAttribute("hidden");
-    if (!this.#canStrip()) {
-      stripOnShare.setAttribute("disabled", true);
-      return;
-    }
-    stripOnShare.removeAttribute("disabled");
+    stripOnShare.toggleAttribute("disabled", !canStrip);
   }
 
   #initPasteAndGo() {
@@ -4827,11 +4883,15 @@ ${
         });
         fragment.appendChild(qrCodeItem);
         fragment.appendChild(this.#createStripOnShareItem());
+        fragment.appendChild(this.#createCopyOriginalItem());
 
         return fragment;
       },
-      onShowing: (input, [, shareItem, qrCodeItem, stripOnShare]) => {
-        this.#updateStripOnShareItem(stripOnShare);
+      onShowing: (
+        input,
+        [, shareItem, qrCodeItem, stripOnShare, copyOriginal]
+      ) => {
+        this.#updateStripOnShareItem(stripOnShare, copyOriginal);
         let browser = this.browserWindow?.gBrowser?.selectedBrowser;
         let browserRef = browser ? Cu.getWeakReference(browser) : null;
         shareItem.contextBrowserToShare = browserRef;
@@ -6576,9 +6636,12 @@ class CopyCutController {
   /**
    * @param {UrlbarInputBase} urlbar
    *   The UrlbarInputBase instance to use this controller for.
+   * @param {() => string} getSelectedValueForCopy
+   *   Returns the string the copy command should put on the clipboard.
    */
-  constructor(urlbar) {
+  constructor(urlbar, getSelectedValueForCopy) {
     this.urlbar = urlbar;
+    this.getSelectedValueForCopy = getSelectedValueForCopy;
   }
 
   /**
@@ -6587,26 +6650,34 @@ class CopyCutController {
    */
   doCommand(command) {
     let urlbar = this.urlbar;
-    let val = urlbar._getSelectedValueForClipboard();
-    if (!val) {
-      return;
+    let val;
+    switch (command) {
+      case "cmd_copy":
+        val = this.getSelectedValueForCopy();
+        break;
+      case "cmd_cut":
+        val = urlbar._getSelectedValueForClipboard();
+        if (val && this.isCommandEnabled(command)) {
+          let start = urlbar.selectionStart;
+          let end = urlbar.selectionEnd;
+          urlbar.inputField.value =
+            urlbar.inputField.value.substring(0, start) +
+            urlbar.inputField.value.substring(end);
+          urlbar.inputField.setSelectionRange(start, start);
+
+          let event = new UIEvent("input", {
+            bubbles: true,
+            cancelable: false,
+            view: window,
+            detail: 0,
+          });
+          urlbar.inputField.dispatchEvent(event);
+        }
+        break;
     }
 
-    if (command == "cmd_cut" && this.isCommandEnabled(command)) {
-      let start = urlbar.selectionStart;
-      let end = urlbar.selectionEnd;
-      urlbar.inputField.value =
-        urlbar.inputField.value.substring(0, start) +
-        urlbar.inputField.value.substring(end);
-      urlbar.inputField.setSelectionRange(start, start);
-
-      let event = new UIEvent("input", {
-        bubbles: true,
-        cancelable: false,
-        view: window,
-        detail: 0,
-      });
-      urlbar.inputField.dispatchEvent(event);
+    if (!val) {
+      return;
     }
 
     lazy.ClipboardHelper.copyString(

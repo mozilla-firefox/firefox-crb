@@ -181,6 +181,37 @@ add_task(async function testGenuineEmptyValuePreserved() {
   });
 });
 
+// Bug 1877421 - Tests
+
+// When cleaning is the default, "Copy" copies the clean url and
+// "Copy Original Link" copies the url as it is.
+add_task(async function testDefaultCleanCopyWithParamToStrip() {
+  let originalUrl = "https://www.example.com/?stripParam=1234";
+  let shortenedUrl = "https://www.example.com/";
+  await testDefaultCleanCopy({
+    validUrl: originalUrl,
+    copiedUrl: shortenedUrl,
+    expectedCopyOriginal: true,
+  });
+  await testDefaultCleanCopy({
+    validUrl: originalUrl,
+    copiedUrl: originalUrl,
+    expectedCopyOriginal: true,
+    useCopyOriginal: true,
+  });
+});
+
+// When cleaning is the default and there is nothing to strip, only "Copy"
+// is shown, without "Copy Original Link".
+add_task(async function testDefaultCleanCopyWithNothingToStrip() {
+  let originalUrl = "https://www.example.com/";
+  await testDefaultCleanCopy({
+    validUrl: originalUrl,
+    copiedUrl: originalUrl,
+    expectedCopyOriginal: false,
+  });
+});
+
 /**
  * Opens a new tab and checks menu item is hidden in the url bar context menu.
  *
@@ -280,6 +311,60 @@ async function testMenuItemEnabled({
           expectedDisabled,
           "Menu item is disabled"
         );
+        menuitem.closest("menupopup").activateItem(menuitem);
+      });
+    });
+  });
+
+  await SpecialPowers.popPrefEnv();
+}
+
+/**
+ * Opens a new tab with cleaning as the default and checks the copy items in
+ * the url bar context menu. Checks that the expected url is copied to the
+ * clipboard.
+ *
+ * @param {object} options
+ * @param {string} options.validUrl - The url to be loaded.
+ * @param {string} options.copiedUrl - The expected url on the clipboard.
+ * @param {boolean} options.expectedCopyOriginal - If true, "Copy Original
+ *   Link" is expected to be visible.
+ * @param {boolean} [options.useCopyOriginal] - If true, activate "Copy
+ *   Original Link" instead of "Copy".
+ */
+async function testDefaultCleanCopy({
+  validUrl,
+  copiedUrl,
+  expectedCopyOriginal,
+  useCopyOriginal = false,
+}) {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["privacy.query_stripping.strip_on_share.enabled", true],
+      ["privacy.query_stripping.strip_on_share.default_clean_copy", true],
+    ],
+  });
+
+  await BrowserTestUtils.withNewTab(validUrl, async function () {
+    gURLBar.focus();
+
+    await SimpleTest.promiseClipboardChange(copiedUrl, async () => {
+      await UrlbarTestUtils.withContextMenu(window, async popup => {
+        let copyItem = popup.querySelector("#edit-contextmenu-copy");
+        let stripOnShare = popup.querySelector('[anonid="strip-on-share"]');
+        let copyOriginal = popup.querySelector('[anonid="copy-original"]');
+        Assert.ok(BrowserTestUtils.isVisible(copyItem), "Copy is visible");
+        Assert.ok(!copyItem.disabled, "Copy is enabled");
+        Assert.ok(
+          !BrowserTestUtils.isVisible(stripOnShare),
+          "Copy Clean Link is not visible"
+        );
+        Assert.equal(
+          BrowserTestUtils.isVisible(copyOriginal),
+          expectedCopyOriginal,
+          "Copy Original Link visibility"
+        );
+        let menuitem = useCopyOriginal ? copyOriginal : copyItem;
         menuitem.closest("menupopup").activateItem(menuitem);
       });
     });

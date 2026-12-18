@@ -82,6 +82,7 @@ function getVisibleMenuItems(aMenu) {
         !item.id.includes("context-media-playbackrate") &&
         item.id != "context-copy-link-to-highlight" &&
         item.id != "context-copy-clean-link-to-highlight" &&
+        item.id != "context-copy-original-link-to-highlight" &&
         // Look Up is only shown on macOS.
         item.id != "context-look-up"
       ) {
