@@ -469,47 +469,54 @@ add_task(function test_filtered_textblock_images_hydrate_independently() {
   );
 });
 
-add_task(function test_table_hydration_hides_images_after_one_is_filtered() {
-  const tokenizer = new UrlTokenizer();
-  const imageUrl = "https://example.com/image.png";
-  const surface = structuredClone(VALID_SURFACE);
-  surface.dataModel.quotes = [
-    {
-      name: "Bright Build",
-      price: 31200,
-      image: { src: tokenizer.tokenizeText(imageUrl) },
-    },
-    {
-      name: "Sterling Mechanical",
-      price: 34000,
-      image: { src: "§url_token: UNKNOWN_IMAGE_1§" },
-    },
-  ];
+add_task(
+  function test_table_hydration_keeps_valid_image_after_another_is_filtered() {
+    const tokenizer = new UrlTokenizer();
+    const imageUrl = "https://example.com/image.png";
+    const surface = structuredClone(VALID_SURFACE);
+    surface.dataModel.quotes = [
+      {
+        name: "Bright Build",
+        price: 31200,
+        image: { src: tokenizer.tokenizeText(imageUrl) },
+      },
+      {
+        name: "Sterling Mechanical",
+        price: 34000,
+        image: { src: "§url_token: UNKNOWN_IMAGE_1§" },
+      },
+    ];
 
-  const expanded = AITabSurface.expandSurfaceUrlTokens(surface, tokenizer);
-  const result = buildSurface(expanded, gEnv);
-  Assert.ok(result.ok, JSON.stringify(result.errors));
+    const expanded = AITabSurface.expandSurfaceUrlTokens(surface, tokenizer);
+    const result = buildSurface(expanded, gEnv);
+    Assert.ok(result.ok, JSON.stringify(result.errors));
 
-  const page = new A2UI(result.surface).toUI();
-  const table = page.children.find(
-    component => component.component === "RankedTable"
-  );
+    const page = new A2UI(result.surface).toUI();
+    const table = page.children.find(
+      component => component.component === "RankedTable"
+    );
 
-  Assert.equal(table.rows.length, 2, "both rows survive filtering");
-  Assert.ok(
-    table.rows.every(row => !Object.hasOwn(row, "image")),
-    "hydration hides every row image when one image was filtered"
-  );
-  Assert.equal(
-    result.surface.dataModel.quotes[0].image.src,
-    imageUrl,
-    "the valid image remains in the surface data model"
-  );
-  Assert.ok(
-    !Object.hasOwn(result.surface.dataModel.quotes[1], "image"),
-    "URL filtering removed the unknown image from the data model"
-  );
-});
+    Assert.equal(table.rows.length, 2, "both rows survive filtering");
+    Assert.deepEqual(
+      table.rows[0].image,
+      { src: imageUrl },
+      "hydration keeps the valid row image"
+    );
+    Assert.ok(
+      !Object.hasOwn(table.rows[1], "image"),
+      "hydration leaves the filtered row without an image"
+    );
+    Assert.equal(
+      result.surface.dataModel.quotes[0].image.src,
+      imageUrl,
+      "the valid image remains in the surface data model"
+    );
+    Assert.ok(
+      !Object.hasOwn(result.surface.dataModel.quotes[1], "image"),
+      "URL filtering removed the unknown image from the data model"
+    );
+  }
+);
 
 add_task(
   function test_originally_missing_textblock_image_still_fails_validation() {

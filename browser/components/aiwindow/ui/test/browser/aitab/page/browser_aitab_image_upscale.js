@@ -113,6 +113,37 @@ describe("AITab table images", () => {
     Assert.ok(rows[0].shown, "The first row's image is shown");
     Assert.ok(rows[1].shown, "The second row's image is shown");
   });
+
+  it("lets the row title take the image's place when the image is too small", async () => {
+    await storeTablePage(slug, imageUrls);
+    const { width, height } = smallestEligibleAITabImageSize(144);
+    await storeTestThumbnail(
+      aitabThumbnailKey(imageUrls[0]),
+      width - 1,
+      height
+    );
+    await storeTestThumbnail(aitabThumbnailKey(imageUrls[1]), width, height);
+
+    const rows = await openPageAndWaitForTableImages(slug);
+
+    Assert.ok(!rows[0].shown, "The too-small image is hidden");
+    Assert.ok(
+      rows[0].nameFillsRowHeader,
+      "The row title fills the space the image would have taken"
+    );
+    Assert.ok(rows[1].shown, "The other row keeps its image");
+  });
+
+  it("keeps a row's image when another row has none", async () => {
+    await storeTablePage(slug, [imageUrls[0], null]);
+    const { width, height } = smallestEligibleAITabImageSize(144);
+    await storeTestThumbnail(aitabThumbnailKey(imageUrls[0]), width, height);
+
+    const rows = await openPageAndWaitForTableImages(slug);
+
+    Assert.ok(rows[0].shown, "The row with an image shows it");
+    Assert.ok(!rows[1].hasImage, "The row without one renders no image");
+  });
 });
 
 describe("AITab highlight images", () => {
@@ -308,9 +339,9 @@ function storeTablePage(slug, imageUrls) {
  *
  * @param {string} slug - The stored page's slug.
  * @returns {Promise<Array<{hasImage: boolean, shown: boolean,
- *   nameStartsRowHeader: boolean}>>} Per row, whether it renders an image,
- *   whether that image is shown, and whether its title starts at the row
- *   header's edge.
+ *   nameFillsRowHeader: boolean}>>} Per row, whether it renders an image,
+ *   whether that image is shown, and whether its title fills the row
+ *   header.
  */
 function openPageAndWaitForTableImages(slug) {
   return BrowserTestUtils.withNewTab(`about:smartpage?page=${slug}`, browser =>
@@ -329,22 +360,28 @@ function openPageAndWaitForTableImages(slug) {
             ?.querySelector("aitab-table")
             ?.shadowRoot?.querySelectorAll('th[scope="row"]') ?? []),
         ];
-        const images = headers
-          .map(header => header.querySelector("aitab-image"))
-          .filter(Boolean);
-        return images.length && images.every(settled);
+        return (
+          headers.length &&
+          headers
+            .map(header => header.querySelector("aitab-image"))
+            .filter(Boolean)
+            .every(settled)
+        );
       }, "Every row image is shown or hidden");
 
       Assert.greater(content.innerWidth, 900, "The page is wide");
       return headers.map(header => {
         const image = header.querySelector("aitab-image");
         const name = header.querySelector(".aitab-table-name-cell");
+        const nameRect = name.getBoundingClientRect();
+        const groupRect = name.parentElement.getBoundingClientRect();
         return {
           hasImage: !!image,
           shown: !!image && !!shownImage(image),
-          nameStartsRowHeader:
-            name.getBoundingClientRect().left ===
-            name.parentElement.getBoundingClientRect().left,
+          nameFillsRowHeader:
+            nameRect.top === groupRect.top &&
+            nameRect.left === groupRect.left &&
+            nameRect.right === groupRect.right,
         };
       });
     })
