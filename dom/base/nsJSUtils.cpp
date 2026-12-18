@@ -74,7 +74,7 @@ nsresult nsJSUtils::UpdateFunctionDebugMetadata(
 
   JS::InstantiateOptions instantiateOptions(aOptions);
   if (!JS::UpdateDebugMetadata(cx, script, instantiateOptions, aPrivateValue,
-                               aElementAttributeName, nullptr, nullptr)) {
+                               aElementAttributeName, nullptr)) {
     return NS_ERROR_FAILURE;
   }
   return NS_OK;
