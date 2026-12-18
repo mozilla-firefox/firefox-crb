@@ -5702,6 +5702,16 @@
   value: false
   mirror: always
 
+# Whether the File objects returned by getFile() are invalidated when the file
+# is modified. When false, getFile() behaves like the old implementation
+# (pre-bug 2051927).
+# The is needed because the new implementation currently has performance issues
+# (bug 2107262)
+- name: dom.fs.getFile.snapshotStateInvalidation.enabled
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # LocalStorage data limit as determined by summing up the lengths of all string
 # keys and values. This is consistent with the legacy implementation and other
 # browser engines. This value should really only ever change in unit testing
