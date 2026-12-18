@@ -201,10 +201,7 @@ class ContrastAnnotationClass extends Component {
     }
 
     return Localized(
-      {
-        id,
-        a: MDNLink({ url: A11Y_CONTRAST_LEARN_MORE_LINK }),
-      },
+      { id, elems: { a: MDNLink({ url: A11Y_CONTRAST_LEARN_MORE_LINK }) } },
       p({ className: "accessibility-check-annotation" })
     );
   }
