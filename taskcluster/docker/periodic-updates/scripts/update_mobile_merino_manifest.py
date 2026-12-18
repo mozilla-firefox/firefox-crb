@@ -102,7 +102,6 @@ def run(args) -> int:
             print("INFO: Manifest has changed, updating file.")
             os.replace(temp_path, args.manifest_path)
             print("INFO: Manifest updated successfully.")
-
             return 0
         else:
             print("INFO: Manifest has not changed, no update needed.")
