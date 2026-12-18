@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
     "TestCookie.cpp",
     "TestDNS.cpp",
     "TestDNSPacket.cpp",
+    "TestEarlyHintsDocumentScan.cpp",
     "TestEtcHostsParsing.cpp",
     "TestHeaders.cpp",
     "TestHostRecordQueue.cpp",
