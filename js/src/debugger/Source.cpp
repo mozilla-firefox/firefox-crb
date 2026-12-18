@@ -162,7 +162,6 @@ struct MOZ_STACK_CLASS DebuggerSource::CallData {
   bool getDisplayURL();
   bool getElementProperty();
   bool getIntroductionScript();
-  bool getIntroductionOffset();
   bool getIntroductionType();
   bool setSourceMapURL();
   bool getSourceMapURL();
@@ -459,30 +458,6 @@ bool DebuggerSource::CallData::getIntroductionScript() {
   return referent.match(matcher);
 }
 
-struct DebuggerGetIntroductionOffsetMatcher {
-  using ReturnType = Value;
-  ReturnType match(Handle<ScriptSourceObject*> sourceObject) {
-    // Regardless of what's recorded in the ScriptSourceObject and
-    // ScriptSource, only hand out the introduction offset if we also have
-    // the script within which it applies.
-    ScriptSource* ss = sourceObject->source();
-    if (ss->hasIntroductionOffset() &&
-        sourceObject->unwrappedIntroductionScript()) {
-      return Int32Value(ss->introductionOffset());
-    }
-    return UndefinedValue();
-  }
-  ReturnType match(Handle<WasmInstanceObject*> wasmInstance) {
-    return UndefinedValue();
-  }
-};
-
-bool DebuggerSource::CallData::getIntroductionOffset() {
-  DebuggerGetIntroductionOffsetMatcher matcher;
-  args.rval().set(referent.match(matcher));
-  return true;
-}
-
 struct DebuggerSourceGetIntroductionTypeMatcher {
   using ReturnType = const char*;
   ReturnType match(Handle<ScriptSourceObject*> sourceObject) {
@@ -697,7 +672,6 @@ const JSPropertySpec DebuggerSource::properties_[] = {
     JS_DEBUG_PSG("id", getId),
     JS_DEBUG_PSG("displayURL", getDisplayURL),
     JS_DEBUG_PSG("introductionScript", getIntroductionScript),
-    JS_DEBUG_PSG("introductionOffset", getIntroductionOffset),
     JS_DEBUG_PSG("introductionType", getIntroductionType),
     JS_DEBUG_PSG("elementAttributeName", getElementProperty),
     JS_DEBUG_PSGS("sourceMapURL", getSourceMapURL, setSourceMapURL),
