@@ -158,7 +158,6 @@ const gfxFontEntry::ScriptRange gfxPlatformFontList::sComplexScriptRanges[] = {
 static const char* kObservedPrefs[] = {
     "font.",
     "font.name-list.",
-    "intl.accept_languages",  // hmmmm...
     "browser.display.use_document_fonts.icon_font_allowlist",
     "gfx.font_rendering.fontations.enabled",
 };
@@ -208,15 +207,20 @@ static gfxFontListPrefObserver* gFontListPrefObserver = nullptr;
 
 NS_IMPL_ISUPPORTS(gfxFontListPrefObserver, nsIObserver)
 
-#define LOCALES_CHANGED_TOPIC "intl:system-locales-changed"
+#define SYSTEM_LOCALES_CHANGED_TOPIC "intl:system-locales-changed"
+#define WEB_LOCALES_CHANGED_TOPIC "intl:web-locales-changed"
 
 NS_IMETHODIMP
 gfxFontListPrefObserver::Observe(nsISupports* aSubject, const char* aTopic,
                                  const char16_t* aData) {
-  NS_ASSERTION(!strcmp(aTopic, LOCALES_CHANGED_TOPIC), "invalid topic");
+  NS_ASSERTION(!strcmp(aTopic, SYSTEM_LOCALES_CHANGED_TOPIC) ||
+                   !strcmp(aTopic, WEB_LOCALES_CHANGED_TOPIC),
+               "invalid topic");
   FontListPrefChanged(nullptr);
 
-  if (XRE_IsParentProcess()) {
+  // Changes to the web content locales only affect cached font preferences;
+  // existing content is reflowed separately.
+  if (!strcmp(aTopic, SYSTEM_LOCALES_CHANGED_TOPIC) && XRE_IsParentProcess()) {
     gfxPlatform::GlobalReflowFlags flags =
         gfxPlatform::GlobalReflowFlags::BroadcastToChildren |
         gfxPlatform::GlobalReflowFlags::FontsChanged;
@@ -341,7 +345,9 @@ gfxPlatformFontList::gfxPlatformFontList(bool aNeedFullnamePostscriptNames)
 
   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
   if (obs) {
-    obs->AddObserver(gFontListPrefObserver, LOCALES_CHANGED_TOPIC, false);
+    obs->AddObserver(gFontListPrefObserver, SYSTEM_LOCALES_CHANGED_TOPIC,
+                     false);
+    obs->AddObserver(gFontListPrefObserver, WEB_LOCALES_CHANGED_TOPIC, false);
   }
 
   // Only the parent process listens for whitelist changes; it will then
@@ -393,7 +399,8 @@ gfxPlatformFontList::~gfxPlatformFontList() {
 
   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
   if (obs) {
-    obs->RemoveObserver(gFontListPrefObserver, LOCALES_CHANGED_TOPIC);
+    obs->RemoveObserver(gFontListPrefObserver, SYSTEM_LOCALES_CHANGED_TOPIC);
+    obs->RemoveObserver(gFontListPrefObserver, WEB_LOCALES_CHANGED_TOPIC);
   }
 
   if (XRE_IsParentProcess()) {
