@@ -49,6 +49,32 @@ aitab-header {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: max(120px, (100% - 1170px) / 2);
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* The inset is animated although it moves the page below: it changes
+       once, when edit mode is entered or left. */
+    transition: margin 200ms var(--motion-easing-emphasized);
+  }
+
+  :host([editing]) & {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    margin-block-start: var(--aitab-header-floating-inset);
+
+    /* Narrow layouts keep the header at its full height, which leaves little
+       of a short viewport, such as a zoomed page has, for the page. The scroll
+       padding in aitab-base.css has the same condition. */
+    @media (width > 820px), (height >= 600px) {
+      position: sticky;
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      inset-block-start: var(--aitab-header-floating-inset);
+      z-index: 1;
+    }
+
+    @media (width <= 820px) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+      margin-inline: var(--aitab-header-floating-inset);
+    }
+  }
 }
 
 .aitab-blocks {
