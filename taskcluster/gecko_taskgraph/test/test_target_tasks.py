@@ -345,7 +345,6 @@ class TestTargetTasks(unittest.TestCase):
             for suite in (
                 "geckoview-mochitest-media",
                 "geckoview-mochitest-media-nofis",
-                "geckoview-mochitest-media-nogpu",
             )
             for chunk in (1, 2)
         ]
