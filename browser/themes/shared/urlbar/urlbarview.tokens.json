@@ -2,51 +2,38 @@
   "background": {
     "color": {
       "hover": {
+        "ignoreFigma": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
         "value": {
-          "nativeTheme": "{background.color.list.item.hover}",
-          "light": "rgb(240, 240, 244)",
-          "dark": "{background.color.list.item.hover}",
-          "prefersContrast": "color-mix(in srgb, currentColor 20%, transparent)",
-          "nova": {
-            "comment": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
-            "value": {
-              "nativeTheme": "{button.background.color.ghost.hover}",
-              "light": "color-mix(in srgb, currentColor 17%, transparent)",
-              "dark": "color-mix(in srgb, currentColor 20%, transparent)"
-            }
-          }
+          "nativeTheme": "{button.background.color.ghost.hover}",
+          "light": "color-mix(in srgb, currentColor 17%, transparent)",
+          "dark": "color-mix(in srgb, currentColor 20%, transparent)",
+          "prefersContrast": "color-mix(in srgb, currentColor 20%, transparent)"
         }
       },
       "selected": {
+        "ignoreFigma": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
         "value": {
           "nativeTheme": "SelectedItem",
-          "light": "#e0e0e6",
-          "dark": "rgb(43, 42, 51)",
-          "prefersContrast": "{background.color.list.item.hover}",
-          "nova": {
-            "comment": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
-            "value": {
-              "nativeTheme": "SelectedItem",
-              "light": "color-mix(in srgb, currentColor 27%, transparent)",
-              "dark": "color-mix(in srgb, currentColor 32%, transparent)"
-            }
-          }
+          "light": "color-mix(in srgb, currentColor 27%, transparent)",
+          "dark": "color-mix(in srgb, currentColor 32%, transparent)",
+          "prefersContrast": "{background.color.list.item.hover}"
         }
       }
     }
   },
   "border": {
     "radius": {
-      "value": "calc({button.border.radius} + 2px)"
+      "value": "{urlbar.border.radius}"
     }
   },
   "separator": {
     "color": {
       "value": {
-        "light": "rgb(240, 240, 244)",
-        "dark": "rgb(82, 82, 94)",
+        "light": "{color.gray.20}",
+        "dark": "{color.gray.60}",
         "nativeTheme": "color-mix(in srgb, currentColor 14%, transparent)",
-        "prefersContrast": "color-mix(in srgb, currentColor 86%, transparent)"
+        "prefersContrast": "color-mix(in srgb, currentColor 86%, transparent)",
+        "forcedColors": "#ffffff"
       }
     }
   },
@@ -55,26 +42,12 @@
       "background": {
         "color": {
           "@base": {
-            "value": {
-              "nativeTheme": "color-mix(in srgb, currentColor 8.5%, transparent)",
-              "light": "color-mix(in srgb, {color.gray.20} 50%, transparent)",
-              "dark": "color-mix(in srgb, currentColor 8.5%, transparent)",
-              "nova": {
-                "comment": "color-mix with currentColor cannot be expressed in Figma",
-                "value": "{urlbar.box.background.color.@base}"
-              }
-            }
+            "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
+            "value": "{urlbar.box.background.color.@base}"
           },
           "hover": {
-            "value": {
-              "nativeTheme": "color-mix(in srgb, currentColor 17%, transparent)",
-              "light": "{color.gray.20}",
-              "dark": "color-mix(in srgb, currentColor 17%, transparent)",
-              "nova": {
-                "comment": "color-mix with currentColor cannot be expressed in Figma",
-                "value": "{urlbar.box.background.color.hover}"
-              }
-            }
+            "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
+            "value": "{urlbar.box.background.color.hover}"
           }
         }
       }
@@ -109,9 +82,8 @@
     "color": {
       "action": {
         "value": {
-          "light": "rgb(91, 91, 102)",
-          "dark": "rgb(191, 191, 201)",
-          "nativeTheme": "LinkText"
+          "nativeTheme": "LinkText",
+          "default": "{toolbar.field.text.color.focus}"
         }
       },
       "hover": {
@@ -120,23 +92,17 @@
       "secondary": {
         "value": {
           "nativeTheme": "color-mix(in srgb, currentColor 73%, transparent)",
-          "default": "color-mix(in srgb, currentColor 73%, transparent)",
-          "forcedColors": "currentColor"
+          "forcedColors": "#ffffff",
+          "light": "#3e315f",
+          "dark": "#e7e1f8"
         }
       },
       "selected": {
+        "ignoreFigma": "currentColor resolves where it's used, so the row takes the color of the input the view belongs to",
         "value": {
-          "light": "rgb(21, 20, 26)",
-          "dark": "rgb(251, 251, 254)",
           "nativeTheme": "SelectedItemText",
           "prefersContrast": "{text.color.list.item.hover}",
-          "nova": {
-            "comment": "currentColor resolves where it's used, so the row takes the color of the input the view belongs to",
-            "value": {
-              "nativeTheme": "SelectedItemText",
-              "default": "currentColor"
-            }
-          }
+          "default": "currentColor"
         }
       }
     }

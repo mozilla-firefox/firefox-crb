@@ -11,98 +11,65 @@
   },
   "border": {
     "radius": {
-      "value": "{button.border.radius}"
+      "value": "{popup.border.radius}"
     }
   },
   "box": {
     "background": {
       "color": {
         "@base": {
+          "ignoreFigma": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
           "value": {
-            "light": "white",
-            "dark": "rgb(66, 65, 77)",
-            "nativeTheme": "{button.background.color.@base}",
-            "nova": {
-              "comment": "TODO(bug 2076362): use the ghost button colors once they follow currentColor",
-              "value": {
-                "nativeTheme": "color-mix(in srgb, currentColor 16%, transparent)",
-                "light": "color-mix(in srgb, currentColor 17%, transparent)",
-                "dark": "color-mix(in srgb, currentColor 20%, transparent)",
-                "forcedColors": "{button.background.color.ghost.@base}"
-              }
-            }
+            "light": "color-mix(in srgb, currentColor 17%, transparent)",
+            "dark": "color-mix(in srgb, currentColor 20%, transparent)",
+            "nativeTheme": "color-mix(in srgb, currentColor 16%, transparent)",
+            "forcedColors": "{button.background.color.ghost.@base}"
           }
         },
         "hover": {
+          "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
           "value": {
-            "light": "{button.background.color.hover}",
-            "dark": "color-mix(in srgb, currentColor 22%, transparent)",
-            "nova": {
-              "comment": "color-mix with currentColor cannot be expressed in Figma",
-              "value": {
-                "nativeTheme": "color-mix(in srgb, currentColor 22%, transparent)",
-                "light": "color-mix(in srgb, currentColor 27%, transparent)",
-                "dark": "color-mix(in srgb, currentColor 32%, transparent)",
-                "forcedColors": "{button.background.color.ghost.hover}"
-              }
-            }
+            "light": "color-mix(in srgb, currentColor 27%, transparent)",
+            "dark": "color-mix(in srgb, currentColor 32%, transparent)",
+            "nativeTheme": "color-mix(in srgb, currentColor 22%, transparent)",
+            "forcedColors": "{button.background.color.ghost.hover}"
           }
         },
         "active": {
+          "ignoreFigma": "color-mix with currentColor cannot be expressed in Figma",
           "value": {
-            "default": "{button.background.color.active}",
-            "nova": {
-              "comment": "color-mix with currentColor cannot be expressed in Figma",
-              "value": {
-                "nativeTheme": "color-mix(in srgb, currentColor 30%, transparent)",
-                "light": "color-mix(in srgb, currentColor 35%, transparent)",
-                "dark": "color-mix(in srgb, currentColor 37%, transparent)",
-                "forcedColors": "{button.background.color.ghost.active}"
-              }
-            }
+            "light": "color-mix(in srgb, currentColor 35%, transparent)",
+            "dark": "color-mix(in srgb, currentColor 37%, transparent)",
+            "nativeTheme": "color-mix(in srgb, currentColor 30%, transparent)",
+            "forcedColors": "{button.background.color.ghost.active}"
           }
         },
         "focus": {
-          "value": {
-            "light": "{button.background.color.@base}",
-            "dark": "color-mix(in srgb, currentColor 16%, transparent)"
-          }
+          "value": "{urlbar.box.background.color.@base}"
         }
       }
     },
     "text": {
       "color": {
         "@base": {
+          "ignoreFigma": true,
           "value": {
             "default": "inherit",
-            "nova": {
-              "value": {
-                "default": "inherit",
-                "forcedColors": "{button.text.color.ghost.@base}"
-              }
-            }
+            "forcedColors": "{button.text.color.ghost.@base}"
           }
         },
         "hover": {
+          "ignoreFigma": true,
           "value": {
             "default": "{urlbar.box.text.color.@base}",
-            "nova": {
-              "value": {
-                "default": "{urlbar.box.text.color.@base}",
-                "forcedColors": "{button.text.color.ghost.hover}"
-              }
-            }
+            "forcedColors": "{button.text.color.ghost.hover}"
           }
         },
         "active": {
+          "ignoreFigma": true,
           "value": {
             "default": "{urlbar.box.text.color.@base}",
-            "nova": {
-              "value": {
-                "default": "{urlbar.box.text.color.@base}",
-                "forcedColors": "{button.text.color.ghost.active}"
-              }
-            }
+            "forcedColors": "{button.text.color.ghost.active}"
           }
         },
         "focus": {
@@ -114,19 +81,12 @@
   "icon": {
     "fill": {
       "opacity": {
+        "ignoreFigma": "Figma's HCM maps to forcedColors, but we intentionally use the prefersContrast media query",
         "value": {
-          "default": "0.72",
           "nativeTheme": "0.9",
           "prefersContrast": "1",
-          "nova": {
-            "comment": "Figma's HCM maps to forcedColors, but we intentionally use the prefersContrast media query",
-            "value": {
-              "nativeTheme": "0.9",
-              "light": "0.7",
-              "dark": "0.95",
-              "prefersContrast": "1"
-            }
-          }
+          "light": "0.7",
+          "dark": "0.95"
         }
       }
     }

@@ -912,16 +912,19 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "white",
-        dark: "rgb(66, 65, 77)",
-        nativeTheme: "var(--button-background-color)",
-        default: "light-dark(white, rgb(66, 65, 77))",
+        light: "color-mix(in srgb, currentColor 17%, transparent)",
+        dark: "color-mix(in srgb, currentColor 20%, transparent)",
+        nativeTheme: "color-mix(in srgb, currentColor 16%, transparent)",
+        forcedColors: "var(--button-background-color-ghost)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
         platform: {
-          default: "var(--button-background-color)",
+          default: "color-mix(in srgb, currentColor 16%, transparent)",
           browserTheme: {
-            light: "white",
-            dark: "rgb(66, 65, 77)",
-            default: "light-dark(white, rgb(66, 65, 77))",
+            light: "color-mix(in srgb, currentColor 17%, transparent)",
+            dark: "color-mix(in srgb, currentColor 20%, transparent)",
+            default:
+              "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
           },
         },
       },
@@ -929,41 +932,63 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "var(--button-background-color-hover)",
-        dark: "color-mix(in srgb, currentColor 22%, transparent)",
+        light: "color-mix(in srgb, currentColor 27%, transparent)",
+        dark: "color-mix(in srgb, currentColor 32%, transparent)",
+        nativeTheme: "color-mix(in srgb, currentColor 22%, transparent)",
+        forcedColors: "var(--button-background-color-ghost-hover)",
         default:
-          "light-dark(var(--button-background-color-hover), color-mix(in srgb, currentColor 22%, transparent))",
+          "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
+        platform: {
+          default: "color-mix(in srgb, currentColor 22%, transparent)",
+          browserTheme: {
+            light: "color-mix(in srgb, currentColor 27%, transparent)",
+            dark: "color-mix(in srgb, currentColor 32%, transparent)",
+            default:
+              "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
+          },
+        },
       },
       name: "--urlbar-box-background-color-hover",
     },
     {
-      value: { default: "var(--button-background-color-active)" },
+      value: {
+        light: "color-mix(in srgb, currentColor 35%, transparent)",
+        dark: "color-mix(in srgb, currentColor 37%, transparent)",
+        nativeTheme: "color-mix(in srgb, currentColor 30%, transparent)",
+        forcedColors: "var(--button-background-color-ghost-active)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 35%, transparent), color-mix(in srgb, currentColor 37%, transparent))",
+        platform: {
+          default: "color-mix(in srgb, currentColor 30%, transparent)",
+          browserTheme: {
+            light: "color-mix(in srgb, currentColor 35%, transparent)",
+            dark: "color-mix(in srgb, currentColor 37%, transparent)",
+            default:
+              "light-dark(color-mix(in srgb, currentColor 35%, transparent), color-mix(in srgb, currentColor 37%, transparent))",
+          },
+        },
+      },
       name: "--urlbar-box-background-color-active",
     },
     {
-      value: {
-        light: "var(--button-background-color)",
-        dark: "color-mix(in srgb, currentColor 16%, transparent)",
-        default:
-          "light-dark(var(--button-background-color), color-mix(in srgb, currentColor 16%, transparent))",
-      },
+      value: "var(--urlbar-box-background-color)",
       name: "--urlbar-box-background-color-focus",
     },
     {
       value: {
-        nativeTheme: "var(--background-color-list-item-hover)",
-        light: "rgb(240, 240, 244)",
-        dark: "var(--background-color-list-item-hover)",
+        nativeTheme: "var(--button-background-color-ghost-hover)",
+        light: "color-mix(in srgb, currentColor 17%, transparent)",
+        dark: "color-mix(in srgb, currentColor 20%, transparent)",
         prefersContrast: "color-mix(in srgb, currentColor 20%, transparent)",
         default:
-          "light-dark(rgb(240, 240, 244), var(--background-color-list-item-hover))",
+          "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
         platform: {
-          default: "var(--background-color-list-item-hover)",
+          default: "var(--button-background-color-ghost-hover)",
           browserTheme: {
-            light: "rgb(240, 240, 244)",
-            dark: "var(--background-color-list-item-hover)",
+            light: "color-mix(in srgb, currentColor 17%, transparent)",
+            dark: "color-mix(in srgb, currentColor 20%, transparent)",
             default:
-              "light-dark(rgb(240, 240, 244), var(--background-color-list-item-hover))",
+              "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
           },
         },
       },
@@ -972,57 +997,29 @@ export const tokensTable = {
     {
       value: {
         nativeTheme: "SelectedItem",
-        light: "#e0e0e6",
-        dark: "rgb(43, 42, 51)",
+        light: "color-mix(in srgb, currentColor 27%, transparent)",
+        dark: "color-mix(in srgb, currentColor 32%, transparent)",
         prefersContrast: "var(--background-color-list-item-hover)",
-        default: "light-dark(#e0e0e6, rgb(43, 42, 51))",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
         platform: {
           default: "SelectedItem",
           browserTheme: {
-            light: "#e0e0e6",
-            dark: "rgb(43, 42, 51)",
-            default: "light-dark(#e0e0e6, rgb(43, 42, 51))",
+            light: "color-mix(in srgb, currentColor 27%, transparent)",
+            dark: "color-mix(in srgb, currentColor 32%, transparent)",
+            default:
+              "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
           },
         },
       },
       name: "--urlbarview-background-color-selected",
     },
     {
-      value: {
-        nativeTheme: "color-mix(in srgb, currentColor 8.5%, transparent)",
-        light: "color-mix(in srgb, var(--color-gray-20) 50%, transparent)",
-        dark: "color-mix(in srgb, currentColor 8.5%, transparent)",
-        default:
-          "light-dark(color-mix(in srgb, var(--color-gray-20) 50%, transparent), color-mix(in srgb, currentColor 8.5%, transparent))",
-        platform: {
-          default: "color-mix(in srgb, currentColor 8.5%, transparent)",
-          browserTheme: {
-            light: "color-mix(in srgb, var(--color-gray-20) 50%, transparent)",
-            dark: "color-mix(in srgb, currentColor 8.5%, transparent)",
-            default:
-              "light-dark(color-mix(in srgb, var(--color-gray-20) 50%, transparent), color-mix(in srgb, currentColor 8.5%, transparent))",
-          },
-        },
-      },
+      value: "var(--urlbar-box-background-color)",
       name: "--urlbarview-action-button-background-color",
     },
     {
-      value: {
-        nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
-        light: "var(--color-gray-20)",
-        dark: "color-mix(in srgb, currentColor 17%, transparent)",
-        default:
-          "light-dark(var(--color-gray-20), color-mix(in srgb, currentColor 17%, transparent))",
-        platform: {
-          default: "color-mix(in srgb, currentColor 17%, transparent)",
-          browserTheme: {
-            light: "var(--color-gray-20)",
-            dark: "color-mix(in srgb, currentColor 17%, transparent)",
-            default:
-              "light-dark(var(--color-gray-20), color-mix(in srgb, currentColor 17%, transparent))",
-          },
-        },
-      },
+      value: "var(--urlbar-box-background-color-hover)",
       name: "--urlbarview-action-button-background-color-hover",
     },
   ],
@@ -1729,9 +1726,9 @@ export const tokensTable = {
       value: "var(--toolbarbutton-border-radius)",
       name: "--tab-border-radius",
     },
-    { value: "var(--button-border-radius)", name: "--urlbar-border-radius" },
+    { value: "var(--popup-border-radius)", name: "--urlbar-border-radius" },
     {
-      value: "calc(var(--button-border-radius) + 2px)",
+      value: "var(--urlbar-border-radius)",
       name: "--urlbarview-border-radius",
     },
   ],
@@ -2095,17 +2092,18 @@ export const tokensTable = {
     { value: "ThreeDShadow", name: "--tabs-navbar-separator-color" },
     {
       value: {
-        light: "rgb(240, 240, 244)",
-        dark: "rgb(82, 82, 94)",
+        light: "var(--color-gray-20)",
+        dark: "var(--color-gray-60)",
         nativeTheme: "color-mix(in srgb, currentColor 14%, transparent)",
         prefersContrast: "color-mix(in srgb, currentColor 86%, transparent)",
-        default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
+        forcedColors: "#ffffff",
+        default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
         platform: {
           default: "color-mix(in srgb, currentColor 14%, transparent)",
           browserTheme: {
-            light: "rgb(240, 240, 244)",
-            dark: "rgb(82, 82, 94)",
-            default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
+            light: "var(--color-gray-20)",
+            dark: "var(--color-gray-60)",
+            default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
           },
         },
       },
@@ -3214,13 +3212,25 @@ export const tokensTable = {
       },
       name: "--tab-text-color-selected",
     },
-    { value: { default: "inherit" }, name: "--urlbar-box-text-color" },
     {
-      value: { default: "var(--urlbar-box-text-color)" },
+      value: {
+        default: "inherit",
+        forcedColors: "var(--button-text-color-ghost)",
+      },
+      name: "--urlbar-box-text-color",
+    },
+    {
+      value: {
+        default: "var(--urlbar-box-text-color)",
+        forcedColors: "var(--button-text-color-ghost-hover)",
+      },
       name: "--urlbar-box-text-color-hover",
     },
     {
-      value: { default: "var(--urlbar-box-text-color)" },
+      value: {
+        default: "var(--urlbar-box-text-color)",
+        forcedColors: "var(--button-text-color-ghost-active)",
+      },
       name: "--urlbar-box-text-color-active",
     },
     {
@@ -3229,17 +3239,11 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "rgb(91, 91, 102)",
-        dark: "rgb(191, 191, 201)",
         nativeTheme: "LinkText",
-        default: "light-dark(rgb(91, 91, 102), rgb(191, 191, 201))",
+        default: "var(--toolbar-field-text-color-focus)",
         platform: {
           default: "LinkText",
-          browserTheme: {
-            light: "rgb(91, 91, 102)",
-            dark: "rgb(191, 191, 201)",
-            default: "light-dark(rgb(91, 91, 102), rgb(191, 191, 201))",
-          },
+          browserTheme: { default: "var(--toolbar-field-text-color-focus)" },
         },
       },
       name: "--urlbarview-text-color-action",
@@ -3248,12 +3252,16 @@ export const tokensTable = {
     {
       value: {
         nativeTheme: "color-mix(in srgb, currentColor 73%, transparent)",
-        default: "color-mix(in srgb, currentColor 73%, transparent)",
-        forcedColors: "currentColor",
+        forcedColors: "#ffffff",
+        light: "#3e315f",
+        dark: "#e7e1f8",
+        default: "light-dark(#3e315f, #e7e1f8)",
         platform: {
           default: "color-mix(in srgb, currentColor 73%, transparent)",
           browserTheme: {
-            default: "color-mix(in srgb, currentColor 73%, transparent)",
+            light: "#3e315f",
+            dark: "#e7e1f8",
+            default: "light-dark(#3e315f, #e7e1f8)",
           },
         },
       },
@@ -3261,18 +3269,12 @@ export const tokensTable = {
     },
     {
       value: {
-        light: "rgb(21, 20, 26)",
-        dark: "rgb(251, 251, 254)",
         nativeTheme: "SelectedItemText",
         prefersContrast: "var(--text-color-list-item-hover)",
-        default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
+        default: "currentColor",
         platform: {
           default: "SelectedItemText",
-          browserTheme: {
-            light: "rgb(21, 20, 26)",
-            dark: "rgb(251, 251, 254)",
-            default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
-          },
+          browserTheme: { default: "currentColor" },
         },
       },
       name: "--urlbarview-text-color-selected",
@@ -3861,10 +3863,19 @@ export const tokensTable = {
     { value: "var(--color-accent-primary)", name: "--tab-icon-fill-loading" },
     {
       value: {
-        default: "0.72",
         nativeTheme: "0.9",
         prefersContrast: "1",
-        platform: { default: "0.9", browserTheme: { default: "0.72" } },
+        light: "0.7",
+        dark: "0.95",
+        default: "light-dark(0.7, 0.95)",
+        platform: {
+          default: "0.9",
+          browserTheme: {
+            light: "0.7",
+            dark: "0.95",
+            default: "light-dark(0.7, 0.95)",
+          },
+        },
       },
       name: "--urlbar-icon-fill-opacity",
     },
@@ -6268,171 +6279,179 @@ export const variableLookupTable = {
   "urlbar-background-color": "var(--toolbar-field-background-color)",
   "urlbar-background-color-focus":
     "var(--toolbar-field-background-color-focus)",
-  "urlbar-border-radius": "var(--button-border-radius)",
+  "urlbar-border-radius": "var(--popup-border-radius)",
   "urlbar-box-background-color": {
-    light: "white",
-    dark: "rgb(66, 65, 77)",
-    nativeTheme: "var(--button-background-color)",
-    default: "light-dark(white, rgb(66, 65, 77))",
+    light: "color-mix(in srgb, currentColor 17%, transparent)",
+    dark: "color-mix(in srgb, currentColor 20%, transparent)",
+    nativeTheme: "color-mix(in srgb, currentColor 16%, transparent)",
+    forcedColors: "var(--button-background-color-ghost)",
+    default:
+      "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
     platform: {
-      default: "var(--button-background-color)",
+      default: "color-mix(in srgb, currentColor 16%, transparent)",
       browserTheme: {
-        light: "white",
-        dark: "rgb(66, 65, 77)",
-        default: "light-dark(white, rgb(66, 65, 77))",
+        light: "color-mix(in srgb, currentColor 17%, transparent)",
+        dark: "color-mix(in srgb, currentColor 20%, transparent)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
       },
     },
   },
   "urlbar-box-background-color-hover": {
-    light: "var(--button-background-color-hover)",
-    dark: "color-mix(in srgb, currentColor 22%, transparent)",
+    light: "color-mix(in srgb, currentColor 27%, transparent)",
+    dark: "color-mix(in srgb, currentColor 32%, transparent)",
+    nativeTheme: "color-mix(in srgb, currentColor 22%, transparent)",
+    forcedColors: "var(--button-background-color-ghost-hover)",
     default:
-      "light-dark(var(--button-background-color-hover), color-mix(in srgb, currentColor 22%, transparent))",
+      "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
+    platform: {
+      default: "color-mix(in srgb, currentColor 22%, transparent)",
+      browserTheme: {
+        light: "color-mix(in srgb, currentColor 27%, transparent)",
+        dark: "color-mix(in srgb, currentColor 32%, transparent)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
+      },
+    },
   },
   "urlbar-box-background-color-active": {
-    default: "var(--button-background-color-active)",
-  },
-  "urlbar-box-background-color-focus": {
-    light: "var(--button-background-color)",
-    dark: "color-mix(in srgb, currentColor 16%, transparent)",
+    light: "color-mix(in srgb, currentColor 35%, transparent)",
+    dark: "color-mix(in srgb, currentColor 37%, transparent)",
+    nativeTheme: "color-mix(in srgb, currentColor 30%, transparent)",
+    forcedColors: "var(--button-background-color-ghost-active)",
     default:
-      "light-dark(var(--button-background-color), color-mix(in srgb, currentColor 16%, transparent))",
+      "light-dark(color-mix(in srgb, currentColor 35%, transparent), color-mix(in srgb, currentColor 37%, transparent))",
+    platform: {
+      default: "color-mix(in srgb, currentColor 30%, transparent)",
+      browserTheme: {
+        light: "color-mix(in srgb, currentColor 35%, transparent)",
+        dark: "color-mix(in srgb, currentColor 37%, transparent)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 35%, transparent), color-mix(in srgb, currentColor 37%, transparent))",
+      },
+    },
   },
-  "urlbar-box-text-color": { default: "inherit" },
-  "urlbar-box-text-color-hover": { default: "var(--urlbar-box-text-color)" },
-  "urlbar-box-text-color-active": { default: "var(--urlbar-box-text-color)" },
+  "urlbar-box-background-color-focus": "var(--urlbar-box-background-color)",
+  "urlbar-box-text-color": {
+    default: "inherit",
+    forcedColors: "var(--button-text-color-ghost)",
+  },
+  "urlbar-box-text-color-hover": {
+    default: "var(--urlbar-box-text-color)",
+    forcedColors: "var(--button-text-color-ghost-hover)",
+  },
+  "urlbar-box-text-color-active": {
+    default: "var(--urlbar-box-text-color)",
+    forcedColors: "var(--button-text-color-ghost-active)",
+  },
   "urlbar-box-text-color-focus": "var(--urlbar-box-text-color)",
   "urlbar-icon-fill-opacity": {
-    default: "0.72",
     nativeTheme: "0.9",
     prefersContrast: "1",
-    platform: { default: "0.9", browserTheme: { default: "0.72" } },
+    light: "0.7",
+    dark: "0.95",
+    default: "light-dark(0.7, 0.95)",
+    platform: {
+      default: "0.9",
+      browserTheme: {
+        light: "0.7",
+        dark: "0.95",
+        default: "light-dark(0.7, 0.95)",
+      },
+    },
   },
   "urlbar-margin-inline": "5px",
   "urlbar-padding-block": "4px",
   "urlbarview-background-color-hover": {
-    nativeTheme: "var(--background-color-list-item-hover)",
-    light: "rgb(240, 240, 244)",
-    dark: "var(--background-color-list-item-hover)",
+    nativeTheme: "var(--button-background-color-ghost-hover)",
+    light: "color-mix(in srgb, currentColor 17%, transparent)",
+    dark: "color-mix(in srgb, currentColor 20%, transparent)",
     prefersContrast: "color-mix(in srgb, currentColor 20%, transparent)",
     default:
-      "light-dark(rgb(240, 240, 244), var(--background-color-list-item-hover))",
+      "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
     platform: {
-      default: "var(--background-color-list-item-hover)",
+      default: "var(--button-background-color-ghost-hover)",
       browserTheme: {
-        light: "rgb(240, 240, 244)",
-        dark: "var(--background-color-list-item-hover)",
+        light: "color-mix(in srgb, currentColor 17%, transparent)",
+        dark: "color-mix(in srgb, currentColor 20%, transparent)",
         default:
-          "light-dark(rgb(240, 240, 244), var(--background-color-list-item-hover))",
+          "light-dark(color-mix(in srgb, currentColor 17%, transparent), color-mix(in srgb, currentColor 20%, transparent))",
       },
     },
   },
   "urlbarview-background-color-selected": {
     nativeTheme: "SelectedItem",
-    light: "#e0e0e6",
-    dark: "rgb(43, 42, 51)",
+    light: "color-mix(in srgb, currentColor 27%, transparent)",
+    dark: "color-mix(in srgb, currentColor 32%, transparent)",
     prefersContrast: "var(--background-color-list-item-hover)",
-    default: "light-dark(#e0e0e6, rgb(43, 42, 51))",
+    default:
+      "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
     platform: {
       default: "SelectedItem",
       browserTheme: {
-        light: "#e0e0e6",
-        dark: "rgb(43, 42, 51)",
-        default: "light-dark(#e0e0e6, rgb(43, 42, 51))",
+        light: "color-mix(in srgb, currentColor 27%, transparent)",
+        dark: "color-mix(in srgb, currentColor 32%, transparent)",
+        default:
+          "light-dark(color-mix(in srgb, currentColor 27%, transparent), color-mix(in srgb, currentColor 32%, transparent))",
       },
     },
   },
-  "urlbarview-border-radius": "calc(var(--button-border-radius) + 2px)",
+  "urlbarview-border-radius": "var(--urlbar-border-radius)",
   "urlbarview-separator-color": {
-    light: "rgb(240, 240, 244)",
-    dark: "rgb(82, 82, 94)",
+    light: "var(--color-gray-20)",
+    dark: "var(--color-gray-60)",
     nativeTheme: "color-mix(in srgb, currentColor 14%, transparent)",
     prefersContrast: "color-mix(in srgb, currentColor 86%, transparent)",
-    default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
+    forcedColors: "#ffffff",
+    default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
     platform: {
       default: "color-mix(in srgb, currentColor 14%, transparent)",
       browserTheme: {
-        light: "rgb(240, 240, 244)",
-        dark: "rgb(82, 82, 94)",
-        default: "light-dark(rgb(240, 240, 244), rgb(82, 82, 94))",
-      },
-    },
-  },
-  "urlbarview-action-button-background-color": {
-    nativeTheme: "color-mix(in srgb, currentColor 8.5%, transparent)",
-    light: "color-mix(in srgb, var(--color-gray-20) 50%, transparent)",
-    dark: "color-mix(in srgb, currentColor 8.5%, transparent)",
-    default:
-      "light-dark(color-mix(in srgb, var(--color-gray-20) 50%, transparent), color-mix(in srgb, currentColor 8.5%, transparent))",
-    platform: {
-      default: "color-mix(in srgb, currentColor 8.5%, transparent)",
-      browserTheme: {
-        light: "color-mix(in srgb, var(--color-gray-20) 50%, transparent)",
-        dark: "color-mix(in srgb, currentColor 8.5%, transparent)",
-        default:
-          "light-dark(color-mix(in srgb, var(--color-gray-20) 50%, transparent), color-mix(in srgb, currentColor 8.5%, transparent))",
-      },
-    },
-  },
-  "urlbarview-action-button-background-color-hover": {
-    nativeTheme: "color-mix(in srgb, currentColor 17%, transparent)",
-    light: "var(--color-gray-20)",
-    dark: "color-mix(in srgb, currentColor 17%, transparent)",
-    default:
-      "light-dark(var(--color-gray-20), color-mix(in srgb, currentColor 17%, transparent))",
-    platform: {
-      default: "color-mix(in srgb, currentColor 17%, transparent)",
-      browserTheme: {
         light: "var(--color-gray-20)",
-        dark: "color-mix(in srgb, currentColor 17%, transparent)",
-        default:
-          "light-dark(var(--color-gray-20), color-mix(in srgb, currentColor 17%, transparent))",
+        dark: "var(--color-gray-60)",
+        default: "light-dark(var(--color-gray-20), var(--color-gray-60))",
       },
     },
   },
+  "urlbarview-action-button-background-color":
+    "var(--urlbar-box-background-color)",
+  "urlbarview-action-button-background-color-hover":
+    "var(--urlbar-box-background-color-hover)",
   "urlbarview-favicon-size": "var(--icon-size-medium)",
   "urlbarview-row-icon-column-width": "var(--size-item-large)",
   "urlbarview-row-min-height": "var(--size-item-large)",
   "urlbarview-row-padding-block": "var(--space-small)",
   "urlbarview-text-color-action": {
-    light: "rgb(91, 91, 102)",
-    dark: "rgb(191, 191, 201)",
     nativeTheme: "LinkText",
-    default: "light-dark(rgb(91, 91, 102), rgb(191, 191, 201))",
+    default: "var(--toolbar-field-text-color-focus)",
     platform: {
       default: "LinkText",
-      browserTheme: {
-        light: "rgb(91, 91, 102)",
-        dark: "rgb(191, 191, 201)",
-        default: "light-dark(rgb(91, 91, 102), rgb(191, 191, 201))",
-      },
+      browserTheme: { default: "var(--toolbar-field-text-color-focus)" },
     },
   },
   "urlbarview-text-color-hover": "currentColor",
   "urlbarview-text-color-secondary": {
     nativeTheme: "color-mix(in srgb, currentColor 73%, transparent)",
-    default: "color-mix(in srgb, currentColor 73%, transparent)",
-    forcedColors: "currentColor",
+    forcedColors: "#ffffff",
+    light: "#3e315f",
+    dark: "#e7e1f8",
+    default: "light-dark(#3e315f, #e7e1f8)",
     platform: {
       default: "color-mix(in srgb, currentColor 73%, transparent)",
       browserTheme: {
-        default: "color-mix(in srgb, currentColor 73%, transparent)",
+        light: "#3e315f",
+        dark: "#e7e1f8",
+        default: "light-dark(#3e315f, #e7e1f8)",
       },
     },
   },
   "urlbarview-text-color-selected": {
-    light: "rgb(21, 20, 26)",
-    dark: "rgb(251, 251, 254)",
     nativeTheme: "SelectedItemText",
     prefersContrast: "var(--text-color-list-item-hover)",
-    default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
+    default: "currentColor",
     platform: {
       default: "SelectedItemText",
-      browserTheme: {
-        light: "rgb(21, 20, 26)",
-        dark: "rgb(251, 251, 254)",
-        default: "light-dark(rgb(21, 20, 26), rgb(251, 251, 254))",
-      },
+      browserTheme: { default: "currentColor" },
     },
   },
 };
