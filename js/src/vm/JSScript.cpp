@@ -2130,7 +2130,6 @@ bool ScriptSource::initFromOptions(FrontendContext* fc,
   startColumn_ = JS::LimitedColumnNumberOneOrigin::fromUnlimited(
       JS::ColumnNumberOneOrigin(options.column));
   introductionType_ = options.introductionType;
-  setIntroductionOffset(options.introductionOffset);
   // The parameterListEnd_ is initialized later by setParameterListEnd, before
   // we expose any scripts that use this ScriptSource to the debugger.
 
@@ -3104,7 +3103,6 @@ void js::maybeSpewScriptFinalWarmUpCount(JSScript* script) {
 void js::DescribeScriptedCallerForDirectEval(JSContext* cx, HandleScript script,
                                              jsbytecode* pc, const char** file,
                                              uint32_t* linenop,
-                                             uint32_t* pcOffset,
                                              bool* mutedErrors) {
   MOZ_ASSERT(script->containsPC(pc));
 
@@ -3125,20 +3123,20 @@ void js::DescribeScriptedCallerForDirectEval(JSContext* cx, HandleScript script,
 
   *file = script->filename();
   *linenop = GET_UINT32(nextpc);
-  *pcOffset = script->pcToOffset(pc);
   *mutedErrors = script->mutedErrors();
 }
 
-void js::DescribeScriptedCallerForCompilation(
-    JSContext* cx, MutableHandleScript maybeScript, const char** file,
-    uint32_t* linenop, uint32_t* pcOffset, bool* mutedErrors) {
+void js::DescribeScriptedCallerForCompilation(JSContext* cx,
+                                              MutableHandleScript maybeScript,
+                                              const char** file,
+                                              uint32_t* linenop,
+                                              bool* mutedErrors) {
   NonBuiltinFrameIter iter(cx, cx->realm()->principals());
 
   if (iter.done()) {
     maybeScript.set(nullptr);
     *file = nullptr;
     *linenop = 0;
-    *pcOffset = 0;
     *mutedErrors = false;
     return;
   }
@@ -3147,15 +3145,9 @@ void js::DescribeScriptedCallerForCompilation(
   *linenop = iter.computeLine();
   *mutedErrors = iter.mutedErrors();
 
-  // These values are only used for introducer fields which are debugging
-  // information and can be safely left null for wasm frames.
-  if (iter.hasScript()) {
-    maybeScript.set(iter.script());
-    *pcOffset = iter.pc() - maybeScript->code();
-  } else {
-    maybeScript.set(nullptr);
-    *pcOffset = 0;
-  }
+  // This is only used for introducer fields which are debugging information
+  // and can be safely left null for wasm frames.
+  maybeScript.set(iter.hasScript() ? iter.script() : nullptr);
 }
 
 template <typename SourceSpan, typename TargetSpan>

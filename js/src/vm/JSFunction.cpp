@@ -1324,9 +1324,8 @@ static bool CreateDynamicFunction(JSContext* cx, const CallArgs& args,
   const char* filename;
   uint32_t lineno;
   bool mutedErrors;
-  uint32_t pcOffset;
   DescribeScriptedCallerForCompilation(cx, &maybeScript, &filename, &lineno,
-                                       &pcOffset, &mutedErrors);
+                                       &mutedErrors);
 
   const char* introductionType = "Function";
   if (isAsync) {
@@ -1351,8 +1350,7 @@ static bool CreateDynamicFunction(JSContext* cx, const CallArgs& args,
   options.setMutedErrors(mutedErrors)
       .setFileAndLine(filename, 1)
       .setNoScriptRval(false)
-      .setIntroductionInfo(introducerFilename, introductionType, lineno,
-                           pcOffset)
+      .setIntroductionInfo(introducerFilename, introductionType, lineno)
       .setDeferDebugMetadata();
 
   JSStringBuilder sb(cx);
