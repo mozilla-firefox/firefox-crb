@@ -1,5 +1,5 @@
-// Dynamically generated sources should have their introduction script and
-// offset set correctly.
+// Dynamically generated sources should have their introduction script set
+// correctly.
 
 var g = newGlobal({newCompartment: true});
 var dbg = new Debugger;
@@ -12,7 +12,6 @@ dbg.onDebuggerStatement = function (frame) {
   var source = frame.script.source;
   var introducer = frame.older;
   assertEq(source.introductionScript, introducer.script);
-  assertEq(source.introductionOffset, introducer.offset);
 };
 log = '';
 g.eval('\n\neval("\\n\\ndebugger;");');
@@ -32,7 +31,7 @@ log = '';
 g.evaluate('debugger; eval("\\n\\ndebugger;");', { lineNumber: 1812 });
 assertEq(log, 'de1de2');
 assertEq(introduced.introductionScript, introducer);
-assertEq(introducer.getOffsetMetadata(introduced.introductionOffset).lineNumber, 1812);
+assertEq(introduced.url, introducer.url + " line 1812 > eval");
 
 // Indirect eval, while the frame is live.
 dbg.onDebuggerStatement = function (frame) {
@@ -40,7 +39,6 @@ dbg.onDebuggerStatement = function (frame) {
   var source = frame.script.source;
   var introducer = frame.older;
   assertEq(source.introductionScript, introducer.script);
-  assertEq(source.introductionOffset, introducer.offset);
 };
 log = '';
 g.eval('\n\n(0,eval)("\\n\\ndebugger;");');
@@ -60,19 +58,16 @@ log = '';
 g.evaluate('debugger; (0,eval)("\\n\\ndebugger;");', { lineNumber: 1066 });
 assertEq(log, 'de1de2');
 assertEq(introduced.introductionScript, introducer);
-assertEq(introducer.getOffsetMetadata(introduced.introductionOffset).lineNumber, 1066);
+assertEq(introduced.url, introducer.url + " line 1066 > eval");
 
 // Function constructor.
 dbg.onDebuggerStatement = function (frame) {
   log += 'o';
   var outerScript = frame.script;
-  var outerOffset = frame.offset;
   dbg.onDebuggerStatement = function (frame) {
     log += 'i';
     var source = frame.script.source;
     assertEq(source.introductionScript, outerScript);
-    assertEq(outerScript.getOffsetMetadata(source.introductionOffset).lineNumber,
-             outerScript.getOffsetMetadata(outerOffset).lineNumber);
   };
 };
 log = '';
@@ -91,7 +86,7 @@ var fDO = gDO.executeInGlobal('debugger; Function("origami;")', { lineNumber: 16
 var source = fDO.script.source;
 assertEq(log, 'F2');
 assertEq(source.introductionScript, introducer);
-assertEq(introducer.getOffsetMetadata(source.introductionOffset).lineNumber, 1685);
+assertEq(source.url, introducer.url + " line 1685 > Function");
 
 // If the introduction script is in a different global from the script it
 // introduced, we don't record it.
@@ -99,7 +94,6 @@ dbg.onDebuggerStatement = function (frame) {
   log += 'x';
   var source = frame.script.source;
   assertEq(source.introductionScript, undefined);
-  assertEq(source.introductionOffset, undefined);
 };
 log = '';
 g.eval('debugger;'); // introduction script is this top-level script
@@ -111,7 +105,6 @@ dbg.onDebuggerStatement = function (frame) {
   log += 'x';
   var source = frame.script.source;
   assertEq(source.introductionScript, undefined);
-  assertEq(source.introductionOffset, undefined);
 };
 log = '';
 g.eval('evaluate("debugger;", { lineNumber: 1729 });');

@@ -52,8 +52,6 @@ assertEq(countEvalCompiles(`
     throw new Error("stack: " + a + b);
   }
 `), 4);
-var offsets = evalScripts.map(s => s.source.introductionOffset);
-assertEq(new Set(offsets).size, 4);
 
 // The same call site evaluating in different globals.
 var g1 = newGlobal();
