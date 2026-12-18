@@ -40,6 +40,11 @@ void AppendRustHint(void* aHints, const DocumentHeadHint* aHint) {
   };
   PreloadHint hint;
   hint.mBlocking = aHint->kind == DocumentHeadHintKind::Stylesheet;
+  if (aHint->kind == DocumentHeadHintKind::Script) {
+    hint.mInitiatorType.AssignLiteral(u"script");
+  } else {
+    hint.mInitiatorType.AssignLiteral(u"link");
+  }
   LinkHeader& link = hint.mLink;
   link.mRel.AssignLiteral(u"preload");
   link.mHref = toString(aHint->href);
@@ -167,14 +172,14 @@ void EarlyHintsService::ProcessLinks(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, false, hint.mBlocking);
+          aLoadingBrowsingContext, false, hint.mBlocking, hint.mInitiatorType);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral("modulepreload")) {
       mLinkType |= dom::LinkStyle::eMODULE_PRELOAD;
       EarlyHintPreloader::MaybeCreateAndInsertPreload(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true, false);
+          aLoadingBrowsingContext, true, false, u""_ns);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral(
                    "compression-dictionary")) {
       mLinkType |= dom::LinkStyle::eCOMPRESSION_DICTIONARY;
@@ -182,7 +187,7 @@ void EarlyHintsService::ProcessLinks(
           mOngoingEarlyHints, linkHeader, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, aCSPHeader,
           aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true, false);
+          aLoadingBrowsingContext, true, false, u""_ns);
     }
   }
 }
