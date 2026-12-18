@@ -471,7 +471,8 @@ FormattedChatResult LlamaBackend::FormatChat(
   }
 
   ChatRequest request{chatMessages.Elements(), chatMessages.Length(),
-                      aOptions.mAddAssistant};
+                      aOptions.mAddAssistant, aOptions.mJsonSchema.get(),
+                      aOptions.mJsonSchema.Length()};
   auto applied =
       mLib->fallible.ApplyChatTemplate(mChatTemplates.get(), &request);
   LlamaChatUPtr chat(applied.unwrapOr(nullptr));
