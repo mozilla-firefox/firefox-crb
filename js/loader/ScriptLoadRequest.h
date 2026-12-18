@@ -191,6 +191,9 @@ class ScriptLoadRequest : public nsISupports,
   mozilla::dom::ReferrerPolicy ReferrerPolicy() const {
     return FetchInfo()->ReferrerPolicy();
   }
+  void UpdateReferrerPolicy(mozilla::dom::ReferrerPolicy aReferrerPolicy) {
+    FetchInfo()->UpdateReferrerPolicy(aReferrerPolicy);
+  }
 
   nsIURI* BaseURL() const { return FetchInfo()->BaseURL(); }
   void SetBaseURL(nsIURI* aBaseURL) { FetchInfo()->SetBaseURL(aBaseURL); }
