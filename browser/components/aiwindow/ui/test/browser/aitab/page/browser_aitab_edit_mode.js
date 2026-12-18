@@ -319,6 +319,117 @@ describe("Smart Page edit mode", () => {
         "Focus returns to Edit page"
       );
     });
+
+    it("keeps what the page scrolls to out from under the floating header", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+      await scrollPageDown(browser);
+
+      const { top, headerBottom } = await SpecialPowers.spawn(
+        browser,
+        [],
+        async () => {
+          const page = content.document.querySelector("aitab-page");
+          const header = page.shadowRoot.querySelector("aitab-header");
+          const blocks = page.shadowRoot.querySelector(".aitab-blocks");
+          // The page tells the document how tall its header is once that is
+          // laid out.
+          await ContentTaskUtils.waitForCondition(
+            () =>
+              content.getComputedStyle(content.document.documentElement)
+                .scrollPaddingBlockStart != "auto",
+            "The document knows how tall the header is"
+          );
+
+          blocks.scrollIntoView();
+          return {
+            top: Math.round(blocks.getBoundingClientRect().top),
+            headerBottom: Math.round(header.getBoundingClientRect().bottom),
+          };
+        }
+      );
+      Assert.greaterOrEqual(
+        top,
+        headerBottom,
+        "What is scrolled to ends up below the header"
+      );
+    });
+
+    it("lets the header scroll away when the viewport is too short for it", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      // At four times its size, a page has a narrow and short viewport.
+      browser.fullZoom = 4;
+
+      const scrollPadding = await SpecialPowers.spawn(browser, [], async () => {
+        const header = content.document
+          .querySelector("aitab-page")
+          .shadowRoot.querySelector("aitab-header");
+        await ContentTaskUtils.waitForCondition(
+          () => content.getComputedStyle(header).position == "static",
+          "The header no longer floats"
+        );
+        return content.getComputedStyle(content.document.documentElement)
+          .scrollPaddingBlockStart;
+      });
+      Assert.equal(
+        scrollPadding,
+        "auto",
+        "The document makes no room for a header that scrolls away"
+      );
+    });
+
+    it("leaves the page where it is scrolled to when Save is clicked", async () => {
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+      const scrolledTo = await scrollPageDown(browser);
+
+      await clickHeaderButton(browser, ".aitab-action-save");
+
+      await waitForHeaderFocus(
+        browser,
+        ".aitab-action-edit-labelled",
+        "Focus moves to Edit page"
+      );
+      Assert.equal(
+        await SpecialPowers.spawn(browser, [], () => content.scrollY),
+        scrolledTo,
+        "The page stays where the reader was"
+      );
+    });
+
+    it("scrolls back up to Edit page when the keyboard leaves edit mode", async () => {
+      await pressHeaderButton(browser, ".aitab-action-edit-labelled");
+      await waitForHeaderFocus(
+        browser,
+        ".aitab-action-cancel",
+        "Focus lands on the first button of edit mode"
+      );
+      await scrollPageDown(browser);
+
+      await pressHeaderButton(browser, ".aitab-action-cancel");
+
+      await waitForHeaderFocus(
+        browser,
+        ".aitab-action-edit-labelled",
+        "Focus returns to Edit page"
+      );
+      Assert.equal(
+        await SpecialPowers.spawn(browser, [], () => content.scrollY),
+        0,
+        "The page scrolls to where keyboard focus is"
+      );
+    });
+
+    it("floats the header without the run date while editing", async () => {
+      const reading = await readState(browser);
+      Assert.ok(reading.eyebrow, "The run date is shown while reading");
+      Assert.ok(!reading.floating, "The header scrolls away while reading");
+
+      await clickHeaderButton(browser, ".aitab-action-edit-labelled");
+
+      const editing = await readState(browser);
+      Assert.ok(!editing.eyebrow, "The run date is not shown while editing");
+      Assert.ok(editing.floating, "The header stays in view while editing");
+    });
   });
 });
 
@@ -377,6 +488,10 @@ function readState(browser) {
       saveDisabled: !!root
         .querySelector(".aitab-action-save")
         ?.hasAttribute("disabled"),
+      scrollPadding: content.getComputedStyle(content.document.documentElement)
+        .scrollPaddingBlockStart,
+      eyebrow: !!root.querySelector(".aitab-eyebrow"),
+      floating: content.getComputedStyle(header).position == "sticky",
     };
   });
 }
@@ -398,6 +513,20 @@ function setOnPage(browser, name, value) {
       await page.wrappedJSObject.updateComplete;
     }
   );
+}
+
+/**
+ * Makes the page taller than the window and scrolls it down.
+ *
+ * @param {MozBrowser} browser
+ * @returns {Promise<number>} How far down the page is then scrolled.
+ */
+function scrollPageDown(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    content.document.querySelector("aitab-page").style.minBlockSize = "300vh";
+    content.scrollTo(0, content.innerHeight);
+    return content.scrollY;
+  });
 }
 
 /**
