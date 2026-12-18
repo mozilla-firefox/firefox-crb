@@ -2557,7 +2557,7 @@ static bool RememberSourceURL(JSContext* cx, HandleScript script) {
   cx->check(script);
 
   // Sources introduced dynamically are not remembered.
-  if (script->sourceObject()->unwrappedIntroductionScript()) {
+  if (script->scriptSource()->hasIntroducerFilename()) {
     return true;
   }
 
