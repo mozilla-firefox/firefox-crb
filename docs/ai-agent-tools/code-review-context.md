@@ -46,9 +46,12 @@ Each rule has a required `when` predicate and a `load` list:
 - `any_file` matches when *at least one* changed file matches the file
   predicate; `all_files` matches only when *every* changed file does (use it
   for patch-shape rules like docs-only or tests-only changes).
-- A file predicate combines optional `include` globs, `exclude` globs, and
-  `ext` suffixes. Globs use Python `fnmatchcase` semantics, where `*` also
-  matches `/` -- so `dom/media/**` matches everything under that prefix.
+- A file predicate combines optional `include` globs, `exclude` globs, `ext`
+  suffixes, and a `diff_regex` (a Python `re.search` pattern tested against
+  each line of the file's diff; `side` picks `"old"`, `"new"` or `"any"`
+  lines, `"any"` by default). Globs use Python `fnmatchcase` semantics, where
+  `*` also matches `/` -- so `dom/media/**` matches everything under that
+  prefix.
   Matching is case-sensitive on every platform and runs against the
   repository-relative `+++ b/` paths in the diff.
 - `all`, `any`, and `not` compose predicates for more complex conditions.
