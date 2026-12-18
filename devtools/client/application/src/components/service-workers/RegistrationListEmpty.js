@@ -84,14 +84,16 @@ class RegistrationListEmpty extends PureComponent {
         Localized(
           {
             id: "serviceworker-empty-suggestions2",
-            a: a({
-              onClick: () => this.switchToConsole(),
-            }),
-            // NOTE: for <Localized> to parse the markup in the string, the
-            //       markup needs to be actual HTML elements
-            span: a({
-              onClick: () => this.switchToDebugger(),
-            }),
+            elems: {
+              a: a({
+                onClick: () => this.switchToConsole(),
+              }),
+              // NOTE: for <Localized> to parse the markup in the string, the
+              //       markup needs to be actual HTML elements
+              span: a({
+                onClick: () => this.switchToDebugger(),
+              }),
+            },
           },
           p({})
         ),
