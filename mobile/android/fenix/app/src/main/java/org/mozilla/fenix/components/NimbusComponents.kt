@@ -89,6 +89,9 @@ class NimbusComponents(
      */
     fun createJexlHelper(): NimbusMessagingHelperInterface = messagingStorage.createMessagingHelper()
 
+    /** Removes the metadata of all messages, such as their display counts and whether they were clicked. For QA. */
+    fun clearMessagingMetadata() = messageMetadataStorage.clear()
+
     /**
      * The main entry point for UI surfaces to interact with (get, click, dismiss) messages from the Nimbus Messaging
      * component.
@@ -100,6 +103,8 @@ class NimbusComponents(
         )
     }
 
+    private val messageMetadataStorage by lazy { OnDiskMessageMetadataStorage(context) }
+
     /**
      * Low level access to the messaging component.
      *
@@ -108,7 +113,7 @@ class NimbusComponents(
     private val messagingStorage by lazy {
         NimbusMessagingStorage(
             context = context,
-            metadataStorage = OnDiskMessageMetadataStorage(context),
+            metadataStorage = messageMetadataStorage,
             nimbus = sdk,
             messagingFeature = FxNimbusMessaging.features.messaging,
             attributeProvider = CustomAttributeProvider,
