@@ -13,6 +13,7 @@ EXPORTS += [
     "nsDependentSubstring.h",
     "nsFmtString.h",
     "nsLiteralString.h",
+    "nsMaybeWideString.h",
     "nsPrintfCString.h",
     "nsPromiseFlatString.h",
     "nsReadableUtils.h",

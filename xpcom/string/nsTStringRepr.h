@@ -56,6 +56,15 @@ using Char16OnlyT = std::enable_if_t<std::is_same_v<char16_t, CharType>>;
 
 namespace detail {
 
+struct nsTStringReprOffsets {
+  size_t mDataOffset;
+  size_t mLengthOffset;
+  size_t mDataFlagsOffset;
+  size_t mClassFlagsOffset;
+
+  constexpr bool operator==(const nsTStringReprOffsets&) const = default;
+};
+
 // nsTStringLengthStorage is a helper class which holds the string's length and
 // provides getters and setters for converting to and from `size_t`. This is
 // done to allow the length to be stored in a `uint32_t` using assertions.
@@ -140,6 +149,15 @@ class nsTStringRepr {
   typedef StringDataFlags DataFlags;
   typedef StringClassFlags ClassFlags;
   typedef nsTStringLengthStorage<T> LengthStorage;
+
+  static constexpr nsTStringReprOffsets Offsets() {
+    return {
+        .mDataOffset = offsetof(nsTStringRepr, mData),
+        .mLengthOffset = offsetof(nsTStringRepr, mLength),
+        .mDataFlagsOffset = offsetof(nsTStringRepr, mDataFlags),
+        .mClassFlagsOffset = offsetof(nsTStringRepr, mClassFlags),
+    };
+  }
 
   nsTStringRepr() = delete;  // Never instantiate directly
 
@@ -475,7 +493,9 @@ class nsTStringRepr {
       : mData(aData),
         mLength(aLength),
         mDataFlags(aDataFlags),
-        mClassFlags(aClassFlags) {}
+        mClassFlags(std::is_same_v<char_type, char>
+                        ? aClassFlags
+                        : aClassFlags | ClassFlags::WIDE_CHARS) {}
 
   static constexpr size_type kMaxCapacity = LengthStorage::kMax;
 

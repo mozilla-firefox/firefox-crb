@@ -178,6 +178,7 @@ bitflags! {
     struct ClassFlags: u16 {
         const INLINE = 1 << 0; // |this|'s buffer is inline
         const NULL_TERMINATED = 1 << 1; // |this| requires its buffer is null-terminated
+        const WIDE_CHARS = 1 << 2; // |this| contains wide (16-bit) characters
     }
 }
 
@@ -328,6 +329,7 @@ impl<'a> Drop for nsACStringBulkWriteHandle<'a> {
 macro_rules! define_string_types {
     {
         char_t = $char_t: ty;
+        classflags = $extra_classflags: expr;
 
         AString = $AString: ident;
         String = $String: ident;
@@ -369,14 +371,13 @@ macro_rules! define_string_types {
         }
 
         impl $StringRepr {
-            fn new(classflags: ClassFlags) -> $StringRepr {
+            fn new(data: ptr::NonNull<$char_t>, length: u32, dataflags: DataFlags, classflags: ClassFlags) -> $StringRepr {
+                $StringRepr { data, length, dataflags, classflags: classflags | $extra_classflags }
+            }
+
+            fn new_empty(classflags: ClassFlags) -> $StringRepr {
                 static NUL: $char_t = 0;
-                $StringRepr {
-                    data: unsafe { ptr::NonNull::new_unchecked(&NUL as *const _ as *mut _) },
-                    length: 0,
-                    dataflags: DataFlags::TERMINATED | DataFlags::LITERAL,
-                    classflags,
-                }
+                Self::new(unsafe { ptr::NonNull::new_unchecked(&NUL as *const _ as *mut _) }, 0, DataFlags::TERMINATED | DataFlags::LITERAL, classflags)
             }
         }
 
@@ -755,7 +756,7 @@ macro_rules! define_string_types {
         impl $Str<'static> {
             pub fn new() -> $Str<'static> {
                 $Str {
-                    hdr: $StringRepr::new(ClassFlags::empty()),
+                    hdr: $StringRepr::new_empty(ClassFlags::empty()),
                     _marker: PhantomData,
                 }
             }
@@ -795,12 +796,12 @@ macro_rules! define_string_types {
                     return $Str::new();
                 }
                 $Str {
-                    hdr: $StringRepr {
-                        data: unsafe { ptr::NonNull::new_unchecked(s.as_ptr() as *mut _) },
-                        length: s.len() as u32,
-                        dataflags: DataFlags::empty(),
-                        classflags: ClassFlags::empty(),
-                    },
+                    hdr: $StringRepr::new(
+                        unsafe { ptr::NonNull::new_unchecked(s.as_ptr() as *mut _) },
+                        s.len() as u32,
+                        DataFlags::empty(),
+                        ClassFlags::empty(),
+                    ),
                     _marker: PhantomData,
                 }
             }
@@ -877,14 +878,14 @@ macro_rules! define_string_types {
         impl $String {
             pub fn new() -> $String {
                 $String {
-                    hdr: $StringRepr::new(ClassFlags::NULL_TERMINATED),
+                    hdr: $StringRepr::new_empty(ClassFlags::NULL_TERMINATED),
                 }
             }
 
             /// Converts this String into a StringRepr, which will leak if the
             /// repr is not passed to something that knows how to free it.
             pub fn into_repr(mut self) -> $StringRepr {
-                mem::replace(&mut self.hdr, $StringRepr::new(ClassFlags::NULL_TERMINATED))
+                mem::replace(&mut self.hdr, $StringRepr::new_empty(ClassFlags::NULL_TERMINATED))
             }
         }
 
@@ -970,12 +971,12 @@ macro_rules! define_string_types {
                     Gecko_IncrementStringAdoptCount(ptr as *mut _);
                 }
                 $String {
-                    hdr: $StringRepr {
-                        data: unsafe { ptr::NonNull::new_unchecked(ptr) },
+                    hdr: $StringRepr::new(
+                        unsafe { ptr::NonNull::new_unchecked(ptr) },
                         length,
-                        dataflags: DataFlags::OWNED | DataFlags::TERMINATED,
-                        classflags: ClassFlags::NULL_TERMINATED,
-                    }
+                        DataFlags::OWNED | DataFlags::TERMINATED,
+                        ClassFlags::NULL_TERMINATED,
+                    )
                 }
             }
         }
@@ -1082,6 +1083,7 @@ macro_rules! define_string_types {
 
 define_string_types! {
     char_t = u8;
+    classflags = ClassFlags::empty();
 
     AString = nsACString;
     String = nsCString;
@@ -1225,6 +1227,7 @@ string_like! {
 
 define_string_types! {
     char_t = u16;
+    classflags = ClassFlags::WIDE_CHARS;
 
     AString = nsAString;
     String = nsString;
@@ -1521,6 +1524,7 @@ pub mod test_helpers {
         f_literal: *mut u16,
         f_class_inline: *mut u16,
         f_class_null_terminated: *mut u16,
+        f_class_wide_chars: *mut u16,
     ) {
         *f_terminated = DataFlags::TERMINATED.bits();
         *f_voided = DataFlags::VOIDED.bits();
@@ -1530,6 +1534,7 @@ pub mod test_helpers {
         *f_literal = DataFlags::LITERAL.bits();
         *f_class_inline = ClassFlags::INLINE.bits();
         *f_class_null_terminated = ClassFlags::NULL_TERMINATED.bits();
+        *f_class_wide_chars = ClassFlags::WIDE_CHARS.bits();
     }
 
     #[no_mangle]

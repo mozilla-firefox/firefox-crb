@@ -91,8 +91,10 @@ enum class StringClassFlags : uint16_t {
   INLINE = 1 << 0,
   // |this| requires its buffer is null-terminated
   NULL_TERMINATED = 1 << 1,
+  // |this| contains wide (16-bit) characters
+  WIDE_CHARS = 1 << 2,
   // used to check for invalid flags -- all bits above the last item
-  INVALID_MASK = (uint16_t)~((NULL_TERMINATED << 1) - 1)
+  INVALID_MASK = (uint16_t)~((WIDE_CHARS << 1) - 1)
 };
 
 MOZ_MAKE_ENUM_CLASS_BITWISE_OPERATORS(StringDataFlags)
