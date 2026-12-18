@@ -31,7 +31,8 @@ RefPtr<TextEmbeddingParent> CreateEmbedder(
     nsTArray<uint32_t>&& aCpus = nsTArray<uint32_t>()) {
   auto actor = TextEmbeddingParent::Create(
       aModel, TextEmbeddingOptions(/* numThreads */ 2, std::move(aCpus),
-                                   /* purpose */ "gtest"_ns));
+                                   /* purpose */ "gtest"_ns,
+                                   /* flashAttn */ false));
   if (actor.isErr()) {
     return nullptr;
   }
@@ -185,7 +186,8 @@ TEST_F(TextEmbeddingTest, EmbedderOutlivesItsModel) {
   auto late = TextEmbeddingParent::Create(
       *model, TextEmbeddingOptions(/* numThreads */ 1,
                                    /* cpus */ nsTArray<uint32_t>(),
-                                   /* purpose */ ""_ns));
+                                   /* purpose */ ""_ns,
+                                   /* flashAttn */ false));
   ASSERT_TRUE(late.isErr())
   << "a closed model takes no more embedders";
   EXPECT_EQ(late.inspectErr().cause, Failure::Cause::ProcessGone);
@@ -208,7 +210,8 @@ TEST_F(TextEmbeddingTest, ModelThatDidNotLoadFailsTheCreation) {
   auto created = TextEmbeddingParent::Create(
       *model, TextEmbeddingOptions(/* numThreads */ 1,
                                    /* cpus */ nsTArray<uint32_t>(),
-                                   /* purpose */ ""_ns));
+                                   /* purpose */ ""_ns,
+                                   /* flashAttn */ false));
   ASSERT_TRUE(created.isErr());
   EXPECT_EQ(created.inspectErr().cause, Failure::Cause::BadData);
   EXPECT_TRUE(model->CanSend());

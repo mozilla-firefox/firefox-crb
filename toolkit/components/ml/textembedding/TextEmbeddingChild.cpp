@@ -54,6 +54,7 @@ EmbedderCreateResult TextEmbeddingChild::CreateOnThread() {
   llama::LlamaEmbedderOptions options;
   options.mNumThreads = mOptions.numThreads();
   options.mCpus = CpusToPin(mOptions.numThreads(), mOptions.cpus());
+  options.mFlashAttn = mOptions.flashAttn();
   mPinned = !options.mCpus.IsEmpty();
   auto created = llama::LlamaEmbedder::Create(mModel, options);
   if (created.isErr()) {

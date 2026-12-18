@@ -74,7 +74,8 @@ class LlamaModel final {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(LlamaModel)
 
   static Result<RefPtr<LlamaModel>, Error> Load(
-      FILE* aFp, const dom::HWInferencePlacement& aPlacement);
+      FILE* aFp, const dom::HWInferencePlacement& aPlacement,
+      bool aUseExtraBufts = false);
 
   llama_model* Get() const { return mModel.get(); }
 

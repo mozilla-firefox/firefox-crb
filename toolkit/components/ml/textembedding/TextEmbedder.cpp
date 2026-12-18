@@ -67,7 +67,8 @@ already_AddRefed<Promise> TextEmbedder::Create(
   }
   auto created = TextEmbeddingParent::Create(
       *model,
-      TextEmbeddingOptions(numThreads, PerformanceCpus(), aOptions.mPurpose));
+      TextEmbeddingOptions(numThreads, PerformanceCpus(), aOptions.mPurpose,
+                           aOptions.mFlashAttn));
   if (created.isErr()) {
     created.unwrapErr().Reject(*promise);
     return promise.forget();

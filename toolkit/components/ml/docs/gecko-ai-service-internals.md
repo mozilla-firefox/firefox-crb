@@ -64,7 +64,7 @@ Policy lives in one place. `HWInferenceModel` and `TextEmbedder` are handles tha
 
 These hold across the code, and a change that breaks one is probably wrong:
 
-- **One load per model file is tracked at a time.** `ModelStore` keys loads by `id/revision/file` and hands the same promise to concurrent callers. An unloaded entry leaves the map at once, so a new call can start a fresh load while the old one finishes and is terminated.
+- **One load per model file is tracked at a time.** `ModelStore` keys loads by `id/revision/file`, with `+extra-bufts` for a model loaded with `useExtraBufts`, and hands the same promise to concurrent callers. An unloaded entry leaves the map at once, so a new call can start a fresh load while the old one finishes and is terminated.
 - **A model is unloaded in one place.** `unloadIfUnused` unloads a model when it has no holder left and no `ensure` time running. The only other unloads are `unloadAll`, forgetting a model whose process died, and `ModelStore.load` dropping a load that failed.
 - **Handles hold no policy.** Neither WebIDL interface has a timer or a retry. Keep it that way: the service has to see every load and every loss to record them.
 - **Weights outlive handles.** `HWInferenceModel.terminate()` releases a handle. The weights stay loaded in the HWInference process until the last context created on them is gone, because each context's child actor holds a reference to the `LlamaModel`.
@@ -159,7 +159,7 @@ Each call records its events through one `CallRecorder`. The events and their ke
 
 ## Text embedding
 
-`embed` keys its contexts by purpose, model file and thread count, in the `embedders` map, and runs `TextEmbedder.embed` on the context through `ModelContext.run`.
+`embed` keys its contexts by purpose, model file, thread count and `flashAttn`, in the `embedders` map, and runs `TextEmbedder.embed` on the context through `ModelContext.run`.
 
 ### Opening a context
 
@@ -175,7 +175,7 @@ sequenceDiagram
     participant HC as HWInferenceChild
     participant TC as TextEmbeddingChild
   end
-  S->>TE: create(model, { numThreads, purpose })
+  S->>TE: create(model, { numThreads, purpose, flashAttn })
   TE->>TP: Create
   Note over TP: takes a keep-alive, creates the PTextEmbedding endpoints
   TP->>HP: through the model actor's manager

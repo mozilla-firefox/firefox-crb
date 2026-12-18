@@ -21,19 +21,22 @@ using namespace mozilla::hwinference::test;
 
 namespace {
 
-RefPtr<LlamaModel> LoadModel() {
+RefPtr<LlamaModel> LoadModel(bool aUseExtraBufts = false) {
   FILE* fp = fopen(kEmbedderModelFile, "rb");
   if (!fp) {
     return nullptr;
   }
   auto closeFp = MakeScopeExit([fp] { fclose(fp); });
-  auto model = LlamaModel::Load(fp, dom::HWInferencePlacement());
+  auto model =
+      LlamaModel::Load(fp, dom::HWInferencePlacement(), aUseExtraBufts);
   return model.isOk() ? model.unwrap() : nullptr;
 }
 
-UniquePtr<LlamaEmbedder> CreateEmbedder(LlamaModel* aModel) {
+UniquePtr<LlamaEmbedder> CreateEmbedder(LlamaModel* aModel,
+                                        bool aFlashAttn = false) {
   LlamaEmbedderOptions options;
   options.mNumThreads = 2;
+  options.mFlashAttn = aFlashAttn;
   auto embedder = LlamaEmbedder::Create(aModel, options);
   return embedder.isOk() ? embedder.unwrap() : nullptr;
 }
@@ -73,6 +76,19 @@ TEST(LlamaEmbedder, MatchesTheReference)
     EXPECT_GT(Cosine(embedding, example.mEmbedding), kMinCosine)
         << example.mText.get();
   }
+}
+
+TEST(LlamaEmbedder, FlashAttentionAndRepackMatchTheReference)
+{
+  Maybe<EmbedderReference> reference = LoadEmbedderReference();
+  ASSERT_TRUE(reference);
+  RefPtr<LlamaModel> model = LoadModel(/* aUseExtraBufts */ true);
+  ASSERT_TRUE(model);
+  UniquePtr<LlamaEmbedder> embedder =
+      CreateEmbedder(model, /* aFlashAttn */ true);
+  ASSERT_TRUE(embedder);
+  // The fused kernel takes K and V in F16.
+  EXPECT_GT(WorstCosine(*embedder, *reference), 0.999);
 }
 
 TEST(LlamaEmbedder, CutsTextsToTheTokenLimit)
