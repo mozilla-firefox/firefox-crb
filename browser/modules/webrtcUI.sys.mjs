@@ -901,16 +901,48 @@ export var webrtcUI = {
         win => {
           if (!this._tabSharingInfobars.has(win)) {
             this._tabSharingInfobars.set(win, new lazy.TabSharingInfobar(win));
+            win.gBrowser.addTabsProgressListener(
+              this._tabShareProgressListener
+            );
           }
         },
         win => {
           this._tabSharingInfobars.get(win)?.destroy();
           this._tabSharingInfobars.delete(win);
+          win.gBrowser?.removeTabsProgressListener(
+            this._tabShareProgressListener
+          );
         }
       );
     } else {
       lazy.EveryWindow.unregisterCallback(CALLBACK_ID);
     }
+  },
+
+  /**
+   * A tabs progress listener that refreshes the notification bars in every
+   * window when a shared tab, or a tab doing the sharing, navigates.
+   */
+  _tabShareProgressListener: {
+    onLocationChange(browser, webProgress, request, location, flags) {
+      if (
+        !webProgress.isTopLevel ||
+        flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT
+      ) {
+        return;
+      }
+      let isInTabShare = webrtcUI
+        .getTabShares()
+        .some(
+          share =>
+            share.sharedBrowser == browser || share.sharingBrowser == browser
+        );
+      if (isInTabShare) {
+        for (let win of lazy.EveryWindow.readyWindows) {
+          webrtcUI._tabSharingInfobars.get(win)?.update();
+        }
+      }
+    },
   },
 
   getHostOrExtensionName(uri, href) {

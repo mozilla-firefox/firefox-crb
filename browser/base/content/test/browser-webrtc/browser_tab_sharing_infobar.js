@@ -14,6 +14,9 @@ const { NimbusTestUtils } = ChromeUtils.importESModule(
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
+const { ObjectUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/ObjectUtils.sys.mjs"
+);
 
 function getInfobars(aWindow) {
   return aWindow.document.querySelectorAll(
@@ -318,6 +321,70 @@ add_task(async function testLinksFollowSelectedTab() {
   await BrowserTestUtils.closeWindow(otherWin);
   stub.restore();
   BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(sharingTab);
+  await doExperimentCleanup();
+});
+
+async function waitForMessageArgs(aWindow, aArgs) {
+  await TestUtils.waitForCondition(
+    () => {
+      let message = getInfobars(aWindow)[0].querySelector("[slot='message']");
+      let { args } = aWindow.document.l10n.getAttributes(message);
+      return ObjectUtils.deepEqual(args, aArgs);
+    },
+    `Waiting for the infobar to show ${JSON.stringify(aArgs)}`
+  );
+}
+
+/**
+ * Tests that the infobar of every window follows the shared tab and the tab
+ * doing the sharing when they navigate to another website.
+ */
+add_task(async function testInfobarFollowsNavigation() {
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let sharingTab = await addTab("https://example.com/");
+  let otherWin = await BrowserTestUtils.openNewBrowserWindow();
+  let sharedTab = await BrowserTestUtils.openNewForegroundTab(
+    otherWin.gBrowser,
+    "https://example.org/"
+  );
+
+  setSharedTabs(stub, [sharedTab], sharingTab);
+  await waitForInfobar(window, true);
+  await waitForInfobar(otherWin, true);
+
+  BrowserTestUtils.startLoadingURIString(
+    sharedTab.linkedBrowser,
+    "https://example.net/"
+  );
+  for (let win of [window, otherWin]) {
+    await waitForMessageArgs(win, {
+      sharedTab: "example.net",
+      sharingTab: "example.com",
+    });
+  }
+  ok(true, "Every window follows the shared tab");
+
+  BrowserTestUtils.startLoadingURIString(
+    sharingTab.linkedBrowser,
+    "https://test1.example.com/"
+  );
+  for (let win of [window, otherWin]) {
+    await waitForMessageArgs(win, {
+      sharedTab: "example.net",
+      sharingTab: "test1.example.com",
+    });
+  }
+  ok(true, "Every window follows the tab doing the sharing");
+
+  setSharedTabs(stub, [], sharingTab);
+  await waitForInfobar(window, false);
+  await BrowserTestUtils.closeWindow(otherWin);
+  stub.restore();
   BrowserTestUtils.removeTab(sharingTab);
   await doExperimentCleanup();
 });
