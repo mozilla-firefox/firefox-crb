@@ -1351,21 +1351,9 @@ class ScriptSourceObject : public NativeObject {
     MOZ_ASSERT(!v.isMagic());
     return v;
   }
-  BaseScript* unwrappedIntroductionScript() const {
-    MOZ_ASSERT(isInitialized());
-    Value value = getReservedSlot(INTRODUCTION_SCRIPT_SLOT);
-    if (value.isUndefined()) {
-      return nullptr;
-    }
-    return value.toGCThing()->as<BaseScript>();
-  }
 
   void setPrivate(JSRuntime* rt, const Value& value);
   void clearPrivate(JSRuntime* rt);
-
-  void setIntroductionScript(const Value& introductionScript) {
-    setReservedSlot(INTRODUCTION_SCRIPT_SLOT, introductionScript);
-  }
 
   Value getPrivate() const {
     MOZ_ASSERT(isInitialized());
@@ -1376,11 +1364,7 @@ class ScriptSourceObject : public NativeObject {
  private:
 #ifdef DEBUG
   bool isInitialized() const {
-    Value element = getReservedSlot(ELEMENT_PROPERTY_SLOT);
-    if (element.isMagic(JS_GENERIC_MAGIC)) {
-      return false;
-    }
-    return !getReservedSlot(INTRODUCTION_SCRIPT_SLOT).isMagic(JS_GENERIC_MAGIC);
+    return !getReservedSlot(ELEMENT_PROPERTY_SLOT).isMagic(JS_GENERIC_MAGIC);
   }
 #endif
 
@@ -1388,7 +1372,6 @@ class ScriptSourceObject : public NativeObject {
     PRIVATE_SLOT = 0,  // Must be first slot for JSCLASS_SLOT0_IS_NSISUPPORTS.
     SOURCE_SLOT,
     ELEMENT_PROPERTY_SLOT,
-    INTRODUCTION_SCRIPT_SLOT,
     STENCILS_SLOT,
     RESERVED_SLOTS
   };
