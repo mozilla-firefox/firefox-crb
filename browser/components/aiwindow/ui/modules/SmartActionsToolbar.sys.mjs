@@ -14,12 +14,14 @@ import {
 import {
   dependsOnOtherTabs,
   localActions,
+  offersJourneys,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 import {
   pageInfo,
   pageInfoRead,
   waitingForPageInfo,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
+import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview-favicons.mjs";
 
 /**
  * @import { Suggestion, SuggestionRequest, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
@@ -714,6 +716,35 @@ function focusAvailableAction(win, buttons) {
   (available ?? win.gBrowser.selectedBrowser).focus();
 }
 
+/**
+ * @param {MozButton} button
+ * @param {ToolbarAction} action
+ */
+function updateJourneyPreview(button, action) {
+  if (button.smartAction?.previewIcons === action.previewIcons) {
+    return;
+  }
+  if (!action.previewIcons) {
+    button.replaceChildren();
+    return;
+  }
+
+  const doc = button.ownerDocument;
+  const preview = doc.createElement("span");
+  preview.className = "smart-actions-journey-preview";
+  const favicons = createPreviewFavicons(doc, action.previewIcons);
+  if (favicons) {
+    favicons.ariaHidden = "true";
+    preview.append(favicons);
+  }
+  const title = doc.createElement("span");
+  title.className = "smart-actions-journey-title";
+  title.textContent = action.label;
+  preview.append(title);
+  button.label = undefined;
+  button.replaceChildren(preview);
+}
+
 /** @type {WeakMap<Element, number>} How often each toolbar was drawn. */
 const draws = new WeakMap();
 
@@ -762,6 +793,7 @@ function render(win, actions) {
   actions.forEach((action, index) => {
     const button = buttons[index];
     button.tabIndex = lazy.toolbarKeyNav ? -1 : 0;
+    updateJourneyPreview(button, action);
     const key = keyOf(action);
     if (button.smartAction && keyOf(button.smartAction) != key) {
       button.entranceAnimation?.cancel();
@@ -785,7 +817,7 @@ function render(win, actions) {
       );
     }
     button.smartAction = action;
-    button.iconSrc = action.iconSrc;
+    button.iconSrc = action.previewIcons?.length ? undefined : action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
     button.ariaDisabled = action.busy ? "true" : null;
     button.disabled = !!action.disabled;
@@ -811,9 +843,17 @@ function render(win, actions) {
   } else if (focused && keyOf(focused.smartAction) != focusedKey) {
     // An action showing up before the focused one, like one from metadata
     // read late, moves it to the next button, and the focus follows it.
-    [...toolbar.querySelectorAll(":scope > moz-button")]
-      .find(button => keyOf(button.smartAction) == focusedKey)
-      ?.focus();
+    const replacement = [
+      ...toolbar.querySelectorAll(":scope > moz-button"),
+    ].find(button => keyOf(button.smartAction) == focusedKey);
+    replacement?.updateComplete.then(() => {
+      if (
+        doc.activeElement === focused &&
+        keyOf(replacement.smartAction) === focusedKey
+      ) {
+        replacement.focus();
+      }
+    });
   }
   return draws.get(toolbar) === draw;
 }
@@ -987,6 +1027,17 @@ export const SmartActionsToolbar = {
   },
 
   /**
+   * @returns {boolean} Whether the bar can take the sidebar's journey slot.
+   */
+  get offersJourneys() {
+    return (
+      lazy.showLocalActions &&
+      !lazy.disabledActions.has("resume") &&
+      offersJourneys()
+    );
+  },
+
+  /**
    * @param {ChromeWindow} win
    * @param {MozTabbrowserTab} tab
    * @returns {Promise<object[]>} The sidebar starters for the page, with the
@@ -1019,9 +1070,13 @@ export const SmartActionsToolbar = {
       state.requests.get(page)
     );
     const model = modelActions(win, sidebar);
+    // The sidebar renders its own journey starter.
     const actions = lazy.visible
       ? model
-      : chatsFirst([...local, ...model]).slice(0, lazy.MAX_SIDEBAR_STARTERS);
+      : chatsFirst([
+          ...local.filter(({ type }) => type != "resume"),
+          ...model,
+        ]).slice(0, lazy.MAX_SIDEBAR_STARTERS);
     // Only chats, which look like the sidebar's own starters without icons.
     const allChats = actions.every(isChat);
     const { document } = win;
@@ -1062,7 +1117,7 @@ export const SmartActionsToolbar = {
     return {
       actions: [...toolbar.querySelectorAll(":scope > moz-button")].map(
         button => ({
-          label: button.label,
+          label: button.label ?? button.smartAction.label,
           source: button.smartAction.source,
           type: button.smartAction.suggestion?.type ?? button.smartAction.type,
         })
