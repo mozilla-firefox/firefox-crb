@@ -511,8 +511,8 @@ addon-category-mlmodel-title =
   .title = On-device AI
 
 mlmodel-heading = Manage On-Device AI Models
-mlmodel-description =
-  Some features and extensions in { -brand-short-name } are powered by AI models that work locally on your device. This approach protects your privacy and, in many cases, speeds up performance. <a data-l10n-name="learn-more">Learn more</a>
+mlmodel-description2 =
+  Some features in { -brand-short-name } are powered by AI models that work locally on your device. This approach protects your privacy and, in many cases, speeds up performance. <a data-l10n-name="learn-more">Learn more</a>
 
 # Label for button that when clicked removed local model
 mlmodel-remove-addon-button =
