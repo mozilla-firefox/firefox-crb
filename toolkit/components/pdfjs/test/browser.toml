@@ -104,6 +104,9 @@ support-files = [
 ["browser_pdfjs_form.js"]
 support-files = ["file_pdfjs_form.pdf"]
 
+["browser_pdfjs_form_spellcheck_dictionaries.js"]
+support-files = ["file_pdfjs_form.pdf"]
+
 ["browser_pdfjs_frame_pdfs.js"]
 support-files = [
   "file_pdfjs_attachment.sjs",
