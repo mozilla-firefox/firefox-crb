@@ -26,9 +26,17 @@ exports[`ManifestIconItem renders the expected snapshop when a label member is m
   </Localized>
   <br />
   <Localized
-    $purpose="any"
-    code={<code />}
+    elems={
+      Object {
+        "code": <code />,
+      }
+    }
     id="manifest-icon-purpose"
+    vars={
+      Object {
+        "purpose": "any",
+      }
+    }
   >
     <span />
   </Localized>
@@ -61,9 +69,17 @@ exports[`ManifestIconItem renders the expected snapshop when all label members a
   </Localized>
   <br />
   <Localized
-    $purpose="any"
-    code={<code />}
+    elems={
+      Object {
+        "code": <code />,
+      }
+    }
     id="manifest-icon-purpose"
+    vars={
+      Object {
+        "purpose": "any",
+      }
+    }
   >
     <span />
   </Localized>
@@ -96,9 +112,17 @@ exports[`ManifestIconItem renders the expected snapshot for a fully populated ic
   </Localized>
   <br />
   <Localized
-    $purpose="any"
-    code={<code />}
+    elems={
+      Object {
+        "code": <code />,
+      }
+    }
     id="manifest-icon-purpose"
+    vars={
+      Object {
+        "purpose": "any",
+      }
+    }
   >
     <span />
   </Localized>

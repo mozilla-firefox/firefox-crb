@@ -86,8 +86,8 @@ class ManifestIconItem extends PureComponent {
       Localized(
         {
           id: "manifest-icon-purpose",
-          code: code({}),
-          $purpose: purpose,
+          vars: { purpose },
+          elems: { code: code({}) },
         },
         span({})
       )
