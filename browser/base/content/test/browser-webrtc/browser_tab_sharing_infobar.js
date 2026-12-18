@@ -240,3 +240,84 @@ add_task(async function testStopSharingButton() {
   BrowserTestUtils.removeTab(sharingTab);
   await doExperimentCleanup();
 });
+
+/**
+ * Returns which of the two websites in the infobar's message are links.
+ */
+async function getLinks(aWindow) {
+  let message = getInfobars(aWindow)[0].querySelector("[slot='message']");
+  await aWindow.document.l10n.translateFragment(message);
+  let links = {};
+  for (let link of message.querySelectorAll("a")) {
+    ok(link.textContent, "The website is filled in");
+    links[link.dataset.l10nName] = link.hasAttribute("href") ? link : null;
+  }
+  return links;
+}
+
+/**
+ * Tests that the websites in the infobar link to their tabs, except for the
+ * tab the user is on, and that this follows tab switches.
+ */
+add_task(async function testLinksFollowSelectedTab() {
+  let doExperimentCleanup = await NimbusTestUtils.enrollWithFeatureConfig({
+    featureId: "screenSharing",
+    value: { enabled: true },
+  });
+  let stub = sinon.stub(webrtcUI, "getTabShares");
+  let otherTab = gBrowser.selectedTab;
+  let sharingTab = await addTab("https://example.com/");
+  let sharedTab = await addTab("https://example.org/");
+  let otherWin = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(window);
+
+  setSharedTabs(stub, [sharedTab], sharingTab);
+  await waitForInfobar(window, true);
+  await waitForInfobar(otherWin, true);
+
+  let links = await getLinks(window);
+  ok(links["shared-tab"], "On a third tab, the shared tab is a link");
+  ok(links["sharing-tab"], "On a third tab, the sharing tab is a link");
+
+  EventUtils.synthesizeMouseAtCenter(links["shared-tab"], {});
+  is(gBrowser.selectedTab, sharedTab, "The link selected the shared tab");
+  links = await getLinks(window);
+  ok(!links["shared-tab"], "On the shared tab, it isn't a link");
+  ok(links["sharing-tab"], "On the shared tab, the sharing tab is a link");
+
+  EventUtils.synthesizeMouseAtCenter(links["sharing-tab"], {});
+  is(gBrowser.selectedTab, sharingTab, "The link selected the sharing tab");
+  links = await getLinks(window);
+  ok(links["shared-tab"], "On the sharing tab, the shared tab is a link");
+  ok(!links["sharing-tab"], "On the sharing tab, it isn't a link");
+
+  await SimpleTest.promiseFocus(otherWin);
+  links = await getLinks(otherWin);
+  ok(
+    links["shared-tab"] && links["sharing-tab"],
+    "A window with neither tab links to both"
+  );
+  let focused = BrowserTestUtils.waitForEvent(window, "focus", true);
+  EventUtils.synthesizeMouseAtCenter(links["shared-tab"], {}, otherWin);
+  await focused;
+  is(
+    gBrowser.selectedTab,
+    sharedTab,
+    "The link in another window selected the shared tab in its window"
+  );
+
+  gBrowser.selectedTab = otherTab;
+  links = await getLinks(window);
+  ok(
+    links["shared-tab"] && links["sharing-tab"],
+    "Back on a third tab, both are links again"
+  );
+
+  setSharedTabs(stub, [], sharingTab);
+  await waitForInfobar(window, false);
+  await BrowserTestUtils.closeWindow(otherWin);
+  stub.restore();
+  BrowserTestUtils.removeTab(sharedTab);
+  BrowserTestUtils.removeTab(sharingTab);
+  await doExperimentCleanup();
+});
