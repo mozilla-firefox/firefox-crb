@@ -20892,6 +20892,13 @@ void Document::StartLayoutAfterUnblocking() {
   // nothing has been scheduled since. Re-arm all rendering phases.
   MaybeScheduleRendering();
 
+  // Before the document is put in its window, for example while the previous
+  // document unloads, it has no presshell. The content sink starts layout
+  // later.
+  if (!GetPresShell() && !mHasHadDefaultView) {
+    return;
+  }
+
   // Start layout if it was deferred while blocked. After parsing ends the
   // parser is gone, but EndLoad keeps the sink alive for this.
   nsCOMPtr<nsIContentSink> sink;
