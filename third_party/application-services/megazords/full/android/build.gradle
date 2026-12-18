@@ -7,12 +7,12 @@ if (!project.hasProperty("mozconfig")) {
 android {
     namespace = 'org.mozilla.appservices.full_megazord'
 
-    compileSdk { version = release(rootProject.config.compileSdkMajorVersion) { minorApiLevel = rootProject.config.compileSdkMinorVersion } }
+    compileSdk { version = release(config.compileSdkMajorVersion) { minorApiLevel = config.compileSdkMinorVersion } }
 
     defaultConfig {
-        ndkVersion = rootProject.config.ndkVersion
-        minSdkVersion rootProject.config.minSdkVersion
-        targetSdkVersion rootProject.config.targetSdkVersion
+        ndkVersion = config.ndkVersion
+        minSdkVersion config.minSdkVersion
+        targetSdkVersion config.targetSdkVersion
     }
 
     buildTypes {
@@ -48,7 +48,7 @@ configurations {
             attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
         }
         outgoing {
-            capability("org.mozilla.appservices:full-megazord-libsForTests:${rootProject.config.componentsVersion}")
+            capability("org.mozilla.appservices:full-megazord-libsForTests:${config.componentsVersion}")
         }
     }
     // Stores the JNA jar file
@@ -176,7 +176,7 @@ if (!project.hasProperty("mozconfig")) {
         module = '..'
 
         // The Android NDK API level to target.
-        apiLevel = rootProject.config.minSdkVersion
+        apiLevel = config.minSdkVersion
 
         // Where Cargo writes its outputs.
         targetDirectory = '../../../target'
@@ -194,7 +194,7 @@ if (!project.hasProperty("mozconfig")) {
         exec = { spec, toolchain ->
             rootProject.ext.cargoExec(spec, toolchain)
             // Only used in the full megazord (that is, in this project) at build time.
-            spec.environment("MEGAZORD_VERSION", rootProject.config.componentsVersion)
+            spec.environment("MEGAZORD_VERSION", config.componentsVersion)
         }
 
         extraCargoBuildArguments = rootProject.ext.extraCargoBuildArguments
@@ -206,7 +206,7 @@ if (!project.hasProperty("mozconfig")) {
 }
 
 apply from: "$publishDir/publish.gradle"
-ext.configurePublish(rootProject.config.appServicesGroupId, project.name, project.ext.description)
+ext.configurePublish(config.appServicesGroupId, project.name, project.ext.description)
 
 afterEvaluate {
     def libUrl="https://github.com/mozilla/application-services"
@@ -229,11 +229,11 @@ afterEvaluate {
                 }
 
                 pom {
-                    groupId = rootProject.config.appServicesGroupId
+                    groupId = config.appServicesGroupId
                     artifactId = "${project.ext.artifactId}-libsForTests"
                     description = project.ext.description
                     // For mavenLocal publishing workflow, increment the version number every publish.
-                    version = rootProject.config.componentsVersion + (rootProject.hasProperty('local') ? '-' + rootProject.property('local') : '')
+                    version = config.componentsVersion + (project.hasProperty('local') ? '-' + project.property('local') : '')
                     packaging = "jar"
 
                     licenses {
