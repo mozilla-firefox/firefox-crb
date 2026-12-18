@@ -519,13 +519,6 @@ mozilla::ipc::IPCResult NeckoParent::RecvSpeculativeConnect(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult NeckoParent::RecvHTMLDNSPrefetch(
-    const nsACString& hostname, const OriginAttributes& aOriginAttributes,
-    const nsIDNSService::DNSFlags& flags) {
-  dom::HTMLDNSPrefetch::Prefetch(hostname, aOriginAttributes, flags);
-  return IPC_OK();
-}
-
 mozilla::ipc::IPCResult NeckoParent::RecvHTMLDNSPrefetchBatch(
     nsTArray<HTMLDNSPrefetchArgs>&& aPrefetches) {
   for (const auto& entry : aPrefetches) {
