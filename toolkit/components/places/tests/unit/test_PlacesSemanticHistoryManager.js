@@ -876,6 +876,205 @@ add_task(async function test_infer_domain_scoped_search() {
   await manager.shutdown();
 });
 
+function makeVector(size, components) {
+  let v = Array(size).fill(0);
+  for (let [i, val] of Object.entries(components)) {
+    v[i] = val;
+  }
+  return v;
+}
+
+/**
+ * Adds visits for the given entries, indexes them into a fresh semantic
+ * database and returns a manager whose engine embeds the entries' titles and
+ * the given extra entries.
+ *
+ * @param {object[]} entries
+ * @param {object[]} queries
+ *   Extra `{ title, vector }` entries used to embed search strings.
+ * @param {object} [options]
+ *   Options passed to the manager constructor.
+ */
+async function setupIndexedManager(entries, queries, options = {}) {
+  await PlacesUtils.history.clear();
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  await PlacesTestUtils.addVisits(entries);
+  let manager = createPlacesSemanticHistoryManager({
+    changeThresholdCount: 1,
+    deferredTaskInterval: 100,
+    ...options,
+  });
+  await manager.semanticDB.removeDatabaseFiles();
+  await manager.getConnection();
+  manager.embedder.setEngine(
+    new MockMLEngine(manager.embedder, [...entries, ...queries])
+  );
+  await TestUtils.topicObserved(
+    "places-semantichistorymanager-update-complete"
+  );
+  return manager;
+}
+
+add_task(async function test_getDistanceThreshold_ramp() {
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  let manager = createPlacesSemanticHistoryManager({ distanceThreshold: 0.3 });
+  Services.prefs.setIntPref(
+    "browser.urlbar.suggest.semanticHistory.minLength",
+    8
+  );
+
+  for (let length of [0, 8, 20, 100]) {
+    Assert.equal(
+      manager.getDistanceThreshold(length),
+      0.3,
+      `By default the base threshold is used for length ${length}`
+    );
+  }
+
+  Services.prefs.setCharPref("places.semanticHistory.distanceThresholdMax", "");
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdPerChar",
+    "0.05"
+  );
+  Assert.equal(
+    manager.getDistanceThreshold(20),
+    0.3,
+    "Without a max threshold the base threshold is used"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdMax",
+    "0.2"
+  );
+  Assert.equal(
+    manager.getDistanceThreshold(20),
+    0.3,
+    "A max threshold below the base threshold is ignored"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdMax",
+    "0.5"
+  );
+  for (let [length, expected] of [
+    [4, 0.3],
+    [8, 0.3],
+    [9, 0.35],
+    [10, 0.4],
+    [12, 0.5],
+    [30, 0.5],
+  ]) {
+    Assert.ok(
+      approxEqual(manager.getDistanceThreshold(length), expected),
+      `Threshold for length ${length} should be ${expected}`
+    );
+  }
+
+  Services.prefs.setIntPref(
+    "browser.urlbar.suggest.semanticHistory.minLength",
+    10
+  );
+  Assert.ok(
+    approxEqual(manager.getDistanceThreshold(10), 0.3),
+    "The ramp starts from the minimum search length"
+  );
+  Assert.ok(
+    approxEqual(manager.getDistanceThreshold(11), 0.35),
+    "The ramp grows per character beyond the minimum search length"
+  );
+
+  Services.prefs.clearUserPref("places.semanticHistory.distanceThresholdMax");
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.distanceThresholdPerChar"
+  );
+  Services.prefs.clearUserPref(
+    "browser.urlbar.suggest.semanticHistory.minLength"
+  );
+  await manager.shutdown();
+});
+
+add_task(async function test_infer_distance_threshold_ramp() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const queryVector = makeVector(embeddingSize, { 0: 1 });
+  // Exactly 8 characters, the minimum search length.
+  const shortSearch = "short qu";
+  // 14 characters, 6 beyond the minimum search length.
+  const longSearch = "longer query s";
+  const entries = [
+    {
+      url: "https://near.moz.com/",
+      title: "near entry page",
+      vector: makeVector(embeddingSize, { 0: 1, 1: 0.05 }),
+    },
+    {
+      // Cosine distance ~1 from the query.
+      url: "https://far.moz.com/",
+      title: "far entry page",
+      vector: makeVector(embeddingSize, { 0: 0.01, 1: 1 }),
+    },
+  ];
+  Services.prefs.setIntPref(
+    "browser.urlbar.suggest.semanticHistory.minLength",
+    8
+  );
+  let manager = await setupIndexedManager(
+    entries,
+    [
+      { title: shortSearch, vector: queryVector },
+      { title: longSearch, vector: queryVector },
+    ],
+    { distanceThreshold: 0.5 }
+  );
+
+  let urlsFor = async searchString =>
+    (await manager.infer({ searchString })).results.map(r => r.url);
+
+  Assert.deepEqual(
+    await urlsFor(longSearch),
+    ["https://near.moz.com/"],
+    "Without a ramp the base threshold filters the far entry"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdMax",
+    "1.5"
+  );
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdPerChar",
+    "0.1"
+  );
+  Assert.deepEqual(
+    await urlsFor(shortSearch),
+    ["https://near.moz.com/"],
+    "At the minimum length the base threshold is used"
+  );
+  Assert.deepEqual(
+    await urlsFor(longSearch),
+    ["https://near.moz.com/", "https://far.moz.com/"],
+    "Longer searches use a more permissive threshold"
+  );
+
+  Services.prefs.setCharPref(
+    "places.semanticHistory.distanceThresholdMax",
+    "0.6"
+  );
+  Assert.deepEqual(
+    await urlsFor(longSearch),
+    ["https://near.moz.com/"],
+    "The ramp is capped by the max threshold"
+  );
+
+  Services.prefs.clearUserPref("places.semanticHistory.distanceThresholdMax");
+  Services.prefs.clearUserPref(
+    "places.semanticHistory.distanceThresholdPerChar"
+  );
+  Services.prefs.clearUserPref(
+    "browser.urlbar.suggest.semanticHistory.minLength"
+  );
+  await manager.shutdown();
+});
+
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
 // recent chunk samples, so with the default chunk size of 25 we need clearly
