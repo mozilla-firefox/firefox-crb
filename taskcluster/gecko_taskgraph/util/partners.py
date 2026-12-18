@@ -459,28 +459,33 @@ def merge_partner_configs(configs, *, replace_repack_partners=False):
     return result
 
 
-def get_partner_config_to_publish(config):
-    """Return the selected entries and fields Beetmover needs to publish partners."""
-    published = {}
+def get_published_partner_entries(config):
+    """Yield the repacks and attributed builds selected for Beetmover and Bouncer."""
     for kind in ("release-partner-repack", "release-partner-attribution"):
         selected = {kind: get_partner_config_by_kind(config, kind)}
         for _, partner, subpartner, entry in get_partner_config_entries(selected):
-            if not should_publish_partner(entry):
-                continue
-            publish_config = {
-                "build_number": entry["build_number"],
-                "publish_to_releases": True,
-            }
-            if kind == "release-partner-attribution":
-                published.setdefault(kind, {"configs": []})["configs"].append({
-                    "campaign": partner,
-                    "content": subpartner,
-                    **publish_config,
-                })
-            else:
-                published.setdefault(kind, {}).setdefault(partner, {})[subpartner] = (
-                    publish_config
-                )
+            if should_publish_partner(entry):
+                yield kind, partner, subpartner, entry
+
+
+def get_partner_config_to_publish(config):
+    """Return the selected entries and fields Beetmover needs to publish partners."""
+    published = {}
+    for kind, partner, subpartner, entry in get_published_partner_entries(config):
+        publish_config = {
+            "build_number": entry["build_number"],
+            "publish_to_releases": True,
+        }
+        if kind == "release-partner-attribution":
+            published.setdefault(kind, {"configs": []})["configs"].append({
+                "campaign": partner,
+                "content": subpartner,
+                **publish_config,
+            })
+        else:
+            published.setdefault(kind, {}).setdefault(partner, {})[subpartner] = (
+                publish_config
+            )
     return published
 
 
@@ -620,35 +625,6 @@ def get_partner_treeherder(config, job, dep_job, group, stage=""):
     treeherder = inherit_treeherder_from_dep(job, dep_job)
     treeherder.update(symbol=join_symbol(group, symbol), kind="test", tier=1)
     return treeherder
-
-
-def get_partners_to_be_published(config):
-    return _get_repack_partners(config) + _get_attribution_partners(config)
-
-
-def _get_repack_partners(config):
-    repack_partner_config = get_partner_config_by_kind(config, "release-partner-repack")
-    partners = []
-
-    for partner, subconfigs in repack_partner_config.items():
-        for sub_config_name, sub_config in subconfigs.items():
-            if should_publish_partner(sub_config):
-                partners.append((partner, sub_config_name, sub_config["platforms"]))
-
-    return partners
-
-
-def _get_attribution_partners(config):
-    attribution_partner_config = get_partner_config_by_kind(
-        config, "release-partner-attribution"
-    )
-    partners = []
-
-    for entry in attribution_partner_config.get("configs", []):
-        if should_publish_partner(entry):
-            partners.append((entry["campaign"], entry["content"], entry["platforms"]))
-
-    return partners
 
 
 def apply_partner_priority(config, jobs):
