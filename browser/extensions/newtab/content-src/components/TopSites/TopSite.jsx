@@ -329,7 +329,6 @@ export class TopSiteLink extends React.PureComponent {
             source: NEWTAB_SOURCE,
             visible_topsites: visibleTopSites,
             frecency_boosted: link.type === "frecency-boost",
-            attribution: link.attribution,
             is_ad_eligible_position: link.is_ad_eligible_position,
           }}
           // For testing.
@@ -621,7 +620,6 @@ export class TopSite extends React.PureComponent {
               source: NEWTAB_SOURCE,
               visible_topsites: this.props.visibleTopSites,
               frecency_boosted: this.props.link.type === "frecency-boost",
-              attribution: this.props.link.attribution,
             },
           })
         );
