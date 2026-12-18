@@ -272,6 +272,11 @@ Connection::DisableCheckpointOnClose() {
 }
 
 NS_IMETHODIMP
+Connection::DeferWalAutoCheckpoint(bool aDefer, bool* aDue) {
+  return mBase->DeferWalAutoCheckpoint(aDefer, aDue);
+}
+
+NS_IMETHODIMP
 Connection::GetQuotaObjects(QuotaObject** aDatabaseQuotaObject,
                             QuotaObject** aJournalQuotaObject) {
   return mBase->GetQuotaObjects(aDatabaseQuotaObject, aJournalQuotaObject);
