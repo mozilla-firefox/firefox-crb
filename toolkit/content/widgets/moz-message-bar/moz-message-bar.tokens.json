@@ -12,28 +12,25 @@
   "background": {
     "color": {
       "@base": {
-        "value": "{background.color.information}"
+        "value": "{background.color.box.@base}"
       },
       "warning": {
-        "value": "{background.color.warning}"
+        "value": "{background.color.box.@base}"
       },
       "success": {
-        "value": "{background.color.success}"
+        "value": "{background.color.box.@base}"
       },
       "critical": {
-        "value": "{background.color.critical}"
+        "value": "{background.color.box.@base}"
       }
     }
   },
   "border": {
     "color": {
+      "ignoreFigma": "There is no equivalent value for this token in Figma",
       "value": {
-        "default": "oklch(from {message-bar.icon.color} l c h / 20%)",
-        "prefersContrast": "{border.color.@base}",
-        "nova": {
-          "comment": "There is no equivalent value for this token in Figma",
-          "value": "oklch(from {message-bar.icon.color} l c h / 12%)"
-        }
+        "default": "oklch(from {message-bar.icon.color} l c h / 12%)",
+        "prefersContrast": "{border.color.@base}"
       }
     },
     "radius": {
@@ -46,22 +43,12 @@
   "close": {
     "margin": {
       "inline-end": {
-        "value": {
-          "default": "0px",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
-            "value": "8px"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
+        "value": "8px"
       },
       "block-start": {
-        "value": {
-          "default": "0px",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
-            "value": "{space.small}"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
+        "value": "{space.small}"
       }
     }
   },
@@ -74,22 +61,12 @@
     },
     "padding": {
       "block": {
-        "value": {
-          "default": "{space.small}",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "0"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "0"
       },
       "inline": {
-        "value": {
-          "default": "{space.medium} {space.small}",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "0"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "0"
       }
     }
   },
@@ -99,22 +76,12 @@
     },
     "padding": {
       "block": {
-        "value": {
-          "default": "0",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "{space.small}"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "{space.small}"
       },
       "inline": {
-        "value": {
-          "default": "0",
-          "nova": {
-            "comment": "Using rem-based space tokens ends up causing subpixel rendering issues that cause the icon to look uncentered",
-            "value": "8px"
-          }
-        }
+        "ignoreFigma": "Using rem-based space tokens ends up causing subpixel rendering issues that cause the icon to look uncentered",
+        "value": "8px"
       }
     }
   },
@@ -140,125 +107,68 @@
     },
     "container": {
       "align-items": {
-        "value": {
-          "default": "center",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "flex-start"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "flex-start"
       },
       "border": {
         "@base": {
-          "value": {
-            "default": "none",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "1px solid {message-bar.icon.container.border.color}"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "1px solid {message-bar.icon.container.border.color}"
         },
         "color": {
-          "value": "transparent"
+          "value": {
+            "default": "transparent",
+            "forcedColors": "{message-bar.icon.color}"
+          }
         },
         "radius": {
-          "value": {
-            "default": "{border.radius.circle}",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "calc({message-bar.border.radius} - 1px)"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "calc({message-bar.border.radius} - 1px)"
         },
         "radius-start-start": {
-          "value": {
-            "default": "{message-bar.icon.container.border.radius}",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "{message-bar.icon.container.border.radius}"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "{message-bar.icon.container.border.radius}"
         },
         "radius-start-end": {
-          "value": {
-            "default": "{message-bar.icon.container.border.radius}",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "0"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "0"
         },
         "radius-end-start": {
-          "value": {
-            "default": "{message-bar.icon.container.border.radius}",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "{message-bar.icon.container.border.radius}"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "{message-bar.icon.container.border.radius}"
         },
         "radius-end-end": {
-          "value": {
-            "default": "{message-bar.icon.container.border.radius}",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "0"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "0"
         }
       },
       "height": {
-        "value": {
-          "default": "min-content",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "auto"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "auto"
       },
       "margin": {
         "block": {
           "start": {
             "@base": {
-              "value": {
-                "default": "{space.small}",
-                "nova": {
-                  "comment": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
-                  "value": "0px"
-                }
-              }
+              "ignoreFigma": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
+              "value": "0px"
             },
             "offset": {
-              "value": {
-                "default": "2px",
-                "nova": {
-                  "comment": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
-                  "value": "0px"
-                }
-              }
+              "ignoreFigma": "There is no equivalent value for this token in Figma, and we need the unit for calculations",
+              "value": "0px"
             }
           }
         }
       },
       "padding": {
         "@base": {
-          "value": {
-            "default": "0px",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "{space.small}"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "{space.small}"
         }
       },
       "padding-block-start": {
-        "value": {
-          "default": "{message-bar.icon.container.padding.@base}",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "calc({space.small} + {space.small})"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "calc({space.small} + {space.small})"
       }
     },
     "size": {
@@ -293,13 +203,8 @@
       },
       "padding": {
         "block": {
-          "value": {
-            "default": "calc(({message-bar.container.min-height} - {message-bar.icon.size}) / 2)",
-            "nova": {
-              "comment": "There is no equivalent value for this token in Figma",
-              "value": "0"
-            }
-          }
+          "ignoreFigma": "There is no equivalent value for this token in Figma",
+          "value": "0"
         }
       }
     },

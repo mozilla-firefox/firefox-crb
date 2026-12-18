@@ -8,13 +8,8 @@
   },
   "border": {
     "color": {
-      "value": {
-        "default": "{border.color.deemphasized.@base}",
-        "nova": {
-          "comment": "There is no equivalent value for this token in Figma",
-          "value": "{panel.border.color}"
-        }
-      }
+      "ignoreFigma": "There is no equivalent value for this token in Figma",
+      "value": "{panel.border.color}"
     },
     "radius": {
       "value": "{panel.border.radius}"
@@ -23,25 +18,15 @@
   "box": {
     "shadow": {
       "@base": {
-        "value": {
-          "default": "{popup.box.shadow}",
-          "nova": {
-            "comment": "There is no equivalent value for this token in Figma",
-            "value": "{panel.box.shadow.@base}"
-          }
-        }
+        "ignoreFigma": "There is no equivalent value for this token in Figma",
+        "value": "{panel.box.shadow.@base}"
       }
     }
   },
   "padding": {
     "block": {
-      "value": {
-        "default": "{panel.padding.block}",
-        "nova": {
-          "comment": "There is no equivalent value for this token in Figma",
-          "value": "{space.small}"
-        }
-      }
+      "ignoreFigma": "There is no equivalent value for this token in Figma",
+      "value": "{space.small}"
     }
   },
   "text": {

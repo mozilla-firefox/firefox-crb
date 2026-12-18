@@ -17,13 +17,13 @@
       },
       "pressed": {
         "@base": {
-          "value": "{color.accent.primary.@base}"
+          "value": "{button.background.color.primary.@base}"
         },
         "hover": {
-          "value": "{color.accent.primary.hover}"
+          "value": "{button.background.color.primary.hover}"
         },
         "active": {
-          "value": "{color.accent.primary.active}"
+          "value": "{button.background.color.primary.active}"
         },
         "disabled": {
           "value": {
@@ -37,21 +37,20 @@
     "color": {
       "@base": {
         "value": {
-          "light": "{color.gray.70}",
-          "dark": "{border.color.interactive.@base}",
           "prefersContrast": "{border.color.interactive.@base}",
-          "forcedColors": "{border.color.interactive.@base}"
+          "forcedColors": "{border.color.interactive.@base}",
+          "default": "{border.color.interactive.@base}"
         }
       },
       "hover": {
         "value": {
-          "default": "{toggle.border.color.@base}",
+          "default": "{border.color.interactive.hover}",
           "forcedColors": "{border.color.interactive.hover}"
         }
       },
       "active": {
         "value": {
-          "default": "{toggle.border.color.@base}",
+          "default": "{border.color.interactive.active}",
           "forcedColors": "{border.color.interactive.active}"
         }
       },
@@ -85,13 +84,13 @@
         },
         "hover": {
           "value": {
-            "default": "{toggle.dot.background.color.@base}",
+            "default": "{toggle.border.color.hover}",
             "forcedColors": "{color.accent.primary.hover}"
           }
         },
         "active": {
           "value": {
-            "default": "{toggle.dot.background.color.@base}",
+            "default": "{toggle.border.color.active}",
             "forcedColors": "{color.accent.primary.active}"
           }
         },
@@ -103,7 +102,7 @@
         "on-pressed": {
           "@base": {
             "value": {
-              "default": "{background.color.canvas}",
+              "default": "{background.color.box.@base}",
               "forcedColors": "{button.background.color.@base}"
             }
           },
