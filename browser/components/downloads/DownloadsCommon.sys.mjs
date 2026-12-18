@@ -561,6 +561,10 @@ export var DownloadsCommon = {
    * @param options.useSystemDefault
    *        Optional value indicating how to handle launching this download,
    *        this call only. Will override the associated mimeInfo.preferredAction
+   * @param options.handleInternally
+   *        Optional boolean to open this download in Firefox, this call only.
+   *        Overrides the mimeInfo and any custom application stored with the
+   *        download.
    * @returns {Promise<void>}
    *   Resolves when the instruction to launch the file has been successfully
    *   given to the operating system or handled internally.

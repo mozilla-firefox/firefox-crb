@@ -799,6 +799,11 @@ export var DownloadIntegration = {
    * @param options.useSystemDefault
    *                              Optional value indicating how to handle launching this download,
    *                              this time only. Will override the associated mimeInfo.preferredAction
+   * @param options.handleInternally
+   *                              Optional boolean to open this download in Firefox,
+   *                              this time only, ignoring the associated mimeInfo
+   *                              and any custom application stored with the download.
+   *                              Throws if Firefox can't view the file type.
    *
    * @returns {Promise<void>}
    *   Resolves when the instruction to launch the file has been successfully
@@ -807,7 +812,10 @@ export var DownloadIntegration = {
    * @rejects JavaScript exception if there was an error trying to launch
    *          the file.
    */
-  async launchDownload(aDownload, { openWhere, useSystemDefault = null }) {
+  async launchDownload(
+    aDownload,
+    { openWhere, useSystemDefault = null, handleInternally = false }
+  ) {
     let file = new lazy.FileUtils.File(aDownload.target.path);
 
     // In case of a double extension, like ".tar.gz", we only
@@ -865,6 +873,19 @@ export var DownloadIntegration = {
     // for this call.
     let launchWhenSucceeded = aDownload.launchWhenSucceeded;
     aDownload.launchWhenSucceeded = false;
+
+    if (handleInternally) {
+      if (!this.shouldViewDownloadInternally(mimeInfo?.type, fileExtension)) {
+        throw new Error("This download can't be opened internally");
+      }
+      lazy.DownloadUIHelper.loadFileIn(file, {
+        browsingContextId: aDownload.source.browsingContextId,
+        isPrivate: aDownload.source.isPrivate,
+        openWhere,
+        userContextId: aDownload.source.userContextId,
+      });
+      return;
+    }
 
     if (aDownload.launcherPath || aDownload.launcherId) {
       if (!mimeInfo) {

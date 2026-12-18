@@ -60,6 +60,14 @@ downloads-cmd-always-use-system-default-named =
   .label = Always Open In { $handler }
   .accesskey = w
 
+## Buttons shown on the most recent PDF download, offering to open it in
+## Firefox and to make Firefox the system default PDF viewer.
+
+downloads-pdf-open-in-firefox =
+  .label = Open
+downloads-pdf-always-open-in-firefox =
+  .label = Always open in { -brand-short-name }
+
 ##
 
 # We can use the same accesskey as downloads-cmd-always-use-system-default.

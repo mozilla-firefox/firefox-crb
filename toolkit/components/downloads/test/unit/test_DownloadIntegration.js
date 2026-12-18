@@ -695,3 +695,63 @@ function wakeLockObserved(powerManager, observeTopic, checkFn) {
     powerManager.addWakeLockListener(wakeLockListener.prototype);
   });
 }
+
+/**
+ * Tests that launching with handleInternally opens the file in Firefox even
+ * when the download has a custom application, and refuses file types Firefox
+ * can't view.
+ */
+add_task(async function test_launch_handleInternally() {
+  const { DownloadUIHelper } = ChromeUtils.importESModule(
+    "resource://gre/modules/DownloadUIHelper.sys.mjs"
+  );
+  const { sinon } = ChromeUtils.importESModule(
+    "resource://testing-common/Sinon.sys.mjs"
+  );
+  let sandbox = sinon.createSandbox();
+  let loadFileInStub = sandbox.stub(DownloadUIHelper, "loadFileIn");
+  let launchFileStub = sandbox.stub();
+  let integration = () => ({
+    shouldViewDownloadInternally: (_type, extension) => extension == "pdf",
+    launchFile: launchFileStub,
+  });
+  Integration.downloads.register(integration);
+  registerCleanupFunction(() => {
+    Integration.downloads.unregister(integration);
+    sandbox.restore();
+  });
+
+  let launcherPath = getTempFile("app-launcher").path;
+  let createDownload = async leafName => {
+    let target = getTempFile(leafName);
+    await IOUtils.writeUTF8(target.path, "");
+    return Downloads.createDownload({
+      source: { url: httpUrl("source.txt"), isPrivate: true },
+      target: target.path,
+      launcherPath,
+      succeeded: true,
+    });
+  };
+
+  let pdfDownload = await createDownload("internal.pdf");
+  await pdfDownload.launch({ openWhere: "tab", handleInternally: true });
+  Assert.ok(launchFileStub.notCalled, "The custom application isn't launched");
+  Assert.ok(loadFileInStub.calledOnce, "The file is opened in Firefox");
+  let [file, options] = loadFileInStub.firstCall.args;
+  Assert.equal(file.path, pdfDownload.target.path, "The target file is opened");
+  Assert.equal(options.openWhere, "tab", "openWhere is passed on");
+  Assert.ok(options.isPrivate, "isPrivate is passed on");
+
+  loadFileInStub.resetHistory();
+  let txtDownload = await createDownload("external.txt");
+  await Assert.rejects(
+    txtDownload.launch({ handleInternally: true }),
+    /can't be opened internally/,
+    "A type Firefox can't view is refused"
+  );
+  Assert.ok(launchFileStub.notCalled, "Nothing is launched");
+  Assert.ok(loadFileInStub.notCalled, "Nothing is opened in Firefox");
+
+  Integration.downloads.unregister(integration);
+  sandbox.restore();
+});
