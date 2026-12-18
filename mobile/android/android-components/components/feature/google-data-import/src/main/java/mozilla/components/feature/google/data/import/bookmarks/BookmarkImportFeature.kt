@@ -35,7 +35,7 @@ class BookmarkImportFeature(
     override fun onCreate(owner: LifecycleOwner) {
         super.onCreate(owner)
 
-        with (owner) {
+        with(owner) {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     bookmarkImportStore.stateFlow
