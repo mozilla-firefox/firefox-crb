@@ -337,7 +337,6 @@ nsPresContext::nsPresContext(dom::Document* aDocument, nsPresContextType aType)
 static const char* gExactCallbackPrefs[] = {
     "dom.meta-viewport.enabled",
     "image.animation_mode",
-    "intl.accept_languages",
     "layout.css.devPixelsPerPx",
     "layout.css.dpi",
     "layout.css.letter-spacing.model",
@@ -583,7 +582,6 @@ void nsPresContext::PreferenceChanged(const char* aPrefName) {
       // Changes to font family preferences don't change anything in the
       // computed style data, so the style system won't generate a reflow hint
       // for us.  We need to do that manually.
-      prefName.EqualsLiteral("intl.accept_languages") ||
       // Changes to bidi prefs need to trigger a reflow (see bug 443629)
       StringBeginsWith(prefName, "bidi."_ns) ||
       // Changes to font_rendering prefs need to trigger a reflow
@@ -607,6 +605,25 @@ void nsPresContext::PreferenceChanged(const char* aPrefName) {
     changeHint |= NS_STYLE_HINT_REFLOW;
   }
 
+  ApplyPreferenceChanges(changeHint, restyleHint);
+}
+
+void nsPresContext::WebLocalesChanged() {
+  if (!mPresShell) {
+    return;
+  }
+
+  // As for font prefs, the web content locales don't change anything in the
+  // computed style data, so we need to generate the reflow hint manually.
+  auto restyleHint = RestyleHint{0};
+  if (StyleSet()->UsesFontMetrics()) {
+    restyleHint |= RestyleHint::RecascadeSubtree();
+  }
+  ApplyPreferenceChanges(NS_STYLE_HINT_REFLOW, restyleHint);
+}
+
+void nsPresContext::ApplyPreferenceChanges(nsChangeHint aChangeHint,
+                                           RestyleHint aRestyleHint) {
   // Same, this just frees a bunch of memory.
   StaticPresData::Get()->InvalidateFontPrefs();
 
@@ -615,13 +632,13 @@ void nsPresContext::PreferenceChanged(const char* aPrefName) {
 
   FlushFontCache();
   if (UpdateFontVisibility()) {
-    changeHint |= NS_STYLE_HINT_REFLOW;
+    aChangeHint |= NS_STYLE_HINT_REFLOW;
   }
 
   // Preferences require rerunning selector matching because we rebuild
   // the pref style sheet for some preference changes.
-  if (changeHint || restyleHint) {
-    RebuildAllStyleData(changeHint, restyleHint);
+  if (aChangeHint || aRestyleHint) {
+    RebuildAllStyleData(aChangeHint, aRestyleHint);
   }
 
   InvalidatePaintedLayers();
