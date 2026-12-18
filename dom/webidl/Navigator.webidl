@@ -66,8 +66,8 @@ interface mixin NavigatorLanguage {
 
   // These two attributes are cached because this interface is also implemented
   // by Workernavigator and this way we don't have to go back to the
-  // main-thread from the worker thread anytime we need to retrieve them. They
-  // are updated when pref intl.accept_languages is changed.
+  // main-thread from the worker thread anytime we need to retrieve them.
+  // They are updated when the web content locales change.
 
   [Pure, Cached]
   readonly attribute DOMString? language;
