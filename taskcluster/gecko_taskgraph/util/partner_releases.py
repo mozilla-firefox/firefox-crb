@@ -14,11 +14,22 @@ from gecko_taskgraph.util.partners import (
 )
 
 PARTNER_PUSH_KIND = "release-partner-beetmover-push-to-release"
-PARTNER_PUSH_LABEL = "firefox-partner-push-to-release"
 PARTNER_BEETMOVER_KINDS = (
     "release-partner-repack-beetmover",
     "release-partner-attribution-beetmover",
 )
+
+
+def partner_push_labels(release_type):
+    """Return the tasks an off-cycle push must rebuild for this channel."""
+    labels = {"firefox-partner-push-to-release"}
+    if release_type in ("beta", "release"):
+        labels.update({
+            "release-partner-repack-bouncer-sub-firefox",
+            "release-partner-bouncer-check-firefox",
+            "release-partner-bouncer-aliases-firefox",
+        })
+    return labels
 
 
 def _partners_needing_uploads(partner_config):

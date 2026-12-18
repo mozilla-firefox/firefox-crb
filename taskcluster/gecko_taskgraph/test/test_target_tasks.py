@@ -980,9 +980,34 @@ def test_partner_targets_are_phase_specific(partner_kind, expected):
         "release_enable_partner_attribution": partner_kind == "attribution",
     }
     assert set(target_tasks.target_tasks_promote_partner(graph, params, {})) == expected
-    assert target_tasks.target_tasks_push_partner(graph, params, {}) == [
-        "firefox-partner-push-to-release"
-    ]
+
+
+@pytest.mark.parametrize("release_type", ["beta", "release", "esr153"])
+def test_partner_push_targets(release_type):
+    from pytest_taskgraph import make_graph, make_task
+
+    push = "firefox-partner-push-to-release"
+    bouncer = {
+        "release-partner-repack-bouncer-sub-firefox",
+        "release-partner-bouncer-check-firefox",
+        "release-partner-bouncer-aliases-firefox",
+    }
+    graph = make_graph(
+        *(
+            make_task(label=label)
+            for label in {
+                push,
+                "firefox-push-to-release",
+                "release-bouncer-aliases-firefox",
+            }
+            | bouncer
+        )
+    )
+    targets = target_tasks.target_tasks_push_partner(
+        graph, {"release_type": release_type}, {}
+    )
+    expected = {push} if release_type == "esr153" else {push} | bouncer
+    assert set(targets) == expected
 
 
 @pytest.mark.parametrize(
