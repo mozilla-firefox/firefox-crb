@@ -1202,9 +1202,9 @@ bool WarpOracle::addFuseDependency(RuntimeFuses::FuseIndex fuseIndex) {
           CompilationDependency::Type::ArrayExceedsInt32Length>;
       return addDep(Dependency());
     }
-    case RuntimeFuses::FuseIndex::DefaultLocaleHasDefaultCaseMappingFuse: {
+    case RuntimeFuses::FuseIndex::LocalesHaveDefaultCaseMappingFuse: {
       using Dependency = RuntimeFuseDependency<
-          &RuntimeFuses::defaultLocaleHasDefaultCaseMappingFuse,
+          &RuntimeFuses::localesHaveDefaultCaseMappingFuse,
           CompilationDependency::Type::DefaultCaseMapping>;
       return addDep(Dependency());
     }

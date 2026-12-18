@@ -60,15 +60,18 @@ void js::HasSeenArrayExceedsInt32LengthFuse::popFuse(JSContext* cx) {
   js::InvalidatingRuntimeFuse::popFuse(cx);
 }
 
-bool js::DefaultLocaleHasDefaultCaseMappingFuse::checkInvariant(JSContext* cx) {
+bool js::LocalesHaveDefaultCaseMappingFuse::checkInvariant(JSContext* cx) {
 #if JS_HAS_INTL_API
-  auto locale = cx->runtime()->getDefaultLocaleIfInitialized();
-  return LocaleHasDefaultCaseMapping(locale);
+  JSRuntime* rt = cx->runtime();
+  LanguageId systemLocale = rt->getSystemLocale();
+  return LocaleHasDefaultCaseMapping(rt->getDefaultLocaleIfInitialized()) &&
+         (systemLocale == LanguageId::und() ||
+          LocaleHasDefaultCaseMapping(systemLocale));
 #else
   return true;
 #endif
 }
 
-void js::DefaultLocaleHasDefaultCaseMappingFuse::popFuse(JSContext* cx) {
+void js::LocalesHaveDefaultCaseMappingFuse::popFuse(JSContext* cx) {
   js::InvalidatingRuntimeFuse::popFuse(cx);
 }

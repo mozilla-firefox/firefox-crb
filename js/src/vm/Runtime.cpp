@@ -112,6 +112,7 @@ JSRuntime::JSRuntime(JSRuntime* parentRuntime)
       numDebuggeeRealmsObservingCoverage_(0),
       localeCallbacks(nullptr),
       defaultLocale(LanguageId::und()),
+      systemLocale(LanguageId::und()),
       profilingScripts(false),
       scriptAndCountsVector(nullptr),
       watchtowerTestingLog(nullptr),
@@ -549,7 +550,7 @@ void JSRuntime::setDefaultLocale(LanguageId locale) {
 
 #if JS_HAS_INTL_API
   if (!LocaleHasDefaultCaseMapping(locale)) {
-    runtimeFuses.ref().defaultLocaleHasDefaultCaseMappingFuse.popFuse(
+    runtimeFuses.ref().localesHaveDefaultCaseMappingFuse.popFuse(
         mainContextFromOwnThread());
   }
 #endif
@@ -575,6 +576,26 @@ LanguageId JSRuntime::getDefaultLocale() {
     setDefaultLocale(locale);
   }
   return locale;
+}
+
+void JSRuntime::setSystemLocale(LanguageId locale) {
+#if JS_HAS_INTL_API
+  if (!LocaleHasDefaultCaseMapping(locale)) {
+    runtimeFuses.ref().localesHaveDefaultCaseMappingFuse.popFuse(
+        mainContextFromOwnThread());
+  }
+#endif
+
+  systemLocale = locale;
+}
+
+bool JSRuntime::setSystemLocale(const char* locale) {
+  if (!locale) {
+    return false;
+  }
+
+  setSystemLocale(DefaultLocaleFrom(locale));
+  return true;
 }
 
 #ifdef JS_HAS_INTL_API

@@ -43,6 +43,14 @@ extern JS_PUBLIC_API JS::UniqueChars JS_GetDefaultLocale(JSContext* cx);
 /** Reset the default locale to OS defaults. */
 extern JS_PUBLIC_API void JS_ResetDefaultLocale(JSRuntime* rt);
 
+/**
+ * Set the default locale for the ECMAScript Internationalization API
+ * for system/privileged contexts, overriding the default locale.
+ *
+ * The locale string remains owned by the caller.
+ */
+extern JS_PUBLIC_API bool JS_SetSystemLocale(JSRuntime* rt, const char* locale);
+
 using JSLocaleToUpperCase = bool (*)(JSContext* cx, JS::Handle<JSString*> src,
                                      JS::MutableHandle<JS::Value> rval);
 
