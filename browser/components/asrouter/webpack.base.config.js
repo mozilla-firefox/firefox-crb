@@ -18,7 +18,7 @@ module.exports = (env = {}) => ({
     rules: [
       {
         test: /\.jsx?$/,
-        exclude: /node_modules\/(?!@fluent\/).*/,
+        exclude: /node_modules[\\/](?!@fluent[\\/]).*/,
         loader: "babel-loader",
         options: {
           presets: ["@babel/preset-react"],
