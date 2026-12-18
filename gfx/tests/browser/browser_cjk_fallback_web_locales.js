@@ -62,3 +62,38 @@ add_task(async function test_new_page_follows_app_locale() {
     "Changing the app locale back restores the CJK fallback font"
   );
 });
+
+// Content that is already displayed has to be reflowed when the web content
+// locales change.
+add_task(async function test_open_page_follows_web_locales() {
+  setAppLocale("ja");
+
+  await BrowserTestUtils.withNewTab(PAGE_URL, async browser => {
+    const jaFont = await getFallbackFont(browser);
+
+    setAppLocale("zh-CN");
+    const zhFont = await getFallbackFont(browser);
+    Assert.notEqual(
+      zhFont,
+      jaFont,
+      "The open page is reflowed when the app locale changes the web locales"
+    );
+
+    setAppLocale("ja");
+    Assert.equal(
+      await getFallbackFont(browser),
+      jaFont,
+      "The open page follows the app locale back"
+    );
+
+    // Setting the pref changes the web locales independently of the app locale.
+    await SpecialPowers.pushPrefEnv({
+      set: [["intl.accept_languages", "zh-CN"]],
+    });
+    Assert.equal(
+      await getFallbackFont(browser),
+      zhFont,
+      "The open page is reflowed when the pref changes the web locales"
+    );
+  });
+});

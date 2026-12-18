@@ -880,6 +880,7 @@ void PresShell::Init(nsPresContext* aPresContext) {
         os->AddObserver(this, "sessionstore-one-or-no-tab-restored", false);
       }
       os->AddObserver(this, "font-info-updated", false);
+      os->AddObserver(this, "intl:web-locales-changed", false);
       os->AddObserver(this, "internal-look-and-feel-changed", false);
     }
   }
@@ -1157,6 +1158,7 @@ void PresShell::Destroy() {
         os->RemoveObserver(this, "sessionstore-one-or-no-tab-restored");
       }
       os->RemoveObserver(this, "font-info-updated");
+      os->RemoveObserver(this, "intl:web-locales-changed");
       os->RemoveObserver(this, "internal-look-and-feel-changed");
     }
   }
@@ -11150,6 +11152,11 @@ PresShell::Observe(nsISupports* aSubject, const char* aTopic,
     // See how gfxPlatform::ForceGlobalReflow encodes this.
     bool needsReframe = aData && !!aData[0];
     mPresContext->ForceReflowForFontInfoUpdate(needsReframe);
+    return NS_OK;
+  }
+
+  if (!nsCRT::strcmp(aTopic, "intl:web-locales-changed")) {
+    mPresContext->WebLocalesChanged();
     return NS_OK;
   }
 
