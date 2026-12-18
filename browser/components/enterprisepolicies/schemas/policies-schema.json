@@ -3690,7 +3690,7 @@
       "x-compatibility": {
         "firefox": { "version_added": "130" },
         "firefox_esr": { "version_added": "128.3.0" },
-        "firefox_enterprise": { "version_added": "149" }
+        "firefox_enterprise": { "version_added": "164" }
       },
       "x-restart-required": true,
       "description": "Set availability of private browsing mode.",
