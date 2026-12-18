@@ -56,8 +56,10 @@ checkbox {
   align-items: center;
 
   @media (-moz-platform: windows) {
+    /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens -- Matching native windows sizing */
     width: 13px;
     height: 13px;
+    /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
     margin-inline-end: 5px;
   }
 

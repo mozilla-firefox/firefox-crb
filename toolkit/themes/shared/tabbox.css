@@ -11,7 +11,7 @@
 /* ::::: tabs ::::: */
 
 tabs {
-  border-bottom: 1px solid ThreeDShadow;
+  border-bottom: var(--border-width) solid ThreeDShadow;
 }
 
 /* ::::: tabpanels ::::: */

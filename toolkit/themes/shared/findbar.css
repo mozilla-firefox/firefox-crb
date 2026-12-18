@@ -6,8 +6,8 @@
 @namespace html url("http://www.w3.org/1999/xhtml");
 
 xul|findbar {
-  --findbar-border-top-width: 1px;
-  --findbar-container-height: 32px;
+  --findbar-border-top-width: var(--border-width);
+  --findbar-container-height: var(--size-item-large);
   --findbar-padding-block: 6px;
   /* prettier-ignore */
   --findbar-height: calc(
@@ -23,6 +23,7 @@ xul|findbar {
   transition-duration: 150ms, 0s;
   transition-timing-function: ease-in-out, linear;
   padding-block: var(--findbar-padding-block);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Separator color themed via ThemeVariableMap */
   border-top: var(--findbar-border-top-width) solid var(--chrome-content-separator-color);
   background-color: var(--background-color-box);
   color: var(--text-color);
@@ -36,6 +37,7 @@ xul|findbar {
     /* Override display:none to make the transition work. `!important` beats the
        global `[hidden] { display: none !important }` rule. */
     display: flex !important;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Cancels out findbar's height */
     margin-bottom: calc(-1 * var(--findbar-height));
     visibility: collapse;
     transition-delay: 0s, 150ms;
@@ -82,6 +84,7 @@ xul|findbar {
   appearance: none;
   background-color: var(--toolbar-field-background-color);
   color: var(--toolbar-field-text-color);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   min-height: 28px;
   border: var(--border-width) solid var(--border-color-interactive);
   border-radius: var(--border-radius-xlarge);
@@ -106,15 +109,18 @@ xul|findbar {
   }
 
   :root[lwtheme] &:not(:focus)::selection {
-    background-color: var(--lwt-toolbar-field-highlight, text-select-background-disabled);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching color design token */
+    background-color: var(--lwt-toolbar-field-highlight, text-select-disabled-background);
   }
 
   &[status="notfound"] {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching color design token */
     background-color: rgba(226, 40, 80, 0.3);
     color: inherit;
   }
 
   &[flash="true"] {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching color design token */
     background-color: rgba(255, 233, 0, 0.3);
     color: inherit;
   }
