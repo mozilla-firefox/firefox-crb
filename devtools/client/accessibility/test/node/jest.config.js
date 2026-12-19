@@ -8,12 +8,16 @@
 const sharedJestConfig = require(
   `${__dirname}/../../../shared/test-helpers/shared-jest.config`
 );
+const vendoredReactMapper = require(
+  `${__dirname}/../../../shared/test-helpers/vendored-react-jest-mapper`
+);
 
 module.exports = {
   ...sharedJestConfig,
   moduleNameMapper: {
     // This needs to be set before the other rules
     "^resource://devtools/shared/event-emitter": `${__dirname}/node_modules/devtools-modules/src/utils/event-emitter`,
+    ...vendoredReactMapper,
     ...sharedJestConfig.moduleNameMapper,
   },
   setupFiles: ["<rootDir>setup.js"],
