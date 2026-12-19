@@ -247,10 +247,12 @@ class ConnectPage extends PureComponent {
       Localized(
         {
           id: localizationId,
-          a: dom.a({
-            href: url,
-            target: "_blank",
-          }),
+          elems: {
+            a: dom.a({
+              href: url,
+              target: "_blank",
+            }),
+          },
         },
         dom.p({}, localizationId)
       )
@@ -285,9 +287,11 @@ class ConnectPage extends PureComponent {
       Localized(
         {
           id: "about-debugging-setup-this-firefox2",
-          a: Link({
-            to: `/runtime/${RUNTIMES.THIS_FIREFOX}`,
-          }),
+          elems: {
+            a: Link({
+              to: `/runtime/${RUNTIMES.THIS_FIREFOX}`,
+            }),
+          },
         },
         dom.p({}, "about-debugging-setup-this-firefox")
       ),
