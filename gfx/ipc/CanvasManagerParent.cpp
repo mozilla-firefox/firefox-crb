@@ -37,7 +37,10 @@ constinit CanvasManagerParent::ManagerSet CanvasManagerParent::sManagers;
 
   nsCOMPtr<nsIThread> owningThread =
       gfx::CanvasRenderThread::GetCanvasRenderThread();
-  MOZ_ASSERT(owningThread);
+  if (!owningThread) {
+    NS_WARNING("Failed to get canvas render thread to bind the endpoint.");
+    return;
+  }
 
   owningThread->Dispatch(NewRunnableMethod<Endpoint<PCanvasManagerParent>&&>(
       "CanvasManagerParent::Bind", manager, &CanvasManagerParent::Bind,
