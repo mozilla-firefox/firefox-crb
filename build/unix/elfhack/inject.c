@@ -2,6 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#ifndef _GNU_SOURCE
+#  define _GNU_SOURCE  // For dl_iterate_phdr.
+#endif
 #include <stdint.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -26,6 +29,7 @@
 #endif
 
 #ifdef RELRHACK
+#  include <link.h>
 #  include "relrhack.h"
 #  define mprotect_cb mprotect
 #  define sysconf_cb sysconf
@@ -59,8 +63,8 @@ __attribute__((section(".text._init_trampoline"), naked)) int init_trampoline(
 // On aarch64, a similar problem exists, but long_call is not an option at all
 // (even GCC doesn't support them on aarch64).
 #  ifdef __aarch64__
-__attribute__((section(".text._init_trampoline"), naked)) int init_trampoline(
-    int argc, char** argv, char** env) {
+__attribute__((section(".text._init_trampoline"),
+               naked)) int init_trampoline(int argc, char** argv, char** env) {
   __asm__ __volatile__(
       "  adrp x8, .LADDR\n"
       "  add x8, x8, :lo12:.LADDR\n"  // adrp + add gives us the full address
@@ -175,6 +179,22 @@ __attribute__((section(".text._init_relro"))) int init_relro(int argc,
 
 extern __attribute__((visibility("hidden"))) Elf_Dyn _DYNAMIC[];
 
+struct phdrs {
+  uintptr_t base;
+  const Elf_Phdr* phdr;
+  int num;
+};
+
+static int find_phdrs(struct dl_phdr_info* info, size_t size, void* data) {
+  struct phdrs* phdrs = (struct phdrs*)data;
+  if (info->dlpi_addr != phdrs->base) {
+    return 0;
+  }
+  phdrs->phdr = info->dlpi_phdr;
+  phdrs->num = info->dlpi_phnum;
+  return 1;
+}
+
 static void _relrhack_init(void) {
   // Get the location of the SHT_RELR data from the PT_DYNAMIC segment.
   uintptr_t elf_header = (uintptr_t)&__ehdr_start;
@@ -191,13 +211,16 @@ static void _relrhack_init(void) {
   Elf_Addr* relhack_end = (Elf_Addr*)((uintptr_t)relhack + size);
 
   // Find the location of the PT_GNU_RELRO segment in the program headers.
-  Elf_Phdr* phdr = (Elf_Phdr*)(elf_header + __ehdr_start.e_phoff);
+  // e_phoff is a file offset, which isn't the address of the program headers
+  // when a tool such as llvm-bolt moved them, so ask the dynamic loader.
+  struct phdrs phdrs = {elf_header, NULL, 0};
+  dl_iterate_phdr(find_phdrs, &phdrs);
   char* relro_start = NULL;
   char* relro_end = NULL;
-  for (int i = 0; i < __ehdr_start.e_phnum; i++) {
-    if (phdr[i].p_type == PT_GNU_RELRO) {
-      relro_start = (char*)(elf_header + phdr[i].p_vaddr);
-      relro_end = (char*)(relro_start + phdr[i].p_memsz);
+  for (int i = 0; i < phdrs.num; i++) {
+    if (phdrs.phdr[i].p_type == PT_GNU_RELRO) {
+      relro_start = (char*)(elf_header + phdrs.phdr[i].p_vaddr);
+      relro_end = (char*)(relro_start + phdrs.phdr[i].p_memsz);
       break;
     }
   }
@@ -209,14 +232,13 @@ static void _relrhack_init(void) {
   }
 }
 
-#  ifdef ANDROID
 // This creates a value that uses a relative relocation.
 // In the case we've not set DT_RELRHACK_BIT on the RELR tags in the
 // dynamic section, if the dynamic loader applied the relocation,
 // the value will correctly point to the function address in memory.
+// On desktop, this happens with libraries linked with relrhack --defer-hack.
 __attribute__((visibility("hidden"))) void (*__relrhack_init)(void) =
     _relrhack_init;
-#  endif
 
 // The Android CRT doesn't contain an init function.
 #  ifndef ANDROID
@@ -225,14 +247,11 @@ extern __attribute__((visibility("hidden"))) void _init(int argc, char** argv,
 #  endif
 
 void _relrhack_wrap_init(int argc, char** argv, char** env) {
-#  ifdef ANDROID
-  // When the dynamic loader has applied the relocations itself, do nothing.
-  // (see comment above __relrhack_init)
-  if (__relrhack_init == _relrhack_init) {
-    return;
+  // When the dynamic loader has applied the relocations itself, don't apply
+  // them again. (see comment above __relrhack_init)
+  if (__relrhack_init != _relrhack_init) {
+    _relrhack_init();
   }
-#  endif
-  _relrhack_init();
 #  ifndef ANDROID
   _init(argc, argv, env);
 #  endif
