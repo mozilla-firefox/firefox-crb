@@ -1747,10 +1747,14 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
   }
   RefPtr<GenericNonExclusivePromise> firstFramePromise;
   if (mAudioDevice) {
-    const nsString& audioDeviceName = mAudioDevice->mName;
+    nsString audioDeviceName = mAudioDevice->mName;
+    if (mAudioDevice->GetMediaSource() == MediaSourceEnum::AudioCapture) {
+      audioDeviceName = u"Tab"_ns;
+    }
     RefPtr<MediaTrack> track;
 #ifdef MOZ_WEBRTC
-    if (mAudioDevice->IsFake()) {
+    if (mAudioDevice->IsFake() ||
+        mAudioDevice->GetMediaSource() == MediaSourceEnum::AudioCapture) {
       track = mtg->CreateSourceTrack(MediaSegment::AUDIO);
     } else {
       track = AudioProcessingTrack::Create(mtg);
@@ -2303,6 +2307,14 @@ MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(
       });
 }
 
+static RefPtr<MediaDevice> MakeTabAudioDevice(
+    const MediaDevice& aTabVideoDevice) {
+  return new MediaDevice(aTabVideoDevice.mEngine, MediaSourceEnum::AudioCapture,
+                         aTabVideoDevice.mRawName, aTabVideoDevice.mRawID,
+                         aTabVideoDevice.mRawGroupID, MediaDevice::IsScary::Yes,
+                         MediaDevice::OsPromptable::No);
+}
+
 /**
  * EnumerateRawDevices - Enumerate a list of audio & video devices that
  * satisfy passed-in constraints. List contains raw id's.
@@ -2357,6 +2369,13 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
         videoBackend == fakeBackend ? "fake" : "real");
     GetMediaDevices(videoBackend, video->mInputType, chromeCaller, videos,
                     video->mForcedDeviceName.get());
+    if (aParams.AudioInputType() == MediaSourceEnum::AudioCapture) {
+      for (const auto& device : videos) {
+        if (device->mMediaSource == MediaSourceEnum::Browser) {
+          devices->AppendElement(MakeTabAudioDevice(*device));
+        }
+      }
+    }
     devices->AppendElements(std::move(videos));
   }
   if (aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs)) {
@@ -2918,6 +2937,7 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetDisplayMedia(
   MOZ_ASSERT(IsOn(aConstraints.mVideo));
   MediaStreamConstraints constraints;
   constraints.mVideo = aConstraints.mVideo;
+  constraints.mAudio = aConstraints.mAudio;
   return GetUserMediaImpl(aWindow, constraints, aCallerType,
                           IsDisplayMedia::Yes);
 }
@@ -3099,8 +3119,11 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMediaImpl(
   }
 
   if (aIsDisplayMedia == IsDisplayMedia::Yes) {
-    // getDisplayMedia doesn't return audio yet (bug 2102404).
-    MOZ_ASSERT(!IsOn(c.mAudio));
+    if (IsOn(c.mAudio)) {
+      audioType = MediaSourceEnum::AudioCapture;
+      glean::webrtc::get_user_media_type.AccumulateSingleSample(
+          (uint32_t)audioType);
+    }
   } else if (c.mAudio.IsMediaTrackConstraints()) {
     const auto& ac = c.mAudio.GetAsMediaTrackConstraints();
     audioType =
