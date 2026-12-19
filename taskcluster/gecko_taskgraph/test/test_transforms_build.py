@@ -420,6 +420,27 @@ def test_use_bolt_profile_reproduced(run_transform, monkeypatch):
     assert task_id == "p99"
 
 
+def test_use_bolt_profile_same_push(run_transform, monkeypatch):
+    find_bolt_profile_task.cache_clear()
+    build = linux_build()
+    build["use-bolt-profile"] = {
+        "by-project": {"mozilla-beta": "same-push", "default": None}
+    }
+    build["bolt-profile-of"] = "linux64-shippable/opt"
+    [job] = run_transform(
+        use_bolt_profile,
+        [build],
+        kind="build",
+        params=FakeParameters({"project": "mozilla-beta", "pushlog_id": "100"}),
+    )
+    assert job["dependencies"] == {
+        "bolt-profile": "bolt-input-profile-linux64-shippable/opt"
+    }
+    assert job["worker"]["env"]["MOZ_BOLT_PROFILE_TASK_ID"] == {
+        "task-reference": "<bolt-profile>"
+    }
+
+
 def test_use_bolt_profile_other_project(run_transform, monkeypatch):
     task_id = run_use_bolt_profile(
         run_transform,

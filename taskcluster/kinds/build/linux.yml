@@ -1395,6 +1395,7 @@ linux64-shippable/opt:
     use-bolt-profile:
         by-project:
             mozilla-central: previous-push
+            (mozilla-beta|mozilla-release|mozilla-esr.*): same-push
             default: null
     attributes:
         reproducible: true
@@ -1941,6 +1942,7 @@ linux64-aarch64-shippable/opt:
     use-bolt-profile:
         by-project:
             mozilla-central: previous-push
+            (mozilla-beta|mozilla-release|mozilla-esr.*): same-push
             default: null
     index:
         product: firefox

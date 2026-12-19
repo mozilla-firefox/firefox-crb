@@ -347,9 +347,10 @@ def find_previous_bolt_profile_task(trust_domain, project, pushlog_id, label):
 @transforms.add
 def use_bolt_profile(config, jobs):
     """Pick the profile at decision time, so that the task definition records
-    it. `previous-push` picks the profile collected on the previous push, for
-    the original build of a reproduced one, and an index path pins a profile.
-    Without a profile, libxul isn't optimized."""
+    it. `same-push` depends on the profile collected on the push, from a copy
+    of the build, `previous-push` picks the profile collected on the previous
+    push, both for the original build of a reproduced one, and an index path
+    pins a profile. Without a profile, libxul isn't optimized."""
     for job in jobs:
         resolve_keyed_by(
             job,
@@ -360,7 +361,12 @@ def use_bolt_profile(config, jobs):
         source = job.pop("use-bolt-profile", None)
         profiled = job.pop("bolt-profile-of", job["name"])
         if source and not job["attributes"].get("artifact-build"):
-            if source == "previous-push":
+            if source == "same-push":
+                job.setdefault("dependencies", {})["bolt-profile"] = (
+                    f"bolt-input-profile-{profiled}"
+                )
+                task_id = {"task-reference": "<bolt-profile>"}
+            elif source == "previous-push":
                 task_id = find_previous_bolt_profile_task(
                     config.graph_config["trust-domain"],
                     config.params["project"],
