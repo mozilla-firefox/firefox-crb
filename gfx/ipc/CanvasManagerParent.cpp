@@ -32,12 +32,15 @@ constinit CanvasManagerParent::ManagerSet CanvasManagerParent::sManagers;
     const dom::ContentParentId& aContentId) {
   MOZ_ASSERT(layers::CompositorThreadHolder::IsInCompositorThread());
 
-  auto manager =
-      MakeRefPtr<CanvasManagerParent>(aSharedSurfacesHolder, aContentId);
-
   nsCOMPtr<nsIThread> owningThread =
       gfx::CanvasRenderThread::GetCanvasRenderThread();
-  MOZ_ASSERT(owningThread);
+  if (!owningThread) {
+    NS_WARNING("Failed to get canvas render thread to bind the endpoint.");
+    return;
+  }
+
+  auto manager =
+        MakeRefPtr<CanvasManagerParent>(aSharedSurfacesHolder, aContentId);
 
   owningThread->Dispatch(NewRunnableMethod<Endpoint<PCanvasManagerParent>&&>(
       "CanvasManagerParent::Bind", manager, &CanvasManagerParent::Bind,
