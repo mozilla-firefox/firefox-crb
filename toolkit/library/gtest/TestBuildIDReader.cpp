@@ -9,14 +9,11 @@
 #include "nsDirectoryServiceDefs.h"
 #include "nsComponentManagerUtils.h"
 
-#include "buildid.h"
 #include "buildid_section.h"
 #include "mozilla/toolkit/library/buildid_reader_ffi.h"
 
 #include "nsXPCOMPrivate.h"
 #include "nsAppRunner.h"
-
-#include <string>
 
 using namespace mozilla;
 
@@ -143,7 +140,7 @@ TEST_F(BuildIDReader, ReadFromRealLib) {
   << NS_ConvertUTF16toUTF8(XUL_DLL u""_ns).get();
 
   nsCString installedBuildID;
-  nsCString realMozBuildID(std::to_string(MOZ_BUILDID).c_str());
+  nsCString realMozBuildID(PlatformBuildID());
   ASSERT_TRUE(realMozBuildID.Length() == 14);
 
   nsCString sectionName(MOZ_BUILDID_SECTION_NAME);
