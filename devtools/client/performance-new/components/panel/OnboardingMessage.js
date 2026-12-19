@@ -125,8 +125,7 @@ class OnboardingMessage extends PureComponent {
         Localized(
           {
             id: "perftools-onboarding-message",
-            b: b(),
-            a: learnMoreLink,
+            elems: { b: b(), a: learnMoreLink },
           },
           p({ className: "perf-onboarding-message-row" })
         )
