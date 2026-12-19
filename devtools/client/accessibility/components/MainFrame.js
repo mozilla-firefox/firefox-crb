@@ -62,7 +62,7 @@ const SplitBox = createFactory(
 class MainFrame extends Component {
   static get propTypes() {
     return {
-      fluentBundles: PropTypes.array.isRequired,
+      reactLocalization: PropTypes.object.isRequired,
       enabled: PropTypes.bool.isRequired,
       dispatch: PropTypes.func.isRequired,
       auditing: PropTypes.array.isRequired,
@@ -160,7 +160,7 @@ class MainFrame extends Component {
    */
   render() {
     const {
-      fluentBundles,
+      reactLocalization,
       enabled,
       auditing,
       simulate,
@@ -174,14 +174,14 @@ class MainFrame extends Component {
     } = this.props;
 
     if (!enabled) {
-      return LocalizationProvider({ bundles: fluentBundles }, Description());
+      return LocalizationProvider({ l10n: reactLocalization }, Description());
     }
 
     // Audit is currently running.
     const isAuditing = !!auditing.length;
 
     return LocalizationProvider(
-      { bundles: fluentBundles },
+      { l10n: reactLocalization },
       div(
         { className: "mainFrame", role: "presentation", tabIndex: "-1" },
         Toolbar({
