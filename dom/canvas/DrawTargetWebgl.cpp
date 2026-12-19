@@ -3056,6 +3056,31 @@ void SharedContextWebgl::SetSolidColorProgram() {
   }
 }
 
+void SharedContextWebgl::SetSolidColorUniforms(
+    const Array<float, 6>& aTransform, const Array<float, 4>& aColor,
+    bool aAA) {
+  Array<float, 2> viewportData = {float(mViewportSize.width),
+                                  float(mViewportSize.height)};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
+                   mImageProgramUniformState.mViewport);
+
+  // Generated paths provide their own AA as vertex alpha.
+  Array<float, 1> aaData = {aAA ? 1.0f : 0.0f};
+  MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
+                   mImageProgramUniformState.mAA);
+
+  // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel boundary.
+  Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
+                              mClipAARect.XMost() + 0.5f,
+                              mClipAARect.YMost() + 0.5f};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
+                   mImageProgramUniformState.mClipBounds);
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, aTransform,
+                   mImageProgramUniformState.mTransform);
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, aColor,
+                   mImageProgramUniformState.mColor);
+}
+
 inline void SharedContextWebgl::DrawQuad() {
   mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLE_FAN, 0, 4, 1);
 }
@@ -3218,24 +3243,6 @@ bool SharedContextWebgl::DrawRectAccel(
       // solid color shader with supplied transform.
       SetSolidColorProgram();
 
-      Array<float, 2> viewportData = {float(mViewportSize.width),
-                                      float(mViewportSize.height)};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
-                       mImageProgramUniformState.mViewport);
-
-      // Generated paths provide their own AA as vertex alpha.
-      Array<float, 1> aaData = {aVertexRange ? 0.0f : 1.0f};
-      MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
-                       mImageProgramUniformState.mAA);
-
-      // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel
-      // boundary.
-      Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
-                                  mClipAARect.XMost() + 0.5f,
-                                  mClipAARect.YMost() + 0.5f};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
-                       mImageProgramUniformState.mClipBounds);
-
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
       Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
       if (aTransformed) {
@@ -3243,11 +3250,7 @@ bool SharedContextWebgl::DrawRectAccel(
       }
       Array<float, 6> xformData = {xform._11, xform._12, xform._21,
                                    xform._22, xform._31, xform._32};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
-                       mImageProgramUniformState.mTransform);
-
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, colorData,
-                       mImageProgramUniformState.mColor);
+      SetSolidColorUniforms(xformData, colorData, !aVertexRange);
 
       // Finally draw the colored rectangle.
       if (aVertexRange) {
