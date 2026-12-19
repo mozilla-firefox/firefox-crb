@@ -32,9 +32,10 @@ extern LazyLogModule gRenderThreadLog;
 #define LOG(...) MOZ_LOG(gRenderThreadLog, LogLevel::Debug, (__VA_ARGS__))
 
 RenderCompositorLayerNative::RenderCompositorLayerNative(
-    const RefPtr<widget::CompositorWidget>& aWidget, gl::GLContext* aGL)
+    const RefPtr<widget::CompositorWidget>& aWidget, gl::GLContext* aGL,
+    layers::NativeLayerRoot* aRoot)
     : RenderCompositor(aWidget),
-      mNativeLayerRoot(GetWidget()->GetNativeLayerRoot()) {
+      mNativeLayerRoot(aRoot ? aRoot : GetWidget()->GetNativeLayerRoot()) {
   LOG("RenderCompositorLayerNative::RenderCompositorLayerNative()");
 
   MOZ_ASSERT(mNativeLayerRoot);
@@ -443,8 +444,8 @@ UniquePtr<RenderCompositor> RenderCompositorLayerNativeOGL::Create(
 
 RenderCompositorLayerNativeOGL::RenderCompositorLayerNativeOGL(
     const RefPtr<widget::CompositorWidget>& aWidget,
-    RefPtr<gl::GLContext>&& aGL)
-    : RenderCompositorLayerNative(aWidget, aGL), mGL(aGL) {
+    RefPtr<gl::GLContext>&& aGL, layers::NativeLayerRoot* aRoot)
+    : RenderCompositorLayerNative(aWidget, aGL, aRoot), mGL(aGL) {
   MOZ_ASSERT(mGL);
 }
 
