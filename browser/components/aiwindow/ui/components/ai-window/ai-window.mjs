@@ -228,6 +228,8 @@ const PREF_HIDE_TOP_SITES = "browser.smartwindow.hideTopSites";
 const PREF_TOPSITES_FEED_ENABLED =
   "browser.newtabpage.activity-stream.feeds.topsites";
 const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
+const PREF_SIDEBAR_JOURNEYS =
+  "browser.smartwindow.resumeActivity.sidebar.enabled";
 const NIMBUS_FEATURE_SMART_WINDOW = "smartWindow";
 const NIMBUS_VARIABLE_RESUME_ACTIVITY = "resumeActivity";
 const MAX_INTERACTION_COUNT = 1000;
@@ -400,13 +402,16 @@ export class AIWindow extends MozLitElement {
     );
   }
 
+  get #memoriesOptedIn() {
+    return (
+      this.#memoriesToggled ??
+      (this.memoriesConversationPref || this.memoriesHistoryPref)
+    );
+  }
+
   // Skip resume loading UI when generation cannot produce results.
   get #resumeActivityMemoriesEnabled() {
-    return (
-      (this.#memoriesToggled ??
-        (this.memoriesConversationPref || this.memoriesHistoryPref)) &&
-      this.#hasMemories
-    );
+    return this.#memoriesOptedIn && this.#hasMemories;
   }
 
   get #canShowResumeCards() {
@@ -610,6 +615,11 @@ export class AIWindow extends MozLitElement {
       this,
       "agentEnabledPref",
       PREF_AGENT_ENABLED
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "sidebarJourneysPref",
+      PREF_SIDEBAR_JOURNEYS
     );
 
     this.userPrompt = "";
@@ -1543,6 +1553,7 @@ export class AIWindow extends MozLitElement {
       let sidebarStartersPromise = null;
       let startersKey = null;
       let sidebarStarters = null;
+      let sidebarJourney = null;
       if (this.mode === MODE.SIDEBAR && gBrowser) {
         if (suggestionsMode && !lazy.AIWindowUI.isSidebarOpen(toolbarWin)) {
           // A closed sidebar doesn't ask for the bar's actions, and loads them
@@ -1592,6 +1603,10 @@ export class AIWindow extends MozLitElement {
               });
           }
         }
+
+        if (this.#sidebarJourneysEnabled) {
+          sidebarJourney = this.#matchSidebarJourney(selectedTab);
+        }
       }
 
       const staticStarters = await this.ownerDocument.l10n
@@ -1621,6 +1636,8 @@ export class AIWindow extends MozLitElement {
           }
         }
 
+        const journey = await sidebarJourney;
+
         // If tab switched while waiting for conversation starters
         // return, do not render the starters meant for selectedTab
         if (selectedTab !== this.#getCurrentTab()) {
@@ -1628,6 +1645,11 @@ export class AIWindow extends MozLitElement {
         }
 
         sources[lazy.STARTER_SOURCE.SIDEBAR_LLM] = { items: sidebarStarters };
+        if (journey) {
+          sources[lazy.STARTER_SOURCE.RESUME] = {
+            items: [lazy.ResumeActivity.journeyStarter(journey)],
+          };
+        }
       }
 
       // Digest prompts and menu should always show before conversation starters
@@ -1641,6 +1663,45 @@ export class AIWindow extends MozLitElement {
     }
     if (!abortController.signal.aborted) {
       this.#renderStarterSlots(layout, sources, digestStarters);
+    }
+  }
+
+  get #sidebarJourneysEnabled() {
+    return this.sidebarJourneysPref && this.#resumeActivityEnabled;
+  }
+
+  /**
+   * Use the tab’s URL, as the page chip can be removed.
+   *
+   * @param {MozTabbrowserTab} tab
+   * @returns {Array<string>} The tab’s page and the tabs the user added
+   */
+  #sidebarJourneyUrls(tab) {
+    const { contextWebsites } = this.#smartbar.getCurrentContextData();
+    return [
+      tab.linkedBrowser.currentURI.spec,
+      ...contextWebsites
+        .filter(({ type }) => type === lazy.CONTEXT_MENTION_TYPE.TAB)
+        .map(({ url }) => url),
+    ];
+  }
+
+  /**
+   * @param {MozTabbrowserTab} tab
+   * @returns {Promise<object|null>} The journey matching the tab.
+   */
+  async #matchSidebarJourney(tab) {
+    if (!this.#memoriesOptedIn) {
+      return null;
+    }
+    try {
+      return await lazy.JourneyManager.matchJourneyForUrls(
+        this.#sidebarJourneyUrls(tab),
+        { excludeIds: lazy.ResumeActivity.getJourneysResumedIn(tab) }
+      );
+    } catch (e) {
+      lazy.log.error("[Prompts] Failed to match sidebar journeys:", e);
+      return null;
     }
   }
 
@@ -1704,7 +1765,14 @@ export class AIWindow extends MozLitElement {
    */
   #renderStarterSlots(layout, sources, digestStarters = []) {
     const { starters, settled } = lazy.fillStarterSlots(layout, sources);
-    const shown = [...digestStarters, ...starters];
+    // Dismissals and resumes can land mid-load.
+    const shown = [
+      ...digestStarters,
+      ...lazy.ResumeActivity.withoutDismissedJourneys(
+        starters,
+        this.#getCurrentTab()
+      ),
+    ];
     if (settled) {
       this.#conversation.transientStarters = shown;
     }
@@ -2005,6 +2073,7 @@ export class AIWindow extends MozLitElement {
       tabs: previewTabs,
       window: win,
       label: formatResumeTabGroupLabel(card.content.headline),
+      journeyId,
     });
   }
 
@@ -2640,8 +2709,6 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
-    this.#recordQuickPromptClicked("resume");
-
     this.#generateResumeActivityConversation(resumePrompt).catch(e =>
       lazy.log.error("[Prompts] Resume-activity generation failed:", e)
     );
@@ -2822,6 +2889,12 @@ export class AIWindow extends MozLitElement {
    */
   async #generateResumeActivityConversation(resumePrompt) {
     const conversationAtClick = this.#conversation;
+    const pageTab = this.mode === MODE.SIDEBAR ? this.#getCurrentTab() : null;
+    const pageUrl = this.#smartbar.getContextPageUrl();
+    const page = pageTab && {
+      uri: pageTab.linkedBrowser.currentURI,
+      title: pageTab.label,
+    };
     let conversation = null;
     // Only the memory-driven builder composes a bespoke system prompt that has
     // to survive the request; the plain fallback leaves the system prompt to
@@ -2829,6 +2902,26 @@ export class AIWindow extends MozLitElement {
     let hasBespokeSystemPrompt = false;
     this.#isGeneratingResumeActivityConversation = true;
     try {
+      if (pageTab) {
+        // The journey can change after its chip shows.
+        const matching =
+          this.#sidebarJourneysEnabled && this.#matchSidebarJourney(pageTab);
+        await this.#refreshHasMemories();
+        const journey = await matching;
+        if (this.#conversation !== conversationAtClick) {
+          return;
+        }
+        if (journey?.memory.id !== resumePrompt.memory.id) {
+          const remaining = this.#conversation.transientStarters.filter(
+            ({ memory }) => memory?.id !== resumePrompt.memory.id
+          );
+          this.#conversation.transientStarters = remaining;
+          this.#renderStarterPrompts(remaining, true, false);
+          return;
+        }
+        resumePrompt = { ...journey, text: journey.content.headline };
+      }
+      this.#recordQuickPromptClicked("resume");
       if (this.#resumeActivityMemoriesEnabled) {
         try {
           conversation =
@@ -2837,7 +2930,8 @@ export class AIWindow extends MozLitElement {
                 memory: resumePrompt.memory,
                 content: resumePrompt.content,
               },
-              conversationAtClick?.id
+              conversationAtClick?.id,
+              pageUrl
             );
           hasBespokeSystemPrompt = !!conversation;
         } catch (e) {
@@ -2851,7 +2945,8 @@ export class AIWindow extends MozLitElement {
         try {
           conversation = await this.#buildPlainResumeConversation(
             resumePrompt,
-            conversationAtClick?.id
+            conversationAtClick?.id,
+            pageUrl
           );
         } catch (e) {
           lazy.log.error(
@@ -2873,15 +2968,15 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
-    const tabs = resumePrompt.content.previewTabs.map(
-      ({ url, title }, index) => ({
-        token: String(index),
-        url,
-        title,
-        iconSrc: `page-icon:${url}`,
-        checked: false,
-      })
+    const tabs = lazy.ResumeActivity.resumeCardTabs(
+      resumePrompt.content.previewTabs,
+      pageUrl && page
     );
+    if (pageTab) {
+      lazy.ResumeActivity.markTabsResumedFrom(resumePrompt.memory.id, [
+        pageTab,
+      ]);
+    }
     // The conversation was built with its user turn already appended, so the
     // request only needs real-time context injected before it goes out.
     const userMessage = conversation.messages.at(-1);
@@ -2896,6 +2991,7 @@ export class AIWindow extends MozLitElement {
         uiType: "tab-group-confirmation",
         toolCallId: `resume-activity-${resumePrompt.memory.id}`,
         isResumeActivity: true,
+        ...(this.sidebarJourneysPref && { journeyId: resumePrompt.memory.id }),
         properties: {
           actionType: "open_tabs",
           tabGroupLabel: formatResumeTabGroupLabel(resumePrompt.text),
@@ -2918,15 +3014,16 @@ export class AIWindow extends MozLitElement {
    * @param {string} [conversationId] - Id to reuse for the new conversation,
    *   so telemetry keeps the chat_id of the conversation the pill was clicked
    *   in. A new id is generated when omitted.
+   * @param {?URL} [pageUrl] - The page the journey is resumed from
    * @returns {Promise<ChatConversation>}
    */
-  async #buildPlainResumeConversation(resumePrompt, conversationId) {
+  async #buildPlainResumeConversation(resumePrompt, conversationId, pageUrl) {
     const conversation = new lazy.ChatConversation({
       ...(conversationId ? { id: conversationId } : {}),
       title: resumePrompt.content.headline,
     });
     await conversation.loadSystemPrompt();
-    conversation.addUserMessage(resumePrompt.content.headline);
+    conversation.addUserMessage(resumePrompt.content.headline, pageUrl);
     conversation.securityProperties.setPrivateData();
     conversation.securityProperties.setUntrustedInput();
     conversation.securityProperties.commit();
@@ -3971,6 +4068,11 @@ export class AIWindow extends MozLitElement {
       !conversation.messageCount &&
       conversation.transientStarters?.length
     ) {
+      conversation.transientStarters =
+        lazy.ResumeActivity.withoutDismissedJourneys(
+          conversation.transientStarters,
+          this.#getCurrentTab()
+        );
       this.#renderStarterPrompts(conversation.transientStarters);
     }
 
