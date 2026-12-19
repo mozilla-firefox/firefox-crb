@@ -3,7 +3,6 @@
  * file, You can obtain one at <http://mozilla.org/MPL/2.0/>. */
 
 const {
-  LocalizationProvider,
   Localized,
 } = require("resource://devtools/client/shared/vendor/fluent-react.js");
 
@@ -176,7 +175,6 @@ class WhyPaused extends PureComponent {
 
   render() {
     const { endPanelCollapsed, why } = this.props;
-    const { fluentBundles } = this.context;
     const reason = getPauseReason(why);
 
     let content = "";
@@ -211,32 +209,18 @@ class WhyPaused extends PureComponent {
       );
     }
 
-    return (
-      // We're rendering the LocalizationProvider component from here and not in an upper
-      // component because it does set a new context, overriding the context that we set
-      // in the first place in <App>, which breaks some components.
-      // This should be fixed in Bug 1743155.
-      React.createElement(
-        LocalizationProvider,
-        {
-          bundles: fluentBundles || [],
-        },
-        // Always render the component so the live region works as expected
-        div(
-          {
-            className: classnames("pane why-paused", {
-              hidden: content == null || endPanelCollapsed,
-            }),
-            "aria-live": "polite",
-          },
-          content
-        )
-      )
+    // Always render the component so the live region works as expected
+    return div(
+      {
+        className: classnames("pane why-paused", {
+          hidden: content == null || endPanelCollapsed,
+        }),
+        "aria-live": "polite",
+      },
+      content
     );
   }
 }
-
-WhyPaused.contextTypes = { fluentBundles: PropTypes.array };
 
 // Checks if user is in debugging mode and adds a delay preventing
 // excessive vertical 'jumpiness'
