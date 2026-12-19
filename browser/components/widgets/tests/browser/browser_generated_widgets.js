@@ -16,6 +16,9 @@ const { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
 const { WidgetManager } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
 );
+const { PACKAGED_FILES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/Workspace.sys.mjs"
+);
 const { PURPOSES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
@@ -505,7 +508,13 @@ add_task(async function test_a_path_outside_the_package_is_rejected() {
   respond("Done.");
   Assert.deepEqual(
     [...readZip(await making).keys()].sort(),
-    ["lib/units.js", "lit.all.mjs", "widget.html", "widget.js", "widget.json"],
+    [
+      ...PACKAGED_FILES.keys(),
+      "lib/units.js",
+      "widget.html",
+      "widget.js",
+      "widget.json",
+    ].sort(),
     "Packaged files"
   );
 });
@@ -1409,6 +1418,9 @@ render(html\`\${formatTemperature(21.5, "°C")}\`, document.body);`,
   );
   let { id } = await GeneratedWidgetsProvider.install(path);
   registerCleanupFunction(() => GeneratedWidgetsProvider.uninstall(id));
+  let installed = await GeneratedWidgetsProvider.readFiles(id);
+  let icon = installed.get("icons/close.svg");
+  Assert.ok(icon?.includes("<svg"), "Icon");
   let widget = await TestUtils.waitForCondition(
     () => WidgetManager.getWidgetByID(id),
     "Widget registered"

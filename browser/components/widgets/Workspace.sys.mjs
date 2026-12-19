@@ -18,6 +18,28 @@ import {
  */
 export const PACKAGED_FILES = new Map([
   ["lit.all.mjs", "chrome://global/content/vendor/lit.all.mjs"],
+  ...[
+    "arrow-down",
+    "arrow-left",
+    "arrow-right",
+    "arrow-up",
+    "check",
+    "chevron",
+    "close",
+    "delete",
+    "edit",
+    "error",
+    "heart",
+    "help",
+    "info",
+    "plus",
+    "reload",
+    "settings",
+    "warning",
+  ].map(icon => [
+    `icons/${icon}.svg`,
+    `chrome://global/skin/icons/${icon}.svg`,
+  ]),
 ]);
 
 /**

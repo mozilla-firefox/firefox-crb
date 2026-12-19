@@ -80,6 +80,7 @@ The widget is a single WebExtension page, `widget.html`, at a `moz-extension:` o
 - Firefox grants it the `storage`, `unlimitedStorage` and `idle` permissions.
 - The CSP runs only code from the package: inline scripts and event handler attributes such as `onclick` never run, and scripts load only from the package.
 - Firefox adds Lit 3 to the package as `lit.all.mjs`, which exports `LitElement`, `html`, `css`, `nothing` and the directives, such as `classMap` and `repeat`.
+- These icons are available in the package as `icons/<name>.svg`: `arrow-down`, `arrow-left`, `arrow-right`, `arrow-up`, `check`, `chevron`, `close`, `delete`, `edit`, `error`, `heart`, `help`, `info`, `plus`, `reload`, `settings` and `warning`.
 - The body holds one `<widget-app>` element, which `widget.js` defines.
 - Its `<title>` is the manifest's name, so a name you write goes in both files.
 - Links open in a new tab: add `<base target="_blank">`.
@@ -122,7 +123,7 @@ Widgets share Firefox's look. The example shows how to style buttons, inputs, li
 
 - Every color is a custom property on `:root`.
 - Buttons, text inputs and list rows are 32px tall. A form's main action is a primary button with the `primary` class.
-- An icon-only button is 24px and round, with a 16px inline `<svg>` filled with `currentColor` and an `aria-label`.
+- An icon-only button is 24px and round, with an `aria-label`. It draws one of Firefox's icons as a 16px mask over `currentColor`, such as `mask-image: url(icons/edit.svg)`, or another icon as a 16px inline `<svg>` filled with `currentColor`.
 - Secondary text, such as labels, units and view titles, is 13px in `--text-color-secondary`.
 - Space elements in steps of 4px: 4px inside a group, 8px between controls and 12px between sections.
 
@@ -278,6 +279,8 @@ class WidgetApp extends LitElement {
     .result { inline-size: 100%; padding: 4px 12px; font-weight: normal; text-align: start; border-color: transparent; border-radius: 8px; }
     .result:focus-visible { outline-offset: -2px; }
     .icon { display: grid; place-items: center; inline-size: 24px; min-block-size: 24px; padding: 0; border-color: transparent; border-radius: 50%; }
+    .icon::before { inline-size: 16px; block-size: 16px; background: currentColor; mask: center / 16px no-repeat; }
+    #back-button::before { content: ""; mask-image: url(icons/arrow-left.svg); }
     :focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) {
       button { transition: none; }
@@ -445,9 +448,7 @@ class WidgetApp extends LitElement {
     return html`
       <section aria-labelledby="settings-title">
         <header>
-          <button class="icon" type="button" aria-label="Back" @click=${this.closeSettings}>
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M10.056 2.218a.75.75 0 0 1 1.061 1.06L6.574 7.824a.25.25 0 0 0 0 .353l4.543 4.543a.75.75 0 0 1-1.061 1.062L5.513 9.237A1.74 1.74 0 0 1 5 8v-.002c0-.467.182-.906.513-1.237z"/></svg>
-          </button>
+          <button id="back-button" class="icon" type="button" aria-label="Back" @click=${this.closeSettings}></button>
           <h1 id="settings-title" class="secondary">Location</h1>
         </header>
         <input type="search" aria-label="Search for a city" placeholder="Search for a city" autocomplete="off" .value=${this.query} @input=${this.onSearchInput}>
