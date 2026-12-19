@@ -610,6 +610,7 @@ export interface Modules {
   "moz-src:///browser/components/urlbar/private/GeolocationUtils.sys.mjs": typeof import("moz-src:///browser/components/urlbar/private/GeolocationUtils.sys.mjs"),
   "moz-src:///browser/components/urlbar/private/MLSuggest.sys.mjs": typeof import("moz-src:///browser/components/urlbar/private/MLSuggest.sys.mjs"),
   "moz-src:///browser/components/urlbar/private/SuggestBackendRust.sys.mjs": typeof import("moz-src:///browser/components/urlbar/private/SuggestBackendRust.sys.mjs"),
+  "moz-src:///browser/components/urlbar/private/SuggestTargeting.sys.mjs": typeof import("moz-src:///browser/components/urlbar/private/SuggestTargeting.sys.mjs"),
   "moz-src:///browser/components/widgets/AuthenticationController.sys.mjs": typeof import("moz-src:///browser/components/widgets/AuthenticationController.sys.mjs"),
   "moz-src:///browser/components/widgets/GeneratedWidgetsFeature.sys.mjs": typeof import("moz-src:///browser/components/widgets/GeneratedWidgetsFeature.sys.mjs"),
   "moz-src:///browser/components/widgets/WidgetCreator.sys.mjs": typeof import("moz-src:///browser/components/widgets/WidgetCreator.sys.mjs"),
