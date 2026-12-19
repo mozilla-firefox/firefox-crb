@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
+import {
+  html,
+  nothing,
+  repeat,
+} from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
@@ -21,8 +25,17 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 const { GENERATION_ERRORS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
 );
+const { WidgetHosts } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/WidgetHosts.sys.mjs"
+);
 const lazy = {};
 XPCOMUtils.defineLazyPreferenceGetter(lazy, "promptTipSeen", TIP_PREF, false);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "hostsEnabled",
+  "browser.widgets.generated.hosts.enabled",
+  false
+);
 
 /**
  * The errors the composer shows above its text field, with the Fluent id of
@@ -56,8 +69,10 @@ const WIDGET_ICON = "chrome://browser/skin/topsites.svg";
  * @property {string} value - The text of the prompt.
  * @property {boolean} submitDisabled - Whether submitting the prompt is disabled.
  * @property {boolean} hideExamples - Whether to leave out the example prompts.
- * @property {?{id: string, name: string}} widget - The widget the prompt updates,
- *   shown as a removable chip.
+ * @property {?{id: string, name: string, hosts?: string[]}} widget - The widget
+ *   the prompt updates, shown as a removable chip.
+ * @property {string[]} hosts - The widget's host permissions, shown as
+ *   removable chips.
  * @property {boolean} edited - Whether the user typed the prompt or picked an
  *   example.
  * @property {?string} error - A code from COMPOSER_ERROR_L10N_IDS for the
@@ -71,6 +86,7 @@ export class WidgetComposer extends MozLitElement {
     hideExamples: { type: Boolean },
     widget: { type: Object },
     error: { type: String },
+    hosts: { type: Array },
     focused: { type: Boolean, state: true },
     showTip: { type: Boolean, state: true },
   };
@@ -99,6 +115,7 @@ export class WidgetComposer extends MozLitElement {
     this.hideExamples = false;
     this.widget = null;
     this.error = null;
+    this.hosts = [];
     this.edited = false;
     this.focused = false;
     this.showTip = false;
@@ -108,6 +125,9 @@ export class WidgetComposer extends MozLitElement {
   willUpdate(changedProperties) {
     if (changedProperties.has("error")) {
       this.#promptChangedSinceError = false;
+    }
+    if (changedProperties.has("widget") && lazy.hostsEnabled) {
+      this.hosts = this.widget?.hosts ?? [];
     }
   }
 
@@ -191,6 +211,11 @@ export class WidgetComposer extends MozLitElement {
     this.textareaEl.focus();
   }
 
+  #onRemoveHost(pattern) {
+    this.hosts = this.hosts.filter(host => host != pattern);
+    this.textareaEl.focus();
+  }
+
   #onHostKeyDown(event) {
     if (event.key === "Escape" && !event.isComposing) {
       event.preventDefault();
@@ -215,23 +240,48 @@ export class WidgetComposer extends MozLitElement {
     this.dispatchEvent(
       new CustomEvent("WidgetComposer:Submit", {
         bubbles: true,
-        detail: { prompt: text, widgetId: this.widget?.id ?? null },
+        detail: {
+          prompt: text,
+          widgetId: this.widget?.id ?? null,
+          hosts: this.hosts,
+        },
       })
     );
   }
 
-  #renderChip() {
-    if (!this.widget) {
+  #renderChips() {
+    let hosts = this.hosts
+      .map(pattern => ({
+        pattern,
+        domain: WidgetHosts.getPatternDomain(pattern),
+      }))
+      .filter(({ domain }) => domain);
+    if (!this.widget && !hosts.length) {
       return nothing;
     }
     return html`<div class="chips">
-      <smartwindow-chip
-        type="context"
-        .label=${this.widget.name}
-        .iconSrc=${WIDGET_ICON}
-        .removable=${true}
-        @smartwindow-chip:remove=${this.#onRemoveWidget}
-      ></smartwindow-chip>
+      ${this.widget
+        ? html`<smartwindow-chip
+            type="context"
+            .label=${this.widget.name}
+            .iconSrc=${WIDGET_ICON}
+            .removable=${true}
+            @smartwindow-chip:remove=${this.#onRemoveWidget}
+          ></smartwindow-chip>`
+        : nothing}
+      ${repeat(
+        hosts,
+        ({ pattern }) => pattern,
+        ({ pattern, domain }) =>
+          html`<smartwindow-chip
+            class="host"
+            type="context"
+            .label=${domain}
+            .iconSrc=${`page-icon:https://${domain}/`}
+            .removable=${true}
+            @smartwindow-chip:remove=${() => this.#onRemoveHost(pattern)}
+          ></smartwindow-chip>`
+      )}
     </div>`;
   }
 
@@ -301,7 +351,7 @@ export class WidgetComposer extends MozLitElement {
       ${this.#renderError()}
       <div class="field" ?focused=${this.focused} ?error=${showErrorRing}>
         <div class="background"></div>
-        ${this.#renderChip()}
+        ${this.#renderChips()}
         <textarea
           autofocus
           aria-describedby=${describedBy}

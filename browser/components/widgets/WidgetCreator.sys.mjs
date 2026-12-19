@@ -2,13 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   GeneratedWidgetsProvider:
     "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs",
   WidgetGenerator:
     "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs",
+  WidgetHosts: "moz-src:///browser/components/widgets/WidgetHosts.sys.mjs",
 });
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "hostsEnabled",
+  "browser.widgets.generated.hosts.enabled",
+  false
+);
 
 /**
  * The codes of a WidgetCreatorError.
@@ -46,14 +55,14 @@ export class WidgetCreatorError extends Error {
  *  When generation starts. detail: { pending }
  * @fires _WidgetCreator#"WidgetCreator:Error"
  *  When generation or installation fails for any reason besides an
- *  AbortError. detail: { error, prompt, widgetId }
+ *  AbortError. detail: { error, prompt, widgetId, hosts }
  */
 class _WidgetCreator extends EventTarget {
   #pending = null;
 
   /**
-   * @type {?{prompt: string, widgetId: ?string}} The current request, or null
-   *   when idle.
+   * @type {?{prompt: string, widgetId: ?string, hosts: string[]}} The
+   *   current request, or null when idle.
    */
   #request = null;
 
@@ -91,13 +100,15 @@ class _WidgetCreator extends EventTarget {
    * @param {string} options.prompt - The user's description of the widget.
    * @param {?string} [options.widgetId] - The id of the generated widget to
    *   update.
+   * @param {string[]} [options.hosts] - The widget's host permissions. The
+   *   hosts of the prompt's links are added to them.
    * @param {AbortSignal} [options.signal] - Aborting it cancels the generation
    *   step.
    * @returns {Promise<GeneratedWidgetAddonWrapper>} Resolves to the installed
    *   or updated add-on, or rejects with a BUSY WidgetCreatorError while
    *   another widget is being created.
    */
-  create({ prompt, widgetId = null, signal }) {
+  create({ prompt, widgetId = null, hosts = [], signal }) {
     if (this.#pending) {
       return Promise.reject(
         new WidgetCreatorError(
@@ -106,15 +117,20 @@ class _WidgetCreator extends EventTarget {
         )
       );
     }
+    if (lazy.hostsEnabled) {
+      let promptHosts = lazy.WidgetHosts.getPromptPatterns(prompt);
+      hosts = [...new Set([...hosts, ...promptHosts])];
+    }
     this.#abortController = new AbortController();
     let signals = [this.#abortController.signal];
     if (signal) {
       signals.push(signal);
     }
-    this.#request = { prompt, widgetId };
+    this.#request = { prompt, widgetId, hosts };
     this.#pending = this.#create({
       prompt,
       widgetId,
+      hosts,
       signal: AbortSignal.any(signals),
     }).then(
       result => this.#finished(result),
@@ -144,18 +160,20 @@ class _WidgetCreator extends EventTarget {
    * @param {string} options.prompt - The user's description of the widget.
    * @param {?string} options.widgetId - The id of the generated widget to
    *   update if present.
+   * @param {string[]} options.hosts - The widget's host permissions.
    * @param {AbortSignal} options.signal - Aborted by cancel() or the caller's
    *   signal.
    * @returns {Promise<{addon: GeneratedWidgetAddonWrapper, meta: object}>}
    *   Resolves to the installed or updated add-on and the generation metadata
    *   from WidgetGenerator.generate().
    */
-  async #create({ prompt, widgetId, signal }) {
+  async #create({ prompt, widgetId, hosts, signal }) {
     let files = await this.#getFiles(widgetId);
     signal.throwIfAborted();
     let { path, meta } = await lazy.WidgetGenerator.generate({
       prompt,
       files,
+      hosts,
       signal,
     });
     signal.throwIfAborted();
@@ -210,7 +228,7 @@ class _WidgetCreator extends EventTarget {
    * @param {Error} error - The error from generation or installation.
    */
   #failed(error) {
-    let { prompt, widgetId } = this.#request;
+    let { prompt, widgetId, hosts } = this.#request;
     let extra = {};
     if (typeof error.code == "string") {
       extra.code = error.code;
@@ -226,7 +244,7 @@ class _WidgetCreator extends EventTarget {
     if (error.name != "AbortError") {
       this.dispatchEvent(
         new CustomEvent("WidgetCreator:Error", {
-          detail: { error, prompt, widgetId },
+          detail: { error, prompt, widgetId, hosts },
         })
       );
     }

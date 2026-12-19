@@ -639,7 +639,7 @@ add_task(async function test_try_again_resubmits() {
   is(createSpy.callCount, calls + 1, "Resubmitted");
   Assert.deepEqual(
     createSpy.lastCall.args[0],
-    { prompt: PROMPT, widgetId: null },
+    { prompt: PROMPT, widgetId: null, hosts: [] },
     "Same request"
   );
   await panel.updateComplete;
@@ -1027,7 +1027,7 @@ add_task(async function test_edit_updates_widget_in_place() {
   let failing = await submitPrompt(panel);
   Assert.deepEqual(
     createSpy.lastCall.args[0],
-    { prompt: EDITED_PROMPT, widgetId: id },
+    { prompt: EDITED_PROMPT, widgetId: id, hosts: [] },
     "Update requested"
   );
   ok(!card(), "Card hidden while updating");
@@ -1077,6 +1077,21 @@ add_task(async function test_removing_chip_creates_widget() {
 
   let addon = await finishCreation(submitted);
   isnot(addon.id, id, "New widget id");
+  SidebarController.hide();
+});
+
+add_task(async function test_editing_shows_the_widget_hosts() {
+  registerCleanupFunction(clearOrderPrefs);
+  let panel = await openWidgetsSidebar();
+  let id = await installGeneratedWidget({
+    name: "Widget D",
+    hosts: ["https://*.example.com/*"],
+  });
+  await editWidget(panel, id);
+  let chip = panel.composer.shadowRoot.querySelector("smartwindow-chip.host");
+  is(chip?.label, "example.com", "Host chip");
+  is(chip.iconSrc, "page-icon:https://example.com/", "Host favicon");
+  EventUtils.synthesizeKey("KEY_Escape", {}, panel.documentGlobal);
   SidebarController.hide();
 });
 

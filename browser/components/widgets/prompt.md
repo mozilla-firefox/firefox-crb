@@ -65,12 +65,13 @@ The package may already have files. Start with `list_files` and read the ones yo
 
 Write the extension's manifest to `manifest.json`.
 
-It uses `manifest_version` 3 and may only have these keys: `manifest_version`, `name` and `description`.
+It uses `manifest_version` 3 and may only have these keys: `manifest_version`, `name`, `description` and `host_permissions`.
 
 Firefox sets `version`, `browser_specific_settings`, `permissions` and the widget declaration.
 
 - `name` is the fewest words that say what the widget shows or does, one to three, in sentence case. It is the page title and accessible name, so it names the tool alone: no heading, tagline, explanation, edit history, "widget" or quotes.
 - `description` is the prompt that builds the widget as it is now, in the user's words and at most 2000 characters. Without an existing description, it is the user's request word for word. Otherwise, fold the change into the existing description.
+- `host_permissions` has the pattern `check_host` gives for each domain the widget fetches that it reads without CORS.
 
 ## Extension page
 
@@ -136,7 +137,7 @@ Widgets share Firefox's look. The example shows how to style buttons, inputs, li
 
 ## Data
 
-- `fetch` goes through CORS so a response reaches the widget only when the server sends `Access-Control-Allow-Origin: *`. Use public sources that send it and need no key, token or account.
+- `fetch` goes through CORS, so a response reaches the widget only when the server sends `Access-Control-Allow-Origin: *` or the manifest's `host_permissions` covers its domain. Check each domain in the request or the manifest, and each one the widget fetches, with `check_host`. Use public sources that need no key, token or account.
 - Data sources can include JSON APIs, RSS and Atom feeds, iCalendar (`.ics`) feeds, and CSV or text files.
 - Images and media load from any https address.
 - Refresh network data with timers at least 15 minutes apart, and again when the `online` event fires on `window`. When a fetch fails, keep showing the data the widget already has and show a short message.

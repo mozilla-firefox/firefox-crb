@@ -52,7 +52,7 @@
         synthesizeKey("KEY_Enter");
         isDeeply(
           await detail,
-          { prompt: "weather", widgetId: null },
+          { prompt: "weather", widgetId: null, hosts: [] },
           "submit detail"
         );
         composer.remove();
@@ -427,6 +427,60 @@
         await composer.updateComplete;
         ok(!tip(composer), "tip dismissed");
         ok(isShown(composer), "pills back");
+        composer.remove();
+      });
+
+      const hostChips = composer => [
+        ...composer.shadowRoot.querySelectorAll("smartwindow-chip.host"),
+      ];
+
+      add_task(async function test_widget_host_chips() {
+        let composer = await createComposer({
+          widget: { id: "a", name: "A", hosts: ["https://*.example.net/*"] },
+        });
+        composer.focus();
+        sendString("Also read https://example.org/feed");
+        await composer.updateComplete;
+        isDeeply(
+          hostChips(composer).map(({ label, iconSrc }) => [label, iconSrc]),
+          [["example.net", "page-icon:https://example.net/"]],
+          "widget host chip"
+        );
+        composer.remove();
+      });
+
+      add_task(async function test_removing_a_host_chip_drops_it() {
+        let composer = await createComposer({
+          widget: {
+            id: "a",
+            name: "A",
+            hosts: ["https://*.example.com/*", "https://*.example.org/*"],
+          },
+        });
+        composer.focus();
+        sendString("Compare them");
+        await composer.updateComplete;
+        let [chip] = hostChips(composer);
+        await chip.updateComplete;
+        chip.shadowRoot.querySelector(".chip-remove").click();
+        await composer.updateComplete;
+        isDeeply(
+          hostChips(composer).map(({ label }) => label),
+          ["example.org"],
+          "chips left"
+        );
+        is(
+          composer.shadowRoot.activeElement,
+          composer.textareaEl,
+          "focus in the field"
+        );
+        let detail = nextSubmit(composer);
+        synthesizeKey("KEY_Enter");
+        isDeeply(
+          (await detail).hosts,
+          ["https://*.example.org/*"],
+          "hosts left"
+        );
         composer.remove();
       });
 

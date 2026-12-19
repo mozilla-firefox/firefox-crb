@@ -13,6 +13,7 @@ MOZ_SRC_FILES += [
     "Tools.sys.mjs",
     "WidgetCreator.sys.mjs",
     "WidgetGenerator.sys.mjs",
+    "WidgetHosts.sys.mjs",
     "WidgetsController.sys.mjs",
     "Workspace.sys.mjs",
 ]

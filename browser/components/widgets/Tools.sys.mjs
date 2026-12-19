@@ -118,6 +118,28 @@ export const DELETE_FILE_TOOL_CONFIG = {
   },
 };
 
+export const CHECK_HOST = "check_host";
+
+export const CHECK_HOST_TOOL_CONFIG = {
+  type: "function",
+  function: {
+    name: CHECK_HOST,
+    description:
+      "Says whether the widget reads a site's responses without CORS, and the host_permissions pattern that covers it.",
+    parameters: {
+      type: "object",
+      properties: {
+        site: {
+          type: "string",
+          description:
+            "A domain or URL, such as example.com or https://api.example.com/feed.json.",
+        },
+      },
+      required: ["site"],
+    },
+  },
+};
+
 export const DECLINE_REQUEST = "decline_request";
 
 export const DECLINE_KINDS = Object.freeze({
@@ -156,5 +178,6 @@ export const TOOLS = [
   READ_FILE_TOOL_CONFIG,
   LIST_FILES_TOOL_CONFIG,
   DELETE_FILE_TOOL_CONFIG,
+  CHECK_HOST_TOOL_CONFIG,
   DECLINE_REQUEST_TOOL_CONFIG,
 ];

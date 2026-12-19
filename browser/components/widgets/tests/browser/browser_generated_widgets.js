@@ -7,6 +7,9 @@ const { GENERATION_ERRORS, OUTPUT_DIRECTORY, WidgetGenerator } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
   );
+const { WidgetHosts } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/widgets/WidgetHosts.sys.mjs"
+);
 const { CREATION_ERRORS, WidgetCreator } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetCreator.sys.mjs"
 );
@@ -178,6 +181,17 @@ function simulateDeleteFileResponse(...paths) {
   };
 }
 
+function simulateCheckHostResponse(...sites) {
+  return {
+    text: "",
+    toolCalls: sites.map((site, index) => ({
+      id: `call-check-${index}`,
+      type: "function",
+      function: { name: "check_host", arguments: JSON.stringify({ site }) },
+    })),
+  };
+}
+
 function simulateDeclineRequestResponse(args) {
   return {
     text: "",
@@ -249,6 +263,7 @@ add_task(async function test_the_model_writes_the_files() {
       "read_file",
       "list_files",
       "delete_file",
+      "check_host",
       "decline_request",
     ],
     "Tools"
@@ -1362,6 +1377,102 @@ add_task(async function test_a_long_name_is_packaged() {
   );
   let { name } = JSON.parse(readZip(path).get("widget.json"));
   Assert.equal(name.length, 76, "Long name");
+});
+
+add_task(async function test_the_requested_hosts_are_packaged() {
+  let files = {
+    ...FILES,
+    "manifest.json": JSON.stringify({
+      name: "Test weather",
+      description: PROMPT,
+      host_permissions: ["https://*.example.com/*"],
+    }),
+  };
+  let path = await generate(
+    { prompt: PROMPT, hosts: ["https://*.example.org/*"] },
+    simulateWriteFileResponse(files),
+    "Done."
+  );
+  Assert.deepEqual(
+    JSON.parse(readZip(path).get("widget.json")).hosts,
+    ["https://*.example.org/*"],
+    "Hosts"
+  );
+});
+
+async function checkHostReplies(sites, hosts) {
+  let making = generate({ prompt: PROMPT, hosts });
+  await answer(simulateCheckHostResponse(...sites));
+  let { request, respond } = await mockEngine.captureRequest({
+    purpose: PURPOSES.WIDGET_GENERATION,
+  });
+  let replies = request.args
+    .slice(-sites.length)
+    .map(({ content }) => JSON.parse(content));
+  respond(simulateWriteFileResponse(FILES));
+  await answer("Done.");
+  await making;
+  return replies;
+}
+
+add_task(async function test_check_host_answers_from_the_requested_hosts() {
+  let readable =
+    "The widget reads example.org and its subdomains without CORS when its host_permissions has https://*.example.org/*.";
+  Assert.deepEqual(
+    await checkHostReplies(
+      [
+        "https://api.example.org/feed.json",
+        "news.example.org",
+        "example.com",
+        "localhost:8080",
+      ],
+      ["https://*.example.org/*"]
+    ),
+    [
+      readable,
+      readable,
+      "The widget reads example.com only when its server sends Access-Control-Allow-Origin: *.",
+      "localhost:8080 is not a public domain or URL.",
+    ],
+    "Replies"
+  );
+});
+
+add_task(async function test_creation_adds_the_prompt_link_hosts() {
+  let generating = sinon
+    .stub(WidgetGenerator, "generate")
+    .rejects(new DOMException("Stopped", "AbortError"));
+  try {
+    await Assert.rejects(
+      WidgetCreator.create({
+        prompt: "Read https://news.example.org/feed and https://example.net/a",
+        hosts: ["https://*.example.net/*", "https://*.example.com/*"],
+      }),
+      error => error.name == "AbortError",
+      "Stopped"
+    );
+    Assert.deepEqual(
+      generating.firstCall.args[0].hosts,
+      [
+        "https://*.example.net/*",
+        "https://*.example.com/*",
+        "https://*.example.org/*",
+      ],
+      "Hosts"
+    );
+  } finally {
+    generating.restore();
+  }
+});
+
+add_task(function test_get_prompt_patterns() {
+  Assert.deepEqual(
+    WidgetHosts.getPromptPatterns(
+      "From https://www.example.co.uk/a, (https://news.example.co.uk/b), https://xkcd.com/info.0.json, xkcd.org and http://localhost/c."
+    ),
+    ["https://*.example.co.uk/*", "https://*.xkcd.com/*"],
+    "One pattern per domain"
+  );
 });
 
 add_task(async function test_an_installed_widget_loads_on_new_tab() {

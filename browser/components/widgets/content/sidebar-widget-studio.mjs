@@ -415,7 +415,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     }
     this.#filledFailure = failure;
     let widget = this.widgets.all.find(({ id }) => id == failure.widgetId);
-    this.editing = widget ? { id: widget.id, name: widget.name } : null;
+    this.editing = widget ? this.#editedWidget(widget) : null;
     this.composing = true;
     this.#pendingPrompt = failure;
   }
@@ -594,10 +594,15 @@ export class SidebarWidgetStudio extends SidebarPage {
    * @param {object} request
    * @param {string} request.prompt - The user's description of the widget.
    * @param {?string} request.widgetId - The id of the widget to update.
+   * @param {string[]} [request.hosts] - The widget's host permissions.
    */
   async #startCreation(request) {
     this.#focusNewPlaceholder = true;
-    let creation = this.widgets.create(request.prompt, request.widgetId);
+    let creation = this.widgets.create(
+      request.prompt,
+      request.widgetId,
+      request.hosts
+    );
     if (request.widgetId == null) {
       creation = creation.then(async id => {
         if (id) {
@@ -618,9 +623,22 @@ export class SidebarWidgetStudio extends SidebarPage {
     );
   }
 
+  /**
+   * @param {{id: string, name: string}} widget - A generated widget.
+   * @returns {{id: string, name: string, hosts: string[]}} The widget the
+   *   composer updates.
+   */
+  #editedWidget(widget) {
+    return {
+      id: widget.id,
+      name: widget.name,
+      hosts: this.widgets.hostsOf(widget.id),
+    };
+  }
+
   async #editWidget(widget) {
     this.#dismissComposerFailure();
-    this.editing = { id: widget.id, name: widget.name };
+    this.editing = this.#editedWidget(widget);
     this.composing = true;
     await this.updateComplete;
     this.composer.focus();
@@ -641,7 +659,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     }
     let draft = this.#hasDraft;
     if (!draft && widget) {
-      this.editing = { id: widget.id, name: widget.name };
+      this.editing = this.#editedWidget(widget);
     }
     this.composing = true;
     await this.updateComplete;

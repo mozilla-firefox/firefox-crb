@@ -40,19 +40,26 @@ const NOTIFICATIONS = {
 };
 
 /**
- * The prompt, error code and widget id of a failed widget creation request.
+ * @typedef {object} FailedRequest
+ * @property {string} prompt - The request's prompt.
+ * @property {string} error - The error code.
+ * @property {?string} widgetId - The id of the widget it updated.
+ * @property {string[]} hosts - The widget's host permissions.
+ */
+
+/**
+ * The prompt, error code, widget id and hosts of a failed widget creation
+ * request.
  *
  * @fires CreationFailure#update
  *  When set() or clear() is called.
  */
 class CreationFailure extends EventTarget {
-  /** @type {?{prompt: string, error: string, widgetId: ?string}} */
+  /** @type {?FailedRequest} */
   value = null;
 
   /**
-   * @param {?{prompt: string, error: string, widgetId: ?string}} value - The
-   *   failed request's prompt, error code and the id of the widget it updated,
-   *   or null.
+   * @param {?FailedRequest} value - The failed request, or null.
    */
   set(value) {
     this.value = value;
@@ -178,9 +185,7 @@ export class WidgetsController {
   }
 
   /**
-   * @type {?{prompt: string, error: string, widgetId: ?string}} The last
-   *   failed request's prompt, error code and the id of the widget it updated,
-   *   or null.
+   * @type {?FailedRequest} The last failed request, or null.
    */
   get failed() {
     return WidgetsController.lastFailure.value;
@@ -265,13 +270,18 @@ export class WidgetsController {
    *
    * @param {string} prompt - The user's description of the widget.
    * @param {?string} [widgetId] - The id of the generated widget to update.
+   * @param {string[]} [hosts] - The widget's host permissions.
    * @returns {Promise<?string>} The id of the installed or updated widget, or
    *   null when creation failed or was canceled.
    */
-  async create(prompt, widgetId = null) {
+  async create(prompt, widgetId = null, hosts = []) {
     WidgetsController.lastFailure.clear();
     try {
-      let addon = await lazy.WidgetCreator.create({ prompt, widgetId });
+      let addon = await lazy.WidgetCreator.create({
+        prompt,
+        widgetId,
+        hosts,
+      });
       notify(NOTIFICATIONS.CREATED);
       return addon.id;
     } catch (error) {
@@ -287,6 +297,7 @@ export class WidgetsController {
             ? error.code
             : lazy.GENERATION_ERRORS.SERVICE,
         widgetId,
+        hosts,
       });
       notify(NOTIFICATIONS.FAILED);
       return null;
@@ -306,6 +317,14 @@ export class WidgetsController {
    */
   dismiss() {
     WidgetsController.lastFailure.clear();
+  }
+
+  /**
+   * @param {string} id - The id of the generated widget.
+   * @returns {string[]} The widget's host permissions.
+   */
+  hostsOf(id) {
+    return lazy.GeneratedWidgetsProvider.getHosts(id);
   }
 
   /**

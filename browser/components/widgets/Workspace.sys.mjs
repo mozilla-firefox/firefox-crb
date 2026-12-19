@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
+  CHECK_HOST,
   DECLINE_REQUEST,
   DELETE_FILE,
   EDIT_FILE,
@@ -11,6 +12,7 @@ import {
   TOOLS,
   WRITE_FILE,
 } from "moz-src:///browser/components/widgets/Tools.sys.mjs";
+import { WidgetHosts } from "moz-src:///browser/components/widgets/WidgetHosts.sys.mjs";
 
 /**
  * Maps each file path to its contents and provides file methods.
@@ -69,19 +71,23 @@ class Files extends Map {
 }
 
 /**
- * Holds the widget's files and runs the model's tool calls on them.
+ * Holds the widget's files and hosts, and runs the model's tool calls on them.
  */
 export class Workspace {
   /** @type {Files} */
   files;
 
+  #hosts;
+
   #changed = false;
 
   /**
    * @param {Iterable<[string, string]>} [files] - existing files, by path
+   * @param {string[]} [hosts] - the widget's host permissions
    */
-  constructor(files) {
+  constructor(files, hosts = []) {
     this.files = new Files(files);
+    this.#hosts = new Set(hosts);
   }
 
   /**
@@ -117,6 +123,9 @@ export class Workspace {
     }
     if (name === LIST_FILES) {
       return { reply: this.#list() };
+    }
+    if (name === CHECK_HOST) {
+      return this.#checkHost(args.site);
     }
     // Strips any run of leading "./" or "/" to get the path to lookup.
     let path = args.file_path.replace(/^(\.?\/)+/, "");
@@ -193,6 +202,27 @@ export class Workspace {
       return `${path} is in META-INF, which is reserved for signatures.`;
     }
     return null;
+  }
+
+  /**
+   * @param {string} site - a domain or URL
+   * @returns {{reply?: string, error?: string}} whether the widget's host
+   *   permissions cover the site
+   */
+  #checkHost(site) {
+    let domain = WidgetHosts.getDomain(site);
+    if (!domain) {
+      return { error: `${site} is not a public domain or URL.` };
+    }
+    let pattern = WidgetHosts.getPattern(domain);
+    if (this.#hosts.has(pattern)) {
+      return {
+        reply: `The widget reads ${domain} and its subdomains without CORS when its host_permissions has ${pattern}.`,
+      };
+    }
+    return {
+      reply: `The widget reads ${domain} only when its server sends Access-Control-Allow-Origin: *.`,
+    };
   }
 
   #list() {

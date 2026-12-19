@@ -224,11 +224,12 @@ class _WidgetGenerator {
    * @param {string} options.prompt - what the user asks for
    * @param {?Map<string, string>} [options.files] - the files of the widget
    *   to update
+   * @param {string[]} [options.hosts] - the widget's host permissions
    * @param {AbortSignal} [options.signal] - aborting it ends generation at the
    *   next step
    * @returns {Promise<GenerationResult>} the zip file and its generation metadata
    */
-  async generate({ prompt, files = null, signal }) {
+  async generate({ prompt, files = null, hosts = [], signal }) {
     let start = ChromeUtils.now();
     signal?.throwIfAborted();
     if (prompt.length > MAX_PROMPT_LENGTH) {
@@ -276,6 +277,7 @@ class _WidgetGenerator {
     });
     let written = await this.#runConversation(conversation, {
       files,
+      hosts,
       token,
       signal,
     });
@@ -285,7 +287,11 @@ class _WidgetGenerator {
         GENERATION_ERRORS.NO_FILES
       );
     }
-    let path = await this.#package({ files: written.files, signal });
+    let path = await this.#package({
+      files: written.files,
+      hosts,
+      signal,
+    });
     return {
       path,
       meta: {
@@ -489,6 +495,7 @@ class _WidgetGenerator {
    * @param {object} options
    * @param {?Map<string, string>} options.files - the files the model starts
    *   with, by path, or null for none
+   * @param {string[]} options.hosts - the widget's host permissions
    * @param {?string} options.token - null when the custom endpoint pref is set
    * @param {AbortSignal} [options.signal] - aborting it ends the request in
    *   progress
@@ -497,8 +504,8 @@ class _WidgetGenerator {
    *   tool call wrote, edited or deleted a file, and the turns, prompt_tokens,
    *   completion_tokens and cached_tokens across its replies
    */
-  async #runConversation(conversation, { files, token, signal }) {
-    let workspace = new Workspace(files);
+  async #runConversation(conversation, { files, hosts, token, signal }) {
+    let workspace = new Workspace(files, hosts);
     let turns = [];
     let lastError;
     let maxTurns = Services.prefs.getIntPref(MAX_TURNS_PREF, 30);
@@ -620,16 +627,17 @@ class _WidgetGenerator {
   }
 
   /**
-   * Packages the widget's files and a widget.json with the manifest's name and
-   * its description, cut to MAX_PROMPT_LENGTH, as the prompt.
+   * Packages the widget's files and a widget.json with the manifest's name, its
+   * description, cut to MAX_PROMPT_LENGTH, as the prompt, and the hosts.
    *
    * @param {object} widget
    * @param {Map<string, string>} widget.files - the files the model wrote, by
    *   path
+   * @param {string[]} widget.hosts - the widget's host permissions
    * @param {AbortSignal} [widget.signal] - checked once the zip is written
    * @returns {Promise<string>} the path of the new zip file
    */
-  async #package({ files, signal }) {
+  async #package({ files, hosts, signal }) {
     let manifest = this.#readManifest(files);
     this.#validate(manifest, files);
     let prompt = manifest.description.slice(0, MAX_PROMPT_LENGTH);
@@ -638,10 +646,11 @@ class _WidgetGenerator {
     }
     let packaged = new Map(files);
     packaged.delete("manifest.json");
-    packaged.set(
-      WIDGET_FILE,
-      JSON.stringify({ name: manifest.name, prompt }, null, 2)
-    );
+    let widget = { name: manifest.name, prompt };
+    if (hosts.length) {
+      widget.hosts = hosts;
+    }
+    packaged.set(WIDGET_FILE, JSON.stringify(widget, null, 2));
     let directory = PathUtils.join(PathUtils.profileDir, OUTPUT_DIRECTORY);
     await this.#clearOutputDirectory(directory);
     await IOUtils.makeDirectory(directory);
