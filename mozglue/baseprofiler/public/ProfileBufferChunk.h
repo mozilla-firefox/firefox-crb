@@ -11,11 +11,7 @@
 #include "mozilla/TimeStamp.h"
 #include "mozilla/UniquePtr.h"
 
-#if defined(MOZ_MEMORY)
-// mozilla::Maybe is needed for mozmemory.h but cannot be included there.
-#  include "mozilla/Maybe.h"
-#  include "mozmemory.h"
-#endif
+#include "mozmemory.h"
 
 #include <algorithm>
 #include <limits>
@@ -102,12 +98,10 @@ class ProfileBufferChunk {
     size_t count = (sizeof(InternalHeader) + aMinBufferBytes +
                     (alignof(InternalHeader) - 1)) /
                    alignof(InternalHeader);
-#if defined(MOZ_MEMORY)
     // Potentially expand the array to use more of the effective allocation.
     count = (malloc_good_size(count * sizeof(ChunkStruct)) +
              (sizeof(ChunkStruct) - 1)) /
             sizeof(ChunkStruct);
-#endif
     auto chunkStorage = std::make_unique<ChunkStruct[]>(count);
     MOZ_ASSERT(reinterpret_cast<uintptr_t>(chunkStorage.get()) %
                    alignof(InternalHeader) ==
