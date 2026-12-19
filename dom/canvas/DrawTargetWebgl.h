@@ -324,6 +324,8 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void SetProgram(const RefPtr<WebGLProgram>& aProgram);
   void SetImageProgram(bool aTexMode = true);
   void SetSolidColorProgram();
+  void SetSolidColorUniforms(const Array<float, 6>& aTransform,
+                             const Array<float, 4>& aColor, bool aAA);
 
   bool IsCurrentTarget(DrawTargetWebgl* aDT) const {
     return aDT == mCurrentTarget;
