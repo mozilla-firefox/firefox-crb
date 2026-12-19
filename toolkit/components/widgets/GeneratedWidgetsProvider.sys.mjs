@@ -42,12 +42,20 @@ XPCOMUtils.defineLazyPreferenceGetter(
   }
 );
 
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "hostsEnabled",
+  "browser.widgets.generated.hosts.enabled",
+  false
+);
+
 const ADDON_TYPE = "generatedwidget";
 const STORE = "widgets.json.mozlz4";
 const ID_SUFFIX = "@generated-widget.mozilla.org";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION_PATTERN = /^[1-9][0-9]*$/;
+const HOST_PATTERN = /^https:\/\/\*\.([^/*:]+)\/\*$/;
 /** The longest name that GeneratedWidgetManifest in builtin_widget.json accepts. */
 const MAX_NAME_LENGTH = 75;
 
@@ -86,6 +94,28 @@ function resolveSource(path) {
   return file.path;
 }
 
+/**
+ * @param {any} hosts - a widget's hosts
+ * @returns {boolean} whether hosts is an array of `https://*.<host>/*` match
+ *   patterns whose host has a base domain
+ */
+function isValidHosts(hosts) {
+  return (
+    Array.isArray(hosts) &&
+    hosts.every(pattern => {
+      let host = typeof pattern === "string" && HOST_PATTERN.exec(pattern)?.[1];
+      if (!host) {
+        return false;
+      }
+      try {
+        return !!Services.eTLD.getBaseDomainFromHost(host);
+      } catch {
+        return false;
+      }
+    })
+  );
+}
+
 function checkPolicy(id) {
   if (
     Services.policies &&
@@ -107,7 +137,7 @@ function checkInstall(id) {
 }
 
 /**
- * A widget's zip file, its version, its name and prompt, and its dates.
+ * A widget's zip file, its version, its name, prompt and hosts, and its dates.
  */
 class GeneratedWidgetPackage {
   /** @type {?GeneratedWidgetAddonWrapper} */
@@ -121,14 +151,17 @@ class GeneratedWidgetPackage {
    *   when missing
    * @param {string} [details.prompt] - the prompt the widget was generated
    *   from, set by readWidget() when missing
+   * @param {string[]} [details.hosts] - the widget's host permissions, set by
+   *   readWidget() when missing
    * @param {number} [details.installDate] - when the widget was installed
    * @param {number} [details.updateDate] - when the widget was last updated
    */
-  constructor({ id, version, name, prompt, installDate, updateDate }) {
+  constructor({ id, version, name, prompt, hosts, installDate, updateDate }) {
     this.id = id;
     this.version = version;
     this.name = name;
     this.prompt = prompt;
+    this.hosts = hosts;
     this.installDate = installDate;
     this.updateDate = updateDate;
   }
@@ -141,6 +174,7 @@ class GeneratedWidgetPackage {
    * @param {string} entry.version - the package's version
    * @param {string} entry.name - the widget's name
    * @param {string} entry.prompt - the prompt the widget was generated from
+   * @param {string[]} [entry.hosts] - the widget's host permissions
    * @param {number} entry.installDate - when the widget was installed
    * @param {number} entry.updateDate - when the widget was last updated
    * @returns {?GeneratedWidgetPackage} the package, or null when the entry is
@@ -150,12 +184,13 @@ class GeneratedWidgetPackage {
     if (!entry) {
       return null;
     }
-    let { version, name, prompt, installDate, updateDate } = entry;
+    let { version, name, prompt, hosts = [], installDate, updateDate } = entry;
     let widgetPackage = new GeneratedWidgetPackage({
       id,
       version,
       name,
       prompt,
+      hosts,
       installDate,
       updateDate,
     });
@@ -178,6 +213,7 @@ class GeneratedWidgetPackage {
       VERSION_PATTERN.test(this.version) &&
       typeof this.name === "string" &&
       typeof this.prompt === "string" &&
+      isValidHosts(this.hosts) &&
       Number.isFinite(this.installDate) &&
       Number.isFinite(this.updateDate)
     );
@@ -212,10 +248,10 @@ class GeneratedWidgetPackage {
   }
 
   /**
-   * Reads the widget's name and prompt from the package's widget.json.
+   * Reads the widget's name, prompt and hosts from the package's widget.json.
    *
-   * @throws {Error} when widget.json can not be read, or its name or prompt is
-   *   not a string
+   * @throws {Error} when widget.json can not be read, its name or prompt is not
+   *   a string, or its hosts fail isValidHosts()
    */
   async readWidget() {
     let widget;
@@ -226,11 +262,17 @@ class GeneratedWidgetPackage {
     } finally {
       this.flushJarCache();
     }
-    if (typeof widget?.name !== "string" || typeof widget.prompt !== "string") {
+    let hosts = widget?.hosts ?? [];
+    if (
+      typeof widget?.name !== "string" ||
+      typeof widget.prompt !== "string" ||
+      !isValidHosts(hosts)
+    ) {
       throw new Error(`Generated widget ${this.id} has an invalid widget.json`);
     }
     this.name = widget.name;
     this.prompt = widget.prompt;
+    this.hosts = hosts;
   }
 
   /**
@@ -257,14 +299,18 @@ class GeneratedWidgetPackage {
   }
 
   /**
-   * @returns {string} a manifest.json with the stored name and prompt
+   * @returns {string} a manifest.json with the stored name, prompt and hosts
    */
   #manifestJSON() {
-    return JSON.stringify(
-      { manifest_version: 3, name: this.name, description: this.prompt },
-      null,
-      2
-    );
+    let manifest = {
+      manifest_version: 3,
+      name: this.name,
+      description: this.prompt,
+    };
+    if (this.hosts.length) {
+      manifest.host_permissions = this.hosts;
+    }
+    return JSON.stringify(manifest, null, 2);
   }
 
   /**
@@ -286,6 +332,7 @@ class GeneratedWidgetPackage {
       version: this.version,
       name: this.name,
       prompt: this.prompt,
+      hosts: this.hosts,
       installDate: this.installDate,
       updateDate: this.updateDate,
     };
@@ -500,6 +547,14 @@ class _GeneratedWidgetsProvider {
       }
       return widgetPackage.readFiles();
     });
+  }
+
+  /**
+   * @param {string} id - the widget's extension id
+   * @returns {string[]} the widget's host permissions
+   */
+  getHosts(id) {
+    return this.#store.get(id)?.hosts ?? [];
   }
 
   /**
@@ -781,6 +836,7 @@ class _GeneratedWidgetsProvider {
         generatedWidget: {
           name: widgetPackage.wrapper.name,
           prompt: widgetPackage.prompt,
+          hosts: lazy.hostsEnabled ? widgetPackage.hosts : [],
         },
         isPrivileged: false,
         temporarilyInstalled: false,

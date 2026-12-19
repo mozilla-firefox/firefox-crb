@@ -5666,6 +5666,13 @@ generatedWidgets:
       description: >-
         If true, shows the Widget Studio panel in the sidebar and lets users
         create widgets.
+    hostsEnabled:
+      type: boolean
+      setPref:
+        branch: user
+        pref: browser.widgets.generated.hosts.enabled
+      description: >-
+        If true, generated widgets get their host permissions.
 
 resourceMonitor:
   description: Resource Monitor sidebar panel
