@@ -35,6 +35,7 @@
 #include "mozilla/dom/ElementInlines.h"
 #include "mozilla/dom/HTMLBodyElement.h"
 #include "mozilla/dom/HTMLInputElement.h"
+#include "mozilla/dom/SpeculationRules.h"
 #include "mozilla/layers/AnimationInfo.h"
 #include "mozilla/layout/ScrollAnchorContainer.h"
 #include "nsAnimationManager.h"
@@ -1708,6 +1709,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
   nsCSSFrameConstructor* frameConstructor = presContext->FrameConstructor();
 
   bool didUpdateCursor = false;
+  bool didReconstructFrames = false;
 
   for (size_t i = 0; i < aChangeList.Length(); ++i) {
     // Collect and coalesce adjacent siblings for lazy frame construction.
@@ -1724,6 +1726,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
       ++i;
     }
     if (i != lazyRangeStart) {
+      didReconstructFrames = true;
       nsIContent* start = aChangeList[lazyRangeStart].mContent;
       nsIContent* end =
           NextSiblingWhichMayHaveFrame(aChangeList[i - 1].mContent);
@@ -1763,6 +1766,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
     TryToHandleContainingBlockChange(hint, frame);
 
     if (hint & nsChangeHint_ReconstructFrame) {
+      didReconstructFrames = true;
       // If we ever start passing true here, be careful of restyles
       // that involve a reframe and animations.  In particular, if the
       // restyle we're processing here is an animation restyle, but
@@ -2015,6 +2019,13 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
 
   aChangeList.Clear();
   FlushOverflowChangedTracker();
+
+  if (didReconstructFrames) {
+    if (SpeculationRules* rules =
+            presContext->Document()->GetSpeculationRules()) {
+      rules->RenderingMayHaveChanged();
+    }
+  }
 }
 
 /* static */

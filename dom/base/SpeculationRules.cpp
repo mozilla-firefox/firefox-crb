@@ -31,6 +31,7 @@
 #include "nsIURI.h"
 #include "nsNetUtil.h"
 #include "nsPresContext.h"
+#include "nsRefreshDriver.h"
 #include "nsRefreshObservers.h"
 #include "nsTArray.h"
 #include "nsTHashMap.h"
@@ -111,6 +112,7 @@ void SpeculationRules::RegisterFromHeader(
   mDocument->SetUseCounter(eUseCounter_custom_SpeculationRulesHeader);
   aRuleSet->SetUseCounters(*mDocument);
   mRuleSetsFromHeader.AppendElement(std::move(aRuleSet));
+  UpdateSelectorDependencies();
   ConsiderLoads();
 }
 
@@ -119,6 +121,7 @@ void SpeculationRules::RegisterFromScript(
   aRuleSet->SetUseCounters(*mDocument);
   // Step 2.
   mRuleSetsFromScript.InsertOrUpdate(aScriptElement, std::move(aRuleSet));
+  UpdateSelectorDependencies();
   // Step 3.
   ConsiderLoads();
 }
@@ -127,6 +130,7 @@ void SpeculationRules::RegisterFromScript(
 void SpeculationRules::Unregister(nsIScriptElement* aScriptElement) {
   // Step 2.
   mRuleSetsFromScript.Remove(aScriptElement);
+  UpdateSelectorDependencies();
   // Step 3.
   ConsiderLoads();
 }
@@ -169,6 +173,8 @@ void SpeculationRules::UpdateForBaseURLChange() {
       iter.Data() = ruleSetResult.unwrap();
     }
   }
+
+  UpdateSelectorDependencies();
 
   if (HasRuleSets()) {
     // Step 4.
@@ -266,41 +272,138 @@ bool SpeculationRules::IsFrameConstructionPending() const {
 }
 
 bool SpeculationRules::WaitForPendingFrames() {
-  if (mPendingFramesObserver) {
+  if (mPostRefreshObserver) {
     return true;
-  }
-
-  if (!IsFrameConstructionPending()) {
-    return false;
-  }
-  nsPresContext* presContext = mDocument->GetPresContext();
-  if (!presContext) {
-    return false;
   }
 
   // If there are no document rules, no links will be matched against, so
   // don't bother waiting.
-  if (std::none_of(mRuleSetsFromHeader.begin(), mRuleSetsFromHeader.end(),
-                   [](auto& ruleset) { return ruleset->HasDocumentRules(); }) &&
-      std::none_of(
-          mRuleSetsFromScript.begin(), mRuleSetsFromScript.end(),
-          [](auto& entry) { return entry.GetData()->HasDocumentRules(); })) {
+  if (!IsFrameConstructionPending() || !HasDocumentRules()) {
     return false;
   }
 
-  mPendingFramesObserver = MakeRefPtr<ManagedPostRefreshObserver>(
+  ConsiderLoadsAfterRefresh();
+  return !!mPostRefreshObserver;
+}
+
+void SpeculationRules::ConsiderLoadsAfterRefresh() {
+  if (mPostRefreshObserver || !mDocument->IsTopLevelContentDocument()) {
+    return;
+  }
+  nsPresContext* presContext = mDocument->GetPresContext();
+  if (!presContext) {
+    return;
+  }
+
+  mPostRefreshObserver = MakeRefPtr<ManagedPostRefreshObserver>(
       presContext, [self = RefPtr{this}](bool aWasCanceled) {
         if (!aWasCanceled && self->IsFrameConstructionPending()) {
           return ManagedPostRefreshObserver::Unregister::No;
         }
-        self->mPendingFramesObserver = nullptr;
+        self->mPostRefreshObserver = nullptr;
         if (!aWasCanceled) {
           self->InnerConsiderLoads();
         }
         return ManagedPostRefreshObserver::Unregister::Yes;
       });
-  presContext->RegisterManagedPostRefreshObserver(mPendingFramesObserver);
-  return true;
+  presContext->RegisterManagedPostRefreshObserver(mPostRefreshObserver);
+
+  // Post-refresh observers alone don't make the refresh driver tick. If it is
+  // ticking already, the observer runs at the end of the current tick.
+  if (mPostRefreshObserver) {
+    nsRefreshDriver* refreshDriver = presContext->RefreshDriver();
+    if (refreshDriver && !refreshDriver->IsInRefresh()) {
+      refreshDriver->ScheduleRenderingPhase(RenderingPhase::Layout);
+    }
+  }
+}
+
+void SpeculationRules::UpdateSelectorDependencies() {
+  mHasDocumentRules = false;
+  mSelectorDependencies = {};
+  auto add = [&](const SpeculationRuleSet& aRuleSet) {
+    mHasDocumentRules |= aRuleSet.HasDocumentRules();
+    SpeculationRulesSelectorDependencies dependencies =
+        aRuleSet.SelectorDependencies();
+    mSelectorDependencies.has_attribute_dependencies |=
+        dependencies.has_attribute_dependencies;
+    mSelectorDependencies.element_state |= dependencies.element_state;
+    mSelectorDependencies.document_state |= dependencies.document_state;
+    mSelectorDependencies.custom_state |= dependencies.custom_state;
+    mSelectorDependencies.tree_structure |= dependencies.tree_structure;
+    mSelectorDependencies.text |= dependencies.text;
+  };
+  for (const auto& ruleSet : mRuleSetsFromHeader) {
+    add(*ruleSet);
+  }
+  for (const auto& entry : mRuleSetsFromScript) {
+    add(*entry.GetData());
+  }
+}
+
+void SpeculationRules::AttributeWillChange(Element& aElement,
+                                           nsAtom* aAttribute) {
+  MaybeAttributeDependencyChanged(aElement, aAttribute);
+}
+
+void SpeculationRules::AttributeChanged(Element& aElement, nsAtom* aAttribute) {
+  MaybeAttributeDependencyChanged(aElement, aAttribute);
+}
+
+void SpeculationRules::MaybeAttributeDependencyChanged(Element& aElement,
+                                                       nsAtom* aAttribute) {
+  if (!mSelectorDependencies.has_attribute_dependencies ||
+      mPostRefreshObserver) {
+    return;
+  }
+  for (const auto& ruleSet : mRuleSetsFromHeader) {
+    if (ruleSet->MightHaveAttributeDependency(aElement, aAttribute)) {
+      ConsiderLoadsAfterRefresh();
+      return;
+    }
+  }
+  for (const auto& entry : mRuleSetsFromScript) {
+    if (entry.GetData()->MightHaveAttributeDependency(aElement, aAttribute)) {
+      ConsiderLoadsAfterRefresh();
+      return;
+    }
+  }
+}
+
+void SpeculationRules::ElementStateChanged(ElementState aStates) {
+  if (mSelectorDependencies.element_state & aStates.GetInternalValue()) {
+    ConsiderLoadsAfterRefresh();
+  }
+}
+
+void SpeculationRules::DocumentStatesChanged(DocumentState aStates) {
+  if (mSelectorDependencies.document_state & aStates.GetInternalValue()) {
+    ConsiderLoadsAfterRefresh();
+  }
+}
+
+void SpeculationRules::CustomStateChanged() {
+  if (mSelectorDependencies.custom_state) {
+    ConsiderLoadsAfterRefresh();
+  }
+}
+
+void SpeculationRules::TreeStructureChanged() {
+  if (mSelectorDependencies.tree_structure) {
+    ConsiderLoadsAfterRefresh();
+  }
+}
+
+void SpeculationRules::CharacterDataChanged() {
+  if (mSelectorDependencies.text) {
+    ConsiderLoadsAfterRefresh();
+  }
+}
+
+void SpeculationRules::RenderingMayHaveChanged() {
+  if (mHasDocumentRules) {
+    ConsiderLoadsAfterRefresh();
+  }
 }
 
 void SpeculationRules::EnactCandidates(nsIURI* aURL, Eagerness aTriggerLevel) {

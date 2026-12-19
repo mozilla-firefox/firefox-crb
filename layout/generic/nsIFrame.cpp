@@ -62,6 +62,7 @@
 #include "mozilla/dom/HTMLDetailsElement.h"
 #include "mozilla/dom/Range.h"
 #include "mozilla/dom/Selection.h"
+#include "mozilla/dom/SpeculationRules.h"
 #include "mozilla/dom/Text.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/Logging.h"
@@ -969,6 +970,12 @@ void nsIFrame::HandlePrimaryFrameStyleChange(ComputedStyle* aOldStyle) {
       PresShell()->UnregisterContentVisibilityAutoFrame(this);
     }
     PresContext()->SetNeedsToUpdateHiddenByContentVisibilityForAnimations();
+    if (oldDisp) {
+      if (SpeculationRules* rules =
+              PresContext()->Document()->GetSpeculationRules()) {
+        rules->RenderingMayHaveChanged();
+      }
+    }
   }
 
   HandleLastRememberedSize();
@@ -8068,6 +8075,10 @@ bool nsIFrame::UpdateIsRelevantContent(
 
   HandleLastRememberedSize();
   PresContext()->SetNeedsToUpdateHiddenByContentVisibilityForAnimations();
+  if (SpeculationRules* rules =
+          PresContext()->Document()->GetSpeculationRules()) {
+    rules->RenderingMayHaveChanged();
+  }
   PresShell()->FrameNeedsReflow(
       this, IntrinsicDirty::FrameAncestorsAndDescendants, NS_FRAME_IS_DIRTY);
   InvalidateFrame();

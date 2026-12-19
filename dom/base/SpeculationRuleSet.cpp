@@ -10,6 +10,7 @@
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/speculationrules_ffi_generated.h"
 #include "nsContentUtils.h"
+#include "nsGkAtoms.h"
 #include "nsIScriptError.h"
 #include "nsIURI.h"
 
@@ -90,6 +91,25 @@ void SpeculationRuleSet::ConsiderLoads(PrefetchCandidates* aCandidates,
 
 bool SpeculationRuleSet::HasDocumentRules() const {
   return speculation_rule_set_has_document_rules(this);
+}
+
+SpeculationRulesSelectorDependencies SpeculationRuleSet::SelectorDependencies()
+    const {
+  return speculation_rule_set_selector_dependencies(this);
+}
+
+bool SpeculationRuleSet::MightHaveAttributeDependency(
+    const Element& aElement, nsAtom* aAttribute) const {
+  if (speculation_rule_set_might_have_attribute_dependency(this, aAttribute)) {
+    return true;
+  }
+  if (aAttribute == nsGkAtoms::_class) {
+    return speculation_rule_set_element_has_class_dependency(this, &aElement);
+  }
+  if (aAttribute == nsGkAtoms::id) {
+    return speculation_rule_set_element_has_id_dependency(this, &aElement);
+  }
+  return false;
 }
 
 void SpeculationRuleSet::SetUseCounters(Document& aDocument) const {

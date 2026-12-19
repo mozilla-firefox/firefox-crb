@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<title>Speculation rules: document rules respond to links starting to be rendered</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/speculative-loading.html#find-matching-links">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/utils.js"></script>
+<script src="resources/utils.sub.js"></script>
+<script src="/common/subset-tests-by-key.js"></script>
+
+<meta name="variant" content="?include=displayNoneClassRemoved">
+<meta name="variant" content="?include=displayNoneStyleSheetDisabled">
+<meta name="variant" content="?include=contentVisibilityHiddenClassRemoved">
+
+<body>
+<script>
+  setup(() => assertSpeculationRulesIsSupported());
+
+  const wait = t => new Promise(resolve => t.step_timeout(resolve, 2000));
+
+  function addStyle(text) {
+    const style = document.createElement('style');
+    style.textContent = text;
+    document.head.appendChild(style);
+    return style;
+  }
+
+  // Inserts a rule matching every link, adds a link inside a container that
+  // initially hides it, checks the link isn't prefetched, applies the change,
+  // and checks that the link is then prefetched.
+  async function testChange(t, css, change) {
+    const style = addStyle(css);
+    insertDocumentRule();
+    const container = document.createElement('div');
+    container.className = 'hiding';
+    document.body.appendChild(container);
+    const url = getPrefetchUrl();
+    addLink(url, container);
+    await wait(t);
+    assert_equals(await isUrlPrefetched(url), 0,
+                  'link should not be prefetched before the change');
+
+    change(container, style);
+    await wait(t);
+    assert_equals(await isUrlPrefetched(url), 1,
+                  'link should be prefetched after the change');
+  }
+
+  subsetTestByKey('displayNoneClassRemoved', promise_test, async t => {
+    await testChange(t, '.hiding { display: none; }',
+      container => container.classList.remove('hiding'));
+  }, 'a link in a display:none container is prefetched once the class hiding it is removed');
+
+  subsetTestByKey('displayNoneStyleSheetDisabled', promise_test, async t => {
+    await testChange(t, '.hiding { display: none; }',
+      (container, style) => style.sheet.disabled = true);
+  }, 'a link in a display:none container is prefetched once the style sheet hiding it is disabled');
+
+  subsetTestByKey('contentVisibilityHiddenClassRemoved', promise_test, async t => {
+    await testChange(t, '.hiding { content-visibility: hidden; }',
+      container => container.classList.remove('hiding'));
+  }, 'a link in a content-visibility:hidden container is prefetched once the class hiding it is removed');
+</script>

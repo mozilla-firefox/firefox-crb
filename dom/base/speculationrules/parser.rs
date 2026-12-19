@@ -524,7 +524,7 @@ impl SpeculationRuleSet {
         match serde_json::from_str(source) {
             Ok(Value::Object(mut m)) => {
                 let tag = parse_tag(&mut m)?;
-                Ok(SpeculationRuleSet(parse_rule_list(
+                Ok(SpeculationRuleSet::new(parse_rule_list(
                     &mut m,
                     "prefetch",
                     tag,

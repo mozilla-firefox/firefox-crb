@@ -6,17 +6,24 @@ use std::collections::BTreeSet;
 
 use nsstring::{nsACString, nsCString, nsString};
 use selectors::SelectorList;
-use style::gecko_bindings::structs::Element;
+use style::gecko_bindings::structs::{nsAtom, Element};
 use style::selector_parser::SelectorImpl;
+use style::values::AtomIdent;
 use thin_vec::{thin_vec, ThinVec};
 use url::{Origin, Url};
 use urlpattern::UrlPattern;
 
 mod consider_loads;
+mod dependencies;
 mod parser;
 
+use dependencies::{SelectorDependencies, SelectorDependencySummary};
+
 #[derive(Debug)]
-pub struct SpeculationRuleSet(pub ThinVec<SpeculationRule>);
+pub struct SpeculationRuleSet {
+    rules: ThinVec<SpeculationRule>,
+    selector_dependencies: SelectorDependencies,
+}
 
 #[derive(Debug, Default, Clone)]
 pub enum UrlSearchVariance {
@@ -279,8 +286,8 @@ impl SpeculationRuleSet {
     pub fn use_counters(&self) -> SpeculationRulesUsage {
         let mut counters = SpeculationRulesUsage::default();
         // All currently-supported rules come from the "prefetch" rule list.
-        counters.used_prefetch = !self.0.is_empty();
-        for rule in &self.0 {
+        counters.used_prefetch = !self.rules.is_empty();
+        for rule in &self.rules {
             match rule.source {
                 Source::List => counters.used_list_source = true,
                 Source::Document => counters.used_document_source = true,
@@ -299,7 +306,7 @@ impl SpeculationRuleSet {
     }
 
     pub fn has_document_rules(&self) -> bool {
-        self.0
+        self.rules
             .iter()
             .any(|rule| matches!(rule.source, Source::Document))
     }
@@ -317,4 +324,43 @@ pub unsafe extern "C" fn speculation_rule_set_has_document_rules(
     rules: &SpeculationRuleSet,
 ) -> bool {
     rules.has_document_rules()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn speculation_rule_set_selector_dependencies(
+    rules: &SpeculationRuleSet,
+) -> SelectorDependencySummary {
+    rules.selector_dependencies.summary
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn speculation_rule_set_might_have_attribute_dependency(
+    rules: &SpeculationRuleSet,
+    local_name: *mut nsAtom,
+) -> bool {
+    unsafe {
+        AtomIdent::with(local_name, |name| {
+            rules.selector_dependencies.attributes.contains(name)
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn speculation_rule_set_element_has_class_dependency(
+    rules: &SpeculationRuleSet,
+    element: &Element,
+) -> bool {
+    rules
+        .selector_dependencies
+        .element_has_class_dependency(element)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn speculation_rule_set_element_has_id_dependency(
+    rules: &SpeculationRuleSet,
+    element: &Element,
+) -> bool {
+    rules
+        .selector_dependencies
+        .element_has_id_dependency(element)
 }

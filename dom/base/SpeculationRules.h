@@ -6,6 +6,7 @@
 #define mozilla_dom_SpeculationRules_h
 
 #include "mozilla/UniquePtr.h"
+#include "mozilla/dom/RustTypes.h"
 #include "mozilla/dom/SpeculationRuleSet.h"
 #include "mozilla/dom/speculationrules_ffi_generated.h"
 #include "nsCOMPtr.h"
@@ -16,6 +17,7 @@
 #include "nsTArrayForwardDeclare.h"
 #include "nsTHashSet.h"
 
+class nsAtom;
 class nsIContent;
 class nsIScriptElement;
 class nsITimer;
@@ -48,6 +50,24 @@ class SpeculationRules final {
   void ConsiderLoads();
   void InnerConsiderLoads();
 
+  // Whether any registered rule set contains document rules, i.e. whether the
+  // result of considering speculative loads can depend on the document's state.
+  bool HasDocumentRules() const { return mHasDocumentRules; }
+
+  // Notifications of changes that may change which links match this document's
+  // document rules. They only reconsider speculative loads if a selector
+  // depends on what changed, and then only once, after the next refresh.
+  void AttributeWillChange(Element& aElement, nsAtom* aAttribute);
+  void AttributeChanged(Element& aElement, nsAtom* aAttribute);
+  void ElementStateChanged(ElementState aStates);
+  void DocumentStatesChanged(DocumentState aStates);
+  void CustomStateChanged();
+  void TreeStructureChanged();
+  void CharacterDataChanged();
+  // Called when links may have started or stopped being rendered, or being
+  // part of skipped contents.
+  void RenderingMayHaveChanged();
+
   void AddLink(Element* aElement);
   void RemoveLink(Element* aElement);
 
@@ -70,6 +90,14 @@ class SpeculationRules final {
   // InnerConsiderLoads until after the first refresh at which no frame
   // construction is pending. Returns true if it was postponed.
   bool WaitForPendingFrames();
+
+  // Postpones InnerConsiderLoads until after the first refresh at which no
+  // frame construction is pending, scheduling a refresh if needed.
+  void ConsiderLoadsAfterRefresh();
+
+  void UpdateSelectorDependencies();
+
+  void MaybeAttributeDependencyChanged(Element& aElement, nsAtom* aAttribute);
 
   bool IsFrameConstructionPending() const;
 
@@ -99,9 +127,13 @@ class SpeculationRules final {
   // https://html.spec.whatwg.org/#consider-speculative-loads-microtask-queued
   bool mConsiderSpeculativeLoadsMicrotaskQueued{false};
 
-  // Set while InnerConsiderLoads is postponed until frame construction is no
-  // longer pending.
-  RefPtr<ManagedPostRefreshObserver> mPendingFramesObserver;
+  // Set while InnerConsiderLoads is postponed until after a refresh.
+  RefPtr<ManagedPostRefreshObserver> mPostRefreshObserver;
+
+  bool mHasDocumentRules{false};
+
+  // What the selectors of all registered rule sets depend on, combined.
+  SpeculationRulesSelectorDependencies mSelectorDependencies{};
 
   // The set of HTML <a> and <area> elements with an href attribute that are
   // connected to this document. This is tracked so FindMatchingLinks doesn't

@@ -115,7 +115,7 @@ impl SpeculationRuleSet {
         // https://html.spec.whatwg.org/#inner-consider-speculative-loads-steps
         // Step 3.1.
         let mut selector_caches = SelectorCaches::default();
-        self.0.iter().for_each(|rule| {
+        self.rules.iter().for_each(|rule| {
             rule.consider_speculative_loads(candidates, elements, &mut selector_caches)
         });
     }

@@ -12,6 +12,8 @@ include_guard = "speculationrules_ffi_generated_h"
 includes = ["nsString.h", "nsTArray.h"]
 namespaces = ["mozilla", "dom"]
 after_includes = """
+class nsAtom;
+
 namespace mozilla::dom {
 class Element;
 class PrefetchCandidates;
@@ -20,7 +22,12 @@ class SpeculationRuleSet;
 """
 
 [export]
-include = ["ReferrerPolicy", "FfiPrefetchCandidate", "SpeculationRulesUsage"]
+include = [
+  "ReferrerPolicy",
+  "FfiPrefetchCandidate",
+  "SelectorDependencySummary",
+  "SpeculationRulesUsage",
+]
 item_types = ["functions", "enums", "structs"]
 
 [export.rename]
@@ -28,6 +35,7 @@ item_types = ["functions", "enums", "structs"]
 "FfiPrefetchCandidate" = "PrefetchCandidate"
 "PrefetchCandidates" = "mozilla::dom::PrefetchCandidates"
 "ReferrerPolicy" = "SpeculationRulesReferrerPolicy"
+"SelectorDependencySummary" = "SpeculationRulesSelectorDependencies"
 "SpeculationRuleSet" = "mozilla::dom::SpeculationRuleSet"
 "ThinVec" = "nsTArray"
 

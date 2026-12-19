@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<title>Speculation rules: selector_matches predicates respond to later DOM changes</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/speculative-loading.html#consider-speculative-loads">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/utils.js"></script>
+<script src="resources/utils.sub.js"></script>
+<script src="/common/subset-tests-by-key.js"></script>
+
+<meta name="variant" content="?include=classAdded">
+<meta name="variant" content="?include=ancestorClassAdded">
+<meta name="variant" content="?include=classRemoved">
+<meta name="variant" content="?include=classAttributeSelector">
+<meta name="variant" content="?include=attributeAdded">
+<meta name="variant" content="?include=idChanged">
+<meta name="variant" content="?include=idRemoved">
+<meta name="variant" content="?include=siblingInserted">
+<meta name="variant" content="?include=hasDescendantInserted">
+<meta name="variant" content="?include=elementStateChanged">
+<meta name="variant" content="?include=classAddedInShadowTree">
+
+<body>
+<script>
+  setup(() => assertSpeculationRulesIsSupported());
+
+  const wait = t => new Promise(resolve => t.step_timeout(resolve, 2000));
+
+  function addContainer(parent = document.body) {
+    const container = document.createElement('div');
+    parent.appendChild(container);
+    return container;
+  }
+
+  // Inserts the rule and the link, checks the link isn't prefetched, applies
+  // the change, and checks that the link is then prefetched.
+  async function testChange(t, selector, setUp, change) {
+    insertDocumentRule({ selector_matches: selector });
+    const url = getPrefetchUrl();
+    const link = setUp(url);
+    await wait(t);
+    assert_equals(await isUrlPrefetched(url), 0,
+                  'link should not be prefetched before the change');
+
+    change(link);
+    await wait(t);
+    assert_equals(await isUrlPrefetched(url), 1,
+                  'link should be prefetched after the change');
+  }
+
+  subsetTestByKey('classAdded', promise_test, async t => {
+    await testChange(t, 'a.important',
+      url => addLink(url),
+      link => link.classList.add('important'));
+  }, 'adding a class to a link makes it match');
+
+  subsetTestByKey('ancestorClassAdded', promise_test, async t => {
+    let container;
+    await testChange(t, '.important-section a',
+      url => addLink(url, container = addContainer()),
+      () => container.className = 'important-section');
+  }, 'adding a class to an ancestor of a link makes it match');
+
+  subsetTestByKey('classRemoved', promise_test, async t => {
+    await testChange(t, 'a:not(.excluded)',
+      url => {
+        const link = addLink(url);
+        link.className = 'excluded other';
+        return link;
+      },
+      link => link.className = 'other');
+  }, 'removing a class from a link makes it match');
+
+  subsetTestByKey('classAttributeSelector', promise_test, async t => {
+    await testChange(t, 'a[class^="imp"]',
+      url => addLink(url),
+      link => link.className = 'important');
+  }, 'changing the class attribute of a link makes it match an attribute selector');
+
+  subsetTestByKey('attributeAdded', promise_test, async t => {
+    await testChange(t, 'a[data-prefetch]',
+      url => addLink(url),
+      link => link.setAttribute('data-prefetch', ''));
+  }, 'adding an attribute to a link makes it match');
+
+  subsetTestByKey('idChanged', promise_test, async t => {
+    await testChange(t, '#important',
+      url => addLink(url),
+      link => link.id = 'important');
+  }, 'changing the id of a link makes it match');
+
+  subsetTestByKey('idRemoved', promise_test, async t => {
+    await testChange(t, 'a:not(#excluded)',
+      url => {
+        const link = addLink(url);
+        link.id = 'excluded';
+        return link;
+      },
+      link => link.removeAttribute('id'));
+  }, 'removing the id of a link makes it match');
+
+  subsetTestByKey('siblingInserted', promise_test, async t => {
+    let container;
+    await testChange(t, '.marker + a',
+      url => addLink(url, container = addContainer()),
+      link => {
+        const marker = document.createElement('span');
+        marker.className = 'marker';
+        container.insertBefore(marker, link);
+      });
+  }, 'inserting a preceding sibling makes a link match');
+
+  subsetTestByKey('hasDescendantInserted', promise_test, async t => {
+    let container;
+    await testChange(t, 'div:has(.marker) a',
+      url => addLink(url, container = addContainer()),
+      () => {
+        const marker = document.createElement('span');
+        marker.className = 'marker';
+        container.appendChild(marker);
+      });
+  }, 'inserting a descendant matched by :has() makes a link match');
+
+  subsetTestByKey('elementStateChanged', promise_test, async t => {
+    let checkbox;
+    await testChange(t, 'input:checked + a',
+      url => {
+        const container = addContainer();
+        checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        container.appendChild(checkbox);
+        return addLink(url, container);
+      },
+      () => checkbox.checked = true);
+  }, 'changing the state of an element makes a link match');
+
+  subsetTestByKey('classAddedInShadowTree', promise_test, async t => {
+    await testChange(t, 'a.important',
+      url => {
+        const shadowRoot = addContainer().attachShadow({ mode: 'open' });
+        return addLink(url, shadowRoot);
+      },
+      link => link.classList.add('important'));
+  }, 'adding a class to a link in a shadow tree makes it match');
+</script>

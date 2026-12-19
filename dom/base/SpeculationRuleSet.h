@@ -11,6 +11,7 @@
 #include "nsStringFwd.h"
 #include "nsTArrayForwardDeclare.h"
 
+class nsAtom;
 class nsIGlobalObject;
 class nsIURI;
 
@@ -25,6 +26,7 @@ class Document;
 class Element;
 class PrefetchCandidates;
 enum class SpeculationRuleParseError;
+struct SpeculationRulesSelectorDependencies;
 
 class SpeculationRuleSet final {
  public:
@@ -52,6 +54,12 @@ class SpeculationRuleSet final {
   void SetUseCounters(Document& aDocument) const;
 
   bool HasDocumentRules() const;
+
+  SpeculationRulesSelectorDependencies SelectorDependencies() const;
+  // Whether changing aAttribute on aElement might change which elements match.
+  // Must be checked both before and after the change.
+  bool MightHaveAttributeDependency(const Element& aElement,
+                                    nsAtom* aAttribute) const;
 };
 
 }  // namespace mozilla::dom

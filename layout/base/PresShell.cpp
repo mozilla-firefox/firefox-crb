@@ -124,6 +124,7 @@
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/Selection.h"
 #include "mozilla/dom/ShadowIncludingTreeIterator.h"
+#include "mozilla/dom/SpeculationRules.h"
 #include "mozilla/dom/Touch.h"
 #include "mozilla/dom/TouchEvent.h"
 #include "mozilla/dom/UserActivation.h"
@@ -4747,6 +4748,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::CharacterDataChanged(
 
   mPresContext->RestyleManager()->CharacterDataChanged(aContent, aInfo);
   mFrameConstructor->CharacterDataChanged(aContent, aInfo);
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->CharacterDataChanged();
+  }
 }
 
 MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ElementStateChanged(
@@ -4764,6 +4769,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ElementStateChanged(
   if (mDidInitialize) {
     nsAutoCauseReflowNotifier crNotifier(this);
     mPresContext->RestyleManager()->ElementStateChanged(aElement, aStateMask);
+  }
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->ElementStateChanged(aStateMask);
   }
 }
 
@@ -4785,6 +4794,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::CustomStateChanged(
     nsAutoCauseReflowNotifier crNotifier(this);
     mPresContext->RestyleManager()->CustomStateChanged(aElement, aState);
   }
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->CustomStateChanged();
+  }
 }
 
 void PresShell::DocumentStatesChanged(DocumentState aStateMask) {
@@ -4800,6 +4813,10 @@ void PresShell::DocumentStatesChanged(DocumentState aStateMask) {
     if (nsIFrame* root = mFrameConstructor->GetRootFrame()) {
       root->SchedulePaint();
     }
+  }
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->DocumentStatesChanged(aStateMask);
   }
 }
 
@@ -4825,6 +4842,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::AttributeWillChange(
     mPresContext->RestyleManager()->AttributeWillChange(aElement, aNameSpaceID,
                                                         aAttribute, aModType);
   }
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->AttributeWillChange(*aElement, aAttribute);
+  }
 }
 
 MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::AttributeChanged(
@@ -4848,6 +4869,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::AttributeChanged(
     nsAutoCauseReflowNotifier crNotifier(this);
     mPresContext->RestyleManager()->AttributeChanged(
         aElement, aNameSpaceID, aAttribute, aModType, aOldValue);
+  }
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->AttributeChanged(*aElement, aAttribute);
   }
 }
 
@@ -4907,6 +4932,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ContentAppended(
   // frame reconstruction.
   mPresContext->RestyleManager()->ContentAppended(aFirstNewContent);
 
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->TreeStructureChanged();
+  }
+
   mFrameConstructor->ContentAppended(
       aFirstNewContent, nsCSSFrameConstructor::InsertionKind::Async);
 }
@@ -4940,6 +4969,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ContentInserted(
   // frame reconstruction.
   mPresContext->RestyleManager()->ContentInserted(aChild);
 
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->TreeStructureChanged();
+  }
+
   mFrameConstructor->ContentInserted(
       aChild, nsCSSFrameConstructor::InsertionKind::Async);
 }
@@ -4959,6 +4992,10 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::ContentWillBeRemoved(
     mDocAccessible->ContentRemoved(aChild);
   }
 #endif
+
+  if (SpeculationRules* rules = mDocument->GetSpeculationRules()) {
+    rules->TreeStructureChanged();
+  }
 
   nsAutoCauseReflowNotifier crNotifier(this);
 
