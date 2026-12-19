@@ -22,6 +22,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
 });
 
+/**
+ * @import {AmpSuggestions} from "moz-src:///browser/components/urlbar/private/AmpSuggestions.sys.mjs"
+ */
+
 // Used for suggestions that don't otherwise have a score.
 const DEFAULT_SUGGESTION_SCORE = 0.2;
 
@@ -296,6 +300,10 @@ export class UrlbarProviderQuickSuggest extends UrlbarProvider {
     for (let backend of lazy.QuickSuggest.enabledBackends) {
       backend.onSearchSessionEnd(queryContext, controller, details);
     }
+    let amp = /** @type {AmpSuggestions} */ (
+      lazy.QuickSuggest.getFeature("AmpSuggestions")
+    );
+    amp?.resetSessionSupportsRedirectAds();
   }
 
   /**

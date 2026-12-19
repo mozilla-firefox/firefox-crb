@@ -53,6 +53,7 @@ const SEARCH_PARAMS = Object.freeze({
   QUERY: "q",
   SEQUENCE_NUMBER: "seq",
   SESSION_ID: "sid",
+  SUPPORTS_REDIRECT_ADS: "supports_redirect_ads",
 });
 
 const SESSION_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes

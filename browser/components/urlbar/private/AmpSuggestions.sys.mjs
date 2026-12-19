@@ -12,6 +12,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ContextId: "moz-src:///browser/modules/ContextId.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
+  RedirectAdSupport:
+    "moz-src:///browser/components/ads/RedirectAdSupport.sys.mjs",
   rawSuggestionUrlMatches:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustSuggest.sys.mjs",
   Region: "resource://gre/modules/Region.sys.mjs",
@@ -41,6 +43,14 @@ export class AmpSuggestions extends SuggestProvider {
   // the order they were initiated, despite the async ContextId.request() call
   // inside each submission.
   #lastPingSubmission = Promise.resolve();
+
+  /** @type {boolean|undefined} */
+  #sessionSupportsRedirectAds = undefined;
+  /** @type {?Promise<boolean>} */
+  #sessionSupportsRedirectAdsPromise = null;
+  #sessionGeneration = 0;
+  /** @type {WeakMap<UrlbarQueryContext, boolean>} */
+  #supportsRedirectAdsByQueryContext = new WeakMap();
 
   get enablingPreferences() {
     return [
@@ -100,6 +110,8 @@ export class AmpSuggestions extends SuggestProvider {
       GleanPings.quickSuggest.setEnabled(true);
       // GleanPings.quickSuggestDeletionRequest.setEnabled(true);
     } else {
+      this.resetSessionSupportsRedirectAds();
+
       // Submit the `deletion-request` ping. Both it and the `quick-suggest`
       // ping must remain enabled in order for it to be successfully submitted
       // and uploaded. That's fine: It's harmless for both pings to remain
@@ -314,6 +326,7 @@ export class AmpSuggestions extends SuggestProvider {
         pingData = {
           pingType: QUICK_SUGGEST_PING_TYPE.CLICK,
           reportingUrl: result.payload.sponsoredClickUrl,
+          supportsRedirectAds: this.#supportsRedirectAdsForPing(queryContext),
         };
         break;
       case "dismiss":
@@ -326,6 +339,67 @@ export class AmpSuggestions extends SuggestProvider {
     if (pingData) {
       this.#submitQuickSuggestPing({ queryContext, result, ...pingData });
     }
+  }
+
+  /**
+   * @returns {boolean|undefined}
+   *   The `RedirectAdSupport.supportsRedirectAds()` value for the current
+   *   urlbar session, or undefined if it is not known yet.
+   */
+  get sessionSupportsRedirectAds() {
+    return this.#sessionSupportsRedirectAds;
+  }
+
+  /**
+   * Runs the redirect ads check for the current urlbar session, if it is not
+   * already running. If the session ends before the check is done, the result
+   * is not kept for the next session.
+   *
+   * @returns {Promise<boolean>}
+   *   The value. Never rejects.
+   */
+  checkSessionSupportsRedirectAds() {
+    if (this.#sessionSupportsRedirectAds !== undefined) {
+      return Promise.resolve(this.#sessionSupportsRedirectAds);
+    }
+    if (!this.#sessionSupportsRedirectAdsPromise) {
+      let generation = this.#sessionGeneration;
+      this.#sessionSupportsRedirectAdsPromise = (async () => {
+        let value = false;
+        try {
+          value = !!(await lazy.RedirectAdSupport.supportsRedirectAds());
+        } catch (error) {
+          this.logger.error("supportsRedirectAds() rejected", error);
+        }
+        if (generation == this.#sessionGeneration) {
+          this.#sessionSupportsRedirectAds = value;
+          this.#sessionSupportsRedirectAdsPromise = null;
+        }
+        return value;
+      })();
+    }
+    return this.#sessionSupportsRedirectAdsPromise;
+  }
+
+  /**
+   * Clears the value for the current urlbar session. Called when the session
+   * ends and when the feature is disabled.
+   */
+  resetSessionSupportsRedirectAds() {
+    this.#sessionGeneration++;
+    this.#sessionSupportsRedirectAds = undefined;
+    this.#sessionSupportsRedirectAdsPromise = null;
+  }
+
+  /**
+   * Keeps the value that was sent to Merino for a query, so that the
+   * `quick-suggest` ping can record it.
+   *
+   * @param {UrlbarQueryContext} queryContext
+   * @param {boolean} value
+   */
+  setSupportsRedirectAdsForQuery(queryContext, value) {
+    this.#supportsRedirectAdsByQueryContext.set(queryContext, value);
   }
 
   incrementShowLessFrequentlyCount() {
@@ -455,7 +529,18 @@ export class AmpSuggestions extends SuggestProvider {
         // same object.
         result.id == details.result?.id && details.selType == "quicksuggest",
       reportingUrl: result.payload.sponsoredImpressionUrl,
+      supportsRedirectAds: this.#supportsRedirectAdsForPing(queryContext),
     });
+  }
+
+  /**
+   * @param {UrlbarQueryContext} queryContext
+   * @returns {boolean|undefined}
+   *   The value sent to Merino for the query, or undefined if no Merino request
+   *   was made for it. An undefined value is not recorded.
+   */
+  #supportsRedirectAdsForPing(queryContext) {
+    return this.#supportsRedirectAdsByQueryContext.get(queryContext);
   }
 
   // eslint-disable-next-line no-unused-private-class-members

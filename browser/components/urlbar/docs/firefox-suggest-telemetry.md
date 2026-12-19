@@ -1277,3 +1277,14 @@ Providers
   use a default set of providers.
 
   API parameter name: `providers`
+
+Supports Redirect Ads
+
+: Optional. Whether the client can show sponsored suggestions whose path to the
+  landing page includes redirects. It is `false` when an add-on that blocks
+  these redirects is active (the list of these add-ons is in the `ads-config`
+  Remote Settings collection), or when the check fails. Firefox sends it only
+  when sponsored suggestions are enabled. The value is checked one time for
+  each search session. Introduced in Firefox 164. \[Bug [2107158](https://bugzilla.mozilla.org/show_bug.cgi?id=2107158)\]
+
+  API parameter name: `supports_redirect_ads`

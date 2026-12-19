@@ -615,15 +615,25 @@ function assertQuickSuggestPing(expectedPing) {
   );
   switch (expectedPing.pingType) {
     case QUICK_SUGGEST_PING_TYPE.IMPRESSION:
-      expectedKeys.push("isClicked", "reportingUrl");
+      expectedKeys.push("isClicked", "reportingUrl", "supportsRedirectAds");
       break;
     case QUICK_SUGGEST_PING_TYPE.CLICK:
-      expectedKeys.push("reportingUrl");
+      expectedKeys.push("reportingUrl", "supportsRedirectAds");
       break;
     case QUICK_SUGGEST_PING_TYPE.BLOCK:
       expectedKeys.push("iabCategory");
       break;
   }
+
+  // By default `MerinoTestUtils` makes `supportsRedirectAds()` return true.
+  // The ping records the value sent to Merino for the query. When online
+  // Suggest is off, there is no Merino request and no value.
+  expectedPing = {
+    supportsRedirectAds: expectedPing.improveSuggestExperience
+      ? true
+      : undefined,
+    ...expectedPing,
+  };
 
   let expectedValueOverrides = {
     contextId: null,
