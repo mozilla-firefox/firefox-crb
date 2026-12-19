@@ -4,5 +4,4 @@
 
 DevToolsModules(
     "doc-utils.js",
-    "l10n.js",
 )
