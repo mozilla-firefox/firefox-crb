@@ -7,10 +7,10 @@ import { Extension } from "resource://gre/modules/Extension.sys.mjs";
 /**
  * Extension overrides for generated widgets.
  *
- * Builds the manifest from the widget's name and prompt, passed in
+ * Builds the manifest from the widget's name, prompt and hosts, passed in
  * `addonData.generatedWidget`, and limits the parsed manifest data to what a
- * widget page needs. Allows using `generated_widget` by overriding
- * canUseGeneratedWidgets().
+ * widget page needs. The hosts become required host permissions. Allows
+ * using `generated_widget` by overriding canUseGeneratedWidgets().
  */
 export class GeneratedWidgetExtension extends Extension {
   static PERMISSIONS = ["storage", "unlimitedStorage", "idle"];
@@ -39,7 +39,7 @@ export class GeneratedWidgetExtension extends Extension {
     if (this.type) {
       return;
     }
-    let { name, prompt } = this.addonData.generatedWidget;
+    let { name, prompt, hosts } = this.addonData.generatedWidget;
     this.rawManifest = {
       manifest_version: 3,
       name,
@@ -47,6 +47,7 @@ export class GeneratedWidgetExtension extends Extension {
       version: this.version,
       browser_specific_settings: { gecko: { id: this.id } },
       permissions: [...GeneratedWidgetExtension.PERMISSIONS],
+      host_permissions: [...hosts],
       generated_widget: {
         page: "widget.html",
         sizes: ["medium", "large"],
@@ -61,22 +62,27 @@ export class GeneratedWidgetExtension extends Extension {
     if (!data) {
       return data;
     }
+    data.originControls = false;
+    let hosts = data.manifest.host_permissions;
     // super.parseManifest() merges stored ExtensionPermissions grants into the
     // data.
     let origins = new Set(data.originPermissions);
+    let ownOrigin = new MatchPattern(this.getURL(), { ignorePath: true })
+      .pattern;
     if (
       !data.permissions.isSubsetOf(
         new Set(GeneratedWidgetExtension.PERMISSIONS)
       ) ||
-      origins.size !== 1 ||
-      !origins.has(
-        new MatchPattern(this.getURL(), { ignorePath: true }).pattern
-      ) ||
+      !origins.has(ownOrigin) ||
+      !origins.isSubsetOf(new Set([ownOrigin, ...hosts])) ||
       new Set(data.dataCollectionPermissions).size
     ) {
       throw new Error(
         `Generated widget ${this.id} has unexpected manifest data`
       );
+    }
+    for (let host of hosts) {
+      data.originPermissions.add(host);
     }
     return data;
   }

@@ -6,6 +6,7 @@
 /* global browser */
 
 const ENABLED_PREF = "extensions.widgets.generated.enabled";
+const HOSTS_PREF = "browser.widgets.generated.hosts.enabled";
 Services.prefs.setBoolPref(ENABLED_PREF, true);
 Services.prefs.setIntPref("dom.ipc.keepProcessesAlive.extension", 1);
 
@@ -69,6 +70,8 @@ const STORE = PathUtils.join(GENERATED_DIR, "widgets.json.mozlz4");
 const SCRATCH_DIR = PathUtils.join(GENERATED_DIR, "scratch");
 const NAME = "Test widget";
 const PROMPT = "A test widget";
+const EXAMPLE_COM = "https://*.example.com/*";
+const EXAMPLE_ORG = "https://*.example.org/*";
 
 const FILES = {
   "widget.html": "<!doctype html><title>Test widget</title>",
@@ -161,6 +164,10 @@ function knownUUIDs() {
   return JSON.parse(
     Services.prefs.getStringPref("extensions.webextensions.uuids", "{}")
   );
+}
+
+function canAccess(id, url) {
+  return WebExtensionPolicy.getByID(id).canAccessURI(Services.io.newURI(url));
 }
 
 function readStore() {
@@ -641,6 +648,15 @@ add_task(async function test_read_files_returns_the_package_files() {
   await GeneratedWidgetsProvider.uninstall(id);
 });
 
+add_task(async function test_read_files_writes_the_hosts_as_host_permissions() {
+  let id = await install({ hosts: [EXAMPLE_COM] });
+  let manifest = JSON.parse(
+    (await GeneratedWidgetsProvider.readFiles(id)).get("manifest.json")
+  );
+  Assert.deepEqual(manifest.host_permissions, [EXAMPLE_COM], "Hosts");
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
 add_task(async function test_read_files_needs_an_installed_widget() {
   await Assert.rejects(
     GeneratedWidgetsProvider.readFiles(`unknown${ID_SUFFIX}`),
@@ -729,7 +745,14 @@ add_task(async function test_invalid_store_entries_are_dropped() {
     ["Numeric name", fakeId("ab"), { ...entry, name: 1 }],
     ["Missing prompt", fakeId("ac"), { ...entry, prompt: undefined }],
     ["Null prompt", fakeId("ad"), { ...entry, prompt: null }],
+    ["String hosts", fakeId("ae"), { ...entry, hosts: EXAMPLE_COM }],
+    [
+      "Host with no base domain",
+      fakeId("af"),
+      { ...entry, hosts: ["https://*.com/*"] },
+    ],
   ];
+  let withoutHosts = fakeId("b0");
   let withPackage = invalid
     .map(([, badId]) => badId)
     .filter(badId => !badId.includes("/"));
@@ -739,8 +762,9 @@ add_task(async function test_invalid_store_entries_are_dropped() {
       ...Object.fromEntries(
         invalid.map(([, badId, badEntry]) => [badId, badEntry])
       ),
+      [withoutHosts]: { ...entry, hosts: undefined },
     });
-    for (let badId of withPackage) {
+    for (let badId of [...withPackage, withoutHosts]) {
       await writeZip(badId, { ...FILES, "widget.json": widgetJSON() });
     }
   });
@@ -752,9 +776,11 @@ add_task(async function test_invalid_store_entries_are_dropped() {
   for (let [description, badId] of invalid) {
     Assert.ok(!WebExtensionPolicy.getByID(badId), description);
   }
+  Assert.ok(WebExtensionPolicy.getByID(withoutHosts)?.active, "Missing hosts");
   for (let badId of withPackage) {
     await IOUtils.remove(zipPath(badId));
   }
+  await GeneratedWidgetsProvider.uninstall(withoutHosts);
   await GeneratedWidgetsProvider.uninstall(id);
 });
 
@@ -802,6 +828,19 @@ add_task(async function test_the_name_and_prompt_come_from_the_store() {
       `${label}: description`
     );
   }
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
+add_task(async function test_the_hosts_come_from_the_store() {
+  let id = await install({ hosts: [EXAMPLE_COM] });
+  await restart(() =>
+    writeZip(id, {
+      ...FILES,
+      "widget.json": widgetJSON({ hosts: [EXAMPLE_ORG] }),
+    })
+  );
+  Assert.ok(canAccess(id, "https://example.com/"), "Stored host");
+  Assert.ok(!canAccess(id, "https://example.org/"), "Rewritten host");
   await GeneratedWidgetsProvider.uninstall(id);
 });
 
@@ -1008,6 +1047,57 @@ add_task(async function test_install_checks_the_package() {
   Assert.deepEqual(await readStore(), {}, "Store entries");
   Assert.deepEqual(installing, [], "No installing notifications");
   Assert.deepEqual(uninstalls, [], "No uninstall notifications");
+});
+
+add_task(async function test_hosts_become_host_permissions() {
+  let id = await install({ hosts: [EXAMPLE_COM] });
+  Assert.deepEqual(
+    (await readStore())[id].hosts,
+    [EXAMPLE_COM],
+    "Stored hosts"
+  );
+  Assert.ok(canAccess(id, "https://api.example.com/"), "Host");
+  Assert.ok(!canAccess(id, "https://example.org/"), "Other host");
+  await restart();
+  Assert.ok(canAccess(id, "https://api.example.com/"), "Host after a restart");
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
+add_task(async function test_install_checks_the_hosts() {
+  for (let [label, hosts] of [
+    ["Not an array", EXAMPLE_COM],
+    ["Not a string", [1]],
+    ["All URLs", ["<all_urls>"]],
+    ["http", ["http://*.example.com/*"]],
+    ["No base domain", ["https://*.com/*"]],
+  ]) {
+    await Assert.rejects(
+      GeneratedWidgetsProvider.install(await writePackage({ hosts })),
+      /invalid widget\.json/,
+      label
+    );
+  }
+  Assert.deepEqual(await packageFiles(), [], "Packages");
+  Assert.deepEqual(await readStore(), {}, "Store entries");
+});
+
+add_task(async function test_an_update_replaces_the_hosts() {
+  let id = await install({ hosts: [EXAMPLE_COM] });
+  await GeneratedWidgetsProvider.update(
+    id,
+    await writePackage({ hosts: [EXAMPLE_ORG] })
+  );
+  Assert.ok(!canAccess(id, "https://example.com/"), "Previous host");
+  Assert.ok(canAccess(id, "https://example.org/"), "Updated host");
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
+add_task(async function test_the_hosts_pref_turns_hosts_off() {
+  Services.prefs.setBoolPref(HOSTS_PREF, false);
+  let id = await install({ hosts: [EXAMPLE_COM] });
+  Assert.ok(!canAccess(id, "https://api.example.com/"), "Host");
+  Services.prefs.clearUserPref(HOSTS_PREF);
+  await GeneratedWidgetsProvider.uninstall(id);
 });
 
 add_task(async function test_install_truncates_the_name() {

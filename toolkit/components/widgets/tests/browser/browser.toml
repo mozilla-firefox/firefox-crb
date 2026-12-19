@@ -1,3 +1,4 @@
 [DEFAULT]
+support-files = ["file_widget_host.sjs"]
 
 ["browser_GeneratedWidgetsProvider.js"]

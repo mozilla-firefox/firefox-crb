@@ -36,7 +36,29 @@ const UNINSTALL_URL_FILES = {
   }),
 };
 
-async function install(files) {
+const FETCHING_FILES = {
+  "widget.html":
+    '<!doctype html><script type="module" src="widget.js"></script>',
+  "widget.js": ExtensionTestCommon.serializeScript(async () => {
+    let read = async origin => {
+      try {
+        let response = await fetch(
+          `${origin}/browser/toolkit/components/widgets/tests/browser/file_widget_host.sjs`
+        );
+        return await response.json();
+      } catch (error) {
+        return error.name;
+      }
+    };
+    let result = {
+      host: await read("https://example.com"),
+      otherHost: await read("https://example.org"),
+    };
+    document.documentElement.dataset.result = JSON.stringify(result);
+  }),
+};
+
+async function install(files, hosts = []) {
   await IOUtils.makeDirectory(SCRATCH_DIR);
   let path = await IOUtils.createUniqueFile(SCRATCH_DIR, "widget.zip");
   let file = ExtensionTestCommon.generateZipFile(
@@ -45,6 +67,7 @@ async function install(files) {
       "widget.json": JSON.stringify({
         name: "Test widget",
         prompt: "A test widget",
+        hosts,
       }),
     },
     "generated-widget.zip"
@@ -115,4 +138,24 @@ add_task(async function test_uninstall_opens_no_uninstall_url() {
   let tabs = gBrowser.tabs.length;
   await GeneratedWidgetsProvider.uninstall(id);
   Assert.equal(gBrowser.tabs.length, tabs, "Tabs");
+});
+
+add_task(async function test_a_host_is_read_without_cors() {
+  let id = await install(FETCHING_FILES, ["https://*.example.com/*"]);
+  await BrowserTestUtils.withNewTab(
+    WebExtensionPolicy.getByID(id).getURL("widget.html"),
+    async browser => {
+      let result = await SpecialPowers.spawn(browser, [], async () => {
+        let root = content.document.documentElement;
+        await ContentTaskUtils.waitForCondition(
+          () => root.dataset.result,
+          "Widget result"
+        );
+        return JSON.parse(root.dataset.result);
+      });
+      Assert.deepEqual(result.host, { ok: true }, "Host response");
+      Assert.equal(result.otherHost, "TypeError", "Other host");
+    }
+  );
+  await GeneratedWidgetsProvider.uninstall(id);
 });

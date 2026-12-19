@@ -95,8 +95,10 @@
           },
           "host_permissions": {
             "type": "array",
-            "items": { "type": "string" },
-            "maxItems": 0,
+            "items": {
+              "type": "string",
+              "pattern": "^https://\\*\\.[^/*:]+/\\*$"
+            },
             "optional": true,
             "default": []
           },
