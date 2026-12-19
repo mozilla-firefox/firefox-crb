@@ -176,17 +176,6 @@ export class SmartWindowPrompts extends MozLitElement {
     e.currentTarget.classList.add("has-interacted");
   }
 
-  #promptDismissed(e, swPrompt) {
-    e.stopPropagation();
-    this.dispatchEvent(
-      new CustomEvent("SmartWindowPrompt:prompt-dismissed", {
-        detail: { memory: swPrompt.memory },
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
   /**
    * Renders a decorative favicon cluster for a prompt's previewIcons, if
    * any. Shows up to MAX_VISIBLE_FAVICONS icons; beyond that, the last
@@ -276,12 +265,10 @@ export class SmartWindowPrompts extends MozLitElement {
   }
 
   /**
-   * Renders a starter pill with a sibling dismiss button for resume pills.
-   *
    * @param {object} swPrompt
    */
   #renderPrompt(swPrompt) {
-    const pillButton = html`
+    return html`
       <moz-button
         aria-label=${swPrompt.text}
         .ariaHasPopup=${swPrompt.popup ?? null}
@@ -293,28 +280,6 @@ export class SmartWindowPrompts extends MozLitElement {
       >
         ${this.#renderFavicons(swPrompt.previewIcons)}${swPrompt.text}
       </moz-button>
-    `;
-
-    if (swPrompt.type !== "resume" || this.mode !== "fullpage") {
-      return pillButton;
-    }
-
-    return html`
-      <span class="sw-prompt">
-        ${pillButton}
-        <button
-          class="sw-prompt-dismiss"
-          @click=${e => this.#promptDismissed(e, swPrompt)}
-          data-l10n-id="aiwindow-starter-dismiss"
-          data-l10n-args=${JSON.stringify({ text: swPrompt.text })}
-        >
-          <img
-            class="sw-prompt-dismiss-icon"
-            src="chrome://global/skin/icons/close.svg"
-            alt=""
-          />
-        </button>
-      </span>
     `;
   }
 
