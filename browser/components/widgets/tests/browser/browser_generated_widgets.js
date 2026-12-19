@@ -505,9 +505,37 @@ add_task(async function test_a_path_outside_the_package_is_rejected() {
   respond("Done.");
   Assert.deepEqual(
     [...readZip(await making).keys()].sort(),
-    ["lib/units.js", "widget.html", "widget.js", "widget.json"],
+    ["lib/units.js", "lit.all.mjs", "widget.html", "widget.js", "widget.json"],
     "Packaged files"
   );
+});
+
+add_task(async function test_firefox_files_are_read_only() {
+  let making = generate({ prompt: PROMPT });
+  await answer(
+    simulateWriteFileResponse({ ...FILES, "lit.all.mjs": "" }),
+    simulateEditFileResponse({
+      file_path: "lit.all.mjs",
+      old_string: "LitElement",
+      new_string: "Element",
+    }),
+    simulateDeleteFileResponse("lit.all.mjs"),
+    simulateReadFileResponse("./lit.all.mjs")
+  );
+  let { request, respond } = await mockEngine.captureRequest({
+    purpose: PURPOSES.WIDGET_GENERATION,
+  });
+  let error =
+    "Firefox adds lit.all.mjs to the package, so it can't be changed.";
+  let answers = request.args
+    .filter(message => message.role == "tool")
+    .slice(-4)
+    .map(message => JSON.parse(message.content));
+  Assert.deepEqual(answers.slice(0, 3), [error, error, error], "Errors");
+  Assert.ok(answers[3].includes("LitElement"), "Read Lit");
+  respond("Done.");
+  let lit = readZip(await making).get("lit.all.mjs");
+  Assert.equal(lit, answers[3], "Packaged Lit");
 });
 
 add_task(async function test_an_edit_needs_a_passage_found_once() {
@@ -1241,6 +1269,7 @@ add_task(async function test_an_update_starts_from_the_installed_files() {
     ],
     ["widget.html", `<!doctype html>\n<body class="red">`],
     ["app.js", `export let color = "red";`],
+    ["lit.all.mjs", "Installed Lit"],
   ]);
   let making = generate({ prompt: "make it blue", files: installed });
   await answer(simulateListFilesResponse());
@@ -1273,6 +1302,7 @@ add_task(async function test_an_update_starts_from_the_installed_files() {
     "Edited page"
   );
   is(files.get("app.js"), installed.get("app.js"), "Unchanged file");
+  Assert.ok(files.get("lit.all.mjs").includes("LitElement"), "Current Lit");
   Assert.deepEqual(
     JSON.parse(files.get("widget.json")),
     { name: "Test clock", prompt: PROMPT },
@@ -1365,9 +1395,16 @@ add_task(async function test_a_long_name_is_packaged() {
 });
 
 add_task(async function test_an_installed_widget_loads_on_new_tab() {
+  let files = {
+    ...FILES,
+    "widget.js": `import { html, render } from "./lit.all.mjs";
+import { formatTemperature } from "./lib/units.js";
+
+render(html\`\${formatTemperature(21.5, "°C")}\`, document.body);`,
+  };
   let path = await generate(
     { prompt: PROMPT },
-    simulateWriteFileResponse(FILES),
+    simulateWriteFileResponse(files),
     "Done."
   );
   let { id } = await GeneratedWidgetsProvider.install(path);

@@ -6,7 +6,10 @@ import {
   DECLINE_KINDS,
   TOOLS,
 } from "moz-src:///browser/components/widgets/Tools.sys.mjs";
-import { Workspace } from "moz-src:///browser/components/widgets/Workspace.sys.mjs";
+import {
+  PACKAGED_FILES,
+  Workspace,
+} from "moz-src:///browser/components/widgets/Workspace.sys.mjs";
 
 const lazy = {};
 
@@ -78,7 +81,7 @@ const DEFAULT_PARAMETERS = Object.freeze({
  * The record version this build reads. Bump it when the tools or file checks
  * change.
  */
-export const PROMPT_MAJOR_VERSION = 3;
+export const PROMPT_MAJOR_VERSION = 4;
 
 /**
  * The codes of a WidgetGeneratorError.
@@ -542,7 +545,7 @@ class _WidgetGenerator {
       conversation.addAssistantMessage({}, { tool_calls: calls });
       for (let call of calls) {
         let name = call.function?.name;
-        let { reply, error, decline } = workspace.run(call);
+        let { reply, error, decline } = await workspace.run(call);
         if (decline) {
           lazy.logger.debug("Declined", decline.kind, decline.reason);
           throw new WidgetGeneratorError(
@@ -620,8 +623,9 @@ class _WidgetGenerator {
   }
 
   /**
-   * Packages the widget's files and a widget.json with the manifest's name and
-   * its description, cut to MAX_PROMPT_LENGTH, as the prompt.
+   * Packages the widget's files, the PACKAGED_FILES and a widget.json with the
+   * manifest's name and its description, cut to MAX_PROMPT_LENGTH, as the
+   * prompt.
    *
    * @param {object} widget
    * @param {Map<string, string>} widget.files - the files the model wrote, by
@@ -638,6 +642,10 @@ class _WidgetGenerator {
     }
     let packaged = new Map(files);
     packaged.delete("manifest.json");
+    for (let [file, url] of PACKAGED_FILES) {
+      let response = await fetch(url);
+      packaged.set(file, await response.text());
+    }
     packaged.set(
       WIDGET_FILE,
       JSON.stringify({ name: manifest.name, prompt }, null, 2)

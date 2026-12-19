@@ -13,6 +13,14 @@ import {
 } from "moz-src:///browser/components/widgets/Tools.sys.mjs";
 
 /**
+ * The files Firefox adds to every generated widget package, mapped from their
+ * package path to the URL of their source.
+ */
+export const PACKAGED_FILES = new Map([
+  ["lit.all.mjs", "chrome://global/content/vendor/lit.all.mjs"],
+]);
+
+/**
  * Maps each file path to its contents and provides file methods.
  */
 class Files extends Map {
@@ -82,6 +90,9 @@ export class Workspace {
    */
   constructor(files) {
     this.files = new Files(files);
+    for (let path of PACKAGED_FILES.keys()) {
+      this.files.delete(path);
+    }
   }
 
   /**
@@ -97,12 +108,14 @@ export class Workspace {
    * Checks a tool call's name, arguments and file_path, then runs it on the
    * files. A leading ./ or / is stripped from the path. Paths with a
    * backslash, an empty, . or .. segment, or a top-level META-INF folder are
-   * answered with an error.
+   * answered with an error. A read of a PACKAGED_FILES path is answered with
+   * the file's contents, and any other call on one with an error.
    *
    * @param {object} call - a tool call from the model's reply
-   * @returns {{reply?: string, error?: string, decline?: object}} the result
+   * @returns {Promise<{reply?: string, error?: string, decline?: object}>} the
+   *   result
    */
-  run(call) {
+  async run(call) {
     let { name, args, error } = this.#parse(call);
     if (error) {
       return { error };
@@ -126,6 +139,15 @@ export class Workspace {
     let pathError = this.#checkPath(path);
     if (pathError) {
       return { error: pathError };
+    }
+    if (PACKAGED_FILES.has(path)) {
+      if (name === READ_FILE) {
+        let response = await fetch(PACKAGED_FILES.get(path));
+        return { reply: await response.text() };
+      }
+      return {
+        error: `Firefox adds ${path} to the package, so it can't be changed.`,
+      };
     }
     if (name !== WRITE_FILE && !this.files.has(path)) {
       return { error: `There is no file at ${path}.` };

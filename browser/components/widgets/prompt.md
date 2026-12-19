@@ -78,7 +78,9 @@ The widget is a single WebExtension page, `widget.html`, at a `moz-extension:` o
 
 - Its scripts get the web APIs and the WebExtensions APIs on the `browser` global, which return promises.
 - Firefox grants it the `storage`, `unlimitedStorage` and `idle` permissions.
-- The CSP runs only code from the package: inline scripts and event handler attributes such as `onclick` never run, and scripts, stylesheets and fonts load only from the package.
+- The CSP runs only code from the package: inline scripts and event handler attributes such as `onclick` never run, and scripts load only from the package.
+- Firefox adds Lit 3 to the package as `lit.all.mjs`, which exports `LitElement`, `html`, `css`, `nothing` and the directives, such as `classMap` and `repeat`.
+- The body holds one `<widget-app>` element, which `widget.js` defines.
 - Its `<title>` is the manifest's name, so a name you write goes in both files.
 - Links open in a new tab: add `<base target="_blank">`.
 - Set `color-scheme: light dark` and a 15px font size on `:root`.
@@ -127,10 +129,14 @@ Widgets share Firefox's look. The example shows how to style buttons, inputs, li
 ## Code
 
 - Scripts are plain JavaScript modules with no build step. Every import is a relative path to a file in the package, such as `./lib/dates.js`.
-- Save everything the user enters in `browser.storage.local` so it survives reloads: load it with top-level await before the first render and save it whenever it changes.
+- Import from `./lit.all.mjs` and define `widget-app` as one `LitElement` class with `customElements.define("widget-app", ...)`, its markup in `html` templates and its styles in `static styles` with `css`. Custom properties on `:root` in `widget.html` reach its shadow root by inheritance.
+- Declare the element's state in `static properties` with `{ state: true }`, and give each its first value in the constructor. Lit renders again when a property is assigned, so change an array or object by assigning a new one.
+- Set form controls' values through properties, such as `.value=${...}` and `.checked=${...}`.
+- Save everything the user enters in `browser.storage.local` so it survives reloads: load it with top-level await before the element is defined and save it whenever it changes.
 - The widget can be open in several windows at once: apply saved changes in a `browser.storage.local.onChanged` listener, which runs in every window, including the one that saved.
-- Build repeated elements by cloning a `<template>`, and put user-entered and fetched text on the page with `textContent`.
+- Build repeated elements with `map` in a template, and put user-entered and fetched text on the page through `${...}` expressions, never `unsafeHTML` or `unsafeSVG`.
 - Give every control a visible label or an `aria-label`, and make every action work from the keyboard.
+- Opening a view moves focus into it, such as to its search field, and closing it returns focus to the button that opened it.
 - Every animation and transition stops under `@media (prefers-reduced-motion: reduce)`.
 - No deceptive UI: no fake urgency or scarcity, and nothing that imitates Firefox's interface or system dialogs. No sound plays on its own.
 
@@ -143,7 +149,7 @@ Widgets share Firefox's look. The example shows how to style buttons, inputs, li
 
 ## Example
 
-This example illustrates a finished weather widget. Reuse its `widget.css` and its patterns, and build the widget that the user requests.
+This example illustrates a finished weather widget. Reuse its styles and its patterns, and build the widget that the user requests.
 
 For "the weather where I live":
 
@@ -164,42 +170,7 @@ widget.html
 <meta charset="utf-8">
 <title>Weather</title>
 <base target="_blank">
-<link rel="stylesheet" href="widget.css">
-<script type="module" src="widget.js"></script>
-</head>
-<body>
-<main id="weather-view">
-  <p id="empty-message" hidden>No location set.</p>
-  <div id="forecast" hidden>
-    <h1 id="place"></h1>
-    <p id="temperature"></p>
-    <p id="conditions" class="secondary"></p>
-  </div>
-  <footer>
-    <p id="update-status" class="secondary" role="status"></p>
-    <button id="settings-button" type="button">Location</button>
-  </footer>
-</main>
-<section id="settings-view" aria-labelledby="settings-title" hidden>
-  <header>
-    <button id="back-button" class="icon" type="button" aria-label="Back">
-      <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M10.056 2.218a.75.75 0 0 1 1.061 1.06L6.574 7.824a.25.25 0 0 0 0 .353l4.543 4.543a.75.75 0 0 1-1.061 1.062L5.513 9.237A1.74 1.74 0 0 1 5 8v-.002c0-.467.182-.906.513-1.237z"/></svg>
-    </button>
-    <h1 id="settings-title" class="secondary">Location</h1>
-  </header>
-  <input id="city-search" type="search" aria-label="Search for a city" placeholder="Search for a city" autocomplete="off">
-  <ul id="result-list" aria-label="Cities"></ul>
-  <p id="search-status" class="secondary" role="status"></p>
-</section>
-<template id="result-template">
-  <li><button class="result" type="button"><span></span> <span class="secondary"></span></button></li>
-</template>
-</body>
-</html>
-```
-
-widget.css
-```css
+<style>
 :root {
   color-scheme: light dark;
   font: 15px/1.5 system-ui;
@@ -218,56 +189,19 @@ widget.css
 }
 html, body { block-size: 100%; margin: 0; }
 body { display: flex; flex-direction: column; }
-[hidden] { display: none !important; }
-main, section {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 12px;
-  min-block-size: 0;
-  padding: 1rem;
-}
-h1, p { margin: 0; }
-h1 { font: inherit; }
-.secondary { font-size: 13px; color: var(--text-color-secondary); }
-#empty-message, #place, header { margin-inline-end: 1.75rem; }
-#forecast { flex: 1; display: grid; align-content: start; grid-template-areas: "place" "temperature" "conditions"; }
-#place { grid-area: place; font-weight: 600; }
-#temperature { grid-area: temperature; font-size: 3rem; line-height: 1.1; }
-#conditions { grid-area: conditions; }
-footer, header { display: flex; align-items: center; gap: 8px; }
-footer { margin-block-start: auto; }
-#update-status { flex: 1; }
-input[type="search"] { box-sizing: border-box; min-block-size: 32px; padding: 0 12px; font: inherit; color: inherit; background: none; border: 1px solid var(--border-color); border-radius: 8px; }
-#result-list { flex: 1; min-block-size: 0; overflow: auto; display: grid; align-content: start; gap: 4px; margin: 0; padding: 0; list-style: none; }
-button { min-block-size: 32px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--button-text-color); background: none; border: 1px solid var(--accent-color); border-radius: 24px; cursor: pointer; transition: background-color 150ms; }
-button:hover { background: var(--button-background-hover); }
-button:active { background: var(--button-background-active); }
-.primary { color: var(--text-color-on-accent); background: var(--accent-color); border-color: transparent; }
-.primary:hover { background: var(--accent-color-hover); }
-.primary:active { background: var(--accent-color-active); }
-.result { inline-size: 100%; padding: 4px 12px; font-weight: normal; text-align: start; border-color: transparent; border-radius: 8px; }
-.result:focus-visible { outline-offset: -2px; }
-.icon { display: grid; place-items: center; inline-size: 24px; min-block-size: 24px; padding: 0; border-color: transparent; border-radius: 50%; }
-:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  button { transition: none; }
-}
-@media (height < 200px) {
-  #forecast {
-    grid-template-areas: "temperature place";
-    grid-template-columns: auto 1fr;
-    align-content: center;
-    align-items: center;
-    column-gap: 12px;
-  }
-
-  #conditions, #settings-button { display: none; }
-}
+</style>
+<script type="module" src="widget.js"></script>
+</head>
+<body>
+<widget-app></widget-app>
+</body>
+</html>
 ```
 
 widget.js
 ```js
+import { LitElement, css, html } from "./lit.all.mjs";
+
 const REFRESH_INTERVAL = 30 * 60 * 1000;
 const SEARCH_DELAY = 300;
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
@@ -283,21 +217,6 @@ const CONDITIONS = [
 ];
 
 let { city } = await browser.storage.local.get("city");
-let weather = null;
-let searchTimer = null;
-
-let weatherView = document.getElementById("weather-view");
-let settingsView = document.getElementById("settings-view");
-let emptyMessage = document.getElementById("empty-message");
-let forecast = document.getElementById("forecast");
-let place = document.getElementById("place");
-let temperature = document.getElementById("temperature");
-let conditions = document.getElementById("conditions");
-let updateStatus = document.getElementById("update-status");
-let settingsButton = document.getElementById("settings-button");
-let searchInput = document.getElementById("city-search");
-let resultList = document.getElementById("result-list");
-let searchStatus = document.getElementById("search-status");
 let medium = matchMedia("(height < 200px)");
 
 async function fetchJSON(url, params) {
@@ -316,138 +235,239 @@ function describe(code) {
   return CONDITIONS.find(([maxCode]) => code <= maxCode)[1];
 }
 
-function fromTemplate(id) {
-  return document.getElementById(id).content.firstElementChild.cloneNode(true);
-}
+class WidgetApp extends LitElement {
+  static properties = {
+    city: { state: true },
+    weather: { state: true },
+    updateFailed: { state: true },
+    settingsOpen: { state: true },
+    query: { state: true },
+    results: { state: true },
+    searchStatus: { state: true },
+  };
 
-function render() {
-  emptyMessage.hidden = Boolean(city);
-  forecast.hidden = !city;
-  if (!city) {
-    return;
-  }
-  place.textContent = city.name;
-  temperature.textContent = "";
-  conditions.textContent = "";
-  if (!weather) {
-    return;
-  }
-  temperature.textContent = degrees(weather.temperature);
-  conditions.textContent = `${describe(weather.code)} · ${degrees(weather.high)} / ${degrees(weather.low)}`;
-}
+  static styles = css`
+    :host { display: flex; flex: 1; flex-direction: column; min-block-size: 0; }
+    main, section {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 12px;
+      min-block-size: 0;
+      padding: 1rem;
+    }
+    h1, p { margin: 0; }
+    h1 { font: inherit; }
+    .secondary { font-size: 13px; color: var(--text-color-secondary); }
+    #empty-message, #place, header { margin-inline-end: 1.75rem; }
+    #forecast { flex: 1; display: grid; align-content: start; grid-template-areas: "place" "temperature" "conditions"; }
+    #place { grid-area: place; font-weight: 600; }
+    #temperature { grid-area: temperature; font-size: 3rem; line-height: 1.1; }
+    #conditions { grid-area: conditions; }
+    footer, header { display: flex; align-items: center; gap: 8px; }
+    footer { margin-block-start: auto; }
+    #update-status { flex: 1; }
+    input[type="search"] { box-sizing: border-box; min-block-size: 32px; padding: 0 12px; font: inherit; color: inherit; background: none; border: 1px solid var(--border-color); border-radius: 8px; }
+    #result-list { flex: 1; min-block-size: 0; overflow: auto; display: grid; align-content: start; gap: 4px; margin: 0; padding: 0; list-style: none; }
+    button { min-block-size: 32px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--button-text-color); background: none; border: 1px solid var(--accent-color); border-radius: 24px; cursor: pointer; transition: background-color 150ms; }
+    button:hover { background: var(--button-background-hover); }
+    button:active { background: var(--button-background-active); }
+    .primary { color: var(--text-color-on-accent); background: var(--accent-color); border-color: transparent; }
+    .primary:hover { background: var(--accent-color-hover); }
+    .primary:active { background: var(--accent-color-active); }
+    .result { inline-size: 100%; padding: 4px 12px; font-weight: normal; text-align: start; border-color: transparent; border-radius: 8px; }
+    .result:focus-visible { outline-offset: -2px; }
+    .icon { display: grid; place-items: center; inline-size: 24px; min-block-size: 24px; padding: 0; border-color: transparent; border-radius: 50%; }
+    :focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+    @media (height < 200px) {
+      #forecast {
+        grid-template-areas: "temperature place";
+        grid-template-columns: auto 1fr;
+        align-content: center;
+        align-items: center;
+        column-gap: 12px;
+      }
 
-async function refresh() {
-  let requested = city;
-  if (!requested) {
-    return;
+      #conditions, #settings-button { display: none; }
+    }
+  `;
+
+  #searchTimer = null;
+
+  constructor() {
+    super();
+    this.city = city;
+    this.weather = null;
+    this.updateFailed = false;
+    this.settingsOpen = false;
+    this.query = "";
+    this.results = [];
+    this.searchStatus = "";
   }
-  let response = null;
-  try {
-    response = await fetchJSON(FORECAST_URL, {
-      latitude: requested.latitude,
-      longitude: requested.longitude,
-      current: "temperature_2m,weather_code",
-      daily: "temperature_2m_max,temperature_2m_min",
-      timezone: "auto",
-      forecast_days: 1,
+
+  firstUpdated() {
+    browser.storage.local.onChanged.addListener(({ city: change }) => {
+      if (!change) {
+        return;
+      }
+      this.city = change.newValue;
+      this.weather = null;
+      this.refresh();
     });
-  } catch (error) {
-    console.error(error);
+    medium.addEventListener("change", () => {
+      if (medium.matches) {
+        this.closeSettings();
+      }
+    });
+    window.addEventListener("online", () => this.refresh());
+    setInterval(() => this.refresh(), REFRESH_INTERVAL);
+    this.refresh();
   }
-  if (requested !== city) {
-    return;
+
+  updated(changed) {
+    if (changed.has("settingsOpen") && changed.get("settingsOpen") !== undefined) {
+      this.renderRoot.querySelector(this.settingsOpen ? "input" : "#settings-button").focus();
+    }
   }
-  if (response) {
-    let { current, daily } = response;
-    weather = {
-      temperature: current.temperature_2m,
-      code: current.weather_code,
-      high: daily.temperature_2m_max[0],
-      low: daily.temperature_2m_min[0],
-    };
+
+  async refresh() {
+    let requested = this.city;
+    if (!requested) {
+      return;
+    }
+    let response = null;
+    try {
+      response = await fetchJSON(FORECAST_URL, {
+        latitude: requested.latitude,
+        longitude: requested.longitude,
+        current: "temperature_2m,weather_code",
+        daily: "temperature_2m_max,temperature_2m_min",
+        timezone: "auto",
+        forecast_days: 1,
+      });
+    } catch (error) {
+      console.error(error);
+    }
+    if (requested !== this.city) {
+      return;
+    }
+    if (response) {
+      let { current, daily } = response;
+      this.weather = {
+        temperature: current.temperature_2m,
+        code: current.weather_code,
+        high: daily.temperature_2m_max[0],
+        low: daily.temperature_2m_min[0],
+      };
+    }
+    this.updateFailed = !response;
   }
-  updateStatus.textContent = response ? "" : "Can't update";
-  render();
+
+  async search(query) {
+    if (!query) {
+      this.results = [];
+      this.searchStatus = "";
+      return;
+    }
+    let response = null;
+    try {
+      response = await fetchJSON(GEOCODING_URL, { name: query, count: 10 });
+    } catch (error) {
+      console.error(error);
+    }
+    if (query !== this.query.trim()) {
+      return;
+    }
+    if (!response) {
+      this.results = [];
+      this.searchStatus = "Can't search right now.";
+      return;
+    }
+    let { results = [] } = response;
+    this.results = results;
+    this.searchStatus = results.length ? "" : `Can't find ${query}.`;
+  }
+
+  onSearchInput(event) {
+    this.query = event.target.value;
+    clearTimeout(this.#searchTimer);
+    this.#searchTimer = setTimeout(() => this.search(this.query.trim()), SEARCH_DELAY);
+  }
+
+  async chooseCity({ name, latitude, longitude }) {
+    await browser.storage.local.set({ city: { name, latitude, longitude } });
+    this.closeSettings();
+  }
+
+  openSettings() {
+    this.settingsOpen = true;
+    this.query = "";
+    this.search("");
+  }
+
+  closeSettings() {
+    this.settingsOpen = false;
+  }
+
+  render() {
+    if (this.settingsOpen) {
+      return this.renderSettings();
+    }
+    return html`
+      <main>
+        ${this.renderForecast()}
+        <footer>
+          <p id="update-status" class="secondary" role="status">${this.updateFailed ? "Can't update" : ""}</p>
+          <button id="settings-button" type="button" @click=${this.openSettings}>Location</button>
+        </footer>
+      </main>
+    `;
+  }
+
+  renderForecast() {
+    if (!this.city) {
+      return html`<p id="empty-message">No location set.</p>`;
+    }
+    let { weather } = this;
+    return html`
+      <div id="forecast">
+        <h1 id="place">${this.city.name}</h1>
+        <p id="temperature">${weather ? degrees(weather.temperature) : ""}</p>
+        <p id="conditions" class="secondary">${weather ? `${describe(weather.code)} · ${degrees(weather.high)} / ${degrees(weather.low)}` : ""}</p>
+      </div>
+    `;
+  }
+
+  renderSettings() {
+    return html`
+      <section aria-labelledby="settings-title">
+        <header>
+          <button class="icon" type="button" aria-label="Back" @click=${this.closeSettings}>
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M10.056 2.218a.75.75 0 0 1 1.061 1.06L6.574 7.824a.25.25 0 0 0 0 .353l4.543 4.543a.75.75 0 0 1-1.061 1.062L5.513 9.237A1.74 1.74 0 0 1 5 8v-.002c0-.467.182-.906.513-1.237z"/></svg>
+          </button>
+          <h1 id="settings-title" class="secondary">Location</h1>
+        </header>
+        <input type="search" aria-label="Search for a city" placeholder="Search for a city" autocomplete="off" .value=${this.query} @input=${this.onSearchInput}>
+        <ul id="result-list" aria-label="Cities">
+          ${this.results.map(
+            match => html`
+              <li>
+                <button class="result" type="button" @click=${() => this.chooseCity(match)}>
+                  <span>${match.name}</span>
+                  <span class="secondary">${[match.admin1, match.country].filter(Boolean).join(", ")}</span>
+                </button>
+              </li>
+            `
+          )}
+        </ul>
+        <p class="secondary" role="status">${this.searchStatus}</p>
+      </section>
+    `;
+  }
 }
 
-function resultFor(match) {
-  let row = fromTemplate("result-template");
-  let [name, region] = row.querySelectorAll("span");
-  name.textContent = match.name;
-  region.textContent = [match.admin1, match.country].filter(Boolean).join(", ");
-  row.querySelector("button").addEventListener("click", () => chooseCity(match));
-  return row;
-}
-
-async function search(query) {
-  if (!query) {
-    resultList.replaceChildren();
-    searchStatus.textContent = "";
-    return;
-  }
-  let response = null;
-  try {
-    response = await fetchJSON(GEOCODING_URL, { name: query, count: 10 });
-  } catch (error) {
-    console.error(error);
-  }
-  if (query !== searchInput.value.trim()) {
-    return;
-  }
-  if (!response) {
-    resultList.replaceChildren();
-    searchStatus.textContent = "Can't search right now.";
-    return;
-  }
-  let { results = [] } = response;
-  resultList.replaceChildren(...results.map(resultFor));
-  searchStatus.textContent = results.length ? "" : `Can't find ${query}.`;
-}
-
-async function chooseCity({ name, latitude, longitude }) {
-  await browser.storage.local.set({ city: { name, latitude, longitude } });
-  closeSettings();
-}
-
-function openSettings() {
-  weatherView.hidden = true;
-  settingsView.hidden = false;
-  searchInput.value = "";
-  search("");
-}
-
-function closeSettings() {
-  settingsView.hidden = true;
-  weatherView.hidden = false;
-}
-
-searchInput.addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => search(searchInput.value.trim()), SEARCH_DELAY);
-});
-
-settingsButton.addEventListener("click", openSettings);
-document.getElementById("back-button").addEventListener("click", closeSettings);
-
-medium.addEventListener("change", () => {
-  if (medium.matches && !settingsView.hidden) {
-    closeSettings();
-  }
-});
-
-browser.storage.local.onChanged.addListener(({ city: change }) => {
-  if (!change) {
-    return;
-  }
-  city = change.newValue;
-  weather = null;
-  render();
-  refresh();
-});
-
-window.addEventListener("online", refresh);
-setInterval(refresh, REFRESH_INTERVAL);
-
-render();
-refresh();
+customElements.define("widget-app", WidgetApp);
 ```
