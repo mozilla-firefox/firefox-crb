@@ -228,8 +228,9 @@ loader.lazyRequireGetter(
 
 loader.lazyRequireGetter(
   this,
-  "FluentReact",
-  "resource://devtools/client/shared/vendor/fluent-react.js"
+  "getReactLocalization",
+  "resource://devtools/client/shared/fluent-l10n/fluent-l10n.js",
+  true
 );
 
 const TEST_DIR = gTestPath.substr(0, gTestPath.lastIndexOf("/"));
@@ -2107,18 +2108,9 @@ function waitForPresShell(context) {
  * @returns {(id: string, args?: Record<string, FluentVariable>) => string}
  */
 async function getFluentStringHelper(resourceIds) {
-  const locales = Services.locale.appLocales;
-  const generator = L10nRegistry.getInstance().generateBundles(
-    locales,
-    resourceIds
-  );
-
-  const bundles = [];
-  for await (const bundle of generator) {
-    bundles.push(bundle);
-  }
-
-  const reactLocalization = new FluentReact.ReactLocalization(bundles);
+  const reactLocalization = await getReactLocalization(resourceIds, {
+    parseMarkup: null,
+  });
 
   /**
    * Get the string from a message id. It throws when the message is not found.
