@@ -4,11 +4,14 @@
 
 "use strict";
 
-const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const {
+  FluentSyncLocalizationHelper,
+  LocalizationHelper,
+} = require("resource://devtools/shared/l10n.js");
 
-loader.lazyGetter(this, "L10N", () => {
-  return new Localization(["devtools/client/animation-inspector.ftl"], true);
-});
+const { getStr } = new FluentSyncLocalizationHelper([
+  "devtools/client/animation-inspector.ftl",
+]);
 const INSPECTOR_L10N = new LocalizationHelper(
   "devtools/client/locales/inspector.properties"
 );
@@ -43,10 +46,6 @@ function getFormattedTitle(state) {
 
   const id = TITLE_IDS[state.type];
   return id ? getStr(id, { name: state.name }) : state.name;
-}
-
-function getStr(id, args) {
-  return L10N.formatValueSync(id, args);
 }
 
 module.exports = {
