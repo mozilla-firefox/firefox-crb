@@ -231,7 +231,7 @@ def build_one_stage(  # noqa: PLR0913
             machine_targets = "X86"
 
         # see llvm-project/clang/cmake/caches/BOLT.cmake
-        if bolt:
+        if bolt is True:
             ldflags.append("-Wl,--emit-relocs,-znow")
 
         # libxml2 2.13+ Windows builds introduced a hard dependency on bcrypt
@@ -290,6 +290,9 @@ def build_one_stage(  # noqa: PLR0913
 
         if bolt:
             projects.append("bolt")
+        # Optimize clang itself with BOLT, which needs to run it. "tools" only
+        # builds llvm-bolt and its runtime, e.g. when cross-compiling.
+        if bolt is True:
             cmake_args.append("-DCLANG_BOLT=INSTRUMENT")
             cmake_args.append("-DCLANG_INCLUDE_TESTS=ON")
 
@@ -373,6 +376,18 @@ def build_one_stage(  # noqa: PLR0913
     cmake_args += cmake_base_args(cc, cxx, asm, ar, ranlib, libtool, ldflags, inst_dir)
     cmake_args += [src_dir]
     build_package(build_dir, cmake_args)
+
+    # The LLVM build only builds the BOLT runtime for the host.
+    if bolt and is_linux(target) and is_cross_compile(target):
+        cmake_args = cmake_base_args(
+            cc, cxx, asm, ar, ranlib, libtool, ldflags, inst_dir
+        )
+        cmake_args += [
+            f"-DCMAKE_SYSTEM_PROCESSOR={SUPPORTED_TARGETS[target][1]}",
+            "-DBOLT_BUILT_STANDALONE=ON",
+            os.path.join(src_dir, "..", "bolt", "runtime"),
+        ]
+        build_package(stage_dir + "/build-bolt-rt", cmake_args)
 
     # For some reasons the import library clang.lib of clang.exe is not
     # installed, so we copy it by ourselves.
@@ -604,8 +619,8 @@ def main():  # noqa: PLR0912, PLR0915
         if pgo not in (True, False):
             raise ValueError("Only boolean values are accepted for pgo.")
     bolt = config.get("bolt", False)
-    if bolt not in (True, False):
-        raise ValueError("Only boolean values are accepted for bolt.")
+    if bolt not in (True, False, "tools"):
+        raise ValueError('Only boolean values and "tools" are accepted for bolt.')
     build_type = "Release"
     if "build_type" in config:
         build_type = config["build_type"]
