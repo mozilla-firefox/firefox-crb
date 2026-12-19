@@ -1154,6 +1154,35 @@ quick_suggest:
     send_in_pings:
       - quick-suggest
 
+  supports_redirect_ads:
+    type: boolean
+    description: |
+      The `supports_redirect_ads` value that Firefox sent to Merino for the
+      query that showed the suggestion. The value is the same for all queries
+      in a urlbar session.
+      - True: no add-on on the Remote Settings list of add-ons that block ad
+        redirects is active.
+      - False: an add-on on that list is active, or the check failed (for
+        example, the list could not be loaded).
+      - Not set: Firefox made no Merino request for the query, so there is no
+        value. For example, online Suggest is disabled and the suggestion came
+        from offline Suggest.
+      Recorded only when `ping_type` is "quicksuggest-impression" or
+      "quicksuggest-click".
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107158
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107158
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - fx-search-telemetry@mozilla.com
+      - disco-team@mozilla.com
+      - ads-eng@mozilla.com
+    expires: never
+    send_in_pings:
+      - quick-suggest
+
   position:
     type: quantity
     unit: QuickSuggest position
