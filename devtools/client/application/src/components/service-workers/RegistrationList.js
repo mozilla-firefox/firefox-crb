@@ -76,10 +76,12 @@ class RegistrationList extends PureComponent {
           {
             id: "serviceworker-list-aboutdebugging",
             key: "serviceworkerlist-footer",
-            a: a({
-              className: "aboutdebugging-plug__link",
-              onClick: () => openTrustedLink("about:debugging#workers"),
-            }),
+            elems: {
+              a: a({
+                className: "aboutdebugging-plug__link",
+                onClick: () => openTrustedLink("about:debugging#workers"),
+              }),
+            },
           },
           p({})
         )
