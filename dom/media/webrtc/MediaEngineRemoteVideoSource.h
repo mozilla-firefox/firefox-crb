@@ -111,6 +111,7 @@ class MediaEngineRemoteVideoSource : public MediaEngineSource,
                        const char** aOutBadConstraint) override;
   nsresult FocusOnSelectedSource() override;
   nsresult Stop() override;
+  void ForgetTrack() override;
 
   nsresult StartCapture(const NormalizedConstraints& aConstraints,
                         const dom::VideoResizeModeEnum& aResizeMode);

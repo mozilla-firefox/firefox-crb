@@ -249,6 +249,13 @@ class MediaEngineSource : public MediaEngineSourceInterface {
 
   virtual MediaEventSource<void>* CaptureEndedEvent() { return nullptr; }
 
+  // Makes a source that is not started let go of the track it was given in
+  // SetTrack(), so that Deallocate() does not end it. For handing a live track
+  // over to another source. Only supported for video capture.
+  virtual void ForgetTrack() {
+    MOZ_ASSERT_UNREACHABLE("ForgetTrack is only supported for video capture");
+  }
+
  protected:
   virtual ~MediaEngineSource();
 };

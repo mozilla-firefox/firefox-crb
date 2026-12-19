@@ -404,6 +404,17 @@ void MediaEngineRemoteVideoSource::SetTrack(const RefPtr<MediaTrack>& aTrack,
   }
 }
 
+void MediaEngineRemoteVideoSource::ForgetTrack() {
+  LOG("{}", __PRETTY_FUNCTION__);
+  AssertIsOnOwningThread();
+
+  MOZ_ASSERT(mState == kStopped || mState == kAllocated);
+
+  MutexAutoLock lock(mMutex);
+  mTrack = nullptr;
+  mPrincipal = PRINCIPAL_HANDLE_NONE;
+}
+
 nsresult MediaEngineRemoteVideoSource::Start() {
   LOG("{}", __PRETTY_FUNCTION__);
   AssertIsOnOwningThread();
