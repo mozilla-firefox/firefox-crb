@@ -15,11 +15,16 @@
 #include "mozilla/layers/ScreenshotGrabber.h"
 #include "mozilla/webrender/RenderCompositor.h"
 
+#ifdef MOZ_WIDGET_ANDROID
+#  include "mozilla/webrender/GPUFrameFenceTracker.h"
+#endif
+
 namespace mozilla {
 
 namespace layers {
 class NativeLayerRootSnapshotter;
 class NativeLayerRoot;
+class NativeLayerRootAndroid;
 class NativeLayer;
 class SurfacePoolHandle;
 }  // namespace layers
@@ -145,6 +150,7 @@ class RenderCompositorLayerNative : public RenderCompositor {
 
 // RenderCompositorLayerNativeOGL is a layer compositor that exposes an
 // OpenGL framebuffer for the respective NativeLayer bound to each Surface.
+// On Android, the NativeLayerRoot is created by Create() instead of the widget.
 class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
  public:
   static UniquePtr<RenderCompositor> Create(
@@ -158,6 +164,37 @@ class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
   bool WaitForGPU() override;
 
   gl::GLContext* gl() const override { return mGL; }
+
+#ifdef MOZ_WIDGET_ANDROID
+  // Android presents the layers as ASurfaceControls. It renders the whole
+  // layer on every update and draws external surfaces into the content layer
+  // instead of giving them their own layer.
+  // BeginFrame() fails without an error while too many frames are in flight;
+  // NeedsRenderRetry() then asks for another attempt.
+  bool BeginFrame() override;
+  bool NeedsRenderRetry() const override { return mRetry; }
+  bool MakeCurrent() override;
+  void CancelFrame() override;
+  void Pause() override;
+  bool Resume() override;
+  bool IsPaused() override;
+  layers::WebRenderCompositor CompositorType() const override {
+    return layers::WebRenderCompositor::DRAW;
+  }
+  RenderedFrameId GetLastCompletedFrameId() override;
+  RenderedFrameId UpdateFrameId() override;
+  uint32_t GetMaxPartialPresentRects() override { return 0; }
+  bool RequestFullRender() override { return mRequestFullRender; }
+  bool SupportAsyncScreenshot() override { return false; }
+  void GetCompositorCapabilities(CompositorCapabilities* aCaps) override;
+  void GetWindowProperties(WindowProperties* aProperties) override;
+  void CompositorEndFrame() override;
+  void SetClearColor(wr::ColorF aColor) override;
+  // External surfaces are unsupported and fail the compositor.
+  void CreateExternalSurface(NativeSurfaceId aId, bool aIsOpaque) override;
+  void MaybeWaitingForPendingReadFence(RenderTextureHost* aTexture) override;
+  RefPtr<layers::Fence> GetAndResetReadFence() override;
+#endif
 
   void BindSwapChain(wr::NativeSurfaceId aId,
                      const wr::DeviceIntRect* aDirtyRects,
@@ -190,6 +227,34 @@ class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
   // Used to apply back-pressure in WaitForGPU().
   UniquePtr<BackPressureFences> mPreviousFrameDoneFences;
   UniquePtr<BackPressureFences> mThisFrameDoneFences;
+
+#ifdef MOZ_WIDGET_ANDROID
+  // Reports NEW_SURFACE to the RenderThread once, which recreates the
+  // compositor.
+  void ReportFailure();
+  bool CollectUnusedBuffersAndMakeCurrent();
+  bool CanBeginFrame();
+  bool WaitForAllGPUWork();
+  bool FailResume();
+
+  // BeginFrame() does not start a frame while this many are still in flight.
+  static constexpr size_t kMaxPendingGPUFrames = 3;
+
+  RefPtr<layers::NativeLayerRootAndroid> mAndroidRoot;
+  GPUFrameFenceTracker mGPUFrames;
+  // True until a frame is committed after Pause()/Resume(), since the window
+  // content is lost then.
+  bool mRequestFullRender = true;
+  // BeginFrame() failed temporarily; see NeedsRenderRetry().
+  bool mRetry = false;
+  // ReportFailure() was called, or the compositor is being destroyed.
+  bool mFailed = false;
+  // True between a successful BeginFrame() and DoSwap() or CancelFrame().
+  bool mFrameInProgress = false;
+  // Set by the first failed Resume() to let the widget replace the surface
+  // before the compositor is recreated.
+  bool mHandlingNewSurfaceError = false;
+#endif
 };
 
 }  // namespace wr
