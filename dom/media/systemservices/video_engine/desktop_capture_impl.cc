@@ -146,10 +146,10 @@ const char* DesktopCaptureImpl::CurrentDeviceName() const {
 }
 
 static std::unique_ptr<DesktopCapturer> CreateTabCapturer(
-    const DesktopCaptureOptions& options, DesktopCapturer::SourceId aSourceId,
+    const DesktopCaptureOptions& options, uint64_t aBrowserId,
     nsCOMPtr<nsISerialEventTarget> aCaptureThread) {
   std::unique_ptr<DesktopCapturer> capturer =
-      TabCapturerWebrtc::Create(aSourceId, std::move(aCaptureThread));
+      TabCapturerWebrtc::Create(aBrowserId, std::move(aCaptureThread));
   if (capturer && options.detect_updated_region()) {
     capturer =
         std::make_unique<DesktopCapturerDifferWrapper>(std::move(capturer));
@@ -158,9 +158,11 @@ static std::unique_ptr<DesktopCapturer> CreateTabCapturer(
   return capturer;
 }
 
+// aSourceId is used for screens and windows, aBrowserId for tabs. A browser id
+// is 64 bits wide and does not fit in a SourceId on every platform.
 static std::unique_ptr<DesktopCapturer> CreateDesktopCapturerAndThread(
     CaptureDeviceType aDeviceType, DesktopCapturer::SourceId aSourceId,
-    nsIThread** aOutThread) {
+    uint64_t aBrowserId, nsIThread** aOutThread) {
   DesktopCaptureOptions options = CreateDesktopCaptureOptions();
   auto ensureThread = [&]() {
     if (*aOutThread) {
@@ -240,7 +242,7 @@ static std::unique_ptr<DesktopCapturer> CreateDesktopCapturerAndThread(
     if (aDeviceType == CaptureDeviceType::Browser) {
       // XXX We don't capture cursors, so avoid the extra indirection layer. We
       // could also pass null for the pMouseCursorMonitor.
-      return CreateTabCapturer(options, aSourceId, ensureThread());
+      return CreateTabCapturer(options, aBrowserId, ensureThread());
     }
 
     return nullptr;
@@ -303,6 +305,24 @@ int32_t DesktopCaptureImpl::SetCaptureRotation(VideoRotation aRotation) {
 
 bool DesktopCaptureImpl::SetApplyRotation(bool aEnable) { return true; }
 
+template <typename T>
+static bool ParseUniqueId(const std::string& aUniqueId, T& aOutId) {
+  const char* end = aUniqueId.data() + aUniqueId.size();
+  auto [firstNoMatch, error] = std::from_chars(aUniqueId.data(), end, aOutId);
+  if (error == std::errc() && firstNoMatch == end) {
+    return true;
+  }
+  std::string errorMsg = error == std::errc::invalid_argument
+                             ? "Invalid value of mDeviceUniqueId."
+                         : error == std::errc::result_out_of_range
+                             ? "mDeviceUniqueIds value is out of range to cast."
+                             : "An unknown error has occurred.";
+  MOZ_ASSERT_UNREACHABLE("Error parsing mDeviceUniqueId.");
+  RTC_LOG(LS_ERROR) << "Attempting to parse mDeviceUniqueId returned an error: "
+                    << errorMsg;
+  return false;
+}
+
 int32_t DesktopCaptureImpl::StartCapture(
     const VideoCaptureCapability& aCapability) {
   RTC_DCHECK_RUN_ON(&mControlThreadChecker);
@@ -323,25 +343,15 @@ int32_t DesktopCaptureImpl::StartCapture(
     return 0;
   }
   DesktopCapturer::SourceId sourceId{};
-  auto [firstNoMatch, error] = std::from_chars(
-      mDeviceUniqueId.data(), mDeviceUniqueId.data() + mDeviceUniqueId.size(),
-      sourceId);
-  if (error != std::errc() ||
-      firstNoMatch != (mDeviceUniqueId.data() + mDeviceUniqueId.size())) {
-    std::string errorMsg =
-        error == std::errc::invalid_argument
-            ? "Invalid value of mDeviceUniqueId."
-        : error == std::errc::result_out_of_range
-            ? "mDeviceUniqueIds value is out of range to cast."
-            : "An unknown error has occurred.";
-    MOZ_ASSERT_UNREACHABLE("Error casting mDeviceUniqueId to SourceId.");
-    RTC_LOG(LS_ERROR)
-        << "Attempting to cast mDeviceUniqueId to SourceId returned an error: "
-        << errorMsg;
+  uint64_t browserId{};
+  const bool parsed = mDeviceType == CaptureDeviceType::Browser
+                          ? ParseUniqueId(mDeviceUniqueId, browserId)
+                          : ParseUniqueId(mDeviceUniqueId, sourceId);
+  if (!parsed) {
     return -1;
   }
   std::unique_ptr capturer = CreateDesktopCapturerAndThread(
-      mDeviceType, sourceId, getter_AddRefs(mCaptureThread));
+      mDeviceType, sourceId, browserId, getter_AddRefs(mCaptureThread));
 
   MOZ_ASSERT(!capturer == !mCaptureThread);
   if (!capturer) {

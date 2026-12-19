@@ -57,15 +57,15 @@ class CaptureFrameRequest {
 };
 
 TabCapturerWebrtc::TabCapturerWebrtc(
-    SourceId aSourceId, nsCOMPtr<nsISerialEventTarget> aCaptureThread)
-    : mBrowserId(aSourceId),
+    uint64_t aBrowserId, nsCOMPtr<nsISerialEventTarget> aCaptureThread)
+    : mBrowserId(aBrowserId),
       mMainThreadWorker(
           TaskQueue::Create(do_AddRef(GetMainThreadSerialEventTarget()),
                             "TabCapturerWebrtc::mMainThreadWorker")),
       mCallbackWorker(TaskQueue::Create(aCaptureThread.forget(),
                                         "TabCapturerWebrtc::mCallbackWorker")) {
   RTC_DCHECK_RUN_ON(&mControlChecker);
-  MOZ_ASSERT(aSourceId != 0);
+  MOZ_ASSERT(aBrowserId != 0);
   mCallbackChecker.Detach();
 
   LOG_FUNC();
@@ -73,9 +73,9 @@ TabCapturerWebrtc::TabCapturerWebrtc(
 
 // static
 std::unique_ptr<webrtc::DesktopCapturer> TabCapturerWebrtc::Create(
-    SourceId aSourceId, nsCOMPtr<nsISerialEventTarget> aCaptureThread) {
+    uint64_t aBrowserId, nsCOMPtr<nsISerialEventTarget> aCaptureThread) {
   return std::unique_ptr<webrtc::DesktopCapturer>(
-      new TabCapturerWebrtc(aSourceId, std::move(aCaptureThread)));
+      new TabCapturerWebrtc(aBrowserId, std::move(aCaptureThread)));
 }
 
 TabCapturerWebrtc::~TabCapturerWebrtc() {

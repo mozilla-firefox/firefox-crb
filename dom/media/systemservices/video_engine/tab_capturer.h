@@ -28,7 +28,7 @@ class TaskQueue;
 
 class TabCapturerWebrtc : public webrtc::DesktopCapturer {
  protected:
-  TabCapturerWebrtc(SourceId aSourceId,
+  TabCapturerWebrtc(uint64_t aBrowserId,
                     nsCOMPtr<nsISerialEventTarget> aCaptureThread);
   ~TabCapturerWebrtc();
 
@@ -37,7 +37,7 @@ class TabCapturerWebrtc : public webrtc::DesktopCapturer {
   friend class TabCapturedHandler;
 
   static std::unique_ptr<webrtc::DesktopCapturer> Create(
-      SourceId aSourceId, nsCOMPtr<nsISerialEventTarget> aCaptureThread);
+      uint64_t aBrowserId, nsCOMPtr<nsISerialEventTarget> aCaptureThread);
 
   TabCapturerWebrtc(const TabCapturerWebrtc&) = delete;
   TabCapturerWebrtc& operator=(const TabCapturerWebrtc&) = delete;
