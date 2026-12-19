@@ -104,11 +104,13 @@ class Registration extends PureComponent {
       ? Localized(
           {
             id: "serviceworker-worker-updated",
-            // XXX: $date should normally be a Date object, but we pass the timestamp as a
-            // workaround. See Bug 1465718. registration.lastUpdateTime is in microseconds,
-            // convert to a valid timestamp in milliseconds by dividing by 1000.
-            $date: registration.lastUpdateTime / 1000,
-            time: time({ className: "js-sw-updated" }),
+            vars: {
+              // XXX: $date should normally be a Date object, but we pass the timestamp as a
+              // workaround. See Bug 1465718. registration.lastUpdateTime is in microseconds,
+              // convert to a valid timestamp in milliseconds by dividing by 1000.
+              date: registration.lastUpdateTime / 1000,
+            },
+            elems: { time: time({ className: "js-sw-updated" }) },
           },
           p({ className: "registration__updated-time" })
         )
