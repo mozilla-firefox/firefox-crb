@@ -107,10 +107,7 @@ class NetworkLocationsForm extends PureComponent {
         role: "alert",
       },
       Localized(
-        {
-          id: errorMessageId,
-          "$host-value": errorHostValue,
-        },
+        { id: errorMessageId, vars: { "host-value": errorHostValue } },
         dom.p(
           {
             className: "technical-text",
