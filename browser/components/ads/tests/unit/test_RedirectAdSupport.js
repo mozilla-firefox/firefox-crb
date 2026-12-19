@@ -271,38 +271,32 @@ add_task(async function recordFiltering() {
   tearDown();
 });
 
-// Uses the real Remote Settings client, with no stub.
+// Uses the real Remote Settings client and the packaged dump, with no stub.
 add_task(async function realClient() {
   RedirectAdSupport._resetForTesting();
   await gClient.db.clear();
   Assert.equal(
     await RedirectAdSupport.supportsRedirectAds(),
-    false,
-    "False when the collection has no local data, no dump, and cannot sync"
+    true,
+    "True when the local database is empty and no listed add-on is active"
   );
 
-  await gClient.db.importChanges({}, Date.now(), []);
+  let ublock = await installAddon("uBlock0@raymondhill.net");
   Assert.equal(
     await RedirectAdSupport.supportsRedirectAds(),
-    true,
-    "The next call tries again, and a collection with no records gives true"
+    false,
+    "False with uBlock Origin, which the packaged dump lists"
   );
 
   RedirectAdSupport._resetForTesting();
-  await gClient.db.importChanges(
-    {},
-    Date.now(),
-    [{ id: "blocker", ...BLOCKER_RECORD }],
-    { clear: true }
-  );
-  let addon = await installAddon(BLOCKER_ID);
+  await gClient.db.importChanges({}, Date.now(), [], { clear: true });
   Assert.equal(
     await RedirectAdSupport.supportsRedirectAds(),
-    false,
-    "False when a listed add-on is active"
+    true,
+    "True when newer local data has no records"
   );
 
-  await addon.uninstall();
+  await ublock.uninstall();
   await gClient.db.clear();
   RedirectAdSupport._resetForTesting();
 });
