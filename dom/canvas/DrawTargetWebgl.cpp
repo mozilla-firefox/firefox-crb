@@ -166,10 +166,11 @@ StandaloneTexture::StandaloneTexture(const IntSize& aSize,
 DrawTargetWebgl::DrawTargetWebgl() = default;
 
 inline void SharedContextWebgl::ClearLastTexture(bool aFullClear) {
-  mLastTexture = nullptr;
   if (aFullClear) {
+    FlushLineBatch();
     mLastClipMask = nullptr;
   }
+  mLastTexture = nullptr;
 }
 
 // Attempts to clear the snapshot state. If the snapshot is only referenced by
@@ -242,6 +243,12 @@ SharedContextWebgl::~SharedContextWebgl() {
   if (mPathVertexBuffer) {
     RemoveUntrackedTextureMemory(mPathVertexBuffer);
     mPathVertexBuffer = nullptr;
+  }
+  if (mLineQuadBuffer) {
+    RemoveUntrackedTextureMemory(mLineQuadBuffer);
+  }
+  if (mLineInstanceBuffer) {
+    RemoveUntrackedTextureMemory(mLineInstanceBuffer);
   }
   ClearZeroBuffer();
   ClearUploadBuffer();
@@ -734,6 +741,7 @@ bool SharedContextWebgl::SetTarget(DrawTargetWebgl* aDT,
     return false;
   }
   if (aDT != mCurrentTarget || mTargetHandle != aHandle) {
+    FlushLineBatch();
     mCurrentTarget = aDT;
     mTargetHandle = aHandle;
     IntRect bounds;
@@ -766,6 +774,7 @@ bool SharedContextWebgl::SetTarget(DrawTargetWebgl* aDT,
 void SharedContextWebgl::SetClipRect(const Rect& aClipRect) {
   // Only invalidate the clip rect if it actually changes.
   if (!mClipAARect.IsEqualEdges(aClipRect)) {
+    FlushLineBatch();
     mClipAARect = aClipRect;
     // Store the integer-aligned bounds.
     mClipRect = RoundedOut(aClipRect);
@@ -774,6 +783,7 @@ void SharedContextWebgl::SetClipRect(const Rect& aClipRect) {
 
 bool SharedContextWebgl::SetClipMask(const RefPtr<WebGLTexture>& aTex) {
   if (mLastClipMask != aTex) {
+    FlushLineBatch();
     if (!mWebgl) {
       return false;
     }
@@ -915,6 +925,9 @@ bool DrawTargetWebgl::GenerateComplexClipMask() {
   }
   dt->SetTransform(Matrix::Translation(-mClipBounds.TopLeft()));
   dt->FillRect(Rect(mClipBounds), ColorPattern(DeviceColor(1, 1, 1, 1)));
+  // The pending lines still use the old clip. Flush before binding the upload
+  // texture, since short batches can change the binding on texture unit 0.
+  mSharedContext->FlushLineBatch();
   // Bind the clip mask for uploading. This is done on texture unit 0 so that
   // we can work around an Windows Intel driver bug. If done on texture unit 1,
   // the driver doesn't notice that the texture contents was modified. Force a
@@ -1043,6 +1056,7 @@ bool DrawTargetWebgl::ShouldClip() {
 
 void SharedContextWebgl::RestoreCurrentTarget(
     const RefPtr<WebGLTexture>& aClipMask) {
+  FlushLineBatch();
   if (!mCurrentTarget) {
     return;
   }
@@ -1121,6 +1135,7 @@ already_AddRefed<DrawTargetWebgl> DrawTargetWebgl::Create(
 }
 
 void* DrawTargetWebgl::GetNativeSurface(NativeSurfaceType aType) {
+  mSharedContext->FlushLineBatch();
   switch (aType) {
     case NativeSurfaceType::WEBGL_CONTEXT:
       // If the context is lost, then don't attempt to access it.
@@ -1177,6 +1192,7 @@ void SharedContextWebgl::InitTexParameters(WebGLTexture* aTex, bool aFilter) {
 // Copy the contents of the WebGL framebuffer into a WebGL texture.
 already_AddRefed<TextureHandle> SharedContextWebgl::CopySnapshot(
     const IntRect& aRect, TextureHandle* aHandle) {
+  FlushLineBatch();
   if (!mWebgl || mWebgl->IsContextLost()) {
     return nullptr;
   }
@@ -1290,6 +1306,9 @@ already_AddRefed<SourceSurface> DrawTargetWebgl::Snapshot() {
   // There's no valid Skia snapshot, so we need to get one from the WebGL
   // context.
   if (!mSnapshot) {
+    if (mSharedContext->IsCurrentTarget(this)) {
+      mSharedContext->FlushLineBatch();
+    }
     // Create a copy-on-write reference to this target.
     mSnapshot = new SourceSurfaceWebgl(this);
   }
@@ -1315,6 +1334,7 @@ bool SharedContextWebgl::ReadInto(uint8_t* aDstData, int32_t aDstStride,
                                   SurfaceFormat aFormat, const IntRect& aBounds,
                                   TextureHandle* aHandle,
                                   const RefPtr<WebGLBuffer>& aBuffer) {
+  FlushLineBatch();
   MOZ_ASSERT(aFormat == SurfaceFormat::B8G8R8A8 ||
              aFormat == SurfaceFormat::B8G8R8X8 ||
              aFormat == SurfaceFormat::A8);
@@ -1394,6 +1414,7 @@ static inline Maybe<int32_t> GetPBOStride(int32_t aWidth,
 
 already_AddRefed<WebGLBuffer> SharedContextWebgl::ReadSnapshotIntoPBO(
     SourceSurfaceWebgl* aOwner, TextureHandle* aHandle) {
+  FlushLineBatch();
   // Allocate a PBO, and read from the WebGL context into it.
   SurfaceFormat format = SurfaceFormat::UNKNOWN;
   IntRect bounds;
@@ -1451,6 +1472,7 @@ already_AddRefed<WebGLBuffer> SharedContextWebgl::ReadSnapshotIntoPBO(
 already_AddRefed<DataSourceSurface> SharedContextWebgl::ReadSnapshotFromPBO(
     const RefPtr<WebGLBuffer>& aBuffer, SurfaceFormat aFormat,
     const IntSize& aSize, uint8_t* aData, int32_t aStride) {
+  FlushLineBatch();
   // For an existing PBO where a readback has been initiated previously, create
   // a new data surface and copy the PBO's data into the data surface.
   auto pboStride = GetPBOStride(aSize.width, aFormat);
@@ -1578,6 +1600,7 @@ bool DrawTargetWebgl::MarkChanged() {
 }
 
 void DrawTargetWebgl::MarkSkiaChanged(bool aOverwrite) {
+  mSharedContext->FlushLineBatch();
   if (aOverwrite) {
     mSkiaValid = true;
     mSkiaLayer = false;
@@ -1607,6 +1630,7 @@ static inline bool SupportsLayering(const DrawOptions& aOptions) {
 }
 
 void DrawTargetWebgl::MarkSkiaChanged(const DrawOptions& aOptions) {
+  mSharedContext->FlushLineBatch();
   if (SupportsLayering(aOptions)) {
     if (!mSkiaValid) {
       // If the Skia context needs initialization, clear it and enable layering.
@@ -2062,6 +2086,148 @@ bool SharedContextWebgl::CreateShaders() {
     UniformData(LOCAL_GL_INT, mFilterProgramClipMask, Array<int32_t, 1>{1});
   }
   return true;
+}
+
+void SharedContextWebgl::CreateLineProgram() {
+  auto vsSource =
+      "#version 300 es\n"
+      "uniform vec2 u_viewport;\n"
+      "uniform vec4 u_clipbounds;\n"
+      "in vec3 a_vertex;\n"
+      "in vec4 a_xform;\n"
+      "in vec2 a_xlate;\n"
+      "in vec4 a_color;\n"
+      "out vec2 v_cliptc;\n"
+      "out vec4 v_clipdist;\n"
+      "out vec4 v_dist;\n"
+      "out float v_alpha;\n"
+      "flat out vec4 v_color;\n"
+      "void main() {\n"
+      "   vec2 scale = vec2(dot(a_xform.xy, a_xform.xy),\n"
+      "                     dot(a_xform.zw, a_xform.zw));\n"
+      "   vec2 invScale = inversesqrt(scale + 1.0e-6);\n"
+      "   scale *= invScale;\n"
+      "   vec2 extrude = a_vertex.xy +\n"
+      "                  invScale * (2.0 * a_vertex.xy - 1.0);\n"
+      "   vec2 vertex = a_xform.xy * extrude.x +\n"
+      "                 a_xform.zw * extrude.y +\n"
+      "                 a_xlate;\n"
+      "   gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
+      "   v_cliptc = vertex / u_viewport;\n"
+      "   v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
+      "                     u_clipbounds.zw - vertex);\n"
+      "   v_dist = vec4(extrude, 1.0 - extrude) * scale.xyxy + 0.5;\n"
+      "   v_alpha = min(a_vertex.z, min(scale.x, 1.0) * min(scale.y, 1.0));\n"
+      "   v_color = a_color;\n"
+      "}\n";
+  auto fsSource =
+      "#version 300 es\n"
+      "precision mediump float;\n"
+      "uniform sampler2D u_clipmask;\n"
+      "in highp vec2 v_cliptc;\n"
+      "in vec4 v_clipdist;\n"
+      "in vec4 v_dist;\n"
+      "in float v_alpha;\n"
+      "flat in vec4 v_color;\n"
+      "out vec4 out_FragColor;\n"
+      "void main() {\n"
+      "   float clip = texture(u_clipmask, v_cliptc).r;\n"
+      "   vec4 dist = min(v_dist, v_clipdist);\n"
+      "   dist.xy = min(dist.xy, dist.zw);\n"
+      "   float aa = clamp(min(dist.x, dist.y), 0.0, v_alpha);\n"
+      "   out_FragColor = clip * aa * v_color;\n"
+      "}\n";
+  RefPtr<WebGLShader> vsId = mWebgl->CreateShader(LOCAL_GL_VERTEX_SHADER);
+  mWebgl->ShaderSource(*vsId, vsSource);
+  mWebgl->CompileShader(*vsId);
+  if (!mWebgl->GetCompileResult(*vsId).success) {
+    return;
+  }
+  RefPtr<WebGLShader> fsId = mWebgl->CreateShader(LOCAL_GL_FRAGMENT_SHADER);
+  mWebgl->ShaderSource(*fsId, fsSource);
+  mWebgl->CompileShader(*fsId);
+  if (!mWebgl->GetCompileResult(*fsId).success) {
+    return;
+  }
+  RefPtr<WebGLProgram> program = mWebgl->CreateProgram();
+  mWebgl->AttachShader(*program, *vsId);
+  mWebgl->AttachShader(*program, *fsId);
+  mWebgl->BindAttribLocation(*program, 0, "a_vertex");
+  mWebgl->BindAttribLocation(*program, 1, "a_xform");
+  mWebgl->BindAttribLocation(*program, 2, "a_xlate");
+  mWebgl->BindAttribLocation(*program, 3, "a_color");
+  mWebgl->LinkProgram(*program);
+  if (!mWebgl->GetLinkResult(*program).success) {
+    return;
+  }
+  Maybe<uint32_t> viewport = GetUniformLocation(program, "u_viewport");
+  Maybe<uint32_t> clipBounds = GetUniformLocation(program, "u_clipbounds");
+  Maybe<uint32_t> clipMask = GetUniformLocation(program, "u_clipmask");
+  if (!viewport || !clipBounds || !clipMask) {
+    return;
+  }
+  RefPtr<WebGLVertexArray> lineVertexArray = mWebgl->CreateVertexArray();
+  RefPtr<WebGLBuffer> lineQuadBuffer = mWebgl->CreateBuffer();
+  RefPtr<WebGLBuffer> lineInstanceBuffer = mWebgl->CreateBuffer();
+  if (!lineVertexArray || !lineQuadBuffer || !lineInstanceBuffer) {
+    return;
+  }
+
+  mWebgl->BindVertexArray(lineVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, lineQuadBuffer.get());
+  mWebgl->BufferData(LOCAL_GL_ARRAY_BUFFER, sizeof(kRectVertexData),
+                     reinterpret_cast<const uint8_t*>(kRectVertexData),
+                     LOCAL_GL_STATIC_DRAW);
+  mWebgl->EnableVertexAttribArray(0);
+  webgl::VertAttribPointerDesc cornerDesc;
+  cornerDesc.channels = 3;
+  cornerDesc.type = LOCAL_GL_FLOAT;
+  cornerDesc.normalized = false;
+  mWebgl->VertexAttribPointer(0, cornerDesc);
+
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, lineInstanceBuffer.get());
+  mWebgl->UninitializedBufferData_SizeOnly(LOCAL_GL_ARRAY_BUFFER,
+                                           kMaxLineBatch * sizeof(LineInstance),
+                                           LOCAL_GL_DYNAMIC_DRAW);
+  struct AttribLayout {
+    uint8_t mChannels;
+    uint64_t mOffset;
+  };
+  static const AttribLayout layouts[] = {
+      {4, offsetof(LineInstance, mTransform)},
+      {2, offsetof(LineInstance, mTransform) + 4 * sizeof(float)},
+      {4, offsetof(LineInstance, mColor)},
+  };
+  for (uint32_t i = 0; i < std::size(layouts); i++) {
+    webgl::VertAttribPointerDesc desc;
+    desc.channels = layouts[i].mChannels;
+    desc.type = LOCAL_GL_FLOAT;
+    desc.normalized = false;
+    desc.byteStrideOrZero = sizeof(LineInstance);
+    desc.byteOffset = layouts[i].mOffset;
+    mWebgl->EnableVertexAttribArray(1 + i);
+    mWebgl->VertexAttribPointer(1 + i, desc);
+    mWebgl->VertexAttribDivisor(1 + i, 1);
+  }
+  mWebgl->BindVertexArray(mPathVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, mPathVertexBuffer.get());
+  if (lineQuadBuffer->ByteLength() != sizeof(kRectVertexData) ||
+      lineInstanceBuffer->ByteLength() !=
+          kMaxLineBatch * sizeof(LineInstance)) {
+    return;
+  }
+
+  mLineProgramViewport = viewport;
+  mLineProgramClipBounds = clipBounds;
+  mLineProgramClipMask = clipMask;
+  SetProgram(program);
+  UniformData(LOCAL_GL_INT, mLineProgramClipMask, Array<int32_t, 1>{1});
+  AddUntrackedTextureMemory(lineQuadBuffer);
+  AddUntrackedTextureMemory(lineInstanceBuffer);
+  mLineQuadBuffer = std::move(lineQuadBuffer);
+  mLineInstanceBuffer = std::move(lineInstanceBuffer);
+  mLineVertexArray = std::move(lineVertexArray);
+  mLineProgram = std::move(program);
 }
 
 void SharedContextWebgl::EnableScissor(const IntRect& aRect, bool aForce) {
@@ -2585,6 +2751,7 @@ bool SharedContextWebgl::UploadSurface(DataSourceSurface* aData,
                                        const IntPoint& aDstOffset, bool aInit,
                                        bool aZero,
                                        const RefPtr<WebGLTexture>& aTex) {
+  FlushLineBatch();
   webgl::TexUnpackBlobDesc texDesc = {LOCAL_GL_TEXTURE_2D};
   IntRect srcRect(aSrcRect);
   IntPoint dstOffset(aDstOffset);
@@ -2738,6 +2905,7 @@ bool SharedContextWebgl::UploadSurface(DataSourceSurface* aData,
 bool SharedContextWebgl::UploadSurfaceToHandle(
     const RefPtr<DataSourceSurface>& aData, const IntPoint& aSrcOffset,
     const RefPtr<TextureHandle>& aHandle, bool aZero) {
+  FlushLineBatch();
   BackingTexture* backing = aHandle->GetBackingTexture();
   RefPtr<WebGLTexture> tex = backing->GetWebGLTexture();
   if (mLastTexture != tex) {
@@ -2783,6 +2951,7 @@ bool SharedContextWebgl::UploadSurfaceToHandle(
 void SharedContextWebgl::BindAndInitRenderTex(const RefPtr<WebGLTexture>& aTex,
                                               SurfaceFormat aFormat,
                                               const IntSize& aSize) {
+  FlushLineBatch();
   mWebgl->BindTexture(LOCAL_GL_TEXTURE_2D, aTex);
   mWebgl->HintTexRenderTarget(LOCAL_GL_TEXTURE_2D);
   mWebgl->TexStorage(
@@ -2804,6 +2973,7 @@ void SharedContextWebgl::InitRenderTex(BackingTexture* aBacking) {
 }
 
 void SharedContextWebgl::ClearRenderTex(BackingTexture* aBacking) {
+  FlushLineBatch();
   if (!aBacking->IsInitialized()) {
     aBacking->MarkInitialized();
     // WebGL implicitly clears the backing texture the first time it is used.
@@ -2817,6 +2987,7 @@ void SharedContextWebgl::ClearRenderTex(BackingTexture* aBacking) {
 void SharedContextWebgl::BindScratchFramebuffer(TextureHandle* aHandle,
                                                 bool aInit,
                                                 const IntSize& aViewportSize) {
+  FlushLineBatch();
   BackingTexture* backing = aHandle->GetBackingTexture();
   if (aInit) {
     InitRenderTex(backing);
@@ -2849,6 +3020,7 @@ void SharedContextWebgl::BindScratchFramebuffer(TextureHandle* aHandle,
 already_AddRefed<TextureHandle> SharedContextWebgl::AllocateTextureHandle(
     DrawTargetWebgl* aDT, SurfaceFormat aFormat, const IntSize& aSize,
     bool aAllowShared, bool aRenderable, const WebGLTexture* aAvoid) {
+  FlushLineBatch();
   // Don't allow allocating textures bigger than the reported limit.
   if (size_t(std::max(aSize.width, aSize.height)) > mMaxTextureSize) {
     return nullptr;
@@ -3056,6 +3228,31 @@ void SharedContextWebgl::SetSolidColorProgram() {
   }
 }
 
+void SharedContextWebgl::SetSolidColorUniforms(
+    const Array<float, 6>& aTransform, const Array<float, 4>& aColor,
+    bool aAA) {
+  Array<float, 2> viewportData = {float(mViewportSize.width),
+                                  float(mViewportSize.height)};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
+                   mImageProgramUniformState.mViewport);
+
+  // Generated paths provide their own AA as vertex alpha.
+  Array<float, 1> aaData = {aAA ? 1.0f : 0.0f};
+  MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
+                   mImageProgramUniformState.mAA);
+
+  // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel boundary.
+  Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
+                              mClipAARect.XMost() + 0.5f,
+                              mClipAARect.YMost() + 0.5f};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
+                   mImageProgramUniformState.mClipBounds);
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, aTransform,
+                   mImageProgramUniformState.mTransform);
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, aColor,
+                   mImageProgramUniformState.mColor);
+}
+
 inline void SharedContextWebgl::DrawQuad() {
   mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLE_FAN, 0, 4, 1);
 }
@@ -3063,6 +3260,105 @@ inline void SharedContextWebgl::DrawQuad() {
 void SharedContextWebgl::DrawTriangles(const PathVertexRange& aRange) {
   mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLES, GLint(aRange.mOffset),
                               GLsizei(aRange.mLength), 1);
+}
+
+bool SharedContextWebgl::BatchLine(const Matrix& aRectXform,
+                                   const Pattern& aPattern,
+                                   const DrawOptions& aOptions) {
+  if (!StaticPrefs::gfx_canvas_accelerated_batch_lines()) {
+    return false;
+  }
+  if (!mLineProgramInit) {
+    mLineProgramInit = true;
+    CreateLineProgram();
+  }
+  if (!mLineProgram || aPattern.GetType() != PatternType::COLOR ||
+      aOptions.mCompositionOp != CompositionOp::OP_OVER ||
+      SupportsDrawOptions(aOptions) != SupportsDrawOptionsStatus::Yes ||
+      RequiresMultiStageBlend(aOptions)) {
+    return false;
+  }
+  if (mClipRect.IsEmpty()) {
+    return true;
+  }
+  Matrix rectXform = mCurrentTarget->GetTransform();
+  rectXform.PreMultiply(aRectXform);
+  DeviceColor color = PremultiplyColor(
+      static_cast<const ColorPattern&>(aPattern).mColor, aOptions.mAlpha);
+  if (color.a == 1.0f && !HasClipMask() &&
+      mClipAARect.IsEqualEdges(Rect(mClipRect))) {
+    // Large opaque rectangles are drawn as scissored clears instead.
+    if (Maybe<IntRect> intRect =
+            IsAlignedRect(true, rectXform, Rect(0, 0, 1, 1))) {
+      if (intRect->Area() >=
+          (mViewportSize.width / 2) * (mViewportSize.height / 2)) {
+        return false;
+      }
+    }
+  }
+  if (!mTargetHandle && !mCurrentTarget->MarkChanged()) {
+    return false;
+  }
+  mCurrentTarget->mProfile.OnUncachedDraw();
+  mLineBatch.push_back({{rectXform._11, rectXform._12, rectXform._21,
+                         rectXform._22, rectXform._31, rectXform._32},
+                        {color.b, color.g, color.r, color.a}});
+  if (mLineBatch.size() >= kMaxLineBatch) {
+    FlushLineBatchImpl();
+  }
+  return true;
+}
+
+void SharedContextWebgl::FlushLineBatchImpl() {
+  size_t count = mLineBatch.size();
+  if (!count) {
+    return;
+  }
+  if (!mWebgl || mWebgl->IsContextLost() || !mCurrentTarget || !mLineProgram) {
+    mLineBatch.clear();
+    return;
+  }
+  if (!mClipRect.Contains(IntRect(IntPoint(), mViewportSize))) {
+    EnableScissor(mClipRect);
+  } else {
+    DisableScissor();
+  }
+  SetBlendState(CompositionOp::OP_OVER);
+
+  if (count < kMinInstancedLines) {
+    SetSolidColorProgram();
+    for (const LineInstance& line : mLineBatch) {
+      SetSolidColorUniforms(line.mTransform, line.mColor, true);
+      DrawQuad();
+    }
+    mLineBatch.clear();
+    return;
+  }
+
+  SetProgram(mLineProgram);
+
+  Array<float, 2> viewportData = {float(mViewportSize.width),
+                                  float(mViewportSize.height)};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mLineProgramViewport, viewportData,
+                   mLineProgramUniformState.mViewport);
+  Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
+                              mClipAARect.XMost() + 0.5f,
+                              mClipAARect.YMost() + 0.5f};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mLineProgramClipBounds, clipData,
+                   mLineProgramUniformState.mClipBounds);
+
+  size_t bytes = count * sizeof(LineInstance);
+  mWebgl->BindVertexArray(mLineVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, mLineInstanceBuffer.get());
+  mWebgl->UninitializedBufferData_SizeOnly(LOCAL_GL_ARRAY_BUFFER,
+                                           kMaxLineBatch * sizeof(LineInstance),
+                                           LOCAL_GL_DYNAMIC_DRAW);
+  mWebgl->BufferSubData(LOCAL_GL_ARRAY_BUFFER, 0, bytes,
+                        (const uint8_t*)mLineBatch.data());
+  mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLE_FAN, 0, 4, GLsizei(count));
+  mWebgl->BindVertexArray(mPathVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, mPathVertexBuffer.get());
+  mLineBatch.clear();
 }
 
 // Common rectangle and pattern drawing function shared by many DrawTarget
@@ -3080,6 +3376,7 @@ bool SharedContextWebgl::DrawRectAccel(
     bool aTransformed, bool aClipped, bool aAccelOnly, bool aForceUpdate,
     const StrokeOptions* aStrokeOptions, const PathVertexRange* aVertexRange,
     const Matrix* aRectXform, uint8_t aBlendStage) {
+  FlushLineBatch();
   // If the rect or clip rect is empty, then there is nothing to draw.
   if (aRect.IsEmpty() || mClipRect.IsEmpty()) {
     return true;
@@ -3218,24 +3515,6 @@ bool SharedContextWebgl::DrawRectAccel(
       // solid color shader with supplied transform.
       SetSolidColorProgram();
 
-      Array<float, 2> viewportData = {float(mViewportSize.width),
-                                      float(mViewportSize.height)};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramViewport, viewportData,
-                       mImageProgramUniformState.mViewport);
-
-      // Generated paths provide their own AA as vertex alpha.
-      Array<float, 1> aaData = {aVertexRange ? 0.0f : 1.0f};
-      MaybeUniformData(LOCAL_GL_FLOAT, mImageProgramAA, aaData,
-                       mImageProgramUniformState.mAA);
-
-      // Offset the clip AA bounds by 0.5 to ensure AA falls to 0 at pixel
-      // boundary.
-      Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
-                                  mClipAARect.XMost() + 0.5f,
-                                  mClipAARect.YMost() + 0.5f};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramClipBounds, clipData,
-                       mImageProgramUniformState.mClipBounds);
-
       Array<float, 4> colorData = {color.b, color.g, color.r, color.a};
       Matrix xform(aRect.width, 0.0f, 0.0f, aRect.height, aRect.x, aRect.y);
       if (aTransformed) {
@@ -3243,11 +3522,7 @@ bool SharedContextWebgl::DrawRectAccel(
       }
       Array<float, 6> xformData = {xform._11, xform._12, xform._21,
                                    xform._22, xform._31, xform._32};
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mImageProgramTransform, xformData,
-                       mImageProgramUniformState.mTransform);
-
-      MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mImageProgramColor, colorData,
-                       mImageProgramUniformState.mColor);
+      SetSolidColorUniforms(xformData, colorData, !aVertexRange);
 
       // Finally draw the colored rectangle.
       if (aVertexRange) {
@@ -3645,6 +3920,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
                                     const DrawOptions& aOptions,
                                     RefPtr<TextureHandle>* aHandle,
                                     RefPtr<TextureHandle>* aTargetHandle) {
+  FlushLineBatch();
   if (!aTargetHandle && !mCurrentTarget->MarkChanged()) {
     return false;
   }
@@ -3833,6 +4109,7 @@ bool SharedContextWebgl::BlurRectPass(
     const DrawOptions& aOptions, Maybe<DeviceColor> aMaskColor,
     RefPtr<TextureHandle>* aHandle, RefPtr<TextureHandle>* aTargetHandle,
     bool aFilter) {
+  FlushLineBatch();
   IntPoint offset;
   SurfaceFormat format;
   IntRect bounds;
@@ -4034,6 +4311,7 @@ bool SharedContextWebgl::BlurRectAccel(
 // where scaling won't significantly impact resultant blur quality.
 already_AddRefed<SourceSurface> SharedContextWebgl::DownscaleBlurInput(
     SourceSurface* aSurface, const IntRect& aSourceRect, int aIters) {
+  FlushLineBatch();
   if (std::max(aSourceRect.width, aSourceRect.height) <= 1) {
     return nullptr;
   }
@@ -5102,6 +5380,7 @@ bool SharedContextWebgl::DrawWGRPath(
     const DrawOptions& aOptions, const StrokeOptions* aStrokeOptions,
     AAStrokeMode aAAStrokeMode, const Pattern& aPattern,
     const Point& aPatternOffset, const Maybe<DeviceColor>& aColor) {
+  FlushLineBatch();
   const PathSkia* pathSkia = static_cast<const PathSkia*>(aPath);
   const Matrix& currentTransform = mCurrentTarget->GetTransform();
   if (aEntry->GetVertexRange().IsValid()) {
@@ -5848,9 +6127,10 @@ bool DrawTargetWebgl::StrokeLineAccel(const Point& aStart, const Point& aEnd,
     Matrix lineXform(dirX.x, dirX.y, dirY.x, dirY.y, start.x - 0.5f * dirY.x,
                      start.y - 0.5f * dirY.y);
     if (PrepareContext() &&
-        mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
-                                      Nothing(), nullptr, true, true, true,
-                                      false, nullptr, nullptr, &lineXform)) {
+        (mSharedContext->BatchLine(lineXform, aPattern, aOptions) ||
+         mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
+                                       Nothing(), nullptr, true, true, true,
+                                       false, nullptr, nullptr, &lineXform))) {
       return true;
     }
   }
@@ -6669,6 +6949,7 @@ void SharedContextWebgl::CachePrefs() {
 
 // For use within CanvasRenderingContext2D, called on BorrowDrawTarget.
 void DrawTargetWebgl::BeginFrame(bool aInvalidContents) {
+  mSharedContext->FlushLineBatch();
   // Force resetting of target bindings in case state is somehow inconsistent.
   mSharedContext->ClearTarget();
   // If still rendering into the Skia target, switch back to the WebGL
@@ -6694,6 +6975,7 @@ void DrawTargetWebgl::BeginFrame(bool aInvalidContents) {
 
 // For use within CanvasRenderingContext2D, called on ReturnDrawTarget.
 void DrawTargetWebgl::EndFrame() {
+  mSharedContext->FlushLineBatch();
   if (StaticPrefs::gfx_canvas_accelerated_debug()) {
     // Draw a green rectangle in the upper right corner to indicate
     // acceleration.
@@ -6714,6 +6996,7 @@ bool DrawTargetWebgl::CopyToSwapChain(
     layers::TextureType aTextureType, layers::RemoteTextureId aId,
     layers::RemoteTextureOwnerId aOwnerId,
     layers::RemoteTextureOwnerClient* aOwnerClient) {
+  mSharedContext->FlushLineBatch();
   if (!mWebglValid && !FlushFromSkia()) {
     return false;
   }
@@ -6737,6 +7020,7 @@ bool DrawTargetWebgl::CopyToSwapChain(
 
 std::shared_ptr<gl::SharedSurface> SharedContextWebgl::ExportSharedSurface(
     layers::TextureType aTextureType, SourceSurface* aSurface) {
+  FlushLineBatch();
   RefPtr<WebGLTexture> tex = GetCompatibleSnapshot(aSurface, nullptr, false);
   if (!tex) {
     return nullptr;
@@ -6766,6 +7050,7 @@ std::shared_ptr<gl::SharedSurface> SharedContextWebgl::ExportSharedSurface(
 already_AddRefed<SourceSurface> SharedContextWebgl::ImportSurfaceDescriptor(
     DrawTargetWebgl* aDT, const layers::SurfaceDescriptor& aDesc,
     const IntSize& aSize, SurfaceFormat aFormat) {
+  FlushLineBatch();
   if (IsContextLost()) {
     return nullptr;
   }
