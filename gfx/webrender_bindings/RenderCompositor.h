@@ -47,6 +47,9 @@ class RenderCompositor {
   virtual ~RenderCompositor();
 
   virtual bool BeginFrame() = 0;
+  // True if BeginFrame() failed only temporarily and rendering should be
+  // retried.
+  virtual bool NeedsRenderRetry() const { return false; }
 
   // Optional handler in case the frame was aborted allowing the compositor
   // to clean up relevant resources if required.
@@ -143,6 +146,7 @@ class RenderCompositor {
   // Interface for wr::Compositor
   virtual void CompositorBeginFrame() {}
   virtual void CompositorEndFrame() {}
+  virtual void SetClearColor(wr::ColorF aColor) {}
   virtual void Bind(wr::NativeTileId aId, wr::DeviceIntPoint* aOffset,
                     uint64_t* aSurfaceHandle, wr::DeviceIntRect aDirtyRect,
                     wr::DeviceIntRect aValidRect) {}
