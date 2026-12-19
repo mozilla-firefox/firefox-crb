@@ -308,6 +308,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "AndroidImageConsumer.h",
         "AndroidImageReader.h",
         "AndroidSurfaceControl.h",
+        "SurfacePoolAndroid.h",
     ]
     UNIFIED_SOURCES += [
         "AndroidHardwareBuffer.cpp",
@@ -317,6 +318,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "apz/src/AndroidAPZ.cpp",
         "apz/src/AndroidFlingPhysics.cpp",
         "apz/src/AndroidVelocityTracker.cpp",
+        "SurfacePoolAndroid.cpp",
     ]
 
 UNIFIED_SOURCES += [
