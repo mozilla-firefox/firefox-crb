@@ -28,17 +28,17 @@ exports[`RegistrationListEmpty renders the expected snapshot 1`] = `
       />
     </Localized>
     <Localized
-      a={
-        <a
-          onClick={[Function]}
-        />
+      elems={
+        Object {
+          "a": <a
+            onClick={[Function]}
+          />,
+          "span": <a
+            onClick={[Function]}
+          />,
+        }
       }
       id="serviceworker-empty-suggestions2"
-      span={
-        <a
-          onClick={[Function]}
-        />
-      }
     >
       <p />
     </Localized>
