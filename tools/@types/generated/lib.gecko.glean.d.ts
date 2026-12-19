@@ -254,6 +254,13 @@ interface GleanImpl {
 
   smartWindow: {
     accumulatedTimeToFirstChunk: GleanEventWithExtras<{ chat_id?: string, context_length?: string|number, context_message_count?: string|number, duration?: string|number, location?: string, message_seq?: string|number, model?: string, model_request_count?: string|number, output_tokens?: string|number, request_id?: string, tool_call_count?: string|number, turn_index?: string|number }>;
+    actionsToolbarAutoSuggest: GleanBoolean;
+    actionsToolbarClick: GleanEventWithExtras<{ chat_id?: string, count?: string|number, id?: string, page_kind?: string, position?: string|number, source?: string, type?: string }>;
+    actionsToolbarEnabled: GleanBoolean;
+    actionsToolbarRequest: GleanEventWithExtras<{ automatic?: string|boolean, duration_ms?: string|number, flow_id?: string, page_kind?: string, prompt_version?: string, result?: string, skip_reason?: string, suggestions?: string|number }>;
+    actionsToolbarShown: GleanEventWithExtras<{ cached?: string|boolean, count?: string|number, ids?: string, page_kind?: string, sources?: string, types?: string }>;
+    actionsToolbarVisibility: GleanEventWithExtras<{ source?: string, visible?: string|boolean }>;
+    actionsToolbarVisible: GleanBoolean;
     addTabsClick: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number }>;
     addTabsSelection: GleanEventWithExtras<{ chat_id?: string, location?: string, mention_type?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number, tabs_selected?: string|number }>;
     agentActiveActions: Record<"monitor", GleanQuantity>;

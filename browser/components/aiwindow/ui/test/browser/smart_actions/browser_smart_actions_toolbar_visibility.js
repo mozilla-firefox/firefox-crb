@@ -16,6 +16,8 @@ describe("Smart actions toolbar in the toolbar menu", () => {
 
   it("hides from its options and shows again from the toolbar menu", async () => {
     await waitForSuggestButton(page.win);
+    Services.fog.testResetFOG();
+
     const menu = await openOptions(
       page.win,
       page.win.document.getElementById("smart-actions-toolbar-options")
@@ -43,6 +45,16 @@ describe("Smart actions toolbar in the toolbar menu", () => {
     await chooseVisibility(await openToolbarMenu(page.win, reload), "always");
     Assert.ok(Services.prefs.getBoolPref(VISIBLE_PREF), "Set to always show");
     await waitForSuggestButton(page.win);
+    Assert.deepEqual(
+      Glean.smartWindow.actionsToolbarVisibility
+        .testGetValue()
+        ?.map(({ extra }) => extra),
+      [
+        { source: "options_menu", visible: "false" },
+        { source: "toolbar_menu", visible: "true" },
+      ],
+      "Each choice is recorded with the menu it was made from"
+    );
   });
 
   it("offers Show Suggestions on right-click", async () => {
