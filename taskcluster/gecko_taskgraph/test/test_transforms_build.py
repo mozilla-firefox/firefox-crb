@@ -4,12 +4,16 @@
 
 import pytest
 from mozunit import main
+from taskcluster.exceptions import TaskclusterRestFailure
 
 from gecko_taskgraph.test.conftest import FakeParameters
 from gecko_taskgraph.transforms.build import (
     collapse_unified_builds,
     disable_clang_plugins,
+    find_bolt_profile_task,
+    find_previous_bolt_profile_task,
     resolve_keyed_by_project,
+    use_bolt_profile,
     use_profile_data,
 )
 from gecko_taskgraph.transforms.build import use_artifact as use_artifact_transform
@@ -296,6 +300,146 @@ def test_resolve_keyed_by_project_keeps_unkeyed_null(run_transform):
         params=FakeParameters({"project": "mozilla-central"}),
     )
     assert job == {"name": "searchfox", "optimization": None}
+
+
+BOLT_INDEX = "gecko.v2.mozilla-central.revision.abcdef.firefox.linux64-bolt-profile"
+NOT_FOUND = TaskclusterRestFailure("Indexed task not found", None, status_code=404)
+
+
+def run_use_bolt_profile(
+    run_transform,
+    monkeypatch,
+    use_bolt_profile_value,
+    find_task_id,
+    get_artifact=None,
+    project="mozilla-central",
+    name=None,
+    bolt_profile_of=None,
+    **attributes,
+):
+    find_bolt_profile_task.cache_clear()
+    find_previous_bolt_profile_task.cache_clear()
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.find_task_id", find_task_id)
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.get_artifact", get_artifact)
+    build = linux_build()
+    if name:
+        build["name"] = name
+    if bolt_profile_of:
+        build["bolt-profile-of"] = bolt_profile_of
+    build["attributes"].update(attributes)
+    build["use-bolt-profile"] = use_bolt_profile_value
+    [job] = run_transform(
+        use_bolt_profile,
+        [build],
+        kind="build",
+        params=FakeParameters({"project": project, "pushlog_id": "100"}),
+    )
+    assert "use-bolt-profile" not in job
+    return job["worker"]["env"].get("MOZ_BOLT_PROFILE_TASK_ID")
+
+
+def test_use_bolt_profile_index(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform, monkeypatch, BOLT_INDEX, lambda path: "abc"
+    )
+    assert task_id == "abc"
+
+
+def test_use_bolt_profile_missing_index(run_transform, monkeypatch):
+    def find_task_id(path):
+        raise NOT_FOUND
+
+    assert (
+        run_use_bolt_profile(run_transform, monkeypatch, BOLT_INDEX, find_task_id) == ""
+    )
+
+
+def test_use_bolt_profile_index_error(run_transform, monkeypatch):
+    def find_task_id(path):
+        raise TaskclusterRestFailure("Internal error", None, status_code=500)
+
+    with pytest.raises(TaskclusterRestFailure):
+        run_use_bolt_profile(run_transform, monkeypatch, BOLT_INDEX, find_task_id)
+
+
+def previous_pushes(graphs):
+    """Fake find_task_id and get_artifact for the decision tasks of `graphs`,
+    which maps pushlog ids to the label-to-taskid of their graph."""
+
+    def find_task_id(path):
+        pushlog_id = int(path.split(".")[4])
+        assert (
+            path == f"test-domain.v2.mozilla-central.pushlog-id.{pushlog_id}.decision"
+        )
+        if pushlog_id not in graphs:
+            raise NOT_FOUND
+        return f"decision-{pushlog_id}"
+
+    def get_artifact(task_id, path):
+        assert path == "public/label-to-taskid.json"
+        return graphs[int(task_id.removeprefix("decision-"))]
+
+    return find_task_id, get_artifact
+
+
+@pytest.mark.parametrize(
+    "graphs,expected",
+    (
+        pytest.param({99: {"bolt-profile-linux64/opt": "p99"}}, "p99", id="previous"),
+        pytest.param(
+            {
+                99: {"build-linux64/opt": "b99"},
+                97: {"bolt-profile-linux64/opt": "p97"},
+            },
+            "p97",
+            id="older",
+        ),
+        pytest.param({94: {"bolt-profile-linux64/opt": "p94"}}, "", id="too-old"),
+        pytest.param({100: {"bolt-profile-linux64/opt": "p100"}}, "", id="current"),
+    ),
+)
+def test_use_bolt_profile_previous_push(run_transform, monkeypatch, graphs, expected):
+    task_id = run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        {"by-project": {"mozilla-central": "previous-push", "default": None}},
+        *previous_pushes(graphs),
+    )
+    assert task_id == expected
+
+
+def test_use_bolt_profile_reproduced(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        "previous-push",
+        *previous_pushes({99: {"bolt-profile-linux64/opt": "p99"}}),
+        name="linux64-reproduced/opt",
+        bolt_profile_of="linux64/opt",
+    )
+    assert task_id == "p99"
+
+
+def test_use_bolt_profile_other_project(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        {"by-project": {"mozilla-central": "previous-push", "default": None}},
+        *previous_pushes({99: {"bolt-profile-linux64/opt": "p99"}}),
+        project="autoland",
+    )
+    assert task_id is None
+
+
+def test_use_bolt_profile_artifact_build(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        BOLT_INDEX,
+        lambda path: "abc",
+        **{"artifact-build": True},
+    )
+    assert task_id is None
 
 
 @pytest.mark.parametrize(
