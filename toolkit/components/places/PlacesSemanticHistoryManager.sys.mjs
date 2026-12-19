@@ -129,6 +129,29 @@ XPCOMUtils.defineLazyPreferenceGetter(
 
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
+  "similarityFrecencyReranking",
+  "places.semanticHistory.similarityFrecencyReranking.enabled",
+  false
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "rerankCandidates",
+  "places.semanticHistory.similarityFrecencyReranking.candidates",
+  10
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "rerankSimilarityWeight",
+  "places.semanticHistory.similarityFrecencyReranking.similarityWeight",
+  "0.5",
+  null,
+  val => parseFloat(val)
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
   "distanceThresholdMax",
   "places.semanticHistory.distanceThresholdMax",
   "",
@@ -176,6 +199,12 @@ const MIN_TITLE_LENGTH = 4;
 
 const DEFAULT_QUERY_OVERSAMPLE = 50;
 const MAX_QUERY_RESULTS = 2;
+const MAX_RERANK_CANDIDATES = 100;
+// Minimum frecency range, in days above today, used to normalize frecency when
+// reranking. This is the frecency of a page with a single medium weight visit
+// today: 30 * log2(50), with the default half-life of 30 days.
+const MIN_FRECENCY_RANGE_DAYS = 169;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
  * PlacesSemanticHistoryManager manages the semantic.sqlite database and provides helper
@@ -1030,6 +1059,68 @@ class PlacesSemanticHistoryManager {
   }
 
   /**
+   * Number of nearest neighbors fetched from the database before picking the
+   * final results.
+   *
+   * @returns {number}
+   */
+  #getCandidatesCount() {
+    if (!lazy.similarityFrecencyReranking) {
+      return MAX_QUERY_RESULTS;
+    }
+    let count = lazy.rerankCandidates;
+    if (!Number.isInteger(count)) {
+      return MAX_QUERY_RESULTS;
+    }
+    return Math.min(MAX_RERANK_CANDIDATES, Math.max(MAX_QUERY_RESULTS, count));
+  }
+
+  /**
+   * Scores each result as a weighted sum of its similarity (1 - cosine
+   * distance) and its normalized frecency, then returns the top
+   * MAX_QUERY_RESULTS by score. Ties keep the original distance order.
+   *
+   * Page frecency is stored as the day on which the page's decaying score
+   * would drop to 1, so frecency minus today is the logarithm of the current
+   * score, in days. It is normalized linearly between 0 (score decayed to 1)
+   * and the most frecent page in the profile, then clipped to 0-1.
+   *
+   * @param {OpenedConnection} conn
+   * @param {object[]} results
+   *   Results sorted by ascending distance.
+   * @returns {Promise<object[]>}
+   */
+  async #rerankBySimilarityAndFrecency(conn, results) {
+    let similarityWeight = lazy.rerankSimilarityWeight;
+    if (!Number.isFinite(similarityWeight)) {
+      similarityWeight = 0.5;
+    }
+    similarityWeight = Math.min(1, Math.max(0, similarityWeight));
+
+    // This is a single lookup on moz_places_frecencyindex, so it's fast.
+    let rows = await conn.executeCached(
+      `SELECT MAX(frecency) AS max_frecency FROM moz_places`
+    );
+    let today = Date.now() / MS_PER_DAY;
+    let maxFrecency = rows[0]?.getResultByName("max_frecency") ?? 0;
+    let range = Math.max(maxFrecency - today, MIN_FRECENCY_RANGE_DAYS);
+
+    for (let result of results) {
+      let similarity = Math.min(1, Math.max(0, 1 - result.distance));
+      let normalizedFrecency = Math.min(
+        1,
+        Math.max(0, (result.frecency - today) / range)
+      );
+      result.score =
+        similarityWeight * similarity +
+        (1 - similarityWeight) * normalizedFrecency;
+    }
+    return results
+      .toSorted((a, b) => b.score - a.score)
+      .slice(0, MAX_QUERY_RESULTS);
+  }
+
+  /**
    * Executes an inference operation using the ML engine.
    *
    * This runs the engine's inference pipeline on the provided request and
@@ -1045,7 +1136,7 @@ class PlacesSemanticHistoryManager {
   async infer(queryContext) {
     return this.#inferWith(
       queryContext.searchString,
-      async (conn, vector, { distanceThreshold }) => {
+      async (conn, vector, { limit, distanceThreshold }) => {
         await conn.execute(
           `INSERT INTO vec_history(vec_history) VALUES(:cmd)`,
           { cmd: `oversample=${DEFAULT_QUERY_OVERSAMPLE}` }
@@ -1058,7 +1149,7 @@ class PlacesSemanticHistoryManager {
             FROM vec_history_mapping
             JOIN vec_history USING (rowid)
             WHERE embedding MATCH (:vector)
-            AND k=${MAX_QUERY_RESULTS}
+            AND k=${limit}
             ORDER BY distance
           ),
           scored AS (
@@ -1121,7 +1212,7 @@ class PlacesSemanticHistoryManager {
     // include any page from the domain.
     return this.#inferWith(
       searchText,
-      (queryConn, vector, { distanceThreshold }) =>
+      (queryConn, vector, { limit, distanceThreshold }) =>
         queryConn.executeCached(
           `
           SELECT * FROM (
@@ -1139,7 +1230,7 @@ class PlacesSemanticHistoryManager {
           )
           WHERE distance <= :distanceThreshold
           ORDER BY distance
-          LIMIT ${MAX_QUERY_RESULTS}
+          LIMIT ${limit}
           `,
           { vector, reversedHost, distanceThreshold }
         )
@@ -1147,12 +1238,15 @@ class PlacesSemanticHistoryManager {
   }
 
   /**
-   * Embeds a search text and runs a query to find the closest pages.
+   * Embeds a search text and runs a query to find the closest pages. When
+   * similarity-frecency reranking is enabled, more candidates are fetched and
+   * the best ones are picked by `#rerankBySimilarityAndFrecency`.
    *
    * @param {string} searchText
-   * @param {(conn: object, vector: any, options: {distanceThreshold: number}) => Promise<mozIStorageRow[]>} query
-   *   Runs the query, binding `vector` to the embedding of `searchText` and
-   *   returning rows within `distanceThreshold`.
+   * @param {(conn: object, vector: any, options: {limit: number, distanceThreshold: number}) => Promise<mozIStorageRow[]>} query
+   *   Runs the query, binding `vector` to the embedding of `searchText`,
+   *   returning at most `limit` rows within `distanceThreshold`, sorted by
+   *   ascending distance.
    * @returns {Promise<object>}
    */
   async #inferWith(searchText, query) {
@@ -1173,11 +1267,12 @@ class PlacesSemanticHistoryManager {
 
     let metrics = tensor.metrics;
 
+    let limit = this.#getCandidatesCount();
     let conn = await this.getConnection();
     let rows = await query(
       conn,
       lazy.PlacesUtils.tensorToSQLBindable(tensor.values[0]),
-      { distanceThreshold: this.getDistanceThreshold(searchText.length) }
+      { limit, distanceThreshold: this.getDistanceThreshold(searchText.length) }
     );
 
     for (let row of rows) {
@@ -1189,6 +1284,10 @@ class PlacesSemanticHistoryManager {
         frecency: row.getResultByName("frecency"),
         lastVisit: row.getResultByName("last_visit_date"),
       });
+    }
+
+    if (limit > MAX_QUERY_RESULTS) {
+      results = await this.#rerankBySimilarityAndFrecency(conn, results);
     }
 
     // Add a duration marker, representing a span of time, with some additional text

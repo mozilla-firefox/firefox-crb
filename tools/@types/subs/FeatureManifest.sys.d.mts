@@ -591,6 +591,30 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
+            semanticHistorySimilarityFrecencyReranking: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
+            semanticHistoryRerankCandidates: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
+            semanticHistoryRerankSimilarityWeight: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
             semanticHistorySmartwindowDistanceThreshold: {
                 type: string;
                 setPref: {
