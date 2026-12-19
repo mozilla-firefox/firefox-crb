@@ -25,6 +25,7 @@
 #include "mozilla/Sprintf.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/dom/BindingDeclarations.h"
+#include "mozilla/dom/DOMMozPromiseRequestHolder.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/File.h"
@@ -245,6 +246,11 @@ struct DeviceState {
   // MainThread only.
   bool mOffWhileDisabled = false;
 
+  // true while mDevice is being replaced by a device for another tab. The
+  // replacement then owns stopping and deallocating the device.
+  // MainThread only.
+  bool mReplaceInProgress = false;
+
   // Timer triggered by a MediaStreamTrackSource signaling that all tracks got
   // disabled. When the timer fires we initiate Stop()ing mDevice.
   // If set we allow dynamically stopping and starting mDevice.
@@ -252,9 +258,11 @@ struct DeviceState {
   const RefPtr<MediaTimer<TimeStamp>> mDisableTimer =
       new MediaTimer<TimeStamp>();
 
-  // The underlying device we keep state for. Always non-null.
-  // Threadsafe access, but see method declarations for individual constraints.
-  const RefPtr<LocalMediaDevice> mDevice;
+  // The underlying device we keep state for. Always non-null. Replaced when a
+  // tab capture switches to another tab, so MainThread only. The device itself
+  // has threadsafe access, but see method declarations for individual
+  // constraints.
+  RefPtr<LocalMediaDevice> mDevice;
 
   // The MediaStreamTrackSource for any tracks (original and clones) originating
   // from this device. Always non-null. Threadsafe access, but see method
@@ -372,6 +380,8 @@ GetPersistentPermissions(uint64_t aWindowId) {
  * only from main thread, to ensure that garbage- and cycle-collected objects
  * don't hold a reference to it during late shutdown.
  */
+struct DeviceReplacement;
+
 class DeviceListener : public SupportsWeakPtr {
  public:
   typedef MozPromise<bool /* aIgnored */, RefPtr<MediaMgrError>, false>
@@ -481,6 +491,26 @@ class DeviceListener : public SupportsWeakPtr {
   void MuteOrUnmuteCamera(bool aMute);
   void MuteOrUnmuteMicrophone(bool aMute);
 
+  /**
+   * Whether the device can be replaced now: it is allocated, not stopped, and
+   * no other replacement is running.
+   */
+  bool CanReplaceDevice() const;
+
+  /**
+   * Starts replacing the device with aNewDevice, which captures another tab,
+   * and returns what ReplaceDevicesOnMediaThread needs to do so. Until
+   * FinishReplaceDevice() is called, Stop() leaves the device alone.
+   */
+  DeviceReplacement BeginReplaceDevice(RefPtr<LocalMediaDevice> aNewDevice);
+
+  /**
+   * Adopts the new device if aReplacement was carried out. The track and its
+   * source stay. If starting the new device failed, or we were stopped in the
+   * meantime, this stops and deallocates the device we end up with.
+   */
+  void FinishReplaceDevice(const DeviceReplacement& aReplacement);
+
   LocalMediaDevice* GetDevice() const {
     return mDeviceState ? mDeviceState->mDevice.get() : nullptr;
   }
@@ -545,6 +575,33 @@ class DeviceListener : public SupportsWeakPtr {
 
   MediaEventListener mCaptureEndedListener;
 };
+
+/**
+ * One DeviceListener's part in switching a tab capture to another tab. Created
+ * on main thread by DeviceListener::BeginReplaceDevice(), carried out on the
+ * media thread by ReplaceDevicesOnMediaThread(), and handed back to
+ * DeviceListener::FinishReplaceDevice() on main thread.
+ */
+struct DeviceReplacement {
+  RefPtr<DeviceListener> mListener;
+  RefPtr<LocalMediaDevice> mOldDevice;
+  RefPtr<LocalMediaDevice> mNewDevice;
+  RefPtr<MediaTrack> mTrack;
+  PrincipalHandle mPrincipal;
+  bool mStartDevice = false;
+  // true once mOldDevice is deallocated and mNewDevice has mTrack.
+  bool mReplaced = false;
+  // The result of starting mNewDevice, if mReplaced and mStartDevice.
+  nsresult mStartResult = NS_OK;
+};
+
+struct DeviceReplacementResult {
+  nsTArray<DeviceReplacement> mReplacements;
+  // The result of allocating the new devices. On failure nothing was replaced.
+  nsresult mAllocateResult = NS_OK;
+};
+using DeviceReplacementPromise =
+    MozPromise<DeviceReplacementResult, nsresult, true>;
 
 /**
  * This class represents a WindowID and handles all MediaTrackListeners
@@ -731,6 +788,26 @@ class GetUserMediaWindowListener {
 
   void StopRawID(const nsString& removedDeviceID);
 
+  /**
+   * Makes every tab capture of the tab aOldRawID, clones included, capture
+   * the tab of aNewDevice instead, keeping their tracks.
+   *
+   * Resolves once they all do. Rejects without changing anything if there is
+   * no such capture, if one of them is not allocated yet, or if a new device
+   * cannot be allocated, e.g. for lack of permission. Rejects after ending the
+   * affected track if a new device cannot be started.
+   */
+  RefPtr<GenericNonExclusivePromise> ReplaceBrowserSource(
+      const nsString& aOldRawID, const RefPtr<LocalMediaDevice>& aNewDevice);
+
+  /**
+   * The promise of the ReplaceBrowserSource() call that is running, if any.
+   */
+  GenericNonExclusivePromise* PendingReplace() const {
+    MOZ_ASSERT(NS_IsMainThread());
+    return mPendingReplace;
+  }
+
   void MuteOrUnmuteCameras(bool aMute);
   void MuteOrUnmuteMicrophones(bool aMute);
 
@@ -825,6 +902,9 @@ class GetUserMediaWindowListener {
   // per-microphone UA muting is not supported.
   bool mCamerasAreMuted = false;
   bool mMicrophonesAreMuted = false;
+
+  // Set while ReplaceBrowserSource() is running. MainThread only.
+  RefPtr<GenericNonExclusivePromise> mPendingReplace;
 };
 
 class LocalTrackSource : public MediaStreamTrackSource {
@@ -4326,6 +4406,94 @@ MediaManager::SanitizeDeviceIds(int64_t aSinceWhen) {
   return NS_OK;
 }
 
+NS_IMETHODIMP
+MediaManager::ReplaceBrowserSource(uint64_t aWindowId, uint64_t aOldBrowserId,
+                                   uint64_t aNewBrowserId, JSContext* aCx,
+                                   dom::Promise** aPromise) {
+  MOZ_ASSERT(NS_IsMainThread());
+  LOG("{}: windowId={}, oldBrowserId={}, newBrowserId={}", __FUNCTION__,
+      aWindowId, aOldBrowserId, aNewBrowserId);
+
+  nsIGlobalObject* global = xpc::CurrentNativeGlobal(aCx);
+  if (NS_WARN_IF(!global)) {
+    return NS_ERROR_UNEXPECTED;
+  }
+  ErrorResult rv;
+  RefPtr<dom::Promise> promise = dom::Promise::Create(global, rv);
+  if (NS_WARN_IF(rv.Failed())) {
+    return rv.StealNSResult();
+  }
+
+  RefPtr<nsGlobalWindowInner> window =
+      nsGlobalWindowInner::GetInnerWindowWithId(aWindowId);
+  if (!window || !GetWindowListener(aWindowId)) {
+    promise->MaybeReject(NS_ERROR_NOT_AVAILABLE);
+    promise.forget(aPromise);
+    return NS_OK;
+  }
+  if (aOldBrowserId == aNewBrowserId) {
+    promise->MaybeResolveWithUndefined();
+    promise.forget(aPromise);
+    return NS_OK;
+  }
+
+  // Tab capture devices have the browser id as raw id.
+  nsString oldRawId;
+  oldRawId.AppendInt(aOldBrowserId);
+  nsString newRawId;
+  newRawId.AppendInt(aNewBrowserId);
+
+  auto holder =
+      MakeRefPtr<dom::DOMMozPromiseRequestHolder<GenericNonExclusivePromise>>(
+          global);
+  // Enumerating finds the device for the new tab, or tells us there is no such
+  // tab.
+  EnumerateDevicesImpl(
+      window,
+      CreateEnumerationParams(MediaSourceEnum::Browser, MediaSourceEnum::Other,
+                              EnumerationFlag::ChromeCaller))
+      ->Then(
+          GetMainThreadSerialEventTarget(), __func__,
+          [self = RefPtr(this), aWindowId, oldRawId,
+           newRawId](RefPtr<LocalMediaDeviceSetRefCnt> aDevices) {
+            RefPtr<GetUserMediaWindowListener> listener =
+                self->GetWindowListener(aWindowId);
+            if (!listener) {
+              return GenericNonExclusivePromise::CreateAndReject(
+                  NS_ERROR_NOT_AVAILABLE, __func__);
+            }
+            for (const auto& device : *aDevices) {
+              if (device->GetMediaSource() == MediaSourceEnum::Browser &&
+                  newRawId.Equals(device->RawID())) {
+                return listener->ReplaceBrowserSource(oldRawId, device);
+              }
+            }
+            LOG("ReplaceBrowserSource: no tab capture device with raw id {}",
+                NS_ConvertUTF16toUTF8(newRawId).get());
+            return GenericNonExclusivePromise::CreateAndReject(
+                NS_ERROR_NOT_AVAILABLE, __func__);
+          },
+          [](RefPtr<MediaMgrError>&& aError) {
+            return GenericNonExclusivePromise::CreateAndReject(
+                NS_ERROR_NOT_AVAILABLE, __func__);
+          })
+      ->Then(
+          GetMainThreadSerialEventTarget(), __func__,
+          [promise, holder](
+              const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
+            holder->Complete();
+            if (aValue.IsResolve()) {
+              promise->MaybeResolveWithUndefined();
+            } else {
+              promise->MaybeReject(aValue.RejectValue());
+            }
+          })
+      ->Track(*holder);
+
+  promise.forget(aPromise);
+  return NS_OK;
+}
+
 void MediaManager::StopScreensharing(uint64_t aWindowID) {
   // We need to stop window/screensharing for all streams in this innerwindow.
 
@@ -4645,7 +4813,7 @@ void DeviceListener::Stop() {
 
     mDeviceState->mTrackSource->Stop();
 
-    if (mDeviceState->mAllocated) {
+    if (mDeviceState->mAllocated && !mDeviceState->mReplaceInProgress) {
       MediaManager::Dispatch(NewTaskFrom([device = mDeviceState->mDevice]() {
         device->Stop();
         device->Deallocate();
@@ -5000,6 +5168,17 @@ RefPtr<DeviceListener::DeviceListenerPromise> DeviceListener::ApplyConstraints(
     return DeviceListenerPromise::CreateAndResolve(false, __func__);
   }
 
+  if (mDeviceState->mReplaceInProgress) {
+    LOG("DeviceListener {} applyConstraints waits for the device replacement",
+        fmt::ptr(this));
+    return mWindowListener->PendingReplace()->Then(
+        GetMainThreadSerialEventTarget(), __func__,
+        [self = RefPtr(this), aConstraints,
+         aCallerType](const GenericNonExclusivePromise::ResolveOrRejectValue&) {
+          return self->ApplyConstraints(aConstraints, aCallerType);
+        });
+  }
+
   return InvokeAsync(
       mgr->mMediaThread, __func__,
       [device = mDeviceState->mDevice, aConstraints, prefs = mgr->mPrefs,
@@ -5038,8 +5217,210 @@ RefPtr<DeviceListener::DeviceListenerPromise> DeviceListener::ApplyConstraints(
       });
 }
 
+bool DeviceListener::CanReplaceDevice() const {
+  MOZ_ASSERT(NS_IsMainThread());
+  return !mStopped && mDeviceState && !mDeviceState->mStopped &&
+         mDeviceState->mAllocated && !mDeviceState->mReplaceInProgress;
+}
+
+DeviceReplacement DeviceListener::BeginReplaceDevice(
+    RefPtr<LocalMediaDevice> aNewDevice) {
+  MOZ_ASSERT(NS_IsMainThread());
+  MOZ_ASSERT(CanReplaceDevice());
+  DeviceState& state = *mDeviceState;
+  MOZ_ASSERT(!state.mOffWhileDisabled, "Not supported for tab capture");
+
+  LOG("DeviceListener {} replacing device {} with {}", fmt::ptr(this),
+      fmt::ptr(state.mDevice.get()), fmt::ptr(aNewDevice.get()));
+
+  state.mReplaceInProgress = true;
+  return {.mListener = this,
+          .mOldDevice = state.mDevice,
+          .mNewDevice = std::move(aNewDevice),
+          .mTrack = state.mTrackSource->mTrack,
+          .mPrincipal = GetPrincipalHandle(),
+          .mStartDevice = !state.mOffWhileDisabled ||
+                          (!state.mDeviceMuted && state.mDeviceEnabled)};
+}
+
+void DeviceListener::FinishReplaceDevice(
+    const DeviceReplacement& aReplacement) {
+  MOZ_ASSERT(NS_IsMainThread());
+  DeviceState& state = *mDeviceState;
+  MOZ_ASSERT(state.mReplaceInProgress);
+  MOZ_ASSERT(state.mDevice == aReplacement.mOldDevice);
+  state.mReplaceInProgress = false;
+
+  if (aReplacement.mReplaced) {
+    state.mDevice = aReplacement.mNewDevice;
+  }
+
+  if (state.mStopped) {
+    // Stopped during the replacement. Stop() left the device to us.
+    LOG("DeviceListener {} was stopped while replacing its device",
+        fmt::ptr(this));
+    if (!sHasMainThreadShutdown) {
+      MediaManager::Dispatch(NewTaskFrom([device = state.mDevice]() {
+        device->Stop();
+        device->Deallocate();
+      }));
+    }
+    return;
+  }
+
+  if (!aReplacement.mReplaced) {
+    return;
+  }
+
+  mCaptureEndedListener.DisconnectIfExists();
+  if (MediaEventSource<void>* event =
+          state.mDevice->Source()->CaptureEndedEvent()) {
+    mCaptureEndedListener = event->Connect(AbstractThread::MainThread(), this,
+                                           &DeviceListener::Stop);
+  }
+
+  if (NS_FAILED(aReplacement.mStartResult)) {
+    // The old device is gone and the new one does not capture. Stopping makes
+    // the MediaStreamTrack end.
+    LOG("DeviceListener {} failed to start the replacement device",
+        fmt::ptr(this));
+    Stop();
+    return;
+  }
+
+  mWindowListener->ChromeAffectingStateChanged();
+}
+
 PrincipalHandle DeviceListener::GetPrincipalHandle() const {
   return mPrincipalHandle;
+}
+
+static RefPtr<DeviceReplacementPromise> ReplaceDevicesOnMediaThread(
+    nsTArray<DeviceReplacement>&& aReplacements, const MediaEnginePrefs& aPrefs,
+    uint64_t aWindowID) {
+  MOZ_ASSERT(MediaManager::IsInMediaThread());
+  DeviceReplacementResult result;
+  result.mReplacements = std::move(aReplacements);
+
+  // Allocate every new device before touching an old one, so that a failure
+  // leaves all captures on the old tab.
+  for (size_t i = 0; i < result.mReplacements.Length(); ++i) {
+    auto& r = result.mReplacements[i];
+    const char* badConstraint = nullptr;
+    nsresult rv = r.mNewDevice->Allocate(r.mOldDevice->Constraints(), aPrefs,
+                                         aWindowID, &badConstraint);
+    if (NS_FAILED(rv)) {
+      LOG("Allocating replacement device {} failed. rv={}",
+          fmt::ptr(r.mNewDevice.get()), GetStaticErrorName(rv));
+      for (size_t j = 0; j < i; ++j) {
+        result.mReplacements[j].mNewDevice->Deallocate();
+      }
+      result.mAllocateResult = rv;
+      return DeviceReplacementPromise::CreateAndResolve(std::move(result),
+                                                        __func__);
+    }
+  }
+
+  for (auto& r : result.mReplacements) {
+    r.mOldDevice->Stop();
+    r.mOldDevice->Source()->ForgetTrack();
+    r.mOldDevice->Deallocate();
+    r.mNewDevice->SetTrack(r.mTrack, r.mPrincipal);
+    r.mReplaced = true;
+    if (r.mStartDevice) {
+      r.mStartResult = r.mNewDevice->Start();
+    }
+    LOG("Replaced device {} with {}. start rv={}", fmt::ptr(r.mOldDevice.get()),
+        fmt::ptr(r.mNewDevice.get()), GetStaticErrorName(r.mStartResult));
+  }
+  return DeviceReplacementPromise::CreateAndResolve(std::move(result),
+                                                    __func__);
+}
+
+RefPtr<GenericNonExclusivePromise>
+GetUserMediaWindowListener::ReplaceBrowserSource(
+    const nsString& aOldRawID, const RefPtr<LocalMediaDevice>& aNewDevice) {
+  MOZ_ASSERT(NS_IsMainThread(), "Only call on main thread");
+  MOZ_ASSERT(aNewDevice->GetMediaSource() == MediaSourceEnum::Browser);
+
+  if (mPendingReplace) {
+    return mPendingReplace->Then(
+        GetMainThreadSerialEventTarget(), __func__,
+        [self = RefPtr(this), aOldRawID,
+         aNewDevice](const GenericNonExclusivePromise::ResolveOrRejectValue&) {
+          return self->ReplaceBrowserSource(aOldRawID, aNewDevice);
+        });
+  }
+
+  MediaManager* mgr = MediaManager::GetIfExists();
+  if (!mgr || sHasMainThreadShutdown) {
+    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_NOT_AVAILABLE,
+                                                       __func__);
+  }
+
+  nsTArray<RefPtr<DeviceListener>> listeners;
+  for (auto& l : mActiveListeners) {
+    LocalMediaDevice* device = l->GetDevice();
+    if (device->GetMediaSource() != MediaSourceEnum::Browser ||
+        !aOldRawID.Equals(device->RawID())) {
+      continue;
+    }
+    if (!l->CanReplaceDevice()) {
+      LOG("GUMWindowListener {} DeviceListener {} is not ready for replacing "
+          "its device",
+          fmt::ptr(this), fmt::ptr(l.get()));
+      return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_NOT_AVAILABLE,
+                                                         __func__);
+    }
+    listeners.AppendElement(l);
+  }
+  if (listeners.IsEmpty()) {
+    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_NOT_AVAILABLE,
+                                                       __func__);
+  }
+
+  nsTArray<DeviceReplacement> replacements;
+  for (auto& l : listeners) {
+    // Each DeviceListener has a device of its own.
+    replacements.AppendElement(l->BeginReplaceDevice(
+        MakeRefPtr<LocalMediaDevice>(aNewDevice->mRawDevice, aNewDevice->mID,
+                                     aNewDevice->mGroupID, aNewDevice->mName)));
+  }
+
+  RefPtr<GenericNonExclusivePromise> promise =
+      InvokeAsync(mgr->mMediaThread, __func__,
+                  [replacements = std::move(replacements), prefs = mgr->mPrefs,
+                   windowID = mWindowID]() mutable {
+                    return ReplaceDevicesOnMediaThread(std::move(replacements),
+                                                       prefs, windowID);
+                  })
+          ->Then(GetMainThreadSerialEventTarget(), __func__,
+                 [self = RefPtr(this), this](
+                     DeviceReplacementPromise::ResolveOrRejectValue&& aValue) {
+                   mPendingReplace = nullptr;
+                   // InvokeAsync rejects only if the media thread is gone, in
+                   // which case the listeners were stopped at shutdown.
+                   if (aValue.IsReject()) {
+                     return GenericNonExclusivePromise::CreateAndReject(
+                         aValue.RejectValue(), __func__);
+                   }
+                   const auto& result = aValue.ResolveValue();
+                   nsresult rv = result.mAllocateResult;
+                   for (const auto& r : result.mReplacements) {
+                     r.mListener->FinishReplaceDevice(r);
+                     if (NS_SUCCEEDED(rv) && NS_FAILED(r.mStartResult)) {
+                       rv = r.mStartResult;
+                     }
+                   }
+                   if (NS_FAILED(rv)) {
+                     return GenericNonExclusivePromise::CreateAndReject(
+                         rv, __func__);
+                   }
+                   return GenericNonExclusivePromise::CreateAndResolve(
+                       true, __func__);
+                 });
+  mPendingReplace = promise;
+  return promise;
 }
 
 void GetUserMediaWindowListener::StopSharing() {

@@ -5811,6 +5811,8 @@ interface nsIMediaManagerService extends nsISupports {
   mediaCaptureWindowState(aWindow: nsIDOMWindow, aCamera: OutParam<u16>, aMicrophone: OutParam<u16>, aScreenShare: OutParam<u16>, aWindowShare: OutParam<u16>, aBrowserShare: OutParam<u16>, devices: OutParam<nsIMediaDevice[]>): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIMediaManagerService_sanitizeDeviceIds) --> */
   sanitizeDeviceIds(sinceWhen: i64): void;
+  /** <!-- binding_to(idl, method, XPIDL_nsIMediaManagerService_replaceBrowserSource) --> */
+  replaceBrowserSource(aWindowId: u64, aOldBrowserId: u64, aNewBrowserId: u64): Promise<any>;
 }
 
 // https://searchfox.org/firefox-main/source/dom/media/nsIMediaPictureInPictureProvider.idl

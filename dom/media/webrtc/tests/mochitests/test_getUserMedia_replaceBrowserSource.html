@@ -1,0 +1,141 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <script type="application/javascript" src="mediaStreamPlayback.js"></script>
+</head>
+<body>
+<pre id="test">
+<script type="application/javascript">
+  createHTML({
+    title: "Switch a live tab capture to another tab",
+    bug: "2058656"
+  });
+
+  const mm = SpecialPowers.Cc["@mozilla.org/mediaManagerService;1"]
+    .getService(SpecialPowers.Ci.nsIMediaManagerService);
+  const windowId = SpecialPowers.wrap(window).windowGlobalChild.innerWindowId;
+
+  // The raw ids of the tab capture devices this window uses, one per track.
+  function capturedBrowserIds() {
+    const devices = {};
+    mm.mediaCaptureWindowState(SpecialPowers.wrap(window), {}, {}, {}, {}, {},
+                               devices);
+    return Array.from(SpecialPowers.wrap(devices.value))
+      .filter(d => d.mediaSource == "browser")
+      .map(d => Number(d.rawId));
+  }
+
+  const replace = (oldId, newId) =>
+    mm.replaceBrowserSource(windowId, oldId, newId);
+
+  const size = track => {
+    const { width, height } = track.getSettings();
+    return `${width}x${height}`;
+  };
+
+  function openPopup() {
+    const popup = window.open("", "", "width=320,height=240");
+    const context = SpecialPowers.wrap(popup).browsingContext;
+    return { popup, context, id: context.browserId };
+  }
+
+  async function closePopup({ popup, context }) {
+    popup.close();
+    await waitUntil(() => context.isDiscarded);
+  }
+
+  runTest(async () => {
+    await pushPrefs(
+      ["media.getusermedia.browser.enabled", true],
+      ["dom.disable_open_during_load", false]
+    );
+    SpecialPowers.wrap(document).notifyUserGestureActivation();
+    const stream = await getUserMedia({ video: { mediaSource: "browser" } });
+    const [track] = stream.getVideoTracks();
+    const clone = track.clone();
+    const unexpectedEvents = [];
+    for (const t of [track, clone]) {
+      for (const name of ["ended", "mute"]) {
+        t.addEventListener(name, () => unexpectedEvents.push(name));
+      }
+    }
+    await waitUntil(() => capturedBrowserIds().length == 2);
+    const [oldId] = capturedBrowserIds();
+    const originalSize = size(track);
+
+    const first = openPopup();
+    isnot(first.id, oldId, "The popup is another tab");
+
+    // No tab has an id above the ids handed out so far.
+    const missingId = first.id + 1000;
+    await replace(oldId, missingId).then(
+      () => ok(false, "Switching to a tab that doesn't exist succeeded"),
+      () => ok(true, "Switching to a tab that doesn't exist fails"));
+    isDeeply(capturedBrowserIds(), [oldId, oldId],
+             "A failed switch keeps capturing the old tab");
+
+    // head.js turns the parent's permission check off. With it on, the parent
+    // refuses the new capture, since nothing granted it.
+    await pushPrefs(["media.navigator.permission.disabled", false]);
+    await replace(oldId, first.id).then(
+      () => ok(false, "Switching without permission succeeded"),
+      () => ok(true, "Switching without permission fails"));
+    await SpecialPowers.popPrefEnv();
+    isDeeply(capturedBrowserIds(), [oldId, oldId],
+             "A refused switch keeps capturing the old tab");
+    is(track.readyState, "live", "A refused switch keeps the track live");
+    is(clone.readyState, "live", "A refused switch keeps the clone live");
+
+    await replace(oldId, first.id);
+    isDeeply(capturedBrowserIds(), [first.id, first.id],
+             "The track and its clone capture the new tab");
+    await waitUntil(() => size(track) != originalSize);
+    const newSize = size(track);
+    info(`Size changed from ${originalSize} to ${newSize}`);
+    await waitUntil(() => size(clone) == newSize);
+    is(size(clone), newSize, "The clone has the size of the new tab");
+
+    // A clone copies the settings of its original, so check decoded frames.
+    const lateClone = track.clone();
+    const video = createMediaElement("video", "lateClone");
+    video.srcObject = new MediaStream([lateClone]);
+    await video.play();
+    await waitUntil(
+      () => `${video.videoWidth}x${video.videoHeight}` == newSize);
+    is(`${video.videoWidth}x${video.videoHeight}`, newSize,
+       "A clone made after the switch captures the new tab");
+    is(track.readyState, "live", "The switch keeps the track live");
+    is(clone.readyState, "live", "The switch keeps the clone live");
+    isDeeply(unexpectedEvents, [], "The switch fires no ended or mute event");
+
+    // Stopping a track while its capture switches must not disturb the others.
+    const switchedBack = replace(first.id, oldId);
+    lateClone.stop();
+    await switchedBack;
+    isDeeply(capturedBrowserIds(), [oldId, oldId],
+             "The remaining tracks capture the old tab again");
+    is(track.readyState, "live", "The track survives a clone stopping");
+    is(lateClone.readyState, "ended", "The stopped clone stays ended");
+
+    // The target tab going away during the switch can't be timed exactly, so
+    // this only requires the switch to settle and the captures to agree.
+    const second = openPopup();
+    const switched = replace(oldId, second.id).then(() => true, () => false);
+    await closePopup(second);
+    info(`Switching to a closing tab ${(await switched) ? "passed" : "failed"}`);
+    const ids = capturedBrowserIds();
+    ok(ids.every(id => id == ids[0]), "All captures are of the same tab");
+
+    for (const t of [track, clone]) {
+      t.stop();
+    }
+    // The parent caches the tab list for VideoEngine::kCacheExpiryPeriodMs.
+    // Let it expire so later tab captures don't pick a closed popup.
+    const kCacheExpiryPeriodMs = 2000;
+    await closePopup(first);
+    await wait(kCacheExpiryPeriodMs + 500);
+  });
+</script>
+</pre>
+</body>
+</html>

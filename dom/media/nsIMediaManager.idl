@@ -34,4 +34,18 @@ interface nsIMediaManagerService : nsISupports
   /* Clear per-orgin list of persistent DeviceIds stored for enumerateDevices
      sinceTime is milliseconds since 1 January 1970 00:00:00 UTC. 0 = clear all */
   void sanitizeDeviceIds(in long long sinceWhen);
+
+  /* Make the tab captures of the tab with browser id aOldBrowserId in the
+     inner window aWindowId, clones included, capture the tab with browser id
+     aNewBrowserId instead, keeping their tracks.
+
+     Resolves with undefined once they all do. Rejects, with the captures left
+     on the old tab, if the window has no such capture, if there is no tab
+     aNewBrowserId, or if the parent process refuses the new capture, which it
+     does unless chrome granted the window a new capture permission. Rejects
+     after ending the affected tracks if the new capture cannot be started. */
+  [implicit_jscontext]
+  Promise replaceBrowserSource(in unsigned long long aWindowId,
+                               in unsigned long long aOldBrowserId,
+                               in unsigned long long aNewBrowserId);
 };
