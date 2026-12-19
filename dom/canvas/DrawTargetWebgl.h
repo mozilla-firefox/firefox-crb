@@ -165,11 +165,18 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   RefPtr<WebGLVertexArray> mLineVertexArray;
   RefPtr<WebGLBuffer> mLineQuadBuffer;
   RefPtr<WebGLBuffer> mLineInstanceBuffer;
+  bool mLineProgramInit = false;
+  struct LineProgramUniformState {
+    Maybe<Array<float, 2>> mViewport;
+    Maybe<Array<float, 4>> mClipBounds;
+  } mLineProgramUniformState;
   struct LineInstance {
     Array<float, 6> mTransform;
     Array<float, 4> mColor;
   };
   static_assert(sizeof(LineInstance) == 10 * sizeof(float));
+  // Pending instances that were not yet submitted to the GPU.
+  std::vector<LineInstance> mLineBatch;
   RefPtr<WebGLProgram> mBlurProgram;
   Maybe<uint32_t> mBlurProgramViewport;
   Maybe<uint32_t> mBlurProgramTransform;
@@ -338,10 +345,27 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void SetProgram(const RefPtr<WebGLProgram>& aProgram);
 
   static constexpr size_t kMaxLineBatch = 2048;
+  // Smaller batches are cheaper to draw one at a time than with instancing.
+  static constexpr size_t kMinInstancedLines = 4;
   // Called on first use rather than at startup so that pref changes made after
   // startup take effect. If creation fails, mLineProgram stays null and
   // creation is not retried.
   void CreateLineProgram();
+  bool CanBatchLine(const Pattern& aPattern, const DrawOptions& aOptions);
+  // Queues a solid color unit rect mapped by aRectXform for batched drawing.
+  // Returns false if the draw is not eligible and must use DrawRectAccel.
+  bool BatchLine(const Matrix& aRectXform, const Pattern& aPattern,
+                 const DrawOptions& aOptions);
+  // Draws the queued lines. This must be called before anything else draws to,
+  // reads from or changes the target, clip, textures or other GL state.
+  void FlushLineBatch() {
+    if (!mLineBatch.empty()) {
+      FlushLineBatchImpl();
+    }
+  }
+  void FlushLineBatchImpl();
+  void DrawLinesIndividually();
+  void DrawLinesInstanced();
   void SetImageProgram(bool aTexMode = true);
   void SetSolidColorProgram();
   void SetSolidColorUniforms(const Array<float, 6>& aTransform,
