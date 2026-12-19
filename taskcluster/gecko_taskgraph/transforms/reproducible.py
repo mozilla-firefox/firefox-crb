@@ -62,6 +62,8 @@ def add_reproduced_tasks(config, tasks):
 
         if reproduced.get("use-pgo") is True:
             reproduced["use-pgo"] = name
+        if "use-bolt-profile" in reproduced:
+            reproduced["bolt-profile-of"] = name
 
         attributes = reproduced["attributes"]
         for attr in DROPPED_ATTRIBUTES:

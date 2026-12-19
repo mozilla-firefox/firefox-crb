@@ -788,6 +788,25 @@ generate-profile task executes code from, as a `pgo-coverage.txt` artifact and
 in Perfherder, to find what the PGO training corpus misses. They run apart from
 the 3-step PGO process so that they don't delay the PGO build.
 
+## bolt-profile
+
+Tasks that run the libxul of a build, instrumented with BOLT, on the PGO
+training corpus, on a worker of the architecture of the build. They run on
+mozilla-central pushes, and the builds of the next push, configured with
+`--enable-link-for-bolt`, optimize their libxul with BOLT using that profile.
+
+## bolt-input-build
+
+Copies of the Linux shippable builds that use the BOLT profile of their own
+push, on beta, release and ESR. They build the same libxul, without a profile,
+for the bolt-input-profile tasks.
+
+## bolt-input-profile
+
+bolt-profile tasks that profile the libxul of a bolt-input-build task. The
+shippable build of the same push depends on them, and optimizes its libxul
+with that profile.
+
 ## geckodriver-signing
 
 Signing for geckodriver binary.
