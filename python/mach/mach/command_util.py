@@ -68,6 +68,8 @@ MACH_COMMANDS = {
     "bhr-timeseries": MachCommandReference(
         "toolkit/components/backgroundhangmonitor/mach_commands.py"
     ),
+    "bolt-optimize": MachCommandReference("python/mozbuild/mozbuild/bolt_commands.py"),
+    "bolt-profile": MachCommandReference("python/mozbuild/mozbuild/bolt_commands.py"),
     "bootstrap": MachCommandReference(
         "python/mozboot/mozboot/mach_commands.py",
     ),
