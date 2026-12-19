@@ -259,6 +259,17 @@ UniquePtr<RenderCompositor> RenderCompositor::Create(
   }
 #endif
 
+#ifdef MOZ_WIDGET_ANDROID
+  if (StaticPrefs::gfx_webrender_layer_compositor() &&
+      aWidget->GetCompositorOptions().AllowNativeCompositor()) {
+    UniquePtr<RenderCompositor> compositor =
+        RenderCompositorLayerNativeOGL::Create(aWidget, aError);
+    if (compositor) {
+      return compositor;
+    }
+  }
+#endif
+
 #ifdef XP_WIN
   if (gfx::gfxVars::UseWebRenderANGLE()) {
     return RenderCompositorANGLE::Create(aWidget, aError);
