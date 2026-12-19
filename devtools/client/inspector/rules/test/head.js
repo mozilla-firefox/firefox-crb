@@ -1022,7 +1022,7 @@ async function checkInteractiveTooltip(view, type, ruleIndex, declaration) {
   }
 
   // Get the HTML template.
-  const template = tooltipHelper.getTemplate(data, tooltip);
+  const template = await tooltipHelper.getTemplate(data, tooltip);
 
   // Translate the template using Fluent.
   const { doc } = tooltip;
