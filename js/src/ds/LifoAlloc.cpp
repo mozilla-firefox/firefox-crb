@@ -77,15 +77,6 @@ void LifoAlloc::freeAll() {
   MOZ_ASSERT(curSize_ == 0);
 }
 
-// Round at the same page granularity used by malloc.
-static size_t MallocGoodSize(size_t aSize) {
-#if defined(MOZ_MEMORY)
-  return malloc_good_size(aSize);
-#else
-  return aSize;
-#endif
-}
-
 // Heuristic to choose the size of the next BumpChunk for small allocations.
 // `start` is the size of the first chunk. `used` is the total size of all
 // BumpChunks in this LifoAlloc so far.
@@ -123,7 +114,7 @@ LifoAlloc::UniqueBumpChunk LifoAlloc::newChunkWithCapacity(size_t n,
   // and chunks transferred in from another LifoAlloc.
   MOZ_ASSERT(curSize_ >= smallAllocsSize_);
   const size_t chunkSize = (oversize || minSize > defaultChunkSize_)
-                               ? MallocGoodSize(minSize)
+                               ? malloc_good_size(minSize)
                                : NextSize(defaultChunkSize_, smallAllocsSize_);
 
   // Create a new BumpChunk, and allocate space for it.

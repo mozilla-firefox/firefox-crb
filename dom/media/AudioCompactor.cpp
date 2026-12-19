@@ -2,19 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "AudioCompactor.h"
-#if defined(MOZ_MEMORY)
-#  include "mozmemory.h"
-#endif
+
+#include "mozmemory.h"
 
 namespace mozilla {
-
-static size_t MallocGoodSize(size_t aSize) {
-#if defined(MOZ_MEMORY)
-  return malloc_good_size(aSize);
-#else
-  return aSize;
-#endif
-}
 
 static size_t TooMuchSlop(size_t aSize, size_t aAllocSize, size_t aMaxSlop) {
   // If the allocated size is less then our target size, then we
@@ -27,12 +18,12 @@ static size_t TooMuchSlop(size_t aSize, size_t aAllocSize, size_t aMaxSlop) {
 uint32_t AudioCompactor::GetChunkSamples(uint32_t aFrames, uint32_t aChannels,
                                          size_t aMaxSlop) {
   size_t size = AudioDataSize(aFrames, aChannels);
-  size_t chunkSize = MallocGoodSize(size);
+  size_t chunkSize = malloc_good_size(size);
 
   // Reduce the chunk size until we meet our slop goal or the chunk
   // approaches an unreasonably small size.
   while (chunkSize > 64 && TooMuchSlop(size, chunkSize, aMaxSlop)) {
-    chunkSize = MallocGoodSize(chunkSize / 2);
+    chunkSize = malloc_good_size(chunkSize / 2);
   }
 
   // Calculate the number of samples based on expected malloc size
