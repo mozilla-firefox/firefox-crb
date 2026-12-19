@@ -1,0 +1,81 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+---
+loader: taskgraph.loader.transform:loader
+
+kind-dependencies:
+    - fetch
+    - toolchain
+    - generate-profile
+    - cs-instrumented-build
+
+transforms:
+    - gecko_taskgraph.transforms.build_attrs:transforms
+    - gecko_taskgraph.transforms.build_schedules:transforms
+    - gecko_taskgraph.transforms.release_deps:transforms
+    - gecko_taskgraph.transforms.run_pgo_profile:transforms
+    - gecko_taskgraph.transforms.job:transforms
+    - gecko_taskgraph.transforms.task:transforms
+
+task-defaults:
+    run-on-projects: []
+    shipping-phase: build
+    shipping-product: firefox
+    treeherder:
+        symbol: Bpgo(cs-run)
+        kind: build
+        tier: 1
+    use-python: default
+    fetches:
+        fetch:
+            - pgo-extended-corpus
+
+tasks:
+    win64-shippable/opt:
+        description: "Win64 Context-Sensitive Profile Generation"
+        treeherder:
+            platform: windows2012-64-shippable/opt
+        worker-type: b-win2025-gpu
+        worker:
+            chain-of-trust: true
+            max-run-time: 2400
+            env:
+                UPLOAD_PATH: "artifacts"
+            artifacts:
+                - type: directory
+                  name: public/build
+                  path: build/src/artifacts/
+        run:
+            using: run-task
+            sparse-profile: profile-generate
+            cwd: '{checkout}'
+            command: ./taskcluster/scripts/misc/run-profileserver.sh
+        fetches:
+            toolchain:
+                - win64-clang-toolchain
+                - win32-minidump-stackwalk
+
+    macosx64-aarch64-shippable/opt:
+        description: "macosx64 aarch64 Context-Sensitive Profile Generation"
+        treeherder:
+            platform: osx-aarch64-shippable/opt
+        worker-type: b-osx-arm64
+        worker:
+            chain-of-trust: true
+            max-run-time: 7200
+            env:
+                SHELL: "/bin/bash"
+            artifacts:
+                - type: directory
+                  name: public/build
+                  path: artifacts/
+        run:
+            using: run-task
+            sparse-profile: profile-generate
+            cwd: '{checkout}'
+            command: ./taskcluster/scripts/misc/run-profileserver-macos.sh
+        fetches:
+            toolchain:
+                - macosx64-aarch64-clang
+                - macosx64-aarch64-minidump-stackwalk
