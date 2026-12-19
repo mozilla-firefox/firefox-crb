@@ -127,6 +127,31 @@ XPCOMUtils.defineLazyPreferenceGetter(
   1000
 );
 
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "distanceThresholdMax",
+  "places.semanticHistory.distanceThresholdMax",
+  "",
+  null,
+  val => parseFloat(val)
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "distanceThresholdPerChar",
+  "places.semanticHistory.distanceThresholdPerChar",
+  "0",
+  null,
+  val => parseFloat(val)
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minSearchStringLength",
+  "browser.urlbar.suggest.semanticHistory.minLength",
+  8
+);
+
 // Time between deferred task executions.
 const DEFERRED_TASK_INTERVAL_MS = 3000;
 // Maximum time to wait for an idle before the task is executed anyway.
@@ -980,6 +1005,31 @@ class PlacesSemanticHistoryManager {
   }
 
   /**
+   * Returns the cosine distance threshold for a search text of the given
+   * length. The threshold starts at the base `distanceThreshold` for searches
+   * of `browser.urlbar.suggest.semanticHistory.minLength` characters, grows by
+   * `places.semanticHistory.distanceThresholdPerChar` for each additional
+   * character, and is capped at `places.semanticHistory.distanceThresholdMax`.
+   * By default the cap equals the base threshold, so no ramp is applied.
+   *
+   * @param {number} searchLength
+   * @returns {number}
+   */
+  getDistanceThreshold(searchLength) {
+    let base = this.#distanceThreshold;
+    let perChar = lazy.distanceThresholdPerChar;
+    let max = lazy.distanceThresholdMax;
+    if (!Number.isFinite(perChar) || perChar <= 0) {
+      return base;
+    }
+    if (!Number.isFinite(max) || max < base) {
+      max = base;
+    }
+    let extraChars = Math.max(0, searchLength - lazy.minSearchStringLength);
+    return Math.min(max, base + perChar * extraChars);
+  }
+
+  /**
    * Executes an inference operation using the ML engine.
    *
    * This runs the engine's inference pipeline on the provided request and
@@ -993,12 +1043,15 @@ class PlacesSemanticHistoryManager {
    *   The result of the engine's inference pipeline.
    */
   async infer(queryContext) {
-    return this.#inferWith(queryContext.searchString, async (conn, vector) => {
-      await conn.execute(`INSERT INTO vec_history(vec_history) VALUES(:cmd)`, {
-        cmd: `oversample=${DEFAULT_QUERY_OVERSAMPLE}`,
-      });
-      return conn.executeCached(
-        `
+    return this.#inferWith(
+      queryContext.searchString,
+      async (conn, vector, { distanceThreshold }) => {
+        await conn.execute(
+          `INSERT INTO vec_history(vec_history) VALUES(:cmd)`,
+          { cmd: `oversample=${DEFAULT_QUERY_OVERSAMPLE}` }
+        );
+        return conn.executeCached(
+          `
           WITH
           matches AS (
             SELECT rowid AS vec_rowid, url_hash
@@ -1026,9 +1079,10 @@ class PlacesSemanticHistoryManager {
           AND distance <= :distanceThreshold
           ORDER BY distance
           `,
-        { vector, distanceThreshold: this.#distanceThreshold }
-      );
-    });
+          { vector, distanceThreshold }
+        );
+      }
+    );
   }
 
   /**
@@ -1065,28 +1119,30 @@ class PlacesSemanticHistoryManager {
     // The domain's entries are scored directly instead of going through the
     // KNN index, since the nearest neighbors across all of history may not
     // include any page from the domain.
-    return this.#inferWith(searchText, (queryConn, vector) =>
-      queryConn.executeCached(
-        `
-        SELECT * FROM (
-          SELECT id,
-                 title,
-                 url,
-                 vec_distance_cosine(vec_history.embedding, :vector) AS distance,
-                 frecency,
-                 last_visit_date
-          FROM moz_places
-          JOIN vec_history_mapping USING (url_hash)
-          JOIN vec_history ON vec_history.rowid = vec_history_mapping.rowid
-          WHERE rev_host BETWEEN :reversedHost || '.' AND :reversedHost || '/'
-          AND ${lazy.PAGES_FRECENCY_FIELD} <> 0
+    return this.#inferWith(
+      searchText,
+      (queryConn, vector, { distanceThreshold }) =>
+        queryConn.executeCached(
+          `
+          SELECT * FROM (
+            SELECT id,
+                   title,
+                   url,
+                   vec_distance_cosine(vec_history.embedding, :vector) AS distance,
+                   frecency,
+                   last_visit_date
+            FROM moz_places
+            JOIN vec_history_mapping USING (url_hash)
+            JOIN vec_history ON vec_history.rowid = vec_history_mapping.rowid
+            WHERE rev_host BETWEEN :reversedHost || '.' AND :reversedHost || '/'
+            AND ${lazy.PAGES_FRECENCY_FIELD} <> 0
+          )
+          WHERE distance <= :distanceThreshold
+          ORDER BY distance
+          LIMIT ${MAX_QUERY_RESULTS}
+          `,
+          { vector, reversedHost, distanceThreshold }
         )
-        WHERE distance <= :distanceThreshold
-        ORDER BY distance
-        LIMIT ${MAX_QUERY_RESULTS}
-        `,
-        { vector, reversedHost, distanceThreshold: this.#distanceThreshold }
-      )
     );
   }
 
@@ -1094,8 +1150,9 @@ class PlacesSemanticHistoryManager {
    * Embeds a search text and runs a query to find the closest pages.
    *
    * @param {string} searchText
-   * @param {(conn: object, vector: any) => Promise<mozIStorageRow[]>} query
-   *   Runs the query, binding `vector` to the embedding of `searchText`.
+   * @param {(conn: object, vector: any, options: {distanceThreshold: number}) => Promise<mozIStorageRow[]>} query
+   *   Runs the query, binding `vector` to the embedding of `searchText` and
+   *   returning rows within `distanceThreshold`.
    * @returns {Promise<object>}
    */
   async #inferWith(searchText, query) {
@@ -1119,7 +1176,8 @@ class PlacesSemanticHistoryManager {
     let conn = await this.getConnection();
     let rows = await query(
       conn,
-      lazy.PlacesUtils.tensorToSQLBindable(tensor.values[0])
+      lazy.PlacesUtils.tensorToSQLBindable(tensor.values[0]),
+      { distanceThreshold: this.getDistanceThreshold(searchText.length) }
     );
 
     for (let row of rows) {
