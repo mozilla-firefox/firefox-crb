@@ -2,13 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   Preferences: "resource://gre/modules/Preferences.sys.mjs",
   Region: "resource://gre/modules/Region.sys.mjs",
+  SuggestTargeting:
+    "moz-src:///browser/components/urlbar/private/SuggestTargeting.sys.mjs",
   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
   TelemetryReportingPolicy:
     "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
@@ -27,307 +28,43 @@ const SETTINGS_UI = Object.freeze({
   OFFLINE_ONLY: 2,
 });
 
-// Privacy Notification publish dates (ms since epoch), per region/rollout as
-// appropriate. "TOU" here means Terms of Use.
-const SUGGEST_TOU_TIMESTAMP = Object.freeze({
-  US: 1765800000000, // 2025-12-15 12:00:00 PM UTC
-  EU_164: 1797249600000, // 2026-12-14 12:00:00 PM UTC
-});
-
-const EN_LOCALES = ["en-CA", "en-GB", "en-US", "en-ZA"];
-
 /**
- * @typedef {[?string[], boolean|number|Function]} RegionLocaleDefault
- *   A tuple. The first element is either null or an array of locales, e.g.,
- *   `["en-US", "en-CA"]`. The second element is either the value of the pref or
- *   a function that should return the value; the function will be passed the
- *   app's locale. If the first element is null, the pref will be set for all
- *   locales; otherwise it will be set only for the listed locales.
- */
-
-/**
- * Boolean-valued `RegionLocaleDefault` records for EU expansion regions in 157
- * (bug 2066294). Defined in one place here so they don't need to be repeated.
+ * All Suggest-related prefs. Names are relative to `browser.urlbar.`.
  *
- * `PL` was removed from this list in 164 and added individually to
- * `SUGGEST_PREFS` due to the EU expansion in 164.
+ * @type {Readonly<(string|PrefData)[]>}
  *
- * @type {Record<string, RegionLocaleDefault>}
- */
-const REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN = {
-  AT: [null, true],
-  BE: [null, true],
-  CH: [null, true],
-  CZ: [null, true],
-  DK: [null, true],
-  ES: [null, true],
-  FI: [null, true],
-  HU: [null, true],
-  IE: [null, true],
-  LU: [null, true],
-  NL: [null, true],
-  NO: [null, true],
-  PT: [null, true],
-  SE: [null, true],
-  SK: [null, true],
-};
-
-/**
- * @typedef {object} SuggestPrefsRecord
- * @property {Record<string, RegionLocaleDefault>} [defaultValues]
- *   This controls the home regions and locales where Suggest and each of its
- *   subfeatures will be enabled. If the pref should be initialized on the
- *   default branch depending on the user's home region and locale, then this
- *   should be set to an object where each entry maps a region name to a tuple
- *   `[locales, prefValue]`. `locales` is an array of strings and `prefValue` is
- *   the value that should be set when the region and locale match the user's
- *   region and locale. If the user's region and locale do not match any of the
- *   entries in `defaultValues`, then the pref will retain its default value as
- *   defined in `firefox.js`.
+ * @typedef {object} PrefData
+ * @property {string} name
+ *   The pref name relative to `browser.urlbar.`.
  * @property {string} [nimbusVariableIfExposedInUi]
  *   If the pref is exposed in the settings UI and it's a fallback for a Nimbus
  *   variable, then this should be set to the variable's name. See point 3 in
  *   the comment in `#initPrefs()` for more.
  */
-
-/**
- * This defines the home regions and locales where Suggest will be enabled.
- * Suggest will remain disabled for regions and locales not defined here. More
- * generally it defines important Suggest prefs that require special handling.
- * Each entry in this object defines a pref name and information about that
- * pref. Pref names are relative to `browser.urlbar.` The value in each entry is
- * an object with the following properties:
- *
- * @type {{[key: string]: SuggestPrefsRecord}}
- */
-const SUGGEST_PREFS = Object.freeze({
+const SUGGEST_PREFS = Object.freeze([
   // Prefs related to Suggest overall
-  //
-  // Please update `test_quicksuggest_defaultPrefs.js` when you change these.
-  "quicksuggest.enabled": {
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [["de", ...EN_LOCALES], true],
-      FR: [["fr", ...EN_LOCALES], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it", ...EN_LOCALES], true],
-      US: [EN_LOCALES, true],
-
-      // EU expansion in 157 (bug 2066294)
-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [null, true],
-    },
-  },
-  "quicksuggest.online.available": {
-    defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
-    },
-  },
-  "quicksuggest.settingsUi": {
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [
-        ["de"],
-        () => {
-          return onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
-      FR: [["fr"], SETTINGS_UI.OFFLINE_ONLY],
-      GB: [
-        EN_LOCALES,
-        () => {
-          return onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
-      IT: [["it"], SETTINGS_UI.OFFLINE_ONLY],
-      US: [
-        EN_LOCALES,
-        () => {
-          return onlineAvailableUs()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
-
-      // EU expansion in 157 (bug 2066294)
-      ...Object.fromEntries(
-        Object.entries(REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN).map(
-          ([region, localeDefault]) => [
-            region,
-            [localeDefault[0], SETTINGS_UI.OFFLINE_ONLY],
-          ]
-        )
-      ),
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [null, SETTINGS_UI.OFFLINE_ONLY],
-
-      // EU expansion in 164 (bug 2096756) not handled above
-      PL: [
-        null,
-        locale => {
-          return locale == "pl" && onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
-    },
-  },
-  "suggest.quicksuggest.all": {
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [["de"], true],
-      FR: [["fr"], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it"], true],
-      US: [EN_LOCALES, true],
-
-      // EU expansion in 157 (bug 2066294)
-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [null, true],
-    },
-  },
-  "suggest.quicksuggest.sponsored": {
+  "quicksuggest.enabled",
+  "quicksuggest.online.available",
+  "quicksuggest.settingsUi",
+  "suggest.quicksuggest.all",
+  {
+    name: "suggest.quicksuggest.sponsored",
     nimbusVariableIfExposedInUi: "quickSuggestSponsoredEnabled",
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [["de"], true],
-      FR: [["fr"], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it"], true],
-      US: [EN_LOCALES, true],
-
-      // EU expansion in 157 (bug 2066294)
-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [EN_LOCALES, true],
-    },
   },
 
-  // Prefs related to individual features
-  //
-  // Please update `test_quicksuggest_defaultPrefs.js` when you change these.
-  "addons.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, true],
-    },
-  },
-  "amp.featureGate": {
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [["de"], true],
-      FR: [["fr"], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it"], true],
-      US: [EN_LOCALES, true],
-
-      // EU expansion in 157 (bug 2066294)
-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [EN_LOCALES, true],
-    },
-  },
-  "flightStatus.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
-    },
-  },
-  "importantDates.featureGate": {
-    defaultValues: {
-      DE: [["de", ...EN_LOCALES], true],
-      FR: [["fr", ...EN_LOCALES], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it", ...EN_LOCALES], true],
-      US: [EN_LOCALES, true],
-    },
-  },
-  "market.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
-    },
-  },
-  "mdn.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, true],
-    },
-  },
-  "sports.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
-    },
-  },
-  "temporal.featureGate": {
-    defaultValues: {
-      CA: [EN_LOCALES, AppConstants.NIGHTLY_BUILD],
-      US: [EN_LOCALES, AppConstants.NIGHTLY_BUILD],
-    },
-  },
-  "weather.featureGate": {
-    defaultValues: {
-      DE: [["de"], true],
-      FR: [["fr"], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it"], true],
-      US: [EN_LOCALES, true],
-    },
-  },
-  "wikipedia.featureGate": {
-    defaultValues: {
-      // US, GB, and EU 3 (DE, FR, IT)
-      DE: [["de"], true],
-      FR: [["fr"], true],
-      GB: [EN_LOCALES, true],
-      IT: [["it"], true],
-      US: [EN_LOCALES, true],
-
-      // EU expansion in 157 (bug 2066294)
-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
-
-      // CA expansion in 162 (bug 2090434)
-      CA: [null, true],
-    },
-  },
-  "yelp.featureGate": {
-    defaultValues: {
-      US: [EN_LOCALES, true],
-    },
-  },
-});
+  // Prefs related to individual Suggest features
+  "addons.featureGate",
+  "amp.featureGate",
+  "flightStatus.featureGate",
+  "importantDates.featureGate",
+  "market.featureGate",
+  "mdn.featureGate",
+  "sports.featureGate",
+  "temporal.featureGate",
+  "weather.featureGate",
+  "wikipedia.featureGate",
+  "yelp.featureGate",
+]);
 
 // Suggest features classes. On init, `QuickSuggest` creates an instance of each
 // class and keeps it in the `#featuresByName` map. See `SuggestFeature`.
@@ -415,12 +152,12 @@ class _QuickSuggest {
   }
 
   /**
-   * @returns {object}
-   *   Privacy Notification publish date timestamps (ms since epoch), per region
-   *   or rollout as appropriate. "TOU" here means Terms of Use.
+   * All Suggest-related prefs. Names are relative to `browser.urlbar.`.
+   *
+   * @type {Readonly<(string|PrefData)[]>}
    */
-  get SUGGEST_TOU_TIMESTAMP() {
-    return SUGGEST_TOU_TIMESTAMP;
+  get SUGGEST_PREFS() {
+    return SUGGEST_PREFS;
   }
 
   /**
@@ -804,25 +541,9 @@ class _QuickSuggest {
    *   names are relative to `browser.urlbar.`.
    */
   intendedDefaultPrefs(region, locale) {
-    let regionLocalePrefs = Object.fromEntries(
-      Object.entries(SUGGEST_PREFS)
-        .map(([prefName, { defaultValues }]) => {
-          if (defaultValues?.hasOwnProperty(region)) {
-            let [enablingLocales, prefValue] = defaultValues[region];
-            if (!enablingLocales || enablingLocales.includes(locale)) {
-              if (typeof prefValue == "function") {
-                prefValue = prefValue(locale);
-              }
-              return [prefName, prefValue];
-            }
-          }
-          return null;
-        })
-        .filter(entry => !!entry)
-    );
     return {
       ...this.#unmodifiedDefaultPrefs,
-      ...regionLocalePrefs,
+      ...(lazy.SuggestTargeting.getDefaultPrefs(region, locale) ?? {}),
     };
   }
 
@@ -943,13 +664,11 @@ class _QuickSuggest {
    */
   get #uiPrefsByNimbusVariable() {
     return Object.fromEntries(
-      Object.entries(SUGGEST_PREFS)
-        .map(([prefName, { nimbusVariableIfExposedInUi }]) =>
-          nimbusVariableIfExposedInUi
-            ? [nimbusVariableIfExposedInUi, prefName]
-            : null
-        )
-        .filter(entry => !!entry)
+      SUGGEST_PREFS.map(value =>
+        typeof value == "string"
+          ? null
+          : [value.nimbusVariableIfExposedInUi, value.name]
+      ).filter(e => e)
     );
   }
 
@@ -1034,7 +753,10 @@ class _QuickSuggest {
     // in `firefox.js` so we can restore them if Suggest becomes disabled.
     if (!this.#unmodifiedDefaultPrefs) {
       this.#unmodifiedDefaultPrefs = Object.fromEntries(
-        Object.keys(SUGGEST_PREFS).map(name => [name, defaults.get(name)])
+        SUGGEST_PREFS.map(value => {
+          let name = typeof value == "string" ? value : value.name;
+          return [name, defaults.get(name)];
+        })
       );
     }
 
@@ -1257,7 +979,7 @@ class _QuickSuggest {
     //    checked the user branch and has since been fixed.
     if (
       ["DE", "FR", "IT"].includes(lazy.Region.home) &&
-      EN_LOCALES.includes(Services.locale.appLocale)
+      lazy.SuggestTargeting.EN_LOCALES.includes(Services.locale.appLocale)
     ) {
       userBranch.clearUserPref("suggest.quicksuggest.sponsored");
     }
@@ -1355,30 +1077,6 @@ class _QuickSuggest {
   // A plain JS object that maps pref names relative to `browser.urlbar.` to
   // their original unmodified values as defined in `firefox.js`.
   #unmodifiedDefaultPrefs;
-}
-
-/**
- * Returns whether online Suggest should be available to the user *excluding
- * consideration of the user's region and locale*.
- *
- * @param {number} touTimestamp
- *   The Privacy Notification ("terms of use" or "ToU") publish date appropriate
- *   for the region/rollout.
- * @returns {boolean}
- *   Whether online Suggest should be available, excluding region and locale
- *   checks.
- */
-function shouldOnlineBeAvailable(touTimestamp) {
-  let date = lazy.TelemetryReportingPolicy.termsOfUseAcceptedDate;
-  return !!date && touTimestamp <= date.getTime();
-}
-
-function onlineAvailableUs() {
-  return shouldOnlineBeAvailable(SUGGEST_TOU_TIMESTAMP.US);
-}
-
-function onlineAvailableEu164() {
-  return shouldOnlineBeAvailable(SUGGEST_TOU_TIMESTAMP.EU_164);
 }
 
 /**

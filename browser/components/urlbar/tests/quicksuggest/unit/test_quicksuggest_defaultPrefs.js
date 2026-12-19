@@ -9,11 +9,13 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   Preferences: "resource://gre/modules/Preferences.sys.mjs",
+  SuggestTargeting:
+    "moz-src:///browser/components/urlbar/private/SuggestTargeting.sys.mjs",
   TelemetryReportingPolicy:
     "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
 });
 
-const { SUGGEST_TOU_TIMESTAMP } = QuickSuggest;
+const { TOU_TIMESTAMP } = SuggestTargeting;
 
 // Expected prefs when Suggest is completely disabled.
 const EXPECTED_PREFS_SUGGEST_DISABLED = {
@@ -25,8 +27,11 @@ const EXPECTED_PREFS_SUGGEST_DISABLED = {
   "suggest.quicksuggest.sponsored": false,
   "addons.featureGate": false,
   "amp.featureGate": false,
+  "flightStatus.featureGate": false,
   "importantDates.featureGate": false,
+  "market.featureGate": false,
   "mdn.featureGate": false,
+  "sports.featureGate": false,
   "temporal.featureGate": false,
   "weather.featureGate": false,
   "wikipedia.featureGate": false,
@@ -50,7 +55,10 @@ const EXPECTED_PREFS_BASE_US_GB_EU_3 = {
 const EXPECTED_PREFS_US = {
   ...EXPECTED_PREFS_BASE_US_GB_EU_3,
   "addons.featureGate": true,
+  "flightStatus.featureGate": true,
+  "market.featureGate": true,
   "mdn.featureGate": true,
+  "sports.featureGate": true,
   "temporal.featureGate": AppConstants.NIGHTLY_BUILD,
   "yelp.featureGate": true,
 };
@@ -91,6 +99,48 @@ add_setup(async () => {
   await UrlbarTestUtils.initNimbusFeature();
 });
 
+// Records in `SuggestTargeting.TARGETING` should be unique in terms of
+// country-locale.
+add_task(async function recordsShouldBeUnique() {
+  let seenKeys = new Set();
+  for (let record of SuggestTargeting.TARGETING) {
+    info("Handling targeting record: " + JSON.stringify(record));
+    Assert.ok(record.country, "record.country should be defined");
+    Assert.ok(
+      record.locales === null || Array.isArray(record.locales),
+      "record.locales should be null or an array"
+    );
+
+    let keys;
+    if (!record.locales) {
+      keys = [`country=${record.country} locale=null`];
+    } else {
+      keys = record.locales.map(
+        loc => `country=${record.country} locale=${loc}`
+      );
+    }
+
+    for (let key of keys) {
+      Assert.ok(
+        !seenKeys.has(key),
+        `Country and locale should be unique: ${key}`
+      );
+      seenKeys.add(key);
+    }
+  }
+});
+
+// Sanity check that all Suggest-related prefs are tested.
+add_task(async function allPrefsShouldBeTested() {
+  for (let value of QuickSuggest.SUGGEST_PREFS) {
+    let name = typeof value == "string" ? value : value.name;
+    Assert.ok(
+      EXPECTED_PREFS_SUGGEST_DISABLED.hasOwnProperty(name),
+      `Suggest pref should be in EXPECTED_PREFS_SUGGEST_DISABLED: ${name}`
+    );
+  }
+});
+
 add_task(async function primary() {
   let tests = [
     // US: only `en` locales
@@ -119,7 +169,12 @@ add_task(async function primary() {
     {
       region: "DE",
       locale: "de",
-      expectedPrefs: EXPECTED_PREFS_BASE_US_GB_EU_3,
+      expectedPrefs: {
+        ...EXPECTED_PREFS_BASE_US_GB_EU_3,
+        "flightStatus.featureGate": true,
+        "market.featureGate": true,
+        "sports.featureGate": true,
+      },
     },
     {
       region: "DE",
@@ -161,12 +216,22 @@ add_task(async function primary() {
     {
       region: "GB",
       locale: "en-GB",
-      expectedPrefs: EXPECTED_PREFS_BASE_US_GB_EU_3,
+      expectedPrefs: {
+        ...EXPECTED_PREFS_BASE_US_GB_EU_3,
+        "flightStatus.featureGate": true,
+        "market.featureGate": true,
+        "sports.featureGate": true,
+      },
     },
     {
       region: "GB",
       locale: "en-US",
-      expectedPrefs: EXPECTED_PREFS_BASE_US_GB_EU_3,
+      expectedPrefs: {
+        ...EXPECTED_PREFS_BASE_US_GB_EU_3,
+        "flightStatus.featureGate": true,
+        "market.featureGate": true,
+        "sports.featureGate": true,
+      },
     },
     {
       region: "GB",
@@ -259,7 +324,12 @@ add_task(async function primary() {
     {
       region: "PL",
       locale: "pl",
-      expectedPrefs: EXPECTED_PREFS_EU_157,
+      expectedPrefs: {
+        ...EXPECTED_PREFS_EU_157,
+        "flightStatus.featureGate": true,
+        "market.featureGate": true,
+        "sports.featureGate": true,
+      },
     },
     {
       region: "PT",
@@ -276,7 +346,6 @@ add_task(async function primary() {
       locale: "sk",
       expectedPrefs: EXPECTED_PREFS_EU_157,
     },
-
     {
       region: "AT",
       locale: "xx",
@@ -402,108 +471,81 @@ add_task(async function onlineAvailable_init() {
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
       region: "US",
       locale: "en-US",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.US - 1,
+      touAcceptedDate: TOU_TIMESTAMP.US - 1,
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
       region: "US",
       locale: "en-US",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.US,
+      touAcceptedDate: TOU_TIMESTAMP.US,
       expected: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "DE",
       locale: "de",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164 - 1,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164 - 1,
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
       region: "DE",
       locale: "de",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expected: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "GB",
       locale: "en-GB",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164 - 1,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164 - 1,
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
       region: "GB",
       locale: "en-GB",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expected: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "PL",
       locale: "pl",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164 - 1,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164 - 1,
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
       region: "PL",
       locale: "pl",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expected: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
@@ -516,9 +558,6 @@ add_task(async function onlineAvailable_init() {
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -528,9 +567,6 @@ add_task(async function onlineAvailable_init() {
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -540,9 +576,6 @@ add_task(async function onlineAvailable_init() {
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -552,9 +585,6 @@ add_task(async function onlineAvailable_init() {
       expected: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -566,9 +596,6 @@ add_task(async function onlineAvailable_init() {
         // Offline is exposed in the settings UI for all locales for PL (and
         // all other EU expansion countries in 157)
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
   ];
@@ -595,80 +622,56 @@ add_task(async function onlineAvailable_onToUAccepted() {
     {
       region: "US",
       locale: "en-US",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.US,
+      touAcceptedDate: TOU_TIMESTAMP.US,
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
       expectedAfter: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "DE",
       locale: "de",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
       expectedAfter: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "GB",
       locale: "en-GB",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
       expectedAfter: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
     {
       region: "PL",
       locale: "pl",
-      touAcceptedDate: SUGGEST_TOU_TIMESTAMP.EU_164,
+      touAcceptedDate: TOU_TIMESTAMP.EU_164,
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
       expectedAfter: {
         "quicksuggest.online.available": true,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.FULL,
-        "flightStatus.featureGate": true,
-        "market.featureGate": true,
-        "sports.featureGate": true,
       },
     },
 
@@ -680,9 +683,6 @@ add_task(async function onlineAvailable_onToUAccepted() {
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -692,9 +692,6 @@ add_task(async function onlineAvailable_onToUAccepted() {
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -704,9 +701,6 @@ add_task(async function onlineAvailable_onToUAccepted() {
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -716,9 +710,6 @@ add_task(async function onlineAvailable_onToUAccepted() {
       expectedBefore: {
         "quicksuggest.online.available": false,
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.NONE,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
     {
@@ -730,9 +721,6 @@ add_task(async function onlineAvailable_onToUAccepted() {
         // Offline is exposed in the settings UI for all locales for PL (and
         // all other EU expansion countries in 157)
         "quicksuggest.settingsUi": QuickSuggest.SETTINGS_UI.OFFLINE_ONLY,
-        "flightStatus.featureGate": false,
-        "market.featureGate": false,
-        "sports.featureGate": false,
       },
     },
   ];
