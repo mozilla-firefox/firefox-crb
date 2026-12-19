@@ -17,6 +17,10 @@ const {
   Provider,
 } = require("resource://devtools/client/shared/vendor/react-redux.js");
 
+const {
+  createReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
+
 // Accessibility Panel
 const MainFrame = createFactory(
   require("resource://devtools/client/accessibility/components/MainFrame.js")
@@ -71,8 +75,8 @@ class AccessibilityView {
    *                                          are supported by the current
    *                                          serverside version.
    * - fluentBundles                          {Array}
-   *                                          array of FluentBundles elements
-   *                                          for localization
+   *                                          Fluent bundles for the
+   *                                          LocalizationProvider
    * - toolbox                                {Object}
    *                                          devtools toolbox.
    * - getAccessibilityTreeRoot               {Function}
@@ -144,7 +148,7 @@ class AccessibilityView {
     await this.store.dispatch(reset(resetAccessiblity, supports));
     const container = document.getElementById("content");
     const mainFrame = MainFrame({
-      fluentBundles,
+      reactLocalization: createReactLocalization(fluentBundles),
       toolbox,
       getAccessibilityTreeRoot,
       startListeningForAccessibilityEvents,
