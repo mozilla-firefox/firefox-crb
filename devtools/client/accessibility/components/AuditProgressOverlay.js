@@ -73,7 +73,7 @@ class AuditProgressOverlay extends React.Component {
       },
       Localized({
         id: "accessibility-progress-progressbar",
-        $nodeCount: total,
+        vars: { nodeCount: total },
       }),
       ReactDOM.progress({
         max: 100,
