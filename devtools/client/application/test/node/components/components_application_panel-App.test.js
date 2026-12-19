@@ -7,9 +7,9 @@
 const { shallow } = require("enzyme");
 const { createFactory } = require("react");
 
-// Import & init localization
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
+const {
+  createReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 
 // Import component
 const App = createFactory(
@@ -19,8 +19,8 @@ const App = createFactory(
 describe("App", () => {
   it("renders the expected snapshot", () => {
     const wrapper = shallow(
-      LocalizationProvider({ bundles: [] }, App({}))
-    ).dive(); // dive to bypass the LocalizationProvider wrapper
+      App({ reactLocalization: createReactLocalization([]) })
+    );
     expect(wrapper).toMatchSnapshot();
   });
 });
