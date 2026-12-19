@@ -1891,7 +1891,7 @@ var gSync = {
 
     if (syncOn) {
       descEl.classList.remove("fxa-menu-sync-status-description-error");
-      let lastSyncDate = this.formatLastSyncDate(state.lastSync);
+      let lastSyncDate = this.formatLastSyncDate(state.lastFullSync);
       if (lastSyncDate) {
         descEl.setAttribute(
           "value",
@@ -2179,6 +2179,9 @@ var gSync = {
       }
       return;
     }
+    // Update the "Last Synced" time.
+    this._updateSyncStatusButton(UIState.get());
+
     // If the user is signed in and we have the PXI pref enabled then add
     // the pxi panel to the existing toolbar
     if (this.FXA_CTA_MENU_ENABLED) {
@@ -3912,7 +3915,7 @@ var gSync = {
         break;
       default: {
         // Sync appears configured - format the "last synced at" time.
-        let lastSyncDate = this.formatLastSyncDate(state.lastSync);
+        let lastSyncDate = this.formatLastSyncDate(state.lastFullSync);
         if (lastSyncDate) {
           l10nId = "appmenu-fxa-last-sync";
           l10nArgs = { time: lastSyncDate };

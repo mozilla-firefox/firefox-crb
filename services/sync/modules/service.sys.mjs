@@ -1542,6 +1542,14 @@ Sync11Service.prototype = {
         await synchronizer.sync(engineNamesToSync, why); // Might throw!
 
         // We successfully synchronized.
+        if (!engineNamesToSync) {
+          // A full sync does not specify an engine list
+          Services.prefs.setStringPref(
+            "services.sync.lastFullSync",
+            new Date().toString()
+          );
+        }
+
         // Check if the identity wants to pre-fetch a migration sentinel from
         // the server.
         // If we have no clusterURL, we are probably doing a node reassignment

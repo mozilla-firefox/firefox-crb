@@ -8,7 +8,8 @@
  * @property {string} [email] The FxA email configured to log-in with Sync.
  * @property {string} [displayName] The user's FxA display name.
  * @property {string} [avatarURL] The user's FxA avatar URL.
- * @property {Date} [lastSync] The last sync time.
+ * @property {Date} [lastSync] The time of the last sync, by any engine.
+ * @property {Date} [lastFullSync] The time of the last full sync.
  * @property {boolean} [syncing] Whether or not we are currently syncing.
  * @property {boolean} [hasSyncKeys] Whether the user has sync keys available.
  */
@@ -101,6 +102,9 @@ const UIStateInternal = {
         this.toggleSyncActivity(false);
         break;
       default:
+        // These notifications mean that the account might have changed. Don't
+        // show a "Last Sync Time" that might have been for a different account.
+        Services.prefs.clearUserPref("services.sync.lastFullSync");
         this.refreshState().catch(e => {
           console.error(e);
         });
@@ -203,6 +207,12 @@ const UIStateInternal = {
         null
       );
       state.lastSync = lastSync ? new Date(lastSync) : null;
+
+      const lastFullSync = Services.prefs.getStringPref(
+        "services.sync.lastFullSync",
+        null
+      );
+      state.lastFullSync = lastFullSync ? new Date(lastFullSync) : null;
     }
   },
 
