@@ -19,7 +19,9 @@ transforms:
     - gecko_taskgraph.transforms.task:transforms
 
 task-defaults:
-    run-on-projects: []
+    # On mozilla-central, the builds of the next push use the profile.
+    # Elsewhere, the builds of the push depend on it.
+    run-on-projects: [mozilla-central]
     shipping-phase: build
     shipping-product: firefox
     treeherder:

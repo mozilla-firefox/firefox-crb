@@ -149,6 +149,46 @@ def copy_images(topsrcdir, dest):
         json.dump(names, fh)
 
 
+def merge_previous_cs_profile(llvm_profdata, merged_profdata, task_id):
+    """Return a profile adding to `merged_profdata` the context-sensitive
+    records of the generate-cs-profile task `task_id`, or `merged_profdata`
+    when there are none."""
+    import urllib.request
+
+    root_url = os.environ.get(
+        "TASKCLUSTER_ROOT_URL", "https://firefox-ci-tc.services.mozilla.com"
+    )
+    url = (
+        f"{root_url}/api/queue/v1/task/{task_id}/artifacts/public/build/profdata.tar.xz"
+    )
+    cs_profdata = "previous-cs.profdata"
+    if os.path.exists(cs_profdata):
+        os.remove(cs_profdata)
+    try:
+        with urllib.request.urlopen(url, timeout=300) as r:
+            with tarfile.open(fileobj=r, mode="r|xz") as tar:
+                for member in tar:
+                    if member.name == "cs.profdata":
+                        with open(cs_profdata, "wb") as fh:
+                            shutil.copyfileobj(tar.extractfile(member), fh)
+                        break
+    except Exception as e:
+        print(f"Failed to download {url}: {e}")
+    if not os.path.exists(cs_profdata):
+        print(f"No context-sensitive profile in {url}")
+        return merged_profdata
+    result = "merged-cs.profdata"
+    subprocess.check_call([
+        llvm_profdata,
+        "merge",
+        "-o",
+        result,
+        merged_profdata,
+        cs_profdata,
+    ])
+    return result
+
+
 def get_crashreports(directory, name=None):
     rc = 0
     upload_path = os.environ.get("UPLOAD_PATH")
@@ -420,13 +460,26 @@ if __name__ == "__main__":
                 merged_profdata,
             ] + profraw_files
             # A context-sensitive profile completes the profile the
-            # instrumented build was built with.
+            # instrumented build was built with. Its records are also kept
+            # apart, for the builds of the next push.
             if env.get("MOZ_CS_PGO"):
-                merge_cmd.append(
-                    os.path.join(env["MOZ_FETCHES_DIR"], "merged.profdata")
-                )
+                merge_cmd = [
+                    llvm_profdata,
+                    "merge",
+                    "-o",
+                    "cs.profdata",
+                ] + profraw_files
             with stage("llvm-profdata merge"):
                 rc = subprocess.call(merge_cmd)
+                if rc == 0 and env.get("MOZ_CS_PGO"):
+                    rc = subprocess.call([
+                        llvm_profdata,
+                        "merge",
+                        "-o",
+                        merged_profdata,
+                        "cs.profdata",
+                        os.path.join(env["MOZ_FETCHES_DIR"], "merged.profdata"),
+                    ])
             if rc != 0:
                 print("INFRA-ERROR: Failed to merge profile data. Corrupt profile?")
                 # exit with TBPL_RETRY
@@ -456,3 +509,19 @@ if __name__ == "__main__":
                 ) as archive:
                     archive.add(merged_profdata)
                     archive.add(jarlog, arcname=os.path.basename(jarlog))
+                    if env.get("MOZ_CS_PGO"):
+                        archive.add("cs.profdata")
+
+            if "MOZ_PREVIOUS_CS_PROFILE_TASK_ID" in env and cli.profdata_archive():
+                with stage("previous context-sensitive profile"):
+                    previous = merged_profdata
+                    if task_id := env["MOZ_PREVIOUS_CS_PROFILE_TASK_ID"]:
+                        previous = merge_previous_cs_profile(
+                            llvm_profdata, merged_profdata, task_id
+                        )
+                    path = os.path.join(
+                        os.path.dirname(cli.profdata_archive()), "profdata-cs.tar.xz"
+                    )
+                    with tarfile.open(path, "w:xz") as archive:
+                        archive.add(previous, arcname="merged.profdata")
+                        archive.add(jarlog, arcname=os.path.basename(jarlog))

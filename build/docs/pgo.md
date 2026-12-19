@@ -214,10 +214,30 @@ flowchart TD
    {searchfox}`build/pgo/profileserver.py`, on that build.
 5. Each process writes a `.profraw` file with the context-sensitive counts.
 6. With `MOZ_CS_PGO` set, `profileserver.py` merges them with the profile of
-   `generate-profile-*`. Its Perfherder results get a `cs` extra option, to
-   keep them apart from those of `generate-profile-*`.
+   `generate-profile-*`, and also archives them alone as `cs.profdata`. Its
+   Perfherder results get a `cs` extra option, to keep them apart from those
+   of `generate-profile-*`.
 7. The builds that set `use-cs-pgo` use that profile. These are the shippable
    builds and their reproduced copies, which check that they are
    reproducible. The devedition builds have different code, which the
    context-sensitive records wouldn't match, so they keep the regular profile
    like the other builds with `use-pgo`.
+
+#### On mozilla-central
+
+Steps 4 to 7 add about 75 minutes before the final build. To avoid that, the
+mozilla-central builds use the context-sensitive profile of the previous push
+instead:
+
+- `generate-profile-*` (with `cs-profile-from-previous-push`) merges its
+  profile with the `cs.profdata` of the latest previous push whose
+  `generate-cs-profile-*` task completed, and publishes the result as
+  `profdata-cs.tar.xz`. Without one, it publishes its own profile.
+- The builds with `use-cs-pgo` fetch `profdata-cs.tar.xz`, so they only wait
+  for `generate-profile-*`, like the other PGO builds.
+- `cs-instrumented-build-*` and `generate-cs-profile-*` still run, off the
+  critical path, for the next push.
+
+The context-sensitive records then come from slightly older code, and only
+match the functions that didn't change. Beta, release and ESR keep the profile
+of their own push, which always matches.
