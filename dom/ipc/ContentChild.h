@@ -353,7 +353,9 @@ class ContentChild final : public PContentChild,
       nsTArray<nsCString>&& aDictionaries);
 
   mozilla::ipc::IPCResult RecvUpdateFontList(SystemFontList&&);
-  mozilla::ipc::IPCResult RecvRebuildFontList(const bool& aFullRebuild);
+  mozilla::ipc::IPCResult RecvRebuildFontList(
+      const bool& aFullRebuild,
+      nsTArray<mozilla::ipc::ReadOnlySharedMemoryHandle>&& aBlocks);
   mozilla::ipc::IPCResult RecvFontListShmBlockAdded(
       const uint32_t& aGeneration, const uint32_t& aIndex,
       mozilla::ipc::ReadOnlySharedMemoryHandle&& aHandle);

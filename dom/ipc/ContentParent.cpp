@@ -5297,9 +5297,14 @@ void ContentParent::NotifyUpdatedDictionaries() {
 }
 
 void ContentParent::NotifyUpdatedFonts(bool aFullRebuild) {
-  if (gfxPlatformFontList::PlatformFontList()->SharedFontList()) {
+  auto* pfl = gfxPlatformFontList::PlatformFontList();
+  if (pfl->SharedFontList()) {
     for (auto* cp : AllProcesses(eLive)) {
-      (void)cp->SendRebuildFontList(aFullRebuild);
+      nsTArray<ReadOnlySharedMemoryHandle> blocks;
+      if (aFullRebuild) {
+        pfl->ShareFontListToProcess(&blocks);
+      }
+      (void)cp->SendRebuildFontList(aFullRebuild, std::move(blocks));
     }
     return;
   }
