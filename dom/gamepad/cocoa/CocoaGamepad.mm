@@ -673,7 +673,7 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
 
   bool defaultRemapper = false;
   RefPtr<GamepadRemapper> remapper =
-      GetGamepadRemapper(vendorId, productId, defaultRemapper);
+      GetGamepadRemapper(vendorId, productId, productName, defaultRemapper);
   MOZ_ASSERT(remapper);
   if (!mGamepads[slot].init(device, defaultRemapper)) {
     return;
