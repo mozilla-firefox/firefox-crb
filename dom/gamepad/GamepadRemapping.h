@@ -109,6 +109,8 @@ enum class GamepadId : uint32_t {
   kVendor2378Product100a = 0x2378100a,
   // OUYA Controller
   kVendor2836Product0001 = 0x28360001,
+  // 8BitDo Pro 2 (D-input mode)
+  kVendor2dc8Product6006 = 0x2dc86006,
 };
 
 // Raw button indices of the Xbox Bluetooth layout that XboxSeriesXRemapper
