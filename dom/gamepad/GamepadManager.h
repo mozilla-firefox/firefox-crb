@@ -12,6 +12,7 @@
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
 #include "mozilla/dom/GamepadHapticActuatorBinding.h"
+#include "mozilla/dom/GamepadHapticEffect.h"
 
 class nsGlobalWindowInner;
 class nsIGlobalObject;
@@ -78,10 +79,7 @@ class GamepadManager final : public nsIObserver {
 
   // Issue a haptic effect to gamepad channels, resolving aPromise when done.
   void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
-                        GamepadHapticEffectType aType, uint64_t aDuration,
-                        uint64_t aStartDelay, double aStrongMagnitude,
-                        double aWeakMagnitude, double aLeftTrigger,
-                        double aRightTrigger, Promise* aPromise);
+                        const GamepadHapticEffect& aEffect, Promise* aPromise);
 
   // Stop any playing haptic effect, resolving aPromise when done.
   void ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,

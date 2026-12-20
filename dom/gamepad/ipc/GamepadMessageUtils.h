@@ -11,6 +11,7 @@
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
 #include "mozilla/dom/GamepadHapticActuatorBinding.h"
+#include "mozilla/dom/GamepadHapticEffect.h"
 #include "mozilla/dom/GamepadLightIndicatorBinding.h"
 #include "mozilla/dom/GamepadPoseState.h"
 #include "mozilla/dom/GamepadTouchState.h"
@@ -21,6 +22,43 @@ template <>
 struct ParamTraits<mozilla::dom::GamepadHapticEffectType>
     : public mozilla::dom::WebIDLEnumSerializer<
           mozilla::dom::GamepadHapticEffectType> {};
+
+// Read goes through the GamepadHapticEffect constructor, so an effect from a
+// compromised content process is sanitized the same way as one from
+// GamepadHapticEffect::FromParameters.
+template <>
+struct ParamTraits<mozilla::dom::GamepadHapticEffect> {
+  using paramType = mozilla::dom::GamepadHapticEffect;
+
+  static void Write(MessageWriter* aWriter, const paramType& aParam) {
+    WriteParam(aWriter, aParam.Type());
+    WriteParam(aWriter, aParam.DurationMs());
+    WriteParam(aWriter, aParam.StartDelayMs());
+    WriteParam(aWriter, aParam.StrongMagnitude());
+    WriteParam(aWriter, aParam.WeakMagnitude());
+    WriteParam(aWriter, aParam.LeftTrigger());
+    WriteParam(aWriter, aParam.RightTrigger());
+  }
+
+  static bool Read(MessageReader* aReader, paramType* aResult) {
+    mozilla::dom::GamepadHapticEffectType type;
+    uint32_t durationMs;
+    uint32_t startDelayMs;
+    double strong;
+    double weak;
+    double leftTrigger;
+    double rightTrigger;
+    if (!ReadParam(aReader, &type) || !ReadParam(aReader, &durationMs) ||
+        !ReadParam(aReader, &startDelayMs) || !ReadParam(aReader, &strong) ||
+        !ReadParam(aReader, &weak) || !ReadParam(aReader, &leftTrigger) ||
+        !ReadParam(aReader, &rightTrigger)) {
+      return false;
+    }
+    *aResult = paramType(type, durationMs, startDelayMs, strong, weak,
+                         leftTrigger, rightTrigger);
+    return true;
+  }
+};
 
 template <>
 struct ParamTraits<mozilla::dom::GamepadHapticsResult>
