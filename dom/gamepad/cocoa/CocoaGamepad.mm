@@ -310,6 +310,41 @@ struct HapticCommand {
 static uint8_t sInputReportContext;
 static uint8_t sDiscardedReport[64];
 
+// Over Bluetooth, DualShock 4 and DualSense controllers switch from their basic
+// input report to an extended one once they get an extended output report,
+// which the GameController haptics send.  Their descriptors don't describe the
+// extended report's fields, so IOKit stops updating the elements and the report
+// is parsed by hand.  It carries the fields of the USB input report, shifted
+// by mOffset bytes.  mTriggers and mButtons index the USB report.
+struct PlayStationBluetoothReport {
+  uint8_t mReportId;
+  uint8_t mOffset;
+  uint8_t mTriggers;
+  uint8_t mButtons;
+};
+constexpr PlayStationBluetoothReport kDualshock4BluetoothReport = {0x11, 2, 8,
+                                                                   5};
+constexpr PlayStationBluetoothReport kDualSenseBluetoothReport = {0x31, 1, 5,
+                                                                  8};
+// Long enough for the last button byte of either USB report layout.
+constexpr CFIndex kPlayStationMinReportLength = 11;
+// The USB input report, and the short Bluetooth one, which has no touch data.
+constexpr uint8_t kPlayStationBasicReportId = 0x01;
+
+static const PlayStationBluetoothReport* GetPlayStationBluetoothReport(
+    unsigned int aVendorId, unsigned int aProductId) {
+  switch (static_cast<GamepadId>((aVendorId << 16) | aProductId)) {
+    case GamepadId::kSonyProduct05c4:
+    case GamepadId::kSonyProduct09cc:
+      return &kDualshock4BluetoothReport;
+    case GamepadId::kSonyProduct0ce6:
+    case GamepadId::kSonyProduct0df2:
+      return &kDualSenseBluetoothReport;
+    default:
+      return nullptr;
+  }
+}
+
 class Gamepad {
  private:
   IOHIDDeviceRef mDevice;
@@ -327,9 +362,11 @@ class Gamepad {
     buttons.Clear();
     axes.Clear();
     mHandle = GamepadHandle{};
+    mBluetoothReport = nullptr;
   }
   bool init(IOHIDDeviceRef device, bool defaultRemapper);
   void ReportChanged(uint8_t* report, CFIndex report_length);
+  void ParsePlayStationReport(const uint8_t* aReport);
 
   size_t numButtons() { return buttons.Length(); }
   size_t numAxes() { return axes.Length(); }
@@ -351,6 +388,7 @@ class Gamepad {
   GamepadHandle mHandle;
   RefPtr<GamepadRemapper> mRemapper;
   nsTArray<uint8_t> mInputReport;
+  const PlayStationBluetoothReport* mBluetoothReport = nullptr;
 };
 
 bool Gamepad::init(IOHIDDeviceRef aDevice, bool aDefaultRemapper) {
@@ -678,6 +716,8 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
   if (!mGamepads[slot].init(device, defaultRemapper)) {
     return;
   }
+  mGamepads[slot].mBluetoothReport =
+      GetPlayStationBluetoothReport(vendorId, productId);
 
   remapper->SetAxisCount(mGamepads[slot].numAxes());
   remapper->SetButtonCount(mGamepads[slot].numButtons());
@@ -692,7 +732,7 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
   // USB DualShock 4 and DualSense controllers are rumbled through HID output
   // reports, which reach this exact device even when several identical ones
   // are connected.  Bluetooth would need the extended output reports, which
-  // switch the controller to input reports we don't parse.
+  // carry a CRC (bug 2105950).
   CFStringRef transport =
       (CFStringRef)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDTransportKey));
   nsTArray<uint8_t> rumbleReport;
@@ -745,7 +785,11 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
   }
 
   mGamepads[slot].mHandle = handle;
-  mGamepads[slot].mInputReport.SetLength(remapper->GetMaxInputReportLength());
+  // A report longer than the buffer is dropped, and controllers can switch to
+  // longer reports than the remapper parses (see PlayStationBluetoothReport).
+  mGamepads[slot].mInputReport.SetLength(
+      std::max(remapper->GetMaxInputReportLength(),
+               uintProperty(CFSTR(kIOHIDMaxInputReportSizeKey))));
   mGamepads[slot].mRemapper = remapper.forget();
 
   IOHIDDeviceRegisterInputReportCallback(
@@ -823,8 +867,64 @@ void DarwinGamepadService::ReportChangedCallback(
 }
 
 void Gamepad::ReportChanged(uint8_t* report, CFIndex report_len) {
-  MOZ_RELEASE_ASSERT(report_len <= mRemapper->GetMaxInputReportLength());
+  MOZ_RELEASE_ASSERT(report_len <= CFIndex(mInputReport.Length()));
+  if (mBluetoothReport && report[0] != kPlayStationBasicReportId) {
+    if (report[0] != mBluetoothReport->mReportId ||
+        report_len < mBluetoothReport->mOffset + kPlayStationMinReportLength) {
+      return;
+    }
+    report += mBluetoothReport->mOffset;
+    report_len -= mBluetoothReport->mOffset;
+    ParsePlayStationReport(report);
+  }
   mRemapper->ProcessTouchData(mHandle, report, report_len);
+}
+
+// aReport is lined up with the USB input report.  The values are fed to the
+// remapper at the raw indices the elements use: the sticks on X/Y/Z/Rz, the
+// triggers on Rx/Ry, the hat, and the buttons in USB report bit order.
+void Gamepad::ParsePlayStationReport(const uint8_t* aReport) {
+  const uint8_t triggers = mBluetoothReport->mTriggers;
+  const uint8_t buttonsByte = mBluetoothReport->mButtons;
+  for (Axis& axis : axes) {
+    uint8_t raw;
+    switch (axis.id) {
+      case 0:
+      case 1:
+      case 2:
+        raw = aReport[1 + axis.id];
+        break;
+      case 3:
+      case 4:
+        raw = aReport[triggers + axis.id - 3];
+        break;
+      case 5:
+        raw = aReport[4];
+        break;
+      case kDpadUsage - kAxisUsageMin:
+        raw = aReport[buttonsByte] & 0x0f;
+        break;
+      default:
+        continue;
+    }
+    const double v =
+        2.0 * (raw - axis.min) / (double)(axis.max - axis.min) - 1.0;
+    if (axis.value != v) {
+      mRemapper->RemapAxisMoveEvent(mHandle, axis.id, v);
+      axis.value = v;
+    }
+  }
+
+  const uint32_t bits = (aReport[buttonsByte] >> 4) |
+                        (aReport[buttonsByte + 1] << 4) |
+                        ((aReport[buttonsByte + 2] & 0x03) << 12);
+  for (Button& button : buttons) {
+    const bool pressed = button.id < 14 && (bits & (1 << button.id));
+    if (button.pressed != pressed) {
+      mRemapper->RemapButtonEvent(mHandle, button.id, pressed);
+      button.pressed = pressed;
+    }
+  }
 }
 
 void DarwinGamepadService::InputValueChanged(IOHIDValueRef value) {
