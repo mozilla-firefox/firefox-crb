@@ -1,0 +1,49 @@
+<!doctype html>
+<title>GamepadHapticActuator dual-rumble playEffect/reset (virtual gamepad)</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepadhapticactuator-playeffect">
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepadhapticactuator-reset">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  assert_true(!!actuator, 'vibrationActuator is present');
+  assert_array_equals(actuator.effects, ['dual-rumble'],
+      'a virtual gamepad with a haptic actuator supports dual-rumble by default');
+
+  const result = await actuator.playEffect('dual-rumble', {
+    duration: 100,
+    strongMagnitude: 1.0,
+    weakMagnitude: 1.0,
+  });
+  assert_equals(result, 'complete', 'playEffect() resolves with "complete"');
+
+  const resetResult = await actuator.reset();
+  assert_equals(resetResult, 'complete', 'reset() resolves with "complete"');
+}, 'playEffect("dual-rumble") and reset() resolve with "complete"');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  await promise_rejects_js(t, TypeError,
+      actuator.playEffect('dual-rumble', {strongMagnitude: 2.0}),
+      'an out-of-range magnitude does not describe a valid effect');
+}, 'playEffect("dual-rumble") rejects with a TypeError for an invalid effect');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 0});
+  assert_true(!!gamepad.vibrationActuator,
+      'vibrationActuator is present per spec even with no haptic capability');
+  assert_array_equals(gamepad.vibrationActuator.effects, [],
+      'a gamepad with no haptic actuators supports no effects');
+}, 'A virtual gamepad added with numHaptics=0 has an empty-effects vibrationActuator');
+</script>
