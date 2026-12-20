@@ -96,8 +96,9 @@ const unsigned kBackUsage = 0x224;
 // stop request that raced with entering the loop can be delayed.
 const CFTimeInterval kDarwinGamepadRunLoopTimeout = 1.0;
 
-// GameController input path (Xbox One/Series). Their IOKit HID support is
-// incomplete and varies with the macOS version and controller firmware, so we
+// GameController input path (Xbox One/Series and Switch Pro). The Xbox pads'
+// IOKit HID support is incomplete and varies with the macOS version and
+// controller firmware, and macOS 13+ takes over Switch Pro controllers, so we
 // read the normalized GCExtendedGamepad profile instead. The profile already
 // matches the W3C "standard" layout, so these pads are added with
 // GamepadMappingType::Standard and fed directly (no GamepadRemapper).
@@ -150,7 +151,11 @@ enum StandardButton {
   kButtonDpadLeft,
   kButtonDpadRight,
   kButtonGuide,
+  // Past the standard layout: the Switch Pro controller's Capture button, at
+  // the index SwitchProRemapper uses on the IOKit path.
+  kButtonCapture,
 };
+const uint32_t kMaxGCNumButtons = kButtonCapture + 1;
 
 // Lets the main-thread GCController connect observer wake the monitor thread
 // to start the GameController poll and enable haptics on gamepads whose
@@ -180,14 +185,59 @@ static bool UseGameController() {
   return false;
 }
 
-// HID devices that GameController may also report as an "Xbox One" controller
-// (see PollGameControllers).  The set isn't fixed: it includes third-party pads
-// using Microsoft's vendor and product ids (e.g. the 8BitDo Pro 2 in X-input
-// mode reports itself as an Xbox 360 controller) and varies with the macOS
-// version, so DeviceAdded holds every such device back until GameController
-// claims it or kGameControllerClaimWaitMs runs out.
-static bool ShouldDeferToGameController(unsigned int aVendorId) {
-  return aVendorId == 0x045e;
+// HID devices that GameController may also report as an "Xbox One" or Switch
+// Pro controller (see PollGameControllers).  The set isn't fixed: it includes
+// third-party pads using Microsoft's vendor and product ids (e.g. the 8BitDo
+// Pro 2 in X-input mode reports itself as an Xbox 360 controller) and varies
+// with the macOS version, so DeviceAdded holds every such device back until
+// GameController claims it or kGameControllerClaimWaitMs runs out.
+static bool ShouldDeferToGameController(unsigned int aVendorId,
+                                        unsigned int aProductId) {
+  if (aVendorId == 0x045e) {
+    return true;
+  }
+  if (@available(macOS 13.0, *)) {
+    return static_cast<GamepadId>((aVendorId << 16) | aProductId) ==
+           GamepadId::kNintendoProduct2009;
+  }
+  return false;
+}
+
+// Xbox One/Series controllers.  The GCProductCategoryXboxOne constant is
+// macOS 12+, so compare the literal string (as Chrome does) to keep the Xbox
+// path working on macOS 11.
+API_AVAILABLE(macos(11.0))
+static bool IsXboxController(GCController* aController) {
+  return [aController.productCategory isEqualToString:@"Xbox One"];
+}
+
+// Switch Pro controllers, which GameController supports from macOS 13.  The
+// SDK has no constant for their product category.
+API_AVAILABLE(macos(11.0))
+static bool IsSwitchProController(GCController* aController) {
+  if (@available(macOS 13.0, *)) {
+    return
+        [aController.productCategory isEqualToString:@"Switch Pro Controller"];
+  }
+  return false;
+}
+
+// Controllers read through GameController.
+API_AVAILABLE(macos(11.0))
+static bool IsGameControllerPathController(GCController* aController) {
+  return IsXboxController(aController) || IsSwitchProController(aController);
+}
+
+// The Switch Pro controller's Capture button, which GameController reports as
+// its Share button.
+API_AVAILABLE(macos(11.0))
+static GCControllerButtonInput* CaptureButton(GCController* aController) {
+  if (@available(macOS 13.0, *)) {
+    if (IsSwitchProController(aController)) {
+      return aController.physicalInputProfile.buttons[GCInputButtonShare];
+    }
+  }
+  return nil;
 }
 
 // macOS haptics.  Gamepads read through GameController, and IOKit-path
@@ -485,8 +535,9 @@ struct GCGamepad {
   GCController* controller;  // retained
   GamepadHandle handle;
   IOHIDDeviceRef hidDevice;  // the claimed DeferredHIDDevice, or null
-  bool buttonPressed[kStandardNumButtons];
-  double buttonValue[kStandardNumButtons];
+  uint32_t numButtons;
+  bool buttonPressed[kMaxGCNumButtons];
+  double buttonValue[kMaxGCNumButtons];
   double axisValue[kStandardNumAxes];
 };
 
@@ -670,11 +721,11 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
     SprintfLiteral(productName, "Unknown Device");
   }
 
-  // Xbox One/Series controllers are read through the GameController framework
-  // (see PollGameControllers).  Hold them back here to avoid
-  // double-enumeration.
+  // Xbox One/Series and Switch Pro controllers are read through the
+  // GameController framework (see PollGameControllers).  Hold them back here to
+  // avoid double-enumeration.
   if (aAllowDefer && UseGameController() &&
-      ShouldDeferToGameController(vendorId)) {
+      ShouldDeferToGameController(vendorId, productId)) {
     HLOG("DeviceAdded: deferring %04x-%04x (%p) to the GameController path",
          vendorId, productId, device);
     auto transport = static_cast<CFStringRef>(
@@ -1199,13 +1250,18 @@ void DarwinGamepadService::Startup() {
 }
 
 // ===========================================================================
-// GameController input path (Xbox One/Series). Monitor-thread only. Reads the
-// normalized GCExtendedGamepad profile straight into the W3C standard layout.
+// GameController input path (Xbox One/Series and Switch Pro). Monitor-thread
+// only. Reads the normalized GCExtendedGamepad profile straight into the W3C
+// standard layout.
 // ===========================================================================
 
 static nsCString GCControllerName(GCController* aController) {
-  return nsCString(aController.vendorName ? [aController.vendorName UTF8String]
-                                          : "Xbox Controller");
+  if (aController.vendorName) {
+    return nsCString([aController.vendorName UTF8String]);
+  }
+  // The product name of the controller's HID device, so the two still match.
+  return nsCString(IsSwitchProController(aController) ? "Pro Controller"
+                                                      : "Xbox Controller");
 }
 
 bool DarwinGamepadService::IsClaimed(const DeferredHIDDevice& aDevice) const {
@@ -1272,13 +1328,16 @@ void DarwinGamepadService::GCGamepadAdded(GCController* aController,
 
   // Over USB, GameController accepts haptic patterns for Xbox controllers but
   // doesn't drive their motors, so don't report haptics for them at all.
-  const bool hapticsUnsupported = aHIDDevice && aHIDDevice->usb;
+  const bool hapticsUnsupported =
+      aHIDDevice && aHIDDevice->usb && IsXboxController(aController);
   const uint32_t supportedEffects =
       hapticsUnsupported ? 0 : HapticEffectsFor(aController);
 
-  GamepadHandle handle = service->AddGamepad(
-      id.get(), GamepadMappingType::Standard, kStandardNumButtons,
-      kStandardNumAxes, 0, supportedEffects, 0, 0);
+  const uint32_t numButtons =
+      CaptureButton(aController) ? kMaxGCNumButtons : kStandardNumButtons;
+  GamepadHandle handle =
+      service->AddGamepad(id.get(), GamepadMappingType::Standard, numButtons,
+                          kStandardNumAxes, 0, supportedEffects, 0, 0);
 
   HLOG("GCGamepadAdded: '%s' added via GameController, supportedEffects=0x%x",
        name.get(), supportedEffects);
@@ -1296,8 +1355,9 @@ void DarwinGamepadService::GCGamepadAdded(GCController* aController,
   pad.controller = [aController retain];
   pad.handle = handle;
   pad.hidDevice = aHIDDevice ? aHIDDevice->device : nullptr;
+  pad.numButtons = numButtons;
   // Zero the cached state so the first poll emits any non-default input.
-  for (uint32_t i = 0; i < kStandardNumButtons; i++) {
+  for (uint32_t i = 0; i < kMaxGCNumButtons; i++) {
     pad.buttonPressed[i] = false;
     pad.buttonValue[i] = 0.0;
   }
@@ -1359,14 +1419,11 @@ void DarwinGamepadService::PollGameControllers() {
           return true;
         });
 
-    // Add newly connected Xbox controllers. Series X|S also report the
-    // "Xbox One" product category. The GCProductCategoryXboxOne constant is
-    // macOS 12+, so compare the literal string (as Chrome does) to keep this
-    // path working on macOS 11.
+    // Add newly connected controllers. Series X|S also report the "Xbox One"
+    // product category.
     for (GCController* controller in controllers) {
       if (controller.extendedGamepad == nil ||
-          controller.productCategory == nil ||
-          ![controller.productCategory isEqualToString:@"Xbox One"]) {
+          !IsGameControllerPathController(controller)) {
         continue;
       }
       bool tracked = false;
@@ -1445,7 +1502,8 @@ void DarwinGamepadService::PollGameControllers() {
       if (unclaimedPad) {
         unclaimedPad->hidDevice = deferred.device;
         // See hapticsUnsupported in GCGamepadAdded.
-        if (deferred.usb && FindHapticDevice(unclaimedPad->handle)) {
+        if (deferred.usb && IsXboxController(unclaimedPad->controller) &&
+            FindHapticDevice(unclaimedPad->handle)) {
           RemoveHapticDevice(unclaimedPad->handle);
           if (RefPtr<GamepadPlatformService> service =
                   GamepadPlatformService::GetParentService()) {
@@ -1479,13 +1537,25 @@ void DarwinGamepadService::PollGameControllers() {
     // Poll input and emit only changed buttons/axes.  If the profile goes away,
     // report everything as released.
     for (GCGamepad& pad : mGCGamepads) {
-      bool pressed[kStandardNumButtons] = {};
-      double value[kStandardNumButtons] = {};
+      bool pressed[kMaxGCNumButtons] = {};
+      double value[kMaxGCNumButtons] = {};
       double axes[kStandardNumAxes] = {};
       if (GCExtendedGamepad* gamepad = pad.controller.extendedGamepad) {
         ReadExtendedGamepad(gamepad, pressed, value, axes);
+        // GameController reports a Switch Pro's face buttons by their Nintendo
+        // labels; the standard layout is positional.
+        if (IsSwitchProController(pad.controller)) {
+          std::swap(pressed[kButtonA], pressed[kButtonB]);
+          std::swap(value[kButtonA], value[kButtonB]);
+          std::swap(pressed[kButtonX], pressed[kButtonY]);
+          std::swap(value[kButtonX], value[kButtonY]);
+        }
+        if (GCControllerButtonInput* capture = CaptureButton(pad.controller)) {
+          pressed[kButtonCapture] = capture.isPressed;
+          value[kButtonCapture] = capture.value;
+        }
       }
-      for (uint32_t b = 0; b < kStandardNumButtons; b++) {
+      for (uint32_t b = 0; b < pad.numButtons; b++) {
         if (pressed[b] != pad.buttonPressed[b] ||
             value[b] != pad.buttonValue[b]) {
           service->NewButtonEvent(pad.handle, b, pressed[b], value[b]);
@@ -2043,14 +2113,14 @@ void DarwinGamepadService::ShutdownHaptics() {
 // Main-thread state.
 static id sGCConnectObserver = nil;
 
-// While Firefox is frontmost, pressing the Xbox button opens Launchpad (and
-// holding it opens the app switcher) unless the app opts out, so content
+// While Firefox is frontmost, pressing the Xbox or Home button opens Launchpad
+// (and holding it opens the app switcher) unless the app opts out, so content
 // couldn't use it.  Opt out while gamepads are being monitored.  Main thread.
 API_AVAILABLE(macos(11.0))
-static void SetXboxHomeButtonSystemGestures(GCSystemGestureState aState) {
+static void SetHomeButtonSystemGestures(GCSystemGestureState aState) {
   MOZ_ASSERT(NS_IsMainThread());
   for (GCController* controller in [GCController controllers]) {
-    if (![controller.productCategory isEqualToString:@"Xbox One"]) {
+    if (!IsGameControllerPathController(controller)) {
       continue;
     }
     if (GCControllerButtonInput* home = controller.extendedGamepad.buttonHome) {
@@ -2078,10 +2148,10 @@ static void StartObservingGameControllers() {
                   if (!sGCConnectObserver) {
                     return;
                   }
-                  SetXboxHomeButtonSystemGestures(GCSystemGestureStateDisabled);
+                  SetHomeButtonSystemGestures(GCSystemGestureStateDisabled);
                   WakeGameControllerPoll();
                 }] retain];
-    SetXboxHomeButtonSystemGestures(GCSystemGestureStateDisabled);
+    SetHomeButtonSystemGestures(GCSystemGestureStateDisabled);
     // A controller GameController found before the connect observer was
     // registered won't get a notification, and the startup poll may have run
     // before GameController listed it.
@@ -2097,7 +2167,7 @@ static void StartObservingGameControllers() {
 static void StopObservingGameControllers() {
   MOZ_ASSERT(NS_IsMainThread());
   if (@available(macOS 11.0, *)) {
-    SetXboxHomeButtonSystemGestures(GCSystemGestureStateEnabled);
+    SetHomeButtonSystemGestures(GCSystemGestureStateEnabled);
   }
   if (@available(macOS 11.3, *)) {
     GCController.shouldMonitorBackgroundEvents = NO;
