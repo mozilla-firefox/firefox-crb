@@ -742,19 +742,24 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
   // Otherwise report the effects of a haptics-capable GCController with this
   // product name (macOS 11+ only).  If GameController hasn't seen it yet, we
   // report no effects here and RefreshHapticEffects enables them once it does
-  // (see SetGamepadHapticEffects).
+  // (see SetGamepadHapticEffects).  A Bluetooth DualShock 4 doesn't rumble
+  // from GameController's haptics, and stops sending input reports after them.
+  const bool gcHaptics = !hidRumble && mGamepads[slot].mBluetoothReport !=
+                                           &kDualshock4BluetoothReport;
   nsDependentCString name(productName);
   uint32_t supportedEffects = 0;
   if (hidRumble) {
     supportedEffects =
         GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
     HLOG("DeviceAdded: '%s' rumbles through HID output reports", productName);
-  } else if (@available(macOS 11.0, *)) {
-    @autoreleasepool {
-      supportedEffects = HapticEffectsFor(FindGCControllerByName(name));
+  } else if (gcHaptics) {
+    if (@available(macOS 11.0, *)) {
+      @autoreleasepool {
+        supportedEffects = HapticEffectsFor(FindGCControllerByName(name));
+      }
+      HLOG("DeviceAdded: supportedEffects=0x%x for '%s'", supportedEffects,
+           productName);
     }
-    HLOG("DeviceAdded: supportedEffects=0x%x for '%s'", supportedEffects,
-         productName);
   }
 
   nsTArray<GamepadButtonTypeOverride> buttonTypeOverrides;
@@ -765,16 +770,18 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
       remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount(),
       buttonTypeOverrides);
 
-  auto hapticDevice = std::make_unique<HapticDevice>();
-  hapticDevice->mHandle = handle;
-  hapticDevice->mName = name;
-  hapticDevice->mSupportedEffects = supportedEffects;
-  if (hidRumble) {
-    hapticDevice->mHIDDevice =
-        CFTypeRefPtr<IOHIDDeviceRef>::WrapUnderGetRule(device);
-    hapticDevice->mRemapper = remapper;
+  if (hidRumble || gcHaptics) {
+    auto hapticDevice = std::make_unique<HapticDevice>();
+    hapticDevice->mHandle = handle;
+    hapticDevice->mName = name;
+    hapticDevice->mSupportedEffects = supportedEffects;
+    if (hidRumble) {
+      hapticDevice->mHIDDevice =
+          CFTypeRefPtr<IOHIDDeviceRef>::WrapUnderGetRule(device);
+      hapticDevice->mRemapper = remapper;
+    }
+    mHapticDevices.AppendElement(std::move(hapticDevice));
   }
-  mHapticDevices.AppendElement(std::move(hapticDevice));
 
   nsTArray<GamepadLightIndicatorType> lightTypes;
   remapper->GetLightIndicators(lightTypes);
