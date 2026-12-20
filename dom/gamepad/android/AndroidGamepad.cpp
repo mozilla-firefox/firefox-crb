@@ -123,9 +123,8 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
 }
 
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
-                             const Tainted<uint32_t>&, GamepadHapticEffectType,
-                             uint64_t, uint64_t, double, double, double, double,
-                             uint64_t aToken) {
+                             const Tainted<uint32_t>&,
+                             const GamepadHapticEffect&, uint64_t aToken) {
   RefPtr<GamepadPlatformService> svc =
       GamepadPlatformService::GetParentService();
   if (svc) {
