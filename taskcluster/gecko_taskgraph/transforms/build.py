@@ -16,7 +16,7 @@ from mozilla_taskgraph.util.attributes import release_level
 from taskcluster.exceptions import TaskclusterRestFailure
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
-from taskgraph.util.taskcluster import find_task_id, get_artifact
+from taskgraph.util.taskcluster import find_task_id, get_artifact, status_task
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -283,10 +283,20 @@ def use_profile_data(config, jobs):
         else:
             name = use_pgo
         dependencies = f"generate-profile-{name}"
+        profdata = "profdata.tar.xz"
         if use_cs_pgo:
-            dependencies = f"generate-cs-profile-{name}"
+            # On mozilla-central, generate-profile merges the context-sensitive
+            # profile of the previous push, so that the build doesn't wait for
+            # one of its own push.
+            generate_profile = config.kind_dependencies_tasks.get(dependencies)
+            if generate_profile and generate_profile.attributes.get(
+                "cs-profile-from-previous-push"
+            ):
+                profdata = "profdata-cs.tar.xz"
+            else:
+                dependencies = f"generate-cs-profile-{name}"
         job.setdefault("dependencies", {})["generate-profile"] = dependencies
-        job.setdefault("fetches", {})["generate-profile"] = ["profdata.tar.xz"]
+        job.setdefault("fetches", {})["generate-profile"] = [profdata]
         job["worker"]["env"].update({"TASKCLUSTER_PGO_PROFILE_USE": "1"})
 
         _, worker_os = worker_type_implementation(
@@ -324,11 +334,25 @@ def find_bolt_profile_task(index_path):
         return ""
 
 
+def find_previous_push_task(config, label, completed=False):
+    """Return the task of `label` in the on-push graph of the closest of the
+    previous pushes that has one, and where it completed if `completed` is set,
+    or an empty string. Cron graphs also look at the graph of their own push."""
+    pushlog_id = int(config.params["pushlog_id"])
+    if config.params["tasks_for"] != "cron":
+        pushlog_id -= 1
+    return _find_previous_push_task(
+        config.graph_config["trust-domain"],
+        config.params["project"],
+        pushlog_id,
+        label,
+        completed,
+    )
+
+
 @functools.cache
-def find_previous_bolt_profile_task(trust_domain, project, pushlog_id, label):
-    """Return the task of `label` in the graph of the closest of the previous
-    pushes that has one, or an empty string."""
-    for previous in range(pushlog_id - 1, max(pushlog_id - 6, 0), -1):
+def _find_previous_push_task(trust_domain, project, pushlog_id, label, completed):
+    for previous in range(pushlog_id, max(pushlog_id - 5, 0), -1):
         try:
             decision = find_task_id(
                 f"{trust_domain}.v2.{project}.pushlog-id.{previous}.decision"
@@ -338,9 +362,20 @@ def find_previous_bolt_profile_task(trust_domain, project, pushlog_id, label):
             if not is_missing(e):
                 raise
             continue
-        if label in label_to_taskid:
-            return label_to_taskid[label]
-    logger.warning(f"No {label} task in the pushes before {pushlog_id}")
+        task_id = label_to_taskid.get(label)
+        if not task_id:
+            continue
+        if completed:
+            try:
+                state = status_task(task_id).get("state")
+            except TaskclusterRestFailure as e:
+                if not is_missing(e):
+                    raise
+                continue
+            if state != "completed":
+                continue
+        return task_id
+    logger.warning(f"No {label} task in the pushes up to {pushlog_id}")
     return ""
 
 
@@ -367,12 +402,7 @@ def use_bolt_profile(config, jobs):
                 )
                 task_id = {"task-reference": "<bolt-profile>"}
             elif source == "previous-push":
-                task_id = find_previous_bolt_profile_task(
-                    config.graph_config["trust-domain"],
-                    config.params["project"],
-                    int(config.params["pushlog_id"]),
-                    f"bolt-profile-{profiled}",
-                )
+                task_id = find_previous_push_task(config, f"bolt-profile-{profiled}")
             else:
                 task_id = find_bolt_profile_task(source)
             job["worker"].setdefault("env", {})["MOZ_BOLT_PROFILE_TASK_ID"] = task_id
