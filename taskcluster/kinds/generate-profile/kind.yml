@@ -298,6 +298,12 @@ tasks:
 
     win64-shippable/opt:
         description: "Win64 Profile Generation"
+        # Builds on mozilla-central use the context-sensitive profile of the
+        # previous push, merged into profdata-cs.tar.xz.
+        cs-profile-from-previous-push:
+            by-project:
+                mozilla-central: true
+                default: false
         shipping-phase: build
         shipping-product: firefox
         index:
@@ -414,6 +420,12 @@ tasks:
 
     macosx64-aarch64-shippable/opt:
         description: "macosx64 aarch64 Profile Generation"
+        # Builds on mozilla-central use the context-sensitive profile of the
+        # previous push, merged into profdata-cs.tar.xz.
+        cs-profile-from-previous-push:
+            by-project:
+                mozilla-central: true
+                default: false
         shipping-phase: build
         shipping-product: firefox
         index:

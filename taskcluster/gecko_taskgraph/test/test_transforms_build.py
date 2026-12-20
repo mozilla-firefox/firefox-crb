@@ -5,13 +5,14 @@
 import pytest
 from mozunit import main
 from taskcluster.exceptions import TaskclusterRestFailure
+from taskgraph.task import Task
 
 from gecko_taskgraph.test.conftest import FakeParameters
 from gecko_taskgraph.transforms.build import (
+    _find_previous_push_task,
     collapse_unified_builds,
     disable_clang_plugins,
     find_bolt_profile_task,
-    find_previous_bolt_profile_task,
     resolve_keyed_by_project,
     use_bolt_profile,
     use_profile_data,
@@ -313,12 +314,13 @@ def run_use_bolt_profile(
     find_task_id,
     get_artifact=None,
     project="mozilla-central",
+    tasks_for="hg-push",
     name=None,
     bolt_profile_of=None,
     **attributes,
 ):
     find_bolt_profile_task.cache_clear()
-    find_previous_bolt_profile_task.cache_clear()
+    _find_previous_push_task.cache_clear()
     monkeypatch.setattr("gecko_taskgraph.transforms.build.find_task_id", find_task_id)
     monkeypatch.setattr("gecko_taskgraph.transforms.build.get_artifact", get_artifact)
     build = linux_build()
@@ -332,7 +334,11 @@ def run_use_bolt_profile(
         use_bolt_profile,
         [build],
         kind="build",
-        params=FakeParameters({"project": project, "pushlog_id": "100"}),
+        params=FakeParameters({
+            "project": project,
+            "pushlog_id": "100",
+            "tasks_for": tasks_for,
+        }),
     )
     assert "use-bolt-profile" not in job
     return job["worker"]["env"].get("MOZ_BOLT_PROFILE_TASK_ID")
@@ -408,6 +414,41 @@ def test_use_bolt_profile_previous_push(run_transform, monkeypatch, graphs, expe
     assert task_id == expected
 
 
+def test_use_bolt_profile_cron(run_transform, monkeypatch):
+    task_id = run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        "previous-push",
+        *previous_pushes({
+            100: {"bolt-profile-linux64/opt": "p100"},
+            99: {"bolt-profile-linux64/opt": "p99"},
+        }),
+        tasks_for="cron",
+    )
+    assert task_id == "p100"
+
+
+def test_find_previous_push_task_completed(monkeypatch):
+    find_task_id, get_artifact = previous_pushes({
+        100: {"generate-cs-profile-win64/opt": "missing"},
+        99: {"generate-cs-profile-win64/opt": "running"},
+        98: {"generate-cs-profile-win64/opt": "done"},
+    })
+
+    def status_task(task_id):
+        if task_id == "missing":
+            raise NOT_FOUND
+        return {"state": "completed" if task_id == "done" else "running"}
+
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.find_task_id", find_task_id)
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.get_artifact", get_artifact)
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.status_task", status_task)
+    _find_previous_push_task.cache_clear()
+    args = ("test-domain", "mozilla-central", 100, "generate-cs-profile-win64/opt")
+    assert _find_previous_push_task(*args, False) == "missing"
+    assert _find_previous_push_task(*args, True) == "done"
+
+
 def test_use_bolt_profile_reproduced(run_transform, monkeypatch):
     task_id = run_use_bolt_profile(
         run_transform,
@@ -431,7 +472,11 @@ def test_use_bolt_profile_same_push(run_transform, monkeypatch):
         use_bolt_profile,
         [build],
         kind="build",
-        params=FakeParameters({"project": "mozilla-beta", "pushlog_id": "100"}),
+        params=FakeParameters({
+            "project": "mozilla-beta",
+            "pushlog_id": "100",
+            "tasks_for": "hg-push",
+        }),
     )
     assert job["dependencies"] == {
         "bolt-profile": "bolt-input-profile-linux64-shippable/opt"
@@ -464,14 +509,23 @@ def test_use_bolt_profile_artifact_build(run_transform, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "use_pgo,use_cs_pgo,expected",
+    "use_pgo,use_cs_pgo,previous_push,expected,profdata",
     (
-        (True, False, "generate-profile-win64-shippable/opt"),
-        (True, True, "generate-cs-profile-win64-shippable/opt"),
-        ("win64-shippable/opt", True, "generate-cs-profile-win64-shippable/opt"),
+        (True, False, False, "generate-profile-win64-shippable/opt", "profdata"),
+        (True, True, False, "generate-cs-profile-win64-shippable/opt", "profdata"),
+        (
+            "win64-shippable/opt",
+            True,
+            False,
+            "generate-cs-profile-win64-shippable/opt",
+            "profdata",
+        ),
+        (True, True, True, "generate-profile-win64-shippable/opt", "profdata-cs"),
     ),
 )
-def test_use_profile_data(monkeypatch, run_transform, use_pgo, use_cs_pgo, expected):
+def test_use_profile_data(
+    monkeypatch, run_transform, use_pgo, use_cs_pgo, previous_push, expected, profdata
+):
     monkeypatch.setattr(
         "gecko_taskgraph.transforms.build.worker_type_implementation",
         lambda *args: ("docker-worker", "linux"),
@@ -486,9 +540,22 @@ def test_use_profile_data(monkeypatch, run_transform, use_pgo, use_cs_pgo, expec
     if use_cs_pgo:
         build["use-cs-pgo"] = True
     params = FakeParameters({"try_task_config": {}})
-    [job] = run_transform(use_profile_data, [build], kind="build", params=params)
+    generate_profile = Task(
+        kind="generate-profile",
+        label="generate-profile-win64-shippable/opt",
+        attributes={"cs-profile-from-previous-push": previous_push},
+        task={},
+    )
+    [job] = run_transform(
+        use_profile_data,
+        [build],
+        kind="build",
+        params=params,
+        kind_dependencies_tasks={generate_profile.label: generate_profile},
+    )
     assert "use-cs-pgo" not in job
     assert job["dependencies"]["generate-profile"] == expected
+    assert job["fetches"]["generate-profile"] == [f"{profdata}.tar.xz"]
 
 
 if __name__ == "__main__":
