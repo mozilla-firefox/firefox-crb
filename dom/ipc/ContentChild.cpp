@@ -2468,6 +2468,7 @@ mozilla::ipc::IPCResult ContentChild::RecvUpdateDictionaryList(
 
 mozilla::ipc::IPCResult ContentChild::RecvUpdateFontList(
     dom::SystemFontList&& aFontList) {
+  mSharedFontListBlocks.Clear();
   mFontList = std::move(aFontList);
   if (gfxPlatform::Initialized()) {
     gfxPlatform::GetPlatform()->UpdateFontList(true);
@@ -2476,7 +2477,11 @@ mozilla::ipc::IPCResult ContentChild::RecvUpdateFontList(
 }
 
 mozilla::ipc::IPCResult ContentChild::RecvRebuildFontList(
-    const bool& aFullRebuild) {
+    const bool& aFullRebuild,
+    nsTArray<mozilla::ipc::ReadOnlySharedMemoryHandle>&& aBlocks) {
+  if (aFullRebuild) {
+    mSharedFontListBlocks = std::move(aBlocks);
+  }
   if (gfxPlatform::Initialized()) {
     gfxPlatform::GetPlatform()->UpdateFontList(aFullRebuild);
   }

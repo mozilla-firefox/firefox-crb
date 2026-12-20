@@ -761,12 +761,13 @@ child:
     /**
      * The shared font list has been updated by the parent, so child processes
      * should globally reflow everything to pick up new character coverage etc.
-     * If aFullRebuild is true, child processes must discard and recreate
-     * their mappings to the shmem blocks, as those are no longer valid.
+     * A full rebuild replaces the mappings with aBlocks. Character map
+     * updates keep the existing mappings and send no handles.
      * This message has raised priority so that it will take precedence over
      * vsync messages to the child.
      */
-    [Priority=mediumhigh] async RebuildFontList(bool aFullRebuild);
+    [Priority=mediumhigh] async RebuildFontList(
+        bool aFullRebuild, ReadOnlySharedMemoryHandle[] aBlocks);
 
     /**
      * The font list or prefs have been updated in such a way that we might need
@@ -1465,14 +1466,12 @@ parent:
      * as a given font is considered for use, because loading all data for all
      * installed fonts during startup is too expensive/slow.
      *
-     * During content process launch, a content process's first step in
-     * gaining access to the font list is to call GetFontListShmBlock,
-     * passing index zero in order to get access to the first block, which
-     * contains the font list header and the list of font-family records
-     * (which may be virtually all uninitialized at this time, containing
-     * nothing but the family names). Once a content process determines a
-     * font-family name it wants to use (e.g. from a CSS font-family list, or
-     * from preferences), if that Family record has not yet been initialized,
+     * SetXPCOMProcessAttributes and full RebuildFontList messages supply
+     * handles for the current blocks. If none were available, content requests
+     * block zero to obtain the header and generation, then any missing blocks.
+     *
+     * If a content process needs a font family (e.g. from a CSS font-family
+     * list or preferences) whose Family record has not yet been initialized,
      * it will call InitializeFamily (below) to have the parent process
      * populate Face records in the shared memory with the family's styles.
      * The content process can then pick the face with best style match from
@@ -1481,19 +1480,16 @@ parent:
      * SetCharacterMap (so that the parent process can share the map with all
      * processes to avoid duplication of work).
      *
-     * At some point, as the parent process adds data to the font list, a new
-     * shared-memory block will probably be needed. At that point the parent
-     * will create a new block and append it to its share memory block list.
-     * The new Block index will start to appear in Pointer records in the
-     * shared memory, and the content process's can then fetch those other
-     * blocks using this function as needed.
+     * The parent sends additional blocks via FontListShmBlockAdded. Content
+     * can request a block here if it sees a pointer before the handle arrives.
      *
      * @param aGeneration
      *   The font list has a Generation ID stored in its Header, and any time
      *   the parent process needs to reinitialize the list (because of a change
      *   in the available font repertoire) a new Generation ID is assigned.
-     *   Content processes pass the Generation of the list they're using in
-     *   all messages, so that the parent can recognize if they're out of date
+     *   Content passes zero when requesting the header in block zero.
+     *   For subsequent blocks it passes the generation from that header
+     *   so the parent can recognize if the request is out of date
      *   and safely ignore such messages. (When the parent rebuilds the list,
      *   it will notify all content processes, but they may still send a few
      *   messages that relate to the obsolete list before they have processed

@@ -742,8 +742,7 @@ FontList::FontList(uint32_t aGeneration) {
       MOZ_CRASH("parent: failed to initialize FontList");
     }
   } else {
-    // Initialize using the list of shmem blocks passed by the parent via
-    // SetXPCOMProcessAttributes.
+    // Consume the blocks received at startup or with a full rebuild.
     auto& blocks = dom::ContentChild::GetSingleton()->SharedFontListBlocks();
     for (auto& handle : blocks) {
       if (!handle) {
