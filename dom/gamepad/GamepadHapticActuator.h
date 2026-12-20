@@ -11,18 +11,23 @@
 #include "nsCOMPtr.h"
 #include "nsWrapperCache.h"
 
+class nsIGlobalObject;
+
 namespace mozilla::dom {
 class Promise;
 
 class GamepadHapticActuator : public nsISupports, public nsWrapperCache {
  public:
-  GamepadHapticActuator(nsISupports* aParent, GamepadHandle aGamepadHandle,
-                        uint32_t aIndex);
+  // |aSupportedEffects| is a GamepadHapticEffectTypeBit bitmask; it is 0 for
+  // a gamepad without vibration support, whose vibrationActuator still exists
+  // per spec with an empty effects list.
+  GamepadHapticActuator(nsIGlobalObject* aParent, GamepadHandle aGamepadHandle,
+                        uint32_t aIndex, uint32_t aSupportedEffects);
 
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS
   NS_DECL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(GamepadHapticActuator)
 
-  nsISupports* GetParentObject() const;
+  nsIGlobalObject* GetParentObject() const;
 
   virtual JSObject* WrapObject(JSContext* aCx,
                                JS::Handle<JSObject*> aGivenProto) override;
@@ -30,18 +35,40 @@ class GamepadHapticActuator : public nsISupports, public nsWrapperCache {
   already_AddRefed<Promise> Pulse(double aValue, double aDuration,
                                   ErrorResult& aRv);
 
+  void GetEffects(nsTArray<GamepadHapticEffectType>& aResult) const;
+
+  already_AddRefed<Promise> PlayEffect(GamepadHapticEffectType aType,
+                                       const GamepadEffectParameters& aParams,
+                                       ErrorResult& aRv);
+
+  already_AddRefed<Promise> Reset(ErrorResult& aRv);
+
   GamepadHapticActuatorType Type() const;
 
   void Set(const GamepadHapticActuator* aOther);
 
+  // Rebuild the effects list from |aSupportedEffects|, e.g. when the backend
+  // reports haptic capability after the gamepad was added.
+  void SetSupportedEffects(uint32_t aSupportedEffects);
+
  private:
-  virtual ~GamepadHapticActuator() = default;
+  virtual ~GamepadHapticActuator();
+
+  // Queue a global task on the gamepad task source to resolve aEffectPromise
+  // with "preempted", per the playEffect()/reset() algorithms.
+  void QueueResolvePreempted(already_AddRefed<Promise> aEffectPromise);
 
  protected:
-  nsCOMPtr<nsISupports> mParent;
+  nsCOMPtr<nsIGlobalObject> mParent;
   GamepadHandle mGamepadHandle;
   GamepadHapticActuatorType mType;
   uint32_t mIndex;
+  // https://w3c.github.io/gamepad/#dfn-effects
+  // The effects supported by the actuator.
+  AutoTArray<GamepadHapticEffectType, 1> mEffects;
+  // https://w3c.github.io/gamepad/#dfn-playingeffectpromise
+  // The promise for the currently playing effect, or null if none is playing.
+  RefPtr<Promise> mPlayingEffectPromise;
 };
 
 }  // namespace mozilla::dom
