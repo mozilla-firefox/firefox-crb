@@ -184,4 +184,23 @@ test(t => {
   assert_equals(input.form, form);
   assert_equals(new FormData(form).get("q"), "x");
 }, "Removing an empty form attribute resets the form owner to the ancestor form");
+
+for (const [localName, getForm] of [
+  ["input", el => el.form],
+  ["form-control", el => el.attachInternals().form],
+]) {
+  test(t => {
+    const form = document.createElement("form");
+    form.id = "b";
+    t.add_cleanup(() => form.remove());
+    const control = document.createElement(localName);
+    control.setAttribute("form", "a");
+    control.setAttribute("form", "b");
+    form.appendChild(control);
+
+    document.body.appendChild(form);
+
+    assert_equals(getForm(control), form);
+  }, `Changing the form attribute of a disconnected ${localName} is honoured when it is connected with its target form`);
+}
 </script>

@@ -2619,19 +2619,15 @@ void Element::IDREFAttributeValueChanged(nsAtom* aAttr,
     return;
   }
 
-  DocumentOrShadowRoot* docOrShadow = GetUncomposedDocOrConnectedShadowRoot();
-  if (!docOrShadow) {
-    return;
-  }
-
   AttrElementObserverData* observerData = GetAttrElementObserverData(aAttr);
   if (!observerData) {
     return;
   }
 
+  DocumentOrShadowRoot* docOrShadow = GetUncomposedDocOrConnectedShadowRoot();
   AttrElementObserverCallbackData* callbackData =
       observerData->mCallbackData.get();
-  if (observerData->mLastKnownAttrValue) {
+  if (docOrShadow && observerData->mLastKnownAttrValue) {
     docOrShadow->RemoveIDTargetObserver(
         observerData->mLastKnownAttrValue,
         IDTargetChangedAttrAssociatedElementCallback, callbackData, false);
@@ -2650,6 +2646,10 @@ void Element::IDREFAttributeValueChanged(nsAtom* aAttr,
 
   RefPtr<nsAtom> idValue = aValue->GetAsAtom();
   observerData->mLastKnownAttrValue = idValue;
+  if (!docOrShadow) {
+    return;
+  }
+
   docOrShadow->AddIDTargetObserver(idValue,
                                    IDTargetChangedAttrAssociatedElementCallback,
                                    callbackData, false);
