@@ -44,6 +44,8 @@ run-sequentially = ["true"] # Uses global profile directory `DefProfRt`
 
 ["test_backgroundtask_policies.js"]
 
+["test_backgroundtask_profile_downgrade.js"]
+
 ["test_backgroundtask_profile_is_slim.js"]
 
 ["test_backgroundtask_profile_service_configuration.js"]
