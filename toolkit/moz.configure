@@ -1644,6 +1644,37 @@ with only_when(compile_environment & depends(target.os)(lambda os: os != "WINNT"
 
     set_config("HAVE_SINGLE_THREADED_H", check_header("sys/single_threaded.h"))
 
+
+# BOLT
+# ==============================================================
+@depends(target)
+def bolt_supported_target(target):
+    return (
+        target.kernel == "Linux"
+        and target.os == "GNU"
+        and target.cpu in ("x86_64", "aarch64")
+    )
+
+
+option(
+    "--enable-link-for-bolt",
+    help="Link libxul so that it can be optimized with BOLT after the build",
+    when=compile_environment & bolt_supported_target,
+)
+
+
+@depends(c_compiler, select_linker, when="--enable-link-for-bolt")
+def bolt(c_compiler, linker):
+    if c_compiler.type != "clang":
+        die("--enable-link-for-bolt requires clang")
+    if not linker or linker.KIND != "lld":
+        die("--enable-link-for-bolt requires --enable-linker=lld")
+    return True
+
+
+set_config("MOZ_BOLT", bolt)
+
+
 # Elfhack
 # ==============================================================
 with only_when("--enable-compile-environment"):
