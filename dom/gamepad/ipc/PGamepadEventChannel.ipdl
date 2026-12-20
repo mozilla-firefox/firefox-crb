@@ -6,7 +6,7 @@ include "mozilla/dom/GamepadMessageUtils.h";
 include GamepadEventTypes;
 
 using mozilla::dom::GamepadHandle from "mozilla/dom/GamepadHandle.h";
-using mozilla::dom::GamepadHapticEffectType from "mozilla/dom/GamepadHapticActuatorBinding.h";
+using mozilla::dom::GamepadHapticEffect from "mozilla/dom/GamepadHapticEffect.h";
 using mozilla::dom::GamepadHapticsResult from "mozilla/dom/GamepadHapticActuatorBinding.h";
 
 namespace mozilla {
@@ -29,14 +29,10 @@ protocol PGamepadEventChannel {
     [Tainted] async LightIndicatorColor(GamepadHandle aHandle, uint32_t aLightColorIndex,
                                         [NoTaint=allvalid] uint8_t aRed, [NoTaint=allvalid] uint8_t aGreen,
                                         [NoTaint=allvalid] uint8_t aBlue, [NoTaint=passback] uint32_t aPromiseID);
+    // The GamepadHapticEffect deserializer clamps and zeroes its fields, so
+    // every value it produces is valid.
     [Tainted] async PlayHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
-                               [NoTaint=allvalid] GamepadHapticEffectType aEffectType,
-                               [NoTaint=allvalid] uint64_t aDuration,
-                               [NoTaint=allvalid] uint64_t aStartDelay,
-                               [NoTaint=allvalid] double aStrongMagnitude,
-                               [NoTaint=allvalid] double aWeakMagnitude,
-                               [NoTaint=allvalid] double aLeftTrigger,
-                               [NoTaint=allvalid] double aRightTrigger,
+                               [NoTaint=allvalid] GamepadHapticEffect aEffect,
                                [NoTaint=passback] uint32_t aPromiseID);
     [Tainted] async ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
                                 [NoTaint=passback] uint32_t aPromiseID);
