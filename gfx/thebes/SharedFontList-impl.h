@@ -250,6 +250,9 @@ class FontList {
     if (!*aOut) {
       MOZ_CRASH("failed to share block");
     }
+    if (aIndex == 0) {
+      mHasSharedHeader = true;
+    }
   }
 
   /**
@@ -377,6 +380,7 @@ class FontList {
    * for the shmem blocks; these are what will be shared to child processes.
    */
   nsTArray<ipc::ReadOnlySharedMemoryHandle> mReadOnlyShmems;
+  std::atomic<bool> mHasSharedHeader{false};
 
 #ifdef XP_WIN
   // Bool array to track whether we have read face names from the name table.

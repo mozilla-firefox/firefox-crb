@@ -836,10 +836,8 @@ bool FontList::AppendShmBlock(uint32_t aSizeNeeded) {
 
   mReadOnlyShmems.AppendElement(std::move(readOnly));
 
-  // We don't need to broadcast the addition of the initial block,
-  // because child processes can't have initialized their list at all
-  // prior to the first block being set up.
-  if (mBlocks.Length() > 1) {
+  // Until we share block zero, no child can use updates for this generation.
+  if (mHasSharedHeader) {
     if (NS_IsMainThread()) {
       dom::ContentParent::BroadcastShmBlockAdded(GetGeneration(),
                                                  mBlocks.Length() - 1);
@@ -954,6 +952,7 @@ void FontList::ShareBlocksToProcess(
     }
     aBlocks->AppendElement(std::move(handle));
   }
+  mHasSharedHeader = true;
 }
 
 ipc::ReadOnlySharedMemoryHandle FontList::ShareBlockToProcess(uint32_t aIndex) {
