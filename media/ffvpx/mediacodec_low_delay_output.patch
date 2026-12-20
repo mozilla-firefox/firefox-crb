@@ -1,0 +1,102 @@
+diff --git a/media/ffvpx/libavcodec/mediacodecdec.c b/media/ffvpx/libavcodec/mediacodecdec.c
+--- a/media/ffvpx/libavcodec/mediacodecdec.c
++++ b/media/ffvpx/libavcodec/mediacodecdec.c
+@@ -705,7 +705,8 @@
+             if (ret < 0)
+                 return ret;
+             return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
+-        } else if (ret == AVERROR(EAGAIN) && s->ctx->current_input_buffer < 0) {
++        } else if (ret == AVERROR(EAGAIN) &&
++                   (s->ctx->current_input_buffer < 0 || s->ctx->low_delay_pending)) {
+             return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
+         } else if (ret < 0) {
+             return ret;
+diff --git a/media/ffvpx/libavcodec/mediacodecdec_common.c b/media/ffvpx/libavcodec/mediacodecdec_common.c
+--- a/media/ffvpx/libavcodec/mediacodecdec_common.c
++++ b/media/ffvpx/libavcodec/mediacodecdec_common.c
+@@ -86,6 +86,7 @@
+ #define INPUT_DEQUEUE_TIMEOUT_US 8000
+ #define OUTPUT_DEQUEUE_TIMEOUT_US 8000
+ #define OUTPUT_DEQUEUE_BLOCK_TIMEOUT_US 8000
++#define LOW_DELAY_OUTPUT_DEQUEUE_TIMEOUT_US 30000
+ 
+ enum {
+     ENCODING_PCM_16BIT        = 0x00000002,
+@@ -743,6 +744,7 @@
+     int status;
+ 
+     s->output_buffer_count = 0;
++    s->low_delay_pending = false;
+ 
+     s->draining = 0;
+     s->flushing = 0;
+@@ -1006,6 +1008,11 @@
+ 
+         av_log(avctx, AV_LOG_TRACE,
+                "Queued input buffer %zd size=%zd ts=%"PRIi64"\n", index, size, pts);
++
++        if ((avctx->flags & AV_CODEC_FLAG_LOW_DELAY) && offset == pkt->size) {
++            s->low_delay_pending = true;
++            s->low_delay_pts = pts;
++        }
+     }
+ 
+     if (offset == 0)
+@@ -1024,6 +1031,7 @@
+     FFAMediaCodecBufferInfo info = { 0 };
+     int status;
+     int64_t output_dequeue_timeout_us = OUTPUT_DEQUEUE_TIMEOUT_US;
++    bool low_delay_wait = false;
+ 
+     if (s->draining && s->eos) {
+         return AVERROR_EOF;
+@@ -1033,6 +1041,11 @@
+         /* If the codec is flushing or need to be flushed, block for a fair
+          * amount of time to ensure we got a frame */
+         output_dequeue_timeout_us = OUTPUT_DEQUEUE_BLOCK_TIMEOUT_US;
++    } else if (s->low_delay_pending) {
++        /* The caller wants each frame as soon as it is decoded rather than
++         * on the next call, so wait for the last queued packet's frame. */
++        output_dequeue_timeout_us = LOW_DELAY_OUTPUT_DEQUEUE_TIMEOUT_US;
++        low_delay_wait = true;
+     } else if (s->output_buffer_count == 0 || !wait) {
+         /* If the codec hasn't produced any frames, do not block so we
+          * can push data to it as fast as possible, and get the first
+@@ -1071,6 +1084,9 @@
+             }
+ 
+             s->output_buffer_count++;
++            if (s->low_delay_pending && info.presentationTimeUs == s->low_delay_pts) {
++                s->low_delay_pending = false;
++            }
+             return 0;
+         } else {
+             status = ff_AMediaCodec_releaseOutputBuffer(codec, index, 0);
+@@ -1116,6 +1132,12 @@
+         } else {
+             av_log(avctx, AV_LOG_TRACE, "No output buffer available, try again later\n");
+         }
++        if (low_delay_wait) {
++            /* The codec needs more input before it outputs this frame. */
++            av_log(avctx, AV_LOG_DEBUG, "No low delay output within %" PRIi64 "ms\n",
++                   output_dequeue_timeout_us / 1000);
++            s->low_delay_pending = false;
++        }
+     } else {
+         av_log(avctx, AV_LOG_ERROR, "Failed to dequeue output buffer (status=%zd)\n", index);
+         return AVERROR_EXTERNAL;
+diff --git a/media/ffvpx/libavcodec/mediacodecdec_common.h b/media/ffvpx/libavcodec/mediacodecdec_common.h
+--- a/media/ffvpx/libavcodec/mediacodecdec_common.h
++++ b/media/ffvpx/libavcodec/mediacodecdec_common.h
+@@ -67,6 +67,11 @@
+     uint64_t output_buffer_count;
+     ssize_t current_input_buffer;
+ 
++    /* With AV_CODEC_FLAG_LOW_DELAY, the pts of the last queued packet whose
++     * frame has not been output yet, so receive can wait for it. */
++    bool low_delay_pending;
++    int64_t low_delay_pts;
++
+     bool delay_flush;
+     atomic_int serial;
+ 

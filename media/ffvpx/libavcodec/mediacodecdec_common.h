@@ -67,6 +67,11 @@ typedef struct MediaCodecDecContext {
     uint64_t output_buffer_count;
     ssize_t current_input_buffer;
 
+    /* With AV_CODEC_FLAG_LOW_DELAY, the pts of the last queued packet whose
+     * frame has not been output yet, so receive can wait for it. */
+    bool low_delay_pending;
+    int64_t low_delay_pts;
+
     bool delay_flush;
     atomic_int serial;
 

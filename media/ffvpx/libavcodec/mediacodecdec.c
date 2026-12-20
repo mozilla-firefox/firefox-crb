@@ -705,7 +705,8 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
             if (ret < 0)
                 return ret;
             return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
-        } else if (ret == AVERROR(EAGAIN) && s->ctx->current_input_buffer < 0) {
+        } else if (ret == AVERROR(EAGAIN) &&
+                   (s->ctx->current_input_buffer < 0 || s->ctx->low_delay_pending)) {
             return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
         } else if (ret < 0) {
             return ret;
