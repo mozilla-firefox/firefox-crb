@@ -6029,8 +6029,14 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
 #ifdef MOZ_BLOCK_PROFILE_DOWNGRADE
   // The argument check must come first so the argument is always removed from
   // the command line regardless of whether this is a downgrade or not.
+  // Background tasks have no user to ask, and their profiles hold no browsing
+  // data, so they run on a downgraded profile.
   if (!CheckArg("allow-downgrade") && compatResult.isDowngrade &&
-      !EnvHasValue("MOZ_ALLOW_DOWNGRADE")) {
+      !EnvHasValue("MOZ_ALLOW_DOWNGRADE")
+#  ifdef MOZ_BACKGROUNDTASKS
+      && !BackgroundTasks::IsBackgroundTaskMode()
+#  endif
+  ) {
 #  ifdef XP_MACOSX
     InitializeMacApp();
 #  endif
