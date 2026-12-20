@@ -6297,6 +6297,36 @@ void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
       }
     } else {
       drawInfo = res.mDrawInfo;
+      if (drawInfo.mImgContainer &&
+          drawInfo.mImgContainer->GetType() == imgIContainer::TYPE_VECTOR) {
+        // Per spec, an image without natural dimensions (i.e. an SVG
+        // image without a definite width/height) uses its concrete
+        // object size, which must be resolved with the "default
+        // object size" being the size of the output bitmap (i.e.
+        // our mWidth and mHeight).
+        // https://html.spec.whatwg.org/multipage/canvas.html#drawing-images
+        gfx::IntSize concreteSize =
+            nsLayoutUtils::ComputeConcreteObjectSizeForImage(
+                drawInfo.mImgContainer, drawInfo.mImgContainer->GetResolution(),
+                CSSIntSize(mWidth, mHeight))
+                .ToUnknownSize();
+        // For images with natural dimensions, this matches res.mSize.
+        // Otherwise, res.mSize has a 300x150 fallback for the missing ones.
+        // (For that former case, i.e. when the size already matches, this
+        // lookup is technically redundant. But it's cheap (a few getter calls
+        // on the image), and doing it unconditionally avoids the need for
+        // per-axis lookups and ensures we behave consistently for images
+        // that are lacking a natural size in zero, one, or both dimensions.)
+        MOZ_ASSERT(concreteSize.width == res.mSize.width ||
+                       res.mSize.width == kFallbackIntrinsicWidthInPixels,
+                   "concrete width should match what we had, unless we had "
+                   "the fallback width");
+        MOZ_ASSERT(concreteSize.height == res.mSize.height ||
+                       res.mSize.height == kFallbackIntrinsicHeightInPixels,
+                   "concrete height should match what we had, unless we had "
+                   "the fallback height");
+        imgSize = intrinsicImgSize = concreteSize;
+      }
     }
   }
 

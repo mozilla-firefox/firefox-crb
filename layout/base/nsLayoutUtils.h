@@ -2185,6 +2185,16 @@ class nsLayoutUtils {
       const nsSize& aFallbackSize);
 
   /**
+   * Returns the concrete object size of aImage, as resolved by the CSS default
+   * sizing algorithm with no specified size and the given default object size.
+   * Any natural dimensions that the image has are returned unmodified.
+   * https://drafts.csswg.org/css-images-3/#default-sizing
+   */
+  static CSSIntSize ComputeConcreteObjectSizeForImage(
+      imgIContainer* aImage, const mozilla::image::Resolution&,
+      const CSSIntSize& aDefaultObjectSize);
+
+  /**
    * Given the image container, frame, and dest rect, determine the best fitting
    * size to decode the image at, and calculate any necessary SVG parameters.
    * aRasterizedForDest, if given, is set when the returned size is the dest

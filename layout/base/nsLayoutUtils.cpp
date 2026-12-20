@@ -6544,6 +6544,41 @@ CSSIntSize nsLayoutUtils::ComputeSizeForDrawingWithFallback(
   return imageSize;
 }
 
+/* static */
+CSSIntSize nsLayoutUtils::ComputeConcreteObjectSizeForImage(
+    imgIContainer* aImage, const ImageResolution& aResolution,
+    const CSSIntSize& aDefaultObjectSize) {
+  CSSIntSize imageSize;
+  AspectRatio ratio;
+  bool gotWidth, gotHeight;
+  ComputeSizeForDrawing(aImage, aResolution, imageSize, ratio, gotWidth,
+                        gotHeight);
+
+  if (gotWidth && gotHeight) {
+    return imageSize;
+  }
+  if (gotWidth) {
+    return CSSIntSize(imageSize.width,
+                      ratio ? ratio.Inverted().ApplyTo(imageSize.width)
+                            : aDefaultObjectSize.height);
+  }
+  if (gotHeight) {
+    return CSSIntSize(
+        ratio ? ratio.ApplyTo(imageSize.height) : aDefaultObjectSize.width,
+        imageSize.height);
+  }
+  if (!ratio) {
+    return aDefaultObjectSize;
+  }
+  // Contain the aspect ratio within the default object size.
+  nscoord widthForDefaultHeight = ratio.ApplyTo(aDefaultObjectSize.height);
+  if (widthForDefaultHeight <= aDefaultObjectSize.width) {
+    return CSSIntSize(widthForDefaultHeight, aDefaultObjectSize.height);
+  }
+  return CSSIntSize(aDefaultObjectSize.width,
+                    ratio.Inverted().ApplyTo(aDefaultObjectSize.width));
+}
+
 /* static */ LayerIntRect SnapRectForImage(
     const gfx::Matrix& aTransform, const gfx::MatrixScales& aScaleFactors,
     const LayoutDeviceRect& aRect) {
