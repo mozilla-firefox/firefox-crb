@@ -103,6 +103,7 @@ class nsPNGDecoder : public Decoder {
   bool mGotInfoCallback;
   bool mUsePipeTransform;
   bool mErrorIsRecoverable;
+  bool mWroteRow;
 
   struct AnimFrameInfo {
     AnimFrameInfo();

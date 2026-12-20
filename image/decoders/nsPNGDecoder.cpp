@@ -113,6 +113,7 @@ nsPNGDecoder::nsPNGDecoder(RasterImage* aImage)
       mGotInfoCallback(false),
       mUsePipeTransform(false),
       mErrorIsRecoverable(false),
+      mWroteRow(false),
       mNumFrames(0) {}
 
 nsPNGDecoder::~nsPNGDecoder() {
@@ -914,6 +915,7 @@ void nsPNGDecoder::row_callback(png_structp png_ptr, png_bytep new_row,
 
 void nsPNGDecoder::WriteRow(uint8_t* aRow) {
   MOZ_ASSERT(aRow);
+  mWroteRow = true;
 
   uint8_t* rowToWrite = aRow;
   uint32_t width = uint32_t(mFrameRect.Width());
@@ -1085,10 +1087,13 @@ void nsPNGDecoder::error_callback(png_structp png_ptr,
       static_cast<nsPNGDecoder*>(png_get_progressive_ptr(png_ptr));
 
   // A bad CRC on a critical chunk is recoverable: other browsers keep the rows
-  // they decoded before the bad chunk instead of failing the whole image.
+  // they decoded before the bad chunk instead of failing the whole image. The
+  // same goes for a zlib stream missing its final block, as long as we decoded
+  // at least one row.
   if (strstr(error_msg, "invalid chunk type") ||
       strstr(error_msg, "bad header (invalid type)") ||
-      strstr(error_msg, "CRC error")) {
+      strstr(error_msg, "CRC error") ||
+      (strstr(error_msg, "Not enough compressed data") && decoder->mWroteRow)) {
     decoder->mErrorIsRecoverable = true;
   } else {
     decoder->mErrorIsRecoverable = false;
