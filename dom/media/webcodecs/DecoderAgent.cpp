@@ -266,6 +266,7 @@ RefPtr<ShutdownPromise> DecoderAgent::Shutdown() {
     MOZ_ASSERT(!mDryRequest.Exists());
     MOZ_ASSERT(mDryPromise.IsEmpty());
     MOZ_ASSERT(mDrainAndFlushPromise.IsEmpty());
+    MOZ_ASSERT(mFlushPromise.IsEmpty());
     // ~DecoderAgent() will ensure that the decoder is shutdown.
     SetState(State::Unconfigured);
     return ShutdownPromise::CreateAndResolve(true, __func__);
@@ -287,6 +288,7 @@ RefPtr<ShutdownPromise> DecoderAgent::Shutdown() {
   mDryRequest.DisconnectIfExists();
   mDryPromise.RejectIfExists(r, __func__);
   mDrainAndFlushPromise.RejectIfExists(r, __func__);
+  mFlushPromise.RejectIfExists(r, __func__);
   mDryData.Clear();
   mDrainAndFlushData.Clear();
 
@@ -294,6 +296,58 @@ RefPtr<ShutdownPromise> DecoderAgent::Shutdown() {
 
   RefPtr<MediaDataDecoder> decoder = std::move(mDecoder);
   return decoder->Shutdown();
+}
+
+bool DecoderAgent::CanFlush() const {
+  MOZ_ASSERT(mOwnerThread->IsOnCurrentThread());
+  return mState == State::Configured || mState == State::Decoding ||
+         (mState == State::Flushing && !mDrainAndFlushPromise.IsEmpty());
+}
+
+RefPtr<DecoderAgent::FlushPromise> DecoderAgent::Flush() {
+  MOZ_ASSERT(mOwnerThread->IsOnCurrentThread());
+  MOZ_ASSERT(CanFlush());
+  MOZ_ASSERT(mDecoder);
+  MOZ_ASSERT(mFlushPromise.IsEmpty());
+
+  LOG("DecoderAgent #{} ({}) flushes in {} state", mId, fmt::ptr(this),
+      EnumValueToString(mState));
+
+  auto r =
+      MediaResult(NS_ERROR_DOM_MEDIA_CANCELED, "Canceled by decoder flush");
+  mDecodeRequest.DisconnectIfExists();
+  mDecodePromise.RejectIfExists(r, __func__);
+  mDrainRequest.DisconnectIfExists();
+  mFlushRequest.DisconnectIfExists();
+  mDryRequest.DisconnectIfExists();
+  mDryPromise.RejectIfExists(r, __func__);
+  mDrainAndFlushPromise.RejectIfExists(r, __func__);
+  mDryData.Clear();
+  mDrainAndFlushData.Clear();
+
+  SetState(State::Flushing);
+  RefPtr<FlushPromise> p = mFlushPromise.Ensure(__func__);
+
+  mDecoder->Flush()
+      ->Then(mOwnerThread, __func__,
+             [self = RefPtr{this}](
+                 const FlushPromise::ResolveOrRejectValue& aResult) {
+               self->mFlushRequest.Complete();
+               if (aResult.IsReject()) {
+                 LOGE("DecoderAgent #{} ({}) failed to flush the decoder",
+                      self->mId, fmt::ptr(self.get()));
+                 self->SetState(State::Error);
+                 self->mFlushPromise.Reject(aResult.RejectValue(), __func__);
+                 return;
+               }
+               LOG("DecoderAgent #{} ({}) has flushed the decoder", self->mId,
+                   fmt::ptr(self.get()));
+               self->SetState(State::Configured);
+               self->mFlushPromise.Resolve(true, __func__);
+             })
+      ->Track(mFlushRequest);
+
+  return p;
 }
 
 RefPtr<DecoderAgent::DecodePromise> DecoderAgent::Decode(

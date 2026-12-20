@@ -258,7 +258,11 @@ void DecoderTemplate<DecoderType>::Reset(ErrorResult& aRv) {
 
   LOG("{} {}, Reset", DecoderType::Name.get(), fmt::ptr(this));
 
-  if (auto r = ResetInternal(NS_ERROR_DOM_ABORT_ERR); r.isErr()) {
+  // Only video decoders keep their agent: hardware video decoders are scarce,
+  // and a flushed audio decoder (e.g. Vorbis) doesn't output the same
+  // timestamps as a new one.
+  constexpr bool keepAgent = std::is_same_v<ConfigType, VideoDecoderConfig>;
+  if (auto r = ResetInternal(NS_ERROR_DOM_ABORT_ERR, keepAgent); r.isErr()) {
     aRv.Throw(r.unwrapErr());
   }
 }
@@ -276,7 +280,7 @@ void DecoderTemplate<DecoderType>::Close(ErrorResult& aRv) {
 
 template <typename DecoderType>
 Result<Ok, nsresult> DecoderTemplate<DecoderType>::ResetInternal(
-    const nsresult& aResult) {
+    const nsresult& aResult, bool aKeepAgent) {
   AssertIsOnOwningThread();
 
   if (mState == CodecState::Closed) {
@@ -290,16 +294,26 @@ Result<Ok, nsresult> DecoderTemplate<DecoderType>::ResetInternal(
   mAsyncDurationTracker.Clear();
 
   CancelPendingControlMessagesAndFlushPromises(aResult);
-  DestroyDecoderAgentIfAny();
+
+  bool keepAgent =
+      aKeepAgent && mAgent &&
+      (mAgentIdle || mAgentFlushRequest.Exists() || mAgent->CanFlush());
+  if (!keepAgent) {
+    DestroyDecoderAgentIfAny();
+  } else if (!mAgentIdle && !mAgentFlushRequest.Exists()) {
+    FlushDecoderAgent();
+  }
 
   if (mDecodeQueueSize > 0) {
     mDecodeQueueSize = 0;
     ScheduleDequeueEventIfNeeded();
   }
 
-  LOG("{} {} now has its message queue unblocked", DecoderType::Name.get(),
-      fmt::ptr(this));
-  mMessageQueueBlocked = false;
+  mMessageQueueBlocked = mAgentFlushRequest.Exists();
+  LOG("{} {} now has its message queue {}", DecoderType::Name.get(),
+      fmt::ptr(this),
+      mMessageQueueBlocked ? "blocked until its DecoderAgent is flushed"
+                           : "unblocked");
 
   return Ok();
 }
@@ -505,6 +519,20 @@ MessageProcessedResult DecoderTemplate<DecoderType>::ProcessConfigureMessage(
 
   if (!mAgent) {
     ConfigureDecoderAgent();
+    return MessageProcessedResult::Processed;
+  }
+
+  if (mAgentIdle) {
+    // Nothing to drain since the reset flushed the agent.
+    if (!mActiveConfig->Equals(msg->Config())) {
+      ConfigureDecoderAgent();
+      return MessageProcessedResult::Processed;
+    }
+    LOG("{} {} reuses DecoderAgent #{} for {}", DecoderType::Name.get(),
+        fmt::ptr(this), mAgent->mId, msg->ToString().get());
+    mActiveConfig = msg->TakeConfig();
+    mProcessingMessage.reset();
+    mMessageQueueBlocked = false;
     return MessageProcessedResult::Processed;
   }
 
@@ -718,6 +746,7 @@ MessageProcessedResult DecoderTemplate<DecoderType>::ProcessDecodeMessage(
     return closeOnError();
   }
 
+  mAgentIdle = false;
   mAgent->Decode(data.get())
       ->Then(GetCurrentSerialEventTarget(), __func__,
              [self = RefPtr{this}, id = mAgent->mId, m = std::move(marker)](
@@ -1029,6 +1058,8 @@ void DecoderTemplate<DecoderType>::DestroyDecoderAgentIfAny() {
 
   LOG("{} {} destroys DecoderAgent #{} @ {}", DecoderType::Name.get(),
       fmt::ptr(this), mAgent->mId, fmt::ptr(mAgent.get()));
+  mAgentFlushRequest.DisconnectIfExists();
+  mAgentIdle = false;
   mActiveConfig = nullptr;
   RefPtr<DecoderAgent> agent = std::move(mAgent);
   // mShutdownBlocker should be kept alive until the shutdown is done.
@@ -1043,6 +1074,40 @@ void DecoderTemplate<DecoderType>::DestroyDecoderAgentIfAny() {
             DecoderType::Name.get(), fmt::ptr(self.get()), id,
             aResult.IsResolve() ? "resolved" : "rejected");
       });
+}
+
+template <typename DecoderType>
+void DecoderTemplate<DecoderType>::FlushDecoderAgent() {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(mAgent);
+  MOZ_ASSERT(mAgent->CanFlush());
+  MOZ_ASSERT(!mAgentFlushRequest.Exists());
+
+  LOG("{} {} flushes DecoderAgent #{} for reuse", DecoderType::Name.get(),
+      fmt::ptr(this), mAgent->mId);
+  mAgentIdle = false;
+  mAgent->Flush()
+      ->Then(
+          GetCurrentSerialEventTarget(), __func__,
+          [self = RefPtr{this}, id = mAgent->mId](
+              const DecoderAgent::FlushPromise::ResolveOrRejectValue& aResult) {
+            self->mAgentFlushRequest.Complete();
+            MOZ_ASSERT(self->mAgent);
+            MOZ_ASSERT(id == self->mAgent->mId);
+            if (aResult.IsReject()) {
+              LOGE("{} {}, DecoderAgent #{} failed to flush: {}",
+                   DecoderType::Name.get(), fmt::ptr(self.get()), id,
+                   aResult.RejectValue().Description().get());
+              self->DestroyDecoderAgentIfAny();
+            } else {
+              self->mAgentIdle = true;
+            }
+            self->mMessageQueueBlocked = false;
+            if (self->mState == CodecState::Configured) {
+              self->ProcessControlMessageQueue();
+            }
+          })
+      ->Track(mAgentFlushRequest);
 }
 
 template class DecoderTemplate<VideoDecoderTraits>;
