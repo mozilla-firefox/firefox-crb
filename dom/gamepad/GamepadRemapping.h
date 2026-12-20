@@ -9,6 +9,7 @@
 #include "mozilla/dom/GamepadEventTypes.h"
 #include "mozilla/dom/GamepadLightIndicator.h"
 #include "mozilla/dom/GamepadTouchState.h"
+#include "nsTArray.h"
 
 namespace mozilla::dom {
 
@@ -172,7 +173,7 @@ class GamepadRemapper {
       nsTArray<GamepadButtonTypeOverride>& aOverrides) const {}
   virtual uint32_t GetTouchEventCount() const { return 0; }
   virtual void GetLightColorReport(uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
-                                   std::vector<uint8_t>& aReport) const {}
+                                   nsTArray<uint8_t>& aReport) const {}
   virtual uint32_t GetMaxInputReportLength() const { return 0; }
 
   virtual void SetAxisCount(uint32_t aButtonCount) {}
