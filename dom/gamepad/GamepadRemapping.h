@@ -13,6 +13,8 @@ namespace mozilla::dom {
 
 // GamepadId is (vendorId << 16) | productId)
 enum class GamepadId : uint32_t {
+  // Amazon Luna Controller
+  kAmazonProductLuna = 0x01710419,
   // Nexus Player Controller
   kAsusTekProduct4500 = 0x0b054500,
   // 2Axes 8Keys Game Pad
