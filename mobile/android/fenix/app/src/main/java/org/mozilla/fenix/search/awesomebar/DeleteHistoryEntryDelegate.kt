@@ -65,9 +65,7 @@ class DeleteHistoryEntryDelegate(
 
                             false -> {
                                 if (item.suggestion is AwesomeBar.Suggestion) {
-                                    (item.suggestion as AwesomeBar.Suggestion)
-                                        .description
-                                        ?.toShortUrl(components.publicSuffixList)
+                                    (item.suggestion as AwesomeBar.Suggestion).description?.toShortUrl()
                                 } else {
                                     return
                                 }

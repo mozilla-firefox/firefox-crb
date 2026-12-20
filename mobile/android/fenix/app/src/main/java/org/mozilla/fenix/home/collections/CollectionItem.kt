@@ -32,10 +32,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.list.FaviconListItem
 import mozilla.components.feature.tab.collections.Tab
+import mozilla.components.support.ktx.kotlin.toShortUrl
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R.string
 import org.mozilla.fenix.compose.DismissibleItemBackground
-import org.mozilla.fenix.ext.toShortUrl
 import org.mozilla.fenix.home.fake.FakeHomepagePreview
 import org.mozilla.fenix.theme.FirefoxTheme
 

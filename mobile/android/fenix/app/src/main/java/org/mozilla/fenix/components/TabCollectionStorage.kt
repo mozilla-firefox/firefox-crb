@@ -15,11 +15,7 @@ import mozilla.components.feature.tab.collections.TabCollection
 import mozilla.components.feature.tab.collections.TabCollectionStorage
 import mozilla.components.support.base.observer.Observable
 import mozilla.components.support.base.observer.ObserverRegistry
-import mozilla.components.support.ktx.kotlin.toShortUrl
-import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.perf.StrictModeManager
-
-private const val COLLECTION_MAX_TITLE_LENGTH = 20
 
 class TabCollectionStorage(
     private val context: Context,
@@ -85,21 +81,4 @@ class TabCollectionStorage(
         collectionStorage.renameCollection(tabCollection, title)
         notifyObservers { onCollectionRenamed(tabCollection, title) }
     }
-}
-
-fun TabCollection.description(context: Context): String {
-    return this.tabs
-        .map { it.url.toShortUrl(context.components.publicSuffixList) }
-        .map {
-            if (it.length > COLLECTION_MAX_TITLE_LENGTH) {
-                it.substring(
-                    0,
-                    COLLECTION_MAX_TITLE_LENGTH,
-                ) + "…"
-            } else {
-                it
-            }
-        }
-        .distinct()
-        .joinToString(", ")
 }
