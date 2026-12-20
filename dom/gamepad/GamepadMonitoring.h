@@ -43,6 +43,7 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              GamepadHapticEffectType aEffectType,
                              uint64_t aDuration, uint64_t aStartDelay,
                              double aStrongMagnitude, double aWeakMagnitude,
+                             double aLeftTrigger, double aRightTrigger,
                              uint64_t aToken);
 void StopGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
