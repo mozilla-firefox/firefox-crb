@@ -592,7 +592,6 @@ void gfxPlatformFontList::FontWhitelistPrefChanged(const char* aPref,
   MOZ_ASSERT(XRE_IsParentProcess());
   auto* pfl = gfxPlatformFontList::PlatformFontList();
   pfl->UpdateFontList(true);
-  dom::ContentParent::NotifyUpdatedFonts(true);
 }
 
 void gfxPlatformFontList::ApplyWhitelist() {
@@ -729,7 +728,8 @@ bool gfxPlatformFontList::InitFontList() {
     LOG_FONTINIT(("(fontinit) system fontlist initialization\n"));
   }
 
-  if (IsInitialized()) {
+  const bool isRebuild = IsInitialized();
+  if (isRebuild) {
     // Font-list reinitialization always occurs on the main thread, in response
     // to a change notification; it's only the initial creation during startup
     // that may be on another thread.
@@ -803,7 +803,6 @@ bool gfxPlatformFontList::InitFontList() {
   }
   mFontEntries.Clear();
   mShmemCharMaps.Clear();
-  bool oldSharedList = SharedFontList() != nullptr;
   delete mSharedFontList.exchange(new fontlist::FontList(mFontlistInitCount));
   InitSharedFontListForPlatform();
   auto* newList = SharedFontList();
@@ -817,16 +816,6 @@ bool gfxPlatformFontList::InitFontList() {
     gfxCriticalNote << "Failed to initialize shared font list, "
                        "falling back to in-process list.";
     delete mSharedFontList.exchange(nullptr);
-  }
-  if (oldSharedList && XRE_IsParentProcess()) {
-    // notify all children of the change
-    if (NS_IsMainThread()) {
-      dom::ContentParent::NotifyUpdatedFonts(true);
-    } else {
-      NS_DispatchToMainThread(NS_NewRunnableFunction(
-          "NotifyUpdatedFonts callback",
-          [] { dom::ContentParent::NotifyUpdatedFonts(true); }));
-    }
   }
 
   if (SharedFontList()) {
@@ -857,6 +846,10 @@ bool gfxPlatformFontList::InitFontList() {
   mDefaultFontEntry = fe;
 
   if (XRE_IsParentProcess() && NS_IsMainThread()) {
+    if (isRebuild) {
+      dom::ContentParent::NotifyUpdatedFonts(true);
+    }
+
     if (nsCOMPtr<nsIObserverService> obsvc = services::GetObserverService()) {
       obsvc->NotifyObservers(nullptr, "font-list-initialized", nullptr);
     }
