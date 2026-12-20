@@ -274,6 +274,15 @@ void GamepadPlatformService::ResetGamepadIndexes() {
   mNextGamepadHandleValue = 1;
 }
 
+bool GamepadPlatformService::SupportsHapticEffect(
+    GamepadHandle aHandle, GamepadHapticEffectType aType) {
+  MutexAutoLock autoLock(mMutex);
+  size_t index = mAddedGamepads.IndexOf(aHandle);
+  return index != mAddedGamepads.NoIndex &&
+         (mAddedGamepads[index].mInfo.supported_haptic_effects() &
+          GamepadHapticEffectTypeBit(aType));
+}
+
 uint64_t GamepadPlatformService::RegisterHapticPromise(
     GamepadEventChannelParent* aParent, uint32_t aPromiseID) {
   MutexAutoLock autoLock(mMutex);
