@@ -19,7 +19,6 @@
 #include "mozilla/StaticPrefs_gfx.h"
 #include "mozilla/Utf16.h"
 #include "mozilla/dom/ContentChild.h"
-#include "mozilla/dom/ContentParent.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/glean/GfxMetrics.h"
 #include "nsAppDirectoryServiceDefs.h"
@@ -1388,7 +1387,6 @@ void CoreTextFontList::RegisteredFontsChangedNotificationCallback(
   auto flags = gfxPlatform::GlobalReflowFlags::NeedsReframe |
                gfxPlatform::GlobalReflowFlags::FontsChanged;
   gfxPlatform::ForceGlobalReflow(flags);
-  dom::ContentParent::NotifyUpdatedFonts(true);
 }
 
 gfxFontEntry* CoreTextFontList::PlatformGlobalFontFallback(

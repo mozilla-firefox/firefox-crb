@@ -17,7 +17,6 @@
 #include "mozilla/StaticPrefs_gfx.h"
 #include "mozilla/StaticPrefs_mathml.h"
 #include "mozilla/dom/ContentChild.h"
-#include "mozilla/dom/ContentParent.h"
 #include "mozilla/glean/GfxMetrics.h"
 #include "nsCharSeparatedTokenizer.h"
 #include "nsDirectoryServiceDefs.h"
@@ -2996,7 +2995,6 @@ void gfxFcPlatformFontList::CheckFontUpdates(nsITimer* aTimer, void* aThis) {
         gfxPlatform::GlobalReflowFlags::FontsChanged |
         gfxPlatform::GlobalReflowFlags::BroadcastToChildren;
     gfxPlatform::ForceGlobalReflow(flags);
-    mozilla::dom::ContentParent::NotifyUpdatedFonts(true);
   }
 }
 
