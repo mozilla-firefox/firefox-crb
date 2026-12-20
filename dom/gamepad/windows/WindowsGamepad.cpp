@@ -75,6 +75,7 @@ const uint32_t kButtonUsagePage = 0x9;
 const uint32_t kConsumerUsagePage = 0xC;
 const uint32_t kAcceleratorUsage = 0xC4;
 const uint32_t kBrakeUsage = 0xC5;
+const uint32_t kHatSwitchUsage = 0x39;
 const uint32_t kHomeUsage = 0x223;
 const uint32_t kBackUsage = 0x224;
 // Accelerator and Brake are indexed like the macOS backend does, which is what
@@ -382,6 +383,12 @@ const uint8_t kDualshock4BasicReportId = 0x01;
 const uint8_t kDualshock4BluetoothReportId = 0x11;
 const size_t kDualshock4BluetoothOffset = 2;
 
+// The 8BitDo Pro 2 in D-input mode keeps sending its enhanced report 0x04 once
+// it has been enabled (as SDL does), instead of the report 0x03 its descriptor
+// describes.  See WindowsGamepadService::ParseEightBitDoEnhancedReport.
+const uint8_t kEightBitDoEnhancedReportId = 0x04;
+const ULONG kEightBitDoEnhancedReportMinLength = 10;
+
 bool IsDualshock4(const Gamepad& aGamepad) {
   const auto id =
       static_cast<GamepadId>((aGamepad.vendorId << 16) | aGamepad.productId);
@@ -560,6 +567,7 @@ class WindowsGamepadService {
   // button/axis events. Used instead of the HID-usage path, which the device's
   // report descriptor doesn't support.
   void ParseSwitchProReport(Gamepad& aGamepad, const BYTE* aData);
+  void ParseEightBitDoEnhancedReport(Gamepad& aGamepad, const BYTE* aData);
   void SetLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                               const Tainted<uint32_t>& aLightColorIndex,
                               const uint8_t& aRed, const uint8_t& aGreen,
@@ -1576,6 +1584,42 @@ void WindowsGamepadService::ParseSwitchProReport(Gamepad& aGamepad,
   setAxis(AXIS_INDEX_RIGHT_STICK_Y, rightDead ? 0.0 : -NormalizeSwitchAxis(ry));
 }
 
+void WindowsGamepadService::ParseEightBitDoEnhancedReport(Gamepad& aGamepad,
+                                                          const BYTE* aData) {
+  // Report 0x04 layout: [1]=hat, [2..5]=left X/Y and right X/Y, [6]=right
+  // trigger, [7]=left trigger, [8..9]=buttons.  The values are fed to the
+  // remapper at the raw indices report 0x03 uses: the buttons in the same bit
+  // order, the sticks on X/Y/Z/Rz, the hat, and the triggers on Simulation
+  // Accelerator/Brake.
+  const uint16_t buttons = aData[8] | (aData[9] << 8);
+  for (uint32_t i = 0; i < aGamepad.numButtons && i < 16; i++) {
+    const bool pressed = buttons & (1 << i);
+    if (aGamepad.buttons[i] != pressed) {
+      aGamepad.remapper->RemapButtonEvent(aGamepad.gamepadHandle, i, pressed);
+      aGamepad.buttons[i] = pressed;
+    }
+  }
+
+  auto setAxis = [&](uint32_t aIndex, double aValue) {
+    if (aIndex < aGamepad.axes.Length() &&
+        aGamepad.axes[aIndex].value != aValue) {
+      aGamepad.remapper->RemapAxisMoveEvent(aGamepad.gamepadHandle, aIndex,
+                                            aValue);
+      aGamepad.axes[aIndex].value = aValue;
+    }
+  };
+  setAxis(0, ScaleAxis(aData[2], 0, 255));
+  setAxis(1, ScaleAxis(aData[3], 0, 255));
+  setAxis(2, ScaleAxis(aData[4], 0, 255));
+  setAxis(5, ScaleAxis(aData[5], 0, 255));
+  // A centered hat (outside 0..7) scales past 1, which FetchDpadFromAxis
+  // treats as released.
+  setAxis(kHatSwitchUsage - kAxisMinimumUsageNumber, ScaleAxis(aData[1], 0, 7));
+  setAxis(kAcceleratorUsage - kAxisMinimumUsageNumber,
+          ScaleAxis(aData[6], 0, 255));
+  setAxis(kBrakeUsage - kAxisMinimumUsageNumber, ScaleAxis(aData[7], 0, 255));
+}
+
 bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
   if (!mHID) {
     return false;
@@ -1615,6 +1659,14 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
   if (gamepad->isSwitchPro && raw->data.hid.dwSizeHid >= 12 &&
       raw->data.hid.bRawData[0] == kSwitchProFullReportId) {
     ParseSwitchProReport(*gamepad, raw->data.hid.bRawData);
+    return true;
+  }
+
+  if (static_cast<GamepadId>((gamepad->vendorId << 16) | gamepad->productId) ==
+          GamepadId::kVendor2dc8Product6006 &&
+      raw->data.hid.dwSizeHid >= kEightBitDoEnhancedReportMinLength &&
+      raw->data.hid.bRawData[0] == kEightBitDoEnhancedReportId) {
+    ParseEightBitDoEnhancedReport(*gamepad, raw->data.hid.bRawData);
     return true;
   }
 
