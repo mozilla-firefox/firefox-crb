@@ -1319,6 +1319,94 @@ class XboxSeriesXRemapper final : public GamepadRemapper {
   }
 };
 
+// 8BitDo Pro 2 in D-input mode.  Its enhanced report 0x04 is translated into
+// the same raw indices on Windows (see ParseEightBitDoEnhancedReport).
+class EightBitDoDInputRemapper final : public GamepadRemapper {
+ public:
+  virtual uint32_t GetAxisCount() const override { return AXIS_INDEX_COUNT; }
+
+  virtual uint32_t GetButtonCount() const override {
+    return BUTTON_INDEX_COUNT;
+  }
+
+  virtual void RemapAxisMoveEvent(GamepadHandle aHandle, uint32_t aAxis,
+                                  double aValue) const override {
+    RefPtr<GamepadPlatformService> service =
+        GamepadPlatformService::GetParentService();
+    if (!service) {
+      return;
+    }
+
+    switch (aAxis) {
+      case 0:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_LEFT_STICK_X, aValue);
+        break;
+      case 1:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_LEFT_STICK_Y, aValue);
+        break;
+      case 2:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_RIGHT_STICK_X, aValue);
+        break;
+      case 5:
+        service->NewAxisMoveEvent(aHandle, AXIS_INDEX_RIGHT_STICK_Y, aValue);
+        break;
+      case 9:
+        FetchDpadFromAxis(aHandle, aValue);
+        break;
+      case 148: {
+        const double value = AxisToButtonValue(aValue);
+        service->NewButtonEvent(aHandle, BUTTON_INDEX_RIGHT_TRIGGER,
+                                value > BUTTON_THRESHOLD_VALUE, value);
+        break;
+      }
+      case 149: {
+        const double value = AxisToButtonValue(aValue);
+        service->NewButtonEvent(aHandle, BUTTON_INDEX_LEFT_TRIGGER,
+                                value > BUTTON_THRESHOLD_VALUE, value);
+        break;
+      }
+      default:
+        NS_WARNING(
+            nsPrintfCString(
+                "Axis idx '%d' doesn't support in EightBitDoDInputRemapper().",
+                aAxis)
+                .get());
+        break;
+    }
+  }
+
+  virtual void RemapButtonEvent(GamepadHandle aHandle, uint32_t aButton,
+                                bool aPressed) const override {
+    RefPtr<GamepadPlatformService> service =
+        GamepadPlatformService::GetParentService();
+    if (!service) {
+      return;
+    }
+
+    // Buttons 8 and 9 are digital versions of the analog triggers, and 2 and 5
+    // are the rear paddles, which have no Standard Gamepad equivalent.
+    static constexpr ButtonRemapEntry buttonMapping[] = {
+        {0, BUTTON_INDEX_SECONDARY},
+        {1, BUTTON_INDEX_PRIMARY},
+        {3, BUTTON_INDEX_QUATERNARY},
+        {4, BUTTON_INDEX_TERTIARY},
+        {6, BUTTON_INDEX_LEFT_SHOULDER},
+        {7, BUTTON_INDEX_RIGHT_SHOULDER},
+        {10, BUTTON_INDEX_BACK_SELECT},
+        {11, BUTTON_INDEX_START},
+        {12, BUTTON_INDEX_META},
+        {13, BUTTON_INDEX_LEFT_THUMBSTICK},
+        {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
+
+    for (const ButtonRemapEntry& entry : buttonMapping) {
+      if (entry.mFrom == aButton) {
+        service->NewButtonEvent(aHandle, entry.mTo, aPressed);
+        return;
+      }
+    }
+  }
+};
+
 class LogitechDInputRemapper final : public GamepadRemapper {
  public:
   virtual uint32_t GetAxisCount() const override { return AXIS_INDEX_COUNT; }
@@ -2454,6 +2542,11 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
 #elif defined(XP_WIN)
     case GamepadId::kAmazonProductLuna:
       remapper = new XboxSeriesXRemapper();
+      break;
+#endif
+#if defined(XP_MACOSX) || defined(XP_WIN)
+    case GamepadId::kVendor2dc8Product6006:
+      remapper = new EightBitDoDInputRemapper();
       break;
 #endif
     case GamepadId::kAsusTekProduct4500:
