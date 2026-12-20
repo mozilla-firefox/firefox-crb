@@ -474,8 +474,36 @@ int run_command(std::vector<const char*>& args, bool use_response_file) {
   return WEXITSTATUS(status);
 }
 
+bool hack_file(const fs::path& path, bool set_relrhack_bit) {
+  std::fstream f{path, f.binary | f.in | f.out};
+  f.exceptions(f.failbit);
+  auto elf_class = get_elf_class(f);
+  f.seekg(0, std::ios::beg);
+  if (elf_class == ELFCLASS32) {
+    return RelR<32>::hack(f, set_relrhack_bit);
+  }
+  return RelR<64>::hack(f, set_relrhack_bit);
+}
+
 int main(int argc, char* argv[]) {
   auto this_program = fs::absolute(argv[0]);
+
+  // `--hack FILE` applies the transformation to a library linked with
+  // `--defer-hack`, after another tool, such as llvm-bolt, rewrote it.
+  if (argc == 3 && std::string_view{argv[1]} == "--hack") {
+    try {
+      if (!hack_file(argv[2], /* set_relrhack_bit = */ true)) {
+        std::cerr << argv[2] << " has no RELR relocations to hack."
+                  << std::endl;
+        return 1;
+      }
+    } catch (const std::runtime_error& err) {
+      std::cerr << "Failed to hack " << argv[2] << ": " << err.what()
+                << std::endl;
+      return 1;
+    }
+    return 0;
+  }
 
   std::vector<const char*> args;
 
@@ -483,6 +511,7 @@ int main(int argc, char* argv[]) {
   std::optional<fs::path> output = std::nullopt;
   std::optional<fs::path> real_linker = std::nullopt;
   bool shared = false;
+  bool defer_hack = false;
   bool is_android = false;
   bool use_response_file = false;
   std::vector<char> response_file;
@@ -541,6 +570,11 @@ int main(int argc, char* argv[]) {
     } else if (arg == "--real-linker") {
       ++i;
       real_linker = *(++argv);
+      continue;
+    } else if (arg == "--defer-hack") {
+      // Leave the transformation to `relrhack --hack`, for tools that can't
+      // handle transformed libraries, such as llvm-bolt.
+      defer_hack = true;
       continue;
     } else if (elf_machine == EM_NONE) {
       auto filename = fs::path(arg).filename();
@@ -611,24 +645,16 @@ int main(int argc, char* argv[]) {
     hacked_args.insert(hacked_args.end() - 1, {"-z", "pack-relative-relocs",
                                                "-init=_relrhack_wrap_init"});
     int status = run_command(hacked_args, use_response_file);
-    if (status) {
+    if (status || defer_hack) {
       return status;
     }
     bool hacked = false;
     try {
-      std::fstream f{*output, f.binary | f.in | f.out};
-      f.exceptions(f.failbit);
-      auto elf_class = get_elf_class(f);
-      f.seekg(0, std::ios::beg);
       // On Android, we don't set the relrhack bit so that the system linker
       // can handle the RELR relocations when supported. On desktop, the
       // glibc unfortunately rejects the binaries without the bit set.
       // (see comment about GLIBC_ABI_DT_RELR)
-      if (elf_class == ELFCLASS32) {
-        hacked = RelR<32>::hack(f, /* set_relrhack_bit = */ !is_android);
-      } else if (elf_class == ELFCLASS64) {
-        hacked = RelR<64>::hack(f, /* set_relrhack_bit = */ !is_android);
-      }
+      hacked = hack_file(*output, /* set_relrhack_bit = */ !is_android);
     } catch (const std::runtime_error& err) {
       std::cerr << "Failed to hack " << output->string() << ": " << err.what()
                 << std::endl;
