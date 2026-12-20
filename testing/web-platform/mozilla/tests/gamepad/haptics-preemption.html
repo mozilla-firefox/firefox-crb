@@ -1,0 +1,48 @@
+<!doctype html>
+<title>GamepadHapticActuator playEffect/reset preemption (virtual gamepad)</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepadhapticactuator-playeffect">
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepadhapticactuator-reset">
+<link rel="help" href="https://github.com/w3c/gamepad/issues/200">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+
+  const result = await gamepad.vibrationActuator.reset();
+  assert_equals(result, 'complete',
+      'reset() should resolve even when no effect is playing');
+}, 'reset() resolves with "complete" when no effect is currently playing');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  const preempted = actuator.playEffect('dual-rumble', {duration: 5000});
+  const completed = actuator.playEffect('dual-rumble', {duration: 100});
+
+  assert_equals(await preempted, 'preempted',
+      'the first playEffect() call should be preempted by the second');
+  assert_equals(await completed, 'complete',
+      'the second playEffect() call should complete normally');
+}, 'playEffect() preempts an in-progress effect');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  const preempted = actuator.playEffect('dual-rumble', {duration: 5000});
+  const completed = actuator.reset();
+
+  assert_equals(await preempted, 'preempted',
+      'the playEffect() promise should be preempted by reset()');
+  assert_equals(await completed, 'complete',
+      'the reset() promise should resolve with "complete"');
+}, 'reset() preempts an in-progress effect');
+</script>
