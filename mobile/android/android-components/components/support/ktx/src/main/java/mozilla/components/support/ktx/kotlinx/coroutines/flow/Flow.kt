@@ -4,11 +4,8 @@
 
 package mozilla.components.support.ktx.kotlinx.coroutines.flow
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flow
 
 /**
@@ -50,21 +47,12 @@ import kotlinx.coroutines.flow.flow
  * ---
  * ```
  */
-@OptIn(ExperimentalCoroutinesApi::class) // flatMapConcat
-fun <T, R> Flow<List<T>>.filterChanged(transform: (T) -> R): Flow<T> {
-    var lastMappedValues: Map<T, R>? = null
-    return flatMapConcat { values ->
-        val lastMapped = lastMappedValues
-        val changed =
-            if (lastMapped == null) {
-                values
-            } else {
-                values.filter {
-                    !lastMapped.containsKey(it) || lastMapped[it] != transform(it)
-                }
-            }
-        lastMappedValues = values.associateWith { transform(it) }
-        changed.asFlow()
+fun <T, R> Flow<List<T>>.filterChanged(transform: (T) -> R): Flow<T> = flow {
+    var lastMapped = emptyMap<T, R>()
+    collect { values ->
+        val mapped = values.associateWith(transform)
+        values.filter { !lastMapped.containsKey(it) || lastMapped[it] != mapped[it] }.forEach { emit(it) }
+        lastMapped = mapped
     }
 }
 
@@ -80,23 +68,7 @@ fun <T, R> Flow<List<T>>.filterChanged(transform: (T) -> R): Flow<T> {
  * Returned Flow: "banana", "bus, "apple", "big", "coconut", "circle", "home"
  * ``
  */
-fun <T> Flow<T>.ifAnyChanged(transform: (T) -> Array<Any?>): Flow<T> {
-    var observedValueOnce = false
-    var lastMappedValues: Array<Any?>? = null
-
-    return filter { value ->
-        val mapped = transform(value)
-        val hasChanges = lastMappedValues?.asSequence()?.filterIndexed { i, r -> mapped[i] != r }?.any()
-
-        if (!observedValueOnce || hasChanges == true) {
-            lastMappedValues = mapped
-            observedValueOnce = true
-            true
-        } else {
-            false
-        }
-    }
-}
+fun <T> Flow<T>.ifAnyChanged(transform: (T) -> Array<Any?>): Flow<T> = distinctUntilChangedBy { transform(it).asList() }
 
 /**
  * Partition the elements emitted by the original flow in groups of [size] elements, with each new emission being

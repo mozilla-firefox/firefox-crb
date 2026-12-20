@@ -46,6 +46,22 @@ class FlowKtTest {
     }
 
     @Test
+    fun `ifAnyChanged operator starts over on each collection`() = runTest {
+        val flow = flowOf(1, 1).ifAnyChanged { arrayOf(it) }
+
+        assertEquals(listOf(1), flow.toList())
+        assertEquals(listOf(1), flow.toList())
+    }
+
+    @Test
+    fun `filterChanged operator starts over on each collection`() = runTest {
+        val flow = flowOf(listOf(0)).filterChanged { it }
+
+        assertEquals(listOf(0), flow.toList())
+        assertEquals(listOf(0), flow.toList())
+    }
+
+    @Test
     fun `filterChanged operator`() = runTest {
         val intFlow = flowOf(listOf(0), listOf(0, 1), listOf(0, 1, 2, 3), listOf(4), listOf(5, 6, 7, 8))
         val identityItems = intFlow.filterChanged { item -> item }.toList()
@@ -54,6 +70,9 @@ class FlowKtTest {
         val moduloFlow = flowOf(listOf(1), listOf(1, 2), listOf(3, 4, 5), listOf(3, 4))
         val moduloItems = moduloFlow.filterChanged { item -> item % 2 }.toList()
         assertEquals(listOf(1, 2, 3, 4, 5), moduloItems)
+
+        val readdedFlow = flowOf(listOf(1), listOf(), listOf(1))
+        assertEquals(listOf(1, 1), readdedFlow.filterChanged { it }.toList())
 
         // Here we simulate a non-pure transform function (a function with a side-effect), causing
         // the transformed values to be different for the same input.
