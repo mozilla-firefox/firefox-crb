@@ -8,16 +8,8 @@ import android.util.DisplayMetrics
 import android.util.TypedValue
 import kotlin.math.roundToInt
 
-/** Converts a value in density independent pixels (dp) to a float value. */
-fun Int.dpToFloat(displayMetrics: DisplayMetrics) =
-    TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP,
-        this.toFloat(),
-        displayMetrics,
-    )
-
 /** Converts a value in density independent pixels (dp) to the actual pixel values for the display. */
-fun Int.dpToPx(displayMetrics: DisplayMetrics) = dpToFloat(displayMetrics).roundToInt()
+fun Int.dpToPx(displayMetrics: DisplayMetrics) = toFloat().dpToPx(displayMetrics).roundToInt()
 
 /** Converts a value in density independent pixels (dp) to a px value. */
 fun Float.dpToPx(displayMetrics: DisplayMetrics) =

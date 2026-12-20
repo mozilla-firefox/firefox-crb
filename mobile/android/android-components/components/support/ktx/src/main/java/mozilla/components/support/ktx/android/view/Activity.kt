@@ -81,12 +81,12 @@ fun Activity.exitImmersiveMode(
 }
 
 /**
- * For devices running Android 9 Pie, force the given activity to enter edge-to-edge mode. The display cutout mode in
- * effect beforehand is remembered so that [tryDisableEdgeToEdge] can restore it.
+ * On Android 9 Pie and later, force the given activity to enter edge-to-edge mode. The display cutout mode in effect
+ * beforehand is remembered so that [tryDisableEdgeToEdge] can restore it.
  *
  * The display cutout mode is only changed when edge-to-edge is not enforced, see [setLegacyDisplayCutoutMode].
  */
-fun Activity.tryEnableEnterEdgeToEdge() {
+internal fun Activity.tryEnableEnterEdgeToEdge() {
     if (SDK_INT >= VERSION_CODES.P) {
         window.setFlags(
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -98,12 +98,12 @@ fun Activity.tryEnableEnterEdgeToEdge() {
 }
 
 /**
- * For devices running Android 9 Pie, force the given activity to exit edge-to-edge mode, restoring the display cutout
- * mode that [tryEnableEnterEdgeToEdge] remembered. The cutout mode is left alone when there is nothing to restore.
+ * On Android 9 Pie and later, force the given activity to exit edge-to-edge mode, restoring the display cutout mode
+ * that [tryEnableEnterEdgeToEdge] remembered. The cutout mode is left alone when there is nothing to restore.
  *
  * The display cutout mode is only changed when edge-to-edge is not enforced, see [setLegacyDisplayCutoutMode].
  */
-fun Activity.tryDisableEdgeToEdge() {
+internal fun Activity.tryDisableEdgeToEdge() {
     if (SDK_INT >= VERSION_CODES.P) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         takeRememberedDisplayCutoutMode()?.let { setLegacyDisplayCutoutMode(it) }

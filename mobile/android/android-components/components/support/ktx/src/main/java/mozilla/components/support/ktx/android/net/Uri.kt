@@ -81,7 +81,7 @@ fun Uri.sameSchemeAndHostAs(other: Uri) = scheme == other.scheme && host == othe
  *
  * https://html.spec.whatwg.org/multipage/origin.html#same-origin
  */
-fun Uri.sameOriginAs(other: Uri) = sameSchemeAndHostAs(other) && port == other.port
+internal fun Uri.sameOriginAs(other: Uri) = sameSchemeAndHostAs(other) && port == other.port
 
 /** Indicate if the [this] uri is under the application private directory. */
 fun Uri.isUnderPrivateAppDirectory(context: Context): Boolean {
@@ -128,7 +128,7 @@ fun Uri.getFileName(contentResolver: ContentResolver): String {
  *
  * @return A file extension for the content, or empty string if the URL is invalid or the type is unknown
  */
-fun Uri.getFileExtension(contentResolver: ContentResolver): String {
+internal fun Uri.getFileExtension(contentResolver: ContentResolver): String {
     return MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(this)) ?: ""
 }
 

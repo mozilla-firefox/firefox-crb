@@ -10,11 +10,6 @@ import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.SpannedString
 import androidx.annotation.StringRes
 import java.util.Formatter
-import java.util.Locale
-
-/** Returns the primary locale according to the user's preference. */
-val Resources.locale: Locale
-    get() = configuration.locales[0]
 
 /**
  * Returns the character sequence associated with a given resource [id], substituting format arguments with additional
@@ -34,7 +29,7 @@ fun Resources.getSpanned(
 ): SpannedString {
     val builder = SpannableStringBuilder()
     val formatArgs = spanParts.map { (text) -> text }.toTypedArray()
-    val formatter = Formatter(SpannableAppendable(builder, spanParts), locale)
+    val formatter = Formatter(SpannableAppendable(builder, spanParts), configuration.locales[0])
     formatter.format(getString(id), *formatArgs)
     return SpannedString(builder)
 }

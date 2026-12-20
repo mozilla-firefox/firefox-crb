@@ -36,18 +36,6 @@ class ResourcesTest {
     }
 
     @Test
-    fun `locale returns first item in locales list`() {
-        whenever(configuration.locales).thenReturn(LocaleList(Locale.CANADA, Locale.ENGLISH))
-        assertEquals(Locale.CANADA, resources.locale)
-    }
-
-    @Test
-    fun `locale returns locale from configuration`() {
-        configuration.setLocales(LocaleList(Locale.FRENCH))
-        assertEquals(Locale.FRENCH, resources.locale)
-    }
-
-    @Test
     fun `getSpanned formats corresponding string`() {
         val id = 100
         whenever(configuration.locales).thenReturn(LocaleList(Locale.ROOT))
@@ -64,5 +52,14 @@ class ResourcesTest {
                 Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE,
             ),
         )
+    }
+
+    @Test
+    fun `getSpanned formats with the first locale of the configuration`() {
+        val id = 100
+        whenever(configuration.locales).thenReturn(LocaleList(Locale.GERMANY, Locale.US))
+        whenever(resources.getString(id)).thenReturn("%1\$,d")
+
+        assertEquals("1.234", resources.getSpanned(id, 1234 to Any()).toString())
     }
 }

@@ -98,7 +98,7 @@ fun Window.setNavigationBarColorCompat(@ColorInt color: Int) {
  * @param color The color to set as the navigation bar divider color. Note that if edge-to-edge behavior is enabled, the
  *   color will be transparent and cannot be changed.
  */
-fun Window.setNavigationBarDividerColorCompat(@ColorInt color: Int?) {
+internal fun Window.setNavigationBarDividerColorCompat(@ColorInt color: Int?) {
     if (SDK_INT >= VERSION_CODES.P && context.isEdgeToEdgeDisabled()) {
         @Suppress("DEPRECATION")
         navigationBarDividerColor = color ?: 0
