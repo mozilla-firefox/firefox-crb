@@ -99,6 +99,47 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvLightIndicatorColor(
   return IPC_FAIL(this, "SendReplyGamepadPromise fail.");
 }
 
+mozilla::ipc::IPCResult GamepadEventChannelParent::RecvPlayHaptic(
+    const Tainted<GamepadHandle>& aHandle,
+    const Tainted<uint32_t>& aHapticIndex,
+    const GamepadHapticEffectType& aEffectType, const uint64_t& aDuration,
+    const uint64_t& aStartDelay, const double& aStrongMagnitude,
+    const double& aWeakMagnitude, const uint32_t& aPromiseID) {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  MOZ_ASSERT(service);
+
+  uint64_t token = service->RegisterHapticPromise(this, aPromiseID);
+  PlayGamepadHapticEffect(aHandle, aHapticIndex, aEffectType, aDuration,
+                          aStartDelay, aStrongMagnitude, aWeakMagnitude, token);
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult GamepadEventChannelParent::RecvResetHaptic(
+    const Tainted<GamepadHandle>& aHandle,
+    const Tainted<uint32_t>& aHapticIndex, const uint32_t& aPromiseID) {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  MOZ_ASSERT(service);
+
+  uint64_t token = service->RegisterHapticPromise(this, aPromiseID);
+  StopGamepadHapticEffect(aHandle, aHapticIndex, token);
+  return IPC_OK();
+}
+
+void GamepadEventChannelParent::DispatchHapticsResult(
+    uint32_t aPromiseID, GamepadHapticsResult aResult) {
+  mBackgroundEventTarget->Dispatch(
+      NS_NewRunnableFunction("GamepadEventChannelParent::DispatchHapticsResult",
+                             [self = RefPtr{this}, aPromiseID, aResult]() {
+                               if (!self->mIsShutdown) {
+                                 (void)self->SendReplyGamepadHapticsResult(
+                                     aPromiseID, aResult);
+                               }
+                             }),
+      NS_DISPATCH_NORMAL);
+}
+
 mozilla::ipc::IPCResult GamepadEventChannelParent::RecvRequestAllGamepads(
     RequestAllGamepadsResolver&& aResolver) {
   RefPtr<GamepadPlatformService> service =
