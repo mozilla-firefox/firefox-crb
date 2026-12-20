@@ -108,6 +108,7 @@
 #include "nsIFrame.h"
 #include "nsIInterfaceRequestorUtils.h"
 #include "nsIMemoryReporter.h"
+#include "nsImageRenderer.h"
 #include "nsLayoutUtils.h"
 #include "nsMathUtils.h"
 #include "nsPIDOMWindow.h"
@@ -6102,6 +6103,48 @@ bool CanvasRenderingContext2D::MaybeAccelerateForDrawImage(
   return true;
 }
 
+// Returns the concrete object size of aImage, as resolved by the CSS default
+// sizing algorithm with no specified size and the given default object size.
+// Any natural dimensions that the image has are returned unmodified.
+// https://drafts.csswg.org/css-images-3/#default-sizing
+static CSSIntSize ComputeConcreteObjectSizeForImage(
+    imgIContainer* aImage, const image::Resolution& aResolution,
+    const CSSIntSize& aDefaultObjectSize) {
+  CSSIntSize imageSize;
+  AspectRatio imageRatio;
+  bool gotWidth, gotHeight;
+  nsLayoutUtils::ComputeSizeForDrawing(aImage, aResolution, imageSize,
+                                       imageRatio, gotWidth, gotHeight);
+  if (gotWidth && gotHeight) {
+    return imageSize;
+  }
+
+  // Fill in the missing dimension(s).
+  CSSSizeOrRatio intrinsicSize;
+  intrinsicSize.mRatio = imageRatio;
+  if (gotWidth) {
+    intrinsicSize.SetWidth(CSSPixel::ToAppUnits(imageSize.width));
+  }
+  if (gotHeight) {
+    intrinsicSize.SetHeight(CSSPixel::ToAppUnits(imageSize.height));
+  }
+
+  CSSIntSize concreteSize =
+      CSSPixel::FromAppUnitsRounded(nsImageRenderer::ComputeConcreteSize(
+          CSSSizeOrRatio(), intrinsicSize,
+          CSSPixel::ToAppUnits(aDefaultObjectSize)));
+  // Ensure that any natural dimensions get returned unmodified. (Likely
+  // concreteSize will have them intact already, but huge values may not
+  // faithfully survive the round trip to/from app units.)
+  if (gotWidth) {
+    concreteSize.width = imageSize.width;
+  }
+  if (gotHeight) {
+    concreteSize.height = imageSize.height;
+  }
+  return concreteSize;
+}
+
 void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
                                          double aSx, double aSy, double aSw,
                                          double aSh, double aDx, double aDy,
@@ -6297,6 +6340,36 @@ void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
       }
     } else {
       drawInfo = res.mDrawInfo;
+      if (drawInfo.mImgContainer &&
+          drawInfo.mImgContainer->GetType() == imgIContainer::TYPE_VECTOR &&
+          (res.mSize.width == kFallbackIntrinsicWidthInPixels ||
+           res.mSize.height == kFallbackIntrinsicHeightInPixels)) {
+        // Per spec, an image without natural dimensions (i.e. an SVG
+        // image without a definite width/height) uses its concrete
+        // object size, which must be resolved with the "default
+        // object size" being the size of the output bitmap (i.e.
+        // our mWidth and mHeight).
+        // https://html.spec.whatwg.org/multipage/canvas.html#drawing-images
+        // (We only get here if res.mSize has the 300x150 fallback in at
+        // least one dimension, which usually means that dimension is
+        // missing, though it could just be the image's natural size.
+        // Either way, natural dimensions are preserved, so the concrete
+        // size matches res.mSize except in the fallback dimensions.)
+        gfx::IntSize concreteSize =
+            ComputeConcreteObjectSizeForImage(
+                drawInfo.mImgContainer, drawInfo.mImgContainer->GetResolution(),
+                CSSIntSize(mWidth, mHeight))
+                .ToUnknownSize();
+        MOZ_ASSERT(concreteSize.width == res.mSize.width ||
+                       res.mSize.width == kFallbackIntrinsicWidthInPixels,
+                   "concrete width should match what we had, unless we had "
+                   "the fallback width");
+        MOZ_ASSERT(concreteSize.height == res.mSize.height ||
+                       res.mSize.height == kFallbackIntrinsicHeightInPixels,
+                   "concrete height should match what we had, unless we had "
+                   "the fallback height");
+        imgSize = intrinsicImgSize = concreteSize;
+      }
     }
   }
 
