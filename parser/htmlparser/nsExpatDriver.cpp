@@ -1212,8 +1212,8 @@ void nsExpatDriver::ParseChunk(const char16_t* aBuffer, uint32_t aLength,
                        "Consumed part of a char16_t?");
     return parserBytesBefore;
   };
-  int32_t parserBytesBefore = RLBOX_EXPAT_SAFE_MCALL(
-      MOZ_XML_GetCurrentByteIndex, parserBytesBefore_verifier);
+  int64_t parserBytesBefore = RLBOX_EXPAT_SAFE_MCALL(
+      MOZ_XML_GetCurrentByteIndex64, parserBytesBefore_verifier);
 
   if (mInternalState != NS_OK && !BlockedOrInterrupted()) {
     return;
@@ -1247,8 +1247,8 @@ void nsExpatDriver::ParseChunk(const char16_t* aBuffer, uint32_t aLength,
                        "Consumed part of a char16_t?");
     return parserBytesConsumed;
   };
-  int32_t parserBytesConsumed = RLBOX_EXPAT_SAFE_MCALL(
-      MOZ_XML_GetCurrentByteIndex, parserBytesConsumed_verifier);
+  int64_t parserBytesConsumed = RLBOX_EXPAT_SAFE_MCALL(
+      MOZ_XML_GetCurrentByteIndex64, parserBytesConsumed_verifier);
 
   // Consumed something.
   *aConsumed += (parserBytesConsumed - parserBytesBefore) / sizeof(char16_t);
