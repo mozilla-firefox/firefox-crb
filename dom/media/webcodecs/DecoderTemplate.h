@@ -174,7 +174,10 @@ class DecoderTemplate : public DOMEventTargetHelper {
     NS_ASSERT_OWNINGTHREAD(DecoderTemplate);
   }
 
-  Result<Ok, nsresult> ResetInternal(const nsresult& aResult);
+  // With aKeepAgent, a DecoderAgent that can be flushed is kept for reuse by a
+  // following configure with the same config, instead of being destroyed.
+  Result<Ok, nsresult> ResetInternal(const nsresult& aResult,
+                                     bool aKeepAgent = false);
   // Calling this method calls the error callback synchronously.
   MOZ_CAN_RUN_SCRIPT
   void CloseInternal(const nsresult& aResult);
@@ -214,6 +217,8 @@ class DecoderTemplate : public DOMEventTargetHelper {
                           RefPtr<ConfigTypeInternal>&& aConfig,
                           UniquePtr<TrackInfo>&& aInfo);
   void DestroyDecoderAgentIfAny();
+  // Flushes mAgent with the message queue blocked until it is done.
+  void FlushDecoderAgent();
 
   // Constant in practice, only set in ctor.
   RefPtr<WebCodecsErrorCallback> mErrorCallback;
@@ -247,11 +252,16 @@ class DecoderTemplate : public DOMEventTargetHelper {
   // delivered after it, even if the page configured the decoder again.
   uint64_t mResetGeneration = 0;
 
-  // DecoderAgent will be created every time "configure" is being processed, and
-  // will be destroyed when "reset" or another "configure" is called (spec
-  // allows calling two "configure" without a "reset" in between).
+  // DecoderAgent will be created when "configure" is being processed, and will
+  // be destroyed when another "configure" is called (spec allows calling two
+  // "configure" without a "reset" in between).  "reset" flushes it instead, so
+  // a following "configure" with the same config can reuse it.
   RefPtr<DecoderAgent> mAgent;
   RefPtr<ConfigTypeInternal> mActiveConfig;
+  // Set when mAgent has been flushed by a reset and has decoded nothing since,
+  // so a configure can reuse it without draining.
+  bool mAgentIdle = false;
+  MozPromiseRequestHolder<DecoderAgent::FlushPromise> mAgentFlushRequest;
 
   // Used to add a nsIAsyncShutdownBlocker on main thread to block
   // xpcom-shutdown before the underlying MediaDataDecoder is created. The

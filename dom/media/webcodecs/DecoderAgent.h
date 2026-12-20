@@ -56,6 +56,11 @@ class DecoderAgent final {
   // MediaDataDecoder so it is a combination of Drain and Flush. To distinguish
   // the term from MediaDataDecoder's one, we call it DrainAndFlush() here.
   RefPtr<DecodePromise> DrainAndFlush();
+  // Discard everything in the MediaDataDecoder's pipeline, canceling any decode
+  // or DrainAndFlush in flight, and leave the decoder ready for new input.
+  using FlushPromise = MediaDataDecoder::FlushPromise;
+  RefPtr<FlushPromise> Flush();
+  bool CanFlush() const;
 
   const Id mId;  // A unique id.
   const UniquePtr<TrackInfo> mInfo;
@@ -101,8 +106,10 @@ class DecoderAgent final {
   MozPromiseHolder<DecodePromise> mDryPromise;
   MediaDataDecoder::DecodedData mDryData;
   MozPromiseRequestHolder<DecodePromise> mDrainRequest;
-  using FlushPromise = MediaDataDecoder::FlushPromise;
   MozPromiseRequestHolder<FlushPromise> mFlushRequest;
+
+  // Flush
+  MozPromiseHolder<FlushPromise> mFlushPromise;
 };
 
 }  // namespace mozilla
