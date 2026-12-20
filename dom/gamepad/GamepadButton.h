@@ -5,6 +5,7 @@
 #ifndef mozilla_dom_gamepad_GamepadButton_h
 #define mozilla_dom_gamepad_GamepadButton_h
 
+#include "mozilla/dom/GamepadBinding.h"
 #include "nsCOMPtr.h"
 #include "nsWrapperCache.h"
 
@@ -12,8 +13,12 @@ namespace mozilla::dom {
 
 class GamepadButton : public nsISupports, public nsWrapperCache {
  public:
-  explicit GamepadButton(nsISupports* aParent)
-      : mParent(aParent), mValue(0), mPressed(false), mTouched(false) {}
+  GamepadButton(nsISupports* aParent, GamepadButtonType aType)
+      : mParent(aParent),
+        mValue(0),
+        mPressed(false),
+        mTouched(false),
+        mType(aType) {}
 
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS
   NS_DECL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(GamepadButton)
@@ -35,6 +40,8 @@ class GamepadButton : public nsISupports, public nsWrapperCache {
 
   double Value() const { return mValue; }
 
+  GamepadButtonType Type() const { return mType; }
+
  private:
   virtual ~GamepadButton() = default;
 
@@ -43,6 +50,9 @@ class GamepadButton : public nsISupports, public nsWrapperCache {
   double mValue;
   bool mPressed;
   bool mTouched;
+  // Set when the gamepad's buttons are initialized and never changed; see
+  // https://github.com/w3c/gamepad/pull/196
+  const GamepadButtonType mType;
 };
 
 }  // namespace mozilla::dom
