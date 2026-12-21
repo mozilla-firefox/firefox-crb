@@ -178,6 +178,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-assorted-dom**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -461,6 +478,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-jetstream3**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-jetstream3**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -768,6 +802,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-jetstream3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-macosx2700-aarch64-shippable/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -993,6 +1044,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-matrix-react-bench**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -1192,6 +1260,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-media-capabilities**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-media-capabilities**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -1457,6 +1542,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-motionmark-1-3**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-motionmark-1-3**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -1730,6 +1832,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-motionmark-1-3**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-motionmark-1-3**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -2022,6 +2141,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-macosx2700-aarch64-shippable/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -2290,6 +2426,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-motionmark-htmlsuite-1-3**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -2566,6 +2719,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer-experimental**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -2975,6 +3150,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-macosx2700-aarch64-shippable/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -3286,6 +3478,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
@@ -3787,6 +3996,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-native-profiling**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -4374,6 +4605,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-macosx2700-aarch64-shippable/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -4791,6 +5044,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer3-a11y**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5168,6 +5443,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-speedometer3-a11y**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5456,6 +5753,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-stylebench**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5645,6 +5959,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-twitch-animation**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-twitch-animation**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -6251,6 +6582,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-godot**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -6440,6 +6788,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-godot-baseline**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -6618,6 +6983,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-benchmark-wasm-firefox-wasm-godot-optimizing**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-godot-optimizing**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -6809,6 +7191,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-benchmark-wasm-firefox-wasm-misc**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-misc**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -7007,6 +7406,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-misc-baseline**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -7188,6 +7604,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-benchmark-wasm-firefox-wasm-misc-optimizing**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-wasm-firefox-wasm-misc-optimizing**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -7377,6 +7810,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-webaudio**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-benchmark-firefox-webaudio**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -7660,6 +8110,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-h264-1080p30**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -7825,6 +8292,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-power-firefox-youtube-playback-h264-1080p60**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-h264-1080p60**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -8121,6 +8605,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-h264-full-1080p30**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8286,6 +8787,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-power-firefox-youtube-playback-h264-full-1080p60**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-h264-full-1080p60**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -8507,6 +9025,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-firefox-youtube-playback-h264-sfr**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-h264-sfr**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -8762,6 +9297,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-hfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8927,6 +9479,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-power-firefox-youtube-playback-v9-1080p30**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-v9-1080p30**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -9104,6 +9673,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-v9-1080p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -9275,6 +9861,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-v9-full-1080p30**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -9440,6 +10043,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-power-firefox-youtube-playback-v9-full-1080p60**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-power-firefox-youtube-playback-v9-full-1080p60**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -9803,6 +10423,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-vp9-sfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -9984,6 +10621,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-firefox-youtube-playback-widevine-h264-sfr**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-widevine-h264-sfr**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -10177,6 +10831,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-widevine-hfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -10358,6 +11029,23 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-beta
 * - **browsertime-firefox-youtube-playback-widevine-vp9-sfr**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-firefox-youtube-playback-widevine-vp9-sfr**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -10553,6 +11241,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMab1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -10737,6 +11442,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addMabN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMabN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -10931,6 +11653,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMar1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -11115,6 +11854,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addMarN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMarN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -11309,6 +12065,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMbl1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -11493,6 +12266,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addMblN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addMblN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -11687,6 +12477,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkAB1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -11871,6 +12678,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addkABN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkABN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -12065,6 +12889,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkAR1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -12249,6 +13090,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addkARN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkARN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -12443,6 +13301,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkBL1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -12627,6 +13502,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-addkBLN**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-addkBLN**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -13059,6 +13951,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculative-firefox-connect**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -13340,6 +14249,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-dns-multi**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -13546,6 +14472,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-dns-native**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -13725,6 +14668,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-getkeyrng**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-getkeyrng**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -14092,6 +15052,48 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - ❌
   - ❌
   - ❌
+* - **browsertime-network-bench-firefox-h2-download**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-download-100M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-download-10M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-download-1M_400ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-download-300M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-download-300M_80ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
 * - **browsertime-network-bench-firefox-h2-download**
   - ❌
   - ❌
@@ -14650,6 +15652,48 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-network-bench-firefox-h2-upload**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-upload-100M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-upload-10M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-upload-1M_400ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-upload-300M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h2-upload-300M_80ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -15142,6 +16186,48 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - ❌
   - ❌
   - ❌
+* - **browsertime-network-bench-firefox-h3-download**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-download-100M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-download-10M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-download-1M_400ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-download-300M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-download-300M_80ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
 * - **browsertime-network-bench-firefox-h3-download**
   - ❌
   - ❌
@@ -15700,6 +16786,48 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-network-bench-firefox-h3-upload**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-upload-100M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-upload-10M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-upload-1M_400ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-upload-300M_40ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-network-bench-firefox-h3-upload-300M_80ms-0**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -16043,6 +17171,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-hev3-connection-firefox-he3off-dns**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -16245,6 +17390,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-beta
 * - **browsertime-hev3-connection-firefox-he3off-doh**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-hev3-connection-firefox-he3off-doh**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -16459,6 +17621,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-hev3-connection-firefox-he3on-dns**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -16667,6 +17846,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-hev3-connection-firefox-he3on-doh**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -16846,6 +18042,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-idb-open-few-par**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idb-open-few-par**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -17040,6 +18253,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idb-open-few-seq**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -17224,6 +18454,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-idb-open-many-par**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idb-open-many-par**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -17418,6 +18665,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idb-open-many-seq**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -17602,6 +18866,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-idbCurNext**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idbCurNext**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -17796,6 +19077,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idbCurPKey**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -17980,6 +19278,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-indexeddb-firefox-idbCurPrev**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-indexeddb-firefox-idbCurPrev**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -18174,6 +19489,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-media-seek-firefox-media-seek**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-media-seek-firefox-media-seek**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -18481,6 +19813,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-media-playback-firefox-mp-1080p30-h264-sw**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -18825,6 +20174,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-media-playback-firefox-mp-2160p30-h264-hw**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -19067,6 +20433,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-media-playback-firefox-mp-idle**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -19256,6 +20639,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-opfs-firefox-opfsAB**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-opfs-firefox-opfsAB**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -19455,6 +20855,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-opfs-firefox-opfsSize**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -19644,6 +21061,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-opfs-firefox-opfsSlice**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-opfs-firefox-opfsSlice**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -19843,6 +21277,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-opfs-firefox-opfsSt**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -20026,6 +21477,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-conservative**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -20199,6 +21667,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-speculation-rules-firefox-prefetch-eager**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-eager**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -20382,6 +21867,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-immediate**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -20555,6 +22057,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-speculation-rules-firefox-prefetch-list-conservative**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-conservative**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -20738,6 +22257,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-eager**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -20911,6 +22447,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-speculation-rules-firefox-prefetch-list-immediate**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-immediate**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -21094,6 +22647,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-inflight**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -21267,6 +22837,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-speculation-rules-firefox-prefetch-list-moderate**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-moderate**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -21450,6 +23037,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -21623,6 +23227,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-speculation-rules-firefox-prefetch-moderate**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-moderate**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -21806,6 +23427,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -21977,6 +23615,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-beta
 * - **browsertime-custom-firefox-process-switch**
   - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-custom-firefox-process-switch**
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -22195,6 +23850,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-throttled-firefox-throttled**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -22373,6 +24045,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-pageload-benchmark-firefox-tp6-bench**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -22529,6 +24218,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-cira**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -22751,6 +24457,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-cloudf**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -22907,6 +24630,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-comcas**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -23129,6 +24869,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-multi**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -23335,6 +25092,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-next**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -23491,6 +25265,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-w-cira**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -23713,6 +25504,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-w-clou**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -23869,6 +25677,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-w-comc**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -24091,6 +25916,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-trr-performance-firefox-trr-w-next**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -24266,6 +26108,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-upload-firefox-upload**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-upload-firefox-upload**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -24451,6 +26310,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-upload-firefox-upload-h3**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-upload-firefox-upload-h3**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -24643,6 +26519,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-av1-q**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-q**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -24847,6 +26740,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-q-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -25044,6 +26954,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-q-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -25236,6 +27163,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-av1-rt**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-rt**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -25440,6 +27384,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-rt-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -25637,6 +27598,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-av1-rt-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -25768,6 +27746,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-q**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -25886,6 +27881,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-h264-q-cam**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-q-cam**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -26012,6 +28024,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-q-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -26133,6 +28162,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-h264-q-sd**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-q-sd**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -26276,6 +28322,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-q-sd-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -26407,6 +28470,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-rt**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -26525,6 +28605,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-h264-rt-cam**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-rt-cam**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -26651,6 +28748,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-rt-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -26772,6 +28886,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-h264-rt-sd**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-rt-sd**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -26910,6 +29041,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-h264-rt-sd-cam**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-h264-rt-sd-cam**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -27107,6 +29255,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-vp8-q**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-q**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -27311,6 +29476,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-q-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -27508,6 +29690,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-q-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -27700,6 +29899,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-vp8-rt**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-rt**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -27904,6 +30120,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-rt-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -28101,6 +30334,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp8-rt-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -28293,6 +30543,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-vp9-q**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-q**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -28497,6 +30764,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-q-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -28694,6 +30978,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-q-i420**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -28886,6 +31187,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-vp9-rt**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-rt**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -29090,6 +31408,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-rt-cam**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -29282,6 +31617,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-webcodecs-firefox-ve-vp9-rt-i420**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-webcodecs-firefox-ve-vp9-rt-i420**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -29520,6 +31872,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-video-playback-latency-firefox-vpl-av1**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-video-playback-latency-firefox-vpl-av1**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -29792,6 +32161,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-video-playback-latency-firefox-vpl-h264**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-video-playback-latency-firefox-vpl-h264**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -30086,6 +32472,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-video-playback-latency-firefox-vpl-vp9**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -30300,6 +32703,23 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * - **browsertime-first-install-firefox-welcome**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-first-install-firefox-welcome**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -30600,6 +33020,38 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-webextensions-firefox-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -30894,6 +33346,33 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-bing-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-bing-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-bing-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -31109,6 +33588,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * - **browsertime-tp6-firefox-buzzfeed**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-buzzfeed**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -31334,6 +33830,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -31511,6 +34029,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp7-firefox-docomo**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -31717,6 +34252,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * - **browsertime-tp6-firefox-espn**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-espn**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -31961,6 +34513,33 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * - **browsertime-tp6-essential-firefox-fandom**
   - ❌
   - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-fandom**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-fandom**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-fandom**
+  - ❌
+  - ❌
   - ❌
   - ❌
 * - **browsertime-tp6-live-firefox-fandom**
@@ -32222,6 +34801,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-google-docs**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-google-docs**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -32446,6 +35047,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * - **browsertime-tp6-firefox-google-search**
   - ❌
   - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-google-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-google-search**
+  - ❌
+  - ❌
   - ❌
   - ❌
 * - **browsertime-tp6-live-firefox-google-search**
@@ -32721,6 +35344,33 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-google-slides**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-google-slides**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-google-slides**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -32971,6 +35621,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -33206,6 +35878,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-microsoft**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-microsoft**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -33383,6 +36077,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp7-firefox-openai**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -33624,6 +36335,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -33817,6 +36550,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp7-firefox-samsung**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -33984,6 +36734,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp7-firefox-tiktok**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -34254,6 +37021,33 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-twitter**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-twitter**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-twitter**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -34446,6 +37240,23 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 
 :::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp7-firefox-weather**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
 
@@ -34717,6 +37528,33 @@ Tests for page-load performance. The links direct to the actual websites that ar
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-bytecode-firefox-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-essential-firefox-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -34957,6 +37795,28 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * - **browsertime-tp6-firefox-youtube**
   - ❌
   - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-youtube**
+  - ❌
+  - ❌
   - ❌
   - ❌
 * - **browsertime-tp6-live-firefox-youtube**
@@ -36810,6 +39670,23 @@ A composite benchmark that measures page loading and sub-navigation performance 
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-nav-bench-firefox-nav-bench**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -37025,6 +39902,23 @@ A composite benchmark that measures page loading and sub-navigation performance 
 * - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
   - ❌
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::

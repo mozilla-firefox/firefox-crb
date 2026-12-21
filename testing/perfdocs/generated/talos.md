@@ -611,6 +611,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -793,6 +815,28 @@ For the sample commands found below, note that the capitalization used is import
 * - **talos-chrome-swr**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-chrome**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-chrome-swr**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -985,6 +1029,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-bcv**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-bcv-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -1159,6 +1225,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -1320,6 +1408,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -1469,6 +1579,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-other-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
   - ❌
   - ❌
   - ❌
@@ -1697,6 +1829,33 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-damp-inspector**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-damp-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-damp-webconsole**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -1859,6 +2018,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-g4-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g4-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g4**
   - ❌
   - ❌
   - ❌
@@ -2051,6 +2232,23 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-dromaeojs-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-dromaeojs**
   - ❌
   - ❌
   - ❌
@@ -2355,6 +2553,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -2529,6 +2749,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -2690,6 +2932,23 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-dromaeojs-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-dromaeojs**
   - ❌
   - ❌
   - ❌
@@ -2985,6 +3244,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -3147,6 +3428,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-webgl-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
   - ❌
   - ❌
   - ❌
@@ -3379,6 +3682,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -3541,6 +3866,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-webgl-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
   - ❌
   - ❌
   - ❌
@@ -3727,6 +4074,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -3901,6 +4270,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -4063,6 +4454,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-webgl-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
   - ❌
   - ❌
   - ❌
@@ -4295,6 +4708,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -4457,6 +4892,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-webgl-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
   - ❌
   - ❌
   - ❌
@@ -4643,6 +5100,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -4817,6 +5296,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-webgl**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-webgl-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -4957,6 +5458,23 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-pdfpaint**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5067,6 +5585,23 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-pdfpaint-main-hwa**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5171,6 +5706,23 @@ For the sample commands found below, note that the capitalization used is import
 * - **talos-pdfpaint-main-sw**
   - ✅
   - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-pdfpaint-main-sw**
+  - ❌
+  - ❌
   - ❌
   - ❌
 :::
@@ -5360,6 +5912,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-perf-reftest**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-perf-reftest-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5520,6 +6094,23 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-perf-reftest-singletons**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -5672,6 +6263,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-g4-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g4-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g4**
   - ❌
   - ❌
   - ❌
@@ -5844,6 +6457,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-g4-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g4-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g4**
   - ❌
   - ❌
   - ❌
@@ -6039,6 +6674,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -6170,6 +6827,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-sessionrestore-many-windows-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-sessionrestore-many-windows-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-sessionrestore-many-windows**
   - ❌
   - ❌
   - ❌
@@ -6314,6 +6993,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-other-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
   - ❌
   - ❌
   - ❌
@@ -6486,6 +7187,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -6637,6 +7360,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -6775,6 +7520,23 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-realworld-webextensions-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-realworld-webextensions**
   - ❌
   - ❌
   - ❌
@@ -6934,6 +7696,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-other-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
   - ❌
   - ❌
   - ❌
@@ -7160,6 +7944,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-tabswitch**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-tabswitch-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -7363,6 +8169,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-svgr-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
   - ❌
   - ❌
   - ❌
@@ -7720,6 +8548,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-tp5o**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-tp5o-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -7950,6 +8800,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g1-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8082,6 +8954,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-g5-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g5-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g5**
   - ❌
   - ❌
   - ❌
@@ -8271,6 +9165,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-chrome**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-chrome-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8444,6 +9360,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8576,6 +9514,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-g5-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-g5-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-g5**
   - ❌
   - ❌
   - ❌
@@ -8769,6 +9729,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -8913,6 +9895,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-svgr-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
   - ❌
   - ❌
   - ❌
@@ -9091,6 +10095,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -9255,6 +10281,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-svgr-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
   - ❌
   - ❌
   - ❌
@@ -9453,6 +10501,28 @@ For the sample commands found below, note that the capitalization used is import
 :::
 
 
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-svgr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-svgr-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
 :::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
 :widths: 30 15 15 15 15
 :header-rows: 1
@@ -9609,6 +10679,28 @@ For the sample commands found below, note that the capitalization used is import
   - ❌
   - ❌
 * - **talos-other-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **talos-other-swr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **talos-other**
   - ❌
   - ❌
   - ❌

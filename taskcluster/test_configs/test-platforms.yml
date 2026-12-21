@@ -381,8 +381,11 @@ macosx1500-aarch64/opt:
     build-platform: macosx64-aarch64/opt
     build-signing-label: repackage-macosx64-aarch64/opt
     test-sets:
+        - awsy-base
+        - browsertime
         - desktop-screenshot-capture
         - macosx1500-aarch64-tests
+        - macosx64-talos
 
 macosx1500-aarch64-vms/debug:
     build-platform: macosx64-aarch64/debug

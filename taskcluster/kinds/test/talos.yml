@@ -40,9 +40,12 @@ talos-bcv:
                 by-test-platform:
                     linux2404-64-shippable/opt: [trunk]
                     windows11-64.*(-qr)?/opt: [trunk]
-                    macosx.*(-qr)?/opt: [trunk]
+                    macosx.*-shippable(-qr)?/opt: [trunk]
                     default: []
-            default: [trunk]
+            default:
+                by-test-platform:
+                    macosx(?!.*shippable).*: []
+                    default: [trunk]
     max-run-time: 1800
     mozharness:
         extra-options:
