@@ -166,10 +166,11 @@ StandaloneTexture::StandaloneTexture(const IntSize& aSize,
 DrawTargetWebgl::DrawTargetWebgl() = default;
 
 inline void SharedContextWebgl::ClearLastTexture(bool aFullClear) {
-  mLastTexture = nullptr;
   if (aFullClear) {
+    FlushLineBatch();
     mLastClipMask = nullptr;
   }
+  mLastTexture = nullptr;
 }
 
 // Attempts to clear the snapshot state. If the snapshot is only referenced by
@@ -740,6 +741,7 @@ bool SharedContextWebgl::SetTarget(DrawTargetWebgl* aDT,
     return false;
   }
   if (aDT != mCurrentTarget || mTargetHandle != aHandle) {
+    FlushLineBatch();
     mCurrentTarget = aDT;
     mTargetHandle = aHandle;
     IntRect bounds;
@@ -772,6 +774,7 @@ bool SharedContextWebgl::SetTarget(DrawTargetWebgl* aDT,
 void SharedContextWebgl::SetClipRect(const Rect& aClipRect) {
   // Only invalidate the clip rect if it actually changes.
   if (!mClipAARect.IsEqualEdges(aClipRect)) {
+    FlushLineBatch();
     mClipAARect = aClipRect;
     // Store the integer-aligned bounds.
     mClipRect = RoundedOut(aClipRect);
@@ -780,6 +783,7 @@ void SharedContextWebgl::SetClipRect(const Rect& aClipRect) {
 
 bool SharedContextWebgl::SetClipMask(const RefPtr<WebGLTexture>& aTex) {
   if (mLastClipMask != aTex) {
+    FlushLineBatch();
     if (!mWebgl) {
       return false;
     }
@@ -921,6 +925,9 @@ bool DrawTargetWebgl::GenerateComplexClipMask() {
   }
   dt->SetTransform(Matrix::Translation(-mClipBounds.TopLeft()));
   dt->FillRect(Rect(mClipBounds), ColorPattern(DeviceColor(1, 1, 1, 1)));
+  // The pending lines still use the old clip. Flush before binding the upload
+  // texture, since short batches can change the binding on texture unit 0.
+  mSharedContext->FlushLineBatch();
   // Bind the clip mask for uploading. This is done on texture unit 0 so that
   // we can work around an Windows Intel driver bug. If done on texture unit 1,
   // the driver doesn't notice that the texture contents was modified. Force a
@@ -1131,6 +1138,7 @@ already_AddRefed<DrawTargetWebgl> DrawTargetWebgl::Create(
 }
 
 void* DrawTargetWebgl::GetNativeSurface(NativeSurfaceType aType) {
+  mSharedContext->FlushLineBatch();
   switch (aType) {
     case NativeSurfaceType::WEBGL_CONTEXT:
       // If the context is lost, then don't attempt to access it.
@@ -1187,6 +1195,7 @@ void SharedContextWebgl::InitTexParameters(WebGLTexture* aTex, bool aFilter) {
 // Copy the contents of the WebGL framebuffer into a WebGL texture.
 already_AddRefed<TextureHandle> SharedContextWebgl::CopySnapshot(
     const IntRect& aRect, TextureHandle* aHandle) {
+  FlushLineBatch();
   if (!mWebgl || mWebgl->IsContextLost()) {
     return nullptr;
   }
@@ -1300,6 +1309,9 @@ already_AddRefed<SourceSurface> DrawTargetWebgl::Snapshot() {
   // There's no valid Skia snapshot, so we need to get one from the WebGL
   // context.
   if (!mSnapshot) {
+    if (mSharedContext->IsCurrentTarget(this)) {
+      mSharedContext->FlushLineBatch();
+    }
     // Create a copy-on-write reference to this target.
     mSnapshot = new SourceSurfaceWebgl(this);
   }
@@ -1325,6 +1337,7 @@ bool SharedContextWebgl::ReadInto(uint8_t* aDstData, int32_t aDstStride,
                                   SurfaceFormat aFormat, const IntRect& aBounds,
                                   TextureHandle* aHandle,
                                   const RefPtr<WebGLBuffer>& aBuffer) {
+  FlushLineBatch();
   MOZ_ASSERT(aFormat == SurfaceFormat::B8G8R8A8 ||
              aFormat == SurfaceFormat::B8G8R8X8 ||
              aFormat == SurfaceFormat::A8);
@@ -1588,6 +1601,7 @@ bool DrawTargetWebgl::MarkChanged() {
 }
 
 void DrawTargetWebgl::MarkSkiaChanged(bool aOverwrite) {
+  mSharedContext->FlushLineBatch();
   if (aOverwrite) {
     mSkiaValid = true;
     mSkiaLayer = false;
@@ -1617,6 +1631,7 @@ static inline bool SupportsLayering(const DrawOptions& aOptions) {
 }
 
 void DrawTargetWebgl::MarkSkiaChanged(const DrawOptions& aOptions) {
+  mSharedContext->FlushLineBatch();
   if (SupportsLayering(aOptions)) {
     if (!mSkiaValid) {
       // If the Skia context needs initialization, clear it and enable layering.
@@ -3376,6 +3391,7 @@ bool SharedContextWebgl::DrawRectAccel(
     bool aTransformed, bool aClipped, bool aAccelOnly, bool aForceUpdate,
     const StrokeOptions* aStrokeOptions, const PathVertexRange* aVertexRange,
     const Matrix* aRectXform, uint8_t aBlendStage) {
+  FlushLineBatch();
   // If the rect or clip rect is empty, then there is nothing to draw.
   if (aRect.IsEmpty() || mClipRect.IsEmpty()) {
     return true;
@@ -3919,6 +3935,7 @@ bool SharedContextWebgl::FilterRect(const Rect& aDestRect,
                                     const DrawOptions& aOptions,
                                     RefPtr<TextureHandle>* aHandle,
                                     RefPtr<TextureHandle>* aTargetHandle) {
+  FlushLineBatch();
   if (!aTargetHandle && !mCurrentTarget->MarkChanged()) {
     return false;
   }
@@ -4107,6 +4124,7 @@ bool SharedContextWebgl::BlurRectPass(
     const DrawOptions& aOptions, Maybe<DeviceColor> aMaskColor,
     RefPtr<TextureHandle>* aHandle, RefPtr<TextureHandle>* aTargetHandle,
     bool aFilter) {
+  FlushLineBatch();
   IntPoint offset;
   SurfaceFormat format;
   IntRect bounds;
@@ -5376,6 +5394,7 @@ bool SharedContextWebgl::DrawWGRPath(
     const DrawOptions& aOptions, const StrokeOptions* aStrokeOptions,
     AAStrokeMode aAAStrokeMode, const Pattern& aPattern,
     const Point& aPatternOffset, const Maybe<DeviceColor>& aColor) {
+  FlushLineBatch();
   const PathSkia* pathSkia = static_cast<const PathSkia*>(aPath);
   const Matrix& currentTransform = mCurrentTarget->GetTransform();
   if (aEntry->GetVertexRange().IsValid()) {
@@ -6968,6 +6987,7 @@ void DrawTargetWebgl::BeginFrame(bool aInvalidContents) {
 
 // For use within CanvasRenderingContext2D, called on ReturnDrawTarget.
 void DrawTargetWebgl::EndFrame() {
+  mSharedContext->FlushLineBatch();
   if (StaticPrefs::gfx_canvas_accelerated_debug()) {
     // Draw a green rectangle in the upper right corner to indicate
     // acceleration.
@@ -6988,6 +7008,7 @@ bool DrawTargetWebgl::CopyToSwapChain(
     layers::TextureType aTextureType, layers::RemoteTextureId aId,
     layers::RemoteTextureOwnerId aOwnerId,
     layers::RemoteTextureOwnerClient* aOwnerClient) {
+  mSharedContext->FlushLineBatch();
   if (!mWebglValid && !FlushFromSkia()) {
     return false;
   }
