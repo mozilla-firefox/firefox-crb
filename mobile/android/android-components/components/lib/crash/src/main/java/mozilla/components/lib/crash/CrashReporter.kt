@@ -383,44 +383,65 @@ internal constructor(
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal fun sendCrashReport(context: Context, crash: Crash) =
         try {
-            ContextCompat.startForegroundService(context, SendCrashReportService.createReportIntent(context, crash))
+            startForegroundServiceSafely {
+                ContextCompat.startForegroundService(context, SendCrashReportService.createReportIntent(context, crash))
+            }
+            Unit
         } catch (e: BadParcelableException) {
             (crash as? Crash.UncaughtExceptionCrash)?.let {
                 // We may end up with a throwable that isn't completely serializable, which will cause
                 // a crash when the service tries to unbundle it.
                 val updatedCrash = it.copy(throwable = it.throwable.forceSerializable())
-                ContextCompat.startForegroundService(
-                    context,
-                    SendCrashReportService.createReportIntent(context, updatedCrash),
-                )
-                logger.warn("replaced throwable for crash that could not be serialized")
-            }
-        } catch (e: IllegalStateException) {
-            if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                logger.warn("ignored failed service start while backgrounded")
-            } else {
-                throw e
+                val started = startForegroundServiceSafely {
+                    ContextCompat.startForegroundService(
+                        context,
+                        SendCrashReportService.createReportIntent(context, updatedCrash),
+                    )
+                }
+                if (started) {
+                    logger.warn("replaced throwable for crash that could not be serialized")
+                }
             }
         }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal fun sendCrashTelemetry(context: Context, crash: Crash) =
         try {
-            ContextCompat.startForegroundService(context, SendCrashTelemetryService.createReportIntent(context, crash))
+            startForegroundServiceSafely {
+                ContextCompat.startForegroundService(
+                    context,
+                    SendCrashTelemetryService.createReportIntent(context, crash),
+                )
+            }
+            Unit
         } catch (e: BadParcelableException) {
             (crash as? Crash.UncaughtExceptionCrash)?.let {
                 // We may end up with a throwable that isn't completely serializable, which will cause
                 // a crash when the service tries to unbundle it.
                 val updatedCrash = it.copy(throwable = it.throwable.forceSerializable())
-                ContextCompat.startForegroundService(
-                    context,
-                    SendCrashTelemetryService.createReportIntent(context, updatedCrash),
-                )
-                logger.warn("replaced throwable for crash that could not be serialized")
+                val started = startForegroundServiceSafely {
+                    ContextCompat.startForegroundService(
+                        context,
+                        SendCrashTelemetryService.createReportIntent(context, updatedCrash),
+                    )
+                }
+                if (started) {
+                    logger.warn("replaced throwable for crash that could not be serialized")
+                }
             }
+        }
+
+    private fun startForegroundServiceSafely(startService: () -> Unit): Boolean =
+        try {
+            startService()
+            true
+        } catch (e: SecurityException) {
+            logger.warn("ignored refused service start", e)
+            false
         } catch (e: IllegalStateException) {
             if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
                 logger.warn("ignored failed service start while backgrounded")
+                false
             } else {
                 throw e
             }

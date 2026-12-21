@@ -6,8 +6,12 @@ package mozilla.components.lib.crash
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.os.BadParcelableException
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.lang.Thread.sleep
@@ -16,6 +20,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -29,11 +34,14 @@ import mozilla.components.lib.crash.db.toCrash
 import mozilla.components.lib.crash.db.toEntity
 import mozilla.components.lib.crash.service.CrashReporterService
 import mozilla.components.lib.crash.service.CrashTelemetryService
+import mozilla.components.support.base.log.Log
+import mozilla.components.support.base.log.sink.LogSink
 import mozilla.components.support.test.any
 import mozilla.components.support.test.eq
 import mozilla.components.support.test.expectException
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
+import mozilla.components.support.test.whenever
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -43,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doNothing
 import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
@@ -825,6 +834,136 @@ class CrashReporterTest {
 
         assertTrue(nativeCrash)
     }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a telemetry service start throws SecurityException WHEN a crash is handled THEN the prompt is still shown`() =
+        runTest {
+            val context = mock<Context>()
+            whenever(context.startForegroundService(any())).thenThrow(SecurityException("Service start refused"))
+            val reporter =
+                spy(
+                    CrashReporter(
+                            context = testContext,
+                            services = listOf(mock()),
+                            telemetryServices = listOf(mock()),
+                            shouldPrompt = CrashReporter.Prompt.ALWAYS,
+                            scope = this,
+                        )
+                        .install(testContext)
+                )
+            doNothing().`when`(reporter).showPromptOrNotification(any(), any())
+
+            reporter.onCrash(context, createUncaughtExceptionCrash())
+
+            verify(reporter).showPromptOrNotification(any(), any())
+        }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a report service start throws SecurityException WHEN sending a crash report THEN it returns after one start attempt`() =
+        runTest {
+            val context = mock<Context>()
+            whenever(context.startForegroundService(any())).thenThrow(SecurityException("Service start refused"))
+            val reporter = CrashReporter(context = testContext, services = listOf(mock()), scope = this)
+
+            reporter.sendCrashReport(context, createUncaughtExceptionCrash())
+
+            verify(context, times(1)).startForegroundService(any())
+        }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a start throws BadParcelableException and its retry throws SecurityException WHEN sending telemetry and report THEN both retries run and return without a replaced throwable warning`() =
+        runTest {
+            val reporter = createReporter(this)
+            val telemetryContext = mock<Context>()
+            whenever(telemetryContext.startForegroundService(any()))
+                .thenThrow(BadParcelableException("Bad crash"))
+                .thenThrow(SecurityException("Service start refused"))
+            val reportContext = mock<Context>()
+            whenever(reportContext.startForegroundService(any()))
+                .thenThrow(BadParcelableException("Bad crash"))
+                .thenThrow(SecurityException("Service start refused"))
+
+            val warnings = captureWarningLogs {
+                reporter.sendCrashTelemetry(telemetryContext, createUncaughtExceptionCrash())
+                reporter.sendCrashReport(reportContext, createUncaughtExceptionCrash())
+            }
+
+            verify(telemetryContext, times(2)).startForegroundService(any())
+            verify(reportContext, times(2)).startForegroundService(any())
+            assertTrue(warnings.none { it.second == "replaced throwable for crash that could not be serialized" })
+        }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a service start throws IllegalStateException WHEN sending telemetry and report THEN both propagate the exception`() =
+        runTest {
+            val reporter = createReporter(this)
+            val context = mock<Context>()
+            whenever(context.startForegroundService(any())).thenThrow(IllegalStateException("Start failed"))
+
+            expectException<IllegalStateException> {
+                reporter.sendCrashTelemetry(context, createUncaughtExceptionCrash())
+            }
+            expectException<IllegalStateException> {
+                reporter.sendCrashReport(context, createUncaughtExceptionCrash())
+            }
+        }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a service start throws BadParcelableException WHEN sending telemetry and report THEN both retry once and log a replaced throwable warning`() =
+        runTest {
+            val reporter = createReporter(this)
+            val telemetryContext = mock<Context>()
+            whenever(telemetryContext.startForegroundService(any()))
+                .thenThrow(BadParcelableException("Bad crash"))
+                .thenReturn(mock<ComponentName>())
+            val reportContext = mock<Context>()
+            whenever(reportContext.startForegroundService(any()))
+                .thenThrow(BadParcelableException("Bad crash"))
+                .thenReturn(mock<ComponentName>())
+
+            val warnings = captureWarningLogs {
+                reporter.sendCrashTelemetry(telemetryContext, createUncaughtExceptionCrash())
+                reporter.sendCrashReport(reportContext, createUncaughtExceptionCrash())
+            }
+
+            verify(telemetryContext, times(2)).startForegroundService(any())
+            verify(reportContext, times(2)).startForegroundService(any())
+            assertEquals(2, warnings.count { it.second == "replaced throwable for crash that could not be serialized" })
+        }
+
+    @Test
+    @Config(sdk = [33])
+    fun `GIVEN a service start throws ForegroundServiceStartNotAllowedException WHEN sending telemetry and report THEN both are ignored`() =
+        runTest {
+            val reporter = createReporter(this)
+            val context = mock<Context>()
+            whenever(context.startForegroundService(any()))
+                .thenThrow(ForegroundServiceStartNotAllowedException("Start"))
+
+            reporter.sendCrashTelemetry(context, createUncaughtExceptionCrash())
+            reporter.sendCrashReport(context, createUncaughtExceptionCrash())
+
+            verify(context, times(2)).startForegroundService(any())
+        }
+
+    @Test
+    @Config(minSdk = 26)
+    fun `GIVEN a service start throws SecurityException WHEN sending telemetry THEN a warning with the exception is logged`() =
+        runTest {
+            val exception = SecurityException("Service start refused")
+            val context = mock<Context>()
+            whenever(context.startForegroundService(any())).thenThrow(exception)
+            val reporter = CrashReporter(context = testContext, telemetryServices = listOf(mock()), scope = this)
+
+            val warnings = captureWarningLogs { reporter.sendCrashTelemetry(context, createUncaughtExceptionCrash()) }
+
+            assertEquals(exception, warnings.single().first)
+        }
 
     @Test
     fun `CrashReporter forwards telemetry enable to telemetry service`() = runTest {
@@ -1678,6 +1817,33 @@ class CrashReporterTest {
         assertArrayEquals(crash.throwable.stackTrace, otherCrash.throwable.stackTrace)
     }
 }
+
+private fun captureWarningLogs(block: () -> Unit): List<Pair<Throwable?, String>> {
+    val warnings = mutableListOf<Pair<Throwable?, String>>()
+    Log.addSink(
+        object : LogSink {
+            override fun log(priority: Log.Priority, tag: String?, throwable: Throwable?, message: String) {
+                if (priority == Log.Priority.WARN) {
+                    warnings += throwable to message
+                }
+            }
+        }
+    )
+    try {
+        block()
+    } finally {
+        Log.reset()
+    }
+    return warnings
+}
+
+private fun createReporter(scope: CoroutineScope): CrashReporter =
+    CrashReporter(
+        context = testContext,
+        services = listOf(mock()),
+        telemetryServices = listOf(mock()),
+        scope = scope,
+    )
 
 private fun createUncaughtExceptionCrash(): Crash.UncaughtExceptionCrash {
     return Crash.UncaughtExceptionCrash(
