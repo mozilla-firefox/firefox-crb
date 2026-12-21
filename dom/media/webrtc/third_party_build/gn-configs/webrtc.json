@@ -7,6 +7,20 @@
   "moz_build_flag": "build_mozilla_webrtc",
   "mozilla_add_override_dir": "!/dist/include/libwebrtc_overrides",
   "gn_target": "//:webrtc",
+  "gn_args": {
+    "*": {
+      "apm_debug_dump": true,
+      "build_with_mozilla": true,
+      "enable_rust": false,
+      "rtc_build_examples": false,
+      "rtc_build_tools": false,
+      "rtc_exclude_system_time": true,
+      "rtc_include_internal_audio_device": false,
+      "rtc_libvpx_build_vp9": true,
+      "rtc_rust": false,
+      "use_custom_libcxx": false
+    }
+  },
   "gn_sandbox_variables": {
     "COMPILE_FLAGS": {
       "WARNINGS_AS_ERRORS": []
