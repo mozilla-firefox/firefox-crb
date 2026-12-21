@@ -21,6 +21,7 @@ UNIFIED_SOURCES += [
     "TestPerProviderDirectory.cpp",
     "TestPrefixSet.cpp",
     "TestProtocolParser.cpp",
+    "TestRealTimeRequestUtils.cpp",
     "TestRiceDeltaDecoder.cpp",
     "TestSafebrowsingHash.cpp",
     "TestSafeBrowsingProtobuf.cpp",

@@ -539,6 +539,125 @@ TEST(V5FullHashCache, Sweep_KeepsExpiredFullHashesInValidEntries)
   EXPECT_EQ(Check(cache, valid, kMalware), CacheAnswer::Listed);
 }
 
+TEST(V5FullHashCache, RealTime_Empty_SendsUniquePrefixes)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion h1 = H("a.example.com/");
+  Completion h1Sibling = h1;
+  h1Sibling.buf[COMPLETE_SIZE - 1] ^= 0xff;
+  Completion h2 = H("b.example.com/");
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->CheckRealTime({h1, h1Sibling, h2}, matches, toSend);
+  EXPECT_TRUE(matches.IsEmpty());
+  ASSERT_EQ(toSend.Length(), 2u);
+  EXPECT_TRUE(toSend[0] == P(h1));
+  EXPECT_TRUE(toSend[1] == P(h2));
+}
+
+TEST(V5FullHashCache, RealTime_MatchFromCache)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion h = H("bad.example.com/");
+  Completion other = H("other.example.com/");
+  StoreOne(cache, h, kMalware | kSocialEngineering);
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->CheckRealTime({other, h}, matches, toSend);
+  ASSERT_EQ(matches.Length(), 1u);
+  EXPECT_TRUE(matches[0].mHash == h);
+  EXPECT_EQ(matches[0].mThreatTypes, kMalware | kSocialEngineering);
+  ASSERT_EQ(toSend.Length(), 1u);
+  EXPECT_TRUE(toSend[0] == P(other));
+}
+
+TEST(V5FullHashCache, RealTime_NegativeEntry_NotSent)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion h = H("clean.example.com/");
+  StoreNothing(cache, h);
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->CheckRealTime({h}, matches, toSend);
+  EXPECT_TRUE(matches.IsEmpty());
+  EXPECT_TRUE(toSend.IsEmpty());
+}
+
+TEST(V5FullHashCache, RealTime_Expired_RemovedAndResent)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion h = H("expiring.example.com/");
+  StoreOne(cache, h, kMalware);
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->CheckRealTime({h}, matches, toSend);
+  EXPECT_EQ(matches.Length(), 1u);
+  EXPECT_TRUE(toSend.IsEmpty());
+
+  cache->ExpireAll();
+  matches.Clear();
+  cache->CheckRealTime({h}, matches, toSend);
+  EXPECT_TRUE(matches.IsEmpty());
+  ASSERT_EQ(toSend.Length(), 1u);
+  EXPECT_TRUE(toSend[0] == P(h));
+  EXPECT_TRUE(CacheInfo(cache, kMalware)->entries.IsEmpty());
+}
+
+TEST(V5FullHashCache, RealTime_ExpiredFullHashInValidEntry_Resent)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion h = H("expired-hash.example.com/");
+  cache->SetNowSecForTesting(1000);
+  StoreOne(cache, h, kMalware, 300);
+  cache->SetNowSecForTesting(1100);
+  StoreNothing(cache, h, 300);
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->SetNowSecForTesting(1300);
+  cache->CheckRealTime({h}, matches, toSend);
+  EXPECT_EQ(matches.Length(), 1u);
+  EXPECT_TRUE(toSend.IsEmpty());
+
+  cache->SetNowSecForTesting(1301);
+  for (int i = 0; i < 2; i++) {
+    matches.Clear();
+    toSend.Clear();
+    cache->CheckRealTime({h}, matches, toSend);
+    EXPECT_TRUE(matches.IsEmpty());
+    ASSERT_EQ(toSend.Length(), 1u);
+    EXPECT_TRUE(toSend[0] == P(h));
+  }
+  RefPtr<nsUrlClassifierCacheEntry> entry = OnlyEntry(cache, kMalware);
+  ASSERT_TRUE(entry);
+  EXPECT_EQ(MatchExpiries(entry), (nsTArray<int64_t>{1300}));
+}
+
+TEST(V5FullHashCache, RealTime_ExpiredSibling_MatchesValidAndResendsOnce)
+{
+  RefPtr<V5FullHashCache> cache = new V5FullHashCache();
+  Completion expired = H("expired-sibling.example.com/");
+  Completion valid = Sibling(expired);
+  cache->SetNowSecForTesting(1000);
+  StoreOne(cache, expired, kMalware, 300);
+  cache->SetNowSecForTesting(1100);
+  StoreOne(cache, valid, kSocialEngineering, 300);
+
+  nsTArray<V5FullHash> matches;
+  nsTArray<Prefix> toSend;
+  cache->SetNowSecForTesting(1301);
+  cache->CheckRealTime({expired, valid, expired}, matches, toSend);
+  ASSERT_EQ(matches.Length(), 1u);
+  EXPECT_TRUE(matches[0].mHash == valid);
+  EXPECT_EQ(matches[0].mThreatTypes, kSocialEngineering);
+  ASSERT_EQ(toSend.Length(), 1u);
+  EXPECT_TRUE(toSend[0] == P(expired));
+}
+
 TEST(V5FullHashCache, Sweep_RemovesExpiredOnly)
 {
   RefPtr<V5FullHashCache> cache = new V5FullHashCache();
