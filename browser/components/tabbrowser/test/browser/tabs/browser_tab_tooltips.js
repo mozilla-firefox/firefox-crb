@@ -102,6 +102,54 @@ add_task(async function () {
   BrowserTestUtils.removeTab(tab);
 });
 
+// This test verifies that the close button's tooltip names the close action,
+// with the number of tabs it closes when multiselected, while hover previews
+// replace the tooltip elsewhere on the tab.
+add_task(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.tabs.hoverPreview.enabled", true]],
+  });
+  const tabUrl =
+    "data:text/html,<html><head><title>A Tab</title></head><body>Hello</body></html>";
+  let tab1 = await BrowserTestUtils.openNewForegroundTab(gBrowser, tabUrl);
+  let tab2 = await BrowserTestUtils.openNewForegroundTab(gBrowser, tabUrl);
+
+  async function expectedLabel(tabCount) {
+    let [message] = await document.l10n.formatMessages([
+      { id: "tabbrowser-close-tabs-button", args: { tabCount } },
+    ]);
+    return message.attributes.find(attr => attr.name == "tooltiptext").value;
+  }
+
+  let event = await openTooltip(tab2.closeButton);
+  is(
+    event.originalTarget.label,
+    await expectedLabel(1),
+    "close button tooltip names closing one tab"
+  );
+  await closeTooltip();
+
+  gBrowser.addToMultiSelectedTabs(tab1);
+  let multiselectLabel = await expectedLabel(2);
+  await TestUtils.waitForCondition(
+    () => tab2.closeButton.getAttribute("tooltiptext") == multiselectLabel,
+    "close button text updates for the multiselection"
+  );
+
+  event = await openTooltip(tab2.closeButton);
+  is(
+    event.originalTarget.label,
+    multiselectLabel,
+    "close button tooltip names closing both multiselected tabs"
+  );
+  await closeTooltip();
+
+  gBrowser.clearMultiSelectedTabs();
+  BrowserTestUtils.removeTab(tab2);
+  BrowserTestUtils.removeTab(tab1);
+  await SpecialPowers.popPrefEnv();
+});
+
 // This test verifies that a mouse wheel closes the tooltip.
 add_task(async function () {
   const tabUrl =
