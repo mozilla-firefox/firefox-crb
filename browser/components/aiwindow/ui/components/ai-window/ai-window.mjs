@@ -127,6 +127,8 @@ const lazy = XPCOMUtils.declareLazy({
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
   maxChatTurns: { pref: "browser.smartwindow.chat.maxTurns" },
+  nextDailyBudgetReset:
+    "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs",
   log() {
     return console.createInstance({
       logModule: "AIWindow",
@@ -3744,13 +3746,20 @@ export class AIWindow extends MozLitElement {
 
   #handleError(error, { latency, duration }, { isRetry = false } = {}) {
     console.error(error);
+    const errorCode = getErrorCode(error);
+    const isGuest = lazy.AuthProvider.currentProviderName === "guest";
     const newErrorMessage = {
       role: "",
       content: {
         isError: true,
-        error: getErrorCode(error),
+        error: errorCode,
         httpStatus: error.status ?? 0,
         clientReason: error.clientReason,
+        isGuest,
+        resetTime:
+          isGuest && errorCode === ERROR_CODES.BUDGET_EXCEEDED
+            ? lazy.nextDailyBudgetReset()
+            : undefined,
       },
     };
     this.#sendModelResponseTelemetryEvent(

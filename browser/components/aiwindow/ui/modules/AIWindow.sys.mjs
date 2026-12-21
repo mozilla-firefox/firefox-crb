@@ -77,6 +77,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/agents/ResearchAgent.sys.mjs",
   SmartActionsToolbar:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
+  SpecialMessageActions:
+    "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
   SmartWindowLocation:
     "moz-src:///browser/components/aiwindow/models/SmartWindowLocation.sys.mjs",
   SmartWindowTelemetry:
@@ -1016,10 +1018,23 @@ export const AIWindow = {
    * Launches the sign-in auth flow for the given browser.
    *
    * @param {Browser} browser
+   * @param {object} [options]
+   * @param {boolean} [options.mozillaAccount] Whether guests sign in to a
+   *   Mozilla account, to get past a limit on guests, instead of getting a new
+   *   guest token
    * @returns {Promise<boolean>} Whether the user signed in successfully
    */
-  async launchSignInFlow(browser) {
+  async launchSignInFlow(browser, { mozillaAccount = false } = {}) {
     try {
+      if (mozillaAccount && lazy.AuthProvider.currentProviderName === "guest") {
+        return await lazy.SpecialMessageActions.fxaSignInFlow(
+          {
+            entrypoint: "smartwindow",
+            extraParams: { service: "smartwindow" },
+          },
+          browser
+        );
+      }
       return await lazy.AuthProvider.promptSignIn(browser);
     } catch (e) {
       console.error("Error launching sign-in flow:", e);
