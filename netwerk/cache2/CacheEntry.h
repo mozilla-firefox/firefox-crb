@@ -23,6 +23,7 @@
 #include "nsRefPtrHashtable.h"
 #include "nsString.h"
 #include "nsThreadUtils.h"
+#include "prtime.h"
 
 static inline uint32_t PRTimeToSeconds(PRTime t_usec) {
   return uint32_t(t_usec / PR_USEC_PER_SEC);
@@ -123,6 +124,9 @@ class CacheEntry final : public nsIRunnable,
   bool IsFileDoomed();
   bool IsDoomed() const { return mIsDoomed; }
   bool IsPinned() const { return mPinned; }
+
+  // Getter for creation timestamp
+  PRTime GetCreationTime() const { return mCreationTime; }
 
   // Mark entry to allow bypassing writer lock for new listeners
   void SetBypassWriterLock(bool aBypass);
@@ -365,6 +369,11 @@ class CacheEntry final : public nsIRunnable,
   Atomic<bool, Relaxed> mIsDoomed{false};
   // The indication of pinning this entry was open with
   Atomic<bool, Relaxed> mPinned;
+
+  // Track when this entry was created, used during cache eviction
+  // to prevent race condition where entries created after Clear-Site-Data
+  // are incorrectly deleted by async eviction operations.
+  PRTime mCreationTime;
 
   // Following flags are all synchronized with the cache entry lock.
 

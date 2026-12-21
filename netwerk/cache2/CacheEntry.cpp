@@ -220,6 +220,7 @@ CacheEntry::CacheEntry(const nsACString& aStorageID, nsIURI* aURI,
       mUseDisk(aUseDisk),
       mSkipSizeCheck(aSkipSizeCheck),
       mPinned(aPin),
+      mCreationTime(PR_Now() / PR_USEC_PER_MSEC),
       mSecurityInfoLoaded(false),
       mPreventCallbacks(false),
       mHasData(false),
@@ -462,6 +463,8 @@ bool CacheEntry::Load(bool aTruncate, bool aPriority) MOZ_REQUIRES(mLock) {
     // entry. Low resulution is then enough.
     mLoadStart = TimeStamp::NowLoRes();
     mPinningKnown = true;
+    // A reused and truncated entry is effectively newly created
+    mCreationTime = PR_Now() / PR_USEC_PER_MSEC;
   } else {
     mLoadStart = TimeStamp::Now();
   }
@@ -477,7 +480,7 @@ bool CacheEntry::Load(bool aTruncate, bool aPriority) MOZ_REQUIRES(mLock) {
     LOG(("  performing load, file=%p", mFile.get()));
     if (NS_SUCCEEDED(rv)) {
       rv = mFile->Init(fileKey, aTruncate, !mUseDisk, mSkipSizeCheck, aPriority,
-                       mPinned, directLoad ? nullptr : this);
+                       mPinned, mCreationTime, directLoad ? nullptr : this);
     }
 
     if (NS_FAILED(rv)) {

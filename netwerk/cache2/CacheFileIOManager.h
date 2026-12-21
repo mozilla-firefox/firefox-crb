@@ -22,6 +22,7 @@
 #include "nsTArray.h"
 #include "nsTHashtable.h"
 #include "prio.h"
+#include "prtime.h"
 
 // #define DEBUG_HANDLES 1
 #if !defined(MOZ_WIDGET_ANDROID)
@@ -70,6 +71,8 @@ class CacheFileHandle final : public nsISupports {
   bool IsClosed() const { return mClosed; }
   bool IsSpecialFile() const { return mSpecialFile; }
   nsCString& Key() { return mKey; }
+  void SetCreationTime(PRTime aTime) { mCreationTime = aTime; }
+  PRTime GetCreationTime() const { return mCreationTime; }
 
   // Returns false when this handle has been doomed based on the pinning state
   // update.
@@ -153,6 +156,9 @@ class CacheFileHandle final : public nsISupports {
   // Events that are being blocked by an async operation running on this handle.
   nsTArray<PendingItem> mPendingEvents;
 #endif
+
+  // Track when this handle's cache entry was created
+  PRTime mCreationTime{0};
 };
 
 class CacheFileHandles {
@@ -307,6 +313,7 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   static nsresult ShutdownMetadataWriteScheduling();
 
   static nsresult OpenFile(const nsACString& aKey, uint32_t aFlags,
+                           PRTime aCreationTime,
                            CacheFileIOListener* aCallback);
   static nsresult Read(CacheFileHandle* aHandle, int64_t aOffset, char* aBuf,
                        int32_t aCount, CacheFileIOListener* aCallback);
@@ -407,7 +414,8 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   void ShutdownInternal();
 
   nsresult OpenFileInternal(const SHA1Sum::Hash* aHash, const nsACString& aKey,
-                            uint32_t aFlags, CacheFileHandle** _retval);
+                            uint32_t aFlags, PRTime aCreationTime,
+                            CacheFileHandle** _retval);
   nsresult OpenSpecialFileInternal(const nsACString& aKey, uint32_t aFlags,
                                    CacheFileHandle** _retval);
   void CloseHandleInternal(CacheFileHandle* aHandle);
@@ -431,7 +439,8 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   nsresult OverLimitEvictionInternal();
   nsresult EvictAllInternal();
   nsresult EvictByContextInternal(nsILoadContextInfo* aLoadContextInfo,
-                                  bool aPinned, const nsAString& aOrigin,
+                                  bool aPinned, PRTime aEvictionTime,
+                                  const nsAString& aOrigin,
                                   const nsAString& aBaseDomain = u""_ns);
 
   nsresult TrashDirectory(nsIFile* aFile);

@@ -57,7 +57,7 @@ class MOZ_CAPABILITY("mutex") CacheFile final
 
   nsresult Init(const nsACString& aKey, bool aCreateNew, bool aMemoryOnly,
                 bool aSkipSizeCheck, bool aPriority, bool aPinned,
-                CacheFileListener* aCallback);
+                PRTime aCreationTime, CacheFileListener* aCallback);
 
   NS_IMETHOD OnChunkRead(nsresult aResult, CacheFileChunk* aChunk) override;
   NS_IMETHOD OnChunkWritten(nsresult aResult, CacheFileChunk* aChunk) override;

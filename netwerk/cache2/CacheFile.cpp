@@ -178,10 +178,10 @@ CacheFile::~CacheFile() {
   }
 }
 
-nsresult CacheFile::Init(const nsACString& aKey, bool aCreateNew,
-                         bool aMemoryOnly, bool aSkipSizeCheck, bool aPriority,
-                         bool aPinned, CacheFileListener* aCallback)
-    MOZ_NO_THREAD_SAFETY_ANALYSIS {
+nsresult CacheFile::Init(
+    const nsACString& aKey, bool aCreateNew, bool aMemoryOnly,
+    bool aSkipSizeCheck, bool aPriority, bool aPinned, PRTime aCreationTime,
+    CacheFileListener* aCallback) MOZ_NO_THREAD_SAFETY_ANALYSIS {
   MOZ_ASSERT(!mListener);
   MOZ_ASSERT(!mHandle);
 
@@ -243,7 +243,7 @@ nsresult CacheFile::Init(const nsACString& aKey, bool aCreateNew,
 
   mOpeningFile = true;
   mListener = aCallback;
-  rv = CacheFileIOManager::OpenFile(mKey, flags, this);
+  rv = CacheFileIOManager::OpenFile(mKey, flags, aCreationTime, this);
   if (NS_FAILED(rv)) {
     mListener = nullptr;
     mOpeningFile = false;

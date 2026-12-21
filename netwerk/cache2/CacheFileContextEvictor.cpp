@@ -88,7 +88,8 @@ uint32_t CacheFileContextEvictor::ContextsCount() {
 
 nsresult CacheFileContextEvictor::AddContext(
     nsILoadContextInfo* aLoadContextInfo, bool aPinned,
-    const nsAString& aOrigin, const nsAString& aBaseDomain) {
+    const nsAString& aOrigin, const nsAString& aBaseDomain,
+    PRTime aEvictionTime) {
   LOG(
       ("CacheFileContextEvictor::AddContext() [this=%p, loadContextInfo=%p, "
        "pinned=%d]",
@@ -135,7 +136,9 @@ nsresult CacheFileContextEvictor::AddContext(
     mEntries.AppendElement(WrapUnique(entry));
   }
 
-  entry->mTimeStamp = PR_Now() / PR_USEC_PER_MSEC;
+  // Use the time the eviction was requested, not when it's run on the IO
+  // thread, so entries created in between aren't evicted.
+  entry->mTimeStamp = aEvictionTime;
 
   PersistEvictionInfoToDisk(aLoadContextInfo, aPinned, aOrigin, aBaseDomain);
 

@@ -665,12 +665,13 @@ NS_IMPL_ISUPPORTS_INHERITED(ShutdownEvent, Runnable, nsITimerCallback)
 
 class OpenFileEvent : public Runnable {
  public:
-  OpenFileEvent(const nsACString& aKey, uint32_t aFlags,
+  OpenFileEvent(const nsACString& aKey, uint32_t aFlags, PRTime aCreationTime,
                 CacheFileIOListener* aCallback)
       : Runnable("net::OpenFileEvent"),
         mFlags(aFlags),
         mCallback(aCallback),
-        mKey(aKey) {
+        mKey(aKey),
+        mCreationTime(aCreationTime) {
     mIOMan = CacheFileIOManager::GetInstance();
   }
 
@@ -694,7 +695,7 @@ class OpenFileEvent : public Runnable {
         rv = mIOMan->OpenSpecialFileInternal(mKey, mFlags,
                                              getter_AddRefs(mHandle));
       } else {
-        rv = mIOMan->OpenFileInternal(&mHash, mKey, mFlags,
+        rv = mIOMan->OpenFileInternal(&mHash, mKey, mFlags, mCreationTime,
                                       getter_AddRefs(mHandle));
       }
       mIOMan = nullptr;
@@ -716,6 +717,7 @@ class OpenFileEvent : public Runnable {
   RefPtr<CacheFileIOManager> mIOMan;
   RefPtr<CacheFileHandle> mHandle;
   nsCString mKey;
+  PRTime mCreationTime;
 };
 
 class ReadEvent : public Runnable {
@@ -1723,9 +1725,11 @@ CacheFileIOManager::GetName(nsACString& aName) {
 
 // static
 nsresult CacheFileIOManager::OpenFile(const nsACString& aKey, uint32_t aFlags,
+                                      PRTime aCreationTime,
                                       CacheFileIOListener* aCallback) {
-  LOG(("CacheFileIOManager::OpenFile() [key=%s, flags=%d, listener=%p]",
-       PromiseFlatCString(aKey).get(), aFlags, aCallback));
+  LOG(("CacheFileIOManager::OpenFile() [key=%s, flags=%d, time = %" PRId64
+       ", listener=%p]",
+       PromiseFlatCString(aKey).get(), aFlags, aCreationTime, aCallback));
 
   nsresult rv;
   RefPtr<CacheFileIOManager> ioMan = GetInstance();
@@ -1735,7 +1739,8 @@ nsresult CacheFileIOManager::OpenFile(const nsACString& aKey, uint32_t aFlags,
   }
 
   bool priority = aFlags & CacheFileIOManager::PRIORITY;
-  RefPtr<OpenFileEvent> ev = new OpenFileEvent(aKey, aFlags, aCallback);
+  RefPtr<OpenFileEvent> ev =
+      new OpenFileEvent(aKey, aFlags, aCreationTime, aCallback);
   rv = ioMan->mIOThread->Dispatch(
       ev, priority ? CacheIOThread::OPEN_PRIORITY : CacheIOThread::OPEN);
   NS_ENSURE_SUCCESS(rv, rv);
@@ -1746,11 +1751,12 @@ nsresult CacheFileIOManager::OpenFile(const nsACString& aKey, uint32_t aFlags,
 nsresult CacheFileIOManager::OpenFileInternal(const SHA1Sum::Hash* aHash,
                                               const nsACString& aKey,
                                               uint32_t aFlags,
+                                              PRTime aCreationTime,
                                               CacheFileHandle** _retval) {
   LOG(
       ("CacheFileIOManager::OpenFileInternal() [hash=%08x%08x%08x%08x%08x, "
-       "key=%s, flags=%d]",
-       LOGSHA1(aHash), PromiseFlatCString(aKey).get(), aFlags));
+       "key=%s, flags=%d, time=%" PRId64 "]",
+       LOGSHA1(aHash), PromiseFlatCString(aKey).get(), aFlags, aCreationTime));
 
   MOZ_ASSERT(CacheFileIOManager::IsOnIOThread());
 
@@ -1791,6 +1797,7 @@ nsresult CacheFileIOManager::OpenFileInternal(const SHA1Sum::Hash* aHash,
     bool exists;
     rv = file->Exists(&exists);
     NS_ENSURE_SUCCESS(rv, rv);
+    handle->SetCreationTime(aCreationTime);
 
     if (exists) {
       CacheIndex::RemoveEntry(aHash, handle->Key());
@@ -1864,9 +1871,15 @@ nsresult CacheFileIOManager::OpenFileInternal(const SHA1Sum::Hash* aHash,
     handle->mFileSize = fileSize;
     handle->mFileExists = true;
 
+    PRTime lastModifiedTime;
+    if (NS_SUCCEEDED(file->GetLastModifiedTime(&lastModifiedTime))) {
+      handle->SetCreationTime(lastModifiedTime);
+    }
+
     CacheIndex::EnsureEntryExists(aHash);
   } else {
     handle->mFileSize = 0;
+    handle->SetCreationTime(aCreationTime);
 
     CacheIndex::AddEntry(aHash);
   }
@@ -3466,12 +3479,14 @@ nsresult CacheFileIOManager::EvictByContext(
     return NS_ERROR_NOT_INITIALIZED;
   }
 
+  // Capture eviction timestamp to prevent race condition where entries
+  // created after Clear-Site-Data are deleted by async eviction
   nsCOMPtr<nsIRunnable> ev;
-  ev =
-      NewRunnableMethod<nsCOMPtr<nsILoadContextInfo>, bool, nsString, nsString>(
-          "net::CacheFileIOManager::EvictByContextInternal", ioMan,
-          &CacheFileIOManager::EvictByContextInternal, aLoadContextInfo,
-          aPinned, aOrigin, aBaseDomain);
+  ev = NewRunnableMethod<nsCOMPtr<nsILoadContextInfo>, bool, PRTime, nsString,
+                         nsString>(
+      "net::CacheFileIOManager::EvictByContextInternal", ioMan,
+      &CacheFileIOManager::EvictByContextInternal, aLoadContextInfo, aPinned,
+      PR_Now() / PR_USEC_PER_MSEC, aOrigin, aBaseDomain);
 
   rv = ioMan->mIOThread->DispatchAfterPendingOpens(ev);
   if (NS_WARN_IF(NS_FAILED(rv))) {
@@ -3490,12 +3505,12 @@ nsresult CacheFileIOManager::EvictByContext(
 }
 
 nsresult CacheFileIOManager::EvictByContextInternal(
-    nsILoadContextInfo* aLoadContextInfo, bool aPinned,
+    nsILoadContextInfo* aLoadContextInfo, bool aPinned, PRTime aEvictionTime,
     const nsAString& aOrigin, const nsAString& aBaseDomain) {
   LOG(
       ("CacheFileIOManager::EvictByContextInternal() [loadContextInfo=%p, "
-       "pinned=%d]",
-       aLoadContextInfo, aPinned));
+       "pinned=%d, time=%" PRId64 "]",
+       aLoadContextInfo, aPinned, aEvictionTime));
 
   nsresult rv;
 
@@ -3546,6 +3561,9 @@ nsresult CacheFileIOManager::EvictByContextInternal(
   // NOTE: Dictionaries have already been cleared synchronously,
   // so there's no need to re-clear them (which might cause
   // problems if they were re-created in to interim).
+  // Entries created after the eviction was requested are skipped, so that
+  // e.g. dictionaries added after Clear-Site-Data aren't evicted by this
+  // async operation (bug 1997495).
   nsTArray<RefPtr<CacheFileHandle>> handles;
   mHandles.GetActiveHandles(&handles);
 
@@ -3563,6 +3581,21 @@ nsresult CacheFileIOManager::EvictByContextInternal(
              "handle! [handle=%p, key=%s]",
              handle, handle->Key().get()));
         MOZ_CRASH("Unexpected error!");
+      }
+
+      // Filter by creation time - race condition mitigation.
+      // Don't evict entries that were created AFTER the eviction request
+      // was initiated. This prevents newly-created dictionaries from being
+      // deleted by stale eviction operations.
+      if (aEvictionTime > 0) {
+        PRTime creationTime = handle->GetCreationTime();
+        if (creationTime > 0 && creationTime > aEvictionTime) {
+          LOG(
+              ("CacheFileIOManager::EvictByContextInternal() - Skipping "
+               "handle created after eviction [handle=%p]",
+               handle));
+          return false;  // Don't evict entries created after clear initiated
+        }
       }
 
       // Filter by base domain.
@@ -3649,7 +3682,8 @@ nsresult CacheFileIOManager::EvictByContextInternal(
     mContextEvictor->Init(mCacheDirectory);
   }
 
-  mContextEvictor->AddContext(aLoadContextInfo, aPinned, aOrigin, aBaseDomain);
+  mContextEvictor->AddContext(aLoadContextInfo, aPinned, aOrigin, aBaseDomain,
+                              aEvictionTime);
 
   return NS_OK;
 }

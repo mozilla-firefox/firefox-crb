@@ -1781,7 +1781,7 @@ void CacheIndex::WriteIndexToDisk(const StaticMutexAutoLock& aProofOfLock) {
   mIndexFileOpener = new FileOpenHelper(this);
   rv = CacheFileIOManager::OpenFile(
       nsLiteralCString(TEMP_INDEX_NAME),
-      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::CREATE,
+      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::CREATE, 0,
       mIndexFileOpener);
   if (NS_FAILED(rv)) {
     LOG(("CacheIndex::WriteIndexToDisk() - Can't open file [rv=0x%08" PRIx32
@@ -2164,7 +2164,7 @@ void CacheIndex::ReadIndexFromDisk(const StaticMutexAutoLock& aProofOfLock) {
   mIndexFileOpener = new FileOpenHelper(this);
   rv = CacheFileIOManager::OpenFile(
       nsLiteralCString(INDEX_NAME),
-      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN,
+      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN, 0,
       mIndexFileOpener);
   if (NS_FAILED(rv)) {
     LOG(
@@ -2178,7 +2178,7 @@ void CacheIndex::ReadIndexFromDisk(const StaticMutexAutoLock& aProofOfLock) {
   mJournalFileOpener = new FileOpenHelper(this);
   rv = CacheFileIOManager::OpenFile(
       nsLiteralCString(JOURNAL_NAME),
-      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN,
+      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN, 0,
       mJournalFileOpener);
   if (NS_FAILED(rv)) {
     LOG(
@@ -2191,7 +2191,7 @@ void CacheIndex::ReadIndexFromDisk(const StaticMutexAutoLock& aProofOfLock) {
   mTmpFileOpener = new FileOpenHelper(this);
   rv = CacheFileIOManager::OpenFile(
       nsLiteralCString(TEMP_INDEX_NAME),
-      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN,
+      CacheFileIOManager::SPECIAL_FILE | CacheFileIOManager::OPEN, 0,
       mTmpFileOpener);
   if (NS_FAILED(rv)) {
     LOG(
