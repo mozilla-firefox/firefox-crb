@@ -1,0 +1,11 @@
+<!doctype html>
+<title id="target">t</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+promise_test(async () => {
+  navigation.onnavigate = e => e.intercept();
+  await navigation.navigate("#target").finished;
+  assert_equals(document.querySelector(":target"), document.getElementById("target"));
+}, "navigate() to an existing fragment before layout started");
+</script>

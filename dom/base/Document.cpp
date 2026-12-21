@@ -14543,6 +14543,16 @@ void Document::ScrollToRef() {
     return;
   }
 
+  if (!presShell->DidInitialize()) {
+    // Only update :target as temporary. This is called again once layout
+    // starts.
+    if (!mScrollToRef.IsEmpty()) {
+      presShell->GoToAnchor(NS_ConvertUTF8toUTF16(mScrollToRef), nullptr,
+                            /* aScroll */ false);
+    }
+    return;
+  }
+
   // https://wicg.github.io/scroll-to-text-fragment/#invoking-text-directives
   // Monkeypatching HTML § 7.4.6.3 Scrolling to a fragment:
   // 1. Let text directives be the document's pending text directives.
