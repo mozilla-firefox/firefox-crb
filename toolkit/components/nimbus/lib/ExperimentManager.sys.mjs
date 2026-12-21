@@ -1248,6 +1248,7 @@ export class ExperimentManager {
     if (!enrollment.isRollout || enrollment.isFirefoxLabsOptIn) {
       // We can only re-enroll into rollouts and we do not enroll directly into
       // Firefox Labs Opt-Ins.
+      this._recordLatestEnrollmentStatus(enrollment.slug);
       return;
     }
 
@@ -1266,6 +1267,21 @@ export class ExperimentManager {
       // reason is one of the above reasons.
       lazy.log.debug(`Re-enrolling in rollout "${recipe.slug}`);
       await this.enroll(recipe, source, { reenroll: true });
+    } else {
+      this._recordLatestEnrollmentStatus(enrollment.slug);
+    }
+  }
+
+  /**
+   * Report the latest recorded enrollment status of an inactive enrollment.
+   *
+   * @param {string} slug
+   *        The slug of the enrollment to record the status of.
+   */
+  _recordLatestEnrollmentStatus(slug) {
+    const latestEntry = this.store._db?.getLatestEnrollmentStatus(slug);
+    if (latestEntry) {
+      this.store._db.recordEnrollmentStatus(slug, latestEntry.status);
     }
   }
 
