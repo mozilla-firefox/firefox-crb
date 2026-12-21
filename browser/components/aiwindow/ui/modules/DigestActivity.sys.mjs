@@ -4,8 +4,11 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   DigestManager:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs",
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
 export const DIGEST_HIGHLIGHT_DURATION_MS = 20 * 60 * 1000;
@@ -20,6 +23,32 @@ export const DigestActivity = {
   DIGEST_HIGHLIGHT_CLEARED,
   DIGEST_DISMISSED,
   DIGEST_ENABLED,
+
+  /**
+   * @param {object} digest - A stored digest
+   * @returns {string} The URL of the digest's latest report, or of the error
+   *   page if it has none.
+   */
+  getReportURL(digest) {
+    const slug = digest.ai_tab_slug.at(-1)?.slug ?? "error";
+    return lazy.AITab.buildViewerURL(slug);
+  },
+
+  /**
+   * Opens the report a digest link points to, in the current tab, a new tab
+   * or a new window, based on the click's modifier keys.
+   *
+   * @param {MouseEvent} event - The click on the link
+   */
+  openReport(event) {
+    event.preventDefault();
+    const link = event.currentTarget;
+    lazy.URILoadingHelper.openTrustedLinkIn(
+      link.documentGlobal.browsingContext.topChromeWindow,
+      link.href,
+      lazy.BrowserUtils.whereToOpenLink(event)
+    );
+  },
 
   /**
    * Loads the suggestions the "Create a digest" menu lists: every suggested

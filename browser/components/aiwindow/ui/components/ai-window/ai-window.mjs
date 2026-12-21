@@ -2779,6 +2779,7 @@ export class AIWindow extends MozLitElement {
       title: digest.title,
       text: digest.title,
       status: digest.status,
+      url: lazy.DigestActivity.getReportURL(digest),
       highlightExpiresAt: lazy.DigestActivity.getHighlightExpiresAt(digest),
     }));
     const suggestions = await lazy.DigestActivity.getCreateMenuSuggestions();

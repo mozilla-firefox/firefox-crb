@@ -3,16 +3,16 @@
 
 "use strict";
 
-const { DigestManager } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"
-);
-const { DIGEST_DISMISSED, DIGEST_HIGHLIGHT_CLEARED, DigestActivity } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs"
-  );
-const { DIGEST_STATUS, DIGEST_SCHEDULE_TYPE } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs"
-);
+ChromeUtils.defineESModuleGetters(this, {
+  DIGEST_DISMISSED:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+  DIGEST_HIGHLIGHT_CLEARED:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+  DIGEST_SCHEDULE_TYPE:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+});
 
 const PROMPTS_PAGE =
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/starters/test_smartwindow_prompts_page.html";
@@ -39,7 +39,7 @@ async function openPromptsPage(prompts) {
 
 function isHighlighted(digestEl) {
   return digestEl
-    .querySelector(".sw-prompt-button")
+    .querySelector(".sw-prompt-link")
     .classList.contains("sw-digest-highlighted");
 }
 
@@ -48,11 +48,14 @@ const gTabs = useTabs();
 // A cleared highlight lasts the session, so each test gets its own digest id.
 let gDigestId;
 
+const REPORT_URL = "about:smartpage?page=morning-news";
+
 function digestPrompt(overrides = {}) {
   return {
     title: "Morning News",
     type: "digest",
     id: gDigestId,
+    url: REPORT_URL,
     highlightExpiresAt: 0,
     ...overrides,
   };
@@ -124,7 +127,7 @@ async function openMenu(tab, digestEl, eventOptions = {}) {
     e => e.target.localName == "smartwindow-panel-list"
   );
   EventUtils.synthesizeMouseAtCenter(
-    digestEl.querySelector(".sw-prompt-button"),
+    digestEl.querySelector(".sw-prompt-link"),
     { type: "contextmenu", ...eventOptions },
     tab.linkedBrowser.contentWindow
   );
@@ -174,18 +177,25 @@ async function openedModal(tab, localName) {
 }
 
 describe("smartwindow-digest-prompt", () => {
-  let tab, el, digestEl;
+  let tab, el, digestEl, openReport;
 
   beforeEach(() => {
     gDigestId = `catch-up-${Services.uuid.generateUUID()}`;
+    openReport = sinon
+      .stub(DigestActivity, "openReport")
+      .callsFake(event => event.preventDefault());
   });
 
-  it("should render as a prompt button in the row", async () => {
+  afterEach(() => {
+    openReport.restore();
+  });
+
+  it("should render as a link in the row", async () => {
     ({ tab, el, digestEl } = await renderDigestPrompt());
 
     Assert.ok(
-      el.shadowRoot.querySelector(".sw-prompt-button"),
-      "The digest pill should be found as a prompt button in the row"
+      el.shadowRoot.querySelector(".sw-prompt-link"),
+      "The digest pill should be found as a link in the row"
     );
   });
 
@@ -193,7 +203,7 @@ describe("smartwindow-digest-prompt", () => {
     ({ tab, el, digestEl } = await renderDigestPrompt());
 
     Assert.equal(
-      digestEl.querySelector(".sw-prompt-button").textContent.trim(),
+      digestEl.querySelector(".sw-prompt-link").textContent.trim(),
       "Morning News",
       "The pill label should be the digest's title"
     );
@@ -204,7 +214,7 @@ describe("smartwindow-digest-prompt", () => {
       title: "A very long digest title ".repeat(10),
     }));
     const win = tab.linkedBrowser.contentWindow;
-    const button = digestEl.querySelector(".sw-prompt-button");
+    const button = digestEl.querySelector(".sw-prompt-link");
     const title = digestEl.querySelector(".sw-digest-prompt-title");
 
     Assert.equal(
@@ -374,32 +384,19 @@ describe("smartwindow-digest-prompt", () => {
       }));
     });
 
-    it("should send the digest's id", async () => {
-      const selected = BrowserTestUtils.waitForEvent(
-        el,
-        "SmartWindowPrompt:prompt-selected"
-      );
+    it("should open the report", async () => {
       EventUtils.synthesizeMouseAtCenter(
-        digestEl.querySelector(".sw-prompt-button"),
+        digestEl.querySelector(".sw-prompt-link"),
         {},
         tab.linkedBrowser.contentWindow
       );
-      const { detail } = await selected;
 
-      Assert.deepEqual(
-        { ...detail },
-        {
-          text: "Morning News",
-          type: "digest",
-          id: gDigestId,
-        },
-        "The click should send the digest's id"
-      );
+      Assert.ok(openReport.calledOnce, "Clicking should open the report");
     });
 
     it("should end the highlight", async () => {
       EventUtils.synthesizeMouseAtCenter(
-        digestEl.querySelector(".sw-prompt-button"),
+        digestEl.querySelector(".sw-prompt-link"),
         {},
         tab.linkedBrowser.contentWindow
       );
@@ -419,7 +416,7 @@ describe("smartwindow-digest-prompt", () => {
       );
 
       EventUtils.synthesizeMouseAtCenter(
-        digestEl.querySelector(".sw-prompt-button"),
+        digestEl.querySelector(".sw-prompt-link"),
         {},
         tab.linkedBrowser.contentWindow
       );
@@ -434,6 +431,18 @@ describe("smartwindow-digest-prompt", () => {
         () => !isHighlighted(other.digestEl)
       );
     });
+  });
+
+  it("should link to the digest's latest report", async () => {
+    ({ tab, el, digestEl } = await renderDigestPrompt());
+    const link = digestEl.querySelector(".sw-prompt-link");
+
+    Assert.equal(link.localName, "a", "The pill is a link");
+    Assert.equal(
+      link.getAttribute("href"),
+      REPORT_URL,
+      "The link goes to the latest report"
+    );
   });
 
   describe("DigestActivity", () => {
@@ -492,11 +501,7 @@ describe("smartwindow-digest-prompt", () => {
       await deleteAllDigests();
     });
 
-    it("should fire prompt-dismissed without selecting the prompt", async () => {
-      let selectedFired = false;
-      el.addEventListener("SmartWindowPrompt:prompt-selected", () => {
-        selectedFired = true;
-      });
+    it("should fire prompt-dismissed without opening the report", async () => {
       const dismissed = BrowserTestUtils.waitForEvent(
         el,
         "SmartWindowPrompt:prompt-dismissed"
@@ -510,7 +515,10 @@ describe("smartwindow-digest-prompt", () => {
         { type: "digest", id: digest.id },
         "The dismiss event should carry the digest type and id"
       );
-      Assert.ok(!selectedFired, "Dismissing should not also select the prompt");
+      Assert.ok(
+        openReport.notCalled,
+        "Dismissing should not also open the report"
+      );
     });
 
     it("should disable the digest", async () => {
@@ -557,7 +565,7 @@ describe("smartwindow-digest-prompt", () => {
     it("should focus the menu when opened with the keyboard", async () => {
       const digest = await storeDigest({ enabled: true });
       ({ tab, el, digestEl } = await renderDigestPrompt(digest));
-      const button = digestEl.querySelector(".sw-prompt-button");
+      const button = digestEl.querySelector(".sw-prompt-link");
       const [firstItem] = await openMenu(tab, digestEl, {
         inputSource: MouseEvent.MOZ_SOURCE_KEYBOARD,
       });

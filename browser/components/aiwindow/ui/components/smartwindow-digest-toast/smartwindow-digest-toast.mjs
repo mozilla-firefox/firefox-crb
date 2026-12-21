@@ -6,8 +6,15 @@ import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-message-bar.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://global/content/elements/moz-button.mjs";
+
+const { XPCOMUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/XPCOMUtils.sys.mjs"
+);
+
+const lazy = XPCOMUtils.declareLazy({
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+});
 
 const CREATED_L10N_IDS = Object.freeze({
   daily: "smartwindow-digest-toast-created-daily",
@@ -32,7 +39,7 @@ const ERROR_L10N_IDS = Object.freeze({
  * The toast never takes focus.
  * The toast removes itself when the window switches to classic.
  *
- * "View digest" fires smartwindow-digest-view, detail: { digest }.
+ * "View digest" links to the digest's latest report.
  *
  * @property {"success"|"error"} type - Whether the save worked.
  * @property {?object} digest - The saved digest, for a success toast.
@@ -119,15 +126,9 @@ export class SmartWindowDigestToast extends MozLitElement {
     this.close();
   }
 
-  #onView() {
+  #onClick(event) {
+    lazy.DigestActivity?.openReport(event);
     this.close();
-    this.dispatchEvent(
-      new CustomEvent("smartwindow-digest-view", {
-        detail: { digest: this.digest },
-        bubbles: true,
-        composed: true,
-      })
-    );
   }
 
   #renderSuccess() {
@@ -140,13 +141,13 @@ export class SmartWindowDigestToast extends MozLitElement {
         data-l10n-args=${JSON.stringify({ title: this.digest?.title })}
         @message-bar:user-dismissed=${this.#onDismiss}
       >
-        <moz-button
+        <a
           slot="actions"
           class="view-button"
-          type="muted"
+          href=${lazy.DigestActivity?.getReportURL(this.digest)}
           data-l10n-id="smartwindow-digest-toast-view"
-          @click=${this.#onView}
-        ></moz-button>
+          @click=${this.#onClick}
+        ></a>
       </moz-message-bar>
     `;
   }

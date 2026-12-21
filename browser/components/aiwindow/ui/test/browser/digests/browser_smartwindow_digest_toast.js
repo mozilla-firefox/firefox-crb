@@ -3,6 +3,12 @@
 
 "use strict";
 
+ChromeUtils.defineESModuleGetters(this, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+});
+
 const TOAST_PAGE =
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/digests/test_smartwindow_digest_toast_page.html";
 
@@ -13,6 +19,7 @@ function makeDigest(type) {
     id: `digest-${type}`,
     title: TITLE,
     schedule: { type },
+    ai_tab_slug: [{ slug: "nutrition-research", ran_at: 1000 }],
   };
 }
 
@@ -108,15 +115,27 @@ describe("smartwindow-digest-toast", () => {
       );
     });
 
-    it("dispatches the view event and closes when View digest is clicked", async () => {
-      const viewed = BrowserTestUtils.waitForEvent(
-        win.document,
-        "smartwindow-digest-view"
-      );
-      await click(messageBar(toast).querySelector(".view-button"));
-      const { detail } = await viewed;
+    it("links View digest to the digest's latest report", () => {
+      const link = messageBar(toast).querySelector(".view-button");
 
-      is(detail.digest.id, "digest-daily", "The event carries the digest");
+      is(link.localName, "a", "View digest is a link");
+      is(
+        link.getAttribute("href"),
+        AITab.buildViewerURL("nutrition-research"),
+        "It links to the latest report"
+      );
+    });
+
+    it("opens the report and closes when View digest is clicked", async () => {
+      const openReport = sinon
+        .stub(DigestActivity, "openReport")
+        .callsFake(event => event.preventDefault());
+      try {
+        await click(messageBar(toast).querySelector(".view-button"));
+        ok(openReport.calledOnce, "Clicking opens the report");
+      } finally {
+        openReport.restore();
+      }
       await waitForChange(
         win.document.body,
         () => !toast.isConnected,
