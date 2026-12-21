@@ -4744,12 +4744,33 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
 
         return lbl, case
 
+    # The steps of __delete__ around |handlerstmts|, shared by the normal path
+    # and the recovery from a read error.
+    def dtorHandlerSequence(self, md, handlerstmts):
+        return (
+            [StmtExpr(ExprCall(ExprVar("DoomSubtree")))]
+            + handlerstmts
+            + self.dtorEpilogue(md, ExprVar.THIS)
+        )
+
     def genDtorRecvCase(self, md):
         lbl = CaseLabel(md.pqMsgId())
         case = StmtBlock()
 
+        errfn = errfnRecv
+        recoverable = self.canRecoverOnReadError(md)
+        if recoverable:
+            errfn = self.errfnRecvRecoverable(
+                self.dtorHandlerSequence(md, [self.recoverFromReadError()])
+                + [StmtReturn(_Result.Processed)]
+            )
+
         stmts = self.deserializeMessage(
-            md, self.side, errfnRecv, errfnSent=errfnSentinel(_Result.ValuError)
+            md,
+            self.side,
+            errfn,
+            errfnSent=errfnSentinel(_Result.ValuError),
+            recoverable=recoverable,
         )
 
         idvar, saveIdStmts = self.saveActorId(md)
@@ -4759,13 +4780,14 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
                 StmtDecl(Decl(r.bareType(self.side), r.var().name), initargs=[])
                 for r in md.returns
             ]
-            + [StmtExpr(ExprCall(ExprVar("DoomSubtree")))]
-            + self.invokeRecvHandler(md)
-            + [Whitespace.NL]
-            + saveIdStmts
-            + self.makeReply(md, errfnRecv, routingId=idvar)
-            + [Whitespace.NL]
-            + self.dtorEpilogue(md, ExprVar.THIS)
+            + self.dtorHandlerSequence(
+                md,
+                self.invokeRecvHandler(md)
+                + [Whitespace.NL]
+                + saveIdStmts
+                + self.makeReply(md, errfnRecv, routingId=idvar)
+                + [Whitespace.NL],
+            )
             + [Whitespace.NL, StmtReturn(_Result.Processed)]
         )
 
@@ -4775,8 +4797,20 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
         lbl = CaseLabel(md.pqMsgId())
         case = StmtBlock()
 
+        errfn = errfnRecv
+        recoverable = self.canRecoverOnReadError(md)
+        if recoverable:
+            errfn = self.errfnRecvRecoverable([
+                self.recoverFromReadError(),
+                StmtReturn(_Result.Processed),
+            ])
+
         stmts = self.deserializeMessage(
-            md, self.side, errfn=errfnRecv, errfnSent=errfnSentinel(_Result.ValuError)
+            md,
+            self.side,
+            errfn=errfn,
+            errfnSent=errfnSentinel(_Result.ValuError),
+            recoverable=recoverable,
         )
 
         idvar, saveIdStmts = self.saveActorId(md)
@@ -4799,6 +4833,28 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
         return lbl, case
 
     # helper methods
+
+    # Only messages annotated with [RecoverableReadErrors], which the type
+    # checker restricts to async messages without a reply which aren't
+    # constructors, can be dropped on a recoverable read error.
+    def canRecoverOnReadError(self, md):
+        return md.decl.type.recoverableReadErrors
+
+    # Like errfnRecv, but runs |recoverstmts| instead if the reader recorded a
+    # recoverable error.
+    def errfnRecvRecoverable(self, recoverstmts):
+        def errfn(msg, errcode=_Result.ValuError):
+            ifrecoverable = StmtIf(ExprCode("reader__.HadRecoverableError()"))
+            ifrecoverable.addifstmts(recoverstmts)
+            return [ifrecoverable] + errfnRecv(msg, errcode)
+
+        return errfn
+
+    def recoverFromReadError(self):
+        return StmtCode(
+            "RecoverFromReadError(${msgvar}.type(), *reader__.GetError());\n",
+            msgvar=self.msgvar,
+        )
 
     def makeMessage(self, md, errfn, fromActor=None):
         msgvar = self.msgvar
@@ -4935,7 +4991,7 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
             + [self.logMessage(md, replyvar, "Sending reply ")]
         )
 
-    def deserializeMessage(self, md, side, errfn, errfnSent):
+    def deserializeMessage(self, md, side, errfn, errfnSent, recoverable=False):
         msgvar = self.msgvar
         msgexpr = ExprAddrOf(msgvar)
         readervar = ExprVar("reader__")
@@ -4995,6 +5051,11 @@ class _GenerateProtocolActorCode(ipdl.ast.Visitor):
                     initargs=[msgvar, ExprVar.THIS],
                 )
             ]
+            + (
+                [StmtCode("${reader}.AllowRecoverableErrors();\n", reader=readervar)]
+                if recoverable
+                else []
+            )
             + [Whitespace.NL]
             + reads
             + [StmtCode("${reader}.EndRead();\n", reader=readervar)]

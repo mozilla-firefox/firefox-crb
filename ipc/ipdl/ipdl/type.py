@@ -364,6 +364,7 @@ class MessageType(SendSemanticsType):
         compress=False,
         tainted=False,
         lazySend=False,
+        recoverableReadErrors=False,
     ):
         assert not (ctor and dtor)
         assert not (ctor or dtor) or cdtype is not None
@@ -381,6 +382,7 @@ class MessageType(SendSemanticsType):
         self.compress = compress
         self.tainted = tainted
         self.lazySend = lazySend
+        self.recoverableReadErrors = recoverableReadErrors
 
     def isMessage(self):
         return True
@@ -1442,6 +1444,7 @@ class GatherDecls(TcheckVisitor):
                 "Nested": ("not", "inside_sync", "inside_cpow"),
                 "VirtualSendImpl": None,
                 "LazySend": None,
+                "RecoverableReadErrors": None,
             },
         )
 
@@ -1500,6 +1503,7 @@ class GatherDecls(TcheckVisitor):
             compress=md.attributes.get("Compress"),
             tainted="Tainted" in md.attributes,
             lazySend="LazySend" in md.attributes,
+            recoverableReadErrors="RecoverableReadErrors" in md.attributes,
         )
 
         # replace inparam Param nodes with proper Decls
@@ -1813,6 +1817,30 @@ class CheckTypes(TcheckVisitor):
                 )
 
             self.error(loc, error_message)
+
+        if mtype.recoverableReadErrors:
+            reason = None
+            if not mtype.isAsync():
+                # Can't drop if sync i.e. sender is waiting for a reply and will
+                # hang
+                reason = "it's not async"
+            elif mtype.returns:
+                # Can't drop if it returns something i.e. sender will wait on a
+                # promise to resolve
+                reason = "it has a reply"
+            elif mtype.isCtor():
+                # Can't drop if constructor failed on the receiving side, since
+                # the corresponding actor on the sending side will continue to
+                # exist
+                reason = "it's a constructor"
+            if reason:
+                self.error(
+                    loc,
+                    "message `%s' in protocol `%s' specifies [RecoverableReadErrors] but %s",  # NOQA: E501
+                    mname,
+                    pname,
+                    reason,
+                )
 
         if mtype.isCtor() and not ptype.isManagerOf(mtype.constructedType()):
             self.error(

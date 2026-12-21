@@ -1,0 +1,7 @@
+//error: message `Message' in protocol `PRecoverableReadErrorsSync' specifies [RecoverableReadErrors] but it's not async
+
+[ChildProc=any]
+sync protocol PRecoverableReadErrorsSync {
+parent:
+    [RecoverableReadErrors] sync Message(int32_t aValue) returns (bool ok);
+};
