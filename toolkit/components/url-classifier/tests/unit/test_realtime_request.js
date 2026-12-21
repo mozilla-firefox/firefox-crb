@@ -185,7 +185,7 @@ function completeViaOHTTP(prefixes, url) {
 
 function complete(prefix, url) {
   return new Promise(resolve => {
-    gCompleter.complete(prefix, url, COMPLETION_TABLE, false, {
+    gCompleter.complete(prefix, url, COMPLETION_TABLE, {
       QueryInterface: ChromeUtils.generateQI([
         "nsIUrlClassifierHashCompleterCallback",
       ]),
