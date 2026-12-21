@@ -69,6 +69,8 @@ const lazy = XPCOMUtils.declareLazy({
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
   SessionStartup:
     "moz-src:///browser/components/sessionstore/SessionStartup.sys.mjs",
+  DigestScheduler:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs",
   MemoriesSchedulers:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesSchedulers.sys.mjs",
   MonitorAgent:
@@ -303,6 +305,7 @@ export const AIWindow = {
       this._onAccountLogout();
     }
     lazy.MonitorAgent.onBlockedStateChanged().catch(console.error);
+    lazy.DigestScheduler.onBlockedStateChanged().catch(console.error);
     lazy.ResearchAgent.onBlockedStateChanged().catch(console.error);
   },
 
