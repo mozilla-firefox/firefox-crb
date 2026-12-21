@@ -121,7 +121,6 @@ class AudioReceiveStreamInterface : public MediaReceiveStreamInterface {
     int round_trip_time_measurements = 0;
   };
   struct Config {
-   public:
     Config();
     Config(const Config&) = delete;
     Config& operator=(const Config&) = delete;
