@@ -23,13 +23,10 @@ MOZ_SRC_FILES += [
     "SearchSettings.sys.mjs",
     "SearchShortcuts.sys.mjs",
     "SearchStaticData.sys.mjs",
+    "SearchSuggestions.sys.mjs",
     "SearchSuggestionController.sys.mjs",
     "SearchUtils.sys.mjs",
     "UserSearchEngine.sys.mjs",
-]
-
-EXTRA_JS_MODULES += [
-    "SearchSuggestions.sys.mjs",
 ]
 
 XPCOM_MANIFESTS += [
