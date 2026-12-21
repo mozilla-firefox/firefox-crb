@@ -257,8 +257,8 @@ export function createStyleSheet(stylesheetResource) {
     }),
     // Stylesheet specific properties
     isStyleSheet: true,
-    // All stylesheets are editable, except for system stylesheets (e.g. user agent stylesheets)
-    isSystem: !!stylesheetResource.system,
+    // All stylesheets are editable
+    isReadOnly: false,
     type: ResourceCommand.TYPES.STYLESHEET,
   };
 }
@@ -279,7 +279,7 @@ function createSourceObject({
   isOriginal = false,
   isHTML = false,
   isStyleSheet = false,
-  isSystem = false,
+  isReadOnly = true,
   generatedSource = null,
   type,
 }) {
@@ -344,8 +344,8 @@ function createSourceObject({
     // True for only style sheet sources,
     isStyleSheet,
 
-    // True for system stylesheets (e.g. user agent stylesheets)
-    isSystem,
+    // True for sources that cannot be edited. Most sources are read-only atm except style sheets
+    isReadOnly,
 
     // If this is an original/pretty printed source, reference to the related generated/minimized source
     generatedSource,
@@ -438,7 +438,7 @@ export function createPrettyPrintOriginalStyleSheetSource(
       url,
       isOriginal: true,
       isPrettyPrinted: true,
-      isSystem: generatedSource.isSystem,
+      isReadOnly: generatedSource.isReadOnly,
       generatedSource,
     }),
     isStyleSheet: generatedSource.isStyleSheet,

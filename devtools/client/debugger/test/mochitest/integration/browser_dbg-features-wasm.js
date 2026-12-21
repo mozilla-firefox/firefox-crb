@@ -59,6 +59,9 @@ add_task(async function () {
   await selectSource(dbg, "fib.c");
   await assertLineIsBreakable(dbg, 14, true);
 
+  info("Assert the original WASM file is readonly");
+  await assertFileIsReadOnly(dbg, true);
+
   await waitForSourcesInSourceTree(dbg, [
     "doc-wasm-sourcemaps.html",
     "fib.wasm",
@@ -114,6 +117,9 @@ add_task(async function () {
   await dbg.actions.selectLocation(createLocation({ source: binarySource }), {
     keepContext: false,
   });
+
+  info("Assert the WASM binary file is readonly");
+  await assertFileIsReadOnly(dbg, true);
 
   const binaryLine = wasmOffsetToLine(dbg, virtualBinaryLine);
 
