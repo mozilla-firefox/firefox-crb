@@ -19,11 +19,12 @@ describe("Smartbar chat telemetry", () => {
   });
 
   describe("when a chat is submitted", () => {
+    // New Tab guesses search, so these lock chat before submitting.
     it("records chat_submit for the Enter key", async () => {
       await typeInSmartbar(browser, "tell me a joke");
-      await waitForSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "search");
 
-      await submitSmartbar(browser, { action: null });
+      await submitSmartbar(browser);
 
       // A submit can wait for a pending query.
       const events = await TestUtils.waitForCondition(
@@ -46,8 +47,8 @@ describe("Smartbar chat telemetry", () => {
       );
       Assert.equal(
         extra.detected_intent,
-        "chat",
-        "chat_submit has correct detected_intent"
+        "search",
+        "chat_submit keeps New Tab's search guess as detected_intent"
       );
       Assert.equal(
         extra.submit_type,
@@ -63,11 +64,30 @@ describe("Smartbar chat telemetry", () => {
       Assert.equal(extra.length, "14", "chat_submit has correct length");
     });
 
+    // Queries carry the default action, not a picked one, so the guess is the
+    // same whether Ask is picked before or after typing.
+    it("keeps New Tab's search guess when Ask is picked before typing", async () => {
+      await selectExplicitSmartbarAction(browser, "chat");
+      await typeInSmartbar(browser, "tell me a joke");
+
+      await submitSmartbar(browser, { action: null });
+
+      const events = await TestUtils.waitForCondition(
+        () => Glean.smartWindow.chatSubmit.testGetValue(),
+        "Wait for the chat_submit event"
+      );
+      Assert.equal(
+        events[0].extra.detected_intent,
+        "search",
+        "chat_submit keeps New Tab's search guess as detected_intent"
+      );
+    });
+
     it("records chat_submit for the submit button", async () => {
       await typeInSmartbar(browser, "tell me a joke");
-      await waitForSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "search");
 
-      await submitSmartbar(browser, { useButton: true, action: null });
+      await submitSmartbar(browser, { useButton: true });
 
       const events = await TestUtils.waitForCondition(
         () => Glean.smartWindow.chatSubmit.testGetValue(),
@@ -96,7 +116,7 @@ describe("Smartbar chat telemetry", () => {
         });
       });
       await typeInSmartbar(browser, "summarize these");
-      await waitForSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "search");
 
       await submitSmartbar(browser);
 
