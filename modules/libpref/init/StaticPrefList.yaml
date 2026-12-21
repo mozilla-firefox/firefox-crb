@@ -2020,6 +2020,12 @@
   value: 5000
   mirror: never
 
+# Number of noise hash prefixes added to each real-time hashes.search request.
+- name: browser.safebrowsing.realTime.noiseEntryCount
+  type: RelaxedAtomicUint32
+  value: 4
+  mirror: always
+
 # SafeBrowsing Real-Time Request Simulation
 - name: browser.safebrowsing.realTime.simulation.enabled
   type: bool

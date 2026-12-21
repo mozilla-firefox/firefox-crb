@@ -29,9 +29,17 @@ support-files = ["cacheable_page.sjs"]
 
 ["browser_popup_tracker.js"]
 
+["browser_realtime_check.js"]
+support-files = [
+  "redirect.sjs",
+  "searchHashesV5.sjs",
+]
+
 ["browser_realtime_lookup.js"]
+support-files = ["searchHashesV5.sjs"]
 
 ["browser_realtime_simulation.js"]
+support-files = ["searchHashesV5.sjs"]
 
 ["browser_third_party_only_annotations.js"]
 

@@ -99,9 +99,15 @@ class nsUrlClassifierDBService final : public nsIUrlClassifierDBService,
       nsTArray<mozilla::safebrowsing::Prefix>&& aQueriedPrefixes,
       mozilla::safebrowsing::ParsedSearchHashesResponse&& aResponse);
 
+  // Worker thread only. Null when the classifier isn't open.
+  mozilla::safebrowsing::V5FullHashCache* GetV5FullHashCache();
+
+  // Worker thread only. False when the classifier isn't open.
+  bool IsTableActive(const nsACString& aTable);
+
   // Lookup without proxy callback wrapper. Use this when you need direct
-  // control over how lookup results are handled (e.g., coordinating multiple
-  // lookups or processing results off the main thread).
+  // control over how lookup results are handled (e.g., processing results off
+  // the main thread).
   nsresult LookupURIWithoutProxy(const nsACString& aKey, FeatureHolder* aHolder,
                                  nsIUrlClassifierLookupCallback* aCallback);
 
@@ -223,6 +229,9 @@ class nsUrlClassifierDBServiceWorker final : public nsIUrlClassifierDBService {
 
   // Worker thread only. Null when the classifier isn't open.
   mozilla::safebrowsing::V5FullHashCache* GetV5FullHashCache();
+
+  // Worker thread only. False when the classifier isn't open.
+  bool IsTableActive(const nsACString& aTable);
 
  private:
   // No subclassing

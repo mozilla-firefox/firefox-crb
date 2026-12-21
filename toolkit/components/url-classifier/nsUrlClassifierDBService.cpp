@@ -1007,6 +1007,12 @@ V5FullHashCache* nsUrlClassifierDBServiceWorker::GetV5FullHashCache() {
   return mClassifier ? mClassifier->GetV5FullHashCache() : nullptr;
 }
 
+bool nsUrlClassifierDBServiceWorker::IsTableActive(const nsACString& aTable) {
+  MOZ_ASSERT(nsUrlClassifierDBService::BackgroundThread() ==
+             NS_GetCurrentThread());
+  return mClassifier && mClassifier->IsTableActive(aTable);
+}
+
 bool nsUrlClassifierDBServiceWorker::IsSameAsLastResults(
     const ConstCacheResultArray& aResult) const {
   if (mLastResults.Length() != aResult.Length()) {
@@ -1404,6 +1410,25 @@ nsresult nsUrlClassifierDBService::Init() {
   return NS_OK;
 }
 
+// Sets aAllowed if the "safe-browsing" permission exempts aPrincipal from
+// SafeBrowsing checks.
+static nsresult HasSafeBrowsingPermission(nsIPrincipal* aPrincipal,
+                                          bool* aAllowed) {
+  nsCOMPtr<nsIPermissionManager> permissionManager =
+      components::PermissionManager::Service();
+  if (NS_WARN_IF(!permissionManager)) {
+    return NS_ERROR_FAILURE;
+  }
+
+  uint32_t perm;
+  nsresult rv = permissionManager->TestPermissionFromPrincipal(
+      aPrincipal, "safe-browsing"_ns, &perm);
+  NS_ENSURE_SUCCESS(rv, rv);
+
+  *aAllowed = perm == nsIPermissionManager::ALLOW_ACTION;
+  return NS_OK;
+}
+
 // nsChannelClassifier is the only consumer of this interface.
 NS_IMETHODIMP
 nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
@@ -1439,46 +1464,12 @@ nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
 
   NS_ENSURE_TRUE(gDbBackgroundThread, NS_ERROR_NOT_INITIALIZED);
 
-  nsCOMPtr<nsIPermissionManager> permissionManager =
-      components::PermissionManager::Service();
-  if (NS_WARN_IF(!permissionManager)) {
-    return NS_ERROR_FAILURE;
-  }
-
-  uint32_t perm;
-  nsresult rv = permissionManager->TestPermissionFromPrincipal(
-      aPrincipal, "safe-browsing"_ns, &perm);
+  bool allowed;
+  nsresult rv = HasSafeBrowsingPermission(aPrincipal, &allowed);
   NS_ENSURE_SUCCESS(rv, rv);
 
-  if (perm == nsIPermissionManager::ALLOW_ACTION) {
+  if (allowed) {
     *aResult = false;
-    return NS_OK;
-  }
-
-  if (Classifier::IsRealTimeModeEnabled()) {
-    RefPtr<nsUrlClassifierClassifyCallback> callback =
-        new (fallible) nsUrlClassifierClassifyCallback(c);
-    if (NS_WARN_IF(!callback)) {
-      return NS_ERROR_OUT_OF_MEMORY;
-    }
-
-    RefPtr<nsUrlClassifierRealTimeLookupHandler> handler =
-        new (fallible) nsUrlClassifierRealTimeLookupHandler(
-            this, callback, aPrincipal->GetIsInPrivateBrowsing());
-    if (NS_WARN_IF(!handler)) {
-      return NS_ERROR_OUT_OF_MEMORY;
-    }
-
-    rv = handler->StartRealTimeLookup(aPrincipal);
-    if (rv == NS_ERROR_NOT_AVAILABLE) {
-      // No SafeBrowsing features are configured, so there is nothing to
-      // classify and no callback will be fired.
-      *aResult = false;
-      return NS_OK;
-    }
-    NS_ENSURE_SUCCESS(rv, rv);
-
-    *aResult = true;
     return NS_OK;
   }
 
@@ -1525,6 +1516,47 @@ nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
 
   // The rest is done async.
   rv = LookupURI(key, holder, callback);
+  NS_ENSURE_SUCCESS(rv, rv);
+
+  *aResult = true;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsUrlClassifierDBService::ClassifyRealTime(nsIPrincipal* aPrincipal,
+                                           nsIURIClassifierCallback* aCallback,
+                                           bool* aResult) {
+  NS_ENSURE_ARG(aPrincipal);
+  NS_ENSURE_ARG(aCallback);
+  NS_ENSURE_ARG(aResult);
+
+  *aResult = false;
+
+  if (XRE_IsContentProcess() || aPrincipal->IsSystemPrincipal() ||
+      !Classifier::IsRealTimeModeEnabled()) {
+    return NS_OK;
+  }
+
+  NS_ENSURE_TRUE(gDbBackgroundThread, NS_ERROR_NOT_INITIALIZED);
+
+  bool allowed;
+  nsresult rv = HasSafeBrowsingPermission(aPrincipal, &allowed);
+  NS_ENSURE_SUCCESS(rv, rv);
+
+  if (allowed) {
+    return NS_OK;
+  }
+
+  RefPtr<nsUrlClassifierClassifyCallback> callback =
+      new nsUrlClassifierClassifyCallback(aCallback);
+  RefPtr<nsUrlClassifierRealTimeLookupHandler> handler =
+      new nsUrlClassifierRealTimeLookupHandler(
+          this, callback, aPrincipal->GetIsInPrivateBrowsing());
+
+  rv = handler->StartRealTimeLookup(aPrincipal);
+  if (rv == NS_ERROR_NOT_AVAILABLE) {
+    return NS_OK;
+  }
   NS_ENSURE_SUCCESS(rv, rv);
 
   *aResult = true;
@@ -2051,6 +2083,16 @@ nsresult nsUrlClassifierDBService::CacheSearchHashesResponse(
        response = std::move(aResponse)](V5FullHashCache& aCache) {
         aCache.Store(queriedPrefixes, response);
       });
+}
+
+V5FullHashCache* nsUrlClassifierDBService::GetV5FullHashCache() {
+  MOZ_ASSERT(BackgroundThread() == NS_GetCurrentThread());
+  return mWorker->GetV5FullHashCache();
+}
+
+bool nsUrlClassifierDBService::IsTableActive(const nsACString& aTable) {
+  MOZ_ASSERT(BackgroundThread() == NS_GetCurrentThread());
+  return mWorker->IsTableActive(aTable);
 }
 
 NS_IMETHODIMP

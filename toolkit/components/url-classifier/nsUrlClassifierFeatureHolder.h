@@ -130,6 +130,12 @@ class nsUrlClassifierDBService::FeatureHolder final {
     }
   }
 
+  void GetTableNames(nsTArray<nsCString>& aTables) const {
+    for (TableData* tableData : mTableData) {
+      aTables.AppendElement(tableData->mTable);
+    }
+  }
+
   mozilla::UniquePtr<LookupResultArray> GetTableResults() const {
     mozilla::UniquePtr<LookupResultArray> results =
         std::make_unique<LookupResultArray>();

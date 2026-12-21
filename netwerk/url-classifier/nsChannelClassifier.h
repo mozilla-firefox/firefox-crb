@@ -23,15 +23,26 @@ class nsChannelClassifier final : public nsIURIClassifierCallback,
   NS_DECL_NSIURICLASSIFIERCALLBACK
   NS_DECL_NSIOBSERVER
 
-  // Calls nsIURIClassifier.Classify with the principal of the given channel,
-  // and cancels the channel on a bad verdict.
+  // Calls nsIURIClassifier.Classify and nsIURIClassifier.ClassifyRealTime with
+  // the principal of the given channel, and cancels the channel on the first
+  // bad verdict.
   void Start();
 
  private:
+  class RealTimeCallback;
+
   // True if the channel is on the allow list.
   bool mIsAllowListed;
   // True if the channel has been suspended.
   bool mSuspendedChannel;
+  // True while the suspended channel waits for the verdict of
+  // nsIURIClassifier.Classify.
+  bool mLocalPending = false;
+  // True while the suspended channel waits for the verdict of
+  // nsIURIClassifier.ClassifyRealTime.
+  bool mRealTimePending = false;
+  // Null once the channel has been blocked or resumed. Later verdicts are
+  // ignored.
   nsCOMPtr<nsIChannel> mChannel;
 
   ~nsChannelClassifier();
@@ -44,6 +55,16 @@ class nsChannelClassifier final : public nsIURIClassifierCallback,
   nsresult StartInternal();
   // Helper function to check a URI against the hostname entitylist
   bool IsHostnameEntitylisted(nsIURI* aUri, const nsACString& aEntitylisted);
+
+  void OnRealTimeClassifyComplete(nsresult aErrorCode, const nsACString& aList,
+                                  const nsACString& aProvider,
+                                  const nsACString& aFullHash);
+  // Handles the verdict of either check, which aCheck names in the logs. The
+  // first bad verdict cancels the channel. A good verdict resumes it once no
+  // check is pending.
+  void OnCheckComplete(const char* aCheck, nsresult aErrorCode,
+                       const nsACString& aList, const nsACString& aProvider,
+                       const nsACString& aFullHash);
 
   void AddShutdownObserver();
   void RemoveShutdownObserver();

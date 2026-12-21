@@ -103,6 +103,33 @@ CachedPrefs::~CachedPrefs() {
 
 }  // anonymous namespace
 
+// Tells the real-time verdict apart from the local list verdict, which
+// nsChannelClassifier receives itself.
+class nsChannelClassifier::RealTimeCallback final
+    : public nsIURIClassifierCallback {
+ public:
+  NS_DECL_ISUPPORTS
+
+  explicit RealTimeCallback(nsChannelClassifier* aClassifier)
+      : mClassifier(aClassifier) {}
+
+  NS_IMETHOD OnClassifyComplete(nsresult aErrorCode, const nsACString& aList,
+                                const nsACString& aProvider,
+                                const nsACString& aFullHash) override {
+    mClassifier->OnRealTimeClassifyComplete(aErrorCode, aList, aProvider,
+                                            aFullHash);
+    return NS_OK;
+  }
+
+ private:
+  ~RealTimeCallback() = default;
+
+  RefPtr<nsChannelClassifier> mClassifier;
+};
+
+NS_IMPL_ISUPPORTS(nsChannelClassifier::RealTimeCallback,
+                  nsIURIClassifierCallback)
+
 NS_IMPL_ISUPPORTS(nsChannelClassifier, nsIURIClassifierCallback, nsIObserver)
 
 nsChannelClassifier::nsChannelClassifier(nsIChannel* aChannel)
@@ -200,6 +227,7 @@ nsresult nsChannelClassifier::StartInternal() {
   NS_ENSURE_SUCCESS(rv, rv);
 
   bool expectCallback;
+  bool expectRealTimeCallback = false;
   if (UC_LOG_ENABLED()) {
     nsCOMPtr<nsIURI> principalURI;
     nsCString spec;
@@ -217,9 +245,16 @@ nsresult nsChannelClassifier::StartInternal() {
     return rv;
   }
 
-  if (expectCallback) {
+  RefPtr<RealTimeCallback> realTimeCallback = new RealTimeCallback(this);
+  rv = uriClassifier->ClassifyRealTime(principal, realTimeCallback,
+                                       &expectRealTimeCallback);
+  if (NS_FAILED(rv)) {
+    expectRealTimeCallback = false;
+  }
+
+  if (expectCallback || expectRealTimeCallback) {
     // Suspend the channel, it will be resumed when we get the classifier
-    // callback.
+    // callbacks.
     rv = mChannel->Suspend();
     if (NS_FAILED(rv)) {
       // Some channels (including nsJSChannel) fail on Suspend.  This
@@ -233,6 +268,8 @@ nsresult nsChannelClassifier::StartInternal() {
     }
 
     mSuspendedChannel = true;
+    mLocalPending = expectCallback;
+    mRealTimePending = expectRealTimeCallback;
     UC_LOG(
         ("nsChannelClassifier::StartInternal - suspended channel %p [this=%p]",
          mChannel.get(), this));
@@ -385,10 +422,35 @@ nsChannelClassifier::OnClassifyComplete(nsresult aErrorCode,
                                         const nsACString& aList,
                                         const nsACString& aProvider,
                                         const nsACString& aFullHash) {
+  mLocalPending = false;
+  OnCheckComplete("local", aErrorCode, aList, aProvider, aFullHash);
+  return NS_OK;
+}
+
+void nsChannelClassifier::OnRealTimeClassifyComplete(
+    nsresult aErrorCode, const nsACString& aList, const nsACString& aProvider,
+    const nsACString& aFullHash) {
+  mRealTimePending = false;
+  OnCheckComplete("real-time", aErrorCode, aList, aProvider, aFullHash);
+}
+
+void nsChannelClassifier::OnCheckComplete(const char* aCheck,
+                                          nsresult aErrorCode,
+                                          const nsACString& aList,
+                                          const nsACString& aProvider,
+                                          const nsACString& aFullHash) {
   // Should only be called in the parent process.
   MOZ_ASSERT(XRE_IsParentProcess());
   MOZ_ASSERT(
       !ChannelClassifierUtils::IsClassifierBlockingErrorCode(aErrorCode));
+
+  if (!mChannel) {
+    return;
+  }
+
+  if (NS_SUCCEEDED(aErrorCode) && (mLocalPending || mRealTimePending)) {
+    return;
+  }
 
   if (mSuspendedChannel) {
     MarkEntryClassified(aErrorCode);
@@ -404,10 +466,9 @@ nsChannelClassifier::OnClassifyComplete(nsresult aErrorCode,
         spec.Truncate(
             std::min(spec.Length(), UrlClassifierCommon::sMaxSpecLength));
         UC_LOG(
-            ("nsChannelClassifier::OnClassifyComplete - cancelling channel %p "
-             "for %s "
-             "with error code %s [this=%p]",
-             mChannel.get(), spec.get(), errorName.get(), this));
+            ("nsChannelClassifier::OnCheckComplete - %s check cancelling "
+             "channel %p for %s with error code %s [this=%p]",
+             aCheck, mChannel.get(), spec.get(), errorName.get(), this));
       }
 
       // Channel will be cancelled (page element blocked) due to Safe Browsing.
@@ -426,16 +487,14 @@ nsChannelClassifier::OnClassifyComplete(nsresult aErrorCode,
       mChannel->Cancel(aErrorCode);
     }
     UC_LOG(
-        ("nsChannelClassifier::OnClassifyComplete - resuming channel %p "
+        ("nsChannelClassifier::OnCheckComplete - %s check resuming channel %p "
          "[this=%p]",
-         mChannel.get(), this));
+         aCheck, mChannel.get(), this));
     mChannel->Resume();
   }
 
   mChannel = nullptr;
   RemoveShutdownObserver();
-
-  return NS_OK;
 }
 
 void nsChannelClassifier::AddShutdownObserver() {

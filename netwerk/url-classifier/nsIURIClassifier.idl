@@ -71,6 +71,32 @@ interface nsIURIClassifier : nsISupports
                    in nsIURIClassifierCallback aCallback);
 
   /**
+   * Run the SafeBrowsing real-time check for a Principal using its URI. This
+   * may send a request to the SafeBrowsing server. It doesn't check the local
+   * lists, so use it next to classify(), not in place of it. Parent process
+   * only.
+   *
+   * @param aPrincipal
+   *        The principal that should be checked.
+   *
+   * @param aCallback
+   *        Called with the threat's error code, list, provider and full hash
+   *        when the server lists the URI under an enabled threat type. Called
+   *        with NS_OK when the URI is safe and when the check can't tell, for
+   *        example after a failed request.
+   *
+   * @return <code>false</code> if no real-time check runs: in a content
+   *         process, for the system principal, when real-time mode is off,
+   *         when the principal has the "safe-browsing" permission, or when
+   *         there are no SafeBrowsing features.  The callback will not be
+   *         called.
+   *         <code>true</code> if the check will be performed.  The callback
+   *         will be called exactly once.
+   */
+  boolean classifyRealTime(in nsIPrincipal aPrincipal,
+                           in nsIURIClassifierCallback aCallback);
+
+  /**
    * Asynchronously classify a URI with list of features. This does not make
    * network requests.
    */

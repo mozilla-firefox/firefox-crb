@@ -7,6 +7,9 @@
 // The URL will guarantee to trigger a real-time request.
 const TEST_URL = "https://www.example.com/";
 
+const SJS_URL = "http://mochi.test:8888/" + TEST_PATH + "searchHashesV5.sjs";
+const GETHASH_URL = SJS_URL + "?t=simulation&";
+
 let { UrlClassifierTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/UrlClassifierTestUtils.sys.mjs"
 );
@@ -40,10 +43,13 @@ add_setup(async function () {
       ["browser.safebrowsing.globalCache.enabled", true],
       ["browser.safebrowsing.realTime.simulation.enabled", true],
       ["browser.safebrowsing.realTime.simulation.cacheTTLSec", 1],
+      ["browser.safebrowsing.provider.google5.gethashURL", GETHASH_URL],
     ],
   });
+  await UrlClassifierTestUtils.useRealTimeTestRelay(SJS_URL);
 
   registerCleanupFunction(async () => {
+    await UrlClassifierTestUtils.cleanupRealTimeTestRelay();
     UrlClassifierTestUtils.cleanRealTimeSimulatorCache();
     Services.prefs.clearUserPref(
       "privacy.trackingprotection.allow_list.hasUserInteractedWithETPSettings"

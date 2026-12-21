@@ -4,7 +4,8 @@
 
 "use strict";
 
-const GETHASH_URL = "http://mochi.test:8888/" + TEST_PATH + "gethashV5.sjs?";
+const SJS_URL = "http://mochi.test:8888/" + TEST_PATH + "searchHashesV5.sjs";
+const GETHASH_URL = SJS_URL + "?t=lookup&";
 
 const TEST_DOMAIN_IN_CACHE = "https://globalcache-test.example.com/";
 const TEST_DOMAIN_NOT_IN_CACHE = "https://not-in-cache.example.com/";
@@ -46,6 +47,10 @@ add_setup(async function () {
       ["browser.safebrowsing.provider.google5.gethashURL", GETHASH_URL],
     ],
   });
+  await UrlClassifierTestUtils.useRealTimeTestRelay(SJS_URL);
+  registerCleanupFunction(() =>
+    UrlClassifierTestUtils.cleanupRealTimeTestRelay()
+  );
 });
 
 // Verify the case where the URL is in the GlobalCache table.

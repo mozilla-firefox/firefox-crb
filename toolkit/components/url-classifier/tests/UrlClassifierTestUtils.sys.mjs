@@ -34,6 +34,9 @@ const GLOBALCACHE_TABLE_PREF = "urlclassifier.globalCacheTable";
 const GLOBALCACHE_V5_TABLE_NAME = "test-globalcache-proto";
 const GLOBALCACHE_HOST = "globalcache-test.example.com/";
 
+const REALTIME_RELAY_URL_PREF = "browser.safebrowsing.realTime.ohttpRelayURL";
+const REALTIME_KEY_COLLECTION = "safebrowsing-v5-rt-key";
+
 const SKIP_URLCLASSIFIER_PREF =
   "privacy.trackingprotection.urlclassifier.disable_for_channel_classifier";
 
@@ -44,7 +47,16 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ContentClassifierTestUtils:
     "resource://testing-common/ContentClassifierTestUtils.sys.mjs",
+  RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
 });
+
+async function setRealTimeKeyRecords(records) {
+  let client = lazy.RemoteSettings(REALTIME_KEY_COLLECTION);
+  await client.db.importChanges({}, Date.now(), records, { clear: true });
+  await client.emit("sync", {
+    data: { current: records, created: [], updated: [], deleted: [] },
+  });
+}
 
 // The content classifier only stands in for url-classifier's tracking
 // protection features once it is the engine actually consulted for channel
@@ -493,6 +505,34 @@ export var UrlClassifierTestUtils = {
     Services.prefs.clearUserPref(PROVIDER_V5_LISTS_PREF);
     Services.prefs.clearUserPref(MALWARE_TABLE_PREF);
     Services.prefs.clearUserPref(GLOBALCACHE_TABLE_PREF);
+  },
+
+  /**
+   * Send real-time requests through the OHTTP relay that searchHashesV5.sjs
+   * implements, encrypted with that relay's key.
+   *
+   * @param {string} sjsURL - The URL of searchHashesV5.sjs, without a query.
+   * @returns {Promise}
+   */
+  async useRealTimeTestRelay(sjsURL) {
+    let response = await fetch(sjsURL + "?action=ohttpConfig");
+    let keyConfig = await response.text();
+    await setRealTimeKeyRecords([
+      {
+        id: "latest",
+        key_id: Uint8Array.fromBase64(keyConfig)[0],
+        key_config: keyConfig,
+      },
+    ]);
+    Services.prefs.setStringPref(
+      REALTIME_RELAY_URL_PREF,
+      sjsURL + "?action=relay"
+    );
+  },
+
+  async cleanupRealTimeTestRelay() {
+    Services.prefs.clearUserPref(REALTIME_RELAY_URL_PREF);
+    await setRealTimeKeyRecords([]);
   },
 
   /**

@@ -6,33 +6,34 @@
 #define nsUrlClassifierRealTimeLookupHandler_h_
 
 #include "RealTimeRequestSimulator.h"
+#include "RealTimeRequestUtils.h"
+#include "V5FullHashCache.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/StaticPrefs_browser.h"
-#include "mozilla/UniquePtr.h"
+#include "nsCOMPtr.h"
 #include "nsIUrlClassifierDBService.h"
 #include "nsString.h"
+#include "nsUrlClassifierDBService.h"
 #include "nsUrlClassifierFeatureHolder.h"
-#include "nsUrlClassifierHashCompleterBase.h"
 
 class nsIPrincipal;
 class nsIURI;
 
-// This class is used to handle the real-time lookup for the SafeBrowsing
-// real-time mode. It handles the lookup for the GlobalCache feature and
-// determines whether to send the hash completion request or fallback to the
-// local list lookup.
-
+// Runs the SafeBrowsing real-time check for one URL: the Global Cache lookup,
+// the shared full hash cache, and the hashes.search requests. It reports an
+// UNSAFE verdict through HandleResult() and always ends with one HandleEvent()
+// on the main thread, with no tables for a SAFE or an UNSURE verdict.
 class nsUrlClassifierRealTimeLookupHandler final
-    : public nsUrlClassifierHashCompleterBase,
-      public nsIUrlClassifierLookupCallback {
+    : public nsIUrlClassifierLookupCallback {
  public:
-  NS_DECL_ISUPPORTS_INHERITED
+  NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSIURLCLASSIFIERLOOKUPCALLBACK
 
   nsUrlClassifierRealTimeLookupHandler(nsUrlClassifierDBService* aDBService,
                                        nsIUrlClassifierCallback* aCallback,
                                        bool aIsPrivate)
-      : nsUrlClassifierHashCompleterBase(aDBService, aCallback),
+      : mDBService(aDBService),
+        mCallback(aCallback),
         mDebugEnabled(RealTimeRequestSimulator::RealTimeDebugEnabled()),
         mSimulator(mozilla::StaticPrefs::
                            browser_safebrowsing_realTime_simulation_enabled()
@@ -40,31 +41,43 @@ class nsUrlClassifierRealTimeLookupHandler final
                        : nullptr),
         mIsPrivate(aIsPrivate) {}
 
+  // Returns NS_ERROR_NOT_AVAILABLE, and never calls the callback, when there
+  // are no real-time or no local list features.
   nsresult StartRealTimeLookup(nsIPrincipal* aPrincipal);
 
  private:
-  ~nsUrlClassifierRealTimeLookupHandler() = default;
+  class BatchCallback;
 
-  nsresult CreateFeatureHolders(nsIURI* aURI);
+  ~nsUrlClassifierRealTimeLookupHandler();
 
-  nsresult HandleRealTimeLookupComplete(
-      mozilla::UniquePtr<LookupResultArray>& aResults);
-  nsresult HandleLocalListLookupComplete(
-      mozilla::UniquePtr<LookupResultArray>& aResults);
+  nsresult InitFeatures(nsIURI* aURI);
 
-  LookupResultArray* GetResultsForCompletion() override {
-    return mLocalListResults.get();
-  }
+  void SendRealTimeRequests(
+      nsTArray<mozilla::safebrowsing::RealTimeRequestBatch>&& aBatches);
+  void HandleBatchResponse(nsTArray<mozilla::safebrowsing::Prefix>&& aPrefixes,
+                           const nsACString& aBody);
+  void OnBatchFinished();
 
-  // Feature holders for the real-time and local list lookups.
+  bool HasEnabledMatch() const;
+
+  void FinishOnMainThread();
+  void Finish();
+
+  RefPtr<nsUrlClassifierDBService> mDBService;
+  nsCOMPtr<nsIUrlClassifierCallback> mCallback;
+
   RefPtr<nsUrlClassifierDBService::FeatureHolder> mRealTimeFeatureHolder;
-  RefPtr<nsUrlClassifierDBService::FeatureHolder> mLocalListFeatureHolder;
 
-  mozilla::UniquePtr<LookupResultArray> mLocalListResults;
-
-  // Track if we have completed the real-time lookup.
-  mozilla::Atomic<bool> mHasCompletedRealTimeLookup{false};
   nsCString mKey;
+
+  // The blocklist tables of the local list features.
+  nsTArray<nsCString> mEnabledTables;
+  nsCString mGlobalCacheTable;
+  bool mRealTimeEligible = false;
+
+  nsTArray<mozilla::safebrowsing::Completion> mUrlHashes;
+  nsTArray<mozilla::safebrowsing::V5FullHash> mRealTimeMatches;
+  uint32_t mPendingBatches = 0;
 
   // Cached debug pref value for off-main-thread access.
   mozilla::Atomic<bool> mDebugEnabled{false};
