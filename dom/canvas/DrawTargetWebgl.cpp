@@ -6143,9 +6143,10 @@ bool DrawTargetWebgl::StrokeLineAccel(const Point& aStart, const Point& aEnd,
     Matrix lineXform(dirX.x, dirX.y, dirY.x, dirY.y, start.x - 0.5f * dirY.x,
                      start.y - 0.5f * dirY.y);
     if (PrepareContext() &&
-        mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
-                                      Nothing(), nullptr, true, true, true,
-                                      false, nullptr, nullptr, &lineXform)) {
+        (mSharedContext->BatchLine(lineXform, aPattern, aOptions) ||
+         mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
+                                       Nothing(), nullptr, true, true, true,
+                                       false, nullptr, nullptr, &lineXform))) {
       return true;
     }
   }
