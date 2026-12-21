@@ -28,7 +28,7 @@ const SUMO_URL = "https://support.mozilla.org/";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { isEmbeddedPdfLoad } from "resource://gre/modules/pdfjs.sys.mjs";
+import { isEmbeddedPdfLoad } from "moz-src:///toolkit/components/pdfjs/pdfjs.sys.mjs";
 
 // Non-pdfjs preferences to get when the viewer is created and to observe.
 const toolbarDensityPref = "browser.uidensity";

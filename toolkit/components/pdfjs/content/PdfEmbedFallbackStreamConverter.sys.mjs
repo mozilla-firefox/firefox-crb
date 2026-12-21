@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { isEmbeddedPdfLoad } from "resource://gre/modules/pdfjs.sys.mjs";
+import { isEmbeddedPdfLoad } from "moz-src:///toolkit/components/pdfjs/pdfjs.sys.mjs";
 
 const PDF_EMBED_FALLBACK_WEB_PAGE = "resource://pdf.js/embedFallback.html";
 

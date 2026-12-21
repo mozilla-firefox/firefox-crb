@@ -335,7 +335,6 @@ toolkit/components/passwordmgr/shared/PasswordGenerator.sys.mjs
 toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs
 toolkit/components/passwordmgr/storage-json.sys.mjs
 toolkit/components/passwordmgr/storage-rust.sys.mjs
-toolkit/components/pdfjs/pdfjs.sys.mjs
 toolkit/components/places/BookmarkHTMLUtils.sys.mjs
 toolkit/components/places/BookmarkJSONUtils.sys.mjs
 toolkit/components/places/BookmarkList.sys.mjs

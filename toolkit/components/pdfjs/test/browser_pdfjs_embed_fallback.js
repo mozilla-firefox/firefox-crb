@@ -87,7 +87,7 @@ add_setup(async function () {
 
 add_task(async function test_stream_converter_factory_dispatch() {
   const { StreamConverterFactory } = ChromeUtils.importESModule(
-    "resource://gre/modules/pdfjs.sys.mjs"
+    "moz-src:///toolkit/components/pdfjs/pdfjs.sys.mjs"
   );
   const { PdfEmbedFallbackStreamConverter } = ChromeUtils.importESModule(
     FALLBACK_CONVERTER_URI
