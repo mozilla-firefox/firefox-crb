@@ -34,9 +34,6 @@ const { AIWindowUI } = ChromeUtils.importESModule(
 const { AITabStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
 );
-const { IntentClassifier } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs"
-);
 const { GetPageContentTool } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/tools/GetPageContentTool.sys.mjs"
 );
@@ -488,10 +485,7 @@ async function setupSmartPageChatEnvironment() {
     ],
   });
 
-  const intentStub = sinon.stub(IntentClassifier, "_createEngine").resolves({
-    run: () => [{ label: "chat", score: 1 }],
-  });
-  return { intentStub, mockEngine: new MockEngineManager() };
+  return { mockEngine: new MockEngineManager() };
 }
 
 function seedSmartPageRecord(bodyText) {
@@ -598,7 +592,7 @@ async function submitSmartPageChatPrompt(sidebarBrowser, prompt) {
 add_task(async function test_chat_tool_call_reads_smartpage_and_sets_flags() {
   const smartPageUrl = "about:smartpage?page=test_page";
   const bodyText = "Stored smart page body text.";
-  const { intentStub, mockEngine } = await setupSmartPageChatEnvironment();
+  const { mockEngine } = await setupSmartPageChatEnvironment();
   let win;
   let page;
 
@@ -682,7 +676,6 @@ add_task(async function test_chat_tool_call_reads_smartpage_and_sets_flags() {
     if (page) {
       await AITabStore.deleteBySlug(page.slug);
     }
-    intentStub.restore();
     _setLoadPromptForTesting(null);
     _clearRemoteClientForTesting();
     await SpecialPowers.popPrefEnv();
