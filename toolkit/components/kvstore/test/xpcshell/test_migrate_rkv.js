@@ -7,6 +7,14 @@
 // expects its data to be imported once, without overwriting existing values,
 // before the legacy file is deleted.
 
+function assertMigrations(expected) {
+  assertLabeledCounts(
+    Glean.kvstore.rkvMigration,
+    ["imported", "already_imported", "checkpoint_incomplete", "failed"],
+    expected
+  );
+}
+
 async function makeDir(name) {
   const dir = PathUtils.join(PathUtils.profileDir, name);
   await IOUtils.makeDirectory(dir);
@@ -34,6 +42,7 @@ add_task(async function ordinaryOpenMigratesLegacyStores() {
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
   await foo.close();
   await bar.close();
+  assertMigrations({ imported: 1 });
 });
 
 add_task(async function existingSqliteValuesWin() {
@@ -46,6 +55,7 @@ add_task(async function existingSqliteValuesWin() {
   Assert.equal(await foo.get("bool-key"), false);
   Assert.equal(await foo.get("double-key"), 56.78);
   await foo.close();
+  assertMigrations({ imported: 1 });
 });
 
 add_task(async function completedMigrationDoesNotResurrectData() {
@@ -55,6 +65,7 @@ add_task(async function completedMigrationDoesNotResurrectData() {
   await foo.delete("bool-key");
   await foo.put("double-key", 99);
   await foo.close();
+  assertMigrations({ imported: 1 });
   // Recreate the state of an interrupted cleanup after a committed migration.
   await restoreLegacyFile(dir);
   foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
@@ -62,6 +73,7 @@ add_task(async function completedMigrationDoesNotResurrectData() {
   Assert.equal(await foo.get("double-key"), 99);
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
   await foo.close();
+  assertMigrations({ already_imported: 1 });
 });
 
 add_task(async function failedMigrationOpensAndRetries() {
@@ -82,6 +94,7 @@ add_task(async function failedMigrationOpensAndRetries() {
   await foo.put("double-key", 1);
   await foo.close();
   Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
+  assertMigrations({ failed: 1 });
   sql = await Sqlite.openConnection({ path });
   Assert.equal(
     (
@@ -102,6 +115,7 @@ add_task(async function failedMigrationOpensAndRetries() {
   );
   await foo.close();
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
+  assertMigrations({ imported: 1 });
 });
 
 add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
@@ -129,10 +143,29 @@ add_task(async function incompleteCheckpointKeepsLegacyFileUntilNextOpen() {
   Assert.ok(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin")));
   await foo.delete("bool-key");
   await foo.close();
+  assertMigrations({ checkpoint_incomplete: 1 });
   release();
   await sql.close();
   foo = await SQLiteKeyValueService.getOrCreate(dir, "foo");
   Assert.equal(await foo.get("bool-key"), null);
   Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "data.safe.bin"))));
   await foo.close();
+  assertMigrations({ already_imported: 1 });
 });
+
+add_task(
+  { skip_if: () => mozinfo.os == "win" },
+  async function unreadableLegacyFileRejectsOpen() {
+    const dir = await makeDir("unreadable");
+    await restoreLegacyFile(dir);
+    const file = PathUtils.join(dir, "data.safe.bin");
+    await IOUtils.setPermissions(file, 0o000);
+    await Assert.rejects(
+      SQLiteKeyValueService.getOrCreate(dir, "foo"),
+      /PermissionDenied/
+    );
+    await IOUtils.setPermissions(file, 0o600);
+    Assert.ok(await IOUtils.exists(file));
+    assertMigrations({ failed: 1 });
+  }
+);
