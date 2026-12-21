@@ -7,6 +7,10 @@ const { FirefoxLabs } = ChromeUtils.importESModule(
   "resource://nimbus/FirefoxLabs.sys.mjs"
 );
 
+const { MatchStatus } = ChromeUtils.importESModule(
+  "resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"
+);
+
 const ROLLOUTS_ENABLED_PREF = "nimbus.rollouts.enabled";
 const STUDIES_ENABLED_PREF = "app.shield.optoutstudies.enabled";
 const UPLOAD_ENABLED_PREF = "datareporting.healthreport.uploadEnabled";
@@ -393,6 +397,34 @@ add_task(async function test_unenroll_individualOptOut_statusTelemetry() {
         slug: "foo",
       },
     ]
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_onRecipe_inactiveEnrollment_recordsStatus() {
+  const { sandbox, manager, cleanup } = await setupTest();
+
+  const recipe = NimbusTestUtils.factories.recipe.withFeatureConfig("foo", {
+    featureId: "testFeature",
+  });
+  await manager.enroll(recipe, "test");
+  manager.unenroll("foo", { reason: "individual-opt-out" });
+
+  const recordStatus = sandbox.spy(manager.store._db, "recordEnrollmentStatus");
+
+  await manager.onRecipe(recipe, "test", {
+    ok: true,
+    status: MatchStatus.TARGETING_AND_BUCKETING,
+  });
+
+  Assert.ok(
+    recordStatus.calledOnceWithExactly("foo", {
+      branch: "control",
+      status: "Disqualified",
+      reason: "OptOut",
+    }),
+    "Status of the inactive enrollment is recorded again"
   );
 
   await cleanup();
