@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/cargo_crate.gni")
+import("//build/rust/cargo_crate.gni")
 
 cargo_crate("target1") {
   crate_name = "test_rlib_crate"
