@@ -3939,6 +3939,17 @@ inline size_t MozJemalloc::malloc_good_size(size_t aSize) {
   return aSize;
 }
 
+inline size_t MozJemalloc::malloc_good_buffer_size(size_t aSize) {
+  size_t size = malloc_good_size(aSize);
+  // A huge allocation reserves whole chunks for its size plus a trailing guard
+  // page. Ending on a chunk boundary would reserve an extra chunk just for the
+  // guard page, so give up the last page of the buffer instead.
+  if (size > gMaxLargeClass && size == CHUNK_CEILING(size)) {
+    size -= gRealPageSize;
+  }
+  return size;
+}
+
 inline size_t MozJemalloc::malloc_usable_size(usable_ptr_t aPtr) {
 #ifdef MOZ_PHC
   if (phc::FastIsPHCPtr(aPtr)) {
