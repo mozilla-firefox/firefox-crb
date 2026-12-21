@@ -9,12 +9,12 @@
 import("//third_party/libaom/options.gni")
 import("../webrtc.gni")
 if (is_ios) {
-  import("//chromium/build/config/apple/mobile_config.gni")
-  import("//chromium/build/config/ios/ios_sdk.gni")
-  import("//chromium/build/config/ios/rules.gni")
+  import("//build/config/apple/mobile_config.gni")
+  import("//build/config/ios/ios_sdk.gni")
+  import("//build/config/ios/rules.gni")
 }
 if (is_mac) {
-  import("//chromium/build/config/mac/rules.gni")
+  import("//build/config/mac/rules.gni")
 }
 
 rtc_library("media_constraints") {
@@ -56,7 +56,7 @@ if (is_ios || is_mac) {
     ]
 
     if (use_clang_coverage) {
-      configs = [ "//chromium/build/config/coverage:default_coverage" ]
+      configs = [ "//build/config/coverage:default_coverage" ]
     }
   }
 
@@ -1297,7 +1297,7 @@ if (is_ios || is_mac) {
           }
 
           public_deps = [
-            "//chromium/build/config/ios:xctest",
+            "//build/config/ios:xctest",
             "//third_party/ocmock",
           ]
         }
