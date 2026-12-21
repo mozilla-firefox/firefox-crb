@@ -28,6 +28,9 @@ const SHARED_DATA_IS_BROWSER_AUTOMATION_KEY =
 
 const PREF_DYNAMIC_START_ENABLED = "remote.experimental.dynamicstart.enabled";
 
+// Test-only: observer topic at which the application quits itself.
+const PREF_TEST_QUIT_ON_TOPIC = "marionette.test.quit-on-topic";
+
 // Locked by the DisableDeveloperTools enterprise policy.
 const PREF_POLICY_DISABLED = "remote.policy.disabled";
 
@@ -153,6 +156,7 @@ class MarionetteParentProcess {
     switch (topic) {
       case "profile-after-change":
         Services.obs.addObserver(this, "command-line-startup");
+        this.#quitOnTestTopic();
         break;
 
       // In safe mode the command line handlers are getting parsed after the
@@ -265,6 +269,28 @@ class MarionetteParentProcess {
       case "xpcom-shutdown-threads":
         Services.obs.removeObserver(this, topic);
         break;
+    }
+  }
+
+  /**
+   * Force the application to quit when the observer notification given by
+   * the `marionette.test.quit-on-topic` preference is received. This allows
+   * tests to simulate a shutdown at a specific phase of the startup.
+   */
+  #quitOnTestTopic() {
+    const topic = Services.prefs.getStringPref(PREF_TEST_QUIT_ON_TOPIC, "");
+    if (!topic) {
+      return;
+    }
+
+    const quit = () => Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
+
+    // Observers added during a notification are not guaranteed to be called
+    // for that very notification.
+    if (topic == "profile-after-change") {
+      quit();
+    } else {
+      Services.obs.addObserver({ observe: quit }, topic);
     }
   }
 
