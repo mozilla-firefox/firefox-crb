@@ -16,7 +16,11 @@ add_setup(async function () {
 add_task(async function test_signed_out_shows_prompt() {
   setSignedIn(false);
   const panel = await openWidgetsSidebar();
-  is(SidebarController.currentID, WIDGETS_VIEW, "Widget Studio is open");
+  is(
+    SidebarController.currentID,
+    WIDGETS_VIEW,
+    "The Custom Widgets sidebar is open"
+  );
   await panel.updateComplete;
   const prompt = panel.shadowRoot.querySelector("#sign-in-prompt");
   ok(prompt, "The sign-in prompt is shown");

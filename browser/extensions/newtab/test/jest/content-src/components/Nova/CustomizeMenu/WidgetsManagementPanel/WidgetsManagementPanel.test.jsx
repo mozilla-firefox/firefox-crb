@@ -937,18 +937,18 @@ describe("<WidgetsManagementPanel>", () => {
     const WITH_GENERATED_WIDGET = {
       ExtensionWidgets: { [GENERATED_WIDGET.id]: GENERATED_WIDGET },
     };
-    const AVAILABLE = { widgetStudioAvailable: true };
+    const AVAILABLE = { customWidgetsAvailable: true };
 
     it.each([
       ["no custom widget", {}],
       ["a custom widget", WITH_GENERATED_WIDGET],
     ])(
-      "renders no entry without widgetStudioAvailable and with %s",
+      "renders no entry without customWidgetsAvailable and with %s",
       async (_label, state) => {
         const { container } = await renderPanel({}, {}, state);
 
         expect(
-          container.querySelector(".widget-studio-cta")
+          container.querySelector(".custom-widgets-cta")
         ).not.toBeInTheDocument();
         expect(
           container.querySelector(".custom-widgets-section")
@@ -958,7 +958,7 @@ describe("<WidgetsManagementPanel>", () => {
 
     it("renders the call to action when there are no custom widgets", async () => {
       const { container } = await renderPanel({}, AVAILABLE);
-      const cta = container.querySelector(".widget-studio-cta");
+      const cta = container.querySelector(".custom-widgets-cta");
 
       expect(cta.querySelector("img")).toHaveAttribute(
         "src",
@@ -994,7 +994,7 @@ describe("<WidgetsManagementPanel>", () => {
         "newtab-widget-manage-custom-widgets-button"
       );
       expect(
-        container.querySelector(".widget-studio-cta")
+        container.querySelector(".custom-widgets-cta")
       ).not.toBeInTheDocument();
     });
 
@@ -1005,12 +1005,16 @@ describe("<WidgetsManagementPanel>", () => {
         },
       });
 
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
+      expect(
+        container.querySelector(".custom-widgets-cta")
+      ).toBeInTheDocument();
     });
 
     it("swaps the entry when the first custom widget appears", async () => {
       const { container, store } = await renderPanel({}, AVAILABLE);
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
+      expect(
+        container.querySelector(".custom-widgets-cta")
+      ).toBeInTheDocument();
 
       act(() => {
         store.dispatch({
@@ -1020,7 +1024,7 @@ describe("<WidgetsManagementPanel>", () => {
       });
 
       expect(
-        container.querySelector(".widget-studio-cta")
+        container.querySelector(".custom-widgets-cta")
       ).not.toBeInTheDocument();
       expect(
         container.querySelector(".custom-widgets-section")
@@ -1028,7 +1032,7 @@ describe("<WidgetsManagementPanel>", () => {
     });
 
     it.each([
-      [".widget-studio-cta moz-button", {}, "create_widget"],
+      [".custom-widgets-cta moz-button", {}, "create_widget"],
       [
         ".custom-widgets-section moz-box-button",
         WITH_GENERATED_WIDGET,
@@ -1054,26 +1058,28 @@ describe("<WidgetsManagementPanel>", () => {
             ([action]) => action.type === at.TELEMETRY_USER_EVENT
           )
         ).toHaveLength(1);
-        expect(dispatchedAction(store, at.OPEN_WIDGET_STUDIO)).toEqual(
-          ac.OnlyToMain({ type: at.OPEN_WIDGET_STUDIO })
+        expect(dispatchedAction(store, at.OPEN_CUSTOM_WIDGETS_SIDEBAR)).toEqual(
+          ac.OnlyToMain({ type: at.OPEN_CUSTOM_WIDGETS_SIDEBAR })
         );
         expect(onClose).toHaveBeenCalledTimes(1);
       }
     );
 
-    it("hides the entry when widgetStudioAvailable turns false", async () => {
+    it("hides the entry when customWidgetsAvailable turns false", async () => {
       const { container, store } = await renderPanel({}, AVAILABLE);
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
+      expect(
+        container.querySelector(".custom-widgets-cta")
+      ).toBeInTheDocument();
 
       act(() => {
         store.dispatch({
           type: at.PREF_CHANGED,
-          data: { name: "widgetStudioAvailable", value: false },
+          data: { name: "customWidgetsAvailable", value: false },
         });
       });
 
       expect(
-        container.querySelector(".widget-studio-cta")
+        container.querySelector(".custom-widgets-cta")
       ).not.toBeInTheDocument();
     });
   });

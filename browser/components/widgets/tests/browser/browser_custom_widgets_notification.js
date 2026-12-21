@@ -126,9 +126,8 @@ add_task(async function test_failure_notification_opens_sidebar() {
   listener.observe(null, "alertclickcallback", null);
   await focused;
   is(SidebarController.currentID, WIDGETS_VIEW, "Custom Widgets sidebar open");
-  let panel = SidebarController.browser.contentDocument.querySelector(
-    "sidebar-widget-studio"
-  );
+  let panel =
+    SidebarController.browser.contentDocument.querySelector("sidebar-widgets");
   await waitForSignInStatus(panel);
   let { placeholder } = panel;
   ok(placeholder, "Error placeholder shown");

@@ -5653,8 +5653,8 @@ linkPreviews:
 
 generatedWidgets:
   description: >-
-    Custom widgets: lets users create widgets from a prompt with AI and shows
-    the Widget Studio panel in the sidebar.
+    Custom widgets: lets users create widgets from a prompt with AI and makes
+    the Custom Widgets sidebar available.
   owner: fchasen@mozilla.com
   hasExposure: false
   variables:
@@ -5664,7 +5664,7 @@ generatedWidgets:
         branch: user
         pref: browser.widgets.generated.enabled
       description: >-
-        If true, shows the Widget Studio panel in the sidebar and lets users
+        If true, makes the Custom Widgets sidebar available and lets users
         create widgets.
 
 resourceMonitor:

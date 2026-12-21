@@ -549,7 +549,7 @@ function Widgets({ widgetIds, placement }) {
         button: "widgets_header_create_widget",
       })
     );
-    dispatch(ac.OnlyToMain({ type: at.OPEN_WIDGET_STUDIO }));
+    dispatch(ac.OnlyToMain({ type: at.OPEN_CUSTOM_WIDGETS_SIDEBAR }));
   }
 
   function toggleRowExpanded() {
@@ -687,7 +687,7 @@ function Widgets({ widgetIds, placement }) {
             onClick={handleManageWidgetsClick}
           />
         ) : null}
-        {prefs.widgetStudioAvailable ? (
+        {prefs.customWidgetsAvailable ? (
           <moz-button
             id="create-widget-button"
             type="primary"

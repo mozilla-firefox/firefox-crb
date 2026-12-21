@@ -454,7 +454,7 @@ export class PlacesFeed {
         this.openLink(action, action.data.where);
         break;
       }
-      case at.OPEN_WIDGET_STUDIO:
+      case at.OPEN_CUSTOM_WIDGETS_SIDEBAR:
         action._target.window.SidebarController.show("viewWidgetsSidebar");
         break;
     }
