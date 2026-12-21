@@ -1,0 +1,18 @@
+{
+  "label": "aca-prod.accela.com",
+  "bugs": {
+    "2107426": {
+      "issue": "broken-scrolling",
+      "matches": ["*://aca-prod.accela.com/OAKLAND/*"]
+    }
+  },
+  "interventions": [
+    {
+      "platforms": ["all"],
+      "content_scripts": {
+        "all_frames": true,
+        "js": ["remove_firefox_from_useragent.js"]
+      }
+    }
+  ]
+}
