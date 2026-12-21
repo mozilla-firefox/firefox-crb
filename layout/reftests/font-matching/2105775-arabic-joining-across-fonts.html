@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ur">
+<meta charset="utf-8">
+<style>
+/* The same font split into two faces by unicode-range, so the Urdu letters
+   in U+06A9-06FF are rendered by a different font than the base Arabic
+   letters, but should still join with them. */
+@font-face {
+  font-family: split;
+  src: url(../fonts/dejavu-sans/DejaVuSans.ttf);
+  unicode-range: U+0000-06A8;
+}
+@font-face {
+  font-family: split;
+  src: url(../fonts/dejavu-sans/DejaVuSans.ttf?urdu);
+  unicode-range: U+06A9-06FF;
+}
+body {
+  font: 48px split;
+  font-kerning: none;
+}
+</style>
+<p>بھی سکس ھب</p>

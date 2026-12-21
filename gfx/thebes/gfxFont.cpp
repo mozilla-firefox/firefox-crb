@@ -3789,6 +3789,7 @@ bool gfxFont::ShapeFragmentWithoutWordCache(const T* aText, uint32_t aOffset,
   aTextRun->SetupClusterBoundaries(aOffset, aText, aLength);
 
   bool ok = true;
+  ShapingParams fragParams = aParams;
 
   while (ok && aLength > 0) {
     uint32_t fragLen = aLength;
@@ -3818,8 +3819,10 @@ bool gfxFont::ShapeFragmentWithoutWordCache(const T* aText, uint32_t aOffset,
       }
     }
 
-    ok = ShapeText(aText, TextEncodingFor<T>, aOffset, fragLen, aParams,
+    fragParams.mContextAfter = fragLen == aLength ? aParams.mContextAfter : 0;
+    ok = ShapeText(aText, TextEncodingFor<T>, aOffset, fragLen, fragParams,
                    aTextRun);
+    fragParams.mContextBefore = 0;
 
     aText += fragLen;
     aOffset += fragLen;
@@ -3845,6 +3848,8 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
                                         gfxTextRun* aTextRun) {
   uint32_t fragStart = 0;
   bool ok = true;
+  ShapingParams noContextParams = aParams;
+  noContextParams.mContextBefore = noContextParams.mContextAfter = 0;
 
   for (uint32_t i = 0; ok; ++i) {
     T ch = (i < aLength) ? aText[i] : '\n';
@@ -3857,8 +3862,15 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
     }
 
     if (length > 0) {
+      ShapingParams fragParams = noContextParams;
+      if (fragStart == 0) {
+        fragParams.mContextBefore = aParams.mContextBefore;
+      }
+      if (i == aLength) {
+        fragParams.mContextAfter = aParams.mContextAfter;
+      }
       ok = ShapeFragmentWithoutWordCache(aText + fragStart, aOffset + fragStart,
-                                         length, aParams, aTextRun);
+                                         length, fragParams, aTextRun);
     }
 
     if (i == aLength) {
@@ -3878,8 +3890,8 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
                !(aTextRun->GetFlags() &
                  gfx::ShapedTextFlags::TEXT_HIDE_CONTROL_CHARACTERS)) {
       if (GetFontEntry()->IsUserFont() && HasCharacter(ch)) {
-        ShapeFragmentWithoutWordCache(aText + i, aOffset + i, 1, aParams,
-                                      aTextRun);
+        ShapeFragmentWithoutWordCache(aText + i, aOffset + i, 1,
+                                      noContextParams, aTextRun);
       } else {
         aTextRun->SetMissingGlyph(aOffset + i, ch, this);
       }
@@ -3896,6 +3908,75 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
 #else
 #  define TEXT_PERF_INCR(tp, m)
 #endif
+
+// Scripts whose shaping uses Arabic-style cursive joining, which depends on
+// the characters on either side of a run.
+static bool ScriptHasCursiveJoining(intl::Script aScript) {
+  switch (aScript) {
+    case intl::Script::ADLAM:
+    case intl::Script::ARABIC:
+    case intl::Script::CHORASMIAN:
+    case intl::Script::HANIFI_ROHINGYA:
+    case intl::Script::MANDAIC:
+    case intl::Script::MANICHAEAN:
+    case intl::Script::MONGOLIAN:
+    case intl::Script::NKO:
+    case intl::Script::OLD_UYGHUR:
+    case intl::Script::PHAGS_PA:
+    case intl::Script::PSALTER_PAHLAVI:
+    case intl::Script::SOGDIAN:
+    case intl::Script::SYRIAC:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Whether the text adjacent to a font run can affect the joining forms of the
+// run, which is the only way that context affects shaping of cursive-joining
+// scripts.  aText is the character next to the run; up to aLength code units
+// are read away from the run (backwards if aBefore), skipping transparent
+// characters as far as HarfBuzz looks for context.  Any preceding joining
+// character counts, as a right-joining one still selects the final forms of
+// Syriac Alaph.
+template <typename T>
+static bool AdjacentTextAffectsJoining(const T* aText, uint32_t aLength,
+                                       bool aBefore) {
+  if constexpr (sizeof(T) == sizeof(uint8_t)) {
+    return false;
+  } else {
+    constexpr uint32_t kHarfBuzzContextLength = 5;
+    int32_t step = aBefore ? -1 : 1;
+    for (uint32_t i = 0, n = 0; i < aLength && n < kHarfBuzzContextLength;
+         ++i, ++n) {
+      uint32_t ch = aText[step * int32_t(i)];
+      if (i + 1 < aLength) {
+        char16_t next = aText[step * int32_t(i + 1)];
+        if (aBefore && IsSurrogatePair(next, ch)) {
+          ch = SurrogateToUCS4(next, ch);
+          ++i;
+        } else if (!aBefore && IsSurrogatePair(ch, next)) {
+          ch = SurrogateToUCS4(ch, next);
+          ++i;
+        }
+      }
+      switch (intl::UnicodeProperties::GetIntPropertyValue(
+          ch, intl::UnicodeProperties::IntProperty::JoiningType)) {
+        case U_JT_TRANSPARENT:
+          continue;
+        case U_JT_JOIN_CAUSING:
+        case U_JT_DUAL_JOINING:
+        case U_JT_RIGHT_JOINING:
+          return true;
+        case U_JT_LEFT_JOINING:
+          return aBefore;
+        default:
+          return false;
+      }
+    }
+    return false;
+  }
+}
 
 inline static bool IsChar8Bit(uint8_t /*aCh*/) { return true; }
 inline static bool IsChar8Bit(char16_t aCh) { return aCh < 0x100; }
@@ -3919,7 +4000,8 @@ bool gfxFont::SplitAndInitTextRun(
     const T* aString,    // text for this font run
     uint32_t aRunStart,  // position in the textrun
     uint32_t aRunLength, Script aRunScript, nsAtom* aLanguage,
-    ShapedTextFlags aOrientation) {
+    ShapedTextFlags aOrientation, uint32_t aContextBefore,
+    uint32_t aContextAfter) {
   if (aRunLength == 0) {
     return true;
   }
@@ -3950,6 +4032,22 @@ bool gfxFont::SplitAndInitTextRun(
   bool vertical = aOrientation == ShapedTextFlags::TEXT_ORIENT_VERTICAL_UPRIGHT;
   const ShapingParams params{aLanguage, aRunScript, vertical, rounding};
 
+  // Cursive joining needs to see the adjacent characters of neighboring font
+  // runs.  Words that take context are shaped without the word cache, as the
+  // result depends on more than the word's own text.
+  uint32_t contextBefore = 0;
+  uint32_t contextAfter = 0;
+  if (ScriptHasCursiveJoining(aRunScript)) {
+    if (aContextBefore &&
+        AdjacentTextAffectsJoining(aString - 1, aContextBefore, true)) {
+      contextBefore = aContextBefore;
+    }
+    if (AdjacentTextAffectsJoining(aString + aRunLength, aContextAfter,
+                                   false)) {
+      contextAfter = aContextAfter;
+    }
+  }
+
   // If spaces can participate in shaping (e.g. within lookups for automatic
   // fractions), need to shape without using the word cache which segments
   // textruns on space boundaries. Word cache can be used if the textrun
@@ -3966,8 +4064,11 @@ bool gfxFont::SplitAndInitTextRun(
   if (canParticipate) {
     if (aRunLength > wordCacheCharLimit || HasSpaces(aString, aRunLength)) {
       TEXT_PERF_INCR(tp, wordCacheSpaceRules);
-      return ShapeTextWithoutWordCache(aString, aRunStart, aRunLength, params,
-                                       aTextRun);
+      ShapingParams runParams = params;
+      runParams.mContextBefore = contextBefore;
+      runParams.mContextAfter = contextAfter;
+      return ShapeTextWithoutWordCache(aString, aRunStart, aRunLength,
+                                       runParams, aTextRun);
     }
   }
 
@@ -4008,12 +4109,25 @@ bool gfxFont::SplitAndInitTextRun(
 
     // We've decided to break here (i.e. we're at the end of a "word");
     // shape the word and add it to the textrun.
-    // For words longer than the limit, we don't use the
-    // font's word cache but just shape directly into the textrun.
-    if (length > wordCacheCharLimit) {
-      TEXT_PERF_INCR(tp, wordCacheLong);
-      bool ok = ShapeFragmentWithoutWordCache(
-          aString + wordStart, aRunStart + wordStart, length, params, aTextRun);
+    // For words longer than the limit, or that need context from adjacent
+    // runs, we don't use the font's word cache but just shape directly into
+    // the textrun.
+    ShapingParams wordParams = params;
+    if (wordStart == 0) {
+      wordParams.mContextBefore = contextBefore;
+    }
+    if (i == aRunLength) {
+      wordParams.mContextAfter = contextAfter;
+    }
+    bool hasContext =
+        length > 0 && (wordParams.mContextBefore || wordParams.mContextAfter);
+    if (length > wordCacheCharLimit || hasContext) {
+      if (length > wordCacheCharLimit) {
+        TEXT_PERF_INCR(tp, wordCacheLong);
+      }
+      bool ok = ShapeFragmentWithoutWordCache(aString + wordStart,
+                                              aRunStart + wordStart, length,
+                                              wordParams, aTextRun);
       if (!ok) {
         return false;
       }
@@ -4110,11 +4224,13 @@ bool gfxFont::SplitAndInitTextRun(
 template bool gfxFont::SplitAndInitTextRun(
     DrawTarget* aDrawTarget, gfxTextRun* aTextRun, const uint8_t* aString,
     uint32_t aRunStart, uint32_t aRunLength, Script aRunScript,
-    nsAtom* aLanguage, ShapedTextFlags aOrientation);
+    nsAtom* aLanguage, ShapedTextFlags aOrientation, uint32_t aContextBefore,
+    uint32_t aContextAfter);
 template bool gfxFont::SplitAndInitTextRun(
     DrawTarget* aDrawTarget, gfxTextRun* aTextRun, const char16_t* aString,
     uint32_t aRunStart, uint32_t aRunLength, Script aRunScript,
-    nsAtom* aLanguage, ShapedTextFlags aOrientation);
+    nsAtom* aLanguage, ShapedTextFlags aOrientation, uint32_t aContextBefore,
+    uint32_t aContextAfter);
 
 template <>
 bool gfxFont::InitFakeSmallCapsRun(

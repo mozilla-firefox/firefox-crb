@@ -684,13 +684,18 @@ class gfxFontShaper {
 
   enum class RoundingFlags : uint8_t { kRoundX = 0x01, kRoundY = 0x02 };
 
-  // Per-run parameters that are passed unchanged through the shaping calls.
+  // Per-run parameters that are passed through the shaping calls.
   // mLanguage may be null, indicating no lang-specific shaping.
+  // mContextBefore/mContextAfter are the number of code units that may be
+  // read before/after the text passed to ShapeText, to provide joining context
+  // from adjacent text that is shaped separately (e.g. with a fallback font).
   struct ShapingParams {
     nsAtom* mLanguage;
     Script mScript;
     bool mVertical;
     RoundingFlags mRounding;
+    uint32_t mContextBefore = 0;
+    uint32_t mContextAfter = 0;
   };
 
   explicit gfxFontShaper(gfxFont* aFont) : mFont(aFont) {
@@ -1975,13 +1980,17 @@ class gfxFont {
 
   // call the (virtual) InitTextRun method to do glyph generation/shaping,
   // limiting the length of text passed by processing the run in multiple
-  // segments if necessary
+  // segments if necessary.
+  // aContextBefore/aContextAfter are the number of code units of text
+  // (shaped with other fonts) that may be read before/after aString.
   template <typename T>
   bool SplitAndInitTextRun(DrawTarget* aDrawTarget, gfxTextRun* aTextRun,
                            const T* aString, uint32_t aRunStart,
                            uint32_t aRunLength, Script aRunScript,
                            nsAtom* aLanguage,
-                           mozilla::gfx::ShapedTextFlags aOrientation);
+                           mozilla::gfx::ShapedTextFlags aOrientation,
+                           uint32_t aContextBefore = 0,
+                           uint32_t aContextAfter = 0);
 
   // Get a ShapedWord representing a single space for use in setting up a
   // gfxTextRun.
