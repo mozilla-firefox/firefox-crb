@@ -3,6 +3,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "chrome/common/ipc_message_utils.h"
+#include "mozilla/ipc/ProtocolUtils.h"
 #include "mozilla/ipc/SharedMemoryCursor.h"
 
 namespace IPC {
@@ -110,9 +111,25 @@ bool MessageBufferReader::ReadBytesInto(void* data, uint32_t len) {
   // If we're serializing using a shared memory region, `shmem_cursor_` will be
   // initialized.
   if (shmem_cursor_) {
-    return shmem_cursor_->Read(data, len);
+    if (!shmem_cursor_->Read(data, len)) {
+      (void)reader_->ReportRecoverableError(ReadError::SharedMemoryMapping);
+      return false;
+    }
+    return true;
   }
   return reader_->ReadBytesInto(data, len);
+}
+
+bool MessageReader::ReportRecoverableError(ReadError aError) {
+  if (!recoverable_errors_allowed_ || !actor_ ||
+      !actor_->CanRecoverFromReadError(message_.type(), aError)) {
+    return false;
+  }
+  // Keep the first error: later ones may be consequences of it.
+  if (error_.isNothing()) {
+    error_.emplace(aError);
+  }
+  return true;
 }
 
 }  // namespace IPC

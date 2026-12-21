@@ -370,6 +370,13 @@ void IProtocol::FatalError(const char* const aErrorMsg) {
   HandleFatalError(aErrorMsg);
 }
 
+void IProtocol::RecoverFromReadError(IPC::Message::msgid_t aType,
+                                     IPC::ReadError aError) {
+  MOZ_CRASH(
+      "CanRecoverFromReadError() returned true, but RecoverFromReadError() "
+      "isn't implemented");
+}
+
 void IProtocol::HandleFatalError(const char* aErrorMsg) {
   if (IProtocol* manager = Manager()) {
     manager->HandleFatalError(aErrorMsg);
