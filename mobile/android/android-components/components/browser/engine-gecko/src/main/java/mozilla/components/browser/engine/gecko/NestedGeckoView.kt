@@ -33,6 +33,12 @@ open class NestedGeckoView(context: Context) : GeckoView(context), NestedScrolli
 
     private var gestureCanReachParent = true
 
+    private var gestureId = 0
+
+    private var gestureActive = false
+
+    private var gestureCancelled = false
+
     /** Represents the initial scroll. */
     enum class InitialScrollDirection {
         NOT_YET,
@@ -124,6 +130,8 @@ open class NestedGeckoView(context: Context) : GeckoView(context), NestedScrolli
                 // would then mean we send stale information to those features from a previous
                 // gesture's result.
                 inputResultDetail = InputResultDetail.newInstance(true)
+                gestureActive = false
+                gestureCancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
                 stopNestedScroll()
 
                 // Allow touch event interception here so that the next ACTION_DOWN event can be properly
@@ -151,7 +159,20 @@ open class NestedGeckoView(context: Context) : GeckoView(context), NestedScrolli
     @VisibleForTesting
     internal fun updateInputResult(event: MotionEvent) {
         val eventAction = event.actionMasked
+        gestureId++
+        gestureActive = true
+        gestureCancelled = false
+        val resultGestureId = gestureId
         superOnTouchEventForDetailResult(event).accept {
+            if (resultGestureId != gestureId) {
+                return@accept
+            } else if (!gestureActive) {
+                if (!gestureCancelled) {
+                    dispatchLateInputResult(it)
+                }
+                return@accept
+            }
+
             // Since the response from APZ is async, we could theoretically have a response
             // which is out of time when we get the ACTION_MOVE events, and we do not want
             // to forward this to the parent pre-emptively.
@@ -197,6 +218,33 @@ open class NestedGeckoView(context: Context) : GeckoView(context), NestedScrolli
 
             startNestedScroll(ViewCompat.SCROLL_AXIS_VERTICAL)
         }
+    }
+
+    /**
+     * Informs the nested scrolling parents about a [result] that arrived after the finger was lifted.
+     *
+     * Starts the nested scroll so that parents can still follow a fling of this gesture or react to the touch being
+     * unhandled, and stops it immediately since no other touch event will. The result is otherwise ignored to not
+     * influence the next gesture.
+     */
+    private fun dispatchLateInputResult(result: PanZoomController.InputResultDetail?) {
+        val handledResult = result?.handledResult()
+        if (
+            handledResult != PanZoomController.INPUT_RESULT_HANDLED &&
+                handledResult != PanZoomController.INPUT_RESULT_UNHANDLED
+        ) {
+            return
+        }
+
+        inputResultDetail =
+            inputResultDetail.copy(
+                handledResult,
+                result.scrollableDirections(),
+                result.overscrollDirections(),
+            )
+        startNestedScroll(ViewCompat.SCROLL_AXIS_VERTICAL)
+        inputResultDetail = InputResultDetail.newInstance(true)
+        stopNestedScroll()
     }
 
     @VisibleForTesting
