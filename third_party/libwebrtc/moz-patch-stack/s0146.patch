@@ -14,7 +14,7 @@ index 19ab1af662..0d00c8d612 100644
 +++ b/.gn
 @@ -15,8 +15,9 @@ import("//build/strict_deps_failures.gni")
  # The location of the build configuration file.
- buildconfig = "//chromium/build/config/BUILDCONFIG.gn"
+ buildconfig = "//build/config/BUILDCONFIG.gn"
  
 -# The hermetic Python interpreter to use by default.
 -script_executable = "//third_party/cpython3/host/bin/python3"
