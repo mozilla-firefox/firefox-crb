@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import mozilla.components.browser.state.action.EngineAction
+import mozilla.components.browser.state.action.LastAccessAction
 import mozilla.components.browser.state.helper.Target
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.state.store.BrowserStore
@@ -44,7 +45,8 @@ fun WebContent(
 /**
  * Composes the [EngineView] of [state] and renders the web content of the [target] from the [store] on it. Releases the
  * [EngineView] when there is no tab, the tab has crashed, or the lifecycle is below [Lifecycle.State.STARTED], and
- * renders the tab again when the lifecycle starts.
+ * renders the tab again when the lifecycle starts. Updates the tab's last access time when rendering it and its last
+ * visible time when it stops showing it.
  *
  * @param state The [WebContentState] of where and how the tab is rendered.
  * @param store The [BrowserStore] holding the tab state.
@@ -96,6 +98,7 @@ fun WebContent(
         onStopOrDispose {
             // After a change of state, the view of the new state already took over.
             if (shownView.view == null || shownView.view === state.engineView) {
+                stampLastVisibleAt(currentStore, shownView)
                 shownView.released = true
                 state.engineView.release()
             }
@@ -120,6 +123,9 @@ private class ShownView {
     /** The [EngineView] the tab was last rendered on or released from. */
     var view: EngineView? = null
 
+    /** The id of the tab rendered on [view], or `null` when none is. */
+    var tabId: String? = null
+
     /**
      * Whether [view] was released and must render the tab again when the lifecycle starts. Not set before the first
      * `update` of the [AndroidView], which renders the tab: it can run after the lifecycle effect.
@@ -136,11 +142,13 @@ private fun renderTab(
 ) {
     val previousView = shownView.view
     if (previousView != null && previousView !== engineView) {
-        // The state changed: a session can be shown by one view at a time.
+        // The state changed: a session can be shown by one view at a time. The tab stays visible if the new view
+        // renders it too, so its last visible time is only updated when another tab is rendered.
         previousView.release()
     }
     shownView.view = engineView
     if (tab == null || tab.engineState.crashed || !isStarted) {
+        stampLastVisibleAt(store, shownView)
         shownView.released = true
         engineView.release()
     } else {
@@ -152,7 +160,19 @@ private fun renderTab(
             // method will get invoked again.
             store.dispatch(EngineAction.CreateEngineSessionAction(tab.id))
         } else {
+            if (tab.id != shownView.tabId) {
+                stampLastVisibleAt(store, shownView)
+            }
+            store.dispatch(LastAccessAction.UpdateLastAccessAction(tab.id, System.currentTimeMillis()))
+            shownView.tabId = tab.id
             engineView.render(session)
         }
+    }
+}
+
+private fun stampLastVisibleAt(store: BrowserStore, shownView: ShownView) {
+    shownView.tabId?.let { id ->
+        store.dispatch(LastAccessAction.UpdateLastVisibleAtAction(id, System.currentTimeMillis()))
+        shownView.tabId = null
     }
 }
