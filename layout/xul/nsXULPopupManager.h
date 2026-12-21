@@ -395,6 +395,7 @@ class nsXULPopupManager final : public nsIDOMEventListener,
   uint32_t GetSubmenuWidgetChain(nsTArray<nsIWidget*>* aWidgetChain) override;
   nsIWidget* GetRollupWidget() override;
   bool RollupNativeMenu() override;
+  void OnRollupBlockedMouseUp() override;
 
   MOZ_CAN_RUN_SCRIPT_BOUNDARY bool RollupTooltips();
 
@@ -914,6 +915,10 @@ class nsXULPopupManager final : public nsIDOMEventListener,
 
   // Information about the popup that is currently firing a popupshowing event.
   const PendingPopup* mPendingPopup;
+
+  // Whether the last rollup made the anchor :active because the mousedown on
+  // it was consumed.
+  bool mRollupActivatedAnchor = false;
 
   // If a popup is displayed as a native menu, this is non-null while the
   // native menu is open.
