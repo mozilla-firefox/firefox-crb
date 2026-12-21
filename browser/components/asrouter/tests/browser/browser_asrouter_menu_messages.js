@@ -612,6 +612,118 @@ add_task(async function test_show_default_cta_message() {
 });
 
 /**
+ * Tests that the primary button is optional for layouts with a close button,
+ * and that a simple layout message without one is not shown.
+ */
+add_task(async function test_optional_primary_button() {
+  for (let layout of ["column", "row", "split"]) {
+    let sandbox = sinon.createSandbox();
+    let msg = buildDefaultCtaMessage({
+      id: `TEST_NO_BUTTON_${layout}`,
+      layout,
+    });
+    delete msg.content.primaryActionText;
+    delete msg.content.primaryAction;
+
+    await withTestMessage(sandbox, msg, async () => {
+      await reopenMenuSource(
+        MenuMessage.SOURCES.APP_MENU,
+        msg,
+        window,
+        async msgElement => {
+          Assert.ok(
+            !msgElement.primaryButton,
+            `No primary button rendered in ${layout} layout.`
+          );
+          Assert.ok(
+            BrowserTestUtils.isVisible(msgElement.closeButton),
+            `Close button is visible in ${layout} layout.`
+          );
+        }
+      );
+    });
+    sandbox.restore();
+  }
+
+  let sandbox = sinon.createSandbox();
+  let simpleMsg = buildDefaultCtaMessage({
+    id: "TEST_NO_BUTTON_simple",
+    layout: "simple",
+  });
+  delete simpleMsg.content.primaryActionText;
+
+  await withTestMessage(sandbox, simpleMsg, async () => {
+    await reopenMenuSource(MenuMessage.SOURCES.APP_MENU, null);
+  });
+  sandbox.restore();
+});
+
+/**
+ * Tests that the message-bar layout renders the message as a moz-message-bar
+ * of the messageBarType, with the primary button in its actions, and that
+ * dismissing it closes the message.
+ */
+add_task(async function test_message_bar_layout() {
+  let sandbox = sinon.createSandbox();
+  let msg = buildDefaultCtaMessage({
+    id: "TEST_MESSAGE_BAR",
+    layout: "message-bar",
+  });
+  msg.content.messageBarType = "success";
+  msg.content.closeAction = { type: "CANCEL" };
+  delete msg.content.logoURL;
+  sandbox.spy(SpecialMessageActions, "handleAction");
+
+  await withTestMessage(sandbox, msg, async () => {
+    await reopenMenuSource(
+      MenuMessage.SOURCES.APP_MENU,
+      msg,
+      window,
+      async msgElement => {
+        let messageBar = msgElement.shadowRoot.querySelector("moz-message-bar");
+        Assert.ok(messageBar, "A moz-message-bar is rendered.");
+        Assert.ok(
+          !msgElement.shadowRoot.querySelector("#container"),
+          "The card container isn't rendered."
+        );
+        Assert.equal(messageBar.type, "success", "Message bar type is set.");
+        Assert.equal(
+          messageBar.heading,
+          msg.content.primaryText,
+          "Primary text is the message bar heading."
+        );
+        Assert.equal(
+          messageBar.message,
+          msg.content.secondaryText,
+          "Secondary text is the message bar message."
+        );
+        Assert.ok(messageBar.dismissable, "Message bar is dismissable.");
+        Assert.equal(
+          msgElement.primaryButton?.slot,
+          "actions",
+          "Primary button is in the message bar actions."
+        );
+
+        await messageBar.updateComplete;
+        messageBar.closeButton.click();
+        Assert.ok(
+          !msgElement.isConnected,
+          "Dismissing the message bar removes the message."
+        );
+        Assert.ok(
+          SpecialMessageActions.handleAction.calledWith(
+            msg.content.closeAction,
+            gBrowser.selectedBrowser
+          ),
+          "Dismissing the message bar runs the close action."
+        );
+      }
+    );
+  });
+  sandbox.restore();
+});
+
+/**
  * Tests that a registered MenuMessage of type fxa_cta will cause an
  * menu-message element to appear in the menu sources for all newly
  * opened windows - and that, once blocked, will disappear from all menu
@@ -892,5 +1004,127 @@ add_task(async function test_default_cta_does_not_replace_fxa_row() {
     );
   });
 
+  sandbox.restore();
+});
+
+/**
+ * Tests that the optional keepUntilHigherPriority and countFirstImpressionOnly
+ * properties work for App Menu messages.
+ */
+add_task(async function test_app_menu_display_options() {
+  let sandbox = sinon.createSandbox();
+  let addImpressionStub = sandbox.stub(ASRouter, "addImpression");
+  const browser = gBrowser.selectedBrowser;
+  const source = MenuMessage.SOURCES.APP_MENU;
+  const trigger = { id: "menuOpened", context: { source } };
+  const shownMessageId = () =>
+    PanelUI.mainView.getAttribute(
+      MenuMessage.SHOWING_SET_TO_DEFAULT_MENU_MESSAGE_ATTR
+    );
+
+  let kept = { ...buildDefaultCtaMessage({ id: "TEST_KEPT" }), priority: 1 };
+  kept.content.keepUntilHigherPriority = true;
+  kept.content.countFirstImpressionOnly = true;
+  let lower = { ...buildDefaultCtaMessage({ id: "TEST_LOWER" }), priority: 0 };
+  let higher = {
+    ...buildDefaultCtaMessage({ id: "TEST_HIGHER" }),
+    priority: 2,
+  };
+
+  await MenuMessage.showMenuMessage(browser, kept, trigger);
+  Assert.equal(shownMessageId(), kept.id, "First message is shown.");
+
+  MenuMessage.recordImpression(document, source);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.calledOnceWith(kept),
+    "countFirstImpressionOnly records a single impression."
+  );
+
+  await MenuMessage.showMenuMessage(browser, lower, trigger);
+  Assert.equal(
+    shownMessageId(),
+    kept.id,
+    "A lower priority message doesn't replace a keepUntilHigherPriority message."
+  );
+
+  await MenuMessage.showMenuMessage(browser, higher, trigger);
+  Assert.equal(
+    shownMessageId(),
+    higher.id,
+    "A higher priority message replaces a keepUntilHigherPriority message."
+  );
+
+  addImpressionStub.resetHistory();
+  MenuMessage.recordImpression(document, source);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.calledTwice,
+    "Without countFirstImpressionOnly every impression is recorded."
+  );
+
+  await MenuMessage.showMenuMessage(browser, lower, trigger);
+  Assert.equal(
+    shownMessageId(),
+    lower.id,
+    "Without keepUntilHigherPriority any new message replaces the current one."
+  );
+
+  MenuMessage.hideAppMenuMessage(browser);
+  sandbox.restore();
+});
+
+/**
+ * Tests that when the App Menu shows before its message element is added, the
+ * impression is only recorded once the element is added while the menu is
+ * still open.
+ */
+add_task(async function test_app_menu_impression_before_render() {
+  let sandbox = sinon.createSandbox();
+  let addImpressionStub = sandbox.stub(ASRouter, "addImpression");
+  let isMenuViewOpenStub = sandbox.stub(MenuMessage, "isMenuViewOpen");
+  const browser = gBrowser.selectedBrowser;
+  const source = MenuMessage.SOURCES.APP_MENU;
+  const trigger = { id: "menuOpened", context: { source } };
+
+  let plain = buildDefaultCtaMessage({ id: "TEST_PENDING_PLAIN" });
+  let once = buildDefaultCtaMessage({ id: "TEST_PENDING_ONCE" });
+  once.content.countFirstImpressionOnly = true;
+
+  MenuMessage.hideAppMenuMessage(browser);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.notCalled,
+    "No impression is recorded before the message element is added."
+  );
+
+  isMenuViewOpenStub.returns(true);
+  await MenuMessage.showMenuMessage(browser, plain, trigger);
+  Assert.ok(
+    addImpressionStub.calledOnceWith(plain),
+    "The impression is recorded once the element is added while the menu is open."
+  );
+
+  addImpressionStub.resetHistory();
+  MenuMessage.hideAppMenuMessage(browser);
+  MenuMessage.recordImpression(document, source);
+  isMenuViewOpenStub.returns(false);
+  await MenuMessage.showMenuMessage(browser, plain, trigger);
+  Assert.ok(
+    addImpressionStub.notCalled,
+    "No impression is recorded if the menu closed before the element was added."
+  );
+
+  MenuMessage.hideAppMenuMessage(browser);
+  MenuMessage.recordImpression(document, source);
+  isMenuViewOpenStub.returns(true);
+  await MenuMessage.showMenuMessage(browser, once, trigger);
+  MenuMessage.recordImpression(document, source);
+  Assert.ok(
+    addImpressionStub.calledOnceWith(once),
+    "countFirstImpressionOnly applies to the impression recorded when the element is added."
+  );
+
+  MenuMessage.hideAppMenuMessage(browser);
   sandbox.restore();
 });

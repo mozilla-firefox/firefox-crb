@@ -12,12 +12,20 @@ export default {
   component: "menu-message",
   argTypes: {
     layout: {
-      options: ["column", "row", "simple", "split"],
+      options: ["column", "row", "simple", "split", "message-bar"],
       control: { type: "select" },
     },
     imagePosition: {
       options: ["start", "end"],
       control: { type: "inline-radio" },
+    },
+    primaryButtonType: {
+      options: ["primary", "default", "destructive"],
+      control: { type: "select" },
+    },
+    messageBarType: {
+      options: ["info", "warning", "success", "error"],
+      control: { type: "select" },
     },
   },
 };
@@ -29,6 +37,7 @@ const Template = ({
   primaryText,
   secondaryText,
   primaryButtonSize,
+  primaryButtonType,
   imageVerticalTopOffset,
   imageVerticalBottomOffset,
   containerVerticalBottomOffset,
@@ -37,15 +46,18 @@ const Template = ({
   imagePosition,
   imageWidth,
   logoWidth,
+  messageBarType,
 }) => html`
   <moz-card style="width: 22.5rem;">
     <menu-message
       buttonText=${buttonText}
       primaryText=${primaryText}
       primaryButtonSize=${primaryButtonSize}
+      primaryButtonType=${primaryButtonType}
       secondaryText=${secondaryText}
       imageURL=${imageURL}
       logoURL=${logoURL}
+      messageBarType=${messageBarType}
       style="
         ${imageVerticalTopOffset !== undefined
         ? `--illustration-margin-block-start-offset: ${imageVerticalTopOffset}px;`
@@ -77,6 +89,7 @@ Default.args = {
     "chrome://browser/content/asrouter/assets/fox-with-box-on-cloud.svg",
   primaryText: "Bounce between devices",
   primaryButtonSize: "default",
+  primaryButtonType: "primary",
   secondaryText:
     "Sync and encrypt your bookmarks, passwords, and more on all your devices.",
   imageVerticalTopOffset: -20,
@@ -100,4 +113,21 @@ Split.args = {
   imagePosition: "end",
   imageWidth: 100,
   imageVerticalTopOffset: 0,
+};
+
+export const NoPrimaryButton = Template.bind({});
+NoPrimaryButton.args = {
+  ...Default.args,
+  buttonText: "",
+};
+
+export const MessageBar = Template.bind({});
+MessageBar.args = {
+  ...Default.args,
+  layout: "message-bar",
+  messageBarType: "success",
+  primaryText: "You’ve got 20 more VPN locations",
+  secondaryText:
+    "Thanks for making Firefox your default. We’ve added more locations you can browse.",
+  buttonText: "",
 };

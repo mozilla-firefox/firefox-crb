@@ -4042,6 +4042,8 @@ pref("browser.ipProtection.features.siteExceptions", true);
 pref("browser.ipProtection.features.siteInclusions", true);
 // Pref to track if the site inclusion prompt has been shown in the VPN panel
 pref("browser.ipProtection.siteInclusionPromptShown", false);
+// Pref to track if the user has ever saved a site inclusion
+pref("browser.ipProtection.hasUsedSiteInclusions", false);
 pref("browser.ipProtection.log", false);
 pref("browser.ipProtection.guardian.endpoint", "https://vpn.mozilla.org/");
 pref("browser.ipProtection.added", false);

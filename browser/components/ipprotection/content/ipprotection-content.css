@@ -32,6 +32,12 @@ ipprotection-status-card {
   }
 }
 
+::slotted(menu-message) {
+  margin-block-start: var(--space-small);
+  margin-inline: 0;
+  margin-block-end: 0;
+}
+
 .vpn-bottom-content {
   display: flex;
   flex-direction: column;
