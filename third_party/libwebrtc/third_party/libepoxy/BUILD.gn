@@ -15,7 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import("../../webrtc.gni")
+import("//libwebrtc/webrtc.gni")
 
 config("libepoxy_include_config") {
   include_dirs = [
