@@ -13,8 +13,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/506d4efaf2dc29472
 ---
  modules/desktop_capture/BUILD.gn | 4 ++++
  modules/portal/BUILD.gn          | 1 +
- modules/video_capture/BUILD.gn   | 1 +
- 3 files changed, 6 insertions(+)
+ modules/video_capture/BUILD.gn   | 3 +++
+ 3 files changed, 8 insertions(+)
 
 diff --git a/modules/desktop_capture/BUILD.gn b/modules/desktop_capture/BUILD.gn
 index f27a6bfc70..94143912c2 100644
@@ -35,7 +35,7 @@ diff --git a/modules/portal/BUILD.gn b/modules/portal/BUILD.gn
 index eb5f817c03..eadaf3fb2c 100644
 --- a/modules/portal/BUILD.gn
 +++ b/modules/portal/BUILD.gn
-@@ -152,6 +152,7 @@ if (!build_with_mozilla) {
+@@ -154,6 +154,7 @@ if (!build_with_mozilla) {
        public_deps = [
          "../../third_party/libepoxy"
        ]
@@ -47,11 +47,13 @@ diff --git a/modules/video_capture/BUILD.gn b/modules/video_capture/BUILD.gn
 index f5d34a55f1..4d4a85a9f7 100644
 --- a/modules/video_capture/BUILD.gn
 +++ b/modules/video_capture/BUILD.gn
-@@ -116,6 +116,7 @@ if (!build_with_chromium || is_linux || is_chromeos) {
+@@ -114,6 +114,9 @@ if (!build_with_chromium || is_linux || is_chromeos) {
+           "../../common_video",
+           "../portal",
          ]
-         if (build_with_mozilla) {
-           configs -= [ "../portal:pipewire_base" ]
++        if (build_with_mozilla) {
 +          defines = [ "WEBRTC_USE_PIPEWIRE" ]
-         }
++        }
        }
      }
+     if (is_win) {
