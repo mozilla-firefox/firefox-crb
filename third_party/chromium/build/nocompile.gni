@@ -10,7 +10,7 @@
 #
 # 1. Create a GN target:
 #
-#    import("//chromium/build/nocompile.gni")
+#    import("//build/nocompile.gni")
 #
 #    nocompile_source_set("base_nocompile_tests") {
 #      sources = [
@@ -49,9 +49,9 @@
 # Also see:
 #   http://dev.chromium.org/developers/testing/no-compile-tests
 #
-import("//chromium/build/config/clang/clang.gni")
+import("//build/config/clang/clang.gni")
 if (is_win) {
-  import("//chromium/build/toolchain/win/win_toolchain_data.gni")
+  import("//build/toolchain/win/win_toolchain_data.gni")
 }
 
 declare_args() {
@@ -78,7 +78,7 @@ if (enable_nocompile_tests) {
 
       # Disable the checks that the Chrome style plugin normally enforces to
       # reduce the amount of boilerplate needed in nocompile tests.
-      configs -= [ "//chromium/build/config/clang:find_bad_constructs" ]
+      configs -= [ "//build/config/clang:find_bad_constructs" ]
 
       if (is_win) {
         result_path =

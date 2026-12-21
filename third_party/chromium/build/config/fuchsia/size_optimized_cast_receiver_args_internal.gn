@@ -11,7 +11,7 @@
 # * Add the following to `gn_args` in a bot recipe:
 #   'args_file': '//build/config/fuchsia/size_optimized_cast_receiver_args_internal.gn'
 
-import("//chromium/build/config/fuchsia/size_optimized_cast_receiver_args.gn")
+import("//build/config/fuchsia/size_optimized_cast_receiver_args.gn")
 
 enable_widevine = true
 use_internal_isolated_origins = true

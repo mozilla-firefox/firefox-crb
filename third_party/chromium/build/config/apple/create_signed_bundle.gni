@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/apple/mobile_config.gni")
-import("//chromium/build/toolchain/rbe.gni")
+import("//build/config/apple/mobile_config.gni")
+import("//build/toolchain/rbe.gni")
 import("//build_overrides/build.gni")
 
 # Constants corresponding to the bundle type identifiers use application,
@@ -177,7 +177,7 @@ template("apple_mobile_create_signed_bundle") {
 
   if (_enable_entitlements) {
     if (!defined(invoker.entitlements_target)) {
-      _entitlements_path = "//chromium/build/config/ios/entitlements.plist"
+      _entitlements_path = "//build/config/ios/entitlements.plist"
       if (defined(invoker.entitlements_path)) {
         _entitlements_path = invoker.entitlements_path
       }
@@ -270,7 +270,7 @@ template("apple_mobile_create_signed_bundle") {
       deps = []
     }
 
-    post_processing_script = "//chromium/build/config/apple/codesign.py"
+    post_processing_script = "//build/config/apple/codesign.py"
     post_processing_sources = [ _bundle_binary_path ]
     if (_enable_entitlements) {
       if (defined(invoker.entitlements_target)) {
@@ -355,7 +355,7 @@ template("apple_mobile_create_signed_bundle") {
         invoker.partial_info_plist,
       ]
 
-      _plist_compiler_path = "//chromium/build/apple/plist_util.py"
+      _plist_compiler_path = "//build/apple/plist_util.py"
 
       post_processing_sources += _partial_info_plists
       post_processing_sources += [ _plist_compiler_path ]

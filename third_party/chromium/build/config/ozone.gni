@@ -2,8 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/cast.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/config/cast.gni")
+import("//build/toolchain/toolchain.gni")
 
 declare_args() {
   # Indicates if Ozone is enabled. Ozone is a low-level library layer for Linux
@@ -14,7 +14,7 @@ declare_args() {
 declare_args() {
   # Ozone extra platforms file path. Can be overridden to build out of
   # tree ozone platforms.
-  ozone_extra_path = "//chromium/build/config/ozone_extra.gni"
+  ozone_extra_path = "//build/config/ozone_extra.gni"
 
   # Select platforms automatically. Turn this off for manual control.
   ozone_auto_platforms = use_ozone
