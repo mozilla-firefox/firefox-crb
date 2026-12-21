@@ -33,6 +33,8 @@ support-files = ["document_l10n/file_docl10n_proto_cache.xhtml"]
 
 ["dom_localization/test_l10n_args.html"]
 
+["dom_localization/test_l10n_args_escaping.html"]
+
 ["dom_localization/test_l10n_mutations.html"]
 
 ["dom_localization/test_overlay.html"]

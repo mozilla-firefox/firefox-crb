@@ -242,6 +242,27 @@ PendingTranslation* GetPendingTranslation(Element* aElement) {
              : nullptr;
 }
 
+bool ArgsMayContainHTML(const Element& aElement) {
+  const nsAttrValue* args = aElement.GetParsedAttr(nsGkAtoms::datal10nargs);
+  if (!args) {
+    return false;
+  }
+  return args->Type() != nsAttrValue::eString ||
+         args->GetStringValue().FindChar(u'<') != kNotFound;
+}
+
+// Escapes the `<` in string args, so that args can't introduce markup when the
+// translation is parsed as HTML.
+void EscapeStringArgs(L10nIdArgs& aIdArgs) {
+  MOZ_ASSERT(!aIdArgs.mArgs.IsNull());
+  for (auto& entry : aIdArgs.mArgs.Value().Entries()) {
+    if (!entry.mValue.IsNull() && entry.mValue.Value().IsUTF8String()) {
+      entry.mValue.Value().GetAsUTF8String().ReplaceSubstring("<"_ns,
+                                                              "&lt;"_ns);
+    }
+  }
+}
+
 }  // namespace
 
 /**
@@ -433,6 +454,11 @@ already_AddRefed<Promise> DOMLocalization::TranslateElements(
     GetAttributes(*domElement, key->SetAsL10nIdArgs(), aRv);
     if (NS_WARN_IF(aRv.Failed())) {
       return nullptr;
+    }
+
+    if (ArgsMayContainHTML(*domElement) &&
+        !domElement->HasAttr(nsGkAtoms::datal10nuseargsunsafely)) {
+      EscapeStringArgs(key->GetAsL10nIdArgs());
     }
 
     if (!domElements.AppendElement(domElement, fallible)) {

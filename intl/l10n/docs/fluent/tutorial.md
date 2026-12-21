@@ -296,6 +296,10 @@ It's worth noting that, when the {code}`l10n-args` are set in
 the runtime code, they are in fact encoded as JSON and stored together with
 {code}`l10n-id` as an attribute of the element.
 
+Any {code}`<` characters in {code}`data-l10n-args` will be escaped as
+{code}`&lt;`. To avoid this and allow formatting arguments to contain HTML,
+add a {code}`data-l10n-use-args-unsafely` boolean attribute to the element.
+
 ## Runtime Localization
 
 In almost every case the JS runtime code will operate on a particular document, either

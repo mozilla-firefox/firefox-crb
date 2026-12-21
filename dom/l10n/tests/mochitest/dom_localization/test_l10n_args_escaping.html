@@ -1,0 +1,154 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test DOMLocalization's escaping of data-l10n-args strings</title>
+  <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="chrome://mochikit/content/tests/SimpleTest/test.css">
+  <script type="application/javascript">
+  "use strict";
+  const l10nReg = new L10nRegistry();
+  const fs = [
+    { path: "/localization/en-US/mock.ftl", source: `
+test-plain = Hello { $prop }
+test-markup = Hello <b>{ $prop }</b>
+test-attr = Hello { $prop }
+    .title = Title { $prop }
+` },
+  ];
+  const source = L10nFileSource.createMock("test", "app", ["en-US"], "/localization/{locale}", fs);
+  l10nReg.registerSources([source]);
+
+  const SPECIAL = `a < b & c > "d" 'e'`;
+
+  const tests = [
+    // [description, data-l10n-id, data-l10n-args, extra attribute, check]
+
+    [
+      "plain message doesn't create elements from an arg",
+      "test-plain", { prop: "<i>x</i>" }, false,
+      el => {
+        is(el.textContent, `Hello <i>x</i>`, "the arg is shown as text");
+        is(el.childElementCount, 0, "no elements are created");
+      },
+    ],
+    [
+      "plain message shows special characters as they are",
+      "test-plain", { prop: SPECIAL }, false,
+      el => {
+        is(el.textContent, `Hello ${SPECIAL}`);
+        is(el.childElementCount, 0);
+      },
+    ],
+    [
+      "message with markup keeps its markup and shows the arg as text",
+      "test-markup", { prop: "<i>x</i>" }, false,
+      el => {
+        is(el.textContent, `Hello <i>x</i>`);
+        is(el.querySelector("i"), null, "the arg is not parsed");
+        is(el.querySelector("b").textContent, "<i>x</i>");
+      },
+    ],
+    [
+      "message with markup shows special characters as they are",
+      "test-markup", { prop: SPECIAL }, false,
+      el => {
+        is(el.querySelector("b").textContent, SPECIAL);
+        is(el.querySelector("b").childElementCount, 0);
+      },
+    ],
+    [
+      "attributes get the escaped arg",
+      "test-attr", { prop: SPECIAL }, false,
+      el => {
+        is(el.getAttribute("title"), `Title ${SPECIAL.replaceAll('<', '&lt;')}`);
+        is(el.textContent, `Hello ${SPECIAL}`);
+      },
+    ],
+    [
+      "strings without a < are not escaped",
+      "test-markup", { prop: `a & b > "c"` }, false,
+      el => {
+        is(el.querySelector("b").textContent, `a & b > "c"`);
+      },
+    ],
+    [
+      "numbers and other strings are unaffected",
+      "test-markup", { prop: 10, other: "<x>" }, false,
+      el => {
+        is(el.querySelector("b").textContent, "10");
+      },
+    ],
+    [
+      "data-l10n-use-args-unsafely parses the arg in a message with markup",
+      "test-markup", { prop: "<i>x</i>" }, true,
+      el => {
+        // `L10nOverlays` flattens the content of allowed elements, so the
+        // parsed arg leaves only its text.
+        is(el.textContent, "Hello x");
+        is(el.querySelector("b").textContent, "x");
+      },
+    ],
+    [
+      "data-l10n-use-args-unsafely parses the arg in a plain message",
+      "test-plain", { prop: "<i>x</i>" }, true,
+      el => {
+        is(el.textContent, "Hello x");
+        is(el.querySelector("i").textContent, "x");
+      },
+    ],
+    [
+      "data-l10n-use-args-unsafely still sanitizes the result",
+      "test-plain", { prop: "<script>alert(1)<\/script><i>x</i>" }, true,
+      el => {
+        is(el.querySelector("script"), null);
+        is(el.querySelector("i").textContent, "x");
+      },
+    ],
+  ];
+
+  async function runTests(domLoc, container, label) {
+    for (const [description, id, args, unsafely, check] of tests) {
+      const span = document.createElement("span");
+      span.setAttribute("data-l10n-id", id);
+      span.setAttribute("data-l10n-args", JSON.stringify(args));
+      if (unsafely) {
+        span.setAttribute("data-l10n-use-args-unsafely", "");
+      }
+      container.append(span);
+
+      await domLoc.translateRoots();
+
+      info(`${label}: ${description}`);
+      check(span, args);
+      is(domLoc.getAttributes(span).args.prop, args.prop,
+         "getAttributes() returns the args as given");
+
+      span.remove();
+    }
+  }
+
+  window.onload = async function() {
+    SimpleTest.waitForExplicitFinish();
+
+    const container = document.querySelector("#test-container");
+
+    for (const sync of [false, true]) {
+      const domLoc = new DOMLocalization([], sync, l10nReg, ["en-US"]);
+      domLoc.addResourceIds(["/mock.ftl"]);
+      domLoc.connectRoot(document.body);
+
+      await runTests(domLoc, container, sync ? "sync" : "async");
+
+      domLoc.disconnectRoot(document.body);
+    }
+
+    SimpleTest.finish();
+  };
+  </script>
+</head>
+<body>
+  <div id="test-container">
+  </div>
+</body>
+</html>

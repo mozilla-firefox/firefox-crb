@@ -295,6 +295,9 @@ export class L10nCache {
       element.removeAttribute("data-l10n-attrs");
     }
 
+    // The highlighted args are HTML, so `DOMLocalization` must not escape them.
+    element.toggleAttribute("data-l10n-use-args-unsafely", !!highlighted);
+
     // If the message is cached, apply it to the element.
     let message = this.get({ id, args });
     if (highlighted) {
@@ -367,6 +370,7 @@ export class L10nCache {
     }
     element.removeAttribute("data-l10n-id");
     element.removeAttribute("data-l10n-args");
+    element.removeAttribute("data-l10n-use-args-unsafely");
   }
 
   /**

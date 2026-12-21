@@ -330,6 +330,7 @@ STATIC_ATOMS = [
     Atom("datal10nattrs", "data-l10n-attrs"),
     Atom("datal10nname", "data-l10n-name"),
     Atom("datal10nsync", "data-l10n-sync"),
+    Atom("datal10nuseargsunsafely", "data-l10n-use-args-unsafely"),
     Atom("datahassystemshortcut", "data-has-system-shortcut"),
     Atom("dataType", "data-type"),
     Atom("dateTime", "date-time"),

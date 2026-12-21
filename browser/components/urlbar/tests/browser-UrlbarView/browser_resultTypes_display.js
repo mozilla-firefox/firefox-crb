@@ -186,6 +186,12 @@ add_task(async function test_keyword_result() {
       title: "example.com: test",
       type: UrlbarShared.RESULT_TYPE.KEYWORD,
     });
+    Assert.equal(
+      details.element.row.querySelector(".urlbarView-title strong")
+        ?.textContent,
+      "test",
+      "The typed search terms should be highlighted"
+    );
   });
 });
 
