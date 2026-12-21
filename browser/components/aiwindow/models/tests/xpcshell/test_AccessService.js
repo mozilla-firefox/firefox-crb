@@ -14,6 +14,7 @@ const { sinon } = ChromeUtils.importESModule(
 );
 
 const ENABLED_PREF = "browser.smartwindow.enabled";
+const DAY_SECONDS = 24 * 60 * 60;
 const LAST_STATE_PREF = "browser.smartwindow.access.lastState";
 const TOU_PREF = "browser.smartwindow.tos.consentTime";
 
@@ -35,7 +36,8 @@ registerCleanupFunction(() => {
 });
 
 /**
- * @returns {?{state: ?string, error: ?string}} The saved state and limit
+ * @returns {?{state: ?string, error: ?string, errorTime: ?number}} The saved
+ *   state, limit and when the limit started
  */
 function getSaved() {
   return JSON.parse(Services.prefs.getStringPref(LAST_STATE_PREF, "null"));
@@ -177,6 +179,70 @@ add_task(function test_daily_budget_is_chat_only() {
   Assert.equal(AccessService.state, AccessStates.READY);
 });
 
+add_task(function test_daily_budget_reset_time() {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  const savedLimit = errorTime =>
+    JSON.stringify({
+      state: "unavailable",
+      error: "daily_chat_budget",
+      errorTime,
+    });
+  try {
+    AccessService.reportSuccess();
+    Assert.equal(AccessService.dailyBudgetResetTime, null, "No daily limit");
+
+    AccessService.reportError(RATE_LIMIT_ERROR);
+    Assert.equal(
+      AccessService.dailyBudgetResetTime,
+      null,
+      "Other limits have no reset time"
+    );
+
+    const before = nowSeconds();
+    AccessService.reportError(DAILY_CHAT_BUDGET_ERROR);
+    const resetSeconds =
+      AccessService.dailyBudgetResetTime / 1000 - DAY_SECONDS;
+    Assert.ok(
+      resetSeconds >= before && resetSeconds <= nowSeconds(),
+      "The daily budget resets a day after it ran out"
+    );
+
+    const earlier = nowSeconds() - 60 * 60;
+    restart("guest", savedLimit(earlier));
+    Assert.equal(
+      AccessService.dailyBudgetResetTime,
+      (earlier + DAY_SECONDS) * 1000,
+      "The time is kept across restarts"
+    );
+    AccessService.reportError(DAILY_CHAT_BUDGET_ERROR);
+    Assert.equal(
+      AccessService.dailyBudgetResetTime,
+      (earlier + DAY_SECONDS) * 1000,
+      "A later refusal keeps the first time"
+    );
+
+    const expired = nowSeconds() - DAY_SECONDS - 60;
+    restart("guest", savedLimit(expired));
+    AccessService.reportError(DAILY_CHAT_BUDGET_ERROR);
+    Assert.greater(
+      AccessService.dailyBudgetResetTime,
+      (expired + DAY_SECONDS) * 1000,
+      "A refusal after the reset time starts a new day"
+    );
+
+    AccessService.reportSuccess();
+    Assert.equal(
+      AccessService.dailyBudgetResetTime,
+      null,
+      "A success ends the daily limit"
+    );
+    Assert.equal(getSaved().errorTime, null, "The time is no longer saved");
+  } finally {
+    restart("guest");
+    AccessService.reportSuccess();
+  }
+});
+
 add_task(function test_auth_impl_switch_resets() {
   AccessService.reportError(RATE_LIMIT_ERROR);
   providerName = "fxa";
@@ -202,7 +268,11 @@ add_task(function test_auth_impl_switch_resets() {
 add_task(function test_saved_state_until_backend_chosen() {
   try {
     restart("guest");
-    Assert.deepEqual(getSaved(), { state: "ready", error: null });
+    Assert.deepEqual(getSaved(), {
+      state: "ready",
+      error: null,
+      errorTime: null,
+    });
 
     restart(null);
     Assert.equal(
@@ -227,7 +297,7 @@ add_task(function test_saved_state_until_backend_chosen() {
     );
     Assert.deepEqual(
       getSaved(),
-      { state: "unauthenticated", error: null },
+      { state: "unauthenticated", error: null, errorTime: null },
       "The computed state is saved"
     );
 

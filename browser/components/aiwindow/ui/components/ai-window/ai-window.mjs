@@ -30,6 +30,8 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 );
 
 const lazy = XPCOMUtils.declareLazy({
+  AccessService:
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
@@ -3744,13 +3746,20 @@ export class AIWindow extends MozLitElement {
 
   #handleError(error, { latency, duration }, { isRetry = false } = {}) {
     console.error(error);
+    const errorCode = getErrorCode(error);
+    const isGuest = lazy.AuthProvider.currentProviderName === "guest";
     const newErrorMessage = {
       role: "",
       content: {
         isError: true,
-        error: getErrorCode(error),
+        error: errorCode,
         httpStatus: error.status ?? 0,
         clientReason: error.clientReason,
+        isGuest,
+        resetTime:
+          isGuest && errorCode === ERROR_CODES.BUDGET_EXCEEDED
+            ? (lazy.AccessService.dailyBudgetResetTime ?? undefined)
+            : undefined,
       },
     };
     this.#sendModelResponseTelemetryEvent(

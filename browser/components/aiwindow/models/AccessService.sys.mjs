@@ -22,9 +22,10 @@ const lazy = XPCOMUtils.declareLazy({
 });
 
 // Keeps the last known state and the last limit across restarts, as JSON
-// { state, error }, so the state is known before the auth backend has been
+// { state, error, errorTime }, so the state is known before the auth backend has been
 // chosen and a limit is not forgotten before the next request.
 const LAST_STATE_PREF = "browser.smartwindow.access.lastState";
+const DAY_SECONDS = 24 * 60 * 60;
 
 /**
  * @typedef {object} AccessStates
@@ -81,6 +82,14 @@ class AccessServiceSingleton extends EventTarget {
   #lastError = null;
 
   /**
+   * When MLPA first refused a request for #lastError, in seconds since the
+   * epoch.
+   *
+   * @type {?number}
+   */
+  #lastErrorTime = null;
+
+  /**
    * The last state other than UNINITIALIZED, from AccessStates.
    *
    * @type {?string}
@@ -113,6 +122,23 @@ class AccessServiceSingleton extends EventTarget {
    */
   get reason() {
     return this.#reason;
+  }
+
+  /**
+   * MLPA doesn't say when a daily budget resets, so assume it resets a day
+   * after MLPA first refused a request for it.
+   *
+   * @returns {?number} When the daily chat budget resets, in ms since the
+   *   epoch, or null if it hasn't run out
+   */
+  get dailyBudgetResetTime() {
+    if (
+      this.#lastError !== MLPA_LIMITS.get(MLPAErrors.DAILY_BUDGET_EXCEEDED) ||
+      !this.#lastErrorTime
+    ) {
+      return null;
+    }
+    return (this.#lastErrorTime + DAY_SECONDS) * 1000;
   }
 
   /**
@@ -159,7 +185,7 @@ class AccessServiceSingleton extends EventTarget {
     }
 
     if (this.#providerName && currentProviderName !== this.#providerName) {
-      this.#lastError = null;
+      this.#setLastError(null);
     }
     this.#providerName = currentProviderName;
 
@@ -188,7 +214,8 @@ class AccessServiceSingleton extends EventTarget {
   }
 
   /**
-   * Records a request MLPA refused because of a limit.
+   * Records a request MLPA refused because of a limit. A refusal for the same
+   * limit keeps the time of the first one, until a day has passed.
    *
    * @param {object} error
    * @param {string} [serviceType] The MLPA service type of the request
@@ -196,7 +223,7 @@ class AccessServiceSingleton extends EventTarget {
   reportError(error, serviceType = lazy.SERVICE_TYPES.AI) {
     const reason = this.getErrorReason(error);
     if (reason && AccessServiceSingleton.#blocksChat(reason, serviceType)) {
-      this.#lastError = reason;
+      this.#setLastError(reason);
       this.recomputeState();
     }
   }
@@ -212,9 +239,27 @@ class AccessServiceSingleton extends EventTarget {
       this.#lastError &&
       AccessServiceSingleton.#blocksChat(this.#lastError, serviceType)
     ) {
-      this.#lastError = null;
+      this.#setLastError(null);
       this.recomputeState();
     }
+  }
+
+  /**
+   * @param {?string} reason A limit, see reason, or null once it has ended
+   */
+  #setLastError(reason) {
+    const now = Math.floor(Date.now() / 1000);
+    if (!reason) {
+      this.#lastErrorTime = null;
+    } else if (
+      reason !== this.#lastError ||
+      !this.#lastErrorTime ||
+      this.#lastErrorTime + DAY_SECONDS <= now
+    ) {
+      this.#lastErrorTime = now;
+    }
+    this.#lastError = reason;
+    this.#save();
   }
 
   /**
@@ -289,12 +334,17 @@ class AccessServiceSingleton extends EventTarget {
     this.#lastError = [...MLPA_LIMITS.values()].includes(saved?.error)
       ? saved.error
       : null;
+    this.#lastErrorTime =
+      this.#lastError && Number.isInteger(saved?.errorTime)
+        ? saved.errorTime
+        : null;
   }
 
   #save() {
     const value = JSON.stringify({
       state: this.#lastState,
       error: this.#lastError,
+      errorTime: this.#lastErrorTime,
     });
     if (value !== Services.prefs.getStringPref(LAST_STATE_PREF, "")) {
       Services.prefs.setStringPref(LAST_STATE_PREF, value);
