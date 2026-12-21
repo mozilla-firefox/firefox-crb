@@ -7,8 +7,13 @@ import {
   nothing,
   repeat,
 } from "chrome://global/content/vendor/lit.all.mjs";
-import { componentTypeName } from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
+import {
+  componentTypeName,
+  showsFocusRing,
+} from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://browser/content/aiwindow/components/aitab-block-menu.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/aitab-header.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -65,6 +70,14 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  * @property {object} block - The block's config.
  * @property {TemplateResult} markup - What the block renders as.
  */
+
+/**
+ * @param {object} block - The config of a block below the header.
+ * @returns {string} The title the block shows, or "" when it has none.
+ */
+function blockTitle(block) {
+  return block.title || block.lead || "";
+}
 
 /**
  * Root component for about:smartpage. Looks up the page config for the
@@ -314,6 +327,82 @@ export class AITabPage extends MozLitElement {
       this.#keyedChildren = children;
     }
     return this.#keys[index];
+  }
+
+  /**
+   * Moves a block past the one shown above or below it, and says where that
+   * puts it.
+   *
+   * @param {CustomEvent<{by: number}>} event - What the block's menu asked
+   *   for: -1 moves the block up and 1 moves it down.
+   * @param {ShownBlock[]} shown
+   * @param {number} position - The place of the block in `shown`.
+   */
+  async #moveBlock({ target: menu, detail: { by } }, shown, position) {
+    const other = shown[position + by];
+    if (!other) {
+      this.#announce(
+        by < 0 ? "aitab-block-already-first" : "aitab-block-already-last"
+      );
+      return;
+    }
+
+    const { index, block } = shown[position];
+    const order = [...this.#blockOrder];
+    const from = order.indexOf(index);
+    const to = order.indexOf(other.index);
+    [order[from], order[to]] = [order[to], order[from]];
+    const focusOptions = { preventScroll: !showsFocusRing(menu) };
+    this.stageChange({ type: "blocks", order });
+
+    // Moving the block's elements can take focus from the arrow.
+    await this.updateComplete;
+    await menu.focusButton(by < 0 ? "move-up" : "move-down", focusOptions);
+
+    const title = blockTitle(block);
+    this.#announce(title ? "aitab-block-moved" : "aitab-block-moved-untitled", {
+      title,
+      position: position + by + 1,
+      total: shown.length,
+    });
+  }
+
+  /**
+   * Removes a block from the page and moves focus to the block that follows
+   * it, or to the header once no block is left.
+   *
+   * @param {CustomEvent} event - What the block's menu asked for.
+   * @param {ShownBlock[]} shown
+   * @param {number} position - The place of the block in `shown`.
+   */
+  async #deleteBlock({ target: menu }, shown, position) {
+    const { index } = shown[position];
+    const focusOptions = { preventScroll: !showsFocusRing(menu) };
+    this.stageChange({
+      type: "blocks",
+      order: this.#blockOrder.filter(kept => kept != index),
+    });
+
+    await this.updateComplete;
+    const menus = this.shadowRoot.querySelectorAll("aitab-block-menu");
+    const next = menus[position] ?? menus[position - 1];
+    if (next) {
+      next.focusButton("ask", focusOptions);
+    } else {
+      this.shadowRoot
+        .querySelector("aitab-header")
+        ?.focusFirstAction(focusOptions);
+    }
+  }
+
+  /**
+   * Has screen readers read a message out.
+   *
+   * @param {string} id - The message.
+   * @param {object} [args] - Arguments of the message.
+   */
+  async #announce(id, args) {
+    document.ariaNotify(await document.l10n.formatValue(id, args));
   }
 
   /**
@@ -654,24 +743,42 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderBlocks() {
+    const shown = this.#shownBlocks();
     // Keyed, so that a block that is moved keeps the elements it has.
     return html`
       <div class="aitab-blocks">
         ${repeat(
-          this.#shownBlocks(),
+          shown,
           ({ index }) => this.#blockKey(index),
-          ({ block, markup }) => html`
+          ({ block, markup }, position) => html`
             <section
               class="aitab-block"
               data-block-type=${block.component.toLowerCase()}
               data-aitab-component=${componentTypeName(block)}
             >
+              ${this.editing ? this.#renderBlockMenu(shown, position) : nothing}
               ${markup}
             </section>
           `
         )}
       </div>
     `;
+  }
+
+  /**
+   * @param {ShownBlock[]} shown
+   * @param {number} position - The place in `shown` of the menu's block.
+   */
+  #renderBlockMenu(shown, position) {
+    return html`<aitab-block-menu
+      .blockTitle=${blockTitle(shown[position].block)}
+      .first=${position == 0}
+      .last=${position == shown.length - 1}
+      .disabled=${this.applying}
+      @aitab-block-menu:move=${event => this.#moveBlock(event, shown, position)}
+      @aitab-block-menu:delete=${event =>
+        this.#deleteBlock(event, shown, position)}
+    ></aitab-block-menu>`;
   }
 }
 

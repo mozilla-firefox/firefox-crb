@@ -14,14 +14,29 @@
   --aitab-sheet-padding-block-end: 60px;
   --aitab-header-gap: 56px;
   --aitab-section-gap: 56px;
+  --aitab-block-outline-color: light-dark(var(--color-gray-20), var(--color-gray-60));
+  --aitab-block-outline-inset-block: -24px;
+  --aitab-block-outline-inset-inline: -24px;
+  --aitab-block-menu-inset: 24px;
+  --aitab-block-menu-translate-block: -50%;
+  --aitab-block-min-block-size: 0;
 
   @media (width > 820px) {
     --aitab-header-gap: 80px;
     --aitab-section-gap: 100px;
+    --aitab-block-outline-inset-inline: -88px;
+    --aitab-block-menu-translate-block: 0;
+    /* The height of the menu, which is beside the block at this width. */
+    --aitab-block-min-block-size: calc(4 * var(--button-size-icon) + 5 * var(--space-xxsmall) + 2 * var(--border-width));
   }
 
   @media (forced-colors) {
+    --aitab-sheet-background-color: var(--background-color-canvas);
     --aitab-sheet-background-image: none;
+  }
+
+  @media (prefers-contrast), (forced-colors) {
+    --aitab-block-outline-color: var(--border-color);
   }
 }
 
@@ -92,6 +107,69 @@ aitab-header {
   @media (width > 820px) {
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: max(120px, (100% - 1170px) / 2);
+  }
+}
+
+:host([editing]) .aitab-block {
+  position: relative;
+  z-index: 0;
+  min-block-size: var(--aitab-block-min-block-size);
+
+  /* The outline shown around the block that is pointed at or holds focus. */
+  &::before {
+    content: "";
+    position: absolute;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    inset: var(--aitab-block-outline-inset-block) var(--aitab-block-outline-inset-inline);
+    z-index: -1;
+    border: var(--border-width) solid var(--aitab-block-outline-color);
+    border-radius: var(--border-radius-xlarge);
+    background-color: var(--aitab-sheet-background-color);
+    box-shadow: var(--box-shadow-level-2);
+    opacity: 0;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 100ms var(--motion-easing-standard);
+    }
+  }
+
+  &:is(:hover, :focus-within)::before {
+    opacity: 1;
+  }
+}
+
+/* Beside its block, or across the top of the outline in a narrow window. */
+aitab-block-menu {
+  --aitab-block-menu-slide-from: -4px;
+
+  position: absolute;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-block-start: var(--aitab-block-outline-inset-block);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  inset-inline-start: calc(var(--aitab-block-outline-inset-inline) + var(--aitab-block-menu-inset));
+  opacity: 0;
+  /* Unseen, the menu would take the pointer from the block it overlaps. */
+  pointer-events: none;
+  translate: var(--aitab-block-menu-slide-from) var(--aitab-block-menu-translate-block);
+
+  &:dir(rtl) {
+    --aitab-block-menu-slide-from: 4px;
+  }
+
+  @media (width > 820px) {
+    inset-block-start: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 120ms var(--motion-easing-standard),
+      translate 120ms var(--motion-easing-emphasized);
+  }
+
+  .aitab-block:is(:hover, :focus-within) > & {
+    opacity: 1;
+    pointer-events: auto;
+    translate: 0 var(--aitab-block-menu-translate-block);
   }
 }
 
