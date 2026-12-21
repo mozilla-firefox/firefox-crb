@@ -17,6 +17,12 @@ loader.lazyRequireGetter(
   "resource://devtools/client/accessibility/picker.js",
   true
 );
+loader.lazyRequireGetter(
+  this,
+  "getFluentBundles",
+  "resource://devtools/client/shared/fluent-l10n/fluent-l10n.js",
+  true
+);
 
 // The panel's window global is an EventEmitter firing the following events:
 const EVENTS = {
@@ -104,7 +110,9 @@ class AccessibilityPanel extends EventEmitter {
     );
 
     this.picker = new Picker(this);
-    this.fluentBundles = await this.createFluentBundles();
+    this.fluentBundles = await getFluentBundles([
+      "devtools/client/accessibility.ftl",
+    ]);
 
     this.accessibilityProxy = new AccessibilityProxy(this.#commands, this);
 
@@ -126,26 +134,6 @@ class AccessibilityPanel extends EventEmitter {
 
     resolver(this);
     return this.#opening;
-  }
-
-  /**
-   * Retrieve message contexts for the current locales, and return them as an
-   * array of FluentBundles elements.
-   */
-  async createFluentBundles() {
-    const locales = Services.locale.appLocales;
-    const generator = L10nRegistry.getInstance().generateBundles(locales, [
-      "devtools/client/accessibility.ftl",
-    ]);
-
-    // Return value of generateBundles is a generator and should be converted to
-    // a sync iterable before using it with React.
-    const contexts = [];
-    for await (const message of generator) {
-      contexts.push(message);
-    }
-
-    return contexts;
   }
 
   onLifecycleEvent() {
