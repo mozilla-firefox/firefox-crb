@@ -29,6 +29,10 @@ var {
   l10n,
   MEMORY_FTL_RESOURCES,
 } = require("resource://devtools/client/memory/l10n.js");
+var {
+  getFluentBundles,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
+var FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 var SYSTEM_PRINCIPAL = Cc["@mozilla.org/systemprincipal;1"].createInstance(
   Ci.nsIPrincipal
 );
@@ -46,7 +50,12 @@ add_setup(async function () {
     Services.locale.requestedLocales = requestedLocales;
   });
 
-  await l10n.init(MEMORY_FTL_RESOURCES);
+  // There is no document to parse the markup of messages in xpcshell, so the
+  // localization uses them as plain text.
+  l10n.reactLocalization = new FluentReact.ReactLocalization(
+    await getFluentBundles(MEMORY_FTL_RESOURCES),
+    null
+  );
 });
 
 registerCleanupFunction(function () {
