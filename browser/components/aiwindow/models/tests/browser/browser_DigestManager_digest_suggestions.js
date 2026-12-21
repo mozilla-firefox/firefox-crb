@@ -6,6 +6,9 @@
 const { DigestManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"
 );
+const { DigestScheduler } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs"
+);
 const { DigestStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs"
 );
@@ -182,6 +185,7 @@ async function withDigestGeneration(task) {
 }
 
 add_setup(async function setup() {
+  DigestScheduler.resetForTesting();
   registerCleanupFunction(resetStore);
   await resetStore();
 });
