@@ -2560,7 +2560,16 @@ export class DiscoveryStreamFeed {
    * or locale. Unlike onPrefChange, keeps what belongs to the user: blocked
    * stories, impressions and frequency caps.
    */
-  async refetchContent() {
+  refetchContent() {
+    // One at a time: a later call's resetState() would clear the content an
+    // earlier one is still loading.
+    this._refetchQueue = (this._refetchQueue ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => this._refetchContent());
+    return this._refetchQueue;
+  }
+
+  async _refetchContent() {
     await this.cache.set("feeds", {});
     await this.cache.set("spocs", {});
     this._isContextualAds = undefined;
@@ -3011,6 +3020,13 @@ export class DiscoveryStreamFeed {
       case at.LOCALE_UPDATED:
         // Cached layout and feeds were fetched for the previous locale.
         if (this.loaded) {
+          await this.refetchContent();
+        }
+        break;
+      case at.DISCOVERY_STREAM_DEV_REFETCH_CONTENT:
+        // Only NewTabDevtoolsFeed asks for this; a tab could otherwise make
+        // the feed refetch content and ads in a loop.
+        if (!action.meta?.fromTarget) {
           await this.refetchContent();
         }
         break;
