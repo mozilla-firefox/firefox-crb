@@ -94,6 +94,8 @@ genai-shortcut-copy-confirmation = Copied
 genai-shortcut-more-actions-button =
     .tooltiptext = More options
     .aria-label = More options
+genai-shortcut-panel =
+    .aria-label = Actions for selected text
 genai-more-actions-panel =
     .aria-label = Choose which actions to show
 # $provider (string) - name of the chatbot provider
