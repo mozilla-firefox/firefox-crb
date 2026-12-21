@@ -155,6 +155,40 @@ void V5FullHashCache::Check(const Completion& aCompletion, uint32_t aThreatBit,
   }
 }
 
+void V5FullHashCache::CheckRealTime(const nsTArray<Completion>& aUrlHashes,
+                                    nsTArray<V5FullHash>& aMatches,
+                                    nsTArray<Prefix>& aPrefixesToSend) {
+  NS_ASSERT_OWNINGTHREAD(V5FullHashCache);
+
+  int64_t nowSec = NowSec();
+
+  for (const Completion& urlHash : aUrlHashes) {
+    uint32_t prefix = urlHash.ToUint32();
+    if (CachedFullHashResponse* response = mResponses.Get(prefix)) {
+      if (nowSec <= response->negativeCacheExpirySec) {
+        nsDependentCSubstring key = FullHashKey(urlHash);
+        int64_t hashExpirySec;
+        if (!response->fullHashes.Get(key, &hashExpirySec)) {
+          continue;
+        }
+        if (nowSec <= hashExpirySec) {
+          aMatches.AppendElement(
+              V5FullHash{urlHash, response->threatTypes.Get(key)});
+          continue;
+        }
+      } else {
+        mResponses.Remove(prefix);
+      }
+    }
+
+    Prefix toSend;
+    toSend.FromUint32(prefix);
+    if (!aPrefixesToSend.Contains(toSend)) {
+      aPrefixesToSend.AppendElement(toSend);
+    }
+  }
+}
+
 void V5FullHashCache::InvalidateExpiredEntries() {
   NS_ASSERT_OWNINGTHREAD(V5FullHashCache);
 
