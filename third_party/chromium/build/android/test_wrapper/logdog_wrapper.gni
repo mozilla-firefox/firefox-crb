@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/util/generate_wrapper.gni")
 
 # Defines a generated_wrapper script test under bin/ in the build dir that is
 # itself wrapped by the logdog_wrapper.py tool, which will automatically stream
@@ -24,7 +24,7 @@ template("logdog_wrapper_script_test") {
       executable_args += invoker.args
     }
 
-    data_deps = [ "//chromium/build/android:logdog_wrapper_py" ]
+    data_deps = [ "//build/android:logdog_wrapper_py" ]
     if (defined(invoker.data_deps)) {
       data_deps += invoker.data_deps
     }

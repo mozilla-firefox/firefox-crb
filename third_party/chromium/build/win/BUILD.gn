@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/config/win/manifest.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/config/win/manifest.gni")
 
 # Depending on this target will cause the manifests for Chrome's default
 # Windows and common control compatibility and elevation for executables.
@@ -21,10 +21,10 @@ if (is_win) {
 #         "Windows cross-builds from Mac must be 64-bit.")
 
   action("copy_cdb_to_output") {
-    script = "//chromium/build/win/copy_cdb_to_output.py"
+    script = "//build/win/copy_cdb_to_output.py"
     inputs = [
       script,
-      "//chromium/build/vs_toolchain.py",
+      "//build/vs_toolchain.py",
     ]
     outputs = [
       "$root_out_dir/cdb/cdb.exe",

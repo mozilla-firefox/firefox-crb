@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 chromium::import! {
-    "//chromium/build/rust/tests/test_rust_static_library";
+    "//build/rust/tests/test_rust_static_library";
 }
 
 use test_rust_static_library::add_two_ints_via_rust;
