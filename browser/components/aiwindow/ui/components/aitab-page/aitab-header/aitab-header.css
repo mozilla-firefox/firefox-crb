@@ -119,12 +119,28 @@
 }
 
 .aitab-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+
   @media (width <= 820px) {
     position: absolute;
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inset-block-start: var(--aitab-header-compact-actions-inset-block);
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inset-inline-end: var(--aitab-header-compact-inset);
+  }
+}
+
+@media (width <= 820px) {
+  .aitab-action-edit-labelled {
+    display: none;
+  }
+}
+
+@media (width > 820px) {
+  .aitab-action-edit-compact {
+    display: none;
   }
 }
 
