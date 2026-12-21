@@ -108,8 +108,8 @@ class BrowserChromeHostTest {
     fun `bar slot bounds with top and bottom bars at hiddenFraction 0 and 1`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
@@ -136,8 +136,8 @@ class BrowserChromeHostTest {
     fun `content bounds per mode Dynamic, Fixed, and Hidden`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
@@ -179,8 +179,8 @@ class BrowserChromeHostTest {
 
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = {
                     SideEffect { topBarRecompositions++ }
@@ -244,8 +244,8 @@ class BrowserChromeHostTest {
     fun `sticky bars are shown and shorten the content by their combined height`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 topStickyBars = { Box(Modifier.fillMaxWidth().height(30.dp).testTag(TOP_STICKY)) },
@@ -271,8 +271,8 @@ class BrowserChromeHostTest {
     fun `engine sync sets dynamic toolbar max height once, updates clipping with hiddenFraction, and Hidden sets 0`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp)) },
@@ -300,8 +300,8 @@ class BrowserChromeHostTest {
     fun `expand and collapse animate hiddenFraction to 0 and 1`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp)) },
             ) {
@@ -327,8 +327,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             touchSlopPx = LocalViewConfiguration.current.touchSlop
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
             ) {
@@ -363,8 +363,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             touchSlopPx = LocalViewConfiguration.current.touchSlop
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(120.dp).testTag(BOTTOM_BARS)) },
             ) {
@@ -391,8 +391,8 @@ class BrowserChromeHostTest {
     fun `swipes do nothing in DynamicShowing, Hidden, and when page cannot scroll`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp)) },
             ) {
@@ -433,8 +433,8 @@ class BrowserChromeHostTest {
     fun `Fixed mode places bars at Fixed bounds in the same frame without advancing the clock`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
@@ -464,8 +464,8 @@ class BrowserChromeHostTest {
     fun `tap on empty area of bottom bar does not reach FakeEngineView or start a gesture`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
@@ -497,8 +497,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             composeView = LocalView.current
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 topStickyBars = { Box(Modifier.fillMaxWidth().height(20.dp).testTag(TOP_STICKY)) },
@@ -572,8 +572,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             composeView = LocalView.current
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
             ) {
@@ -600,8 +600,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             composeView = LocalView.current
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
             ) {
@@ -682,8 +682,8 @@ class BrowserChromeHostTest {
                 }
             Box(rootModifier) {
                 BrowserChromeHost(
-                    webContentState = webContentState,
-                    state = chromeState,
+                    contentState = webContentState,
+                    chromeState = chromeState,
                     modifier = Modifier.fillMaxSize().testTag(HOST),
                     bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
                 ) {
@@ -793,8 +793,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             composeView = LocalView.current
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
             ) {
@@ -839,8 +839,8 @@ class BrowserChromeHostTest {
     fun `multiple bottom sticky bars stack vertically and shorten content by their sum`() {
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomStickyBars = {
                     Box(Modifier.fillMaxWidth().height(50.dp).testTag(BOTTOM_STICKY))
@@ -868,8 +868,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 BrowserChromeHost(
-                    webContentState = webContentState,
-                    state = chromeState,
+                    contentState = webContentState,
+                    chromeState = chromeState,
                     modifier = Modifier.fillMaxSize().testTag(HOST),
                     topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                     bottomStickyBars = { Box(Modifier.width(100.dp).height(60.dp).testTag(BOTTOM_STICKY)) },
@@ -915,8 +915,8 @@ class BrowserChromeHostTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp).testTag(BOTTOM_BARS)) },
@@ -941,8 +941,8 @@ class BrowserChromeHostTest {
         var showWebContent by mutableStateOf(true)
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp)) },
             ) {
@@ -973,8 +973,8 @@ class BrowserChromeHostTest {
         var activeState by mutableStateOf(webContentState)
         composeRule.setContent {
             BrowserChromeHost(
-                webContentState = activeState,
-                state = chromeState,
+                contentState = activeState,
+                chromeState = chromeState,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 bottomBars = { Box(Modifier.fillMaxWidth().height(60.dp)) },
             ) {
@@ -1000,8 +1000,8 @@ class BrowserChromeHostTest {
         composeRule.setContent {
             composeView = LocalView.current
             BrowserChromeHost(
-                webContentState = webContentState,
-                state = chromeState,
+                contentState = webContentState,
+                chromeState = chromeState,
                 hideSystemBarsOnScroll = hideSystemBars,
                 modifier = Modifier.fillMaxSize().testTag(HOST),
                 topBars = { Box(Modifier.fillMaxWidth().height(50.dp).testTag(TOP_BARS)) },
