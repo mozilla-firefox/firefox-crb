@@ -29,15 +29,15 @@ const Sidebar = createFactory(
 class App extends PureComponent {
   static get propTypes() {
     return {
-      fluentBundles: PropTypes.array.isRequired,
+      reactLocalization: PropTypes.object.isRequired,
     };
   }
 
   render() {
-    const { fluentBundles } = this.props;
+    const { reactLocalization } = this.props;
 
     return LocalizationProvider(
-      { bundles: fluentBundles },
+      { l10n: reactLocalization },
       main({ className: `app` }, Sidebar({}), PageSwitcher({}))
     );
   }
