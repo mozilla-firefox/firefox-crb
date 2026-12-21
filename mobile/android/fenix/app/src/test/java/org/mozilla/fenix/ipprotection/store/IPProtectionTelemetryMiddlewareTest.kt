@@ -24,6 +24,7 @@ import mozilla.components.feature.ipprotection.store.state.Country
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
 import mozilla.components.feature.ipprotection.store.state.Location
 import mozilla.components.feature.ipprotection.store.state.LocationState
+import mozilla.components.feature.ipprotection.store.state.ProxyRequest
 import mozilla.components.feature.ipprotection.store.state.ProxyStatus
 import mozilla.components.feature.ipprotection.store.state.Recommended
 import mozilla.components.feature.ipprotection.store.state.Uninitialized
@@ -44,7 +45,9 @@ class IPProtectionTelemetryMiddlewareTest {
     @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
 
     private var now = 0L
-    private val middleware = IPProtectionTelemetryMiddleware(currentTimeInMillis = { now })
+    private val nimbusEvents = mutableListOf<String>()
+    private val middleware =
+        IPProtectionTelemetryMiddleware(recordNimbusEvent = nimbusEvents::add, currentTimeInMillis = { now })
     private val testEntryPoint =
         object : FxAEntryPoint {
             override val entryName = "test-entry-point"
@@ -124,6 +127,42 @@ class IPProtectionTelemetryMiddlewareTest {
 
         assertNull(Vpn.fxAccountFlowCompleted.testGetValue())
         assertNull(Vpn.fxAuthorizationFlowCompleted.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN the account is enrolled and entitled WHEN a request to turn the VPN on starts THEN the enabled by user event is recorded once`() {
+        val store = createStore(initialStatus = AccountStatus.EnrolledAndEntitled)
+
+        store.dispatch(IPProtectionAction.ActivationAction.ProxyRequestStarted(ProxyRequest.Activate(null)))
+
+        assertEquals(listOf("vpn.enabled_by_user"), nimbusEvents)
+    }
+
+    @Test
+    fun `GIVEN the account is enrolled and entitled WHEN a request to turn the VPN off starts THEN the enabled by user event is not recorded`() {
+        val store = createStore(initialStatus = AccountStatus.EnrolledAndEntitled)
+
+        store.dispatch(IPProtectionAction.ActivationAction.ProxyRequestStarted(ProxyRequest.Deactivate))
+
+        assertEquals(emptyList<String>(), nimbusEvents)
+    }
+
+    @Test
+    fun `GIVEN the account is enrolled and entitled WHEN the user taps the VPN toggle THEN the enabled by user event is not recorded`() {
+        val store = createStore(initialStatus = AccountStatus.EnrolledAndEntitled)
+
+        store.dispatch(IPProtectionAction.ActivationAction.Toggle)
+
+        assertEquals(emptyList<String>(), nimbusEvents)
+    }
+
+    @Test
+    fun `GIVEN the account is enrolled and entitled WHEN the VPN toggle fails THEN the enabled by user event is not recorded`() {
+        val store = createStore(initialStatus = AccountStatus.EnrolledAndEntitled)
+
+        store.dispatch(IPProtectionAction.ActivationAction.ToggleFailed(ActivationOperation.Activate))
+
+        assertEquals(emptyList<String>(), nimbusEvents)
     }
 
     @Test
