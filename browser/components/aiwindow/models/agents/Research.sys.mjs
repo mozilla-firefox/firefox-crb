@@ -49,6 +49,14 @@ export const RESEARCH_DECISIONS = Object.freeze({
   FINISH: "finish",
 });
 
+export const RESEARCH_STATUS = Object.freeze({
+  CREATING: "creating",
+  RUNNING: "running",
+  READY: "ready",
+  FAILED: "failed",
+  STOPPED: "stopped",
+});
+
 /**
  * Localizable step codes emitted in progressLog entries.
  * Frontend maps these codes + data to Fluent strings.
