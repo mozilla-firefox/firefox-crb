@@ -632,7 +632,7 @@ function _threadTextToList(threads) {
 function _intervalTextDisplay(value) {
   return Localized({
     id: "perftools-range-interval-milliseconds2",
-    $interval: value,
+    vars: { interval: value },
   });
 }
 
@@ -644,7 +644,7 @@ function _intervalTextDisplay(value) {
  */
 function _entriesTextDisplay(value) {
   const { size, unitL10nId } = formatFileSize(value * PROFILE_ENTRY_SIZE);
-  return Localized({ id: unitL10nId, $num: size });
+  return Localized({ id: unitL10nId, vars: { num: size } });
 }
 
 /**

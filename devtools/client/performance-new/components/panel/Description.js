@@ -49,11 +49,13 @@ class Description extends PureComponent {
       Localized(
         {
           id: "perftools-description-intro",
-          a: button({
-            className: "perf-external-link",
-            onClick: this.handleLinkClick,
-            value: "https://profiler.firefox.com",
-          }),
+          elems: {
+            a: button({
+              className: "perf-external-link",
+              onClick: this.handleLinkClick,
+              value: "https://profiler.firefox.com",
+            }),
+          },
         },
         p({})
       )
