@@ -2,21 +2,21 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/config/win/visual_studio_version.gni")
-import("//chromium/build/toolchain/cc_wrapper.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/toolchain.gni")
-import("//chromium/build/toolchain/win/win_toolchain_data.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/rust.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/config/win/visual_studio_version.gni")
+import("//build/toolchain/cc_wrapper.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/toolchain.gni")
+import("//build/toolchain/win/win_toolchain_data.gni")
 
 assert(is_win, "Should only be running on Windows")
 
 # This tool will is used as a wrapper for various commands below.
 _tool_wrapper_path =
-    rebase_path("//chromium/build/toolchain/win/tool_wrapper.py", root_build_dir)
+    rebase_path("//build/toolchain/win/tool_wrapper.py", root_build_dir)
 
 if (host_os == "win") {
   _exe = ".exe"
@@ -188,7 +188,7 @@ template("msvc_toolchain") {
       }
 
       coverage_wrapper =
-          rebase_path("//chromium/build/toolchain/clang_code_coverage_wrapper.py",
+          rebase_path("//build/toolchain/clang_code_coverage_wrapper.py",
                       root_build_dir)
       coverage_wrapper = coverage_wrapper + " --target-os=" + target_os
       if (toolchain_coverage_instrumentation_input_file != "") {
@@ -306,7 +306,7 @@ template("msvc_toolchain") {
           # Wrap ml(64).exe with a script that makes its output deterministic.
           # It's lld only because the script zaps obj Timestamp which
           # link.exe /incremental looks at.
-          ml_py = rebase_path("//chromium/build/toolchain/win/ml.py", root_build_dir)
+          ml_py = rebase_path("//build/toolchain/win/ml.py", root_build_dir)
           ml = "\"$python_path\" $ml_py $ml"
         }
 
@@ -330,7 +330,7 @@ template("msvc_toolchain") {
       rust_sysroot_relative = rebase_path(rust_sysroot, root_build_dir)
       rustc = "$rust_sysroot_relative/bin/rustc"
       rustc_wrapper =
-          rebase_path("//chromium/build/rust/rustc_wrapper.py", root_build_dir)
+          rebase_path("//build/rust/rustc_wrapper.py", root_build_dir)
       rustc_windows_args = " -Clinker=$link$rust_linkflags $rustc_common_args"
 
       tool("rust_staticlib") {
@@ -384,7 +384,7 @@ template("msvc_toolchain") {
         pdbname = "$exename.pdb"
         rspfile = "$exename.rsp"
         depfile = "$exename.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         default_output_extension = ".exe"
         default_output_dir = "{{root_out_dir}}"
@@ -409,7 +409,7 @@ template("msvc_toolchain") {
         pdbname = "$dllname.pdb"
         rspfile = "$dllname.rsp"
         depfile = "$dllname.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         default_output_extension = ".dll"
         default_output_dir = "{{root_out_dir}}"
@@ -445,7 +445,7 @@ template("msvc_toolchain") {
         pdbname = "$dllname.pdb"
         rspfile = "$dllname.rsp"
         depfile = "$dllname.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         default_output_extension = ".dll"
         default_output_dir = "{{root_out_dir}}"
@@ -498,7 +498,7 @@ template("msvc_toolchain") {
       libname = "${dllname}.lib"  # e.g. foo.dll.lib
       pdbname = "${dllname}.pdb"
       rspfile = "${dllname}.rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       command = "$linker_wrapper$link$cc_linkflags \"/OUT:$dllname\" /nologo ${sys_lib_flags} \"/IMPLIB:$libname\" /DLL \"/PDB:$pdbname\" \"@$rspfile\""
 
@@ -533,7 +533,7 @@ template("msvc_toolchain") {
       dllname = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       pdbname = "${dllname}.pdb"
       rspfile = "${dllname}.rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       command = "$linker_wrapper$link$cc_linkflags \"/OUT:$dllname\" /nologo ${sys_lib_flags} /DLL \"/PDB:$pdbname\" \"@$rspfile\""
 
@@ -556,7 +556,7 @@ template("msvc_toolchain") {
       exename = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       pdbname = "$exename.pdb"
       rspfile = "$exename.rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       command = "$linker_wrapper$link$cc_linkflags \"/OUT:$exename\" /nologo ${sys_lib_flags} \"/PDB:$pdbname\" \"@$rspfile\""
 
@@ -581,16 +581,16 @@ template("msvc_toolchain") {
     tool("stamp") {
       command = stamp_command
       description = stamp_description
-      pool = "//chromium/build/toolchain:action_pool($default_toolchain)"
+      pool = "//build/toolchain:action_pool($default_toolchain)"
     }
     tool("copy") {
       command = copy_command
       description = copy_description
-      pool = "//chromium/build/toolchain:action_pool($default_toolchain)"
+      pool = "//build/toolchain:action_pool($default_toolchain)"
     }
 
     tool("action") {
-      pool = "//chromium/build/toolchain:action_pool($default_toolchain)"
+      pool = "//build/toolchain:action_pool($default_toolchain)"
     }
   }
 }
