@@ -38,8 +38,8 @@ def setup():
     pass
 
 
-def getDoc():
-    """Get the Accessible for the document being tested."""
+def getApp():
+    """Get the application Accessible for the Firefox being tested."""
     # We can compare the parent process ids to find the Firefox started by the
     # test harness.
     commonPid = psutil.Process().ppid()
@@ -48,10 +48,13 @@ def getDoc():
             app.name == "Firefox"
             and psutil.Process(app.get_process_id()).ppid() == commonPid
         ):
-            break
-    else:
-        raise LookupError("Couldn't find Firefox application Accessible")
-    root = app[0]
+            return app
+    raise LookupError("Couldn't find Firefox application Accessible")
+
+
+def getDoc():
+    """Get the Accessible for the document being tested."""
+    root = getApp()[0]
     for attempt in range(10):
         for embeds in root.getRelationSet():
             if embeds.getRelationType() == pyatspi.RELATION_EMBEDS:

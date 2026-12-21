@@ -24,6 +24,8 @@ prefs = [
 
 ["browser_groupPosition.js"]
 
+["browser_indexInParent.js"]
+
 ["browser_notification.js"]
 
 ["browser_prune_children.js"]
