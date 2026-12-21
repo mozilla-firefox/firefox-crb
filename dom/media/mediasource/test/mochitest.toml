@@ -381,6 +381,8 @@ scheme = "https" # AudioWorklet needs a secure context.
 
 ["test_ResumeAfterClearing_mp4.html"]
 
+["test_SeekSuperseded_mp4.html"]
+
 ["test_SeekToLastFrame_mp4.html"]
 
 ["test_SeekToNonIDR_mp4.html"]

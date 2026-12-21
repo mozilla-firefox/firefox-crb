@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html><head>
+  <title>MSE: a seek that arrives while an accurate seek is decoding</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script type="text/javascript" src="mediasource.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<pre id="test"><script class="testbody" type="text/javascript">
+
+// 11s of 30 fps 320x240 VP9 without audio, keyframes at 0s and 10s, one frame
+// per fragment.  See test_WaitingForDataBeforeSeekTarget_mp4.html.
+const kFile = "vp9_one_frame_per_fragment.mp4";
+const kFps = 30;
+const kFrameDuration = 1 / kFps;
+const kSecondKeyframe = 10;
+const kDuration = 11;
+
+// The first seek lands on the keyframe at 0s and has to decode most of the
+// first GOP, so the test can issue the second seek while it is decoding.
+const kFirstTarget = kSecondKeyframe - 0.5;
+// Once the reader has fed the decoder this many samples after the first seek,
+// that seek is decoding and still far from its target.  Frames before the
+// target are not output during an accurate seek, so decoder input is the only
+// sign of progress.  A paused element feeds far fewer samples before the seek;
+// that is checked.
+const kSeekDecodingInputs = kFps;
+// Ahead of the first target in the same GOP: decoding continues forward.
+const kForwardTarget = kFirstTarget + 3 * kFrameDuration;
+// Behind it: the demuxer seeks again.
+const kBackwardTarget = 2;
+// Beyond what is appended when testing a seek that waits for data.
+const kAppendedUntil = 4;
+
+const kNoLimit = kDuration * 1000;
+const kPollIntervalMs = 5;
+
+SimpleTest.waitForExplicitFinish();
+SimpleTest.requestFlakyTimeout(
+  "The state machine's decode progress has no event, so it is polled."
+);
+
+async function debugInfo(el) {
+  return SpecialPowers.wrap(el).mozRequestDebugInfo();
+}
+
+async function videoInputs(el) {
+  return (await debugInfo(el)).decoder.reader.videoState.numSamplesInput;
+}
+
+// Resolves with true once the seek in progress is decoding, or with false if
+// it completed first.
+async function waitForSeekDecoding(el) {
+  for (;;) {
+    const inputs = await videoInputs(el);
+    if (!el.seeking) {
+      return false;
+    }
+    if (inputs >= kSeekDecodingInputs) {
+      return true;
+    }
+    await wait(kPollIntervalMs);
+  }
+}
+
+async function setUp(ms, el, aFrameCount) {
+  await once(ms, "sourceopen");
+  const sb = ms.addSourceBuffer('video/mp4; codecs="vp09.00.20.08"');
+  const [init, ...frames] = splitIntoFragments(await fetchWithXHR(kFile));
+  const loadeddata = once(el, "loadeddata");
+  await loadSegment(sb, init);
+  ms.duration = kDuration;
+  for (const frame of frames.slice(0, aFrameCount ?? frames.length)) {
+    await loadSegment(sb, frame);
+  }
+  await loadeddata;
+  return { sb, frames };
+}
+
+function countEvents(el, aName) {
+  const counter = { count: 0 };
+  el.addEventListener(aName, () => counter.count++);
+  return counter;
+}
+
+function shownFrameTimes(el) {
+  const times = [];
+  const onFrame = (now, metadata) => {
+    times.push(metadata.mediaTime);
+    el.requestVideoFrameCallback(onFrame);
+  };
+  el.requestVideoFrameCallback(onFrame);
+  return times;
+}
+
+function closeTo(aTime, aExpected) {
+  return Math.abs(aTime - aExpected) < kFrameDuration;
+}
+
+// Seeks to kFirstTarget, then to aSecondTarget while the first seek decodes.
+async function supersedeSeek(el, aSecondTarget) {
+  const superseded = countEvents(el, "mozsupersededseekframe");
+  const seeked = countEvents(el, "seeked");
+  const shown = shownFrameTimes(el);
+
+  const inputsBeforeSeek = await videoInputs(el);
+  ok(
+    inputsBeforeSeek < kSeekDecodingInputs,
+    `${inputsBeforeSeek} samples decoded before the seek`
+  );
+  el.currentTime = kFirstTarget;
+  ok(
+    await waitForSeekDecoding(el),
+    "second seek issued while the first one is decoding"
+  );
+  el.currentTime = aSecondTarget;
+  await once(el, "seeked");
+  // Let a stray 'seeked' or frame callback arrive before counting.
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  is(seeked.count, 1, "only the last seek fires 'seeked'");
+  ok(
+    closeTo(el.currentTime, aSecondTarget),
+    `currentTime ${el.currentTime} is the last target ${aSecondTarget}`
+  );
+  ok(
+    closeTo(shown.at(-1), aSecondTarget),
+    `shows the frame at ${shown.at(-1)}, wanted ${aSecondTarget}`
+  );
+  return { superseded: superseded.count, shown };
+}
+
+async function testDeferred(aSecondTarget, ms, el) {
+  await setUp(ms, el);
+  const { superseded, shown } = await supersedeSeek(el, aSecondTarget);
+  is(superseded, 1, "the superseded seek presented its frame");
+  ok(
+    shown.some(t => closeTo(t, kFirstTarget)),
+    `showed the frame at the first target, shown: ${shown}`
+  );
+}
+
+async function testNotDeferred(ms, el) {
+  await setUp(ms, el);
+  const { superseded } = await supersedeSeek(el, kBackwardTarget);
+  is(superseded, 0, "the first seek was aborted");
+}
+
+// The newer seek must not wait while the current one waits for data.
+async function testWaitingForData(ms, el) {
+  const { sb, frames } = await setUp(ms, el, kAppendedUntil * kFps);
+  const seeking = countEvents(el, "seeking");
+  const targets = [];
+  for (let t = kAppendedUntil - 1; t < kAppendedUntil + 1; t += kFrameDuration) {
+    targets.push(t);
+  }
+  for (const t of targets) {
+    el.currentTime = t;
+    await new Promise(r => setTimeout(r, 0));
+  }
+  const last = targets.at(-1);
+  const seeked = once(el, "seeked");
+  for (const frame of frames.slice(kAppendedUntil * kFps)) {
+    await loadSegment(sb, frame);
+  }
+  ms.endOfStream();
+  await seeked;
+  // 'seeking' events are queued; let them all fire.
+  await new Promise(r => setTimeout(r, 0));
+  is(seeking.count, targets.length, "every seek fired 'seeking'");
+  ok(
+    closeTo(el.currentTime, last),
+    `currentTime ${el.currentTime} is the last target ${last}`
+  );
+}
+
+// Prefs are set before runWithMSE() creates the MediaSource, so that
+// 'sourceopen' cannot fire before setUp() listens for it.
+async function runCase(aDescription, aPrefs, aTest) {
+  info(aDescription);
+  await SpecialPowers.pushPrefEnv({ set: aPrefs });
+  await runWithMSE(aTest);
+  await SpecialPowers.popPrefEnv();
+}
+
+const kUnlimited = [
+  ["media.seek-defer.max-remaining-ms", kNoLimit],
+  ["media.seek-defer.max-wait-ms", kNoLimit],
+];
+
+(async () => {
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.testing-only-events", true]],
+  });
+  await runCase(
+    "Forward in the same GOP: decoding continues from the first target",
+    kUnlimited,
+    testDeferred.bind(null, kForwardTarget)
+  );
+  await runCase(
+    "Backward: the demuxer seeks again",
+    kUnlimited,
+    testDeferred.bind(null, kBackwardTarget)
+  );
+  await runCase(
+    "Not deferred with more than a frame left to decode",
+    [["media.seek-defer.max-remaining-ms", Math.floor(kFrameDuration * 1000)]],
+    testNotDeferred
+  );
+  await runCase(
+    "Not deferred when the newer seek cannot wait",
+    [
+      ["media.seek-defer.max-remaining-ms", kNoLimit],
+      ["media.seek-defer.max-wait-ms", 0],
+    ],
+    testNotDeferred
+  );
+  await runCase(
+    "Scrubbing into data that is not appended yet",
+    kUnlimited,
+    testWaitingForData
+  );
+  SimpleTest.finish();
+})();
+
+</script>
+</pre>
+</body>
+</html>

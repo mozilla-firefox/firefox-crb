@@ -831,6 +831,8 @@ skip-if = [
   "os == 'android'", # bug 1299382, android(bug 1232305)
 ]
 
+["test_seek_superseded.html"]
+
 ["test_seekable1.html"]
 skip-if = [
   "os == 'android'", # android(bug 1232305)

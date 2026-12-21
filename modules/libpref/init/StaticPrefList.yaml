@@ -14557,6 +14557,21 @@
   value: 3
   mirror: always
 
+# A seek that arrives while an accurate seek is decoding waits for that seek to
+# present its frame, instead of aborting it, when the current seek has at most
+# this much media time left to decode.  0 disables waiting.
+- name: media.seek-defer.max-remaining-ms
+  type: RelaxedAtomicUint32
+  value: 250
+  mirror: always
+
+# Longest time, in milliseconds, a seek waits for a superseded seek before that
+# seek is aborted.
+- name: media.seek-defer.max-wait-ms
+  type: RelaxedAtomicUint32
+  value: 250
+  mirror: always
+
 # Is support for HTMLMediaElement.seekToNextFrame enabled?
 - name: media.seekToNextFrame.enabled
   type: bool

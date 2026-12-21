@@ -1730,11 +1730,7 @@ class MediaDecoderStateMachine::SeekingState
       // Don't stop playback for a video-only seek since we want to keep playing
       // audio and we don't need to stop playback while leaving dormant for the
       // playback should has been stopped.
-      mMaster->StopPlayback(MediaSink::StopReason::Seeking);
-      mMaster->UpdatePlaybackPositionInternal(mSeekJob.mTarget->GetTime());
-      mMaster->mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
-      mMaster->mOnNextFrameStatus.Notify(
-          MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING);
+      NotifyObservableSeekStarted(mSeekJob.mTarget->GetTime());
     }
 
     RefPtr<MediaDecoder::SeekPromise> p = mSeekJob.mPromise.Ensure(__func__);
@@ -1780,6 +1776,14 @@ class MediaDecoderStateMachine::SeekingState
   SeekJob mSeekJob;
   EventVisibility mVisibility;
 
+  void NotifyObservableSeekStarted(const TimeUnit& aTarget) {
+    mMaster->StopPlayback(MediaSink::StopReason::Seeking);
+    mMaster->UpdatePlaybackPositionInternal(aTarget);
+    mMaster->mOnPlaybackEvent.Notify(MediaPlaybackEvent::SeekStarted);
+    mMaster->mOnNextFrameStatus.Notify(
+        MediaDecoderOwner::NEXT_FRAME_UNAVAILABLE_SEEKING);
+  }
+
   virtual void DoSeek() = 0;
   // Transition to the next state (defined by the subclass) when seek is
   // completed.
@@ -1791,7 +1795,8 @@ class MediaDecoderStateMachine::SeekingState
 class MediaDecoderStateMachine::AccurateSeekingState
     : public MediaDecoderStateMachine::SeekingState {
  public:
-  explicit AccurateSeekingState(Master* aPtr) : SeekingState(aPtr) {}
+  explicit AccurateSeekingState(Master* aPtr)
+      : SeekingState(aPtr), mPendingSeekTimer(OwnerThread()) {}
 
   State GetState() const override { return DECODER_STATE_SEEKING_ACCURATE; }
 
@@ -1805,11 +1810,37 @@ class MediaDecoderStateMachine::AccurateSeekingState
   void Exit() override {
     // Disconnect MediaDecoder.
     mSeekJob.RejectIfExists(__func__);
+    mPendingSeekJob.RejectIfExists(__func__);
+    mPendingSeekTimer.Reset();
 
     // Disconnect ReaderProxy.
     mSeekRequest.DisconnectIfExists();
 
     mWaitRequest.DisconnectIfExists();
+  }
+
+  RefPtr<MediaDecoder::SeekPromise> HandleSeek(
+      const SeekTarget& aTarget) override {
+    if (!CanDeferSeek(aTarget)) {
+      return SeekingState::HandleSeek(aTarget);
+    }
+
+    // Let the current seek finish and present its frame, so that scrubbing
+    // (setting currentTime on every animation frame) shows frames before the
+    // seeks stop.  Only the newest pending seek is kept.
+    SLOG("Defer seek to {} until the seek to {} completes",
+         aTarget.GetTime().ToMicroseconds(),
+         mSeekJob.mTarget->GetTime().ToMicroseconds());
+    if (!mPendingSeekJob.Exists()) {
+      StartPendingSeekTimer();
+    }
+    mPendingSeekJob.RejectIfExists(__func__);
+    mPendingSeekJob.mTarget = Some(aTarget);
+    RefPtr<MediaDecoder::SeekPromise> p =
+        mPendingSeekJob.mPromise.Ensure(__func__);
+    mPendingCurrentTimeBeforeSeek = mMaster->GetMediaTime();
+    NotifyObservableSeekStarted(aTarget.GetTime());
+    return p;
   }
 
   void HandleAudioDecoded(AudioData* aAudio) override {
@@ -1866,6 +1897,11 @@ class MediaDecoderStateMachine::AccurateSeekingState
 
   void HandleWaitingForAudio() override {
     MOZ_ASSERT(!mDoneAudioSeeking);
+    if (mPendingSeekJob.Exists()) {
+      // Don't make the newer seek wait for data the current one needs.
+      StartPendingSeek();
+      return;
+    }
     mMaster->WaitForData(MediaData::Type::AUDIO_DATA);
   }
 
@@ -1881,6 +1917,11 @@ class MediaDecoderStateMachine::AccurateSeekingState
 
   void HandleWaitingForVideo() override {
     MOZ_ASSERT(!mDoneVideoSeeking);
+    if (mPendingSeekJob.Exists()) {
+      // Don't make the newer seek wait for data the current one needs.
+      StartPendingSeek();
+      return;
+    }
     mMaster->WaitForData(MediaData::Type::VIDEO_DATA);
   }
 
@@ -1978,9 +2019,12 @@ class MediaDecoderStateMachine::AccurateSeekingState
         ->Track(mSeekRequest);
   }
 
-  void OnSeekResolved(media::TimeUnit) {
+  void OnSeekResolved(media::TimeUnit aTime) {
     AUTO_PROFILER_LABEL("AccurateSeekingState::OnSeekResolved", MEDIA_PLAYBACK);
     mSeekRequest.Complete();
+    // The reader resolves with the time the demuxers seeked to, which for video
+    // is the keyframe decoding starts from, without the start time adjustment.
+    mDecodeStartTime = aTime - Reader()->StartTime();
 
     // We must decode the first samples of active streams, so we can determine
     // the new stream time. So dispatch tasks to do that.
@@ -2176,9 +2220,130 @@ class MediaDecoderStateMachine::AccurateSeekingState
   }
 
   void MaybeFinishSeek() {
-    if (mDoneAudioSeeking && mDoneVideoSeeking) {
-      SeekCompleted();
+    if (!mDoneAudioSeeking || !mDoneVideoSeeking) {
+      return;
     }
+    if (mPendingSeekJob.Exists()) {
+      if (VideoQueue().PeekFront()) {
+        mMaster->mMediaSink->Redraw(Info().mVideo);
+        mMaster->mOnPlaybackEvent.Notify(MediaPlaybackEvent::Invalidate);
+        mMaster->mOnPlaybackEvent.Notify(
+            MediaPlaybackEvent::SupersededSeekFramePresented);
+      }
+      StartPendingSeek();
+      return;
+    }
+    SeekCompleted();
+  }
+
+  // Deferring only pays off once the current seek is decoding: aborting it
+  // while it seeks the demuxer or waits for data loses little.  Frames are
+  // presented only after loadeddata, as SeekCompleted() would.  The remaining
+  // decode work bounds how long the newer seek can be delayed, e.g. when it
+  // goes backward from a target deep in a long GOP.
+  bool CanDeferSeek(const SeekTarget& aTarget) const {
+    const uint32_t maxRemainingMs =
+        StaticPrefs::media_seek_defer_max_remaining_ms();
+    return maxRemainingMs > 0 && mVisibility == EventVisibility::Observable &&
+           mSeekJob.Exists() && (aTarget.IsAccurate() || aTarget.IsFast()) &&
+           !aTarget.IsVideoOnly() && !mSeekRequest.Exists() &&
+           !mWaitRequest.Exists() && !mMaster->IsWaitingAudioData() &&
+           !mMaster->IsWaitingVideoData() &&
+           mMaster->mSentFirstFrameLoadedEvent &&
+           RemainingVideoToDecode() <=
+               TimeUnit(maxRemainingMs, /* aBase = milliseconds */ 1000);
+  }
+
+  // Media time the current seek still has to decode to reach its target.
+  TimeUnit RemainingVideoToDecode() const {
+    if (!mSeekJob.mTarget->IsAccurate() || mDoneVideoSeeking) {
+      return TimeUnit::Zero();
+    }
+    const TimeUnit decoded = mFirstVideoFrameAfterSeek
+                                 ? mFirstVideoFrameAfterSeek->GetEndTime()
+                                 : mDecodeStartTime;
+    return std::max(mSeekJob.mTarget->GetTime() - decoded, TimeUnit::Zero());
+  }
+
+  // Bounds the delay when frames decode slower than expected.  Frames before
+  // the target are not output during an accurate seek, so this can't be
+  // checked as frames arrive.
+  void StartPendingSeekTimer() {
+    TimeStamp target =
+        TimeStamp::Now() + TimeDuration::FromMilliseconds(
+                               StaticPrefs::media_seek_defer_max_wait_ms());
+    mPendingSeekTimer.Ensure(
+        target,
+        [this]() {
+          mPendingSeekTimer.CompleteRequest();
+          SLOG("Pending seek waited too long, dropping the seek to {}",
+               mSeekJob.mTarget->GetTime().ToMicroseconds());
+          StartPendingSeek();
+        },
+        [this]() { mPendingSeekTimer.CompleteRequest(); });
+  }
+
+  void StartPendingSeek() {
+    MOZ_ASSERT(mPendingSeekJob.Exists());
+    mPendingSeekTimer.Reset();
+    SLOG("Start pending seek to {}",
+         mPendingSeekJob.mTarget->GetTime().ToMicroseconds());
+    // MediaDecoder stopped listening to the superseded seek when it issued the
+    // new one, so rejecting it has no observable effect.
+    mSeekJob.RejectIfExists(__func__);
+    mSeekRequest.DisconnectIfExists();
+    mWaitRequest.DisconnectIfExists();
+    mSeekJob = std::move(mPendingSeekJob);
+    mCurrentTimeBeforeSeek = mPendingCurrentTimeBeforeSeek;
+
+    if (ContinueDecodingToSeekTarget()) {
+      return;
+    }
+    mFirstVideoFrameAfterSeek = nullptr;
+    DoSeek();
+  }
+
+  // When the new target is ahead of the frame the previous seek just reached,
+  // and probably before the next keyframe, a demuxer seek would decode the
+  // same frames again, so keep decoding forward instead.  NextKeyFrameTime()
+  // is measured from the demuxer's position, which runs a few samples ahead of
+  // this frame, so a keyframe in between can be missed; decoding forward is
+  // still correct then, only slower.  Audio would need a demuxer seek anyway.
+  bool ContinueDecodingToSeekTarget() {
+    if (Info().HasAudio() || !mSeekJob.mTarget->IsAccurate() ||
+        !mDoneVideoSeeking || VideoQueue().IsFinished() ||
+        VideoQueue().GetSize() != 1) {
+      return false;
+    }
+    RefPtr<VideoData> frame = VideoQueue().PeekFront();
+    const auto target = mSeekJob.mTarget->GetTime();
+    if (target < frame->mTime) {
+      return false;
+    }
+    const auto& nextKeyFrame = frame->NextKeyFrameTime();
+    if (!nextKeyFrame.IsValid() ||
+        (!nextKeyFrame.IsPosInf() &&
+         nextKeyFrame - Reader()->StartTime() <= target)) {
+      return false;
+    }
+
+    SLOG("Continue decoding from {} to seek target {}",
+         frame->mTime.ToMicroseconds(), target.ToMicroseconds());
+    frame = VideoQueue().PopFront();
+    mDoneVideoSeeking = false;
+    // Either keeps |frame| as the fallback frame and asks for more, or, if
+    // |frame| already covers the target, pushes it back and finishes.
+    nsresult rv = DropVideoUpToSeekTarget(frame);
+    if (NS_FAILED(rv)) {
+      mMaster->DecodeError(rv);
+      return true;
+    }
+    if (!mDoneVideoSeeking) {
+      RequestVideoData();
+      return true;
+    }
+    MaybeFinishSeek();
+    return true;
   }
 
   /*
@@ -2193,6 +2358,12 @@ class MediaDecoderStateMachine::AccurateSeekingState
   bool mDoneAudioSeeking = false;
   bool mDoneVideoSeeking = false;
   MozPromiseRequestHolder<WaitForDataPromise> mWaitRequest;
+
+  // The newest seek requested while this one was decoding.  See HandleSeek().
+  SeekJob mPendingSeekJob;
+  media::TimeUnit mPendingCurrentTimeBeforeSeek;
+  DelayedScheduler<TimeStamp> mPendingSeekTimer;
+  media::TimeUnit mDecodeStartTime;
 
   // This temporarily stores the first frame we decode after we seek.
   // This is so that if we hit end of stream while we're decoding to reach
