@@ -36,6 +36,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
+  assignChecklistItemIds:
+    "moz-src:///browser/components/aiwindow/models/aitab/AITabChecklist.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   captureThumbnail:
@@ -698,6 +700,7 @@ export class AITab {
       modifyInstructions: instructions,
       priorConversation: prior?.conversation,
       pageType: effectivePageType,
+      priorPage: prior?.page,
       allowedLinks: conversation?.securityProperties.untrustedInput
         ? AITab.#allowedLinks({ conversation, readUrls, prior })
         : null,
@@ -996,6 +999,8 @@ export class AITab {
    *   continue; a fresh one is built when there is none.
    * @param {number} options.pageType One of AITAB_PAGE_TYPES, which picks the
    *   system prompt addendum if needed.
+   * @param {object} [options.priorPage] The stored page being revised, whose
+   *   checklist item ids the surface may keep.
    * @param {Set<string>|null} options.allowedLinks URLs the surface may link
    *   to, as expandSurfaceUrlTokens takes them.
    * @param {AbortSignal} [options.signal] - Cancels the generation.
@@ -1011,6 +1016,7 @@ export class AITab {
     modifyInstructions,
     priorConversation,
     pageType,
+    priorPage,
     allowedLinks,
     signal,
     stats,
@@ -1021,10 +1027,13 @@ export class AITab {
       const { conversation, system, addendum, user } =
         await AITab.#resolvePromptSet(priorConversation, pageType);
       const isoTimestamp = lazy.getLocalIsoTime() ?? "";
+      // The prompt wraps its checklist guidance in {#checklists}, so it
+      // reaches the model only when this catalog has the property it names.
       const promptEnv = {
         locale: Services.locale.appLocale,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         todayDate: isoTimestamp.split("T")[0],
+        checklists: !!env.catalog.components.List?.properties?.checklist,
       };
       // An upsert at index 0, so a continued conversation is re-pointed at
       // today's catalog rather than the one it was first generated against.
@@ -1147,6 +1156,10 @@ export class AITab {
 
           const result = AITabValidation.buildSurface(surface, env);
           if (result.ok) {
+            // Before the surface is recorded below, so a revision sees the ids
+            // it has to keep.
+            lazy.assignChecklistItemIds(result.surface, priorPage);
+
             // Record what the model wrote, with its URLs expanded as the user
             // turn's are. `run()` does not add its own reply, and a later
             // modification continues this conversation to revise this

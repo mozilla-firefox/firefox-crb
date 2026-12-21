@@ -292,6 +292,7 @@ let JSWINDOWACTORS = {
         "AITab:HydratePage": { wantUntrusted: true },
         "AITab:GetHeadingFont": { wantUntrusted: true },
         "AITab:DeletePage": { wantUntrusted: true },
+        "AITab:SetChecklistItemChecked": { wantUntrusted: true },
         "AITab:OpenLink": { wantUntrusted: true },
         "AITab:RecordView": { wantUntrusted: true },
       },
