@@ -11172,7 +11172,8 @@ export class Tabbrowser {
 
   /**
    * Fills in the tab tooltip from its `popupshowing` event. Over a tab's audio
-   * button, the tooltip names the mute or unmute action. Elsewhere on the tab,
+   * button, the tooltip names the mute or unmute action, and over its close
+   * button, the close action. Elsewhere on the tab,
    * it shows the tab's title and state, unless
    * `browser.tabs.hoverPreview.enabled` shows the tab preview instead. It
    * cancels the tooltip when the trigger is not in a tab.
@@ -11222,6 +11223,8 @@ export class Tabbrowser {
       }
       tooltip.label = "";
       this.document.l10n.setAttributes(tooltip, l10nId, l10nArgs);
+    } else if (tab.closeButton?.matches(":hover")) {
+      tooltip.label = tab.closeButton.getAttribute("tooltiptext");
     } else {
       // Prevent the tooltip from appearing if card preview is enabled, but
       // only if the user is not hovering over the media play icon or the

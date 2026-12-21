@@ -71,8 +71,9 @@ add_task(async function () {
 
         doCompletion();
       });
-      // Click again:
-      testTab.closeButton.click();
+      // Click again. click() would be ignored while the first click() is
+      // still being handled, so synthesize a real mouse click:
+      EventUtils.synthesizeMouseAtCenter(testTab.closeButton, {});
     });
     // Click once:
     testTab.closeButton.click();
