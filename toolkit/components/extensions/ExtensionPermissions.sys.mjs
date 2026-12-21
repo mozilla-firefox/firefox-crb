@@ -41,10 +41,9 @@ const VERSION_VALUE = 1;
 const WEB_SCHEMES = ["http", "https"];
 
 // Bug 1646182: remove once we fully migrate to rkv
-let prefs;
-
-// Bug 1646182: remove once we fully migrate to rkv
 class LegacyPermissionStore {
+  #prefs = null;
+
   async lazyInit() {
     if (!this._initPromise) {
       this._initPromise = this._init();
@@ -58,11 +57,11 @@ class LegacyPermissionStore {
       OLD_JSON_FILENAME
     );
 
-    prefs = new lazy.JSONFile({ path });
-    prefs.data = {};
+    this.#prefs = new lazy.JSONFile({ path });
+    this.#prefs.data = {};
 
     try {
-      prefs.data = await IOUtils.readJSON(path);
+      this.#prefs.data = await IOUtils.readJSON(path);
     } catch (e) {
       if (!(DOMException.isInstance(e) && e.name == "NotFoundError")) {
         Cu.reportError(e);
@@ -72,13 +71,13 @@ class LegacyPermissionStore {
 
   async has(extensionId) {
     await this.lazyInit();
-    return !!prefs.data[extensionId];
+    return !!this.#prefs.data[extensionId];
   }
 
   async get(extensionId) {
     await this.lazyInit();
 
-    let perms = prefs.data[extensionId];
+    let perms = this.#prefs.data[extensionId];
     if (!perms) {
       perms = emptyPermissions();
     }
@@ -88,15 +87,15 @@ class LegacyPermissionStore {
 
   async put(extensionId, permissions) {
     await this.lazyInit();
-    prefs.data[extensionId] = permissions;
-    prefs.saveSoon();
+    this.#prefs.data[extensionId] = permissions;
+    this.#prefs.saveSoon();
   }
 
   async delete(extensionId) {
     await this.lazyInit();
-    if (prefs.data[extensionId]) {
-      delete prefs.data[extensionId];
-      prefs.saveSoon();
+    if (this.#prefs.data[extensionId]) {
+      delete this.#prefs.data[extensionId];
+      this.#prefs.saveSoon();
     }
   }
 
@@ -106,8 +105,8 @@ class LegacyPermissionStore {
     }
 
     await this._initPromise;
-    await prefs.finalize();
-    prefs = null;
+    await this.#prefs.finalize();
+    this.#prefs = null;
     this._initPromise = null;
   }
 
@@ -210,20 +209,24 @@ class PermissionStore {
         oldStorePath,
         "permissions"
       );
-      const enumerator = await oldStore.enumerate();
-      const kvpairs = [];
-      while (enumerator.hasMoreElements()) {
-        const { key, value } = enumerator.getNext();
-        kvpairs.push([key, value]);
-      }
+      try {
+        const enumerator = await oldStore.enumerate();
+        const kvpairs = [];
+        while (enumerator.hasMoreElements()) {
+          const { key, value } = enumerator.getNext();
+          kvpairs.push([key, value]);
+        }
 
-      // NOTE: we don't add a VERSION_KEY entry explicitly here because
-      // if the database was not empty the VERSION_KEY is already set to
-      // 1 and will be copied into the new file as part of the pairs
-      // written below (along with the entries for the actual extensions
-      // permissions).
-      if (kvpairs.length) {
-        await this._store.writeMany(kvpairs);
+        // NOTE: we don't add a VERSION_KEY entry explicitly here because
+        // if the database was not empty the VERSION_KEY is already set to
+        // 1 and will be copied into the new file as part of the pairs
+        // written below (along with the entries for the actual extensions
+        // permissions).
+        if (kvpairs.length) {
+          await this._store.writeMany(kvpairs);
+        }
+      } finally {
+        await oldStore.close();
       }
 
       // NOTE: the old rkv store path used to be shared with the
@@ -291,9 +294,16 @@ class PermissionStore {
   }
 
   async uninitForTest() {
-    // Nothing special to do to unitialize, let's just
-    // make sure we're not in the middle of initialization
-    return this._initPromise;
+    if (!this._initPromise) {
+      return;
+    }
+    try {
+      await this._initPromise;
+      await this._store?.close();
+    } finally {
+      this._store = null;
+      this._initPromise = null;
+    }
   }
 }
 
@@ -579,11 +589,9 @@ export var ExtensionPermissions = {
 
   // This is meant for tests only
   async _uninit({ recreateStore = true } = {}) {
-    await store?.uninitForTest();
-    store = null;
-    if (recreateStore) {
-      store = createStore(!this._useLegacyStorageBackend);
-    }
+    const oldStore = store;
+    store = recreateStore ? createStore(!this._useLegacyStorageBackend) : null;
+    await oldStore?.uninitForTest();
   },
 
   // This is meant for tests only
