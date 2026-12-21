@@ -1417,7 +1417,7 @@ JSObject* VideoFrame::WrapObject(JSContext* aCx,
 bool VideoFrame::PrefEnabled(JSContext* aCx, JSObject* aObj) {
   return (StaticPrefs::dom_media_webcodecs_enabled() ||
           StaticPrefs::dom_media_webcodecs_image_decoder_enabled()) &&
-         !nsRFPService::IsWebCodecsRFPTargetEnabled(aCx);
+         !nsRFPService::IsWebCodecsRFPTargetEnabled(aObj);
 }
 
 // The following constructors are defined in
