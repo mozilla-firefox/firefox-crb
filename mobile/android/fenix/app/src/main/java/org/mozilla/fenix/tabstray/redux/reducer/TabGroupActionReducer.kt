@@ -210,13 +210,13 @@ object TabGroupActionReducer {
                 currentState.copy(backStack = currentState.backStack + ExpandedTabGroup(group = group))
 
             is TabsTrayState.Mode.Select -> {
-                val selectedTabs = currentState.mode.selectedTabs.toHashSet()
-                val selectedTabGroups = currentState.mode.selectedTabGroups.toHashSet()
+                val groupTabIds = group.tabs.map { it.id }.toSet()
+                val isSelected = currentState.mode.selectedTabGroups.any { it.id == group.id }
+                val selectedTabs = currentState.mode.selectedTabs.filterNot { it.id in groupTabIds }.toMutableSet()
+                val selectedTabGroups =
+                    currentState.mode.selectedTabGroups.filterNot { it.id == group.id }.toMutableSet()
 
-                if (group in currentState.mode.selectedTabGroups) {
-                    selectedTabGroups.remove(group)
-                    selectedTabs.removeAll(group.tabs.toSet())
-                } else {
+                if (!isSelected) {
                     selectedTabGroups.add(group)
                     selectedTabs.addAll(group.tabs)
                 }

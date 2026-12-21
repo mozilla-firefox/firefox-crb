@@ -71,7 +71,11 @@ data class TabsTrayState(
          *
          * @param item The [TabsTrayItem] to search for.
          */
-        fun contains(item: TabsTrayItem) = selectedTabs.contains(item) || selectedTabGroups.contains(item)
+        fun contains(item: TabsTrayItem) =
+            when (item) {
+                is TabsTrayItem.Tab -> selectedTabs.any { it.id == item.id }
+                is TabsTrayItem.TabGroup -> selectedTabGroups.any { it.id == item.id }
+            }
 
         /** The default mode the tabs list is in. */
         data object Normal : Mode {

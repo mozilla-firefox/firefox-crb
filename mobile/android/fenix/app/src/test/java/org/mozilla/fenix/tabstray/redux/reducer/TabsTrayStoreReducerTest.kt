@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mozilla.fenix.tabstray.data.TabStorageUpdate
+import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.data.createTab
 import org.mozilla.fenix.tabstray.data.createTabGroup
 import org.mozilla.fenix.tabstray.navigation.TabManagerNavDestination
@@ -678,6 +679,32 @@ class TabsTrayStoreReducerTest {
             )
 
         assertEquals(expectedState, resultState)
+    }
+
+    @Test
+    fun `WHEN removing a tab using a stale copy THEN the tab is removed by id`() {
+        val stale = createTab(url = "", id = "tab", title = "old")
+        val fresh = createTab(url = "", id = "tab", title = "new")
+        val initialState =
+            TabsTrayState(mode = Mode.Select(selectedTabs = setOf(stale), selectedTabGroups = setOf(createTabGroup())))
+
+        val resultState =
+            TabsTrayReducer.reduce(state = initialState, action = TabsTrayAction.RemoveSelectTab(tab = fresh))
+
+        assertEquals(emptySet<TabsTrayItem.Tab>(), resultState.mode.selectedTabs)
+    }
+
+    @Test
+    fun `WHEN adding a tab already selected as a stale copy THEN it is replaced rather than duplicated`() {
+        val stale = createTab(url = "", id = "tab", title = "old")
+        val fresh = createTab(url = "", id = "tab", title = "new")
+        val initialState =
+            TabsTrayState(mode = Mode.Select(selectedTabs = setOf(stale), selectedTabGroups = emptySet()))
+
+        val resultState =
+            TabsTrayReducer.reduce(state = initialState, action = TabsTrayAction.AddSelectTab(tab = fresh))
+
+        assertEquals(setOf(fresh), resultState.mode.selectedTabs)
     }
 
     @Test

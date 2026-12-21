@@ -162,7 +162,7 @@ internal object TabsTrayReducer {
             }
 
             is TabsTrayAction.RemoveSelectTab -> {
-                val selectedTabs = state.mode.selectedTabs - action.tab
+                val selectedTabs = state.mode.selectedTabs.filterNot { it.id == action.tab.id }.toSet()
                 state.copy(
                     mode =
                         if (selectedTabs.isEmpty() && state.mode.selectedTabGroups.isEmpty()) {
@@ -216,7 +216,7 @@ internal object TabsTrayReducer {
         return state.copy(
             mode =
                 TabsTrayState.Mode.Select(
-                    selectedTabs = state.mode.selectedTabs + tab,
+                    selectedTabs = state.mode.selectedTabs.filterNot { it.id == tab.id }.toSet() + tab,
                     selectedTabGroups = state.mode.selectedTabGroups,
                 )
         )
@@ -226,8 +226,10 @@ internal object TabsTrayReducer {
         return state.copy(
             mode =
                 TabsTrayState.Mode.Select(
-                    selectedTabs = state.mode.selectedTabs + group.tabs,
-                    selectedTabGroups = state.mode.selectedTabGroups + group,
+                    selectedTabs =
+                        state.mode.selectedTabs.filterNot { tab -> group.tabs.any { it.id == tab.id } }.toSet() +
+                            group.tabs,
+                    selectedTabGroups = state.mode.selectedTabGroups.filterNot { it.id == group.id }.toSet() + group,
                 )
         )
     }
