@@ -4,16 +4,10 @@
 
 "use strict";
 
-loader.lazyGetter(this, "L10N", () => {
-  return new Localization(["devtools/client/changes.ftl"], true);
-});
+const {
+  FluentSyncLocalizationHelper,
+} = require("resource://devtools/shared/l10n.js");
 
-module.exports = {
-  getStr: id => L10N.formatValueSync(id),
-  getAttributes: id => {
-    const [{ attributes }] = L10N.formatMessagesSync([id]);
-    return Object.fromEntries(
-      attributes.map(({ name, value }) => [name, value])
-    );
-  },
-};
+module.exports = new FluentSyncLocalizationHelper([
+  "devtools/client/changes.ftl",
+]);
