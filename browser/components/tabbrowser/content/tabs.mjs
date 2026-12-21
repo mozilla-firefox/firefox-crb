@@ -590,7 +590,7 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
        * though, since the user might actually be repeatedly clicking to
        * close many tabs at once.
        */
-      let target = event.originalTarget;
+      let target = event.target;
       if (target.classList.contains("tab-close-button")) {
         // We preemptively set this to allow the closing-multiple-tabs-
         // in-a-row case.
