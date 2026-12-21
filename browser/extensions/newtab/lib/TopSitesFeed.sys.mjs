@@ -20,6 +20,7 @@ import {
   TOP_SITES_MAX_ROWS,
   TOP_SITES_MAX_SITES_PER_ROW,
 } from "moz-src:///browser/components/topsites/constants.mjs";
+import { newtabLocale } from "resource://newtab/lib/NewtabAudience.sys.mjs";
 import { Dedupe } from "resource:///modules/Dedupe.sys.mjs";
 
 import {
@@ -1378,20 +1379,12 @@ export class TopSitesFeed {
       }
 
       // Filter by locale.
-      /**
-       * @backward-compat { version 164 }
-       * Bug 2098563 renamed Services.locale.appLocaleAsBCP47 as .appLocale
-       */
-      const appLocale =
-        // @ts-expect-error
-        // eslint-disable-next-line mozilla/valid-services-property
-        Services.locale.appLocale ?? Services.locale.appLocaleAsBCP47;
-      if (topsite.exclude_locales?.includes(appLocale)) {
+      if (topsite.exclude_locales?.includes(newtabLocale())) {
         return false;
       }
       if (
         topsite.include_locales?.length &&
-        !topsite.include_locales.includes(appLocale)
+        !topsite.include_locales.includes(newtabLocale())
       ) {
         return false;
       }
