@@ -74,6 +74,54 @@ TEST(Jemalloc, UsableSizeInAdvance)
     ASSERT_NO_FATAL_FAILURE(TestThree(n));
 }
 
+static size_t HugeMappedDelta(size_t aSize) {
+  jemalloc_stats_t before, after;
+  jemalloc_stats(&before);
+  void* volatile p = malloc(aSize);
+  jemalloc_stats(&after);
+  free(p);
+  return after.mapped - before.mapped;
+}
+
+// jemalloc_stats counts the mapped memory of the whole process, and other
+// threads of the gtest process can map or unmap a chunk between the two
+// jemalloc_stats calls, which puts a single sample off by that chunk. A wrong
+// reservation never matches, so retry and accept the first matching sample.
+static bool ReservesExactly(size_t aSize, size_t aReserved) {
+  for (int i = 0; i < 10; i++) {
+    if (HugeMappedDelta(aSize) == aReserved) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// malloc_good_buffer_size exists so that a huge buffer reserves no more address
+// space than its requested size rounded up to whole chunks. Check that against
+// what malloc really maps for sizes around chunk boundaries.
+TEST(Jemalloc, GoodBufferSize)
+{
+  AutoDisablePHCOnCurrentThread disable;
+
+  jemalloc_stats_t stats;
+  jemalloc_stats(&stats);
+  const size_t page = stats.real_page_size;
+
+  for (size_t chunks = 1; chunks <= 4; chunks++) {
+    const size_t boundary = chunks * stats.chunksize;
+    for (size_t n = boundary - 2 * page; n <= boundary + page; n += page / 2) {
+      size_t good = malloc_good_buffer_size(n);
+      SCOPED_TRACE(testing::Message() << "n " << n << ", good " << good);
+      EXPECT_EQ(malloc_good_size(good), good);
+      EXPECT_GE(good + page, n);
+      if (good > stats.large_max) {
+        EXPECT_TRUE(
+            ReservesExactly(good, ALIGNMENT_CEILING(n, stats.chunksize)));
+      }
+    }
+  }
+}
+
 static int gStaticVar;
 
 bool InfoEq(jemalloc_ptr_info_t& aInfo, PtrInfoTag aTag, void* aAddr,
