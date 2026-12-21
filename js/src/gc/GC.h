@@ -32,6 +32,7 @@ namespace gc {
 
 class Arena;
 class ArenaChunk;
+class Cell;
 
 } /* namespace gc */
 
@@ -234,7 +235,8 @@ void VerifyBarriers(JSRuntime* rt, VerifierType type);
 
 void MaybeVerifyBarriers(JSContext* cx, bool always = false);
 
-void MaybeSleepForConcurrentMarkingMutatorDelays(JSContext* cx);
+void MaybeSleepForConcurrentMarkingMutatorDelays(JSRuntime* cx);
+void MaybeSleepForConcurrentMarkingMutatorDelays(Cell* cell);
 
 void MaybeSleepForConcurrentMarkingMarkerDelays(JSRuntime* rt);
 
@@ -246,7 +248,8 @@ static inline void VerifyBarriers(JSRuntime* rt, VerifierType type) {}
 
 static inline void MaybeVerifyBarriers(JSContext* cx, bool always = false) {}
 
-static inline void MaybeSleepForConcurrentMarkingMutatorDelays(JSContext* cx) {}
+static inline void MaybeSleepForConcurrentMarkingMutatorDelays(JSRuntime* rt) {}
+static inline void MaybeSleepForConcurrentMarkingMutatorDelays(Cell* cell) {}
 
 static inline void MaybeSleepForConcurrentMarkingMarkerDelays(JSRuntime* rt) {}
 
