@@ -4567,8 +4567,8 @@
       "resource://devtools/client/shared/vendor/react-dom-test-utils.js": [
         "../../../devtools/client/shared/vendor/react-dom-test-utils.js"
       ],
-      "resource://devtools/client/shared/vendor/react-dom.js": [
-        "../../../toolkit/content/vendor/react/react-dom.js"
+      "resource://devtools/client/shared/vendor/react-dom-test-utils.mjs": [
+        "../../../devtools/client/shared/vendor/react-dom-test-utils.mjs"
       ],
       "resource://devtools/client/shared/vendor/react-dom.mjs": [
         "../../../devtools/client/shared/vendor/react-dom.mjs"
@@ -4581,6 +4581,9 @@
       ],
       "resource://devtools/client/shared/vendor/react-router-dom.js": [
         "../../../devtools/client/shared/vendor/react-router-dom.js"
+      ],
+      "resource://devtools/client/shared/vendor/react-test-renderer.mjs": [
+        "../../../devtools/client/shared/vendor/react-test-renderer.mjs"
       ],
       "resource://devtools/client/shared/vendor/react.mjs": [
         "../../../devtools/client/shared/vendor/react.mjs"
