@@ -116,11 +116,13 @@ class AssemblerBufferAllocPolicy : private SystemAllocPolicy {
 class AssemblerBuffer {
   template <size_t size, typename T>
   MOZ_ALWAYS_INLINE void sizedAppendUnchecked(T value) {
+    MOZ_ASSERT(!m_cursorLimit);
     m_buffer.infallibleAppend(reinterpret_cast<unsigned char*>(&value), size);
   }
 
   template <size_t size, typename T>
   MOZ_ALWAYS_INLINE void sizedAppend(T value) {
+    MOZ_ASSERT(!m_cursorLimit);
     if (MOZ_UNLIKELY(
             !m_buffer.append(reinterpret_cast<unsigned char*>(&value), size))) {
       oomDetected();
@@ -134,9 +136,34 @@ class AssemblerBuffer {
     // This should only be called with small |space| values to ensure
     // we don't overflow below.
     MOZ_ASSERT(space <= 16);
+    MOZ_ASSERT(!m_cursorLimit);
     if (MOZ_UNLIKELY(!m_buffer.reserve(m_buffer.length() + space))) {
       oomDetected();
     }
+  }
+
+  // Reserves |space| bytes and returns a pointer at which up to that many
+  // bytes may be written.  They are made part of the buffer by commit().
+  // Nothing else may be added to the buffer in between.
+  unsigned char* cursor(size_t space) {
+    ensureSpace(space);
+#ifdef DEBUG
+    m_cursorLimit = m_buffer.end() + space;
+#endif
+    return m_buffer.end();
+  }
+  void assertCursorSpace(const unsigned char* p, size_t n) const {
+    MOZ_ASSERT(m_cursorLimit);
+    MOZ_ASSERT(p + n <= m_cursorLimit);
+  }
+  void commit(unsigned char* end) {
+    MOZ_ASSERT(end >= m_buffer.end());
+    MOZ_ASSERT(m_cursorLimit);
+    MOZ_ASSERT(end <= m_cursorLimit);
+#ifdef DEBUG
+    m_cursorLimit = nullptr;
+#endif
+    m_buffer.infallibleGrowByUninitialized(end - m_buffer.end());
   }
 
   bool isAligned(size_t alignment) const {
@@ -162,6 +189,7 @@ class AssemblerBuffer {
   MOZ_ALWAYS_INLINE void putInt64(int64_t value) { sizedAppend<8>(value); }
 
   [[nodiscard]] bool append(const unsigned char* values, size_t size) {
+    MOZ_ASSERT(!m_cursorLimit);
     if (MOZ_UNLIKELY(!m_buffer.append(values, size))) {
       oomDetected();
       return false;
@@ -212,6 +240,9 @@ class AssemblerBuffer {
 
   mozilla::Vector<unsigned char, 256, AssemblerBufferAllocPolicy> m_buffer;
   bool m_oom;
+#ifdef DEBUG
+  unsigned char* m_cursorLimit = nullptr;
+#endif
 };
 
 }  // namespace x86_shared

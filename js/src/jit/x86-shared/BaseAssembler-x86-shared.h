@@ -5837,222 +5837,255 @@ class BaseAssembler : public GenericAssembler {
     /* clang-format on */
 
     void oneByteOp(OneByteOpcodeID opcode) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      m_buffer.putByteUnchecked(opcode);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = putByte(cur, opcode);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp(OneByteOpcodeID opcode, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(0, 0, reg);
-      m_buffer.putByteUnchecked(opcode + (reg & 7));
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, 0, 0, reg);
+      cur = putByte(cur, opcode + (reg & 7));
+      m_buffer.commit(cur);
     }
 
     void oneByteOp(OneByteOpcodeID opcode, RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, rm);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, rm);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                    int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp_disp32(OneByteOpcodeID opcode, int32_t offset,
                           RegisterID base, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                    RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, index, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, index, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp_disp32(OneByteOpcodeID opcode, int32_t offset,
                           RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, index, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, index, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp(OneByteOpcodeID opcode, const void* address, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp_disp32(OneByteOpcodeID opcode, const void* address,
                           int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, address, reg);
+      m_buffer.commit(cur);
     }
 #ifdef JS_CODEGEN_X64
     void oneByteRipOp(OneByteOpcodeID opcode, int ripOffset, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 
     void oneByteRipOp64(OneByteOpcodeID opcode, int ripOffset, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 
     void twoByteRipOp(TwoByteOpcodeID opcode, int ripOffset, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 
     void twoByteRipOpVex(VexOperandType ty, TwoByteOpcodeID opcode,
                          int ripOffset, XMMRegisterID src0, XMMRegisterID reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = 0;
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 #endif
 
     void twoByteOp(TwoByteOpcodeID opcode) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp(TwoByteOpcodeID opcode, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(0, 0, reg);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode + (reg & 7));
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, 0, 0, reg);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode + (reg & 7));
+      m_buffer.commit(cur);
     }
 
     void twoByteOp(TwoByteOpcodeID opcode, RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex(VexOperandType ty, TwoByteOpcodeID opcode, RegisterID rm,
                       XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (rm >> 3);
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      registerModRM(rm, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp(TwoByteOpcodeID opcode, int32_t offset, RegisterID base,
                    int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex(VexOperandType ty, TwoByteOpcodeID opcode, int32_t offset,
                       RegisterID base, XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (base >> 3);
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(offset, base, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp_disp32(TwoByteOpcodeID opcode, int32_t offset,
                           RegisterID base, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex_disp32(VexOperandType ty, TwoByteOpcodeID opcode,
                              int32_t offset, RegisterID base,
                              XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (base >> 3);
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM_disp32(offset, base, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM_disp32(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp(TwoByteOpcodeID opcode, int32_t offset, RegisterID base,
                    RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, index, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, index, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex(VexOperandType ty, TwoByteOpcodeID opcode, int32_t offset,
                       RegisterID base, RegisterID index, int scale,
                       XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = (index >> 3), b = (base >> 3);
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp(TwoByteOpcodeID opcode, const void* address, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex(VexOperandType ty, TwoByteOpcodeID opcode,
                       const void* address, XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = 0;
       int m = 1;  // 0x0F
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(address, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOp(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                      RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                         ThreeByteEscape escape, RegisterID rm,
                         XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (rm >> 3);
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6065,34 +6098,38 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      registerModRM(rm, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOp(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                      int32_t offset, RegisterID base, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOp(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                      int32_t offset, RegisterID base, RegisterID index,
                      int32_t scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, index, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, index, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                         ThreeByteEscape escape, int32_t offset, RegisterID base,
                         XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (base >> 3);
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6105,14 +6142,16 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(offset, base, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                         ThreeByteEscape escape, int32_t offset, RegisterID base,
                         RegisterID index, int scale, XMMRegisterID src0,
                         int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = (index >> 3), b = (base >> 3);
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6125,34 +6164,38 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOp(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                      const void* address, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteRipOp(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                         int ripOffset, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIfNeeded(reg, 0, 0);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIfNeeded(cur, reg, 0, 0);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 
     void threeByteOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                         ThreeByteEscape escape, const void* address,
                         XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = 0;
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6165,13 +6208,15 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(address, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteRipOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                            ThreeByteEscape escape, int ripOffset,
                            XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = 0;
       int m = 0;
       switch (escape) {
@@ -6185,14 +6230,16 @@ class BaseAssembler : public GenericAssembler {
           MOZ_CRASH("unexpected escape");
       }
       int w = 0, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
-      m_buffer.putIntUnchecked(ripOffset);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
+      cur = putInt(cur, ripOffset);
+      m_buffer.commit(cur);
     }
 
     void vblendvOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                       ThreeByteEscape escape, XMMRegisterID mask, RegisterID rm,
                       XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (rm >> 3);
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6205,15 +6252,17 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      registerModRM(rm, reg);
-      immediate8u(mask << 4);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = registerModRM(cur, rm, reg);
+      cur = putByte(cur, int32_t(mask << 4));
+      m_buffer.commit(cur);
     }
 
     void vblendvOpVex(VexOperandType ty, ThreeByteOpcodeID opcode,
                       ThreeByteEscape escape, XMMRegisterID mask,
                       int32_t offset, RegisterID base, XMMRegisterID src0,
                       int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (base >> 3);
       int m = 0, w = 0, v = src0, l = 0;
       switch (escape) {
@@ -6226,9 +6275,10 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      memoryModRM(offset, base, reg);
-      immediate8u(mask << 4);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      cur = putByte(cur, int32_t(mask << 4));
+      m_buffer.commit(cur);
     }
 
 #ifdef JS_CODEGEN_X64
@@ -6239,127 +6289,144 @@ class BaseAssembler : public GenericAssembler {
     // normal (non-'64'-postfixed) formatters should be used.
 
     void oneByteOp64(OneByteOpcodeID opcode) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(0, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, 0, 0, 0);
+      cur = putByte(cur, opcode);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64(OneByteOpcodeID opcode, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(0, 0, reg);
-      m_buffer.putByteUnchecked(opcode + (reg & 7));
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, 0, 0, reg);
+      cur = putByte(cur, opcode + (reg & 7));
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64(OneByteOpcodeID opcode, RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, rm);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, rm);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                      int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64_disp32(OneByteOpcodeID opcode, int32_t offset,
                             RegisterID base, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                      RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, index, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, index, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64_disp32(OneByteOpcodeID opcode, int32_t offset,
                             RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, index, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, index, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp64(OneByteOpcodeID opcode, const void* address, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp64(TwoByteOpcodeID opcode, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(0, 0, reg);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode + (reg & 7));
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, 0, 0, reg);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode + (reg & 7));
+      m_buffer.commit(cur);
     }
 
     void twoByteOp64(TwoByteOpcodeID opcode, RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp64(TwoByteOpcodeID opcode, int offset, RegisterID base,
                      int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp64(TwoByteOpcodeID opcode, int offset, RegisterID base,
                      RegisterID index, int scale, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, index, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, index, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp64(TwoByteOpcodeID opcode, const void* address, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, 0);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, 0);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOpVex64(VexOperandType ty, TwoByteOpcodeID opcode,
                         RegisterID rm, XMMRegisterID src0, XMMRegisterID reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (rm >> 3);
       int m = 1;  // 0x0F
       int w = 1, v = src0, l = 0;
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      registerModRM(rm, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void threeByteOp64(ThreeByteOpcodeID opcode, ThreeByteEscape escape,
                        RegisterID rm, int reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexW(reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(escape);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexW(cur, reg, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, escape);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 #endif  // JS_CODEGEN_X64
 
     void threeByteOpVex64(VexOperandType ty, ThreeByteOpcodeID opcode,
                           ThreeByteEscape escape, RegisterID rm,
                           XMMRegisterID src0, int reg) {
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
       int r = (reg >> 3), x = 0, b = (rm >> 3);
       int m = 0, w = 1, v = src0, l = 0;
       switch (escape) {
@@ -6372,8 +6439,9 @@ class BaseAssembler : public GenericAssembler {
         default:
           MOZ_CRASH("unexpected escape");
       }
-      threeOpVex(ty, r, x, b, m, w, v, l, opcode);
-      registerModRM(rm, reg);
+      cur = threeOpVex(cur, ty, r, x, b, m, w, v, l, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     // Byte-operands:
@@ -6393,98 +6461,114 @@ class BaseAssembler : public GenericAssembler {
     // operands.
 
     void oneByteOp8(OneByteOpcodeID opcode) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      m_buffer.putByteUnchecked(opcode);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = putByte(cur, opcode);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, RegisterID r) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(r), 0, 0, r);
-      m_buffer.putByteUnchecked(opcode + (r & 7));
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(r), 0, 0, r);
+      cur = putByte(cur, opcode + (r & 7));
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, RegisterID rm, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg) || byteRegRequiresRex(rm), reg, 0, rm);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg) || byteRegRequiresRex(rm),
+                      reg, 0, rm);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, RegisterID rm,
                     GroupOpcodeID groupOp) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(rm), 0, 0, rm);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, groupOp);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(rm), 0, 0, rm);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, groupOp);
+      m_buffer.commit(cur);
     }
 
     // Like oneByteOp8, but never emits a REX prefix.
     void oneByteOp8_norex(OneByteOpcodeID opcode, HRegisterID rm,
                           GroupOpcodeID groupOp) {
       MOZ_ASSERT(!regRequiresRex(RegisterID(rm)));
-      m_buffer.ensureSpace(MaxInstructionSize);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(RegisterID(rm), groupOp);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, RegisterID(rm), groupOp);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                     RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg), reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg), reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8_disp32(OneByteOpcodeID opcode, int32_t offset,
                            RegisterID base, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg), reg, 0, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg), reg, 0, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, int32_t offset, RegisterID base,
                     RegisterID index, int scale, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg), reg, index, base);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg), reg, index, base);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     void oneByteOp8(OneByteOpcodeID opcode, const void* address,
                     RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg), reg, 0, 0);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM_disp32(address, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg), reg, 0, 0);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM_disp32(cur, address, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp8(TwoByteOpcodeID opcode, RegisterID rm, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg) || byteRegRequiresRex(rm), reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg) || byteRegRequiresRex(rm),
+                      reg, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp8(TwoByteOpcodeID opcode, int32_t offset, RegisterID base,
                     RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg) || regRequiresRex(base), reg, 0, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(reg) || regRequiresRex(base), reg,
+                      0, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp8(TwoByteOpcodeID opcode, int32_t offset, RegisterID base,
                     RegisterID index, int scale, RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(reg) || regRequiresRex(base) ||
-                    regRequiresRex(index),
-                reg, index, base);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      memoryModRM(offset, base, index, scale, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur,
+                      byteRegRequiresRex(reg) || regRequiresRex(base) ||
+                          regRequiresRex(index),
+                      reg, index, base);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = memoryModRM(cur, offset, base, index, scale, reg);
+      m_buffer.commit(cur);
     }
 
     // Like twoByteOp8 but doesn't add a REX prefix if the destination reg
@@ -6493,20 +6577,23 @@ class BaseAssembler : public GenericAssembler {
     // prefix to disambiguate it from ah..bh.
     void twoByteOp8_movx(TwoByteOpcodeID opcode, RegisterID rm,
                          RegisterID reg) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(regRequiresRex(reg) || byteRegRequiresRex(rm), reg, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, reg);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, regRequiresRex(reg) || byteRegRequiresRex(rm), reg,
+                      0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, reg);
+      m_buffer.commit(cur);
     }
 
     void twoByteOp8(TwoByteOpcodeID opcode, RegisterID rm,
                     GroupOpcodeID groupOp) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-      emitRexIf(byteRegRequiresRex(rm), 0, 0, rm);
-      m_buffer.putByteUnchecked(OP_2BYTE_ESCAPE);
-      m_buffer.putByteUnchecked(opcode);
-      registerModRM(rm, groupOp);
+      unsigned char* cur = m_buffer.cursor(MaxInstructionSize);
+      cur = emitRexIf(cur, byteRegRequiresRex(rm), 0, 0, rm);
+      cur = putByte(cur, OP_2BYTE_ESCAPE);
+      cur = putByte(cur, opcode);
+      cur = registerModRM(cur, rm, groupOp);
+      m_buffer.commit(cur);
     }
 
     // Immediates:
@@ -6620,6 +6707,21 @@ class BaseAssembler : public GenericAssembler {
     }
 
    private:
+    // The functions below that take a write pointer return it advanced past
+    // the bytes they wrote.  The pointer comes from AssemblerBuffer::cursor().
+    [[nodiscard]] MOZ_ALWAYS_INLINE unsigned char* putByte(unsigned char* cur,
+                                                           int value) {
+      m_buffer.assertCursorSpace(cur, 1);
+      *cur = (unsigned char)value;
+      return cur + 1;
+    }
+    [[nodiscard]] MOZ_ALWAYS_INLINE unsigned char* putInt(unsigned char* cur,
+                                                          int value) {
+      m_buffer.assertCursorSpace(cur, 4);
+      memcpy(cur, &value, 4);
+      return cur + 4;
+    }
+
     // Internals; ModRm and REX formatters.
 
     // Byte operand register spl & above requir a REX prefix, which precludes
@@ -6643,13 +6745,17 @@ class BaseAssembler : public GenericAssembler {
 
 #ifdef JS_CODEGEN_X64
     // Format a REX prefix byte.
-    void emitRex(bool w, int r, int x, int b) {
-      m_buffer.putByteUnchecked(PRE_REX | ((int)w << 3) | ((r >> 3) << 2) |
-                                ((x >> 3) << 1) | (b >> 3));
+    [[nodiscard]] unsigned char* emitRex(unsigned char* cur, bool w, int r,
+                                         int x, int b) {
+      return putByte(cur, PRE_REX | ((int)w << 3) | ((r >> 3) << 2) |
+                              ((x >> 3) << 1) | (b >> 3));
     }
 
     // Used to plant a REX byte with REX.w set (for 64-bit operations).
-    void emitRexW(int r, int x, int b) { emitRex(true, r, x, b); }
+    [[nodiscard]] unsigned char* emitRexW(unsigned char* cur, int r, int x,
+                                          int b) {
+      return emitRex(cur, true, r, x, b);
+    }
 
     // Used for operations with byte operands - use byteRegRequiresRex() to
     // check register operands, regRequiresRex() to check other registers
@@ -6659,41 +6765,56 @@ class BaseAssembler : public GenericAssembler {
     // reqRequiresRex() checks are not needed. SpiderMonkey extends
     // oneByteOp8 and twoByteOp8 functionality such that r, x, and b
     // can all be used.
-    void emitRexIf(bool condition, int r, int x, int b) {
+    [[nodiscard]] unsigned char* emitRexIf(unsigned char* cur, bool condition,
+                                           int r, int x, int b) {
       if (condition || regRequiresRex(RegisterID(r)) ||
           regRequiresRex(RegisterID(x)) || regRequiresRex(RegisterID(b))) {
-        emitRex(false, r, x, b);
+        cur = emitRex(cur, false, r, x, b);
       }
+      return cur;
     }
 
     // Used for word sized operations, will plant a REX prefix if necessary
     // (if any register is r8 or above).
-    void emitRexIfNeeded(int r, int x, int b) { emitRexIf(false, r, x, b); }
+    [[nodiscard]] unsigned char* emitRexIfNeeded(unsigned char* cur, int r,
+                                                 int x, int b) {
+      return emitRexIf(cur, false, r, x, b);
+    }
 #else
     // No REX prefix bytes on 32-bit x86.
-    void emitRexIf(bool condition, int, int, int) {
+    [[nodiscard]] unsigned char* emitRexIf(unsigned char* cur, bool condition,
+                                           int, int, int) {
       MOZ_ASSERT(!condition, "32-bit x86 should never use a REX prefix");
+      return cur;
     }
-    void emitRexIfNeeded(int, int, int) {}
+    [[nodiscard]] unsigned char* emitRexIfNeeded(unsigned char* cur, int, int,
+                                                 int) {
+      return cur;
+    }
 #endif
 
-    void putModRm(ModRmMode mode, RegisterID rm, int reg) {
-      m_buffer.putByteUnchecked((mode << 6) | ((reg & 7) << 3) | (rm & 7));
+    [[nodiscard]] unsigned char* putModRm(unsigned char* cur, ModRmMode mode,
+                                          RegisterID rm, int reg) {
+      return putByte(cur, (mode << 6) | ((reg & 7) << 3) | (rm & 7));
     }
 
-    void putModRmSib(ModRmMode mode, RegisterID base, RegisterID index,
-                     int scale, int reg) {
+    [[nodiscard]] unsigned char* putModRmSib(unsigned char* cur, ModRmMode mode,
+                                             RegisterID base, RegisterID index,
+                                             int scale, int reg) {
       MOZ_ASSERT(mode != ModRmRegister);
 
-      putModRm(mode, hasSib, reg);
-      m_buffer.putByteUnchecked((scale << 6) | ((index & 7) << 3) | (base & 7));
+      cur = putModRm(cur, mode, hasSib, reg);
+      cur = putByte(cur, (scale << 6) | ((index & 7) << 3) | (base & 7));
+      return cur;
     }
 
-    void registerModRM(RegisterID rm, int reg) {
-      putModRm(ModRmRegister, rm, reg);
+    [[nodiscard]] unsigned char* registerModRM(unsigned char* cur,
+                                               RegisterID rm, int reg) {
+      return putModRm(cur, ModRmRegister, rm, reg);
     }
 
-    void memoryModRM(int32_t offset, RegisterID base, int reg) {
+    [[nodiscard]] unsigned char* memoryModRM(unsigned char* cur, int32_t offset,
+                                             RegisterID base, int reg) {
       // A base of esp or r12 would be interpreted as a sib, so force a
       // sib with no index & put the base in there.
 #ifdef JS_CODEGEN_X64
@@ -6703,13 +6824,13 @@ class BaseAssembler : public GenericAssembler {
 #endif
         if (!offset) {  // No need to check if the base is noBase, since we know
                         // it is hasSib!
-          putModRmSib(ModRmMemoryNoDisp, base, noIndex, 0, reg);
+          cur = putModRmSib(cur, ModRmMemoryNoDisp, base, noIndex, 0, reg);
         } else if (CAN_SIGN_EXTEND_8_32(offset)) {
-          putModRmSib(ModRmMemoryDisp8, base, noIndex, 0, reg);
-          m_buffer.putByteUnchecked(offset);
+          cur = putModRmSib(cur, ModRmMemoryDisp8, base, noIndex, 0, reg);
+          cur = putByte(cur, offset);
         } else {
-          putModRmSib(ModRmMemoryDisp32, base, noIndex, 0, reg);
-          m_buffer.putIntUnchecked(offset);
+          cur = putModRmSib(cur, ModRmMemoryDisp32, base, noIndex, 0, reg);
+          cur = putInt(cur, offset);
         }
       } else {
 #ifdef JS_CODEGEN_X64
@@ -6717,18 +6838,21 @@ class BaseAssembler : public GenericAssembler {
 #else
         if (!offset && (base != noBase)) {
 #endif
-          putModRm(ModRmMemoryNoDisp, base, reg);
+          cur = putModRm(cur, ModRmMemoryNoDisp, base, reg);
         } else if (CAN_SIGN_EXTEND_8_32(offset)) {
-          putModRm(ModRmMemoryDisp8, base, reg);
-          m_buffer.putByteUnchecked(offset);
+          cur = putModRm(cur, ModRmMemoryDisp8, base, reg);
+          cur = putByte(cur, offset);
         } else {
-          putModRm(ModRmMemoryDisp32, base, reg);
-          m_buffer.putIntUnchecked(offset);
+          cur = putModRm(cur, ModRmMemoryDisp32, base, reg);
+          cur = putInt(cur, offset);
         }
       }
+      return cur;
     }
 
-    void memoryModRM_disp32(int32_t offset, RegisterID base, int reg) {
+    [[nodiscard]] unsigned char* memoryModRM_disp32(unsigned char* cur,
+                                                    int32_t offset,
+                                                    RegisterID base, int reg) {
       // A base of esp or r12 would be interpreted as a sib, so force a
       // sib with no index & put the base in there.
 #ifdef JS_CODEGEN_X64
@@ -6736,16 +6860,18 @@ class BaseAssembler : public GenericAssembler {
 #else
       if (base == hasSib) {
 #endif
-        putModRmSib(ModRmMemoryDisp32, base, noIndex, 0, reg);
-        m_buffer.putIntUnchecked(offset);
+        cur = putModRmSib(cur, ModRmMemoryDisp32, base, noIndex, 0, reg);
+        cur = putInt(cur, offset);
       } else {
-        putModRm(ModRmMemoryDisp32, base, reg);
-        m_buffer.putIntUnchecked(offset);
+        cur = putModRm(cur, ModRmMemoryDisp32, base, reg);
+        cur = putInt(cur, offset);
       }
+      return cur;
     }
 
-    void memoryModRM(int32_t offset, RegisterID base, RegisterID index,
-                     int scale, int reg) {
+    [[nodiscard]] unsigned char* memoryModRM(unsigned char* cur, int32_t offset,
+                                             RegisterID base, RegisterID index,
+                                             int scale, int reg) {
       MOZ_ASSERT(index != noIndex);
 
 #ifdef JS_CODEGEN_X64
@@ -6753,18 +6879,21 @@ class BaseAssembler : public GenericAssembler {
 #else
       if (!offset && (base != noBase)) {
 #endif
-        putModRmSib(ModRmMemoryNoDisp, base, index, scale, reg);
+        cur = putModRmSib(cur, ModRmMemoryNoDisp, base, index, scale, reg);
       } else if (CAN_SIGN_EXTEND_8_32(offset)) {
-        putModRmSib(ModRmMemoryDisp8, base, index, scale, reg);
-        m_buffer.putByteUnchecked(offset);
+        cur = putModRmSib(cur, ModRmMemoryDisp8, base, index, scale, reg);
+        cur = putByte(cur, offset);
       } else {
-        putModRmSib(ModRmMemoryDisp32, base, index, scale, reg);
-        m_buffer.putIntUnchecked(offset);
+        cur = putModRmSib(cur, ModRmMemoryDisp32, base, index, scale, reg);
+        cur = putInt(cur, offset);
       }
+      return cur;
     }
 
-    void memoryModRM_disp32(int32_t offset, RegisterID index, int scale,
-                            int reg) {
+    [[nodiscard]] unsigned char* memoryModRM_disp32(unsigned char* cur,
+                                                    int32_t offset,
+                                                    RegisterID index, int scale,
+                                                    int reg) {
       MOZ_ASSERT(index != noIndex);
 
       // NB: the base-less memoryModRM overloads generate different code
@@ -6781,47 +6910,53 @@ class BaseAssembler : public GenericAssembler {
       //   reg := [scaled index] + disp32 + [ebp]
       //
       // See Intel developer manual, Vol 2, 2.1.5, Table 2-3.
-      putModRmSib(ModRmMemoryNoDisp, noBase, index, scale, reg);
-      m_buffer.putIntUnchecked(offset);
+      cur = putModRmSib(cur, ModRmMemoryNoDisp, noBase, index, scale, reg);
+      cur = putInt(cur, offset);
+      return cur;
     }
 
-    void memoryModRM_disp32(const void* address, int reg) {
+    [[nodiscard]] unsigned char* memoryModRM_disp32(unsigned char* cur,
+                                                    const void* address,
+                                                    int reg) {
       int32_t disp = AddressImmediate(address);
 
 #ifdef JS_CODEGEN_X64
       // On x64-64, non-RIP-relative absolute mode requires a SIB.
-      putModRmSib(ModRmMemoryNoDisp, noBase, noIndex, 0, reg);
+      cur = putModRmSib(cur, ModRmMemoryNoDisp, noBase, noIndex, 0, reg);
 #else
       // noBase + ModRmMemoryNoDisp means noBase + ModRmMemoryDisp32!
-      putModRm(ModRmMemoryNoDisp, noBase, reg);
+      cur = putModRm(cur, ModRmMemoryNoDisp, noBase, reg);
 #endif
-      m_buffer.putIntUnchecked(disp);
+      cur = putInt(cur, disp);
+      return cur;
     }
 
-    void memoryModRM(const void* address, int reg) {
-      memoryModRM_disp32(address, reg);
+    [[nodiscard]] unsigned char* memoryModRM(unsigned char* cur,
+                                             const void* address, int reg) {
+      return memoryModRM_disp32(cur, address, reg);
     }
 
-    void threeOpVex(VexOperandType p, int r, int x, int b, int m, int w, int v,
-                    int l, int opcode) {
-      m_buffer.ensureSpace(MaxInstructionSize);
-
+    [[nodiscard]] unsigned char* threeOpVex(unsigned char* cur,
+                                            VexOperandType p, int r, int x,
+                                            int b, int m, int w, int v, int l,
+                                            int opcode) {
       if (v == invalid_xmm) {
         v = XMMRegisterID(0);
       }
 
       if (x == 0 && b == 0 && m == 1 && w == 0) {
         // Two byte VEX.
-        m_buffer.putByteUnchecked(PRE_VEX_C5);
-        m_buffer.putByteUnchecked(((r << 7) | (v << 3) | (l << 2) | p) ^ 0xf8);
+        cur = putByte(cur, PRE_VEX_C5);
+        cur = putByte(cur, ((r << 7) | (v << 3) | (l << 2) | p) ^ 0xf8);
       } else {
         // Three byte VEX.
-        m_buffer.putByteUnchecked(PRE_VEX_C4);
-        m_buffer.putByteUnchecked(((r << 7) | (x << 6) | (b << 5) | m) ^ 0xe0);
-        m_buffer.putByteUnchecked(((w << 7) | (v << 3) | (l << 2) | p) ^ 0x78);
+        cur = putByte(cur, PRE_VEX_C4);
+        cur = putByte(cur, ((r << 7) | (x << 6) | (b << 5) | m) ^ 0xe0);
+        cur = putByte(cur, ((w << 7) | (v << 3) | (l << 2) | p) ^ 0x78);
       }
 
-      m_buffer.putByteUnchecked(opcode);
+      cur = putByte(cur, opcode);
+      return cur;
     }
 
     x86_shared::AssemblerBuffer m_buffer;
