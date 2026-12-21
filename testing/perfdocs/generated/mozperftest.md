@@ -695,6 +695,26 @@ Performance tests from the 'dom/webtransport/test/xpcshell' folder.
 **XPCShell benchmark of WebTransport datagram send, echo receive and flood receive rates and latency against a local server**
 ::::
 
+::::{dropdown} WebTransport streams
+:class-container: anchor-id-webtransport-streams
+
+
+:owner: Network Team
+:name: WebTransport streams
+:tags: network,http3,quic,webtransport
+:Default options:
+
+::
+
+ --perfherder
+ --perfherder-metrics name:download_single,unit:Mbps,lowerIsBetter:False, name:download_parallel,unit:Mbps,lowerIsBetter:False, name:upload_single,unit:Mbps,lowerIsBetter:False, name:upload_parallel,unit:Mbps,lowerIsBetter:False, name:server_cpu_down_single,unit:%,lowerIsBetter:True, name:server_cpu_down_parallel,unit:%,lowerIsBetter:True, name:server_cpu_up_single,unit:%,lowerIsBetter:True, name:server_cpu_up_parallel,unit:%,lowerIsBetter:True, name:bidi_create_median,unit:ms,lowerIsBetter:True, name:bidi_create_p95,unit:ms,lowerIsBetter:True, name:uni_create_median,unit:ms,lowerIsBetter:True, name:uni_create_p95,unit:ms,lowerIsBetter:True, name:ttfb_first,unit:ms,lowerIsBetter:True, name:ttfb_median,unit:ms,lowerIsBetter:True, name:ttfb_p95,unit:ms,lowerIsBetter:True, name:parallel_streams,unit:streams/s,lowerIsBetter:False
+ --xpcshell-cycles 13
+ --verbose
+ --try-platform linux, mac
+
+**XPCShell benchmark of WebTransport stream throughput, creation time and time to first byte against a local server**
+::::
+
 
 ## intl/benchmarks/test/xpcshell
 

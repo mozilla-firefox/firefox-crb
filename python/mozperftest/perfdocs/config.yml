@@ -27,6 +27,7 @@ suites:
         description: "Performance tests from the 'dom/webtransport/test/xpcshell' folder."
         tests:
             WebTransport datagrams: ""
+            WebTransport streams: ""
     testing/performance:
         description: "Performance tests from the 'testing/performance' folder."
         tests:

@@ -93,6 +93,17 @@ struct Http3TestServer {
     // Sessions opened on /flood_datagrams/<count>/<size>, with the payload
     // and the number of datagrams still to send.
     datagram_floods: Vec<(WebTransportRequest, Vec<u8>, usize)>,
+    // Sessions opened on /stream_bench.  Each client bidi stream on them sends
+    // a big-endian u64 response length, optionally followed by padding, then
+    // FIN; the server replies with big-endian u64s for the count of bytes it
+    // received and its process CPU time in microseconds, then the requested
+    // number of zero bytes, then FIN.  Keyed by session ID only, like
+    // echo_datagram_sessions.
+    stream_bench_sessions: HashSet<StreamId>,
+    // Request bytes received so far, and the first 8 of them.
+    stream_bench_requests: HashMap<Http3OrWebTransportStream, (usize, Vec<u8>)>,
+    // Unsent response header bytes, and the zero bytes still to send.
+    stream_bench_responses: HashMap<Http3OrWebTransportStream, (Vec<u8>, usize)>,
     // When true, server will stop processing datagrams after accepting 0-RTT,
     // simulating a stuck ZERORTT session that never transitions to CONNECTED.
     stuck_0rtt_mode: bool,
@@ -124,6 +135,9 @@ impl Http3TestServer {
             received_datagram: None,
             echo_datagram_sessions: HashSet::new(),
             datagram_floods: Vec::new(),
+            stream_bench_sessions: HashSet::new(),
+            stream_bench_requests: HashMap::new(),
+            stream_bench_responses: HashMap::new(),
             stuck_0rtt_mode: false,
             stuck_0rtt_activated: false,
             is_blackhole_mode: false,
@@ -185,6 +199,61 @@ impl Http3TestServer {
                 }
             }
         }
+    }
+
+    fn stream_bench_data(
+        &mut self,
+        stream: Http3OrWebTransportStream,
+        data: &[u8],
+        fin: bool,
+        now: Instant,
+    ) {
+        let (received, header) = self.stream_bench_requests.get_mut(&stream).unwrap();
+        *received += data.len();
+        let needed = min(8 - header.len(), data.len());
+        header.extend_from_slice(&data[..needed]);
+        if !fin {
+            return;
+        }
+        let (received, header) = self.stream_bench_requests.remove(&stream).unwrap();
+        let length = u64::from_be_bytes(header.try_into().unwrap()) as usize;
+        let mut header = (received as u64).to_be_bytes().to_vec();
+        header.extend_from_slice(&process_cpu_micros().to_be_bytes());
+        self.stream_bench_responses
+            .insert(stream.clone(), (header, length));
+        self.stream_bench_send(stream, now);
+    }
+
+    // Sends from a shared zero buffer, rather than a Vec of the whole response,
+    // so a large response isn't copied on every partial send.
+    fn stream_bench_send(&mut self, stream: Http3OrWebTransportStream, now: Instant) {
+        const ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
+        let Some((header, remaining)) = self.stream_bench_responses.get_mut(&stream) else {
+            return;
+        };
+        while !header.is_empty() {
+            let Ok(sent) = stream.send_data(header, now) else {
+                self.stream_bench_responses.remove(&stream);
+                return;
+            };
+            if sent == 0 {
+                return;
+            }
+            header.drain(..sent);
+        }
+        while *remaining > 0 {
+            let len = min(*remaining, ZEROS.len());
+            let Ok(sent) = stream.send_data(&ZEROS[..len], now) else {
+                self.stream_bench_responses.remove(&stream);
+                return;
+            };
+            *remaining -= sent;
+            if sent < len {
+                return;
+            }
+        }
+        _ = stream.stream_close_send(now);
+        self.stream_bench_responses.remove(&stream);
     }
 
     fn maybe_close_session(&mut self, now: Instant) {
@@ -284,6 +353,26 @@ impl Http3TestServer {
         self.streams_to_stop_sending
             .retain(|expires, _| *expires > now);
     }
+}
+
+// Lets the stream benchmark tell whether the server, rather than the client,
+// limited a transfer.
+#[cfg(unix)]
+fn process_cpu_micros() -> u64 {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+    // SAFETY: getrusage(RUSAGE_SELF) can't fail with a valid pointer, and
+    // fills in the whole struct.
+    let usage = unsafe {
+        libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr());
+        usage.assume_init()
+    };
+    let micros = |t: libc::timeval| t.tv_sec as u64 * 1_000_000 + t.tv_usec as u64;
+    micros(usage.ru_utime) + micros(usage.ru_stime)
+}
+
+#[cfg(not(unix))]
+fn process_cpu_micros() -> u64 {
+    0
 }
 
 impl HttpServer for Http3TestServer {
@@ -680,6 +769,11 @@ impl HttpServer for Http3TestServer {
                     }
                 }
                 Http3ServerEvent::Data { stream, data, fin } => {
+                    if self.stream_bench_requests.contains_key(&stream) {
+                        self.stream_bench_data(stream, &data, fin, now);
+                        continue;
+                    }
+
                     // echo bidirectional input back to client
                     if self.webtransport_bidi_stream.contains(&stream) {
                         if stream.handler.borrow().state().active() {
@@ -707,7 +801,11 @@ impl HttpServer for Http3TestServer {
                     }
                 }
                 Http3ServerEvent::DataWritable { stream } => {
-                    self.handle_stream_writable(stream, now)
+                    if self.stream_bench_responses.contains_key(&stream) {
+                        self.stream_bench_send(stream, now);
+                    } else {
+                        self.handle_stream_writable(stream, now)
+                    }
                 }
                 Http3ServerEvent::StateChange { .. } => {}
                 Http3ServerEvent::PriorityUpdate { .. } => {}
@@ -859,6 +957,9 @@ impl HttpServer for Http3TestServer {
                                     vec![42; size],
                                     count.parse().unwrap(),
                                 ));
+                            } else if path == b"/stream_bench" {
+                                session.response(&SessionAcceptAction::Accept, now).unwrap();
+                                self.stream_bench_sessions.insert(session.stream_id());
                             } else if path == b"/echo_datagrams" {
                                 session.response(&SessionAcceptAction::Accept, now).unwrap();
                                 self.echo_datagram_sessions.insert(session.stream_id());
@@ -896,12 +997,21 @@ impl HttpServer for Http3TestServer {
                         s.conn != session.conn
                             || s.stream_info.session_id() != Some(session.stream_id())
                     });
+                    self.stream_bench_sessions.remove(&session.stream_id());
                 }
                 Http3ServerEvent::WebTransport(WebTransportServerEvent::NewStream(stream)) => {
                     // new stream could be from client-outgoing unidirectional
                     // or bidirectional
                     if !stream.stream_info.is_http() {
-                        if stream.stream_id().is_bidi() {
+                        if stream.stream_id().is_bidi()
+                            && stream
+                                .stream_info
+                                .session_id()
+                                .is_some_and(|id| self.stream_bench_sessions.contains(&id))
+                        {
+                            self.stream_bench_requests
+                                .insert(stream, (0, Vec::with_capacity(8)));
+                        } else if stream.stream_id().is_bidi() {
                             self.webtransport_bidi_stream.insert(stream);
                         } else {
                             // Newly created stream happens on same connection

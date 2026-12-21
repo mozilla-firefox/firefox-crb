@@ -1,3 +1,5 @@
 [DEFAULT]
 
 ["test_datagram_perf.js"]
+
+["test_stream_perf.js"]
