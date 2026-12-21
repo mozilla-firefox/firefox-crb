@@ -3862,9 +3862,9 @@ def path_remapping(value):
 def path_remappings(target, build_env, sysroot_path, windows_sdk_dir, vc_path):
     win = target.kernel == "WINNT"
 
-    # The prefix maps are processed in the order they're specified on the
+    # clang processes prefix map in the reverse order they're specified on the
     # command line.  Therefore, to accommodate object directories in the source
-    # directory, it's important that we map the topobjdir before the topsrcdir,
+    # directory, it's important that we map the topsrcdir before the topobjdir,
     # 'cuz we might have /src/obj/=/o/ and /src/=/s/.  The various other
     # directories might be subdirectories of topsrcdir as well, so they come
     # earlier still.
@@ -3886,9 +3886,13 @@ def path_remappings(target, build_env, sysroot_path, windows_sdk_dir, vc_path):
     if vc_path:
         path_remappings.append((vc_path, "v:/" if win else "/vc/"))
 
+    topobjdir_mapping = "o:/" if win else "/topobjdir/"
+    topsrcdir_mapping = "s:/" if win else "/topsrcdir/"
+
+    # order matters: last has precedence of first
     path_remappings += [
-        (build_env.topobjdir, "o:/" if win else "/topobjdir/"),
-        (build_env.topsrcdir, "s:/" if win else "/topsrcdir/"),
+        (build_env.topsrcdir, topsrcdir_mapping),
+        (build_env.topobjdir, topobjdir_mapping),
     ]
 
     path_remappings = [
@@ -3898,13 +3902,25 @@ def path_remappings(target, build_env, sysroot_path, windows_sdk_dir, vc_path):
     # It is tempting to sort these, but we want the order to be the same across
     # machines so that we can share cache hits.  Therefore we reject bad
     # configurations rather than trying to make the configuration good.
-    for i in range(len(path_remappings) - 1):
+    for i in range(len(path_remappings) - 1, 0, -1):
         p = path_remappings[i][0]
-        for q, _ in path_remappings[i + 1 :]:
+        for q, _ in path_remappings[:i]:
             if q.startswith(p):
                 die(f"Cannot remap paths because {p} is an ancestor of {q}")
 
     return path_remappings
+
+
+set_define(
+    "MOZ_WITH_PATH_REMAPPING",
+    True,
+    when=depends(path_remapping)(lambda r: r and "c" in r),
+)
+set_config(
+    "MOZ_WITH_PATH_REMAPPING",
+    True,
+    when=depends(path_remapping)(lambda r: r and "c" in r and "rust" in r),
+)
 
 
 @depends(target)

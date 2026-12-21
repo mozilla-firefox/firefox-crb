@@ -914,13 +914,17 @@ class CommonBackend(BuildBackend):
                 "#endif"
             )
             for s in source_filenames:
-                # Prefer a relative path to make the output not depend on the sourcedir.
-                # This makes caching across worktrees possible.
+                # Unless we apply path remapping, prefer a relative path to make
+                # the output not depend on the sourcedir.  This makes caching
+                # across worktrees possible.
                 if os.path.isabs(s):
-                    rel_path = mozpath.relpath(s, output_directory)
+                    if self.environment.substs.get("MOZ_WITH_PATH_REMAPPING"):
+                        path = s
+                    else:
+                        path = mozpath.relpath(s, output_directory)
                 else:
-                    rel_path = s
-                f.write(includeTemplate % {"cppfile": rel_path})
+                    path = s
+                f.write(includeTemplate % {"cppfile": path})
                 f.write("\n")
 
     def _write_unified_files(
