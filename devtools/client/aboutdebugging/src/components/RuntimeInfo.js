@@ -48,8 +48,7 @@ class RuntimeInfo extends PureComponent {
       Localized(
         {
           id: "about-debugging-runtime-name",
-          $name: name,
-          $version: version,
+          vars: { name, version },
         },
         dom.h1(
           {
