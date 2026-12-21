@@ -1926,6 +1926,7 @@ const selectors = {
   prettyPrintButton: ".source-footer .prettyPrint",
   toggleStyleSheetVisibilityButton:
     ".source-footer .toggleStyleSheetVisibility",
+  readOnlyStyleSheetIcon: ".source-footer .action.readonly",
   mappedSourceLink: ".source-footer .mapped-source",
   sourceMapFooterButton: ".debugger-source-map-button",
   sourceNode: i => `.sources-list .tree-node:nth-child(${i}) .node`,
