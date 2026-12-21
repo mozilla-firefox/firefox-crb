@@ -21,8 +21,8 @@
 # - visibility = [ ":*" ] - directory private.
 # As a general guideline, only targets in api/ should have public visibility.
 
-import("//chromium/build/config/linux/pkg_config.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
+import("//build/config/linux/pkg_config.gni")
+import("//build/config/sanitizers/sanitizers.gni")
 import("//testing/test.gni")
 import("webrtc.gni")
 
@@ -34,8 +34,8 @@ if (rtc_enable_protobuf) {
   import("//third_party/protobuf/proto_library.gni")
 }
 if (is_android) {
-  import("//chromium/build/config/android/config.gni")
-  import("//chromium/build/config/android/rules.gni")
+  import("//build/config/android/config.gni")
+  import("//build/config/android/rules.gni")
   import("//third_party/jni_zero/jni_zero.gni")
 }
 
@@ -564,7 +564,7 @@ if (!build_with_chromium) {
     sources = []
 
     complete_static_lib = true
-    suppressed_configs += [ "//chromium/build/config/compiler:thin_archive" ]
+    suppressed_configs += [ "//build/config/compiler:thin_archive" ]
     defines = []
 
     deps = [
@@ -1051,7 +1051,7 @@ rtc_static_library("dcsctp") {
   visibility = [ "//:default", "//libwebrtc:webrtc" ]
   sources = []
   complete_static_lib = true
-  suppressed_configs += [ "//chromium/build/config/compiler:thin_archive" ]
+  suppressed_configs += [ "//build/config/compiler:thin_archive" ]
   defines = []
   deps = [
     "net/dcsctp/public:factory",
@@ -1089,7 +1089,7 @@ group("poison_default_neural_residual_echo_estimator") {
 if (!build_with_chromium) {
   # Write debug logs to gn_logs.txt.
   # This is also required for Siso builds.
-  import("//chromium/build/gn_logs.gni")
+  import("//build/gn_logs.gni")
   lines = [
             "Generated during 'gn gen' by //BUILD.gn.",
             "",
