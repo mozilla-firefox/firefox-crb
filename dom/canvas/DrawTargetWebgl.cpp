@@ -2093,8 +2093,8 @@ static const char* const kLineVertexShader =
     "uniform vec2 u_viewport;\n"
     "uniform vec4 u_clipbounds;\n"
     "in vec3 a_vertex;\n"
-    "in vec4 a_xform;\n"
-    "in vec2 a_xlate;\n"
+    "in vec4 a_transform;\n"
+    "in vec2 a_translate;\n"
     "in vec4 a_color;\n"
     "out vec2 v_cliptc;\n"
     "out vec4 v_clipdist;\n"
@@ -2102,15 +2102,15 @@ static const char* const kLineVertexShader =
     "out float v_alpha;\n"
     "flat out vec4 v_color;\n"
     "void main() {\n"
-    "   vec2 scale = vec2(dot(a_xform.xy, a_xform.xy),\n"
-    "                     dot(a_xform.zw, a_xform.zw));\n"
+    "   vec2 scale = vec2(dot(a_transform.xy, a_transform.xy),\n"
+    "                     dot(a_transform.zw, a_transform.zw));\n"
     "   vec2 invScale = inversesqrt(scale + 1.0e-6);\n"
     "   scale *= invScale;\n"
     "   vec2 extrude = a_vertex.xy +\n"
     "                  invScale * (2.0 * a_vertex.xy - 1.0);\n"
-    "   vec2 vertex = a_xform.xy * extrude.x +\n"
-    "                 a_xform.zw * extrude.y +\n"
-    "                 a_xlate;\n"
+    "   vec2 vertex = a_transform.xy * extrude.x +\n"
+    "                 a_transform.zw * extrude.y +\n"
+    "                 a_translate;\n"
     "   gl_Position = vec4(vertex * 2.0 / u_viewport - 1.0, 0.0, 1.0);\n"
     "   v_cliptc = vertex / u_viewport;\n"
     "   v_clipdist = vec4(vertex - u_clipbounds.xy,\n"
@@ -2155,8 +2155,8 @@ void SharedContextWebgl::CreateLineProgram() {
   mWebgl->AttachShader(*program, *vsId);
   mWebgl->AttachShader(*program, *fsId);
   mWebgl->BindAttribLocation(*program, 0, "a_vertex");
-  mWebgl->BindAttribLocation(*program, 1, "a_xform");
-  mWebgl->BindAttribLocation(*program, 2, "a_xlate");
+  mWebgl->BindAttribLocation(*program, 1, "a_transform");
+  mWebgl->BindAttribLocation(*program, 2, "a_translate");
   mWebgl->BindAttribLocation(*program, 3, "a_color");
   mWebgl->LinkProgram(*program);
   if (!mWebgl->GetLinkResult(*program).success) {
@@ -6143,9 +6143,10 @@ bool DrawTargetWebgl::StrokeLineAccel(const Point& aStart, const Point& aEnd,
     Matrix lineXform(dirX.x, dirX.y, dirY.x, dirY.y, start.x - 0.5f * dirY.x,
                      start.y - 0.5f * dirY.y);
     if (PrepareContext() &&
-        mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
-                                      Nothing(), nullptr, true, true, true,
-                                      false, nullptr, nullptr, &lineXform)) {
+        (mSharedContext->BatchLine(lineXform, aPattern, aOptions) ||
+         mSharedContext->DrawRectAccel(Rect(0, 0, 1, 1), aPattern, aOptions,
+                                       Nothing(), nullptr, true, true, true,
+                                       false, nullptr, nullptr, &lineXform))) {
       return true;
     }
   }
