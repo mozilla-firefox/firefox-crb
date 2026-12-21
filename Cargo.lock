@@ -3577,6 +3577,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "libc",
  "log",
  "mozilla-central-workspace-hack",
  "neqo-bin",
