@@ -123,7 +123,7 @@ window.Application = {
     this.mount = document.querySelector("#mount");
     const app = App({
       client: this.client,
-      fluentBundles: l10n.getBundles(),
+      reactLocalization: l10n.reactLocalization,
     });
     render(Provider({ store: this.store }, app), this.mount);
   },
