@@ -16,9 +16,9 @@ absl.gni also defines CHECK_INCLUDES_STRICT_PUBLIC_INCLUDES_PRIVATE, which the
 abseil BUILD.gn files reference and chromium provides from
 build/strict_deps_failures.gni, a file our chromium build config does not carry.
 ---
- abseil-cpp/.gn      | 10 ++++++
- abseil-cpp/absl.gni | 84 +++++++++++++++++++++++++++++++++++++++++----
- 2 files changed, 87 insertions(+), 7 deletions(-)
+ abseil-cpp/.gn      | 10 +++++++++
+ abseil-cpp/absl.gni | 50 ++++++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 57 insertions(+), 3 deletions(-)
  create mode 100644 abseil-cpp/.gn
 
 diff --git a/abseil-cpp/.gn b/abseil-cpp/.gn
@@ -99,7 +99,7 @@ index 5ec01f6d23c..7a684ca2e4a 100644
  
        if (!defined(visibility)) {
          # Within Chromium builds, restrict direct visibility of Abseil sources,
-@@ -79,6 +96,44 @@ template("absl_source_set") {
+@@ -79,6 +96,33 @@ template("absl_source_set") {
            visibility = [ "*" ]
          }
        }
@@ -120,17 +120,6 @@ index 5ec01f6d23c..7a684ca2e4a 100644
 +        deps = modified_deps
 +      }
 +
-+      # Same for public_deps
-+      if (defined(public_deps)) {
-+        modified_deps = []
-+        foreach (dep, public_deps) {
-+          newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-+          modified_deps += [ newdep ]
-+        }
-+        public_deps = []
-+        public_deps = modified_deps
-+      }
-+
 +      # Same for visibility
 +      if (defined(visibility)) {
 +        modified_deps = []
@@ -142,49 +131,5 @@ index 5ec01f6d23c..7a684ca2e4a 100644
 +        visibility = modified_deps
 +      }
      }
-   }
- }
-@@ -90,18 +145,18 @@ template("absl_test") {
-     } else {
-       forward_variables_from(invoker, "*")
-       testonly = true
-       configs -= [ "//build/config/compiler:chromium_code" ]
-       configs += [
-         "//build/config/compiler:no_chromium_code",
--        "//third_party/abseil-cpp:absl_default_cflags_cc",
--        "//third_party/abseil-cpp:absl_define_config",
--        "//third_party/abseil-cpp:absl_test_config",
-+        "//abseil-cpp:absl_default_cflags_cc",
-+        "//abseil-cpp:absl_define_config",
-+        "//abseil-cpp:absl_test_config",
-       ]
- 
-       if (!defined(public_configs)) {
-         public_configs = []
-       }
--      public_configs += [ "//third_party/abseil-cpp:absl_include_config" ]
-+      public_configs += [ "//abseil-cpp:absl_include_config" ]
- 
-       visibility = [ "//third_party/abseil-cpp/:*" ]
-       deps += [
-@@ -109,5 +164,20 @@ template("absl_test") {
-         "//third_party/googletest:gtest",
-       ]
-     }
-+
-+    # Now that abseil-cpp lives under Mozilla's third_party instead
-+    # of under libwebrtc's third_party and is built as a stand-alone
-+    # library, we need to "re-root" the dependency paths.  We can
-+    # modify the dependencies here to avoid modifying most, if not
-+    # all, of the BUILD.gn files.
-+    if (defined(deps)) {
-+      modified_deps = []
-+      foreach (dep, deps) {
-+        newdep = string_replace(dep, "//third_party/abseil-cpp/", "//")
-+        modified_deps += [ newdep ]
-+      }
-+      deps = []
-+      deps = modified_deps
-+    }
    }
  }
