@@ -1020,7 +1020,7 @@ export const AIWindow = {
    */
   async launchSignInFlow(browser) {
     try {
-      return await lazy.AuthProvider.promptSignIn(browser);
+      return await lazy.AuthProvider.maybeSignIn(browser);
     } catch (e) {
       console.error("Error launching sign-in flow:", e);
       return false;
