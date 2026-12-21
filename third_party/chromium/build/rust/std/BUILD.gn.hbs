@@ -4,7 +4,7 @@
 
 # @generated from build/rust/std/BUILD.gn.hbs by tools/crates/gnrt. Do not edit!
 
-import("//chromium/build/rust/cargo_crate.gni")
+import("//build/rust/cargo_crate.gni")
 
 {{#each rules}}
 {{#with this.detail}}
@@ -35,38 +35,38 @@ cargo_crate("{{../name}}") {
   cargo_pkg_description = "{{gn_escape this}}"
   {{/with}}
   library_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
     {{#each remove_library_configs}}
     "{{this}}",
     {{/each}}
     {{#unless extra_kv.include_coverage}}
-    "//chromium/build/config/coverage:default_coverage",
+    "//build/config/coverage:default_coverage",
     {{/unless}}
   ]
   library_configs += [
-    "//chromium/build/config/compiler:no_chromium_code",
+    "//build/config/compiler:no_chromium_code",
     {{#if extra_kv.immediate_abort}}
-    "//chromium/build/rust:panic_immediate_abort",
+    "//build/rust:panic_immediate_abort",
     {{/if}}
   ]
   executable_configs -= [
-    "//chromium/build/config/compiler:chromium_code",
-    "//chromium/build/config/compiler:disallow_unstable_features",
+    "//build/config/compiler:chromium_code",
+    "//build/config/compiler:disallow_unstable_features",
     {{#each remove_executable_configs}}
     "{{this}}",
     {{/each}}
   ]
   executable_configs += [
-    "//chromium/build/config/compiler:no_chromium_code",
+    "//build/config/compiler:no_chromium_code",
     {{#each add_executable_configs}}
     "{{this}}",
     {{/each}}
   ]
   deps = [
-    "//chromium/build/rust/std:std_build_deps",
+    "//build/rust/std:std_build_deps",
     {{#if extra_kv.include_coverage}}
-    "//chromium/build/rust/std:profiler_builtins_group",
+    "//build/rust/std:profiler_builtins_group",
     {{/if}}
   {{#unless deps}}
   ]
