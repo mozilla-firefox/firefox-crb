@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_shared_library.gni")
+import("//build/rust/rust_shared_library.gni")
 
 rust_shared_library("test_rust_shared_library") {
   allow_unsafe = true
