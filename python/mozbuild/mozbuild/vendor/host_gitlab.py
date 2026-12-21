@@ -16,9 +16,7 @@ class GitLabHost(BaseHost):
     def upstream_commit(self, revision):
         """Query the gitlab api for a git commit id and timestamp."""
         sha = quote(revision, safe="")
-        req = self.session.get(f"{self._project_api_url()}/repository/commits/{sha}")
-        req.raise_for_status()
-        info = req.json()
+        info = self.get_json(f"{self._project_api_url()}/repository/commits/{sha}")
         return (info["id"], info["committed_date"])
 
     def upstream_snapshot(self, revision):
