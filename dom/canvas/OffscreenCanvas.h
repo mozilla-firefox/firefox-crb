@@ -36,8 +36,13 @@ class OffscreenCanvasDisplayHelper;
 class ImageBitmap;
 struct ImageEncodeOptions;
 
+#ifdef MOZ_WEBGPU
 using OwningOffscreenRenderingContext = class
     OwningOffscreenCanvasRenderingContext2DOrImageBitmapRenderingContextOrWebGLRenderingContextOrWebGL2RenderingContextOrGPUCanvasContext;
+#else
+using OwningOffscreenRenderingContext = class
+    OwningOffscreenCanvasRenderingContext2DOrImageBitmapRenderingContextOrWebGLRenderingContextOrWebGL2RenderingContext;
+#endif
 
 // This is helper class for transferring OffscreenCanvas to worker thread.
 // Because OffscreenCanvas is not thread-safe. So we cannot pass Offscreen-

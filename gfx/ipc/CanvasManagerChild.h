@@ -57,7 +57,9 @@ class CanvasManagerChild final : public PCanvasManagerChild {
 
   RefPtr<layers::CanvasChild> GetCanvasChild();
 
+#ifdef MOZ_WEBGPU
   RefPtr<webgpu::WebGPUChild> GetWebGPUChild();
+#endif
 
   layers::ActiveResourceTracker* GetActiveResourceTracker();
 

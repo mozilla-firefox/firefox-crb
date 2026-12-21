@@ -359,7 +359,9 @@ class HTMLCanvasElement final : public nsGenericHTMLElement,
 
  public:
   ClientWebGLContext* GetWebGLContext();
+#ifdef MOZ_WEBGPU
   webgpu::CanvasContext* GetWebGPUContext();
+#endif
 
   bool IsOffscreen() const { return !!mOffscreenCanvas; }
   OffscreenCanvas* GetOffscreenCanvas() const { return mOffscreenCanvas; }

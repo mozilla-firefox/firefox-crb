@@ -3167,6 +3167,12 @@ void gfxPlatform::InitWebGPUConfig() {
   // and these checks only run at startup. Instead, the prefs should be checked
   // along with `gfxVars::AllowWebGPU`.
 
+#ifndef MOZ_WEBGPU
+  featureWebGPU.ForceDisable(FeatureStatus::UnavailableNotBuilt,
+                             "WebGPU is not built",
+                             "FEATURE_WEBGPU_NOT_BUILT"_ns);
+#endif
+
   gfxVars::SetAllowWebGPU(featureWebGPU.IsEnabled());
 
   if (StaticPrefs::dom_webgpu_allow_present_without_readback()

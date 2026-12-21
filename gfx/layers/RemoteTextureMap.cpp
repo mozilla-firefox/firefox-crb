@@ -15,7 +15,9 @@
 #include "mozilla/layers/ImageDataSerializer.h"
 #include "mozilla/layers/RemoteTextureHostWrapper.h"
 #include "mozilla/layers/TextureClientSharedSurface.h"
-#include "mozilla/webgpu/SharedTexture.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/SharedTexture.h"
+#endif
 
 namespace mozilla::layers {
 
@@ -64,7 +66,9 @@ void SharedResourceWrapper::ClearTextureHost() {
   if (mTag == Tag::SharedSurface) {
     mSharedSurface->ClearTextureHost();
   } else if (mTag == Tag::SharedTexture) {
+#ifdef MOZ_WEBGPU
     mSharedTexture->ClearTextureHost();
+#endif
   }
 }
 
@@ -184,6 +188,7 @@ void RemoteTextureOwnerClient::PushTexture(
       SharedResourceWrapper::SharedSurface(aSharedSurface));
 }
 
+#ifdef MOZ_WEBGPU
 void RemoteTextureOwnerClient::PushTexture(
     const RemoteTextureId aTextureId, const RemoteTextureOwnerId aOwnerId,
     const std::shared_ptr<webgpu::SharedTexture>& aSharedTexture,
@@ -206,6 +211,7 @@ void RemoteTextureOwnerClient::PushTexture(
       aTextureId, aOwnerId, mForChildID, std::move(textureData), textureHost,
       SharedResourceWrapper::SharedTexture(aSharedTexture));
 }
+#endif
 
 void RemoteTextureOwnerClient::PushDummyTexture(
     const RemoteTextureId aTextureId, const RemoteTextureOwnerId aOwnerId) {
@@ -236,12 +242,14 @@ void RemoteTextureOwnerClient::PushDummyTexture(
                                        /* aResourceWrapper */ nullptr);
 }
 
+#ifdef MOZ_WEBGPU
 webgpu::FrontBufferSnapshot RemoteTextureOwnerClient::GetLatestBufferSnapshot(
     const RemoteTextureOwnerId aOwnerId) {
   MOZ_ASSERT(IsRegistered(aOwnerId));
   return RemoteTextureMap::Get()->GetLatestBufferSnapshot(aOwnerId,
                                                           mForChildID);
 }
+#endif
 
 UniquePtr<TextureData> RemoteTextureOwnerClient::GetRecycledTextureData(
     const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
@@ -282,6 +290,7 @@ RemoteTextureOwnerClient::GetRecycledSharedSurface(
   return wrapper->mSharedSurface;
 }
 
+#ifdef MOZ_WEBGPU
 std::shared_ptr<webgpu::SharedTexture>
 RemoteTextureOwnerClient::GetRecycledSharedTexture(
     const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
@@ -295,6 +304,7 @@ RemoteTextureOwnerClient::GetRecycledSharedTexture(
   MOZ_ASSERT(wrapper->mSharedTexture);
   return wrapper->mSharedTexture;
 }
+#endif
 
 StaticAutoPtr<RemoteTextureMap> RemoteTextureMap::sInstance;
 
@@ -465,6 +475,7 @@ bool RemoteTextureMap::RemoveTexture(const RemoteTextureId aTextureId,
   return false;
 }
 
+#ifdef MOZ_WEBGPU
 webgpu::FrontBufferSnapshot RemoteTextureMap::GetLatestBufferSnapshot(
     const RemoteTextureOwnerId aOwnerId, const GeckoChildID aForChildID) {
   // The compositable ref of remote texture should be updated in mMonitor lock.
@@ -554,6 +565,7 @@ webgpu::FrontBufferSnapshot RemoteTextureMap::GetLatestBufferSnapshot(
   }
   return snapshot;
 }
+#endif
 
 void RemoteTextureMap::RegisterTextureOwner(
     const RemoteTextureOwnerId aOwnerId, const GeckoChildID aForChildID,

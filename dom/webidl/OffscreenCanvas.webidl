@@ -6,7 +6,11 @@
  * https://html.spec.whatwg.org/#the-offscreencanvas-interface
  */
 
+#ifdef MOZ_WEBGPU
 typedef (OffscreenCanvasRenderingContext2D or ImageBitmapRenderingContext or WebGLRenderingContext or WebGL2RenderingContext or GPUCanvasContext) OffscreenRenderingContext;
+#else
+typedef (OffscreenCanvasRenderingContext2D or ImageBitmapRenderingContext or WebGLRenderingContext or WebGL2RenderingContext) OffscreenRenderingContext;
+#endif
 
 dictionary ImageEncodeOptions {
   DOMString type = "image/png";

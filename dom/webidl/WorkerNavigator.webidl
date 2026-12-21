@@ -32,7 +32,9 @@ partial interface WorkerNavigator {
 WorkerNavigator includes NavigatorLocks;
 
 // https://gpuweb.github.io/gpuweb/#navigator-gpu
+#ifdef MOZ_WEBGPU
 WorkerNavigator includes NavigatorGPU;
+#endif
 
 // https://w3c.github.io/permissions/#webidl-2112232240
 [Exposed=(Worker)]

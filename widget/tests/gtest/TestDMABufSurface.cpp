@@ -127,6 +127,7 @@ TEST(DMABufSurface, RGBARoundtrip)
     EXPECT_EQ(surface->GetHeight(), 128);
     RGBARoundtrip(surface);
   }
+#ifdef MOZ_WEBGPU
   {
     RefPtr<FileHandleWrapper> fd = MakeFd();
     ASSERT_NE(fd, nullptr);
@@ -138,6 +139,7 @@ TEST(DMABufSurface, RGBARoundtrip)
     EXPECT_EQ(surface->GetHeight(), 128);
     RGBARoundtrip(surface);
   }
+#endif
 }
 
 // YUV surfaces require VA-API hardware to create from scratch, so the surface
