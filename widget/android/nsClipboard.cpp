@@ -4,6 +4,9 @@
 
 #include "nsClipboard.h"
 
+#include "AndroidGraphics.h"
+#include "AndroidWidgetUtils.h"
+#include "mozilla/gfx/2D.h"
 #include "mozilla/java/ClipboardWrappers.h"
 #include "mozilla/java/GeckoAppShellWrappers.h"
 #include "mozilla/widget/WebCustomFormatUtils.h"
@@ -17,6 +20,9 @@
 #include "nsStringStream.h"
 
 using namespace mozilla;
+
+using mozilla::gfx::DataSourceSurface;
+using mozilla::gfx::SourceSurface;
 
 // Per the W3C clipboard-apis spec, Appendix A, Android shares the
 // Linux/ChromeOS atoms: one map atom, plus a per-essence atom
@@ -102,6 +108,52 @@ static bool GetWebCustomFormatMapFromClipboard(
   return mozilla::widget::JSONToWebCustomFormatMap(jsonRef->ToCString(), aMap);
 }
 
+static java::sdk::Bitmap::LocalRef GetImageFromTransferable(
+    const nsCString& aFlavor, nsITransferable* aTransferable) {
+  static const uint64_t kMaxImageSize = 10 * 1024 * 1024;  // 10 MB
+
+  nsCOMPtr<nsISupports> data;
+  if (NS_WARN_IF(NS_FAILED(aTransferable->GetTransferData(
+          aFlavor.get(), getter_AddRefs(data))))) {
+    return nullptr;
+  }
+  nsCOMPtr<imgIContainer> image(do_QueryInterface(data));
+  if (NS_WARN_IF(!image)) {
+    return nullptr;
+  }
+
+  RefPtr<SourceSurface> surface = image->GetFrame(
+      imgIContainer::FRAME_CURRENT,
+      imgIContainer::FLAG_SYNC_DECODE | imgIContainer::FLAG_ASYNC_NOTIFY);
+  if (NS_WARN_IF(!surface)) {
+    return nullptr;
+  }
+  RefPtr<DataSourceSurface> destDataSurface =
+      widget::AndroidWidgetUtils::GetDataSourceSurfaceForAndroidBitmap(surface);
+  if (NS_WARN_IF(!destDataSurface)) {
+    return nullptr;
+  }
+
+  DataSourceSurface::ScopedMap destMap(destDataSurface,
+                                       DataSourceSurface::READ);
+
+  if (NS_WARN_IF(static_cast<uint64_t>(destDataSurface->GetSize().width) *
+                     static_cast<uint64_t>(destDataSurface->GetSize().height) *
+                     4 >
+                 kMaxImageSize)) {
+    return nullptr;
+  }
+
+  auto pixels = mozilla::jni::ByteBuffer::New(
+      reinterpret_cast<int8_t*>(destMap.GetData()),
+      destMap.GetStride() * destDataSurface->GetSize().height);
+  java::sdk::Bitmap::LocalRef bitmap = java::sdk::Bitmap::CreateBitmap(
+      destDataSurface->GetSize().width, destDataSurface->GetSize().height,
+      java::sdk::Bitmap::Config::ARGB_8888());
+  bitmap->CopyPixelsFromBuffer(pixels);
+  return bitmap;
+}
+
 NS_IMETHODIMP
 nsClipboard::SetNativeClipboardData(nsITransferable* aTransferable,
                                     ClipboardType aWhichClipboard) {
@@ -138,60 +190,73 @@ nsClipboard::SetNativeClipboardData(nsITransferable* aTransferable,
     nsTArray<uint8_t> mBytes;
   };
   nsTArray<WebPayload> webPayloads;
+  java::sdk::Bitmap::LocalRef bitmap;
   for (const auto& flavorStr : flavors) {
-    if (!StringBeginsWith(flavorStr,
-                          nsLiteralCString(kWebCustomFormatPrefix))) {
-      continue;
-    }
-    if (!nsBaseClipboard::IsValidFlavor(flavorStr)) {
-      continue;
-    }
-    nsCOMPtr<nsISupports> data;
-    if (NS_FAILED(aTransferable->GetTransferData(flavorStr.get(),
-                                                 getter_AddRefs(data))) ||
-        !data) {
-      continue;
-    }
-    nsCOMPtr<nsISupportsCString> cstr = do_QueryInterface(data);
-    if (!cstr) {
-      continue;
-    }
-    nsAutoCString bytes;
-    cstr->GetData(bytes);
+    if (StringBeginsWith(flavorStr, nsLiteralCString(kWebCustomFormatPrefix))) {
+      if (!nsBaseClipboard::IsValidFlavor(flavorStr)) {
+        continue;
+      }
+      nsCOMPtr<nsISupports> data;
+      if (NS_FAILED(aTransferable->GetTransferData(flavorStr.get(),
+                                                   getter_AddRefs(data))) ||
+          !data) {
+        continue;
+      }
+      nsCOMPtr<nsISupportsCString> cstr = do_QueryInterface(data);
+      if (!cstr) {
+        continue;
+      }
+      nsAutoCString bytes;
+      cstr->GetData(bytes);
 
-    nsAutoCString perTargetMime(kWebCustomFormatMimePrefix);
-    perTargetMime.AppendInt(webCustomFormatIndex);
-    perTargetMime.Append('"');
+      nsAutoCString perTargetMime(kWebCustomFormatMimePrefix);
+      perTargetMime.AppendInt(webCustomFormatIndex);
+      perTargetMime.Append('"');
 
-    nsDependentCSubstring essence(
-        Substring(flavorStr, kWebCustomFormatPrefixLength));
-    webCustomFormatMap.InsertOrUpdate(essence, perTargetMime);
+      nsDependentCSubstring essence(
+          Substring(flavorStr, kWebCustomFormatPrefixLength));
+      webCustomFormatMap.InsertOrUpdate(essence, perTargetMime);
 
-    WebPayload* payload = webPayloads.AppendElement();
-    payload->mMime = perTargetMime;
-    payload->mBytes.AppendElements(
-        reinterpret_cast<const uint8_t*>(bytes.BeginReading()), bytes.Length());
-    webCustomFormatIndex++;
+      WebPayload* payload = webPayloads.AppendElement();
+      payload->mMime = perTargetMime;
+      payload->mBytes.AppendElements(
+          reinterpret_cast<const uint8_t*>(bytes.BeginReading()),
+          bytes.Length());
+      webCustomFormatIndex++;
+      continue;
+    }
+
+    if (!bitmap && nsContentUtils::IsFlavorImage(flavorStr)) {
+      bitmap = GetImageFromTransferable(flavorStr, aTransferable);
+      continue;
+    }
   }
 
-  if (!webCustomFormatMap.IsEmpty()) {
-    // Session is MIME-agnostic: the first added payload becomes ClipData
-    // Item[0]'s URI, so we push the web custom format map JSON first, then
-    // each per-essence payload.
+  if (!webCustomFormatMap.IsEmpty() || bitmap) {
     int64_t sessionId = java::Clipboard::OpenWriteSession();
-    nsAutoCString mapJson;
-    mozilla::widget::WebCustomFormatMapToJSON(webCustomFormatMap, mapJson);
-    jni::ByteArray::LocalRef mapArr = jni::ByteArray::New(
-        reinterpret_cast<const int8_t*>(mapJson.BeginReading()),
-        mapJson.Length());
-    java::Clipboard::AddPayload(sessionId, kWebCustomFormatMapMime, mapArr);
-    for (const auto& payload : webPayloads) {
-      jni::ByteArray::LocalRef arr = jni::ByteArray::New(
-          reinterpret_cast<const int8_t*>(payload.mBytes.Elements()),
-          payload.mBytes.Length());
-      java::Clipboard::AddPayload(sessionId,
-                                  NS_ConvertUTF8toUTF16(payload.mMime), arr);
+    if (!webCustomFormatMap.IsEmpty()) {
+      // Session is MIME-agnostic: the first added payload becomes ClipData
+      // Item[0]'s URI, so we push the web custom format map JSON first, then
+      // each per-essence payload.
+      nsAutoCString mapJson;
+      mozilla::widget::WebCustomFormatMapToJSON(webCustomFormatMap, mapJson);
+      jni::ByteArray::LocalRef mapArr = jni::ByteArray::New(
+          reinterpret_cast<const int8_t*>(mapJson.BeginReading()),
+          mapJson.Length());
+      java::Clipboard::AddPayload(sessionId, kWebCustomFormatMapMime, mapArr);
+      for (const auto& payload : webPayloads) {
+        jni::ByteArray::LocalRef arr = jni::ByteArray::New(
+            reinterpret_cast<const int8_t*>(payload.mBytes.Elements()),
+            payload.mBytes.Length());
+        java::Clipboard::AddPayload(sessionId,
+                                    NS_ConvertUTF8toUTF16(payload.mMime), arr);
+      }
     }
+
+    if (bitmap) {
+      java::Clipboard::AddPayloadAsPNGImage(sessionId, bitmap);
+    }
+
     if (!java::Clipboard::CommitWriteSession(sessionId, text, html,
                                              isPrivate)) {
       return NS_ERROR_FAILURE;

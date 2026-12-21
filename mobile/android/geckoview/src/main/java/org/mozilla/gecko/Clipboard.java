@@ -10,6 +10,7 @@ import android.content.ClipboardManager;
 import android.content.ClipboardManager.OnPrimaryClipChangedListener;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PersistableBundle;
@@ -355,6 +356,20 @@ public final class Clipboard {
   private static void addPayload(
       final long sessionId, final String mimeType, final byte[] payload) {
     GeckoClipboardContentProvider.addPayload(sessionId, mimeType, payload);
+  }
+
+  /**
+   * Append a PNG image to clipboard session
+   *
+   * @param bitmap a {@link android.graphics.Bitmap} to set to clipboard
+   */
+  @WrapForJNI(calledFrom = "gecko")
+  private static void addPayloadAsPNGImage(final long sessionId, final Bitmap bitmap) {
+    final ByteArrayOutputStream outputStream =
+        new ByteArrayOutputStream(bitmap.getWidth() * bitmap.getHeight() * 4);
+    bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
+
+    addPayload(sessionId, "image/png", outputStream.toByteArray());
   }
 
   @WrapForJNI(calledFrom = "gecko")

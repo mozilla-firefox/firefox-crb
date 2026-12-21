@@ -108,7 +108,6 @@ skip-if = [
 ["test_bug490879.html"]
 skip-if = [
   "headless",
-  "os == 'android'", # bug 1299578
 ]
 
 ["test_bug502673.html"]

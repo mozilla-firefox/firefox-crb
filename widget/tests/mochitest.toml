@@ -62,9 +62,6 @@ skip-if = [
 ]
 
 ["test_clipboard_pngPreservesTransparency.html"]
-skip-if = [
-  "os == 'android'", # Android cannot copy image contents (bug 1299578)
-]
 support-files = "file_test_clipboard_pngPreservesTransparency.js"
 scheme = "https" # ImageDecoder requires secure context
 

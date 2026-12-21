@@ -1050,11 +1050,6 @@ add_task(async function test_input_cut_disallowed_types_dataTransfer() {
 
 // Try copying an image to the clipboard and make sure that it looks correct when pasting it.
 add_task(async function test_image_dataTransfer() {
-  // cmd_copyImageContents errors on Android (bug 1299578).
-  if (navigator.userAgent.includes("Android")) {
-    return;
-  }
-
   try {
     await reset();
   } catch (e) {
