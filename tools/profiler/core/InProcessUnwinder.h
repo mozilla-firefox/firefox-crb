@@ -29,8 +29,12 @@ namespace mozilla::profiler {
 // on macOS, this registers dyld callbacks, which run under dyld's lock.
 void EnsureInProcessUnwinder();
 
-// Brings the unwinder up to date for a sampling pass. Don't call it while a
-// thread is suspended for sampling. Returns false if there is no unwinder.
+// Brings the module list up to date on platforms without load and unload
+// notifications. Returns false if there is no unwinder.
+//
+// Don't call it while a thread is suspended for sampling, or from inside
+// dlopen or dlclose: on Linux it takes the dynamic linker's lock and
+// allocates.
 bool RefreshInProcessUnwinder();
 
 // Walks stacks with the unwinder.
@@ -70,6 +74,15 @@ class MOZ_STACK_CLASS UnwinderWalker final {
                        /*OUT*/ size_t* aFramesUsed, size_t aFramesAvail,
                        size_t aIP, size_t aBP, const uint64_t* aSP,
                        const uint64_t* aStackBase);
+#elif (defined(__riscv) && __riscv_xlen == 64) || defined(__loongarch64) || \
+    defined(__mips64)
+  void WalkStackRiscv64LoongArch64Mips64(/*OUT*/ uintptr_t* aFramePCs,
+                                         /*OUT*/ uintptr_t* aFrameSPs,
+                                         /*OUT*/ size_t* aFramesUsed,
+                                         size_t aFramesAvail, size_t aPC,
+                                         size_t aRA, size_t aFP,
+                                         const uint64_t* aSP,
+                                         const uint64_t* aStackBase);
 #endif
 
  private:
