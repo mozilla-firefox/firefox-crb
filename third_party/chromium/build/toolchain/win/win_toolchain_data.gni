@@ -2,11 +2,11 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/win/visual_studio_version.gni")
+import("//build/config/win/visual_studio_version.gni")
 
 declare_args() {
   win_toolchain_data_x86 =
-      exec_script("//chromium/build/toolchain/win/setup_toolchain.py",
+      exec_script("//build/toolchain/win/setup_toolchain.py",
                   [
                     visual_studio_path,
                     windows_sdk_path,
@@ -18,7 +18,7 @@ declare_args() {
                   "scope")
 
   win_toolchain_data_x64 =
-      exec_script("//chromium/build/toolchain/win/setup_toolchain.py",
+      exec_script("//build/toolchain/win/setup_toolchain.py",
                   [
                     visual_studio_path,
                     windows_sdk_path,
@@ -30,7 +30,7 @@ declare_args() {
                   "scope")
   if (target_cpu == "arm64" || host_cpu == "arm64") {
     win_toolchain_data_arm64 =
-        exec_script("//chromium/build/toolchain/win/setup_toolchain.py",
+        exec_script("//build/toolchain/win/setup_toolchain.py",
                     [
                       visual_studio_path,
                       windows_sdk_path,
