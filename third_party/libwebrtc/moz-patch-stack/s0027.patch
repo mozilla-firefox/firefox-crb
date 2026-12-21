@@ -68,7 +68,6 @@ Bug 1883116 - (fix-3d9c3687a4) Supporting change of call_factory.cc to create_ca
 
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e557104cec0313d83511b9c8f40d
 ---
- .gn                                           |  2 +
  BUILD.gn                                      | 52 ++++++++++++++++++-
  api/BUILD.gn                                  | 35 ++++++++++++-
  api/rtp_sender_interface.h                    |  4 +-
@@ -96,24 +95,11 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- webrtc.gni                                    | 25 +++++----
- 29 files changed, 282 insertions(+), 87 deletions(-)
+ webrtc.gni                                    |  7 ++-
+ 28 files changed, 270 insertions(+), 79 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
-diff --git a/.gn b/.gn
-index 026340da6a..e6c204e288 100644
---- a/.gn
-+++ b/.gn
-@@ -76,6 +76,8 @@ default_args = {
-   # Prevent jsoncpp to pass -Wno-deprecated-declarations to users
-   jsoncpp_no_deprecated_declarations = false
- 
-+  use_custom_libcxx = false
-+
-   # Fixes the abi-revision issue.
-   # TODO(https://bugs.webrtc.org/14437):  Remove this section if general
-   # Chromium fix resolves the problem.
 diff --git a/BUILD.gn b/BUILD.gn
 index 90ede66fc3..e2e60fc516 100644
 --- a/BUILD.gn
@@ -1245,69 +1231,7 @@ index 03f665b607..1977e59258 100644
  if (is_fuchsia) {
    import("//build/config/fuchsia/config.gni")
  }
-@@ -50,6 +55,11 @@ if (build_with_chromium) {
- # This declare_args is separated from the next one because args declared
- # in this one, can be read from the next one (args defined in the same
- # declare_args cannot be referenced in that scope).
-+declare_args() {
-+  # Enable to use the Mozilla internal settings.
-+  build_with_mozilla = true
-+}
-+
- declare_args() {
-   # Setting this to true will make RTC_EXPORT (see rtc_base/system/rtc_export.h)
-   # expand to code that will manage symbols visibility.
-@@ -83,7 +93,7 @@ declare_args() {
-   # will tell the pre-processor to remove the default definition of the
-   # SystemTimeNanos() which is defined in rtc_base/system_time.cc. In
-   # that case a new implementation needs to be provided.
--  rtc_exclude_system_time = build_with_chromium
-+  rtc_exclude_system_time = build_with_chromium || build_with_mozilla
- 
-   # Setting this to false will require the API user to pass in their own
-   # SSLCertificateVerifier to verify the certificates presented from a
-@@ -116,10 +126,10 @@ declare_args() {
-   rtc_exclude_audio_processing_module = false
- 
-   # Set this to false to skip building examples.
--  rtc_build_examples = true
-+  rtc_build_examples = false
- 
-   # Set this to false to skip building tools.
--  rtc_build_tools = true
-+  rtc_build_tools = false
- 
-   # Set this to false to skip building code that requires X11.
-   rtc_use_x11 = ozone_platform_x11
-@@ -134,9 +144,6 @@ declare_args() {
-   # the dlopen.
-   rtc_link_pipewire = false
- 
--  # Enable to use the Mozilla internal settings.
--  build_with_mozilla = false
--
-   # Experimental: enable use of Android AAudio which requires Android SDK 26 or
-   # above and NDK r16 or above.
-   rtc_enable_android_aaudio = false
-@@ -275,7 +282,7 @@ declare_args() {
-   rtc_build_json = !build_with_mozilla
-   rtc_build_libsrtp = !build_with_mozilla
-   rtc_build_libvpx = !build_with_mozilla
--  rtc_libvpx_build_vp9 = !build_with_mozilla
-+  rtc_libvpx_build_vp9 = true
-   rtc_build_opus = !build_with_mozilla
-   rtc_build_ssl = !build_with_mozilla
- 
-@@ -284,7 +291,7 @@ declare_args() {
- 
-   # Chromium uses its own IO handling, so the internal ADM is only built for
-   # standalone WebRTC.
--  rtc_include_internal_audio_device = !build_with_chromium
-+  rtc_include_internal_audio_device = !build_with_chromium && !build_with_mozilla
- 
-   # Set this to true to enable the avx2 support in webrtc.
-   # TODO: Make sure that AVX2 works also for non-clang compilers.
-@@ -1300,7 +1307,7 @@ if (is_mac || is_ios) {
+@@ -1300,7 +1305,7 @@ if (is_mac || is_ios) {
    }
  }
  

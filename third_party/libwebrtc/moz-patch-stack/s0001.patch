@@ -82,8 +82,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d
  rtc_base/logging.h                            |  11 +-
  test/fuzzers/rtp_packet_fuzzer.cc             |   4 +
  test/vcm_capturer.cc                          |   2 +-
- webrtc.gni                                    |   2 +-
- 34 files changed, 452 insertions(+), 34 deletions(-)
+ 33 files changed, 451 insertions(+), 33 deletions(-)
 
 diff --git a/api/rtp_headers.cc b/api/rtp_headers.cc
 index c272ccae06..0271714c44 100644
@@ -1116,16 +1115,3 @@ index b7933130bd..428fc9615d 100644
    // Release reference to VCM.
    vcm_ = nullptr;
  }
-diff --git a/webrtc.gni b/webrtc.gni
-index f386a3091d..03f665b607 100644
---- a/webrtc.gni
-+++ b/webrtc.gni
-@@ -110,7 +110,7 @@ declare_args() {
- 
-   # Selects whether debug dumps for the audio processing module
-   # should be generated.
--  apm_debug_dump = false
-+  apm_debug_dump = build_with_mozilla
- 
-   # Selects whether the audio processing module should be excluded.
-   rtc_exclude_audio_processing_module = false
