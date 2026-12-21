@@ -171,6 +171,9 @@ support-files = [
 ["browser_pdfjs_organize_telemetry.js"]
 support-files = ["file_pdfjs_numbered_pages.pdf"]
 
+["browser_pdfjs_page_drag.js"]
+support-files = ["file_pdfjs_numbered_pages.pdf"]
+
 ["browser_pdfjs_pages_contextmenu.js"]
 support-files = ["file_pdfjs_numbered_pages.pdf"]
 
