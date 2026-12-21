@@ -314,8 +314,8 @@ tab-split-view-wrapper[dragtarget] {
   @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has not been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has not been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     &:is([muted], [soundplaying], [activemedia-blocked]) {
       --tab-icon-margin-inline-end: 2px;
     }
@@ -445,8 +445,8 @@ tab-split-view-wrapper[dragtarget] {
   @media -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     #tabbrowser-tabs[orient="vertical"][expanded] & {
       margin-inline-end: var(--tab-icon-margin-inline-end);
     }
@@ -735,8 +735,8 @@ tab-split-view-wrapper[dragtarget] {
   @media -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     #tabbrowser-tabs[orient="vertical"] &:is([soundplaying], [muted], [activemedia-blocked]) {
       display: revert;
     }
@@ -820,8 +820,8 @@ tab-split-view-wrapper[dragtarget] {
   @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has not been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has not been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     #tabbrowser-tabs[orient="vertical"]:not([expanded]) &:is([soundplaying], [muted], [activemedia-blocked]) {
       display: revert;
     }
@@ -877,8 +877,8 @@ tab-split-view-wrapper[dragtarget] {
   @media -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[tab-note]:not([crashed], [soundplaying], [muted], [activemedia-blocked]) & {
       display: revert;
     }
@@ -887,8 +887,8 @@ tab-split-view-wrapper[dragtarget] {
   @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
     pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has not been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has not been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     #tabbrowser-tabs[orient="vertical"]:not([expanded]) .tabbrowser-tab[tab-note]:not([crashed], [soundplaying], [muted], [activemedia-blocked]) & {
       display: revert;
     }
@@ -906,8 +906,8 @@ tab-split-view-wrapper[dragtarget] {
   @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need these rules to apply at all times when the sidebar.visibility
       pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-      has not been added to root. There are certain scenarios when that attribute is temporarily
-      removed from root such as when toggling the sidebar to expand with the toolbar button. */
+      has not been added to root. The attribute is only added once the sidebar initializes,
+      after the window first paints. */
     #tabbrowser-tabs[orient="horizontal"] &:not([pinned]):not([crashed]),
     :root:not([sidebar-expand-on-hover]) #tabbrowser-tabs[orient="vertical"][expanded] &:not([pinned]):not([crashed]) {
       &:is([soundplaying], [muted], [activemedia-blocked]) {
@@ -2799,8 +2799,8 @@ tab-group {
     @media not -moz-pref("sidebar.visibility", "expand-on-hover") {
       /* We need these rules to apply at all times when the sidebar.visibility
       pref is not set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-      has not been added to root. There are certain scenarios when that attribute is temporarily
-      removed from root such as when toggling the sidebar to expand with the toolbar button. */
+      has not been added to root. The attribute is only added once the sidebar initializes,
+      after the window first paints. */
       &::part(items-wrapper) {
         grid-template-columns: repeat(auto-fit, minmax(var(--tab-pinned-min-width), auto));
         display: grid;
@@ -2842,8 +2842,8 @@ tab-group {
   @media -moz-pref("sidebar.visibility", "expand-on-hover") {
     /* We need this rule to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
     grid-template-columns: 1fr;
   }
 }
@@ -3063,8 +3063,8 @@ tab-group {
         rely on the close button within the tab once expanded.
          We need this rule to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
         display: none;
       }
     }

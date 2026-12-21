@@ -711,8 +711,8 @@ menuseparator + #sidebar-extensions-separator {
 @media -moz-pref("sidebar.visibility", "expand-on-hover") {
   /* We need these rules to apply at all times when the sidebar.visibility
     pref is set to "expand-on-hover" as opposed to when the "sidebar-expand-on-hover" attribute
-    has been added to root. There are certain scenarios when that attribute is temporarily
-    removed from root such as when toggling the sidebar to expand with the toolbar button. */
+    has been added to root. The attribute is only added once the sidebar initializes,
+    after the window first paints. */
   #sidebar {
     margin-block-start: 1px;
   }
