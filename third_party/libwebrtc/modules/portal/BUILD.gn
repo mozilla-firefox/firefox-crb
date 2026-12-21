@@ -99,6 +99,8 @@ if (!build_with_mozilla) {
 } else {
   config("pipewire_all") {
   }
+  config("pipewire_base") {
+  }
   config("pipewire_config") {
   }
 }

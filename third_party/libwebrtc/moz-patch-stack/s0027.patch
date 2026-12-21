@@ -87,7 +87,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  .../aec3/adaptive_fir_filter_avx2.cc          |  2 +-
  .../audio_processing/agc2/rnn_vad/BUILD.gn    |  2 +-
  modules/desktop_capture/BUILD.gn              | 29 +----------
- modules/portal/BUILD.gn                       | 21 ++++++++
+ modules/portal/BUILD.gn                       | 23 ++++++++
  modules/sframe/BUILD.gn                       |  2 +
  modules/utility/BUILD.gn                      |  4 ++
  modules/video_capture/BUILD.gn                | 11 +---
@@ -95,7 +95,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- 27 files changed, 261 insertions(+), 78 deletions(-)
+ 27 files changed, 263 insertions(+), 78 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -840,12 +840,14 @@ index fe8f7b26b3..a91c89d297 100644
    pkg_config("gio") {
      packages = [
        "gio-2.0",
-@@ -95,6 +96,12 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
+@@ -95,6 +96,14 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
        defines += [ "WEBRTC_USE_GIO" ]
      }
    }
 +} else {
 +  config("pipewire_all") {
++  }
++  config("pipewire_base") {
 +  }
 +  config("pipewire_config") {
 +  }
@@ -853,7 +855,7 @@ index fe8f7b26b3..a91c89d297 100644
  
    rtc_library("portal") {
      sources = [
-@@ -133,6 +140,19 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
+@@ -133,6 +142,19 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
  
        deps += [ ":pipewire_stubs" ]
      }
@@ -873,7 +875,7 @@ index fe8f7b26b3..a91c89d297 100644
    }
  
    if (rtc_include_tests && !build_with_chromium) {
-@@ -146,3 +166,4 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
+@@ -146,3 +168,4 @@ if ((is_linux || is_chromeos) && rtc_use_pipewire) {
      }
    }
  }
