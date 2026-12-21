@@ -12,8 +12,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/4527c41ef71d7683c
  BUILD.gn          |  4 ++++
  media/BUILD.gn    | 18 +++++++++++-------
  rtc_base/BUILD.gn |  4 ++++
- webrtc.gni        |  4 ++--
- 4 files changed, 21 insertions(+), 9 deletions(-)
+ webrtc.gni        |  2 +-
+ 4 files changed, 20 insertions(+), 8 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
 index 040154b199..3aa0eb7d57 100644
@@ -145,15 +145,6 @@ diff --git a/webrtc.gni b/webrtc.gni
 index d7011edb93..7cea1edc73 100644
 --- a/webrtc.gni
 +++ b/webrtc.gni
-@@ -116,7 +116,7 @@ declare_args() {
- 
-   # Used to specify an external OpenSSL include path when not compiling the
-   # library that comes with WebRTC (i.e. rtc_build_ssl == 0).
--  rtc_ssl_root = "unused"
-+  rtc_ssl_root = ""
- 
-   # Selects whether debug dumps for the audio processing module
-   # should be generated.
 @@ -357,7 +357,7 @@ declare_args() {
  }
  
