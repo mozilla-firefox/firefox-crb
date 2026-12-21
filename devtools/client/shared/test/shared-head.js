@@ -208,7 +208,10 @@ const DevToolsUtils = require("resource://devtools/shared/DevToolsUtils.js");
 
 const KeyShortcuts = require("resource://devtools/client/shared/key-shortcuts.js");
 
-const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const {
+  FluentSyncLocalizationHelper,
+  LocalizationHelper,
+} = require("resource://devtools/shared/l10n.js");
 
 loader.lazyRequireGetter(
   this,
@@ -224,12 +227,6 @@ loader.lazyRequireGetter(
   this,
   "ResponsiveMessageHelper",
   "resource://devtools/client/responsive/utils/message.js"
-);
-
-loader.lazyRequireGetter(
-  this,
-  "FluentReact",
-  "resource://devtools/client/shared/vendor/fluent-react.js"
 );
 
 const TEST_DIR = gTestPath.substr(0, gTestPath.lastIndexOf("/"));
@@ -2107,18 +2104,9 @@ function waitForPresShell(context) {
  * @returns {(id: string, args?: Record<string, FluentVariable>) => string}
  */
 async function getFluentStringHelper(resourceIds) {
-  const locales = Services.locale.appLocales;
-  const generator = L10nRegistry.getInstance().generateBundles(
-    locales,
+  const { getStr, getAttributes } = new FluentSyncLocalizationHelper(
     resourceIds
   );
-
-  const bundles = [];
-  for await (const bundle of generator) {
-    bundles.push(bundle);
-  }
-
-  const reactLocalization = new FluentReact.ReactLocalization(bundles);
 
   /**
    * Get the string from a message id. It throws when the message is not found.
@@ -2133,23 +2121,9 @@ async function getFluentStringHelper(resourceIds) {
    * @returns {string}
    */
   return (id, attributeName, args) => {
-    let string;
-
-    if (!attributeName) {
-      string = reactLocalization.getString(id, args);
-    } else {
-      for (const bundle of reactLocalization.bundles) {
-        const msg = bundle.getMessage(id);
-        if (msg?.attributes[attributeName]) {
-          string = bundle.formatPattern(
-            msg.attributes[attributeName],
-            args,
-            []
-          );
-          break;
-        }
-      }
-    }
+    const string = attributeName
+      ? getAttributes(id, args)[attributeName]
+      : getStr(id, args);
 
     if (!string) {
       throw new Error(
