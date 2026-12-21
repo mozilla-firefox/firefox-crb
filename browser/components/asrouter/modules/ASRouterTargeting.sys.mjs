@@ -1727,6 +1727,44 @@ const TargetingGetters = {
     return !!win?.fullScreen;
   },
 
+  get availableSpaceAfterUrlbarText() {
+    let win = lazy.BrowserWindowTracker.getTopWindow({
+      allowFromInactiveWorkspace: true,
+    });
+    let input = win?.gURLBar?.inputField;
+    let textNode = input?.editor?.rootElement?.firstChild;
+    if (!textNode?.length) {
+      return null;
+    }
+    let range = win.document.createRange();
+    range.selectNodeContents(textNode);
+    let textRect = range.getBoundingClientRect();
+    let inputRect = input.getBoundingClientRect();
+    let textEnd = Math.min(
+      Math.max(textRect.right, inputRect.left),
+      inputRect.right
+    );
+    // Measure up to the first toolbar item after the address bar rather than
+    // to the window edge, so that a callout that fits doesn't cover the user's
+    // buttons and gives some padding. The number of buttons varies with pinned
+    // extensions and toolbar customization, which a fixed threshold in the
+    // targeting can't account for.
+    let urlbarContainer = input.closest("toolbaritem");
+    let urlbarEnd = urlbarContainer.getBoundingClientRect().right;
+    let limit = win.innerWidth;
+    for (let item of urlbarContainer
+      .closest("toolbar")
+      .querySelectorAll(
+        ":is(toolbarbutton, toolbaritem, .titlebar-buttonbox-container)"
+      )) {
+      let rect = item.getBoundingClientRect();
+      if (rect.width && rect.left >= urlbarEnd) {
+        limit = Math.min(limit, rect.left);
+      }
+    }
+    return Math.round(limit - textEnd);
+  },
+
   get canRestoreLastSession() {
     return lazy.SessionStore.canRestoreLastSession;
   },
