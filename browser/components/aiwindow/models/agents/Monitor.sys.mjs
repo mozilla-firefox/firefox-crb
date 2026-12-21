@@ -19,6 +19,7 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  abortablePromise: "chrome://global/content/ml/Utils.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
@@ -524,7 +525,7 @@ export class Monitor {
     signal = null,
     runStats = null,
   } = {}) {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     const conversation = await lazy.buildConversation(
       MODEL_FEATURES.AGENT_MONITOR,
       { flowId }
@@ -546,7 +547,7 @@ export class Monitor {
         });
         pageContent = initialSnapshot.pageContent;
       } catch (error) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         // The pages were read, retry included, and couldn't be used: reading
         // them again would only fail the same way.
         if (error instanceof MonitorRunError) {
@@ -569,7 +570,7 @@ export class Monitor {
         signal,
       }
     );
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
 
     let monitorAgentSystemPrompt, monitorAgentUserPrompt;
     try {
@@ -613,15 +614,15 @@ export class Monitor {
     conversation.addUserMessage(userPrompt);
 
     // run the conversation
-    const token = await withAbortSignal(AuthProvider.getToken(), signal);
-    throwIfAborted(signal);
+    const token = await lazy.abortablePromise(AuthProvider.getToken(), signal);
+    signal?.throwIfAborted();
     if (runStats) {
       recordRunStart(this, runStats);
     }
     const modelCallStarted = ChromeUtils.now();
     let response;
     try {
-      response = await withAbortSignal(
+      response = await lazy.abortablePromise(
         conversation.run({
           token,
           inferenceParams: {
@@ -635,7 +636,7 @@ export class Monitor {
         signal
       );
     } catch (error) {
-      throwIfAborted(signal);
+      signal?.throwIfAborted();
       // The failure happened in the inference call, so anything the message
       // sniffing can't place more precisely is a model error.
       const code = categorizeError(error);
@@ -652,7 +653,7 @@ export class Monitor {
     }
 
     // parse and return the result
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     const result = this.parseMonitorResult(response);
     result.explanation = stripUnresolvedUrlTokens(
       expandUrlTokens(result.explanation, urlTokenizer.tokenToUrl)
@@ -674,7 +675,7 @@ export class Monitor {
    * @returns {Promise<{ capturedAt: string, pageContent: string }>}
    */
   async captureInitialSnapshot({ conversation = null, signal = null } = {}) {
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (lazy.MonitorAgent.isBlocked) {
       throw new Error("Smart Window is blocked by AI Controls.");
     }
@@ -696,7 +697,7 @@ export class Monitor {
         conversation,
         { signal: captureSignal }
       );
-      throwIfAborted(captureSignal);
+      captureSignal?.throwIfAborted();
       // An edit may have replaced the watch URLs while extraction ran; the
       // old pages must not become the baseline for the new ones.
       if (!urlListsEqual(this.watchUrls, watchUrlsAtCapture)) {
@@ -931,44 +932,6 @@ export class Monitor {
   }
 }
 
-// time out and abort helpers for monitor runs
-
-function throwIfAborted(signal) {
-  if (!signal?.aborted) {
-    return;
-  }
-
-  throw signal.reason instanceof Error
-    ? signal.reason
-    : new Error("Monitor check aborted.");
-}
-
-async function withAbortSignal(promise, signal) {
-  if (!signal) {
-    return promise;
-  }
-
-  throwIfAborted(signal);
-
-  let onAbort;
-  const abortPromise = new Promise((_resolve, reject) => {
-    onAbort = () => {
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error("Monitor check aborted.")
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-
-  try {
-    return await Promise.race([promise, abortPromise]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
-
 async function withTimeout(promise, timeoutMs, onTimeout = null) {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     return promise;
@@ -1064,8 +1027,8 @@ export function monitorErrorCode(error, timedOut = false) {
 }
 
 async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
-  throwIfAborted(signal);
-  const results = await withAbortSignal(
+  signal?.throwIfAborted();
+  const results = await lazy.abortablePromise(
     lazy.GetPageContent.getPageContent(
       {
         url_list: urls,
@@ -1077,7 +1040,7 @@ async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
     ),
     signal
   );
-  throwIfAborted(signal);
+  signal?.throwIfAborted();
   return results;
 }
 
@@ -1106,6 +1069,7 @@ async function extractMonitorPageContent(
       results[resultIndex] = retried[retryIndex];
     });
   }
+  signal?.throwIfAborted();
 
   // Partial failures still give the model something to check, but when no
   // page could be read (or, defensively, there were no pages at all) the run
