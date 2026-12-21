@@ -113,7 +113,9 @@
 #include "mozilla/dom/HTMLMediaElement.h"
 #include "mozilla/dom/WindowGlobalChild.h"
 #include "mozilla/intl/LocaleService.h"
-#include "mozilla/webgpu/Instance.h"
+#ifdef MOZ_WEBGPU
+#  include "mozilla/webgpu/Instance.h"
+#endif
 
 namespace mozilla::dom {
 
@@ -156,7 +158,9 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(Navigator)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mMediaSession)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mAudioSession)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mAddonManager)
+#ifdef MOZ_WEBGPU
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mWebGpu)
+#endif
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mLocks)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mLogin)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mModelContext)
@@ -246,7 +250,9 @@ void Navigator::Invalidate() {
 
   mAddonManager = nullptr;
 
+#ifdef MOZ_WEBGPU
   mWebGpu = nullptr;
+#endif
 
   if (mLocks) {
     // Unloading a page does not immediately destruct the lock manager actor,
@@ -2295,12 +2301,14 @@ AddonManager* Navigator::GetMozAddonManager(ErrorResult& aRv) {
   return mAddonManager;
 }
 
+#ifdef MOZ_WEBGPU
 webgpu::Instance* Navigator::Gpu() {
   if (!mWebGpu) {
     mWebGpu = webgpu::Instance::Create(GetWindow()->AsGlobal());
   }
   return mWebGpu;
 }
+#endif
 
 dom::LockManager* Navigator::Locks() {
   if (!mLocks) {

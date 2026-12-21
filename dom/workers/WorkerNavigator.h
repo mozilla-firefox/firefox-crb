@@ -46,7 +46,9 @@ class WorkerNavigator final : public nsWrapperCache {
   RefPtr<StorageManager> mStorageManager;
   RefPtr<network::Connection> mConnection;
   RefPtr<dom::MediaCapabilities> mMediaCapabilities;
+#ifdef MOZ_WEBGPU
   RefPtr<webgpu::Instance> mWebGpu;
+#endif
   RefPtr<dom::LockManager> mLocks;
   RefPtr<dom::Permissions> mPermissions;
   RefPtr<ServiceWorkerContainer> mServiceWorkerContainer;
@@ -115,7 +117,9 @@ class WorkerNavigator final : public nsWrapperCache {
 
   dom::MediaCapabilities* MediaCapabilities();
 
+#ifdef MOZ_WEBGPU
   webgpu::Instance* Gpu();
+#endif
 
   dom::LockManager* Locks();
 

@@ -35,9 +35,11 @@ DIRS += [
     "vr",
     "config",
     "webrender_bindings",
-    "wgpu_bindings",
     "skia",
 ]
+
+if CONFIG["MOZ_WEBGPU"]:
+    DIRS += ["wgpu_bindings"]
 
 if CONFIG["MOZ_FONTATIONS"]:
     DIRS += [

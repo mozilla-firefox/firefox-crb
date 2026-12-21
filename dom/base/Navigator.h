@@ -217,7 +217,9 @@ class Navigator final : public nsISupports, public nsWrapperCache {
 
   mozilla::dom::CredentialsContainer* Credentials();
   dom::Clipboard* Clipboard();
+#ifdef MOZ_WEBGPU
   webgpu::Instance* Gpu();
+#endif
   dom::LockManager* Locks();
   NavigatorLogin* Login();
   dom::ModelContext* ModelContext();
@@ -317,7 +319,9 @@ class Navigator final : public nsISupports, public nsWrapperCache {
   RefPtr<dom::MediaSession> mMediaSession;
   RefPtr<dom::AudioSession> mAudioSession;
   RefPtr<AddonManager> mAddonManager;
+#ifdef MOZ_WEBGPU
   RefPtr<webgpu::Instance> mWebGpu;
+#endif
   RefPtr<Promise> mSharePromise;  // Web Share API related
   RefPtr<LockManager> mLocks;
   RefPtr<NavigatorLogin> mLogin;
