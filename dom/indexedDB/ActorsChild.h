@@ -496,6 +496,12 @@ class BackgroundRequestChild final : public BackgroundRequestChildBase,
   mozilla::ipc::IPCResult Recv__delete__(RequestResponse&& aResponse);
 
   mozilla::ipc::IPCResult RecvPreprocess(const PreprocessParams& aParams);
+
+  bool CanRecoverFromReadError(IPC::Message::msgid_t aType,
+                               IPC::ReadError aError) override;
+
+  void RecoverFromReadError(IPC::Message::msgid_t aType,
+                            IPC::ReadError aError) override;
 };
 
 struct CloneInfo {

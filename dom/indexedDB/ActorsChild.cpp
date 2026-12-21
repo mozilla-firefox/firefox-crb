@@ -2245,6 +2245,37 @@ mozilla::ipc::IPCResult BackgroundRequestChild::RecvPreprocess(
   return IPC_OK();
 }
 
+bool BackgroundRequestChild::CanRecoverFromReadError(
+    IPC::Message::msgid_t aType, IPC::ReadError aError) {
+  return aType == PBackgroundIDBRequest::Msg___delete____ID;
+}
+
+void BackgroundRequestChild::RecoverFromReadError(IPC::Message::msgid_t aType,
+                                                  IPC::ReadError aError) {
+  AssertIsOnOwningThread();
+  MOZ_ASSERT(aType == PBackgroundIDBRequest::Msg___delete____ID);
+
+  // The error message below assumes the read error is related to memory, which
+  // is the only possible cause of read errors as of today.
+  static_assert(IPC::kReadErrorCount == 2);
+  nsCString errorMsg;
+  switch (aError) {
+    case IPC::ReadError::OutOfMemory:
+    case IPC::ReadError::SharedMemoryMapping:
+      errorMsg =
+          "Not enough memory available to read the result of the request"_ns;
+      break;
+    default:
+      // MOZ_ASSERT here is to make sure we catch any new error code which
+      // wouldn't have a corresponding error message set, though the impact is
+      // simply this will use a default error message if none is provided
+      MOZ_ASSERT_UNREACHABLE();
+  }
+
+  (void)Recv__delete__(
+      TransactionOpResult(NS_ERROR_DOM_INDEXEDDB_UNKNOWN_ERR, errorMsg));
+}
+
 nsresult BackgroundRequestChild::PreprocessHelper::Init(
     const StructuredCloneFileChild& aFile) {
   AssertIsOnOwningThread();
