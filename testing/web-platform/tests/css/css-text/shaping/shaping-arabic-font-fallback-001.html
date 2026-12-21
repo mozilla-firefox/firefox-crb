@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<meta charset="utf-8">
+<title>shaping: Arabic joining across a font change caused by font fallback</title>
+<meta name="assert" content="Arabic letters should join with adjacent letters that are rendered by a different font because the first font lacks them.">
+<meta name="flags" content="should">
+<link rel="author" title="Randell Jesup" href="https://mozilla.org">
+<link rel="help" href="https://drafts.csswg.org/css-text/#boundary-shaping">
+<link rel="match" href="reference/shaping-arabic-font-fallback-001-ref.html">
+<link rel="mismatch" href="reference/shaping-arabic-font-fallback-001-notref.html">
+<style>
+@font-face {
+  font-family: split;
+  src: url('/fonts/noto/NotoNaskhArabic-regular.woff2') format('woff2');
+  unicode-range: U+0000-0670;
+}
+@font-face {
+  font-family: split;
+  src: url('/fonts/noto/NotoNaskhArabic-regular.woff2?extended') format('woff2');
+  unicode-range: U+0671-06FF;
+}
+div {
+  font: 60px/2 split;
+}
+</style>
+<div>سے بھی ہوئے کس ھب</div>

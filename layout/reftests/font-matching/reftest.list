@@ -224,3 +224,7 @@ fuzzy-if(Android&&/34/.test(AndroidVersion),255-255,25-26) == 1971148-digits-col
 == 1971148-digits-color-font-08.html 1971148-digits-color-font-03-ref.html
 
 fails-if(Android&&/24/.test(AndroidVersion)) != regional-flags.html regional-flags-notref.html # fails on Android 7 due to old Noto Color Emoji font
+
+# Bug 2105775 - Arabic joining across font runs
+== 2105775-arabic-joining-across-fonts.html 2105775-arabic-joining-across-fonts-ref.html
+!= 2105775-arabic-joining-across-fonts.html 2105775-arabic-joining-across-fonts-notref.html
