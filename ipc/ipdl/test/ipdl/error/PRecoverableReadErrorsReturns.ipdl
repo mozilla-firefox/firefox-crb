@@ -1,0 +1,7 @@
+//error: message `Message' in protocol `PRecoverableReadErrorsReturns' specifies [RecoverableReadErrors] but it has a reply
+
+[ChildProc=any]
+async protocol PRecoverableReadErrorsReturns {
+child:
+    [RecoverableReadErrors] async Message(int32_t aValue) returns (bool ok);
+};

@@ -1,0 +1,10 @@
+//error: message `PRecoverableReadErrorsCtorManageeConstructor' in protocol `PRecoverableReadErrorsCtor' specifies [RecoverableReadErrors] but it's a constructor
+
+include protocol PRecoverableReadErrorsCtor;
+
+async protocol PRecoverableReadErrorsCtorManagee {
+    manager PRecoverableReadErrorsCtor;
+
+child:
+    async __delete__();
+};

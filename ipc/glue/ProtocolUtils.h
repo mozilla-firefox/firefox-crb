@@ -13,6 +13,7 @@
 #include "base/basictypes.h"
 #include "base/process.h"
 #include "chrome/common/ipc_message.h"
+#include "chrome/common/ipc_message_utils.h"
 #include "mojo/core/ports/port_ref.h"
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Assertions.h"
@@ -237,6 +238,25 @@ class IProtocol : public HasResultCodes {
 
   void FatalError(const char* const aErrorMsg);
   virtual void HandleFatalError(const char* aErrorMsg);
+
+  // Called when a message of type aType can't be read (see IPC::ReadError).
+  // Return true to drop the message and be notified with RecoverFromReadError()
+  // instead of crashing.
+  //
+  // This is only supported for messages annotated with [RecoverableReadErrors]
+  // in their IPDL definition, which must be async messages without a reply,
+  // including __delete__, but not constructors. Dropping a message must not
+  // leave the actor or its peer in an inconsistent state.
+  virtual bool CanRecoverFromReadError(IPC::Message::msgid_t aType,
+                                       IPC::ReadError aError) {
+    return false;
+  }
+
+  // Called once a message accepted by CanRecoverFromReadError() has been
+  // dropped. For __delete__, this is called instead of Recv__delete__, and the
+  // actor is destroyed afterwards.
+  virtual void RecoverFromReadError(IPC::Message::msgid_t aType,
+                                    IPC::ReadError aError);
 
  protected:
   virtual ~IProtocol();

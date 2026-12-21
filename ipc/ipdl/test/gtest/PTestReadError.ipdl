@@ -1,0 +1,28 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+include protocol PTestReadErrorSub;
+
+using struct mozilla::_ipdltest::ReadErrorValue
+  from "mozilla/_ipdltest/TestReadError.h";
+
+namespace mozilla {
+namespace _ipdltest {
+
+struct ReadErrorStruct {
+  uint32_t id;
+  ReadErrorValue value;
+};
+
+[ChildProc=any, ChildImpl=virtual, ParentImpl=virtual]
+async protocol PTestReadError {
+    manages PTestReadErrorSub;
+child:
+    async PTestReadErrorSub();
+    [RecoverableReadErrors] async Value(ReadErrorStruct aValue);
+    async Done();
+};
+
+} // namespace _ipdltest
+} // namespace mozilla

@@ -487,23 +487,25 @@ endpoint.
 IPDL messages support the following annotations:
 
 ```{eval-rst}
-======================== ======================================================
-``[Compress]``           Indicates repeated messages of this type will
-                         consolidate.
-``[Tainted]``            Parameters are required to be validated before using
-                         them.
-``[Priority=Foo]``       Priority of ``MessageTask`` that runs the C++ message
-                         handler.  ``Foo`` is one of: ``low``, ``normal``,
-                         ``mediumhigh``, ``input``, ``vsync``, or ``control``.
-                         See the ``IPC::Message::PriorityValue`` enum.
-``[Nested=inside_sync]`` Indicates that the message can sometimes be handled
-                         while a sync message waits for a response.
-``[Nested=inside_cpow]`` Indicates that the message can sometimes be handled
-                         while a sync message waits for a response.
-``[LazySend]``           Messages with this annotation will be queued up to be
-                         sent together either immediately before a non-LazySend
-                         message, or from a direct task.
-======================== ======================================================
+============================ ======================================================
+``[Compress]``               Indicates repeated messages of this type will
+                             consolidate.
+``[Tainted]``                Parameters are required to be validated before using
+                             them.
+``[Priority=Foo]``           Priority of ``MessageTask`` that runs the C++ message
+                             handler.  ``Foo`` is one of: ``low``, ``normal``,
+                             ``mediumhigh``, ``input``, ``vsync``, or ``control``.
+                             See the ``IPC::Message::PriorityValue`` enum.
+``[Nested=inside_sync]``     Indicates that the message can sometimes be handled
+                             while a sync message waits for a response.
+``[Nested=inside_cpow]``     Indicates that the message can sometimes be handled
+                             while a sync message waits for a response.
+``[LazySend]``               Messages with this annotation will be queued up to be
+                             sent together either immediately before a non-LazySend
+                             message, or from a direct task.
+``[RecoverableReadErrors]``  Allows the receiving actor to recover when the
+                             message can't be read, instead of crashing.
+============================ ======================================================
 ```
 
 `[Compress]` provides crude protection against spamming with a flood of
@@ -561,6 +563,14 @@ will still be delivered in-order with other messages, meaning that if a normal
 message is sent, any queued `[LazySend]` messages will be sent first. The
 attribute allows the transport layer to combine messages to be sent together,
 potentially reducing thread wake-ups for I/O and receiving threads.
+
+`[RecoverableReadErrors]` lets the receiving actor recover when the message
+can't be read, such as when an allocation or a shared memory mapping fails,
+instead of crashing. The actor opts in at runtime by overriding
+`CanRecoverFromReadError()`, and is then notified with `RecoverFromReadError()`
+instead of the message's handler. For `__delete__`, the actor is still destroyed
+afterwards. This is only allowed on async messages without a reply which aren't
+constructors, since the sender doesn't depend on those being processed.
 
 The following is a complete list of the available blocking policies. It
 resembles the list in [Defining Actors]:
@@ -751,6 +761,8 @@ for use in IPDL files:
 ``[LazySend]``                Messages with this annotation will be queued up to
                               be sent together immediately before a non-LazySend
                               message, or from a direct task.
+``[RecoverableReadErrors]``   Allows the receiving actor to recover when the
+                              message can't be read, instead of crashing.
 ``[ChildImpl="RemoteFoo"]``   Indicates that the child side implementation of
                               the actor is a class named ``RemoteFoo``, and the
                               definition is included by one of the

@@ -1,0 +1,11 @@
+//error: message `PRecoverableReadErrorsCtorManageeConstructor' in protocol `PRecoverableReadErrorsCtor' specifies [RecoverableReadErrors] but it's a constructor
+
+include protocol PRecoverableReadErrorsCtorManagee;
+
+[ChildProc=any]
+async protocol PRecoverableReadErrorsCtor {
+    manages PRecoverableReadErrorsCtorManagee;
+
+child:
+    [RecoverableReadErrors] async PRecoverableReadErrorsCtorManagee(int32_t aValue);
+};

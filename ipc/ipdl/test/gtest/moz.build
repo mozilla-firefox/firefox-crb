@@ -10,6 +10,7 @@ EXPORTS.mozilla._ipdltest += [
     "IPDLUnitTestParent.h",
     "TestBasicChild.h",
     "TestBasicParent.h",
+    "TestReadError.h",
 ]
 
 SOURCES += [
@@ -29,6 +30,7 @@ SOURCES += [
     "TestManyHandles.cpp",
     "TestMostNested.cpp",
     "TestMultiMgrs.cpp",
+    "TestReadError.cpp",
     "TestSelfManage.cpp",
     "TestShmem.cpp",
     "TestSyncError.cpp",
@@ -64,6 +66,8 @@ IPDL_SOURCES += [
     "PTestMultiMgrsBottom.ipdl",
     "PTestMultiMgrsLeft.ipdl",
     "PTestMultiMgrsRight.ipdl",
+    "PTestReadError.ipdl",
+    "PTestReadErrorSub.ipdl",
     "PTestSelfManage.ipdl",
     "PTestSelfManageRoot.ipdl",
     "PTestShmem.ipdl",

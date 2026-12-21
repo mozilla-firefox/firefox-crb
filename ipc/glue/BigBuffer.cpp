@@ -86,7 +86,13 @@ bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
       return false;
     }
     auto mapping = std::move(handle).MapWithHandle();
-    if (!mapping || mapping.Size() != expected_size) {
+    if (!mapping) {
+      if (!aReader->ReportRecoverableError(ReadError::SharedMemoryMapping)) {
+        aReader->FatalError("Failed to map data shmem");
+      }
+      return false;
+    }
+    if (mapping.Size() != expected_size) {
       aReader->FatalError("Failed to map data shmem");
       return false;
     }
@@ -97,7 +103,9 @@ bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
   mozilla::UniqueFreePtr<uint8_t[]> buf{
       reinterpret_cast<uint8_t*>(malloc(size))};
   if (!buf) {
-    aReader->FatalError("Failed to allocate data buffer");
+    if (!aReader->ReportRecoverableError(ReadError::OutOfMemory)) {
+      aReader->FatalError("Failed to allocate data buffer");
+    }
     return false;
   }
   if (!aReader->ReadBytesInto(buf.get(), size)) {
