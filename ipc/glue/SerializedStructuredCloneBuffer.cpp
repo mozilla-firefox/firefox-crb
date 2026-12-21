@@ -54,10 +54,12 @@ bool ParamTraits<JSStructuredCloneData>::Read(MessageReader* aReader,
   uint32_t read = 0;
   while (read < length) {
     size_t bufLen;
-    char* buf = buffers.AllocateBytes(length - read, &bufLen);
+    const uint32_t allocSize = length - read;
+    char* buf = buffers.AllocateBytes(allocSize, &bufLen);
     if (!buf) {
-      // Would be nice to allow actor to control behaviour here (bug 1784307)
-      NS_ABORT_OOM(length - read);
+      if (!aReader->ReportRecoverableError(ReadError::OutOfMemory)) {
+        NS_ABORT_OOM(allocSize);
+      }
       return false;
     }
     if (!bufReader.ReadBytesInto(buf, bufLen)) {

@@ -27,6 +27,8 @@
 #include "base/pickle.h"
 #include "chrome/common/ipc_message.h"
 #include "mozilla/CheckedInt.h"
+#include "mozilla/DefineEnum.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/ipc/SharedMemoryMapping.h"
 
 #if defined(XP_WIN)
@@ -149,6 +151,9 @@ class MOZ_STACK_CLASS MessageWriter final {
   mozilla::ipc::IProtocol* actor_;
 };
 
+MOZ_DEFINE_ENUM_CLASS_WITH_BASE(ReadError, uint8_t,
+                                (OutOfMemory, SharedMemoryMapping));
+
 /**
  * Context used to read data from an IPC::Message. Provides relevant context
  * used when deserializing and tracks iteration.
@@ -235,14 +240,36 @@ class MOZ_STACK_CLASS MessageReader final {
   }
 #endif
 
+  // Ignored once a recoverable error has been recorded, as the actor will
+  // handle the failure.
   void FatalError(const char* aErrorMsg) const {
+    if (HadRecoverableError()) {
+      return;
+    }
     mozilla::ipc::PickleFatalError(aErrorMsg, actor_);
   }
+
+  // Called by the IPDL generated code for messages which may be dropped if a
+  // recoverable error occurs while reading them.
+  void AllowRecoverableErrors() { recoverable_errors_allowed_ = true; }
+
+  // Reports an error caused by a read. If the actor can recover from it (see
+  // IProtocol::CanRecoverFromReadError), the error is recorded and true is
+  // returned: the caller must then return false so that deserialization stops,
+  // and the actor will be notified once the message has been dropped.
+  // Otherwise false is returned, and the caller must handle the error as a
+  // fatal one.
+  [[nodiscard]] bool ReportRecoverableError(ReadError aError);
+
+  bool HadRecoverableError() const { return error_.isSome(); }
+  const mozilla::Maybe<ReadError>& GetError() const { return error_; }
 
  private:
   const Message& message_;
   PickleIterator iter_;
   mozilla::ipc::IProtocol* actor_;
+  mozilla::Maybe<ReadError> error_;
+  bool recoverable_errors_allowed_ = false;
 };
 
 namespace detail {
