@@ -72,6 +72,15 @@ MALLOC_DECL(jemalloc_stats_internal, void, jemalloc_stats_t*,
 // Return the size of the jemalloc_bin_stats_t array.
 MALLOC_DECL(jemalloc_stats_num_bins, size_t)
 
+// Return a good allocation size for a buffer that should hold about the given
+// number of bytes:
+// - Usually the same as malloc_good_size, which rounds up to the size class,
+//   or to a whole page for huge allocations.
+// - One page less when that would end a huge allocation on a chunk boundary,
+//   because its trailing guard page would then reserve an extra chunk of
+//   address space.
+MALLOC_DECL(malloc_good_buffer_size, size_t, size_t)
+
 // Return some of the information that jemalloc_stats returns but works
 // off-main-thread and is faster.
 MALLOC_DECL(jemalloc_stats_lite, void, jemalloc_stats_lite_t*)

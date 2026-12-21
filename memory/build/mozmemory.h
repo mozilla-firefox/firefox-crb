@@ -14,6 +14,7 @@
 //   - jemalloc_free_dirty_pages
 //   - jemalloc_thread_local_arena
 //   - jemalloc_ptr_info
+//   - malloc_good_buffer_size
 
 #ifdef MALLOC_H
 #  include MALLOC_H
@@ -67,6 +68,7 @@ static inline void jemalloc_stats(jemalloc_stats_t* aStats) {
 #  ifndef XP_DARWIN
 static inline size_t malloc_good_size(size_t aSize) { return aSize; }
 #  endif
+static inline size_t malloc_good_buffer_size(size_t aSize) { return aSize; }
 #endif  // MOZ_MEMORY
 
 #define NOTHROW_MALLOC_DECL(name, return_type, ...) \
