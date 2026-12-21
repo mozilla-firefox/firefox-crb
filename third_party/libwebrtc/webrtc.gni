@@ -521,8 +521,8 @@ all_poison_types = [
   "default_neural_residual_echo_estimator",
 ]
 
-absl_include_config = "//libwebrtc/third_party/abseil-cpp:absl_include_config"
-absl_define_config = "//libwebrtc/third_party/abseil-cpp:absl_define_config"
+absl_include_config = "//third_party/abseil-cpp:absl_include_config"
+absl_define_config = "//third_party/abseil-cpp:absl_define_config"
 
 # Abseil Flags are testonly, so this config will only be applied to WebRTC
 # targets that are testonly.
