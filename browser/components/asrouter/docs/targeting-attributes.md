@@ -1542,6 +1542,31 @@ A boolean. `true` when the top browser window is in fullscreen mode, including D
 declare const isFullScreen: boolean;
 ```
 
+### `availableSpaceAfterUrlbarText`
+
+A number. The space in CSS pixels between the end of the visible address bar
+text and the first toolbar item after the address bar in the top browser window,
+or the right edge of the window if there is none. Flexible spaces count as free
+space, while icons inside the address bar don't stop the measurement. When the
+text overflows the address bar, it is measured from the edge of the address bar
+input instead. `null` when there is no window or the address bar has no text.
+
+Use it to only show a Feature Callout anchored with `align_to_text_end` when it
+fits next to the text without covering toolbar buttons. Compare it against the
+callout's width plus its `offset_x`, its arrow and the padding to keep from the
+next button.
+
+#### Examples
+* Is there room for a 300px wide callout next to the address bar text?
+```
+availableSpaceAfterUrlbarText >= 325
+```
+
+#### Definition
+```ts
+declare const availableSpaceAfterUrlbarText: number | null;
+```
+
 ### `canRestoreLastSession`
 
 A boolean. `true` when the user has a previous session saved that can be
