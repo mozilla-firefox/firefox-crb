@@ -63,17 +63,13 @@ function Icon({ score }) {
  *
  * @param {object}
  *        Options:
- *          - args:   arguments for fluent localized string
+ *          - args:   elements for the markup of the fluent localized string
  *          - href:   url for the learn more link pointing to MDN
  *          - l10nId: fluent localization id
  */
 function Annotation({ args, href, l10nId }) {
   return Localized(
-    {
-      id: l10nId,
-      a: MDNLink({ url: href }),
-      ...args,
-    },
+    { id: l10nId, elems: { a: MDNLink({ url: href }), ...args } },
     ReactDOM.p({ className: "accessibility-check-annotation" })
   );
 }
