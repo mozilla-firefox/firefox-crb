@@ -65,19 +65,27 @@ fun WebContent(
     val currentStore by rememberUpdatedState(store)
     val currentTarget by rememberUpdatedState(target)
 
+    val targetKey =
+        when (target) {
+            is Target.Tab -> target::class to target.tabId
+            is Target.CustomTab -> target::class to target.customTabId
+            Target.SelectedTab -> Target.SelectedTab
+        }
     val selectedTab =
-        target.observeAsComposableStateFrom(
-            store = store,
-            observe = { tab ->
-                // Render if the tab itself changed or when the state of the linked engine session changes
-                listOf(
-                    tab?.id,
-                    tab?.engineState?.engineSession,
-                    tab?.engineState?.crashed,
-                    tab?.content?.firstContentfulPaint,
-                )
-            },
-        )
+        key(targetKey) {
+            target.observeAsComposableStateFrom(
+                store = store,
+                observe = { tab ->
+                    // Render if the tab itself changed or when the state of the linked engine session changes
+                    listOf(
+                        tab?.id,
+                        tab?.engineState?.engineSession,
+                        tab?.engineState?.crashed,
+                        tab?.content?.firstContentfulPaint,
+                    )
+                },
+            )
+        }
 
     // Composition, and with it the update of the AndroidView, is paused while the window is stopped, so lifecycle
     // changes are handled from their events: a stop and the following start would otherwise never recompose.
