@@ -1,2 +1,5 @@
-# "empty" file in place of importing new third_party/libaom
-# to allow BUILD.gn imports to succeed.
+# Mozilla stub in place of importing new third_party/libaom, declaring only
+# the build arguments that libwebrtc's BUILD.gn files use.
+declare_args() {
+  enable_libaom = true
+}
