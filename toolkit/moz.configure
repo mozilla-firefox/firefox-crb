@@ -315,6 +315,18 @@ def gecko_profiler_parse_elf(target):
 
 set_config("MOZ_GECKO_PROFILER_PARSE_ELF", gecko_profiler_parse_elf)
 
+
+# Whether the Gecko profiler should use a Rust library to do stack unwinding.
+@depends(target)
+def gecko_profiler_unwind(target):
+    if target.os == "OSX" and target.cpu in ("aarch64", "x86_64"):
+        return True
+
+
+set_config("MOZ_GECKO_PROFILER_UNWIND", gecko_profiler_unwind)
+set_define("MOZ_GECKO_PROFILER_UNWIND", gecko_profiler_unwind)
+
+
 # enable this by default if the profiler is enabled
 # Note: also requires jemalloc
 set_config("MOZ_PROFILER_MEMORY", True)
