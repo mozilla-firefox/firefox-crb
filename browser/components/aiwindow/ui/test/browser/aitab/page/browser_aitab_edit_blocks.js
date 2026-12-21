@@ -769,6 +769,228 @@ describe("Smart Page block edits", () => {
         Assert.ok(!layout.overflows, "The page is no wider than the window");
       });
     });
+
+    describe("with motion", () => {
+      usePrefs([["ui.prefersReducedMotion", 0]]);
+
+      beforeEach(async () => {
+        await setOnPage(browser, "editing", true);
+        // Time stands still, so that what moves can be looked at.
+        await SpecialPowers.spawn(browser, [], () => {
+          content.windowUtils.advanceTimeAndRefresh(0);
+        });
+      });
+
+      afterEach(async () => {
+        await SpecialPowers.spawn(browser, [], () => {
+          content.windowUtils.restoreNormalRefresh();
+        });
+      });
+
+      it("slides the blocks that change places to where they go", async () => {
+        await clickMenuButton(browser, "highlights", "move-down");
+
+        const moving = (await readBlockAnimations(browser)).filter(
+          ({ animations }) => animations.length
+        );
+        Assert.deepEqual(
+          moving.map(({ block }) => block),
+          ["list", "highlights"],
+          "Only the two blocks that changed places move"
+        );
+        const [[fromBelow], [fromAbove]] = moving.map(
+          ({ animations }) => animations
+        );
+        Assert.greater(
+          parseFloat(fromBelow.from.translate.split(" ")[1]),
+          0,
+          "The block that moved up starts from below"
+        );
+        Assert.less(
+          parseFloat(fromAbove.from.translate.split(" ")[1]),
+          0,
+          "The block that moved down starts from above"
+        );
+        Assert.deepEqual(
+          [fromBelow.duration, fromAbove.duration],
+          [200, 200],
+          "Both take as long as the design gives them"
+        );
+      });
+
+      it("closes up the space of a deleted block, then stops showing it", async () => {
+        await clickMenuButton(browser, "highlights", "delete");
+
+        Assert.deepEqual(
+          await readStagedChanges(browser),
+          [{ type: "blocks", order: [SUMMARY, SOURCES, STAY, PLAN, PRICES] }],
+          "The deletion is staged at once"
+        );
+        const closing = await SpecialPowers.spawn(browser, [], () => {
+          const block = content.document
+            .querySelector("aitab-page")
+            .shadowRoot.querySelector('[data-block-type="highlights"]');
+          return {
+            inert: block.inert,
+            menu: !!block.querySelector("aitab-block-menu"),
+            outline: content.getComputedStyle(block, "::before").display,
+          };
+        });
+        Assert.ok(closing.inert, "The block can't be used while it closes up");
+        Assert.ok(!closing.menu, "It has no menu any more");
+        Assert.equal(closing.outline, "none", "Nor an outline");
+        const { animations } = (await readBlockAnimations(browser)).find(
+          ({ block }) => block == "highlights"
+        );
+        Assert.deepEqual(
+          animations.map(({ properties, duration }) => [properties, duration]),
+          [
+            [["blockSize", "marginBlockEnd"], 200],
+            [["opacity"], 120],
+          ],
+          "Its height and the gap after it close up while it fades"
+        );
+        await waitForMenuFocus(
+          browser,
+          "list",
+          "ask",
+          "Focus is on Ask of the block that followed"
+        );
+
+        await SpecialPowers.spawn(browser, [], async () => {
+          const block = content.document
+            .querySelector("aitab-page")
+            .shadowRoot.querySelector('[data-block-type="highlights"]');
+          block.getAnimations().forEach(animation => animation.finish());
+          await ContentTaskUtils.waitForCondition(
+            () => !block.isConnected,
+            "The block is gone once it has closed up"
+          );
+        });
+        Assert.deepEqual(
+          await readBlocks(browser),
+          ["textblock", "list", "timeline", "rankedtable"],
+          "The other blocks are left"
+        );
+      });
+
+      it("brings back at once a block that is closing up when Cancel is pressed", async () => {
+        await clickMenuButton(browser, "highlights", "delete");
+
+        await clickHeaderButton(browser, ".aitab-action-cancel");
+
+        Assert.deepEqual(
+          await readBlocks(browser),
+          STORED_BLOCKS,
+          "The blocks are all back where they were"
+        );
+        const restored = await SpecialPowers.spawn(browser, [], () => {
+          const block = content.document
+            .querySelector("aitab-page")
+            .shadowRoot.querySelector('[data-block-type="highlights"]');
+          return {
+            inert: block.inert,
+            animations: block.getAnimations().length,
+            height: block.getBoundingClientRect().height,
+          };
+        });
+        Assert.ok(!restored.inert, "The block can be used again");
+        Assert.equal(restored.animations, 0, "It has stopped closing up");
+        Assert.greater(restored.height, 0, "It has its height back");
+      });
+
+      it("keeps a block that is closing up where it shows while the others move", async () => {
+        await clickMenuButton(browser, "highlights", "delete");
+
+        await clickMenuButton(browser, "list", "move-up");
+
+        Assert.deepEqual(
+          await readStagedChanges(browser),
+          [{ type: "blocks", order: [STAY, SOURCES, SUMMARY, PLAN, PRICES] }],
+          "The move is staged past the deleted block"
+        );
+        Assert.deepEqual(
+          await readBlocks(browser),
+          ["list", "highlights", "textblock", "timeline", "rankedtable"],
+          "The deleted block is still second while it closes up"
+        );
+      });
+
+      describe("on a page that lists one block twice", () => {
+        beforeEach(async () => {
+          await sendPageListingSummaryTwice(browser);
+        });
+
+        it("closes up only the place that is deleted", async () => {
+          await clickMenuButton(browser, "textblock", "delete");
+
+          const left = await SpecialPowers.spawn(browser, [], async () => {
+            const page = content.document.querySelector("aitab-page");
+            const closing = page.shadowRoot.querySelector(
+              ".aitab-block-closing"
+            );
+            closing.getAnimations().forEach(animation => animation.finish());
+            await ContentTaskUtils.waitForCondition(
+              () => !closing.isConnected,
+              "The deleted place is gone once it has closed up"
+            );
+            const block = page.shadowRoot.querySelector(
+              '[data-block-type="textblock"]'
+            );
+            return {
+              animations: block.getAnimations().length,
+              opacity: content.getComputedStyle(block).opacity,
+              height: block.getBoundingClientRect().height,
+            };
+          });
+          Assert.deepEqual(
+            await readBlocks(browser),
+            ["textblock", "highlights", "list", "timeline", "rankedtable"],
+            "The other place of the block is left"
+          );
+          Assert.equal(left.animations, 0, "It isn't closing up");
+          Assert.equal(left.opacity, "1", "It hasn't faded");
+          Assert.greater(left.height, 0, "It has its height");
+        });
+
+        it("brings back both places on Cancel once one has closed up", async () => {
+          await clickMenuButton(browser, "textblock", "delete");
+          await SpecialPowers.spawn(browser, [], async () => {
+            const page = content.document.querySelector("aitab-page");
+            for (const animation of page.shadowRoot.getAnimations()) {
+              animation.finish();
+            }
+            await ContentTaskUtils.waitForCondition(
+              () => !page.shadowRoot.querySelector(".aitab-block-closing"),
+              "The deleted place has closed up"
+            );
+          });
+
+          await clickHeaderButton(browser, ".aitab-action-cancel");
+
+          const restored = await SpecialPowers.spawn(browser, [], () =>
+            Array.from(
+              content.document
+                .querySelector("aitab-page")
+                .shadowRoot.querySelectorAll('[data-block-type="textblock"]'),
+              block => ({
+                animations: block.getAnimations().length,
+                opacity: content.getComputedStyle(block).opacity,
+                visible: block.getBoundingClientRect().height > 0,
+              })
+            )
+          );
+          Assert.deepEqual(
+            restored,
+            [
+              { animations: 0, opacity: "1", visible: true },
+              { animations: 0, opacity: "1", visible: true },
+            ],
+            "Both places of the block show as they did"
+          );
+        });
+      });
+    });
   });
 });
 
@@ -782,6 +1004,28 @@ function sendPage(browser) {
   return SpecialPowers.spawn(browser, [], async () => {
     const page = content.document.querySelector("aitab-page");
     const sent = JSON.parse(JSON.stringify(page.wrappedJSObject.page));
+    content.dispatchEvent(
+      new content.CustomEvent("AITab:RefreshPageData", {
+        detail: Cu.cloneInto(sent, content),
+      })
+    );
+    await page.wrappedJSObject.updateComplete;
+  });
+}
+
+/**
+ * Sends the page element a version of the page that lists its first block
+ * twice, as one object, as the parent sends a page whose components list one
+ * id twice.
+ *
+ * @param {MozBrowser} browser
+ */
+function sendPageListingSummaryTwice(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    const page = content.document.querySelector("aitab-page");
+    const sent = JSON.parse(JSON.stringify(page.wrappedJSObject.page));
+    const [header, summary, ...rest] = sent.children;
+    sent.children = [header, summary, summary, ...rest];
     content.dispatchEvent(
       new content.CustomEvent("AITab:RefreshPageData", {
         detail: Cu.cloneInto(sent, content),
@@ -1070,4 +1314,40 @@ function waitForAnnouncement(browser, id, args, count = 1) {
       );
     }
   );
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {Promise<{block: string, animations: object[]}[]>} For each block
+ *   the page shows, from the top, its kind and what animates it: the
+ *   properties that change, what they start from, and for how long.
+ */
+function readBlockAnimations(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const page = content.document.querySelector("aitab-page");
+    const timing = [
+      "offset",
+      "computedOffset",
+      "easing",
+      "composite",
+      "simulateComputeValuesFailure",
+    ];
+    return Array.from(
+      page.shadowRoot.querySelectorAll(".aitab-block"),
+      block => ({
+        block: block.dataset.blockType,
+        animations: block.getAnimations().map(({ effect }) => {
+          const [first] = effect.getKeyframes();
+          const from = Object.fromEntries(
+            Object.entries(first).filter(([name]) => !timing.includes(name))
+          );
+          return {
+            properties: Object.keys(from).sort(),
+            from,
+            duration: effect.getTiming().duration,
+          };
+        }),
+      })
+    );
+  });
 }

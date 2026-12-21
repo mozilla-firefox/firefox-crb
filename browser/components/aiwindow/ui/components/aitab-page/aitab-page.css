@@ -136,6 +136,15 @@ aitab-header {
   &:is(:hover, :focus-within)::before {
     opacity: 1;
   }
+
+  &.aitab-block-closing {
+    min-block-size: 0;
+    overflow: clip;
+
+    &::before {
+      display: none;
+    }
+  }
 }
 
 /* Beside its block, or across the top of the outline in a narrow window. */

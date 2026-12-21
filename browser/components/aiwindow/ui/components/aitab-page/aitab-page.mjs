@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
+  classMap,
   html,
   nothing,
   repeat,
@@ -42,6 +43,11 @@ const HYDRATE_PAGE_EVENT = "AITab:HydratePage";
 const GET_HEADING_FONT_EVENT = "AITab:GetHeadingFont";
 const DELETE_PAGE_EVENT = "AITab:DeletePage";
 
+// The time the design gives a block to slide or to close up, and to fade.
+const BLOCK_SLIDE_MS = 200;
+const BLOCK_FADE_MS = 120;
+const BLOCK_SLIDE_ID = "aitab-block-slide";
+
 /**
  * Page data received from the parent actor.
  *
@@ -69,6 +75,8 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  *   `children`.
  * @property {object} block - The block's config.
  * @property {TemplateResult} markup - What the block renders as.
+ * @property {boolean} closing - Whether the block was deleted, and only
+ *   shows until the space it took has closed up.
  */
 
 /**
@@ -77,6 +85,10 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  */
 function blockTitle(block) {
   return block.title || block.lead || "";
+}
+
+function reducesMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -102,6 +114,15 @@ export class AITabPage extends MozLitElement {
   #keyedChildren = null;
   /** @type {number[]} The key of each of #keyedChildren. */
   #keys = [];
+  /**
+   * The deleted blocks that still show while they close up, by their place in
+   * the stored page's `children`. `at` is where the block shows among the
+   * blocks, and stays put while others move around it; `blockSize` is how
+   * tall the block was.
+   *
+   * @type {Map<number, {at: number, blockSize: number, animations: Animation[]}>}
+   */
+  #closing = new Map();
   #headerSizeObserver = new ResizeObserver(([entry]) => {
     document.documentElement.style.setProperty(
       "--aitab-header-floating-block-size",
@@ -162,6 +183,12 @@ export class AITabPage extends MozLitElement {
       this.#stagedChanges = this.#stagedChanges.filter(
         ({ type }) => type != "blocks"
       );
+    }
+    if (!this.editing || changedProperties.has("page")) {
+      for (const { animations } of this.#closing.values()) {
+        animations.forEach(animation => animation.cancel());
+      }
+      this.#closing.clear();
     }
   }
 
@@ -353,11 +380,15 @@ export class AITabPage extends MozLitElement {
     const to = order.indexOf(other.index);
     [order[from], order[to]] = [order[to], order[from]];
     const focusOptions = { preventScroll: !showsFocusRing(menu) };
+    const offsets = reducesMotion() ? null : this.#blockOffsets();
     this.stageChange({ type: "blocks", order });
 
     // Moving the block's elements can take focus from the arrow.
     await this.updateComplete;
     await menu.focusButton(by < 0 ? "move-up" : "move-down", focusOptions);
+    if (offsets) {
+      this.#slideBlocks(offsets);
+    }
 
     const title = blockTitle(block);
     this.#announce(title ? "aitab-block-moved" : "aitab-block-moved-untitled", {
@@ -365,6 +396,50 @@ export class AITabPage extends MozLitElement {
       position: position + by + 1,
       total: shown.length,
     });
+  }
+
+  /**
+   * @returns {Map<HTMLElement, number>} How far down the document each block
+   *   shows.
+   */
+  #blockOffsets() {
+    return new Map(
+      Array.from(
+        this.shadowRoot.querySelectorAll(
+          ".aitab-block:not(.aitab-block-closing)"
+        ),
+        block => [block, block.getBoundingClientRect().top + window.scrollY]
+      )
+    );
+  }
+
+  /**
+   * Slides the blocks from where they showed to where they are now.
+   *
+   * @param {Map<HTMLElement, number>} from - What #blockOffsets gave before
+   *   the blocks changed places.
+   */
+  #slideBlocks(from) {
+    // A block that is still sliding starts again from where it has got to.
+    for (const block of from.keys()) {
+      block
+        .getAnimations()
+        .find(({ id }) => id == BLOCK_SLIDE_ID)
+        ?.cancel();
+    }
+
+    const easing = getComputedStyle(this).getPropertyValue(
+      "--motion-easing-emphasized"
+    );
+    for (const [block, offset] of this.#blockOffsets()) {
+      const distance = from.get(block) - offset;
+      if (distance) {
+        block.animate(
+          { translate: [`0 ${distance}px`, "0"] },
+          { id: BLOCK_SLIDE_ID, duration: BLOCK_SLIDE_MS, easing }
+        );
+      }
+    }
   }
 
   /**
@@ -378,9 +453,18 @@ export class AITabPage extends MozLitElement {
   async #deleteBlock({ target: menu }, shown, position) {
     const { index } = shown[position];
     const focusOptions = { preventScroll: !showsFocusRing(menu) };
+    const order = this.#blockOrder;
+    const section = menu.parentElement;
+    if (!reducesMotion()) {
+      this.#closing.set(index, {
+        at: this.#shownOrder().indexOf(index),
+        blockSize: section.offsetHeight,
+        animations: [],
+      });
+    }
     this.stageChange({
       type: "blocks",
-      order: this.#blockOrder.filter(kept => kept != index),
+      order: order.filter(kept => kept != index),
     });
 
     await this.updateComplete;
@@ -392,6 +476,58 @@ export class AITabPage extends MozLitElement {
       this.shadowRoot
         .querySelector("aitab-header")
         ?.focusFirstAction(focusOptions);
+    }
+    if (this.#closing.has(index)) {
+      await this.#closeBlock(index, section);
+    }
+  }
+
+  /**
+   * Closes up the space a deleted block took, then stops showing the block.
+   *
+   * @param {number} index - The block's place in the stored page's
+   *   `children`.
+   * @param {HTMLElement} section - The element the block shows in.
+   */
+  async #closeBlock(index, section) {
+    const closing = this.#closing.get(index);
+    const style = getComputedStyle(this);
+    closing.animations.push(
+      // A transform would leave the blocks below where they are.
+      section.animate(
+        {
+          blockSize: [`${closing.blockSize}px`, "0"],
+          marginBlockEnd: ["0", "calc(-1 * var(--aitab-section-gap))"],
+        },
+        {
+          duration: BLOCK_SLIDE_MS,
+          easing: style.getPropertyValue("--motion-easing-emphasized"),
+          fill: "forwards",
+        }
+      ),
+      section.animate(
+        { opacity: [1, 0] },
+        {
+          duration: BLOCK_FADE_MS,
+          easing: style.getPropertyValue("--motion-easing-standard"),
+          fill: "forwards",
+        }
+      )
+    );
+    await Promise.allSettled(
+      closing.animations.map(animation => animation.finished)
+    );
+
+    // Leaving edit mode meanwhile has brought the block back.
+    if (this.#closing.get(index) == closing) {
+      this.#closing.delete(index);
+      // The blocks still closing up below it move up into its place.
+      for (const other of this.#closing.values()) {
+        if (other.at > closing.at) {
+          other.at--;
+        }
+      }
+      this.requestUpdate();
     }
   }
 
@@ -728,36 +864,63 @@ export class AITabPage extends MozLitElement {
   }
 
   /**
-   * @returns {ShownBlock[]} The blocks the page shows, from the top.
+   * @returns {number[]} The blocks in the order they show.
+   */
+  #shownOrder() {
+    const order = [...this.#blockOrder];
+    // From the top, so that each goes back between the blocks it showed
+    // between.
+    const closing = [...this.#closing].sort(([, a], [, b]) => a.at - b.at);
+    for (const [index, { at }] of closing) {
+      order.splice(Math.min(at, order.length), 0, index);
+    }
+    return order;
+  }
+
+  /**
+   * @returns {ShownBlock[]} The blocks the page shows, from the top. A
+   *   deleted block is among them until it has closed up.
    */
   #shownBlocks() {
     const children = this.page.children ?? [];
-    return this.#blockOrder
+    return this.#shownOrder()
       .map(index => {
         const block = children[index];
         const componentKey = block.component?.toLowerCase?.();
         const renderer = this.#renderers.get(componentKey);
-        return { index, block, markup: renderer ? renderer(block) : nothing };
+        return {
+          index,
+          block,
+          markup: renderer ? renderer(block) : nothing,
+          closing: this.#closing.has(index),
+        };
       })
       .filter(({ markup }) => markup != nothing);
   }
 
   #renderBlocks() {
-    const shown = this.#shownBlocks();
+    const blocks = this.#shownBlocks();
+    const shown = blocks.filter(({ closing }) => !closing);
     // Keyed, so that a block that is moved keeps the elements it has.
     return html`
       <div class="aitab-blocks">
         ${repeat(
-          shown,
+          blocks,
           ({ index }) => this.#blockKey(index),
-          ({ block, markup }, position) => html`
+          entry => html`
             <section
-              class="aitab-block"
-              data-block-type=${block.component.toLowerCase()}
-              data-aitab-component=${componentTypeName(block)}
+              class=${classMap({
+                "aitab-block": true,
+                "aitab-block-closing": entry.closing,
+              })}
+              data-block-type=${entry.block.component.toLowerCase()}
+              data-aitab-component=${componentTypeName(entry.block)}
+              ?inert=${entry.closing}
             >
-              ${this.editing ? this.#renderBlockMenu(shown, position) : nothing}
-              ${markup}
+              ${this.editing && !entry.closing
+                ? this.#renderBlockMenu(shown, shown.indexOf(entry))
+                : nothing}
+              ${entry.markup}
             </section>
           `
         )}
