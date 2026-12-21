@@ -154,6 +154,100 @@ add_task(async function testFolderPopup() {
   await closeMenuPopup("#OtherBookmarksPopup");
 });
 
+// Test that toolbar folder popups open below their button, aligned with its
+// start edge, rather than at the default position of places-popup-arrow.
+add_task(async function testToolbarPopupsOpenAfterStart() {
+  await setupBookmarksToolbar();
+  await PlacesUtils.bookmarks.insertTree({
+    guid: PlacesUtils.bookmarks.toolbarGuid,
+    children: [
+      {
+        title: "toolbar folder",
+        type: PlacesUtils.bookmarks.TYPE_FOLDER,
+        children: [{ title: "example", url: "https://example.com/4" }],
+      },
+    ],
+  });
+  await PlacesUtils.bookmarks.insertTree({
+    guid: PlacesUtils.bookmarks.unfiledGuid,
+    children: bookmarksInfo,
+  });
+  await testIsOtherBookmarksHidden(false);
+
+  let folderButton = await TestUtils.waitForCondition(() =>
+    [...document.querySelectorAll("#PlacesToolbarItems toolbarbutton")].find(
+      button => button.label == "toolbar folder"
+    )
+  );
+  let otherBookmarksButton = document.getElementById("OtherBookmarks");
+
+  for (let button of [folderButton, otherBookmarksButton]) {
+    let popup = button.menupopup;
+    EventUtils.synthesizeMouseAtCenter(button, {});
+    await BrowserTestUtils.waitForPopupEvent(popup, "shown");
+
+    is(
+      popup.getAttribute("position"),
+      "after_start",
+      `${button.label} popup keeps its after_start position`
+    );
+    let buttonRect = button.getBoundingClientRect();
+    let popupRect = popup.getBoundingClientRect();
+    Assert.lessOrEqual(
+      Math.abs(popupRect.left - buttonRect.left),
+      1,
+      `${button.label} popup is aligned with the start of its button`
+    );
+    Assert.greaterOrEqual(
+      popupRect.top,
+      buttonRect.bottom - 1,
+      `${button.label} popup opens below its button`
+    );
+
+    popup.hidePopup();
+    await BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+  }
+});
+
+// Test that a toolbar folder popup kept from opening, as Accel+click does to
+// open its bookmarks in tabs, isn't left in its opening state.
+add_task(async function testPreventedFolderPopupResetsAnimation() {
+  await setupBookmarksToolbar();
+  await PlacesUtils.bookmarks.insertTree({
+    guid: PlacesUtils.bookmarks.toolbarGuid,
+    children: [
+      {
+        title: "toolbar folder",
+        type: PlacesUtils.bookmarks.TYPE_FOLDER,
+        children: [{ title: "example", url: "https://example.com/5" }],
+      },
+    ],
+  });
+
+  let folderButton = await TestUtils.waitForCondition(() =>
+    [...document.querySelectorAll("#PlacesToolbarItems toolbarbutton")].find(
+      button => button.label == "toolbar folder"
+    )
+  );
+  let popup = folderButton.menupopup;
+
+  let newTabPromise = BrowserTestUtils.waitForNewTab(
+    gBrowser,
+    "https://example.com/5"
+  );
+  EventUtils.synthesizeMouseAtCenter(folderButton, { accelKey: true });
+  BrowserTestUtils.removeTab(await newTabPromise);
+
+  is(popup.state, "closed", "Accel+click doesn't open the folder popup");
+  ok(!popup.hasAttribute("animate"), "The popup isn't left animating open");
+  is(popup.style.pointerEvents, "", "The popup still takes pointer events");
+
+  EventUtils.synthesizeMouseAtCenter(folderButton, {});
+  await BrowserTestUtils.waitForPopupEvent(popup, "shown");
+  popup.hidePopup();
+  await BrowserTestUtils.waitForPopupEvent(popup, "hidden");
+});
+
 add_task(async function testOnlyShowOtherFolderInBookmarksToolbar() {
   await setupBookmarksToolbar();
 
