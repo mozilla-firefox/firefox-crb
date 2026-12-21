@@ -39,11 +39,6 @@ if (is_mac) {
   import("//build/config/mac/rules.gni")
 }
 
-if (is_android) {
-  import("//build/config/android/config.gni")
-  import("//build/config/android/rules.gni")
-}
-
 if (is_fuchsia) {
   import("//build/config/fuchsia/config.gni")
 }
@@ -1376,7 +1371,7 @@ if (is_mac || is_ios) {
   }
 }
 
-if (is_android && !build_with_mozilla) {
+if (is_android) {
   template("rtc_android_library") {
     android_library(target_name) {
       forward_variables_from(invoker,
