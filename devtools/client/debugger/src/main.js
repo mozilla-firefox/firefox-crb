@@ -113,7 +113,7 @@ async function loadInitialState(commands) {
 
 export async function bootstrap({
   commands,
-  fluentBundles,
+  reactLocalization,
   resourceCommand,
   workers: panelWorkers,
   panel,
@@ -156,8 +156,7 @@ export async function bootstrap({
     client: firefox.clientCommands,
   });
 
-  bootstrapApp(store, panel.getToolboxStore(), {
-    fluentBundles,
+  bootstrapApp(store, panel.getToolboxStore(), reactLocalization, {
     toolboxDoc: panel.panelWin.parent.document,
   });
   await connected;
