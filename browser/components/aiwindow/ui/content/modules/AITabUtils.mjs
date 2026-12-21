@@ -22,6 +22,20 @@ export function httpUrl(href) {
 }
 
 /**
+ * @param {Element} element - An element that has focus, or holds it in its
+ *   shadow tree.
+ * @returns {boolean} Whether that focus shows a ring, as focus that was moved
+ *   with the keyboard does.
+ */
+export function showsFocusRing(element) {
+  let focused = element;
+  while (focused.shadowRoot?.activeElement) {
+    focused = focused.shadowRoot.activeElement;
+  }
+  return focused.matches(":focus-visible");
+}
+
+/**
  * The component name recorded for creation telemetry. A component that carries
  * a layout is `component_layout`; every other component is its catalog name.
  * List is the component that has a layout, added with bug 2079888, so the
