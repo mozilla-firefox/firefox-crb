@@ -2,14 +2,14 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sysroot.gni")
-import("//chromium/build/rust/rust_bindgen_generator.gni")
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/rust.gni")
+import("//build/config/sysroot.gni")
+import("//build/rust/rust_bindgen_generator.gni")
+import("//build/rust/rust_static_library.gni")
 
 if (is_win) {
-  import("//chromium/build/toolchain/win/win_toolchain_data.gni")
+  import("//build/toolchain/win/win_toolchain_data.gni")
 }
 
 _bindgen_path = "${rust_bindgen_root}/bin/bindgen"
@@ -96,7 +96,7 @@ template("rust_bindgen") {
                                  "cpp",
                                ])
 
-    crate_root = "//chromium/build/rust/bindings.rs"
+    crate_root = "//build/rust/bindings.rs"
     sources = [ crate_root ]
     bindgen_deps = [ ":$_rust_bindgen_generator_name" ]
     allow_unsafe = true
