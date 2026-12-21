@@ -6,14 +6,14 @@
 # some enhancements since the commands on Mac are slightly different than on
 # Linux.
 
-import("//chromium/build/config/apple/symbols.gni")
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/coverage/coverage.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/toolchain/cc_wrapper.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/config/apple/symbols.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/coverage/coverage.gni")
+import("//build/config/rust.gni")
+import("//build/toolchain/cc_wrapper.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/toolchain.gni")
 import("//build_overrides/build.gni")
 
 # TODO(crbug.com/40869822): This import is required to detect whether the
@@ -21,8 +21,8 @@ import("//build_overrides/build.gni")
 # swift compiler (as it does not include support for catalyst). Remove it
 # once the support is available.
 if (is_ios) {
-  import("//chromium/build/config/apple/mobile_config.gni")
-  import("//chromium/build/config/ios/ios_sdk.gni")
+  import("//build/config/apple/mobile_config.gni")
+  import("//build/config/ios/ios_sdk.gni")
 }
 
 assert((target_os == "ios" && host_os == "mac") || host_os != "win")
@@ -84,11 +84,11 @@ tool_versions = exec_script(
         "get_tool_mtime.py",
         rebase_path(
             [
-              "//chromium/build/toolchain/apple/compile_xcassets.py",
-              "//chromium/build/toolchain/apple/filter_libtool.py",
-              "//chromium/build/toolchain/apple/linker_driver.py",
-              "//chromium/build/toolchain/apple/swift_const_gather_protocols.json",
-              "//chromium/build/toolchain/apple/swiftc.py",
+              "//build/toolchain/apple/compile_xcassets.py",
+              "//build/toolchain/apple/filter_libtool.py",
+              "//build/toolchain/apple/linker_driver.py",
+              "//build/toolchain/apple/swift_const_gather_protocols.json",
+              "//build/toolchain/apple/swiftc.py",
             ],
             root_build_dir),
         "trim scope")
@@ -196,7 +196,7 @@ template("single_apple_toolchain") {
         toolchain_coverage_instrumentation_input_file != ""
     if (_use_clang_coverage_wrapper) {
       _coverage_wrapper =
-          rebase_path("//chromium/build/toolchain/clang_code_coverage_wrapper.py",
+          rebase_path("//build/toolchain/clang_code_coverage_wrapper.py",
                       root_build_dir) + " --files-to-instrument=" +
           rebase_path(toolchain_coverage_instrumentation_input_file,
                       root_build_dir) + " --target-os=" + target_os
@@ -206,7 +206,7 @@ template("single_apple_toolchain") {
 
     linker_driver_env = "TOOL_VERSION=${tool_versions.linker_driver}"
     linker_driver =
-        rebase_path("//chromium/build/toolchain/apple/linker_driver.py", root_build_dir)
+        rebase_path("//build/toolchain/apple/linker_driver.py", root_build_dir)
     linker_driver_args = "-Wcrl,driver,$ld"
 
     # Specify an explicit path for the strip binary.
@@ -255,7 +255,7 @@ template("single_apple_toolchain") {
       rustc_bin = "$rust_sysroot_relative/bin/rustc"
       rustc = "$rust_compiler_prefix${rustc_bin}"
       rustc_wrapper =
-          rebase_path("//chromium/build/rust/rustc_wrapper.py", root_build_dir)
+          rebase_path("//build/rust/rustc_wrapper.py", root_build_dir)
 
       tool("rust_staticlib") {
         libname = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
@@ -310,7 +310,7 @@ template("single_apple_toolchain") {
         exename = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
         rspfile = "$exename.rsp"
         depfile = "$exename.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         # TODO(danakj): solink can generate TOC files for re-exporting library
         # symbols, and we should do the same here.
@@ -337,7 +337,7 @@ template("single_apple_toolchain") {
         dllname = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
         rspfile = "$dllname.rsp"
         depfile = "$dllname.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         # TODO(danakj): solink can generate TOC files for re-exporting library
         # symbols, and we should do the same here.
@@ -366,7 +366,7 @@ template("single_apple_toolchain") {
         dllname = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
         rspfile = "$dllname.rsp"
         depfile = "$dllname.d"
-        pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+        pool = "//build/toolchain:link_pool($default_toolchain)"
 
         # TODO(danakj): solink can generate TOC files for re-exporting library
         # symbols, and we should do the same here.
@@ -451,7 +451,7 @@ template("single_apple_toolchain") {
       rspfile_content = "{{inputs}}"
 
       if (!toolchain_uses_lld) {
-        script = rebase_path("//chromium/build/toolchain/apple/filter_libtool.py",
+        script = rebase_path("//build/toolchain/apple/filter_libtool.py",
                              root_build_dir)
 
         # Specify explicit path for libtool.
@@ -477,7 +477,7 @@ template("single_apple_toolchain") {
       # E.g. "./libfoo.dylib":
       dylib = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       rspfile = dylib + ".rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       # These variables are not built into GN but are helpers that implement
       # (1) linking to produce a .dylib, (2) extracting the symbols from that
@@ -552,7 +552,7 @@ template("single_apple_toolchain") {
       # E.g. "./libfoo.so":
       sofile = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       rspfile = sofile + ".rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       link_command = "$linker_driver_env $linker_driver $linker_driver_args -bundle {{ldflags}} -o \"$sofile\" \"@$rspfile\" {{rlibs}}"
       link_command += dsym_switch
@@ -582,7 +582,7 @@ template("single_apple_toolchain") {
     tool("link") {
       outfile = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       rspfile = "$outfile.rsp"
-      pool = "//chromium/build/toolchain:link_pool($default_toolchain)"
+      pool = "//build/toolchain:link_pool($default_toolchain)"
 
       command = "$linker_driver_env $linker_driver $linker_driver_args $dsym_switch {{ldflags}} -o \"$outfile\" \"@$rspfile\" {{rlibs}}"
       description = "LINK $outfile"
@@ -627,7 +627,7 @@ template("single_apple_toolchain") {
         command = "rm -rf {{output}} && /bin/cp -Rld {{source}} {{output}}"
       }
       description = "COPY_BUNDLE_DATA {{source}} {{output}}"
-      pool = "//chromium/build/toolchain/apple:bundle_pool($default_toolchain)"
+      pool = "//build/toolchain/apple:bundle_pool($default_toolchain)"
     }
 
     # Swift is only used on iOS, not macOS. We want to minimize the number
@@ -635,7 +635,7 @@ template("single_apple_toolchain") {
     # disallow future uses of Swift on macOS. https://crbug.com/965663.
     if (toolchain_args.current_os == "ios") {
       tool("swift") {
-        _tool = rebase_path("//chromium/build/toolchain/apple/swiftc.py", root_build_dir)
+        _tool = rebase_path("//build/toolchain/apple/swiftc.py", root_build_dir)
 
         depfile = "{{target_out_dir}}/{{module_name}}.d"
         depsformat = "gcc"
@@ -752,7 +752,7 @@ template("single_apple_toolchain") {
         _src_dir = rebase_path("//", root_build_dir)
         _gen_dir = rebase_path(root_gen_dir, root_build_dir)
         _const_gather_protocols_file = rebase_path(
-                "//chromium/build/toolchain/apple/swift_const_gather_protocols.json",
+                "//build/toolchain/apple/swift_const_gather_protocols.json",
                 root_build_dir)
 
         command =
@@ -772,7 +772,7 @@ template("single_apple_toolchain") {
     # disallow future uses of xcassets on macOS. https://crbug.com/965663.
     if (toolchain_args.current_os == "ios") {
       tool("compile_xcassets") {
-        _tool = rebase_path("//chromium/build/toolchain/apple/compile_xcassets.py",
+        _tool = rebase_path("//build/toolchain/apple/compile_xcassets.py",
                             root_build_dir)
 
         _env_vars = "TOOL_VERSION=${tool_versions.compile_xcassets}"
@@ -789,12 +789,12 @@ template("single_apple_toolchain") {
                   " {{xcasset_compiler_flags}} " + "-o {{output}} {{inputs}}"
 
         description = "COMPILE_XCASSETS {{output}}"
-        pool = "//chromium/build/toolchain/apple:bundle_pool($default_toolchain)"
+        pool = "//build/toolchain/apple:bundle_pool($default_toolchain)"
       }
     }
 
     tool("action") {
-      pool = "//chromium/build/toolchain:action_pool($default_toolchain)"
+      pool = "//build/toolchain:action_pool($default_toolchain)"
     }
   }
 }
