@@ -22,47 +22,13 @@ const lazy = XPCOMUtils.declareLazy({
   // @todo Bug 2009194
   // PageDataService:
   //   "moz-src:///browser/components/pagedata/PageDataService.sys.mjs",
+  abortablePromise: "chrome://global/content/ml/Utils.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "Conversation",
       maxLogLevelPref: "browser.smartwindow.conversation.logLevel",
     }),
 });
-
-/**
- * Awaits `promise`, but rejects early with an AbortError if `signal` aborts
- * first. A late rejection from `promise` (e.g. once an abort tears down the
- * page it was reading) is swallowed so it is not reported as unhandled.
- *
- * @param {Promise<any>} promise
- * @param {AbortSignal} [signal]
- * @returns {Promise<any>}
- */
-function raceAbort(promise, signal) {
-  if (!signal) {
-    return promise;
-  }
-  // Keep a post-abort rejection from surfacing as an unhandled rejection.
-  promise.catch(() => {});
-  return new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      value => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      error => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      }
-    );
-  });
-}
 
 /**
  * Class for handling page content extraction with configurable modes and limits.
@@ -409,7 +375,7 @@ export class GetPageContent {
     const pendingMetadata = includeMetadata
       ? GetPageContent.#readPageMetadata(pageExtractor, signal, traceId)
       : null;
-    const extraction = await raceAbort(
+    const extraction = await lazy.abortablePromise(
       pageExtractor.getText(
         {
           sufficientLength: GetPageContent.MAX_CHARACTERS,
@@ -466,7 +432,7 @@ export class GetPageContent {
    */
   static async #readPageMetadata(pageExtractor, signal, traceId) {
     try {
-      return await raceAbort(
+      return await lazy.abortablePromise(
         pageExtractor.getStructuredMetadata(traceId),
         signal
       );

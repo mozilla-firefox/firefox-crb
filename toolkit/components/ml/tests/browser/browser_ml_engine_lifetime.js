@@ -1561,6 +1561,64 @@ add_task(async function test_engine_creation_ends_when_aborted_before_ready() {
   await cleanup();
 });
 
+add_task(async function test_engine_creation_rejects_when_already_aborted() {
+  const { cleanup } = await setup();
+  const controller = new AbortController();
+  const reason = new DOMException("Canceled before starting", "AbortError");
+  const failureCount = failedCreations();
+  controller.abort(reason);
+
+  await Assert.rejects(
+    createEngine(MOZ_ECHO_OPTIONS_RAW, null, controller.signal),
+    e => e === reason,
+    "Engine creation rejects with the caller's own reason, not a synthesized one"
+  );
+  Assert.equal(
+    MLEngineParent.engineLocks.size,
+    0,
+    "An already-aborted signal never takes the engine lock"
+  );
+  Assert.equal(
+    failedCreations(),
+    failureCount,
+    "Rejecting before creation starts does not record a failure"
+  );
+
+  await EngineProcess.destroyMLEngine();
+  await cleanup();
+});
+
+add_task(async function test_same_tick_creations_share_one_engine() {
+  const { cleanup, remoteClients } = await setup();
+  const mlEngineParent = await EngineProcess.getMLEngineParent();
+
+  const first = mlEngineParent.getEngine({
+    pipelineOptions: MOZ_ECHO_OPTIONS,
+    notificationsCallback: null,
+  });
+  const second = mlEngineParent.getEngine({
+    pipelineOptions: MOZ_ECHO_OPTIONS,
+    notificationsCallback: null,
+  });
+
+  await remoteClients["ml-onnx-runtime"].resolvePendingDownloads(1);
+  const [firstEngine, secondEngine] = await Promise.all([first, second]);
+
+  Assert.strictEqual(
+    firstEngine,
+    secondEngine,
+    "Two same-tick creations share one engine"
+  );
+  Assert.equal(
+    MLEngineParent.engineLocks.size,
+    0,
+    "Both creations released the engine lock"
+  );
+
+  await EngineProcess.destroyMLEngine();
+  await cleanup();
+});
+
 add_task(async function test_engine_lock_waiter_ends_when_aborted() {
   const { cleanup } = await setup();
   const { sandbox, mlEngineParent } = await dropNewPortMessages();

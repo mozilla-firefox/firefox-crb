@@ -7,4 +7,6 @@ prefs = [
   "browser.ml.logLevel=Info",
 ]
 
+["test_abortable_promise.js"]
+
 ["test_download_rs_attachment_failure.js"]
