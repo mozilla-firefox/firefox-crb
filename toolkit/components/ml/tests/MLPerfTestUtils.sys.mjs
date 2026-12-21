@@ -2,10 +2,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { EngineProcess } from "chrome://global/content/ml/EngineProcess.sys.mjs";
+import { getInferenceProcessInfo } from "chrome://global/content/ml/Utils.sys.mjs";
+import {
+  MLEngine,
+  MLEngineParent,
+} from "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs";
+import { TextGenerationEngine } from "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs";
+import { MLTestUtils } from "resource://testing-common/MLTestUtils.sys.mjs";
+import {
+  clearInterval,
+  setInterval,
+} from "resource://gre/modules/Timer.sys.mjs";
+import { TestUtils } from "resource://testing-common/TestUtils.sys.mjs";
+
 /**
  * @import {
+ *   EngineCreationInterception,
  *   EngineCreationInterceptionOptions,
  *   EngineFeatureIds,
+ *   MLPerfAssertions,
  *   MLPerfEngineConfig,
  *   MLPerfEngineRunDetails,
  *   MLPerfEngineRunCapture,
@@ -23,20 +39,6 @@
  *   RunPerfScenarioConfig,
  * } from "../ml.d.ts"
  */
-
-import { EngineProcess } from "chrome://global/content/ml/EngineProcess.sys.mjs";
-import { getInferenceProcessInfo } from "chrome://global/content/ml/Utils.sys.mjs";
-import {
-  MLEngine,
-  MLEngineParent,
-} from "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs";
-import { TextGenerationEngine } from "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs";
-import { MLTestUtils } from "resource://testing-common/MLTestUtils.sys.mjs";
-import {
-  clearInterval,
-  setInterval,
-} from "resource://gre/modules/Timer.sys.mjs";
-import { TestUtils } from "resource://testing-common/TestUtils.sys.mjs";
 
 /** The number of bytes in one mebibyte. */
 const ONE_MIB = 1024 * 1024;
@@ -135,6 +137,7 @@ function startPeakInferenceMemorySampler(
   process = "inference"
 ) {
   let peakMemory = 0;
+  /** @type {unknown} */
   let samplingError = null;
   let sampleChain = Promise.resolve();
 
@@ -147,7 +150,7 @@ function startPeakInferenceMemorySampler(
     sampleChain = sampleChain
       .then(async () => {
         const { memory } = await getInferenceProcessInfo(process);
-        if (Number.isFinite(memory)) {
+        if (typeof memory === "number" && Number.isFinite(memory)) {
           peakMemory = Math.max(peakMemory, memory);
         }
       })
@@ -188,7 +191,9 @@ function startPeakInferenceMemorySampler(
  *   engine options.
  */
 function createInterceptionOptions(overrides = {}) {
+  /** @type {Record<string, unknown>} */
   const expectedOptions = {};
+  /** @type {Record<string, unknown>} */
   const replacementOptions = {};
 
   for (const [name, override] of Object.entries(overrides)) {
@@ -206,7 +211,10 @@ function createInterceptionOptions(overrides = {}) {
     replacementOptions[name] = override.replaceWith;
   }
 
-  return { expectedOptions, overrides: replacementOptions };
+  return /** @type {EngineCreationInterceptionOptions} */ ({
+    expectedOptions,
+    overrides: replacementOptions,
+  });
 }
 
 /**
@@ -300,7 +308,7 @@ function startEngineRunCapture(enginesByFeatureId) {
    * @returns {MLPerfEngineConfig | null} The measured configuration.
    */
   const configForEngine = engine =>
-    enginesByFeatureId.get(engine.pipelineOptions.featureId) ?? null;
+    enginesByFeatureId.get(engine.pipelineOptions.featureId ?? "") ?? null;
 
   for (const {
     prototype,
@@ -311,6 +319,11 @@ function startEngineRunCapture(enginesByFeatureId) {
     // can count and time its generated tokens.
     const streamsTokenIds = prototype !== TextGenerationEngine.prototype;
 
+    /**
+     * @this {any}
+     * @param {any} request
+     * @param {any} [options]
+     */
     prototype.run = async function (request, options) {
       const config = configForEngine(this);
       if (!config) {
@@ -330,14 +343,22 @@ function startEngineRunCapture(enginesByFeatureId) {
       }
     };
 
+    /** @type {(request: any, options?: any) => AsyncGenerator<any, any, any>} */
+    const untypedRunWithGenerator = originalRunWithGenerator;
+
+    /**
+     * @this {any}
+     * @param {any} request
+     * @param {any} [options]
+     */
     prototype.runWithGenerator = async function* (request, options) {
       const config = configForEngine(this);
       if (!config) {
-        return yield* originalRunWithGenerator.call(this, request, options);
+        return yield* untypedRunWithGenerator.call(this, request, options);
       }
 
       const start = ChromeUtils.now();
-      const generator = originalRunWithGenerator.call(this, request, options);
+      const generator = untypedRunWithGenerator.call(this, request, options);
       let completed = false;
       let failed = false;
       let firstTokenTime = null;
@@ -463,7 +484,7 @@ function startEngineRunCapture(enginesByFeatureId) {
  *
  * @param {MLPerfScenario} scenario - The production feature interaction.
  * @param {MLPerfScenarioContext} context - The scenario invocation context.
- * @param {MLPerfScenarioInvocationOptions} [options={}] - Observation options.
+ * @param {object} [options={}] - Observation options.
  * @param {MLPerfEngineConfig[]} [options.engines=[]] - Engines to observe.
  * @param {boolean} [options.captureEngineCreation=true] - Whether engine
  *   creation should be intercepted.
@@ -485,6 +506,14 @@ async function measureScenarioInvocation(
   } = {}
 ) {
   const enginesByFeatureId = indexEngines(engines);
+  /**
+   * @type {{
+   *   engine: MLPerfEngineConfig,
+   *   promise: Promise<
+   *     { creation: EngineCreationInterception } | { error: unknown }
+   *   >,
+   * }[]}
+   */
   let creationPromises = [];
   /** @type {MLPerfEngineRunCapture | null} */
   let runCapture = null;
@@ -582,11 +611,13 @@ function createJournal(ctx, metricSuffix = "") {
         `${seriesName} is a finite measurement`
       );
 
-      if (!series.has(seriesName)) {
-        series.set(seriesName, []);
+      let values = series.get(seriesName);
+      if (!values) {
+        values = [];
+        series.set(seriesName, values);
       }
 
-      series.get(seriesName).push(value);
+      values.push(value);
     },
 
     /**
@@ -779,7 +810,7 @@ function assertPinnedBackend(ctx, observation, backend) {
   for (const engine of new Set(observation.engineRuns.map(run => run.engine))) {
     const resolved = engine.pipelineOptions.backend;
 
-    if (ONNX_BACKENDS.includes(resolved)) {
+    if (resolved !== null && ONNX_BACKENDS.includes(resolved)) {
       ctx.Assert.equal(
         resolved,
         backend,
@@ -908,7 +939,7 @@ function validateIterationCount(name, value) {
  * process memory, and available generated-token measurements.
  *
  * @param {MLPerfTestContext} ctx - The initialized test's context.
- * @param {RunPerfScenarioConfig} config - The scenario configuration.
+ * @param {object} config - The scenario configuration.
  * @param {string} config.metricPrefix - Prefix for every reported series.
  * @param {string} [config.metricSuffix=""] - Suffix for every reported series.
  * @param {RunPerfScenarioConfig["scenario"]} config.scenario - Runs one
@@ -947,7 +978,9 @@ async function runPerfScenario(
   const backend = pinnedBackend();
   if (backend) {
     ctx.info(`MOZ_ML_BACKENDS pins the ONNX backend to ${backend}`);
-    metricSuffix = BACKEND_TAGS[backend] ?? backend.toUpperCase();
+    metricSuffix =
+      BACKEND_TAGS[/** @type {keyof typeof BACKEND_TAGS} */ (backend)] ??
+      backend.toUpperCase();
     engines = pinEngineBackends(engines, backend);
   }
 
