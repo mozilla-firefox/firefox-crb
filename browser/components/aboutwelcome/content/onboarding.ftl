@@ -46,6 +46,10 @@ smartwindow-guest-cap-body = { -smart-window-brand-name } is at capacity for peo
 smartwindow-access-error-sign-in = Sign in
 smartwindow-access-error-not-now = Not now
 
+## Shown while the server checks that a guest is a person, for example with a CAPTCHA
+
+smartwindow-guest-verify-title = Verifying access to { -smart-window-brand-name }
+
 ## Refreshed Smart Window about:welcome screen, delivered through Nimbus
 
 smartwindow-onboarding-ai-terms-title = AI on your terms
