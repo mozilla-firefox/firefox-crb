@@ -3,12 +3,12 @@
 // found in the LICENSE file.
 {
   include: [
-    "//chromium/build/config/fuchsia/test/audio_output.shard.test-cml",
-    "//chromium/build/config/fuchsia/test/fonts.shard.test-cml",
-    "//chromium/build/config/fuchsia/test/mark_vmo_executable.shard.test-cml",
-    "//chromium/build/config/fuchsia/test/network.shard.test-cml",
-    "//chromium/build/config/fuchsia/test/platform_video_codecs.shard.test-cml",
-    "//chromium/build/config/fuchsia/test/test_ui_stack.shard.test-cml",
+    "//build/config/fuchsia/test/audio_output.shard.test-cml",
+    "//build/config/fuchsia/test/fonts.shard.test-cml",
+    "//build/config/fuchsia/test/mark_vmo_executable.shard.test-cml",
+    "//build/config/fuchsia/test/network.shard.test-cml",
+    "//build/config/fuchsia/test/platform_video_codecs.shard.test-cml",
+    "//build/config/fuchsia/test/test_ui_stack.shard.test-cml",
     "vulkan/client.shard.cml",
   ],
   use: [
