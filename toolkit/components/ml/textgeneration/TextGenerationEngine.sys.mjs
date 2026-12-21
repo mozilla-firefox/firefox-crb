@@ -177,6 +177,11 @@ function toSamplers({ temperature, top_p, samplers }) {
     return chain;
   }
   const chain = samplers.map(sampler => ({ ...sampler }));
+  /**
+   * @param {TextGenerationSamplerType} type
+   * @param {Partial<TextGenerationSampler>} fields
+   * @param {TextGenerationSamplerType} before
+   */
   const set = (type, fields, before) => {
     const step = chain.find(sampler => sampler.type === type);
     if (step) {
@@ -572,7 +577,7 @@ export class TextGenerationEngine {
    * @param {LlamaRunRequest | ChatCompletionRequest} request
    * @param {object} [options]
    * @param {AbortSignal} [options.signal] - Cancels the generation and rejects with its reason.
-   * @param {string} [options.purpose] - The purpose of the run.
+   * @param {string | null} [options.purpose] - The purpose of the run.
    * @param {string | symbol} [options.flowId] - The flow of the run.
    *   MLTelemetry.NO_FLOW records none.
    */
@@ -601,7 +606,7 @@ export class TextGenerationEngine {
   /**
    * @param {LlamaRunRequest | ChatCompletionRequest} request
    * @param {object} [options]
-   * @param {string} [options.purpose] - The purpose of the run.
+   * @param {string | null} [options.purpose] - The purpose of the run.
    * @param {string | symbol} [options.flowId] - The flow of the run.
    *   MLTelemetry.NO_FLOW records none.
    */
