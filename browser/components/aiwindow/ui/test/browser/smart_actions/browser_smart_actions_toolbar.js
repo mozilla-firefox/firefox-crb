@@ -74,6 +74,15 @@ describe("Smart actions toolbar", () => {
     );
   });
 
+  it("keeps its buttons out of the window's drag area", async () => {
+    const button = await waitForSuggestButton(page.win);
+    Assert.notEqual(
+      windowDragging(button),
+      "drag",
+      "Windows sends clicks to the button rather than dragging the window"
+    );
+  });
+
   it("groups suggestions under a single toolbar tab stop", async () => {
     const { win } = page;
     const doc = win.document;
@@ -476,4 +485,22 @@ async function focusFirstSuggestion(page) {
     throw new Error("Could not focus the first suggestion");
   }
   return buttons;
+}
+
+/**
+ * @param {Element} element
+ * @returns {string} The element's -moz-window-dragging from the rules matching
+ *   it and its ancestors, since getComputedStyle leaves out chrome-only
+ *   properties.
+ */
+function windowDragging(element) {
+  for (let node = element; node; node = node.parentElement) {
+    const value = InspectorUtils.getMatchingCSSRules(node)
+      .map(rule => rule.style.MozWindowDragging)
+      .findLast(Boolean);
+    if (value && value != "inherit") {
+      return value;
+    }
+  }
+  return "default";
 }
