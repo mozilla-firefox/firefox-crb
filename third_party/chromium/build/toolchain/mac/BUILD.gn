@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/mac/mac_sdk.gni")
-import("//chromium/build/config/v8_target_cpu.gni")
-import("//chromium/build/toolchain/apple/toolchain.gni")
+import("//build/config/mac/mac_sdk.gni")
+import("//build/config/v8_target_cpu.gni")
+import("//build/toolchain/apple/toolchain.gni")
 import("//build_overrides/build.gni")
 
 # Specialisation of the apple_toolchain template to declare the toolchain
