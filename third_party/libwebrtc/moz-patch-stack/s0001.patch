@@ -72,7 +72,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d
  modules/video_capture/device_info_impl.h      |   1 +
  .../video_capture/linux/device_info_v4l2.cc   | 179 +++++++++++++++++-
  .../video_capture/linux/device_info_v4l2.h    |  18 +-
- modules/video_capture/video_capture.h         |  36 +++-
+ modules/video_capture/video_capture.h         |  32 +++-
  .../video_capture/video_capture_factory.cc    |  14 +-
  modules/video_capture/video_capture_impl.cc   |   8 +-
  .../codecs/vp9/libvpx_vp9_encoder.cc          |  52 +++++
@@ -83,7 +83,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/0898f9cfe09273e1d
  test/fuzzers/rtp_packet_fuzzer.cc             |   4 +
  test/vcm_capturer.cc                          |   2 +-
  webrtc.gni                                    |   2 +-
- 34 files changed, 478 insertions(+), 34 deletions(-)
+ 34 files changed, 474 insertions(+), 34 deletions(-)
 
 diff --git a/api/rtp_headers.cc b/api/rtp_headers.cc
 index c272ccae06..0271714c44 100644
@@ -782,15 +782,11 @@ diff --git a/modules/video_capture/video_capture.h b/modules/video_capture/video
 index fcde4cbffc..75031bf2df 100644
 --- a/modules/video_capture/video_capture.h
 +++ b/modules/video_capture/video_capture.h
-@@ -19,15 +19,44 @@
+@@ -19,15 +19,40 @@
  #include "api/video/video_sink_interface.h"
  #include "modules/video_capture/raw_video_sink_interface.h"
  #include "modules/video_capture/video_capture_defines.h"
 +#include <set>
-+
-+#if defined(ANDROID)
-+#include <jni.h>
-+#endif
  
  namespace webrtc {
  
@@ -827,7 +823,7 @@ index fcde4cbffc..75031bf2df 100644
  
      // Returns the available capture devices.
      // deviceNumber   - Index of capture device.
-@@ -42,7 +71,8 @@ class VideoCaptureModule : public RefCountInterface {
+@@ -42,7 +67,8 @@ class VideoCaptureModule : public RefCountInterface {
                                    char* deviceUniqueIdUTF8,
                                    uint32_t deviceUniqueIdUTF8Length,
                                    char* productUniqueIdUTF8 = 0,
@@ -837,7 +833,7 @@ index fcde4cbffc..75031bf2df 100644
  
      // Returns the number of capabilities this device.
      virtual int32_t NumberOfCapabilities(const char* deviceUniqueIdUTF8) = 0;
-@@ -74,6 +104,8 @@ class VideoCaptureModule : public RefCountInterface {
+@@ -74,6 +100,8 @@ class VideoCaptureModule : public RefCountInterface {
          uint32_t positionY) = 0;
  
      virtual ~DeviceInfo() {}
@@ -846,7 +842,7 @@ index fcde4cbffc..75031bf2df 100644
    };
  
    //   Register capture data callback
-@@ -88,6 +120,8 @@ class VideoCaptureModule : public RefCountInterface {
+@@ -88,6 +116,8 @@ class VideoCaptureModule : public RefCountInterface {
    // Start capture device
    virtual int32_t StartCapture(const VideoCaptureCapability& capability) = 0;
  
