@@ -50,6 +50,9 @@ run-if = [
   "os == 'win'", # Windows only test
 ]
 
+["test_gio_uncertain_mime_type.js"]
+run-if = ["os == 'linux'"]
+
 ["test_handlerService.js"]
 support-files = ["mailcap"]
 # Bug 676997: test consistently fails on Android

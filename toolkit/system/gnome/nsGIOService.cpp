@@ -694,7 +694,9 @@ nsGIOService::GetMimeTypeFromExtension(const nsACString& aExtension,
   gboolean result_uncertain;
   GUniquePtr<char> content_type(
       g_content_type_guess(fileExtToUse.get(), nullptr, 0, &result_uncertain));
-  if (!content_type) {
+  if (!content_type ||
+      (result_uncertain &&
+       StaticPrefs::widget_gtk_gio_reject_uncertain_mime_type())) {
     return NS_ERROR_FAILURE;
   }
 

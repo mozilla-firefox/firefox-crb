@@ -21998,6 +21998,13 @@
   value: 1000
   mirror: always
 
+# Whether nsIGIOService::getMimeTypeFromExtension fails when GLib is uncertain
+# about the content type it guessed for the extension.
+- name: widget.gtk.gio-reject-uncertain-mime-type
+  type: bool
+  value: true
+  mirror: always
+
 # The timeout we should spend on a DBUS call to the Settings proxy before
 # giving up.
 #
