@@ -13,7 +13,6 @@
 import { type PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs";
 import { MLEngine } from "./actors/MLEngineParent.sys.mjs";
 import { ONNXPipeline } from "./content/backends/ONNXPipeline.mjs";
-import { LlamaCppPipeline } from "./content/backends/LlamaCppPipeline.mjs";
 import { OpenAIPipeline } from "./content/backends/OpenAIPipeline.mjs";
 import { StaticEmbeddingsPipeline } from "./content/backends/StaticEmbeddingsPipeline.mjs";
 
@@ -21,11 +20,7 @@ import { StaticEmbeddingsPipeline } from "./content/backends/StaticEmbeddingsPip
  * All of the concrete backends. The BackendHandle is a more permissive type annotation
  * since these backends don't share a lot in common.
  */
-export type Backend =
-  | ONNXPipeline
-  | LlamaCppPipeline
-  | OpenAIPipeline
-  | StaticEmbeddingsPipeline;
+export type Backend = ONNXPipeline | OpenAIPipeline | StaticEmbeddingsPipeline;
 
 /**
  * The common API surface `MLEngineWorker` drives a `Backend` through. The four backends
@@ -155,7 +150,7 @@ export type EngineOptions<FeatureId extends EngineFeatureIds> =
  */
 export interface EngineCreationInterception {
   /** The engine returned by the production creation path. */
-  engine: MLEngine<unknown>;
+  engine: MLEngine<any>;
 
   /** The creation start time from the parent process monotonic clock. */
   start: number;
