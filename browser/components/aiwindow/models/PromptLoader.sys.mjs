@@ -40,6 +40,11 @@ const lazy = XPCOMUtils.declareLazy({
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
   SmartWindowAvailability:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
+  l10n: () =>
+    new Localization([
+      "browser/aiWindow.ftl",
+      "toolkit/branding/brandings.ftl",
+    ]),
 });
 
 const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
@@ -198,20 +203,34 @@ function listSkills(records, model) {
 }
 
 /**
- * Replaces each `{name}` placeholder that has a substitution with its value.
- * Placeholders are replaced in a single pass, so substituted values are
- * inserted literally and never expanded again.
+ * Whether the app locale is a variety of English, e.g. "en-US" or "en-GB".
  *
- * @param {string} rawContent - Template text.
- * @param {object} [substitutions] - Values keyed by placeholder name.
- * @returns {string} The rendered text.
+ * @param {string} locale - The app locale.
+ * @returns {boolean}
  */
-function renderTemplate(rawContent, substitutions = {}) {
-  return rawContent.replace(/\{(\w+)\}/g, (placeholder, name) =>
-    Object.hasOwn(substitutions, name)
-      ? (substitutions[name] ?? "")
-      : placeholder
+function isEnglishLocale(locale) {
+  return locale.split("-")[0] === "en";
+}
+
+/**
+ * Formats the Firefox feature names that chat prompts refer to in English as
+ * "English name -> localized name" pairs, so that the model can name them the
+ * same way the user sees them in the interface.
+ *
+ * English locales get an empty string: their names match the English ones the
+ * prompt already uses, so the `{#featureNames}` sections are left out.
+ *
+ * @param {string} locale - The app locale, e.g. "fr" or "en-GB".
+ * @returns {Promise<string>}
+ */
+async function getFeatureNames(locale) {
+  if (isEnglishLocale(locale)) {
+    return "";
+  }
+  const smartWindow = await lazy.l10n.formatValue(
+    "smartwindow-prompt-brand-name"
   );
+  return `Smart Window -> ${smartWindow}`;
 }
 
 /**
@@ -297,9 +316,20 @@ export async function buildChatSystemPrompt(model) {
     SmartWindowLocation.refresh();
   }
 
-  const prompt = renderTemplate(sections.join("\n\n\n"), {
+  const locale = Services.locale.appLocale;
+  const englishLocale = isEnglishLocale(locale);
+  const featureNames = sections.some(section =>
+    section.includes("{featureNames}")
+  )
+    ? await getFeatureNames(locale)
+    : "";
+
+  const prompt = renderPrompt(sections.join("\n\n\n"), {
+    featureNames,
     skill_list: skillList,
-    locale: Services.locale.appLocale,
+    locale,
+    englishLocale: englishLocale ? locale : "",
+    notEnglishLocale: englishLocale ? "" : locale,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     location: locationText,
     isoTimestamp,

@@ -954,3 +954,11 @@ smartbar-command-watch-description = Get notified when pages change
 # Footer note shown at the bottom of the command palette, hinting that more
 # task command types will be added later.
 smartbar-command-coming-soon = More types of tasks are coming soon
+
+## Smart Window assistant prompt
+
+# Not shown in the interface. Added to the instructions sent to the AI
+# assistant, so it uses the same product name the user sees.
+# If your locale has multiple variants of the term, use the singular and
+# stand-alone form.
+smartwindow-prompt-brand-name = { -smart-window-brand-name }
