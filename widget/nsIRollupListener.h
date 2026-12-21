@@ -72,6 +72,12 @@ class nsIRollupListener {
    * Returns true if a native menu was open.
    */
   virtual bool RollupNativeMenu() { return false; }
+
+  /**
+   * Called when the widget doesn't dispatch a mouseup because the matching
+   * mousedown was consumed by a rollup.
+   */
+  virtual void OnRollupBlockedMouseUp() {}
 };
 
 #endif /* _nsIRollupListener_h_ */
