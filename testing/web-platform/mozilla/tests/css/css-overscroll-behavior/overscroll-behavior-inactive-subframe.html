@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overscroll-behavior: contain is respected when wheel-scrolling an inactive scroller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="help" href="https://drafts.csswg.org/css-overscroll-behavior">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=1425573">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/dom/events/scrolling/scroll_support.js"></script>
+<script src="/css/css-scroll-snap/support/common.js"></script>
+<style>
+  #scroll {
+    width: 200px;
+    height: 200px;
+    overflow: scroll;
+    overscroll-behavior: contain;
+  }
+  #scrolled {
+    width: 200px;
+    height: 1000px;
+    background: linear-gradient(red, blue);
+  }
+</style>
+<div id="scroll">
+  <div id="scrolled"></div>
+</div>
+<div style="height: 5000px"></div>
+<script>
+promise_test(async () => {
+  await waitForCompositorReady();
+
+  const scroller = document.getElementById("scroll");
+  const rect = scroller.getBoundingClientRect();
+  const wheel = waitForWheelEvent(window);
+  await new test_driver.Actions()
+    .scroll(Math.round(rect.left + 100), Math.round(rect.top + 100), 0, 100)
+    .send();
+  await wheel;
+  await waitForAnimationEnd(() => window.scrollY);
+
+  assert_equals(window.scrollY, 0, "overscroll-behavior was respected");
+}, "Wheel-scrolling an inactive scroller with overscroll-behavior: contain does not scroll the page");
+</script>
