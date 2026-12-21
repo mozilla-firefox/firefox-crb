@@ -61,6 +61,10 @@ permalink: /changelog/
   * 🆕 Added `KeyboardShortcutFeature` to allow handling keyboard shortcuts in the browser. [Bug 1921161](https://bugzilla.mozilla.org/show_bug.cgi?id=1921161)
 * **compose-engine**
   * 🆕 Added `WebContentState`, `rememberWebContentState(engine)` and a `WebContent` overload taking a `WebContentState`, and added a `modifier` parameter to `WebContent`, so parent composables such as browser chrome hosts can follow the scrolling of the web content and set the dynamic toolbar max height and vertical clipping. [Bug 2103952](https://bugzilla.mozilla.org/show_bug.cgi?id=2103952)
+* **browser-chrome**
+  * 🆕 New component: `BrowserChromeHost`, a Jetpack Compose host for the browser bars around the web content. [Bug 2103951](https://bugzilla.mozilla.org/show_bug.cgi?id=2103951)
+* **compose-base**
+  * 🆕 Added `WindowInsets.safeIme`, the keyboard insets on Android 13 and up and no insets on lower versions, for layouts that can't use `Modifier.safeImePadding()`. [Bug 2103951](https://bugzilla.mozilla.org/show_bug.cgi?id=2103951)
 
 # 163.0
 * **compose-base**

@@ -5,19 +5,25 @@
 package mozilla.components.compose.base.modifier
 
 import android.os.Build
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class SafeImePaddingTest {
+    @get:Rule val composeRule = createComposeRule()
+
     private val base = Modifier.height(1.dp)
 
     @Test
@@ -35,5 +41,17 @@ class SafeImePaddingTest {
     @Test
     fun `safeImePadding adds the keyboard padding on the latest Android version`() {
         assertEquals(base.imePadding(), base.safeImePadding())
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun `safeIme is empty below Android 13`() {
+        composeRule.setContent { assertEquals(WindowInsets(0, 0, 0, 0), WindowInsets.safeIme) }
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.TIRAMISU])
+    fun `safeIme is the keyboard insets from Android 13`() {
+        composeRule.setContent { assertSame(WindowInsets.ime, WindowInsets.safeIme) }
     }
 }
