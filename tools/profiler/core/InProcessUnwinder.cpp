@@ -6,6 +6,7 @@
 
 #include "InProcessUnwinder.h"
 
+#include "js/ProfilingFrameIterator.h"
 #include "mozilla/Atomics.h"
 
 #if defined(MOZ_GECKO_PROFILER_UNWIND) && defined(XP_DARWIN)
@@ -17,6 +18,8 @@ extern "C" {
 void* profiler_unwind_create_unwinder();
 void* profiler_unwind_create_walker(const void* unwinder);
 void profiler_unwind_destroy_walker(void* walker);
+void profiler_unwind_add_jit_code_range(const void* unwinder, uintptr_t start,
+                                        size_t len);
 
 #  if defined(XP_DARWIN)
 void profiler_unwind_add_module_macho(const void* unwinder,
@@ -62,6 +65,8 @@ namespace mozilla::profiler {
 // and walks can run at any time, even during shutdown.
 static Atomic<void*> sUnwinder;
 
+static Atomic<bool> sHasJitCodeRange;
+
 #  if defined(XP_DARWIN)
 static void AddModuleToUnwinder(const struct mach_header* aHeader,
                                 intptr_t aVmaddrSlide) {
@@ -101,6 +106,17 @@ bool RefreshInProcessUnwinder() {
 #  if defined(XP_LINUX) || defined(XP_FREEBSD)
   profiler_unwind_refresh_modules_elf(unwinder);
 #  endif
+  if (!sHasJitCodeRange) {
+    const void* start;
+    size_t length;
+    if (JS::GetJitCodeRange(&start, &length)) {
+      // Two threads may add the range at the same time. The second one
+      // replaces the first one's range with the same range.
+      profiler_unwind_add_jit_code_range(
+          unwinder, reinterpret_cast<uintptr_t>(start), length);
+      sHasJitCodeRange = true;
+    }
+  }
   return true;
 }
 
