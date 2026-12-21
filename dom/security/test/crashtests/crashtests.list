@@ -1,1 +1,3 @@
 load 1577572.html
+load 2049409.html
+pref(dom.security.sanitizer.while-parsing,false) load 2049409.html
