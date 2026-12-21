@@ -86,15 +86,19 @@ class CompatibilityWarning extends PureComponent {
       Localized(
         {
           id: localizationId,
-          a: dom.a({
-            href: troubleshootingUrl,
-            target: "_blank",
-          }),
-          $localID: localID,
-          $localVersion: localVersion,
-          $minVersion: minVersion,
-          $runtimeID: runtimeID,
-          $runtimeVersion: runtimeVersion,
+          vars: {
+            localID,
+            localVersion,
+            minVersion,
+            runtimeID,
+            runtimeVersion,
+          },
+          elems: {
+            a: dom.a({
+              href: troubleshootingUrl,
+              target: "_blank",
+            }),
+          },
         },
         dom.p(
           {
