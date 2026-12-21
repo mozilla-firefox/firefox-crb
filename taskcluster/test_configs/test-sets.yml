@@ -242,6 +242,7 @@ linux-enterprise-tests:
     - mochitest-browser-media
     - mochitest-browser-translations
     - mochitest-chrome
+    - mochitest-plain
     - telemetry-tests-client
     - xpcshell
 
