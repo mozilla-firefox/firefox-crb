@@ -50,34 +50,6 @@ class NavigationToolbarTest {
 
     @get:Rule val searchMockServerRule = SearchMockServerRule()
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/987326
-    // Swipes the nav bar left/right to switch between tabs
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.NavigationToolbarTest#swipeToSwitchTabTest"],
-        bug = 2061612,
-        since = "2026-08",
-    )
-    @SmokeTest
-    @Test
-    fun swipeToSwitchTabTest() {
-        val firstWebPage = mockWebServer.getGenericAsset(1)
-        val secondWebPage = mockWebServer.getGenericAsset(2)
-
-        // Disable the back gesture from the edge of the screen on the device.
-        enableOrDisableBackGestureNavigationOnDevice(backGestureNavigationEnabled = false)
-
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(firstWebPage.url) {}
-            .openTabDrawer(composeTestRule) {}
-            .openNewTab {}
-            .submitQuery(secondWebPage.url.toString()) {
-                swipeNavBarRight(secondWebPage.url.toString())
-                verifyUrl(firstWebPage.url.toString())
-                swipeNavBarLeft(firstWebPage.url.toString())
-                verifyUrl(secondWebPage.url.toString())
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3135066
     @Test
     fun verifyTheToolbarItemsTest() {
