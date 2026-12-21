@@ -9,6 +9,8 @@
 #include "gtest/MozGTestBench.h"  // For MOZ_GTEST_BENCH
 #include "gtest/gtest.h"
 #include "js/String.h"
+#include "mozilla/Literals.h"
+#include "mozilla/MathAlgorithms.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StringBuffer.h"
 #include "mozilla/TextUtils.h"
@@ -21,6 +23,10 @@
 #include "nsReadableUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
+
+#ifdef MOZ_MEMORY
+#  include "mozmemory.h"
+#endif
 
 #define CONVERSION_ITERATIONS 50000
 
@@ -2414,6 +2420,73 @@ TEST_F(Strings, printf) {
 // We don't need these macros following the printf test.
 #undef verify_printf_strings
 #undef create_printf_strings
+
+#ifdef MOZ_MEMORY
+// Large buffers grow in steps of powers of two or whole MiB, each shrunk to
+// malloc_good_buffer_size of it, so that mozjemalloc's trailing guard page of
+// huge allocations does not need an extra chunk of address space.
+template <typename T>
+static void HugeBufferSizesHelper() {
+  using size_type = typename nsTString<T>::size_type;
+  // Allocation sizes in bytes, including the header, around which to test.
+  constexpr size_t boundaries[] = {512_KiB, 1_MiB,  2_MiB, 8_MiB,
+                                   9_MiB,   16_MiB, 17_MiB};
+  constexpr ptrdiff_t offsets[] = {-65537, -65536, -4097, -4096,
+                                   -4095,  -1,     0,     1};
+  constexpr size_type slowGrowthThreshold = 8 * 1024 * 1024;
+
+  const size_t header = sizeof(mozilla::StringBuffer);
+  auto toCapacity = [&](size_t aBytes) -> size_type {
+    return (aBytes - header) / sizeof(T) - 1;
+  };
+  auto toBytes = [&](size_type aCapacity) -> size_t {
+    return header + (size_t(aCapacity) + 1) * sizeof(T);
+  };
+
+  // Grows the buffer to at least aRequested and checks that it fits, takes no
+  // extra chunk for the guard page and, if aMinimal, that the previous step
+  // would not have fit. Returns the new capacity.
+  auto growAndCheck = [&](nsTString<T>& aStr, size_type aRequested,
+                          bool aMinimal) -> size_type {
+    auto handle = aStr.BulkWrite(aRequested, 0, false);
+    MOZ_RELEASE_ASSERT(handle.isOk());
+    size_type capacity = handle.inspect().Length();
+    size_t allocated = toBytes(capacity);
+    SCOPED_TRACE(testing::Message() << "requested " << toBytes(aRequested)
+                                    << ", allocated " << allocated);
+    const void* buffer =
+        mozilla::StringBuffer::FromData(handle.inspect().Elements());
+    jemalloc_ptr_info_t info;
+    jemalloc_ptr_info(buffer, &info);
+    EXPECT_EQ(info.tag, TagLiveAlloc);
+    EXPECT_EQ(info.addr, buffer);
+    EXPECT_EQ(info.size, allocated);
+    EXPECT_GE(capacity, aRequested);
+    EXPECT_EQ(malloc_good_buffer_size(allocated), allocated);
+    if (aMinimal) {
+      size_t previous = allocated > slowGrowthThreshold * sizeof(T)
+                            ? 1_MiB * ((allocated - 1) / 1_MiB)
+                            : mozilla::RoundUpPow2(allocated) / 2;
+      EXPECT_LT(malloc_good_buffer_size(previous), toBytes(aRequested));
+    }
+    return capacity;
+  };
+
+  for (size_t boundary : boundaries) {
+    for (ptrdiff_t offset : offsets) {
+      nsTString<T> s;
+      size_type capacity = growAndCheck(s, toCapacity(boundary + offset), true);
+
+      // Growing a buffer that stopped short of a step takes the next full
+      // step. Above the threshold the minimum growth takes part.
+      growAndCheck(s, capacity + 1, capacity + 1 < slowGrowthThreshold);
+    }
+  }
+}
+
+TEST_F(Strings, HugeBufferSizes) { HugeBufferSizesHelper<char>(); }
+TEST_F(Strings, HugeBufferSizesW) { HugeBufferSizesHelper<char16_t>(); }
+#endif
 
 TEST(String, SpaceshipCompare)
 {
