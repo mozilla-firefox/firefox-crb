@@ -78,7 +78,6 @@ DIRS += [
     "/third_party/libwebrtc/api/rtp_packet_sender_gn",
     "/third_party/libwebrtc/api/rtp_parameters_gn",
     "/third_party/libwebrtc/api/rtp_sender_interface_gn",
-    "/third_party/libwebrtc/api/rtp_sender_setparameters_callback_gn",
     "/third_party/libwebrtc/api/rtp_transceiver_direction_gn",
     "/third_party/libwebrtc/api/scoped_refptr_gn",
     "/third_party/libwebrtc/api/sequence_checker_gn",
