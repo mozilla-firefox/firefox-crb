@@ -6,6 +6,7 @@ import { BANDWIDTH } from "chrome://browser/content/ipprotection/ipprotection-co
 
 const countryDisplayNames = new Intl.DisplayNames(undefined, {
   type: "region",
+  style: "short",
 });
 
 /**
