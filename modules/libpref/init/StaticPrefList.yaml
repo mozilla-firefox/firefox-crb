@@ -2013,6 +2013,13 @@
   value: ""
   mirror: never
 
+# Timeout, in milliseconds, of the OHTTP key config wait and, separately, of a
+# hashes.search request sent through OHTTP.
+- name: browser.safebrowsing.realTime.ohttpTimeout_ms
+  type: uint32_t
+  value: 5000
+  mirror: never
+
 # SafeBrowsing Real-Time Request Simulation
 - name: browser.safebrowsing.realTime.simulation.enabled
   type: bool

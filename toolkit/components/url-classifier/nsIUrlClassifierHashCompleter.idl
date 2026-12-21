@@ -77,8 +77,8 @@ interface nsIUrlClassifierHashCompleterCallback : nsISupports
 
   /**
    * The completion is complete.  This method is called once per
-   * nsIUrlClassifierCompleter::complete() call, after all completion()
-   * calls are finished.
+   * nsIUrlClassifierCompleter::complete() or completeViaOHTTP() call, after
+   * all completion() calls are finished.
    *
    * @param status
    *        NS_OK if the request completed successfully, or an error code.
@@ -122,4 +122,32 @@ interface nsIUrlClassifierHashCompleter : nsISupports
                 in ACString tableName,
                 in boolean useOHTTP,
                 in nsIUrlClassifierHashCompleterCallback callback);
+
+  /**
+   * Send one V5 hashes.search request for aPrefixes. It has its own backoff
+   * and timeout, separate from complete(). The request always goes through the
+   * Oblivious HTTP relay set in browser.safebrowsing.realTime.ohttpRelayURL,
+   * encrypted with the key config from nsIUrlClassifierRealTimeKeyService,
+   * and is never sent directly instead.
+   *
+   * @param aPrefixes
+   *        The raw 4-byte hash prefixes to send, noise included.
+   * @param aGethashUrl
+   *        The V5 gethash url to use.
+   * @param aCallback
+   *        Called asynchronously on the main thread. After a 2xx response,
+   *        completionV5() is called once, with an empty partial hash and
+   *        table and the unparsed body, then completionFinished(NS_OK).
+   *        Otherwise only completionFinished() is called, with
+   *        NS_ERROR_NOT_AVAILABLE when the relay URL or the key config is
+   *        unavailable or shutdown starts while waiting for the key config,
+   *        NS_ERROR_ABORT for backoff, shutdown during a request and non-2xx
+   *        responses from the relay or the server, NS_BINDING_ABORTED for a
+   *        timeout, and the necko error when the channel fails to open or
+   *        load. Callers must treat any failure code as a failed request.
+   * @throws NS_ERROR_INVALID_ARG if aPrefixes or aGethashUrl is empty.
+   */
+  void completeViaOHTTP(in Array<ACString> aPrefixes,
+                        in ACString aGethashUrl,
+                        in nsIUrlClassifierHashCompleterCallback aCallback);
 };

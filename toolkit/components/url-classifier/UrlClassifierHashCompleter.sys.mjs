@@ -15,6 +15,7 @@ const PREF_OHTTP_RELAY_URL = "browser.safebrowsing.realTime.ohttpRelayURL";
 const PREF_GETHASH_TIMEOUT = "urlclassifier.gethash.timeout_ms";
 const KEY_CHANGED_TOPIC = "safebrowsing-realtime-key-changed";
 const OHTTP_KEY_PREFIX = "ohttp ";
+const PREF_OHTTP_TIMEOUT_MS = "browser.safebrowsing.realTime.ohttpTimeout_ms";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -66,6 +67,38 @@ let loggingEnabled = false;
 
 function requestKey(aGethashUrl, aUseOHTTP) {
   return (aUseOHTTP ? OHTTP_KEY_PREFIX : "direct ") + aGethashUrl;
+}
+
+// Resolves to the relay URI and key config an OHTTP request needs, waiting at
+// most aTimeoutMs for the key config. Rejects if either is unavailable.
+async function getOHTTPConfig(aCompleter, aTimeoutMs) {
+  let relayURL = lazy.ohttpRelayURL;
+  if (!relayURL) {
+    throw new Error("No OHTTP relay URL");
+  }
+  let timer;
+  let timeout = new Promise((_, reject) => {
+    timer = lazy.setTimeout(
+      () => reject(new Error("Timed out waiting for the OHTTP key config")),
+      aTimeoutMs
+    );
+  });
+  let keyConfig;
+  try {
+    keyConfig = await Promise.race([
+      lazy.gRealTimeKeyService.getKeyConfig(),
+      timeout,
+    ]);
+  } finally {
+    lazy.clearTimeout(timer);
+  }
+  if (aCompleter.shuttingDown) {
+    throw new Error("Shutting down");
+  }
+  if (!keyConfig) {
+    throw new Error("No OHTTP key config");
+  }
+  return { relayURI: Services.io.newURI(relayURL), keyConfig };
 }
 
 // Returns the HashCompleterRequest class that handles the table, and whether
@@ -236,6 +269,8 @@ export class HashCompleter {
   #pendingRequests = new Map();
   // A map of request keys to RequestBackoff objects.
   #backoffs = new Map();
+  // A map of gethash URLs to the RequestBackoff objects of OHTTP requests.
+  #ohttpBackoffs = new Map();
   // Whether we have been informed of a shutdown by the shutdown event.
   #shuttingDown = false;
   // A map of request keys to next gethash time in miliseconds
@@ -337,6 +372,33 @@ export class HashCompleter {
     Services.tm.dispatchToMainThread(this);
   }
 
+  completeViaOHTTP(aPrefixes, aGethashUrl, aCallback) {
+    if (!aPrefixes.length || !aGethashUrl) {
+      throw Components.Exception("", Cr.NS_ERROR_INVALID_ARG);
+    }
+
+    if (!this.#ohttpBackoffs.has(aGethashUrl)) {
+      let jslib =
+        Cc["@mozilla.org/url-classifier/jslib;1"].getService().wrappedJSObject;
+      this.#ohttpBackoffs.set(aGethashUrl, new jslib.RequestBackoffV4(10, 0));
+    }
+
+    let request = new OHTTPSearchRequest(
+      this,
+      aGethashUrl,
+      aPrefixes,
+      this.#ohttpBackoffs.get(aGethashUrl),
+      aCallback
+    );
+    Services.tm.dispatchToMainThread(() => {
+      if (this.#shuttingDown) {
+        request.notifyFailure(Cr.NS_ERROR_ABORT);
+        return;
+      }
+      request.begin();
+    });
+  }
+
   // A helper function to create a HashCompleterRequest based on the table name.
   makeHashCompleterRequest(aTableName, aGethashUrl, aUseOHTTP) {
     let { RequestClass, isTesting } = requestTypeFor(aTableName);
@@ -429,6 +491,9 @@ export class HashCompleter {
             backoff.reset();
           }
         }
+        for (let backoff of this.#ohttpBackoffs.values()) {
+          backoff.reset();
+        }
         break;
       case "nsPref:changed":
         if (aData == PREF_DEBUG_ENABLED) {
@@ -520,7 +585,7 @@ class HashCompleterRequestBase {
   // will notify all callbacks as necessary. We notify the backoff object on
   // begin.
   begin() {
-    if (!this.completer.canMakeRequest(this.key)) {
+    if (!this.canMakeRequest()) {
       log("Can't make request to " + this.gethashUrl + "\n");
       this.notifyFailure(Cr.NS_ERROR_ABORT);
       return false;
@@ -537,15 +602,37 @@ class HashCompleterRequestBase {
     throw Components.Exception("", Cr.NS_ERROR_NOT_IMPLEMENTED);
   }
 
+  canMakeRequest() {
+    return this.completer.canMakeRequest(this.key);
+  }
+
+  timeoutMs() {
+    return Services.prefs.getIntPref(PREF_GETHASH_TIMEOUT);
+  }
+
+  resetNextGethashTime() {
+    this.completer.setNextGethashTime(this.key, 0);
+  }
+
+  finishRequest(aHttpStatus) {
+    this.completer.finishRequest(this, aHttpStatus);
+  }
+
+  recordsCompletionTelemetry() {
+    return true;
+  }
+
   notify() {
     // If we haven't gotten onStopRequest, just cancel. This will call us
     // with onStopRequest since we implement nsIStreamListener on the
     // channel.
     if (this.channel && this.channel.isPending()) {
       log("cancelling request to " + this.gethashUrl + " (timeout)\n");
-      Glean.urlclassifier.completeTimeout
-        .get(this.telemetryProvider, true)
-        .add(1);
+      if (this.recordsCompletionTelemetry()) {
+        Glean.urlclassifier.completeTimeout
+          .get(this.telemetryProvider, true)
+          .add(1);
+      }
       this.channel.cancel(Cr.NS_BINDING_ABORTED);
     }
   }
@@ -602,8 +689,11 @@ class HashCompleterRequestBase {
     // don't get a gethash response.
     this.timer_ = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
     // Ask the timer to use nsITimerCallback (.notify()) when ready
-    let timeout = Services.prefs.getIntPref(PREF_GETHASH_TIMEOUT);
-    this.timer_.initWithCallback(this, timeout, this.timer_.TYPE_ONE_SHOT);
+    this.timer_.initWithCallback(
+      this,
+      this.timeoutMs(),
+      this.timer_.TYPE_ONE_SHOT
+    );
     channel.asyncOpen(this);
     Services.obs.addObserver(this, "quit-application");
     this.telemetryClockStart = Date.now();
@@ -679,9 +769,9 @@ class HashCompleterRequestBase {
   onStartRequest() {
     // At this point no data is available for us and we have no reason to
     // terminate the connection, so we do nothing until |onStopRequest|.
-    this.completer.setNextGethashTime(this.key, 0);
+    this.resetNextGethashTime();
 
-    if (this.telemetryClockStart > 0) {
+    if (this.recordsCompletionTelemetry() && this.telemetryClockStart > 0) {
       let msecs = Date.now() - this.telemetryClockStart;
       Glean.urlclassifier.completeServerResponseTime[
         this.telemetryProvider
@@ -739,9 +829,14 @@ class HashCompleterRequestBase {
         btoa(this.response)
     );
 
-    Glean.urlclassifier.completeRemoteStatus2[
-      this.telemetryProvider
-    ].accumulateSingleSample(httpStatusToBucket(httpStatus));
+    if (this.recordsCompletionTelemetry()) {
+      Glean.urlclassifier.completeRemoteStatus2[
+        this.telemetryProvider
+      ].accumulateSingleSample(httpStatusToBucket(httpStatus));
+      Glean.urlclassifier.completeTimeout
+        .get(this.telemetryProvider, false)
+        .add(1);
+    }
     if (httpStatus == 400) {
       dump(
         "Safe Browsing server returned a 400 during completion: request= " +
@@ -754,12 +849,8 @@ class HashCompleterRequestBase {
       );
     }
 
-    Glean.urlclassifier.completeTimeout
-      .get(this.telemetryProvider, false)
-      .add(1);
-
     // Notify the RequestBackoff once a response is received.
-    this.completer.finishRequest(this, httpStatus);
+    this.finishRequest(httpStatus);
 
     if (success) {
       try {
@@ -1151,7 +1242,7 @@ class HashCompleterRequestV5 extends HashCompleterRequestBase {
       return;
     }
 
-    this.#getOHTTPConfig().then(
+    getOHTTPConfig(this.completer, this.timeoutMs()).then(
       ohttp => {
         try {
           this.#openChannelAndNoteRequest(ohttp);
@@ -1165,36 +1256,6 @@ class HashCompleterRequestV5 extends HashCompleterRequestBase {
         this.notifyFailure(Cr.NS_ERROR_NOT_AVAILABLE);
       }
     );
-  }
-
-  async #getOHTTPConfig() {
-    let relayURL = lazy.ohttpRelayURL;
-    if (!relayURL) {
-      throw new Error("No OHTTP relay URL");
-    }
-    let timer;
-    let timeout = new Promise((_, reject) => {
-      timer = lazy.setTimeout(
-        () => reject(new Error("Timed out waiting for the OHTTP key config")),
-        Services.prefs.getIntPref(PREF_GETHASH_TIMEOUT)
-      );
-    });
-    let keyConfig;
-    try {
-      keyConfig = await Promise.race([
-        lazy.gRealTimeKeyService.getKeyConfig(),
-        timeout,
-      ]);
-    } finally {
-      lazy.clearTimeout(timer);
-    }
-    if (this.completer.shuttingDown) {
-      throw new Error("Shutting down");
-    }
-    if (!keyConfig) {
-      throw new Error("No OHTTP key config");
-    }
-    return { relayURI: Services.io.newURI(relayURL), keyConfig };
   }
 
   #openChannelAndNoteRequest(aOHTTP) {
@@ -1238,6 +1299,82 @@ class HashCompleterRequestV5 extends HashCompleterRequestBase {
     for (const req of this.requests) {
       req.callback.completionV5(req.partialHash, req.tableName, this.response);
       req.callback.completionFinished(Cr.NS_OK);
+    }
+  }
+}
+
+class OHTTPSearchRequest extends HashCompleterRequestBase {
+  #prefixes;
+  #backoff;
+  #callback;
+
+  constructor(aCompleter, aGethashUrl, aPrefixes, aBackoff, aCallback) {
+    super(aCompleter, aGethashUrl, true);
+    this.provider = "google5";
+    this.#prefixes = aPrefixes;
+    this.#backoff = aBackoff;
+    this.#callback = aCallback;
+  }
+
+  canMakeRequest() {
+    return this.#backoff.canMakeRequest();
+  }
+
+  timeoutMs() {
+    return Services.prefs.getIntPref(PREF_OHTTP_TIMEOUT_MS);
+  }
+
+  resetNextGethashTime() {}
+
+  finishRequest(aHttpStatus) {
+    this.#backoff.noteServerResponse(aHttpStatus);
+  }
+
+  recordsCompletionTelemetry() {
+    return false;
+  }
+
+  beginBuildChannel() {
+    getOHTTPConfig(this.completer, this.timeoutMs()).then(
+      ohttp => {
+        try {
+          this.openChannel(ohttp);
+          this.#backoff.noteRequest();
+        } catch (err) {
+          this.notifyFailure(err.result ?? Cr.NS_ERROR_FAILURE);
+        }
+      },
+      err => {
+        log("Can't send the request through OHTTP: " + err + "\n");
+        this.notifyFailure(Cr.NS_ERROR_NOT_AVAILABLE);
+      }
+    );
+  }
+
+  makeChannelURL() {
+    let prefixes = this.#prefixes.map(p => encodeURIComponent(btoa(p))).sort();
+    return (
+      this.gethashUrl + "&" + lazy.gUrlUtil.makeFindFullHashRequestV5(prefixes)
+    );
+  }
+
+  setupChannel(_channel) {}
+
+  handleResponse() {}
+
+  notifySuccess() {
+    this.#callback.completionV5("", "", this.response);
+    this.#callback.completionFinished(Cr.NS_OK);
+  }
+
+  notifyFailure(aStatus) {
+    this.#callback.completionFinished(aStatus);
+  }
+
+  observe(aSubject, aTopic) {
+    super.observe(aSubject, aTopic);
+    if (aTopic == "quit-application") {
+      this.notifyFailure(Cr.NS_ERROR_ABORT);
     }
   }
 }
