@@ -42,6 +42,9 @@ module.exports = {
     "^devtools/client/shared/components/tree/TreeView.mjs": `${fixturesDir}/empty-module`,
     "^resource://devtools/shared/loader/Loader.sys.mjs": `${fixturesDir}/loader`,
     "/target-command.js": `${fixturesDir}/target-command`,
+    // Return the React object, as the DevTools loaders do, rather than the
+    // module namespace.
+    "^resource://devtools/client/shared/vendor/react\\.mjs$": `${fixturesDir}/react`,
     // Map all require("devtools/...") to the real devtools root.
     "^devtools/(.*)": `${__dirname}/../../../$1`,
     "^resource://devtools/(.*)": `${__dirname}/../../../$1`,
