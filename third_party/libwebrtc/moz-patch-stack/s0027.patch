@@ -96,8 +96,8 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- webrtc.gni                                    | 32 ++++++++----
- 29 files changed, 291 insertions(+), 89 deletions(-)
+ webrtc.gni                                    | 30 +++++++----
+ 29 files changed, 290 insertions(+), 88 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -1302,7 +1302,7 @@ index 03f665b607..1977e59258 100644
  
    # Selects whether debug dumps for the audio processing module
    # should be generated.
-@@ -116,13 +126,13 @@ declare_args() {
+@@ -116,10 +126,10 @@ declare_args() {
    rtc_exclude_audio_processing_module = false
  
    # Set this to false to skip building examples.
@@ -1314,11 +1314,7 @@ index 03f665b607..1977e59258 100644
 +  rtc_build_tools = false
  
    # Set this to false to skip building code that requires X11.
--  rtc_use_x11 = ozone_platform_x11
-+  rtc_use_x11 = use_x11
- 
-   # Set this to use PipeWire on the Wayland display server.
-   # By default it's only enabled on desktop Linux (excludes ChromeOS) and
+   rtc_use_x11 = ozone_platform_x11
 @@ -134,9 +144,6 @@ declare_args() {
    # the dlopen.
    rtc_link_pipewire = false
