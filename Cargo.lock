@@ -5403,6 +5403,7 @@ dependencies = [
  "log",
  "mozprofile",
  "plist",
+ "tempfile",
  "thiserror 1.999.999",
  "winreg",
 ]
