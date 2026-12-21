@@ -21,14 +21,6 @@ MozReview-Commit-ID: D09534DOVLj
 Differential Revision: https://phabricator.services.mozilla.com/D7428
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/50f89f4e45b0af87fd6aa45aed60f02f3e69b951
 
-Bug 1497552 - Remove support for 44100 Hz in dtmf_tone_generator; r=padenot
-
-Assertions in NetEqImpl::SetSampleRateAndChannels prevent us from requesting
-tones at 44100 Hz, so this code can be safely removed.
-
-Differential Revision: https://phabricator.services.mozilla.com/D12982
-Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/8ea04ec01e9905d4714aa01ade891d552c56a3a6
-
 Bug 1497577 - Remove code to detect zero size windows; r=ng
 
 This code was added by Bug 1196542 to fix a permanently failing test on our
@@ -312,7 +304,6 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/fc01107426c3adebb
  api/rtp_parameters.cc                         |   3 +-
  call/BUILD.gn                                 |   4 +-
  call/video_receive_stream.h                   |   2 +
- modules/audio_coding/neteq/dtmf_buffer.cc     |   6 +-
  modules/desktop_capture/desktop_capturer.h    |   1 +
  .../desktop_capture/fake_desktop_capturer.cc  |   4 +-
  .../linux/x11/mouse_cursor_monitor_x11.cc     |   4 +-
@@ -343,7 +334,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/fc01107426c3adebb
  test/fuzzers/rtp_packet_fuzzer.cc             |   4 +
  test/vcm_capturer.cc                          |   2 +-
  webrtc.gni                                    |   2 +-
- 36 files changed, 510 insertions(+), 45 deletions(-)
+ 35 files changed, 505 insertions(+), 44 deletions(-)
 
 diff --git a/api/rtp_headers.cc b/api/rtp_headers.cc
 index c272ccae06..0271714c44 100644
@@ -447,23 +438,6 @@ index dfb84d3b93..3380507e3b 100644
        // Payload types for ULPFEC and RED, respectively.
        int ulpfec_payload_type = -1;
        int red_payload_type = -1;
-diff --git a/modules/audio_coding/neteq/dtmf_buffer.cc b/modules/audio_coding/neteq/dtmf_buffer.cc
-index 65e91de8e3..0c7fe9fa1f 100644
---- a/modules/audio_coding/neteq/dtmf_buffer.cc
-+++ b/modules/audio_coding/neteq/dtmf_buffer.cc
-@@ -199,7 +199,11 @@ bool DtmfBuffer::Empty() const {
- }
- 
- int DtmfBuffer::SetSampleRate(int fs_hz) {
--  if (fs_hz != 8000 && fs_hz != 16000 && fs_hz != 32000 && fs_hz != 48000) {
-+  if (fs_hz != 8000 &&
-+      fs_hz != 16000 &&
-+      fs_hz != 32000 &&
-+      fs_hz != 44100 &&
-+      fs_hz != 48000) {
-     return kInvalidSampleRate;
-   }
-   max_extrapolation_samples_ = 7 * fs_hz / 100;
 diff --git a/modules/desktop_capture/desktop_capturer.h b/modules/desktop_capture/desktop_capturer.h
 index 50d3e9206e..0e32474543 100644
 --- a/modules/desktop_capture/desktop_capturer.h
