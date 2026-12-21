@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/features.gni")
+import("//build/config/features.gni")
 import("//libwebrtc/webrtc.gni")
 import("//testing/test.gni")
 
