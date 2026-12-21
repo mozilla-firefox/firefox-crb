@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Various zoom-related tests that spawn in new windows</title>
   <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script type="application/javascript" src="apz_test_native_event_utils.js"></script>
   <script type="application/javascript" src="apz_test_utils.js"></script>
   <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
   <script type="application/javascript">
@@ -29,6 +30,9 @@ var prefs = [
   // Disable touch resampling so that touch events are processed without delay
   // and we don't zoom more than expected due to overprediction.
   ["android.touch_resampling.enabled", false],
+  // Windows touch injection comes from a device that looks like a virtual
+  // digitizer, so two-finger touches would be converted to pan gestures.
+  ["apz.windows.check_for_pan_gesture_conversion", false],
 ];
 
 // Increase the tap timeouts so the one-touch-pinch gesture is still detected
@@ -62,6 +66,16 @@ var subtests = [
   {"file": "helper_fixed_pos_displayport.html", "prefs": no_rdl_prefs},
   // If you're adding more tests, add them to test_group_zoom-2.html
 ];
+
+if (getPlatform() == "windows") {
+  // These drag thousands of pixels, which native touch injection can't do on
+  // Windows (bug 1495580).
+  const skipped = [
+    "helper_zoomed_pan.html",
+    "helper_fixed_position_scroll_hittest.html",
+  ];
+  subtests = subtests.filter(s => !skipped.includes(s.file));
+}
 
 if (isApzEnabled()) {
   // This has a lot of subtests, and Android emulators are slow.
