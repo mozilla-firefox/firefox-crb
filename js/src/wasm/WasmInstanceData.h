@@ -216,10 +216,10 @@ struct FunctionTableElem {
   //  - InstanceReg and any pinned registers have been loaded appropriately
   //  - if this is a heterogeneous table that requires a signature check,
   //    WasmTableCallSigReg holds the signature id.
-  void** code;
+  void** jumpTableEntry;
 
   // The pointer to the callee's instance's Instance. This must be loaded into
-  // InstanceReg before calling through 'code'.
+  // InstanceReg before calling through 'jumpTableEntry'.
   Instance* instance;
 };
 
