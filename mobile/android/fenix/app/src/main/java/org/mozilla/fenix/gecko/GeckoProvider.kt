@@ -119,7 +119,6 @@ object GeckoProvider {
                         allowListConvenienceTrackingProtection =
                             context.components.settings.strictAllowListConvenienceTrackingProtection,
                         safeBrowsingGlobalCacheEnabled = Config.channel.isNightlyOrDebug,
-                        safeBrowsingRealTimeEnabled = Config.channel.isNightlyOrDebug,
                         safeBrowsingRealTimeSimulationEnabled = Config.channel.isNightlyOrDebug,
                         safeBrowsingRealTimeSimulationHitProbability = 5,
                         safeBrowsingRealTimeSimulationCacheTTLSec = 300,
