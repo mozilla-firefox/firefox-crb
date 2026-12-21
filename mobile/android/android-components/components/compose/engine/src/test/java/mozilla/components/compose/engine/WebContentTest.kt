@@ -125,6 +125,34 @@ class WebContentTest {
     }
 
     @Test
+    fun `switching the target to another tab renders the other tab`() {
+        val session1: EngineSession = mock()
+        val session2: EngineSession = mock()
+        val tab1 =
+            createTab("https://example.org/1", id = "tab-1").copy(engineState = EngineState(engineSession = session1))
+        val tab2 =
+            createTab("https://example.org/2", id = "tab-2").copy(engineState = EngineState(engineSession = session2))
+        val store = BrowserStore(BrowserState(tabs = listOf(tab1, tab2), selectedTabId = tab1.id))
+        val view = RecordingEngineView(testContext)
+        val state = WebContentState(view)
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.STARTED)
+        var target by mutableStateOf<Target>(Target.Tab(tab1.id))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                WebContent(state, store, target)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(session1), view.renderedSessions)
+
+        target = Target.Tab(tab2.id)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(session1, session2), view.renderedSessions)
+    }
+
+    @Test
     fun `stopping and starting the lifecycle releases and renders without recomposing`() {
         val engineSession: EngineSession = mock()
         val tab =
