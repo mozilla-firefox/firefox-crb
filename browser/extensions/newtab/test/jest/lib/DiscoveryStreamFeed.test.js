@@ -3292,6 +3292,39 @@ describe("DiscoveryStreamFeed", () => {
     });
   });
 
+  describe("#refetchContent", () => {
+    it("should run one refetch at a time", async () => {
+      let finishFirst;
+      const started = [];
+      jest.spyOn(feed, "_refetchContent").mockImplementation(() => {
+        started.push(started.length);
+        return started.length === 1
+          ? new Promise(resolve => (finishFirst = resolve))
+          : Promise.resolve();
+      });
+      const first = feed.refetchContent();
+      const second = feed.refetchContent();
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve();
+      }
+      expect(started).toEqual([0]);
+
+      finishFirst();
+      await Promise.all([first, second]);
+      expect(started).toEqual([0, 1]);
+    });
+
+    it("should keep refetching after one fails", async () => {
+      jest
+        .spyOn(feed, "_refetchContent")
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce();
+      await expect(feed.refetchContent()).rejects.toThrow("offline");
+      await feed.refetchContent();
+      expect(feed._refetchContent).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe("#onAction: DISCOVERY_STREAM_CONFIG_CHANGE", () => {
     it("should clear the cache if a config change happens and config.enabled is true", async () => {
       expectConsoleError();
@@ -3518,6 +3551,36 @@ describe("DiscoveryStreamFeed", () => {
       await feed.onAction({ type: at.DISCOVERY_STREAM_DEV_REFRESH_CACHE });
 
       expect(feed.resetCache).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("#onAction: DISCOVERY_STREAM_DEV_REFETCH_CONTENT", () => {
+    it("should ignore it from content", async () => {
+      jest.spyOn(feed, "refetchContent").mockResolvedValue();
+      await feed.onAction(
+        ac.OnlyToMain(
+          { type: at.DISCOVERY_STREAM_DEV_REFETCH_CONTENT },
+          "tab-1"
+        )
+      );
+      expect(feed.refetchContent).not.toHaveBeenCalled();
+    });
+
+    it("should refetch content but keep the user's blocks and impressions", async () => {
+      jest.spyOn(feed.cache, "set").mockResolvedValue();
+      jest.spyOn(feed, "resetDataPrefs");
+      jest.spyOn(feed, "resetState").mockImplementation(() => {});
+      jest.spyOn(feed, "enable").mockResolvedValue();
+      setPref(CONFIG_PREF_NAME, { enabled: true });
+
+      await feed.onAction({ type: at.DISCOVERY_STREAM_DEV_REFETCH_CONTENT });
+
+      expect(feed.resetDataPrefs).not.toHaveBeenCalled();
+      expect(feed.cache.set).toHaveBeenCalledWith("feeds", {});
+      expect(feed.cache.set).toHaveBeenCalledWith("spocs", {});
+      expect(feed.cache.set).not.toHaveBeenCalledWith("recsImpressions", {});
+      expect(feed.resetState).toHaveBeenCalled();
+      expect(feed.enable).toHaveBeenCalledWith({ updateOpenTabs: true });
     });
   });
 
