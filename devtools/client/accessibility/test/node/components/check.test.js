@@ -13,6 +13,9 @@ const Check = createFactory(CheckClass);
 
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
+const {
+  ReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 
 const {
   accessibility: {
@@ -37,7 +40,9 @@ describe("Check component:", () => {
   };
 
   it("basic render", () => {
-    const wrapper = mount(LocalizationProvider({ bundles: [] }, Check(props)));
+    const wrapper = mount(
+      LocalizationProvider({ l10n: new ReactLocalization([]) }, Check(props))
+    );
     expect(wrapper.html()).toMatchSnapshot();
 
     testCheck(wrapper.childAt(0), {
