@@ -2969,6 +2969,7 @@ void gfxFontGroup::InitScriptRun(DrawTarget* aDrawTarget, gfxTextRun* aTextRun,
     const TextRange& range = fontRanges[r];
     uint32_t matchedLength = range.Length();
     RefPtr<gfxFont> matchedFont = range.font;
+    uint32_t contextAfter = aLength - runStart - matchedLength;
     // create the glyph run for this range
     if (matchedFont && mStyle.noFallbackVariantFeatures) {
       // common case - just do glyph layout and record the
@@ -2977,7 +2978,8 @@ void gfxFontGroup::InitScriptRun(DrawTarget* aDrawTarget, gfxTextRun* aTextRun,
                             (matchedLength > 0), range.orientation, isCJK);
       if (!matchedFont->SplitAndInitTextRun(
               aDrawTarget, aTextRun, aString + runStart, aOffset + runStart,
-              matchedLength, aRunScript, mLanguage, range.orientation)) {
+              matchedLength, aRunScript, mLanguage, range.orientation, runStart,
+              contextAfter)) {
         // glyph layout failed! treat as missing glyphs
         matchedFont = nullptr;
       }
@@ -3013,7 +3015,8 @@ void gfxFontGroup::InitScriptRun(DrawTarget* aDrawTarget, gfxTextRun* aTextRun,
                               (matchedLength > 0), range.orientation, isCJK);
         if (!subSuperFont->SplitAndInitTextRun(
                 aDrawTarget, aTextRun, aString + runStart, aOffset + runStart,
-                matchedLength, aRunScript, mLanguage, range.orientation)) {
+                matchedLength, aRunScript, mLanguage, range.orientation,
+                runStart, contextAfter)) {
           // glyph layout failed! treat as missing glyphs
           matchedFont = nullptr;
         }
@@ -3050,7 +3053,8 @@ void gfxFontGroup::InitScriptRun(DrawTarget* aDrawTarget, gfxTextRun* aTextRun,
                               (matchedLength > 0), range.orientation, isCJK);
         if (!matchedFont->SplitAndInitTextRun(
                 aDrawTarget, aTextRun, aString + runStart, aOffset + runStart,
-                matchedLength, aRunScript, mLanguage, range.orientation)) {
+                matchedLength, aRunScript, mLanguage, range.orientation,
+                runStart, contextAfter)) {
           // glyph layout failed! treat as missing glyphs
           matchedFont = nullptr;
         }

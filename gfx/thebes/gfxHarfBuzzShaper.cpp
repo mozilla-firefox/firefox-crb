@@ -1481,13 +1481,18 @@ bool gfxHarfBuzzShaper::ShapeText(const void* aText, TextEncoding aEncoding,
   }
   hb_buffer_set_language(mBuffer, language);
 
-  uint32_t length = aLength;
+  // Any pre-context is added by a separate call so that cluster values stay
+  // relative to aText.
+  auto addText = [&](hb_buffer_t* aBuffer, auto aAddFn, auto aChars) {
+    if (uint32_t before = aParams.mContextBefore) {
+      aAddFn(aBuffer, aChars - before, before, before, 0);
+    }
+    aAddFn(aBuffer, aChars, aLength + aParams.mContextAfter, 0, aLength);
+  };
   if (aEncoding == TextEncoding::Latin1) {
-    hb_buffer_add_latin1(mBuffer, static_cast<const uint8_t*>(aText), length, 0,
-                         length);
+    addText(mBuffer, hb_buffer_add_latin1, static_cast<const uint8_t*>(aText));
   } else {
-    hb_buffer_add_utf16(mBuffer, static_cast<const uint16_t*>(aText), length, 0,
-                        length);
+    addText(mBuffer, hb_buffer_add_utf16, static_cast<const uint16_t*>(aText));
   }
 
   hb_shape(mHBFont, mBuffer, features.Elements(), features.Length());

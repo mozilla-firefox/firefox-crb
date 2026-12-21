@@ -63,6 +63,7 @@ class UnicodeProperties final {
     EastAsianWidth,
     HangulSyllableType,
     IdentifierStatus,
+    JoiningType,
     LineBreak,
     NumericType,
     VerticalOrientation,
@@ -83,6 +84,9 @@ class UnicodeProperties final {
         break;
       case IntProperty::HangulSyllableType:
         prop = UCHAR_HANGUL_SYLLABLE_TYPE;
+        break;
+      case IntProperty::JoiningType:
+        prop = UCHAR_JOINING_TYPE;
         break;
       case IntProperty::LineBreak:
         prop = UCHAR_LINE_BREAK;
