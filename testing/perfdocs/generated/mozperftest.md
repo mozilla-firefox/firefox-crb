@@ -1030,7 +1030,7 @@ This test launches browsertime with the perfStats option (will collect low-overh
 ::::
 
 
-## toolkit/components/ml/tests/browser
+## toolkit/components/ml/tests/browser_perf
 
 Performance tests running through Mochitest for ML Models
 

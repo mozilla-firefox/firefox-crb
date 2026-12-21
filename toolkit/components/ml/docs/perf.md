@@ -12,7 +12,7 @@ Adding a new performance test is done in two steps:
 
 ## Run locally
 
-To test the performance of a model, you can add in the `tests/browser` a new file
+To test the performance of a model, you can add in the `tests/browser_perf` a new file
 with the following structure and adapt it to your needs:
 
 ```javascript
@@ -96,7 +96,7 @@ Checked out revision '2278e76f67ada584cfd3149fd2661dad03674e4d' in '/Users/tarek
 Once done, you should then be able to run it locally with :
 
 ```bash
-MOZ_ML_LOCAL_DIR=~/ml-fetches ./mach perftest toolkit/components/ml/tests/browser/browser_ml_engine_perf.js --mochitest-extra-args=headless
+MOZ_ML_LOCAL_DIR=~/ml-fetches ./mach perftest toolkit/components/ml/tests/browser_perf/browser_ml_engine_perf.js --mochitest-extra-args=headless
 ```
 
 Notice that `MOZ_ML_LOCAL_DIR` is an absolute path to the `root` directory.
@@ -146,7 +146,7 @@ ml-perf-wasm: &ml-perf
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_engine_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_engine_perf.js
 
 ml-perf-native:
     <<: *ml-perf

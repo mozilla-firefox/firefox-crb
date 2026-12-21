@@ -1,7 +1,12 @@
 [DEFAULT]
 support-files = [
-    "head.js",
-    "shared-head.js"
+    "../browser/head.js",
+    "../browser/shared-head.js",
+    # head.js loads these by absolute chrome URL, so they have to be packaged
+    # at their own paths rather than copied in here.
+    "!/toolkit/components/ml/tests/browser/shared-head.js",
+    "!/toolkit/components/ml/tests/browser/data/**",
+    "!/toolkit/components/translations/tests/browser/shared-head.js",
 ]
 prefs = [
     # Ignoring the blocklist is necessary to run tests in CI on old Mesa versions
