@@ -25,6 +25,10 @@ void profiler_unwind_remove_module_macho(const void* unwinder,
                                          const void* base_ptr);
 #  endif
 
+#  if defined(XP_LINUX) || defined(XP_FREEBSD)
+void profiler_unwind_refresh_modules_elf(const void* unwinder);
+#  endif
+
 // `walker` is a walker from profiler_unwind_create_walker, or null to walk
 // with a walker that is made for this walk.
 #  if defined(__aarch64__)
@@ -36,6 +40,13 @@ void profiler_unwind_walk_stack_aarch64(
 #  elif defined(__x86_64__)
 void profiler_unwind_walk_stack_x86_64(
     const void* unwinder, void* walker, uint64_t ip, uint64_t bp,
+    const uint64_t* const sp, const uint64_t* const stack_base,
+    uintptr_t* output_pc_buf, uintptr_t* output_sp_buf, size_t output_buf_len,
+    size_t* output_count);
+#  elif (defined(__riscv) && __riscv_xlen == 64) || defined(__loongarch64) || \
+      defined(__mips64)
+void profiler_unwind_walk_stack_riscv64_loongarch64_mips64(
+    const void* unwinder, void* walker, uint64_t pc, uint64_t ra, uint64_t fp,
     const uint64_t* const sp, const uint64_t* const stack_base,
     uintptr_t* output_pc_buf, uintptr_t* output_sp_buf, size_t output_buf_len,
     size_t* output_count);
@@ -77,11 +88,20 @@ static bool CreateInProcessUnwinder() {
 void EnsureInProcessUnwinder() {
   static const bool sCreated = CreateInProcessUnwinder();
   (void)sCreated;
+  // Fill the module list now, so that backtraces have native frames before
+  // the sampler thread's first refresh.
+  RefreshInProcessUnwinder();
 }
 
 bool RefreshInProcessUnwinder() {
-  // dyld keeps the module list up to date.
-  return sUnwinder != nullptr;
+  void* unwinder = sUnwinder;
+  if (!unwinder) {
+    return false;
+  }
+#  if defined(XP_LINUX) || defined(XP_FREEBSD)
+  profiler_unwind_refresh_modules_elf(unwinder);
+#  endif
+  return true;
 }
 
 /* static */ Maybe<UnwinderWalker> UnwinderWalker::ForCurrentThread() {
@@ -134,6 +154,18 @@ void UnwinderWalker::WalkStackX86_64(/*OUT*/ uintptr_t* aFramePCs,
   profiler_unwind_walk_stack_x86_64(sUnwinder, mWalker, aIP, aBP, aSP,
                                     aStackBase, aFramePCs, aFrameSPs,
                                     aFramesAvail, aFramesUsed);
+}
+#  elif (defined(__riscv) && __riscv_xlen == 64) || defined(__loongarch64) || \
+      defined(__mips64)
+// RUNS IN NO-MALLOC CONTEXT
+void UnwinderWalker::WalkStackRiscv64LoongArch64Mips64(
+    /*OUT*/ uintptr_t* aFramePCs,
+    /*OUT*/ uintptr_t* aFrameSPs,
+    /*OUT*/ size_t* aFramesUsed, size_t aFramesAvail, size_t aPC, size_t aRA,
+    size_t aFP, const uint64_t* aSP, const uint64_t* aStackBase) {
+  profiler_unwind_walk_stack_riscv64_loongarch64_mips64(
+      sUnwinder, mWalker, aPC, aRA, aFP, aSP, aStackBase, aFramePCs, aFrameSPs,
+      aFramesAvail, aFramesUsed);
 }
 #  endif
 
