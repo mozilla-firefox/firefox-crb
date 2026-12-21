@@ -784,7 +784,7 @@ var SidebarController = {
     const launcherEl = this.sidebarContainer;
     const panelEl = this._box;
     const expandOnHoverEnabled = document.documentElement.hasAttribute(
-      "sidebar-expand-on-hover"
+      "sidebar-launcher-overlay"
     );
     if (
       expandOnHoverEnabled ||
@@ -2598,7 +2598,7 @@ var SidebarController = {
         document.documentElement.style.removeProperty(
           "--sidebar-content-separator-color"
         );
-        if (document.documentElement.hasAttribute("sidebar-expand-on-hover")) {
+        if (document.documentElement.hasAttribute("sidebar-launcher-overlay")) {
           this._reconcileHoverState();
         }
       }
@@ -2723,7 +2723,7 @@ var SidebarController = {
 
   refreshLauncherCollapsedWidth() {
     if (
-      !document.documentElement.hasAttribute("sidebar-expand-on-hover") ||
+      !document.documentElement.hasAttribute("sidebar-launcher-overlay") ||
       !this._state
     ) {
       this._launcherCollapsedWidthStale = false;
@@ -2824,15 +2824,29 @@ var SidebarController = {
     );
   },
 
+  /**
+   * sidebar-expand-on-hover follows the sidebar.visibility pref, so tabs keep
+   * their expand on hover look while hovering is suspended, such as when the
+   * toolbar button or a drag expands the launcher. sidebar-launcher-overlay is
+   * only set while hovering expands the launcher over the content.
+   *
+   * @param {boolean} isEnabled - Whether hovering expands the launcher.
+   */
+  _updateExpandOnHoverAttributes(isEnabled) {
+    const rootEl = document.documentElement;
+    rootEl.toggleAttribute("sidebar-launcher-overlay", isEnabled);
+    rootEl.toggleAttribute(
+      "sidebar-expand-on-hover",
+      isEnabled || this.sidebarRevampVisibility === "expand-on-hover"
+    );
+  },
+
   async toggleExpandOnHover(isEnabled, isDragEnded) {
     const toggleID = ++this._expandOnHoverToggleID;
     if (isEnabled) {
       this._updateExpandOnHoverDuration();
     }
-    document.documentElement.toggleAttribute(
-      "sidebar-expand-on-hover",
-      isEnabled
-    );
+    this._updateExpandOnHoverAttributes(isEnabled);
     if (isEnabled) {
       if (!this._state) {
         this._state = new this.SidebarState(this);
@@ -2872,10 +2886,7 @@ var SidebarController = {
       this._state.updateToolsHeight();
     }
 
-    document.documentElement.toggleAttribute(
-      "sidebar-expand-on-hover",
-      isEnabled
-    );
+    this._updateExpandOnHoverAttributes(isEnabled);
   },
 
   /**

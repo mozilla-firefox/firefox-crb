@@ -304,7 +304,7 @@ menuseparator + #sidebar-extensions-separator {
 /* Expand on hover takes its duration from the
  * sidebar.animation.expand-on-hover.duration-ms pref, which defaults to
  * --sidebar-motion-duration-enter. */
-:root[sidebar-expand-on-hover]:active-view-transition-type(launcher-enter, launcher-exit)::view-transition-group(*) {
+:root[sidebar-launcher-overlay]:active-view-transition-type(launcher-enter, launcher-exit)::view-transition-group(*) {
   animation-duration: var(--sidebar-expand-on-hover-duration);
 }
 
@@ -604,7 +604,7 @@ menuseparator + #sidebar-extensions-separator {
 
 /* Expand on hover */
 
-:root[sidebar-expand-on-hover] {
+:root[sidebar-launcher-overlay] {
   #sidebar-container {
     /* The launcher sits on body while collapsed and covers it while expanded,
      * so it has to paint whichever surface body does. Nova hands body the
