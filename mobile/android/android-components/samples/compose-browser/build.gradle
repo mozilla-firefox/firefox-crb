@@ -55,6 +55,7 @@ tasks.matching { it.name.startsWith("explodeAssetSource") }.configureEach { t ->
 }
 
 dependencies {
+    implementation project(':components:browser-chrome')
     implementation project(':components:browser-engine-gecko')
     implementation project(':components:browser-icons')
     implementation project(':components:browser-state')
