@@ -95,8 +95,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
  video/BUILD.gn                                |  4 +-
- webrtc.gni                                    |  7 ++-
- 28 files changed, 270 insertions(+), 79 deletions(-)
+ 27 files changed, 264 insertions(+), 78 deletions(-)
  create mode 100644 api/rtp_sender_setparameters_callback.cc
  create mode 100644 api/rtp_sender_setparameters_callback.h
 
@@ -1215,28 +1214,3 @@ index 46e9c60828..2b4dee4c30 100644
      "../api:scoped_refptr",
      "../api:sequence_checker",
      "../api/adaptation:resource_adaptation_api",
-diff --git a/webrtc.gni b/webrtc.gni
-index 03f665b607..1977e59258 100644
---- a/webrtc.gni
-+++ b/webrtc.gni
-@@ -39,6 +39,11 @@ if (is_mac) {
-   import("//build/config/mac/rules.gni")
- }
- 
-+if (is_android) {
-+  import("//build/config/android/config.gni")
-+  import("//build/config/android/rules.gni")
-+}
-+
- if (is_fuchsia) {
-   import("//build/config/fuchsia/config.gni")
- }
-@@ -1300,7 +1305,7 @@ if (is_mac || is_ios) {
-   }
- }
- 
--if (is_android) {
-+if (is_android && !build_with_mozilla) {
-   template("rtc_android_library") {
-     android_library(target_name) {
-       forward_variables_from(invoker,
