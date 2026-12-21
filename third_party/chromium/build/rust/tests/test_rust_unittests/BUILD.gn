@@ -2,10 +2,10 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/rust/rust_unit_test.gni")
+import("//build/rust/rust_unit_test.gni")
 
 rust_unit_test("test_rust_unittests") {
   sources = [ "main.rs" ]
   crate_root = "main.rs"
-  deps = [ "//chromium/build/rust/tests/test_rust_static_library" ]
+  deps = [ "//build/rust/tests/test_rust_static_library" ]
 }

@@ -208,33 +208,33 @@ if (host_toolchain == "") {
 
   if (host_os == "linux" || host_os == "openbsd") {
     if (target_os != "linux") {
-      host_toolchain = "//chromium/build/toolchain/linux:clang_$host_cpu"
+      host_toolchain = "//build/toolchain/linux:clang_$host_cpu"
     } else if (is_clang) {
-      host_toolchain = "//chromium/build/toolchain/linux:clang_$host_cpu"
+      host_toolchain = "//build/toolchain/linux:clang_$host_cpu"
     } else {
-      host_toolchain = "//chromium/build/toolchain/linux:$host_cpu"
+      host_toolchain = "//build/toolchain/linux:$host_cpu"
     }
   } else if (host_os == "mac") {
-    host_toolchain = "//chromium/build/toolchain/mac:clang_$host_cpu"
+    host_toolchain = "//build/toolchain/mac:clang_$host_cpu"
   } else if (host_os == "win") {
     # On Windows always use the target CPU for host builds for x86/x64. On the
     # configurations we support this will always work and it saves build steps.
     # Windows ARM64 targets require an x64 host for cross build.
     if (target_cpu == "x86" || target_cpu == "x64") {
       if (is_clang) {
-        host_toolchain = "//chromium/build/toolchain/win:win_clang_$target_cpu"
+        host_toolchain = "//build/toolchain/win:win_clang_$target_cpu"
       } else {
-        host_toolchain = "//chromium/build/toolchain/win:$target_cpu"
+        host_toolchain = "//build/toolchain/win:$target_cpu"
       }
     } else if (is_clang) {
-      host_toolchain = "//chromium/build/toolchain/win:win_clang_$host_cpu"
+      host_toolchain = "//build/toolchain/win:win_clang_$host_cpu"
     } else {
-      host_toolchain = "//chromium/build/toolchain/win:$host_cpu"
+      host_toolchain = "//build/toolchain/win:$host_cpu"
     }
   } else if (host_os == "aix") {
-    host_toolchain = "//chromium/build/toolchain/aix:$host_cpu"
+    host_toolchain = "//build/toolchain/aix:$host_cpu"
   } else if (host_os == "zos") {
-    host_toolchain = "//chromium/build/toolchain/zos:$host_cpu"
+    host_toolchain = "//build/toolchain/zos:$host_cpu"
   } else {
     assert(false, "Unsupported host_os: $host_os")
   }
@@ -245,40 +245,40 @@ _default_toolchain = ""
 if (target_os == "android") {
   # Targeting android on Mac is best-effort and not guaranteed to work.
   #assert(host_os == "linux", "Android builds are only supported on Linux.")
-  _default_toolchain = "//chromium/build/toolchain/android:android_clang_$target_cpu"
+  _default_toolchain = "//build/toolchain/android:android_clang_$target_cpu"
 } else if (target_os == "chromeos" || target_os == "linux" || target_os == "openbsd") {
   # See comments in build/toolchain/cros/BUILD.gn about board compiles.
   if (is_clang) {
-    _default_toolchain = "//chromium/build/toolchain/linux:clang_$target_cpu"
+    _default_toolchain = "//build/toolchain/linux:clang_$target_cpu"
   } else {
-    _default_toolchain = "//chromium/build/toolchain/linux:$target_cpu"
+    _default_toolchain = "//build/toolchain/linux:$target_cpu"
   }
 } else if (target_os == "fuchsia") {
-  _default_toolchain = "//chromium/build/toolchain/fuchsia:$target_cpu"
+  _default_toolchain = "//build/toolchain/fuchsia:$target_cpu"
 } else if (target_os == "ios") {
-  _default_toolchain = "//chromium/build/toolchain/ios:ios_clang_$target_cpu"
+  _default_toolchain = "//build/toolchain/ios:ios_clang_$target_cpu"
 } else if (target_os == "mac") {
   #assert(host_os == "mac" || host_os == "linux",
   #       "Mac cross-compiles are unsupported.")
-  _default_toolchain = "//chromium/build/toolchain/mac:clang_$target_cpu"
+  _default_toolchain = "//build/toolchain/mac:clang_$target_cpu"
 } else if (target_os == "win") {
   # On Windows, we use the same toolchain for host and target by default.
   # Beware, win cross builds have some caveats, see docs/win_cross.md
   if (is_clang) {
-    _default_toolchain = "//chromium/build/toolchain/win:win_clang_$target_cpu"
+    _default_toolchain = "//build/toolchain/win:win_clang_$target_cpu"
   } else {
-    _default_toolchain = "//chromium/build/toolchain/win:$target_cpu"
+    _default_toolchain = "//build/toolchain/win:$target_cpu"
   }
 } else if (target_os == "winuwp") {
   # Only target WinUWP on for a Windows store application and only
   # x86, x64 and arm are supported target CPUs.
   assert(target_cpu == "x86" || target_cpu == "x64" || target_cpu == "arm" ||
          target_cpu == "arm64")
-  _default_toolchain = "//chromium/build/toolchain/win:uwp_$target_cpu"
+  _default_toolchain = "//build/toolchain/win:uwp_$target_cpu"
 } else if (target_os == "aix") {
-  _default_toolchain = "//chromium/build/toolchain/aix:$target_cpu"
+  _default_toolchain = "//build/toolchain/aix:$target_cpu"
 } else if (target_os == "zos") {
-  _default_toolchain = "//chromium/build/toolchain/zos:$target_cpu"
+  _default_toolchain = "//build/toolchain/zos:$target_cpu"
 } else {
   assert(false, "Unsupported target_os: $target_os")
 }
@@ -343,77 +343,77 @@ is_posix = !is_win && !is_fuchsia
 
 # Holds all configs used for running the compiler.
 default_compiler_configs = [
-  "//chromium/build/config:feature_flags",
-  "//chromium/build/config/compiler:afdo",
-  "//chromium/build/config/compiler:afdo_optimize_size",
-  "//chromium/build/config/compiler:cet_shadow_stack",
-  "//chromium/build/config/compiler:chromium_code",
-  "//chromium/build/config/compiler:compiler",
-  "//chromium/build/config/compiler:compiler_arm_fpu",
-  "//chromium/build/config/compiler:compiler_arm_thumb",
-  "//chromium/build/config/compiler:default_include_dirs",
-  "//chromium/build/config/compiler:default_init_stack_vars",
-  "//chromium/build/config/compiler:default_optimization",
-  "//chromium/build/config/compiler:default_stack_frames",
-  "//chromium/build/config/compiler:default_symbols",
-  "//chromium/build/config/compiler:disallow_unstable_features",
-  "//chromium/build/config/compiler:libcxx_hardening",
-  "//chromium/build/config/compiler:libcxx_module",
-  "//chromium/build/config/compiler:no_exceptions",
-  "//chromium/build/config/compiler:no_rtti",
-  "//chromium/build/config/compiler:no_unresolved_symbols",
-  "//chromium/build/config/compiler:runtime_library",
-  "//chromium/build/config/compiler:thin_archive",
-  "//chromium/build/config/compiler:thinlto_optimize_default",
-  "//chromium/build/config/compiler/pgo:default_pgo_flags",
-  "//chromium/build/config/coverage:default_coverage",
-  "//chromium/build/config/sanitizers:default_sanitizer_flags",
+  "//build/config:feature_flags",
+  "//build/config/compiler:afdo",
+  "//build/config/compiler:afdo_optimize_size",
+  "//build/config/compiler:cet_shadow_stack",
+  "//build/config/compiler:chromium_code",
+  "//build/config/compiler:compiler",
+  "//build/config/compiler:compiler_arm_fpu",
+  "//build/config/compiler:compiler_arm_thumb",
+  "//build/config/compiler:default_include_dirs",
+  "//build/config/compiler:default_init_stack_vars",
+  "//build/config/compiler:default_optimization",
+  "//build/config/compiler:default_stack_frames",
+  "//build/config/compiler:default_symbols",
+  "//build/config/compiler:disallow_unstable_features",
+  "//build/config/compiler:libcxx_hardening",
+  "//build/config/compiler:libcxx_module",
+  "//build/config/compiler:no_exceptions",
+  "//build/config/compiler:no_rtti",
+  "//build/config/compiler:no_unresolved_symbols",
+  "//build/config/compiler:runtime_library",
+  "//build/config/compiler:thin_archive",
+  "//build/config/compiler:thinlto_optimize_default",
+  "//build/config/compiler/pgo:default_pgo_flags",
+  "//build/config/coverage:default_coverage",
+  "//build/config/sanitizers:default_sanitizer_flags",
 ]
 
 if (is_win) {
   default_compiler_configs += [
-    "//chromium/build/config/win:default_cfg_compiler",
-    "//chromium/build/config/win:default_crt",
-    "//chromium/build/config/win:lean_and_mean",
-    "//chromium/build/config/win:nominmax",
-    "//chromium/build/config/win:unicode",
-    "//chromium/build/config/win:winver",
+    "//build/config/win:default_cfg_compiler",
+    "//build/config/win:default_crt",
+    "//build/config/win:lean_and_mean",
+    "//build/config/win:nominmax",
+    "//build/config/win:unicode",
+    "//build/config/win:winver",
   ]
 }
 
 if (is_apple) {
-  default_compiler_configs += [ "//chromium/build/config/compiler:enable_arc" ]
+  default_compiler_configs += [ "//build/config/compiler:enable_arc" ]
 }
 
 if (is_posix) {
   if (current_os != "aix") {
     default_compiler_configs +=
-        [ "//chromium/build/config/gcc:symbol_visibility_hidden" ]
+        [ "//build/config/gcc:symbol_visibility_hidden" ]
   }
 }
 
 if (is_fuchsia) {
-  default_compiler_configs += [ "//chromium/build/config/gcc:symbol_visibility_hidden" ]
+  default_compiler_configs += [ "//build/config/gcc:symbol_visibility_hidden" ]
 }
 
 if (is_android) {
   default_compiler_configs +=
-      [ "//chromium/build/config/android:default_orderfile_instrumentation" ]
+      [ "//build/config/android:default_orderfile_instrumentation" ]
 }
 
 if (is_clang && !is_nacl) {
   default_compiler_configs += [
-    "//chromium/build/config/clang:extra_warnings",
-    "//chromium/build/config/clang:find_bad_constructs",
-    "//chromium/build/config/clang:unsafe_buffers",
+    "//build/config/clang:extra_warnings",
+    "//build/config/clang:find_bad_constructs",
+    "//build/config/clang:unsafe_buffers",
   ]
 }
 
 # Debug/release-related defines.
 if (is_debug) {
-  default_compiler_configs += [ "//chromium/build/config:debug" ]
+  default_compiler_configs += [ "//build/config:debug" ]
 } else {
-  default_compiler_configs += [ "//chromium/build/config:release" ]
+  default_compiler_configs += [ "//build/config:release" ]
 }
 
 # Static libraries and source sets use only the compiler ones.
@@ -433,29 +433,29 @@ if (is_win) {
   # Many targets remove these configs, so they are not contained within
   # //build/config:executable_config for easy removal.
   _linker_configs = [
-    "//chromium/build/config/win:default_incremental_linking",
+    "//build/config/win:default_incremental_linking",
 
     # Default to console-mode apps. Most of our targets are tests and such
     # that shouldn't use the windows subsystem.
-    "//chromium/build/config/win:console",
+    "//build/config/win:console",
   ]
 } else if (is_apple) {
-  _linker_configs = [ "//chromium/build/config/apple:strip_all" ]
+  _linker_configs = [ "//build/config/apple:strip_all" ]
 } else {
   _linker_configs = []
 }
 
 # Executable defaults.
 default_executable_configs = default_compiler_configs + [
-                               "//chromium/build/config/compiler:export_dynamic",
-                               "//chromium/build/config:default_libs",
-                               "//chromium/build/config:executable_config",
+                               "//build/config/compiler:export_dynamic",
+                               "//build/config:default_libs",
+                               "//build/config:executable_config",
                              ] + _linker_configs
 
 if (is_win) {
   # Turn on linker CFI for executables, and position it so it can be removed
   # if needed.
-  default_executable_configs += [ "//chromium/build/config/win:cfi_linker" ]
+  default_executable_configs += [ "//build/config/win:cfi_linker" ]
 }
 if (is_fuchsia) {
   # Sometimes executables are linked by rustc passing a command line to
@@ -463,7 +463,7 @@ if (is_fuchsia) {
   # resulting (fatal) warning. Unfortunately there's no way to do this only
   # for binaries linked by rustc; gn does not make the distinction.
   default_executable_configs +=
-      [ "//chromium/build/config/fuchsia:rustc_no_pie_warning" ]
+      [ "//build/config/fuchsia:rustc_no_pie_warning" ]
 }
 
 set_defaults("executable") {
@@ -473,19 +473,19 @@ set_defaults("executable") {
 # Shared library and loadable module defaults (also for components in component
 # mode).
 default_shared_library_configs = default_compiler_configs + [
-                                   "//chromium/build/config:default_libs",
-                                   "//chromium/build/config:shared_library_config",
+                                   "//build/config:default_libs",
+                                   "//build/config:shared_library_config",
                                  ] + _linker_configs
 if (is_win) {
   # Turn on linker CFI for DLLs, and position it so it can be removed if needed.
-  default_shared_library_configs += [ "//chromium/build/config/win:cfi_linker" ]
+  default_shared_library_configs += [ "//build/config/win:cfi_linker" ]
 }
 
 if (is_android) {
   # Strip native JNI exports from shared libraries by default. Binaries that
   # want this can remove this config.
   default_shared_library_configs +=
-      [ "//chromium/build/config/android:hide_all_but_jni_onload" ]
+      [ "//build/config/android:hide_all_but_jni_onload" ]
 }
 if (is_fuchsia) {
   # Sometimes shared libraries are linked by rustc passing a command line to
@@ -493,7 +493,7 @@ if (is_fuchsia) {
   # resulting (fatal) warning. Unfortunately there's no way to do this only
   # for binaries linked by rustc; gn does not make the distinction.
   default_shared_library_configs +=
-      [ "//chromium/build/config/fuchsia:rustc_no_pie_warning" ]
+      [ "//build/config/fuchsia:rustc_no_pie_warning" ]
 }
 set_defaults("shared_library") {
   configs = default_shared_library_configs
@@ -503,20 +503,20 @@ set_defaults("loadable_module") {
 
   # loadable_modules are generally used by other libs, not just via JNI.
   if (is_android) {
-    configs -= [ "//chromium/build/config/android:hide_all_but_jni_onload" ]
+    configs -= [ "//build/config/android:hide_all_but_jni_onload" ]
   }
 }
 
 default_rust_proc_macro_configs =
-    default_shared_library_configs + [ "//chromium/build/rust:proc_macro_extern" ] +
+    default_shared_library_configs + [ "//build/rust:proc_macro_extern" ] +
     # Rust proc macros don't support (Thin)LTO, so always remove it.
     [
-      "//chromium/build/config/compiler:thinlto_optimize_default",
-      "//chromium/build/config/compiler:thinlto_optimize_max",
+      "//build/config/compiler:thinlto_optimize_default",
+      "//build/config/compiler:thinlto_optimize_max",
     ] -
     [
-      "//chromium/build/config/compiler:thinlto_optimize_default",
-      "//chromium/build/config/compiler:thinlto_optimize_max",
+      "//build/config/compiler:thinlto_optimize_default",
+      "//build/config/compiler:thinlto_optimize_max",
     ]
 
 set_defaults("rust_proc_macro") {
@@ -607,8 +607,8 @@ foreach(_target_type,
 # Variables
 #   no_default_deps: If true, no standard dependencies will be added.
 #       Targets that set this usually also want to remove
-#       "//chromium/build/config/compiler:runtime_library" from configs (to remove
-#       its subconfig "//chromium/build/config/c++:runtime_library").
+#       "//build/config/compiler:runtime_library" from configs (to remove
+#       its subconfig "//build/config/c++:runtime_library").
 #   use_libcxx_modules: If true, libc++'s modules are added to deps.
 #       This is true by default.
 foreach(_target_type,
@@ -662,7 +662,7 @@ foreach(_target_type,
         # //build/config:shared_library_deps
         # (This explicit list is so that grepping for these configs finds where
         # they are used.)
-        deps += [ "//chromium/build/config:${_target_type}_deps" ]
+        deps += [ "//build/config:${_target_type}_deps" ]
       }
 
       if (is_clang && (!defined(invoker.use_libcxx_modules) ||
@@ -783,12 +783,12 @@ if (is_component_build) {
   default_component_configs = default_shared_library_configs
   if (is_android) {
     default_component_configs -=
-        [ "//chromium/build/config/android:hide_all_but_jni_onload" ]
+        [ "//build/config/android:hide_all_but_jni_onload" ]
   }
   if (is_win) {
     # We don't want component dlls to statically load OS dlls that aren't
     # loaded normally.
-    default_component_configs += [ "//chromium/build/config/win:delayloads" ]
+    default_component_configs += [ "//build/config/win:delayloads" ]
   }
 } else {
   default_component_configs = default_compiler_configs
