@@ -166,6 +166,8 @@ skip-if = [
 
 ["browser_findbar_marks.js"]
 
+["browser_findbar_rapid_find_again.js"]
+
 ["browser_input_picker_color_scheme.js"]
 
 ["browser_isSynthetic.js"]
