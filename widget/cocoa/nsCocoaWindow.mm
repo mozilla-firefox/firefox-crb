@@ -2935,6 +2935,12 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
     // There is case that mouseUp event will be fired right after DnD on macOS.
     // As mPerformedDrag will be YES at end of DnD processing, ignore this
     // mouseUp event fired right after DnD.
+    if (mGeckoChild && mBlockedLastMouseDown) {
+      if (nsIRollupListener* rollupListener =
+              nsIWidget::GetActiveRollupListener()) {
+        rollupListener->OnRollupBlockedMouseUp();
+      }
+    }
     return;
   }
 
