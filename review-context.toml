@@ -296,3 +296,18 @@ when = { any_file = { include = [
 load = [
   { type = "file", path = ".agents/skills/typescript-verify-patch/SKILL.md" },
 ]
+
+[[rules]]
+name = "Web progress listeners"
+description = "Flag a new addProgressListener() call on a web progress or <browser> whose listener nothing holds strongly until its last expected notification, and one that could use the tabbrowser progress listener APIs or a BrowserTestUtils helper instead."
+when = { any_file = { exclude = [
+  "third_party/**",
+], ext = [
+  ".js",
+  ".mjs",
+  ".html",
+  ".xhtml",
+], diff_regex = "addProgressListener\\(", side = "new" } }
+load = [
+  { type = "file", path = "uriloader/docs/web-progress-listeners.md" },
+]

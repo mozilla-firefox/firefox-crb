@@ -6,5 +6,6 @@ This covers how files requested for display are loaded.
 :maxdepth: 2
 
 uriloader
+web-progress-listeners
 exthandler/index
 ```
