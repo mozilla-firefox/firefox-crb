@@ -1,4 +1,4 @@
-# Smart Window get_page_content tool failure and page metadata tests.
+# Smart Window get_page_content tool tests: reading pages, read failures and page metadata.
 [DEFAULT]
 support-files = [
   "head.js",
@@ -8,5 +8,7 @@ support-files = [
 ["browser_get_page_content_errors.js"]
 
 ["browser_get_page_content_metadata.js"]
+
+["browser_get_page_content_summarize_active_tab.js"]
 
 ["browser_smartwindow_get_page_content_timeout.js"]
