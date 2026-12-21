@@ -439,7 +439,7 @@ def process_gn_config(  # noqa: PLR0912, PLR0915
         if idx == -1:
             return arg
         prefix, path = arg[:idx], arg[idx:]
-        path = mozpath.normpath(mozpath.join(str(gn_config_dir), path))
+        path = mozpath.normsep(os.path.realpath(mozpath.join(str(gn_config_dir), path)))
         if not os.path.exists(path) or not mozpath.basedir(path, [str(topsrcdir)]):
             return arg
 
@@ -455,7 +455,7 @@ def process_gn_config(  # noqa: PLR0912, PLR0915
     # path, e.g. prefixed with "/" to denote topsrcdir-relative, or "!/" to
     # denote objdir-relative.
     def encode_response_file_content_path(path):
-        path = mozpath.normpath(mozpath.join(str(gn_config_dir), path))
+        path = mozpath.normsep(os.path.realpath(mozpath.join(str(gn_config_dir), path)))
         if mozpath.basedir(path, [str(topsrcdir)]):
             return "/" + mozpath.relpath(path, str(topsrcdir))
         if mozpath.basedir(path, [str(gn_config_dir)]):
@@ -1064,6 +1064,26 @@ def write_mozbuild_files(
                 os.unlink(file)
 
 
+def create_overlay_root(build_root_dir, build_root_overlay, overlay_dir):
+    """Populate overlay_dir with symlinks to every entry of build_root_dir,
+    plus the extra entries of build_root_overlay, which maps a name in the
+    GN root to a path relative to build_root_dir. This lets upstream GN files
+    refer to e.g. "//build/..." when that directory lives elsewhere in-tree.
+    """
+    for entry in build_root_dir.iterdir():
+        (overlay_dir / entry.name).symlink_to(entry)
+    for name, target in build_root_overlay.items():
+        link = overlay_dir / name
+        if link.is_symlink():
+            raise Exception(
+                f'build_root_overlay entry "{name}" already exists in {build_root_dir}'
+            )
+        target_path = build_root_dir / target
+        if not target_path.exists():
+            raise Exception(f'build_root_overlay target "{target_path}" does not exist')
+        link.symlink_to(target_path)
+
+
 def generate_gn_config(  # noqa: PLR0913
     topsrcdir,
     build_root_dir,
@@ -1077,6 +1097,7 @@ def generate_gn_config(  # noqa: PLR0913
     mozilla_flags,
     mozilla_add_override_dir,
     moz_config_gn_args,
+    build_root_overlay,
 ):
     def str_for_arg(v):
         if v in (True, False):
@@ -1113,12 +1134,16 @@ def generate_gn_config(  # noqa: PLR0913
         gn_input_variables["target_os"] = "mac"
 
     gn_args = f"--args={' '.join([f'{k}={str_for_arg(v)}' for k, v in gn_input_variables.items()])}"
-    with tempfile.TemporaryDirectory() as tempdir:
+    with tempfile.TemporaryDirectory() as tempdir, tempfile.TemporaryDirectory() as overlay_tempdir:
         # On Mac, `tempdir` starts with /var which is a symlink to /private/var.
         # We resolve the symlinks in `tempdir` here so later usage with
         # relpath() does not lead to unexpected results, should it be used
         # together with another path that has symlinks resolved.
         resolved_tempdir = Path(tempdir).resolve()
+        gn_root_dir = build_root_dir
+        if build_root_overlay:
+            gn_root_dir = Path(overlay_tempdir).resolve()
+            create_overlay_root(build_root_dir, build_root_overlay, gn_root_dir)
         gen_args = [
             gn_binary,
             "gen",
@@ -1129,7 +1154,7 @@ def generate_gn_config(  # noqa: PLR0913
             f"--dotfile={target_dir}/.gn",
         ]
         print(f'Running "{" ".join(gen_args)}"', file=sys.stderr)
-        subprocess.check_call(gen_args, cwd=build_root_dir, stderr=subprocess.STDOUT)
+        subprocess.check_call(gen_args, cwd=gn_root_dir, stderr=subprocess.STDOUT)
 
         gn_config_file = resolved_tempdir / "project.json"
         with open(gn_config_file) as fh:
@@ -1146,6 +1171,10 @@ def generate_gn_config(  # noqa: PLR0913
                 gn_target,
                 moz_config_gn_args,
             )
+            # gn resolves the dotfile through the overlay's symlinks, which
+            # puts it outside the GN root and drops it from gen_input_files.
+            if build_root_overlay and "//.gn" not in gn_config["gen_input_files"]:
+                gn_config["gen_input_files"].append("//.gn")
             mozbuild_result = process_gn_config(
                 gn_config,
                 resolved_tempdir,
@@ -1229,6 +1258,7 @@ def generate_gn_configs(topsrcdir, config):
                 config["mozilla_flags"],
                 config["mozilla_add_override_dir"],
                 moz_config_gn_args,
+                config.get("build_root_overlay", {}),
             ): vars
             for vars in vars_set
         }
