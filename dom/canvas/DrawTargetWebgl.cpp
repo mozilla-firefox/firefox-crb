@@ -3240,6 +3240,119 @@ void SharedContextWebgl::DrawTriangles(const PathVertexRange& aRange) {
                               GLsizei(aRange.mLength), 1);
 }
 
+bool SharedContextWebgl::CanBatchLine(const Pattern& aPattern,
+                                      const DrawOptions& aOptions) {
+  if (!StaticPrefs::gfx_canvas_accelerated_batch_lines()) {
+    return false;
+  }
+  if (!mLineProgramInit) {
+    mLineProgramInit = true;
+    CreateLineProgram();
+  }
+  return mLineProgram && aPattern.GetType() == PatternType::COLOR &&
+         aOptions.mCompositionOp == CompositionOp::OP_OVER &&
+         SupportsDrawOptions(aOptions) == SupportsDrawOptionsStatus::Yes &&
+         !RequiresMultiStageBlend(aOptions);
+}
+
+bool SharedContextWebgl::BatchLine(const Matrix& aRectXform,
+                                   const Pattern& aPattern,
+                                   const DrawOptions& aOptions) {
+  if (!CanBatchLine(aPattern, aOptions)) {
+    return false;
+  }
+  if (mClipRect.IsEmpty()) {
+    return true;
+  }
+  Matrix rectXform = mCurrentTarget->GetTransform();
+  rectXform.PreMultiply(aRectXform);
+  DeviceColor color = PremultiplyColor(
+      static_cast<const ColorPattern&>(aPattern).mColor, aOptions.mAlpha);
+  if (color.a == 1.0f && !HasClipMask() &&
+      mClipAARect.IsEqualEdges(Rect(mClipRect))) {
+    // Large opaque rectangles are drawn as scissored clears instead.
+    if (Maybe<IntRect> intRect =
+            IsAlignedRect(true, rectXform, Rect(0, 0, 1, 1))) {
+      if (intRect->Area() >=
+          (mViewportSize.width / 2) * (mViewportSize.height / 2)) {
+        return false;
+      }
+    }
+  }
+  if (!mTargetHandle && !mCurrentTarget->MarkChanged()) {
+    return false;
+  }
+  // Lines bypass DrawRectAccel, which otherwise counts uncached draws for the
+  // usage profile.
+  mCurrentTarget->mProfile.OnUncachedDraw();
+  mLineBatch.push_back({{rectXform._11, rectXform._12, rectXform._21,
+                         rectXform._22, rectXform._31, rectXform._32},
+                        {color.b, color.g, color.r, color.a}});
+  if (mLineBatch.size() >= kMaxLineBatch) {
+    FlushLineBatchImpl();
+  }
+  return true;
+}
+
+void SharedContextWebgl::FlushLineBatchImpl() {
+  size_t count = mLineBatch.size();
+  if (!count) {
+    return;
+  }
+  if (!mWebgl || mWebgl->IsContextLost() || !mCurrentTarget || !mLineProgram) {
+    mLineBatch.clear();
+    return;
+  }
+  if (!mClipRect.Contains(IntRect(IntPoint(), mViewportSize))) {
+    EnableScissor(mClipRect);
+  } else {
+    DisableScissor();
+  }
+  SetBlendState(CompositionOp::OP_OVER);
+
+  if (count < kMinInstancedLines) {
+    DrawLinesIndividually();
+  } else {
+    DrawLinesInstanced();
+  }
+  mLineBatch.clear();
+}
+
+void SharedContextWebgl::DrawLinesIndividually() {
+  SetSolidColorProgram();
+  for (const LineInstance& line : mLineBatch) {
+    SetSolidColorUniforms(line.mTransform, line.mColor, true);
+    DrawQuad();
+  }
+}
+
+void SharedContextWebgl::DrawLinesInstanced() {
+  SetProgram(mLineProgram);
+
+  Array<float, 2> viewportData = {float(mViewportSize.width),
+                                  float(mViewportSize.height)};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC2, mLineProgramViewport, viewportData,
+                   mLineProgramUniformState.mViewport);
+  Array<float, 4> clipData = {mClipAARect.x - 0.5f, mClipAARect.y - 0.5f,
+                              mClipAARect.XMost() + 0.5f,
+                              mClipAARect.YMost() + 0.5f};
+  MaybeUniformData(LOCAL_GL_FLOAT_VEC4, mLineProgramClipBounds, clipData,
+                   mLineProgramUniformState.mClipBounds);
+
+  size_t count = mLineBatch.size();
+  mWebgl->BindVertexArray(mLineVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, mLineInstanceBuffer.get());
+  // Reallocate the buffer so the GPU does not stall on one still in use.
+  mWebgl->UninitializedBufferData_SizeOnly(LOCAL_GL_ARRAY_BUFFER,
+                                           kMaxLineBatch * sizeof(LineInstance),
+                                           LOCAL_GL_DYNAMIC_DRAW);
+  mWebgl->BufferSubData(LOCAL_GL_ARRAY_BUFFER, 0, count * sizeof(LineInstance),
+                        (const uint8_t*)mLineBatch.data());
+  mWebgl->DrawArraysInstanced(LOCAL_GL_TRIANGLE_FAN, 0, 4, GLsizei(count));
+  mWebgl->BindVertexArray(mPathVertexArray.get());
+  mWebgl->BindBuffer(LOCAL_GL_ARRAY_BUFFER, mPathVertexBuffer.get());
+}
+
 // Common rectangle and pattern drawing function shared by many DrawTarget
 // commands. If aMaskColor is specified, the provided surface pattern will be
 // treated as a mask. If aHandle is specified, then the surface pattern's
