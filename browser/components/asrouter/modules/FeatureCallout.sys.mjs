@@ -165,6 +165,30 @@ export class FeatureCallout {
   }
 
   /**
+   * Get the horizontal distance from the inline-end edge of an input element
+   * to the end of its visible text, clamped to the input's bounds.
+   *
+   * @param {HTMLInputElement} input
+   * @returns {number | null} A negative or zero offset in pixels, or null if
+   *   the text can't be measured.
+   */
+  _getTextEndOffset(input) {
+    const textNode = input?.editor?.rootElement?.firstChild;
+    if (!textNode) {
+      return null;
+    }
+    const range = this.doc.createRange();
+    range.selectNodeContents(textNode);
+    const textRect = range.getBoundingClientRect();
+    const inputRect = input.getBoundingClientRect();
+    const textEnd = Math.min(
+      Math.max(textRect.right, inputRect.left),
+      inputRect.right
+    );
+    return textEnd - inputRect.right;
+  }
+
+  /**
    * Close the tour when the urlbar is opened in the chrome. Set up by
    * gURLBar.controller.addListener in _addPanelConflictListeners.
    */
@@ -697,6 +721,12 @@ export class FeatureCallout {
    *   [open] style. Buttons do, for example. It's usually similar to :active.
    * @property {number} [arrow_width] The desired width of the arrow in a number
    *   of pixels. 33.94113 by default (this corresponds to 24px edges).
+   * @property {boolean} [align_to_text_end] For panel callouts anchored to an
+   *   input, shift the panel horizontally by the distance between the input's
+   *   inline-end edge and the end of its text. Intended for use with an
+   *   anchor_attachment on the right edge, e.g. "rightcenter". Doesn't work
+   *   with a callout_attachment of "topcenter" or "bottomcenter", since panels
+   *   ignore the horizontal offset for those.
    * @property {AutoFocusOptions} [autofocus] Options for the optional autofocus
    *   feature. Typically omitted, but if provided, an element inside the
    *   callout will be automatically focused when the callout appears.
@@ -2215,9 +2245,13 @@ export class FeatureCallout {
             }
             const {
               panel_position_string: position,
-              offset_x: x,
+              offset_x,
               offset_y: y,
             } = anchor.panel_position;
+            let x = offset_x;
+            if (anchor.align_to_text_end) {
+              x = (x ?? 0) + (this._getTextEndOffset(anchor.element) ?? 0);
+            }
             this._container.addEventListener("popupshown", onRender, {
               once: true,
             });
