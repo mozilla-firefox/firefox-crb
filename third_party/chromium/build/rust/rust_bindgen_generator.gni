@@ -2,13 +2,13 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sysroot.gni")
-import("//chromium/build/rust/rust_static_library.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/rust.gni")
+import("//build/config/sysroot.gni")
+import("//build/rust/rust_static_library.gni")
 
 if (is_win) {
-  import("//chromium/build/toolchain/win/win_toolchain_data.gni")
+  import("//build/toolchain/win/win_toolchain_data.gni")
 }
 
 _bindgen_path = "${rust_bindgen_root}/bin/bindgen"
@@ -130,12 +130,12 @@ template("rust_bindgen_generator") {
 
     output_file = "$output_dir/${output_name}.rs"
 
-    script = rebase_path("//chromium/build/rust/run_bindgen.py")
+    script = rebase_path("//build/rust/run_bindgen.py")
     inputs = [
       _bindgen_path,
-      "//chromium/build/action_helpers.py",
-      "//chromium/build/gn_helpers.py",
-      "//chromium/build/rust/filter_clang_args.py",
+      "//build/action_helpers.py",
+      "//build/gn_helpers.py",
+      "//build/rust/filter_clang_args.py",
     ]
 
     depfile = "$target_out_dir/${target_name}.d"
