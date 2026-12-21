@@ -30,7 +30,8 @@ namespace mozilla::profiler {
 void EnsureInProcessUnwinder();
 
 // Brings the module list up to date on platforms without load and unload
-// notifications. Returns false if there is no unwinder.
+// notifications, and adds SpiderMonkey's JIT code range once the JS engine
+// has reserved it. Returns false if there is no unwinder.
 //
 // Don't call it while a thread is suspended for sampling, or from inside
 // dlopen or dlclose: on Linux it takes the dynamic linker's lock and
