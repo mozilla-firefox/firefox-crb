@@ -45,7 +45,7 @@ template("generate_wrapper") {
     if (defined(invoker.generator_script)) {
       script = invoker.generator_script
     } else {
-      script = "//chromium/build/util/generate_wrapper.py"
+      script = "//build/util/generate_wrapper.py"
     }
     _wrapper_script = invoker.wrapper_script
     if (is_win) {
