@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/apple/symbols.gni")
+import("//build/config/apple/symbols.gni")
 
 # The ldflags referenced below are handled by
 # //build/toolchain/apple/linker_driver.py.
