@@ -87,6 +87,7 @@ support-files = [
   "bug1132395_sharedWorker.js",
   "bug1132924_worker.js",
   "empty.html",
+  "empty_worker.js",
   "referrer.sjs",
   "referrer_test_server.sjs",
   "sharedWorker_ports.js",
@@ -369,6 +370,8 @@ skip-if = [
 support-files = [
   "warning_reporter_worker.js",
 ]
+
+["test_worker_constructor_discarded_window.html"]
 
 ["test_worker_in_background.html"]
 run-if = [

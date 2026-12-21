@@ -1,0 +1,65 @@
+<!--
+  Any copyright is dedicated to the Public Domain.
+  http://creativecommons.org/publicdomain/zero/1.0/
+-->
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Bug 2034489 - Worker constructors from a no longer current window throw</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script class="testbody" type="text/javascript">
+const WORKER_URL = "empty_worker.js";
+
+function loadFrame(iframe, src) {
+  return new Promise(resolve => {
+    iframe.addEventListener("load", resolve, { once: true });
+    iframe.src = src;
+  });
+}
+
+add_task(async function test_constructors_from_previous_window() {
+  const iframe = document.createElement("iframe");
+  document.body.appendChild(iframe);
+  await loadFrame(iframe, "empty.html");
+
+  const oldWindow = iframe.contentWindow;
+  const OldWorker = oldWindow.Worker;
+  const OldSharedWorker = oldWindow.SharedWorker;
+
+  const worker = new OldWorker(WORKER_URL);
+  ok(worker, "Worker can be created while the window is current");
+  worker.terminate();
+
+  const sharedWorker = new OldSharedWorker(WORKER_URL);
+  ok(sharedWorker, "SharedWorker can be created while the window is current");
+  sharedWorker.port.close();
+
+  await loadFrame(iframe, "empty.html?navigated");
+
+  for (const [name, Ctor] of [
+    ["Worker", OldWorker],
+    ["SharedWorker", OldSharedWorker],
+  ]) {
+    let error = null;
+    try {
+      new Ctor(WORKER_URL);
+    } catch (e) {
+      error = e;
+    }
+    ok(error, `${name} constructor of a previous window throws`);
+    is(error?.name, "InvalidStateError", `${name} throws InvalidStateError`);
+    is(
+      error?.message,
+      `${name} constructor: Cannot create worker for a going to be discarded document`,
+      `${name} is rejected because the window is no longer current`
+    );
+  }
+
+  iframe.remove();
+});
+</script>
+</body>
+</html>
