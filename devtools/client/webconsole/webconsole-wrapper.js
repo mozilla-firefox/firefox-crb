@@ -60,7 +60,7 @@ loader.lazyGetter(this, "L10N", function () {
 // Only Browser Console needs Fluent bundles at the moment
 loader.lazyRequireGetter(
   this,
-  "FluentL10n",
+  ["getFluentBundles", "ReactLocalization"],
   "resource://devtools/client/shared/fluent-l10n/fluent-l10n.js",
   true
 );
@@ -106,11 +106,10 @@ class WebConsoleWrapper extends EventEmitter {
   async init() {
     const { webConsoleUI } = this;
 
-    let fluentBundles;
+    let reactLocalization;
     if (webConsoleUI.isBrowserConsole) {
-      const fluentL10n = new FluentL10n();
-      await fluentL10n.init(["devtools/client/toolbox.ftl"]);
-      fluentBundles = fluentL10n.getBundles();
+      const bundles = await getFluentBundles(["devtools/client/toolbox.ftl"]);
+      reactLocalization = new ReactLocalization(bundles);
     }
 
     return new Promise(resolve => {
@@ -151,8 +150,12 @@ class WebConsoleWrapper extends EventEmitter {
 
       // Render the root Application component.
       if (this.parentNode) {
-        const maybeLocalizedElement = fluentBundles
-          ? createElement(LocalizationProvider, { bundles: fluentBundles }, app)
+        const maybeLocalizedElement = reactLocalization
+          ? createElement(
+              LocalizationProvider,
+              { l10n: reactLocalization },
+              app
+            )
           : app;
 
         this.body = ReactDOM.render(
