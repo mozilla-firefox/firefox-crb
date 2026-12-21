@@ -7,6 +7,9 @@ package org.mozilla.fenix.tabstray.redux.ext
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import org.junit.Test
+import org.mozilla.fenix.tabstray.data.TabStorageUpdate
+import org.mozilla.fenix.tabstray.data.TabsTrayItem
+import org.mozilla.fenix.tabstray.data.createTab
 import org.mozilla.fenix.tabstray.data.createTabGroup
 import org.mozilla.fenix.tabstray.navigation.TabManagerNavDestination
 import org.mozilla.fenix.tabstray.redux.state.Page
@@ -46,5 +49,54 @@ class TabsTrayStateExtTest {
         val result = state.withExpandedTabGroup(groupId = group.id)
 
         assertEquals(Page.NormalTabs, result.selectedPage)
+    }
+
+    private fun storageUpdate(
+        normalItems: List<TabsTrayItem> = emptyList(),
+        privateTabs: List<TabsTrayItem> = emptyList(),
+    ) =
+        TabStorageUpdate(
+            selectedTabId = null,
+            normalItems = normalItems,
+            normalTabCount = normalItems.size,
+            selectedNormalItemIndex = 0,
+            inactiveTabs = emptyList(),
+            privateTabs = privateTabs,
+            selectedPrivateItemIndex = 0,
+            tabGroups = emptyList(),
+            tabGroupsEnabled = true,
+        )
+
+    @Test
+    fun `GIVEN a selected tab WHEN storage update has a fresher copy THEN the selection holds the fresh copy`() {
+        val stale = createTab(url = "https://a.com", id = "a", title = "old")
+        val fresh = createTab(url = "https://a.com", id = "a", title = "new")
+        val selectState = TabsTrayState(mode = TabsTrayState.Mode.Select(setOf(stale), emptySet()))
+
+        val result = selectState.withStorageUpdate(storageUpdate(normalItems = listOf(fresh)))
+
+        assertEquals(setOf(fresh), result.mode.selectedTabs)
+        assertEquals("new", result.mode.selectedTabs.single().title)
+    }
+
+    @Test
+    fun `GIVEN a selected private tab WHEN storage update arrives THEN the selection is kept`() {
+        val stale = createTab(url = "https://a.com", id = "a", title = "old")
+        val fresh = createTab(url = "https://a.com", id = "a", title = "new")
+        val selectState = TabsTrayState(mode = TabsTrayState.Mode.Select(setOf(stale), emptySet()))
+
+        val result = selectState.withStorageUpdate(storageUpdate(privateTabs = listOf(fresh)))
+
+        assertEquals(setOf(fresh), result.mode.selectedTabs)
+    }
+
+    @Test
+    fun `GIVEN selected tabs WHEN storage update no longer contains them THEN mode returns to normal`() {
+        val tab = createTab(url = "https://a.com", id = "a")
+        val selectState = TabsTrayState(mode = TabsTrayState.Mode.Select(setOf(tab), emptySet()))
+
+        val result = selectState.withStorageUpdate(storageUpdate())
+
+        assertEquals(TabsTrayState.Mode.Normal, result.mode)
     }
 }

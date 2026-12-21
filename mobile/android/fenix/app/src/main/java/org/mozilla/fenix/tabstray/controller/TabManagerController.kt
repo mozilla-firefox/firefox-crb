@@ -560,7 +560,7 @@ class DefaultTabManagerController(
                 handleNavigationRequested()
             }
 
-            tab in selected -> {
+            selected.any { it.id == tab.id } -> {
                 tabsTrayStore.dispatch(TabsTrayAction.RemoveSelectTab(tab))
             }
 
