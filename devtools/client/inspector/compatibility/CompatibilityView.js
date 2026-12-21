@@ -12,9 +12,6 @@ const {
   Provider,
 } = require("resource://devtools/client/shared/vendor/react-redux.js");
 
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
-
 const compatibilityReducer = require("resource://devtools/client/inspector/compatibility/reducers/compatibility.js");
 const {
   appendNode,
@@ -26,10 +23,6 @@ const {
   updateTopLevelTarget,
   updateNode,
 } = require("resource://devtools/client/inspector/compatibility/actions/compatibility.js");
-
-const CompatibilityApp = createFactory(
-  require("resource://devtools/client/inspector/compatibility/components/CompatibilityApp.js")
-);
 
 class CompatibilityView {
   constructor(inspector) {
@@ -72,6 +65,20 @@ class CompatibilityView {
   }
 
   async #init() {
+    // The components use fluent-react hooks, so they need to be loaded with the
+    // same React instance as the one rendering the sidebar.
+    const FluentReact = this.inspector.browserRequire(
+      "devtools/client/shared/vendor/fluent-react"
+    );
+    const LocalizationProvider = createFactory(
+      FluentReact.LocalizationProvider
+    );
+    const CompatibilityApp = createFactory(
+      this.inspector.browserRequire(
+        "devtools/client/inspector/compatibility/components/CompatibilityApp"
+      )
+    );
+
     const { setSelectedNode } = this.inspector.getCommonComponentProps();
     const compatibilityApp = new CompatibilityApp({
       setSelectedNode,
@@ -85,8 +92,14 @@ class CompatibilityView {
       },
       LocalizationProvider(
         {
-          bundles: this.inspector.fluentL10n.getBundles(),
-          parseMarkup: this.#parseMarkup,
+          // The provider is read synchronously by the sidebar, so the bundles
+          // are generated synchronously too.
+          l10n: new FluentReact.ReactLocalization(
+            L10nRegistry.getInstance().generateBundlesSync(
+              Services.locale.appLocales,
+              ["devtools/client/compatibility.ftl"]
+            )
+          ),
         },
         compatibilityApp
       )
@@ -128,14 +141,6 @@ class CompatibilityView {
       this.inspector.selection.isConnected()
     );
   }
-
-  #parseMarkup = () => {
-    // Using a BrowserLoader for the inspector is currently blocked on performance regressions,
-    // see Bug 1471853.
-    throw new Error(
-      "The inspector cannot use tags in ftl strings because it does not run in a BrowserLoader"
-    );
-  };
 
   #onChangeAdded = ({ selector }) => {
     if (!this.#isAvailable()) {
