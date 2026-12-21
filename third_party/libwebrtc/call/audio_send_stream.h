@@ -26,7 +26,7 @@
 #include "api/frame_transformer_interface.h"
 #include "api/rtp_headers.h"
 #include "api/rtp_parameters.h"
-#include "api/rtp_sender_setparameters_callback.h"
+#include "api/rtp_sender_interface.h"
 #include "api/scoped_refptr.h"
 #include "api/units/time_delta.h"
 #include "call/audio_sender.h"
