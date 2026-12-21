@@ -1381,6 +1381,49 @@ describe("<BaseContent> Nova top-sites-only class", () => {
   });
 });
 
+describe("<BaseContent> devtools changes notice", () => {
+  const props = ({ devtoolsChanges, ...values }) => ({
+    store: { getState: () => {} },
+    App: { initialized: true },
+    Prefs: { values },
+    Sections: [],
+    DiscoveryStream: { config: { enabled: false }, spocs: {}, devtoolsChanges },
+    dispatch: () => {},
+    document: {
+      visibilityState: "visible",
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    },
+  });
+  const renderNotice = values =>
+    render(
+      <Provider store={makeStore(values)}>
+        <BaseContent Wallpapers={MOUNT_WALLPAPERS} {...props(values)} />
+      </Provider>
+    ).container.querySelector(".devtools-changes-notice");
+
+  it("shows devtools changes above the page", () => {
+    const notice = renderNotice({
+      "asrouter.devtoolsEnabled": true,
+      devtoolsChanges: ["region DE (was US)"],
+    });
+    // Above the page, whose container is a grid.
+    expect(notice.parentElement).toHaveClass("nova-outer-wrapper");
+  });
+
+  it("stays hidden without the devtools or without changes", () => {
+    expect(
+      renderNotice({
+        "asrouter.devtoolsEnabled": false,
+        devtoolsChanges: ["region DE (was US)"],
+      })
+    ).toBeNull();
+    expect(
+      renderNotice({ "asrouter.devtoolsEnabled": true, devtoolsChanges: [] })
+    ).toBeNull();
+  });
+});
+
 describe("WithDsAdmin", () => {
   // WithDsAdmin passes its props through to BaseContent. Enzyme shallow never
   // mounted that child; when the "no hash" case renders BaseContent for real we
