@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<title>&lt;use> referencing an element that follows a mismatched end tag in an external resource document</title>
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/struct.html#UseElement">
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/linking.html#processingURL">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=1960521">
+<link rel="match" href="reference/green-100x100.html">
+<svg>
+  <rect width="100" height="100" fill="green"/>
+  <use href="support/malformed-mismatched-end-tag.svg#after"/>
+</svg>

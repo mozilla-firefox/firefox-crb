@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<title>&lt;use> referencing an element inside an element that is not closed in an external resource document</title>
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/struct.html#UseElement">
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/linking.html#processingURL">
+<link rel="help" href="https://bugzilla.mozilla.org/show_bug.cgi?id=1960521">
+<link rel="match" href="reference/green-100x100.html">
+<svg>
+  <rect width="98" height="98" x="1" y="1" fill="red"/>
+  <use href="support/malformed-unclosed-element.svg#inside"/>
+</svg>

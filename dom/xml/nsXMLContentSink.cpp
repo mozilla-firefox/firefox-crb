@@ -1311,6 +1311,14 @@ nsXMLContentSink::ReportError(const char16_t* aErrorText,
   // The expat driver should report the error.  We're just cleaning up the mess.
   *_retval = true;
 
+  if (mDocument->GetDisplayDocument() && !mXSLTProcessor) {
+    // Keep what was parsed of an external resource document, so that
+    // references to elements that precede the error still resolve.
+    mText.ClearAndRetainStorage();
+    mContentStack.Clear();
+    return NS_OK;
+  }
+
   mPrettyPrintXML = false;
 
   mState = eXMLContentSinkState_InProlog;
