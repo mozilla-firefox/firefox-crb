@@ -382,7 +382,10 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void RestoreCurrentTarget(const RefPtr<WebGLTexture>& aClipMask = nullptr);
 
   // Reset the current target.
-  void ClearTarget() { mCurrentTarget = nullptr; }
+  void ClearTarget() {
+    FlushLineBatch();
+    mCurrentTarget = nullptr;
+  }
   // Reset the last used texture to force binding next use.
   void ClearLastTexture(bool aFullClear = false);
 
