@@ -156,6 +156,20 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   Maybe<uint32_t> mImageProgramClipMask;
   Maybe<uint32_t> mImageProgramClipBounds;
   Maybe<uint32_t> mImageProgramTexMode;
+  // Program, vertex array and buffers used to draw many solid color quads (such
+  // as lines) with a single instanced draw call.
+  RefPtr<WebGLProgram> mLineProgram;
+  Maybe<uint32_t> mLineProgramViewport;
+  Maybe<uint32_t> mLineProgramClipBounds;
+  Maybe<uint32_t> mLineProgramClipMask;
+  RefPtr<WebGLVertexArray> mLineVertexArray;
+  RefPtr<WebGLBuffer> mLineQuadBuffer;
+  RefPtr<WebGLBuffer> mLineInstanceBuffer;
+  struct LineInstance {
+    Array<float, 6> mTransform;
+    Array<float, 4> mColor;
+  };
+  static_assert(sizeof(LineInstance) == 10 * sizeof(float));
   RefPtr<WebGLProgram> mBlurProgram;
   Maybe<uint32_t> mBlurProgramViewport;
   Maybe<uint32_t> mBlurProgramTransform;
@@ -322,6 +336,12 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
                         const Array<T, N>& aData, Maybe<Array<T, N>>& aCached);
 
   void SetProgram(const RefPtr<WebGLProgram>& aProgram);
+
+  static constexpr size_t kMaxLineBatch = 2048;
+  // Called on first use rather than at startup so that pref changes made after
+  // startup take effect. If creation fails, mLineProgram stays null and
+  // creation is not retried.
+  void CreateLineProgram();
   void SetImageProgram(bool aTexMode = true);
   void SetSolidColorProgram();
   void SetSolidColorUniforms(const Array<float, 6>& aTransform,
