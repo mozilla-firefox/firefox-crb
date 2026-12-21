@@ -43,7 +43,7 @@ const ReactDOM = require("resource://devtools/client/shared/vendor/react-dom.mjs
 const React = require("resource://devtools/client/shared/vendor/react.mjs");
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const {
-  FluentL10n,
+  getReactLocalization,
 } = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 const Provider = React.createFactory(
   require("resource://devtools/client/shared/vendor/react-redux.js").Provider
@@ -109,8 +109,7 @@ async function gInit(perfFront, traits, pageContext, openAboutProfiling) {
     panelWindow.gStore = anyStore;
   }
 
-  const l10n = new FluentL10n();
-  await l10n.init([
+  const reactLocalization = await getReactLocalization([
     "devtools/client/perftools.ftl",
     // For -brand-shorter-name used in some profiler preset descriptions.
     "branding/brand.ftl",
@@ -192,7 +191,7 @@ async function gInit(perfFront, traits, pageContext, openAboutProfiling) {
     Provider(
       { store },
       LocalizationProvider(
-        { bundles: l10n.getBundles() },
+        { l10n: reactLocalization },
         React.createElement(
           React.Fragment,
           null,
