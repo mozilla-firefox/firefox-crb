@@ -471,9 +471,11 @@ class EngineDispatcher {
     lazy.console.debug("Inference engine options:", mergedOptions);
     this.pipelineOptions = mergedOptions;
 
-    const requestedBackend = pipelineOptions.backend;
-    this.pipelineOptions.backend =
-      await this.mlEngineChild.chooseBestBackend(requestedBackend);
+    const requestedBackend = mergedOptions.backend;
+    if (requestedBackend) {
+      this.pipelineOptions.backend =
+        await this.mlEngineChild.chooseBestBackend(requestedBackend);
+    }
 
     // Retrigger validation
     this.pipelineOptions = new lazy.PipelineOptions(this.pipelineOptions);
