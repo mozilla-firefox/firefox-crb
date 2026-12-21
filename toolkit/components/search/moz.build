@@ -28,7 +28,7 @@ MOZ_SRC_FILES += [
     "UserSearchEngine.sys.mjs",
 ]
 
-EXTRA_JS_MODULES += [
+MOZ_SRC_FILES += [
     "SearchSuggestions.sys.mjs",
 ]
 
