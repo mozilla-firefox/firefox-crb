@@ -36,8 +36,6 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/aiwindow/models/tools/GetPageContentTool.sys.mjs",
   getModelForChoice:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
-  IntentClassifier:
-    "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",
   MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE:
@@ -124,8 +122,6 @@ function selectExplicitSmartbarAction(browser, action) {
 function waitForSmartbarAction(browser, expectedAction) {
   return AIWindowTestUtils.waitForSmartbarAction(browser, expectedAction);
 }
-
-let gIntentEngineStub;
 
 // Minimal RS records returned by the global getRemoteClient stub.
 const MOCK_RS_RECORDS = [
@@ -438,22 +434,6 @@ add_setup(async function () {
     },
     { setAsDefault: true }
   );
-
-  // Stub intent engine so it doesn't attempt network requests
-  const fakeIntentEngine = {
-    run() {
-      return [
-        { label: "chat", score: 0.95 },
-        { label: "search", score: 0.05 },
-      ];
-    },
-  };
-  // A sandbox of its own keeps a test's sinon.restore() from removing it.
-  const headSandbox = sinon.createSandbox();
-  gIntentEngineStub = headSandbox
-    .stub(IntentClassifier, "_createEngine")
-    .resolves(fakeIntentEngine);
-  registerCleanupFunction(() => headSandbox.restore());
 
   // Stub the RS client so PromptLoader.buildConversation never hits real Remote Settings.
   _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });

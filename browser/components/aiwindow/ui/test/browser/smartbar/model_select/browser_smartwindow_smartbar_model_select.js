@@ -56,6 +56,27 @@ describe("Smartbar model select", () => {
       );
     });
 
+    it("shows the switcher only while the action is Ask", async () => {
+      const isSwitcherShown = () =>
+        SpecialPowers.spawn(browser, [], () => {
+          const modelSelect = content.document
+            .querySelector("ai-window")
+            .smartbar.querySelector("input-model-select");
+          return content.getComputedStyle(modelSelect).display != "none";
+        });
+
+      await waitForSmartbarAction(browser, "search");
+      Assert.ok(!(await isSwitcherShown()), "New Tab's search hides it");
+
+      await selectExplicitSmartbarAction(browser, "chat");
+      await waitForSmartbarAction(browser, "chat");
+      Assert.ok(await isSwitcherShown(), "Picking Ask shows it");
+
+      await selectExplicitSmartbarAction(browser, "search");
+      await waitForSmartbarAction(browser, "search");
+      Assert.ok(!(await isSwitcherShown()), "Picking search hides it again");
+    });
+
     it("marks the default model with a badge in the panel", async () => {
       const defaultItemHasBadge = await SpecialPowers.spawn(
         browser,

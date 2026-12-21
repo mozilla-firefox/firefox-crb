@@ -10,8 +10,7 @@ Services.scriptloader.loadSubScript(
 );
 
 /**
- * Turns on urlbar engagement telemetry and answers the intent model by
- * keyword, see stubKeywordIntentEngine.
+ * Turns on urlbar engagement telemetry.
  *
  * @returns {Promise<string>} The model the smartbar reports in its telemetry.
  */
@@ -22,42 +21,8 @@ async function setupSmartbarTelemetry() {
       ["browser.smartwindow.firstrun.modelChoice", "1"],
     ],
   });
-  stubKeywordIntentEngine();
 
   return modelFor("1");
-}
-
-/**
- * Answers the intent model by keyword for the rest of the file: URL-shaped
- * input navigates, "search", "find" and "look up" search, and anything else
- * chats.
- */
-function stubKeywordIntentEngine() {
-  gIntentEngineStub.resolves({
-    run({ args: [[query]] }) {
-      const prompt = query.toLowerCase();
-      if (
-        ["https://", "www.", ".com"].some(keyword => prompt.includes(keyword))
-      ) {
-        return [
-          { label: "navigate", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      if (
-        ["search", "find", "look up"].some(keyword => prompt.includes(keyword))
-      ) {
-        return [
-          { label: "search", score: 0.95 },
-          { label: "chat", score: 0.05 },
-        ];
-      }
-      return [
-        { label: "chat", score: 0.95 },
-        { label: "search", score: 0.05 },
-      ];
-    },
-  });
 }
 
 async function resetTelemetry() {
