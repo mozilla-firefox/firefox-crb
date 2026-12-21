@@ -3764,10 +3764,16 @@ void ClientWebGLContext::GetBufferSubData(GLenum target, GLintptr srcByteOffset,
     }
 
     RefPtr<ClientWebGLContext> self(this);
+    bool copied = false;
     auto randomizeOnExit = MakeScopeExit([&, self] {
       CanvasUtils::ImageExtraction extraction =
           ImageExtractionResult(self->mCanvasElement, self->mOffscreenCanvas);
 
+      if (copied) {
+        self->RecordCanvasUsage(
+            CanvasExtractionAPI::GetBufferSubData,
+            CSSIntSize(self->GetWidth(), self->GetHeight()));
+      }
       if (extraction == CanvasUtils::ImageExtraction::Placeholder) {
         dom::GeneratePlaceholderCanvasData(destView->size_bytes(),
                                            destView->Elements());
@@ -3806,6 +3812,7 @@ void ClientWebGLContext::GetBufferSubData(GLenum target, GLintptr srcByteOffset,
     const auto srcView = shmemView.subspan(1);
     if (ok) {
       Memcpy(&*destView, srcView);
+      copied = true;
     }
   });
 }
