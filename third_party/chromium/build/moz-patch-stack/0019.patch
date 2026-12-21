@@ -188,7 +188,7 @@ index c300f1d6f..567c75b42 100644
    sanitizer_arch = "i686"
 -} else if (current_cpu == "arm") {
 +} else if (target_cpu == "arm") {
-   import("//chromium/build/config/arm.gni")
+   import("//build/config/arm.gni")
    if (arm_version < 7) {
      android_app_abi = "armeabi"
 @@ -49,30 +49,30 @@ if (current_cpu == "x86") {
@@ -308,8 +308,8 @@ index 25e64d430..46416a57e 100644
 --- a/config/arm.gni
 +++ b/config/arm.gni
 @@ -5,11 +5,11 @@
- import("//chromium/build/config/chromeos/ui_mode.gni")
- import("//chromium/build/config/v8_target_cpu.gni")
+ import("//build/config/chromeos/ui_mode.gni")
+ import("//build/config/v8_target_cpu.gni")
  
 -# These are primarily relevant in current_cpu == "arm" contexts, where
 +# These are primarily relevant in target_cpu == "arm" contexts, where
@@ -472,19 +472,19 @@ diff --git a/config/compiler/BUILD.gn b/config/compiler/BUILD.gn
 index 7111affd1..a59a5df6e 100644
 --- a/config/compiler/BUILD.gn
 +++ b/config/compiler/BUILD.gn
-@@ -22,11 +22,11 @@ import("//chromium/build/toolchain/rbe.gni")
- import("//chromium/build/toolchain/toolchain.gni")
+@@ -22,11 +22,11 @@ import("//build/toolchain/rbe.gni")
+ import("//build/toolchain/toolchain.gni")
  import("//build_overrides/build.gni")
  
 -if (current_cpu == "arm" || current_cpu == "arm64") {
 +if (target_cpu == "arm" || target_cpu == "arm64") {
-   import("//chromium/build/config/arm.gni")
+   import("//build/config/arm.gni")
  }
 -if (current_cpu == "mipsel" || current_cpu == "mips64el" ||
 -    current_cpu == "mips" || current_cpu == "mips64") {
 +if (target_cpu == "mipsel" || target_cpu == "mips64el" ||
 +    target_cpu == "mips" || target_cpu == "mips64") {
-   import("//chromium/build/config/mips.gni")
+   import("//build/config/mips.gni")
  }
  if (is_mac) {
 @@ -217,9 +217,9 @@ if (is_android) {
@@ -638,7 +638,7 @@ index 7111affd1..a59a5df6e 100644
        ldflags += [ "-m64" ]
      }
 @@ -1507,7 +1507,7 @@ config("compiler_codegen") {
-     configs += [ "//chromium/build/config/nacl:compiler_codegen" ]
+     configs += [ "//build/config/nacl:compiler_codegen" ]
    }
  
 -  if (current_cpu == "arm64" && !is_win && is_clang) {
@@ -748,7 +748,7 @@ index 7111affd1..a59a5df6e 100644
    if (symbol_level == 2 && !use_debug_fission && !is_nacl && !is_win &&
 -      (current_cpu == "arm" || current_cpu == "x86")) {
 +      (target_cpu == "arm" || target_cpu == "x86")) {
-     configs += [ "//chromium/build/config:compress_debug_sections" ]
+     configs += [ "//build/config:compress_debug_sections" ]
    }
  
 diff --git a/config/compiler/compiler.gni b/config/compiler/compiler.gni
@@ -757,11 +757,11 @@ index dd833211b..6bd4710ae 100644
 +++ b/config/compiler/compiler.gni
 @@ -17,7 +17,7 @@ import("//build_overrides/build.gni")
  if (is_android) {
-   import("//chromium/build/config/android/abi.gni")
+   import("//build/config/android/abi.gni")
  }
 -if (current_cpu == "arm" || current_cpu == "arm64") {
 +if (target_cpu == "arm" || target_cpu == "arm64") {
-   import("//chromium/build/config/arm.gni")
+   import("//build/config/arm.gni")
  }
  
 @@ -89,7 +89,7 @@ declare_args() {
@@ -920,13 +920,13 @@ index 6ba0fde13..a8b6d3d09 100644
  config("compiler") {
 -  if (current_cpu == "arm64") {
 +  if (target_cpu == "arm64") {
-     import("//chromium/build/config/arm.gni")
+     import("//build/config/arm.gni")
      cflags = []
      asmflags = []
 @@ -43,7 +43,7 @@ config("runtime_library") {
    # Mozilla disable libatomic on linux builds
    if (false) {
-   if ((!is_chromeos || default_toolchain != "//chromium/build/toolchain/cros:target") &&
+   if ((!is_chromeos || default_toolchain != "//build/toolchain/cros:target") &&
 -      (!use_custom_libcxx || current_cpu == "mipsel")) {
 +      (!use_custom_libcxx || target_cpu == "mipsel")) {
      libs = [ "atomic" ]
@@ -951,7 +951,7 @@ index 76e4c9378..4196013a6 100644
 +++ b/config/loongarch64.gni
 @@ -4,7 +4,7 @@
  
- import("//chromium/build/config/v8_target_cpu.gni")
+ import("//build/config/v8_target_cpu.gni")
  
 -if (current_cpu == "loong64") {
 +if (target_cpu == "loong64") {
@@ -988,7 +988,7 @@ index 2df1646a8..056856198 100644
 +++ b/config/mips.gni
 @@ -4,7 +4,7 @@
  
- import("//chromium/build/config/v8_target_cpu.gni")
+ import("//build/config/v8_target_cpu.gni")
  
 -# These are primarily relevant in current_cpu == "mips*" contexts, where
 +# These are primarily relevant in target_cpu == "mips*" contexts, where
@@ -1094,8 +1094,8 @@ index dd774495e..103cb93d8 100644
      "${nacl_toolchain_dir}/${nacl_toolchain_package}/${_nacl_tuple}"
  nacl_toolprefix = "${nacl_toolchain_bindir}/${_nacl_tuple}-"
  
--nacl_irt_toolchain = "//chromium/build/toolchain/nacl:irt_" + current_cpu
-+nacl_irt_toolchain = "//chromium/build/toolchain/nacl:irt_" + target_cpu
+-nacl_irt_toolchain = "//build/toolchain/nacl:irt_" + current_cpu
++nacl_irt_toolchain = "//build/toolchain/nacl:irt_" + target_cpu
  is_nacl_irt = current_toolchain == nacl_irt_toolchain
 diff --git a/config/nacl/host_toolchain.gni b/config/nacl/host_toolchain.gni
 index f877fe47b..f6fabf23e 100644
@@ -1103,8 +1103,8 @@ index f877fe47b..f6fabf23e 100644
 +++ b/config/nacl/host_toolchain.gni
 @@ -5,14 +5,14 @@
  default_nacl_bootstrap_compiler = "g++"
- if (default_toolchain == "//chromium/build/toolchain/cros:target") {
-   import("//chromium/build/toolchain/cros_toolchain.gni")
+ if (default_toolchain == "//build/toolchain/cros:target") {
+   import("//build/toolchain/cros_toolchain.gni")
 -  if (target_cpu == "arm64" && current_cpu == "arm") {
 +  if (target_cpu == "arm64" && target_cpu == "arm") {
      default_nacl_bootstrap_compiler = cros_nacl_helper_arm32_cxx
@@ -1162,7 +1162,7 @@ index 7d916e8f5..5a0daf061 100644
 +        if (target_cpu == "x64" || target_os == "win") {
            # For x86-64, the lib/ directory is called lib64/ instead
            # when copied by create_nmf.py.
-           glibc_tc = "//chromium/build/toolchain/nacl:glibc"
+           glibc_tc = "//build/toolchain/nacl:glibc"
 -          assert(current_toolchain == "${glibc_tc}_${current_cpu}")
 -          if (current_cpu == "x64") {
 +          assert(current_toolchain == "${glibc_tc}_${target_cpu}")
@@ -1185,7 +1185,7 @@ index afe2c7aee..a0a163ab8 100644
 +++ b/config/riscv.gni
 @@ -4,8 +4,8 @@
  
- import("//chromium/build/config/v8_target_cpu.gni")
+ import("//build/config/v8_target_cpu.gni")
  
 -if (current_cpu == "riscv64" || v8_current_cpu == "riscv64" ||
 -    current_cpu == "riscv32" || v8_current_cpu == "riscv32") {
@@ -1531,13 +1531,13 @@ index 94bf8c16c..430fb1a7a 100644
 -if (build_with_chromium && current_cpu == target_cpu && host_os == "win") {
 +if (build_with_chromium && target_cpu == target_cpu && host_os == "win") {
    action("set_appcontainer_acls") {
-     script = "//chromium/build/win/set_appcontainer_acls.py"
+     script = "//build/win/set_appcontainer_acls.py"
      stamp_file = "$target_out_dir/acls.stamp"
 diff --git a/linux/extract_symbols.gni b/linux/extract_symbols.gni
 index af40a7cd8..f9ecbb094 100644
 --- a/linux/extract_symbols.gni
 +++ b/linux/extract_symbols.gni
-@@ -10,7 +10,7 @@ import("//chromium/build/toolchain/toolchain.gni")
+@@ -10,7 +10,7 @@ import("//build/toolchain/toolchain.gni")
  #   binary: Path to the binary containing symbols to extract, e.g.:
  #       "$root_out_dir/chrome"
  #   symbol_file: Desired output file for symbols, e.g.:
@@ -1855,7 +1855,7 @@ diff --git a/toolchain/linux/BUILD.gn b/toolchain/linux/BUILD.gn
 index ead0a34b8..5844d7a09 100644
 --- a/toolchain/linux/BUILD.gn
 +++ b/toolchain/linux/BUILD.gn
-@@ -11,21 +11,21 @@ import("//chromium/build/toolchain/gcc_toolchain.gni")
+@@ -11,21 +11,21 @@ import("//build/toolchain/gcc_toolchain.gni")
  clang_toolchain("clang_ppc64") {
    enable_linker_map = true
    toolchain_args = {
