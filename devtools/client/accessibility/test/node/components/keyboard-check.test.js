@@ -13,6 +13,9 @@ const KeyboardCheck = createFactory(KeyboardCheckClass);
 
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
+const {
+  ReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 
 const {
   testCustomCheck,
@@ -37,7 +40,10 @@ describe("KeyboardCheck component:", () => {
   for (const props of testProps) {
     it(`${props.score} render`, () => {
       const wrapper = mount(
-        LocalizationProvider({ bundles: [] }, KeyboardCheck(props))
+        LocalizationProvider(
+          { l10n: new ReactLocalization([]) },
+          KeyboardCheck(props)
+        )
       );
 
       const keyboardCheck = wrapper.find(KeyboardCheckClass);
