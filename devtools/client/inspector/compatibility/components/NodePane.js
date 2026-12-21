@@ -40,7 +40,7 @@ class NodePane extends PureComponent {
       Localized(
         {
           id: "compatibility-issue-occurrences",
-          $number: nodes.length,
+          vars: { number: nodes.length },
         },
         dom.summary(
           { className: "compatibility-node-pane__summary" },
