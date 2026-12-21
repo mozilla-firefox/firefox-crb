@@ -59,6 +59,7 @@
 #endif  //  defined(MOZ_WIDGET_ANDROID)
 
 #include "mozilla/AbstractThread.h"
+#include "mozilla/AvailableMemoryTracker.h"
 #include "mozilla/FilePreferences.h"
 #include "mozilla/IOInterposer.h"
 #include "mozilla/NeverDestroyed.h"
@@ -409,6 +410,8 @@ nsresult XRE_InitChildProcess(int aArgc, char* aArgv[],
   // inherit its rlimits.
   mozilla::startup::IncreaseDescriptorLimits();
 #endif
+
+  AvailableMemoryTracker::OpenCommitConditionEventsEarly();
 
 #if defined(XP_WIN)
   // On Win7+, when not running as an MSIX package, register the application
