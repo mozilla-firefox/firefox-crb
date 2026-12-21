@@ -169,7 +169,7 @@ parent:
   async Continue(PreprocessResponse response);
 
 child:
-  async __delete__(RequestResponse response);
+  [RecoverableReadErrors] async __delete__(RequestResponse response);
 
   // Preprocess is used in cases where response processing needs to do something
   // asynchronous off of the child actor's thread before returning the actual
