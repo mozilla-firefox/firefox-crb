@@ -6,6 +6,7 @@ import argparse
 import functools
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -24,6 +25,7 @@ LIBGCC_MAX_VERSION = Version("4.8")
 
 PLATFORM = buildconfig.substs["OS_TARGET"]
 READELF = buildconfig.substs.get("READELF", "readelf")
+STRIP = buildconfig.substs.get("STRIP", "strip")
 
 ADDR_RE = re.compile(r"[0-9a-f]{8,16}")
 
@@ -357,6 +359,67 @@ def check_winchecksec(binary):
         )
 
 
+def check_path_remapping(binary):
+    # Because of assembly files not being remapped, me may end up with debug
+    # info not remapped. Let's ignore those by analyzing the stripped binary.
+    stripped = f"{binary}.strip"
+    shutil.copyfile(binary, stripped)
+
+    try:
+        subprocess.check_call([STRIP, "-S", stripped])
+
+        with open(stripped, mode="rb") as fd:
+            stripped_content = fd.read()
+            # Check for unexpected absolute paths
+            for key in ("topobjdir", "topsrcdir"):
+                try:
+                    key_val = getattr(buildconfig, key).encode()
+                    idx = stripped_content.index(key_val)
+                    raise RuntimeError(
+                        f"Found {key} (={key_val.decode()}) in the stripped binary at offset 0x{idx:02x}:\n"
+                        f">>> {stripped_content[idx : idx + 32].decode('ascii', 'replace')}..."
+                    )
+                except ValueError:
+                    pass
+            # Also check for relative path, using a single canary there
+            try:
+                key_val = b"../../../js/"
+                idx = stripped_content.index(key_val)
+                raise RuntimeError(
+                    f"Found {key_val.decode()} in the stripped binary at offset 0x{idx:02x}:\n"
+                    f">>> {stripped_content[idx : idx + 32].decode('ascii', 'replace')}..."
+                )
+            except ValueError:
+                pass
+
+            # As a sanity check, make sure that everything that looks like a path
+            # actually exists on disk. It's far from perfect, but it does not yield
+            # any false positive now.
+            for key in (b"/topobjdir/", b"/topsrcdir/"):
+                matches = re.findall(
+                    key + b"[a-zA-Z0-9_\\-./]*[a-zA-Z0-9]", stripped_content
+                )
+                for match in matches:
+                    key_val = getattr(buildconfig, key[1:-1].decode())
+                    remapped = key_val + match[len(key) - 1 :].decode()
+                    # if the string is not null-terminated, try any path until we
+                    # reach a path separator
+                    sep_index = remapped.rfind("/")
+                    for idx in range(sep_index + 2, len(remapped) + 1):
+                        if os.path.exists(remapped[:idx]):
+                            break
+                    else:
+                        raise RuntimeError(
+                            f"Found {match} that does not map to an existing file on disk"
+                        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        # Can happen if strip fails, in which case we just don't perform the
+        # check.
+        pass
+    finally:
+        os.remove(stripped)
+
+
 def checks(binary, prebuilt=False):
     # The clang-plugin is built as target but is really a host binary.
     # Cheat and pretend we weren't called.
@@ -380,6 +443,9 @@ def checks(binary, prebuilt=False):
 
     if buildconfig.substs.get("WINCHECKSEC") and not prebuilt:
         checks.append(check_winchecksec)
+
+    if buildconfig.substs.get("MOZ_WITH_PATH_REMAPPING"):
+        checks.append(check_path_remapping)
 
     retcode = 0
     basename = os.path.basename(binary)
