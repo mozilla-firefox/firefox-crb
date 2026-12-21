@@ -251,6 +251,7 @@ class ReaderViewFeature(
 
     private fun ensureExtensionInstalled() {
         val feature = WeakReference(this)
+        extensionController.registerBackgroundMessageHandler(BackgroundMessageHandler)
         extensionController.install(
             engine,
             onSuccess = {
@@ -265,6 +266,9 @@ class ReaderViewFeature(
             },
         )
     }
+
+    /** Accepts the port which the background script opens to stay loaded while it holds articles. */
+    private object BackgroundMessageHandler : MessageHandler
 
     /** Handles content messages from regular pages. */
     private open class ReaderViewContentMessageHandler(
