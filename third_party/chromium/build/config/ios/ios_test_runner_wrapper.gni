@@ -2,9 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/coverage/coverage.gni")
-import("//chromium/build/config/ios/ios_sdk.gni")
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/config/coverage/coverage.gni")
+import("//build/config/ios/ios_sdk.gni")
+import("//build/util/generate_wrapper.gni")
 
 # Invokes generate_wrapper to create an executable script wrapping iOS'
 # run.py with baked in arguments. Only takes effect when test entry in
@@ -149,7 +149,7 @@ template("ios_test_runner_wrapper") {
       "//ios/testing/plugin",
 
       # exception reporting protos
-      "//chromium/build/util/lib/proto",
+      "//build/util/lib/proto",
 
       # Variations test utilities used by variations_runner script.
       "//testing/scripts/variations_seed_access_helper.py",
