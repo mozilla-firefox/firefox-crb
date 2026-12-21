@@ -551,116 +551,8 @@ export class TabDragAndDrop {
         this._setIsDraggingTabGroup(draggedTab.group, false);
         this._expandGroupOnDrop(draggedTab);
       }
-    } else if (isTabGroupLabel(draggedTab)) {
-      const dropIndex = this._getDropIndex(event);
-      const droppedIntoPinnedArea = dropIndex < gBrowser.pinnedTabCount;
-      gBrowser.adoptTabGroup(draggedTab.group, {
-        elementIndex: droppedIntoPinnedArea
-          ? gBrowser.pinnedTabCount
-          : dropIndex,
-      });
-
-      // The group's tabs leave the window along with the group, so there is
-      // no _expandGroupOnDrop to release the space _resetTabsAfterDrop keeps
-      // reserved for them.
-      let periphery = /** @type {XULElement} */ (
-        draggedTab.ownerDocument.getElementById(
-          "tabbrowser-arrowscrollbox-periphery"
-        )
-      );
-      this.#releaseSpaceInScrolledContent(periphery);
     } else if (draggedTab) {
-      // Move the tabs into this window. To avoid multiple tab-switches in
-      // the original window, the selected tab should be adopted last.
-      gBrowser.recordTabMetrics(
-        gBrowser.TabMetrics.METRIC_ACTION.ADOPT,
-        gBrowser.TabMetrics.userTriggeredContext(
-          gBrowser.TabMetrics.METRIC_SOURCE.DRAG_AND_DROP
-        ),
-        { tabCount: movingTabs.length }
-      );
-
-      const dropIndex = this._getDropIndex(event);
-      let newIndex = dropIndex;
-      let selectedTab;
-      let indexForSelectedTab;
-      let unpinnedSplitViews = [];
-      for (let i = 0; i < movingTabs.length; ++i) {
-        const tab = movingTabs[i];
-        if (tab.selected) {
-          selectedTab = tab;
-          indexForSelectedTab = newIndex;
-        } else if (isSplitViewWrapper(tab)) {
-          const droppedIntoPinnedArea = dropIndex < gBrowser.pinnedTabCount;
-          const newSplitView = gBrowser.adoptSplitView(tab, {
-            elementIndex: droppedIntoPinnedArea
-              ? gBrowser.pinnedTabCount
-              : newIndex,
-            selectTab: true,
-          });
-          if (newSplitView) {
-            if (droppedIntoPinnedArea) {
-              unpinnedSplitViews.push(newSplitView);
-            } else {
-              ++newIndex;
-            }
-          }
-        } else if (isTab(tab)) {
-          const newTab = gBrowser.adoptTab(tab, {
-            elementIndex: newIndex,
-            selectTab: tab == draggedTab,
-          });
-          if (newTab) {
-            ++newIndex;
-          }
-        }
-      }
-      if (selectedTab) {
-        const newTab = gBrowser.adoptTab(selectedTab, {
-          elementIndex: indexForSelectedTab,
-          selectTab: selectedTab == draggedTab,
-        });
-        if (newTab) {
-          ++newIndex;
-        }
-      }
-
-      if (movingTabs.length > 1) {
-        // Restore tab selection
-        let firstElement =
-          /** @type {MozTabbrowserTab|MozTabSplitViewWrapper} */ (
-            this._tabbrowserTabs.dragAndDropElements[dropIndex]
-          );
-        let firstTab = isSplitViewWrapper(firstElement)
-          ? firstElement.tabs.at(0)
-          : firstElement;
-        let lastElement =
-          /** @type {MozTabbrowserTab|MozTabSplitViewWrapper} */ (
-            this._tabbrowserTabs.dragAndDropElements[newIndex - 1]
-          );
-        let lastTab = isSplitViewWrapper(lastElement)
-          ? lastElement.tabs.at(-1)
-          : lastElement;
-        if (
-          !(isSplitViewWrapper(firstElement) && firstElement == lastElement)
-        ) {
-          gBrowser.addRangeToMultiSelectedTabs(firstTab, lastTab);
-        }
-        if (unpinnedSplitViews.length) {
-          let firstUnpinnedSplitView = /** @type {MozTabSplitViewWrapper} */ (
-            this._tabbrowserTabs.dragAndDropElements[gBrowser.pinnedTabCount]
-          );
-          let lastUnpinnedSplitView = /** @type {MozTabSplitViewWrapper} */ (
-            this._tabbrowserTabs.dragAndDropElements[
-              gBrowser.pinnedTabCount + unpinnedSplitViews.length - 1
-            ]
-          );
-          gBrowser.addRangeToMultiSelectedTabs(
-            firstUnpinnedSplitView.tabs.at(0),
-            lastUnpinnedSplitView.tabs.at(-1)
-          );
-        }
-      }
+      this.adoptDraggedItems(draggedTab, movingTabs, this._getDropIndex(event));
     } else {
       // Pass true to disallow dropping javascript: or data: urls
       let links;
@@ -743,6 +635,159 @@ export class TabDragAndDrop {
   }
 
   /**
+   * Moves the dragged tab, tab group or split view, and anything that is
+   * being dragged along with it, from another window into this one.
+   *
+   * @param {DragAndDropElement} draggedTab
+   * @param {DragAndDropElement[]} movingTabs
+   *   The items being dragged, in tab strip order.
+   * @param {number} dropIndex
+   *   The index in `dragAndDropElements` to insert them at.
+   */
+  adoptDraggedItems(draggedTab, movingTabs, dropIndex) {
+    if (isTabGroupLabel(draggedTab)) {
+      const droppedIntoPinnedArea = dropIndex < gBrowser.pinnedTabCount;
+      gBrowser.adoptTabGroup(draggedTab.group, {
+        elementIndex: droppedIntoPinnedArea
+          ? gBrowser.pinnedTabCount
+          : dropIndex,
+      });
+
+      // The group's tabs leave the window along with the group, so there is
+      // no _expandGroupOnDrop to release the space _resetTabsAfterDrop keeps
+      // reserved for them.
+      let periphery = /** @type {XULElement} */ (
+        draggedTab.ownerDocument.getElementById(
+          "tabbrowser-arrowscrollbox-periphery"
+        )
+      );
+      this.#releaseSpaceInScrolledContent(periphery);
+      return;
+    }
+
+    // Move the tabs into this window. To avoid multiple tab-switches in
+    // the original window, the selected tab should be adopted last.
+    gBrowser.recordTabMetrics(
+      gBrowser.TabMetrics.METRIC_ACTION.ADOPT,
+      gBrowser.TabMetrics.userTriggeredContext(
+        gBrowser.TabMetrics.METRIC_SOURCE.DRAG_AND_DROP
+      ),
+      { tabCount: movingTabs.length }
+    );
+
+    let newIndex = dropIndex;
+    let selectedTab;
+    let indexForSelectedTab;
+    let unpinnedSplitViews = [];
+    for (let i = 0; i < movingTabs.length; ++i) {
+      const tab = movingTabs[i];
+      if (isTab(tab) && tab.selected) {
+        selectedTab = tab;
+        indexForSelectedTab = newIndex;
+      } else if (isSplitViewWrapper(tab)) {
+        const droppedIntoPinnedArea = dropIndex < gBrowser.pinnedTabCount;
+        const newSplitView = gBrowser.adoptSplitView(tab, {
+          elementIndex: droppedIntoPinnedArea
+            ? gBrowser.pinnedTabCount
+            : newIndex,
+          selectTab: true,
+        });
+        if (newSplitView) {
+          if (droppedIntoPinnedArea) {
+            unpinnedSplitViews.push(newSplitView);
+          } else {
+            ++newIndex;
+          }
+        }
+      } else if (isTab(tab)) {
+        const newTab = gBrowser.adoptTab(tab, {
+          elementIndex: newIndex,
+          selectTab: tab == draggedTab,
+        });
+        if (newTab) {
+          ++newIndex;
+        }
+      }
+    }
+    if (selectedTab) {
+      const newTab = gBrowser.adoptTab(selectedTab, {
+        elementIndex: indexForSelectedTab,
+        selectTab: selectedTab == draggedTab,
+      });
+      if (newTab) {
+        ++newIndex;
+      }
+    }
+
+    if (movingTabs.length > 1) {
+      // Restore tab selection
+      let firstElement =
+        /** @type {MozTabbrowserTab|MozTabSplitViewWrapper} */ (
+          this._tabbrowserTabs.dragAndDropElements[dropIndex]
+        );
+      let firstTab = isSplitViewWrapper(firstElement)
+        ? firstElement.tabs.at(0)
+        : firstElement;
+      let lastElement = /** @type {MozTabbrowserTab|MozTabSplitViewWrapper} */ (
+        this._tabbrowserTabs.dragAndDropElements[newIndex - 1]
+      );
+      let lastTab = isSplitViewWrapper(lastElement)
+        ? lastElement.tabs.at(-1)
+        : lastElement;
+      if (!(isSplitViewWrapper(firstElement) && firstElement == lastElement)) {
+        gBrowser.addRangeToMultiSelectedTabs(firstTab, lastTab);
+      }
+      if (unpinnedSplitViews.length) {
+        let firstUnpinnedSplitView = /** @type {MozTabSplitViewWrapper} */ (
+          this._tabbrowserTabs.dragAndDropElements[gBrowser.pinnedTabCount]
+        );
+        let lastUnpinnedSplitView = /** @type {MozTabSplitViewWrapper} */ (
+          this._tabbrowserTabs.dragAndDropElements[
+            gBrowser.pinnedTabCount + unpinnedSplitViews.length - 1
+          ]
+        );
+        gBrowser.addRangeToMultiSelectedTabs(
+          firstUnpinnedSplitView.tabs.at(0),
+          lastUnpinnedSplitView.tabs.at(-1)
+        );
+      }
+    }
+  }
+
+  /**
+   * On macOS, a fullscreen window shows its title bar on top of its tab strip
+   * while the pointer is at the top of the screen, which happens when a tab is
+   * dragged between two windows in Split View. A tab dropped on that title bar
+   * doesn't reach the window's tab strip.
+   *
+   * @param {DragEvent} event
+   * @returns {Window|null}
+   *   The other fullscreen browser window that the drop is on, if it accepts
+   *   the dragged tab.
+   */
+  #getFullScreenWindowAtDrop(event) {
+    if (lazy.AppConstants.platform != "macosx") {
+      return null;
+    }
+    for (let win of Services.wm.getEnumerator("navigator:browser")) {
+      if (
+        win != window &&
+        win.fullScreen &&
+        event.screenX >= win.screenX &&
+        event.screenX < win.screenX + win.outerWidth &&
+        event.screenY >= win.screenY &&
+        event.screenY < win.screenY + win.outerHeight &&
+        win.gBrowser.tabContainer.tabDragAndDrop.getDropEffectForTabDrag(
+          event
+        ) != "none"
+      ) {
+        return win;
+      }
+    }
+    return null;
+  }
+
+  /**
    * @param {DragEvent} event
    */
   handle_dragend(event) {
@@ -760,9 +805,32 @@ export class TabDragAndDrop {
     if (
       dt.mozUserCancelled ||
       dt.dropEffect != "none" ||
-      !Services.prefs.getBoolPref("browser.tabs.allowTabDetach") ||
       this._tabbrowserTabs._isCustomizing
     ) {
+      this.#dragData.delete(draggedTab);
+      return;
+    }
+
+    let fullScreenWindow = this.#getFullScreenWindowAtDrop(event);
+    if (fullScreenWindow) {
+      // startTabDrag reverses the moving tabs in RTL mode.
+      let movingTabs = [...this.#dragData.get(draggedTab).movingTabs];
+      if (this._rtlMode) {
+        movingTabs.reverse();
+      }
+      this.#dragData.delete(draggedTab);
+      let tabContainer = fullScreenWindow.gBrowser.tabContainer;
+      tabContainer.tabDragAndDrop.adoptDraggedItems(
+        draggedTab,
+        movingTabs,
+        tabContainer.dragAndDropElements.length
+      );
+      fullScreenWindow.focus();
+      event.stopPropagation();
+      return;
+    }
+
+    if (!Services.prefs.getBoolPref("browser.tabs.allowTabDetach")) {
       this.#dragData.delete(draggedTab);
       return;
     }
@@ -872,6 +940,12 @@ export class TabDragAndDrop {
     this.#dragData.delete(draggedTab);
 
     if (gBrowser.tabs.length == 1) {
+      if (window.fullScreen && lazy.AppConstants.platform == "macosx") {
+        // Moving or resizing the window would take it out of fullscreen, and
+        // out of a Split View it shares with another window.
+        return;
+      }
+
       // resize _before_ move to ensure the window fits the new screen.  if
       // the window is too large for its screen, the window manager may do
       // automatic repositioning.

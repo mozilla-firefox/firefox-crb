@@ -76,6 +76,51 @@ add_task(async function test_detach_from_normal_window() {
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(
+  { skip_if: () => AppConstants.platform != "macosx" },
+  async function test_drop_onto_other_fullscreen_window() {
+    let tab = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      "https://example.com/"
+    );
+    let otherWindow = await BrowserTestUtils.openNewBrowserWindow();
+
+    // Make the other window a fullscreen window under the drop point, like the
+    // other window of a Split View when the tab is dropped on its title bar.
+    let properties = {
+      fullScreen: true,
+      screenX: window.screenX,
+      screenY: window.screenY,
+      outerWidth: window.outerWidth,
+      outerHeight: window.outerHeight,
+    };
+    for (let [name, value] of Object.entries(properties)) {
+      Object.defineProperty(otherWindow, name, { value, configurable: true });
+    }
+    await SimpleTest.promiseFocus(window);
+
+    let props = await detachTabWithoutOpeningWindow(tab);
+    ok(!props, "The tab was not detached into a new window");
+    ok(!gBrowser.tabs.includes(tab), "The tab left this window");
+    is(
+      otherWindow.gBrowser.tabs.length,
+      2,
+      "The tab moved to the other window"
+    );
+    is(
+      otherWindow.gBrowser.tabs.at(-1).linkedBrowser.currentURI.spec,
+      "https://example.com/",
+      "The moved tab is at the end of the other window's tab strip"
+    );
+
+    for (let name of Object.keys(properties)) {
+      delete otherWindow[name];
+    }
+    BrowserTestUtils.removeTab(otherWindow.gBrowser.tabs.at(-1));
+    await BrowserTestUtils.closeWindow(otherWindow);
+  }
+);
+
 add_task(async function test_detach_from_fullscreen_window() {
   let tab = await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
@@ -107,3 +152,29 @@ add_task(async function test_detach_from_fullscreen_window() {
 
   BrowserTestUtils.removeTab(tab);
 });
+
+add_task(
+  { skip_if: () => AppConstants.platform != "macosx" },
+  async function test_single_tab_fullscreen_window_stays() {
+    is(gBrowser.tabs.length, 1, "The window has a single tab");
+
+    await toggleFullScreen();
+    ok(window.fullScreen, "The window is in fullscreen");
+
+    let movedOrResized = false;
+    window.moveTo = window.resizeTo = () => {
+      movedOrResized = true;
+    };
+    try {
+      let props = await detachTabWithoutOpeningWindow(gBrowser.selectedTab);
+      ok(!props, "The tab was not detached");
+    } finally {
+      delete window.moveTo;
+      delete window.resizeTo;
+    }
+    ok(!movedOrResized, "The window was neither moved nor resized");
+    ok(window.fullScreen, "The window is still in fullscreen");
+
+    await toggleFullScreen();
+  }
+);
