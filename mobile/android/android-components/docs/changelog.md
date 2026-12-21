@@ -59,6 +59,8 @@ permalink: /changelog/
   * 🆕 Added `detectDrag`, and updated draggable grids to keep their drag when the finger is held still on Compose 1.13. [Bug 2101144](https://bugzilla.mozilla.org/show_bug.cgi?id=2101144)
 * **feature-keyboardshortcut**
   * 🆕 Added `KeyboardShortcutFeature` to allow handling keyboard shortcuts in the browser. [Bug 1921161](https://bugzilla.mozilla.org/show_bug.cgi?id=1921161)
+* **compose-engine**
+  * 🆕 Added `WebContentState`, `rememberWebContentState(engine)` and a `WebContent` overload taking a `WebContentState`, and added a `modifier` parameter to `WebContent`, so parent composables such as browser chrome hosts can follow the scrolling of the web content and set the dynamic toolbar max height and vertical clipping. [Bug 2103952](https://bugzilla.mozilla.org/show_bug.cgi?id=2103952)
 
 # 163.0
 * **compose-base**
