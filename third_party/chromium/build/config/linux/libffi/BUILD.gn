@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/linux/pkg_config.gni")
+import("//build/config/linux/pkg_config.gni")
 
 declare_args() {
   # Controls whether the build should use the version of libffi library shipped
@@ -10,7 +10,7 @@ declare_args() {
   # on Linux, libffi must be statically linked to prevent a situation where the
   # runtime version of libffi is different from the build-time version from the
   # sysroot.
-  use_system_libffi = default_toolchain == "//chromium/build/toolchain/cros:target"
+  use_system_libffi = default_toolchain == "//build/toolchain/cros:target"
 }
 
 if (use_system_libffi) {

@@ -2,13 +2,13 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/apple/mobile_config.gni")
-import("//chromium/build/config/ios/config.gni")
-import("//chromium/build/config/ios/ios_sdk.gni")
-import("//chromium/build/toolchain/apple/toolchain.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/siso.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/config/apple/mobile_config.gni")
+import("//build/config/ios/config.gni")
+import("//build/config/ios/ios_sdk.gni")
+import("//build/toolchain/apple/toolchain.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/siso.gni")
+import("//build/toolchain/toolchain.gni")
 import("//build_overrides/build.gni")
 
 # This is included by reference in the //build/config/compiler config that
@@ -276,7 +276,7 @@ _xctrunner_path =
 if (ios_use_xcode_symlinks) {
   action("copy_xctrunner_app") {
     testonly = true
-    script = "//chromium/build/noop.py"
+    script = "//build/noop.py"
     outputs = [
       "$_xctrunner_path/Info.plist",
       "$_xctrunner_path/PkgInfo",
@@ -290,7 +290,7 @@ if (ios_use_xcode_symlinks) {
 # yet supported by Apple).
 action("xctest_runner_without_arm64e") {
   testonly = true
-  script = "//chromium/build/config/ios/strip_arm64e.py"
+  script = "//build/config/ios/strip_arm64e.py"
   sources = [ "$_xctrunner_path/XCTRunner" ]
   outputs = [ "$target_out_dir/XCTRunner" ]
   args = [
@@ -304,7 +304,7 @@ action("xctest_runner_without_arm64e") {
 
   # When running under ASan, the ASan runtime library must be packaged alongside
   # the test runner binary.
-  deps = [ "//chromium/build/config/sanitizers:deps" ]
+  deps = [ "//build/config/sanitizers:deps" ]
   if (ios_use_xcode_symlinks) {
     deps += [ ":copy_xctrunner_app" ]
   }
