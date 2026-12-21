@@ -1392,6 +1392,7 @@ export interface Modules {
   "resource://newtab/lib/NewTabAttributionFeed.sys.mjs": typeof import("resource://newtab/lib/NewTabAttributionFeed.sys.mjs"),
   "resource://newtab/lib/NewTabAttributionService.sys.mjs": typeof import("resource://newtab/lib/NewTabAttributionService.sys.mjs"),
   "resource://newtab/lib/NewTabContentPing.sys.mjs": typeof import("resource://newtab/lib/NewTabContentPing.sys.mjs"),
+  "resource://newtab/lib/NewTabDevtoolsFeed.sys.mjs": typeof import("resource://newtab/lib/NewTabDevtoolsFeed.sys.mjs"),
   "resource://newtab/lib/NewTabGleanUtils.sys.mjs": typeof import("resource://newtab/lib/NewTabGleanUtils.sys.mjs"),
   "resource://newtab/lib/NewTabInit.sys.mjs": typeof import("resource://newtab/lib/NewTabInit.sys.mjs"),
   "resource://newtab/lib/NewTabMerinoWrapper.sys.mjs": typeof import("resource://newtab/lib/NewTabMerinoWrapper.sys.mjs"),
