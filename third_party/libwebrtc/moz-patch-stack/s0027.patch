@@ -76,8 +76,6 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  common_audio/BUILD.gn                         |  4 --
  common_audio/fir_filter_avx2.cc               |  2 +
  media/BUILD.gn                                | 27 ++++++++++
- media/base/media_channel.h                    |  3 --
- media/base/media_channel_impl.cc              |  9 ----
  modules/audio_coding/BUILD.gn                 |  2 +-
  modules/audio_device/BUILD.gn                 | 14 +++--
  modules/audio_processing/aec3/BUILD.gn        | 13 ++---
@@ -91,7 +89,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/BUILD.gn                             | 26 +++++++++-
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
- 23 files changed, 191 insertions(+), 75 deletions(-)
+ 21 files changed, 191 insertions(+), 63 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
 index 90ede66fc3..e2e60fc516 100644
@@ -490,40 +488,6 @@ index 205476bbe9..d49df80695 100644
  }
  
  rtc_library("rtc_audio_video") {
-diff --git a/media/base/media_channel.h b/media/base/media_channel.h
-index 2c938a5122..0b19a1ad60 100644
---- a/media/base/media_channel.h
-+++ b/media/base/media_channel.h
-@@ -73,9 +73,6 @@ namespace webrtc {
- class VideoFrame;
- struct VideoFormat;
- 
--RTCError InvokeSetParametersCallback(SetParametersCallback& callback,
--                                     RTCError error);
--
- class VideoMediaSendChannelInterface;
- class VideoMediaReceiveChannelInterface;
- class VoiceMediaSendChannelInterface;
-diff --git a/media/base/media_channel_impl.cc b/media/base/media_channel_impl.cc
-index 85fefd4524..a6eb275d0f 100644
---- a/media/base/media_channel_impl.cc
-+++ b/media/base/media_channel_impl.cc
-@@ -35,15 +35,6 @@
- 
- namespace webrtc {
- 
--RTCError InvokeSetParametersCallback(SetParametersCallback& callback,
--                                     RTCError error) {
--  if (callback) {
--    std::move(callback)(error);
--    callback = nullptr;
--  }
--  return error;
--}
--
- VideoOptions::VideoOptions()
-     : content_hint(VideoTrackInterface::ContentHint::kNone) {}
- VideoOptions::~VideoOptions() = default;
 diff --git a/modules/audio_coding/BUILD.gn b/modules/audio_coding/BUILD.gn
 index 45df4ac348..7501204aa6 100644
 --- a/modules/audio_coding/BUILD.gn
