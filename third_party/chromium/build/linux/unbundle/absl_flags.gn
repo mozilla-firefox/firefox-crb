@@ -1,5 +1,5 @@
-import("//chromium/build/config/linux/pkg_config.gni")
-import("//chromium/build/shim_headers.gni")
+import("//build/config/linux/pkg_config.gni")
+import("//build/shim_headers.gni")
 
 pkg_config("absl_flags_config") {
   # This target is referenced by //third_party/abseil-cpp:absl_full_deps
