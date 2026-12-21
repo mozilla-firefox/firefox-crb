@@ -2767,7 +2767,13 @@ static nsresult PrefSubmitReports(bool* aSubmitReports, bool writePref) {
   } else {
     // Read the root value
     std::ifstream file(*file_path);
-    file >> root;
+    Json::CharReaderBuilder builder;
+    Json::String errs;
+    if (!Json::parseFromStream(builder, file, &root, &errs) ||
+        !root.isObject()) {
+      // If we fail to parse, or it's not an object, let's overwrite the value.
+      root = Json::Value(Json::objectValue);
+    }
   }
 
   if (writePref) {
