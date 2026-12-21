@@ -5872,9 +5872,6 @@
       "resource://gre/modules/Color.sys.mjs": [
         "../../../toolkit/modules/Color.sys.mjs"
       ],
-      "resource://gre/modules/CommonDialog.sys.mjs": [
-        "../../../toolkit/components/prompts/src/CommonDialog.sys.mjs"
-      ],
       "resource://gre/modules/ComponentUtils.sys.mjs": [
         "../../../js/xpconnect/loader/ComponentUtils.sys.mjs"
       ],
@@ -6444,9 +6441,6 @@
       ],
       "resource://gre/modules/PromiseWorker.sys.mjs": [
         "../../../toolkit/components/promiseworker/PromiseWorker.sys.mjs"
-      ],
-      "resource://gre/modules/PromptUtils.sys.mjs": [
-        "../../../toolkit/components/prompts/src/PromptUtils.sys.mjs"
       ],
       "resource://gre/modules/PropertyListUtils.sys.mjs": [
         "../../../toolkit/modules/PropertyListUtils.sys.mjs"

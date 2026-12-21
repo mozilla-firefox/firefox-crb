@@ -15,7 +15,7 @@ var certDB = Cc["@mozilla.org/security/x509certdb;1"].getService(
 );
 
 ChromeUtils.defineESModuleGetters(this, {
-  PromptUtils: "resource://gre/modules/PromptUtils.sys.mjs",
+  PromptUtils: "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs",
 });
 
 /**

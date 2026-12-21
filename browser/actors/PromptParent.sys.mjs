@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  PromptUtils: "resource://gre/modules/PromptUtils.sys.mjs",
+  PromptUtils: "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
 });
 

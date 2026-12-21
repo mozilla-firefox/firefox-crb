@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { PromptUtils } from "resource://gre/modules/PromptUtils.sys.mjs";
+import { PromptUtils } from "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs";
 import { BrowserUtils } from "resource://gre/modules/BrowserUtils.sys.mjs";
 
 const lazy = {};

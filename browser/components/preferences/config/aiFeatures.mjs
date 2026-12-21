@@ -20,7 +20,7 @@ import {
  */
 
 const { CommonDialog } = ChromeUtils.importESModule(
-  "resource://gre/modules/CommonDialog.sys.mjs"
+  "moz-src:///toolkit/components/prompts/src/CommonDialog.sys.mjs"
 );
 
 const XPCOMUtils = ChromeUtils.importESModule(

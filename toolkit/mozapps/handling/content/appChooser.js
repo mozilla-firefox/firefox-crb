@@ -6,7 +6,7 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
 );
 const { EnableDelayHelper } = ChromeUtils.importESModule(
-  "resource://gre/modules/PromptUtils.sys.mjs"
+  "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs"
 );
 const { getMozRemoteImageURL } = ChromeUtils.importESModule(
   "moz-src:///toolkit/modules/FaviconUtils.sys.mjs"

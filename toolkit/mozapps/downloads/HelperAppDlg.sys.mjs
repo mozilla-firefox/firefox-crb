@@ -9,7 +9,8 @@ import { BrowserUtils } from "resource://gre/modules/BrowserUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  EnableDelayHelper: "resource://gre/modules/PromptUtils.sys.mjs",
+  EnableDelayHelper:
+    "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(

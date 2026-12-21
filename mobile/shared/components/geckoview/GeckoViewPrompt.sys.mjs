@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///mobile/shared/components/geckoview/GeckoViewPrompter.sys.mjs",
   GeckoViewClipboardPermission:
     "resource://gre/modules/GeckoViewClipboardPermission.sys.mjs",
-  PromptUtils: "resource://gre/modules/PromptUtils.sys.mjs",
+  PromptUtils: "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs",
 });
 
 const { debug, warn } = GeckoViewUtils.initLogging("GeckoViewPrompt");

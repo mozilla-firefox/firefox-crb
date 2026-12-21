@@ -9,7 +9,7 @@ const CLIENT_AUTH_HOSTNAME =
 
 add_task(async function test_client_auth_dialog_layout() {
   const { PromptUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/PromptUtils.sys.mjs"
+    "moz-src:///toolkit/components/prompts/src/PromptUtils.sys.mjs"
   );
   const certs = [];
   for (const file of [
