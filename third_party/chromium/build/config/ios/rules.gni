@@ -2,15 +2,15 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/apple/apple_info_plist.gni")
-import("//chromium/build/config/apple/create_signed_bundle.gni")
-import("//chromium/build/config/apple/mobile_bundle_data.gni")
-import("//chromium/build/config/apple/symbols.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/ios/ios_sdk.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/siso.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/apple/apple_info_plist.gni")
+import("//build/config/apple/create_signed_bundle.gni")
+import("//build/config/apple/mobile_bundle_data.gni")
+import("//build/config/apple/symbols.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/ios/ios_sdk.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/siso.gni")
+import("//build/toolchain/toolchain.gni")
 import("//build_overrides/build.gni")
 
 # iOS-specific wrapper around apple_mobile_create_signed_bundle.
@@ -95,7 +95,7 @@ template("ios_info_plist") {
       extra_substitutions += invoker.extra_substitutions
     }
     plist_templates = [
-      "//chromium/build/config/ios/BuildInfo.plist",
+      "//build/config/ios/BuildInfo.plist",
       _info_plist,
     ]
     if (defined(invoker.info_plist_target)) {
@@ -359,7 +359,7 @@ template("ios_app_bundle") {
       _binary_path = "$target_out_dir/$_output_name"
 
       visibility = [ ":$_metadata_bundledata" ]
-      script = "//chromium/build/config/ios/extract_metadata.py"
+      script = "//build/config/ios/extract_metadata.py"
       sources = [
         _binary_path,
         _module_info_path,
@@ -431,7 +431,7 @@ template("ios_app_bundle") {
   }
 
   if (!defined(invoker.entitlements_target)) {
-    _entitlements_path = "//chromium/build/config/ios/entitlements.plist"
+    _entitlements_path = "//build/config/ios/entitlements.plist"
     if (defined(invoker.entitlements_path)) {
       _entitlements_path = invoker.entitlements_path
     }
@@ -449,7 +449,7 @@ template("ios_app_bundle") {
     _gen_info_plist_outputs = get_target_outputs(":$_generate_info_plist")
     _info_plist_path = _gen_info_plist_outputs[0]
 
-    script = "//chromium/build/config/apple/codesign.py"
+    script = "//build/config/apple/codesign.py"
     deps = [ ":$_generate_info_plist" ]
     if (defined(invoker.entitlements_target)) {
       deps += [ invoker.entitlements_target ]
@@ -478,8 +478,8 @@ template("ios_app_bundle") {
     _create_pkg_info = target_name + "_pkg_info"
     action(_create_pkg_info) {
       forward_variables_from(invoker, [ "testonly" ])
-      script = "//chromium/build/apple/write_pkg_info.py"
-      inputs = [ "//chromium/build/apple/plist_util.py" ]
+      script = "//build/apple/write_pkg_info.py"
+      inputs = [ "//build/apple/plist_util.py" ]
       sources = get_target_outputs(":$_generate_info_plist")
       outputs = [
         # Cannot name the output PkgInfo as the name will not be unique if
@@ -568,7 +568,7 @@ template("ios_app_bundle") {
     action(_target_name) {
       forward_variables_from(invoker, [ "testonly" ])
 
-      script = "//chromium/build/config/ios/hardlink.py"
+      script = "//build/config/ios/hardlink.py"
       public_deps = []
       foreach(_variant, _variants) {
         public_deps += [ ":${_variant.target_name}" ]
@@ -634,7 +634,7 @@ template("ios_appex_bundle") {
 }
 
 set_defaults("ios_appex_bundle") {
-  configs = [ "//chromium/build/config/ios:ios_extension_executable_flags" ]
+  configs = [ "//build/config/ios:ios_extension_executable_flags" ]
 }
 
 # Template to package a shared library into an iOS framework bundle.
@@ -839,7 +839,7 @@ template("ios_framework_bundle") {
                                "public_deps",
                                "testonly",
                              ])
-      script = "//chromium/build/config/apple/write_framework_hmap.py"
+      script = "//build/config/apple/write_framework_hmap.py"
       outputs = [ _header_map_filename ]
 
       # The header map generation only wants the list of headers, not all of
@@ -864,7 +864,7 @@ template("ios_framework_bundle") {
     _create_module_map_target = _target_name + "_module_map"
     action(_create_module_map_target) {
       visibility = [ ":$_framework_headers_target" ]
-      script = "//chromium/build/config/apple/write_framework_modulemap.py"
+      script = "//build/config/apple/write_framework_modulemap.py"
       outputs = [ "$_framework_contents_dir/Modules/module.modulemap" ]
       args = [
         _output_name,
@@ -1101,7 +1101,7 @@ template("ios_xctest_bundle") {
     testonly = true
     visibility = [ ":$_target_name" ]
 
-    configs += [ "//chromium/build/config/ios:xctest_config" ]
+    configs += [ "//build/config/ios:xctest_config" ]
 
     output_dir = target_out_dir
     output_name = _output_name
@@ -1120,7 +1120,7 @@ template("ios_xctest_bundle") {
     testonly = true
     visibility = [ ":$_info_plist_bundle" ]
 
-    info_plist = "//chromium/build/config/ios/Module-Info.plist"
+    info_plist = "//build/config/ios/Module-Info.plist"
     executable_name = _output_name
 
     if (defined(invoker.xctest_bundle_principal_class)) {
@@ -1240,9 +1240,9 @@ template("ios_xctest_test") {
     _xctest_module_target_name = _xctest_target + "shell_source"
     _xctest_module_target = ":$_xctest_module_target_name"
     source_set(_xctest_module_target_name) {
-      sources = [ "//chromium/build/config/ios/xctest_shell.mm" ]
+      sources = [ "//build/config/ios/xctest_shell.mm" ]
 
-      configs += [ "//chromium/build/config/ios:xctest_config" ]
+      configs += [ "//build/config/ios:xctest_config" ]
     }
   }
 
@@ -1267,10 +1267,10 @@ template("ios_xctest_test") {
 
     testonly = true
     output_name = _host_output
-    configs += [ "//chromium/build/config/ios:xctest_config" ]
+    configs += [ "//build/config/ios:xctest_config" ]
 
     if (!defined(invoker.info_plist) && !defined(invoker.info_plist_target)) {
-      info_plist = "//chromium/build/config/ios/Host-Info.plist"
+      info_plist = "//build/config/ios/Host-Info.plist"
     }
 
     # Xcode needs the following frameworks installed in the application (and
@@ -1356,7 +1356,7 @@ template("ios_xcuitest_test_runner_bundle") {
 
   action(_info_plist_merge_plist) {
     testonly = true
-    script = "//chromium/build/apple/plist_util.py"
+    script = "//build/apple/plist_util.py"
 
     sources = [
       "$_xctrunner_path/Info.plist",
@@ -1364,7 +1364,7 @@ template("ios_xcuitest_test_runner_bundle") {
       # NOTE: The XCTRunnerAddition+Info.plist must come after the Info.plist
       # because it overrides the values under "CFBundleIdentifier" and
       # "CFBundleName".
-      "//chromium/build/config/ios/resources/XCTRunnerAddition+Info.plist",
+      "//build/config/ios/resources/XCTRunnerAddition+Info.plist",
     ]
 
     _output_name = "$target_gen_dir/${_target_name}_merged.plist"
@@ -1377,7 +1377,7 @@ template("ios_xcuitest_test_runner_bundle") {
            ] + rebase_path(sources, root_build_dir)
 
     if (ios_use_xcode_symlinks) {
-      deps = [ "//chromium/build/config/ios:copy_xctrunner_app" ]
+      deps = [ "//build/config/ios:copy_xctrunner_app" ]
     }
   }
 
@@ -1410,7 +1410,7 @@ template("ios_xcuitest_test_runner_bundle") {
     outputs = [ "{{bundle_contents_dir}}/PkgInfo" ]
 
     if (ios_use_xcode_symlinks) {
-      public_deps = [ "//chromium/build/config/ios:copy_xctrunner_app" ]
+      public_deps = [ "//build/config/ios:copy_xctrunner_app" ]
     }
   }
 
@@ -1418,7 +1418,7 @@ template("ios_xcuitest_test_runner_bundle") {
   ios_create_signed_bundle(_target_name) {
     testonly = true
 
-    bundle_binary_target = "//chromium/build/config/ios:xctest_runner_without_arm64e"
+    bundle_binary_target = "//build/config/ios:xctest_runner_without_arm64e"
     bundle_binary_output = "XCTRunner"
     bundle_extension = ".app"
     product_type = apple_mobile_xcode_app_bundle_id
