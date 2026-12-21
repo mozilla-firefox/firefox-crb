@@ -152,6 +152,8 @@ class SignalPipeWatcher : public FdWatcher {
   virtual void OnFileCanReadWithoutBlocking(int aFd) override;
 
  private:
+  friend class SignalPipeWatcher_SignalBeforeStartWatching_Test;
+
   static mozilla::StaticRefPtr<SignalPipeWatcher> sSingleton;
 
   SignalPipeWatcher() : mSignalInfoLock("SignalPipeWatcher.mSignalInfoLock") {
