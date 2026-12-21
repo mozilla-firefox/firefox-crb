@@ -11,6 +11,7 @@ LOCAL_INCLUDES += [
 
 EXPORTS.libwebrtc_overrides.api += [
     "api/location.h",
+    "api/rtp_sender_setparameters_callback.h",
 ]
 EXPORTS.libwebrtc_overrides.api.transport += [
     "api/transport/network_control.h",
@@ -40,6 +41,10 @@ EXPORTS.libwebrtc_overrides.rtc_base += [
 ]
 EXPORTS.libwebrtc_overrides.X11.extensions += [
     "X11/extensions/Xrandr.h",
+]
+
+UNIFIED_SOURCES += [
+    "api/rtp_sender_setparameters_callback.cc",
 ]
 
 if CONFIG["OS_TARGET"] == "OpenBSD":

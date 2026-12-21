@@ -69,13 +69,10 @@ Bug 1883116 - (fix-3d9c3687a4) Supporting change of call_factory.cc to create_ca
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e557104cec0313d83511b9c8f40d
 ---
  BUILD.gn                                      | 52 ++++++++++++++++++-
- api/BUILD.gn                                  | 35 ++++++++++++-
+ api/BUILD.gn                                  | 21 +++++++-
  api/rtp_sender_interface.h                    |  4 +-
- api/rtp_sender_setparameters_callback.cc      | 27 ++++++++++
- api/rtp_sender_setparameters_callback.h       | 28 ++++++++++
  api/task_queue/BUILD.gn                       |  2 +
  api/transport/BUILD.gn                        |  2 +
- call/BUILD.gn                                 |  2 +-
  common_audio/BUILD.gn                         |  4 --
  common_audio/fir_filter_avx2.cc               |  2 +
  media/BUILD.gn                                | 27 ++++++++++
@@ -94,10 +91,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/b86cb7278bc4e5571
  rtc_base/BUILD.gn                             | 26 +++++++++-
  rtc_base/system/BUILD.gn                      |  2 +-
  test/BUILD.gn                                 | 10 ++++
- video/BUILD.gn                                |  4 +-
- 27 files changed, 263 insertions(+), 78 deletions(-)
- create mode 100644 api/rtp_sender_setparameters_callback.cc
- create mode 100644 api/rtp_sender_setparameters_callback.h
+ 23 files changed, 191 insertions(+), 75 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
 index 90ede66fc3..e2e60fc516 100644
@@ -254,36 +248,15 @@ index c5aff921cb..8ac0a18be1 100644
    visibility = [ "*" ]
  
    sources = [
-@@ -313,6 +325,7 @@ rtc_library("rtp_sender_interface") {
-     ":ref_count",
-     ":rtc_error",
-     ":rtp_parameters",
-+    ":rtp_sender_setparameters_callback",
-     ":scoped_refptr",
-     ":sframe_encryptor_interface",
-     "../rtc_base:checks",
-@@ -322,6 +335,20 @@ rtc_library("rtp_sender_interface") {
+@@ -322,6 +334,7 @@ rtc_library("rtp_sender_interface") {
      "//third_party/abseil-cpp/absl/functional:any_invocable",
    ]
  }
 +}
-+
-+rtc_library("rtp_sender_setparameters_callback") {
-+  visibility = [ "*" ]
-+
-+  sources = [
-+    "rtp_sender_setparameters_callback.cc",
-+    "rtp_sender_setparameters_callback.h",
-+  ]
-+  deps = [
-+    ":rtc_error",
-+    "//third_party/abseil-cpp/absl/functional:any_invocable",
-+  ]
-+}
  
  rtc_library("sctp_transport_interface") {
    visibility = [ "*" ]
-@@ -850,6 +877,7 @@ rtc_source_set("peer_network_dependencies") {
+@@ -850,6 +863,7 @@ rtc_source_set("peer_network_dependencies") {
  }
  
  rtc_source_set("peer_connection_quality_test_fixture_api") {
@@ -291,7 +264,7 @@ index c5aff921cb..8ac0a18be1 100644
    visibility = [ "*" ]
    testonly = true
    sources = [ "test/peerconnection_quality_test_fixture.h" ]
-@@ -864,6 +892,7 @@ rtc_source_set("peer_connection_quality_test_fixture_api") {
+@@ -864,6 +878,7 @@ rtc_source_set("peer_connection_quality_test_fixture_api") {
      "//third_party/abseil-cpp/absl/strings:string_view",
    ]
  }
@@ -299,7 +272,7 @@ index c5aff921cb..8ac0a18be1 100644
  
  rtc_library("frame_generator_api") {
    visibility = [ "*" ]
-@@ -966,6 +995,7 @@ rtc_library("create_frame_generator") {
+@@ -966,6 +981,7 @@ rtc_library("create_frame_generator") {
    ]
  }
  
@@ -307,7 +280,7 @@ index c5aff921cb..8ac0a18be1 100644
  rtc_library("create_peer_connection_quality_test_frame_generator") {
    visibility = [ "*" ]
    testonly = true
-@@ -983,6 +1013,7 @@ rtc_library("create_peer_connection_quality_test_frame_generator") {
+@@ -983,6 +999,7 @@ rtc_library("create_peer_connection_quality_test_frame_generator") {
      "units:time_delta",
    ]
  }
@@ -315,7 +288,7 @@ index c5aff921cb..8ac0a18be1 100644
  
  rtc_source_set("data_channel_event_observer_interface") {
    visibility = [ "*" ]
-@@ -1163,6 +1194,7 @@ rtc_source_set("refcountedbase") {
+@@ -1163,6 +1180,7 @@ rtc_source_set("refcountedbase") {
  }
  
  rtc_library("ice_transport_factory") {
@@ -323,7 +296,7 @@ index c5aff921cb..8ac0a18be1 100644
    visibility = [ "*" ]
    sources = [
      "ice_transport_factory.cc",
-@@ -1180,6 +1212,7 @@ rtc_library("ice_transport_factory") {
+@@ -1180,6 +1198,7 @@ rtc_library("ice_transport_factory") {
      "../rtc_base/system:rtc_export",
    ]
  }
@@ -353,73 +326,6 @@ index 23a19fd464..3955d828f0 100644
  class RTC_EXPORT RtpSenderInterface : public RefCountInterface,
                                        public FrameTransformerHost {
   public:
-diff --git a/api/rtp_sender_setparameters_callback.cc b/api/rtp_sender_setparameters_callback.cc
-new file mode 100644
-index 0000000000..99728ef95e
---- /dev/null
-+++ b/api/rtp_sender_setparameters_callback.cc
-@@ -0,0 +1,27 @@
-+/*
-+ *  Copyright 2015 The WebRTC project authors. All Rights Reserved.
-+ *
-+ *  Use of this source code is governed by a BSD-style license
-+ *  that can be found in the LICENSE file in the root of the source
-+ *  tree. An additional intellectual property rights grant can be found
-+ *  in the file PATENTS.  All contributing project authors may
-+ *  be found in the AUTHORS file in the root of the source tree.
-+ */
-+
-+// File added by mozilla, to decouple this from libwebrtc's implementation of
-+// RTCRtpSender.
-+
-+#include "api/rtp_sender_setparameters_callback.h"
-+
-+namespace webrtc {
-+
-+webrtc::RTCError InvokeSetParametersCallback(SetParametersCallback& callback,
-+                                             RTCError error) {
-+  if (callback) {
-+    std::move(callback)(error);
-+    callback = nullptr;
-+  }
-+  return error;
-+}
-+
-+} // namespace webrtc
-diff --git a/api/rtp_sender_setparameters_callback.h b/api/rtp_sender_setparameters_callback.h
-new file mode 100644
-index 0000000000..45194f5ace
---- /dev/null
-+++ b/api/rtp_sender_setparameters_callback.h
-@@ -0,0 +1,28 @@
-+/*
-+ *  Copyright 2015 The WebRTC project authors. All Rights Reserved.
-+ *
-+ *  Use of this source code is governed by a BSD-style license
-+ *  that can be found in the LICENSE file in the root of the source
-+ *  tree. An additional intellectual property rights grant can be found
-+ *  in the file PATENTS.  All contributing project authors may
-+ *  be found in the AUTHORS file in the root of the source tree.
-+ */
-+
-+// File added by mozilla, to decouple this from libwebrtc's implementation of
-+// RTCRtpSender.
-+
-+#ifndef API_RTP_SENDER_SETPARAMETERS_CALLBACK_H_
-+#define API_RTP_SENDER_SETPARAMETERS_CALLBACK_H_
-+
-+#include "api/rtc_error.h"
-+#include "absl/functional/any_invocable.h"
-+
-+namespace webrtc {
-+
-+using SetParametersCallback = absl::AnyInvocable<void(RTCError) &&>;
-+
-+webrtc::RTCError InvokeSetParametersCallback(SetParametersCallback& callback,
-+                                             RTCError error);
-+} // namespace webrtc
-+
-+#endif  // API_RTP_SENDER_SETPARAMETERS_CALLBACK_H_
 diff --git a/api/task_queue/BUILD.gn b/api/task_queue/BUILD.gn
 index 0ccee55df4..2d27ffad2e 100644
 --- a/api/task_queue/BUILD.gn
@@ -460,19 +366,6 @@ index dfd086d031..779705fe4b 100644
  
  if (rtc_include_tests) {
    rtc_source_set("test_feedback_generator_interface") {
-diff --git a/call/BUILD.gn b/call/BUILD.gn
-index f42823a10f..394578f785 100644
---- a/call/BUILD.gn
-+++ b/call/BUILD.gn
-@@ -56,7 +56,7 @@ rtc_library("call_interfaces") {
-     "../api:rtp_headers",
-     "../api:rtp_packet_info",
-     "../api:rtp_parameters",
--    "../api:rtp_sender_interface",
-+    "../api:rtp_sender_setparameters_callback",
-     "../api:scoped_refptr",
-     "../api:transport_api",
-     "../api/adaptation:resource_adaptation_api",
 diff --git a/common_audio/BUILD.gn b/common_audio/BUILD.gn
 index d46d18b4e8..3dc81ac94d 100644
 --- a/common_audio/BUILD.gn
@@ -1191,25 +1084,3 @@ index d298746299..549ec39e9d 100644
  
  rtc_library("call_config_utils") {
    testonly = true
-diff --git a/video/BUILD.gn b/video/BUILD.gn
-index 46e9c60828..2b4dee4c30 100644
---- a/video/BUILD.gn
-+++ b/video/BUILD.gn
-@@ -16,7 +16,7 @@ rtc_library("video_stream_encoder_interface") {
-   deps = [
-     "../api:fec_controller_api",
-     "../api:rtp_parameters",
--    "../api:rtp_sender_interface",
-+    "../api:rtp_sender_setparameters_callback",
-     "../api:scoped_refptr",
-     "../api/adaptation:resource_adaptation_api",
-     "../api/units:data_rate",
-@@ -437,7 +437,7 @@ rtc_library("video_stream_encoder_impl") {
-     "../api:rtc_error",
-     "../api:rtp_packet_info",
-     "../api:rtp_parameters",
--    "../api:rtp_sender_interface",
-+    "../api:rtp_sender_setparameters_callback",
-     "../api:scoped_refptr",
-     "../api:sequence_checker",
-     "../api/adaptation:resource_adaptation_api",
