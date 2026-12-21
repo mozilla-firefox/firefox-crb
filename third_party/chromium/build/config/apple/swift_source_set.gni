@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/toolchain/apple/toolchain.gni")
+import("//build/toolchain/apple/toolchain.gni")
 
 # Defines a template for Swift source files. The default module_name
 # of the target is the entire target label (without the leading //)
