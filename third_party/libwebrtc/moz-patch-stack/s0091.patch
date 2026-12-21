@@ -8,12 +8,11 @@ Note: this produces no changes in the generated moz.build files.
 Differential Revision: https://phabricator.services.mozilla.com/D224070
 Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/bbec1b95ddb5e00967a0fb002f54f8f24336b904
 ---
- modules/audio_coding/BUILD.gn  |  2 +-
- modules/portal/BUILD.gn        |  8 ++++----
- modules/video_capture/BUILD.gn |  2 +-
- sdk/BUILD.gn                   | 14 ++++++++++++++
- test/BUILD.gn                  |  6 ++++++
- 5 files changed, 26 insertions(+), 6 deletions(-)
+ modules/audio_coding/BUILD.gn |  2 +-
+ modules/portal/BUILD.gn       |  2 +-
+ sdk/BUILD.gn                  | 14 ++++++++++++++
+ test/BUILD.gn                 |  6 ++++++
+ 4 files changed, 22 insertions(+), 2 deletions(-)
 
 diff --git a/modules/audio_coding/BUILD.gn b/modules/audio_coding/BUILD.gn
 index 7501204aa6..4c98c20758 100644
@@ -36,30 +35,14 @@ index a91c89d297..83e0301615 100644
        deps -= [ ":pipewire_stubs" ]
        defines -= [ "WEBRTC_DLOPEN_PIPEWIRE" ]
        public_deps = [
--        "//third_party/pipewire",
--        "//third_party/drm",
--        "//third_party/gbm",
+         "//third_party/pipewire",
+         "//third_party/drm",
+         "//third_party/gbm",
 -        "//third_party/libepoxy"
-+        "../../third_party/pipewire",
-+        "../../third_party/drm",
-+        "../../third_party/gbm",
 +        "../../third_party/libepoxy"
        ]
      }
    }
-diff --git a/modules/video_capture/BUILD.gn b/modules/video_capture/BUILD.gn
-index 0262372568..f5d34a55f1 100644
---- a/modules/video_capture/BUILD.gn
-+++ b/modules/video_capture/BUILD.gn
-@@ -116,7 +116,7 @@ if (!build_with_chromium || is_linux || is_chromeos) {
-         ]
-         if (build_with_mozilla) {
-           configs -= [ "../portal:pipewire_base" ]
--          public_deps = [ "//third_party/pipewire" ]
-+          public_deps = [ "../../third_party/pipewire" ]
-         }
-       }
-     }
 diff --git a/sdk/BUILD.gn b/sdk/BUILD.gn
 index a6b6ad7b70..23dcbeddbf 100644
 --- a/sdk/BUILD.gn
