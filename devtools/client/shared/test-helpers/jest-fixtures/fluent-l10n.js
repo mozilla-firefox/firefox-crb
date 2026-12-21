@@ -4,14 +4,24 @@
 
 "use strict";
 
+const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
+
 /**
- * Mock for devtools/client/shared/modules/fluent-l10n/fluent-l10n
+ * ReactLocalization that doesn't report errors, as the bundles are empty and
+ * every lookup is missing.
+ */
+class ReactLocalization extends FluentReact.ReactLocalization {
+  constructor(bundles, parseMarkup, reportError = () => {}) {
+    super(bundles, parseMarkup, reportError);
+  }
+}
+
+/**
+ * Mock for devtools/client/shared/fluent-l10n/fluent-l10n
  */
 class FluentL10n {
-  async init() {}
-
-  getBundles() {
-    return [];
+  async init() {
+    this.reactLocalization = new ReactLocalization([]);
   }
 
   getString(id, args) {
@@ -19,5 +29,6 @@ class FluentL10n {
   }
 }
 
-// Export the class
 exports.FluentL10n = FluentL10n;
+exports.getFluentBundles = async () => [];
+exports.ReactLocalization = ReactLocalization;
