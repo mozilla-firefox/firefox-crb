@@ -3,10 +3,6 @@
 
 [enum]
 
-# bug 1404151
-src:*/lul/LulDwarfExt.h
-src:*/lul/LulDwarf.cpp
-
 # bug 1405142
 src:*/widget/gtk/*
 

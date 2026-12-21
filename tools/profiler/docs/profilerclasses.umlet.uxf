@@ -627,7 +627,6 @@ mProfileChunkedBuffer</panel_attributes>
 -mRegisteredThreads: Vector&lt;UniquePtr&lt;RegisteredThread&gt;&gt;
 -mRegisteredPages: Vector&lt;RefPtr&lt;PageInformation&gt;&gt;
 -mCounters: Vector&lt;BaseProfilerCount*&gt;
--mLul: UniquePtr&lt;lul::LUL&gt; /* linux only */
 -mProcessName: nsAutoCString
 -mJsFrames: JsFrameBuffer
 --
@@ -649,8 +648,6 @@ mProfileChunkedBuffer</panel_attributes>
 +Counters(PSLockRef)
 +AppendCounter
 +RemoveCounter
-+Lul(PSLockRef)
-+SetLul(PSLockRef, UniquePtr&lt;lul::LUL&gt;)
 +ProcessName(PSLockRef)
 +SetProcessName(PSLockRef, const nsACString&amp;)
 </panel_attributes>
