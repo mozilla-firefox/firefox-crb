@@ -116,11 +116,13 @@ class AssemblerBufferAllocPolicy : private SystemAllocPolicy {
 class AssemblerBuffer {
   template <size_t size, typename T>
   MOZ_ALWAYS_INLINE void sizedAppendUnchecked(T value) {
+    MOZ_ASSERT(!m_cursorLive);
     m_buffer.infallibleAppend(reinterpret_cast<unsigned char*>(&value), size);
   }
 
   template <size_t size, typename T>
   MOZ_ALWAYS_INLINE void sizedAppend(T value) {
+    MOZ_ASSERT(!m_cursorLive);
     if (MOZ_UNLIKELY(
             !m_buffer.append(reinterpret_cast<unsigned char*>(&value), size))) {
       oomDetected();
@@ -134,9 +136,28 @@ class AssemblerBuffer {
     // This should only be called with small |space| values to ensure
     // we don't overflow below.
     MOZ_ASSERT(space <= 16);
+    MOZ_ASSERT(!m_cursorLive);
     if (MOZ_UNLIKELY(!m_buffer.reserve(m_buffer.length() + space))) {
       oomDetected();
     }
+  }
+
+  // After ensureSpace(n), up to n bytes may be written at cursor() and then
+  // made part of the buffer with commit().  Nothing else may be added to the
+  // buffer in between.
+  unsigned char* cursor() {
+#ifdef DEBUG
+    MOZ_ASSERT(!m_cursorLive);
+    m_cursorLive = true;
+#endif
+    return m_buffer.end();
+  }
+  void commit(unsigned char* end) {
+#ifdef DEBUG
+    MOZ_ASSERT(m_cursorLive);
+    m_cursorLive = false;
+#endif
+    m_buffer.infallibleGrowByUninitialized(end - m_buffer.end());
   }
 
   bool isAligned(size_t alignment) const {
@@ -162,6 +183,7 @@ class AssemblerBuffer {
   MOZ_ALWAYS_INLINE void putInt64(int64_t value) { sizedAppend<8>(value); }
 
   [[nodiscard]] bool append(const unsigned char* values, size_t size) {
+    MOZ_ASSERT(!m_cursorLive);
     if (MOZ_UNLIKELY(!m_buffer.append(values, size))) {
       oomDetected();
       return false;
@@ -212,6 +234,9 @@ class AssemblerBuffer {
 
   mozilla::Vector<unsigned char, 256, AssemblerBufferAllocPolicy> m_buffer;
   bool m_oom;
+#ifdef DEBUG
+  bool m_cursorLive = false;
+#endif
 };
 
 }  // namespace x86_shared
