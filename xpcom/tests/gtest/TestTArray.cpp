@@ -3,9 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "gtest/gtest.h"
+#include "mozilla/Literals.h"
+#include "mozilla/MathAlgorithms.h"
 #include "mozilla/RefPtr.h"
 #include "nsTArray.h"
 #include "nsTHashMap.h"
+
+#ifdef MOZ_MEMORY
+#  include "mozmemory.h"
+#endif
 
 using namespace mozilla;
 
@@ -41,6 +47,84 @@ struct Movable {
 
   uint32_t* mDestructionCounter;
 };
+
+#ifdef MOZ_MEMORY
+// Large buffers grow in steps of powers of two or whole MiB, each shrunk to
+// malloc_good_buffer_size of it, so that mozjemalloc's trailing guard page of
+// huge allocations does not need an extra chunk of address space.
+template <typename E>
+static void HugeBufferSizesHelper() {
+  // Allocation sizes in bytes, including the header, around which to test.
+  constexpr size_t boundaries[] = {512_KiB, 1_MiB,  2_MiB, 8_MiB,
+                                   9_MiB,   16_MiB, 17_MiB};
+  constexpr ptrdiff_t offsets[] = {-65537, -65536, -4097, -4096,
+                                   -4095,  -1,     0,     1};
+  constexpr size_t slowGrowthThreshold = 8_MiB;
+
+  const size_t header = sizeof(nsTArrayHeader);
+  auto toBytes = [&](size_t aCapacity) {
+    return header + aCapacity * sizeof(E);
+  };
+
+  // Checks that the buffer fits aRequested, takes no extra chunk for the
+  // guard page and, if aMinimal, that the previous step would not have fit.
+  auto check = [&](const nsTArray<E>& aArray, size_t aRequested,
+                   bool aMinimal) {
+    const void* buffer =
+        reinterpret_cast<const char*>(aArray.Elements()) - header;
+    jemalloc_ptr_info_t info;
+    jemalloc_ptr_info(buffer, &info);
+    size_t allocated = info.size;
+    size_t usable = toBytes(aArray.Capacity());
+    SCOPED_TRACE(testing::Message() << "requested " << toBytes(aRequested)
+                                    << ", allocated " << allocated);
+    ASSERT_EQ(info.tag, TagLiveAlloc);
+    EXPECT_EQ(info.addr, buffer);
+    EXPECT_GE(aArray.Capacity(), aRequested);
+    EXPECT_LE(usable, allocated);
+    EXPECT_LT(allocated - usable, sizeof(E));
+    EXPECT_EQ(malloc_good_buffer_size(allocated), allocated);
+    if (aMinimal) {
+      size_t previous = allocated > slowGrowthThreshold
+                            ? 1_MiB * ((allocated - 1) / 1_MiB)
+                            : RoundUpPow2(allocated) / 2;
+      EXPECT_LT(malloc_good_buffer_size(previous), toBytes(aRequested));
+    }
+  };
+
+  for (size_t boundary : boundaries) {
+    for (ptrdiff_t offset : offsets) {
+      // The first allocation of an empty array has exactly the requested
+      // size, so start from a small one.
+      nsTArray<E> a;
+      a.SetCapacity(1);
+      size_t requested = (boundary + offset - header) / sizeof(E);
+      a.SetCapacity(requested);
+      check(a, requested, true);
+
+      // Growing a buffer that stopped short of a step takes the next full
+      // step. Above the threshold the minimum growth takes part.
+      requested = a.Capacity() + 1;
+      a.SetCapacity(requested);
+      check(a, requested, toBytes(requested) < slowGrowthThreshold);
+    }
+  }
+}
+
+struct Element12 {
+  char mBytes[12];
+};
+
+TEST(TArray, HugeBufferSizes)
+{
+  HugeBufferSizesHelper<uint8_t>();
+}
+
+TEST(TArray, HugeBufferSizesOddElements)
+{
+  HugeBufferSizesHelper<Element12>();
+}
+#endif
 
 }  // namespace TestTArray
 

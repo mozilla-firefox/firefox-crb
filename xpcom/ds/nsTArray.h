@@ -22,12 +22,14 @@
 #include "mozilla/BinarySearch.h"
 #include "mozilla/CheckedInt.h"
 #include "mozilla/FunctionTypeTraits.h"
+#include "mozilla/Literals.h"
 #include "mozilla/MathAlgorithms.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/NotNull.h"
 #include "mozilla/Span.h"
 #include "mozilla/fallible.h"
 #include "mozilla/mozalloc.h"
+#include "mozmemory.h"
 #include "nsAlgorithm.h"
 #include "nsDebug.h"
 #include "nsISupports.h"
@@ -3128,20 +3130,30 @@ nsTArray_base<RelocationStrategy>::EnsureCapacityImpl(size_type aCapacity,
   // which gives us amortized O(1) appending. Below the threshold, we use
   // powers-of-two. Above the threshold, we grow by at least 1.125, rounding up
   // to the nearest MiB.
-  const size_t slowGrowthThreshold = 8 * 1024 * 1024;
+  constexpr size_t slowGrowthThreshold = 8 * 1024 * 1024;
 
-  size_t bytesToAlloc;
-  if (reqSize >= slowGrowthThreshold) {
+  const bool slowGrowth = reqSize >= slowGrowthThreshold;
+  size_t targetSize = reqSize;
+  if (slowGrowth) {
     size_t currSize = sizeof(Header) + Capacity() * aElemSize;
     size_t minNewSize = currSize + (currSize >> 3);  // multiply by 1.125
-    bytesToAlloc = reqSize > minNewSize ? reqSize : minNewSize;
+    targetSize = reqSize > minNewSize ? reqSize : minNewSize;
+  }
 
-    // Round up to the next multiple of MiB.
-    const size_t MiB = 1 << 20;
-    bytesToAlloc = MiB * ((bytesToAlloc + MiB - 1) / MiB);
-  } else {
-    // Round up to the next power of two.
-    bytesToAlloc = mozilla::RoundUpPow2(reqSize);
+  // Round up to the next power of two, or above the threshold to the next
+  // multiple of MiB.
+  auto nextStep = [](size_t aSize) -> size_t {
+    return aSize > slowGrowthThreshold ? 1_MiB * ((aSize + 1_MiB - 1) / 1_MiB)
+                                       : mozilla::RoundUpPow2(aSize);
+  };
+
+  // The allocator's size classes may stop a little short of a step, e.g. to
+  // leave room for a trailing guard page without reserving an extra chunk of
+  // address space. A request that does not fit takes the next full step.
+  size_t minSize = malloc_good_size(targetSize);
+  size_t bytesToAlloc = malloc_good_buffer_size(nextStep(minSize));
+  if (bytesToAlloc < minSize) {
+    bytesToAlloc = malloc_good_buffer_size(nextStep(nextStep(minSize) + 1));
   }
 
   Header* header;
