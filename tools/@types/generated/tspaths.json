@@ -6889,6 +6889,9 @@
       "resource://newtab/lib/NewTabContentPing.sys.mjs": [
         "../../../browser/extensions/newtab/lib/NewTabContentPing.sys.mjs"
       ],
+      "resource://newtab/lib/NewTabDevtoolsFeed.sys.mjs": [
+        "../../../browser/extensions/newtab/lib/NewTabDevtoolsFeed.sys.mjs"
+      ],
       "resource://newtab/lib/NewTabGleanUtils.sys.mjs": [
         "../../../browser/extensions/newtab/lib/NewTabGleanUtils.sys.mjs"
       ],
