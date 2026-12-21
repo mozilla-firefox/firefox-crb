@@ -28,6 +28,11 @@ suites:
         tests:
             WebTransport datagrams: ""
             WebTransport streams: ""
+    dom/webtransport/test/perf:
+        description: "Performance tests from the 'dom/webtransport/test/perf' folder."
+        tests:
+            WebTransport datagrams in a page: ""
+            WebTransport streams in a page: ""
     testing/performance:
         description: "Performance tests from the 'testing/performance' folder."
         tests:

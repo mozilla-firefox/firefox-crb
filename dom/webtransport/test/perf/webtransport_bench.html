@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<!-- Any copyright is dedicated to the Public Domain.
+   - http://creativecommons.org/publicdomain/zero/1.0/ -->
+<meta charset="utf-8">
+<title>WebTransport benchmark</title>
+<pre id="log"></pre>
+<script>
+"use strict";
+
+// Runs one of the xpcshell WebTransport perftests, unchanged, in web content,
+// with stand-ins for the xpcshell globals it uses.  The page is served by
+// hooks_webtransport.py, which also provides the HTTP/3 server's port and
+// certificate hash.
+const tasks = [];
+let metrics = null;
+let host;
+let serverCertificateHashes;
+
+function info(msg, obj) {
+  if (msg == "perfMetrics") {
+    metrics = obj;
+    return;
+  }
+  document.getElementById("log").textContent += msg + "\n";
+}
+
+function check(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+var Assert = {
+  equal: (a, b, msg) => check(a == b, `${msg}: ${a} != ${b}`),
+  notEqual: (a, b, msg) => check(a != b, `${msg}: ${a} == ${b}`),
+  greaterOrEqual: (a, b, msg) => check(a >= b, `${msg}: ${a} < ${b}`),
+  ok: (a, msg) => check(a, msg),
+};
+var ChromeUtils = {
+  now: () => performance.now(),
+  importESModule: () => ({ setTimeout, clearTimeout }),
+};
+// eslint-disable-next-line mozilla/no-define-cc-etc
+var Cu = { forceGC: () => self.gc?.(), forceCC: () => {} };
+var Services = { prefs: { clearUserPref() {} } };
+const add_task = f => tasks.push(f);
+const add_setup = () => {};
+const registerCleanupFunction = () => {};
+const setupWebTransportServer = () => {};
+const newWebTransport = url => new WebTransport(url, { serverCertificateHashes });
+
+async function run() {
+  const config = await (await fetch("/config")).json();
+  host = `localhost:${config.port}`;
+  serverCertificateHashes = [
+    {
+      algorithm: "sha-256",
+      value: Uint8Array.from(atob(config.certHash), c => c.charCodeAt(0)),
+    },
+  ];
+  check(self.crossOriginIsolated, "page must be cross-origin isolated");
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `/xpcshell/${new URLSearchParams(location.search).get("test")}`;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`failed to load ${script.src}`));
+    document.head.append(script);
+  });
+  for (const task of tasks) {
+    info(task.name);
+    await task();
+  }
+  check(metrics, "no perfMetrics reported");
+  return { metrics };
+}
+
+window.benchmarkResult = run().catch(e => ({ error: `${e}\n${e.stack}` }));
+</script>

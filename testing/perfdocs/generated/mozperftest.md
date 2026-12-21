@@ -671,6 +671,49 @@ Performance tests from the 'dom/webgpu/tests/mochitest' folder.
 ::::
 
 
+## dom/webtransport/test/perf
+
+Performance tests from the 'dom/webtransport/test/perf' folder.
+
+::::{dropdown} WebTransport datagrams in a page
+:class-container: anchor-id-webtransport-datagrams-in-a-page
+
+
+:owner: Network Team
+:name: WebTransport datagrams in a page
+:Default options:
+
+::
+
+ --hooks dom/webtransport/test/perf/hooks_webtransport.py
+ --browsertime-cycles 13
+ --browsertime-iterations 1
+ --perfherder
+ --perfherder-metrics name:small_send,unit:datagrams/s,lowerIsBetter:False, name:small_receive,unit:datagrams/s,lowerIsBetter:False, name:small_delivered,unit:%,lowerIsBetter:False, name:small_latency_first,unit:ms,lowerIsBetter:True, name:small_latency_median,unit:ms,lowerIsBetter:True, name:small_latency_p95,unit:ms,lowerIsBetter:True, name:large_send,unit:datagrams/s,lowerIsBetter:False, name:large_receive,unit:datagrams/s,lowerIsBetter:False, name:large_delivered,unit:%,lowerIsBetter:False, name:large_latency_first,unit:ms,lowerIsBetter:True, name:large_latency_median,unit:ms,lowerIsBetter:True, name:large_latency_p95,unit:ms,lowerIsBetter:True, name:flood_small_receive,unit:datagrams/s,lowerIsBetter:False, name:flood_small_delivered,unit:%,lowerIsBetter:False, name:flood_small_first,unit:ms,lowerIsBetter:True, name:flood_large_receive,unit:datagrams/s,lowerIsBetter:False, name:flood_large_delivered,unit:%,lowerIsBetter:False, name:flood_large_first,unit:ms,lowerIsBetter:True, name:ping_small_median,unit:ms,lowerIsBetter:True, name:ping_small_p95,unit:ms,lowerIsBetter:True, name:ping_large_median,unit:ms,lowerIsBetter:True, name:ping_large_p95,unit:ms,lowerIsBetter:True
+
+**Runs the WebTransport datagram benchmark (test_datagram_perf.js) in web content against a local server**
+::::
+
+::::{dropdown} WebTransport streams in a page
+:class-container: anchor-id-webtransport-streams-in-a-page
+
+
+:owner: Network Team
+:name: WebTransport streams in a page
+:Default options:
+
+::
+
+ --hooks dom/webtransport/test/perf/hooks_webtransport.py
+ --browsertime-cycles 13
+ --browsertime-iterations 1
+ --perfherder
+ --perfherder-metrics name:download_single,unit:Mbps,lowerIsBetter:False, name:download_parallel,unit:Mbps,lowerIsBetter:False, name:upload_single,unit:Mbps,lowerIsBetter:False, name:upload_parallel,unit:Mbps,lowerIsBetter:False, name:server_cpu_down_single,unit:%,lowerIsBetter:True, name:server_cpu_down_parallel,unit:%,lowerIsBetter:True, name:server_cpu_up_single,unit:%,lowerIsBetter:True, name:server_cpu_up_parallel,unit:%,lowerIsBetter:True, name:bidi_create_median,unit:ms,lowerIsBetter:True, name:bidi_create_p95,unit:ms,lowerIsBetter:True, name:uni_create_median,unit:ms,lowerIsBetter:True, name:uni_create_p95,unit:ms,lowerIsBetter:True, name:ttfb_first,unit:ms,lowerIsBetter:True, name:ttfb_median,unit:ms,lowerIsBetter:True, name:ttfb_p95,unit:ms,lowerIsBetter:True, name:parallel_streams,unit:streams/s,lowerIsBetter:False
+
+**Runs the WebTransport stream benchmark (test_stream_perf.js) in web content against a local server**
+::::
+
+
 ## dom/webtransport/test/xpcshell
 
 Performance tests from the 'dom/webtransport/test/xpcshell' folder.

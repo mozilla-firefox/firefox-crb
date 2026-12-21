@@ -1,0 +1,9 @@
+[DEFAULT]
+support-files = [
+  "hooks_webtransport.py",
+  "webtransport_bench.html",
+]
+
+["perftest_webtransport_datagrams.js"]
+
+["perftest_webtransport_streams.js"]
