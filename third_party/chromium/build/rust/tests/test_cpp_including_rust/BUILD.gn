@@ -7,7 +7,7 @@ import("//testing/test.gni")
 
 executable("test_cpp_including_rust") {
   sources = [ "main.cc" ]
-  deps = [ "//chromium/build/rust/tests/test_rust_static_library" ]
+  deps = [ "//build/rust/tests/test_rust_static_library" ]
 }
 
 test("test_cpp_including_rust_unittests") {
@@ -16,7 +16,7 @@ test("test_cpp_including_rust_unittests") {
     "//base",
     "//base/allocator:buildflags",
     "//base/test:run_all_unittests",
-    "//chromium/build/rust/tests/test_rust_static_library",
+    "//build/rust/tests/test_rust_static_library",
     "//testing/gmock",
     "//testing/gtest",
   ]
@@ -29,7 +29,7 @@ if (is_component_build) {
       "//base",
       "//base/allocator:buildflags",
       "//base/test:run_all_unittests",
-      "//chromium/build/rust/tests/test_rust_shared_library",
+      "//build/rust/tests/test_rust_shared_library",
       "//testing/gmock",
       "//testing/gtest",
     ]
