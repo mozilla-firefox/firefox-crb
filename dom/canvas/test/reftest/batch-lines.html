@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+<body style="margin:0">
+<canvas id="c" width="400" height="300"></canvas>
+<script>
+const params = new URLSearchParams(location.search.replace(/^\?/, ""));
+const scenario = [...params.keys()][0];
+const ctx = document.getElementById("c").getContext("2d");
+const W = 400, H = 300;
+
+let seed = 12345;
+function rnd() {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+function line(len, width) {
+  ctx.lineWidth = width;
+  ctx.strokeRect(0, 0, len, 0);
+}
+
+function setColor(style) {
+  ctx.fillStyle = style;
+  ctx.strokeStyle = style;
+}
+
+function randomLines(n, opts = {}) {
+  for (let i = 0; i < n; i++) {
+    const x = 10 + rnd() * (W - 20);
+    const y = 10 + rnd() * (H - 20);
+    const len = 3 + rnd() * (opts.maxLen || 60);
+    const width = 1 + Math.floor(rnd() * 6);
+    const angle = i % 4 == 0 ? 0 : rnd() * Math.PI * 2;
+    const r = Math.floor(rnd() * 256);
+    const g = Math.floor(rnd() * 256);
+    const b = Math.floor(rnd() * 256);
+    const a = opts.opaque ? 1 : (1 + Math.floor(rnd() * 8)) / 8;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    setColor(`rgba(${r},${g},${b},${a})`);
+    if (opts.globalAlpha) {
+      ctx.globalAlpha = 0.25 + rnd() * 0.75;
+    }
+    line(len, width);
+    ctx.restore();
+  }
+}
+
+function background() {
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#cde";
+  ctx.fillRect(100, 60, 200, 180);
+}
+
+// Use an open path so each stroke queues exactly one line.
+function strokeLine(x, y, length) {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + length, y);
+  ctx.stroke();
+}
+
+background();
+
+switch (scenario) {
+  case "short-transform": {
+    ctx.lineWidth = 4;
+    for (let count = 1; count <= 3; count++) {
+      for (let i = 0; i < count; i++) {
+        strokeLine(17, 40 * count + 8 * i, 80);
+      }
+      // Flush with a large translation. The queued lines must keep their own
+      // device space transforms, since compensating for this translation would
+      // lose precision.
+      ctx.setTransform(1, 0, 0, 1, 2 ** 25, 0);
+      ctx.fillRect(-(2 ** 25) + 120, 40 * count, 16, 4);
+      ctx.resetTransform();
+    }
+    break;
+  }
+  case "snapshot": {
+    ctx.strokeStyle = "#a02";
+    ctx.lineWidth = 4;
+    const count = params.has("four") ? 4 : 3;
+    for (let i = 0; i < count; i++) {
+      strokeLine(16, 20 + 12 * i, 96);
+    }
+    // Self-copy snapshots the queued lines. Overwrite the source region so
+    // only the copy can show whether the snapshot included them.
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(ctx.canvas, 200, 0);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 180, 100);
+    break;
+  }
+  case "short-complex-clips": {
+    ctx.lineWidth = 4;
+    for (const x of [70, 200]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, 90, 35, 0, Math.PI * 2);
+      ctx.clip();
+      for (const y of [76, 90, 104]) {
+        strokeLine(x - 50, y, 100);
+      }
+      ctx.restore();
+    }
+    break;
+  }
+  case "basic":
+    randomLines(300);
+    break;
+  case "global-alpha":
+    randomLines(300, { globalAlpha: true });
+    break;
+  case "many":
+    randomLines(6000, { maxLen: 25 });
+    break;
+  case "clip-rect":
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(60, 40, 280, 200);
+    ctx.clip();
+    randomLines(400, { maxLen: 120 });
+    ctx.restore();
+    randomLines(40);
+    break;
+  case "clip-path":
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(200, 150, 100, 0, Math.PI * 2);
+    ctx.clip();
+    randomLines(400, { maxLen: 120 });
+    ctx.restore();
+    randomLines(40);
+    break;
+  case "interleave-fill":
+    for (let i = 0; i < 10; i++) {
+      randomLines(30, { maxLen: 100 });
+      ctx.fillStyle = `rgba(${i * 25},120,${255 - i * 25},0.3)`;
+      ctx.fillRect(20 + i * 30, 20 + i * 20, 120, 90);
+    }
+    randomLines(30);
+    break;
+  case "interleave-composite":
+    for (const op of ["lighter", "source-over", "destination-out",
+                      "source-atop", "multiply", "source-over"]) {
+      randomLines(40, { maxLen: 100 });
+      ctx.save();
+      ctx.globalCompositeOperation = op;
+      randomLines(10, { maxLen: 100 });
+      ctx.restore();
+    }
+    break;
+  case "interleave-path":
+    for (let i = 0; i < 8; i++) {
+      randomLines(30, { maxLen: 100 });
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(50 + i * 40, 60 + i * 20, 30, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,${i * 30},0,0.4)`;
+      ctx.fill();
+      ctx.restore();
+    }
+    randomLines(30);
+    break;
+  case "clear":
+    randomLines(100, { maxLen: 100 });
+    ctx.clearRect(120, 80, 160, 120);
+    randomLines(100, { maxLen: 100 });
+    break;
+  case "large-opaque":
+    randomLines(50, { opaque: true });
+    ctx.save();
+    ctx.translate(0, 150);
+    setColor("rgb(200,30,30)");
+    line(W, 280);
+    ctx.restore();
+    randomLines(50, { opaque: true });
+    break;
+  case "reuse-canvas": {
+    randomLines(60);
+    ctx.drawImage(document.getElementById("c"), 20, 20, 360, 260);
+    randomLines(60);
+    break;
+  }
+}
+</script>
+</body>
+</html>
