@@ -14,7 +14,6 @@ const PREF_DEBUG_ENABLED = "browser.safebrowsing.debug";
 const PREF_OHTTP_RELAY_URL = "browser.safebrowsing.realTime.ohttpRelayURL";
 const PREF_GETHASH_TIMEOUT = "urlclassifier.gethash.timeout_ms";
 const KEY_CHANGED_TOPIC = "safebrowsing-realtime-key-changed";
-const OHTTP_KEY_PREFIX = "ohttp ";
 const PREF_OHTTP_TIMEOUT_MS = "browser.safebrowsing.realTime.ohttpTimeout_ms";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -64,10 +63,6 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 let loggingEnabled = false;
-
-function requestKey(aGethashUrl, aUseOHTTP) {
-  return (aUseOHTTP ? OHTTP_KEY_PREFIX : "direct ") + aGethashUrl;
-}
 
 // Resolves to the relay URI and key config an OHTTP request needs, waiting at
 // most aTimeoutMs for the key config. Rejects if either is unavailable.
@@ -265,15 +260,15 @@ export class HashCompleter {
   // An Array of ongoing gethash requests which is used to find requests for
   // the same hash prefix.
   #ongoingRequests = [];
-  // A map of request keys to HashCompleterRequests that haven't yet begun.
+  // A map of gethashUrls to HashCompleterRequests that haven't yet begun.
   #pendingRequests = new Map();
-  // A map of request keys to RequestBackoff objects.
+  // A map of gethash URLs to RequestBackoff objects.
   #backoffs = new Map();
   // A map of gethash URLs to the RequestBackoff objects of OHTTP requests.
   #ohttpBackoffs = new Map();
   // Whether we have been informed of a shutdown by the shutdown event.
   #shuttingDown = false;
-  // A map of request keys to next gethash time in miliseconds
+  // A map of gethash URLs to next gethash time in miliseconds
   #nextGethashTimeMs = new Map();
 
   constructor() {
@@ -295,27 +290,14 @@ export class HashCompleter {
   // This is mainly how the HashCompleter interacts with other components.
   // Even though it only takes one partial hash and callback, subsequent
   // calls are made into the same HTTP request by using a thread dispatch.
-  complete(aPartialHash, aGethashUrl, aTableName, aUseOHTTP, aCallback) {
+  complete(aPartialHash, aGethashUrl, aTableName, aCallback) {
     if (!aGethashUrl) {
       throw Components.Exception("", Cr.NS_ERROR_NOT_INITIALIZED);
     }
 
-    if (
-      aUseOHTTP &&
-      requestTypeFor(aTableName).RequestClass != HashCompleterRequestV5
-    ) {
-      log("OHTTP is not supported for " + aTableName + "\n");
-      Services.tm.dispatchToMainThread(() =>
-        aCallback.completionFinished(Cr.NS_ERROR_NOT_AVAILABLE)
-      );
-      return;
-    }
-
-    let key = requestKey(aGethashUrl, aUseOHTTP);
-
     // Check ongoing requests before creating a new HashCompleteRequest
     for (const r of this.#ongoingRequests) {
-      if (r.find(aPartialHash, key, aTableName)) {
+      if (r.find(aPartialHash, aGethashUrl, aTableName)) {
         log(
           "Merge gethash request in " +
             aTableName +
@@ -330,23 +312,24 @@ export class HashCompleter {
     if (!this.#currentRequest) {
       this.#currentRequest = this.makeHashCompleterRequest(
         aTableName,
-        aGethashUrl,
-        aUseOHTTP
+        aGethashUrl
       );
     }
-    if (this.#currentRequest.key == key) {
+    if (this.#currentRequest.gethashUrl == aGethashUrl) {
       this.#currentRequest.add(aPartialHash, aCallback, aTableName);
     } else {
-      if (!this.#pendingRequests.has(key)) {
+      if (!this.#pendingRequests.has(aGethashUrl)) {
         this.#pendingRequests.set(
-          key,
-          this.makeHashCompleterRequest(aTableName, aGethashUrl, aUseOHTTP)
+          aGethashUrl,
+          this.makeHashCompleterRequest(aTableName, aGethashUrl)
         );
       }
-      this.#pendingRequests.get(key).add(aPartialHash, aCallback, aTableName);
+      this.#pendingRequests
+        .get(aGethashUrl)
+        .add(aPartialHash, aCallback, aTableName);
     }
 
-    if (!this.#backoffs.has(key)) {
+    if (!this.#backoffs.has(aGethashUrl)) {
       // Initialize request backoffs separately, since requests are deleted
       // after they are dispatched.
       var jslib =
@@ -354,7 +337,7 @@ export class HashCompleter {
 
       // Using the V4 backoff algorithm for both V2 and V4. See bug 1273398.
       this.#backoffs.set(
-        key,
+        aGethashUrl,
         new jslib.RequestBackoffV4(
           10 /* keep track of max requests */,
           0 /* don't throttle on successful requests per time period */,
@@ -363,8 +346,8 @@ export class HashCompleter {
       );
     }
 
-    if (!this.#nextGethashTimeMs.has(key)) {
-      this.#nextGethashTimeMs.set(key, 0);
+    if (!this.#nextGethashTimeMs.has(aGethashUrl)) {
+      this.#nextGethashTimeMs.set(aGethashUrl, 0);
     }
 
     // Start off this request. Without dispatching to a thread, every call to
@@ -400,9 +383,9 @@ export class HashCompleter {
   }
 
   // A helper function to create a HashCompleterRequest based on the table name.
-  makeHashCompleterRequest(aTableName, aGethashUrl, aUseOHTTP) {
+  makeHashCompleterRequest(aTableName, aGethashUrl) {
     let { RequestClass, isTesting } = requestTypeFor(aTableName);
-    return new RequestClass(this, aGethashUrl, isTesting, aUseOHTTP);
+    return new RequestClass(this, aGethashUrl, isTesting);
   }
 
   get shuttingDown() {
@@ -423,11 +406,11 @@ export class HashCompleter {
     }
 
     // If we don't have an in-flight request, make one
-    let pendingKeys = Array.from(this.#pendingRequests.keys());
-    if (!this.#currentRequest && pendingKeys.length) {
-      let nextKey = pendingKeys[0];
-      this.#currentRequest = this.#pendingRequests.get(nextKey);
-      this.#pendingRequests.delete(nextKey);
+    let pendingUrls = Array.from(this.#pendingRequests.keys());
+    if (!this.#currentRequest && pendingUrls.length) {
+      let nextUrl = pendingUrls[0];
+      this.#currentRequest = this.#pendingRequests.get(nextUrl);
+      this.#pendingRequests.delete(nextUrl);
     }
 
     if (this.#currentRequest) {
@@ -443,27 +426,27 @@ export class HashCompleter {
   }
 
   // Pass the server response status to the RequestBackoff for the given
-  // request key and fetch the next pending request, if there is one.
+  // gethashUrl and fetch the next pending request, if there is one.
   finishRequest(aRequest, aStatus) {
     this.#ongoingRequests = this.#ongoingRequests.filter(v => v != aRequest);
 
-    this.#backoffs.get(aRequest.key).noteServerResponse(aStatus);
+    this.#backoffs.get(aRequest.gethashUrl).noteServerResponse(aStatus);
     Services.tm.dispatchToMainThread(this);
   }
 
-  // Returns true if we can make a request for the given key, false otherwise.
-  canMakeRequest(aKey) {
+  // Returns true if we can make a request from the given url, false otherwise.
+  canMakeRequest(aGethashUrl) {
     return (
-      this.#backoffs.get(aKey).canMakeRequest() &&
-      Date.now() >= this.#nextGethashTimeMs.get(aKey)
+      this.#backoffs.get(aGethashUrl).canMakeRequest() &&
+      Date.now() >= this.#nextGethashTimeMs.get(aGethashUrl)
     );
   }
 
   // Notifies the RequestBackoff of a new request so we can throttle based on
   // max requests/time period. This must be called before a channel is opened,
   // and finishRequest must be called once the response is received.
-  noteRequest(aKey) {
-    return this.#backoffs.get(aKey).noteRequest();
+  noteRequest(aGethashUrl) {
+    return this.#backoffs.get(aGethashUrl).noteRequest();
   }
 
   // Remove a request from ongoing requests
@@ -471,9 +454,9 @@ export class HashCompleter {
     this.#ongoingRequests = this.#ongoingRequests.filter(v => v != request);
   }
 
-  // Set the next gethash time for a request key
-  setNextGethashTime(aKey, time) {
-    this.#nextGethashTimeMs.set(aKey, time);
+  // Set the next gethash time for a URL
+  setNextGethashTime(gethashUrl, time) {
+    this.#nextGethashTimeMs.set(gethashUrl, time);
   }
 
   observe(aSubject, aTopic, aData) {
@@ -486,11 +469,6 @@ export class HashCompleter {
         // OHTTP requests encrypted with a stale key fail and back off for at
         // least 15 minutes. Reset those backoffs when a new key arrives so the
         // requests can resume right away.
-        for (let [key, backoff] of this.#backoffs) {
-          if (key.startsWith(OHTTP_KEY_PREFIX)) {
-            backoff.reset();
-          }
-        }
         for (let backoff of this.#ohttpBackoffs.values()) {
           backoff.reset();
         }
@@ -520,7 +498,6 @@ class HashCompleterRequestBase {
     this.completer = aCompleter;
     this.gethashUrl = aGethashUrl;
     this.useOHTTP = aUseOHTTP;
-    this.key = requestKey(aGethashUrl, aUseOHTTP);
 
     // Multiple partial hashes can be associated with the same tables
     // so we use a map here.
@@ -571,8 +548,8 @@ class HashCompleterRequestBase {
 
   // This is called by the HashCompleter to find if a partial hash is already
   // added to the request.
-  find(aPartialHash, aKey, aTableName) {
-    if (this.key != aKey || !this.tableNames.has(aTableName)) {
+  find(aPartialHash, aGetHashUrl, aTableName) {
+    if (this.gethashUrl != aGetHashUrl || !this.tableNames.has(aTableName)) {
       return false;
     }
 
@@ -603,7 +580,7 @@ class HashCompleterRequestBase {
   }
 
   canMakeRequest() {
-    return this.completer.canMakeRequest(this.key);
+    return this.completer.canMakeRequest(this.gethashUrl);
   }
 
   timeoutMs() {
@@ -611,7 +588,7 @@ class HashCompleterRequestBase {
   }
 
   resetNextGethashTime() {
-    this.completer.setNextGethashTime(this.key, 0);
+    this.completer.setNextGethashTime(this.gethashUrl, 0);
   }
 
   finishRequest(aHttpStatus) {
@@ -894,7 +871,7 @@ class HashCompleterRequestV2 extends HashCompleterRequestBase {
       this.openChannel();
       // Notify the RequestBackoff if opening the channel succeeded. At this
       // point, finishRequest must be called.
-      this.completer.noteRequest(this.key);
+      this.completer.noteRequest(this.gethashUrl);
     } catch (err) {
       this.completer.removeFromOngoingRequests(this);
       this.notifyFailure(err);
@@ -1065,7 +1042,7 @@ class HashCompleterRequestV4 extends HashCompleterRequestBase {
         this.openChannel();
         // Notify the RequestBackoff if opening the channel succeeded. At this
         // point, finishRequest must be called.
-        this.completer.noteRequest(this.key);
+        this.completer.noteRequest(this.gethashUrl);
       } catch (err) {
         this.completer.removeFromOngoingRequests(this);
         this.notifyFailure(err);
@@ -1186,7 +1163,7 @@ class HashCompleterRequestV4 extends HashCompleterRequestBase {
         }
 
         this.completer.setNextGethashTime(
-          this.key,
+          this.gethashUrl,
           Date.now() + minWaitDuration
         );
 
@@ -1230,40 +1207,18 @@ class HashCompleterRequestV4 extends HashCompleterRequestBase {
 }
 
 class HashCompleterRequestV5 extends HashCompleterRequestBase {
-  constructor(aCompleter, aGethashUrl, aIsTesting = false, aUseOHTTP = false) {
-    super(aCompleter, aGethashUrl, aUseOHTTP);
+  constructor(aCompleter, aGethashUrl, aIsTesting = false) {
+    super(aCompleter, aGethashUrl);
 
     this.provider = aIsTesting ? "test" : "google5";
   }
 
   beginBuildChannel() {
-    if (!this.useOHTTP) {
-      this.#openChannelAndNoteRequest(null);
-      return;
-    }
-
-    getOHTTPConfig(this.completer, this.timeoutMs()).then(
-      ohttp => {
-        try {
-          this.#openChannelAndNoteRequest(ohttp);
-        } catch (err) {
-          log("Can't open the OHTTP channel: " + err + "\n");
-        }
-      },
-      err => {
-        log("Can't send the request through OHTTP: " + err + "\n");
-        this.completer.removeFromOngoingRequests(this);
-        this.notifyFailure(Cr.NS_ERROR_NOT_AVAILABLE);
-      }
-    );
-  }
-
-  #openChannelAndNoteRequest(aOHTTP) {
     try {
-      this.openChannel(aOHTTP);
+      this.openChannel();
       // Notify the RequestBackoff if opening the channel succeeded. At this
       // point, finishRequest must be called.
-      this.completer.noteRequest(this.key);
+      this.completer.noteRequest(this.gethashUrl);
     } catch (err) {
       this.completer.removeFromOngoingRequests(this);
       this.notifyFailure(err.result ?? Cr.NS_ERROR_FAILURE);
