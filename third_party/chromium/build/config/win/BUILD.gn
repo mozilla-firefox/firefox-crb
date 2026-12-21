@@ -2,17 +2,17 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/c++/c++.gni")
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/clang/clang.gni")
-import("//chromium/build/config/compiler/compiler.gni")
-import("//chromium/build/config/rust.gni")
-import("//chromium/build/config/sanitizers/sanitizers.gni")
-import("//chromium/build/config/win/control_flow_guard.gni")
-import("//chromium/build/config/win/visual_studio_version.gni")
-import("//chromium/build/timestamp.gni")
-import("//chromium/build/toolchain/rbe.gni")
-import("//chromium/build/toolchain/toolchain.gni")
+import("//build/config/c++/c++.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/clang/clang.gni")
+import("//build/config/compiler/compiler.gni")
+import("//build/config/rust.gni")
+import("//build/config/sanitizers/sanitizers.gni")
+import("//build/config/win/control_flow_guard.gni")
+import("//build/config/win/visual_studio_version.gni")
+import("//build/timestamp.gni")
+import("//build/toolchain/rbe.gni")
+import("//build/toolchain/toolchain.gni")
 
 assert(is_win)
 
@@ -128,7 +128,7 @@ config("compiler") {
     # doesn't understand ANSI escape codes by default). Make sure to not enable
     # this if remoteexec is in use, because this will lower cache hits.
     if (!use_remoteexec &&
-        exec_script("//chromium/build/win/use_ansi_codes.py", [], "trim string") ==
+        exec_script("//build/win/use_ansi_codes.py", [], "trim string") ==
         "True") {
       cflags += [ "-fansi-escape-codes" ]
     }
@@ -485,7 +485,7 @@ group("maybe_set_appcontainer_acls") {
 
 if (build_with_chromium && target_cpu == target_cpu && host_os == "win") {
   action("set_appcontainer_acls") {
-    script = "//chromium/build/win/set_appcontainer_acls.py"
+    script = "//build/win/set_appcontainer_acls.py"
     stamp_file = "$target_out_dir/acls.stamp"
     inputs = [ script ]
     outputs = [ stamp_file ]

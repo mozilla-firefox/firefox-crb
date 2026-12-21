@@ -4,7 +4,7 @@
 
 # Test another proc macro crate of the same name but different epoch.
 
-import("//chromium/build/rust/cargo_crate.gni")
+import("//build/rust/cargo_crate.gni")
 
 cargo_crate("test_proc_macro_crate") {
   crate_root = "crate/src/lib.rs"

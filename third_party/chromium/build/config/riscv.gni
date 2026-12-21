@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/v8_target_cpu.gni")
+import("//build/config/v8_target_cpu.gni")
 
 if (target_cpu == "riscv64" || v8_target_cpu == "riscv64" ||
     target_cpu == "riscv32" || v8_target_cpu == "riscv32") {
