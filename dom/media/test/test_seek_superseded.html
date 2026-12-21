@@ -1,0 +1,125 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Media test: seeks issued while a previous seek is still in progress</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script>
+"use strict";
+
+// Scrubbing sets currentTime again while the previous seek may still be
+// decoding.  Whether or not the newer seek lets the older one finish, each seek
+// must fire 'seeking', and once the seeks stop the element must show the same
+// frame as a direct seek to the last target.  The deterministic checks of the
+// deferral are in dom/media/mediasource/test/test_SeekSuperseded_mp4.html.
+
+// gizmo is 30 fps with a keyframe every second.
+const kFrameDuration = 1 / 30;
+// Both captures decode the same frame with the same decoder, so any difference
+// is conversion noise; a neighbouring frame differs far more.
+const kMaxMeanPixelDiff = 2;
+const kTimeEpsilon = 1e-6;
+
+// Forward within a GOP, across GOPs, backward, and forward within a GOP again
+// at the end.
+const TARGETS = [];
+for (let t = 0.1; t < 2.5; t += kFrameDuration) {
+  TARGETS.push(t);
+}
+for (let t = 2.5; t > 1.2; t -= 3 * kFrameDuration) {
+  TARGETS.push(t);
+}
+for (let t = 3.05; t < 3.9; t += kFrameDuration) {
+  TARGETS.push(t);
+}
+
+function createVideo(src) {
+  const v = document.createElement("video");
+  v.preload = "auto";
+  v.muted = true;
+  v.src = src;
+  document.body.appendChild(v);
+  return v;
+}
+
+async function waitForSeeksToFinish(v) {
+  while (v.seeking) {
+    await new Promise(r => v.addEventListener("seeked", r, { once: true }));
+  }
+}
+
+function capture(v) {
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(v, 0, 0);
+  return ctx.getImageData(0, 0, c.width, c.height).data;
+}
+
+function meanAbsDiff(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) {
+    sum += Math.abs(a[i] - b[i]);
+  }
+  return sum / a.length;
+}
+
+async function testScrub(src, pace) {
+  info(`${src}: scrubbing with ${pace} pacing`);
+  const v = createVideo(src);
+  await new Promise(r => v.addEventListener("canplaythrough", r, { once: true }));
+
+  let seekings = 0;
+  v.addEventListener("seeking", () => seekings++);
+  for (const t of TARGETS) {
+    v.currentTime = t;
+    if (pace == "rAF") {
+      await new Promise(r => requestAnimationFrame(r));
+    } else {
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  const last = TARGETS[TARGETS.length - 1];
+  await waitForSeeksToFinish(v);
+  // 'seeking' events are queued, flush them.
+  await new Promise(r => setTimeout(r, 0));
+  is(seekings, TARGETS.length, `${src}: every seek fired 'seeking'`);
+  ok(Math.abs(v.currentTime - last) < kTimeEpsilon,
+     `${src}: currentTime ${v.currentTime} is the last target ${last}`);
+  const scrubbed = capture(v);
+
+  const ref = createVideo(src);
+  await new Promise(r => ref.addEventListener("canplaythrough", r, { once: true }));
+  ref.currentTime = last;
+  await waitForSeeksToFinish(ref);
+  const expected = capture(ref);
+
+  const diff = meanAbsDiff(scrubbed, expected);
+  ok(diff < kMaxMeanPixelDiff,
+     `${src}: shows the frame at the last target (mean diff ${diff})`);
+
+  v.removeAttribute("src");
+  v.load();
+  v.remove();
+  ref.removeAttribute("src");
+  ref.load();
+  ref.remove();
+}
+
+add_task(async function test_superseded_seeks() {
+  for (const src of ["gizmo-noaudio.mp4", "gizmo.mp4", "gizmo-noaudio.webm"]) {
+    if (!document.createElement("video").canPlayType(
+          src.endsWith(".mp4") ? 'video/mp4; codecs="avc1.42E01E"' : "video/webm")) {
+      todo(false, `${src} not supported`);
+      continue;
+    }
+    await testScrub(src, "rAF");
+    await testScrub(src, "setTimeout");
+  }
+});
+</script>
+</body>
+</html>

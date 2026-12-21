@@ -366,6 +366,11 @@ void MediaDecoder::OnPlaybackEvent(const MediaPlaybackEvent& aEvent) {
     case MediaPlaybackEvent::VideoOnlySeekCompleted:
       GetOwner()->QueueEvent(u"mozvideoonlyseekcompleted"_ns);
       break;
+    case MediaPlaybackEvent::SupersededSeekFramePresented:
+      if (StaticPrefs::media_testing_only_events()) {
+        GetOwner()->QueueEvent(u"mozsupersededseekframe"_ns);
+      }
+      break;
 #ifdef MOZ_WMF_CDM
     case MediaPlaybackEvent::FrameServerMode:
       mIsFrameServerMode = true;

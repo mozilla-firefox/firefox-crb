@@ -42,6 +42,8 @@ struct MediaPlaybackEvent {
     CancelVideoSuspendTimer,
     VideoOnlySeekBegin,
     VideoOnlySeekCompleted,
+    // [TEST-ONLY] A seek superseded by a newer one presented its frame.
+    SupersededSeekFramePresented,
     PlaybackRateFallback,
 #ifdef MOZ_WMF_CDM
     // [TEST-ONLY] The media engine renders video internally and delivers frames
