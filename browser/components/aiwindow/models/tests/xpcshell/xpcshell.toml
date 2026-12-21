@@ -85,6 +85,8 @@ firefox-appdir = "browser"
 
 ["test_aitab_parse.js"]
 
+["test_aitab_save_edits.js"]
+
 ["test_aitab_viewer.js"]
 
 ["test_engine_build_object_form.js"]

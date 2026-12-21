@@ -26,6 +26,7 @@ import {
   DEFAULT_AITAB_PAGE_TYPE,
   doesAITabPageOwnConversation,
   getAITabPageType,
+  isAITabPageEditable,
 } from "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -54,6 +55,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  MESSAGE_ROLE:
+    "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs",
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
@@ -258,6 +261,84 @@ export class AITab {
       );
     }
     return true;
+  }
+
+  /**
+   * Saves edits the user made on a stored page over its latest version, and
+   * over the surface the generation conversation last wrote, so a later
+   * modification starts from the edited page. Neither gets a new version or
+   * message.
+   *
+   * The page is stored first: it is what the user sees. A conversation that
+   * cannot be saved is logged rather than thrown, as in deletePage.
+   *
+   * @param {string} slug - The persisted page's slug.
+   * @param {object} edits
+   * @param {number} edits.updatedAt - When the version that was edited was
+   *   written. Nothing is saved if the page has been written since.
+   * @param {string} [edits.title] - The page's new title.
+   * @param {number[]} [edits.order] - The blocks to keep, in order, as
+   *   A2UI#withEdits takes them.
+   * @returns {Promise<object>} The version as it is now stored.
+   */
+  static async saveEdits(slug, { updatedAt, title, order }) {
+    const page = await lazy.AITabStore.getBySlug(slug);
+    if (!page || page.updatedAt !== updatedAt) {
+      throw new Error(`The page "${slug}" has changed since it was edited`);
+    }
+    if (!isAITabPageEditable(page.pageType)) {
+      throw new Error(`The page "${slug}" cannot be edited`);
+    }
+
+    const { env } = await AITabValidation.loadAssets();
+    const result = AITabValidation.buildSurface(
+      new lazy.A2UI(page.components.surface).withEdits({ title, order }),
+      env
+    );
+    if (!result.ok) {
+      lazy.console.error("edited surface failed validation", result.errors);
+      throw new Error(`The edits to "${slug}" do not make a valid page`);
+    }
+
+    const components = { ...page.components, surface: result.surface };
+    if (title !== undefined) {
+      components.metadata = { ...components.metadata, title };
+    }
+    const stored = await lazy.AITabStore.updateVersion({
+      ...page,
+      title: title ?? page.title,
+      components,
+    });
+
+    await lazy.AIStorage.putPage(stored.slug, {
+      title: stored.title,
+      components,
+    }).catch(error =>
+      lazy.console.error("Could not store the edited page", error)
+    );
+
+    if (page.toolConvId) {
+      try {
+        const conversation = await lazy.ConversationStore.findConversationById(
+          page.toolConvId
+        );
+        const message = conversation?.messages.findLast(
+          ({ role }) => role == lazy.MESSAGE_ROLE.ASSISTANT
+        );
+        if (message) {
+          message.content = JSON.stringify(result.surface);
+          conversation.updatedDate = Date.now();
+          await conversation.save();
+        }
+      } catch (error) {
+        lazy.console.error(
+          "Saved edits to an AI Tab page but not to its conversation",
+          error
+        );
+      }
+    }
+
+    return stored;
   }
 
   /**
