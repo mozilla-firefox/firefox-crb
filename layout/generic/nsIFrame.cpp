@@ -2773,11 +2773,11 @@ auto nsIFrame::ComputeShouldPaintBackground() const -> ShouldPaintBackground {
 
 bool nsIFrame::DisplayBackgroundUnconditional(nsDisplayListBuilder* aBuilder,
                                               const nsDisplayListSet& aLists) {
-  if (aBuilder->IsForEventDelivery() && !aBuilder->HitTestIsForVisibility()) {
+  if (aBuilder->IsHitTestingForEventTargets()) {
     // For hit-testing, we generally just need a light-weight data structure
-    // like nsDisplayEventReceiver. But if the hit-testing is for visibility,
-    // then we need to know the opaque region in order to determine whether to
-    // stop or not.
+    // like nsDisplayEventReceiver. But if the hit-testing is for visible
+    // content, then we need to know the opaque region in order to determine
+    // whether to stop or not.
     aLists.BorderBackground()->AppendNewToTop<nsDisplayEventReceiver>(aBuilder,
                                                                       this);
     return false;

@@ -1623,14 +1623,39 @@ class nsDisplayListBuilder {
 
   uint8_t GetBuildingPageNum() const { return mBuildingPageNum; }
 
-  bool HitTestIsForVisibility() const { return mVisibleThreshold.isSome(); }
+  /**
+   * @return true if this is a hit-test for the content that is visible in the
+   * tested area, rather than for event targets. Such a hit-test follows paint
+   * semantics: it skips content with zero opacity, stops at content that
+   * occludes what is behind it, and does not filter out frames that have
+   * 'pointer-events: none'.
+   */
+  bool IsHitTestingForVisibleContent() const {
+    return mVisibleThreshold.isSome();
+  }
+
+  /**
+   * @return true if this is an ordinary hit-test, which finds the frames that
+   * can be the target of an event.
+   */
+  bool IsHitTestingForEventTargets() const {
+    return IsForEventDelivery() && !IsHitTestingForVisibleContent();
+  }
 
   float VisibilityThreshold() const {
-    MOZ_DIAGNOSTIC_ASSERT(HitTestIsForVisibility());
+    MOZ_DIAGNOSTIC_ASSERT(IsHitTestingForVisibleContent());
     return mVisibleThreshold.valueOr(1.0f);
   }
 
-  void SetHitTestIsForVisibility(float aVisibleThreshold) {
+  /**
+   * Makes this a hit-test for visible content; see
+   * IsHitTestingForVisibleContent(). Only meaningful on a builder that was
+   * created for hit-testing.
+   *
+   * @param aVisibleThreshold the opacity at or above which content is treated
+   * as occluding what is behind it.
+   */
+  void SetHitTestingForVisibleContent(float aVisibleThreshold) {
     mVisibleThreshold = Some(aVisibleThreshold);
   }
 

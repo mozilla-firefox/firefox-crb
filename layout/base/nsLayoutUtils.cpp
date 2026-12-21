@@ -2672,7 +2672,7 @@ nsresult nsLayoutUtils::GetFramesForArea(RelativeTo aRelativeTo,
   }
 
   if (aOptions.mBits.contains(FrameForPointOption::OnlyVisible)) {
-    builder.SetHitTestIsForVisibility(aOptions.mVisibleThreshold);
+    builder.SetHitTestingForVisibleContent(aOptions.mVisibleThreshold);
   }
 
   builder.EnterPresShell(frame);

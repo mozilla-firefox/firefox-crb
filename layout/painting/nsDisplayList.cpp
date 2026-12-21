@@ -2592,13 +2592,13 @@ void nsDisplayList::HitTest(nsDisplayListBuilder* aBuilder, const nsRect& aRect,
       // we are doing. For visibility tests, pass through all frames.
       // For pointer tests, only pass through frames that are styled
       // to receive pointer events.
-      if (aBuilder->HitTestIsForVisibility() ||
+      if (aBuilder->IsHitTestingForVisibleContent() ||
           IsFrameReceivingPointerEvents(f)) {
         writeFrames->AppendElement(f);
       }
     }
 
-    if (aBuilder->HitTestIsForVisibility()) {
+    if (aBuilder->IsHitTestingForVisibleContent()) {
       aState->mHitOccludingItem = [&] {
         if (aState->mHitOccludingItem) {
           // We already hit something before.
@@ -5008,7 +5008,7 @@ void nsDisplayOpacity::HitTest(nsDisplayListBuilder* aBuilder,
 
   // TODO(emilio): special-casing zero is a bit arbitrary... Maybe we should
   // only consider fully opaque items? Or make this configurable somehow?
-  if (aBuilder->HitTestIsForVisibility() && mOpacity == 0.0f) {
+  if (aBuilder->IsHitTestingForVisibleContent() && mOpacity == 0.0f) {
     return;
   }
   nsDisplayWrapList::HitTest(aBuilder, aRect, aState, aOutFrames);
@@ -7536,7 +7536,7 @@ void nsDisplayTransform::HitTest(nsDisplayListBuilder* aBuilder,
   }
 
   if (aState->mHitOccludingItem && !testingPoint && !mBounds.Contains(aRect)) {
-    MOZ_ASSERT(aBuilder->HitTestIsForVisibility());
+    MOZ_ASSERT(aBuilder->IsHitTestingForVisibleContent());
     // We're hit-testing a rect that's bigger than our child bounds, but
     // resultingRect is clipped by our bounds (in ProjectRectBounds above), so
     // we can't stop hit-testing altogether.

@@ -3774,9 +3774,9 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
           RelativeTo{rootFrame}, scrollPort, frames,
           {{// We don't add the ::OnlyVisible option here, because
             // it means we always consider frames with pointer-events: none.
-            // See usage of HitTestIsForVisibility in nsDisplayList::HitTest.
-            // This flag ensures the display lists are built, even if
-            // the page hasn't finished loading.
+            // See usage of IsHitTestingForVisibleContent in
+            // nsDisplayList::HitTest. This flag ensures the display lists are
+            // built, even if the page hasn't finished loading.
             nsLayoutUtils::FrameForPointOption::IgnorePaintSuppression,
             // Each doc should have its own viewport cache, so we can
             // ignore cross-doc content as an optimization.
