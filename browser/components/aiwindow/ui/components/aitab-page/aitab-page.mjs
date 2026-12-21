@@ -57,6 +57,16 @@ const DELETE_PAGE_EVENT = "AITab:DeletePage";
  */
 
 /**
+ * A block the page shows below its header.
+ *
+ * @typedef {object} ShownBlock
+ * @property {number} index - The block's place in the stored page's
+ *   `children`.
+ * @property {object} block - The block's config.
+ * @property {TemplateResult} markup - What the block renders as.
+ */
+
+/**
  * Root component for about:smartpage. Looks up the page config for the
  * generated page named in the page URL and renders it.
  *
@@ -530,12 +540,10 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderHighlights(highlights) {
-    const markup = html`<aitab-highlights
+    return html`<aitab-highlights
       .title=${highlights.title}
       .items=${highlights.items}
     ></aitab-highlights>`;
-
-    return this.#renderBlock(highlights, markup);
   }
 
   // TODO: Bug 2075400 - SourceLinks appear in multiple components
@@ -546,26 +554,22 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderTextBlock(textBlock) {
-    const markup = html`<aitab-text-block
+    return html`<aitab-text-block
       .heading=${textBlock.lead ?? ""}
       .paragraphs=${textBlock.paragraphs ?? []}
       .references=${textBlock.references ?? []}
       .image=${textBlock.image ?? null}
       image-position=${textBlock.image_position ?? "left"}
     ></aitab-text-block>`;
-
-    return this.#renderBlock(textBlock, markup);
   }
 
   #renderRankedTable(rankedTable) {
-    const markup = html`<aitab-table
+    return html`<aitab-table
       .heading=${rankedTable.title}
       .description=${rankedTable.description}
       .columns=${rankedTable.columns}
       .rows=${rankedTable.rows}
     ></aitab-table>`;
-
-    return this.#renderBlock(rankedTable, markup);
   }
 
   #renderCards(_cards) {
@@ -573,41 +577,20 @@ export class AITabPage extends MozLitElement {
   }
 
   #renderTimeline(timeline) {
-    const markup = html`<aitab-timeline
+    return html`<aitab-timeline
       .title=${timeline.title ?? ""}
       description=${timeline.description ?? ""}
       .items=${timeline.items ?? []}
     ></aitab-timeline>`;
-
-    return this.#renderBlock(timeline, markup);
   }
 
   #renderList(list) {
-    const markup = html`<aitab-list
+    return html`<aitab-list
       .title=${list.title ?? ""}
       description=${list.description ?? ""}
       .groups=${list.groups ?? []}
       layout=${list.layout ?? "column"}
     ></aitab-list>`;
-
-    return this.#renderBlock(list, markup);
-  }
-
-  #renderBlock(block, markup) {
-    const type = block?.component?.toLowerCase?.();
-    if (!type) {
-      return nothing;
-    }
-
-    return html`
-      <section
-        class="aitab-block"
-        data-block-type=${type}
-        data-aitab-component=${componentTypeName(block)}
-      >
-        ${markup}
-      </section>
-    `;
   }
 
   #renderStatus() {
@@ -636,20 +619,37 @@ export class AITabPage extends MozLitElement {
       <aitab-footer></aitab-footer>`;
   }
 
-  #renderBlocks() {
+  /**
+   * @returns {ShownBlock[]} The blocks the page shows, from the top.
+   */
+  #shownBlocks() {
     const children = this.page.children ?? [];
+    return this.#blockOrder
+      .map(index => {
+        const block = children[index];
+        const componentKey = block.component?.toLowerCase?.();
+        const renderer = this.#renderers.get(componentKey);
+        return { index, block, markup: renderer ? renderer(block) : nothing };
+      })
+      .filter(({ markup }) => markup != nothing);
+  }
+
+  #renderBlocks() {
     // Keyed, so that a block that is moved keeps the elements it has.
     return html`
       <div class="aitab-blocks">
         ${repeat(
-          this.#blockOrder,
-          index => this.#blockKey(index),
-          index => {
-            const block = children[index];
-            const componentKey = block.component?.toLowerCase?.();
-            const renderer = this.#renderers.get(componentKey);
-            return renderer ? renderer(block) : nothing;
-          }
+          this.#shownBlocks(),
+          ({ index }) => this.#blockKey(index),
+          ({ block, markup }) => html`
+            <section
+              class="aitab-block"
+              data-block-type=${block.component.toLowerCase()}
+              data-aitab-component=${componentTypeName(block)}
+            >
+              ${markup}
+            </section>
+          `
         )}
       </div>
     `;
