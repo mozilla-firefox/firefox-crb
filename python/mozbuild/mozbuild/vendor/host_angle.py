@@ -125,12 +125,11 @@ class DepsParser:
 class AngleHost(GoogleSourceHost):
     def upstream_commit(self, revision):
         def _chromium_beta_angle_revision() -> str:
-            response = self.session.get(
+            releases = self.get_json(
                 "https://chromiumdash.appspot.com/fetch_releases",
                 params={"channel": "Beta", "platform": "Windows", "num": 1},
             )
-            response.raise_for_status()
-            return response.json()[0]["hashes"]["angle"]
+            return releases[0]["hashes"]["angle"]
 
         # If no specific revision specified, use the current ANGLE version used
         # by Chromium's Beta channel.
