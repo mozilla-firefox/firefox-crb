@@ -607,6 +607,9 @@ Finder.prototype = {
   },
 
   async requestMatchesCount(aWord, optionalArgs) {
+    let requestId = (this._matchesCountRequestId =
+      (this._matchesCountRequestId || 0) + 1);
+
     if (
       this._lastFindResult == Ci.nsITypeAheadFind.FIND_NOTFOUND ||
       this.searchString == "" ||
@@ -650,6 +653,10 @@ Finder.prototype = {
         contextRange: optionalArgs.contextRange || 0,
       })
     );
+
+    if (requestId != this._matchesCountRequestId) {
+      return null;
+    }
 
     // Without a valid result, there's nothing to notify about. This happens
     // when the iterator was started before and won the race.
