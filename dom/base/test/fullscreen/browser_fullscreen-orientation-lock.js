@@ -58,14 +58,6 @@ async function checkLockedFrameGone(url, goAway) {
   info(`url: ${url}`);
   await BrowserTestUtils.withNewTab({ gBrowser, url }, async browser => {
     let innerFrame = await enterFullscreenAndLock(browser);
-    // Linux and macOS reject lock() before the top browsing context records it.
-    if (AppConstants.platform == "win") {
-      isnot(
-        await getOrientationLock(browser),
-        0,
-        "lock() should set the top browsing context's lock"
-      );
-    }
     let promiseFsExit = waitForFullscreenExit(document);
     await goAway(browser, innerFrame);
     await promiseFsExit;

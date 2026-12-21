@@ -31,6 +31,10 @@ NS_INTERFACE_MAP_END_INHERITING(DOMEventTargetHelper)
 NS_IMPL_ADDREF_INHERITED(ScreenOrientation, DOMEventTargetHelper)
 NS_IMPL_RELEASE_INHERITED(ScreenOrientation, DOMEventTargetHelper)
 
+// Counts tab activations that re-applied a stored lock, so a lock request can
+// tell whether one overtook it while the platform was still answering.
+static uint64_t sActiveLockUpdates = 0;
+
 static OrientationType InternalOrientationToType(
     hal::ScreenOrientation aOrientation) {
   switch (aOrientation) {
@@ -97,7 +101,7 @@ ScreenOrientation::ScreenOrientation(nsPIDOMWindowInner* aWindow,
 }
 
 ScreenOrientation::~ScreenOrientation() {
-  ReleaseOwnLock();
+  ReleaseOwnLock(/* aAbortPendingPromise = */ false);
   MOZ_ASSERT(!mFullscreenListener);
 }
 
@@ -200,9 +204,8 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
-  if (mOrientationLock == hal::ScreenOrientation::None) {
-    mScreenOrientation->UnlockDeviceOrientation();
-    mPromise->MaybeResolveWithUndefined();
+  if (mIsFullscreen && !mDocument->Fullscreen()) {
+    mPromise->MaybeReject(NS_ERROR_DOM_SECURITY_ERR);
     mDocument->ClearOrientationPendingPromise();
     return NS_OK;
   }
@@ -214,69 +217,84 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
+  if (mOrientationLock == hal::ScreenOrientation::None) {
+    bc->Top()->SetOrientationLock(hal::ScreenOrientation::None, IgnoreErrors());
+    mScreenOrientation->UnlockDeviceOrientation();
+    mPromise->MaybeResolveWithUndefined();
+    mDocument->ClearOrientationPendingPromise();
+    return NS_OK;
+  }
+
   OrientationType previousOrientationType = bc->GetCurrentOrientationType();
+  mScreenOrientation->mLockRequestState = LockRequestState::Applying;
+  const uint64_t activeLockUpdates = sActiveLockUpdates;
   mScreenOrientation->LockDeviceOrientation(mOrientationLock, mIsFullscreen)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [self = RefPtr{this}, previousOrientationType](
+          [self = RefPtr{this}, previousOrientationType, activeLockUpdates](
               const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
-            if (self->mPromise->State() != Promise::PromiseState::Pending) {
-              // mPromise is already resolved or rejected by
-              // DispatchChangeEventAndResolvePromise() or
-              // AbortInProcessOrientationPromises().
+            RefPtr<Document> doc = self->mDocument.get();
+            if (!doc) {
+              self->mPromise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
               return;
             }
 
+            if (doc->GetOrientationPendingPromise() != self->mPromise) {
+              return;
+            }
+
+            ScreenOrientation* orientation = self->mScreenOrientation;
             if (aValue.IsReject()) {
               // Since current device doesn't support lock orientation or
               // causes something device error, we should throw it, instead of
               // abort.
               self->mPromise->MaybeReject(aValue.RejectValue());
-              self->mDocument->ClearOrientationPendingPromise();
+              doc->ClearOrientationPendingPromise();
+              orientation->FinishLockRequest();
+              if (!orientation->mLocked) {
+                orientation->CleanupFullscreenListener();
+              }
               return;
             }
 
-            if (!self->mDocument || !self->mDocument->IsFullyActive()) {
-              // Pending promise in document will be clear during destroying
-              // document.
+            if (!doc->IsFullyActive() ||
+                (self->mIsFullscreen && !doc->Fullscreen())) {
+              orientation->ReleaseOwnLock();
+              return;
+            }
+
+            BrowsingContext* bc = doc->GetBrowsingContext();
+            if (!bc || bc->Top()->IsDiscarded()) {
               self->mPromise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
-              // Since orientation.lock is failed, but system side might be
-              // successful, reset orientation lock.
-              if (self->mDocument) {
-                BrowsingContext* bc = self->mDocument->GetBrowsingContext();
-                bc = bc ? bc->Top() : nullptr;
-                if (bc) {
-                  bc->SetOrientationLock(hal::ScreenOrientation::None,
-                                         IgnoreErrors());
-                  self->mScreenOrientation->UnlockDeviceOrientation();
-                }
-              }
-
+              doc->ClearOrientationPendingPromise();
+              orientation->FinishLockRequest();
               return;
             }
 
-            if (self->mDocument->GetOrientationPendingPromise() !=
-                self->mPromise) {
-              // mPromise is old promise now and document has new promise by
-              // later `orientation.lock` call. Old promise is already rejected
-              // by AbortInProcessOrientationPromises()
-              return;
+            // Only publish an applied lock for tab activation to replay.
+            bc->Top()->SetOrientationLock(self->mOrientationLock,
+                                          IgnoreErrors());
+            orientation->mLocked = true;
+            if (activeLockUpdates != sActiveLockUpdates &&
+                bc->Top()->IsActive()) {
+              // A tab activation applied the previously stored lock after our
+              // request was sent, so the platform may not hold this one.
+              ScreenOrientation::UpdateActiveOrientationLock(
+                  self->mOrientationLock);
             }
+            const bool changeDispatched = orientation->mLockRequestState ==
+                                          LockRequestState::ChangeDispatched;
+            orientation->mLockRequestState = LockRequestState::Applied;
 
-            // LockDeviceOrientation won't change orientation, so change
-            // event isn't fired.
-            if (BrowsingContext* bc = self->mDocument->GetBrowsingContext()) {
-              OrientationType currentOrientationType =
-                  bc->GetCurrentOrientationType();
-              if ((previousOrientationType == currentOrientationType &&
-                   self->OrientationLockContains(currentOrientationType)) ||
-                  (self->mOrientationLock == hal::ScreenOrientation::Default &&
-                   bc->GetCurrentOrientationAngle() == 0)) {
-                // Orientation lock will not cause an orientation change, so
-                // we need to manually resolve the promise here.
-                self->mPromise->MaybeResolveWithUndefined();
-                self->mDocument->ClearOrientationPendingPromise();
-              }
+            OrientationType currentOrientationType =
+                bc->GetCurrentOrientationType();
+            if (changeDispatched ||
+                (previousOrientationType == currentOrientationType &&
+                 self->OrientationLockContains(currentOrientationType)) ||
+                (self->mOrientationLock == hal::ScreenOrientation::Default &&
+                 bc->GetCurrentOrientationAngle() == 0)) {
+              self->mPromise->MaybeResolveWithUndefined();
+              doc->ClearOrientationPendingPromise();
             }
           });
 
@@ -575,11 +593,6 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
     return nullptr;
   }
 
-  bc->SetOrientationLock(aOrientation, aRv);
-  if (aRv.Failed()) {
-    return nullptr;
-  }
-
   AbortInProcessOrientationPromises(bc);
   dom::ContentChild::GetSingleton()->SendAbortOtherOrientationPendingPromises(
       bc);
@@ -587,6 +600,14 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
   if (!doc->SetOrientationPendingPromise(p)) {
     p->MaybeReject(NS_ERROR_DOM_SECURITY_ERR);
     return p.forget();
+  }
+  mLockRequestState = LockRequestState::Queued;
+
+  if (aOrientation == hal::ScreenOrientation::None) {
+    // An unlock takes effect on the stored lock right away, so that it cannot
+    // be replayed on tab activation if the task below finds the document
+    // hidden.
+    bc->SetOrientationLock(hal::ScreenOrientation::None, IgnoreErrors());
   }
 
   if (perm == LOCK_ALLOWED || doc->Fullscreen()) {
@@ -665,7 +686,6 @@ RefPtr<GenericNonExclusivePromise> ScreenOrientation::LockDeviceOrientation(
     }
   }
 
-  mLocked = true;
   return hal::LockScreenOrientation(aOrientation);
 }
 
@@ -707,21 +727,35 @@ void ScreenOrientation::ReleaseLock(Document* aDocument) {
   }
 }
 
-void ScreenOrientation::ReleaseOwnLock() {
-  CleanupFullscreenListener();
-  if (!mLocked) {
-    return;
-  }
-  mLocked = false;
+void ScreenOrientation::FinishLockRequest() {
+  mLockRequestState =
+      mLocked ? LockRequestState::Applied : LockRequestState::Queued;
+}
 
-  Document* doc = GetResponsibleDocument();
+void ScreenOrientation::ReleaseOwnLock(bool aAbortPendingPromise) {
+  CleanupFullscreenListener();
+
+  RefPtr<Document> doc = GetResponsibleDocument();
+  bool wasApplying = false;
+  if (aAbortPendingPromise && doc &&
+      mLockRequestState != LockRequestState::Queued) {
+    if (Promise* promise = doc->GetOrientationPendingPromise()) {
+      promise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
+      doc->ClearOrientationPendingPromise();
+      wasApplying = mLockRequestState != LockRequestState::Applied;
+    }
+  }
+
   BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
   bc = bc ? bc->Top() : nullptr;
-  if (!bc || bc->GetOrientationLock() == hal::ScreenOrientation::None) {
-    return;
+  const bool hadLock =
+      mLocked && bc && bc->GetOrientationLock() != hal::ScreenOrientation::None;
+  mLocked = false;
+  mLockRequestState = LockRequestState::Queued;
+  if (hadLock) {
+    bc->SetOrientationLock(hal::ScreenOrientation::None, IgnoreErrors());
   }
-  bc->SetOrientationLock(hal::ScreenOrientation::None, IgnoreErrors());
-  if (bc->IsActive()) {
+  if ((hadLock || wasApplying) && bc && bc->IsActive()) {
     hal::UnlockScreenOrientation();
   }
 }
@@ -932,6 +966,7 @@ void ScreenOrientation::MaybeDispatchEventsForOverride(
 
 void ScreenOrientation::UpdateActiveOrientationLock(
     hal::ScreenOrientation aOrientation) {
+  sActiveLockUpdates++;
   if (aOrientation == hal::ScreenOrientation::None) {
     hal::UnlockScreenOrientation();
   } else {
@@ -975,9 +1010,12 @@ ScreenOrientation::DispatchChangeEventAndResolvePromise() {
       "dom::ScreenOrientation::DispatchChangeEvent", [self, doc]() {
         RefPtr<Promise> pendingPromise;
         if (doc) {
-          pendingPromise = doc->GetOrientationPendingPromise();
-          if (pendingPromise) {
+          if (self->mLockRequestState == LockRequestState::Applied) {
+            pendingPromise = doc->GetOrientationPendingPromise();
             doc->ClearOrientationPendingPromise();
+          } else if (self->mLockRequestState == LockRequestState::Applying) {
+            // The change event can arrive before the platform response.
+            self->mLockRequestState = LockRequestState::ChangeDispatched;
           }
         }
         DebugOnly<nsresult> rv = self->DispatchTrustedEvent(u"change"_ns);

@@ -323,6 +323,82 @@ class OrientationDelegateTest : BaseSessionTest() {
     }
 
     @Test
+    fun orientationLockDroppedWhileHiddenIsNotReapplied() {
+        goFullscreen()
+        rejectLandscapeLockWhileHidden()
+
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+
+                @AssertCalled(count = 1) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class)
+    }
+
+    @Test
+    fun orientationLockReplaysAppliedPortraitAfterLandscapeRequestIsDropped() {
+        goFullscreen()
+        lockPortrait()
+        rejectLandscapeLockWhileHidden()
+
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    assertThat(
+                        "Gecko replays the applied portrait lock",
+                        aOrientation,
+                        equalTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
+                    )
+                    return GeckoResult.allow()
+                }
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationLock")
+    }
+
+    private fun rejectLandscapeLockWhileHidden() {
+        val platformResult = GeckoResult<AllowOrDeny>()
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    assertThat(
+                        "Gecko requests a landscape lock",
+                        aOrientation,
+                        equalTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
+                    )
+                    return platformResult
+                }
+            }
+        )
+        val request =
+            mainSession.evaluatePromiseJS(
+                "screen.orientation.lock('landscape-primary').then(() => 'locked', e => e.name)"
+            )
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationLock")
+
+        val hidden =
+            mainSession.evaluatePromiseJS(
+                """
+                new Promise(resolve => {
+                    document.addEventListener("visibilitychange", () => resolve(document.hidden), { once: true });
+                })
+                """
+                    .trimIndent()
+            )
+        mainSession.setActive(false)
+        assertThat("The document is hidden before the platform responds", hidden.value, equalTo(true))
+        platformResult.complete(AllowOrDeny.DENY)
+        assertThat("The platform denied the lock", request.value, equalTo("AbortError"))
+    }
+
+    @Test
     fun orientationUnlockByClosingSession() {
         goFullscreen()
         lockLandscape()

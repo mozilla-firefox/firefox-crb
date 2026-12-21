@@ -100,7 +100,13 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   // full screen change listener.
   void UnlockDeviceOrientation();
   void CleanupFullscreenListener();
-  void ReleaseOwnLock();
+
+  // Releases the lock this object holds. aAbortPendingPromise is false when
+  // called from the destructor, where promises must not be touched.
+  void ReleaseOwnLock(bool aAbortPendingPromise = true);
+
+  // Called once a lock request is settled without being superseded.
+  void FinishLockRequest();
 
   // This method performs the same function as |Lock| except it takes
   // a hal::ScreenOrientation argument instead of an OrientationType.
@@ -121,14 +127,18 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   // Gets the responsible document as defined in the spec.
   Document* GetResponsibleDocument() const;
 
+  // Progress of this object's latest lock request. ChangeDispatched means the
+  // change event arrived while the platform had not answered yet.
+  enum class LockRequestState { Queued, Applying, ChangeDispatched, Applied };
+
   RefPtr<nsScreen> mScreen;
   RefPtr<FullscreenEventListener> mFullscreenListener;
   RefPtr<VisibleEventListener> mVisibleListener;
   OrientationType mType{};
   uint16_t mAngle{};
-  // Whether this object asked hal for a lock it has not released yet. It stays
-  // set if hal rejects the request, because the top browsing context still
-  // records the lock and ReleaseOwnLock has to clear it.
+  LockRequestState mLockRequestState = LockRequestState::Queued;
+  // Whether the platform accepted a lock from this object that has not been
+  // released yet. Only then is the lock published on the top browsing context.
   bool mLocked = false;
 };
 
