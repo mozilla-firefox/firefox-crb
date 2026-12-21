@@ -1,4 +1,4 @@
-import("//chromium/build/shim_headers.gni")
+import("//build/shim_headers.gni")
 
 shim_headers("double_conversion_shim") {
   root_path = "."

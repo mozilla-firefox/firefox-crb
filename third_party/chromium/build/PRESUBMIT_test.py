@@ -34,7 +34,7 @@ class CheckNoBadDepsTest(unittest.TestCase):
         _fails_deps_check('import("//third_party/foo")', filename='foo.gni'))
 
   def testPaths(self):
-    self.assertFalse(_fails_deps_check('import("//chromium/build/things.gni")'))
+    self.assertFalse(_fails_deps_check('import("//build/things.gni")'))
     self.assertTrue(_fails_deps_check('import("//chrome/things.gni")'))
 
 

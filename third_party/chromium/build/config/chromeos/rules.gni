@@ -2,12 +2,12 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/chrome_build.gni")
-import("//chromium/build/config/chromeos/args.gni")
-import("//chromium/build/config/dcheck_always_on.gni")
-import("//chromium/build/config/gclient_args.gni")
-import("//chromium/build/config/python.gni")
-import("//chromium/build/util/generate_wrapper.gni")
+import("//build/config/chrome_build.gni")
+import("//build/config/chromeos/args.gni")
+import("//build/config/dcheck_always_on.gni")
+import("//build/config/gclient_args.gni")
+import("//build/config/python.gni")
+import("//build/util/generate_wrapper.gni")
 
 assert(is_chromeos)
 assert(is_chromeos_device)
@@ -35,7 +35,7 @@ if (cros_sdk_version != "") {
 
   foreach(b, _potential_test_boards) {
     _cache_path_prefix =
-        "//chromium/build/cros_cache/chrome-sdk/symlinks/${b}+${cros_sdk_version}"
+        "//build/cros_cache/chrome-sdk/symlinks/${b}+${cros_sdk_version}"
 
     _cros_is_vm = false
     foreach(b1, string_split(cros_boards_with_qemu_images, ":")) {
@@ -70,7 +70,7 @@ if (cros_sdk_version != "") {
     _all_symlinks += m[1]
   }
   _all_symlink_targets =
-      exec_script("//chromium/build/get_symlink_targets.py", _all_symlinks, "list lines")
+      exec_script("//build/get_symlink_targets.py", _all_symlinks, "list lines")
   _index = 0
   foreach(m, _symlink_map) {
     _symlink_targets = []
@@ -143,9 +143,9 @@ template("generate_chromeos_sdk_deps") {
     data = _sdk_data
     data += [
       # Needed for various SDK components used below.
-      "//chromium/build/cros_cache/chrome-sdk/misc/",
-      "//chromium/build/cros_cache/chrome-sdk/symlinks/",
-      "//chromium/build/cros_cache/common/",
+      "//build/cros_cache/chrome-sdk/misc/",
+      "//build/cros_cache/chrome-sdk/symlinks/",
+      "//build/cros_cache/common/",
       "//chrome/VERSION",
 
       # The LKGM file controls what version of the VM image to download. Add it
@@ -153,7 +153,7 @@ template("generate_chromeos_sdk_deps") {
       "//chromeos/CHROMEOS_LKGM",
     ]
     if (cros_boards_with_qemu_images != "") {
-      data += [ "//chromium/build/cros_cache/cipd/" ]
+      data += [ "//build/cros_cache/cipd/" ]
     }
   }
 }
@@ -221,7 +221,7 @@ template("generate_skylab_tast_filter") {
   }
   action(target_name) {
     testonly = true
-    script = "//chromium/build/chromeos/generate_skylab_tast_filter.py"
+    script = "//build/chromeos/generate_skylab_tast_filter.py"
     if (defined(tast_control)) {
       sources = [ tast_control ]
     }
@@ -322,7 +322,7 @@ template("generate_runner_script") {
   }
 
   generate_wrapper(target_name) {
-    executable = "//chromium/build/chromeos/test_runner.py"
+    executable = "//build/chromeos/test_runner.py"
     wrapper_script = generated_script
     executable_args = []
 
@@ -452,11 +452,11 @@ template("generate_runner_script") {
 
       # We use android test-runner's results libs to construct gtest output
       # json.
-      "//chromium/build/android/pylib/__init__.py",
-      "//chromium/build/android/pylib/base/",
-      "//chromium/build/android/pylib/results/",
-      "//chromium/build/chromeos/",
-      "//chromium/build/util/",
+      "//build/android/pylib/__init__.py",
+      "//build/android/pylib/base/",
+      "//build/android/pylib/results/",
+      "//build/chromeos/",
+      "//build/util/",
       "//third_party/chromite/",
     ]
 

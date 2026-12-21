@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/toolchain/rbe.gni")
+import("//build/toolchain/rbe.gni")
 
 # Defines the configuration of cc wrapper
 # ccache, sccache: c/c++ compiler caches which can greatly reduce recompilation

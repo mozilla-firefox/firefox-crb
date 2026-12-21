@@ -4,7 +4,7 @@
 
 # This file is based on gcc_toolchain.gni and customized for z/OS.
 
-import("//chromium/build/toolchain/gcc_toolchain.gni")
+import("//build/toolchain/gcc_toolchain.gni")
 
 toolchain("s390x") {
   cc = "ibm-clang"
@@ -91,7 +91,7 @@ toolchain("s390x") {
     link_command = "$ld -Wl,-x${xfile} {{ldflags}}${extra_ldflags} -o \"$sofile\" `cat $rspfile`"
 
     solink_wrapper =
-        rebase_path("//chromium/build/toolchain/gcc_link_wrapper.py", root_build_dir)
+        rebase_path("//build/toolchain/gcc_link_wrapper.py", root_build_dir)
     command =
         "$python_path \"$solink_wrapper\" --output=\"$sofile\" -- $link_command"
 
@@ -152,7 +152,7 @@ toolchain("s390x") {
     link_command = "$ld {{ldflags}}${extra_ldflags} -o \"$outfile\" `cat $rspfile` {{solibs}} {{libs}}"
 
     link_wrapper =
-        rebase_path("//chromium/build/toolchain/gcc_link_wrapper.py", root_build_dir)
+        rebase_path("//build/toolchain/gcc_link_wrapper.py", root_build_dir)
 
     command =
         "$python_path \"$link_wrapper\" --output=\"$outfile\" -- $link_command"
