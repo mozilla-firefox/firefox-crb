@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//chromium/build/config/features.gni")  # For `use_blink`
+import("//build/config/features.gni")  # For `use_blink`
 
 declare_args() {
   # Configure the environment for which to build. Could be either "device",
@@ -118,7 +118,7 @@ if (is_ios || is_watchos) {
         ]
       }
       ios_code_signing_identity =
-          exec_script("//chromium/build/config/apple/find_signing_identity.py",
+          exec_script("//build/config/apple/find_signing_identity.py",
                       find_signing_identity_args,
                       "trim string")
     }
