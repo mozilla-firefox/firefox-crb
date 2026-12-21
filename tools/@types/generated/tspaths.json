@@ -6700,21 +6700,6 @@
       "resource://gre/modules/handlers/HandlerList.sys.mjs": [
         "../../../uriloader/exthandler/HandlerList.sys.mjs"
       ],
-      "resource://gre/modules/megalist/MegalistViewModel.sys.mjs": [
-        "../../../toolkit/components/satchel/megalist/MegalistViewModel.sys.mjs"
-      ],
-      "resource://gre/modules/megalist/aggregator/Aggregator.sys.mjs": [
-        "../../../toolkit/components/satchel/megalist/aggregator/Aggregator.sys.mjs"
-      ],
-      "resource://gre/modules/megalist/aggregator/DefaultAggregator.sys.mjs": [
-        "../../../toolkit/components/satchel/megalist/aggregator/DefaultAggregator.sys.mjs"
-      ],
-      "resource://gre/modules/megalist/aggregator/datasources/DataSourceBase.sys.mjs": [
-        "../../../toolkit/components/satchel/megalist/aggregator/datasources/DataSourceBase.sys.mjs"
-      ],
-      "resource://gre/modules/megalist/aggregator/datasources/LoginDataSource.sys.mjs": [
-        "../../../toolkit/components/satchel/megalist/aggregator/datasources/LoginDataSource.sys.mjs"
-      ],
       "resource://gre/modules/pdfjs.sys.mjs": [
         "../../../toolkit/components/pdfjs/pdfjs.sys.mjs"
       ],

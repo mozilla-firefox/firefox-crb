@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DataSourceBase } from "resource://gre/modules/megalist/aggregator/datasources/DataSourceBase.sys.mjs";
+import { DataSourceBase } from "moz-src:///toolkit/components/satchel/megalist/aggregator/datasources/DataSourceBase.sys.mjs";
 import { formAutofillStorage } from "resource://autofill/FormAutofillStorage.sys.mjs";
 
 async function decryptCard(card) {

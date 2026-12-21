@@ -4,7 +4,7 @@
 "use strict";
 
 const { MegalistViewModel } = ChromeUtils.importESModule(
-  "resource://gre/modules/megalist/MegalistViewModel.sys.mjs"
+  "moz-src:///toolkit/components/satchel/megalist/MegalistViewModel.sys.mjs"
 );
 
 const EXPECTED_SNAPSHOTS_DATA = [

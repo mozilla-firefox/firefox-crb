@@ -4,7 +4,7 @@
 "use strict";
 
 const { SUPPORT_URL, PREFERENCES_URL } = ChromeUtils.importESModule(
-  "resource://gre/modules/megalist/aggregator/datasources/LoginDataSource.sys.mjs"
+  "moz-src:///toolkit/components/satchel/megalist/aggregator/datasources/LoginDataSource.sys.mjs"
 );
 
 add_setup(async function () {

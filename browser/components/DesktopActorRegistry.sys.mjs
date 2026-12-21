@@ -81,10 +81,12 @@ let JSPROCESSACTORS = {
 let JSWINDOWACTORS = {
   Megalist: {
     parent: {
-      esModuleURI: "resource://gre/actors/MegalistParent.sys.mjs",
+      esModuleURI:
+        "moz-src:///toolkit/components/satchel/megalist/MegalistParent.sys.mjs",
     },
     child: {
-      esModuleURI: "resource://gre/actors/MegalistChild.sys.mjs",
+      esModuleURI:
+        "moz-src:///toolkit/components/satchel/megalist/MegalistChild.sys.mjs",
       events: {
         DOMContentLoaded: {},
       },

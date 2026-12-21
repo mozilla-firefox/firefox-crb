@@ -5,11 +5,11 @@
 "use strict";
 
 const { Aggregator } = ChromeUtils.importESModule(
-  "resource://gre/modules/megalist/aggregator/Aggregator.sys.mjs"
+  "moz-src:///toolkit/components/satchel/megalist/aggregator/Aggregator.sys.mjs"
 );
 
 const { DataSourceBase } = ChromeUtils.importESModule(
-  "resource://gre/modules/megalist/aggregator/datasources/DataSourceBase.sys.mjs"
+  "moz-src:///toolkit/components/satchel/megalist/aggregator/datasources/DataSourceBase.sys.mjs"
 );
 
 const { LoginTestUtils } = ChromeUtils.importESModule(

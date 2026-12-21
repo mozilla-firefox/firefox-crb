@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MegalistViewModel } from "resource://gre/modules/megalist/MegalistViewModel.sys.mjs";
+import { MegalistViewModel } from "moz-src:///toolkit/components/satchel/megalist/MegalistViewModel.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {

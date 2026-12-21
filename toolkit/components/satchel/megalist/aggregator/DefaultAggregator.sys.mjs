@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Aggregator } from "resource://gre/modules/megalist/aggregator/Aggregator.sys.mjs";
-import { LoginDataSource } from "resource://gre/modules/megalist/aggregator/datasources/LoginDataSource.sys.mjs";
+import { Aggregator } from "moz-src:///toolkit/components/satchel/megalist/aggregator/Aggregator.sys.mjs";
+import { LoginDataSource } from "moz-src:///toolkit/components/satchel/megalist/aggregator/datasources/LoginDataSource.sys.mjs";
 
 export class DefaultAggregator extends Aggregator {
   constructor() {

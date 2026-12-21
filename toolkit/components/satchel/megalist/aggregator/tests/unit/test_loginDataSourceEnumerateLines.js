@@ -5,7 +5,7 @@
 "use strict";
 
 const { LoginDataSource } = ChromeUtils.importESModule(
-  "resource://gre/modules/megalist/aggregator/datasources/LoginDataSource.sys.mjs"
+  "moz-src:///toolkit/components/satchel/megalist/aggregator/datasources/LoginDataSource.sys.mjs"
 );
 
 do_get_profile();
