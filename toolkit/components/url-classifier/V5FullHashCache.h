@@ -60,6 +60,14 @@ class V5FullHashCache final : private FullHashCache {
   void Check(const Completion& aCompletion, uint32_t aThreatBit, bool* aHas,
              bool* aConfirmed);
 
+  // For the full hashes of a URL in real-time mode. Appends to 'aMatches' the
+  // hashes the cache lists, with all their threat types, and to
+  // 'aPrefixesToSend' the deduplicated prefixes that have to be sent to
+  // hashes.search.
+  void CheckRealTime(const nsTArray<Completion>& aUrlHashes,
+                     nsTArray<V5FullHash>& aMatches,
+                     nsTArray<Prefix>& aPrefixesToSend);
+
   void InvalidateExpiredEntries();
 
   void Clear();
