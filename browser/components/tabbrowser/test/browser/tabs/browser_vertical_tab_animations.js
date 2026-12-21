@@ -474,3 +474,79 @@ add_task(async function test_split_view_tabs_skip_closing_animations() {
     );
   }
 });
+
+add_task(
+  async function test_closing_tab_clips_to_its_box_with_floating_close_button() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["sidebar.visibility", "expand-on-hover"]],
+    });
+    await SidebarController.toggleExpandOnHover(true);
+    await SidebarController.waitUntilStable();
+
+    const closingClipMargin = async () => {
+      const tab = await addTab();
+      Assert.notEqual(
+        window.getComputedStyle(tab).overflowClipMargin,
+        "0px",
+        "An idle tab leaves room for the floating close button"
+      );
+      const closed = BrowserTestUtils.waitForEvent(tab, "TabAnimationEnd");
+      gBrowser.removeTab(tab, { animate: true });
+      for (const animation of tab.getAnimations()) {
+        animation.pause();
+        await animation.ready;
+        animation.currentTime =
+          animation.effect.getComputedTiming().duration / 2;
+      }
+      const clipMargin = window.getComputedStyle(tab).overflowClipMargin;
+      await finishHeightAnimations(tab);
+      await closed;
+      return clipMargin;
+    };
+
+    Assert.ok(
+      !gBrowser.tabContainer.hasAttribute("expanded"),
+      "The tab strip is collapsed"
+    );
+    Assert.equal(
+      await closingClipMargin(),
+      "0px",
+      "A closing tab in the collapsed tab strip clips to its box"
+    );
+
+    window.windowUtils.disableNonTestMouseEvents(true);
+    const { width } =
+      SidebarController.sidebarContainer.getBoundingClientRect();
+    EventUtils.synthesizeMouse(
+      SidebarController.sidebarContainer,
+      width / 2,
+      150,
+      {
+        type: "mousemove",
+      }
+    );
+    await TestUtils.waitForCondition(async () => {
+      await SidebarController.waitUntilStable();
+      return gBrowser.tabContainer.hasAttribute("expanded");
+    }, "The tab strip expands on hover");
+
+    Assert.equal(
+      await closingClipMargin(),
+      "0px",
+      "A closing tab in the expanded hover tab strip clips to its box"
+    );
+
+    EventUtils.synthesizeMouseAtCenter(SidebarController.contentArea, {
+      type: "mousemove",
+    });
+    await TestUtils.waitForCondition(async () => {
+      await SidebarController.waitUntilStable();
+      return !SidebarController._state.launcherExpanded;
+    }, "The tab strip collapses");
+    window.windowUtils.disableNonTestMouseEvents(false);
+
+    await SidebarController.toggleExpandOnHover(false);
+    await SidebarController.waitUntilStable();
+    await SpecialPowers.popPrefEnv();
+  }
+);
