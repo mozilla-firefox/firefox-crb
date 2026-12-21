@@ -12,8 +12,7 @@ Mercurial Revision: https://hg.mozilla.org/mozilla-central/rev/4527c41ef71d7683c
  BUILD.gn          |  4 ++++
  media/BUILD.gn    | 14 +++++++++++---
  rtc_base/BUILD.gn |  4 ++++
- webrtc.gni        |  2 +-
- 4 files changed, 20 insertions(+), 4 deletions(-)
+ 3 files changed, 19 insertions(+), 3 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
 index 040154b199..3aa0eb7d57 100644
@@ -114,16 +113,3 @@ index 25402c1afe..595a5a3511 100644
  
  rtc_library("ssl") {
  if (!build_with_mozilla) {
-diff --git a/webrtc.gni b/webrtc.gni
-index d7011edb93..7cea1edc73 100644
---- a/webrtc.gni
-+++ b/webrtc.gni
-@@ -357,7 +357,7 @@ declare_args() {
- }
- 
- # Enable liboam only on non-mozilla builds.
--enable_libaom = !build_with_mozilla
-+enable_libaom = true
- 
- # Make it possible to provide custom locations for some libraries (move these
- # up into declare_args should we need to actually use them for the GN build).
