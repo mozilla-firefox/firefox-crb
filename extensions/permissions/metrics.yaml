@@ -20,12 +20,12 @@ permissions:
       histogram PERMISSIONS_SQL_CORRUPTED.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1956726
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089156
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1956726
     notification_emails:
       - amarchesini@mozilla.com
     expires: never
-    telemetry_mirror: h#PERMISSIONS_SQL_CORRUPTED
 
   defective_sql_removed:
     type: counter
@@ -36,12 +36,12 @@ permissions:
       histogram DEFECTIVE_PERMISSIONS_SQL_REMOVED.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1956726
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089156
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1956726
     notification_emails:
       - amarchesini@mozilla.com
     expires: never
-    telemetry_mirror: h#DEFECTIVE_PERMISSIONS_SQL_REMOVED
 
   unused_permission_age_at_expiry:
     type: custom_distribution
