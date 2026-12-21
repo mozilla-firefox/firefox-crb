@@ -13,10 +13,19 @@ const TextLabelCheck = createFactory(TextLabelCheckClass);
 
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
+const {
+  createReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
+const {
+  createSourceReactLocalization,
+} = require("resource://devtools/client/shared/test-helpers/jest-fixtures/Localization.js");
 
 const {
   testCustomCheck,
 } = require("resource://devtools/client/accessibility/test/node/helpers.js");
+const {
+  A11Y_TEXT_LABEL_LINKS,
+} = require("resource://devtools/client/accessibility/constants.js");
 
 const {
   accessibility: {
@@ -42,11 +51,39 @@ describe("TextLabelCheck component:", () => {
   for (const props of testProps) {
     it(`${props.score} render`, () => {
       const wrapper = mount(
-        LocalizationProvider({ bundles: [] }, TextLabelCheck(props))
+        LocalizationProvider(
+          { l10n: createReactLocalization([]) },
+          TextLabelCheck(props)
+        )
       );
 
       const textLabelCheck = wrapper.find(TextLabelCheckClass);
       testCustomCheck(textLabelCheck, props);
     });
   }
+
+  it("renders the localized annotation with its elements", () => {
+    const l10n = createSourceReactLocalization(require("@fluent/bundle"), [
+      "devtools/client/accessibility.ftl",
+    ]);
+    const wrapper = mount(
+      LocalizationProvider(
+        { l10n },
+        TextLabelCheck({ issue: AREA_NO_NAME_FROM_ALT, score: FAIL })
+      )
+    );
+
+    const annotation = wrapper.find(".accessibility-check-annotation");
+    expect(annotation.text()).toBe(
+      "Use alt attribute to label area elements that have the href attribute. Learn more"
+    );
+    expect(annotation.find("code").map(node => node.text())).toEqual([
+      "alt",
+      "area",
+      "href",
+    ]);
+    const link = annotation.find("a");
+    expect(link.text()).toBe("Learn more");
+    expect(link.prop("href")).toBe(A11Y_TEXT_LABEL_LINKS.AREA_NO_NAME_FROM_ALT);
+  });
 });
