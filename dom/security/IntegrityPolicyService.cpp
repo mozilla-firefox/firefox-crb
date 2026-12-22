@@ -188,19 +188,23 @@ bool IntegrityPolicyService::ShouldRequestBeBlocked(nsIURI* aContentLocation,
   return contains;
 }
 
-const char* GetReportMessageKey(bool aEnforcing,
-                                IntegrityPolicy::DestinationType aDestination) {
+Maybe<nsLiteralCString> GetReportL10nId(
+    bool aEnforcing, IntegrityPolicy::DestinationType aDestination) {
   // If we are not enforcing, we are reporting only.
   switch (aDestination) {
     case IntegrityPolicy::DestinationType::Script:
-      return aEnforcing ? "IntegrityPolicyEnforceBlockedScript"
-                        : "IntegrityPolicyReportOnlyBlockedScript";
+      return Some(
+          aEnforcing
+              ? "security-integrity-policy-script-blocked"_ns
+              : "security-integrity-policy-report-only-script-blocked"_ns);
     case IntegrityPolicy::DestinationType::Style:
-      return aEnforcing ? "IntegrityPolicyEnforceBlockedStylesheet"
-                        : "IntegrityPolicyReportOnlyBlockedStylesheet";
+      return Some(
+          aEnforcing
+              ? "security-integrity-policy-stylesheet-blocked"_ns
+              : "security-integrity-policy-report-only-stylesheet-blocked"_ns);
     default:
       MOZ_ASSERT_UNREACHABLE("Unhandled destination type");
-      return nullptr;
+      return Nothing();
   }
 }
 
@@ -212,16 +216,15 @@ void IntegrityPolicyService::ReportToConsole(
     return;  // Don't report for preloads.
   }
 
-  const char* messageKey = GetReportMessageKey(aEnforce, aDestination);
-  NS_ENSURE_TRUE_VOID(messageKey);
+  Maybe<nsLiteralCString> l10nId = GetReportL10nId(aEnforce, aDestination);
+  NS_ENSURE_TRUE_VOID(l10nId);
 
   // We just report to the console for now. We should use the reporting API
   // in the future.
-  AutoTArray<nsString, 1> params = {
-      NS_ConvertUTF8toUTF16(aContentLocation->GetSpecOrDefault())};
   nsAutoString localizedMsg;
-  nsresult rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, messageKey, params, localizedMsg);
+  nsresult rv = nsContentUtils::FormatFluentString(
+      FluentResourceFile::DOM_SECURITY, *l10nId,
+      {{"url"_ns, aContentLocation->GetSpecOrDefault()}}, localizedMsg);
   NS_ENSURE_SUCCESS_VOID(rv);
 
   uint64_t windowID = aLoadInfo->GetInnerWindowID();

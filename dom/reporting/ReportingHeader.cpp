@@ -500,47 +500,42 @@ ReportingHeader::ParseReportToHeader(nsIHttpChannel* aChannel, nsIURI* aURI,
 /* static */
 void ReportingHeader::LogToConsoleInvalidJSON(nsIHttpChannel* aChannel,
                                               nsIURI* aURI) {
-  nsTArray<nsString> params;
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderInvalidJSON", params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-invalid-json"_ns, {});
 }
 
 /* static */
 void ReportingHeader::LogToConsoleDuplicateGroup(nsIHttpChannel* aChannel,
                                                  nsIURI* aURI,
                                                  const nsACString& aName) {
-  nsTArray<nsString> params;
-  params.AppendElement(NS_ConvertUTF8toUTF16(aName));
-
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderDuplicateGroup", params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-duplicate-group"_ns,
+                       {{"group"_ns, aName}});
 }
 
 /* static */
 void ReportingHeader::LogToConsoleInvalidNameItem(nsIHttpChannel* aChannel,
                                                   nsIURI* aURI) {
-  nsTArray<nsString> params;
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderInvalidNameItem",
-                       params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-invalid-group-name"_ns, {});
 }
 
 /* static */
 void ReportingHeader::LogToConsoleIncompleteItem(nsIHttpChannel* aChannel,
                                                  nsIURI* aURI,
                                                  const nsACString& aName) {
-  nsTArray<nsString> params;
-  params.AppendElement(NS_ConvertUTF8toUTF16(aName));
-
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderInvalidItem", params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-invalid-item"_ns,
+                       {{"item"_ns, aName}});
 }
 
 /* static */
 void ReportingHeader::LogToConsoleIncompleteEndpoint(nsIHttpChannel* aChannel,
                                                      nsIURI* aURI,
                                                      const nsACString& aName) {
-  nsTArray<nsString> params;
-  params.AppendElement(NS_ConvertUTF8toUTF16(aName));
-
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderInvalidEndpoint",
-                       params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-invalid-endpoint"_ns,
+                       {{"item"_ns, aName}});
 }
 
 /* static */
@@ -548,18 +543,15 @@ void ReportingHeader::LogToConsoleInvalidURLEndpoint(nsIHttpChannel* aChannel,
                                                      nsIURI* aURI,
                                                      const nsACString& aName,
                                                      const nsAString& aURL) {
-  nsTArray<nsString> params;
-  params.AppendElement(aURL);
-  params.AppendElement(NS_ConvertUTF8toUTF16(aName));
-
-  LogToConsoleInternal(aChannel, aURI, "ReportingHeaderInvalidURLEndpoint",
-                       params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-reporting-header-invalid-endpoint-url"_ns,
+                       {{"url"_ns, aURL}, {"item"_ns, aName}});
 }
 
 /* static */
-void ReportingHeader::LogToConsoleInternal(nsIHttpChannel* aChannel,
-                                           nsIURI* aURI, const char* aMsg,
-                                           const nsTArray<nsString>& aParams) {
+void ReportingHeader::LogToConsoleInternal(
+    nsIHttpChannel* aChannel, nsIURI* aURI, const nsACString& aL10nId,
+    const nsTArray<intl::FluentArg>& aArgs) {
   MOZ_ASSERT(aURI);
 
   if (!aChannel) {
@@ -587,8 +579,8 @@ void ReportingHeader::LogToConsoleInternal(nsIHttpChannel* aChannel,
   }
 
   nsAutoString localizedMsg;
-  rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, aMsg, aParams, localizedMsg);
+  rv = nsContentUtils::FormatFluentString(FluentResourceFile::DOM_SECURITY,
+                                          aL10nId, aArgs, localizedMsg);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return;
   }

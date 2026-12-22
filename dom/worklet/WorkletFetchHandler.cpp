@@ -679,14 +679,12 @@ void WorkletScriptHandler::OnResponseAvailable(
   (void)CMimeType::Parse(contentType, essence, charset);
   NS_ConvertUTF8toUTF16 essence16(essence);
   if (!IsMimeTypeAllowedForModuleType(essence16, mModuleType)) {
-    AutoTArray<nsString, 2> params = {
-        NS_ConvertUTF8toUTF16(mURI->GetSpecOrDefault()),
-        NS_ConvertUTF8toUTF16(contentType)};
-    nsContentUtils::ReportToConsole(nsIScriptError::errorFlag,
-                                    "MIMEMISMATCH"_ns,
-                                    mWorklet->GetParentObject()->GetExtantDoc(),
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    "BlockModuleWithWrongMimeType", params);
+    nsContentUtils::ReportToConsole(
+        nsIScriptError::errorFlag, "MIMEMISMATCH"_ns,
+        mWorklet->GetParentObject()->GetExtantDoc(),
+        FluentResourceFile::DOM_SECURITY,
+        "security-module-blocked-wrong-mime-type"_ns,
+        {{"url"_ns, mURI->GetSpecOrDefault()}, {"mimeType"_ns, contentType}});
     HandleFailure(NS_ERROR_DOM_ABORT_ERR);
     return;
   }

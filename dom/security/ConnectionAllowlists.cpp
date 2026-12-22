@@ -469,24 +469,28 @@ void ConnectionAllowlists::ReportToConsole(const Resource& aResource,
                                            const Allowlist& aAllowlist,
                                            bool aIsRedirect) {
   const bool enforce = aAllowlist.mDisposition == Disposition::Enforce;
-  const char* messageKey;
-  if (aIsRedirect) {
-    messageKey = enforce ? "ConnectionAllowlistRedirectBlocked"
-                         : "ConnectionAllowlistReportOnlyRedirectBlocked";
-  } else {
-    messageKey = enforce ? "ConnectionAllowlistBlocked"
-                         : "ConnectionAllowlistReportOnlyBlocked";
-  }
-  AutoTArray<nsString, 1> params;
-  nsString* param = params.AppendElement();
+  nsAutoCString resource;
   if (aResource.is<nsIURI*>()) {
-    CopyUTF8toUTF16(aResource.as<nsIURI*>()->GetSpecOrDefault(), *param);
+    resource = aResource.as<nsIURI*>()->GetSpecOrDefault();
   } else {
-    CopyUTF8toUTF16(aResource.as<nsCString>(), *param);
+    resource = aResource.as<nsCString>();
   }
   nsAutoString localizedMsg;
-  nsresult rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, messageKey, params, localizedMsg);
+  nsresult rv;
+  if (aIsRedirect) {
+    rv = nsContentUtils::FormatFluentString(
+        FluentResourceFile::DOM_SECURITY,
+        enforce
+            ? "security-connection-allowlist-redirect-blocked"_ns
+            : "security-connection-allowlist-report-only-redirect-blocked"_ns,
+        {{"url"_ns, resource}}, localizedMsg);
+  } else {
+    rv = nsContentUtils::FormatFluentString(
+        FluentResourceFile::DOM_SECURITY,
+        enforce ? "security-connection-allowlist-blocked"_ns
+                : "security-connection-allowlist-report-only-blocked"_ns,
+        {{"resource"_ns, resource}}, localizedMsg);
+  }
   NS_ENSURE_SUCCESS_VOID(rv);
 
   nsContentUtils::ReportToConsoleByWindowID(
