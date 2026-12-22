@@ -164,8 +164,7 @@ class SidebarRuntimeItem extends PureComponent {
       {
         id: localizationId,
         attrs: { title: true },
-        $deviceName: deviceName,
-        $displayName: displayName,
+        vars: { deviceName, displayName },
       },
       deviceName ? renderWithDevice() : renderNoDevice()
     );
