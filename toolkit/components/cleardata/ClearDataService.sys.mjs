@@ -8,6 +8,8 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  ContextualIdentityService:
+    "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
   NetworkGeolocationCache:
@@ -1198,6 +1200,14 @@ const HistoryCleaner = {
     }
     if (userContextId === undefined) {
       await lazy.PlacesUtils.history.clear();
+      return;
+    }
+    // The thumbnails container is cleared often and never records history.
+    // Looking for its visits would read the whole visits table.
+    let thumbnailIdentity = lazy.ContextualIdentityService.getPrivateIdentity(
+      "userContextIdInternal.thumbnail"
+    );
+    if (userContextId === thumbnailIdentity?.userContextId) {
       return;
     }
     await lazy.PlacesUtils.history.removeVisitsByFilter({ userContextId });

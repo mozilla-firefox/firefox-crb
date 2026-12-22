@@ -44,6 +44,8 @@ run-if = [
 
 ["browser_thumbnails_bg_no_duplicates.js"]
 
+["browser_thumbnails_bg_no_history.js"]
+
 ["browser_thumbnails_bg_queueing.js"]
 
 ["browser_thumbnails_bg_redirect.js"]

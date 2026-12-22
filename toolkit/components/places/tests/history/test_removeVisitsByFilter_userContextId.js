@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { ContextualIdentityService } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs"
+);
+
 const DEFAULT_URL = "https://example.com/default";
 const CONTAINER_URL = "https://example.com/container";
 const MIXED_URL = "https://example.com/mixed";
@@ -248,6 +252,47 @@ add_task(async function test_clearData_userContextId() {
       [MIXED_URL, 3],
     ],
     "Clearing the container data should remove its visits"
+  );
+
+  await PlacesUtils.history.clear();
+});
+
+add_task(async function test_clearData_policy_container() {
+  let { userContextId } = ContextualIdentityService.createForPolicy("test");
+  await PlacesUtils.history.insert({
+    url: CONTAINER_URL,
+    visits: [{ date: new Date(), userContextId }],
+  });
+
+  await clearDataForPattern({ userContextId });
+
+  Assert.deepEqual(
+    await fetchVisits(),
+    [],
+    "Clearing the policy container data should remove its visits"
+  );
+
+  ContextualIdentityService.removePolicyIdentity(userContextId);
+  await PlacesUtils.history.clear();
+});
+
+add_task(async function test_clearData_thumbnails_container() {
+  let { userContextId } = ContextualIdentityService.getPrivateIdentity(
+    "userContextIdInternal.thumbnail"
+  );
+  // This container never records history. Add a visit anyway, to check that
+  // history is not searched.
+  await PlacesUtils.history.insert({
+    url: CONTAINER_URL,
+    visits: [{ date: new Date(), userContextId }],
+  });
+
+  await clearDataForPattern({ userContextId });
+
+  Assert.deepEqual(
+    await fetchVisits(),
+    [[CONTAINER_URL, userContextId]],
+    "Clearing the thumbnails container data should not look for visits"
   );
 
   await PlacesUtils.history.clear();
