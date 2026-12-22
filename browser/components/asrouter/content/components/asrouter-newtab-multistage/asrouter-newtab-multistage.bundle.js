@@ -1462,7 +1462,7 @@ const Localized = ({
   children
 }) => {
   // Dynamically determine the size of the zap style.
-  const zapRef = /*#__PURE__*/external_React_default().createRef();
+  const zapRef = (0,external_React_namespaceObject.useRef)(null);
   (0,external_React_namespaceObject.useEffect)(() => {
     const {
       current
@@ -5405,9 +5405,7 @@ class ProtonScreen extends (external_React_default()).PureComponent {
       ref: input => {
         this.mainContentHeader = input;
       },
-      "no-rdm": content.no_rdm ? "" : null
-      // eslint-disable-next-line react/no-unknown-property
-      ,
+      "no-rdm": content.no_rdm ? "" : null,
       "initial-card": content.position === "card-stack" && this.props.isFirstScreen && this.props.previousOrder < 0 ? "" : null
     }, content.position === "card-stack" ? this.renderCardStackLayers() : null, cornerImageAnchor === "screen" ? this.renderCornerImage("screen") : null, isCenterPosition ? null : this.renderSecondarySection(content), /*#__PURE__*/external_React_default().createElement("div", {
       className: `section-main ${isEmbeddedMigration ? "embedded-migration" : ""}${isSystemPromptStyleSpotlight ? "system-prompt-spotlight" : ""}`,

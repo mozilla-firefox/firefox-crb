@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 export const CONFIGURABLE_STYLES = [
   "background",
   "color",
@@ -106,7 +106,7 @@ export function resolveImageSrc({ imageURL, rtlImageURL }) {
 
 export const Localized = ({ text, children }) => {
   // Dynamically determine the size of the zap style.
-  const zapRef = React.createRef();
+  const zapRef = useRef(null);
   useEffect(() => {
     const { current } = zapRef;
     if (current) {
