@@ -45,6 +45,8 @@ using nsILoadInfo::SchemelessInputType from "nsILoadInfo.h";
 using mozilla::dom::UserNavigationInvolvement from "mozilla/dom/UserNavigationInvolvement.h";
 using mozilla::RFPTargetSet from "nsRFPService.h";
 using PropertiesFile from "nsContentUtils.h";
+using mozilla::dom::FluentResourceFile from "nsContentUtils.h";
+using struct mozilla::intl::FluentArg from "mozilla/intl/FluentArg.h";
 [RefCounted] using mozilla::dom::ParentProcessChannelHandle from "mozilla/dom/ParentProcessChannelHandle.h";
 using struct mozilla::dom::RemoteType from "mozilla/dom/RemoteType.h";
 
@@ -444,15 +446,30 @@ struct ProxyInfoCloneArgs
   nsCString connectionIsolationKey;
 };
 
+struct PropertiesConsoleReportMessage {
+  PropertiesFile propertiesFile;
+  nsCString messageName;
+  nsString[] stringParams;
+};
+
+struct FluentConsoleReportMessage {
+  FluentResourceFile fluentFile;
+  nsCString l10nId;
+  FluentArg[] args;
+};
+
+union ConsoleReportMessage {
+  PropertiesConsoleReportMessage;
+  FluentConsoleReportMessage;
+};
+
 struct ConsoleReportCollected {
   uint32_t errorFlags;
   nsCString category;
-  PropertiesFile propertiesFile;
   nsCString sourceFileURI;
   uint32_t lineNumber;
   uint32_t columnNumber;
-  nsCString messageName;
-  nsString[] stringParams;
+  ConsoleReportMessage message;
 };
 
 struct CookieStruct
