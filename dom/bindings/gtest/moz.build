@@ -4,6 +4,9 @@
 
 UNIFIED_SOURCES += [
     "TestECMACollections.cpp",
+    "TestErrorResultIPC.cpp",
 ]
+
+include("/ipc/chromium/chromium-config.mozbuild")
 
 FINAL_LIBRARY = "xul-gtest"
