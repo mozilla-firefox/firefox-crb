@@ -3,7 +3,6 @@
  * file, You can obtain one at <http://mozilla.org/MPL/2.0/>. */
 
 const {
-  LocalizationProvider,
   Localized,
 } = require("resource://devtools/client/shared/vendor/fluent-react.js");
 
@@ -89,28 +88,20 @@ class SourceFooter extends PureComponent {
 
     // User agent stylesheets are read-only and cannot be toggled.
     if (selectedSource.isSystem) {
-      // We're rendering the LocalizationProvider component from here and not in an upper
-      // component because it does set a new context, overriding the context that we set
-      // in the first place in <App>, which breaks some components.
-      // This should be fixed in Bug 1743155.
       return React.createElement(
-        LocalizationProvider,
-        { bundles: this.context.fluentBundles || [] },
-        React.createElement(
-          Localized,
+        Localized,
+        {
+          id: "debugger-source-footer-readonly-icon",
+          attrs: { title: true },
+        },
+        span(
           {
-            id: "debugger-source-footer-readonly-icon",
-            attrs: { title: true },
+            className: classnames("action", "readonly"),
+            key: "readonly",
           },
-          span(
-            {
-              className: classnames("action", "readonly"),
-              key: "readonly",
-            },
-            React.createElement(DebuggerImage, {
-              name: "lock",
-            })
-          )
+          React.createElement(DebuggerImage, {
+            name: "lock",
+          })
         )
       );
     }
@@ -489,7 +480,6 @@ class SourceFooter extends PureComponent {
 }
 SourceFooter.contextTypes = {
   toolboxDoc: PropTypes.object,
-  fluentBundles: PropTypes.array,
 };
 // eslint-disable-next-line complexity
 const mapStateToProps = state => {
