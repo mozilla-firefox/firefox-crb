@@ -15,6 +15,7 @@
 #  include "fmt/base.h"
 #endif
 #include "gfxContext.h"
+#include "grid/Placement.h"
 #include "mozilla/AbsoluteContainingBlock.h"
 #include "mozilla/AutoRestore.h"
 #include "mozilla/Baseline.h"
@@ -41,6 +42,13 @@
 #include "nsTableWrapperFrame.h"
 
 using namespace mozilla;
+using mozilla::detail::GridArea;
+using mozilla::detail::kAutoLine;
+using mozilla::detail::kMaxLine;
+using mozilla::detail::kMaxTrack;
+using mozilla::detail::kMinLine;
+using mozilla::detail::kTranslatedMaxLine;
+using mozilla::detail::TranslatedLineRange;
 
 using AlignJustifyFlag = CSSAlignUtils::AlignJustifyFlag;
 using AlignJustifyFlags = CSSAlignUtils::AlignJustifyFlags;
@@ -57,16 +65,6 @@ using TrackSize = nsGridContainerFrame::TrackSize;
 static mozilla::LazyLogModule gGridContainerLog("GridContainer");
 #define GRID_LOG(...) \
   MOZ_LOG(gGridContainerLog, LogLevel::Debug, (__VA_ARGS__));
-
-// These are the limits that we choose to clamp grid line numbers to.
-// http://drafts.csswg.org/css-grid/#overlarge-grids
-static const int32_t kMaxLine = 10000;
-static const int32_t kMinLine = -10000;
-static const int32_t kMaxTrack = kMaxLine - 1;
-
-// The maximum line number, in the zero-based translated grid.
-static const uint32_t kTranslatedMaxLine = uint32_t(kMaxLine - kMinLine);
-static const uint32_t kAutoLine = kTranslatedMaxLine + 3457U;
 
 static const nsFrameState kIsSubgridBits =
     (NS_STATE_GRID_IS_COL_SUBGRID | NS_STATE_GRID_IS_ROW_SUBGRID);
@@ -732,6 +730,12 @@ class nsGridContainerFrame::TrackPlan {
                                      const TrackSizingFunctions& aFunctions,
                                      const TrackPlan& aSizes);
 
+  // Return the start position and length of the tracks covered by aRange,
+  // which must be definite at both ends and cover at least one track.
+  void PositionAndLengthOf(const LineRange& aRange, nscoord* aPos,
+                           nscoord* aLength) const;
+  nscoord LengthOf(const LineRange& aRange) const;
+
  private:
   CopyableTArray<nsGridContainerFrame::TrackSize> mTrackSizes;
 };
@@ -808,191 +812,6 @@ class nsGridContainerFrame::ItemPlan {
 };
 
 using ItemPlan = nsGridContainerFrame::ItemPlan;
-
-/**
- * A LineRange can be definite or auto - when it's definite it represents
- * a consecutive set of tracks between a starting line and an ending line.
- * Before it's definite it can also represent an auto position with a span,
- * where mStart == kAutoLine and mEnd is the (non-zero positive) span.
- * For normal-flow items, the invariant mStart < mEnd holds when both
- * lines are definite.
- *
- * For abs.pos. grid items, mStart and mEnd may both be kAutoLine, meaning
- * "attach this side to the grid container containing block edge".
- * Additionally, mStart <= mEnd holds when both are definite (non-kAutoLine),
- * i.e. the invariant is slightly relaxed compared to normal flow items.
- */
-struct nsGridContainerFrame::LineRange {
-  LineRange(int32_t aStart, int32_t aEnd)
-      : mUntranslatedStart(aStart), mUntranslatedEnd(aEnd) {
-#ifdef DEBUG
-    if (!IsAutoAuto()) {
-      if (IsAuto()) {
-        MOZ_ASSERT(aEnd >= kMinLine && aEnd <= kMaxLine, "invalid span");
-      } else {
-        MOZ_ASSERT(aStart >= kMinLine && aStart <= kMaxLine,
-                   "invalid start line");
-        MOZ_ASSERT(aEnd == int32_t(kAutoLine) ||
-                       (aEnd >= kMinLine && aEnd <= kMaxLine),
-                   "invalid end line");
-      }
-    }
-#endif
-  }
-  bool IsAutoAuto() const { return mStart == kAutoLine && mEnd == kAutoLine; }
-  bool IsAuto() const { return mStart == kAutoLine; }
-  bool IsDefinite() const { return mStart != kAutoLine; }
-  uint32_t Extent() const {
-    MOZ_ASSERT(mEnd != kAutoLine, "Extent is undefined for abs.pos. 'auto'");
-    if (IsAuto()) {
-      MOZ_ASSERT(mEnd >= 1 && mEnd < uint32_t(kMaxLine), "invalid span");
-      return mEnd;
-    }
-    return mEnd - mStart;
-  }
-
-  /**
-   * Return an object suitable for iterating this range.
-   */
-  auto Range() const { return IntegerRange<uint32_t>(mStart, mEnd); }
-
-  /**
-   * Resolve this auto range to start at aStart, making it definite.
-   * @param aClampMaxLine the maximum allowed line number (zero-based)
-   * Precondition: this range IsAuto()
-   */
-  void ResolveAutoPosition(uint32_t aStart, uint32_t aClampMaxLine) {
-    MOZ_ASSERT(IsAuto(), "Why call me?");
-    mStart = aStart;
-    mEnd += aStart;
-    // Clamp to aClampMaxLine, which is where kMaxLine is in the explicit
-    // grid in a non-subgrid axis; this implements clamping per
-    // https://drafts.csswg.org/css-grid-2/#overlarge-grids
-    // In a subgrid axis it's the end of the grid in that axis.
-    if (MOZ_UNLIKELY(mStart >= aClampMaxLine)) {
-      mEnd = aClampMaxLine;
-      mStart = mEnd - 1;
-    } else if (MOZ_UNLIKELY(mEnd > aClampMaxLine)) {
-      mEnd = aClampMaxLine;
-    }
-  }
-  /**
-   * Translate the lines to account for (empty) removed tracks.  This method
-   * is only for grid items and should only be called after placement.
-   * aNumRemovedTracks contains a count for each line in the grid how many
-   * tracks were removed between the start of the grid and that line.
-   */
-  void AdjustForRemovedTracks(const nsTArray<uint32_t>& aNumRemovedTracks) {
-    MOZ_ASSERT(mStart != kAutoLine, "invalid resolved line for a grid item");
-    MOZ_ASSERT(mEnd != kAutoLine, "invalid resolved line for a grid item");
-    uint32_t numRemovedTracks = aNumRemovedTracks[mStart];
-    MOZ_ASSERT(numRemovedTracks == aNumRemovedTracks[mEnd],
-               "tracks that a grid item spans can't be removed");
-    mStart -= numRemovedTracks;
-    mEnd -= numRemovedTracks;
-  }
-  /**
-   * Translate the lines to account for (empty) removed tracks.  This method
-   * is only for abs.pos. children and should only be called after placement.
-   * Same as for in-flow items, but we don't touch 'auto' lines here and we
-   * also need to adjust areas that span into the removed tracks.
-   */
-  void AdjustAbsPosForRemovedTracks(
-      const nsTArray<uint32_t>& aNumRemovedTracks) {
-    if (mStart != kAutoLine) {
-      mStart -= aNumRemovedTracks[mStart];
-    }
-    if (mEnd != kAutoLine) {
-      MOZ_ASSERT(mStart == kAutoLine || mEnd > mStart, "invalid line range");
-      mEnd -= aNumRemovedTracks[mEnd];
-    }
-  }
-
-  /**
-   * Return the contribution of this line range for step 2 in
-   * https://drafts.csswg.org/css-grid-2/#auto-placement-algo
-   */
-  uint32_t HypotheticalEnd() const { return mEnd; }
-
-  /**
-   * Given an array of track sizes, return the starting position and length
-   * of the tracks in this line range.
-   */
-  void ToPositionAndLength(const TrackPlan& aTrackPlan, nscoord* aPos,
-                           nscoord* aLength) const;
-
-  /**
-   * Given an array of track sizes, return the length of the tracks in this
-   * line range.
-   */
-  nscoord ToLength(const TrackPlan& aTrackPlan) const;
-
-  void Translate(int32_t aOffset) {
-    MOZ_ASSERT(IsDefinite());
-    mStart += aOffset;
-    mEnd += aOffset;
-  }
-
-  /** Swap the start/end sides of this range. */
-  void ReverseDirection(uint32_t aGridEnd) {
-    MOZ_ASSERT(IsDefinite());
-    MOZ_ASSERT(aGridEnd >= mEnd);
-    uint32_t newStart = aGridEnd - mEnd;
-    mEnd = aGridEnd - mStart;
-    mStart = newStart;
-  }
-
-  /**
-   * @note We'll use the signed member while resolving definite positions
-   * to line numbers (1-based), which may become negative for implicit lines
-   * to the top/left of the explicit grid.  PlaceGridItems() then translates
-   * the whole grid to a 0,0 origin and we'll use the unsigned member from
-   * there on.
-   */
-  union {
-    uint32_t mStart;
-    int32_t mUntranslatedStart;
-  };
-  union {
-    uint32_t mEnd;
-    int32_t mUntranslatedEnd;
-  };
-
- protected:
-  LineRange() : mStart(0), mEnd(0) {}
-};
-
-/**
- * Helper class to construct a LineRange from translated lines.
- * The ctor only accepts translated definite line numbers.
- */
-struct nsGridContainerFrame::TranslatedLineRange : public LineRange {
-  TranslatedLineRange(uint32_t aStart, uint32_t aEnd) {
-    MOZ_ASSERT(aStart < aEnd && aEnd <= kTranslatedMaxLine);
-    mStart = aStart;
-    mEnd = aEnd;
-  }
-};
-
-/**
- * A GridArea is the area in the grid for a grid item.
- * The area is represented by two LineRanges, both of which can be auto
- * (@see LineRange) in intermediate steps while the item is being placed.
- * @see PlaceGridItems
- */
-struct nsGridContainerFrame::GridArea {
-  GridArea(const LineRange& aCols, const LineRange& aRows)
-      : mCols(aCols), mRows(aRows) {}
-  bool IsDefinite() const { return mCols.IsDefinite() && mRows.IsDefinite(); }
-  LineRange& LineRangeForAxis(LogicalAxis aAxis) {
-    return aAxis == LogicalAxis::Inline ? mCols : mRows;
-  }
-  const LineRange& LineRangeForAxis(LogicalAxis aAxis) const {
-    return aAxis == LogicalAxis::Inline ? mCols : mRows;
-  }
-  LineRange mCols;
-  LineRange mRows;
-};
 
 struct nsGridContainerFrame::GridItemInfo {
   /**
@@ -3059,7 +2878,7 @@ struct nsGridContainerFrame::Tracks {
   nscoord ResolveSize(const LineRange& aRange) const {
     MOZ_ASSERT(mCanResolveLineRangeSize);
     MOZ_ASSERT(aRange.Extent() > 0, "grid items cover at least one track");
-    return aRange.ToLength(mSizes);
+    return mSizes.LengthOf(aRange);
   }
 
   // Returns the offset for the given track and baseline sharing group, or the
@@ -4109,7 +3928,7 @@ static void CopyUsedTrackSizes(TrackPlan& aResult,
       MOZ_ASSERT(!parent->IsGridContainerFrame());
       outerGridItemFrame = parent;
     }
-    auto sizeInAxis = range.ToLength(aUsedTrackSizes->mTrackPlans[parentAxis]);
+    auto sizeInAxis = aUsedTrackSizes->mTrackPlans[parentAxis].LengthOf(range);
     LogicalSize pmPercentageBasis =
         aSubgrid->mIsOrthogonal ? LogicalSize(wm, nscoord(0), sizeInAxis)
                                 : LogicalSize(wm, sizeInAxis, nscoord(0));
@@ -4191,7 +4010,7 @@ void nsGridContainerFrame::UsedTrackSizes::ResolveTrackSizesForAxis(
   } else {
     const auto& range = subgrid->mArea.LineRangeForAxis(parentAxis);
     nscoord contentBoxSize =
-        range.ToLength(parentSizes->mTrackPlans[parentAxis]);
+        parentSizes->mTrackPlans[parentAxis].LengthOf(range);
     auto parentWM = aFrame->GetParent()->GetWritingMode();
     contentBoxSize -=
         subgrid->mMarginBorderPadding.StartEnd(parentAxis, parentWM);
@@ -6023,7 +5842,7 @@ static nscoord ContentContribution(const GridItemInfo& aGridItem,
           }
           MOZ_ASSERT(originalItem, "huh?");
           const auto& range = originalItem->mArea.LineRangeForAxis(subgridAxis);
-          const nscoord sz = range.ToLength(uts->mTrackPlans[subgridAxis]);
+          const nscoord sz = uts->mTrackPlans[subgridAxis].LengthOf(range);
           if (childWM.IsOrthogonalTo(subgridFrame->GetWritingMode())) {
             availBSize = sz;
             cbSize.BSize(childWM) = sz;
@@ -7851,25 +7670,22 @@ nscoord nsGridContainerFrame::Tracks::TotalTrackSizeWithoutAlignment(
   return SumOfGridTracksAndGaps();
 }
 
-void nsGridContainerFrame::LineRange::ToPositionAndLength(
-    const TrackPlan& aTrackSizes, nscoord* aPos, nscoord* aLength) const {
-  MOZ_ASSERT(mStart != kAutoLine && mEnd != kAutoLine,
+void TrackPlan::PositionAndLengthOf(const LineRange& aRange, nscoord* aPos,
+                                    nscoord* aLength) const {
+  MOZ_ASSERT(aRange.mStart != kAutoLine && aRange.mEnd != kAutoLine,
              "expected a definite LineRange");
-  MOZ_ASSERT(mStart < mEnd);
-  nscoord startPos = aTrackSizes[mStart].mPosition;
-  const TrackSize& sz = aTrackSizes[mEnd - 1];
+  MOZ_ASSERT(aRange.mStart < aRange.mEnd);
+  const nscoord startPos = mTrackSizes[aRange.mStart].mPosition;
+  const TrackSize& last = mTrackSizes[aRange.mEnd - 1];
   *aPos = startPos;
-  *aLength = (sz.mPosition + sz.mBase) - startPos;
+  *aLength = (last.mPosition + last.mBase) - startPos;
 }
 
-nscoord nsGridContainerFrame::LineRange::ToLength(
-    const TrackPlan& aTrackSizes) const {
-  MOZ_ASSERT(mStart != kAutoLine && mEnd != kAutoLine,
-             "expected a definite LineRange");
-  MOZ_ASSERT(mStart < mEnd);
-  nscoord startPos = aTrackSizes[mStart].mPosition;
-  const TrackSize& sz = aTrackSizes[mEnd - 1];
-  return (sz.mPosition + sz.mBase) - startPos;
+nscoord TrackPlan::LengthOf(const LineRange& aRange) const {
+  nscoord pos;
+  nscoord length;
+  PositionAndLengthOf(aRange, &pos, &length);
+  return length;
 }
 
 void nsGridContainerFrame::Tracks::ToPositionAndLengthForAbsPos(
@@ -7896,7 +7712,7 @@ void nsGridContainerFrame::Tracks::ToPositionAndLengthForAbsPos(
       *aLength = std::max(aGridOrigin + endPos, 0);
     } else if (MOZ_LIKELY(aRange.mStart != aRange.mEnd)) {
       nscoord pos;
-      aRange.ToPositionAndLength(mSizes, &pos, aLength);
+      mSizes.PositionAndLengthOf(aRange, &pos, aLength);
       *aPos = aGridOrigin + pos;
     } else {
       // The grid area only covers removed 'auto-fit' tracks.
@@ -7931,7 +7747,7 @@ LogicalSize nsGridContainerFrame::GridReflowInput::PercentageBasisFor(
         const auto& range =
             aGridItem.mArea.LineRangeForAxis(subgridIAxisInGridWM);
         cbSize.ISize(subgridWM) =
-            range.ToLength(uts->mTrackPlans[LogicalAxis::Inline]);
+            uts->mTrackPlans[LogicalAxis::Inline].LengthOf(range);
       }
       if (!subgridFrame->IsRowSubgrid() &&
           uts->mCanResolveLineRangeSize[LogicalAxis::Block]) {
@@ -7940,7 +7756,7 @@ LogicalSize nsGridContainerFrame::GridReflowInput::PercentageBasisFor(
         const auto& range =
             aGridItem.mArea.LineRangeForAxis(subgridBAxisInGridWM);
         cbSize.BSize(subgridWM) =
-            range.ToLength(uts->mTrackPlans[LogicalAxis::Block]);
+            uts->mTrackPlans[LogicalAxis::Block].LengthOf(range);
       }
       return cbSize.ConvertTo(wm, subgridWM);
     }
@@ -7964,8 +7780,8 @@ LogicalRect nsGridContainerFrame::GridReflowInput::ContainingBlockFor(
   nscoord i, b, iSize, bSize;
   MOZ_ASSERT(aArea.mCols.Extent() > 0, "grid items cover at least one track");
   MOZ_ASSERT(aArea.mRows.Extent() > 0, "grid items cover at least one track");
-  aArea.mCols.ToPositionAndLength(mCols.mSizes, &i, &iSize);
-  aArea.mRows.ToPositionAndLength(mRows.mSizes, &b, &bSize);
+  mCols.mSizes.PositionAndLengthOf(aArea.mCols, &i, &iSize);
+  mRows.mSizes.PositionAndLengthOf(aArea.mRows, &b, &bSize);
   return LogicalRect(mWM, i, b, iSize, bSize);
 }
 
