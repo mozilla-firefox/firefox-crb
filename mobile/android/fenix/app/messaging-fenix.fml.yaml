@@ -78,6 +78,8 @@ import:
 
               LAUNCHED_ONCE_THIS_WEEK: "'app_opened'|eventSum('Days', 7) == 1"
 
+              IS_WALLPAPER_BUILT_IN: "is_wallpaper_built_in == true"
+
             actions:
               ENABLE_PRIVATE_BROWSING: ://enable_private_browsing
               FXA_BEGIN_AUTH: ://fxa_begin_auth
@@ -99,6 +101,7 @@ import:
               OPEN_SETTINGS_TRACKING_PROTECTION: ://settings_tracking_protection
               OPEN_SETTINGS_WALLPAPERS: ://settings_wallpapers
               OPEN_SETTINGS_APP_ICON: ://settings_app_icon
+              SELECT_WALLPAPER: ://select_wallpaper
               OPEN_SETTINGS: ://settings
               OPEN_SHARE_SHEET: ://share_sheet
               OPEN_PROTECTIONS_DASHBOARD: ://protections_dashboard
