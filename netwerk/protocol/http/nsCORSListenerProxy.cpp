@@ -723,20 +723,20 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
   nsresult status;
   nsresult rv = aRequest->GetStatus(&status);
   if (NS_FAILED(rv)) {
-    LogBlockedRequest(
-        aRequest, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
-        {{"status"_ns, ""_ns}}, nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
-        topChannel);
+    LogBlockedRequest(aRequest, "CORSDidNotSucceed2",
+                      "security-cors-did-not-succeed-without-status"_ns, {},
+                      nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
+                      topChannel);
     return rv;
   }
 
   if (NS_FAILED(status)) {
     if (NS_BINDING_ABORTED != status) {
       // Don't want to log mere cancellation as an error.
-      LogBlockedRequest(
-          aRequest, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
-          {{"status"_ns, ""_ns}},
-          nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED, topChannel);
+      LogBlockedRequest(aRequest, "CORSDidNotSucceed2",
+                        "security-cors-did-not-succeed-without-status"_ns, {},
+                        nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
+                        topChannel);
     }
     return status;
   }
@@ -1328,10 +1328,17 @@ nsresult nsCORSListenerProxy::CheckPreflightNeeded(nsIChannel* aChannel,
   nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(http);
   if (!internal) {
     auto statusCode = GetStatusCodeAsString(http);
-    LogBlockedRequest(
-        aChannel, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
-        {{"status"_ns, statusCode}},
-        nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED, mHttpChannel);
+    if (statusCode.IsEmpty()) {
+      LogBlockedRequest(aChannel, "CORSDidNotSucceed2",
+                        "security-cors-did-not-succeed-without-status"_ns, {},
+                        nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
+                        mHttpChannel);
+    } else {
+      LogBlockedRequest(
+          aChannel, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
+          {{"status"_ns, statusCode}},
+          nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED, mHttpChannel);
+    }
     return NS_ERROR_DOM_BAD_URI;
   }
 
@@ -1578,11 +1585,19 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
   rv = http->GetRequestSucceeded(&succeedded);
   if (NS_FAILED(rv) || !succeedded) {
     auto statusCode = GetStatusCodeAsString(http);
-    LogBlockedRequest(aRequest, "CORSPreflightDidNotSucceed3",
-                      "security-cors-preflight-did-not-succeed"_ns,
-                      {{"status"_ns, statusCode}},
-                      nsILoadInfo::BLOCKING_REASON_CORSPREFLIGHTDIDNOTSUCCEED,
-                      parentHttpChannel);
+    if (statusCode.IsEmpty()) {
+      LogBlockedRequest(
+          aRequest, "CORSPreflightDidNotSucceed3",
+          "security-cors-preflight-did-not-succeed-without-status"_ns, {},
+          nsILoadInfo::BLOCKING_REASON_CORSPREFLIGHTDIDNOTSUCCEED,
+          parentHttpChannel);
+    } else {
+      LogBlockedRequest(aRequest, "CORSPreflightDidNotSucceed3",
+                        "security-cors-preflight-did-not-succeed"_ns,
+                        {{"status"_ns, statusCode}},
+                        nsILoadInfo::BLOCKING_REASON_CORSPREFLIGHTDIDNOTSUCCEED,
+                        parentHttpChannel);
+    }
     return NS_ERROR_DOM_BAD_URI;
   }
 

@@ -52,6 +52,12 @@ async function runCorsTests(hud, method) {
     );
     makeFaultyCorsCall("CORSPreflightDidNotSucceed");
     message = await onCorsMessage;
+    ok(
+      /\(Reason: CORS preflight response did not succeed\)\. Status code: \d+\.$/.test(
+        getMessageText(message.node)
+      ),
+      "The preflight message ends with a status code"
+    );
     await checkCorsMessage(hud, message, "CORSPreflightDidNotSucceed");
     await clearOutput(hud);
   }
@@ -59,11 +65,17 @@ async function runCorsTests(hud, method) {
   info("Test CORS did not succeed");
   onCorsMessage = waitForMessageByType(
     hud,
-    "(Reason: CORS request did not succeed). Status code: ",
+    "(Reason: CORS request did not succeed).",
     ".error"
   );
   makeFaultyCorsCall("CORSDidNotSucceed");
   message = await onCorsMessage;
+  ok(
+    getMessageText(message.node).endsWith(
+      "(Reason: CORS request did not succeed)."
+    ),
+    "The message ends after the failure reason"
+  );
   await checkCorsMessage(hud, message, "CORSDidNotSucceed");
   await clearOutput(hud);
 
@@ -229,6 +241,15 @@ add_task(async function test_cors_errors() {
     await clearCaches();
   }
 });
+
+function getMessageText(node) {
+  const body = node.querySelector(".message-body");
+  const learnMoreLink = body.querySelector(".learn-more-link");
+  const text = body.textContent;
+  return text
+    .slice(0, text.length - (learnMoreLink?.textContent.length ?? 0))
+    .trimEnd();
+}
 
 async function checkCorsMessage(hud, message, category) {
   // Get a new reference to the node, as it may have been scrolled out of existence.

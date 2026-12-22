@@ -47,6 +47,8 @@ security-cors-disabled = Cross-Origin Request Blocked: The Same Origin Policy di
 # Variables:
 #   $status (String) - HTTP status code of the response (e.g. “404”).
 security-cors-did-not-succeed = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS request did not succeed). Status code: { $status }.
+# Used when the request failed without an HTTP response.
+security-cors-did-not-succeed-without-status = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS request did not succeed).
 security-cors-origin-header-not-added = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS header ‘Origin’ cannot be added).
 security-cors-external-redirect-not-allowed = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS request external redirect not allowed).
 security-cors-request-not-http = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS request not http).
@@ -63,6 +65,8 @@ security-cors-missing-allow-credentials = Cross-Origin Request Blocked: The Same
 # Variables:
 #   $status (String) - HTTP status code of the response (e.g. “404”).
 security-cors-preflight-did-not-succeed = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS preflight response did not succeed). Status code: { $status }.
+# Used when the preflight request failed without an HTTP response.
+security-cors-preflight-did-not-succeed-without-status = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: CORS preflight response did not succeed).
 # Variables:
 #   $method (String) - The invalid method token.
 security-cors-invalid-allow-method = Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at { $url }. (Reason: invalid token ‘{ $method }’ in CORS header ‘Access-Control-Allow-Methods’).
