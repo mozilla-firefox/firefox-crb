@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.storage.sync.PlacesHistoryStorage
 import mozilla.components.browser.thumbnails.BrowserThumbnails
 import mozilla.components.concept.awesomebar.AwesomeBar
@@ -31,6 +32,8 @@ import mozilla.components.support.ktx.android.view.enterImmersiveMode
 import mozilla.components.support.ktx.android.view.exitImmersiveMode
 import org.mozilla.samples.browser.ext.components
 import org.mozilla.samples.browser.integration.ReaderViewIntegration
+import org.mozilla.samples.browser.readerspike.ReaderArticle
+import org.mozilla.samples.browser.readerspike.StandaloneReaderFragment
 
 /** Fragment used for browsing the web within the main app. */
 class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
@@ -199,6 +202,20 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
             }
         }
 
+    override fun onStart() {
+        super.onStart()
+        launchReaderSpike = {
+            components.store.state.selectedTab?.let {
+                StandaloneReaderFragment.show(parentFragmentManager, ReaderArticle.fromTab(it))
+            }
+        }
+    }
+
+    override fun onStop() {
+        launchReaderSpike = null
+        super.onStop()
+    }
+
     private fun showTabs() {
         // For now we are performing manual fragment transactions here. Once we can use the new
         // navigation support library we may want to pass navigation graphs around.
@@ -217,6 +234,9 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
     }
 
     companion object {
+        var launchReaderSpike: (() -> Unit)? = null
+            private set
+
         fun create(sessionId: String? = null) =
             BrowserFragment().apply {
                 arguments =

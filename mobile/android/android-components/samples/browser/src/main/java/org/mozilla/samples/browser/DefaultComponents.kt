@@ -341,6 +341,9 @@ open class DefaultComponents(private val applicationContext: Context) {
                 SimpleBrowserMenuItem("Find In Page") {
                     FindInPageIntegration.launch?.invoke()
                 },
+                SimpleBrowserMenuItem("Reader spike") {
+                    BrowserFragment.launchReaderSpike?.invoke()
+                },
                 SimpleBrowserMenuItem("Save to PDF") {
                     sessionUseCases.saveToPdf.invoke()
                 },
