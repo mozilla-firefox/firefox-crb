@@ -38,7 +38,7 @@ class TestMarionette(MarionetteTestCase):
 
     @run_if_manage_instance("Only runnable if Marionette manages the instance")
     def test_marionette_active_port_file(self):
-        active_port_file = os.path.join(
+        active_port_file = self.marionette.port_file or os.path.join(
             self.marionette.instance.profile.profile, "MarionetteActivePort"
         )
         self.assertTrue(
