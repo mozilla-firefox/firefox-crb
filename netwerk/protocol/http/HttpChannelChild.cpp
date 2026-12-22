@@ -3646,13 +3646,10 @@ HttpChannelChild::LogMimeTypeMismatch(const nsACString& aMessageName,
   RefPtr<Document> doc;
   mLoadInfo->GetLoadingDocument(getter_AddRefs(doc));
 
-  AutoTArray<nsString, 2> params;
-  params.AppendElement(NS_ConvertUTF8toUTF16(aURL));
-  params.AppendElement(NS_ConvertUTF8toUTF16(aContentType));
   nsContentUtils::ReportToConsole(
       aWarning ? nsIScriptError::warningFlag : nsIScriptError::errorFlag,
-      "MIMEMISMATCH"_ns, doc, PropertiesFile::SECURITY_PROPERTIES,
-      nsCString(aMessageName).get(), params);
+      "MIMEMISMATCH"_ns, doc, FluentResourceFile::DOM_SECURITY, aMessageName,
+      {{"url"_ns, aURL}, {"mimeType"_ns, aContentType}});
   return NS_OK;
 }
 
