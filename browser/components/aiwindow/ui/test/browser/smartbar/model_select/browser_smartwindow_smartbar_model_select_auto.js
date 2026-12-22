@@ -14,7 +14,7 @@ useFilePrefs([
 ]);
 
 add_setup(async function () {
-  _clearModelsDataCacheForTesting();
+  await PromptRecordsTestUtils.sync();
   win = await withMockedEngines(openSharedAIWindow);
 });
 
@@ -26,10 +26,7 @@ describe("Auto in the Smartbar model select", () => {
     ["browser.smartwindow.firstrun.modelChoice", DEFAULT_MODEL_CHOICE_ID],
   ]);
 
-  afterEach(async () => {
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-    _clearModelsDataCacheForTesting();
-  });
+  afterEach(() => PromptRecordsTestUtils.serve(MOCK_RS_RECORDS));
 
   const mock = useMockEngine();
 
@@ -338,16 +335,14 @@ async function openModelChoiceTab({
   modelChoice = DEFAULT_MODEL_CHOICE_ID,
   autoRecord = MOCK_AUTO_RS_RECORD,
 }) {
-  _setRemoteClientForTesting({
-    get: async () =>
-      autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS,
-  });
   Services.prefs.setBoolPref(AUTO_MODEL_PREF, enabled);
   Services.prefs.setStringPref(
     "browser.smartwindow.firstrun.modelChoice",
     modelChoice
   );
-  _clearModelsDataCacheForTesting();
+  await PromptRecordsTestUtils.serve(
+    autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS
+  );
   await openOnlyAIWindowTab(win);
   return win.gBrowser.selectedBrowser;
 }

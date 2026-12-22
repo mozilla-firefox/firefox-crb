@@ -85,10 +85,9 @@ const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
 
-const { _setRemoteClientForTesting, _clearRemoteClientForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
+);
 
 const { JourneyManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs"
@@ -455,9 +454,9 @@ add_setup(async function () {
     .resolves(fakeIntentEngine);
   registerCleanupFunction(() => headSandbox.restore());
 
-  // Stub the RS client so PromptLoader.buildConversation never hits real Remote Settings.
-  _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-  registerCleanupFunction(() => _clearRemoteClientForTesting());
+  // Tests that serve other prompt records serve MOCK_RS_RECORDS again after.
+  await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
+  registerCleanupFunction(() => PromptRecordsTestUtils.restore());
 
   // Stub ChatConversation's loadPrompt so loadSystemPrompt and
   // injectRealTimeContext don't hit RS.

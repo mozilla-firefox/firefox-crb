@@ -1611,6 +1611,7 @@ export interface Modules {
   "resource://testing-common/PlacesTestUtils.sys.mjs": typeof import("resource://testing-common/PlacesTestUtils.sys.mjs"),
   "resource://testing-common/ProfilerTestUtils.sys.mjs": typeof import("resource://testing-common/ProfilerTestUtils.sys.mjs"),
   "resource://testing-common/PromiseTestUtils.sys.mjs": typeof import("resource://testing-common/PromiseTestUtils.sys.mjs"),
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs": typeof import("resource://testing-common/PromptRecordsTestUtils.sys.mjs"),
   "resource://testing-common/PromptTestUtils.sys.mjs": typeof import("resource://testing-common/PromptTestUtils.sys.mjs"),
   "resource://testing-common/QuickSuggestTestUtils.sys.mjs": typeof import("resource://testing-common/QuickSuggestTestUtils.sys.mjs"),
   "resource://testing-common/RegionTestUtils.sys.mjs": typeof import("resource://testing-common/RegionTestUtils.sys.mjs"),
