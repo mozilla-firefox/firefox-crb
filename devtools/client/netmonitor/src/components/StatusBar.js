@@ -93,7 +93,7 @@ class StatusBar extends Component {
           },
           Localized({
             id: "network-menu-summary-requests-count",
-            $requestCount: count,
+            vars: { requestCount: count },
           })
         )
       ),
@@ -110,8 +110,10 @@ class StatusBar extends Component {
             },
             Localized({
               id: "network-menu-summary-transferred",
-              $formattedContentSize: getFormattedSize(contentSize),
-              $formattedTransferredSize: getFormattedSize(transferredSize),
+              vars: {
+                formattedContentSize: getFormattedSize(contentSize),
+                formattedTransferredSize: getFormattedSize(transferredSize),
+              },
             })
           )
         ),
@@ -128,7 +130,7 @@ class StatusBar extends Component {
             },
             Localized({
               id: "network-menu-summary-finish",
-              $formattedTime: getFormattedTime(ms),
+              vars: { formattedTime: getFormattedTime(ms) },
             })
           )
         ),
