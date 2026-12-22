@@ -279,6 +279,9 @@ bool BaseCompiler::generateOutOfLineCode() {
 
 bool BaseCompiler::generateCallStubs() {
   for (auto iter = callStubs_.iter(); !iter.done(); iter.next()) {
+    if (!iter.get().value()) {
+      continue;
+    }
     masm.bind(iter.get().value());
     // On arm64 the stubs are reached by bl, so need no BTI landing pad.
     masm.wasmJumpViaJumpTable(iter.get().key());
@@ -2137,17 +2140,23 @@ bool BaseCompiler::pushWasmCallResults(const FunctionCall& call,
 CodeOffset BaseCompiler::callDefinition(uint32_t funcIndex,
                                         const FunctionCall& call) {
   CallSiteDesc desc(bytecodeOffset(), CallSiteKind::Func);
-  Label* stub = nullptr;
   auto p = callStubs_.lookupForAdd(funcIndex);
-  if (p) {
-    stub = p->value();
-  } else {
+  if (!p) {
+    // First call to this callee: call through the table directly.  A stub is
+    // only worthwhile once there are several call sites to share it.
+    if (!callStubs_.add(p, funcIndex, nullptr)) {
+      masm.propagateOOM(false);
+    }
+    return masm.wasmCallViaJumpTable(desc, funcIndex);
+  }
+  if (!p->value()) {
     void* mem = alloc_.alloc.allocate(sizeof(Label));
-    stub = mem ? new (mem) Label() : nullptr;
-    if (!stub || !callStubs_.add(p, funcIndex, stub)) {
+    if (!mem) {
       return masm.wasmCallViaJumpTable(desc, funcIndex);
     }
+    p->value() = new (mem) Label();
   }
+  Label* stub = p->value();
   CodeOffset l = masm.call(stub);
   masm.append(desc, l);
   return l;
