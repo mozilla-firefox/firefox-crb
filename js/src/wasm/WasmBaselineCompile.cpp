@@ -2123,10 +2123,7 @@ bool BaseCompiler::pushWasmCallResults(const FunctionCall& call,
 CodeOffset BaseCompiler::callDefinition(uint32_t funcIndex,
                                         const FunctionCall& call) {
   CallSiteDesc desc(bytecodeOffset(), CallSiteKind::Func);
-  if (compilerEnv_.mode() != CompileMode::Once) {
-    return masm.wasmCallViaJumpTable(desc, funcIndex);
-  }
-  return masm.call(desc, funcIndex);
+  return masm.wasmCallViaJumpTable(desc, funcIndex);
 }
 
 CodeOffset BaseCompiler::callSymbolic(SymbolicAddress callee,
@@ -5771,12 +5768,7 @@ bool BaseCompiler::emitReturnCall() {
                                        fr.fixedAllocSize());
     masm.wasmReturnCallImport(desc, callee, retCallInfo, retCallFallback);
   } else {
-    if (compilerEnv_.mode() != CompileMode::Once) {
-      masm.wasmReturnCallViaJumpTable(funcIndex, retCallInfo);
-    } else {
-      CallSiteDesc desc(bytecodeOffset(), CallSiteKind::ReturnFunc);
-      masm.wasmReturnCall(desc, funcIndex, retCallInfo);
-    }
+    masm.wasmReturnCallViaJumpTable(funcIndex, retCallInfo);
   }
 
   MOZ_ASSERT(stackMapGenerator_.framePushedExcludingOutboundCallArgs.isSome());
