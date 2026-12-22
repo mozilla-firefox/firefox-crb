@@ -7692,7 +7692,7 @@
 # Whether to batch accelerated solid color line draws into instanced draws.
 - name: gfx.canvas.accelerated.batch-lines
   type: RelaxedAtomicBool
-  value: false
+  value: @IS_NOT_ANDROID@
   mirror: always
 
 - name: gfx.canvas.accelerated.shared-page-size
