@@ -1435,6 +1435,16 @@ var AddonManagerInternal = {
           updates.length
         );
         await Promise.all(updates);
+      } else {
+        // GMPs are not user-installed extensions, so keep them up to date
+        // even when add-on updates are disabled.
+        try {
+          await AddonManagerInternal._getProviderByName(
+            "GMPProvider"
+          )?.backgroundUpdateCheck();
+        } catch (e) {
+          logger.warn("Failed to update GMPs", e);
+        }
       }
 
       if (AddonManagerInternal.systemUpdateEnabled()) {

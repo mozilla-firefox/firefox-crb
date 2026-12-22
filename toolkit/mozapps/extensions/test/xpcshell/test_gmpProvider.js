@@ -482,3 +482,26 @@ add_task(async function test_periodicUpdate() {
 
   GMPInstallManager.prototype = originalInstallManager;
 });
+
+add_task(async function test_backgroundUpdateCheckWithAddonUpdatesDisabled() {
+  let originalInstallManager = GMPInstallManager.prototype;
+  let checks = 0;
+  GMPInstallManager.prototype = {
+    ...MockGMPInstallManagerPrototype,
+    simpleCheckAndInstall: () => {
+      checks++;
+      return Promise.resolve({ status: "nothing-new-to-install" });
+    },
+  };
+
+  gPrefs.setBoolPref("extensions.update.enabled", false);
+  await AddonManagerPrivate.backgroundUpdateCheck();
+  Assert.equal(
+    checks,
+    1,
+    "GMPs are checked for updates when add-on updates are disabled"
+  );
+
+  gPrefs.clearUserPref("extensions.update.enabled");
+  GMPInstallManager.prototype = originalInstallManager;
+});
