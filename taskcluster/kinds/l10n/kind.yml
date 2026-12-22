@@ -81,6 +81,7 @@ tasks:
         env:
             by-build-platform:
                 linux.*:
+                    MOZ_PACKAGE_FAST_COMPRESSION: "1"
                     MOZ_ARTIFACT_TASK: {task-reference: '<build-signing>'}
                 macosx64.*:
                     MOZ_ARTIFACT_TASK: {task-reference: '<repackage>'}

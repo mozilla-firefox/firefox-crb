@@ -70,6 +70,31 @@ class TestPackageAction(unittest.TestCase):
             ],
         )
 
+    def _xz_argv(self, *extra_args):
+        with mock.patch(
+            "mozbuild.action.package._run_tar_pipeline", return_value=0
+        ) as run:
+            package_main([
+                "--format",
+                "XZ",
+                "--cwd",
+                self.tmpdir,
+                "--pkg-dir",
+                "firefox",
+                "--basename",
+                "firefox",
+                *extra_args,
+            ])
+        return run.call_args.args[4]
+
+    def test_xz_compression(self):
+        default = ["xz", "--compress", "--stdout", "--threads=0"]
+        self.assertEqual(self._xz_argv(), default)
+        self.assertEqual(
+            self._xz_argv("--strong-compression"), default + ["-9", "--extreme"]
+        )
+        self.assertEqual(self._xz_argv("--fast-compression"), default + ["-2"])
+
 
 if __name__ == "__main__":
     mozunit.main()
