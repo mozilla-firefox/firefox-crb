@@ -19,6 +19,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 export function FinderParent(browser) {
   this._listeners = new Set();
   this._searchString = "";
+  this._matchCountRequestIds = new Map();
   this._foundSearchString = null;
   this._lastFoundBrowsingContext = null;
 
@@ -466,6 +467,12 @@ FinderParent.prototype = {
   },
 
   updateHighlightAndMatchCount(options) {
+    let matchCountRequestId = 0;
+    if (options.doMatchCount) {
+      matchCountRequestId =
+        (this._matchCountRequestIds.get(options.message) ?? 0) + 1;
+      this._matchCountRequestIds.set(options.message, matchCountRequestId);
+    }
     let promises = [];
     let found = options.args.result != Ci.nsITypeAheadFind.FIND_NOTFOUND;
     for (let browsingContext of options.list) {
@@ -507,7 +514,12 @@ FinderParent.prototype = {
         }
       }
 
-      if (options.doMatchCount) {
+      // A newer request resolves earlier ones with whatever count they had so far,
+      // and those replies can arrive after the newer request's own.
+      if (
+        options.doMatchCount &&
+        matchCountRequestId == this._matchCountRequestIds.get(options.message)
+      ) {
         let sendNotification = false;
         let current = 0;
         let total = 0;
