@@ -2722,28 +2722,28 @@ static void GetSTSConsoleErrorTag(uint32_t failureResult,
                                   nsAString& consoleErrorTag) {
   switch (failureResult) {
     case nsISiteSecurityService::ERROR_COULD_NOT_PARSE_HEADER:
-      consoleErrorTag = u"STSCouldNotParseHeader"_ns;
+      consoleErrorTag = u"security-hsts-could-not-parse-header"_ns;
       break;
     case nsISiteSecurityService::ERROR_NO_MAX_AGE:
-      consoleErrorTag = u"STSNoMaxAge"_ns;
+      consoleErrorTag = u"security-hsts-no-max-age"_ns;
       break;
     case nsISiteSecurityService::ERROR_MULTIPLE_MAX_AGES:
-      consoleErrorTag = u"STSMultipleMaxAges"_ns;
+      consoleErrorTag = u"security-hsts-multiple-max-ages"_ns;
       break;
     case nsISiteSecurityService::ERROR_INVALID_MAX_AGE:
-      consoleErrorTag = u"STSInvalidMaxAge"_ns;
+      consoleErrorTag = u"security-hsts-invalid-max-age"_ns;
       break;
     case nsISiteSecurityService::ERROR_MULTIPLE_INCLUDE_SUBDOMAINS:
-      consoleErrorTag = u"STSMultipleIncludeSubdomains"_ns;
+      consoleErrorTag = u"security-hsts-multiple-include-subdomains"_ns;
       break;
     case nsISiteSecurityService::ERROR_INVALID_INCLUDE_SUBDOMAINS:
-      consoleErrorTag = u"STSInvalidIncludeSubdomains"_ns;
+      consoleErrorTag = u"security-hsts-invalid-include-subdomains"_ns;
       break;
     case nsISiteSecurityService::ERROR_COULD_NOT_SAVE_STATE:
-      consoleErrorTag = u"STSCouldNotSaveState"_ns;
+      consoleErrorTag = u"security-hsts-could-not-save-state"_ns;
       break;
     default:
-      consoleErrorTag = u"STSUnknownError"_ns;
+      consoleErrorTag = u"security-hsts-unknown-error"_ns;
       break;
   }
 }
@@ -2936,7 +2936,7 @@ void nsHttpChannel::ProcessSSLInformation() {
       (state & nsIWebProgressListener::STATE_IS_BROKEN)) {
     // Send weak crypto warnings to the web console
     if (state & nsIWebProgressListener::STATE_USES_WEAK_CRYPTO) {
-      nsString consoleErrorTag = u"WeakCipherSuiteWarning"_ns;
+      nsString consoleErrorTag = u"security-weak-cipher-suite"_ns;
       nsString consoleErrorCategory = u"SSL"_ns;
       (void)AddSecurityMessage(consoleErrorTag, consoleErrorCategory);
     }
@@ -2947,7 +2947,7 @@ void nsHttpChannel::ProcessSSLInformation() {
   if (NS_SUCCEEDED(rv) &&
       tlsVersion != nsITransportSecurityInfo::TLS_VERSION_1_2 &&
       tlsVersion != nsITransportSecurityInfo::TLS_VERSION_1_3) {
-    nsString consoleErrorTag = u"DeprecatedTLSVersion2"_ns;
+    nsString consoleErrorTag = u"security-deprecated-tls-version"_ns;
     nsString consoleErrorCategory = u"TLS"_ns;
     (void)AddSecurityMessage(consoleErrorTag, consoleErrorCategory);
   }

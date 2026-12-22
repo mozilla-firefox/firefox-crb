@@ -1280,7 +1280,8 @@ bool Sanitizer::AllowElementInternal(
     // operation is not supported.
     nsContentUtils::ReportToConsole(
         nsIScriptError::warningFlag, "Sanitizer"_ns, mWindow->GetDoc(),
-        PropertiesFile::SECURITY_PROPERTIES, "SanitizerAllowElementIgnored2");
+        FluentResourceFile::DOM_SECURITY,
+        "security-sanitizer-allow-element-ignored"_ns);
 
     // Step 3.1.2. Return false.
     return false;

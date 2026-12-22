@@ -270,14 +270,11 @@ void nsHTTPSOnlyStreamListener::LogUpgradeFailure(nsIRequest* request,
     return;
   }
   // Logging URI as well as Module- and Error-Code
-  AutoTArray<nsString, 2> params = {
-      NS_ConvertUTF8toUTF16(uri->GetSpecOrDefault()),
-      NS_ConvertUTF8toUTF16(nsPrintfCString("M%u-C%u",
-                                            NS_ERROR_GET_MODULE(aStatus),
-                                            NS_ERROR_GET_CODE(aStatus)))};
-
   nsCOMPtr<nsILoadInfo> loadInfo = channel->LoadInfo();
-  nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyFailedRequest", params,
-                                       nsIScriptError::errorFlag, loadInfo,
-                                       uri);
+  nsHTTPSOnlyUtils::LogLocalizedString(
+      "security-https-only-failed-request"_ns,
+      {{"url"_ns, uri->GetSpecOrDefault()},
+       {"error"_ns, nsPrintfCString("M%u-C%u", NS_ERROR_GET_MODULE(aStatus),
+                                    NS_ERROR_GET_CODE(aStatus))}},
+      nsIScriptError::errorFlag, loadInfo, uri);
 }

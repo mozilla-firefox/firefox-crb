@@ -160,11 +160,10 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeRequest(nsIURI* aURI,
   // 3. Check if NoUpgrade-flag is set in LoadInfo
   uint32_t httpsOnlyStatus = aLoadInfo->GetHttpsOnlyStatus();
   if (httpsOnlyStatus & nsILoadInfo::HTTPS_ONLY_EXEMPT) {
-    AutoTArray<nsString, 1> params = {
-        NS_ConvertUTF8toUTF16(aURI->GetSpecOrDefault())};
-    nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyNoUpgradeException", params,
-                                         nsIScriptError::infoFlag, aLoadInfo,
-                                         aURI);
+    nsHTTPSOnlyUtils::LogLocalizedString(
+        "security-https-only-exempt-request"_ns,
+        {{"url"_ns, aURI->GetSpecOrDefault()}}, nsIScriptError::infoFlag,
+        aLoadInfo, aURI);
     return false;
   }
 
@@ -179,11 +178,10 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeRequest(nsIURI* aURI,
   }
 
   if (IsExemptedExtensionRequest(aURI, aLoadInfo)) {
-    AutoTArray<nsString, 1> params = {
-        NS_ConvertUTF8toUTF16(aURI->GetSpecOrDefault())};
-    nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyNoUpgradeException", params,
-                                         nsIScriptError::infoFlag, aLoadInfo,
-                                         aURI);
+    nsHTTPSOnlyUtils::LogLocalizedString(
+        "security-https-only-exempt-request"_ns,
+        {{"url"_ns, aURI->GetSpecOrDefault()}}, nsIScriptError::infoFlag,
+        aLoadInfo, aURI);
     return false;
   }
 
@@ -200,16 +198,13 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeRequest(nsIURI* aURI,
   nsAutoCString scheme;
   aURI->GetScheme(scheme);
   scheme.AppendLiteral("s");
-  NS_ConvertUTF8toUTF16 reportSpec(aURI->GetSpecOrDefault());
-  NS_ConvertUTF8toUTF16 reportScheme(scheme);
-
   bool isSpeculative = aLoadInfo->GetExternalContentPolicyType() ==
                        ExtContentPolicy::TYPE_SPECULATIVE;
-  AutoTArray<nsString, 2> params = {reportSpec, reportScheme};
   nsHTTPSOnlyUtils::LogLocalizedString(
-      isSpeculative ? "HTTPSOnlyUpgradeSpeculativeConnection"
-                    : "HTTPSOnlyUpgradeRequest",
-      params, nsIScriptError::warningFlag, aLoadInfo, aURI);
+      isSpeculative ? "security-https-only-upgrade-speculative-connection"_ns
+                    : "security-https-only-upgrade-request"_ns,
+      {{"url"_ns, aURI->GetSpecOrDefault()}, {"scheme"_ns, scheme}},
+      nsIScriptError::warningFlag, aLoadInfo, aURI);
 
   // If the status was not determined before, we now indicate that the request
   // will get upgraded, but no event-listener has been registered yet.
@@ -238,11 +233,10 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeWebSocket(nsIURI* aURI,
   uint32_t httpsOnlyStatus = aLoadInfo->GetHttpsOnlyStatus();
   if (httpsOnlyStatus & nsILoadInfo::HTTPS_ONLY_EXEMPT) {
     // Let's log to the console, that we didn't upgrade this request
-    AutoTArray<nsString, 1> params = {
-        NS_ConvertUTF8toUTF16(aURI->GetSpecOrDefault())};
-    nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyNoUpgradeException", params,
-                                         nsIScriptError::infoFlag, aLoadInfo,
-                                         aURI);
+    nsHTTPSOnlyUtils::LogLocalizedString(
+        "security-https-only-exempt-request"_ns,
+        {{"url"_ns, aURI->GetSpecOrDefault()}}, nsIScriptError::infoFlag,
+        aLoadInfo, aURI);
     return false;
   }
 
@@ -258,13 +252,10 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeWebSocket(nsIURI* aURI,
   nsAutoCString scheme;
   aURI->GetScheme(scheme);
   scheme.AppendLiteral("s");
-  NS_ConvertUTF8toUTF16 reportSpec(aURI->GetSpecOrDefault());
-  NS_ConvertUTF8toUTF16 reportScheme(scheme);
-
-  AutoTArray<nsString, 2> params = {reportSpec, reportScheme};
-  nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyUpgradeRequest", params,
-                                       nsIScriptError::warningFlag, aLoadInfo,
-                                       aURI);
+  nsHTTPSOnlyUtils::LogLocalizedString(
+      "security-https-only-upgrade-request"_ns,
+      {{"url"_ns, aURI->GetSpecOrDefault()}, {"scheme"_ns, scheme}},
+      nsIScriptError::warningFlag, aLoadInfo, aURI);
   return true;
 }
 
@@ -414,28 +405,20 @@ bool nsHTTPSOnlyUtils::ShouldUpgradeHttpsFirstRequest(nsIURI* aURI,
   // We can upgrade the request - let's log to the console and set the status
   // so we know that we upgraded the request.
   if (upgradeMode == SCHEMELESS_HTTPS_FIRST_MODE) {
-    nsAutoCString urlCString;
-    aURI->GetSpec(urlCString);
-    NS_ConvertUTF8toUTF16 urlString(urlCString);
-
-    AutoTArray<nsString, 1> params = {urlString};
-    nsHTTPSOnlyUtils::LogLocalizedString("HTTPSFirstSchemeless", params,
-                                         nsIScriptError::warningFlag, aLoadInfo,
-                                         aURI, true);
+    nsHTTPSOnlyUtils::LogLocalizedString("security-https-first-schemeless"_ns,
+                                         {}, nsIScriptError::warningFlag,
+                                         aLoadInfo, aURI, true);
   } else {
     nsAutoCString scheme;
 
     aURI->GetScheme(scheme);
     scheme.AppendLiteral("s");
-    NS_ConvertUTF8toUTF16 reportSpec(aURI->GetSpecOrDefault());
-    NS_ConvertUTF8toUTF16 reportScheme(scheme);
-
     bool isSpeculative = contentType == ExtContentPolicy::TYPE_SPECULATIVE;
-    AutoTArray<nsString, 2> params = {reportSpec, reportScheme};
     nsHTTPSOnlyUtils::LogLocalizedString(
-        isSpeculative ? "HTTPSOnlyUpgradeSpeculativeConnection"
-                      : "HTTPSOnlyUpgradeRequest",
-        params, nsIScriptError::warningFlag, aLoadInfo, aURI, true);
+        isSpeculative ? "security-https-only-upgrade-speculative-connection"_ns
+                      : "security-https-only-upgrade-request"_ns,
+        {{"url"_ns, aURI->GetSpecOrDefault()}, {"scheme"_ns, scheme}},
+        nsIScriptError::warningFlag, aLoadInfo, aURI, true);
   }
 
   // Set flag so we know that we upgraded the request
@@ -570,11 +553,10 @@ nsHTTPSOnlyUtils::PotentiallyDowngradeHttpsFirstRequest(
   }
 
   // Log downgrade to console
-  NS_ConvertUTF8toUTF16 reportSpec(uri->GetSpecOrDefault());
-  AutoTArray<nsString, 1> params = {reportSpec};
-  nsHTTPSOnlyUtils::LogLocalizedString("HTTPSOnlyFailedDowngradeAgain", params,
-                                       nsIScriptError::warningFlag, loadInfo,
-                                       uri, true);
+  nsHTTPSOnlyUtils::LogLocalizedString(
+      "security-https-only-failed-downgrade-again"_ns,
+      {{"url"_ns, uri->GetSpecOrDefault()}}, nsIScriptError::warningFlag,
+      loadInfo, uri, true);
 
   if (mozilla::StaticPrefs::
           dom_security_https_first_add_exception_on_failure()) {
@@ -817,14 +799,13 @@ bool nsHTTPSOnlyUtils::HttpsUpgradeUnrelatedErrorCode(nsresult aError) {
 /* ------ Logging ------ */
 
 /* static */
-void nsHTTPSOnlyUtils::LogLocalizedString(const char* aName,
-                                          const nsTArray<nsString>& aParams,
-                                          uint32_t aFlags,
-                                          nsILoadInfo* aLoadInfo, nsIURI* aURI,
-                                          bool aUseHttpsFirst) {
+void nsHTTPSOnlyUtils::LogLocalizedString(
+    const nsACString& aL10nId, const nsTArray<mozilla::intl::FluentArg>& aArgs,
+    uint32_t aFlags, nsILoadInfo* aLoadInfo, nsIURI* aURI,
+    bool aUseHttpsFirst) {
   nsAutoString logMsg;
-  nsContentUtils::FormatLocalizedString(PropertiesFile::SECURITY_PROPERTIES,
-                                        aName, aParams, logMsg);
+  nsContentUtils::FormatFluentString(
+      mozilla::dom::FluentResourceFile::DOM_SECURITY, aL10nId, aArgs, logMsg);
   LogMessage(logMsg, aFlags, aLoadInfo, aURI, aUseHttpsFirst);
 }
 
@@ -984,8 +965,9 @@ nsresult nsHTTPSOnlyUtils::AddHTTPSFirstException(
 
   nsCString host;
   aURI->GetHost(host);
-  LogLocalizedString("HTTPSFirstAddingException", {NS_ConvertUTF8toUTF16(host)},
-                     nsIScriptError::warningFlag, aLoadInfo, aURI, true);
+  LogLocalizedString("security-https-first-adding-exception"_ns,
+                     {{"host"_ns, host}}, nsIScriptError::warningFlag,
+                     aLoadInfo, aURI, true);
 
   uint32_t lifetime =
       mozilla::StaticPrefs::dom_security_https_first_exception_lifetime();

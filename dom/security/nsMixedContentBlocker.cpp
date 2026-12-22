@@ -72,44 +72,33 @@ NS_IMPL_ISUPPORTS(nsMixedContentBlocker, nsIContentPolicy, nsIChannelEventSink)
 static void LogMixedContentMessage(
     MixedContentTypes aClassification, nsIURI* aContentLocation,
     uint64_t aInnerWindowID, nsMixedContentBlockerMessageType aMessageType,
-    nsIURI* aRequestingLocation,
-    const nsACString& aOverruleMessageLookUpKeyWithThis = ""_ns) {
+    nsIURI* aRequestingLocation) {
   nsAutoCString messageCategory;
   uint32_t severityFlag;
-  nsAutoCString messageLookupKey;
+  nsAutoCString l10nId;
 
   if (aMessageType == eBlocked) {
     severityFlag = nsIScriptError::errorFlag;
     messageCategory.AssignLiteral("Mixed Content Blocker");
     if (aClassification == eMixedDisplay) {
-      messageLookupKey.AssignLiteral("BlockMixedDisplayContent");
+      l10nId.AssignLiteral("security-mixed-display-content-blocked");
     } else {
-      messageLookupKey.AssignLiteral("BlockMixedActiveContent");
+      l10nId.AssignLiteral("security-mixed-active-content-blocked");
     }
   } else {
     severityFlag = nsIScriptError::warningFlag;
     messageCategory.AssignLiteral("Mixed Content Message");
     if (aClassification == eMixedDisplay) {
-      messageLookupKey.AssignLiteral("LoadingMixedDisplayContent2");
+      l10nId.AssignLiteral("security-mixed-display-content-loaded");
     } else {
-      messageLookupKey.AssignLiteral("LoadingMixedActiveContent2");
+      l10nId.AssignLiteral("security-mixed-active-content-loaded");
     }
   }
 
-  // if the callee explicitly wants to use a special message for this
-  // console report, then we allow to overrule the default with the
-  // explicitly provided one here.
-  if (!aOverruleMessageLookUpKeyWithThis.IsEmpty()) {
-    messageLookupKey = aOverruleMessageLookUpKeyWithThis;
-  }
-
   nsAutoString localizedMsg;
-  AutoTArray<nsString, 1> params;
-  CopyUTF8toUTF16(aContentLocation->GetSpecOrDefault(),
-                  *params.AppendElement());
-  nsContentUtils::FormatLocalizedString(PropertiesFile::SECURITY_PROPERTIES,
-                                        messageLookupKey.get(), params,
-                                        localizedMsg);
+  nsContentUtils::FormatFluentString(
+      FluentResourceFile::DOM_SECURITY, l10nId,
+      {{"url"_ns, aContentLocation->GetSpecOrDefault()}}, localizedMsg);
 
   nsContentUtils::ReportToConsoleByWindowID(
       localizedMsg, severityFlag, messageCategory, aInnerWindowID,
