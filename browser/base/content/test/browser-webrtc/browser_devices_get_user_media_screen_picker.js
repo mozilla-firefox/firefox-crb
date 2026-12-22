@@ -93,6 +93,33 @@ var gTests = [
     },
   },
   {
+    desc: "The picker tracks the selected share type",
+    run: async function checkPickerSourceType(aBrowser) {
+      let observerPromise = expectObserverCalled("getUserMedia:request");
+      await promiseRequestDevice(false, true, null, "screen");
+      await observerPromise;
+
+      let dialog = await waitForScreenSharePicker(aBrowser);
+      let picker = dialog._frame.contentDocument.querySelector(
+        "screen-share-picker"
+      );
+      is(
+        picker.sourceType,
+        AppConstants.platform == "win" ? "tab" : null,
+        "Tabs are preselected on Windows only"
+      );
+
+      observerPromise = expectObserverCalled("getUserMedia:response:deny");
+      let endedPromise = expectObserverCalled("recording-window-ended");
+      await promiseMessage(permissionError, () => {
+        EventUtils.synthesizeKey("KEY_Escape", {}, dialog._frame.contentWindow);
+      });
+      await observerPromise;
+      await endedPromise;
+      await checkNotSharing();
+    },
+  },
+  {
     desc: "Camera requests still use the doorhanger",
     run: async function checkCameraDoorhanger(aBrowser) {
       let observerPromise = expectObserverCalled("getUserMedia:request");

@@ -16,7 +16,14 @@ export class ScreenSharePicker extends MozLitElement {
   static properties = {
     // The host name of the site requesting to share the screen.
     host: { type: String },
+    // The selected share type: "tab", "window", "screen", or null if none.
+    sourceType: { type: String },
   };
+
+  constructor() {
+    super();
+    this.sourceType = null;
+  }
 
   #onClose() {
     this.dispatchEvent(new CustomEvent("screen-share-picker:close"));
