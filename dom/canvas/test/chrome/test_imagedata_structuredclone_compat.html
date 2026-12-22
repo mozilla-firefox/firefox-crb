@@ -63,6 +63,18 @@ for (const [name, words] of [["legacy", LEGACY], ["current", CURRENT]]) {
   is(imageData.width, 1, `${name}: width`);
   is(imageData.height, 1, `${name}: height`);
   is(Array.from(imageData.data).join(), "1,2,3,4", `${name}: pixel data`);
+
+  // The same clone must be rejected when only its size doesn't match the data.
+  // 0x40000001 * 4 is 4 when truncated to 32 bits.
+  for (const [width, height] of [[2, 1], [0x40000001, 1]]) {
+    let error;
+    try {
+      deserialize(words.with(2, [width, height]));
+    } catch (e) {
+      error = e;
+    }
+    is(error?.name, "DataCloneError", `${name}: ${width}x${height} is rejected`);
+  }
 }
 </script>
 </body>
