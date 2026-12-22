@@ -139,6 +139,43 @@ describe("Smartbar agent command telemetry", () => {
     );
   });
 
+  describe("with research enabled", () => {
+    usePrefs([["browser.smartwindow.research.enabled", true]]);
+
+    it("records agent_command_select once when /research is picked and then submitted", async () => {
+      await typeInSmartbar(browser, "/res");
+      await waitForPanelItem(browser);
+      await clickFirstPanelItem(browser);
+      await SpecialPowers.spawn(browser, [], async () => {
+        const smartbar = content.document.querySelector("ai-window").smartbar;
+        await ContentTaskUtils.waitForCondition(
+          () => smartbar.value === "/research ",
+          "Picking /research completes the input"
+        );
+      });
+      await typeInSmartbar(browser, "solar panels");
+
+      await submitSmartbar(browser);
+
+      const events = Glean.smartWindow.agentCommandSelect.testGetValue();
+      Assert.equal(
+        events.length,
+        1,
+        "Picking and submitting /research records one agent_command_select"
+      );
+      Assert.equal(
+        events[0].extra.agent,
+        "research",
+        "agent_command_select records the research agent"
+      );
+      Assert.greater(
+        Number(events[0].extra.commands_available),
+        0,
+        "The recorded event is the palette pick"
+      );
+    });
+  });
+
   it("records agent_command_remove when the command is backspaced away", async () => {
     await typeInSmartbar(browser, "/watch");
     await waitForPanelItem(browser);
