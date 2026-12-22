@@ -2126,6 +2126,9 @@ bool BaseCompiler::pushWasmCallResults(const FunctionCall& call,
 CodeOffset BaseCompiler::callDefinition(uint32_t funcIndex,
                                         const FunctionCall& call) {
   CallSiteDesc desc(bytecodeOffset(), CallSiteKind::Func);
+  if (compilerEnv_.mode() != CompileMode::Once) {
+    return masm.wasmCallViaJumpTable(desc, funcIndex);
+  }
   return masm.call(desc, funcIndex);
 }
 
