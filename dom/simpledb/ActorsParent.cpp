@@ -1194,17 +1194,8 @@ nsresult OpenOp::DatabaseWork() {
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  QM_TRY_INSPECT(
-      const auto& dbDirectory,
-      ([persistenceType = GetConnection()->GetPersistenceType(), &quotaManager,
-        this]() -> mozilla::Result<nsCOMPtr<nsIFile>, nsresult> {
-        if (persistenceType == PERSISTENCE_TYPE_PERSISTENT) {
-          QM_TRY_RETURN(quotaManager->GetOriginDirectory(mOriginMetadata));
-        }
-
-        QM_TRY_RETURN(
-            quotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata));
-      }()));
+  QM_TRY_INSPECT(const auto& dbDirectory,
+                 quotaManager->GetOrCreateOriginDirectory(mOriginMetadata));
 
   nsresult rv =
       dbDirectory->Append(NS_LITERAL_STRING_FROM_CSTRING(SDB_DIRECTORY_NAME));
