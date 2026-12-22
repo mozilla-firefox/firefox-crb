@@ -8352,8 +8352,12 @@ export class Tabbrowser {
    * @param   {MozTabbrowserTab[]} [aExcludeTabs=[]]
    *          Tabs to exclude from our search (i.e., because they are being
    *          closed along with aTab)
+   * @param   {object} [options]
+   * @param   {boolean} [options.allowHidden=false]
+   *          Return a hidden tab if no other tab is found. Selecting the
+   *          hidden tab shows it.
    */
-  _findTabToBlurTo(aTab, aExcludeTabs = []) {
+  _findTabToBlurTo(aTab, aExcludeTabs = [], { allowHidden = false } = {}) {
     if (!aTab.selected) {
       return null;
     }
@@ -8440,17 +8444,37 @@ export class Tabbrowser {
       });
     }
 
+    if (tab || !allowHidden) {
+      return tab;
+    }
+
+    let isEligibleHiddenTab = _tab =>
+      _tab.isOpen && _tab.hidden && !excludeTabs.has(_tab);
+
+    tab = this.tabContainer.findNextTab(aTab, {
+      direction: 1,
+      filter: isEligibleHiddenTab,
+    });
+
+    if (!tab) {
+      tab = this.tabContainer.findNextTab(aTab, {
+        direction: -1,
+        filter: isEligibleHiddenTab,
+      });
+    }
+
     return tab;
   }
 
   /**
    * Moves the selection off the tab, if it is selected, to the tab that
-   * `_findTabToBlurTo` picks.
+   * `_findTabToBlurTo` picks. If only hidden tabs remain, this selects and
+   * shows one of them.
    *
    * @param {MozTabbrowserTab} aTab
    */
   #blurTab(aTab) {
-    this.selectedTab = this._findTabToBlurTo(aTab);
+    this.selectedTab = this._findTabToBlurTo(aTab, [], { allowHidden: true });
   }
 
   /**
