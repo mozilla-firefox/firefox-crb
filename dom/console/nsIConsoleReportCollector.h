@@ -6,6 +6,7 @@
 #define nsIConsoleReportCollector_h
 
 #include "mozilla/ErrorResult.h"
+#include "mozilla/intl/FluentArg.h"
 #include "nsISupports.h"
 #include "nsStringFwd.h"
 #include "nsTArrayForwardDeclare.h"
@@ -23,7 +24,8 @@ class ConsoleReportCollected;
 }
 namespace dom {
 class Document;
-}
+enum class FluentResourceFile : uint8_t;
+}  // namespace dom
 }  // namespace mozilla
 
 // An interface for saving reports until we can flush them to the correct
@@ -71,6 +73,22 @@ class NS_NO_VTABLE nsIConsoleReportCollector : public nsISupports {
     AddConsoleReport(aErrorFlags, aCategory, aPropertiesFile, aSourceFileURI,
                      aLineNumber, aColumnNumber, aMessageName, params);
   }
+
+  // Same as above, but the message is localized with Fluent.
+  //
+  // aFile            Fluent resource containing the localized message.
+  // aL10nId          The Fluent message identifier.
+  // aArgs            Named arguments to use when localizing the message.
+  virtual void AddConsoleReport(
+      uint32_t aErrorFlags, const nsACString& aCategory,
+      mozilla::dom::FluentResourceFile aFile, const nsACString& aSourceFileURI,
+      uint32_t aLineNumber, uint32_t aColumnNumber, const nsACString& aL10nId,
+      const nsTArray<mozilla::intl::FluentArg>& aArgs) = 0;
+
+  // Add the reports received from another process, as produced by
+  // StealConsoleReports().
+  void AddCollectedConsoleReports(
+      const nsTArray<mozilla::net::ConsoleReportCollected>& aReports);
 
   // An enum calss to indicate whether should free the pending reports or not.
   // Forget        Free the pending reports.
