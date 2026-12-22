@@ -10866,7 +10866,11 @@ void CodeGenerator::visitWasmCall(LWasmCall* lir) {
         return;
       }
       MOZ_ASSERT(!isReturnCall);
-      retOffset = masm.call(desc, callee.funcIndex());
+      if (callee.funcViaJumpTable()) {
+        retOffset = masm.wasmCallViaJumpTable(desc, callee.funcIndex());
+      } else {
+        retOffset = masm.call(desc, callee.funcIndex());
+      }
       reloadInstance = false;
       reloadPinnedRegs = false;
       switchRealm = false;
