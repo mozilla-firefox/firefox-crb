@@ -142,8 +142,8 @@ class ToolboxToolbar extends Component {
         runtimeInfo: PropTypes.object.isRequired,
         descriptorType: PropTypes.string.isRequired,
       }),
-      // The loaded Fluent localization bundles.
-      fluentBundles: PropTypes.array.isRequired,
+      // The Fluent localization, for the LocalizationProvider.
+      reactLocalization: PropTypes.object.isRequired,
     };
   }
 
@@ -509,7 +509,7 @@ class ToolboxToolbar extends Component {
    * render functions for how each of the sections is rendered.
    */
   render() {
-    const { L10N, debugTargetData, toolbox, fluentBundles } = this.props;
+    const { L10N, debugTargetData, toolbox, reactLocalization } = this.props;
     const classnames = ["devtools-tabbar"];
     const startButtons = this.renderToolboxButtonsStart();
     const endButtons = this.renderToolboxButtonsEnd();
@@ -551,7 +551,7 @@ class ToolboxToolbar extends Component {
       : null;
 
     return LocalizationProvider(
-      { bundles: fluentBundles },
+      { l10n: reactLocalization },
       div({}, chromeDebugToolbar, debugTargetInfo, toolbar)
     );
   }
