@@ -19,6 +19,8 @@ import mozilla.components.compose.browser.toolbar.store.BrowserToolbarState
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
 import mozilla.components.compose.browser.toolbar.store.DisplayState
 import mozilla.components.lib.state.helpers.StoreProvider.Companion.fragmentStore
+import mozilla.components.support.base.log.logger.Logger
+import mozilla.components.support.utils.ext.packageManagerCompatHelper
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingModeManager
 import org.mozilla.fenix.browser.readermode.ReaderModeController
@@ -28,13 +30,16 @@ import org.mozilla.fenix.components.Components
 import org.mozilla.fenix.components.toolbar.BrowserToolbarMiddleware
 import org.mozilla.fenix.components.toolbar.BrowserToolbarTelemetryMiddleware
 import org.mozilla.fenix.components.toolbar.CustomTabBrowserToolbarMiddleware
+import org.mozilla.fenix.components.toolbar.TrackersBlockedAnimationPolicy
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.isTallWindow
 import org.mozilla.fenix.ext.isWideWindow
+import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.search.BrowserToolbarSearchMiddleware
 import org.mozilla.fenix.search.BrowserToolbarSearchStatusSyncMiddleware
 import org.mozilla.fenix.summarization.SummarizationNavigator
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
+import org.mozilla.fenix.utils.getApplicationInstalledTime
 
 /** Delegate for building the [BrowserToolbarStore] used in the browser screen. */
 object BrowserToolbarStoreBuilder {
@@ -101,6 +106,7 @@ object BrowserToolbarStoreBuilder {
                                     permissionsStorage = components.core.geckoSitePermissionsStorage,
                                     bookmarksStorage = activity.components.core.bookmarksStorage,
                                     trackingProtectionUseCases = components.useCases.trackingProtectionUseCases,
+                                    trackersBlockedAnimationPolicy = buildTrackersBlockedAnimationPolicy(activity),
                                     useCases = components.useCases,
                                     nimbusComponents = components.nimbus,
                                     clipboard = activity.components.clipboardHandler,
@@ -169,4 +175,17 @@ object BrowserToolbarStoreBuilder {
                     },
             )
         }
+
+    private fun buildTrackersBlockedAnimationPolicy(activity: AppCompatActivity) =
+        TrackersBlockedAnimationPolicy(
+            mode = { FxNimbus.features.trackersBlockedAnimation.value().mode },
+            installTimeMillis =
+                lazy {
+                    getApplicationInstalledTime(
+                        packageManagerCompatHelper = activity.packageManagerCompatHelper,
+                        packageName = activity.packageName,
+                        logger = Logger("TrackersBlockedAnimationPolicy"),
+                    )
+                },
+        )
 }
