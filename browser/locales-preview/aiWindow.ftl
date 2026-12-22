@@ -817,3 +817,31 @@ smartwindow-digest-form-save =
     .label = Save changes
 smartwindow-digest-form-error-description = Enter what you want this digest to cover.
 smartwindow-digest-form-error-url = Enter a valid website address.
+
+## Chat errors for limits on Smart Window requests
+
+# Header and body of the chat error shown when Smart Window gets too many
+# requests. The message is sent again on its own after a countdown.
+smartwindow-assistant-error-rate-limit-header = Give it a moment
+smartwindow-assistant-error-rate-limit-body = { -smart-window-brand-name } is handling a lot of requests right now.
+# Shown on its own line below smartwindow-assistant-error-rate-limit-body,
+# counting down every second.
+# Variables:
+#   $seconds (Number) - Seconds left before the message is sent again
+smartwindow-assistant-error-rate-limit-countdown =
+    { $seconds ->
+        [one] Trying again in { $seconds } second.
+       *[other] Trying again in { $seconds } seconds.
+    }
+
+## Chat errors for limits on people who use Smart Window without an account
+
+# Shown when access without an account is turned off on the server.
+smartwindow-assistant-error-guests-disabled-header = AI features are temporarily unavailable
+smartwindow-assistant-error-guests-disabled-body = Sign in with a { -mozilla-account-brand-name(capitalization: "sentence") } to keep using { -smart-window-brand-name }.
+smartwindow-assistant-error-guest-pool-header = Try again in about an hour
+smartwindow-assistant-error-guest-pool-body = A lot of people are using { -smart-window-brand-name } right now. You can wait, or sign in with a { -mozilla-account-brand-name(capitalization: "sentence") } to keep going now.
+smartwindow-assistant-error-guest-budget-header = Daily AI limit reached
+# Variables:
+#   $resetTime (Number) - When the limit resets, shown as a local time such as 9:20 PM
+smartwindow-assistant-error-guest-budget-body = Without an account, AI features have a daily limit. Try again at { DATETIME($resetTime, hour: "numeric", minute: "numeric") }, or sign in or create a { -mozilla-account-brand-name(capitalization: "sentence") } to keep going now.
