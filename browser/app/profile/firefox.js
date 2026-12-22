@@ -846,6 +846,12 @@ pref("browser.urlbar.suggest.semanticHistory.minLength", 8);
 pref("places.semanticHistory.distanceThresholdMax", "");
 pref("places.semanticHistory.distanceThresholdPerChar", "0");
 
+// Rerank semantic history candidates by a weighted sum of similarity and
+// normalized frecency.
+pref("places.semanticHistory.similarityFrecencyReranking.enabled", false);
+pref("places.semanticHistory.similarityFrecencyReranking.candidates", 10);
+pref("places.semanticHistory.similarityFrecencyReranking.similarityWeight", "0.5");
+
 // If `browser.urlbar.addons.featureGate` is true, this controls whether
 // addons suggestions are turned on.
 pref("browser.urlbar.suggest.addons", true);
