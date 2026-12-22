@@ -4,6 +4,7 @@
 
 import {
   MAX_TOPIC_LENGTH,
+  RESEARCH_STATUS,
   RESEARCH_STEP_CODES,
   Research,
   cleanString,
@@ -25,6 +26,7 @@ export {
   MAX_SNIPPET_CHARS,
   MAX_REPORT_SOURCES,
   RESEARCH_DECISIONS,
+  RESEARCH_STATUS,
   RESEARCH_STEP_CODES,
   RESEARCH_PROMPTS,
   normalizeTabs,
@@ -35,6 +37,8 @@ export {
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  ResearchStore:
+    "moz-src:///browser/components/aiwindow/models/agents/ResearchStore.sys.mjs",
   log: () =>
     console.createInstance({
       logModule: "ResearchAgent",
@@ -47,14 +51,6 @@ export const RESEARCH_UPDATE_EVENT = "research:update";
 export const PREF_RESEARCH_ENABLED = "browser.smartwindow.research.enabled";
 
 const SHUTDOWN_TOPIC = "quit-application-shutdown";
-
-export const RESEARCH_STATUS = Object.freeze({
-  CREATING: "creating",
-  RUNNING: "running",
-  READY: "ready",
-  FAILED: "failed",
-  STOPPED: "stopped",
-});
 
 /**
  * Thrown when startReport or retry is called while at the active report limit.
@@ -166,8 +162,133 @@ function cloneReport(record) {
 }
 
 /**
+ * Whether a report is creating or running.
+ *
+ * @param {ResearchReportRecord} record
+ * @returns {boolean}
+ */
+function isActiveReport(record) {
+  return (
+    record.status === RESEARCH_STATUS.CREATING ||
+    record.status === RESEARCH_STATUS.RUNNING
+  );
+}
+
+/**
+ * The run fields a report starts with, both when it is created and when it is
+ * retried.
+ *
+ * @param {number} startedAt - Epoch ms.
+ * @returns {object}
+ */
+function newRunState(startedAt) {
+  return {
+    status: RESEARCH_STATUS.CREATING,
+    phase: RESEARCH_STEP_CODES.GENERATING_QUERIES,
+    startedAt,
+    finishedAt: null,
+    durationMs: 0,
+    sources: [],
+    pagesRead: 0,
+    progressLog: [],
+    slug: "",
+    convId: "",
+    reportUrl: "",
+    reportTitle: "",
+    dismissed: false,
+    error: null,
+  };
+}
+
+/**
+ * Moves a report into a final state and shows its status bar again.
+ *
+ * @param {ResearchReportRecord} record
+ * @param {string} status - One of RESEARCH_STATUS.
+ * @param {string} phase - One of RESEARCH_STEP_CODES.
+ * @param {number} [finishedAt] - Epoch ms.
+ */
+function markFinished(record, status, phase, finishedAt = Date.now()) {
+  record.status = status;
+  record.phase = phase;
+  record.finishedAt = finishedAt;
+  record.durationMs = Math.max(0, finishedAt - record.startedAt);
+  record.dismissed = false;
+}
+
+/**
+ * Marks a report ready with the result of its run.
+ *
+ * @param {ResearchReportRecord} record
+ * @param {object} result - What Research.runLoop() resolved with.
+ */
+function markCompleted(record, result) {
+  markFinished(record, RESEARCH_STATUS.READY, RESEARCH_STEP_CODES.COMPLETED);
+  record.reportTitle = result.reportTitle || record.shortTitle;
+  record.slug = result.slug;
+  record.convId = result.convId || "";
+  record.reportUrl = result.reportUrl;
+  record.sources = result.sources;
+  record.pagesRead = result.pagesRead;
+}
+
+/**
+ * Marks a report failed and logs the error in its progress.
+ *
+ * @param {ResearchReportRecord} record
+ * @param {any} error
+ */
+function markFailed(record, error) {
+  record.error = error?.message ?? String(error);
+  markFinished(record, RESEARCH_STATUS.FAILED, RESEARCH_STEP_CODES.FAILED);
+  record.progressLog.push({
+    code: RESEARCH_STEP_CODES.FAILED,
+    data: { error: record.error },
+    timestamp: record.finishedAt,
+  });
+}
+
+/**
+ * Marks a report whose run was cut off by a browser restart as stopped. It
+ * keeps its last recorded duration rather than counting the time the browser
+ * was closed.
+ *
+ * @param {ResearchReportRecord} record
+ */
+function markInterrupted(record) {
+  markFinished(
+    record,
+    RESEARCH_STATUS.STOPPED,
+    RESEARCH_STEP_CODES.STOPPED,
+    record.startedAt + record.durationMs
+  );
+  record.progressLog.push({
+    code: RESEARCH_STEP_CODES.STOPPED,
+    data: { interrupted: true },
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Retry inputs for a stored report saved without any.
+ *
+ * @param {string} topic
+ * @returns {object}
+ */
+function defaultRunInput(topic) {
+  return { topic, tabs: [], answers: [], context: "" };
+}
+
+/**
  * Parent-process manager for Research Agent runs, matching MonitorAgent's
  * singleton manager convention.
+ *
+ * The in-memory registry is the source of truth while Firefox runs: every
+ * read and limit check uses it, and every change is made there first, then
+ * written to ResearchStore. ResearchStore is only read once, on the first
+ * call after startup; each public method awaits that load so none of them
+ * can see a half-loaded registry. Runs interrupted by a restart are marked
+ * as stopped during the load.
  *
  * Exposes the contract shared with Smart Window frontend surfaces (smartbar
  * /research command, status bar, and Tasks page):
@@ -191,6 +312,8 @@ class ResearchAgentService {
   #controllers = new Map();
   /** @type {Map<string, Promise<void>>} */
   #activePromises = new Map();
+  /** @type {?Promise<void>} */
+  #loadPromise = null;
   #depsOverride = null;
   #maxActiveReports = MAX_ACTIVE_REPORTS;
   #isBlockedFn = null;
@@ -260,19 +383,11 @@ class ResearchAgentService {
   /**
    * Number of research reports currently in creating or running status.
    *
-   * @returns {number}
+   * @returns {Promise<number>}
    */
-  countActiveReports() {
-    let active = 0;
-    for (const report of this.#reports.values()) {
-      if (
-        report.status === RESEARCH_STATUS.CREATING ||
-        report.status === RESEARCH_STATUS.RUNNING
-      ) {
-        active++;
-      }
-    }
-    return active;
+  async countActiveReports() {
+    await this.#ensureLoaded();
+    return this.#countActiveReportsSync();
   }
 
   /**
@@ -302,32 +417,21 @@ class ResearchAgentService {
       throw new Error("startReport requires a non-empty topic.");
     }
 
+    await this.#ensureLoaded();
+    // The blocked state may have changed while loading.
+    this.#assertEnabledAndUnblocked();
     this.#assertWithinActiveLimit();
 
     const reportId = crypto.randomUUID();
-    const now = Date.now();
     /** @type {ResearchReportRecord} */
     const record = {
       id: reportId,
       reportId,
       topic: cleanedTopic,
       shortTitle: deriveShortTitle(cleanedTopic),
-      reportTitle: "",
       question: cleanedTopic,
-      status: RESEARCH_STATUS.CREATING,
-      phase: RESEARCH_STEP_CODES.GENERATING_QUERIES,
-      startedAt: now,
-      finishedAt: null,
-      durationMs: 0,
-      sources: [],
-      pagesRead: 0,
-      progressLog: [],
-      slug: "",
-      convId: "",
-      reportUrl: "",
-      dismissed: false,
-      error: null,
       appliedMemories: [],
+      ...newRunState(Date.now()),
     };
 
     const runInput = {
@@ -340,7 +444,7 @@ class ResearchAgentService {
 
     this.#reports.set(reportId, record);
     this.#runInputs.set(reportId, runInput);
-    this.#launchRun(reportId, record, runInput);
+    this.#persistAndLaunchRun(reportId, record, runInput);
 
     return { reportId, id: reportId };
   }
@@ -353,6 +457,7 @@ class ResearchAgentService {
    * @returns {Promise<boolean>} True if an active run was stopped.
    */
   async stop(reportId, reason = "Stopped by user") {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (
       !record ||
@@ -366,17 +471,12 @@ class ResearchAgentService {
     this.#controllers.delete(reportId);
     controller?.abort(new DOMException(reason, "AbortError"));
 
-    const now = Date.now();
-    record.status = RESEARCH_STATUS.STOPPED;
-    record.phase = RESEARCH_STEP_CODES.STOPPED;
-    record.finishedAt = now;
-    record.durationMs = Math.max(0, now - record.startedAt);
-    record.dismissed = false;
+    markFinished(record, RESEARCH_STATUS.STOPPED, RESEARCH_STEP_CODES.STOPPED);
     record.progressLog.push({
       code: RESEARCH_STEP_CODES.STOPPED,
-      timestamp: now,
+      timestamp: record.finishedAt,
     });
-    this.#emitUpdate(record);
+    this.#recordChanged(record);
     return true;
   }
 
@@ -388,6 +488,7 @@ class ResearchAgentService {
    * @returns {Promise<{reportId: string, id: string}>}
    */
   async retry(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     const runInput = this.#runInputs.get(reportId);
     if (!record || !runInput) {
@@ -406,23 +507,8 @@ class ResearchAgentService {
     this.#assertEnabledAndUnblocked();
     this.#assertWithinActiveLimit();
 
-    const now = Date.now();
-    record.status = RESEARCH_STATUS.CREATING;
-    record.phase = RESEARCH_STEP_CODES.GENERATING_QUERIES;
-    record.startedAt = now;
-    record.finishedAt = null;
-    record.durationMs = 0;
-    record.sources = [];
-    record.pagesRead = 0;
-    record.progressLog = [];
-    record.slug = "";
-    record.convId = "";
-    record.reportUrl = "";
-    record.reportTitle = "";
-    record.dismissed = false;
-    record.error = null;
-
-    this.#launchRun(reportId, record, runInput);
+    Object.assign(record, newRunState(Date.now()));
+    this.#persistAndLaunchRun(reportId, record, runInput);
     return { reportId, id: reportId };
   }
 
@@ -430,15 +516,16 @@ class ResearchAgentService {
    * Dismisses the status bar for a report until its next status change.
    *
    * @param {string} reportId
-   * @returns {boolean}
+   * @returns {Promise<boolean>}
    */
-  dismiss(reportId) {
+  async dismiss(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (!record) {
       return false;
     }
     record.dismissed = true;
-    this.#emitUpdate(record);
+    this.#recordChanged(record);
     return true;
   }
 
@@ -447,31 +534,34 @@ class ResearchAgentService {
    * internal registry state.
    *
    * @param {string} reportId
-   * @returns {?ResearchReportRecord}
+   * @returns {Promise<?ResearchReportRecord>}
    */
-  getReport(reportId) {
+  async getReport(reportId) {
+    await this.#ensureLoaded();
     return cloneReport(this.#reports.get(reportId));
   }
 
   /**
    * Lists defensive snapshots of known reports, newest first.
    *
-   * @returns {ResearchReportRecord[]}
+   * @returns {Promise<ResearchReportRecord[]>}
    */
-  listReports() {
+  async listReports() {
+    await this.#ensureLoaded();
     return [...this.#reports.values()]
       .sort((a, b) => b.startedAt - a.startedAt)
       .map(cloneReport);
   }
 
   /**
-   * Deletes a report from the registry and removes any persisted Smart Page
-   * along with its backing tool conversation.
+   * Deletes a report from the registry and ResearchStore, and removes any
+   * persisted Smart Page along with its backing tool conversation.
    *
    * @param {string} reportId
    * @returns {Promise<boolean>}
    */
   async deleteReport(reportId) {
+    await this.#ensureLoaded();
     const record = this.#reports.get(reportId);
     if (!record) {
       return false;
@@ -485,6 +575,8 @@ class ResearchAgentService {
     this.#reports.delete(reportId);
     this.#runInputs.delete(reportId);
     this.#activePromises.delete(reportId);
+
+    this.#deleteStoredReport(reportId);
 
     if (slug) {
       await this.#cleanupPersistedReport(reportId, slug);
@@ -505,6 +597,7 @@ class ResearchAgentService {
    * @returns {Promise<?ResearchReportRecord>}
    */
   async waitForReport(reportId) {
+    await this.#ensureLoaded();
     const promise = this.#activePromises.get(reportId);
     if (promise) {
       await promise;
@@ -512,6 +605,14 @@ class ResearchAgentService {
     return this.getReport(reportId);
   }
 
+  /**
+   * Overrides dependencies and limits for tests.
+   *
+   * @param {object} [options]
+   * @param {?object} [options.deps] - Replaces createDefaultDeps() entries.
+   * @param {number} [options.maxActiveReports]
+   * @param {?Function} [options.isBlockedFn] - Replaces AIWindow.isBlocked.
+   */
   _configureForTesting({
     deps = null,
     maxActiveReports = MAX_ACTIVE_REPORTS,
@@ -522,19 +623,171 @@ class ResearchAgentService {
     this.#isBlockedFn = isBlockedFn;
   }
 
-  _resetForTesting() {
+  /**
+   * Clears in-memory state and closes ResearchStore without deleting stored
+   * reports, simulating a browser restart.
+   */
+  async _unloadForTesting() {
     for (const controller of this.#controllers.values()) {
-      controller.abort(new DOMException("Reset for testing", "AbortError"));
+      controller.abort(new DOMException("Unloaded for testing", "AbortError"));
     }
+    const pendingRuns = [...this.#activePromises.values()];
     this.#controllers.clear();
     this.#activePromises.clear();
     this.#reports.clear();
     this.#runInputs.clear();
+    this.#loadPromise = null;
+    this.#detachObservers();
+    await Promise.allSettled(pendingRuns);
+    await lazy.ResearchStore.close();
+  }
+
+  /**
+   * Clears all state, test overrides, and stored reports.
+   */
+  async _resetForTesting() {
+    await this._unloadForTesting();
     this.#depsOverride = null;
     this.#maxActiveReports = MAX_ACTIVE_REPORTS;
     this.#isBlockedFn = null;
-    this.#detachObservers();
     this.#emitter = new EventEmitter();
+    await this.#clearStoreForTesting();
+  }
+
+  /**
+   * Empties ResearchStore. Recreating a deleted database can stall IndexedDB
+   * for seconds, so the database is only deleted when it can't be read.
+   */
+  async #clearStoreForTesting() {
+    try {
+      for (const { reportId } of await lazy.ResearchStore.listReports()) {
+        await lazy.ResearchStore.deleteReport(reportId);
+      }
+    } catch {
+      await lazy.ResearchStore.destroyDatabase();
+    }
+  }
+
+  /**
+   * Loads stored reports on first call. Later and concurrent calls share the
+   * same promise. If the load fails, callers carry on with the in-memory
+   * registry and the next call tries again.
+   *
+   * @returns {Promise<void>}
+   */
+  #ensureLoaded() {
+    this.#loadPromise ??= this.#loadStoredReports().catch(error => {
+      lazy.log.warn(
+        `Could not load reports from ResearchStore: ${error.message ?? error}`
+      );
+      this.#loadPromise = null;
+    });
+    return this.#loadPromise;
+  }
+
+  /**
+   * Restores stored reports into the registry, then stops any whose run was
+   * interrupted by a restart. Reports already in the registry were created
+   * after an earlier load failed and are live, so their stored copies are
+   * skipped.
+   */
+  async #loadStoredReports() {
+    const storedReports = await lazy.ResearchStore.listReports();
+    const records = storedReports
+      .filter(report => !this.#reports.has(report.reportId))
+      .map(report => this.#restoreReport(report));
+    this.#reconcileInterruptedReports(records);
+  }
+
+  /**
+   * Adds a stored report and its retry inputs to the registry.
+   *
+   * @param {object} storedReport - A report from ResearchStore.
+   * @returns {ResearchReportRecord} The registered record.
+   */
+  #restoreReport(storedReport) {
+    const { runInput, ...record } = storedReport;
+    this.#reports.set(record.reportId, record);
+    this.#runInputs.set(
+      record.reportId,
+      runInput ?? defaultRunInput(record.topic)
+    );
+    return record;
+  }
+
+  /**
+   * Stops and persists restored reports still marked active. None of them
+   * has a live run, so any still active was cut off by a restart.
+   *
+   * @param {ResearchReportRecord[]} records
+   */
+  #reconcileInterruptedReports(records) {
+    for (const record of records.filter(isActiveReport)) {
+      markInterrupted(record);
+      this.#persistRecord(record);
+    }
+  }
+
+  /**
+   * Persists a new or retried report and starts its run. The write is queued
+   * before launching so it stays ahead of the run's progress writes.
+   *
+   * @param {string} reportId
+   * @param {ResearchReportRecord} record
+   * @param {object} runInput
+   */
+  #persistAndLaunchRun(reportId, record, runInput) {
+    this.#persistRecord(record);
+    this.#launchRun(reportId, record, runInput);
+  }
+
+  /**
+   * Queues a snapshot of the report and its serializable retry inputs for
+   * ResearchStore without waiting for the write. The snapshot is taken
+   * synchronously, so writes land in the order they were made. Failures are
+   * logged rather than surfaced, keeping persistence best-effort like the
+   * in-memory registry it backs.
+   *
+   * @param {ResearchReportRecord} record
+   */
+  #persistRecord(record) {
+    // Skip reports deleted or replaced since the caller looked them up, so a
+    // late write can't bring them back.
+    if (this.#reports.get(record.reportId) !== record) {
+      return;
+    }
+    lazy.ResearchStore.saveReport({
+      ...record,
+      runInput: this.#runInputs.get(record.reportId),
+    }).catch(error => {
+      lazy.log.warn(
+        `Could not persist report ${record.reportId} to ResearchStore: ${error.message ?? error}`
+      );
+    });
+  }
+
+  /**
+   * Queues removal of a report from ResearchStore without waiting for it.
+   * Writes queued earlier still run first, so they can't bring it back.
+   * Failures are logged rather than surfaced.
+   *
+   * @param {string} reportId
+   */
+  #deleteStoredReport(reportId) {
+    lazy.ResearchStore.deleteReport(reportId).catch(error => {
+      lazy.log.warn(
+        `Could not delete report ${reportId} from ResearchStore: ${error.message ?? error}`
+      );
+    });
+  }
+
+  /**
+   * Counts active reports in the registry without waiting for the load.
+   *
+   * @returns {number}
+   */
+  #countActiveReportsSync() {
+    return [...this.#reports.values()].filter(isActiveReport).length;
   }
 
   #assertEnabledAndUnblocked() {
@@ -547,7 +800,7 @@ class ResearchAgentService {
   }
 
   #assertWithinActiveLimit() {
-    const activeCount = this.countActiveReports();
+    const activeCount = this.#countActiveReportsSync();
     if (activeCount >= this.#maxActiveReports) {
       throw new ResearchLimitError(activeCount, this.#maxActiveReports);
     }
@@ -662,7 +915,7 @@ class ResearchAgentService {
           data: event.data,
           timestamp: event.timestamp,
         });
-        this.#emitUpdate(record);
+        this.#recordChanged(record);
       },
     });
 
@@ -674,19 +927,8 @@ class ResearchAgentService {
         }
         return;
       }
-      const now = Date.now();
-      record.status = RESEARCH_STATUS.READY;
-      record.phase = RESEARCH_STEP_CODES.COMPLETED;
-      record.reportTitle = result.reportTitle || record.shortTitle;
-      record.slug = result.slug;
-      record.convId = result.convId || "";
-      record.reportUrl = result.reportUrl;
-      record.sources = result.sources;
-      record.pagesRead = result.pagesRead;
-      record.finishedAt = now;
-      record.durationMs = Math.max(0, now - record.startedAt);
-      record.dismissed = false;
-      this.#emitUpdate(record);
+      markCompleted(record, result);
+      this.#recordChanged(record);
     } catch (error) {
       if (
         this.#controllers.get(reportId) !== controller ||
@@ -696,33 +938,37 @@ class ResearchAgentService {
       }
       if (controller.signal.aborted || isAbortError(error)) {
         if (record.status !== RESEARCH_STATUS.STOPPED) {
-          const now = Date.now();
-          record.status = RESEARCH_STATUS.STOPPED;
-          record.phase = RESEARCH_STEP_CODES.STOPPED;
-          record.finishedAt = now;
-          record.durationMs = Math.max(0, now - record.startedAt);
-          record.dismissed = false;
-          this.#emitUpdate(record);
+          markFinished(
+            record,
+            RESEARCH_STATUS.STOPPED,
+            RESEARCH_STEP_CODES.STOPPED
+          );
+          this.#recordChanged(record);
         }
         return;
       }
-      const now = Date.now();
-      record.status = RESEARCH_STATUS.FAILED;
-      record.phase = RESEARCH_STEP_CODES.FAILED;
-      record.error = error?.message ?? String(error);
-      record.finishedAt = now;
-      record.durationMs = Math.max(0, now - record.startedAt);
-      record.dismissed = false;
-      record.progressLog.push({
-        code: RESEARCH_STEP_CODES.FAILED,
-        data: { error: record.error },
-        timestamp: now,
-      });
+      markFailed(record, error);
       lazy.log.error(`Research report ${reportId} failed: ${record.error}`);
-      this.#emitUpdate(record);
+      this.#recordChanged(record);
     }
   }
 
+  /**
+   * Notifies listeners of a report change and persists it. Every change
+   * listeners can see goes through here, so none is left unsaved.
+   *
+   * @param {ResearchReportRecord} record
+   */
+  #recordChanged(record) {
+    this.#emitUpdate(record);
+    this.#persistRecord(record);
+  }
+
+  /**
+   * Emits a defensive snapshot of a report on `research:update`.
+   *
+   * @param {ResearchReportRecord} record
+   */
   #emitUpdate(record) {
     this.#emitter.emit(RESEARCH_UPDATE_EVENT, cloneReport(record));
   }

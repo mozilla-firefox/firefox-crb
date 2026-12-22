@@ -32,6 +32,9 @@ const { ConversationStore } = ChromeUtils.importESModule(
 const { ExaSearchProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs"
 );
+const { ResearchStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/agents/ResearchStore.sys.mjs"
+);
 const { MODEL_FEATURES, PURPOSES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
@@ -160,7 +163,7 @@ add_setup(async function () {
   const aiWin = await AIWindowTestUtils.openAIWindow();
   gAIWindow = aiWin;
   registerCleanupFunction(async () => {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     await BrowserTestUtils.closeWindow(aiWin);
     gAIWindow = null;
   });
@@ -205,7 +208,7 @@ add_task(async function test_normalization_and_helpers() {
 
 add_task(
   async function test_end_to_end_real_extraction_and_aitab_persistence() {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     const mockEngine = new MockEngineManager();
     const { urls, stop } = servePages({
       "/tab-notes.html": `<!DOCTYPE html><html><head><title>Backpacking Gear List</title></head>
@@ -317,14 +320,14 @@ add_task(
       Assert.ok(toolConvId, "Persisted Smart Page references a toolConvId");
 
       // Verify defensive cloning on getReport.
-      const snapshot = ResearchAgent.getReport(handle.reportId);
+      const snapshot = await ResearchAgent.getReport(handle.reportId);
       snapshot.status = "mutated";
       snapshot.sources.push({
         id: "fake",
         url: "https://example.invalid",
         title: "Fake",
       });
-      const fresh = ResearchAgent.getReport(handle.reportId);
+      const fresh = await ResearchAgent.getReport(handle.reportId);
       Assert.equal(
         fresh.status,
         RESEARCH_STATUS.READY,
@@ -334,6 +337,62 @@ add_task(
         fresh.sources.length,
         report.sources.length,
         "Mutating getReport sources array does not mutate internal state"
+      );
+
+      // Verify the completed report is persisted with its retry inputs.
+      const [stored] = await ResearchStore.listReports();
+      Assert.equal(stored.reportId, handle.reportId, "Report is persisted");
+      Assert.equal(
+        stored.status,
+        RESEARCH_STATUS.READY,
+        "Persisted report is ready"
+      );
+      Assert.deepEqual(
+        stored.runInput,
+        {
+          topic: "Best ultralight rain tents under $400",
+          tabs: [
+            { url: urls["/tab-notes.html"], title: "Backpacking Gear List" },
+          ],
+          answers: [{ question: "Capacity?", text: "2-person" }],
+          context: "",
+        },
+        "Persisted retry inputs omit the live conversation"
+      );
+
+      // Verify the report, including dismissal, survives a simulated restart.
+      Assert.ok(
+        await ResearchAgent.dismiss(handle.reportId),
+        "dismiss() returns true for a known report"
+      );
+      await ResearchAgent._unloadForTesting();
+      const restored = await ResearchAgent.getReport(handle.reportId);
+      Assert.deepEqual(
+        {
+          status: restored.status,
+          slug: restored.slug,
+          reportUrl: restored.reportUrl,
+          reportTitle: restored.reportTitle,
+          convId: restored.convId,
+          pagesRead: restored.pagesRead,
+          sources: restored.sources,
+          startedAt: restored.startedAt,
+          finishedAt: restored.finishedAt,
+          dismissed: restored.dismissed,
+        },
+        {
+          status: RESEARCH_STATUS.READY,
+          slug: report.slug,
+          reportUrl: report.reportUrl,
+          reportTitle: report.reportTitle,
+          convId: report.convId,
+          pagesRead: report.pagesRead,
+          sources: report.sources,
+          startedAt: report.startedAt,
+          finishedAt: report.finishedAt,
+          dismissed: true,
+        },
+        "Completed report and its Smart Page metadata are restored after restart"
       );
 
       // Verify the dedicated backing research conversation is persisted.
@@ -357,7 +416,7 @@ add_task(
         "retry() rejects when report status is READY"
       );
       Assert.equal(
-        ResearchAgent.getReport(handle.reportId).slug,
+        (await ResearchAgent.getReport(handle.reportId)).slug,
         report.slug,
         "Rejected retry() leaves report slug intact"
       );
@@ -365,6 +424,17 @@ add_task(
       // Verify deleteReport removes the AITabStore row, toolConvId, and convId.
       const deleted = await ResearchAgent.deleteReport(handle.reportId);
       Assert.ok(deleted, "deleteReport returns true for known report");
+      await ResearchAgent._unloadForTesting();
+      Assert.strictEqual(
+        await ResearchAgent.getReport(handle.reportId),
+        null,
+        "Deleted report stays deleted after restart"
+      );
+      Assert.deepEqual(
+        await ResearchStore.listReports(),
+        [],
+        "deleteReport removes the report from ResearchStore"
+      );
       Assert.strictEqual(
         await AITabStore.getBySlug(report.slug),
         null,
@@ -386,13 +456,13 @@ add_task(
       BrowserTestUtils.removeTab(tab);
       await stop();
       await mockEngine.cleanupMocks();
-      ResearchAgent._resetForTesting();
+      await ResearchAgent._resetForTesting();
     }
   }
 );
 
 add_task(async function test_multi_iteration_cap_and_prompt_sanitization() {
-  ResearchAgent._resetForTesting();
+  await ResearchAgent._resetForTesting();
   const mockEngine = new MockEngineManager();
   const { urls, stop } = servePages({
     "/injected.html": `<!DOCTYPE html><html><head><title>Tent Spec</title></head>
@@ -513,14 +583,14 @@ add_task(async function test_multi_iteration_cap_and_prompt_sanitization() {
     searchStub.restore();
     await stop();
     await mockEngine.cleanupMocks();
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
   }
 });
 
 // Exa can return a whole page as a result's text. Three searches' worth of
 // those in one request is more than the inference endpoint accepts.
 add_task(async function test_long_search_snippets_are_capped() {
-  ResearchAgent._resetForTesting();
+  await ResearchAgent._resetForTesting();
   const mockEngine = new MockEngineManager();
   const pageLongSnippet = "Dry food keeps longer than wet food. ".repeat(2500);
   const searchResults = Array.from({ length: 30 }, (_, i) => ({
@@ -573,13 +643,13 @@ add_task(async function test_long_search_snippets_are_capped() {
     }
   } finally {
     await mockEngine.cleanupMocks();
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
   }
 });
 
 add_task(
   async function test_pref_gating_active_limit_and_ai_controls_kill_switch() {
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
     const mockEngine = new MockEngineManager();
     const { urls, stop } = servePages({
       "/page.html":
@@ -624,10 +694,20 @@ add_task(
       });
 
       await TestUtils.waitForCondition(
-        () =>
-          ResearchAgent.getReport(first.reportId)?.status ===
+        async () =>
+          (await ResearchAgent.getReport(first.reportId))?.status ===
           RESEARCH_STATUS.STOPPED,
         "In-flight report is stopped when Smart Window is blocked by AI Controls"
+      );
+      Assert.deepEqual(
+        (await ResearchStore.listReports()).map(r => r.status),
+        [RESEARCH_STATUS.STOPPED],
+        "The AI Controls stop is persisted"
+      );
+      Assert.equal(
+        await ResearchAgent.countActiveReports(),
+        0,
+        "Stopped report no longer counts toward the active limit"
       );
 
       await Assert.rejects(
@@ -641,13 +721,13 @@ add_task(
       searchStub.restore();
       await stop();
       await mockEngine.cleanupMocks();
-      ResearchAgent._resetForTesting();
+      await ResearchAgent._resetForTesting();
     }
   }
 );
 
 add_task(async function test_stop_and_retry_isolation() {
-  ResearchAgent._resetForTesting();
+  await ResearchAgent._resetForTesting();
   const mockEngine = new MockEngineManager();
   const { urls, stop } = servePages({
     "/retry-page.html": `<!DOCTYPE html><html><head><title>Retry Source</title></head>
@@ -665,10 +745,31 @@ add_task(async function test_stop_and_retry_isolation() {
       ],
     });
 
+  const updates = [];
+  const onUpdate = (_event, rec) => updates.push(rec);
+  ResearchAgent.on(RESEARCH_UPDATE_EVENT, onUpdate);
+
   try {
     const handle = await ResearchAgent.startReport({
       topic: "Best portable solar chargers",
     });
+    const [initial] = await ResearchStore.listReports();
+    Assert.equal(
+      initial.reportId,
+      handle.reportId,
+      "startReport persists the new report"
+    );
+    Assert.ok(
+      [RESEARCH_STATUS.CREATING, RESEARCH_STATUS.RUNNING].includes(
+        initial.status
+      ),
+      "The persisted report is active"
+    );
+    Assert.equal(
+      initial.runInput.topic,
+      "Best portable solar chargers",
+      "The persisted report carries its retry inputs"
+    );
 
     // Hold the first run mid-flight on query generation, then stop it.
     await mockEngine.captureRequest({
@@ -680,15 +781,26 @@ add_task(async function test_stop_and_retry_isolation() {
       1,
       "First run has an in-flight engine request"
     );
+    updates.length = 0;
     const stopped = await ResearchAgent.stop(handle.reportId);
     Assert.ok(stopped, "stop() returns true for an active run");
+    Assert.deepEqual(
+      updates.map(rec => [rec.reportId, rec.status]),
+      [[handle.reportId, RESEARCH_STATUS.STOPPED]],
+      "stop() emits one research:update with the stopped record"
+    );
+    Assert.equal(
+      (await ResearchStore.listReports())[0].status,
+      RESEARCH_STATUS.STOPPED,
+      "stop() persists the stopped status"
+    );
     Assert.equal(
       engine.runRequests.size,
       0,
       "stop() aborts the in-flight engine request"
     );
     Assert.equal(
-      ResearchAgent.getReport(handle.reportId).status,
+      (await ResearchAgent.getReport(handle.reportId)).status,
       RESEARCH_STATUS.STOPPED,
       "Report status transitions to stopped"
     );
@@ -720,12 +832,214 @@ add_task(async function test_stop_and_retry_isolation() {
       1,
       "Retried run extracted the real HTTP search result page"
     );
+    Assert.equal(
+      (await ResearchStore.listReports())[0].status,
+      RESEARCH_STATUS.READY,
+      "The retried run's completion is persisted"
+    );
 
+    updates.length = 0;
+    await ResearchAgent.deleteReport(handle.reportId);
+    Assert.deepEqual(
+      updates,
+      [{ id: handle.reportId, reportId: handle.reportId, deleted: true }],
+      "deleteReport emits a deleted research:update"
+    );
+  } finally {
+    ResearchAgent.off(RESEARCH_UPDATE_EVENT, onUpdate);
+    searchStub.restore();
+    await stop();
+    await mockEngine.cleanupMocks();
+    await ResearchAgent._resetForTesting();
+  }
+});
+
+add_task(async function test_interrupted_report_recovers_after_restart() {
+  await ResearchAgent._resetForTesting();
+  const mockEngine = new MockEngineManager();
+  const { urls, stop } = servePages({
+    "/recovered-page.html": `<!DOCTYPE html><html><head><title>Recovered Source</title></head>
+      <body><article><p>Recovered content after restart.</p></article></body></html>`,
+  });
+  const searchStub = sinon
+    .stub(ExaSearchProvider.prototype, "search")
+    .resolves({
+      results: [
+        {
+          url: urls["/recovered-page.html"],
+          title: "Recovered Source",
+          snippet: "Recovered snippet",
+        },
+      ],
+    });
+
+  try {
+    ResearchAgent._configureForTesting({ maxActiveReports: 1 });
+    const handle = await ResearchAgent.startReport({
+      topic: "Best compact espresso grinders",
+      answers: [{ question: "Power?", text: "Manual hand grinder" }],
+      context: "Travel coffee setup",
+    });
+
+    // Restart while the run waits on query generation.
+    await mockEngine.captureRequest({ purpose: PURPOSES.MONITOR });
+    await ResearchAgent._unloadForTesting();
+
+    const restored = await ResearchAgent.getReport(handle.reportId);
+    Assert.equal(
+      restored.status,
+      RESEARCH_STATUS.STOPPED,
+      "Interrupted run is reconciled to stopped after restart"
+    );
+    Assert.equal(restored.phase, RESEARCH_STEP_CODES.STOPPED);
+    Assert.equal(
+      restored.finishedAt,
+      restored.startedAt + restored.durationMs,
+      "Reconciled report keeps its last recorded duration"
+    );
+    Assert.ok(
+      restored.progressLog.some(
+        entry =>
+          entry.code === RESEARCH_STEP_CODES.STOPPED &&
+          entry.data?.interrupted === true
+      ),
+      "Reconciled progressLog records the interruption"
+    );
+    Assert.equal(
+      (await ResearchStore.listReports())[0].status,
+      RESEARCH_STATUS.STOPPED,
+      "The reconciled status is persisted"
+    );
+    Assert.equal(
+      await ResearchAgent.countActiveReports(),
+      0,
+      "Interrupted reports don't count toward the active limit"
+    );
+
+    // Retrying after restart replays the persisted inputs.
+    await ResearchAgent.retry(handle.reportId);
+    const { queriesReq } = await respondToResearchIteration(mockEngine, {
+      queries: ["compact manual espresso grinders travel"],
+      resultIds: ["result_1"],
+      notes: "Recovered content after restart [result_1].",
+      decision: RESEARCH_DECISIONS.FINISH,
+      reason: "Done.",
+    });
+    Assert.ok(
+      queriesReq.args[1].content.includes("Manual hand grinder"),
+      "Retry after restart uses the persisted clarifying answers"
+    );
+    Assert.ok(
+      queriesReq.args[1].content.includes("Travel coffee setup"),
+      "Retry after restart uses the persisted context"
+    );
+    await Assert.rejects(
+      ResearchAgent.startReport({ topic: "Over the limit" }),
+      err => err instanceof ResearchLimitError,
+      "The retried report counts toward the active limit"
+    );
+
+    const aitabCall = await mockEngine.captureRequest({
+      purpose: MODEL_FEATURES.AITAB,
+    });
+    aitabCall.respond(JSON.stringify(GENERATED_RESEARCH_SURFACE));
+
+    const completed = await ResearchAgent.waitForReport(handle.reportId);
+    Assert.equal(
+      completed.status,
+      RESEARCH_STATUS.READY,
+      "Report retried after restart finishes"
+    );
     await ResearchAgent.deleteReport(handle.reportId);
   } finally {
     searchStub.restore();
     await stop();
     await mockEngine.cleanupMocks();
-    ResearchAgent._resetForTesting();
+    await ResearchAgent._resetForTesting();
+  }
+});
+
+add_task(async function test_failed_report_persists_after_restart() {
+  await ResearchAgent._resetForTesting();
+  ResearchAgent._configureForTesting({
+    deps: {
+      buildConversation: () => Promise.reject(new Error("Model unavailable")),
+    },
+  });
+
+  try {
+    const handle = await ResearchAgent.startReport({
+      topic: "Failing research topic",
+    });
+    const failed = await ResearchAgent.waitForReport(handle.reportId);
+    Assert.equal(failed.status, RESEARCH_STATUS.FAILED, "Report fails");
+
+    await ResearchAgent._unloadForTesting();
+    const restored = await ResearchAgent.getReport(handle.reportId);
+    Assert.equal(
+      restored.status,
+      RESEARCH_STATUS.FAILED,
+      "Failed status survives restart"
+    );
+    Assert.equal(
+      restored.error,
+      "Model unavailable",
+      "Failure message survives restart"
+    );
+  } finally {
+    await ResearchAgent._resetForTesting();
+  }
+});
+
+add_task(async function test_failed_load_is_retried() {
+  await ResearchAgent._resetForTesting();
+  await ResearchStore.saveReport({
+    id: "stored-report",
+    reportId: "stored-report",
+    topic: "Stored before restart",
+    status: RESEARCH_STATUS.READY,
+    phase: RESEARCH_STEP_CODES.COMPLETED,
+    startedAt: 1700000000000,
+    finishedAt: 1700000005000,
+    durationMs: 5000,
+    dismissed: false,
+  });
+  await ResearchAgent._unloadForTesting();
+
+  let failRun;
+  ResearchAgent._configureForTesting({
+    deps: {
+      buildConversation: () =>
+        new Promise((_resolve, reject) => {
+          failRun = reject;
+        }),
+    },
+  });
+  const listStub = sinon.stub(ResearchStore, "listReports").callThrough();
+  listStub.onFirstCall().rejects(new Error("Database unavailable"));
+
+  try {
+    const live = await ResearchAgent.startReport({ topic: "Started offline" });
+    Assert.strictEqual(
+      listStub.callCount,
+      1,
+      "startReport carries on after the load fails"
+    );
+    Assert.equal(
+      (await ResearchAgent.getReport("stored-report"))?.status,
+      RESEARCH_STATUS.READY,
+      "The next call retries the load and restores the stored report"
+    );
+    Assert.equal(listStub.callCount, 2, "The load was attempted twice");
+    Assert.equal(
+      (await ResearchAgent.getReport(live.reportId)).status,
+      RESEARCH_STATUS.RUNNING,
+      "The retried load doesn't replace or stop a report that is running"
+    );
+    failRun(new Error("Released"));
+    await ResearchAgent.waitForReport(live.reportId);
+  } finally {
+    listStub.restore();
+    await ResearchAgent._resetForTesting();
   }
 });
