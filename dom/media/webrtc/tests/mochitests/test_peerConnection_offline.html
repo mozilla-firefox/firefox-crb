@@ -14,7 +14,6 @@
 // Flips the offline state in the parent, which passes it on to every other
 // process, including the one running the ICE stack.
 const offlineScript = SpecialPowers.loadChromeScript(() => {
-  /* eslint-env mozilla/chrome-script */
   addMessageListener("set-offline", offline => {
     Services.io.offline = offline;
   });
