@@ -141,7 +141,6 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   bool PrefetchIPAnonymizationPolicyRequiresAnonymity(nsIURI* aURI) const;
   void AppendRedirectChainEntry(nsIURI* aURI);
   void FillResponseOnLastEntry(nsIChannel* aChannel);
-  nsString ComputePartitionKeyForChannel(nsIChannel* aChannel) const;
   bool IsReferrerPolicySufficientlyStrict() const;
   void ReleaseCacheToken();
   bool MatchesNoVarySearchHint(nsIURI* aURL) const;

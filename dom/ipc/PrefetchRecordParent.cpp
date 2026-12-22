@@ -432,18 +432,6 @@ bool PrefetchRecordParent::MatchesCandidateURL(nsIURI* aURL) const {
   return MatchesNoVarySearchHint(aURL);
 }
 
-nsString PrefetchRecordParent::ComputePartitionKeyForChannel(
-    nsIChannel* aChannel) const {
-  nsCOMPtr<nsIURI> uri;
-  aChannel->GetURI(getter_AddRefs(uri));
-  if (!uri) {
-    return nsString{};
-  }
-  OriginAttributes attrs;
-  attrs.SetPartitionKey(uri, false);
-  return attrs.mPartitionKey;
-}
-
 bool PrefetchRecordParent::IsReferrerPolicySufficientlyStrict() const {
   // Spec:
   // https://wicg.github.io/nav-speculation/prefetch.html#list-of-sufficiently-strict-speculative-navigation-referrer-policies
@@ -639,23 +627,6 @@ PrefetchRecordParent::AsyncOnChannelRedirect(
   FillResponseOnLastEntry(aOldChannel);
   AccumulateTransferSize(aOldChannel);
 
-  // Validate the partition key on a cross-site redirect. Per "create
-  // navigation params by fetching"
-  // https://wicg.github.io/nav-speculation/prefetch.html#create-navigation-params-by-fetching,
-  // a redirect whose partition key differs from the prefetch record's source
-  // partition key is only allowed when the referrer policy is sufficiently
-  // strict.
-  nsString proposedKey = ComputePartitionKeyForChannel(aNewChannel);
-  if (proposedKey != mSourcePartitionKey &&
-      !IsReferrerPolicySufficientlyStrict()) {
-    LOG_SPECRULES_WARN(
-        ("PrefetchRecordParent::AsyncOnChannelRedirect: this=%p cross-site "
-         "redirect rejected (referrer policy not strict enough)",
-         this));
-    aCb->OnRedirectVerifyCallback(NS_BINDING_ABORTED);
-    return NS_OK;
-  }
-
   nsCOMPtr<nsIURI> newURI;
   aNewChannel->GetURI(getter_AddRefs(newURI));
   if (!newURI) {
@@ -677,12 +648,30 @@ PrefetchRecordParent::AsyncOnChannelRedirect(
     return NS_OK;
   }
 
-  // Cross-site prefetches are not supported yet: the isolated partition that
-  // keeps a cross-site hop uncredentialed is not implemented, so don't follow
-  // a redirect off the document's site either.
   auto* wgp = static_cast<WindowGlobalParent*>(Manager());
   nsCOMPtr<nsIPrincipal> docPrincipal =
       wgp ? wgp->DocumentPrincipal() : nullptr;
+
+  // The top-level browsing context can have an empty partition key, so
+  // compare the sites directly for the redirect's referrer policy check.
+  if (!IsReferrerPolicySufficientlyStrict()) {
+    bool isSameSite = false;
+    if (docPrincipal) {
+      docPrincipal->IsSameSite(newURI, &isSameSite);
+    }
+    if (!isSameSite) {
+      LOG_SPECRULES_WARN(
+          ("PrefetchRecordParent::AsyncOnChannelRedirect: this=%p cross-site "
+           "redirect rejected (referrer policy not strict enough)",
+           this));
+      aCb->OnRedirectVerifyCallback(NS_BINDING_ABORTED);
+      return NS_OK;
+    }
+  }
+
+  // Cross-site prefetches are not supported yet: the isolated partition that
+  // keeps a cross-site hop uncredentialed is not implemented, so don't follow
+  // a redirect off the document's site either.
   bool isCrossSite = true;
   if (docPrincipal) {
     docPrincipal->IsThirdPartyURI(newURI, &isCrossSite);
