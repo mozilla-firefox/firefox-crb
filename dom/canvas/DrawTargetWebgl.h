@@ -359,6 +359,9 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   // Draws the queued lines to the current target. This must be called before
   // anything else draws to or reads from the target, before the target or clip
   // changes, and before a texture the queued lines read is modified.
+  // This rebinds the target framebuffer and changes GL state, so it must not
+  // run, even via SetClipRect or SetNoClipMask, once a caller has bound a
+  // scratch framebuffer with lines still queued.
   void FlushLineBatch() {
     if (!mLineBatch.empty()) {
       FlushLineBatchImpl();
@@ -382,7 +385,11 @@ class SharedContextWebgl : public mozilla::RefCounted<SharedContextWebgl>,
   void RestoreCurrentTarget(const RefPtr<WebGLTexture>& aClipMask = nullptr);
 
   // Reset the current target.
-  void ClearTarget() { mCurrentTarget = nullptr; }
+  void ClearTarget() {
+    // Queued lines can only be drawn while there is a current target.
+    FlushLineBatch();
+    mCurrentTarget = nullptr;
+  }
   // Reset the last used texture to force binding next use.
   void ClearLastTexture(bool aFullClear = false);
 
