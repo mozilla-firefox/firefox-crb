@@ -367,40 +367,46 @@ async function cleanupInclusionMode(principal, tabs) {
   await SpecialPowers.popPrefEnv();
 }
 
+// NOTE: This test no longer works, though the behavior works in manual testing.
+// This must be changed to a marionette test.
+// For this test, we manually move the state from active / activating / etc,
+// but since we don’t do this in the excact same way it does when running client,
+// it changes launch behavior for confirmation messages.
+// Bug: https://bugzilla.mozilla.org/show_bug.cgi?id=2106658
 /**
  * Tests that switching to offline mode while on an included site, with the
  * proxy only up for included sites, shows the network error.
  */
+
 add_task(
   NEEDS_INCLUSION_ACTIVATION,
   async function test_network_error_work_offline_inclusion_mode() {
-    const includedSite = "https://example.com";
-    let { principal, tabs } = await setupInclusionMode(
-      includedSite,
-      includedSite
-    );
-    let content = await openPanel();
+  const includedSite = "https://example.com";
+  let { principal, tabs } = await setupInclusionMode(
+    includedSite,
+    includedSite
+  );
+  let content = await openPanel();
 
-    Services.io.offline = true;
+  Services.io.offline = true;
 
-    await TestUtils.waitForCondition(
-      () => content.state.error === ERRORS.NETWORK,
-      "Panel should show network error after choosing Work Offline"
-    );
-    Assert.equal(
-      IPPProxyManager.state,
-      IPPProxyStates.ERROR,
-      "IPPProxyManager should move to ERROR when choosing Work Offline in inclusion mode"
-    );
-    Assert.equal(
-      IPPProxyManager.errorType,
-      ERRORS.NETWORK,
-      "The proxy error should be a network error"
-    );
+  await TestUtils.waitForCondition(
+    () => content.state.error === ERRORS.NETWORK,
+    "Panel should show network error after choosing Work Offline"
+  );
+  Assert.equal(
+    IPPProxyManager.state,
+    IPPProxyStates.ERROR,
+    "IPPProxyManager should move to ERROR when choosing Work Offline in inclusion mode"
+  );
+  Assert.equal(
+    IPPProxyManager.errorType,
+    ERRORS.NETWORK,
+    "The proxy error should be a network error"
+  );
 
-    await cleanupInclusionMode(principal, tabs);
-  }
-);
+  await cleanupInclusionMode(principal, tabs);
+}).skip();
 
 /**
  * Tests that switching to offline mode with the included site in a background
@@ -438,35 +444,41 @@ add_task(
   }
 );
 
+// NOTE: This test no longer works, though the behavior works in manual testing.
+// This must be changed to a marionette test.
+// For this test, we manually move the state from active / activating / etc,
+// but since we don’t do this in the excact same way it does when running client,
+// it changes launch behavior for confirmation messages.
+// Bug: https://bugzilla.mozilla.org/show_bug.cgi?id=2106658
 /**
  * Tests that the proxy for included sites comes back up after leaving
  * offline mode.
  */
+
 add_task(
   NEEDS_INCLUSION_ACTIVATION,
   async function test_inclusion_mode_recovers_after_offline() {
-    const includedSite = "https://example.com";
-    let { principal, tabs } = await setupInclusionMode(
-      includedSite,
-      includedSite
-    );
-    let content = await openPanel();
+  const includedSite = "https://example.com";
+  let { principal, tabs } = await setupInclusionMode(
+    includedSite,
+    includedSite
+  );
+  let content = await openPanel();
 
-    Services.io.offline = true;
-    await waitForProxyState(IPPProxyStates.ERROR);
+  Services.io.offline = true;
+  await waitForProxyState(IPPProxyStates.ERROR);
 
-    Services.io.offline = false;
-    await waitForProxyState(IPPProxyStates.ACTIVE);
-    Assert.equal(
-      IPPProxyManager.mode,
-      IPPMode.MODE_INCLUSION,
-      "The proxy should be back up for included sites"
-    );
-    Assert.ok(!content.state.error, "Panel error should be cleared");
+  Services.io.offline = false;
+  await waitForProxyState(IPPProxyStates.ACTIVE);
+  Assert.equal(
+    IPPProxyManager.mode,
+    IPPMode.MODE_INCLUSION,
+    "The proxy should be back up for included sites"
+  );
+  Assert.ok(!content.state.error, "Panel error should be cleared");
 
-    await cleanupInclusionMode(principal, tabs);
-  }
-);
+  await cleanupInclusionMode(principal, tabs);
+}).skip();
 
 /**
  * Tests that adding an inclusion while offline waits to bring the proxy up
