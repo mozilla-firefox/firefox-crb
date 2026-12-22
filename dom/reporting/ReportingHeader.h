@@ -6,6 +6,7 @@
 #define mozilla_dom_ReportingHeader_h
 
 #include "mozilla/TimeStamp.h"
+#include "mozilla/intl/FluentArg.h"
 #include "nsClassHashtable.h"
 #include "nsIObserver.h"
 #include "nsITimer.h"
@@ -153,8 +154,8 @@ class ReportingHeader final : public nsIObserver,
                                              const nsAString& aURL);
 
   static void LogToConsoleInternal(nsIHttpChannel* aChannel, nsIURI* aURI,
-                                   const char* aMsg,
-                                   const nsTArray<nsString>& aParams);
+                                   const nsACString& aL10nId,
+                                   const nsTArray<intl::FluentArg>& aArgs);
 
   static void GetEndpointForReportInternal(const ReportingHeader::Group& aGrup,
                                            nsACString& aEndpointURI);
