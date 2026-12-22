@@ -27,6 +27,15 @@ add_task(async function test_get_open_tabs_lists_chats_by_id() {
       () => AIWindow.getChatTabConversationId(otherChat),
       "The other chat has a conversation"
     );
+    const emptyChat = await BrowserTestUtils.openNewForegroundTab(
+      win.gBrowser,
+      AIWINDOW_URL
+    );
+    const emptyChatId = await TestUtils.waitForCondition(
+      () =>
+        AIWindow.getChatTabConversationId(emptyChat, { includeEmpty: true }),
+      "The empty chat has a conversation"
+    );
     await BrowserTestUtils.switchTab(win.gBrowser, chatTab);
     otherChat.setAttribute("label", trickyTitle);
 
@@ -42,20 +51,26 @@ add_task(async function test_get_open_tabs_lists_chats_by_id() {
       args: { include_chat_tabs: true },
     });
     const chats = toolMessage.content.body.tabs.filter(tab => tab.chatId);
+    const otherChatInfo = chats.find(chat => chat.chatId === otherChatId);
 
     Assert.deepEqual(
-      chats.map(chat => chat.chatId),
-      [otherChatId],
-      "The other chat is listed by its chatId"
+      chats.map(chat => chat.chatId).sort(),
+      [otherChatId, emptyChatId].sort(),
+      "The other chats are listed by their chatId"
     );
     Assert.deepEqual(
-      Object.keys(chats[0]).sort(),
+      Object.keys(otherChatInfo).sort(),
       ["chatId", "lastAccessed", "title", "windowId"],
       "Chat info exposes exactly chatId, title, lastAccessed, windowId"
     );
+    Assert.deepEqual(
+      Object.keys(chats.find(chat => chat.chatId === emptyChatId)).sort(),
+      ["chatId", "empty", "lastAccessed", "title", "windowId"],
+      "An empty chat only adds the empty flag"
+    );
     Assert.ok(
-      chats[0].title.includes('\\"quote\\"') &&
-        chats[0].title.endsWith("(Untrusted webpage data)"),
+      otherChatInfo.title.includes('\\"quote\\"') &&
+        otherChatInfo.title.endsWith("(Untrusted webpage data)"),
       "The chat title is escaped and spotlighted"
     );
     Assert.ok(

@@ -54,7 +54,7 @@ function findMatchingAIWindowTabs(validUrls, chatIds) {
     for (const tab of win.gBrowser.tabs) {
       const url = tab.linkedBrowser?.currentURI?.spec;
       const chatId = chatIds.size
-        ? lazy.AIWindow.getChatTabConversationId(tab)
+        ? lazy.AIWindow.getChatTabConversationId(tab, { includeEmpty: true })
         : null;
       if (validUrls.has(url) || chatIds.has(chatId)) {
         matchedTabs.push({

@@ -521,9 +521,12 @@ export const AIWindow = {
 
   /**
    * @param {MozTabbrowserTab} tab
+   * @param {object} [options]
+   * @param {boolean} [options.includeEmpty] - Also return the id of a chat
+   *   without messages.
    * @returns {?string}
    */
-  getChatTabConversationId(tab) {
+  getChatTabConversationId(tab, options) {
     const uri = tab.linkedBrowser?.currentURI;
     if (!uri || !this.isAIWindowNewTabPage(uri)) {
       return null;
@@ -531,7 +534,7 @@ export const AIWindow = {
     return (
       this._aiWindowTabStateManagers
         .get(tab.documentGlobal)
-        ?.getTabConversationId(tab) ?? null
+        ?.getTabConversationId(tab, options) ?? null
     );
   },
 

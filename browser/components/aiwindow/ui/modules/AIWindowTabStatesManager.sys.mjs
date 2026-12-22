@@ -114,14 +114,21 @@ export class AIWindowTabStatesManager {
    * be told apart from a conversation with messages.
    *
    * @param {MozTabbrowserTab} tab
+   * @param {object} [options]
+   * @param {boolean} [options.includeEmpty] - Also return the id of an empty
+   *   conversation.
    * @returns {?string}
    */
-  getTabConversationId(tab) {
+  getTabConversationId(tab, { includeEmpty = false } = {}) {
     const state = this.#tabStates.get(tab)?.state;
     if (!state?.conversationId) {
       return null;
     }
-    if (state.conversation && !state.conversation.messageCount) {
+    if (
+      !includeEmpty &&
+      state.conversation &&
+      !state.conversation.messageCount
+    ) {
       return null;
     }
     return state.conversationId;

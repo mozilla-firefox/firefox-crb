@@ -356,4 +356,48 @@ describe("manage_tabs with other chats", () => {
     );
     Assert.equal(otherChat.tab.group.label, "Trip", "The group has the label");
   });
+
+  it("closes an empty chat", async () => {
+    const emptyChat = BrowserTestUtils.addTab(win.gBrowser, AIWINDOW_URL);
+    await BrowserTestUtils.browserLoaded(emptyChat.linkedBrowser, {
+      wantLoad: AIWINDOW_URL,
+    });
+    const emptyChatId = await TestUtils.waitForCondition(
+      () =>
+        AIWindow.getChatTabConversationId(emptyChat, { includeEmpty: true }),
+      "The empty chat has a conversation"
+    );
+
+    await sendMessage(browser);
+    await respondWithToolCall(
+      mockEngineManager,
+      "call_get_open_tabs",
+      "get_open_tabs",
+      { include_chat_tabs: true }
+    );
+    const { result, respond } = await readToolResult(
+      mockEngineManager,
+      "call_get_open_tabs"
+    );
+    respond(
+      toolCallResponse("call_close_chat", "manage_tabs", {
+        action: "close_tabs",
+        ask_confirmation: false,
+        url_tokens: [],
+        chat_ids: [emptyChatId],
+      })
+    );
+    await readConfirmationCard(browser);
+    await confirmCard(browser);
+    await TestUtils.waitForCondition(
+      () => !emptyChat.isConnected,
+      "The empty chat is closed"
+    );
+
+    Assert.equal(
+      result.tabs.find(tab => tab.chatId === emptyChatId).empty,
+      true,
+      "The empty chat is listed as empty"
+    );
+  });
 });

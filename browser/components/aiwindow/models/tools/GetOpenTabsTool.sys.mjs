@@ -114,6 +114,7 @@ function getWindowTabCounts() {
  * @typedef {object} ChatTabInfo
  * @property {string} chatId - ID of the chat's conversation.
  * @property {string} title - Title of the chat.
+ * @property {true} [empty] - Set when the chat has no messages.
  * @property {number} lastAccessed - When the tab was last accessed in milliseconds.
  * @property {string|null} windowId - SessionStore ID of the browser window.
  */
@@ -134,13 +135,16 @@ function getChatTabList(excludeChatId) {
     }
     const windowId = lazy.SessionStore.getWindowId(win);
     for (const tab of win.gBrowser.tabs) {
-      const chatId = lazy.AIWindow.getChatTabConversationId(tab);
+      const chatId = lazy.AIWindow.getChatTabConversationId(tab, {
+        includeEmpty: true,
+      });
       if (chatId && chatId !== excludeChatId) {
         chats.push({
           chatId,
           title: sanitizeUntrustedContent(tab.label),
           lastAccessed: tab.lastAccessed,
           windowId,
+          ...(!lazy.AIWindow.getChatTabConversationId(tab) && { empty: true }),
         });
       }
     }
@@ -185,7 +189,8 @@ class GetOpenTabsToolImpl extends Tool {
         type: "boolean",
         description:
           "Optional. Also return the user's other open chats, each " +
-          "identified by a `chatId` instead of a URL. Only set to true " +
+          "identified by a `chatId` instead of a URL. Chats without " +
+          "messages are marked `empty`. Only set to true " +
           "when the user refers to their chats or conversations.",
       },
     },
