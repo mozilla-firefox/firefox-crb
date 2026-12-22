@@ -12,9 +12,18 @@ android {
 }
 
 dependencies {
+    api project(':components:concept-audio-cache')
     api project(':components:concept-tts')
 
+    implementation libs.kotlinx.coroutines.core
+
+    testImplementation testFixtures(project(':components:concept-audio-cache'))
+
+    testImplementation libs.androidx.test.core
     testImplementation libs.androidx.test.junit
+    testImplementation libs.junit4
+    testImplementation libs.kotlinx.coroutines.test
+    testImplementation libs.robolectric
 }
 
 apply from: '../../../common-config.gradle'
