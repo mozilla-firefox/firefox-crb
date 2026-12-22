@@ -70,6 +70,14 @@ When the allowance is exhausted (`remaining <= 0`), the numeric text is
 replaced by `ip-protection-bandwidth-hit-for-the-month`, which reports only
 the limit (in GB).
 
+In the numeric-only view, a warning icon is shown before the text once 75% or
+more of the allowance has been used (remaining at or below
+`BANDWIDTH.SECOND_THRESHOLD`), and hidden again once the allowance is
+exhausted and the proxy is paused.
+
+When the user has unlimited bandwidth, the panel shows the unlimited string
+with the `unlimited-20.svg` icon instead of the `bandwidth-usage` element.
+
 ## Progress bar value
 
 The `<progress>` element measures **used** data, not remaining, and is always

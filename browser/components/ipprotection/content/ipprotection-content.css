@@ -40,15 +40,27 @@ ipprotection-status-card {
     --button-content-alignment: start;
     --button-font-weight: var(--font-weight);
     --button-padding: var(--space-small);
+    --button-icon-fill: var(--button-text-color-menu);
     --focus-outline-offset: calc(-1 * var(--focus-outline-width));
     width: 100%;
   }
 }
 
-bandwidth-usage,
 .unlimited-bandwidth {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  /* Match the inset of icons inside the bordered moz-buttons below. */
+  padding-inline-start: var(--border-width);
   margin: var(--space-large) var(--space-small) var(--space-medium);
-  color: var(--text-color-deemphasized);
+}
+
+.unlimited-bandwidth-icon {
+  flex-shrink: 0;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  -moz-context-properties: fill;
+  fill: var(--button-text-color-menu);
 }
 
 .vpn-title {

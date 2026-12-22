@@ -3172,6 +3172,10 @@ radiogroup:focus-visible > .subviewradio[focused="true"] {
   color: var(--text-color-deemphasized);
 }
 
+#ipprotection-header-button {
+  --button-icon-fill: var(--button-text-color-menu);
+}
+
 #PanelUI-ipprotection-locations {
   max-height: 43em;
 }
