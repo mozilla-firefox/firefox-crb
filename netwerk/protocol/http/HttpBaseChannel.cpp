@@ -4513,6 +4513,20 @@ void HttpBaseChannel::AddConsoleReport(
   HttpBaseChannel::MaybeFlushConsoleReports();
 }
 
+void HttpBaseChannel::AddConsoleReport(
+    uint32_t aErrorFlags, const nsACString& aCategory,
+    dom::FluentResourceFile aFile, const nsACString& aSourceFileURI,
+    uint32_t aLineNumber, uint32_t aColumnNumber, const nsACString& aL10nId,
+    const nsTArray<intl::FluentArg>& aArgs) {
+  mReportCollector->AddConsoleReport(aErrorFlags, aCategory, aFile,
+                                     aSourceFileURI, aLineNumber, aColumnNumber,
+                                     aL10nId, aArgs);
+
+  // If this channel is already part of a loadGroup, we can flush this console
+  // report immediately.
+  HttpBaseChannel::MaybeFlushConsoleReports();
+}
+
 void HttpBaseChannel::FlushReportsToConsole(uint64_t aInnerWindowID,
                                             ReportAction aAction) {
   mReportCollector->FlushReportsToConsole(aInnerWindowID, aAction);

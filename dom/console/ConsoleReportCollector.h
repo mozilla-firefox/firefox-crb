@@ -6,14 +6,11 @@
 #define mozilla_ConsoleReportCollector_h
 
 #include "mozilla/Mutex.h"
+#include "mozilla/net/NeckoChannelParams.h"
 #include "nsIConsoleReportCollector.h"
 #include "nsTArray.h"
 
 namespace mozilla {
-
-namespace net {
-class ConsoleReportCollected;
-}
 
 class ConsoleReportCollector final : public nsIConsoleReportCollector {
  public:
@@ -24,6 +21,12 @@ class ConsoleReportCollector final : public nsIConsoleReportCollector {
                         const nsACString& aSourceFileURI, uint32_t aLineNumber,
                         uint32_t aColumnNumber, const nsACString& aMessageName,
                         const nsTArray<nsString>& aStringParams) override;
+
+  void AddConsoleReport(uint32_t aErrorFlags, const nsACString& aCategory,
+                        dom::FluentResourceFile aFile,
+                        const nsACString& aSourceFileURI, uint32_t aLineNumber,
+                        uint32_t aColumnNumber, const nsACString& aL10nId,
+                        const nsTArray<intl::FluentArg>& aArgs) override;
 
   void FlushReportsToConsole(
       uint64_t aInnerWindowID,
@@ -51,35 +54,10 @@ class ConsoleReportCollector final : public nsIConsoleReportCollector {
  private:
   ~ConsoleReportCollector();
 
-  struct PendingReport {
-    PendingReport(uint32_t aErrorFlags, const nsACString& aCategory,
-                  PropertiesFile aPropertiesFile,
-                  const nsACString& aSourceFileURI, uint32_t aLineNumber,
-                  uint32_t aColumnNumber, const nsACString& aMessageName,
-                  const nsTArray<nsString>& aStringParams)
-        : mErrorFlags(aErrorFlags),
-          mCategory(aCategory),
-          mPropertiesFile(aPropertiesFile),
-          mSourceFileURI(aSourceFileURI),
-          mLineNumber(aLineNumber),
-          mColumnNumber(aColumnNumber),
-          mMessageName(aMessageName),
-          mStringParams(aStringParams.Clone()) {}
-
-    const uint32_t mErrorFlags;
-    const nsCString mCategory;
-    const PropertiesFile mPropertiesFile;
-    const nsCString mSourceFileURI;
-    const uint32_t mLineNumber;
-    const uint32_t mColumnNumber;
-    const nsCString mMessageName;
-    const CopyableTArray<nsString> mStringParams;
-  };
-
   Mutex mMutex{"mozilla::ConsoleReportCollector"};
 
   // protected by mMutex
-  nsTArray<PendingReport> mPendingReports MOZ_GUARDED_BY(mMutex);
+  nsTArray<net::ConsoleReportCollected> mPendingReports MOZ_GUARDED_BY(mMutex);
 
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
