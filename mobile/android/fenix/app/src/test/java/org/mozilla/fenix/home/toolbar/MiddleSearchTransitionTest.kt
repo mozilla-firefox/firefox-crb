@@ -25,10 +25,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarUrlBoxHeight
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.theme.FirefoxTheme
 
 private const val ADDRESS_BAR = "ADDRESS_BAR"
 private const val PUSHED_CONTENT = "PUSHED_CONTENT"
@@ -77,6 +80,40 @@ class MiddleSearchTransitionTest {
 
         progress = 1f
         assertEquals(-TOOLBAR_HEIGHT, pushedContentBounds().top)
+    }
+
+    @Test
+    fun `WHEN the address bar moves up THEN its URL box goes from the height of the middle search bar to its own`() {
+        setContent()
+        val density = composeTestRule.density
+
+        assertEquals(56.dp, state.urlBoxHeight(progress = 0f, density = density))
+        assertEquals(52.dp, state.urlBoxHeight(progress = 0.5f, density = density))
+        assertEquals(BrowserToolbarUrlBoxHeight, state.urlBoxHeight(progress = 1f, density = density))
+    }
+
+    @Test
+    fun `WHEN the address bar moves up THEN the copy of the middle search bar fades out over the first half`() {
+        assertEquals(1f, middleSearchBarCopyAlpha(progress = 0f))
+        assertEquals(0.5f, middleSearchBarCopyAlpha(progress = 0.25f))
+        assertEquals(0f, middleSearchBarCopyAlpha(progress = 0.5f))
+        assertEquals(0f, middleSearchBarCopyAlpha(progress = 1f))
+    }
+
+    @Test
+    fun `GIVEN a lot of space below the address bar WHEN the copy of the middle search bar is shown THEN the address bar keeps its own size`() {
+        composeTestRule.setContent {
+            FirefoxTheme(theme = Theme.Light) {
+                Box(modifier = Modifier.size(width = 300.dp, height = 700.dp)) {
+                    Box(modifier = Modifier.testTag(ADDRESS_BAR)) {
+                        Box(modifier = Modifier.fillMaxWidth().height(TOOLBAR_HEIGHT))
+                        MiddleSearchBarCopy(state = state, progress = { 0f }, urlBoxHeight = { 56.dp })
+                    }
+                }
+            }
+        }
+
+        assertEquals(TOOLBAR_HEIGHT, addressBarBounds().bottom - addressBarBounds().top)
     }
 
     private fun setContent() {

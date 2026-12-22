@@ -4,13 +4,11 @@
 
 package mozilla.components.compose.browser.toolbar.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +70,7 @@ internal fun FullDisplayToolbar(
     showDivider: Boolean = true,
     browserActionsColor: Color? = null,
     searchTransitionProgress: () -> Float = { 0f },
+    urlBoxAppearance: UrlBoxAppearance? = null,
     browserActionsStartModifier: Modifier = Modifier,
     pageActionsStartModifier: Modifier = Modifier,
     originModifier: Modifier = Modifier,
@@ -120,11 +119,7 @@ internal fun FullDisplayToolbar(
                                 to = editUrlBoxPadding(),
                                 progress = searchTransitionProgress,
                             )
-                            .height(48.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                shape = CircleShape,
-                            )
+                            .urlBox(urlBoxAppearance, color = MaterialTheme.colorScheme.surfaceContainerHighest)
                             .padding(
                                 start =
                                     when (pageActionsStart.isEmpty()) {
@@ -152,7 +147,12 @@ internal fun FullDisplayToolbar(
 
                     Origin(
                         hint = pageOrigin.hint,
-                        modifier = Modifier.height(56.dp).weight(1f).testTag(ADDRESSBAR_URL_BOX).then(originModifier),
+                        modifier =
+                            Modifier.height(56.dp)
+                                .weight(1f)
+                                .testTag(ADDRESSBAR_URL_BOX)
+                                .then(originModifier)
+                                .urlBoxText(urlBoxAppearance),
                         url = pageOrigin.url,
                         title = pageOrigin.title,
                         textGravity = pageOrigin.textGravity,

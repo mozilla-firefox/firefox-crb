@@ -22,7 +22,9 @@ import mozilla.components.compose.browser.toolbar.concept.PageOrigin
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteraction.BrowserToolbarEvent
 import mozilla.components.compose.browser.toolbar.store.ProgressBarConfig
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
+import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarUrlBoxHeight
 import mozilla.components.compose.browser.toolbar.ui.FullDisplayToolbar
+import mozilla.components.compose.browser.toolbar.ui.UrlBoxAppearance
 import mozilla.components.compose.browser.toolbar.utils.DisplayToolbarDataProvider
 import mozilla.components.compose.browser.toolbar.utils.DisplayToolbarPreviewModel
 import mozilla.components.support.base.log.logger.Logger
@@ -55,6 +57,8 @@ import mozilla.components.support.base.log.logger.Logger
  * @param showDivider Whether to show the divider on the edge of the toolbar facing the webpage.
  * @param searchTransitionProgress Progress of the transition out of the edit toolbar, from 1 (laid out like the edit
  *   toolbar) to 0 (laid out like the display toolbar).
+ * @param urlBoxAppearance Height of the URL box and opacity of its text, for callers animating them. Defaults to
+ *   [BrowserToolbarUrlBoxHeight] and fully opaque text.
  */
 @Composable
 @Suppress("LongMethod")
@@ -73,6 +77,7 @@ fun BrowserDisplayToolbar(
     useMinimalBottomToolbarWhenEnteringText: Boolean = false,
     showDivider: Boolean = true,
     searchTransitionProgress: () -> Float = { 0f },
+    urlBoxAppearance: UrlBoxAppearance? = null,
 ) {
     LaunchedEffect(useMinimalBottomToolbarWhenEnteringText) {
         if (useMinimalBottomToolbarWhenEnteringText) {
@@ -95,6 +100,7 @@ fun BrowserDisplayToolbar(
         showDivider = showDivider,
         browserActionsColor = browserActionsColor,
         searchTransitionProgress = searchTransitionProgress,
+        urlBoxAppearance = urlBoxAppearance,
         browserActionsStartModifier = Modifier,
         pageActionsStartModifier = Modifier,
         originModifier = Modifier,
