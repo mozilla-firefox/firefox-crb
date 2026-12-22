@@ -7674,6 +7674,19 @@ export class Tabbrowser {
   }
 
   /**
+   * Returns `true` if this window has hidden tabs other than `tab`, for
+   * example tabs that an extension hid. The Firefox View tab does not count.
+   *
+   * @param {MozTabbrowserTab} tab
+   * @returns {boolean}
+   */
+  #hasOtherHiddenTabs(tab) {
+    return this.tabs.some(
+      otherTab => otherTab != tab && otherTab.isOpen && otherTab.hidden
+    );
+  }
+
+  /**
    * Closes the window because the user closed its last tabs.
    *
    * @param {Function|null} promptFunction
@@ -7822,7 +7835,8 @@ export class Tabbrowser {
     var newTab = false;
     if (this.#isLastTabInWindow(aTab)) {
       closeWindow =
-        closeWindowWithLastTab ?? this.#shouldCloseWindowWithLastTab;
+        !this.#hasOtherHiddenTabs(aTab) &&
+        (closeWindowWithLastTab ?? this.#shouldCloseWindowWithLastTab);
 
       if (closeWindow) {
         // We've already called beforeunload on all the relevant tabs if we get here,

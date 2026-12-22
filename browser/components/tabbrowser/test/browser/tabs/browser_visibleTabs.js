@@ -175,3 +175,65 @@ add_task(async function () {
   gBrowser.removeTab(origTab);
   await SpecialPowers.popPrefEnv();
 });
+
+async function openWindowWithHiddenTab() {
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let visibleTab = win.gBrowser.selectedTab;
+  let hiddenTab = BrowserTestUtils.addTab(win.gBrowser);
+  win.gBrowser.hideTab(hiddenTab);
+  ok(hiddenTab.hidden, "tab is hidden");
+  is(win.gBrowser.visibleTabs.length, 1, "one tab is visible");
+  return { win, visibleTab, hiddenTab };
+}
+
+function assertWindowKeptHiddenTab(win, hiddenTab) {
+  ok(!win.closed, "window is still open");
+  ok(hiddenTab.isOpen, "hidden tab is still open");
+  ok(hiddenTab.hidden, "hidden tab is still hidden");
+  is(win.gBrowser.visibleTabs.length, 1, "a new visible tab was opened");
+  ok(!win.gBrowser.selectedTab.hidden, "the selected tab is visible");
+}
+
+add_task(async function test_close_last_visible_tab_keeps_hidden_tabs() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.tabs.closeWindowWithLastTab", true]],
+  });
+  let { win, visibleTab, hiddenTab } = await openWindowWithHiddenTab();
+
+  win.gBrowser.removeTab(visibleTab);
+  await TestUtils.waitForTick();
+  assertWindowKeptHiddenTab(win, hiddenTab);
+
+  await BrowserTestUtils.closeWindow(win);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_move_last_visible_tab_keeps_hidden_tabs() {
+  let { win, visibleTab, hiddenTab } = await openWindowWithHiddenTab();
+
+  let movedTab = gBrowser.adoptTab(visibleTab);
+  ok(movedTab, "tab was moved to the other window");
+  await TestUtils.waitForTick();
+  assertWindowKeptHiddenTab(win, hiddenTab);
+
+  BrowserTestUtils.removeTab(movedTab);
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function test_close_last_tab_ignores_firefox_view_tab() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.tabs.closeWindowWithLastTab", true]],
+  });
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let visibleTab = win.gBrowser.selectedTab;
+  win.FirefoxViewHandler.openTab();
+  let firefoxViewTab = win.FirefoxViewHandler.tab;
+  ok(firefoxViewTab.hidden, "Firefox View tab is hidden");
+  win.gBrowser.selectedTab = visibleTab;
+
+  let closed = BrowserTestUtils.domWindowClosed(win);
+  win.gBrowser.removeTab(visibleTab);
+  await closed;
+  ok(win.closed, "window closed with its last tab");
+  await SpecialPowers.popPrefEnv();
+});
