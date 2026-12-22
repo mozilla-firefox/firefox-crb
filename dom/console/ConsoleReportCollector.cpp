@@ -6,7 +6,6 @@
 
 #include "ConsoleUtils.h"
 #include "mozilla/dom/Document.h"
-#include "mozilla/net/NeckoChannelParams.h"
 #include "nsIScriptError.h"
 #include "nsNetUtil.h"
 
@@ -22,16 +21,66 @@ void ConsoleReportCollector::AddConsoleReport(
     uint32_t aLineNumber, uint32_t aColumnNumber,
     const nsACString& aMessageName, const nsTArray<nsString>& aStringParams) {
   // any thread
-  MutexAutoLock lock(mMutex);
+  // All arguments must be rvalues, or the message is copied instead of moved.
+  net::ConsoleReportCollected report(
+      std::move(aErrorFlags), nsCString(aCategory), nsCString(aSourceFileURI),
+      std::move(aLineNumber), std::move(aColumnNumber),
+      net::PropertiesConsoleReportMessage(
+          aPropertiesFile, nsCString(aMessageName), aStringParams));
 
-  mPendingReports.EmplaceBack(aErrorFlags, aCategory, aPropertiesFile,
-                              aSourceFileURI, aLineNumber, aColumnNumber,
-                              aMessageName, aStringParams);
+  MutexAutoLock lock(mMutex);
+  mPendingReports.AppendElement(std::move(report));
+}
+
+void ConsoleReportCollector::AddConsoleReport(
+    uint32_t aErrorFlags, const nsACString& aCategory,
+    dom::FluentResourceFile aFile, const nsACString& aSourceFileURI,
+    uint32_t aLineNumber, uint32_t aColumnNumber, const nsACString& aL10nId,
+    const nsTArray<intl::FluentArg>& aArgs) {
+  // any thread
+  net::ConsoleReportCollected report(
+      std::move(aErrorFlags), nsCString(aCategory), nsCString(aSourceFileURI),
+      std::move(aLineNumber), std::move(aColumnNumber),
+      net::FluentConsoleReportMessage(aFile, nsCString(aL10nId), aArgs));
+
+  MutexAutoLock lock(mMutex);
+  mPendingReports.AppendElement(std::move(report));
+}
+
+void ConsoleReportCollector::AddCollectedConsoleReports(
+    nsTArray<net::ConsoleReportCollected>&& aReports) {
+  // any thread
+  MutexAutoLock lock(mMutex);
+  mPendingReports.AppendElements(std::move(aReports));
+}
+
+static nsresult LocalizeMessage(const net::ConsoleReportMessage& aMessage,
+                                nsAString& aResult) {
+  switch (aMessage.type()) {
+    case net::ConsoleReportMessage::TPropertiesConsoleReportMessage: {
+      const auto& properties = aMessage.get_PropertiesConsoleReportMessage();
+      if (!properties.stringParams().IsEmpty()) {
+        return nsContentUtils::FormatLocalizedString(
+            properties.propertiesFile(), properties.messageName().get(),
+            properties.stringParams(), aResult);
+      }
+      return nsContentUtils::GetLocalizedString(
+          properties.propertiesFile(), properties.messageName().get(), aResult);
+    }
+    case net::ConsoleReportMessage::TFluentConsoleReportMessage: {
+      const auto& fluent = aMessage.get_FluentConsoleReportMessage();
+      return nsContentUtils::FormatFluentString(
+          fluent.fluentFile(), fluent.l10nId(), fluent.args(), aResult);
+    }
+    default:
+      MOZ_ASSERT_UNREACHABLE("Unknown console report message type");
+      return NS_ERROR_UNEXPECTED;
+  }
 }
 
 void ConsoleReportCollector::FlushReportsToConsole(uint64_t aInnerWindowID,
                                                    ReportAction aAction) {
-  nsTArray<PendingReport> reports;
+  nsTArray<net::ConsoleReportCollected> reports;
 
   {
     MutexAutoLock lock(mMutex);
@@ -43,18 +92,10 @@ void ConsoleReportCollector::FlushReportsToConsole(uint64_t aInnerWindowID,
   }
 
   for (uint32_t i = 0; i < reports.Length(); ++i) {
-    PendingReport& report = reports[i];
+    const net::ConsoleReportCollected& report = reports[i];
 
     nsAutoString errorText;
-    nsresult rv;
-    if (!report.mStringParams.IsEmpty()) {
-      rv = nsContentUtils::FormatLocalizedString(
-          report.mPropertiesFile, report.mMessageName.get(),
-          report.mStringParams, errorText);
-    } else {
-      rv = nsContentUtils::GetLocalizedString(
-          report.mPropertiesFile, report.mMessageName.get(), errorText);
-    }
+    nsresult rv = LocalizeMessage(report.message(), errorText);
     if (NS_WARN_IF(NS_FAILED(rv))) {
       continue;
     }
@@ -62,27 +103,27 @@ void ConsoleReportCollector::FlushReportsToConsole(uint64_t aInnerWindowID,
     // It would be nice if we did not have to do this since ReportToConsole()
     // just turns around and converts it back to a spec.
     nsCOMPtr<nsIURI> uri;
-    if (!report.mSourceFileURI.IsEmpty()) {
-      nsresult rv = NS_NewURI(getter_AddRefs(uri), report.mSourceFileURI);
+    if (!report.sourceFileURI().IsEmpty()) {
+      nsresult rv = NS_NewURI(getter_AddRefs(uri), report.sourceFileURI());
       if (NS_FAILED(rv)) {
         NS_WARNING(nsPrintfCString("Failed to transform %s to uri",
-                                   report.mSourceFileURI.get())
+                                   report.sourceFileURI().get())
                        .get());
         continue;
       }
     }
 
-    SourceLocation loc{std::move(uri), report.mLineNumber,
-                       report.mColumnNumber};
+    SourceLocation loc{std::move(uri), report.lineNumber(),
+                       report.columnNumber()};
 
     nsContentUtils::ReportToConsoleByWindowID(
-        errorText, report.mErrorFlags, report.mCategory, aInnerWindowID, loc);
+        errorText, report.errorFlags(), report.category(), aInnerWindowID, loc);
   }
 }
 
 void ConsoleReportCollector::FlushReportsToConsoleForServiceWorkerScope(
     const nsACString& aScope, ReportAction aAction) {
-  nsTArray<PendingReport> reports;
+  nsTArray<net::ConsoleReportCollected> reports;
 
   {
     MutexAutoLock lock(mMutex);
@@ -94,24 +135,16 @@ void ConsoleReportCollector::FlushReportsToConsoleForServiceWorkerScope(
   }
 
   for (uint32_t i = 0; i < reports.Length(); ++i) {
-    PendingReport& report = reports[i];
+    const net::ConsoleReportCollected& report = reports[i];
 
     nsAutoString errorText;
-    nsresult rv;
-    if (!report.mStringParams.IsEmpty()) {
-      rv = nsContentUtils::FormatLocalizedString(
-          report.mPropertiesFile, report.mMessageName.get(),
-          report.mStringParams, errorText);
-    } else {
-      rv = nsContentUtils::GetLocalizedString(
-          report.mPropertiesFile, report.mMessageName.get(), errorText);
-    }
+    nsresult rv = LocalizeMessage(report.message(), errorText);
     if (NS_WARN_IF(NS_FAILED(rv))) {
       continue;
     }
 
     ConsoleUtils::Level level = ConsoleUtils::eLog;
-    switch (report.mErrorFlags) {
+    switch (report.errorFlags()) {
       case nsIScriptError::errorFlag:
         level = ConsoleUtils::eError;
         break;
@@ -124,8 +157,8 @@ void ConsoleReportCollector::FlushReportsToConsoleForServiceWorkerScope(
     }
 
     ConsoleUtils::ReportForServiceWorkerScope(
-        NS_ConvertUTF8toUTF16(aScope), errorText, report.mSourceFileURI,
-        report.mLineNumber, report.mColumnNumber, level);
+        NS_ConvertUTF8toUTF16(aScope), errorText, report.sourceFileURI(),
+        report.lineNumber(), report.columnNumber(), level);
   }
 }
 
@@ -145,40 +178,22 @@ void ConsoleReportCollector::FlushConsoleReports(
     nsIConsoleReportCollector* aCollector) {
   MOZ_ASSERT(aCollector);
 
-  nsTArray<PendingReport> reports;
+  nsTArray<net::ConsoleReportCollected> reports;
 
   {
     MutexAutoLock lock(mMutex);
     reports = std::move(mPendingReports);
   }
 
-  for (uint32_t i = 0; i < reports.Length(); ++i) {
-    PendingReport& report = reports[i];
-    aCollector->AddConsoleReport(
-        report.mErrorFlags, report.mCategory, report.mPropertiesFile,
-        report.mSourceFileURI, report.mLineNumber, report.mColumnNumber,
-        report.mMessageName,
-        static_cast<const nsTArray<nsString>&>(report.mStringParams));
-  }
+  aCollector->AddCollectedConsoleReports(std::move(reports));
 }
 
 void ConsoleReportCollector::StealConsoleReports(
     nsTArray<net::ConsoleReportCollected>& aReports) {
   aReports.Clear();
 
-  nsTArray<PendingReport> reports;
-
-  {
-    MutexAutoLock lock(mMutex);
-    reports = std::move(mPendingReports);
-  }
-
-  for (const PendingReport& report : reports) {
-    aReports.AppendElement(net::ConsoleReportCollected(
-        report.mErrorFlags, report.mCategory, report.mPropertiesFile,
-        report.mSourceFileURI, report.mLineNumber, report.mColumnNumber,
-        report.mMessageName, report.mStringParams));
-  }
+  MutexAutoLock lock(mMutex);
+  aReports = std::move(mPendingReports);
 }
 
 void ConsoleReportCollector::ClearConsoleReports() {
