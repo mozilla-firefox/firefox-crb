@@ -326,7 +326,6 @@ var allowlist = [
   { file: "resource://gre/localization/en-US/dom/form-validation.ftl" },
   { file: "resource://gre/localization/en-US/dom/htmlparser.ftl" },
   { file: "resource://gre/localization/en-US/dom/csp.ftl" },
-  { file: "resource://gre/localization/en-US/dom/security.ftl" },
   { file: "resource://gre/localization/en-US/dom/layout.ftl" },
 
   // accessible/basetypes/Accessible.cpp
