@@ -247,6 +247,8 @@ support-files = ["file_embedded_document.html"]
 
 ["browser_bookmarks_toolbar_collapsed_restore_default.js"]
 
+["browser_bookmarks_toolbar_newtab_private.js"]
+
 ["browser_bookmarks_toolbar_shown_newtab.js"]
 
 ["browser_bootstrapped_custom_toolbar.js"]
