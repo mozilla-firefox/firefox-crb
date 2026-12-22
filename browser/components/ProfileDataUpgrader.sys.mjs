@@ -1159,6 +1159,25 @@ export let ProfileDataUpgrader = {
       Services.prefs.clearUserPref("browser.ipProtection.l10nGateVersion");
     }
 
+    // Bug 2065902: cookie "Allow for Session" permissions used to clear a site's
+    // data on shutdown. Move them to persist-data-on-shutdown DENY and remove the
+    // cookie permission.
+    if (existingDataVersion < 187) {
+      Services.perms.getAllByTypes(["cookie"]).forEach(p => {
+        if (p.expireType != Services.perms.EXPIRE_NEVER) {
+          return;
+        }
+        if (p.capability == Ci.nsICookiePermission.ACCESS_SESSION) {
+          Services.perms.addFromPrincipal(
+            p.principal,
+            "persist-data-on-shutdown",
+            Ci.nsIPermissionManager.DENY_ACTION
+          );
+          Services.perms.removePermission(p);
+        }
+      });
+    }
+
     // Update the migration version.
     Services.prefs.setIntPref("browser.migration.version", newVersion);
   },
