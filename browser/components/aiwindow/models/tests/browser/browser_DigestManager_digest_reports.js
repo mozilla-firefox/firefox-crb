@@ -3,8 +3,11 @@
 
 "use strict";
 
-const { DigestManager } = ChromeUtils.importESModule(
+const { DigestManager, DigestReportError } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"
+);
+const { DigestScheduler } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs"
 );
 const { DigestStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs"
@@ -76,6 +79,7 @@ async function resetStore() {
 }
 
 add_setup(async function setup() {
+  DigestScheduler.resetForTesting();
   registerCleanupFunction(resetStore);
   await resetStore();
 });
@@ -891,10 +895,10 @@ add_task(async function test_create_digest_report_aitab_error() {
             response: JSON.stringify(response),
           });
         }
-        Assert.strictEqual(
-          await pagePromise,
-          null,
-          `${description} returns null`
+        await Assert.rejects(
+          pagePromise,
+          e => e instanceof DigestReportError && !!e.code && !!e.message,
+          `${description} rejects with a DigestReportError`
         );
       }
       Assert.ok(createSpy.notCalled, "No page is stored");
@@ -902,6 +906,39 @@ add_task(async function test_create_digest_report_aitab_error() {
       createSpy.restore();
     }
   });
+});
+
+/**
+ * Tests that a generation aborted mid-save still returns the stored page so
+ * the caller can delete it, and that an aborted failure is not an error
+ */
+add_task(async function test_create_digest_report_aitab_aborted() {
+  const digest = await DigestStore.addDigest(makeDigestPartial());
+  const generate = sinon.stub(AITab, "generateAITab");
+  try {
+    for (const [result, expected, description] of [
+      [{ stored: { slug: "saved" } }, { slug: "saved" }, "A stored page"],
+      [{ error: "Failed", code: "x" }, null, "A failure"],
+    ]) {
+      const controller = new AbortController();
+      generate.callsFake(async () => {
+        controller.abort();
+        return result;
+      });
+      Assert.deepEqual(
+        await DigestManager._createDigestReportAITab(
+          digest,
+          REPORT_RESULTS,
+          controller.signal
+        ),
+        expected,
+        `${description} is handled when the signal aborts`
+      );
+    }
+  } finally {
+    generate.restore();
+    await resetStore();
+  }
 });
 
 /**
@@ -1152,7 +1189,11 @@ add_task(async function test_generate_digest_report_generation_failure() {
         ai_tab_slug: [SUGGESTED_SLUG],
       })
     );
-    createReportAITab.resolves(null);
+    const error = new DigestReportError(
+      "page generation failed: 429 status code",
+      "generation_failed"
+    );
+    createReportAITab.rejects(error);
 
     const reportPromise = DigestManager.generateDigestReport(digest.id);
     await answerDigestSearches(mockSearchManager, {
@@ -1160,13 +1201,71 @@ add_task(async function test_generate_digest_report_generation_failure() {
         response: exaResponse(urlRange("https://news.example.com/#", 1, 2)),
       },
     });
-    Assert.strictEqual(await reportPromise, null, "Returns null");
+    await Assert.rejects(
+      reportPromise,
+      e => e === error,
+      "Rejects with the generation error"
+    );
     Assert.ok(createReportAITab.calledOnce, "A report was attempted");
     Assert.deepEqual(
       await DigestManager.getDigestById(digest.id),
       digest,
       "The digest is unchanged"
     );
+  });
+});
+
+/**
+ * Tests that a failed run is passed to the scheduler once, however many
+ * callers wait on it, and that a canceled run is not
+ */
+add_task(async function test_generate_digest_report_notes_run_error() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    const noteRunError = sinon.stub(DigestScheduler, "noteRunError");
+    try {
+      const answerSearch = () =>
+        answerDigestSearches(mockSearchManager, {
+          open: {
+            response: exaResponse(urlRange("https://news.example.com/#", 1, 2)),
+          },
+        });
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      const error = new DigestReportError(
+        "page generation failed: 429 status code",
+        "generation_failed"
+      );
+      createReportAITab.rejects(error);
+
+      const first = DigestManager.generateDigestReport(digest.id);
+      const second = DigestManager.generateDigestReport(digest.id);
+      await answerSearch();
+      for (const run of [first, second]) {
+        await Assert.rejects(run, e => e === error, "Both callers reject");
+      }
+      Assert.ok(
+        noteRunError.calledOnceWithExactly(error),
+        "The scheduler hears about the failure once"
+      );
+
+      noteRunError.resetHistory();
+      createReportAITab.reset();
+      const { promise: generation, reject } = Promise.withResolvers();
+      createReportAITab.returns(generation);
+      const canceled = DigestManager.generateDigestReport(digest.id);
+      await answerSearch();
+      await TestUtils.waitForCondition(
+        () => createReportAITab.calledOnce,
+        "The report is being generated"
+      );
+      await DigestManager.disableDigest(digest.id);
+      reject(error);
+      Assert.strictEqual(await canceled, null, "A canceled run returns null");
+      Assert.ok(noteRunError.notCalled, "A canceled run is not reported");
+    } finally {
+      noteRunError.restore();
+    }
   });
 });
 

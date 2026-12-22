@@ -327,6 +327,7 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/models/memories/SensitiveInfoDetector.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/SensitiveInfoDetector.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"),
+  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs"),

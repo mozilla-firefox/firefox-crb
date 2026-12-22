@@ -6,6 +6,9 @@
 const { DigestManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs"
 );
+const { DigestScheduler } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs"
+);
 const { DigestStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs"
 );
@@ -72,6 +75,7 @@ add_setup(async function setup() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.smartwindow.aitab.enabled", true]],
   });
+  DigestScheduler.resetForTesting();
   registerCleanupFunction(resetStore);
   await resetStore();
 });
@@ -815,6 +819,113 @@ add_task(async function test_delete_digest() {
   );
 
   await resetStore();
+});
+
+/**
+ * Tests which changes to digests update the scheduler
+ */
+add_task(async function test_changes_reschedule() {
+  const reschedule = sinon.stub(DigestScheduler, "reschedule").resolves();
+  try {
+    const expectReschedules = async (description, count, change) => {
+      reschedule.resetHistory();
+      await change();
+      Assert.equal(reschedule.callCount, count, description);
+    };
+
+    await expectReschedules("A suggested digest does not", 0, () =>
+      DigestManager.createDigest(makeDigestPartial())
+    );
+    let digest;
+    await expectReschedules("A digest created enabled does", 1, async () => {
+      digest = await DigestManager.createDigest(makeDigestPartial(), {
+        enableNow: true,
+      });
+    });
+    await expectReschedules(
+      "Editing an enabled digest's schedule does",
+      1,
+      () =>
+        DigestManager.editDigest(digest.id, {
+          schedule: { type: DIGEST_SCHEDULE_TYPE.DAILY, hour: 18, minute: 0 },
+        })
+    );
+    await expectReschedules("Editing its title does not", 0, () =>
+      DigestManager.editDigest(digest.id, { title: "A new title" })
+    );
+    await expectReschedules("Editing with the same schedule does not", 0, () =>
+      DigestManager.editDigest(digest.id, {
+        schedule: { type: DIGEST_SCHEDULE_TYPE.DAILY, hour: 18, minute: 0 },
+      })
+    );
+    await expectReschedules("Editing an unknown digest does not", 0, () =>
+      DigestManager.editDigest("unknown", { title: "Title" })
+    );
+    await expectReschedules("Marking it read does not", 0, () =>
+      DigestManager.markDigestRead(digest.id)
+    );
+    await expectReschedules("Disabling it does", 1, () =>
+      DigestManager.disableDigest(digest.id)
+    );
+    await expectReschedules("Disabling an unknown digest does not", 0, () =>
+      DigestManager.disableDigest("unknown")
+    );
+    await expectReschedules("Enabling it does", 1, () =>
+      DigestManager.enableDigest(digest.id)
+    );
+    await expectReschedules("Deleting it does", 1, () =>
+      DigestManager.deleteDigest(digest.id)
+    );
+    await expectReschedules("Deleting an unknown digest does not", 0, () =>
+      DigestManager.deleteDigest(digest.id)
+    );
+  } finally {
+    reschedule.restore();
+    await resetStore();
+  }
+});
+
+/**
+ * Tests a scheduler failure does not fail a change that is already stored
+ */
+add_task(async function test_reschedule_failure_does_not_fail_changes() {
+  const reschedule = sinon
+    .stub(DigestScheduler, "reschedule")
+    .rejects(new Error("Scheduler failed"));
+  try {
+    const digest = await DigestManager.createDigest(makeDigestPartial(), {
+      enableNow: true,
+    });
+    Assert.ok(digest, "createDigest resolves");
+
+    const edited = await DigestManager.editDigest(digest.id, {
+      schedule: { type: DIGEST_SCHEDULE_TYPE.DAILY, hour: 18, minute: 0 },
+    });
+    Assert.equal(edited.schedule.hour, 18, "editDigest resolves and stores");
+
+    const disabled = await DigestManager.disableDigest(digest.id);
+    Assert.equal(
+      disabled.status,
+      DIGEST_STATUS.DISABLED,
+      "disableDigest resolves and stores"
+    );
+
+    const enabled = await DigestManager.enableDigest(digest.id);
+    Assert.equal(
+      enabled.status,
+      DIGEST_STATUS.ENABLED,
+      "enableDigest resolves and stores"
+    );
+
+    Assert.ok(
+      await DigestManager.deleteDigest(digest.id),
+      "deleteDigest resolves and removes"
+    );
+    Assert.equal(reschedule.callCount, 5, "Every change tried to reschedule");
+  } finally {
+    reschedule.restore();
+    await resetStore();
+  }
 });
 
 /**
