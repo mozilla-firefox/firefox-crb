@@ -610,9 +610,7 @@ GMPInstallManager.prototype = {
           return false;
         }
 
-        // Do not install from fallback if already installed as it
-        // may be a downgrade
-        if (gmpAddon.usedFallback && gmpAddon.isUpdate) {
+        if (gmpAddon.isFallbackDowngrade) {
           log.info(
             "Addon |" +
               gmpAddon.id +
@@ -773,13 +771,21 @@ GMPAddon.prototype = {
     return this.id == "gmp-gmpopenh264";
   },
   /**
-   * @return true if the addon has been previously installed and this is
-   * a new version, if this is a fresh install return false
+   * Whether this addon comes from the fallback config and is not newer than
+   * the installed version, so installing it could be a downgrade.
    */
-  get isUpdate() {
+  get isFallbackDowngrade() {
+    if (!this.usedFallback) {
+      return false;
+    }
+    let installedVersion = GMPPrefs.getString(
+      GMPPrefs.KEY_PLUGIN_VERSION,
+      "",
+      this.id
+    );
     return (
-      this.version &&
-      GMPPrefs.getBool(GMPPrefs.KEY_PLUGIN_VERSION, false, this.id)
+      !!installedVersion &&
+      Services.vc.compare(this.version, installedVersion) <= 0
     );
   },
 };
@@ -815,6 +821,17 @@ GMPExtractor.prototype = {
     let worker = new ChromeWorker(
       "resource://gre/modules/GMPExtractor.worker.js"
     );
+    worker.onerror = function (event) {
+      let log = getScopedLogger("GMPExtractor");
+      worker.terminate();
+      log.error("Extractor worker failed for zip file: " + zipURI);
+      log.error("Error: " + event.message);
+      deferredPromise.reject({
+        target: this,
+        status: event.message,
+        type: "exception",
+      });
+    };
     worker.onmessage = function (msg) {
       let log = getScopedLogger("GMPExtractor");
       worker.terminate();

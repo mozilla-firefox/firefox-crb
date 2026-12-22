@@ -25,7 +25,7 @@ const { HttpServer } = ChromeUtils.importESModule(
 const { UpdateUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/UpdateUtils.sys.mjs"
 );
-const { GMPPrefs, OPEN_H264_ID } = ChromeUtils.importESModule(
+const { GMPPrefs, OPEN_H264_ID, WIDEVINE_L3_ID } = ChromeUtils.importESModule(
   "resource://gre/modules/GMPUtils.sys.mjs"
 );
 const { ProductAddonCheckerTestUtils } = ChromeUtils.importESModule(
@@ -1442,6 +1442,59 @@ add_task(async function test_simpleCheckAndInstall_tooFrequent() {
   Assert.equal(result.status, "too-frequent-no-check");
 
   Preferences.reset(GMPPrefs.KEY_URL_OVERRIDE);
+});
+
+/**
+ * Tests that addons from the fallback config are only installed when they are
+ * newer than the installed version.
+ */
+add_task(async function test_isFallbackDowngrade() {
+  const plugins = [
+    {
+      id: OPEN_H264_ID,
+      installed: "2.7.0",
+      older: "2.6.0",
+      newer: "2.7.1",
+    },
+    {
+      id: WIDEVINE_L3_ID,
+      installed: "4.10.3112.0",
+      // Older by version but newer as a string, so a string comparison fails.
+      older: "4.9.3112.0",
+      newer: "4.10.3113.0",
+    },
+  ];
+
+  for (let { id, installed, older, newer } of plugins) {
+    let isFallbackDowngrade = (version, usedFallback) =>
+      new GMPAddon({ id, version, usedFallback }).isFallbackDowngrade;
+
+    GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_VERSION, id);
+    Assert.ok(
+      !isFallbackDowngrade(older, true),
+      `${id}: fresh install from fallback is allowed`
+    );
+
+    GMPPrefs.setString(GMPPrefs.KEY_PLUGIN_VERSION, installed, id);
+    Assert.ok(
+      isFallbackDowngrade(older, true),
+      `${id}: ${older} from fallback over ${installed} is a downgrade`
+    );
+    Assert.ok(
+      isFallbackDowngrade(installed, true),
+      `${id}: same version from fallback is not installed`
+    );
+    Assert.ok(
+      !isFallbackDowngrade(newer, true),
+      `${id}: ${newer} from fallback over ${installed} is allowed`
+    );
+    Assert.ok(
+      !isFallbackDowngrade(older, false),
+      `${id}: versions from the update server are not checked`
+    );
+
+    GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_VERSION, id);
+  }
 });
 
 /**
