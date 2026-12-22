@@ -9,7 +9,7 @@
   "version": "${version}",
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": ["*://*/*"],
       "js": [
         "readability/readability-readerable-0.4.2.js",
         "readerview-content.js"
@@ -18,7 +18,12 @@
     }
   ],
   "background": {
-    "scripts": ["readerview-background.js"],
+    "scripts": [
+      "readability/JSDOMParser-0.4.2.js",
+      "readability/readability-0.4.2.js",
+      "readerview-parser.js",
+      "readerview-background.js"
+    ],
     "persistent": false
   },
   "permissions": [
@@ -26,7 +31,6 @@
     "geckoViewAddons",
     "nativeMessaging",
     "nativeMessagingFromContent",
-    "storage",
     "tabs",
     "<all_urls>"
   ]

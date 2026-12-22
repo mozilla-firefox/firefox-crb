@@ -55,6 +55,13 @@ object TestAssetHelper {
                 title = "Tall page",
             )
 
+    val MockWebServer.largeScriptBuiltPageAsset
+        get() =
+            createTestAsset(
+                path = "pages/largeScriptBuiltPage.html",
+                content = "This paragraph is written by a script, so it is only in the loaded page",
+            )
+
     val MockWebServer.refreshAsset
         get() =
             createTestAsset(

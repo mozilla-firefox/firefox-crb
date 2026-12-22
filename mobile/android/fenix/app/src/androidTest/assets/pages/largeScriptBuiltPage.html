@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Large page</title>
+    <meta name="author" content="Reader View Test Author" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+  </head>
+
+  <body>
+    <script>
+      const paragraph =
+        "This paragraph is written by a script, so it is only in the loaded page and not in the downloaded HTML. " +
+        "Reader view has to show it from the copy of the page made when the button was tapped, however large that copy is.";
+      document.body.innerHTML = `<p>${paragraph}</p>`.repeat(5);
+
+      const filler = document.createElement("div");
+      filler.hidden = true;
+      filler.textContent = "x".repeat(16 * 1024 * 1024);
+      document.body.append(filler);
+    </script>
+  </body>
+</html>
