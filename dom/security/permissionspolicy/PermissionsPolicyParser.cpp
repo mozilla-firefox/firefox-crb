@@ -25,12 +25,11 @@ void ReportToConsoleUnsupportedFeature(Document* aDocument,
     return;
   }
 
-  AutoTArray<nsString, 1> params = {aFeatureName};
-
   nsContentUtils::ReportToConsole(
       nsIScriptError::warningFlag, "Permissions Policy"_ns, aDocument,
-      PropertiesFile::SECURITY_PROPERTIES,
-      "PermissionsPolicyUnsupportedFeatureName", params);
+      FluentResourceFile::DOM_SECURITY,
+      "security-permissions-policy-unsupported-feature"_ns,
+      {{"feature"_ns, aFeatureName}});
 }
 
 void ReportToConsoleInvalidEmptyAllowValue(Document* aDocument,
@@ -39,12 +38,11 @@ void ReportToConsoleInvalidEmptyAllowValue(Document* aDocument,
     return;
   }
 
-  AutoTArray<nsString, 1> params = {aFeatureName};
-
   nsContentUtils::ReportToConsole(
       nsIScriptError::warningFlag, "Permissions Policy"_ns, aDocument,
-      PropertiesFile::SECURITY_PROPERTIES,
-      "PermissionsPolicyInvalidEmptyAllowValue", params);
+      FluentResourceFile::DOM_SECURITY,
+      "security-permissions-policy-empty-allow-list"_ns,
+      {{"feature"_ns, aFeatureName}});
 }
 
 void ReportToConsoleInvalidAllowValue(Document* aDocument,
@@ -53,12 +51,11 @@ void ReportToConsoleInvalidAllowValue(Document* aDocument,
     return;
   }
 
-  AutoTArray<nsString, 1> params = {aValue};
-
-  nsContentUtils::ReportToConsole(nsIScriptError::warningFlag,
-                                  "Permissions Policy"_ns, aDocument,
-                                  PropertiesFile::SECURITY_PROPERTIES,
-                                  "PermissionsPolicyInvalidAllowValue", params);
+  nsContentUtils::ReportToConsole(
+      nsIScriptError::warningFlag, "Permissions Policy"_ns, aDocument,
+      FluentResourceFile::DOM_SECURITY,
+      "security-permissions-policy-unsupported-allow-value"_ns,
+      {{"value"_ns, aValue}});
 }
 
 }  // namespace

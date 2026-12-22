@@ -5888,7 +5888,6 @@ static const char* gPropertiesFiles[kPropertiesFileCount] = {
     "chrome://global/locale/dom/dom.properties",
     "chrome://branding/locale/brand.properties",
     "chrome://global/locale/commonDialogs.properties",
-    "chrome://global/locale/security/security.properties",
     "chrome://necko/locale/necko.properties",
     "resource://gre/res/locale/layout/HtmlForm.properties",
     "resource://gre/res/locale/dom/dom.properties",

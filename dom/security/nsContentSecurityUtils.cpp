@@ -49,7 +49,6 @@
 #include "mozilla/dom/nsCSPContext.h"
 #include "mozilla/glean/DomSecurityMetrics.h"
 #include "nsIConsoleService.h"
-#include "nsIStringBundle.h"
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -815,23 +814,10 @@ void nsContentSecurityUtils::NotifyEvalUsage(bool aIsSystemPrincipal,
   if (!error) {
     return;
   }
-  nsCOMPtr<nsIStringBundle> bundle;
-  nsCOMPtr<nsIStringBundleService> stringService =
-      mozilla::components::StringBundle::Service();
-  if (!stringService) {
-    return;
-  }
-  stringService->CreateBundle(
-      "chrome://global/locale/security/security.properties",
-      getter_AddRefs(bundle));
-  if (!bundle) {
-    return;
-  }
   nsAutoString message;
-  NS_ConvertUTF8toUTF16 fileNameA(aFileName);
-  AutoTArray<nsString, 1> formatStrings = {std::move(fileNameA)};
-  nsresult rv = bundle->FormatStringFromName("RestrictBrowserEvalUsage",
-                                             formatStrings, message);
+  nsresult rv = nsContentUtils::FormatFluentString(
+      FluentResourceFile::DOM_SECURITY, "security-browser-eval-restricted"_ns,
+      {{"location"_ns, aFileName}}, message);
   if (NS_FAILED(rv)) {
     return;
   }
@@ -2236,7 +2222,7 @@ bool nsContentSecurityUtils::ValidateScriptFilename(JSContext* cx,
 
 /* static */
 void nsContentSecurityUtils::LogMessageToConsole(nsIHttpChannel* aChannel,
-                                                 const char* aMsg) {
+                                                 const nsACString& aL10nId) {
   nsCOMPtr<nsIURI> uri;
   nsresult rv = aChannel->GetURI(getter_AddRefs(uri));
   if (NS_FAILED(rv)) {
@@ -2256,9 +2242,9 @@ void nsContentSecurityUtils::LogMessageToConsole(nsIHttpChannel* aChannel,
   nsAutoString localizedMsg;
   nsAutoCString spec;
   uri->GetSpec(spec);
-  AutoTArray<nsString, 1> params = {NS_ConvertUTF8toUTF16(spec)};
-  rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, aMsg, params, localizedMsg);
+  rv = nsContentUtils::FormatFluentString(FluentResourceFile::DOM_SECURITY,
+                                          aL10nId, {{"url"_ns, spec}},
+                                          localizedMsg);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return;
   }
@@ -2276,7 +2262,8 @@ long nsContentSecurityUtils::ClassifyDownload(nsIChannel* aChannel) {
   if ((loadInfo->GetTriggeringSandboxFlags() & SANDBOXED_DOWNLOADS) ||
       (loadInfo->GetSandboxFlags() & SANDBOXED_DOWNLOADS)) {
     if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aChannel)) {
-      LogMessageToConsole(httpChannel, "IframeSandboxBlockedDownload");
+      LogMessageToConsole(httpChannel,
+                          "security-iframe-sandbox-download-blocked"_ns);
     }
     return nsITransfer::DOWNLOAD_FORBIDDEN;
   }
@@ -2313,7 +2300,8 @@ long nsContentSecurityUtils::ClassifyDownload(nsIChannel* aChannel) {
   if (StaticPrefs::dom_block_download_insecure() &&
       decission != nsIContentPolicy::ACCEPT) {
     if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aChannel)) {
-      LogMessageToConsole(httpChannel, "MixedContentBlockedDownload");
+      LogMessageToConsole(httpChannel,
+                          "security-mixed-content-download-blocked"_ns);
     }
     return nsITransfer::DOWNLOAD_POTENTIALLY_UNSAFE;
   }

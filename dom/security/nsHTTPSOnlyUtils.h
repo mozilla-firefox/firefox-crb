@@ -5,6 +5,7 @@
 #ifndef nsHTTPSOnlyUtils_h_
 #define nsHTTPSOnlyUtils_h_
 
+#include "mozilla/intl/FluentArg.h"
 #include "mozilla/net/DocumentLoadListener.h"
 #include "nsIScriptError.h"
 #include "nsISupports.h"
@@ -128,18 +129,18 @@ class nsHTTPSOnlyUtils {
 
   /**
    * Logs localized message to either content console or browser console
-   * @param aName            Localization key
-   * @param aParams          Localization parameters
+   * @param aL10nId          Fluent message identifier (in dom/security.ftl)
+   * @param aArgs            Fluent message arguments
    * @param aFlags           Logging Flag (see nsIScriptError)
    * @param aLoadInfo        The loadinfo of the request.
    * @param [aURI]           Optional: URI to log
    * @param [aUseHttpsFirst] Optional: Log using HTTPS-First (vs. HTTPS-Only)
    */
-  static void LogLocalizedString(const char* aName,
-                                 const nsTArray<nsString>& aParams,
-                                 uint32_t aFlags, nsILoadInfo* aLoadInfo,
-                                 nsIURI* aURI = nullptr,
-                                 bool aUseHttpsFirst = false);
+  static void LogLocalizedString(
+      const nsACString& aL10nId,
+      const nsTArray<mozilla::intl::FluentArg>& aArgs, uint32_t aFlags,
+      nsILoadInfo* aLoadInfo, nsIURI* aURI = nullptr,
+      bool aUseHttpsFirst = false);
 
   /**
    * Tests if a upgrade exception is set for a given principal.
