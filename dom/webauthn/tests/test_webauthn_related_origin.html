@@ -118,7 +118,6 @@ async function clickRelatedOriginPopupCancel() {
 
 function loadChannelObserver() {
   return SpecialPowers.loadChromeScript(() => {
-    /* eslint-env mozilla/chrome-script */
     // Reports the next request whose path ends with pathSuffix.
     addMessageListener("watch", ({ pathSuffix, topic }) => {
       function observer(subject) {
