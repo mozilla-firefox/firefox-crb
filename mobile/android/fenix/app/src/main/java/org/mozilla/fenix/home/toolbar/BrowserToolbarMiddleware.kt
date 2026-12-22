@@ -438,8 +438,11 @@ class BrowserToolbarMiddleware(
         }
     }
 
+    // With the middle search bar, the display toolbar only shows while moving back to it, so it matches it.
     private fun isVoiceSearchEnabledForDisplayToolbar() =
-        settings.shouldShowVoiceSearch && settings.showVoiceSearchInDisplayToolbar
+        settings.shouldShowVoiceSearch &&
+            settings.showVoiceSearchInDisplayToolbar &&
+            !settings.isHomepageMiddleSearchEnabled
 
     private fun isSpeechRecognitionAvailable() =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(uiContext.packageManager) != null
