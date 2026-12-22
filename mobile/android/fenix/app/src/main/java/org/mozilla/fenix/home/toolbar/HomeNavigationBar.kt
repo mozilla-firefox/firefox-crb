@@ -37,6 +37,14 @@ class HomeNavigationBar(
     private val hideWhenKeyboardShown: Boolean,
 ) : FenixHomeToolbar {
 
+    /** Whether the keyboard is shown, only tracked when the navigation bar hides with it. */
+    @Composable
+    private fun isKeyboardVisible(): Boolean {
+        if (!hideWhenKeyboardShown) return false
+        val keyboardState by keyboardAsState()
+        return keyboardState == KeyboardState.Opened
+    }
+
     @Composable
     private fun DefaultNavigationBarContent() {
         val uiState by toolbarStore.stateFlow.collectAsState()
@@ -48,17 +56,17 @@ class HomeNavigationBar(
                 }
             }
         val hasBottomStrip = remember { settings.shouldShowTabStripAtBottom || settings.shouldShowTabGroupsStrip }
-        val isKeyboardVisible =
-            if (hideWhenKeyboardShown) {
-                val keyboardState by keyboardAsState()
-                keyboardState == KeyboardState.Opened
-            } else {
-                false
-            }
+        val isKeyboardVisible = isKeyboardVisible()
 
         val isPrivateMode = browsingModeManager.mode.isPrivate
 
-        if (uiState.displayState.navigationActions.isNotEmpty() && !isKeyboardVisible) {
+        if (uiState.displayState.navigationActions.isEmpty()) return
+
+        CollapseOnSearch(isSearching = uiState.isEditMode()) { isInSearchTransition ->
+            if (!isInSearchTransition && isKeyboardVisible) {
+                return@CollapseOnSearch
+            }
+
             FirefoxTheme {
                 val colors = MaterialTheme.colorScheme
                 MaterialTheme(
