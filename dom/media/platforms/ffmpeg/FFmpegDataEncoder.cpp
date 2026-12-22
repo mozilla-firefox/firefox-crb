@@ -269,6 +269,19 @@ RefPtr<MediaDataEncoder::EncodePromise> FFmpegDataEncoder<
   MOZ_CRASH("FFmpegDataEncoder needs ffmpeg 58 at least.");
   return EncodePromise::CreateAndReject(NS_ERROR_NOT_IMPLEMENTED, __func__);
 #else
+  if (mContextDrained) {
+    // TODO: Only re-create AVCodecContext when avcodec_flush_buffers is
+    // unavailable.
+    FFMPEG_LOG("Re-create the drained codec context");
+    ShutdownInternal();
+    MediaResult r = InitEncoder();
+    if (NS_FAILED(r.Code())) {
+      FFMPEG_LOG("{}", r.Description().get());
+      return EncodePromise::CreateAndReject(r, __func__);
+    }
+    mContextDrained = false;
+  }
+
   EncodedData output;
   for (auto& sample : aSamples) {
     auto rv = EncodeInputWithModernAPIs(sample);
@@ -350,6 +363,11 @@ FFmpegDataEncoder<LIBAV_VER>::ProcessDrain() {
   MOZ_CRASH("FFmpegDataEncoder needs ffmpeg 58 at least.");
   return EncodePromise::CreateAndReject(NS_ERROR_NOT_IMPLEMENTED, __func__);
 #else
+  if (mContextDrained) {
+    FFMPEG_LOG("Codec context already drained");
+    return EncodePromise::CreateAndResolve(EncodedData(), __func__);
+  }
+
   auto rv = DrainWithModernAPIs();
   if (rv.isErr()) {
     MediaResult e = rv.unwrapErr();
@@ -629,16 +647,7 @@ FFmpegDataEncoder<LIBAV_VER>::DrainWithModernAPIs() {
 
   FFMPEG_LOG("Encoding successful, {} packets", output.Length());
 
-  // TODO: Evaluate a better solution (Bug 1869466)
-  // TODO: Only re-create AVCodecContext when avcodec_flush_buffers is
-  // unavailable.
-  ShutdownInternal();
-  MediaResult r = InitEncoder();
-  if (NS_FAILED(r.Code())) {
-    FFMPEG_LOG("{}", r.Description().get());
-    return Err(r);
-  }
-
+  mContextDrained = true;
   return std::move(output);
 }
 #endif  // LIBAVCODEC_VERSION_MAJOR >= 58

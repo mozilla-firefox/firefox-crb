@@ -105,6 +105,11 @@ class FFmpegDataEncoder<LIBAV_VER> : public MediaDataEncoder {
   AVCodecContext* mCodecContext;
   AVFrame* mFrame;
   DurationMap mDurationMap;
+
+  // Set once mCodecContext has been drained. It accepts no more frames, so the
+  // next encode replaces it.
+  bool mContextDrained = false;
+
 #ifdef MOZ_WIDGET_ANDROID
   bool mIsMediaCodec = false;
 #endif
