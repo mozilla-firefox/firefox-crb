@@ -53,5 +53,5 @@ pub(crate) fn process_uptime(task: RawProcessHandle) -> f64 {
     let now = (tv.tv_sec as u64 * 1000000) + tv.tv_usec as u64;
     let elapsed = now.saturating_sub(starttime);
 
-    return (elapsed as f64) / 1000000f64;
+    (elapsed as f64) / 1000000f64
 }
