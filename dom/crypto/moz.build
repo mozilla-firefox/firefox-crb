@@ -30,6 +30,7 @@ LOCAL_INCLUDES += [
 ]
 
 MOCHITEST_MANIFESTS += ["test/mochitest.toml"]
+XPCSHELL_TESTS_MANIFESTS += ["test/unit/xpcshell.toml"]
 
 # Add libFuzzer configuration directives
 include("/tools/fuzzing/libfuzzer-config.mozbuild")

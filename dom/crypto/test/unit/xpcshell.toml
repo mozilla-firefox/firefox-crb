@@ -1,0 +1,4 @@
+[DEFAULT]
+
+["test_rsa_algorithm_oom.js"]
+run-if = ["debug"] # oomAtAllocation is only available in debug builds
