@@ -13,6 +13,9 @@
 <script>
 'use strict';
 
+let expectedUnderlineStyle;
+let expectedUnderlineThickness;
+
 const domHost = document.getElementById('dom-host');
 const canvasHost = document.getElementById('canvas-host');
 const textNode = new Text('');
@@ -31,8 +34,10 @@ editContext.addEventListener('textupdate', e => {
 });
 editContext.addEventListener('textformatupdate', e => {
   for (let format of e.getTextFormats()) {
-    is(format.underlineStyle, 'none', 'Synthesized compositions should not have any styling');
-    is(format.underlineThickness, 'none', 'Synthesized compositions should not have any styling');
+    is(format.underlineStyle, expectedUnderlineStyle,
+       'Range style should be set according to ui.IMERawInputUnderlineStyle');
+    is(format.underlineThickness, expectedUnderlineThickness,
+       'Range thickness should be set according to ui.IMEUnderlineRelativeSize');
   }
   events.push(e);
 });
@@ -174,8 +179,18 @@ function cleanup() {
 
 SimpleTest.registerTaskCleanupFunction(cleanup);
 
-async function runTests() {
+async function runTests({underlineStyle, underlineThickness}) {
   await SimpleTest.promiseFocus();
+  // Current EditContext spec doesn't have "double" style.
+  // https://github.com/w3c/edit-context/issues/135
+  expectedUnderlineStyle = ['none', 'dotted', 'dashed', 'solid', 'solid', 'wavy'][underlineStyle];
+  expectedUnderlineThickness = underlineThickness > 1.5 ? 'thick' : 'thin';
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ['ui.IMERawInputUnderlineStyle', underlineStyle],
+      ['ui.IMEUnderlineRelativeSize', Math.round(underlineThickness * 100)],
+    ],
+  });
   compositionUpdate('foo');
   check('foo', [
     {type: 'keydown', key: 'Process'},
@@ -242,16 +257,21 @@ async function runTests() {
 
 add_task(async () => {
   info('Test DOM-based EditContext');
-  domHost.editContext = editContext;
-  domHost.focus();
-  await runTests();
+  for (let underlineStyle = 1; underlineStyle <= 5; underlineStyle++) {
+    for (const underlineThickness of [1, 2]) {
+      domHost.editContext = editContext;
+      domHost.focus();
+      await runTests({underlineStyle, underlineThickness});
+      cleanup();
+    }
+  }
 });
 
 add_task(async () => {
   info('Test <canvas>-based EditContext');
   canvasHost.editContext = editContext;
   canvasHost.focus();
-  await runTests();
+  await runTests({underlineStyle: 3, underlineThickness: 1});
 });
 
 

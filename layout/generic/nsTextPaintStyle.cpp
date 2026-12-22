@@ -428,6 +428,27 @@ void nsTextPaintStyle::InitCommonColors() {
   mInitCommonColors = true;
 }
 
+/* static */
+StyleTextDecorationStyle nsTextPaintStyle::RangeStyleToDecorationStyle(
+    const mozilla::TextRangeStyle& aStyle) {
+  switch (aStyle.mLineStyle) {
+    case TextRangeStyle::LineStyle::None:
+      return StyleTextDecorationStyle::None;
+    case TextRangeStyle::LineStyle::Solid:
+      return StyleTextDecorationStyle::Solid;
+    case TextRangeStyle::LineStyle::Dotted:
+      return StyleTextDecorationStyle::Dotted;
+    case TextRangeStyle::LineStyle::Dashed:
+      return StyleTextDecorationStyle::Dashed;
+    case TextRangeStyle::LineStyle::Double:
+      return StyleTextDecorationStyle::Double;
+    case TextRangeStyle::LineStyle::Wavy:
+      return StyleTextDecorationStyle::Wavy;
+  }
+  MOZ_ASSERT_UNREACHABLE("Invalid line style");
+  return StyleTextDecorationStyle::None;
+}
+
 nscolor nsTextPaintStyle::GetSystemFieldForegroundColor() {
   InitCommonColors();
   return mSystemFieldForegroundColor;
