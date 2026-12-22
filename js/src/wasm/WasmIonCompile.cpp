@@ -2857,7 +2857,8 @@ class FunctionCompiler {
     CallCompileState callState(ABIKind::Wasm);
     callState.returnCall = true;
     CallSiteDesc desc(bytecodeOffset, CallSiteKind::ReturnFunc);
-    auto callee = CalleeDesc::function(funcIndex);
+    bool viaJumpTable = compilerEnv().mode() == CompileMode::LazyTiering;
+    auto callee = CalleeDesc::function(funcIndex, viaJumpTable);
     ArgTypeVector argTypes(funcType);
 
     if (!emitCallArgs(funcType, args, &callState)) {
