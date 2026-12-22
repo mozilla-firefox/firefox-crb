@@ -34,10 +34,6 @@ function useRequestResponseTelemetry({ mockEngine = false } = {}) {
   ]);
   sb = useSandbox();
 
-  beforeEach(() => {
-    sb.stub(IntentClassifier, "getPromptIntent").resolves("chat");
-  });
-
   useTelemetry();
 
   const mock = mockEngine ? useMockEngine() : null;
