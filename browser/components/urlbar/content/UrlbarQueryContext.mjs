@@ -45,6 +45,8 @@ export class UrlbarQueryContext {
    *   Whether or not to allow providers to include autofill results.
    * @param {number} [options.userContextId]
    *   The container id where this context was generated, if any.
+   * @param {string} [options.defaultSmartbarAction]
+   *   The smartbar's default action, see the property.
    * @param {string | null} [options.tabGroup]
    *   The tab group where this context was generated, if any.
    * @param {Array} [options.sources]
@@ -85,6 +87,7 @@ export class UrlbarQueryContext {
      */
     const optionalProperties = [
       ["currentPage", v => typeof v == "string" && !!v.length],
+      ["defaultSmartbarAction", v => typeof v == "string" && !!v.length],
       ["excludeSponsoredResults", v => typeof v == "boolean", false],
       ["prohibitRemoteResults", v => typeof v == "boolean", false],
       ["providers", v => Array.isArray(v) && !!v.length],
@@ -145,6 +148,14 @@ export class UrlbarQueryContext {
    * @type {string}
    */
   currentPage;
+
+  /**
+   * The smartbar's default action, which its host set. Undefined outside the
+   * smartbar.
+   *
+   * @type {string}
+   */
+  defaultSmartbarAction;
 
   /**
    * The container id the query runs in, normalized to the id the open-pages

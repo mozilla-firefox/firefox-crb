@@ -540,7 +540,7 @@ function setupMentionsPlugin(editorElement, panelList) {
       get: () => isHandlingMentions,
     },
     hasMention: {
-      get: () => plugin.mentions.hasMention(),
+      get: () => !!plugin.mentions?.hasMention(),
     },
     getAllMentions: {
       value: () => plugin.mentions.getAll(),
