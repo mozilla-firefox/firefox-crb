@@ -834,6 +834,15 @@ smartwindow-assistant-error-rate-limit-countdown =
        *[other] Trying again in { $seconds } seconds.
     }
 
+## Infobar shown in every Smart Window window when access without an account
+## is turned off on the server
+
+smartwindow-guests-disabled-notification =
+    .heading = AI features are temporarily unavailable without an account.
+    .message = Sign in or create a { -mozilla-account-brand-name(capitalization: "sentence") } to keep using them. You can still browse in { -smart-window-brand-name }.
+smartwindow-guests-disabled-notification-sign-in =
+    .label = Sign in
+
 ## Chat errors for limits on people who use Smart Window without an account
 
 # Shown when access without an account is turned off on the server.
