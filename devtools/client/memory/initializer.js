@@ -51,7 +51,7 @@ const initialize = async function (commands) {
   const provider = createElement(
     Provider,
     { store },
-    createElement(LocalizationProvider, { bundles: l10n.getBundles() }, app)
+    createElement(LocalizationProvider, { l10n: l10n.reactLocalization }, app)
   );
   ReactDOM.render(provider, root);
   unsubscribe = store.subscribe(onStateChange);
