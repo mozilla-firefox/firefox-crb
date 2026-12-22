@@ -38,6 +38,8 @@ skip-if = [
 
 ["browser_no_remote_xul.js"]
 
+["browser_resize_observer_error.js"]
+
 ["browser_root_element.js"]
 
 ["browser_searchbar.js"]

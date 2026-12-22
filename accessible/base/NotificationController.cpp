@@ -759,6 +759,18 @@ void NotificationController::WillRefresh(mozilla::TimeStamp aTime) {
     return;
   }
 
+  // A same-process iframe's PresShell can be initialized during a refresh tick
+  // after the refresh driver has flushed layout, so its frames haven't been
+  // reflowed yet. Defer updates until the first reflow. We don't defer whenever
+  // layout is dirty because a page can dirty layout after the refresh driver's
+  // flush on every tick; e.g. in a ResizeObserver loop error event listener.
+  if (mPresShell->DidInitialize()) {
+    nsIFrame* rootFrame = mPresShell->GetRootFrame();
+    if (rootFrame && rootFrame->HasAnyStateBits(NS_FRAME_FIRST_REFLOW)) {
+      return;
+    }
+  }
+
   // Process parent's notifications before ours, to get proper ordering between
   // e.g. tab event and content event.
   if (WaitingForParent()) {
