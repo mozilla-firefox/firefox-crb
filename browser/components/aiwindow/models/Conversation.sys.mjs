@@ -91,6 +91,13 @@ export class Conversation {
    */
   serpUrlsForAnonymousFetch;
 
+  /**
+   * Chats get_open_tabs listed, the only ones manage_tabs may act on.
+   *
+   * @type {Set<string>}
+   */
+  seenChatIds = new Set();
+
   /** @type {Message[]} */
   #messages = [];
   /** @type {?AITask} */

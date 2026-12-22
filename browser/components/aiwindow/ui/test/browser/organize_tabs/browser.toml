@@ -29,6 +29,8 @@ support-files = [
 
 ["browser_smartwindow_manage_tabs_fullpage_chat.js"]
 
+["browser_smartwindow_manage_tabs_other_chats.js"]
+
 ["browser_smartwindow_manage_tabs_tool.js"]
 
 ["browser_smartwindow_manage_tabs_tool_telemetry.js"]

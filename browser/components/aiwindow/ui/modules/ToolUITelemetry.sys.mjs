@@ -183,6 +183,9 @@ export const ToolUITelemetry = {
     if (actionType === "group_tabs" && tabs.some(t => t.inGroup)) {
       return "grouped_tab";
     }
+    if (tabs.some(t => t.chatId)) {
+      return "chat_tab";
+    }
     if (tabs.some(t => t.selected)) {
       return "active_tab";
     }

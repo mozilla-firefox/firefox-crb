@@ -10,16 +10,16 @@
   align-items: center;
   border-radius: var(--border-radius-medium);
   color: inherit;
-  cursor: pointer;
   display: flex;
   gap: var(--space-small);
   min-width: 0;
   padding: var(--space-xsmall) var(--space-small);
   text-decoration: none;
 
-  &:hover {
+  &[href]:hover {
     background-color: var(--button-background-color-ghost-hover);
     color: var(--button-text-color-ghost-hover);
+    cursor: pointer;
 
     &:active {
       background-color: var(--button-background-color-ghost-active);

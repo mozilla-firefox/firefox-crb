@@ -7,6 +7,7 @@
  * @import { ToolInvocation } from "moz-src:///browser/components/aiwindow/models/tools/Tool.sys.mjs"
  */
 
+import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { Tool } from "moz-src:///browser/components/aiwindow/models/tools/Tool.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -71,7 +72,7 @@ export const _embeddingFunctions = { embedTexts, keywordRecall };
  * @typedef {object} OpenTabsResult
  * @property {number} totalTabCount - Open tabs across all windows in `windows`.
  * @property {Array<WindowTabCount>} windows - Tab count of each open window.
- * @property {Array<TabInfo>} tabs - Tabs described to the model.
+ * @property {Array<TabInfo|ChatTabInfo>} tabs - Tabs described to the model.
  */
 
 /**
@@ -107,6 +108,50 @@ function getWindowTabCounts() {
 }
 
 /**
+ * Metadata about another open chat, identified by its conversation instead of
+ * its chrome: URL, which every chat tab shares and the model must not see.
+ *
+ * @typedef {object} ChatTabInfo
+ * @property {string} chatId - ID of the chat's conversation.
+ * @property {string} title - Title of the chat.
+ * @property {number} lastAccessed - When the tab was last accessed in milliseconds.
+ * @property {string|null} windowId - SessionStore ID of the browser window.
+ */
+
+/**
+ * Lists the open chats other than the one asking, most recent first.
+ *
+ * @param {string} excludeChatId - Conversation ID of the chat asking
+ * @returns {Array<ChatTabInfo>}
+ */
+function getChatTabList(excludeChatId) {
+  /** @type {Array<ChatTabInfo>} */
+  const chats = [];
+
+  for (const win of lazy.BrowserWindowTracker.orderedWindows) {
+    if (!lazy.AIWindow.isAIWindowActive(win) || win.closed || !win.gBrowser) {
+      continue;
+    }
+    const windowId = lazy.SessionStore.getWindowId(win);
+    for (const tab of win.gBrowser.tabs) {
+      const chatId = lazy.AIWindow.getChatTabConversationId(tab);
+      if (chatId && chatId !== excludeChatId) {
+        chats.push({
+          chatId,
+          title: sanitizeUntrustedContent(tab.label),
+          lastAccessed: tab.lastAccessed,
+          windowId,
+        });
+      }
+    }
+  }
+
+  chats.sort((a, b) => b.lastAccessed - a.lastAccessed);
+
+  return chats.slice(0, lazy.MAX_TABS);
+}
+
+/**
  * Returns the user's latest open tabs, or the ones most similar to a topic.
  */
 class GetOpenTabsToolImpl extends Tool {
@@ -114,7 +159,8 @@ class GetOpenTabsToolImpl extends Tool {
 
   get description() {
     return (
-      `Return up to ${lazy.MAX_TABS} of the user's open tabs. ` +
+      `Return up to ${lazy.MAX_TABS} of the user's open tabs, plus up to ` +
+      `${lazy.MAX_TABS} other chats when include_chat_tabs is set. ` +
       "Default behavior is to retrieve tabs ordered by most " +
       `recently viewed. If 'topic' is specified, ` +
       "the tabs whose titles are most similar to the topic are returned " +
@@ -135,20 +181,29 @@ class GetOpenTabsToolImpl extends Tool {
           "Optional. Ranks tabs by similarity between tab metadata and this " +
           "value. ",
       },
+      include_chat_tabs: {
+        type: "boolean",
+        description:
+          "Optional. Also return the user's other open chats, each " +
+          "identified by a `chatId` instead of a URL. Only set to true " +
+          "when the user refers to their chats or conversations.",
+      },
     },
   };
 
   /**
    * Tabs are sorted by most recently accessed and limited to MAX_TABS results.
-   * Only includes tabs with http/https URLs.
+   * Only includes tabs with http/https URLs, and other chats when asked.
    *
    * @param {object} params
    * @param {string} [params.topic] - If specified, tabs are ranked by
    *   similarity between the topic and each tab's title.
+   * @param {boolean} [params.include_chat_tabs] - Also return the other open
+   *   chats.
    * @param {ToolInvocation} invocation
    * @returns {Promise<{ result: OpenTabsResult }>}
    */
-  async run({ topic = "" }, { conversation }) {
+  async run({ topic = "", include_chat_tabs = false }, { conversation }) {
     // No security check needed. The security checks prevent data exfiltration,
     // which requires external communication. This tool makes no external requests.
 
@@ -210,6 +265,14 @@ class GetOpenTabsToolImpl extends Tool {
 
     conversation.addSeenUrls(recentTabs.map(({ url }) => url));
 
+    if (include_chat_tabs === true) {
+      const chats = getChatTabList(conversation.id);
+      for (const { chatId } of chats) {
+        conversation.seenChatIds.add(chatId);
+      }
+      recentTabs.push(...chats);
+    }
+
     ChromeUtils.addProfilerMarker(
       "SmartWindow",
       { startTime },
@@ -229,11 +292,14 @@ class GetOpenTabsToolImpl extends Tool {
     label: { l10nId: "action-log-searched-open-tabs" },
     pendingLabel: { l10nId: "action-log-searching-tabs" },
     // Tool results saved in older conversations are a bare array of tabs.
+    // Other chats are listed without a URL to link to.
     chips: body =>
-      ((Array.isArray(body) ? body : body?.tabs) ?? []).map(tab => ({
-        url: tab.url,
-        label: tab.title,
-      })),
+      ((Array.isArray(body) ? body : body?.tabs) ?? [])
+        .filter(tab => tab.url)
+        .map(tab => ({
+          url: tab.url,
+          label: tab.title,
+        })),
   };
 }
 

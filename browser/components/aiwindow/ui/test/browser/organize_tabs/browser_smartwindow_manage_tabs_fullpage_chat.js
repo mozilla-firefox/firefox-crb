@@ -264,7 +264,7 @@ describe("manage_tabs from a full-page chat", () => {
     const followUp = await captureFollowUpRequest(page.engine, browser);
     Assert.ok(
       JSON.stringify(followUp.request.args).includes(
-        "None of the provided URL tokens match an open tab"
+        "None of the provided URL tokens or chat IDs match an open tab"
       ),
       "The model is told no tab matched"
     );
@@ -373,7 +373,7 @@ describe("manage_tabs from a full-page chat", () => {
     const followUp = await captureFollowUpRequest(page.engine, browser);
     Assert.ok(
       JSON.stringify(followUp.request.args).includes(
-        "No valid URLs were provided to manage_tabs"
+        "No valid URL tokens or chat IDs were provided to manage_tabs"
       ),
       "The model is told why nothing was closed"
     );

@@ -660,7 +660,7 @@ add_task(async function test_manageTabsAction_no_matches_returns_failure() {
     Assert.equal(uiData, null, "uiData is null on error so the UI is skipped");
     Assert.equal(
       result,
-      "Error: None of the provided URL tokens match an open tab.",
+      "Error: None of the provided URL tokens or chat IDs match an open tab.",
       "Message explains the empty result"
     );
   } finally {
@@ -690,7 +690,7 @@ add_task(async function test_manageTabsAction_skips_non_ai_windows() {
     );
     Assert.equal(
       result,
-      "Error: None of the provided URL tokens match an open tab.",
+      "Error: None of the provided URL tokens or chat IDs match an open tab.",
       "Tabs in classic (non-AI) windows are not addressable"
     );
   } finally {

@@ -84,7 +84,8 @@ async function manageTabs(
     action,
     ask_confirmation,
     include_chat_tab = false,
-    url_tokens,
+    url_tokens = [],
+    chat_ids = [],
     label = "",
   } = params;
 
@@ -110,8 +111,12 @@ async function manageTabs(
   const validUrls = new Set(
     url_tokens.filter(u => lazy.isAllowedURLProtocol(u))
   );
+  // Like URL tokens, only chats the model was shown can be acted on.
+  const chatIds = new Set(
+    chat_ids.filter(id => conversation.seenChatIds.has(id))
+  );
 
-  if (!validUrls.size) {
+  if (!validUrls.size && !chatIds.size) {
     lazy.ToolUITelemetry.recordBrowserActionComplete({
       ...baseTelemetryInfo,
       result: "no_match",
@@ -120,7 +125,11 @@ async function manageTabs(
       error: "no_valid_urls",
     });
     return {
-      toolResult: "Error: No valid URLs were provided to manage_tabs.",
+      toolResult:
+        "Error: No valid URL tokens or chat IDs were provided to manage_tabs." +
+        (chat_ids.length
+          ? " Call get_open_tabs with include_chat_tabs to get current chat IDs."
+          : ""),
       uiData: null,
     };
   }
@@ -129,6 +138,7 @@ async function manageTabs(
     {
       action,
       validUrls,
+      chatIds,
       ask_confirmation,
       include_chat_tab:
         include_chat_tab === true &&
@@ -151,7 +161,8 @@ class ManageTabsToolImpl extends Tool {
   description =
     "Perform a management action on a list of selected open tabs. You can " +
     "set ask_confirmation to true to request user confirmation and allow " +
-    "them to confirm the selected list before the action is finalized.";
+    "them to confirm the selected list before the action is finalized. " +
+    "A group can only hold tabs and chats from the same `windowId`.";
 
   get parameters() {
     const parameters = {
@@ -179,10 +190,19 @@ class ManageTabsToolImpl extends Tool {
             type: "string",
             description: "A URL token corresponding to an open tab",
           },
-          minItems: 1,
           description:
             "List of URL tokens identifying the tabs the action should be " +
-            "taken on.",
+            "taken on. May be empty when chat_ids is given.",
+        },
+        chat_ids: {
+          type: "array",
+          items: {
+            type: "string",
+            description: "A chatId returned by get_open_tabs",
+          },
+          description:
+            "List of chatIds identifying the user's other chats the action " +
+            "should be taken on.",
         },
         include_chat_tab: {
           type: "boolean",
@@ -202,7 +222,7 @@ class ManageTabsToolImpl extends Tool {
             "theme of the selected tabs. Omit when no clear theme exists.",
         },
       },
-      required: ["action", "ask_confirmation", "url_tokens"],
+      required: ["action", "ask_confirmation"],
     };
     if (!Services.prefs.getBoolPref(INCLUDE_CHAT_TAB_PREF, false)) {
       delete parameters.properties.include_chat_tab;

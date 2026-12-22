@@ -38,6 +38,10 @@ export class AIActionConfirmationTabRow extends MozLitElement {
    */
   #handleClick(event) {
     event.preventDefault();
+    // Other chats have no URL to open.
+    if (!this.tab.url) {
+      return;
+    }
 
     const { shiftKey, metaKey, ctrlKey, altKey, button } = event;
     // Modifier clicks forwards to the parent actor for resolving.
@@ -72,8 +76,8 @@ export class AIActionConfirmationTabRow extends MozLitElement {
       />
       <a
         class="tab-row"
-        href=${this.tab.url}
-        title=${this.tab.url}
+        href=${this.tab.url ?? nothing}
+        title=${this.tab.url ?? nothing}
         @click=${this.#handleClick}
       >
         <img
