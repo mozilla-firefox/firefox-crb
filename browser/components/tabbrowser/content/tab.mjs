@@ -47,7 +47,7 @@ export class MozTabbrowserTab extends MozElements.MozTab {
           <label class="tab-text tab-label" role="presentation"/>
         </vbox>
         <image class="tab-note-icon" role="presentation"/>
-        <image class="tab-close-button close-icon" role="button" data-l10n-id="tabbrowser-close-tabs-button" data-l10n-args='{"tabCount": 1}' keyNav="false"/>
+        <html:moz-button type="icon ghost" size="small" class="tab-close-button" tabindex="-1" keyNav="false" data-l10n-id="tabbrowser-close-tabs-button" data-l10n-args='{"tabCount": 1}'></html:moz-button>
       </hbox>
     </stack>
     `;
