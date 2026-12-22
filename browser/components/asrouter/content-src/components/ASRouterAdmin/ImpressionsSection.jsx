@@ -13,72 +13,6 @@ import React, {
 
 const stringify = json => JSON.stringify(json, null, 2);
 
-export const ImpressionsSection = ({
-  messageImpressions,
-  groupImpressions,
-  screenImpressions,
-  multiProfileMessageImpressions,
-}) => {
-  const handleSaveMessageImpressions = useCallback(newImpressions => {
-    ASRouterUtils.editState("messageImpressions", newImpressions);
-  }, []);
-  const handleSaveGroupImpressions = useCallback(newImpressions => {
-    ASRouterUtils.editState("groupImpressions", newImpressions);
-  }, []);
-  const handleSaveScreenImpressions = useCallback(newImpressions => {
-    ASRouterUtils.editState("screenImpressions", newImpressions);
-  }, []);
-  const handleSaveProfileImpressions = useCallback(newImpressions => {
-    ASRouterUtils.editState("multiProfileMessageImpressions", newImpressions);
-  }, []);
-
-  const handleResetMessageImpressions = useCallback(() => {
-    ASRouterUtils.sendMessage({ type: "RESET_MESSAGE_STATE" });
-  }, []);
-  const handleResetGroupImpressions = useCallback(() => {
-    ASRouterUtils.sendMessage({ type: "RESET_GROUPS_STATE" });
-  }, []);
-  const handleResetScreenImpressions = useCallback(() => {
-    ASRouterUtils.sendMessage({ type: "RESET_SCREEN_IMPRESSIONS" });
-  }, []);
-  const handleResetProfileImpressions = useCallback(() => {
-    ASRouterUtils.editState("multiProfileMessageImpressions", {});
-  }, []);
-
-  return (
-    <div className="impressions-section">
-      <ImpressionsItem
-        impressions={messageImpressions}
-        label="Message Impressions"
-        description="Message impressions are stored in an object, where each key is a message ID and each value is an array of timestamps. They are cleaned up when a message with that ID stops existing in ASRouter state (such as at the end of an experiment)."
-        onSave={handleSaveMessageImpressions}
-        onReset={handleResetMessageImpressions}
-      />
-      <ImpressionsItem
-        impressions={groupImpressions}
-        label="Group Impressions"
-        description="Group impressions are stored in an object, where each key is a group ID and each value is an array of timestamps. They are never cleaned up."
-        onSave={handleSaveGroupImpressions}
-        onReset={handleResetGroupImpressions}
-      />
-      <ImpressionsItem
-        impressions={screenImpressions}
-        label="Screen Impressions"
-        description="Screen impressions are stored in an object, where each key is a screen ID and each value is the most recent timestamp that screen was shown. They are never cleaned up."
-        onSave={handleSaveScreenImpressions}
-        onReset={handleResetScreenImpressions}
-      />
-      <ImpressionsItem
-        impressions={multiProfileMessageImpressions}
-        label="Profile Impressions"
-        description="Profile impressions are shared across all profiles in a profile group and are stored in an object, where each key is a message ID and each value is an array of timestamps. They are recorded for messages with a profileScope set."
-        onSave={handleSaveProfileImpressions}
-        onReset={handleResetProfileImpressions}
-      />
-    </div>
-  );
-};
-
 const ImpressionsItem = ({
   impressions,
   label,
@@ -151,6 +85,72 @@ const ImpressionsItem = ({
           <textarea rows="15" value={json} onChange={handleChange} />
         </div>
       </div>
+    </div>
+  );
+};
+
+export const ImpressionsSection = ({
+  messageImpressions,
+  groupImpressions,
+  screenImpressions,
+  multiProfileMessageImpressions,
+}) => {
+  const handleSaveMessageImpressions = useCallback(newImpressions => {
+    ASRouterUtils.editState("messageImpressions", newImpressions);
+  }, []);
+  const handleSaveGroupImpressions = useCallback(newImpressions => {
+    ASRouterUtils.editState("groupImpressions", newImpressions);
+  }, []);
+  const handleSaveScreenImpressions = useCallback(newImpressions => {
+    ASRouterUtils.editState("screenImpressions", newImpressions);
+  }, []);
+  const handleSaveProfileImpressions = useCallback(newImpressions => {
+    ASRouterUtils.editState("multiProfileMessageImpressions", newImpressions);
+  }, []);
+
+  const handleResetMessageImpressions = useCallback(() => {
+    ASRouterUtils.sendMessage({ type: "RESET_MESSAGE_STATE" });
+  }, []);
+  const handleResetGroupImpressions = useCallback(() => {
+    ASRouterUtils.sendMessage({ type: "RESET_GROUPS_STATE" });
+  }, []);
+  const handleResetScreenImpressions = useCallback(() => {
+    ASRouterUtils.sendMessage({ type: "RESET_SCREEN_IMPRESSIONS" });
+  }, []);
+  const handleResetProfileImpressions = useCallback(() => {
+    ASRouterUtils.editState("multiProfileMessageImpressions", {});
+  }, []);
+
+  return (
+    <div className="impressions-section">
+      <ImpressionsItem
+        impressions={messageImpressions}
+        label="Message Impressions"
+        description="Message impressions are stored in an object, where each key is a message ID and each value is an array of timestamps. They are cleaned up when a message with that ID stops existing in ASRouter state (such as at the end of an experiment)."
+        onSave={handleSaveMessageImpressions}
+        onReset={handleResetMessageImpressions}
+      />
+      <ImpressionsItem
+        impressions={groupImpressions}
+        label="Group Impressions"
+        description="Group impressions are stored in an object, where each key is a group ID and each value is an array of timestamps. They are never cleaned up."
+        onSave={handleSaveGroupImpressions}
+        onReset={handleResetGroupImpressions}
+      />
+      <ImpressionsItem
+        impressions={screenImpressions}
+        label="Screen Impressions"
+        description="Screen impressions are stored in an object, where each key is a screen ID and each value is the most recent timestamp that screen was shown. They are never cleaned up."
+        onSave={handleSaveScreenImpressions}
+        onReset={handleResetScreenImpressions}
+      />
+      <ImpressionsItem
+        impressions={multiProfileMessageImpressions}
+        label="Profile Impressions"
+        description="Profile impressions are shared across all profiles in a profile group and are stored in an object, where each key is a message ID and each value is an array of timestamps. They are recorded for messages with a profileScope set."
+        onSave={handleSaveProfileImpressions}
+        onReset={handleResetProfileImpressions}
+      />
     </div>
   );
 };

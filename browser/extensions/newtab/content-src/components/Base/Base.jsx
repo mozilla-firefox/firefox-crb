@@ -83,53 +83,6 @@ function debounce(func, wait) {
   };
 }
 
-export function WithDsAdmin(props) {
-  const { hash = globalThis?.location?.hash || "" } = props;
-
-  const [devtoolsCollapsed, setDevtoolsCollapsed] = useState(
-    !hash.startsWith("#devtools")
-  );
-
-  useEffect(() => {
-    const onHashChange = () => {
-      const h = globalThis?.location?.hash || "";
-      setDevtoolsCollapsed(!h.startsWith("#devtools"));
-    };
-
-    // run once in case hash changed before mount
-    onHashChange();
-
-    globalThis?.addEventListener("hashchange", onHashChange);
-    return () => globalThis?.removeEventListener("hashchange", onHashChange);
-  }, []);
-
-  return (
-    <>
-      <DiscoveryStreamAdmin devtoolsCollapsed={devtoolsCollapsed} />
-      {devtoolsCollapsed ? <BaseContent {...props} /> : null}
-    </>
-  );
-}
-
-export function _Base(props) {
-  const isDevtoolsEnabled = props.Prefs.values["asrouter.devtoolsEnabled"];
-  const { App } = props;
-
-  if (!App.initialized) {
-    return null;
-  }
-
-  return (
-    <ErrorBoundary className="base-content-fallback">
-      {isDevtoolsEnabled ? (
-        <WithDsAdmin {...props} />
-      ) : (
-        <BaseContent {...props} />
-      )}
-    </ErrorBoundary>
-  );
-}
-
 export class BaseContent extends React.PureComponent {
   constructor(props) {
     super(props);
@@ -1564,6 +1517,53 @@ export class BaseContent extends React.PureComponent {
 BaseContent.defaultProps = {
   document: global.document,
 };
+
+export function WithDsAdmin(props) {
+  const { hash = globalThis?.location?.hash || "" } = props;
+
+  const [devtoolsCollapsed, setDevtoolsCollapsed] = useState(
+    !hash.startsWith("#devtools")
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const h = globalThis?.location?.hash || "";
+      setDevtoolsCollapsed(!h.startsWith("#devtools"));
+    };
+
+    // run once in case hash changed before mount
+    onHashChange();
+
+    globalThis?.addEventListener("hashchange", onHashChange);
+    return () => globalThis?.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  return (
+    <>
+      <DiscoveryStreamAdmin devtoolsCollapsed={devtoolsCollapsed} />
+      {devtoolsCollapsed ? <BaseContent {...props} /> : null}
+    </>
+  );
+}
+
+export function _Base(props) {
+  const isDevtoolsEnabled = props.Prefs.values["asrouter.devtoolsEnabled"];
+  const { App } = props;
+
+  if (!App.initialized) {
+    return null;
+  }
+
+  return (
+    <ErrorBoundary className="base-content-fallback">
+      {isDevtoolsEnabled ? (
+        <WithDsAdmin {...props} />
+      ) : (
+        <BaseContent {...props} />
+      )}
+    </ErrorBoundary>
+  );
+}
 
 export const Base = connect(state => ({
   App: state.App,

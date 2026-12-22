@@ -17,482 +17,6 @@ const TRANSITION_OUT_TIME = 1000;
 export const CARD_STACK_TRANSITION_OUT_TIME = 400;
 const LANGUAGE_MISMATCH_SCREEN_ID = "AW_LANGUAGE_MISMATCH";
 
-export const MultiStageAboutWelcome = props => {
-  const gateInitialPaint = props.gateInitialPaint ?? false;
-  let { defaultScreens } = props;
-  const didFilter = useRef(false);
-  const [didMount, setDidMount] = useState(false);
-  const [contentToggleChecked, setContentToggleChecked] = useState(true);
-  const [screens, setScreens] = useState(defaultScreens);
-
-  const [index, setScreenIndex] = useState(props.startScreen);
-  const [previousOrder, setPreviousOrder] = useState(props.startScreen - 1);
-  // Gate first paint until we've finished the initial filtering pass.
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      // If we want to load index from history state, we don't want to send impression yet
-      if (!didMount) {
-        return;
-      }
-      // On about:welcome first load, screensVisited should be empty
-      let screensVisited = didFilter.current ? screens.slice(0, index) : [];
-      let upcomingScreens = defaultScreens
-        .filter(s => !screensVisited.find(v => v.id === s.id))
-        // Filter out Language Mismatch screen from upcoming
-        // screens if screens set from useLanguageSwitcher hook
-        // has filtered language screen
-        .filter(
-          upcomingScreen =>
-            !(
-              !screens.find(s => s.id === LANGUAGE_MISMATCH_SCREEN_ID) &&
-              upcomingScreen.id === LANGUAGE_MISMATCH_SCREEN_ID
-            )
-        );
-
-      let filteredScreens = screensVisited.concat(
-        (await window.AWEvaluateScreenTargeting(upcomingScreens)) ??
-          upcomingScreens
-      );
-
-      // Use existing screen for the filtered screen to carry over any modification
-      // e.g. if AW_LANGUAGE_MISMATCH exists, use it from existing screens
-      setScreens(
-        filteredScreens.map(filtered =>
-          filtered.id === LANGUAGE_MISMATCH_SCREEN_ID
-            ? (screens.find(s => s.id === filtered.id) ?? filtered)
-            : filtered
-        )
-      );
-      // Mark the initial filter pass complete and allow the first paint.
-      if (!didFilter.current) {
-        didFilter.current = true;
-        setReady(true);
-      }
-
-      // After completing screen filtering, trigger any unhandled campaign
-      // action present in the attribution campaign data. This updates the
-      // "trailhead.firstrun.didHandleCampaignAction" preference, marking the
-      // actions as complete to prevent them from being handled on subsequent
-      // visits to about:welcome. Do not await getting the action to avoid
-      // blocking the thread.
-      window
-        .AWGetUnhandledCampaignAction?.()
-        .then(action => {
-          if (typeof action === "string") {
-            MultiStageUtils.handleCampaignAction(action, props.message_id);
-          }
-        })
-        .catch(error => {
-          console.error("Failed to get unhandled campaign action:", error);
-        });
-
-      const screenInitials = filteredScreens
-        .map(({ id }) => id?.split("_")[1]?.[0])
-        .join("");
-      // Send impression ping when respective screen first renders
-      // eslint-disable-next-line no-shadow
-      filteredScreens.forEach((screen, order) => {
-        if (index === order) {
-          const messageId = `${props.message_id}_${order}_${screen.id}_${screenInitials}`;
-
-          MultiStageUtils.sendImpressionTelemetry(messageId, {
-            screen_family: props.message_id,
-            screen_index: order,
-            screen_id: screen.id,
-            screen_initials: screenInitials,
-            ...getTileImpressionContext(screen.content?.tiles),
-          });
-
-          // Impression actions should be fired before recording the
-          // impression, so the check that ensures that actions run only once
-          // has an accurate count of how many impressions have actually occured
-          if (screen.content?.impression_action) {
-            MultiStageUtils.handleImpressionAction(
-              screen.content.impression_action,
-              messageId,
-              screen.id
-            );
-          }
-
-          window.AWAddScreenImpression?.(screen);
-        }
-      });
-
-      // Remember that a new screen has loaded for browser navigation
-      if (props.updateHistory && index > window.history.state) {
-        window.history.pushState(index, "");
-      }
-
-      // Remember the previous screen index so we can animate the transition
-      setPreviousOrder(index);
-    })();
-  }, [index, didMount]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [flowParams, setFlowParams] = useState(null);
-  const { metricsFlowUri } = props;
-  useEffect(() => {
-    (async () => {
-      if (metricsFlowUri) {
-        setFlowParams(await MultiStageUtils.fetchFlowParams(metricsFlowUri));
-      }
-    })();
-  }, [metricsFlowUri]);
-
-  // Allow "in" style to render to actually transition towards regular state,
-  // which also makes using browser back/forward navigation skip transitions.
-  const [transition, setTransition] = useState(props.transitions ? "in" : "");
-  useEffect(() => {
-    if (transition === "in") {
-      // Don't clobber an "out" transition started in the meantime.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() =>
-          setTransition(prev => (prev === "in" ? "" : prev))
-        )
-      );
-    }
-  }, [transition]);
-
-  const isCardStack = defaultScreens?.[0]?.content?.position === "card-stack";
-  const transitionOutTime = isCardStack
-    ? CARD_STACK_TRANSITION_OUT_TIME
-    : TRANSITION_OUT_TIME;
-
-  // Transition to next screen, opening about:home on last screen button CTA
-  const handleTransition = goBack => {
-    // Only handle transitioning out from a screen once.
-    if (transition === "out") {
-      return;
-    }
-
-    // The card stack plays a single exit animation on teardown, so finishing
-    // from its last screen would otherwise wait for that twice.
-    if (isCardStack && !goBack && index >= screens.length - 1) {
-      window.AWFinish();
-      return;
-    }
-
-    // Start transitioning things "out" immediately when moving forwards.
-    setTransition(props.transitions ? "out" : "");
-
-    // Actually move forwards after all transitions finish.
-    setTimeout(
-      () => {
-        if (goBack) {
-          setTransition(props.transitions ? "in" : "");
-          setScreenIndex(prevState => prevState - 1);
-        } else if (index < screens.length - 1) {
-          setTransition(props.transitions ? "in" : "");
-          setScreenIndex(prevState => prevState + 1);
-        } else {
-          window.AWFinish();
-        }
-      },
-      props.transitions ? transitionOutTime : 0
-    );
-  };
-
-  useEffect(() => {
-    // When about:welcome loads (on refresh or pressing back button
-    // from about:home), ensure history state usEffect runs before
-    // useEffect hook that send impression telemetry
-    setDidMount(true);
-
-    if (props.updateHistory) {
-      // Switch to the screen tracked in state (null for initial state)
-      // or last screen index if a user navigates by pressing back
-      // button from about:home
-      const handler = ({ state }) => {
-        if (transition === "out") {
-          return;
-        }
-        setTransition(props.transitions ? "out" : "");
-        setTimeout(
-          () => {
-            setTransition(props.transitions ? "in" : "");
-            setScreenIndex(Math.min(state, screens.length - 1));
-          },
-          props.transitions ? transitionOutTime : 0
-        );
-      };
-
-      // Handle page load, e.g., going back to about:welcome from about:home
-      const { state } = window.history;
-      if (state) {
-        setScreenIndex(Math.min(state, screens.length - 1));
-        setPreviousOrder(Math.min(state, screens.length - 1));
-      }
-
-      // Watch for browser back/forward button navigation events
-      window.addEventListener("popstate", handler);
-      return () => window.removeEventListener("popstate", handler);
-    }
-    // React calls a non-undefined return value on unmount, so `false` here
-    // throws when the message is torn down.
-    return undefined;
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [multiSelects, setMultiSelects] = useState({});
-
-  // Save the active multi select state for each screen as an object keyed by
-  // screen id. Each screen id has an array containing checkbox ids used in
-  // handleAction to update MULTI_ACTION data. This allows us to remember the
-  // state of each screen's multi select checkboxes when navigating back and
-  // forth between screens, while also allowing a message to have more than one
-  // multi select screen.
-  const [activeMultiSelects, setActiveMultiSelects] = useState({});
-
-  // Save the active single select state for each screen as an object keyed
-  // by screen id. Similar to above, this allows us to remember the state of
-  // each screen's single select picker when navigating back and forth between
-  // screens, and allows us to have multiple single selects on a screen.
-  const [activeSingleSelectSelections, setActiveSingleSelectSelections] =
-    useState({});
-
-  // Save textarea inputs for each screen as an object keyed by screen id. It's
-  // structured like this: { screenId: { textareaId: { value, isValid } } }
-  const [textInputs, setTextInputs] = useState({});
-
-  // Track whether each screen has had at least one successful pin, keyed by
-  // screen id. This is a boolean (there is no "unpin"), used to gate a
-  // primary button with `disabled: "hasPinnedSite"`.
-  const [pinnedSites, setPinnedSites] = useState({});
-
-  // Whether animated backgrounds/illustrations are paused for this session.
-  // Defaults to paused when the user has prefers-reduced-motion: reduce set,
-  // so we never autoplay motion for those users. The toggle stays consistent
-  // among screens once the user interacts with it, and is saved to a pref so
-  // it carries across onboarding surfaces (e.g. Spotlight -> about:welcome).
-  const [animationsPaused, setAnimationsPaused] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      : false
-  );
-  useEffect(() => {
-    (async () => {
-      const saved = await window.AWGetAnimationsPaused?.();
-      if (typeof saved === "boolean") {
-        setAnimationsPaused(saved);
-      }
-    })();
-    const onPausedChanged = event => setAnimationsPaused(!!event.detail);
-    window.addEventListener("AWAnimationsPausedChanged", onPausedChanged);
-    return () =>
-      window.removeEventListener("AWAnimationsPausedChanged", onPausedChanged);
-  }, []);
-  const toggleAnimationsPaused = () => {
-    const paused = !animationsPaused;
-    setAnimationsPaused(paused);
-    window.AWSetAnimationsPaused?.(paused);
-  };
-
-  // Get the active theme so the rendering code can make it selected
-  // by default.
-  const [activeTheme, setActiveTheme] = useState(null);
-  const [initialTheme, setInitialTheme] = useState(null);
-  useEffect(() => {
-    (async () => {
-      let theme = await window.AWGetSelectedTheme();
-      setInitialTheme(theme);
-      setActiveTheme(theme);
-    })();
-  }, []);
-
-  const [activeThemeId, setActiveThemeId] = useState(null);
-  useEffect(() => {
-    let mounted = true;
-    const refreshActiveThemeId = async () => {
-      let themeId = await window.AWGetActiveThemeId?.();
-      if (mounted) {
-        setActiveThemeId(themeId);
-      }
-    };
-    refreshActiveThemeId();
-    window.addEventListener("LightweightTheme:Set", refreshActiveThemeId);
-    return () => {
-      mounted = false;
-      window.removeEventListener("LightweightTheme:Set", refreshActiveThemeId);
-    };
-  }, []);
-
-  const { negotiatedLanguage, langPackInstallPhase, languageFilteredScreens } =
-    useLanguageSwitcher(
-      props.appAndSystemLocaleInfo,
-      screens,
-      index,
-      setScreenIndex
-    );
-
-  useEffect(() => {
-    setScreens(languageFilteredScreens);
-  }, [languageFilteredScreens]);
-
-  const [installedAddons, setInstalledAddons] = useState(null);
-  useEffect(() => {
-    (async () => {
-      let addons = await window.AWGetInstalledAddons();
-      setInstalledAddons(addons);
-    })();
-  }, [index]);
-
-  // Do not render anything until the first filtering pass completes if gating
-  // initial paint is enabled.
-  if (gateInitialPaint && !ready) {
-    return null;
-  }
-
-  return (
-    <React.Fragment>
-      <div
-        className={`outer-wrapper onboardingContainer proton transition-${transition}`}
-        style={props.backdrop ? { background: props.backdrop } : {}}
-      >
-        {screens.map((currentScreen, order) => {
-          const isFirstScreen = currentScreen === screens[0];
-          const isLastScreen = currentScreen === screens[screens.length - 1];
-          const totalNumberOfScreens = screens.length;
-          const isSingleScreen = totalNumberOfScreens === 1;
-
-          const setActiveMultiSelect = (valueOrFn, multiSelectId) => {
-            setActiveMultiSelects(prevState => {
-              const currentScreenSelections = prevState[currentScreen.id] || {};
-
-              return {
-                ...prevState,
-                [currentScreen.id]: {
-                  ...currentScreenSelections,
-                  [multiSelectId]:
-                    typeof valueOrFn === "function"
-                      ? valueOrFn(currentScreenSelections[multiSelectId])
-                      : valueOrFn,
-                },
-              };
-            });
-          };
-
-          const setScreenMultiSelects = (valueOrFn, multiSelectId) => {
-            setMultiSelects(prevState => {
-              const currentMultiSelects = prevState[currentScreen.id] || {};
-
-              return {
-                ...prevState,
-                [currentScreen.id]: {
-                  ...currentMultiSelects,
-                  [multiSelectId]:
-                    typeof valueOrFn === "function"
-                      ? valueOrFn(currentMultiSelects[multiSelectId])
-                      : valueOrFn,
-                },
-              };
-            });
-          };
-
-          const setActiveSingleSelectSelection = (
-            valueOrFn,
-            singleSelectId
-          ) => {
-            setActiveSingleSelectSelections(prevState => {
-              const currentScreenSelections = prevState[currentScreen.id] || {};
-
-              return {
-                ...prevState,
-                [currentScreen.id]: {
-                  ...currentScreenSelections,
-                  [singleSelectId]:
-                    typeof valueOrFn === "function"
-                      ? valueOrFn(prevState[currentScreen.id])
-                      : valueOrFn,
-                },
-              };
-            });
-          };
-
-          const setPinnedSite = () => {
-            setPinnedSites(prevState => ({
-              ...prevState,
-              [currentScreen.id]: true,
-            }));
-          };
-
-          const setTextInput = (value, inputId) => {
-            setTextInputs(prevState => {
-              const currentScreenInputs = prevState[currentScreen.id] || {};
-
-              return {
-                ...prevState,
-                [currentScreen.id]: {
-                  ...currentScreenInputs,
-                  [inputId]: value,
-                },
-              };
-            });
-          };
-
-          return index === order ? (
-            <WelcomeScreen
-              key={currentScreen.id + order}
-              id={currentScreen.id}
-              totalNumberOfScreens={totalNumberOfScreens}
-              isFirstScreen={isFirstScreen}
-              isLastScreen={isLastScreen}
-              isSingleScreen={isSingleScreen}
-              order={order}
-              previousOrder={previousOrder}
-              content={currentScreen.content}
-              navigate={handleTransition}
-              autoAdvance={currentScreen.auto_advance}
-              autoDismiss={currentScreen.auto_dismiss}
-              advanceOnExperimentLoad={currentScreen.advance_on_experiment_load}
-              messageId={`${props.message_id}_${order}_${currentScreen.id}`}
-              UTMTerm={props.utm_term}
-              flowParams={flowParams}
-              activeTheme={activeTheme}
-              activeThemeId={activeThemeId}
-              initialTheme={initialTheme}
-              setActiveTheme={setActiveTheme}
-              setInitialTheme={setInitialTheme}
-              screenMultiSelects={multiSelects[currentScreen.id]}
-              setScreenMultiSelects={setScreenMultiSelects}
-              activeMultiSelect={activeMultiSelects[currentScreen.id]}
-              setActiveMultiSelect={setActiveMultiSelect}
-              activeSingleSelectSelections={
-                activeSingleSelectSelections[currentScreen.id]
-              }
-              setActiveSingleSelectSelection={setActiveSingleSelectSelection}
-              textInputs={textInputs[currentScreen.id]}
-              setTextInput={setTextInput}
-              pinnedSites={pinnedSites[currentScreen.id]}
-              setPinnedSite={setPinnedSite}
-              contentToggleChecked={contentToggleChecked}
-              setContentToggleChecked={setContentToggleChecked}
-              negotiatedLanguage={negotiatedLanguage}
-              langPackInstallPhase={langPackInstallPhase}
-              forceHideStepsIndicator={currentScreen.force_hide_steps_indicator}
-              ariaRole={props.ariaRole}
-              requireAction={props.requireAction}
-              aboveButtonStepsIndicator={
-                currentScreen.above_button_steps_indicator
-              }
-              installedAddons={installedAddons}
-              setInstalledAddons={setInstalledAddons}
-              addonId={props.addonId}
-              addonType={props.addonType}
-              addonName={props.addonName}
-              addonURL={props.addonURL}
-              addonIconURL={props.addonIconURL}
-              themeScreenshots={props.themeScreenshots}
-              isRtamo={currentScreen.content.isRtamo}
-              animationsPaused={animationsPaused}
-              toggleAnimationsPaused={toggleAnimationsPaused}
-            />
-          ) : null;
-        })}
-      </div>
-    </React.Fragment>
-  );
-};
-
 const renderSingleSecondaryCTAButton = ({
   content,
   button,
@@ -1130,3 +654,479 @@ export class WelcomeScreen extends React.PureComponent {
     );
   }
 }
+
+export const MultiStageAboutWelcome = props => {
+  const gateInitialPaint = props.gateInitialPaint ?? false;
+  let { defaultScreens } = props;
+  const didFilter = useRef(false);
+  const [didMount, setDidMount] = useState(false);
+  const [contentToggleChecked, setContentToggleChecked] = useState(true);
+  const [screens, setScreens] = useState(defaultScreens);
+
+  const [index, setScreenIndex] = useState(props.startScreen);
+  const [previousOrder, setPreviousOrder] = useState(props.startScreen - 1);
+  // Gate first paint until we've finished the initial filtering pass.
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      // If we want to load index from history state, we don't want to send impression yet
+      if (!didMount) {
+        return;
+      }
+      // On about:welcome first load, screensVisited should be empty
+      let screensVisited = didFilter.current ? screens.slice(0, index) : [];
+      let upcomingScreens = defaultScreens
+        .filter(s => !screensVisited.find(v => v.id === s.id))
+        // Filter out Language Mismatch screen from upcoming
+        // screens if screens set from useLanguageSwitcher hook
+        // has filtered language screen
+        .filter(
+          upcomingScreen =>
+            !(
+              !screens.find(s => s.id === LANGUAGE_MISMATCH_SCREEN_ID) &&
+              upcomingScreen.id === LANGUAGE_MISMATCH_SCREEN_ID
+            )
+        );
+
+      let filteredScreens = screensVisited.concat(
+        (await window.AWEvaluateScreenTargeting(upcomingScreens)) ??
+          upcomingScreens
+      );
+
+      // Use existing screen for the filtered screen to carry over any modification
+      // e.g. if AW_LANGUAGE_MISMATCH exists, use it from existing screens
+      setScreens(
+        filteredScreens.map(filtered =>
+          filtered.id === LANGUAGE_MISMATCH_SCREEN_ID
+            ? (screens.find(s => s.id === filtered.id) ?? filtered)
+            : filtered
+        )
+      );
+      // Mark the initial filter pass complete and allow the first paint.
+      if (!didFilter.current) {
+        didFilter.current = true;
+        setReady(true);
+      }
+
+      // After completing screen filtering, trigger any unhandled campaign
+      // action present in the attribution campaign data. This updates the
+      // "trailhead.firstrun.didHandleCampaignAction" preference, marking the
+      // actions as complete to prevent them from being handled on subsequent
+      // visits to about:welcome. Do not await getting the action to avoid
+      // blocking the thread.
+      window
+        .AWGetUnhandledCampaignAction?.()
+        .then(action => {
+          if (typeof action === "string") {
+            MultiStageUtils.handleCampaignAction(action, props.message_id);
+          }
+        })
+        .catch(error => {
+          console.error("Failed to get unhandled campaign action:", error);
+        });
+
+      const screenInitials = filteredScreens
+        .map(({ id }) => id?.split("_")[1]?.[0])
+        .join("");
+      // Send impression ping when respective screen first renders
+      // eslint-disable-next-line no-shadow
+      filteredScreens.forEach((screen, order) => {
+        if (index === order) {
+          const messageId = `${props.message_id}_${order}_${screen.id}_${screenInitials}`;
+
+          MultiStageUtils.sendImpressionTelemetry(messageId, {
+            screen_family: props.message_id,
+            screen_index: order,
+            screen_id: screen.id,
+            screen_initials: screenInitials,
+            ...getTileImpressionContext(screen.content?.tiles),
+          });
+
+          // Impression actions should be fired before recording the
+          // impression, so the check that ensures that actions run only once
+          // has an accurate count of how many impressions have actually occured
+          if (screen.content?.impression_action) {
+            MultiStageUtils.handleImpressionAction(
+              screen.content.impression_action,
+              messageId,
+              screen.id
+            );
+          }
+
+          window.AWAddScreenImpression?.(screen);
+        }
+      });
+
+      // Remember that a new screen has loaded for browser navigation
+      if (props.updateHistory && index > window.history.state) {
+        window.history.pushState(index, "");
+      }
+
+      // Remember the previous screen index so we can animate the transition
+      setPreviousOrder(index);
+    })();
+  }, [index, didMount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [flowParams, setFlowParams] = useState(null);
+  const { metricsFlowUri } = props;
+  useEffect(() => {
+    (async () => {
+      if (metricsFlowUri) {
+        setFlowParams(await MultiStageUtils.fetchFlowParams(metricsFlowUri));
+      }
+    })();
+  }, [metricsFlowUri]);
+
+  // Allow "in" style to render to actually transition towards regular state,
+  // which also makes using browser back/forward navigation skip transitions.
+  const [transition, setTransition] = useState(props.transitions ? "in" : "");
+  useEffect(() => {
+    if (transition === "in") {
+      // Don't clobber an "out" transition started in the meantime.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          setTransition(prev => (prev === "in" ? "" : prev))
+        )
+      );
+    }
+  }, [transition]);
+
+  const isCardStack = defaultScreens?.[0]?.content?.position === "card-stack";
+  const transitionOutTime = isCardStack
+    ? CARD_STACK_TRANSITION_OUT_TIME
+    : TRANSITION_OUT_TIME;
+
+  // Transition to next screen, opening about:home on last screen button CTA
+  const handleTransition = goBack => {
+    // Only handle transitioning out from a screen once.
+    if (transition === "out") {
+      return;
+    }
+
+    // The card stack plays a single exit animation on teardown, so finishing
+    // from its last screen would otherwise wait for that twice.
+    if (isCardStack && !goBack && index >= screens.length - 1) {
+      window.AWFinish();
+      return;
+    }
+
+    // Start transitioning things "out" immediately when moving forwards.
+    setTransition(props.transitions ? "out" : "");
+
+    // Actually move forwards after all transitions finish.
+    setTimeout(
+      () => {
+        if (goBack) {
+          setTransition(props.transitions ? "in" : "");
+          setScreenIndex(prevState => prevState - 1);
+        } else if (index < screens.length - 1) {
+          setTransition(props.transitions ? "in" : "");
+          setScreenIndex(prevState => prevState + 1);
+        } else {
+          window.AWFinish();
+        }
+      },
+      props.transitions ? transitionOutTime : 0
+    );
+  };
+
+  useEffect(() => {
+    // When about:welcome loads (on refresh or pressing back button
+    // from about:home), ensure history state usEffect runs before
+    // useEffect hook that send impression telemetry
+    setDidMount(true);
+
+    if (props.updateHistory) {
+      // Switch to the screen tracked in state (null for initial state)
+      // or last screen index if a user navigates by pressing back
+      // button from about:home
+      const handler = ({ state }) => {
+        if (transition === "out") {
+          return;
+        }
+        setTransition(props.transitions ? "out" : "");
+        setTimeout(
+          () => {
+            setTransition(props.transitions ? "in" : "");
+            setScreenIndex(Math.min(state, screens.length - 1));
+          },
+          props.transitions ? transitionOutTime : 0
+        );
+      };
+
+      // Handle page load, e.g., going back to about:welcome from about:home
+      const { state } = window.history;
+      if (state) {
+        setScreenIndex(Math.min(state, screens.length - 1));
+        setPreviousOrder(Math.min(state, screens.length - 1));
+      }
+
+      // Watch for browser back/forward button navigation events
+      window.addEventListener("popstate", handler);
+      return () => window.removeEventListener("popstate", handler);
+    }
+    // React calls a non-undefined return value on unmount, so `false` here
+    // throws when the message is torn down.
+    return undefined;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [multiSelects, setMultiSelects] = useState({});
+
+  // Save the active multi select state for each screen as an object keyed by
+  // screen id. Each screen id has an array containing checkbox ids used in
+  // handleAction to update MULTI_ACTION data. This allows us to remember the
+  // state of each screen's multi select checkboxes when navigating back and
+  // forth between screens, while also allowing a message to have more than one
+  // multi select screen.
+  const [activeMultiSelects, setActiveMultiSelects] = useState({});
+
+  // Save the active single select state for each screen as an object keyed
+  // by screen id. Similar to above, this allows us to remember the state of
+  // each screen's single select picker when navigating back and forth between
+  // screens, and allows us to have multiple single selects on a screen.
+  const [activeSingleSelectSelections, setActiveSingleSelectSelections] =
+    useState({});
+
+  // Save textarea inputs for each screen as an object keyed by screen id. It's
+  // structured like this: { screenId: { textareaId: { value, isValid } } }
+  const [textInputs, setTextInputs] = useState({});
+
+  // Track whether each screen has had at least one successful pin, keyed by
+  // screen id. This is a boolean (there is no "unpin"), used to gate a
+  // primary button with `disabled: "hasPinnedSite"`.
+  const [pinnedSites, setPinnedSites] = useState({});
+
+  // Whether animated backgrounds/illustrations are paused for this session.
+  // Defaults to paused when the user has prefers-reduced-motion: reduce set,
+  // so we never autoplay motion for those users. The toggle stays consistent
+  // among screens once the user interacts with it, and is saved to a pref so
+  // it carries across onboarding surfaces (e.g. Spotlight -> about:welcome).
+  const [animationsPaused, setAnimationsPaused] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false
+  );
+  useEffect(() => {
+    (async () => {
+      const saved = await window.AWGetAnimationsPaused?.();
+      if (typeof saved === "boolean") {
+        setAnimationsPaused(saved);
+      }
+    })();
+    const onPausedChanged = event => setAnimationsPaused(!!event.detail);
+    window.addEventListener("AWAnimationsPausedChanged", onPausedChanged);
+    return () =>
+      window.removeEventListener("AWAnimationsPausedChanged", onPausedChanged);
+  }, []);
+  const toggleAnimationsPaused = () => {
+    const paused = !animationsPaused;
+    setAnimationsPaused(paused);
+    window.AWSetAnimationsPaused?.(paused);
+  };
+
+  // Get the active theme so the rendering code can make it selected
+  // by default.
+  const [activeTheme, setActiveTheme] = useState(null);
+  const [initialTheme, setInitialTheme] = useState(null);
+  useEffect(() => {
+    (async () => {
+      let theme = await window.AWGetSelectedTheme();
+      setInitialTheme(theme);
+      setActiveTheme(theme);
+    })();
+  }, []);
+
+  const [activeThemeId, setActiveThemeId] = useState(null);
+  useEffect(() => {
+    let mounted = true;
+    const refreshActiveThemeId = async () => {
+      let themeId = await window.AWGetActiveThemeId?.();
+      if (mounted) {
+        setActiveThemeId(themeId);
+      }
+    };
+    refreshActiveThemeId();
+    window.addEventListener("LightweightTheme:Set", refreshActiveThemeId);
+    return () => {
+      mounted = false;
+      window.removeEventListener("LightweightTheme:Set", refreshActiveThemeId);
+    };
+  }, []);
+
+  const { negotiatedLanguage, langPackInstallPhase, languageFilteredScreens } =
+    useLanguageSwitcher(
+      props.appAndSystemLocaleInfo,
+      screens,
+      index,
+      setScreenIndex
+    );
+
+  useEffect(() => {
+    setScreens(languageFilteredScreens);
+  }, [languageFilteredScreens]);
+
+  const [installedAddons, setInstalledAddons] = useState(null);
+  useEffect(() => {
+    (async () => {
+      let addons = await window.AWGetInstalledAddons();
+      setInstalledAddons(addons);
+    })();
+  }, [index]);
+
+  // Do not render anything until the first filtering pass completes if gating
+  // initial paint is enabled.
+  if (gateInitialPaint && !ready) {
+    return null;
+  }
+
+  return (
+    <React.Fragment>
+      <div
+        className={`outer-wrapper onboardingContainer proton transition-${transition}`}
+        style={props.backdrop ? { background: props.backdrop } : {}}
+      >
+        {screens.map((currentScreen, order) => {
+          const isFirstScreen = currentScreen === screens[0];
+          const isLastScreen = currentScreen === screens[screens.length - 1];
+          const totalNumberOfScreens = screens.length;
+          const isSingleScreen = totalNumberOfScreens === 1;
+
+          const setActiveMultiSelect = (valueOrFn, multiSelectId) => {
+            setActiveMultiSelects(prevState => {
+              const currentScreenSelections = prevState[currentScreen.id] || {};
+
+              return {
+                ...prevState,
+                [currentScreen.id]: {
+                  ...currentScreenSelections,
+                  [multiSelectId]:
+                    typeof valueOrFn === "function"
+                      ? valueOrFn(currentScreenSelections[multiSelectId])
+                      : valueOrFn,
+                },
+              };
+            });
+          };
+
+          const setScreenMultiSelects = (valueOrFn, multiSelectId) => {
+            setMultiSelects(prevState => {
+              const currentMultiSelects = prevState[currentScreen.id] || {};
+
+              return {
+                ...prevState,
+                [currentScreen.id]: {
+                  ...currentMultiSelects,
+                  [multiSelectId]:
+                    typeof valueOrFn === "function"
+                      ? valueOrFn(currentMultiSelects[multiSelectId])
+                      : valueOrFn,
+                },
+              };
+            });
+          };
+
+          const setActiveSingleSelectSelection = (
+            valueOrFn,
+            singleSelectId
+          ) => {
+            setActiveSingleSelectSelections(prevState => {
+              const currentScreenSelections = prevState[currentScreen.id] || {};
+
+              return {
+                ...prevState,
+                [currentScreen.id]: {
+                  ...currentScreenSelections,
+                  [singleSelectId]:
+                    typeof valueOrFn === "function"
+                      ? valueOrFn(prevState[currentScreen.id])
+                      : valueOrFn,
+                },
+              };
+            });
+          };
+
+          const setPinnedSite = () => {
+            setPinnedSites(prevState => ({
+              ...prevState,
+              [currentScreen.id]: true,
+            }));
+          };
+
+          const setTextInput = (value, inputId) => {
+            setTextInputs(prevState => {
+              const currentScreenInputs = prevState[currentScreen.id] || {};
+
+              return {
+                ...prevState,
+                [currentScreen.id]: {
+                  ...currentScreenInputs,
+                  [inputId]: value,
+                },
+              };
+            });
+          };
+
+          return index === order ? (
+            <WelcomeScreen
+              key={currentScreen.id + order}
+              id={currentScreen.id}
+              totalNumberOfScreens={totalNumberOfScreens}
+              isFirstScreen={isFirstScreen}
+              isLastScreen={isLastScreen}
+              isSingleScreen={isSingleScreen}
+              order={order}
+              previousOrder={previousOrder}
+              content={currentScreen.content}
+              navigate={handleTransition}
+              autoAdvance={currentScreen.auto_advance}
+              autoDismiss={currentScreen.auto_dismiss}
+              advanceOnExperimentLoad={currentScreen.advance_on_experiment_load}
+              messageId={`${props.message_id}_${order}_${currentScreen.id}`}
+              UTMTerm={props.utm_term}
+              flowParams={flowParams}
+              activeTheme={activeTheme}
+              activeThemeId={activeThemeId}
+              initialTheme={initialTheme}
+              setActiveTheme={setActiveTheme}
+              setInitialTheme={setInitialTheme}
+              screenMultiSelects={multiSelects[currentScreen.id]}
+              setScreenMultiSelects={setScreenMultiSelects}
+              activeMultiSelect={activeMultiSelects[currentScreen.id]}
+              setActiveMultiSelect={setActiveMultiSelect}
+              activeSingleSelectSelections={
+                activeSingleSelectSelections[currentScreen.id]
+              }
+              setActiveSingleSelectSelection={setActiveSingleSelectSelection}
+              textInputs={textInputs[currentScreen.id]}
+              setTextInput={setTextInput}
+              pinnedSites={pinnedSites[currentScreen.id]}
+              setPinnedSite={setPinnedSite}
+              contentToggleChecked={contentToggleChecked}
+              setContentToggleChecked={setContentToggleChecked}
+              negotiatedLanguage={negotiatedLanguage}
+              langPackInstallPhase={langPackInstallPhase}
+              forceHideStepsIndicator={currentScreen.force_hide_steps_indicator}
+              ariaRole={props.ariaRole}
+              requireAction={props.requireAction}
+              aboveButtonStepsIndicator={
+                currentScreen.above_button_steps_indicator
+              }
+              installedAddons={installedAddons}
+              setInstalledAddons={setInstalledAddons}
+              addonId={props.addonId}
+              addonType={props.addonType}
+              addonName={props.addonName}
+              addonURL={props.addonURL}
+              addonIconURL={props.addonIconURL}
+              themeScreenshots={props.themeScreenshots}
+              isRtamo={currentScreen.content.isRtamo}
+              animationsPaused={animationsPaused}
+              toggleAnimationsPaused={toggleAnimationsPaused}
+            />
+          ) : null;
+        })}
+      </div>
+    </React.Fragment>
+  );
+};
