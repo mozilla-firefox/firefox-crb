@@ -39,6 +39,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AutoTabGrouping:
     // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
     "moz-src:///browser/components/aiwindow/ui/modules/AutoTabGrouping.sys.mjs",
+  BackupService:
+    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+    "moz-src:///browser/components/backup/BackupService.sys.mjs",
   CustomIconManager:
     // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
     "moz-src:///browser/components/shell/CustomIconManager.sys.mjs",
@@ -822,6 +825,28 @@ export const SpecialMessageActions = {
     lazy.PushNotificationHelper.setEnabled(value);
   },
 
+  /**
+   * Turns scheduled backups on or off on the user's behalf. Turning them on
+   * saves backups to the user's Documents folder by default, as long as
+   * scheduled backups are not already enabled.
+   *
+   * @param {boolean} enabled Whether scheduled backups should be enabled.
+   * @param {string} [messageId] The ID of the message that toggled backups.
+   */
+  async setScheduledBackups(enabled, messageId) {
+    const bs = lazy.BackupService.get();
+    if (enabled && !bs.state.scheduledBackupsEnabled) {
+      const docsDir = lazy.BackupService.docsDirFolderPath;
+      if (!docsDir) {
+        throw new Error("Could not find the Documents folder for backups.");
+      }
+      await bs.setParentDirPath(docsDir.path);
+    } else {
+      await bs.cleanupBackupFiles();
+    }
+    bs.setScheduledBackups(enabled, messageId);
+  },
+
   async createAndOpenProfile() {
     await lazy.SelectableProfileService.createNewProfile(
       true,
@@ -1072,6 +1097,12 @@ export const SpecialMessageActions = {
         break;
       case "DISABLE_CLOSED_BROWSER_NOTIFICATIONS":
         this.setClosedBrowserNotifications(false);
+        break;
+      case "ENABLE_SCHEDULED_BACKUPS":
+        await this.setScheduledBackups(true, action.data.messageId);
+        break;
+      case "DISABLE_SCHEDULED_BACKUPS":
+        await this.setScheduledBackups(false, action.data.messageId);
         break;
       case "CREATE_GROUP_FROM_CURRENT_TAB": {
         let tab =
