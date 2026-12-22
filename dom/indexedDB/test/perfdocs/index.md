@@ -65,8 +65,8 @@
 
 - Generated files:
 
-  - Run `./mach lint --warnings --outgoing --fix` to regenerate the documentation and task files, and warn about omissions
-  - Running `./mach perfdocs --generate` may also be needed
+  - Run `./mach perfdocs --generate` to regenerate the documentation
+  - Run `./mach lint --warnings --outgoing` to warn about omissions
 
 - Testing:
 
