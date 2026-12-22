@@ -27,6 +27,20 @@ describe("Smartbar inline mentions", () => {
     await waitForSmartbarEditor(browser);
   });
 
+  // New Tab defaults to search, but mentions only make sense in chat.
+  it("switches New Tab to chat while picking and after inserting a mention", async () => {
+    await waitForSmartbarAction(browser, "search");
+
+    await typeInSmartbar(browser, "@");
+    await waitForPanelOpen(browser);
+    await waitForSmartbarAction(browser, "chat");
+
+    await selectFirstMentionPanelItem(browser);
+    await waitForMentionInserted(browser);
+    await typeInSmartbar(browser, " summarize this");
+    await waitForSmartbarAction(browser, "chat");
+  });
+
   it("opens after typing @ without leading text", async () => {
     const mentionsOpen = waitForPanelOpen(browser);
 
