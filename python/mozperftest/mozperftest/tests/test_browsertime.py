@@ -250,6 +250,72 @@ def test_browser_desktop(*mocked):
     "mozperftest.test.browsertime.runner.BrowsertimeRunner._setup_node_packages",
     new=lambda x, y: None,
 )
+@mock.patch(
+    "mozperftest.system.versionproducer.VersionProducer.run",
+    new=lambda self, metadata: metadata,
+)
+def test_browser_desktop_chrome(*mocked):
+    mach_cmd, metadata, env = get_running_env(
+        app="chrome",
+        binary="/fake/chrome",
+        browsertime_iterations=1,
+        tests=[EXAMPLE_TEST],
+        browsertime_no_window_recorder=False,
+        browsertime_viewport_size="1234x567",
+    )
+    browser = env.layers[TEST]
+    sys = env.layers[SYSTEM]
+
+    try:
+        with sys as s, browser as b, silence():
+            b(s(metadata))
+    finally:
+        shutil.rmtree(mach_cmd._mach_context.state_dir)
+
+    cmd = " ".join(mach_cmd.run_process.call_args[0][0])
+    assert "-b chrome" in cmd
+    assert "-b firefox" not in cmd
+    assert "--firefox.binaryPath" not in cmd
+
+
+@mock.patch("mozperftest.test.browsertime.runner.install_package")
+@mock.patch(
+    "mozperftest.test.noderunner.NodeRunner.verify_node_install", new=lambda x: True
+)
+@mock.patch("mozbuild.artifact_cache.ArtifactCache.fetch", new=fetch)
+@mock.patch(
+    "mozperftest.test.browsertime.runner.BrowsertimeRunner._setup_node_packages",
+    new=lambda x, y: None,
+)
+def test_browser_desktop_mismatched_browser(*mocked):
+    mach_cmd, metadata, env = get_running_env(
+        app="firefox",
+        browsertime_iterations=1,
+        browsertime_extra_options="browser=chrome",
+        tests=[EXAMPLE_TEST],
+        browsertime_no_window_recorder=False,
+        browsertime_viewport_size="1234x567",
+    )
+    browser = env.layers[TEST]
+    sys = env.layers[SYSTEM]
+
+    try:
+        with pytest.raises(ValueError, match="labelled as the wrong browser"):
+            with sys as s, browser as b, silence():
+                b(s(metadata))
+    finally:
+        shutil.rmtree(mach_cmd._mach_context.state_dir)
+
+
+@mock.patch("mozperftest.test.browsertime.runner.install_package")
+@mock.patch(
+    "mozperftest.test.noderunner.NodeRunner.verify_node_install", new=lambda x: True
+)
+@mock.patch("mozbuild.artifact_cache.ArtifactCache.fetch", new=fetch)
+@mock.patch(
+    "mozperftest.test.browsertime.runner.BrowsertimeRunner._setup_node_packages",
+    new=lambda x, y: None,
+)
 def test_existing_results(*mocked):
     mach_cmd, metadata, env = get_running_env(
         browsertime_existing_results="/some/path",

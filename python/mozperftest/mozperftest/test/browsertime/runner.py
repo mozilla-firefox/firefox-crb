@@ -10,7 +10,13 @@ from pathlib import Path
 
 from mozperftest.test.browsertime.visualtools import get_dependencies, xvfb
 from mozperftest.test.noderunner import NodeRunner
-from mozperftest.utils import ON_TRY, get_output_dir, install_package
+from mozperftest.utils import (
+    CHROME_DESKTOP_APPS,
+    DESKTOP_APPS,
+    ON_TRY,
+    get_output_dir,
+    install_package,
+)
 
 
 def matches(args, *flags):
@@ -272,9 +278,19 @@ class BrowsertimeRunner(NodeRunner):
         # difficult to interpret type errors.
         extra_args = []
 
-        # Default to Firefox.  Override with `-b ...` or `--browser=...`.
-        if not matches(args, "-b", "--browser"):
-            extra_args.extend(("-b", "firefox"))
+        # Run the browser that --app names, as the results are labelled with it.
+        # An explicit `-b ...` or `--browser=...` must agree with a desktop --app.
+        app = self.get_arg("app")
+        app_browser = "chrome" if app in CHROME_DESKTOP_APPS else "firefox"
+        browser = extract_browser_name(args)
+        if browser is None:
+            browser = app_browser
+            extra_args.extend(("-b", browser))
+        elif app in DESKTOP_APPS and browser != app_browser:
+            raise ValueError(
+                f"--app {app} doesn't match the browsertime browser {browser!r}, "
+                "so the results would be labelled as the wrong browser"
+            )
 
         # Default to not collect HAR.  Override with `--skipHar=false`.
         if not matches(args, "--har", "--skipHar", "--gzipHar"):
@@ -298,7 +314,7 @@ class BrowsertimeRunner(NodeRunner):
                     "--firefox.beta",
                     "--firefox.developer",
                 )
-                and extract_browser_name(args) != "chrome"
+                and browser != "chrome"
             ):
                 extra_args.extend(("--firefox.binaryPath", self.get_binary_path()))
 
