@@ -7,35 +7,65 @@
 const { readFileSync } = require("fs");
 
 /**
- * Creates a mock of the platform Localization class, reading en-US FTL files
- * from the source tree.
+ * Creates a FluentBundle with the en-US FTL files from the source tree.
  *
  * @param {object} fluentBundle
  *        The @fluent/bundle module, which must be required from the test suite
  *        folder, as this file doesn't have access to its node_modules.
+ * @param {string[]} resourceIds
+ *        e.g. "devtools/shared/foo.ftl" for
+ *        "devtools/shared/locales/en-US/foo.ftl".
+ * @return {FluentBundle}
+ */
+function createSourceBundle({ FluentBundle, FluentResource }, resourceIds) {
+  // Gecko doesn't insert bidi isolation marks around placeables.
+  const bundle = new FluentBundle("en-US", { useIsolating: false });
+  for (const resourceId of resourceIds) {
+    const index = resourceId.lastIndexOf("/");
+    const sourcePath = `${resourceId.substring(0, index)}/locales/en-US${resourceId.substring(index)}`;
+    let filePath;
+    try {
+      // devtools/ paths are mapped to the source tree by the Jest config.
+      filePath = require.resolve(sourcePath);
+    } catch (e) {
+      continue;
+    }
+    bundle.addResource(
+      new FluentResource(readFileSync(filePath, { encoding: "utf8" }))
+    );
+  }
+  return bundle;
+}
+
+/**
+ * Creates a ReactLocalization with the en-US FTL files from the source tree,
+ * to test that components render the actual translations.
+ *
+ * @param {object} fluentBundle
+ *        See createSourceBundle.
+ * @param {string[]} resourceIds
+ * @return {ReactLocalization}
+ */
+function createSourceReactLocalization(fluentBundle, resourceIds) {
+  const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
+  return new FluentReact.ReactLocalization([
+    createSourceBundle(fluentBundle, resourceIds),
+  ]);
+}
+
+/**
+ * Creates a mock of the platform Localization class, reading en-US FTL files
+ * from the source tree.
+ *
+ * @param {object} fluentBundle
+ *        See createSourceBundle.
  * @return {Function}
  *         The Localization class.
  */
-function createLocalizationMock({ FluentBundle, FluentResource }) {
+function createLocalizationMock(fluentBundle) {
   return class Localization {
     constructor(resourceIds) {
-      // Gecko doesn't insert bidi isolation marks around placeables.
-      this.bundle = new FluentBundle("en-US", { useIsolating: false });
-      for (const resourceId of resourceIds) {
-        // e.g. "devtools/shared/foo.ftl" -> "devtools/shared/locales/en-US/foo.ftl"
-        const index = resourceId.lastIndexOf("/");
-        const sourcePath = `${resourceId.substring(0, index)}/locales/en-US${resourceId.substring(index)}`;
-        let filePath;
-        try {
-          // devtools/ paths are mapped to the source tree by the Jest config.
-          filePath = require.resolve(sourcePath);
-        } catch (e) {
-          continue;
-        }
-        this.bundle.addResource(
-          new FluentResource(readFileSync(filePath, { encoding: "utf8" }))
-        );
-      }
+      this.bundle = createSourceBundle(fluentBundle, resourceIds);
     }
 
     formatValueSync(id, args) {
@@ -68,4 +98,4 @@ function createLocalizationMock({ FluentBundle, FluentResource }) {
   };
 }
 
-module.exports = { createLocalizationMock };
+module.exports = { createLocalizationMock, createSourceReactLocalization };
