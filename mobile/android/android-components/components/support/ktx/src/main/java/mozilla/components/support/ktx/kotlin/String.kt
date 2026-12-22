@@ -56,7 +56,7 @@ private const val SPACE = " "
 private const val UNDERSCORE = "_"
 
 /**
- * Shortens URLs to be more user friendly.
+ * Shortens URLs to be more user friendly, and [trimmed].
  *
  * The algorithm used to generate these strings is a combination of FF desktop 'top sites', feedback from the security
  * team, and documentation regarding url elision. See StringTest.kt for details.
@@ -64,11 +64,12 @@ private const val UNDERSCORE = "_"
  * This method is complex because URLs have a lot of edge cases. Be sure to thoroughly unit test any changes you make to
  * it.
  */
-// Unused Parameter: We may resume stripping eTLD, depending on conversations between security and UX
+fun String.toShortUrl(): String = shortenUrl().trimmed()
+
 // Return count: This is a complex method, but it would not be more understandable if broken up
 // ComplexCondition: Breaking out the complex condition would make this logic harder to follow
-@Suppress("UNUSED_PARAMETER", "ReturnCount", "ComplexCondition")
-fun String.toShortUrl(publicSuffixList: PublicSuffixList): String {
+@Suppress("ReturnCount", "ComplexCondition")
+private fun String.shortenUrl(): String {
     val inputString = this
     val uri = inputString.toUri()
 

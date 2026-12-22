@@ -291,7 +291,7 @@ class HistoryMetadataGroupFragment :
         val historyItem = historyItems.first()
         return String.format(
             requireContext().getString(R.string.history_delete_single_item_snackbar),
-            historyItem.url.toShortUrl(requireComponents.publicSuffixList),
+            historyItem.url.toShortUrl(),
         )
     }
 

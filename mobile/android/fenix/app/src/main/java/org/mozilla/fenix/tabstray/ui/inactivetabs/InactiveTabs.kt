@@ -49,10 +49,10 @@ import mozilla.components.compose.base.cfr.CFRTooltip
 import mozilla.components.compose.base.cfr.IndicatorDirection
 import mozilla.components.compose.base.cfr.rememberCFRPositionProvider
 import mozilla.components.compose.base.cfr.rememberCFRState
+import mozilla.components.support.ktx.kotlin.toShortUrl
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.compose.list.ExpandableListHeader
-import org.mozilla.fenix.ext.toShortUrl
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.data.createTab
 import org.mozilla.fenix.tabstray.ui.tabitems.BasicTabListItem

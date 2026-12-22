@@ -9,9 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Calendar
 import java.util.Calendar.MILLISECOND
 import kotlin.test.assertNotNull
-import mozilla.components.lib.publicsuffixlist.PublicSuffixList
+import mozilla.components.support.base.utils.MAX_URI_LENGTH
 import mozilla.components.support.ktx.helpers.ShadowInetAddresses
-import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -29,8 +28,6 @@ const val IDN = "台灣"
 @RunWith(AndroidJUnit4::class)
 @Config(shadows = [ShadowInetAddresses::class])
 class StringTest {
-
-    private val publicSuffixList = PublicSuffixList(testContext)
 
     @Test
     fun isUrl() {
@@ -516,6 +513,11 @@ class StringTest {
     }
 
     @Test
+    fun `toShortUrl trims extremely long strings`() {
+        assertEquals(MAX_URI_LENGTH, "a".repeat(MAX_URI_LENGTH + 1).shortened().length)
+    }
+
+    @Test
     fun `eTLDs should not be dropped`() {
         // See https://bugzilla.mozilla.org/show_bug.cgi?id=1554984#c11
         "http://mozfreddyb.github.io/" shortenedShouldBecome "mozfreddyb.github.io"
@@ -823,7 +825,7 @@ class StringTest {
         assertEquals(expect, this.shortened())
     }
 
-    private fun String.shortened() = this.toShortUrl(publicSuffixList)
+    private fun String.shortened() = this.toShortUrl()
 }
 
 private const val ICON_PX = 32
