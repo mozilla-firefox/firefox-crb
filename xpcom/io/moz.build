@@ -91,6 +91,7 @@ EXPORTS += [
 EXPORTS.mozilla += [
     "AsyncPlatformPipes.h",
     "Base64.h",
+    "FileHydration.h",
     "FilePreferences.h",
     "FixedBufferOutputStream.h",
     "Hex.h",
@@ -113,6 +114,7 @@ UNIFIED_SOURCES += [
     "Base64.cpp",
     "crc32c.c",
     "FileDescriptorFile.cpp",
+    "FileHydration.cpp",
     "FilePreferences.cpp",
     "FixedBufferOutputStream.cpp",
     "Hex.cpp",
