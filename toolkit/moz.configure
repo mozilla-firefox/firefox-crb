@@ -4247,10 +4247,18 @@ include("../build/moz.configure/update-programs.configure")
 
 # Per-format extra args passed to mozbuild.action.package
 # ==============================================================
+option(
+    env="MOZ_PACKAGE_FAST_COMPRESSION",
+    help="Compress the package faster, at the cost of its size. Only for builds "
+    "that aren't distributed to users",
+)
+
+
 @depends(
     moz_pkg_format,
     toolkit,
     enable_profile_use,
+    "MOZ_PACKAGE_FAST_COMPRESSION",
     mac_bundle_name,
     moz_branding_directory,
     moz_app_displayname,
@@ -4262,6 +4270,7 @@ def moz_package_extra_args(
     pkg_format,
     toolkit,
     profile_use,
+    fast_compression,
     macbundle_name,
     branding_dir,
     app_displayname,
@@ -4270,8 +4279,11 @@ def moz_package_extra_args(
     args = []
     # For non-shippable builds, we would rather finish the build sooner
     # than have optimal compression.
-    if pkg_format == "XZ" and profile_use:
-        args.append("--strong-compression")
+    if pkg_format == "XZ":
+        if profile_use:
+            args.append("--strong-compression")
+        elif fast_compression:
+            args.append("--fast-compression")
     if pkg_format == "BZ2" and toolkit == "cocoa":
         args += ["--app-name", macbundle_name]
     if pkg_format == "DMG" and branding_dir:

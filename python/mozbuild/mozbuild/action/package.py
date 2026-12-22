@@ -91,7 +91,9 @@ def main(argv):
     parser.add_argument("--basename", required=True)
     parser.add_argument("--tar", default="tar")
     parser.add_argument("--app-name", default=None)
-    parser.add_argument("--strong-compression", action="store_true")
+    compression = parser.add_mutually_exclusive_group()
+    compression.add_argument("--strong-compression", action="store_true")
+    compression.add_argument("--fast-compression", action="store_true")
     parser.add_argument("--dsstore", default=None)
     parser.add_argument("--background", default=None)
     parser.add_argument("--icon", default=None)
@@ -117,6 +119,8 @@ def main(argv):
         xz_argv = ["xz", "--compress", "--stdout", "--threads=0"]
         if args.strong_compression:
             xz_argv += ["-9", "--extreme"]
+        elif args.fast_compression:
+            xz_argv.append("-2")
         return _run_tar_pipeline(args.tar, cwd, [args.pkg_dir], output, xz_argv)
     if args.format == "BZ2":
         if args.app_name:

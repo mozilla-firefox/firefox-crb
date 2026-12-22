@@ -21,6 +21,7 @@ linux64-base-toolchains/opt:
     worker:
         max-run-time: 7200
         env:
+            MOZ_PACKAGE_FAST_COMPRESSION: "1"
             PERFHERDER_EXTRA_OPTIONS: base-toolchains
             FORCE_GCC: '1'
     mozconfig:
@@ -64,6 +65,7 @@ linux64-base-toolchains/debug:
     worker:
         max-run-time: 7200
         env:
+            MOZ_PACKAGE_FAST_COMPRESSION: "1"
             PERFHERDER_EXTRA_OPTIONS: base-toolchains
             FORCE_GCC: '1'
     mozconfig:
@@ -107,6 +109,7 @@ linux64-base-toolchains-clang/opt:
     worker:
         max-run-time: 7200
         env:
+            MOZ_PACKAGE_FAST_COMPRESSION: "1"
             PERFHERDER_EXTRA_OPTIONS: base-toolchains-clang
             DISABLE_CLANG_PLUGIN: '1'
     mozconfig:
@@ -149,6 +152,7 @@ linux64-base-toolchains-clang/debug:
     worker:
         max-run-time: 5400
         env:
+            MOZ_PACKAGE_FAST_COMPRESSION: "1"
             PERFHERDER_EXTRA_OPTIONS: base-toolchains-clang
             DISABLE_CLANG_PLUGIN: '1'
     mozconfig:
