@@ -1,7 +1,6 @@
 // Preference file for the reftest harness.
 /* globals user_pref */
 user_pref("app.update.staging.enabled", false);
-user_pref("browser.safebrowsing.blockedURIs.enabled", false);
 user_pref("browser.safebrowsing.downloads.enabled", false);
 user_pref("browser.safebrowsing.downloads.remote.url", "http://127.0.0.1/safebrowsing-dummy/gethash");
 user_pref("browser.safebrowsing.malware.enabled", false);

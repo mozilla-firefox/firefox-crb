@@ -945,7 +945,7 @@ nsresult LookupCacheV2::ClearLegacyFile() {
 nsCString LookupCacheV2::GetPrefixSetSuffix() const { return ".vlpset"_ns; }
 
 // Support creating built-in entries for phsihing, malware, unwanted, harmful,
-// tracking/tracking exceptionlist and flash block tables.
+// tracking/tracking exceptionlist tables.
 //
 nsresult LookupCacheV2::LoadMozEntries() {
   // We already have the entries, return
@@ -974,9 +974,6 @@ nsresult LookupCacheV2::LoadMozEntries() {
   } else if (mTableName.EqualsLiteral("moztest-trackwhite-simple")) {
     // Entries for tracking entitylist table
     entries.AppendElement("itisatrap.org/?resource=itisatracker.org"_ns);
-  } else if (mTableName.EqualsLiteral("moztest-block-simple")) {
-    // Entries for flash block table
-    entries.AppendElement("itisatrap.org/firefox/blocked.html"_ns);
   } else {
     MOZ_ASSERT_UNREACHABLE();
   }

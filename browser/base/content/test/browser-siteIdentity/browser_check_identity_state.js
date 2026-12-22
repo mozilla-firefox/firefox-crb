@@ -599,9 +599,6 @@ add_task(async function test_about_blocked() {
   // eslint-disable-next-line sdl/no-insecure-url
   let url = "http://www.itisatrap.org/firefox/its-an-attack.html";
   let oldTab = await loadNewTab("about:robots");
-  await SpecialPowers.pushPrefEnv({
-    set: [["urlclassifier.blockedTable", "moztest-block-simple"]],
-  });
   let newTab = BrowserTestUtils.addTab(gBrowser);
   gBrowser.selectedTab = newTab;
 
@@ -626,8 +623,6 @@ add_task(async function test_about_blocked() {
 
   gBrowser.removeTab(newTab);
   gBrowser.removeTab(oldTab);
-
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_no_cert_error_security_connection_bg() {

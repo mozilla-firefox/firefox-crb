@@ -43,7 +43,6 @@ Services.prefs.setIntPref("urlclassifier.gethashnoise", 0);
 
 // Enable malware/phishing checking for tests
 Services.prefs.setBoolPref("browser.safebrowsing.malware.enabled", true);
-Services.prefs.setBoolPref("browser.safebrowsing.blockedURIs.enabled", true);
 Services.prefs.setBoolPref("browser.safebrowsing.phishing.enabled", true);
 Services.prefs.setBoolPref(
   "browser.safebrowsing.provider.test.disableBackoff",
@@ -56,7 +55,6 @@ Services.prefs.setCharPref(
   "urlclassifier.malwareTable",
   "test-harmful-simple,test-malware-simple,test-unwanted-simple"
 );
-Services.prefs.setCharPref("urlclassifier.blockedTable", "test-block-simple");
 Services.prefs.setCharPref("urlclassifier.trackingTable", "test-track-simple");
 Services.prefs.setCharPref(
   "urlclassifier.trackingWhitelistTable",

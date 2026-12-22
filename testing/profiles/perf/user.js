@@ -13,7 +13,6 @@ user_pref("browser.newtabpage.activity-stream.telemetry", false);
 // Don't load or render cfrs by default
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
-user_pref("browser.safebrowsing.blockedURIs.enabled", false);
 user_pref("browser.safebrowsing.downloads.enabled", false);
 user_pref("browser.safebrowsing.downloads.remote.url", "http://127.0.0.1/safebrowsing-dummy/downloads");
 user_pref("browser.safebrowsing.malware.enabled", false);

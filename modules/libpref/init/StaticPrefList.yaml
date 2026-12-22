@@ -1977,12 +1977,6 @@
   mirror: always
   rust: true
 
-# Blocked plugin content
-- name: browser.safebrowsing.blockedURIs.enabled
-  type: bool
-  value: true
-  mirror: always
-
 # Malware protection
 - name: browser.safebrowsing.malware.enabled
   type: bool

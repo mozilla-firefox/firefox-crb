@@ -18,15 +18,12 @@ TEST(UrlClassifierTable, ResponseCode)
   TestResponseCode("test-malware-simple", NS_ERROR_MALWARE_URI);
   TestResponseCode("goog-phish-shavar,test-malware-simple",
                    NS_ERROR_MALWARE_URI);
-  TestResponseCode(
-      "test-malware-simple,mozstd-track-digest256,mozplugin-block-digest256",
-      NS_ERROR_MALWARE_URI);
+  TestResponseCode("test-malware-simple,mozstd-track-digest256",
+                   NS_ERROR_MALWARE_URI);
 
   // phish URIs.
   TestResponseCode("goog-phish-shavar", NS_ERROR_PHISHING_URI);
   TestResponseCode("test-phish-simple", NS_ERROR_PHISHING_URI);
-  TestResponseCode("test-phish-simple,mozplugin-block-digest256",
-                   NS_ERROR_PHISHING_URI);
   TestResponseCode(
       "mozstd-track-digest256,test-phish-simple,goog-unwanted-shavar",
       NS_ERROR_PHISHING_URI);
@@ -36,20 +33,12 @@ TEST(UrlClassifierTable, ResponseCode)
   TestResponseCode("test-unwanted-simple", NS_ERROR_UNWANTED_URI);
   TestResponseCode("mozplugin-unwanted-digest256,mozfull-track-digest256",
                    NS_ERROR_UNWANTED_URI);
-  TestResponseCode(
-      "test-block-simple,mozfull-track-digest256,test-unwanted-simple",
-      NS_ERROR_UNWANTED_URI);
+  TestResponseCode("mozfull-track-digest256,test-unwanted-simple",
+                   NS_ERROR_UNWANTED_URI);
 
   // track URIs.
   TestResponseCode("test-track-simple", NS_ERROR_TRACKING_URI);
   TestResponseCode("mozstd-track-digest256", NS_ERROR_TRACKING_URI);
-  TestResponseCode("test-block-simple,mozstd-track-digest256",
-                   NS_ERROR_TRACKING_URI);
-
-  // block URIs
-  TestResponseCode("test-block-simple", NS_ERROR_BLOCKED_URI);
-  TestResponseCode("mozplugin-block-digest256", NS_ERROR_BLOCKED_URI);
-  TestResponseCode("mozplugin2-block-digest256", NS_ERROR_BLOCKED_URI);
 
   TestResponseCode("test-trackwhite-simple", NS_OK);
   TestResponseCode("mozstd-trackwhite-digest256", NS_OK);

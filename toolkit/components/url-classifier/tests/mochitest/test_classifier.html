@@ -23,9 +23,6 @@ var testData = [
   { url: "unwanted.mochi.test/",
     db: "test-unwanted-simple",
   },
-  { url: "blocked.mochi.test/",
-    db: "test-block-simple",
-  },
   { url: "harmful.mochi.test/",
     db: "test-harmful-simple",
   },
@@ -59,10 +56,6 @@ var testURLs = [
     table: "test-harmful-simple",
     result: Cr.NS_ERROR_HARMFUL_URI,
   },
-  { url: "http://blocked.mochi.test",
-    table: "test-block-simple",
-    result: Cr.NS_ERROR_BLOCKED_URI,
-  },
 ];
 
 function loadTestFrame() {
@@ -91,7 +84,7 @@ function testService() {
         return;
       }
       let test = testURLs.shift();
-      let tables = "test-malware-simple,test-unwanted-simple,test-phish-simple,test-block-simple,test-harmful-simple";
+      let tables = "test-malware-simple,test-unwanted-simple,test-phish-simple,test-harmful-simple";
       let uri = SpecialPowers.Services.io.newURI(test.url);
       let prin = SpecialPowers.Services.scriptSecurityManager.createContentPrincipal(uri, {});
       SpecialPowers.doUrlClassify(prin, function(errorCode) {
@@ -116,11 +109,9 @@ function testService() {
 
 SpecialPowers.pushPrefEnv(
   {"set": [["urlclassifier.malwareTable", "test-malware-simple,test-unwanted-simple,test-harmful-simple"],
-           ["urlclassifier.blockedTable", "test-block-simple"],
            ["urlclassifier.phishTable", "test-phish-simple"],
            ["browser.safebrowsing.phishing.enabled", true],
            ["browser.safebrowsing.malware.enabled", true],
-           ["browser.safebrowsing.blockedURIs.enabled", true],
            ["browser.safebrowsing.debug", true]]},
   function() {
     classifierHelper.waitForInit()

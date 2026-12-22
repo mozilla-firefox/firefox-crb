@@ -20,7 +20,6 @@ class TestSafeBrowsingInitialDownload(MarionetteTestCase):
     ]
 
     prefs_download_lists = [
-        "urlclassifier.blockedTable",
         "urlclassifier.downloadAllowTable",
         "urlclassifier.downloadBlockTable",
         "urlclassifier.malwareTable",

@@ -1097,7 +1097,6 @@ nsresult Classifier::AddMozEntries(nsTArray<nsCString>& aTables) {
       "moztest-phish-simple"_ns,    "moztest-malware-simple"_ns,
       "moztest-unwanted-simple"_ns, "moztest-harmful-simple"_ns,
       "moztest-track-simple"_ns,    "moztest-trackwhite-simple"_ns,
-      "moztest-block-simple"_ns,
   };
 
   for (const auto& table : tables) {

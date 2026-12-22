@@ -16,7 +16,6 @@
 #include "nsIAppShell.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
 #include "nsIClassOfService.h"
-#include "nsIConsoleService.h"
 #include "nsIDocShell.h"
 #include "nsIExternalProtocolHandler.h"
 #include "nsIHttpChannel.h"
@@ -254,9 +253,6 @@ nsObjectLoadingContent::OnStartRequest(nsIRequest* aRequest) {
     return NS_BINDING_ABORTED;
   }
 
-  nsCOMPtr<nsIChannel> chan(do_QueryInterface(aRequest));
-  NS_ASSERTION(chan, "Why is our request not a channel?");
-
   nsresult status = NS_OK;
   bool success = IsSuccessfulRequest(aRequest, &status);
 
@@ -304,22 +300,6 @@ nsObjectLoadingContent::OnStartRequest(nsIRequest* aRequest) {
   NS_ASSERTION(!mFinalListener, "mFinalListener exists already?");
 
   mChannelLoaded = true;
-
-  if (status == NS_ERROR_BLOCKED_URI) {
-    nsCOMPtr<nsIConsoleService> console(
-        do_GetService("@mozilla.org/consoleservice;1"));
-    if (console) {
-      nsCOMPtr<nsIURI> uri;
-      chan->GetURI(getter_AddRefs(uri));
-      nsString message =
-          u"Blocking "_ns +
-          NS_ConvertASCIItoUTF16(uri->GetSpecOrDefault().get()) +
-          nsLiteralString(
-              u" since it was found on an internal Firefox blocklist.");
-      console->LogStringMessage(message.get());
-    }
-    return NS_ERROR_FAILURE;
-  }
 
   if (ChannelClassifierUtils::IsClassifierBlockingErrorCode(status)) {
     return NS_ERROR_FAILURE;

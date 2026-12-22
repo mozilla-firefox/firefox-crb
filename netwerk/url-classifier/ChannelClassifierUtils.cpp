@@ -135,10 +135,6 @@ nsresult ChannelClassifierUtils::SetBlockedContent(
       NS_SetRequestBlockingReason(
           aChannel, nsILoadInfo::BLOCKING_REASON_CLASSIFY_TRACKING_URI);
       break;
-    case NS_ERROR_BLOCKED_URI:
-      NS_SetRequestBlockingReason(
-          aChannel, nsILoadInfo::BLOCKING_REASON_CLASSIFY_BLOCKED_URI);
-      break;
     case NS_ERROR_HARMFUL_URI:
       NS_SetRequestBlockingReason(
           aChannel, nsILoadInfo::BLOCKING_REASON_CLASSIFY_HARMFUL_URI);

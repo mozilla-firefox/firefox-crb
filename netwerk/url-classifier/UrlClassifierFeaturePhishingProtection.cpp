@@ -27,8 +27,6 @@ struct UrlClassifierFeaturePhishingProtection::PhishingProtectionFeature
          StaticPrefs::browser_safebrowsing_malware_enabled},
         {"phishing", "urlclassifier.phishTable",
          StaticPrefs::browser_safebrowsing_phishing_enabled},
-        {"blockedURIs", "urlclassifier.blockedTable",
-         StaticPrefs::browser_safebrowsing_blockedURIs_enabled},
 };
 
 }  // namespace

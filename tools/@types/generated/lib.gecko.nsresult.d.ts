@@ -663,9 +663,6 @@ interface nsIXPCComponents_Results {
   /** The URI is unwanted */
   NS_ERROR_UNWANTED_URI: 0x805d0023;
 
-  /** The URI is blocked */
-  NS_ERROR_BLOCKED_URI: 0x805d0025;
-
   /** The URI is harmful */
   NS_ERROR_HARMFUL_URI: 0x805d0026;
 

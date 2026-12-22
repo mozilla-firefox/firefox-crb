@@ -87,9 +87,6 @@ nsresult TablesToResponse(const nsACString& tables) {
   if (FindInReadable("-track-"_ns, tables)) {
     return NS_ERROR_TRACKING_URI;
   }
-  if (FindInReadable("-block-"_ns, tables)) {
-    return NS_ERROR_BLOCKED_URI;
-  }
   return NS_OK;
 }
 

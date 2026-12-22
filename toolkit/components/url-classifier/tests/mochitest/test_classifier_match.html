@@ -19,8 +19,12 @@ var Ci = SpecialPowers.Ci;
 var Cr = SpecialPowers.Cr;
 
 var inputDatas = [
+  // A table no other test registers under a provider. Do not reuse
+  // mochi-malware-simple here: test_bug1254766.html appends it to
+  // browser.safebrowsing.provider.mozilla.lists with a plain setCharPref,
+  // which outlives that test and would give this table the mozilla provider.
   { url: "malware.mochi.test/",
-    db: "mochi-block-simple",
+    db: "mochi0-malware-simple",
   },
   { url: "malware1.mochi.test/",
     db: "mochi1-block-simple",
@@ -59,10 +63,10 @@ function hash(str) {
 }
 
 var testDatas = [
-  // Match empty provider
+  // Match a table that belongs to no provider
   { url: "http://malware.mochi.test",
-    expect: { error: Cr.NS_ERROR_BLOCKED_URI,
-              table: "mochi-block-simple",
+    expect: { error: Cr.NS_ERROR_MALWARE_URI,
+              table: "mochi0-malware-simple",
               provider: "",
               fullhash: (function() {
                 return hash("malware.mochi.test/");

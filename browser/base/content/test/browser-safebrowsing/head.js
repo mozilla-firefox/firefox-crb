@@ -48,8 +48,4 @@ Services.prefs.setCharPref(
   "moztest-malware-simple,moztest-unwanted-simple,moztest-harmful-simple"
 );
 Services.prefs.setCharPref("urlclassifier.phishTable", "moztest-phish-simple");
-Services.prefs.setCharPref(
-  "urlclassifier.blockedTable",
-  "moztest-block-simple"
-);
 SafeBrowsing.init();

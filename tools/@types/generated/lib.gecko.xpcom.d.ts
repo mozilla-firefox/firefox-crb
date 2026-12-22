@@ -10700,8 +10700,6 @@ interface nsILoadInfo extends nsISupports, Enums<typeof nsILoadInfo_StoragePermi
   readonly BLOCKING_REASON_CLASSIFY_UNWANTED_URI?: 2003;
   /** <!-- binding_to(idl, const, XPIDL_nsILoadInfo_BLOCKING_REASON_CLASSIFY_TRACKING_URI) --> */
   readonly BLOCKING_REASON_CLASSIFY_TRACKING_URI?: 2004;
-  /** <!-- binding_to(idl, const, XPIDL_nsILoadInfo_BLOCKING_REASON_CLASSIFY_BLOCKED_URI) --> */
-  readonly BLOCKING_REASON_CLASSIFY_BLOCKED_URI?: 2005;
   /** <!-- binding_to(idl, const, XPIDL_nsILoadInfo_BLOCKING_REASON_CLASSIFY_HARMFUL_URI) --> */
   readonly BLOCKING_REASON_CLASSIFY_HARMFUL_URI?: 2006;
   /** <!-- binding_to(idl, const, XPIDL_nsILoadInfo_BLOCKING_REASON_CLASSIFY_CRYPTOMINING_URI) --> */

@@ -58,21 +58,6 @@ const FEATURES = [
     },
   },
   {
-    name: "blockedURIs",
-    list: ["urlclassifier.blockedTable"],
-    enabled() {
-      return Services.prefs.getBoolPref(
-        "browser.safebrowsing.blockedURIs.enabled"
-      );
-    },
-    update() {
-      return Services.prefs.getBoolPref(
-        "browser.safebrowsing.features.blockedURIs.update",
-        this.enabled()
-      );
-    },
-  },
-  {
     name: "downloads",
     list: [
       "urlclassifier.downloadBlockTable",
