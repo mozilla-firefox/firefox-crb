@@ -10570,6 +10570,13 @@
     mirror: always
     set_spidermonkey_pref: always
 
+# Allocate wasm continuation objects in the nursery.
+-   name: javascript.options.wasm_stack_switching_nursery
+    type: bool
+    value: false
+    mirror: always
+    set_spidermonkey_pref: always
+
 # Read once per ContStackAllocator at first allocation; changes at runtime
 # do not take effect for an already-initialized allocator.
 - name: javascript.options.wasm_cont_stack_size
