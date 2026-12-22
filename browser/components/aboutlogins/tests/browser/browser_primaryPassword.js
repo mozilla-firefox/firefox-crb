@@ -102,6 +102,11 @@ add_task(async function test() {
   );
 
   // Show MP dialog when Copy Password button clicked
+  const clipboardBeforeCopy = "clipboard before copying the password";
+  await SimpleTest.promiseClipboardChange(clipboardBeforeCopy, () =>
+    SpecialPowers.clipboardCopyString(clipboardBeforeCopy)
+  );
+  Services.fog.testResetFOG();
   mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("cancel");
   await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
     let loginItem = content.document.querySelector("login-item");
@@ -110,17 +115,52 @@ add_task(async function test() {
   });
   await mpDialogShown;
   info("Primary Password dialog shown and canceled");
-  mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
-  info("Clicking copy password button again");
-  await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
+  // The event is recorded just before the result is sent to the page, so the
+  // checks below run after the page has handled the cancel.
+  await TestUtils.waitForCondition(
+    () =>
+      promptEvents().some(
+        extra =>
+          extra.source == "reauth" &&
+          extra.trigger == "copy_logins" &&
+          extra.result == "cancel"
+      ),
+    "waiting for the canceled copy prompt to be recorded"
+  );
+  await SpecialPowers.spawn(browser, [], async function () {
     let loginItem = content.document.querySelector("login-item");
     let copyButton = loginItem.shadowRoot.querySelector("copy-password-button");
-    copyButton.click();
+    Assert.ok(
+      !copyButton.dataset.copied,
+      "Copy button should not show the copied state if MP dialog canceled"
+    );
   });
-  await mpDialogShown;
-  info("Primary Password dialog shown and authenticated");
+  Assert.equal(
+    SpecialPowers.getClipboardData("text/plain"),
+    clipboardBeforeCopy,
+    "Clipboard should be unchanged if MP dialog canceled"
+  );
+
+  await SimpleTest.promiseClipboardChange(TEST_LOGIN1.password, async () => {
+    mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
+    info("Clicking copy password button again");
+    await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
+      let loginItem = content.document.querySelector("login-item");
+      let copyButton = loginItem.shadowRoot.querySelector(
+        "copy-password-button"
+      );
+      copyButton.click();
+    });
+    await mpDialogShown;
+    info("Primary Password dialog shown and authenticated");
+  });
   await SpecialPowers.spawn(browser, [], async function () {
-    info("Password was copied to clipboard");
+    let loginItem = content.document.querySelector("login-item");
+    let copyButton = loginItem.shadowRoot.querySelector("copy-password-button");
+    Assert.ok(
+      copyButton.dataset.copied,
+      "Copy button should show the copied state if MP dialog authenticated"
+    );
   });
 
   // Show MP dialog when Reveal Password checkbox is checked if not on a new login
