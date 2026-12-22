@@ -34,6 +34,7 @@ import mozilla.components.compose.browser.toolbar.store.Mode
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
+import mozilla.components.compose.browser.toolbar.utils.rememberSearchTransitionProgress
 import mozilla.components.lib.state.ext.observeAsComposableState
 
 /**
@@ -62,6 +63,7 @@ fun BrowserToolbar(
     val uiState by store.observeAsComposableState { it }
     val backgroundColor = MaterialTheme.colorScheme.surface
     val outlineColor = DividerDefaults.color
+    val searchTransitionProgress = rememberSearchTransitionProgress(isSearching = uiState.isEditMode())
 
     if (uiState.isEditMode()) {
         BrowserEditToolbar(
@@ -81,6 +83,10 @@ fun BrowserToolbar(
             suggestion = uiState.editState.suggestion,
             editActionsStart = uiState.editState.editActionsStart,
             editActionsEnd = uiState.editState.editActionsEnd,
+            browserActionsStart = uiState.displayState.browserActionsStart,
+            browserActionsEnd = uiState.displayState.browserActionsEnd,
+            browserActionsColor = browserActionsColor,
+            transitionProgress = { searchTransitionProgress.value },
             onUrlCommitted = { text -> store.dispatch(CommitUrl(text)) },
             onUrlEdit = { store.dispatch(SearchQueryUpdated(it)) },
             onInteraction = { store.dispatch(it) },
@@ -102,6 +108,7 @@ fun BrowserToolbar(
                     onInteraction = { store.dispatch(it) },
                     useMinimalBottomToolbarWhenEnteringText = useMinimalBottomToolbarWhenEnteringText,
                     showDivider = showDivider,
+                    searchTransitionProgress = { searchTransitionProgress.value },
                 )
             }
 
