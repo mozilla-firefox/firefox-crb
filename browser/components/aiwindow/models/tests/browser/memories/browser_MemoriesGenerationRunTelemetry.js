@@ -208,7 +208,7 @@ function httpError(status) {
  * @param {Function} answerRequests  Answers every request the tick sends
  */
 async function runTick(scheduler, answerRequests) {
-  const tick = scheduler.runNowForTesting();
+  const tick = scheduler.notify();
   await answerRequests();
   await tick;
 }
@@ -315,7 +315,7 @@ add_task(async function test_generation_not_triggered() {
       const scheduler = startScheduler();
 
       // Cooldown has elapsed, but there are no new visits or chat messages.
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
       assertGenerationRunEvent(Glean.smartWindow.memoriesGenerationRun, {
         generation_triggered: false,
       });
@@ -323,7 +323,7 @@ add_task(async function test_generation_not_triggered() {
       // The tick above restarted the cooldown, so new activity is not enough,
       // and nothing more is recorded.
       await visitPage("https://example.com/inside-cooldown");
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
       assertGenerationRunEvent(Glean.smartWindow.memoriesGenerationRun, {
         generation_triggered: false,
       });
@@ -580,7 +580,7 @@ add_task(async function test_no_sessions() {
       await addChatMessage(Date.now() - 30 * MINUTE_MS, "ok");
       const scheduler = startScheduler();
 
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
 
       assertGenerationRunEvent(Glean.smartWindow.memoriesGenerationRun, {
         generation_triggered: true,
@@ -869,7 +869,7 @@ add_task(async function test_sources_failed() {
         const scheduler = startScheduler();
         await visitPage("https://example.com/sources-failed");
 
-        await scheduler.runNowForTesting();
+        await scheduler.notify();
       } finally {
         sandbox.restore();
       }
