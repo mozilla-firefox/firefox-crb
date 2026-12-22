@@ -7,6 +7,8 @@ support-files = [
   "temporary_permissions_frame.html",
 ]
 
+["browser_always_denied_cross_origin_permissions.js"]
+
 ["browser_autoplay_blocked.js"]
 support-files = [
   "browser_autoplay_blocked.html",
@@ -22,6 +24,12 @@ skip-if = [
 ["browser_canvas_fingerprinting_resistance.js"]
 
 ["browser_canvas_rfp_exclusion.js"]
+
+["browser_geolocation_permission_decisions.js"]
+support-files = [
+  "!/dom/geolocation/test/mochitest/network_geolocation.sjs",
+  "empty.html",
+]
 
 ["browser_geolocation_replaced_prompt.js"]
 support-files = ["empty.html"]
