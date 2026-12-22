@@ -33,6 +33,8 @@ const lazy = XPCOMUtils.declareLazy({
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AITabCreationNotification:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs",
+  GuestsDisabledNotification:
+    "moz-src:///browser/components/aiwindow/ui/modules/GuestsDisabledNotification.sys.mjs",
   getAllModelsData:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   AIWindowTabStatesManager:
@@ -159,6 +161,7 @@ export const AIWindow = {
     );
     lazy.SmartWindowTelemetry.init();
     lazy.AccessService.init();
+    lazy.GuestsDisabledNotification.init();
     lazy.getAllModelsData(); // loads model data into cache for about:preferences
     lazy.NimbusFeatures.smartWindow.onUpdate(this.onNimbusUpdate);
     this._initialized = true;
@@ -208,6 +211,7 @@ export const AIWindow = {
     );
 
     lazy.NimbusFeatures.smartWindow.offUpdate(this.onNimbusUpdate);
+    lazy.GuestsDisabledNotification.uninit();
     lazy.AccessService.uninit();
 
     this._initialized = false;
