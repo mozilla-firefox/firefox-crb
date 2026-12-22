@@ -3802,3 +3802,75 @@ add_task(async function check_isFullScreen() {
     sandbox.restore();
   }
 });
+
+add_task(async function check_availableSpaceAfterUrlbarText() {
+  const measure = () =>
+    ASRouterTargeting.Environment.availableSpaceAfterUrlbarText;
+  const { position } = CustomizableUI.getPlacementOfWidget("urlbar-container");
+  CustomizableUI.addWidgetToArea(
+    "home-button",
+    CustomizableUI.AREA_NAVBAR,
+    position + 1
+  );
+  const inputRect = gURLBar.inputField.getBoundingClientRect();
+  const buttonLeft = document
+    .getElementById("home-button")
+    .getBoundingClientRect().left;
+  const spaceAfterInput = Math.round(buttonLeft - inputRect.right);
+  const originalValue = gURLBar.value;
+
+  try {
+    gURLBar.value = "";
+    is(measure(), null, "Is null when the address bar has no text");
+
+    gURLBar.value = "short";
+    const shortSpace = measure();
+    Assert.greater(
+      shortSpace,
+      spaceAfterInput,
+      "Short text ends before the end of the input"
+    );
+    Assert.lessOrEqual(
+      shortSpace,
+      Math.round(buttonLeft - inputRect.left),
+      "Short text ends after the start of the input"
+    );
+
+    const message = {
+      id: "check_availableSpaceAfterUrlbarText",
+      targeting: `availableSpaceAfterUrlbarText >= ${shortSpace}`,
+    };
+    is(
+      await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
+      message,
+      "Selects a message that fits after the text"
+    );
+
+    gURLBar.value = "short and longer";
+    Assert.less(measure(), shortSpace, "Longer text leaves less space");
+    is(
+      await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
+      null,
+      "Doesn't select a message that doesn't fit after the text"
+    );
+
+    gURLBar.value = "overflow ".repeat(100);
+    gURLBar.inputField.setSelectionRange(0, 0);
+    is(
+      measure(),
+      spaceAfterInput,
+      "Overflowing text is clamped to the end of the input and measured to the next toolbar button"
+    );
+  } finally {
+    gURLBar.value = originalValue;
+    CustomizableUI.reset();
+  }
+
+  const sandbox = sinon.createSandbox();
+  try {
+    sandbox.stub(BrowserWindowTracker, "getTopWindow").returns(null);
+    is(measure(), null, "Is null when there is no window");
+  } finally {
+    sandbox.restore();
+  }
+});
