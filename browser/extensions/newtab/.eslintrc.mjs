@@ -10,7 +10,7 @@ export default [
     // When adding items to this file please check for effects on sub-directories.
     plugins: { "import-x": importX },
     settings: {
-      react: {
+      "react-x": {
         version: "19.2.0",
       },
     },

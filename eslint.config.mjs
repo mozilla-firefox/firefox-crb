@@ -9,7 +9,8 @@ import { importX } from "eslint-plugin-import-x";
 import json from "@eslint/json";
 import lit from "eslint-plugin-lit";
 import mozilla from "eslint-plugin-mozilla";
-import react from "eslint-plugin-react";
+import eslintReact from "@eslint-react/eslint-plugin";
+import eslintReactKitRules from "./tools/lint/eslint/eslint-react-kit-rules.mjs";
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11yX from "eslint-plugin-jsx-a11y-x";
 
@@ -461,35 +462,39 @@ let config = [
       ],
       excludedExtensions: ["json"],
     }),
-    plugins: { react },
+    plugins: {
+      "@eslint-react": eslintReact,
+      "@eslint-react/kit": eslintReactKitRules,
+    },
     settings: {
-      react: {
-        version: "16.2.0",
+      "react-x": {
+        // Reflects the version of toolkit/content/vendor/react/react.js
+        version: "16.13.1",
       },
     },
     rules: {
-      "react/jsx-boolean-value": ["error", "always"],
-      "react/jsx-key": "error",
-      "react/jsx-no-bind": [
-        "error",
-        { allowArrowFunctions: true, allowFunctions: true },
-      ],
-      "react/jsx-no-comment-textnodes": "error",
-      "react/jsx-no-duplicate-props": "error",
-      "react/jsx-no-target-blank": "error",
-      "react/jsx-no-undef": "error",
-      "react/jsx-pascal-case": "error",
-      "react/jsx-uses-react": "error",
-      "react/jsx-uses-vars": "error",
-      "react/no-access-state-in-setstate": "error",
-      "react/no-danger": "error",
-      "react/no-deprecated": "error",
-      "react/no-did-mount-set-state": "error",
-      "react/no-did-update-set-state": "error",
-      "react/no-direct-mutation-state": "error",
-      "react/no-is-mounted": "error",
-      "react/no-unknown-property": "error",
-      "react/require-render-return": "error",
+      "@eslint-react/kit/jsx-boolean-value": "error",
+      "@eslint-react/no-missing-key": "error",
+      "@eslint-react/no-duplicate-key": "error",
+      "@eslint-react/kit/jsx-no-bind": "error",
+      "@eslint-react/jsx-no-comment-textnodes": "error",
+      "@eslint-react/kit/jsx-no-duplicate-props": "error",
+      "@eslint-react/dom-no-unsafe-target-blank": "error",
+      "@eslint-react/kit/jsx-pascal-case": "error",
+      "@eslint-react/no-access-state-in-setstate": "error",
+      "@eslint-react/dom-no-dangerously-set-innerhtml": "error",
+      "@eslint-react/no-component-will-receive-props": "error",
+      "@eslint-react/no-component-will-update": "error",
+      "@eslint-react/no-create-ref": "error",
+      "@eslint-react/no-forward-ref": "error",
+      "@eslint-react/dom-no-render": "error",
+      "@eslint-react/dom-no-render-return-value": "error",
+      "@eslint-react/dom-no-hydrate": "error",
+      "@eslint-react/dom-no-find-dom-node": "error",
+      "@eslint-react/no-set-state-in-component-did-mount": "error",
+      "@eslint-react/no-set-state-in-component-did-update": "error",
+      "@eslint-react/no-direct-mutation-state": "error",
+      "@eslint-react/dom-no-unknown-property": "error",
     },
   },
   {
