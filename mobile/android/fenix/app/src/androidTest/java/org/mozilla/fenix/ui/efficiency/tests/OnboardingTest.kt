@@ -7,8 +7,11 @@ package org.mozilla.fenix.ui.efficiency.tests
 import org.junit.Test
 import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.customannotations.SmokeTest
+import org.mozilla.fenix.helpers.AppAndSystemHelper.bringAppToForeground
+import org.mozilla.fenix.helpers.AppAndSystemHelper.putAppToBackground
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.navigation.LaunchConfig
+import org.mozilla.fenix.ui.efficiency.selectors.HomeSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.OnboardingSelectors
 
 /**
@@ -32,7 +35,6 @@ class OnboardingTest : BaseTest(LaunchConfig(skipOnboarding = false)) {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3960907
-    // Verifies the default-browser card is shown (its title renders as "Open all your links…").
     @Critical
     @Test
     fun verifyTheSetAsDefaultBrowserOnboardingCardTest() {
@@ -41,5 +43,11 @@ class OnboardingTest : BaseTest(LaunchConfig(skipOnboarding = false)) {
             .mozVerify(OnboardingSelectors.TERMS_OF_USE_TITLE)
             .mozClick(OnboardingSelectors.CONTINUE_BUTTON)
             .mozVerify(OnboardingSelectors.DEFAULT_BROWSER_TITLE)
+
+        putAppToBackground()
+        bringAppToForeground()
+
+        on.onboarding.mozVerify(OnboardingSelectors.DEFAULT_BROWSER_TITLE).mozClick(OnboardingSelectors.NOT_NOW_BUTTON)
+        on.home.mozVerifyElementsByGroup(HomeSelectors.Group.TOP_SITES_COMPOSE)
     }
 }
