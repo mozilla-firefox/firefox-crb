@@ -465,7 +465,7 @@ nsresult nsDocumentOpenInfo::DispatchContent(nsIRequest* request) {
       nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aChannel);
       if (httpChannel) {
         nsContentSecurityUtils::LogMessageToConsole(
-            httpChannel, "IframeSandboxBlockedDownload");
+            httpChannel, "security-iframe-sandbox-download-blocked"_ns);
       }
       return NS_ERROR_CONTENT_BLOCKED;
     }

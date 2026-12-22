@@ -332,23 +332,20 @@ void ClearSiteData::LogOpToConsole(nsIHttpChannel* aChannel, nsIURI* aURI,
   nsAutoString type;
   TypeToString(aType, type);
 
-  nsTArray<nsString> params;
-  params.AppendElement(type);
-
-  LogToConsoleInternal(aChannel, aURI, "RunningClearSiteDataValue", params);
+  LogToConsoleInternal(aChannel, aURI, "security-clear-site-data-running"_ns,
+                       {{"type"_ns, type}});
 }
 
 void ClearSiteData::LogErrorToConsole(nsIHttpChannel* aChannel, nsIURI* aURI,
                                       const nsACString& aUnknownType) const {
-  nsTArray<nsString> params;
-  params.AppendElement(NS_ConvertUTF8toUTF16(aUnknownType));
-
-  LogToConsoleInternal(aChannel, aURI, "UnknownClearSiteDataValue", params);
+  LogToConsoleInternal(aChannel, aURI,
+                       "security-clear-site-data-unknown-value"_ns,
+                       {{"value"_ns, aUnknownType}});
 }
 
 void ClearSiteData::LogToConsoleInternal(
-    nsIHttpChannel* aChannel, nsIURI* aURI, const char* aMsg,
-    const nsTArray<nsString>& aParams) const {
+    nsIHttpChannel* aChannel, nsIURI* aURI, const nsACString& aL10nId,
+    const nsTArray<intl::FluentArg>& aArgs) const {
   MOZ_ASSERT(aChannel);
 
   nsCOMPtr<net::HttpBaseChannel> httpChannel = do_QueryInterface(aChannel);
@@ -363,8 +360,8 @@ void ClearSiteData::LogToConsoleInternal(
   }
 
   httpChannel->AddConsoleReport(nsIScriptError::infoFlag, "Clear-Site-Data"_ns,
-                                PropertiesFile::SECURITY_PROPERTIES, uri, 0, 0,
-                                nsDependentCString(aMsg), aParams);
+                                dom::FluentResourceFile::DOM_SECURITY, uri, 0,
+                                0, aL10nId, aArgs);
 }
 
 void ClearSiteData::TypeToString(Type aType, nsAString& aStr) const {

@@ -2990,10 +2990,9 @@ void NS_LogSecureUpgradeToConsole(nsIURI* aURI, nsILoadInfo* aLoadInfo,
 
   aReportCollector->AddConsoleReport(
       nsIScriptError::warningFlag, aMechanism,
-      PropertiesFile::SECURITY_PROPERTIES, spec, 0, 1,
-      "SecureUpgradeRequest"_ns,
-      {NS_ConvertUTF8toUTF16(aMechanism), NS_ConvertUTF8toUTF16(spec),
-       NS_ConvertUTF8toUTF16(scheme)});
+      dom::FluentResourceFile::DOM_SECURITY, spec, 0, 1,
+      "security-secure-upgrade-request"_ns,
+      {{"mechanism"_ns, aMechanism}, {"url"_ns, spec}, {"scheme"_ns, scheme}});
 }
 
 // Whether |aURI| can be upgraded to https at all, regardless of the reason.
@@ -3066,15 +3065,12 @@ static bool ShouldSecureUpgradeNoHSTS(nsIURI* aURI, nsILoadInfo* aLoadInfo) {
     aURI->GetScheme(scheme);
     // append the additional 's' for security to the scheme :-)
     scheme.AppendLiteral("s");
-    NS_ConvertUTF8toUTF16 reportSpec(aURI->GetSpecOrDefault());
-    NS_ConvertUTF8toUTF16 reportScheme(scheme);
-    AutoTArray<nsString, 2> params = {std::move(reportSpec),
-                                      std::move(reportScheme)};
-
     nsAutoString localizedMsg;
-    nsContentUtils::FormatLocalizedString(PropertiesFile::SECURITY_PROPERTIES,
-                                          "MixedContentAutoUpgrade", params,
-                                          localizedMsg);
+    nsContentUtils::FormatFluentString(
+        dom::FluentResourceFile::DOM_SECURITY,
+        "security-mixed-content-auto-upgrade"_ns,
+        {{"url"_ns, aURI->GetSpecOrDefault()}, {"scheme"_ns, scheme}},
+        localizedMsg);
 
     // Prepending ixed Content to the outgoing console message
     nsString message;
