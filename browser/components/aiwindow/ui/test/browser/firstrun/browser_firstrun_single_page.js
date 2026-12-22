@@ -184,6 +184,44 @@ describe("Single-page onboarding", () => {
       );
     });
 
+    it("turns both memory sources off for the none choice", async () => {
+      const tab = await useTabs().open("about:blank");
+      await launchFirstrun(tab);
+
+      await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+        await ContentTaskUtils.waitForCondition(
+          () =>
+            content.document
+              .querySelector("smartwindow-onboarding")
+              ?.shadowRoot?.getElementById("save"),
+          "Setup is rendered"
+        );
+        const onboarding = content.document.querySelector(
+          "smartwindow-onboarding"
+        );
+        onboarding.memoriesChoice = "none";
+        await onboarding.updateComplete;
+        onboarding.shadowRoot.getElementById("save").click();
+      });
+
+      Assert.ok(
+        !Services.prefs.getBoolPref(
+          "browser.smartwindow.memories.generateFromConversation"
+        ),
+        "Chats memories are off"
+      );
+      Assert.ok(
+        !Services.prefs.getBoolPref(
+          "browser.smartwindow.memories.generateFromHistory"
+        ),
+        "Browsing memories are off"
+      );
+      await TestUtils.waitForCondition(
+        () => tab.linkedBrowser.currentURI.spec === AIWindow.newTabURL,
+        "Navigates to the Smart Window new tab page"
+      );
+    });
+
     describe("with the welcome shown", () => {
       usePrefs([["browser.smartwindow.firstrun.autoAdvanceMS", 100]]);
 
