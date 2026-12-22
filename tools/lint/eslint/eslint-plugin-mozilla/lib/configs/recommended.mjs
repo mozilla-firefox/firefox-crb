@@ -215,6 +215,10 @@ export default [
       // throw new Error("error")).
       "no-throw-literal": "error",
 
+      // No using variables that are undefined.
+      // TODO: Enable for at least production code in bug TBD.
+      "no-unassigned-vars": "off",
+
       // Disallow the use of Boolean literals in conditional expressions.
       "no-unneeded-ternary": "error",
 
@@ -242,6 +246,10 @@ export default [
       // No using variables before defined
       // "no-use-before-define": ["error", "nofunc"],
 
+      // No unnecessary assignments.
+      // TODO: Enable for at least production code in bug TBD.
+      "no-useless-assignment": "off",
+
       // Disallow unnecessary .call() and .apply()
       "no-useless-call": "error",
 
@@ -260,6 +268,10 @@ export default [
 
       // This may conflict with prettier, so turn it off.
       "prefer-arrow-callback": "off",
+
+      // No using variables that are undefined.
+      // TODO: Enable for at least production code in bug TBD.
+      "preserve-caught-error": "off",
 
       // Not passing anything to .catch/.then doesn't work, error:
       "promise/valid-params": "error",
