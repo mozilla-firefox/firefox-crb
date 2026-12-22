@@ -32,6 +32,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_STATUS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
+  DigestScheduler:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestScheduler.sys.mjs",
   DigestStore:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
   ExaSearchProvider:
@@ -121,6 +123,22 @@ const EDITABLE_FIELDS = new Set([
 // Longest slug AITab.slugify returns, so a suggested slug passes through it
 // unchanged.
 const MAX_DIGEST_SLUG_LENGTH = 60;
+
+/**
+ * Thrown when a digest report could not be generated from its search results.
+ */
+export class DigestReportError extends Error {
+  /**
+   * @param {string} message - The AITab error message, kept whole so callers
+   *   can still recognize a rate limit from its text.
+   * @param {string} code - The AITab error code, e.g. "generation_failed".
+   */
+  constructor(message, code) {
+    super(message);
+    this.name = "DigestReportError";
+    this.code = code;
+  }
+}
 
 /**
  * Create an AITab slug candidate for a digest.
@@ -380,7 +398,7 @@ export const DigestManager = {
    * @param {object} [options]
    * @param {boolean} [options.enableNow=false] - Enable the digest and
    *   schedule its next run, as {@link DigestManager.enableDigest} does. The
-   *   digest then requires a schedule.
+   *   digest then requires a schedule, and the scheduler is updated.
    * @returns {Promise<Digest>}
    * @throws {TypeError} Rejects any other field, invalid or missing fields,
    *   and enableNow without a schedule.
@@ -394,19 +412,22 @@ export const DigestManager = {
     if (!enableNow) {
       return lazy.DigestStore.addDigest(fields);
     }
-    return lazy.DigestStore.addDigest({
+    const digest = await lazy.DigestStore.addDigest({
       ...fields,
       status: lazy.DIGEST_STATUS.ENABLED,
       next_run_time: this.computeNextRunTime(fields.schedule),
       enabled_at: Date.now(),
     });
+    await lazy.DigestScheduler.reschedule();
+    return digest;
   },
 
   /**
    * Edit a digest's content and schedule. Use the other helpers to change its
    * status or read state. Edits are validated together, so a rejected edit
    * changes nothing. A report being generated for the digest is canceled and
-   * generated again from the edited digest.
+   * generated again from the edited digest. A changed schedule on an enabled
+   * digest updates the scheduler.
    *
    * @param {string} id - Digest ID
    * @param {object} edits - Any of title, description, schedule, domains, and
@@ -435,11 +456,16 @@ export const DigestManager = {
     if (this._cancelDigestReport(id)) {
       this._startDigestReportRun(id, editPromise);
     }
-    return editPromise;
+    const edited = await editPromise;
+    if (Object.hasOwn(updates, "next_run_time")) {
+      await lazy.DigestScheduler.reschedule();
+    }
+    return edited;
   },
 
   /**
-   * Delete a digest by ID, along with its AI tab pages.
+   * Delete a digest by ID, along with its AI tab pages, and update the
+   * scheduler if a digest was removed.
    *
    * If a generation is inflight, it's canceled first.
    * Then, the digest's pages are deleted first, so a
@@ -457,12 +483,16 @@ export const DigestManager = {
       return false;
     }
     await this._deleteDigestReports(digest);
-    return lazy.DigestStore.deleteDigest(id);
+    const removed = await lazy.DigestStore.deleteDigest(id);
+    if (removed) {
+      await lazy.DigestScheduler.reschedule();
+    }
+    return removed;
   },
 
   /**
-   * Enable a digest and schedule its next run after now. enabled_at is set to
-   * now unless the digest is already enabled.
+   * Enable a digest, schedule its next run after now, and update the
+   * scheduler. enabled_at is set to now unless the digest is already enabled.
    *
    * On-demand digests are left unscheduled because they do not have schedules.
    *
@@ -481,7 +511,7 @@ export const DigestManager = {
     if (!enabledSchedule) {
       throw new TypeError("A digest needs a schedule to be enabled");
     }
-    return lazy.DigestStore.updateDigest(id, {
+    const enabled = await lazy.DigestStore.updateDigest(id, {
       status: lazy.DIGEST_STATUS.ENABLED,
       schedule: enabledSchedule,
       next_run_time: this.computeNextRunTime(enabledSchedule),
@@ -490,11 +520,13 @@ export const DigestManager = {
           ? digest.enabled_at
           : Date.now(),
     });
+    await lazy.DigestScheduler.reschedule();
+    return enabled;
   },
 
   /**
    * Disable a digest, clear its next run and enabled_at, cancel a report being
-   * generated for it, and delete its AI tab pages.
+   * generated for it, delete its AI tab pages, and update the scheduler.
    *
    * The digest record is kept so its memory isn't suggested again. The pages
    * are deleted first, so a failed delete leaves the digest unchanged rather
@@ -512,12 +544,14 @@ export const DigestManager = {
       return null;
     }
     await this._deleteDigestReports(digest);
-    return lazy.DigestStore.updateDigest(id, {
+    const disabled = await lazy.DigestStore.updateDigest(id, {
       status: lazy.DIGEST_STATUS.DISABLED,
       next_run_time: null,
       enabled_at: null,
       ai_tab_slug: [],
     });
+    await lazy.DigestScheduler.reschedule();
+    return disabled;
   },
 
   /**
@@ -788,11 +822,11 @@ export const DigestManager = {
    * @param {string} id - Digest ID
    * @param {object} [edits] - Edits for {@link DigestManager.editDigest}.
    * @returns {Promise<string|null>} The new report's slug, or null if no
-   *   digest has that id, no content was found, or the report could not be
-   *   generated.
+   *   digest has that id or no content was found.
    * @throws {TypeError} Rejects edits that editDigest rejects, without
    *   generating a report.
-   * @throws {Error} Errors from {@link DigestManager.generateDigestReport}.
+   * @throws {Error} Errors from {@link DigestManager.generateDigestReport},
+   *   including {@link DigestReportError}.
    */
   async refreshDigestReport(id, edits) {
     if (edits) {
@@ -820,9 +854,11 @@ export const DigestManager = {
    *
    * @param {string} id - Digest ID
    * @returns {Promise<object|null>} The stored page (see AITab.persistPage),
-   *   or null if no digest has that id, no content was found, the report
-   *   could not be generated, or it was canceled.
+   *   or null if no digest has that id, no content was found, or it was
+   *   canceled.
    * @throws {Error} Errors from {@link DigestManager._fetchDigestContent}.
+   * @throws {DigestReportError} If the report could not be generated; the
+   *   digest is left unchanged.
    */
   async generateDigestReport(id) {
     // Retrieve an existing run promise if the digest already has one in
@@ -850,18 +886,37 @@ export const DigestManager = {
    *   edit being saved.
    * @returns {{controller: AbortController, promise: Promise<object|null>}}
    *   The run. Its promise resolves to null once canceled, and rejects as
-   *   {@link DigestManager._generateDigestReport} does otherwise.
+   *   {@link DigestManager._generateDigestReport} does otherwise, after
+   *   passing the error to DigestScheduler.noteRunError so a rate limit holds
+   *   back scheduled runs whoever started the run.
    */
   _startDigestReportRun(id, after) {
     const controller = new AbortController();
     const run = { controller };
     run.promise = Promise.resolve(after)
       .catch(() => {})
-      .then(() => this._generateDigestReport(id, controller.signal))
+      .then(async () => {
+        const startedAt = Date.now();
+        let outcome = "failed";
+        lazy.console.debug(`Generating a report for digest ${id}`);
+        try {
+          const page = await this._generateDigestReport(id, controller.signal);
+          outcome = page ? `stored page ${page.slug}` : "produced no page";
+          return page;
+        } finally {
+          if (controller.signal.aborted) {
+            outcome = "was canceled";
+          }
+          lazy.console.debug(
+            `Report for digest ${id} ${outcome} after ${Date.now() - startedAt}ms`
+          );
+        }
+      })
       .catch(error => {
         if (controller.signal.aborted) {
           return null;
         }
+        lazy.DigestScheduler.noteRunError(error);
         throw error;
       })
       .finally(() => {
@@ -978,8 +1033,8 @@ export const DigestManager = {
    * @param {SearchResult[]} results - From
    *   {@link DigestManager._fetchDigestContent}.
    * @param {AbortSignal} [signal] - Cancels the generation.
-   * @returns {Promise<object|null>} The stored page, or null if generation
-   *   failed or was canceled.
+   * @returns {Promise<object|null>} The stored page, or null if canceled.
+   * @throws {DigestReportError} If generation failed.
    */
   async _createDigestReportAITab(digest, results, signal) {
     const conversation = new lazy.ChatConversation({});
@@ -1013,15 +1068,16 @@ export const DigestManager = {
       },
       conversation
     );
-    if (result.error) {
-      if (!signal?.aborted) {
-        lazy.console.error(
-          "Digest report generation failed",
-          result.code,
-          result.error
-        );
-      }
+    if (signal?.aborted) {
       return null;
+    }
+    if (result.error) {
+      lazy.console.error(
+        "Digest report generation failed",
+        result.code,
+        result.error
+      );
+      throw new DigestReportError(result.error, result.code);
     }
 
     return result.stored;
