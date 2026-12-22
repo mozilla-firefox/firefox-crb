@@ -2857,9 +2857,6 @@
       "resource://devtools/client/inspector/compatibility/components/BrowserIcon.js": [
         "../../../devtools/client/inspector/compatibility/components/BrowserIcon.js"
       ],
-      "resource://devtools/client/inspector/compatibility/components/CompatibilityApp.js": [
-        "../../../devtools/client/inspector/compatibility/components/CompatibilityApp.js"
-      ],
       "resource://devtools/client/inspector/compatibility/components/Footer.js": [
         "../../../devtools/client/inspector/compatibility/components/Footer.js"
       ],
