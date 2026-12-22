@@ -5,11 +5,15 @@
 /* documentGlobal doesn't exist in content privileged windows. */
 /* eslint-disable mozilla/use-documentGlobal */
 
-const STRINGS_URI = "chrome://global/locale/security/security.properties";
-
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["dom/security.ftl"], true)
+);
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   return console.createInstance({
@@ -36,13 +40,12 @@ export const InsecurePasswordUtils = {
     return window.windowGlobalChild.innerWindowId;
   },
 
-  _sendWebConsoleMessage(messageTag, domDoc) {
+  _sendWebConsoleMessage(l10nId, domDoc) {
     let windowId = this._getInnerWindowId(domDoc.defaultView);
     let category = "Insecure Password Field";
     // All web console messages are warnings for now.
     let flag = Ci.nsIScriptError.warningFlag;
-    let bundle = Services.strings.createBundle(STRINGS_URI);
-    let message = bundle.GetStringFromName(messageTag);
+    let message = lazy.l10n.formatValueSync(l10nId);
     let consoleMsg = Cc["@mozilla.org/scripterror;1"].createInstance(
       Ci.nsIScriptError
     );
@@ -170,13 +173,22 @@ export const InsecurePasswordUtils = {
 
     if (!isSafePage) {
       if (domDoc.defaultView == domDoc.defaultView.parent) {
-        this._sendWebConsoleMessage("InsecurePasswordsPresentOnPage", domDoc);
+        this._sendWebConsoleMessage(
+          "security-insecure-password-on-page",
+          domDoc
+        );
       } else {
-        this._sendWebConsoleMessage("InsecurePasswordsPresentOnIframe", domDoc);
+        this._sendWebConsoleMessage(
+          "security-insecure-password-on-iframe",
+          domDoc
+        );
       }
       this._formRootsWarned.set(aForm.rootElement, true);
     } else if (isFormSubmitHTTP && !isFormSubmitSecure) {
-      this._sendWebConsoleMessage("InsecureFormActionPasswordsPresent", domDoc);
+      this._sendWebConsoleMessage(
+        "security-insecure-password-form-action",
+        domDoc
+      );
       this._formRootsWarned.set(aForm.rootElement, true);
     }
 
