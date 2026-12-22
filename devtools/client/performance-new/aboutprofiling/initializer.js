@@ -115,7 +115,7 @@ async function gInit(
     Provider(
       { store },
       LocalizationProvider(
-        { bundles: l10n.getBundles() },
+        { l10n: l10n.reactLocalization },
         React.createElement(
           React.Fragment,
           null,
