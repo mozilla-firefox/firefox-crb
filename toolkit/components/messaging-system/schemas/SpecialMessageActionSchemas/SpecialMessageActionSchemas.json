@@ -1256,6 +1256,33 @@
         {
           "type": "object",
           "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether scheduled backups should be enabled."
+                },
+                "messageId": {
+                  "type": "string",
+                  "description": "The ID of the message that toggled backups."
+                }
+              },
+              "required": ["enabled"],
+              "additionalProperties": false
+            },
+            "type": {
+              "type": "string",
+              "enum": ["SET_SCHEDULED_BACKUPS"]
+            }
+          },
+          "required": ["data", "type"],
+          "additionalProperties": false,
+          "description": "Turns scheduled backups on or off."
+        },
+        {
+          "type": "object",
+          "properties": {
             "type": {
               "type": "string",
               "enum": ["GET_REFERRAL_CODE"]

@@ -800,6 +800,20 @@ Windows only; a no-op on other platforms.
 
 - args: (none)
 
+### `SET_SCHEDULED_BACKUPS`
+
+Turns scheduled backups on or off through `BackupService.setScheduledBackups`.
+
+Turning backups on sets `browser.backup.location` to be the backups folder in the user's Documents folder. Turning them off sets `browser.backup.scheduled.user-disabled` to true and clears `browser.backup.location`.
+
+- args:
+```ts
+{
+  enabled: boolean;  // Whether scheduled backups should be enabled
+  messageId?: string;  // The ID of the message that toggled backups
+}
+```
+
 ### `SET_BROWSER_ICON`
 
 Changes the browser icon to the one identified by `id` using `CustomIconManager`. Icon ids that are not present in the catalog are ignored. The `"default"` id reverts to the browser's own icon. Windows only, and not supported on MSIX (packaged) builds.

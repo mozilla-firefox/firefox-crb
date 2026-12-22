@@ -114,6 +114,8 @@ run-if = [
 
 ["browser_sma_set_prefs.js"]
 
+["browser_sma_set_scheduled_backups.js"]
+
 ["browser_sma_set_search_mode.js"]
 
 ["browser_sma_set_sidebar_chat_provider.js"]

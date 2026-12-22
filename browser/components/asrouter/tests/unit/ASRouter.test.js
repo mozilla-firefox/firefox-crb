@@ -865,6 +865,22 @@ describe("ASRouter", () => {
           "the disabling action only ever fires from UI the user clicked"
         );
       });
+      it("allowlists SET_SCHEDULED_BACKUPS", () => {
+        assert.isTrue(
+          Router._isAllowedActionOnlyMessageAction({
+            type: "SET_SCHEDULED_BACKUPS",
+            data: { enabled: true, messageId: "TEST_MESSAGE" },
+          }),
+          "SET_SCHEDULED_BACKUPS to enable backups is an allowed action-only action"
+        );
+        assert.isTrue(
+          Router._isAllowedActionOnlyMessageAction({
+            type: "SET_SCHEDULED_BACKUPS",
+            data: { enabled: false, messageId: "TEST_MESSAGE" },
+          }),
+          "SET_SCHEDULED_BACKUPS to disable backups is an allowed action-only action"
+        );
+      });
       it("does nothing for a non-allowlisted action", () => {
         const badMessage = {
           id: "BAD",

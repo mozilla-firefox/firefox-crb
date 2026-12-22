@@ -1589,6 +1589,8 @@ export class _ASRouter {
       // disabling action is deliberately absent from this list: it is only
       // ever fired from UI the user clicked.
       "ENABLE_CLOSED_BROWSER_NOTIFICATIONS",
+      // This turns scheduled backups on or off through BackupService.
+      "SET_SCHEDULED_BACKUPS",
     ];
     if (!action) {
       return false;
