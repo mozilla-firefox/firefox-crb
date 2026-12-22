@@ -208,8 +208,8 @@ class HttpChannelParent final : public nsIInterfaceRequestor,
                                  const nsACString& aCategory,
                                  bool aIsWarning = false) override;
   nsresult LogMimeTypeMismatch(const nsACString& aMessageName, bool aWarning,
-                               const nsAString& aURL,
-                               const nsAString& aContentType) override;
+                               const nsACString& aURL,
+                               const nsACString& aContentType) override;
 
   // Calls SendDeleteSelf and sets mIPCClosed to true because we should not
   // send any more messages after that. Bug 1274886
