@@ -277,6 +277,15 @@ bool BaseCompiler::generateOutOfLineCode() {
   return !masm.oom();
 }
 
+bool BaseCompiler::generateCallStubs() {
+  for (auto iter = callStubs_.iter(); !iter.done(); iter.next()) {
+    masm.bind(iter.get().value());
+    // On arm64 the stubs are reached by bl, so need no BTI landing pad.
+    masm.wasmJumpViaJumpTable(iter.get().key());
+  }
+  return !masm.oom();
+}
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Sundry code generation.
@@ -856,6 +865,11 @@ bool BaseCompiler::endFunction() {
     return false;
   }
   JitSpew(JitSpew_Codegen, "# endFunction: end of OOL code");
+
+  perfSpewer_.recordOffset(masm, "CallStubs");
+  if (!generateCallStubs()) {
+    return false;
+  }
 
   if (compilerEnv_.debugEnabled()) {
     JitSpew(JitSpew_Codegen, "# endFunction: start of per-function debug stub");
@@ -2123,7 +2137,20 @@ bool BaseCompiler::pushWasmCallResults(const FunctionCall& call,
 CodeOffset BaseCompiler::callDefinition(uint32_t funcIndex,
                                         const FunctionCall& call) {
   CallSiteDesc desc(bytecodeOffset(), CallSiteKind::Func);
-  return masm.wasmCallViaJumpTable(desc, funcIndex);
+  Label* stub = nullptr;
+  auto p = callStubs_.lookupForAdd(funcIndex);
+  if (p) {
+    stub = p->value();
+  } else {
+    void* mem = alloc_.alloc.allocate(sizeof(Label));
+    stub = mem ? new (mem) Label() : nullptr;
+    if (!stub || !callStubs_.add(p, funcIndex, stub)) {
+      return masm.wasmCallViaJumpTable(desc, funcIndex);
+    }
+  }
+  CodeOffset l = masm.call(stub);
+  masm.append(desc, l);
+  return l;
 }
 
 CodeOffset BaseCompiler::callSymbolic(SymbolicAddress callee,

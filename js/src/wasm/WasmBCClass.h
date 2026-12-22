@@ -312,6 +312,12 @@ struct BaseCompiler final {
   // emitted at the end of compilation.
   Vector<OutOfLineCode*, 8, SystemAllocPolicy> outOfLine_;
 
+  // Per-callee stubs, each a single indirect jump through the jump table.
+  // Direct call sites call these, so that a callee's indirect branch lives at
+  // one hot site instead of at every call site.
+  HashMap<uint32_t, Label*, DefaultHasher<uint32_t>, SystemAllocPolicy>
+      callStubs_;
+
   // The stack maps for this compilation.
   StackMaps* stackMaps_;
 
@@ -420,6 +426,7 @@ struct BaseCompiler final {
 
   [[nodiscard]] OutOfLineCode* addOutOfLineCode(OutOfLineCode* ool);
   [[nodiscard]] bool generateOutOfLineCode();
+  [[nodiscard]] bool generateCallStubs();
 
   /////////////////////////////////////////////////////////////////////////////
   //
