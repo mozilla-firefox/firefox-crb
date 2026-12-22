@@ -22,6 +22,8 @@ add_task(async function () {
   Assert.ok(firstTab.pinned, "Successfully pinned the first tab");
 
   info("clicking the close button via mouse to enable tab size locking");
+  // Without the open animation to wait for, the button may not have rendered.
+  await unpinnedTab.closeButton.updateComplete;
   EventUtils.synthesizeMouseAtCenter(unpinnedTab.closeButton, {}, window);
   if (gReduceMotion || gBrowser.tabContainer.verticalMode) {
     info(
