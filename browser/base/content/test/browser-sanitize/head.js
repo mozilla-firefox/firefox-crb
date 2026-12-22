@@ -677,21 +677,19 @@ ClearHistoryDialogHelper.prototype = {
         });
       }
       let tabWindow = gBrowser.selectedBrowser.contentWindow;
-      let clearDialogOpenButtonId = this._mode + "Button";
-      // the id for clear on shutdown is of a different format
-      if (this._mode == "clearOnShutdown") {
-        // set always clear to true to enable the clear on shutdown dialog
-        let enableSettingsCheckbox =
-          tabWindow.document.getElementById("alwaysClear");
-        if (!enableSettingsCheckbox.checked) {
-          enableSettingsCheckbox.click();
-        }
-        clearDialogOpenButtonId = "clearDataSettings";
-      }
-      // open dialog
-      // Wait a tick for the button to be initialized.œ
+      // Wait a tick for the controls to be initialized.
       await new Promise(resolve => requestAnimationFrame(resolve));
-      tabWindow.document.getElementById(clearDialogOpenButtonId).click();
+      if (this._mode == "clearOnShutdown") {
+        // The clear on shutdown items are inline in about:preferences, so open
+        // the dialog directly.
+        tabWindow.gSubDialog.open(
+          "chrome://browser/content/sanitize_v2.xhtml",
+          { features: "resizable=no" },
+          { mode: "clearOnShutdown" }
+        );
+      } else {
+        tabWindow.document.getElementById(this._mode + "Button").click();
+      }
     }
     // We open the dialog in the chrome context in other cases
     else {

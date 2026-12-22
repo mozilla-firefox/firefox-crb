@@ -85,7 +85,7 @@ const _removesAllSitesInPermissionBox = async (dialog, shouldBePossible) => {
 };
 
 add_task(async function checkCookiePermissions() {
-  await openPreferencesViaOpenPreferencesAPI("panePrivacy", {
+  await openPreferencesViaOpenPreferencesAPI("sitedataAdvanced", {
     leaveOpen: true,
   });
   let win = gBrowser.selectedBrowser.contentWindow;

@@ -21,82 +21,109 @@ function controlChanged(element) {
   element.doCommand();
 }
 
+function isButtonDisabled(button) {
+  return !!(button.disabled || button.parentDisabled);
+}
+
 async function test_dependent_elements_redesigned(win) {
-  let historymode = win.document.getElementById("historyMode");
-  ok(historymode, "history mode options should exist");
+  const SANITIZE_PREF = "privacy.sanitize.sanitizeOnShutdown";
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [SANITIZE_PREF, false],
+      ["browser.privatebrowsing.autostart", false],
+    ],
+  });
 
-  let customButton = win.document.getElementById("customHistoryButton");
-  ok(customButton, "advanced settings button should exist");
+  let checkbox = win.document.getElementById("alwaysClear");
+  ok(checkbox, "custom checkbox should exist");
+  ok(!checkbox.checked, "custom is unchecked");
 
-  // Wait for the button to be properly initialized with parentDisabled state
-  await BrowserTestUtils.waitForMutationCondition(
-    customButton,
-    { attributes: true, subtree: true },
-    () => customButton.parentDisabled
+  let settingsButton = win.document.getElementById("clearDataSettings");
+  ok(settingsButton, "choose what to clear button should exist");
+  await TestUtils.waitForCondition(
+    () => isButtonDisabled(settingsButton),
+    "button is disabled while custom is unchecked"
   );
 
-  // button should only change in custom mode
-  ok(customButton.parentDisabled, "button is disabled in remember mode");
+  let clearInfo = win.document.getElementById("clearOnCloseInfo");
+  ok(clearInfo, "clear on close status bar should exist");
+  let waitForInfo = (l10nId, msg) =>
+    TestUtils.waitForCondition(
+      () =>
+        BrowserTestUtils.isVisible(clearInfo) &&
+        clearInfo.getAttribute("data-l10n-id") == l10nId,
+      msg
+    );
+  await waitForInfo(
+    "sitedata-clear-on-close-info-keep",
+    "status bar says data is kept while nothing is cleared on quit"
+  );
 
-  // setting the mode to custom shouldn't change anything
-  await selectHistoryMode(win, "custom");
-  ok(!customButton.parentDisabled, "button is enabled in custom mode");
+  await updateCheckBoxElement(checkbox, true);
+  ok(Services.prefs.getBoolPref(SANITIZE_PREF), "sanitizeOnShutdown is on");
+  await TestUtils.waitForCondition(
+    () => !isButtonDisabled(settingsButton),
+    "button is enabled once custom is checked"
+  );
+  await waitForInfo(
+    "sitedata-clear-on-close-info-delete",
+    "status bar says data is deleted once clearing is on"
+  );
 
-  await selectHistoryMode(win, "remember");
-  ok(customButton.parentDisabled, "button is disabled in remember mode");
+  let dialogPromise = promiseLoadSubDialog(
+    "chrome://browser/content/sanitize_v2.xhtml"
+  );
+  settingsButton.click();
+  let dialogWin = await dialogPromise;
+  ok(dialogWin, "clicking choose what to clear opens the dialog");
+  let dialogEl = dialogWin.document.querySelector("dialog");
+  ok(
+    dialogEl.hasAttribute("inClearOnShutdown"),
+    "dialog is in clear on shutdown mode"
+  );
+  dialogEl.cancelDialog();
+
+  await updateCheckBoxElement(checkbox, false);
+  ok(!Services.prefs.getBoolPref(SANITIZE_PREF), "sanitizeOnShutdown is off");
+  await waitForInfo(
+    "sitedata-clear-on-close-info-keep",
+    "status bar says data is kept again when unchecked"
+  );
+
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [SANITIZE_PREF, true],
+      ["browser.privatebrowsing.autostart", true],
+    ],
+  });
+  await TestUtils.waitForCondition(
+    () => isButtonDisabled(checkbox) && isButtonDisabled(settingsButton),
+    "custom and the button are disabled in permanent PBM"
+  );
+  await waitForInfo(
+    "sitedata-delete-on-close-private-browsing4",
+    "status bar shows the permanent private browsing message"
+  );
+
+  await SpecialPowers.popPrefEnv();
+  await SpecialPowers.popPrefEnv();
 }
 
-function test_historymode_retention(mode, expect) {
-  return async function test_historymode_retention_fn(win) {
-    let historymode = win.document.getElementById("historyMode");
-    ok(historymode, "history mode menulist should exist");
-
-    if (
-      (historymode.value == "remember" && mode == "dontremember") ||
-      (historymode.value == "dontremember" && mode == "remember") ||
-      (historymode.value == "custom" && mode == "dontremember")
-    ) {
-      return;
-    }
-
-    if (expect !== undefined) {
-      is(
-        historymode.value,
-        expect,
-        "history mode is expected to remain " + expect
-      );
-    }
-
-    await selectHistoryMode(win, mode);
-  };
-}
-
-function test_custom_retention(controlToChange, expect) {
+function test_custom_retention(controlToChange) {
   return async function test_custom_retention_fn(win) {
-    let historymode = win.document.getElementById("historyMode");
-    ok(historymode, "history mode options should exist");
+    let neverRemember = win.document.getElementById("privateBrowsingAutoStart");
+    ok(neverRemember, "never remember history checkbox should exist");
+    ok(!neverRemember.checked, "history is expected to still be remembered");
 
-    if (expect !== undefined) {
-      is(
-        historymode.value,
-        expect,
-        "history mode is expected to remain " + expect
-      );
-    }
-
-    await selectHistoryMode(win, "custom");
-
-    // Navigate to the custom subpane
-    let paneChange = waitForPaneChange("history");
-    let customButton = win.document.getElementById("customHistoryButton");
-    customButton.click();
+    let paneChange = waitForPaneChange("sitedataAdvanced", win);
+    win.document.getElementById("sitedataAdvancedButton").click();
     await paneChange;
 
-    controlToChange = win.document.querySelector(
-      `setting-group[groupid='historyAdvanced'] #${controlToChange}`
+    let control = win.document.querySelector(
+      `setting-group[groupid='cookiesAndSiteDataAdvanced'] #${controlToChange}`
     );
-    ok(controlToChange, "the control to change should exist");
-    await updateCheckBoxElement(controlToChange, !controlToChange.checked);
+    ok(control, "the control to change should exist");
+    await updateCheckBoxElement(control, !control.checked);
   };
 }
 

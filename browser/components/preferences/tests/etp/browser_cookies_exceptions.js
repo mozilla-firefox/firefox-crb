@@ -531,17 +531,11 @@ function assertListContents(params, expected) {
 }
 
 async function runTest(test, getObservances) {
-  registerCleanupFunction(function () {
-    Services.prefs.clearUserPref("privacy.history.custom");
-  });
-
-  await openPreferencesViaOpenPreferencesAPI("panePrivacy", {
+  await openPreferencesViaOpenPreferencesAPI("sitedataAdvanced", {
     leaveOpen: true,
   });
 
   let doc = gBrowser.contentDocument;
-
-  await selectHistoryMode(gBrowser.contentWindow, "custom");
 
   let promiseSubDialogLoaded = promiseLoadSubDialog(
     "chrome://browser/content/preferences/dialogs/permissions.xhtml"
