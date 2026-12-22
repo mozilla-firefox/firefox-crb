@@ -3,19 +3,13 @@
 
 "use strict";
 
-const { SmartWindowLocation, _setRetryIntervalForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/SmartWindowLocation.sys.mjs"
-  );
+const { SmartWindowLocation } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/SmartWindowLocation.sys.mjs"
+);
 const { buildChatSystemPrompt } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs"
 );
-const {
-  FEATURE_MAJOR_VERSIONS,
-  MODEL_FEATURES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { FEATURE_MAJOR_VERSIONS, MODEL_FEATURES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 const { GeolocationUtils } = ChromeUtils.importESModule(
@@ -33,11 +27,7 @@ MerinoTestUtils.init(this);
 add_setup(async function start_mock_merino() {
   await MerinoTestUtils.initGeolocation();
   MerinoTestUtils.enableClientCache(false);
-  registerCleanupFunction(() => {
-    _clearRemoteClientForTesting();
-    _setRetryIntervalForTesting(null);
-    Services.prefs.clearUserPref(PREF_ENABLED);
-  });
+  registerCleanupFunction(() => Services.prefs.clearUserPref(PREF_ENABLED));
 });
 
 /**
@@ -255,11 +245,13 @@ add_task(async function test_failed_lookup_is_not_retried_immediately() {
   Assert.equal(geolocationRequestCount(), 1, "Fetches once");
   Assert.equal(SmartWindowLocation.getCachedLocation(), null, "No location");
 
-  _setRetryIntervalForTesting(0);
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.location.retryIntervalMs", 0]],
+  });
   try {
     await SmartWindowLocation.refresh();
   } finally {
-    _setRetryIntervalForTesting(null);
+    await SpecialPowers.popPrefEnv();
   }
 
   Assert.equal(
@@ -274,11 +266,13 @@ add_task(async function test_successful_lookup_clears_retry_interval() {
   await SmartWindowLocation.refresh();
 
   setMerinoGeolocation(MerinoTestUtils.GEOLOCATION);
-  _setRetryIntervalForTesting(0);
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.location.retryIntervalMs", 0]],
+  });
   try {
     await SmartWindowLocation.refresh();
   } finally {
-    _setRetryIntervalForTesting(null);
+    await SpecialPowers.popPrefEnv();
   }
   Assert.equal(
     SmartWindowLocation.getCachedLocation(),
@@ -453,7 +447,7 @@ add_task(async function test_location_values_are_normalized() {
 });
 
 add_task(async function test_system_prompt_renders_location() {
-  _setRemoteClientForTesting({ get: sinon.stub().resolves(makeChatRecords()) });
+  await PromptRecordsTestUtils.serve(makeChatRecords());
 
   const cases = [
     {
@@ -481,7 +475,7 @@ add_task(async function test_system_prompt_renders_location() {
 });
 
 add_task(async function test_system_prompt_build_starts_refresh() {
-  _setRemoteClientForTesting({ get: sinon.stub().resolves(makeChatRecords()) });
+  await PromptRecordsTestUtils.serve(makeChatRecords());
   resetLocationState();
 
   const { prompt: first } = await buildChatSystemPrompt("generic");
@@ -505,9 +499,7 @@ add_task(async function test_system_prompt_build_starts_refresh() {
 
 add_task(
   async function test_system_prompt_without_placeholder_skips_location() {
-    _setRemoteClientForTesting({
-      get: sinon.stub().resolves(makeChatRecords("No location here")),
-    });
+    await PromptRecordsTestUtils.serve(makeChatRecords("No location here"));
     resetLocationState();
     const spy = sinon.spy(GeolocationUtils, "geolocation");
     try {

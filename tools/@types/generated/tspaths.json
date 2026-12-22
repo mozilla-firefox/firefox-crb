@@ -7558,6 +7558,9 @@
       "resource://testing-common/PromiseTestUtils.sys.mjs": [
         "../../../toolkit/modules/tests/modules/PromiseTestUtils.sys.mjs"
       ],
+      "resource://testing-common/PromptRecordsTestUtils.sys.mjs": [
+        "../../../browser/components/aiwindow/ui/test/PromptRecordsTestUtils.sys.mjs"
+      ],
       "resource://testing-common/PromptTestUtils.sys.mjs": [
         "../../../toolkit/components/prompts/test/PromptTestUtils.sys.mjs"
       ],

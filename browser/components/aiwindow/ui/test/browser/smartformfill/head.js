@@ -78,20 +78,14 @@ const SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS = [
 function useSmartFormFillAutocompleteTest() {
   useHomeRegion("US");
 
-  beforeEach(() => {
-    _setRemoteClientForTesting({
-      get: async () => [
-        ...MOCK_RS_RECORDS,
-        ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
-      ],
-    });
+  beforeEach(async () => {
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
+    ]);
   });
 
-  afterEach(() => {
-    _setRemoteClientForTesting({
-      get: async () => MOCK_RS_RECORDS,
-    });
-  });
+  afterEach(() => PromptRecordsTestUtils.serve(MOCK_RS_RECORDS));
 
   const page = useAIWindowPerTest({
     engine: true,
