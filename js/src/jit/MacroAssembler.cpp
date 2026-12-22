@@ -6751,6 +6751,52 @@ void MacroAssembler::wasmReturnCallImport(
                               retCallFallback);
 }
 
+static CodeOffset CallOrJumpViaJumpTable(MacroAssembler& masm,
+                                         uint32_t funcIndex, bool isCall) {
+  const Address table(InstanceReg, wasm::Instance::offsetOfJumpTable());
+  const uint32_t slotOffset = funcIndex * sizeof(void*);
+#if defined(JS_CODEGEN_X64) || defined(JS_CODEGEN_X86)
+  masm.loadPtr(table, ABINonArgReg0);
+  const Address slot(ABINonArgReg0, slotOffset);
+  if (isCall) {
+    return masm.call(slot);
+  }
+  masm.jump(slot);
+  return CodeOffset();
+#else
+#  ifdef JS_CODEGEN_ARM64
+  // BTI requires x16 or x17 for branching to a call landing pad.
+  vixl::UseScratchRegisterScope temps(&masm);
+  const Register target = temps.AcquireX().asUnsized();
+#  else
+  const Register target = ABINonArgReg0;
+#  endif
+  masm.loadPtr(table, target);
+  masm.loadPtr(Address(target, slotOffset), target);
+  if (isCall) {
+    return masm.call(target);
+  }
+  masm.jump(target);
+  return CodeOffset();
+#endif
+}
+
+CodeOffset MacroAssembler::wasmCallViaJumpTable(uint32_t funcIndex) {
+  return CallOrJumpViaJumpTable(*this, funcIndex, /* isCall = */ true);
+}
+
+CodeOffset MacroAssembler::wasmCallViaJumpTable(const wasm::CallSiteDesc& desc,
+                                                uint32_t funcIndex) {
+  MOZ_ASSERT(desc.kind() == wasm::CallSiteKind::Func);
+  CodeOffset l = wasmCallViaJumpTable(funcIndex);
+  append(desc, l);
+  return l;
+}
+
+void MacroAssembler::wasmJumpViaJumpTable(uint32_t funcIndex) {
+  CallOrJumpViaJumpTable(*this, funcIndex, /* isCall = */ false);
+}
+
 CodeOffset MacroAssembler::wasmReturnCall(
     const wasm::CallSiteDesc& desc, uint32_t funcDefIndex,
     const ReturnCallAdjustmentInfo& retCallInfo) {
