@@ -273,8 +273,8 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   }
 
   nsresult LogMimeTypeMismatch(const nsACString& aMessageName, bool aWarning,
-                               const nsAString& aURL,
-                               const nsAString& aContentType) override {
+                               const nsACString& aURL,
+                               const nsACString& aContentType) override {
     LogMimeTypeMismatchParams params;
     params.mMessageName = aMessageName;
     params.mWarning = aWarning;
@@ -534,8 +534,8 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   struct LogMimeTypeMismatchParams {
     nsCString mMessageName;
     bool mWarning = false;
-    nsString mURL;
-    nsString mContentType;
+    nsCString mURL;
+    nsCString mContentType;
   };
 
   using SecurityWarningFunction =
