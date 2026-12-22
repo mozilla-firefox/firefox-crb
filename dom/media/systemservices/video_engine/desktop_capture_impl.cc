@@ -545,7 +545,12 @@ void DesktopCaptureImpl::InitOnThread(
 void DesktopCaptureImpl::UpdateOnThread(int aFramerate) {
   RTC_DCHECK_RUN_ON(&mCaptureThreadChecker);
   MOZ_DIAGNOSTIC_ASSERT(mCapturer);
-  MOZ_DIAGNOSTIC_ASSERT(mCaptureTimer);
+
+  if (!mCaptureTimer) {
+    // The capture has ended because of a permanent error, and StopCapture()
+    // hasn't been called yet.
+    return;
+  }
 
   mRequestedCaptureInterval = mozilla::Some(
       TimeDuration::FromSeconds(1. / static_cast<double>(aFramerate)));
