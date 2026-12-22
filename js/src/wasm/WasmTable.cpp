@@ -165,9 +165,9 @@ bool Table::getFuncRef(JSContext* cx, uint32_t address,
   }
 
   Instance& instance = *elem.instance;
-  const CodeRange& codeRange = *instance.code().lookupFuncRange(elem.code);
+  uint32_t funcIndex = instance.code().funcIndexFromCheckedCallSlot(elem.code);
   AutoRealmUnchecked ar(cx, instance.realm());
-  return instance.getExportedFunction(cx, codeRange.funcIndex(), fun);
+  return instance.getExportedFunction(cx, funcIndex, fun);
 }
 
 void Table::setFuncRef(uint32_t address, JSFunction* fun) {
