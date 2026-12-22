@@ -1112,8 +1112,8 @@ add_task(async function test_infer_similarity_frecency_reranking() {
 
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
-// recent chunk samples, so with the default chunk size of 25 we need clearly
-// more than 9 * 25 = 225 entries for the throttle check to run while work still
+// recent chunk samples, so with the default chunk size of 20 we need clearly
+// more than 9 * 20 = 180 entries for the throttle check to run while work still
 // remains.
 async function addManyVisits(prefix, count = 275) {
   let entries = Array.from({ length: count }, (_, i) => ({

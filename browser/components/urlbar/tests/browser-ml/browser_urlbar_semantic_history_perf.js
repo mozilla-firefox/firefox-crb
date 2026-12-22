@@ -266,7 +266,7 @@ add_setup(async function () {
 
   batchSize = Services.prefs.getIntPref(
     "places.semanticHistory.defaultBatchChunksize",
-    25
+    20
   );
   Assert.greaterOrEqual(
     batchSize,

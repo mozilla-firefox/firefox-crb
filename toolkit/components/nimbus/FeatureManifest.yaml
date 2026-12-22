@@ -659,7 +659,15 @@ urlbar:
         pref: places.semanticHistory.defaultBatchChunksize
       description: >-
         The batch chunk size for updates for vectorDB
-        defaulted at 25.
+        defaulted at 20.
+    semanticHistoryMinBatchChunksize:
+      type: int
+      setPref:
+        branch: user
+        pref: places.semanticHistory.minBatchChunksize
+      description: >-
+        The smallest batch chunk size the soft indexing throttle can reduce
+        `semanticHistoryDefaultBatchChunksize` to. Defaulted at 10.
     semanticHistoryMaxChunkTimeMs:
       type: int
       setPref:
