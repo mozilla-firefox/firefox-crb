@@ -18,3 +18,9 @@ security-external-data-error = Security Error: Content at { $source } attempted 
 
 security-create-wrapper-denied = Permission denied to create wrapper for object of class { $className }
 security-create-wrapper-denied-for-origin = Permission denied for <{ $origin }> to create wrapper for object of class { $className }
+
+## Insecure password fields.
+
+security-insecure-password-on-page = Password fields present on an insecure (http://) page. This is a security risk that allows user login credentials to be stolen.
+security-insecure-password-form-action = Password fields present in a form with an insecure (http://) form action. This is a security risk that allows user login credentials to be stolen.
+security-insecure-password-on-iframe = Password fields present on an insecure (http://) iframe. This is a security risk that allows user login credentials to be stolen.
