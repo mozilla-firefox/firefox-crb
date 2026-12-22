@@ -31,6 +31,16 @@ export default [
           ],
         },
       ],
+      "no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          caughtErrors: "none",
+          ignoreUsingDeclarations: true,
+          vars: "local",
+          varsIgnorePattern: "React",
+        },
+      ],
 
       "accessor-pairs": [
         "error",

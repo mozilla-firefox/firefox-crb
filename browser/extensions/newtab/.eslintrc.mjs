@@ -15,6 +15,17 @@ export default [
       },
     },
     rules: {
+      "no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          caughtErrors: "none",
+          ignoreUsingDeclarations: true,
+          vars: "local",
+          varsIgnorePattern: "React",
+        },
+      ],
+
       "accessor-pairs": [
         "error",
         { setWithoutGet: true, getWithoutSet: false },
