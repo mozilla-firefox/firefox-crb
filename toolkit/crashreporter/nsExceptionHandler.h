@@ -77,7 +77,8 @@ static inline bool IsDummy() {
 #endif
 }
 
-nsresult OOPInit(nsIFile* aXREDirectory, bool force = false);
+nsresult OOPInit(nsIFile* aXREDirectory, bool aBackgroundMode,
+                 bool aForce = false);
 void OOPDeinit();
 nsresult SetExceptionHandler(nsIFile* aXREDirectory, bool force = false);
 nsresult UnsetExceptionHandler();
