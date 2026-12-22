@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html class="test-wait">
+<script type="module">
+  const popup = window.open();
+  const errored = new popup.WritableStream({
+    start(controller) {
+      controller.error(new popup.Object());
+    },
+  });
+  const writer = errored.getWriter();
+  await writer.closed.catch(() => {});
+  writer.releaseLock();
+
+  const [branch1, branch2] = new ReadableStream().tee();
+  branch1.pipeTo(errored).catch(() => {});
+  await branch2.cancel();
+  popup.close();
+  document.documentElement.classList.remove("test-wait");
+</script>

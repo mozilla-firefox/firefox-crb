@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html class="test-wait">
+<script type="module">
+  const popup = window.open();
+  const controller = new popup.AbortController();
+  controller.abort(new popup.Object());
+  const signal = AbortSignal.any([controller.signal]);
+
+  const [branch1, branch2] = new ReadableStream().tee();
+  branch1.cancel();
+  await branch2
+    .pipeTo(new WritableStream(), { signal, preventAbort: true })
+    .catch(() => {});
+  popup.close();
+  document.documentElement.classList.remove("test-wait");
+</script>
