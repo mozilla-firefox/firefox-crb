@@ -6,6 +6,7 @@
 
 #include "HTMLSplitOnSpacesTokenizer.h"
 #include "js/Value.h"
+#include "mozilla/FileHydration.h"
 #include "mozilla/dom/FileBlobImpl.h"
 #include "mozilla/dom/FileSystemBase.h"
 #include "mozilla/dom/FileSystemUtils.h"
@@ -220,7 +221,7 @@ FileSystemResponseValue GetDirectoryListingTaskParent::GetSuccessRequestResult(
       path->GetLeafName(fileName);
 
       int64_t fileSize = 0;
-      rv = path->GetFileSize(&fileSize);
+      rv = GetHydratedFileSize(path, &fileSize);
       if (NS_WARN_IF(NS_FAILED(rv))) {
         continue;
       }
