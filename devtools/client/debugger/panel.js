@@ -8,7 +8,7 @@ const {
   MultiLocalizationHelper,
 } = require("resource://devtools/shared/l10n.js");
 const {
-  FluentL10n,
+  getFluentBundles,
 } = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
 
 loader.lazyRequireGetter(
@@ -63,17 +63,21 @@ class DebuggerPanel {
   }
 
   async open() {
-    // whypaused-* strings are in devtools/shared as they're used in the PausedDebuggerOverlay as well
-    const fluentL10n = new FluentL10n();
-    await fluentL10n.init([
-      "devtools/shared/debugger-paused-reasons.ftl",
-      "devtools/client/debugger.ftl",
-    ]);
-
     // Ensure loading all debugger modules via the Browser Loader
     // in order to prevent loading duplicated instances of them,
     // and also ensure loading them with debugger document as global.
     const { browserLoader } = this.panelWin;
+
+    // whypaused-* strings are in devtools/shared as they're used in the PausedDebuggerOverlay as well
+    const fluentBundles = await getFluentBundles([
+      "devtools/shared/debugger-paused-reasons.ftl",
+      "devtools/client/debugger.ftl",
+    ]);
+    const { ReactLocalization } = browserLoader.require(
+      "resource://devtools/client/shared/vendor/fluent-react.js"
+    );
+    const reactLocalization = new ReactLocalization(fluentBundles);
+
     browserLoader.lazyRequireGetter(
       this.lazyModules,
       "features",
@@ -102,7 +106,7 @@ class DebuggerPanel {
     const { actions, store, selectors, client } =
       await this.panelWin.Debugger.bootstrap({
         commands: this.commands,
-        fluentBundles: fluentL10n.getBundles(),
+        reactLocalization,
         resourceCommand: this.commands.resourceCommand,
         workers: {
           sourceMapLoader: this.toolbox.sourceMapLoader,
