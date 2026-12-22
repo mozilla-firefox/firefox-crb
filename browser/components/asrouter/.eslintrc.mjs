@@ -9,13 +9,8 @@ export default [
   {
     // When adding items to this file please check for effects on sub-directories.
     plugins: { "import-x": importX },
-    settings: {
-      react: {
-        version: "16.2.0",
-      },
-    },
     rules: {
-      "react/no-unknown-property": [
+      "@eslint-react/dom-no-unknown-property": [
         "error",
         {
           // Custom HTML attributes used in aboutwelcome React components.
@@ -28,6 +23,7 @@ export default [
             "hide-secondary-section",
             "reverse-split",
             "no-rdm",
+            "initial-card",
             "above-button",
             "fullscreen",
             "narrow",
