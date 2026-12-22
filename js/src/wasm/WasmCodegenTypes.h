@@ -955,7 +955,7 @@ struct CallableOffsets : Offsets {
 WASM_DECLARE_CACHEABLE_POD(CallableOffsets);
 
 struct FuncOffsets : CallableOffsets {
-  MOZ_IMPLICIT FuncOffsets() : uncheckedCallEntry(0), tierEntry(0) {}
+  MOZ_IMPLICIT FuncOffsets() : uncheckedCallEntry(0) {}
 
   // Function CodeRanges have a checked call entry which takes an extra
   // signature argument which is checked against the callee's signature before
@@ -967,13 +967,7 @@ struct FuncOffsets : CallableOffsets {
   // functions require them. See GenerateFunctionPrologue.
   uint32_t uncheckedCallEntry;
 
-  // The tierEntry is the point within a function to which the tiering jump
-  // table slot for the function points: the start of the callable prologue
-  // that builds the function's frame; see GenerateFunctionPrologue.
-  uint32_t tierEntry;
-
-  WASM_CHECK_CACHEABLE_POD_WITH_PARENT(CallableOffsets, uncheckedCallEntry,
-                                       tierEntry);
+  WASM_CHECK_CACHEABLE_POD_WITH_PARENT(CallableOffsets, uncheckedCallEntry);
 };
 
 WASM_DECLARE_CACHEABLE_POD(FuncOffsets);
@@ -1014,7 +1008,6 @@ class CodeRange {
       uint32_t funcIndex_;
       struct {
         uint16_t beginToUncheckedCallEntry_;
-        uint16_t beginToTierEntry_;
         bool hasUnwindInfo_;
       } func;
     };
@@ -1024,8 +1017,7 @@ class CodeRange {
 
   WASM_CHECK_CACHEABLE_POD(begin_, ret_, end_, u.funcIndex_,
                            u.func.beginToUncheckedCallEntry_,
-                           u.func.beginToTierEntry_, u.func.hasUnwindInfo_,
-                           u.trap_, kind_);
+                           u.func.hasUnwindInfo_, u.trap_, kind_);
 
  public:
   CodeRange() = default;
@@ -1116,13 +1108,13 @@ class CodeRange {
     MOZ_ASSERT(u.func.beginToUncheckedCallEntry_ != 0);
     return begin_;
   }
+  bool funcHasCheckedCallEntry() const {
+    MOZ_ASSERT(isFunction());
+    return u.func.beginToUncheckedCallEntry_ != 0;
+  }
   uint32_t funcUncheckedCallEntry() const {
     MOZ_ASSERT(isFunction());
     return begin_ + u.func.beginToUncheckedCallEntry_;
-  }
-  uint32_t funcTierEntry() const {
-    MOZ_ASSERT(isFunction());
-    return begin_ + u.func.beginToTierEntry_;
   }
   bool funcHasUnwindInfo() const {
     MOZ_ASSERT(isFunction());

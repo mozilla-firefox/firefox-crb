@@ -602,10 +602,12 @@ static void CallFuncExport(MacroAssembler& masm, const FuncExport& fe,
                            const Maybe<ImmPtr>& funcPtr) {
   MOZ_ASSERT(fe.hasEagerStubs() == !funcPtr);
   MoveSPForJitABI(masm);
+  // InstanceReg holds the callee's instance.  Calling via the jump table makes
+  // the stub independent of the tier it was generated for.
   if (funcPtr) {
-    masm.call(*funcPtr);
+    masm.wasmCallViaJumpTable(fe.funcIndex());
   } else {
-    masm.call(CallSiteDesc(CallSiteKind::Func), fe.funcIndex());
+    masm.wasmCallViaJumpTable(CallSiteDesc(CallSiteKind::Func), fe.funcIndex());
   }
 }
 
@@ -1562,15 +1564,14 @@ void wasm::GenerateDirectCallFromJit(MacroAssembler& masm, const FuncExport& fe,
   masm.loadWasmPinnedRegsFromInstance();
 
   // Actual call.
-  const CodeBlock& codeBlock = inst.code().funcCodeBlock(fe.funcIndex());
-  const CodeRange& codeRange = codeBlock.codeRange(fe);
-  void* callee = const_cast<uint8_t*>(codeBlock.base()) +
-                 codeRange.funcUncheckedCallEntry();
-
   masm.assertStackAlignment(WasmStackAlignment);
   MoveSPForJitABI(masm);
   GenerateEnterWasmFPEnvironment(masm, InstanceReg);
-  masm.callJit(ImmPtr(callee));
+  masm.loadPtr(Address(InstanceReg, Instance::offsetOfJumpTable()),
+               ABINonArgReg0);
+  masm.loadPtr(Address(ABINonArgReg0, fe.funcIndex() * sizeof(void*)),
+               ABINonArgReg0);
+  masm.callJit(ABINonArgReg0);
 #ifdef JS_CODEGEN_ARM64
   // WASM does not always keep PSP in sync with SP.  So reinitialize it as it
   // might be clobbered either by WASM or by any C++ calls within.
@@ -1934,7 +1935,7 @@ static bool GenerateImportFunction(jit::MacroAssembler& masm,
 
   AssertExpectedSP(masm);
 
-  GenerateFunctionPrologue(masm, callIndirectId, Nothing(), offsets);
+  GenerateFunctionPrologue(masm, callIndirectId, offsets);
 
   MOZ_ASSERT(masm.framePushed() == 0);
   const unsigned sizeOfInstanceSlot = sizeof(void*);
@@ -3150,6 +3151,7 @@ bool wasm::GenerateContBaseFrameStub(jit::MacroAssembler& masm,
                        FunctionExtended::offsetOfExtendedSlot(
                            FunctionExtended::WASM_FUNC_UNCHECKED_ENTRY_SLOT)),
                WasmCallRefCallScratchReg0);
+  masm.wasmLoadCodeFromSlot(WasmCallRefCallScratchReg0);
   masm.wasmMarkedSlowCall(wasm::CallSiteDesc(CallSiteKind::FuncRef),
                           WasmCallRefCallScratchReg0);
 
