@@ -56,6 +56,8 @@ support-files = [
 
 ["browser_pdfjs_download_button.js"]
 
+["browser_pdfjs_drawing_clipboard.js"]
+
 ["browser_pdfjs_editing_contextmenu.js"]
 support-files = [
   "file_pdfjs_iframe.html",
