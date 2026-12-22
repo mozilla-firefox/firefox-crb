@@ -564,8 +564,8 @@ function setupMentionsPlugin(editorElement, panelList) {
 
 /**
  * Typing "/" at the start of the input opens a dropdown of agent commands.
- * Picking one completes the input to "/<command> " and
- * the user types the prompt after it.
+ * Picking one submits it, or completes the input to "/<command> " when the
+ * command needs a prompt, and the user types the prompt after it.
  * Shares the same panel as mentions, distinguished by the
  * COMMAND_TRIGGER marker.
  *
@@ -607,7 +607,22 @@ function setupCommandsPlugin(editorElement, panelList) {
     }
   };
 
-  // Selecting a command runs it immediately
+  // Fills the input with the command so the user can type its prompt after it
+  const handlePromptRequiredCommand = command => {
+    editorElement.value = `${command} `;
+    // Setting the value is silent, so notify the smartbar like a user edit
+    editorElement.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        composed: true,
+        inputType: "insertReplacementText",
+      })
+    );
+    editorElement.focus();
+  };
+
+  // Selecting a command runs it immediately, unless it needs a prompt typed
+  // after it
   const executeCommand = (id, submitType) => {
     if (!latestCommandData) {
       return;
@@ -626,11 +641,12 @@ function setupCommandsPlugin(editorElement, panelList) {
     });
 
     onExitPalette();
-    smartbarInput.submitChat(
-      null,
-      `/${getAgentCommandKeyword(id)}`,
-      submitType
-    );
+    const command = `/${getAgentCommandKeyword(id)}`;
+    if (AGENT_COMMAND_ITEMS.get(id)?.promptRequired) {
+      handlePromptRequiredCommand(command);
+      return;
+    }
+    smartbarInput.submitChat(null, command, submitType);
   };
 
   const handleItemSelected = e => {
