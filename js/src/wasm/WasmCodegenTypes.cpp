@@ -213,7 +213,6 @@ CodeRange::CodeRange(Kind kind, uint32_t funcIndex, Offsets offsets)
     : begin_(offsets.begin), ret_(0), end_(offsets.end), kind_(kind) {
   u.funcIndex_ = funcIndex;
   u.func.beginToUncheckedCallEntry_ = 0;
-  u.func.beginToTierEntry_ = 0;
   u.func.hasUnwindInfo_ = false;
   MOZ_ASSERT(isEntry());
   MOZ_ASSERT(begin_ <= end_);
@@ -244,7 +243,6 @@ CodeRange::CodeRange(Kind kind, uint32_t funcIndex, CallableOffsets offsets)
   MOZ_ASSERT(ret_ < end_);
   u.funcIndex_ = funcIndex;
   u.func.beginToUncheckedCallEntry_ = 0;
-  u.func.beginToTierEntry_ = 0;
   u.func.hasUnwindInfo_ = false;
 }
 
@@ -257,10 +255,8 @@ CodeRange::CodeRange(uint32_t funcIndex, FuncOffsets offsets,
   MOZ_ASSERT(begin_ < ret_);
   MOZ_ASSERT(ret_ < end_);
   MOZ_ASSERT(offsets.uncheckedCallEntry - begin_ <= UINT16_MAX);
-  MOZ_ASSERT(offsets.tierEntry - begin_ <= UINT16_MAX);
   u.funcIndex_ = funcIndex;
   u.func.beginToUncheckedCallEntry_ = offsets.uncheckedCallEntry - begin_;
-  u.func.beginToTierEntry_ = offsets.tierEntry - begin_;
   u.func.hasUnwindInfo_ = hasUnwindInfo;
 }
 

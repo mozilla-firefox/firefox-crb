@@ -6680,6 +6680,7 @@ CodeOffset MacroAssembler::wasmCallImport(const wasm::CallSiteDesc& desc,
                                instanceDataOffset +
                                offsetof(wasm::FuncImportInstanceData, code))),
       ABINonArgReg0);
+  wasmLoadCodeFromSlot(ABINonArgReg0);
 
 #if !defined(JS_CODEGEN_NONE)
   static_assert(ABINonArgReg0 != InstanceReg, "by constraint");
@@ -6722,6 +6723,7 @@ void MacroAssembler::wasmReturnCallImport(
                                instanceDataOffset +
                                offsetof(wasm::FuncImportInstanceData, code))),
       ABINonArgReg0);
+  wasmLoadCodeFromSlot(ABINonArgReg0);
 
 #if !defined(JS_CODEGEN_NONE)
   static_assert(ABINonArgReg0 != InstanceReg, "by constraint");
@@ -6749,6 +6751,10 @@ void MacroAssembler::wasmReturnCallImport(
 
   wasmCrossInstanceReturnCall(desc, ABINonArgReg0, retCallInfo,
                               retCallFallback);
+}
+
+void MacroAssembler::wasmLoadCodeFromSlot(Register reg) {
+  loadPtr(Address(reg, 0), reg);
 }
 
 static CodeOffset CallOrJumpViaJumpTable(MacroAssembler& masm,
@@ -6795,6 +6801,13 @@ CodeOffset MacroAssembler::wasmCallViaJumpTable(const wasm::CallSiteDesc& desc,
 
 void MacroAssembler::wasmJumpViaJumpTable(uint32_t funcIndex) {
   CallOrJumpViaJumpTable(*this, funcIndex, /* isCall = */ false);
+}
+
+void MacroAssembler::wasmReturnCallViaJumpTable(
+    uint32_t funcIndex, const ReturnCallAdjustmentInfo& retCallInfo) {
+  wasmCollapseFrameFast(retCallInfo);
+  wasmJumpViaJumpTable(funcIndex);
+  append(wasm::CodeRangeUnwindInfo::Normal, currentOffset());
 }
 
 CodeOffset MacroAssembler::wasmReturnCall(
@@ -6978,6 +6991,7 @@ FaultingCodeRange MacroAssembler::wasmCallIndirect(
 
   loadPtr(Address(calleeScratch, offsetof(wasm::FunctionTableElem, code)),
           calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   *slowCallOffset = wasmMarkedSlowCall(desc, calleeScratch);
 
@@ -7000,6 +7014,7 @@ FaultingCodeRange MacroAssembler::wasmCallIndirect(
 
   loadPtr(Address(calleeScratch, offsetof(wasm::FunctionTableElem, code)),
           calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   // We use a different type of call site for the fast call since the instance
   // slots in the frame do not have valid values.
@@ -7088,6 +7103,7 @@ FaultingCodeRange MacroAssembler::wasmReturnCallIndirect(
 
   loadPtr(Address(calleeScratch, offsetof(wasm::FunctionTableElem, code)),
           calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   wasmCrossInstanceReturnCall(desc, calleeScratch, retCallInfo,
                               retCallFallback);
@@ -7098,6 +7114,7 @@ FaultingCodeRange MacroAssembler::wasmReturnCallIndirect(
 
   loadPtr(Address(calleeScratch, offsetof(wasm::FunctionTableElem, code)),
           calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   wasmCollapseFrameFast(retCallInfo);
   tailJump(calleeScratch);
@@ -7153,6 +7170,7 @@ void MacroAssembler::wasmCallRef(const wasm::CallSiteDesc& desc,
   size_t uncheckedEntrySlotOffset = FunctionExtended::offsetOfExtendedSlot(
       FunctionExtended::WASM_FUNC_UNCHECKED_ENTRY_SLOT);
   loadPtr(Address(calleeFnObj, uncheckedEntrySlotOffset), calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   *slowCallOffset = wasmMarkedSlowCall(desc, calleeScratch);
 
@@ -7169,6 +7187,7 @@ void MacroAssembler::wasmCallRef(const wasm::CallSiteDesc& desc,
   bind(&fastCall);
 
   loadPtr(Address(calleeFnObj, uncheckedEntrySlotOffset), calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   // We use a different type of call site for the fast call since the instance
   // slots in the frame do not have valid values.
@@ -7226,6 +7245,7 @@ void MacroAssembler::wasmReturnCallRef(
   size_t uncheckedEntrySlotOffset = FunctionExtended::offsetOfExtendedSlot(
       FunctionExtended::WASM_FUNC_UNCHECKED_ENTRY_SLOT);
   loadPtr(Address(calleeFnObj, uncheckedEntrySlotOffset), calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   wasmCrossInstanceReturnCall(desc, calleeScratch, retCallInfo,
                               retCallFallback);
@@ -7236,6 +7256,7 @@ void MacroAssembler::wasmReturnCallRef(
   bind(&fastCall);
 
   loadPtr(Address(calleeFnObj, uncheckedEntrySlotOffset), calleeScratch);
+  wasmLoadCodeFromSlot(calleeScratch);
 
   wasmCollapseFrameFast(retCallInfo);
   tailJump(calleeScratch);
