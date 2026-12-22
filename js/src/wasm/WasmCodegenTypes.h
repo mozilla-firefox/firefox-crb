@@ -821,18 +821,6 @@ class TrapSites {
   WASM_DECLARE_FRIEND_SERIALIZE(TrapSites);
 };
 
-struct CallFarJump {
-  uint32_t targetFuncIndex;
-  uint32_t jumpOffset;
-  WASM_CHECK_CACHEABLE_POD(targetFuncIndex, jumpOffset);
-
-  CallFarJump(uint32_t targetFuncIndex, uint32_t jumpOffset)
-      : targetFuncIndex(targetFuncIndex), jumpOffset(jumpOffset) {}
-};
-WASM_DECLARE_CACHEABLE_POD(CallFarJump);
-
-using CallFarJumpVector = Vector<CallFarJump, 0, SystemAllocPolicy>;
-
 class CallRefMetricsPatch {
  private:
   // The offset of where to patch in the offset of the CallRefMetrics.
@@ -994,8 +982,7 @@ class CodeRange {
 #ifdef ENABLE_WASM_JSPI
     ContBaseFrame,  // base frame for a cont stack
 #endif
-    FarJumpIsland,  // inserted to connect otherwise out-of-range insns
-    Throw           // special stack-unwinding stub jumped to by other stubs
+    Throw  // special stack-unwinding stub jumped to by other stubs
   };
 
  private:
@@ -1057,7 +1044,6 @@ class CodeRange {
   bool isUpdateCallRefMetricsStub() const {
     return kind() == UpdateCallRefMetricsStub;
   }
-  bool isThunk() const { return kind() == FarJumpIsland; }
 
   // Functions, import exits, debug stubs and JitEntry stubs have standard
   // callable prologues and epilogues. Asynchronous frame iteration needs to
@@ -1478,66 +1464,6 @@ class CallSites {
 
   WASM_DECLARE_FRIEND_SERIALIZE(CallSites);
 };
-
-// A CallSiteTarget describes the callee of a CallSite, either a function or a
-// trap exit. Although checked in debug builds, a CallSiteTarget doesn't
-// officially know whether it targets a function or trap, relying on the Kind of
-// the CallSite to discriminate.
-
-class CallSiteTarget {
-  uint32_t packed_;
-
-  WASM_CHECK_CACHEABLE_POD(packed_);
-#ifdef DEBUG
-  enum Kind { None, FuncIndex, TrapExit } kind_;
-  WASM_CHECK_CACHEABLE_POD(kind_);
-#endif
-
- public:
-  explicit CallSiteTarget()
-      : packed_(UINT32_MAX)
-#ifdef DEBUG
-        ,
-        kind_(None)
-#endif
-  {
-  }
-
-  explicit CallSiteTarget(uint32_t funcIndex)
-      : packed_(funcIndex)
-#ifdef DEBUG
-        ,
-        kind_(FuncIndex)
-#endif
-  {
-  }
-
-  explicit CallSiteTarget(Trap trap)
-      : packed_(uint32_t(trap))
-#ifdef DEBUG
-        ,
-        kind_(TrapExit)
-#endif
-  {
-  }
-
-  bool isNone() const { return packed_ == UINT32_MAX; }
-
-  uint32_t funcIndex() const {
-    MOZ_ASSERT(kind_ == FuncIndex);
-    return packed_;
-  }
-
-  Trap trap() const {
-    MOZ_ASSERT(kind_ == TrapExit);
-    MOZ_ASSERT(packed_ < uint32_t(Trap::Limit));
-    return Trap(packed_);
-  }
-};
-
-WASM_DECLARE_CACHEABLE_POD(CallSiteTarget);
-
-using CallSiteTargetVector = Vector<CallSiteTarget, 0, SystemAllocPolicy>;
 
 // TryNotes are stored in a vector that acts as an exception table for
 // wasm try-catch blocks. These represent the information needed to take

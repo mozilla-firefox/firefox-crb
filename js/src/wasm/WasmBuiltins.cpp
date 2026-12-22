@@ -2310,7 +2310,6 @@ bool wasm::EnsureBuiltinThunksInitialized(
   PatchDebugSymbolicAccesses(thunks->codeBase, masm);
 
   MOZ_ASSERT(masm.callSites().empty());
-  MOZ_ASSERT(masm.callSiteTargets().empty());
   MOZ_ASSERT(masm.trapSites().empty());
   MOZ_ASSERT(masm.tryNotes().empty());
   MOZ_ASSERT(masm.codeRangeUnwindInfos().empty());

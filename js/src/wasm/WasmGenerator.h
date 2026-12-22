@@ -89,7 +89,6 @@ struct CompiledCode {
   CodeRangeVector codeRanges;
   InliningContext inliningContext;
   CallSites callSites;
-  CallSiteTargetVector callSiteTargets;
   TrapSites trapSites;
   SymbolicAccessVector symbolicAccesses;
   jit::CodeLabelVector codeLabels;
@@ -114,7 +113,6 @@ struct CompiledCode {
     codeRanges.clear();
     inliningContext.clear();
     callSites.clear();
-    callSiteTargets.clear();
     trapSites.clear();
     symbolicAccesses.clear();
     codeLabels.clear();
@@ -135,8 +133,7 @@ struct CompiledCode {
 
   bool empty() {
     return funcs.empty() && bytes.empty() && codeRanges.empty() &&
-           inliningContext.empty() && callSites.empty() &&
-           callSiteTargets.empty() && trapSites.empty() &&
+           inliningContext.empty() && callSites.empty() && trapSites.empty() &&
            symbolicAccesses.empty() && codeLabels.empty() && tryNotes.empty() &&
            stackMaps.empty() && codeRangeUnwindInfos.empty() &&
            callRefMetricsPatches.empty() && allocSitesPatches.empty() &&
@@ -272,12 +269,8 @@ class MOZ_STACK_CLASS ModuleGenerator {
 #ifdef ENABLE_WASM_JSPI
   ContBaseFrameOffsetMap contBaseFrameOffsets_;
 #endif
-  CallFarJumpVector callFarJumps_;
-  CallSiteTargetVector callSiteTargets_;
   FuncIonPerfSpewerVector funcIonSpewers_;
   FuncBaselinePerfSpewerVector funcBaselineSpewers_;
-  uint32_t lastPatchedCallSite_;
-  uint32_t startOfUnpatchedCallsites_;
   uint32_t numCallRefMetrics_;
   uint32_t numAllocSites_;
   CompileAndLinkStats tierStats_;
@@ -294,9 +287,6 @@ class MOZ_STACK_CLASS ModuleGenerator {
   // Assertions
   mozilla::DebugOnly<bool> finishedFuncDefs_;
 
-  bool funcIsCompiledInBlock(uint32_t funcIndex) const;
-  const CodeRange& funcCodeRangeInBlock(uint32_t funcIndex) const;
-  bool linkCallSites();
   void noteCodeRange(uint32_t codeRangeIndex, const CodeRange& codeRange);
   bool linkCompiledCode(CompiledCode& code);
   [[nodiscard]] bool initTasks();

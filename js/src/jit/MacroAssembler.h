@@ -633,7 +633,6 @@ class MacroAssembler : public MacroAssemblerSpecific {
   inline void call(TrampolinePtr code);
 
   inline CodeOffset call(const wasm::CallSiteDesc& desc, const Register reg);
-  inline CodeOffset call(const wasm::CallSiteDesc& desc, uint32_t funcDefIndex);
   // Call or jump to a function in the same instance via its tiering jump table
   // slot.  These clobber ABINonArgReg0, or x16/x17 on arm64.
   CodeOffset wasmCallViaJumpTable(uint32_t funcIndex);
@@ -643,7 +642,6 @@ class MacroAssembler : public MacroAssemblerSpecific {
   // Code pointers held by tables, funcrefs and imports are addresses of slots
   // holding the code pointer; this loads the code pointer.
   void wasmLoadCodeFromSlot(Register reg);
-  inline void call(const wasm::CallSiteDesc& desc, wasm::Trap trap);
 
   CodeOffset callWithPatch() PER_SHARED_ARCH;
   void patchCall(uint32_t callerOffset, uint32_t calleeOffset) PER_SHARED_ARCH;
@@ -4218,9 +4216,6 @@ class MacroAssembler : public MacroAssemblerSpecific {
   // Tail call a function in the same instance via its tiering jump table slot.
   void wasmReturnCallViaJumpTable(uint32_t funcIndex,
                                   const ReturnCallAdjustmentInfo& retCallInfo);
-  CodeOffset wasmReturnCall(const wasm::CallSiteDesc& desc,
-                            uint32_t funcDefIndex,
-                            const ReturnCallAdjustmentInfo& retCallInfo);
 
   // Makes a return call to `callee`, whose instance state has already been
   // switched to.

@@ -46,7 +46,6 @@ bool CompiledCode::swap(MacroAssembler& masm) {
 
   inliningContext.swap(masm.inliningContext());
   callSites.swap(masm.callSites());
-  callSiteTargets.swap(masm.callSiteTargets());
   trapSites.swap(masm.trapSites());
   symbolicAccesses.swap(masm.symbolicAccesses());
   tryNotes.swap(masm.tryNotes());
@@ -88,8 +87,6 @@ ModuleGenerator::ModuleGenerator(const CodeMetadata& codeMeta,
       debugStubCodeOffset_(0),
       requestTierUpStubCodeOffset_(0),
       updateCallRefMetricsStubCodeOffset_(0),
-      lastPatchedCallSite_(0),
-      startOfUnpatchedCallsites_(0),
       numCallRefMetrics_(0),
       numAllocSites_(0),
       parallel_(false),
@@ -178,127 +175,6 @@ bool ModuleGenerator::initializePartialTier(const Code& code,
   return initTasks() && startPartialTier(funcIndex);
 }
 
-bool ModuleGenerator::funcIsCompiledInBlock(uint32_t funcIndex) const {
-  return codeBlock_->funcToCodeRange[funcIndex] != BAD_CODE_RANGE;
-}
-
-const CodeRange& ModuleGenerator::funcCodeRangeInBlock(
-    uint32_t funcIndex) const {
-  MOZ_ASSERT(funcIsCompiledInBlock(funcIndex));
-  const CodeRange& cr =
-      codeBlock_->codeRanges[codeBlock_->funcToCodeRange[funcIndex]];
-  MOZ_ASSERT(cr.isFunction());
-  return cr;
-}
-
-static bool InRange(uint32_t caller, uint32_t callee) {
-  // We assume JumpImmediateRange is defined conservatively enough that the
-  // slight difference between 'caller' (which is really the return address
-  // offset) and the actual base of the relative displacement computation
-  // isn't significant.
-  uint32_t range = std::min(JitOptions.jumpThreshold, JumpImmediateRange);
-  if (caller < callee) {
-    return callee - caller < range;
-  }
-  return caller - callee < range;
-}
-
-using OffsetMap =
-    HashMap<uint32_t, uint32_t, DefaultHasher<uint32_t>, SystemAllocPolicy>;
-
-bool ModuleGenerator::linkCallSites() {
-  AutoCreatedBy acb(*masm_, "linkCallSites");
-
-  masm_->haltingAlign(CodeAlignment);
-  if (masm_->oom()) {
-    return false;
-  }
-
-  // Create far jumps for calls that have relative offsets that may otherwise
-  // go out of range. This method is called both between function bodies (at a
-  // frequency determined by the ISA's jump range) and once at the very end of
-  // a module's codegen after all possible calls/traps have been emitted.
-
-  OffsetMap existingCallFarJumps;
-  for (; lastPatchedCallSite_ < codeBlock_->callSites.length();
-       lastPatchedCallSite_++) {
-    CallSiteKind kind = codeBlock_->callSites.kind(lastPatchedCallSite_);
-    uint32_t callerOffset =
-        codeBlock_->callSites.returnAddressOffset(lastPatchedCallSite_);
-    const CallSiteTarget& target = callSiteTargets_[lastPatchedCallSite_];
-    switch (kind) {
-      case CallSiteKind::Import:
-      case CallSiteKind::Indirect:
-      case CallSiteKind::IndirectFast:
-      case CallSiteKind::Symbolic:
-      case CallSiteKind::Breakpoint:
-      case CallSiteKind::EnterFrame:
-      case CallSiteKind::LeaveFrame:
-      case CallSiteKind::CollapseFrame:
-      case CallSiteKind::FuncRef:
-      case CallSiteKind::FuncRefFast:
-      case CallSiteKind::ReturnCallFallback:
-      case CallSiteKind::StackSwitch:
-      case CallSiteKind::RequestTierUp:
-        break;
-      case CallSiteKind::ReturnFunc:
-      case CallSiteKind::Func: {
-        if (target.isNone()) {
-          // A call via the tiering jump table; nothing to patch.
-          MOZ_ASSERT(kind == CallSiteKind::Func);
-          break;
-        }
-        MOZ_CRASH("direct wasm calls must go via the jump table");
-        auto patch = [this, kind](uint32_t callerOffset,
-                                  uint32_t calleeOffset) {
-          if (kind == CallSiteKind::ReturnFunc) {
-            masm_->patchFarJump(CodeOffset(callerOffset), calleeOffset);
-          } else {
-            MOZ_ASSERT(kind == CallSiteKind::Func);
-            masm_->patchCall(callerOffset, calleeOffset);
-          }
-        };
-        if (funcIsCompiledInBlock(target.funcIndex())) {
-          uint32_t calleeOffset =
-              funcCodeRangeInBlock(target.funcIndex()).funcUncheckedCallEntry();
-          if (InRange(callerOffset, calleeOffset)) {
-            patch(callerOffset, calleeOffset);
-            break;
-          }
-        }
-
-        OffsetMap::AddPtr p =
-            existingCallFarJumps.lookupForAdd(target.funcIndex());
-        if (!p) {
-          Offsets offsets;
-          offsets.begin = masm_->indirectTarget(TargetKind::ImmCall).offset();
-          if (!callFarJumps_.emplaceBack(target.funcIndex(),
-                                         masm_->farJumpWithPatch().offset())) {
-            return false;
-          }
-          offsets.end = masm_->currentOffset();
-          if (masm_->oom()) {
-            return false;
-          }
-          if (!codeBlock_->codeRanges.emplaceBack(CodeRange::FarJumpIsland,
-                                                  offsets)) {
-            return false;
-          }
-          if (!existingCallFarJumps.add(p, target.funcIndex(), offsets.begin)) {
-            return false;
-          }
-        }
-
-        patch(callerOffset, p->value());
-        break;
-      }
-    }
-  }
-
-  masm_->flushBuffer();
-  return !masm_->oom();
-}
-
 void ModuleGenerator::noteCodeRange(uint32_t codeRangeIndex,
                                     const CodeRange& codeRange) {
   switch (codeRange.kind()) {
@@ -345,7 +221,6 @@ void ModuleGenerator::noteCodeRange(uint32_t codeRangeIndex,
     case CodeRange::Throw:
       // Jumped to by other stubs, so nothing to do.
       break;
-    case CodeRange::FarJumpIsland:
     case CodeRange::BuiltinThunk:
       MOZ_CRASH("Unexpected CodeRange kind");
   }
@@ -485,17 +360,6 @@ bool ModuleGenerator::linkCompiledCode(CompiledCode& code) {
     return false;
   }
 
-  // Before merging in new code, if calls in a prior code range might go out of
-  // range, insert far jumps to extend the range.
-
-  if (!InRange(startOfUnpatchedCallsites_,
-               masm_->size() + code.bytes.length())) {
-    startOfUnpatchedCallsites_ = masm_->size();
-    if (!linkCallSites()) {
-      return false;
-    }
-  }
-
   // All code offsets in 'code' must be incremented by their position in the
   // overall module when the code was appended.
 
@@ -527,10 +391,6 @@ bool ModuleGenerator::linkCompiledCode(CompiledCode& code) {
   if (!codeBlock_->callSites.appendAll(std::move(code.callSites),
                                        offsetInModule,
                                        baseInlinedCallerOffsetIndex)) {
-    return false;
-  }
-
-  if (!callSiteTargets_.appendAll(code.callSiteTargets)) {
     return false;
   }
 
@@ -917,34 +777,17 @@ bool ModuleGenerator::startCodeBlock(CodeBlockKind kind) {
 }
 
 bool ModuleGenerator::finishCodeBlock(CodeBlockResult* result) {
-  // Now that all functions and stubs are generated and their CodeRanges
-  // known, patch all calls (which can emit far jumps) and far jumps. Linking
-  // can emit tiny far-jump stubs, so there is an ordering dependency here.
-
-  if (!linkCallSites()) {
-    return false;
-  }
-
-  for (CallFarJump far : callFarJumps_) {
-    if (funcIsCompiledInBlock(far.targetFuncIndex)) {
-      masm_->patchFarJump(
-          jit::CodeOffset(far.jumpOffset),
-          funcCodeRangeInBlock(far.targetFuncIndex).funcUncheckedCallEntry());
-    } else if (!linkData_->callFarJumps.append(far)) {
+  {
+    AutoCreatedBy acb(*masm_, "ModuleGenerator::finishCodeBlock");
+    masm_->haltingAlign(CodeAlignment);
+    masm_->flushBuffer();
+    if (masm_->oom()) {
       return false;
     }
   }
 
-  lastPatchedCallSite_ = 0;
-  startOfUnpatchedCallsites_ = 0;
-  callSiteTargets_.clear();
-  callFarJumps_.clear();
-
-  // None of the linking or far-jump operations should emit masm metadata.
-
   MOZ_ASSERT(masm_->inliningContext().empty());
   MOZ_ASSERT(masm_->callSites().empty());
-  MOZ_ASSERT(masm_->callSiteTargets().empty());
   MOZ_ASSERT(masm_->trapSites().empty());
   MOZ_ASSERT(masm_->symbolicAccesses().empty());
   MOZ_ASSERT(masm_->tryNotes().empty());
@@ -990,7 +833,7 @@ bool ModuleGenerator::finishCodeBlock(CodeBlockResult* result) {
         &codeLength);
   } else {
     // Create a new CodeSegment for the code and use that.
-    CodeSource codeSource(*masm_, linkData_.get(), nullptr);
+    CodeSource codeSource(*masm_, linkData_.get());
     codeLength = codeSource.lengthBytes();
     uint32_t allocationLength;
     codeBlock_->segment = CodeSegment::allocate(codeSource, nullptr,
@@ -1584,7 +1427,6 @@ size_t CompiledCode::sizeOfExcludingThis(
          codeRanges.sizeOfExcludingThis(mallocSizeOf) +
          inliningContext.sizeOfExcludingThis(mallocSizeOf) +
          callSites.sizeOfExcludingThis(mallocSizeOf) +
-         callSiteTargets.sizeOfExcludingThis(mallocSizeOf) +
          trapSites.sizeOfExcludingThis(mallocSizeOf) +
          symbolicAccesses.sizeOfExcludingThis(mallocSizeOf) +
          tryNotes.sizeOfExcludingThis(mallocSizeOf) +

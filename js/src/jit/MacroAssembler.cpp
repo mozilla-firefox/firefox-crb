@@ -6810,16 +6810,6 @@ void MacroAssembler::wasmReturnCallViaJumpTable(
   append(wasm::CodeRangeUnwindInfo::Normal, currentOffset());
 }
 
-CodeOffset MacroAssembler::wasmReturnCall(
-    const wasm::CallSiteDesc& desc, uint32_t funcDefIndex,
-    const ReturnCallAdjustmentInfo& retCallInfo) {
-  wasmCollapseFrameFast(retCallInfo);
-  CodeOffset offset = farJumpWithPatch();
-  append(desc, offset, funcDefIndex);
-  append(wasm::CodeRangeUnwindInfo::Normal, currentOffset());
-  return offset;
-}
-
 void MacroAssembler::wasmCallBuiltinInstanceMethod(
     const wasm::CallSiteDesc& desc, const ABIArg& instanceArg,
     wasm::SymbolicAddress builtin, wasm::FailureMode failureMode,
