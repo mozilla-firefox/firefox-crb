@@ -482,8 +482,8 @@ interface nsIHttpChannel : nsIIdentChannel
 
     void logMimeTypeMismatch(in ACString aMessageName,
                              in boolean aWarning,
-                             in AString aURL,
-                             in AString aContentType);
+                             in AUTF8String aURL,
+                             in AUTF8String aContentType);
 
     [notxpcom, nostdcall] void setSource(in UniqueProfileChunkedBuffer aSource);
 
