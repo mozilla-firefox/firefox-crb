@@ -3008,11 +3008,9 @@ enum class Report { Error, Warning };
 void ReportMimeTypeMismatch(HttpBaseChannel* aChannel, const char* aMessageName,
                             nsIURI* aURI, const nsACString& aContentType,
                             Report report) {
-  NS_ConvertUTF8toUTF16 spec(aURI->GetSpecOrDefault());
-  NS_ConvertUTF8toUTF16 contentType(aContentType);
-
   aChannel->LogMimeTypeMismatch(nsCString(aMessageName),
-                                report == Report::Warning, spec, contentType);
+                                report == Report::Warning,
+                                aURI->GetSpecOrDefault(), aContentType);
 }
 
 // Check and potentially enforce X-Content-Type-Options: nosniff
