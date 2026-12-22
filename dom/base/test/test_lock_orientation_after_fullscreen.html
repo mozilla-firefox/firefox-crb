@@ -53,6 +53,63 @@ add_task(async () => {
   newOrientationLock = SpecialPowers.getDOMWindowUtils(window).orientationLock;
   is(newOrientationLock, 0, "Orientation lock in browsing context should be none by exitFullscreen");
 });
+
+add_task(async function test_document_hidden_before_lock_task() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.screenorientation.allow-lock", true]]
+  });
+
+  const setActive = active =>
+    SpecialPowers.spawnChrome([active], isActive => {
+      this.browsingContext.top.isActive = isActive;
+    });
+  const visibilityChange = () =>
+    new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
+
+  await SpecialPowers.wrap(document.getElementById("fullscreen")).requestFullscreen();
+
+  await screen.orientation.lock(screen.orientation.type);
+  isnot(
+    SpecialPowers.getDOMWindowUtils(window).orientationLock,
+    0,
+    "The first lock should be stored"
+  );
+
+  const { browsingContext } = SpecialPowers.wrap(window);
+  // Deactivating the tab queues the visibility update. Always having a task in
+  // the queue lets us call lock() after deactivation but before that update.
+  const lockResult = new Promise(resolve => {
+    SpecialPowers.Services.tm.dispatchToMainThread(function check() {
+      if (browsingContext.isActive) {
+        SpecialPowers.Services.tm.dispatchToMainThread(check);
+        return;
+      }
+      is(document.visibilityState, "visible", "Document should be visible when calling lock()");
+      screen.orientation.lock("landscape-primary").then(
+        () => resolve("resolved"),
+        e => resolve(e.name)
+      );
+    });
+  });
+
+  const hidden = visibilityChange();
+  await setActive(false);
+  await hidden;
+  is(document.visibilityState, "hidden", "Document should be hidden");
+  is(await lockResult, "AbortError", "lock() should be rejected when the document gets hidden");
+  is(
+    SpecialPowers.getDOMWindowUtils(window).orientationLock,
+    0,
+    "Neither the rejected lock nor the earlier one should be stored"
+  );
+
+  const visible = visibilityChange();
+  await setActive(true);
+  await visible;
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+  }
+});
 </script>
 </body>
 </html>

@@ -195,7 +195,19 @@ ScreenOrientation::LockOrientationTask::Run() {
 
   if (mDocument->Hidden()) {
     // Active orientation lock is not the document's orientation lock.
-    mPromise->MaybeResolveWithUndefined();
+    if (mOrientationLock == hal::ScreenOrientation::None) {
+      mPromise->MaybeResolveWithUndefined();
+    } else {
+      mPromise->MaybeRejectWithAbortError("The document is hidden.");
+      if (BrowsingContext* bc = mDocument->GetBrowsingContext()) {
+        bc->Top()->SetOrientationLock(hal::ScreenOrientation::None,
+                                      IgnoreErrors());
+        // The platform lock may belong to another tab if this one is inactive.
+        if (bc->Top()->IsActive()) {
+          mScreenOrientation->UnlockDeviceOrientation();
+        }
+      }
+    }
     mDocument->ClearOrientationPendingPromise();
     return NS_OK;
   }
@@ -213,6 +225,16 @@ ScreenOrientation::LockOrientationTask::Run() {
     mDocument->ClearOrientationPendingPromise();
     return NS_OK;
   }
+
+  if (mIsFullscreen && !mDocument->Fullscreen()) {
+    mPromise->MaybeReject(NS_ERROR_DOM_SECURITY_ERR);
+    mDocument->ClearOrientationPendingPromise();
+    return NS_OK;
+  }
+
+  // Activating the tab re-applies the stored lock, so only store it once
+  // nothing but the platform can refuse it.
+  bc->Top()->SetOrientationLock(mOrientationLock, IgnoreErrors());
 
   OrientationType previousOrientationType = bc->GetCurrentOrientationType();
   mScreenOrientation->LockDeviceOrientation(mOrientationLock, mIsFullscreen)
@@ -575,9 +597,11 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
     return nullptr;
   }
 
-  bc->SetOrientationLock(aOrientation, aRv);
-  if (aRv.Failed()) {
-    return nullptr;
+  if (aOrientation == hal::ScreenOrientation::None) {
+    bc->SetOrientationLock(aOrientation, aRv);
+    if (aRv.Failed()) {
+      return nullptr;
+    }
   }
 
   AbortInProcessOrientationPromises(bc);

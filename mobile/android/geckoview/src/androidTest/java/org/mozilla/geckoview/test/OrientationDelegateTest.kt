@@ -57,7 +57,7 @@ class OrientationDelegateTest : BaseSessionTest() {
         promise.value
     }
 
-    private fun goFullscreenInIframe() {
+    private fun loadIframe(src: String) {
         mainSession.loadTestPath(FULLSCREEN_PATH)
         mainSession.waitForPageStop()
         mainSession
@@ -67,13 +67,17 @@ class OrientationDelegateTest : BaseSessionTest() {
                     const iframe = document.createElement('iframe');
                     iframe.allowFullscreen = true;
                     iframe.onload = resolve;
-                    iframe.src = '$FULLSCREEN_PATH';
+                    iframe.src = '$src';
                     document.body.append(iframe);
                 })
                 """
                     .trimIndent()
             )
             .value
+    }
+
+    private fun goFullscreenInIframe() {
+        loadIframe(FULLSCREEN_PATH)
         enterFullscreen("document.querySelector('iframe').contentDocument")
     }
 
@@ -320,6 +324,126 @@ class OrientationDelegateTest : BaseSessionTest() {
         mainSession.waitForRoundTrip()
 
         exitFullscreenAndWaitForUnlock()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun orientationLockWithCanceledFullscreenIsNotReapplied() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("full-screen-api.allow-trusted-requests-only" to false))
+        mainSession.loadTestPath(FULLSCREEN_PATH)
+        mainSession.waitForPageStop()
+
+        val request =
+            mainSession.evaluatePromiseJS(
+                """
+                (() => {
+                    const target = document.querySelector('#fullscreen');
+                    target.requestFullscreen().catch(() => {});
+                    const lock = screen.orientation.lock('landscape-primary').then(() => 'locked', e => e.name);
+                    target.remove();
+                    return lock;
+                })()
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock is rejected", request.value, equalTo("SecurityError"))
+        reactivateAndExpectUnlock()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun orientationLockWithCanceledFullscreenInCrossOriginIframeIsNotReapplied() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("full-screen-api.allow-trusted-requests-only" to false))
+        // The test page is on localhost, so 127.0.0.1 is another site.
+        loadIframe("http://127.0.0.1:4245/assets/www/orientation_lock_canceled_iframe.html")
+
+        val request =
+            mainSession.evaluatePromiseJS(
+                """
+                new Promise(resolve => {
+                    window.addEventListener('message', e => resolve(e.data), { once: true });
+                    document.querySelector('iframe').contentWindow.postMessage('lock', '*');
+                })
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock is rejected", request.value, equalTo("SecurityError"))
+        reactivateAndExpectUnlock()
+    }
+
+    @Test
+    fun orientationLockIsNotAppliedWhenFullscreenExitsFirst() {
+        goFullscreen()
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+            }
+        )
+        // Removing the fullscreen element exits fullscreen before the lock task runs.
+        val request =
+            mainSession.evaluatePromiseJS(
+                """
+                (() => {
+                    const lock = screen.orientation.lock('landscape-primary').then(() => 'locked', e => e.name);
+                    document.querySelector('#fullscreen').remove();
+                    return lock;
+                })()
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock is rejected", request.value, equalTo("SecurityError"))
+        mainSession.waitForRoundTrip()
+
+        reactivateAndExpectUnlock()
+    }
+
+    @Test
+    fun orientationLockIsReappliedOnActivation() {
+        goFullscreen()
+        lockLandscape()
+
+        mainSession.setActive(false)
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    assertThat(
+                        "The existing lock is applied again",
+                        aOrientation,
+                        equalTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
+                    )
+                    return GeckoResult.allow()
+                }
+
+                @AssertCalled(false) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class)
+    }
+
+    @Test
+    fun orientationUnlockIsNotReappliedOnActivation() {
+        goFullscreen()
+        lockLandscape()
+        mainSession.evaluateJS("screen.orientation.unlock()")
+        waitForUnlock()
+        reactivateAndExpectUnlock()
+    }
+
+    private fun reactivateAndExpectUnlock() {
+        mainSession.setActive(false)
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+
+                @AssertCalled(count = 1) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class)
     }
 
     @Test

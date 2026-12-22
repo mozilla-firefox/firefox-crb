@@ -81,9 +81,18 @@ add_task(async function test_cancel_pending_fullscreen_request() {
   }, () => {
     ok(true, "Fullscreen request is canceled.");
   });
+  // Other platforms reject lock() before it could store anything.
+  const lockSupported = SpecialPowers.Services.appinfo.OS == "Android";
   let gotException = false;
   try {
     const promise = window.screen.orientation.lock("any");
+    if (lockSupported) {
+      is(
+        SpecialPowers.getDOMWindowUtils(window).orientationLock,
+        0,
+        "A pending fullscreen request should not store an orientation lock."
+      );
+    }
     // Removing element causes that fullscreen request is canceled.
     document.body.removeChild(element);
     await promise;
@@ -92,6 +101,13 @@ add_task(async function test_cancel_pending_fullscreen_request() {
   }
   ok(gotException, "Should throw an exception when pending fullscreen request is canceled.");
   await promiseFullscree;
+  if (lockSupported) {
+    is(
+      SpecialPowers.getDOMWindowUtils(window).orientationLock,
+      0,
+      "A canceled fullscreen request should leave no orientation lock to re-apply."
+    );
+  }
 
   try {
     window.screen.orientation.unlock();
