@@ -87,17 +87,6 @@ def migrate(ctx):
                 ),
             ),
             FTL.Message(
-                id=FTL.Identifier("security-cors-did-not-succeed"),
-                value=REPLACE(
-                    source,
-                    "CORSDidNotSucceed2",
-                    {
-                        "%1$S": VARIABLE_REFERENCE("url"),
-                        "%2$S": VARIABLE_REFERENCE("status"),
-                    },
-                ),
-            ),
-            FTL.Message(
                 id=FTL.Identifier("security-cors-origin-header-not-added"),
                 value=REPLACE(
                     source,
