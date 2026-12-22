@@ -10,7 +10,7 @@ const { assert } = require("resource://devtools/shared/DevToolsUtils.js");
  * would simply duplicate work and is unnecessary. It maps from a task's unique
  * key to the promise of its result.
  */
-const TaskCache = (module.exports = class TaskCache {
+const TaskCache = (module.exports = class {
   constructor() {
     this._cache = new Map();
   }

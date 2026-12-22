@@ -103,7 +103,7 @@ const DEPRECATED_ENGINE_RECENT_USE_DAYS = 30;
  * The search service handles loading and maintaining of search engines. It will
  * also work out the default lists for each locale/region.
  */
-export const SearchService = new (class SearchService {
+export const SearchService = new (class {
   constructor() {
     if (Services.appinfo.processType != Services.appinfo.PROCESS_TYPE_DEFAULT) {
       throw new Error("Search Service should only run in the main process.");

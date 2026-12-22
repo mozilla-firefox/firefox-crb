@@ -111,7 +111,7 @@ Preferences.addAll([
 /**
  * Helper object for managing the various downloads related settings.
  */
-let DownloadsHelpers = new (class DownloadsHelpers {
+let DownloadsHelpers = new (class {
   folder;
   folderPath;
   folderHostPath;
