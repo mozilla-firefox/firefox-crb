@@ -952,13 +952,7 @@ void HttpChannelChild::DoOnConsoleReport(
     return;
   }
 
-  for (ConsoleReportCollected& report : aConsoleReports) {
-    AddConsoleReport(report.errorFlags(), report.category(),
-                     report.propertiesFile(), report.sourceFileURI(),
-                     report.lineNumber(), report.columnNumber(),
-                     report.messageName(), report.stringParams());
-  }
-  MaybeFlushConsoleReports();
+  AddCollectedConsoleReports(std::move(aConsoleReports));
 }
 
 void HttpChannelChild::OnStopRequest(
