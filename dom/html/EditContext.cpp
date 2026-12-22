@@ -27,7 +27,9 @@
 #include "nsFocusManager.h"
 #include "nsGenericHTMLElement.h"
 #include "nsLayoutUtils.h"
+#include "nsTextFrame.h"
 #include "nsTextNode.h"
+#include "nsTextPaintStyle.h"
 
 namespace mozilla::dom {
 
@@ -662,23 +664,24 @@ void EditContext::DoContentCommandReplaceText(
   aEvent.mSucceeded = true;
 }
 
-static UnderlineStyle ToDOMStyle(LineStyle aStyle) {
+static UnderlineStyle ToDOMStyle(StyleTextDecorationStyle aStyle) {
   switch (aStyle) {
-    case LineStyle::None:
+    case StyleTextDecorationStyle::None:
       return UnderlineStyle::None;
-    case LineStyle::Dashed:
+    case StyleTextDecorationStyle::Dashed:
       return UnderlineStyle::Dashed;
-    case LineStyle::Dotted:
+    case StyleTextDecorationStyle::Dotted:
       return UnderlineStyle::Dotted;
-    case LineStyle::Wavy:
+    case StyleTextDecorationStyle::Wavy:
       return UnderlineStyle::Wavy;
-    case LineStyle::Solid:
+    case StyleTextDecorationStyle::Solid:
       return UnderlineStyle::Solid;
-    case LineStyle::Double:
+    case StyleTextDecorationStyle::Double:
       // Current EditContext spec doesn't have "double" style.
+      // https://github.com/w3c/edit-context/issues/135
       return UnderlineStyle::Solid;
   }
-  MOZ_CRASH("Invalid LineStyle.");
+  MOZ_ASSERT_UNREACHABLE("Invalid StyleTextDecorationStyle.");
   return UnderlineStyle::None;
 }
 
@@ -687,6 +690,14 @@ void EditContext::FireTextFormatUpdate(const TextRangeArray* aRanges,
   TextFormatUpdateEventInit eventOptions;
   eventOptions.mBubbles = false;
   eventOptions.mCancelable = true;
+  nsTextFrame* textFrame = do_QueryFrame(mText->GetPrimaryFrame());
+  Maybe<nsTextPaintStyle> defaultStyle;
+  NS_WARNING_ASSERTION(textFrame,
+                       "Firing textformatupdate, but internal EditContext text "
+                       "node has no frame.");
+  if (textFrame) {
+    defaultStyle.emplace(textFrame);
+  }
   if (aRanges) {
     for (const mozilla::TextRange& range : *aRanges) {
       if (range.Length() == 0) {
@@ -696,6 +707,7 @@ void EditContext::FireTextFormatUpdate(const TextRangeArray* aRanges,
       TextFormatInit formatOptions;
       formatOptions.mRangeStart = range.mStartOffset + aCompositionOffset;
       formatOptions.mRangeEnd = range.mEndOffset + aCompositionOffset;
+      const SelectionType selectionType = ToSelectionType(range.mRangeType);
       if (mText->OwnerDoc()->ShouldResistFingerprinting(RFPTarget::IMEStyle)) {
         // Don't expose details of how IME styles text to the web app.
         // Instead, always use thick solid underline for selected clause,
@@ -708,11 +720,31 @@ void EditContext::FireTextFormatUpdate(const TextRangeArray* aRanges,
                 : UnderlineThickness::Thin;
       } else if (range.mRangeStyle.IsLineStyleDefined() &&
                  range.mRangeStyle.mLineStyle != LineStyle::None) {
-        formatOptions.mUnderlineStyle =
-            ToDOMStyle(range.mRangeStyle.mLineStyle);
+        formatOptions.mUnderlineStyle = ToDOMStyle(
+            nsTextPaintStyle::RangeStyleToDecorationStyle(range.mRangeStyle));
         formatOptions.mUnderlineThickness = range.mRangeStyle.mIsBoldLine
                                                 ? UnderlineThickness::Thick
                                                 : UnderlineThickness::Thin;
+      } else if (defaultStyle && selectionType != SelectionType::eInvalid) {
+        // IME didn't define a style, so we should use the default
+        // style based on prefs or native look-and-feel.
+        const auto index =
+            nsTextPaintStyle::GetUnderlineStyleIndexForSelectionType(
+                selectionType);
+        nscolor lineColor;
+        float relativeSize;
+        StyleTextDecorationStyle decorationStyle;
+        UnderlineStyle underlineStyle = UnderlineStyle::None;
+        if (defaultStyle->GetSelectionUnderlineForPaint(
+                index, &lineColor, &relativeSize, &decorationStyle)) {
+          underlineStyle = ToDOMStyle(decorationStyle);
+        }
+        if (underlineStyle != UnderlineStyle::None) {
+          formatOptions.mUnderlineThickness = relativeSize > 1.5f
+                                                  ? UnderlineThickness::Thick
+                                                  : UnderlineThickness::Thin;
+          formatOptions.mUnderlineStyle = underlineStyle;
+        }
       }
       OwningNonNull<TextFormat> format =
           MakeRefPtr<TextFormat>(GetRelevantGlobal(), formatOptions);

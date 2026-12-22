@@ -6559,25 +6559,6 @@ void nsTextFrame::PaintDecorationLine(
   }
 }
 
-static StyleTextDecorationStyle ToStyleLineStyle(const TextRangeStyle& aStyle) {
-  switch (aStyle.mLineStyle) {
-    case TextRangeStyle::LineStyle::None:
-      return StyleTextDecorationStyle::None;
-    case TextRangeStyle::LineStyle::Solid:
-      return StyleTextDecorationStyle::Solid;
-    case TextRangeStyle::LineStyle::Dotted:
-      return StyleTextDecorationStyle::Dotted;
-    case TextRangeStyle::LineStyle::Dashed:
-      return StyleTextDecorationStyle::Dashed;
-    case TextRangeStyle::LineStyle::Double:
-      return StyleTextDecorationStyle::Double;
-    case TextRangeStyle::LineStyle::Wavy:
-      return StyleTextDecorationStyle::Wavy;
-  }
-  MOZ_ASSERT_UNREACHABLE("Invalid line style");
-  return StyleTextDecorationStyle::None;
-}
-
 /**
  * This, plus kSelectionTypesWithDecorations, encapsulates all knowledge
  * about drawing text decoration for selections.
@@ -6722,7 +6703,8 @@ void nsTextFrame::DrawSelectionDecorations(
           if (aRangeStyle.mLineStyle == TextRangeStyle::LineStyle::None) {
             return;
           }
-          params.style = ToStyleLineStyle(aRangeStyle);
+          params.style =
+              nsTextPaintStyle::RangeStyleToDecorationStyle(aRangeStyle);
           relativeSize = aRangeStyle.mIsBoldLine ? 2.0f : 1.0f;
         } else if (!weDefineSelectionUnderline) {
           // There is no underline style definition.
@@ -8756,7 +8738,8 @@ bool nsTextFrame::CombineSelectionUnderlineRect(nsPresContext* aPresContext,
               rangeStyle.mLineStyle == TextRangeStyle::LineStyle::None) {
             continue;
           }
-          params.style = ToStyleLineStyle(rangeStyle);
+          params.style =
+              nsTextPaintStyle::RangeStyleToDecorationStyle(rangeStyle);
           relativeSize = rangeStyle.mIsBoldLine ? 2.0f : 1.0f;
         } else if (!nsTextPaintStyle::GetSelectionUnderline(
                        this, index, nullptr, &relativeSize, &params.style)) {

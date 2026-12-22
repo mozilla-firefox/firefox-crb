@@ -17,6 +17,19 @@
 const IBUS_IGNORED_MASK = 1 << 25;
 const FcitxKeyState_IgnoredMask = 1 << 25;
 
+add_setup(async () => {
+  // Set underline style and thickness to use if range has no formatting.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["ui.IMERawInputUnderlineStyle", 3],
+      ["ui.IMESelectedRawTextUnderlineStyle", 3],
+      ["ui.IMEConvertedTextUnderlineStyle", 3],
+      ["ui.IMESelectedConvertedTextUnderlineStyle", 3],
+      ["ui.IMEUnderlineRelativeSize", 100],
+    ],
+  });
+});
+
 const input = document.querySelector("input");
 const editContextHost = document.querySelector("div");
 
@@ -425,7 +438,7 @@ add_task(function test_bug1282043() {
       [{start: 1, end: 2, underline: PANGO_UNDERLINE_ERROR}]);
   ok(formats, "textformatupdate should be fired.");
   is(formats?.map(stringifyTextFormat).join(),
-      "0-1 none none,1-2 wavy thin,2-3 none none",
+      "0-1 solid thin,1-2 wavy thin,2-3 solid thin",
       "Text formats should be correct.");
   emulator.sendPreeditEndSignal();
 });
@@ -524,7 +537,7 @@ add_task(function test_bug1525867() {
   ok(formats, "textformatupdate should be fired.");
   // XXX This might change to using the default composition style (bug 2107447)
   is(formats?.map(stringifyTextFormat).join(),
-      "0-1 solid thin,1-3 none none",
+      "0-1 solid thin,1-3 solid thin",
       "Text formats should be correct.");
 });
 

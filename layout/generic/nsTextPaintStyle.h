@@ -115,6 +115,9 @@ class MOZ_STACK_CLASS nsTextPaintStyle {
     }
   }
 
+  static StyleTextDecorationStyle RangeStyleToDecorationStyle(
+      const mozilla::TextRangeStyle& aStyle);
+
   nscolor GetSystemFieldForegroundColor();
   nscolor GetSystemFieldBackgroundColor();
 
