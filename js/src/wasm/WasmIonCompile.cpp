@@ -9382,6 +9382,8 @@ bool FunctionCompiler::emitContNew() {
     return false;
   }
 
+  uint32_t allocSiteIndex = readAllocSiteIndex(typeIndex);
+
   if (inDeadCode()) {
     return true;
   }
@@ -9404,9 +9406,14 @@ bool FunctionCompiler::emitContNew() {
     return false;
   }
 
+  MDefinition* allocSite = loadAllocSiteInstanceData(allocSiteIndex);
+  if (!allocSite) {
+    return false;
+  }
+
   MDefinition* result = nullptr;
-  if (!emitInstanceCall3(readBytecodeOffset(), SASigContNew, func, stub,
-                         paramsAreaBytes, &result)) {
+  if (!emitInstanceCall4(readBytecodeOffset(), SASigContNew, func, stub,
+                         paramsAreaBytes, allocSite, &result)) {
     return false;
   }
   iter().setResult(result);
@@ -9491,8 +9498,8 @@ bool FunctionCompiler::emitContBind() {
   }
 
   // Advance unboundParamsArea and move the stack to outputCont.
-  auto* finish =
-      MWasmFinishContBind::New(alloc(), inputCont, outputCont, bytes);
+  auto* finish = MWasmFinishContBind::New(alloc(), instancePointer_, inputCont,
+                                          outputCont, bytes);
   if (!finish) {
     return false;
   }

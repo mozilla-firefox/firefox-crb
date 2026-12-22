@@ -1044,7 +1044,12 @@ void js::gc::PerformIncrementalPreWriteBarrier(TenuredCell* cell) {
 
 #ifdef ENABLE_WASM_JSPI
 void js::gc::PerformIncrementalPreWriteBarrierAllChildren(JSObject* cell) {
-  if (!cell) {
+  // Like other pre-barriers, this needs nothing for nursery cells. A major GC
+  // evicts the nursery when it starts, so a nursery ContObject was created
+  // during this GC, and its stack is already covered: it is new (cont.new), it
+  // was barriered before it moved here (cont.bind), or it was running
+  // (suspend), and running stacks are marked as roots or barriered on resume.
+  if (!cell || IsInsideNursery(cell)) {
     return;
   }
 

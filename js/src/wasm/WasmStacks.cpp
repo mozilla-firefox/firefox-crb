@@ -23,6 +23,7 @@
 
 #include "builtin/Promise.h"
 #include "debugger/DebugAPI.h"
+#include "gc/GCRuntime.h"
 #include "gc/Memory.h"
 #include "gc/Tracer.h"
 #include "jit/Assembler.h"
@@ -41,6 +42,8 @@
 #include "wasm/WasmStubs.h"
 #include "wasm/WasmTypeDef.h"
 
+#include "gc/Marking-inl.h"
+#include "gc/Nursery-inl.h"
 #include "jit/MacroAssembler-inl.h"
 #include "vm/JSObject-inl.h"
 #include "wasm/WasmInstance-inl.h"
@@ -426,6 +429,17 @@ namespace js::wasm {
 // objects reachable from the stack are marked before wasm code runs on the
 // stack again and can create new unbarriered references.
 //
+// ## Nursery allocating ContObject
+//
+// With the wasm_stack_switching_nursery pref, ContObjects can be allocated in
+// the nursery. A nursery ContObject that dies is not finalized, so its stack
+// would leak. ContObjectNursery keeps a list of the nursery ContObjects that
+// own a stack; a ContObject leaves it when resume or cont.bind takes its stack.
+// After each minor GC, ContObjectNursery::holdStacksAfterMinorGC takes the
+// stacks of the dead ones, and ContObjectNursery::freeDeadStacks frees them
+// once the GC is over, because freeing a stack terminates its Debugger.Frames.
+// See freeDeadStacks for the nursery evictions done by a major GC.
+//
 // ## Exception Unwinding
 //
 // A thrown exception is an effect just like a suspend, but is implemented
@@ -700,6 +714,8 @@ void ContStack::reset() {
   // asserts that we're not dead. We don't want public users to have to care
   // about the dead state.
   MOZ_RELEASE_ASSERT(isDead() || canResume());
+  // A held stack is only freed once it has left ContObjectNursery's list.
+  MOZ_ASSERT(!nextHeld_);
 
   initialResumeTarget_.framePointer = nullptr;
   initialResumeTarget_.stackPointer = nullptr;
@@ -1233,6 +1249,121 @@ ContStack* ContStackAllocator::findForAddress(uintptr_t address) const {
   return arena->findForAddress(address);
 }
 
+static ContObject* NurseryLink(ContObject* cont, uint32_t slot) {
+  return static_cast<ContObject*>(cont->getFixedSlot(slot).toPrivate());
+}
+
+void ContObjectNursery::add(ContObject* cont) {
+  MOZ_ASSERT(IsInsideNursery(cont));
+  cont->setFixedSlot<false>(ContObject::NurseryPrevSlot, PrivateValue(nullptr));
+  cont->setFixedSlot<false>(ContObject::NurseryNextSlot,
+                            PrivateValue(head_));
+  if (head_) {
+    head_->setFixedSlot<false>(ContObject::NurseryPrevSlot,
+                                           PrivateValue(cont));
+  }
+  head_ = cont;
+}
+
+void ContObjectNursery::remove(ContObject* cont) {
+  if (cont->getFixedSlot(ContObject::NurseryPrevSlot).isUndefined()) {
+    return;
+  }
+  ContObject* prev = NurseryLink(cont, ContObject::NurseryPrevSlot);
+  ContObject* next = NurseryLink(cont, ContObject::NurseryNextSlot);
+  if (prev) {
+    prev->setFixedSlot<false>(ContObject::NurseryNextSlot, PrivateValue(next));
+  } else {
+    head_ = next;
+  }
+  if (next) {
+    next->setFixedSlot<false>(ContObject::NurseryPrevSlot, PrivateValue(prev));
+  }
+  cont->setFixedSlot<false>(ContObject::NurseryPrevSlot, UndefinedValue());
+  cont->setFixedSlot<false>(ContObject::NurseryNextSlot, UndefinedValue());
+}
+
+ContObjectNursery::~ContObjectNursery() {
+  // Return any stacks still held to their allocator.
+  while (ContStack* stack = heldStacks_) {
+    heldStacks_ = stack->nextHeld_;
+    stack->nextHeld_ = nullptr;
+    UniqueContStack(stack).reset();
+  }
+}
+
+void ContObjectNursery::holdStacksAfterMinorGC(Nursery& nursery) {
+  ContObject* cont = head_;
+  head_ = nullptr;
+#  ifdef DEBUG
+  ContObject* prev = nullptr;
+#  endif
+  while (cont) {
+#  ifdef DEBUG
+    ContObject* current =
+        nursery.inCollectedRegion(cont) && gc::IsForwarded(cont)
+            ? gc::Forwarded(cont)
+            : cont;
+    MOZ_ASSERT(NurseryLink(current, ContObject::NurseryPrevSlot) == prev);
+    prev = cont;
+#  endif
+    ContObject* next;
+    if (!nursery.inCollectedRegion(cont)) {
+      next = NurseryLink(cont, ContObject::NurseryNextSlot);
+      add(cont);
+    } else if (gc::IsForwarded(cont)) {
+      // A tenured ContObject is finalized as usual. One moved within the
+      // nursery (semispace) is still tracked here.
+      ContObject* moved = gc::Forwarded(cont);
+      next = NurseryLink(moved, ContObject::NurseryNextSlot);
+      if (IsInsideNursery(moved)) {
+        add(moved);
+      } else {
+        moved->setFixedSlot<false>(ContObject::NurseryPrevSlot,
+                                   UndefinedValue());
+        moved->setFixedSlot<false>(ContObject::NurseryNextSlot,
+                                   UndefinedValue());
+      }
+    } else {
+      // The dead object's memory is intact until the nursery is cleared. Its
+      // stack may hold Debugger frames, so free it after the minor GC.
+      next = NurseryLink(cont, ContObject::NurseryNextSlot);
+      if (ContStack* stack = cont->resumeBase()) {
+        MOZ_ASSERT(!stack->nextHeld_);
+        stack->nextHeld_ = heldStacks_;
+        heldStacks_ = stack;
+      }
+    }
+    cont = next;
+  }
+}
+
+void ContObjectNursery::freeDeadStacks(JSContext* cx) {
+  MOZ_ASSERT(!JS::RuntimeHeapIsMinorCollecting());
+  // A major GC also evicts the nursery, at three points:
+  // - When it starts, before marking: free the stacks now. Waiting would be
+  //   wrong, because this GC may sweep what they reference.
+  // - Before compacting, after sweeping: free the stacks now.
+  // - While sweeping: the Debugger objects may be in a zone being swept, so
+  //   keep the stacks until GCRuntime::collect frees them at the end of the
+  //   slice. That is safe: no script runs before then, and these ContObjects
+  //   were allocated after marking started, so their stacks only reference
+  //   live cells.
+  if (JS::RuntimeHeapIsMajorCollecting() &&
+      cx->runtime()->gc.state() == gc::State::Sweep) {
+    return;
+  }
+  JS::AutoAssertNoGC nogc(cx);
+  ContStack* stack = heldStacks_;
+  heldStacks_ = nullptr;
+  while (stack) {
+    ContStack* next = stack->nextHeld_;
+    stack->nextHeld_ = nullptr;
+    ContObject::releaseStack(cx, UniqueContStack(stack));
+    stack = next;
+  }
+}
+
 void ContStackAllocator::purge(bool shrinking) {
   if (!initialized_) {
     return;
@@ -1270,15 +1401,28 @@ size_t ContStackAllocator::sizeOfNonHeap() const {
   return size;
 }
 
+static NewObjectOptions NewContObjectOptions(gc::AllocSite* site) {
+  if (!JS::Prefs::wasm_stack_switching_nursery()) {
+    return {.newKind = TenuredObject};
+  }
+  return {.site = site};
+}
+
 /* static */
 ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
                                uint32_t paramsAreaBytes,
-                               void* contBaseFrameStub,
-                               const Code* creatorCode) {
-  Rooted<ContObject*> cont(cx, NewBuiltinClassInstance<ContObject>(cx));
+                               void* contBaseFrameStub, const Code* creatorCode,
+                               gc::AllocSite* site) {
+  Rooted<ContObject*> cont(
+      cx, NewBuiltinClassInstance<ContObject>(cx, NewContObjectOptions(site)));
   if (!cont) {
     ReportOutOfMemory(cx);
     return nullptr;
+  }
+  // A nursery continuation is not finalized, so track it to free its stack if
+  // it dies there. Every allocation path must do this.
+  if (IsInsideNursery(cont)) {
+    cx->wasm().contNursery().add(cont);
   }
 
   UniqueContStack stack(cx->wasm().contStacks().allocate(
@@ -1292,22 +1436,36 @@ ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
   return cont;
 }
 
+UniqueContStack ContObject::takeResumeBase(JSContext* cx) {
+  cx->wasm().contNursery().remove(this);
+  UniqueContStack result = UniqueContStack(resumeBase());
+  setFixedSlot<false>(ResumeBaseSlot, UndefinedValue());
+  return result;
+}
+
 /* static */
 ContObject* ContObject::createEmpty(JSContext* cx) {
-  Rooted<ContObject*> cont(cx, NewBuiltinClassInstance<ContObject>(cx));
+  Rooted<ContObject*> cont(
+      cx, NewBuiltinClassInstance<ContObject>(cx, NewContObjectOptions(nullptr)));
   if (!cont) {
     ReportOutOfMemory(cx);
     return nullptr;
+  }
+  // See ContObject::create.
+  if (IsInsideNursery(cont)) {
+    cx->wasm().contNursery().add(cont);
   }
   MOZ_ASSERT(!cont->resumeBase());
   return cont;
 }
 
 // We must foreground finalize because the continuation stack allocator is not
-// thread safe.
+// thread safe. ContObjects that die in the nursery are not finalized, see
+// ContObjectNursery::holdStacksAfterMinorGC.
 const JSClass ContObject::class_ = {
     "ContObject",
-    JSCLASS_HAS_RESERVED_SLOTS(SlotCount) | JSCLASS_FOREGROUND_FINALIZE,
+    JSCLASS_HAS_RESERVED_SLOTS(SlotCount) | JSCLASS_FOREGROUND_FINALIZE |
+        JSCLASS_SKIP_NURSERY_FINALIZE,
     &ContObject::classOps_,
     nullptr,
     &ContObject::classExt_,
@@ -1323,14 +1481,17 @@ const ClassExtension ContObject::classExt_ = {};
 /* static */
 void ContObject::finalize(JS::GCContext* gcx, JSObject* obj) {
   JSContext* cx = gcx->runtimeFromAnyThread()->mainContextFromAnyThread();
-  ContObject& cont = obj->as<ContObject>();
-
-  if (UniqueContStack resumeBase = cont.takeResumeBase()) {
-    // Terminate any Debugger.Frame objects whose frame pointers point into
-    // stacks in this chain, before the stacks are freed.
-    DebugAPI::onLeaveWasmCont(cx, resumeBase.get());
-    ContStack::freeSuspended(std::move(resumeBase));
+  if (UniqueContStack stack = obj->as<ContObject>().takeResumeBase(cx)) {
+    releaseStack(cx, std::move(stack));
   }
+}
+
+/* static */
+void ContObject::releaseStack(JSContext* cx, UniqueContStack stack) {
+  // Terminate any Debugger.Frame objects whose frame pointers point into
+  // stacks in this chain, before the stacks are freed.
+  DebugAPI::onLeaveWasmCont(cx, stack.get());
+  ContStack::freeSuspended(std::move(stack));
 }
 
 /* static */
@@ -1890,9 +2051,48 @@ void EmitPrepareResume(MacroAssembler& masm, Register cont, Register output,
                output);
 }
 
-void EmitFinishContBind(MacroAssembler& masm, Register inputCont,
-                        Register outputCont, Register scratch,
+// Unlink cont from the nursery continuation list, as its stack is being taken.
+// See ContObjectNursery::remove. Clobbers scratch1 and scratch2.
+static void EmitRemoveNurseryCont(MacroAssembler& masm, Register instance,
+                                  Register cont, Register scratch1,
+                                  Register scratch2) {
+  Label done, prevIsNull, linkNext;
+  Address prevSlot(cont, wasm::ContObject::offsetOfNurseryPrev());
+  Address nextSlot(cont, wasm::ContObject::offsetOfNurseryNext());
+  masm.branchTestUndefined(Assembler::Equal, prevSlot, &done);
+  masm.loadPrivate(prevSlot, scratch1);
+  masm.loadPrivate(nextSlot, scratch2);
+
+  // prev->next = next, or head = next.
+  masm.branchTestPtr(Assembler::Zero, scratch1, scratch1, &prevIsNull);
+  masm.storePrivateValue(
+      scratch2, Address(scratch1, wasm::ContObject::offsetOfNurseryNext()));
+  masm.jump(&linkNext);
+  masm.bind(&prevIsNull);
+  masm.loadPtr(
+      Address(instance, wasm::Instance::offsetOfNurseryContsHeadAddress()),
+      scratch1);
+  masm.storePtr(scratch2, Address(scratch1, 0));
+  masm.movePtr(ImmWord(0), scratch1);
+
+  // next->prev = prev.
+  masm.bind(&linkNext);
+  Label unlinked;
+  masm.branchTestPtr(Assembler::Zero, scratch2, scratch2, &unlinked);
+  masm.storePrivateValue(
+      scratch1, Address(scratch2, wasm::ContObject::offsetOfNurseryPrev()));
+  masm.bind(&unlinked);
+  masm.storeValue(UndefinedValue(), prevSlot);
+  masm.storeValue(UndefinedValue(), nextSlot);
+  masm.bind(&done);
+}
+
+void EmitFinishContBind(MacroAssembler& masm, Register instance,
+                        Register inputCont, Register outputCont,
+                        Register scratch, Register scratch2,
                         uint32_t boundBytes) {
+  EmitRemoveNurseryCont(masm, instance, inputCont, scratch, scratch2);
+
   // Move the ContStack from inputCont to outputCont.
   masm.loadPrivate(Address(inputCont, wasm::ContObject::offsetOfResumeBase()),
                    scratch);
@@ -2057,6 +2257,8 @@ static void EmitInitializeHandler(
 static void EmitActivateResumeBase(MacroAssembler& masm, Register instance,
                                    Register cont, Register resumeBase,
                                    Register resumeTarget, Register scratch3) {
+  EmitRemoveNurseryCont(masm, instance, cont, resumeBase, resumeTarget);
+
   // Transfer ownership of the ContStack from cont to resumeBase.
   masm.loadPrivate(Address(cont, wasm::ContObject::offsetOfResumeBase()),
                    resumeBase);
