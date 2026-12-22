@@ -18,10 +18,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
@@ -31,23 +32,33 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -69,6 +80,7 @@ import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.snackbar.Snackbar
 import mozilla.components.compose.base.snackbar.displaySnackbar
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
+import mozilla.components.compose.browser.toolbar.utils.rememberSearchTransitionProgress
 import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.concept.sync.AccountObserver
 import mozilla.components.concept.sync.AuthType
@@ -236,6 +248,9 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
     private val snackbarHostState = SnackbarHostState()
 
     @VisibleForTesting internal var homeNavigationBar: HomeNavigationBar? = null
+
+    /** Height of the search suggestions shown with the toolbar, updated as they are laid out, before the homepage. */
+    private val searchSuggestionsHeight = mutableIntStateOf(0)
 
     private var awesomeBarComposable: AwesomeBarComposable? = null
 
@@ -504,6 +519,7 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                 (awesomeBarComposable ?: initializeAwesomeBarComposable(toolbarStore, modifier))?.SearchSuggestions()
             },
             navigationBarContent = { homeNavigationBar?.Content() },
+            onSearchSuggestionsMeasured = { searchSuggestionsHeight.intValue = it },
         )
     }
 
@@ -719,6 +735,12 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                 var bottomBarHeight by remember { mutableIntStateOf(0) }
                 val fadeContentEdges = isOverUniversalEdgeToEdgeWallpaper(appState.value)
                 val searchBackgroundColor = toolbarView.searchBackgroundColor()
+                val searchProgress =
+                    rememberSearchTransitionProgress(isSearching = appState.value.searchState.isSearchActive)
+                var fadingSearchBackgroundColor by remember { mutableStateOf<Color?>(null) }
+                if (searchBackgroundColor != null) {
+                    SideEffect { fadingSearchBackgroundColor = searchBackgroundColor }
+                }
                 val middleSearchPinState = rememberMiddleSearchPinState()
                 val collapsingTopBarState =
                     remember(middleSearchPinState) {
@@ -757,11 +779,18 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                             WallpaperBackground(currentWallpaper)
                         }
 
-                        if (searchBackgroundColor != null && searchBackgroundColor.alpha > 0f) {
-                            // The search screen is laid out inside the system bars and display cutout, which can be
-                            // on any edge, so cover the whole wallpaper with its background.
-                            Box(modifier = Modifier.fillMaxSize().background(searchBackgroundColor))
-                        }
+                        fadingSearchBackgroundColor
+                            ?.takeIf { it.alpha > 0f }
+                            ?.let { color ->
+                                // The search screen is laid out inside the system bars and display cutout, which can be
+                                // on any edge, so cover the whole wallpaper with its background.
+                                Box(
+                                    modifier =
+                                        Modifier.fillMaxSize()
+                                            .graphicsLayer { alpha = searchProgress.value }
+                                            .background(color)
+                                )
+                            }
 
                         if (showToolbarScrim) {
                             WallpaperToolbarScrim(
@@ -807,6 +836,8 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                                 middleSearchPinState = middleSearchPinState,
                                 settings = settings,
                                 innerPadding = innerPadding,
+                                isToolbarAtTop = isToolbarAtTop,
+                                searchProgress = searchProgress,
                                 fadeContentEdges = fadeContentEdges,
                                 microsurveyVisible = microsurveyVisible,
                                 microsurvey = microsurveyUIData,
@@ -1012,14 +1043,21 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
         middleSearchPinState: MiddleSearchPinState,
         settings: Settings,
         innerPadding: PaddingValues,
+        isToolbarAtTop: Boolean,
+        searchProgress: State<Float>,
         fadeContentEdges: Boolean,
         microsurveyVisible: Boolean,
         microsurvey: MicrosurveyUIData?,
         microsurveyMessageController: MicrosurveyMessageController,
     ) {
+        val searchCoverage = rememberSearchCoverage(searchProgress)
+        val isFadingIntoSearch by remember(searchProgress) { derivedStateOf { searchCoverage() > 0f } }
+        val isCoveredBySearch by remember(searchProgress) { derivedStateOf { searchCoverage() == 1f } }
+
         Box(
             modifier =
-                Modifier.fillMaxSize().padding(innerPadding).onGloballyPositioned { coordinates ->
+                Modifier.fillMaxSize().homeContentPadding(innerPadding, isToolbarAtTop).onGloballyPositioned {
+                    coordinates ->
                     val bounds = coordinates.boundsInRoot()
                     homepageContentBounds =
                         Rect(
@@ -1051,6 +1089,13 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                     StartupTimeline.onTopSitesItemBound(activity = (requireActivity() as HomeActivity))
                 },
                 middleSearchPinState = middleSearchPinState,
+                modifier =
+                    Modifier.graphicsLayer {
+                            alpha = 1f - searchCoverage()
+                            translationY = searchCoverage() * HOMEPAGE_SEARCH_DRIFT.toPx()
+                        }
+                        .thenConditional(Modifier.blockingTouches()) { isFadingIntoSearch }
+                        .thenConditional(Modifier.collapsed()) { isCoveredBySearch },
                 contentFadeLength = HOMEPAGE_EDGE_FADE_LENGTH.takeIf { fadeContentEdges },
             )
 
@@ -1192,6 +1237,64 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
             }
         }
     }
+
+    /**
+     * Returns how much of the homepage the search covers, following [searchProgress] when the homepage fades out into
+     * the search suggestions, which don't show in every search.
+     */
+    @Composable
+    private fun rememberSearchCoverage(searchProgress: State<Float>): () -> Float {
+        // The suggestions are gone as soon as search ends, so the homepage keeps fading back in from them until the
+        // transition out of search is done.
+        var wereSuggestionsShown by remember { mutableStateOf(false) }
+        LaunchedEffect(searchProgress) {
+            snapshotFlow { (searchSuggestionsHeight.intValue > 0) to (searchProgress.value == 0f) }
+                .collect { (areSuggestionsShown, isTransitionDone) ->
+                    if (areSuggestionsShown) {
+                        wereSuggestionsShown = true
+                    } else if (isTransitionDone) {
+                        wereSuggestionsShown = false
+                    }
+                }
+        }
+        return { if (searchSuggestionsHeight.intValue > 0 || wereSuggestionsShown) searchProgress.value else 0f }
+    }
+
+    /** Consumes every touch on the content, so that it can't be interacted with. */
+    private fun Modifier.blockingTouches() =
+        pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        }
+
+    /** Lays out the content with no height, keeping it composed so that its state survives. */
+    private fun Modifier.collapsed() = layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = 0))
+        layout(placeable.width, 0) { placeable.place(0, 0) }
+    }
+
+    /**
+     * Pads the homepage content with [innerPadding], except for the search suggestions shown next to the toolbar, which
+     * cover the homepage rather than push it away, so that it fades out in place when search starts.
+     */
+    private fun Modifier.homeContentPadding(innerPadding: PaddingValues, isToolbarAtTop: Boolean) =
+        layout { measurable, constraints ->
+            val suggestionsHeight = searchSuggestionsHeight.intValue
+            val start = innerPadding.calculateStartPadding(layoutDirection).roundToPx()
+            val end = innerPadding.calculateEndPadding(layoutDirection).roundToPx()
+            val top = innerPadding.calculateTopPadding().roundToPx() - if (isToolbarAtTop) suggestionsHeight else 0
+            val bottom =
+                innerPadding.calculateBottomPadding().roundToPx() - if (isToolbarAtTop) 0 else suggestionsHeight
+
+            val placeable =
+                measurable.measure(
+                    constraints.offset(-(start + end), -(top.coerceAtLeast(0) + bottom.coerceAtLeast(0)))
+                )
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(start, top.coerceAtLeast(0)) }
+        }
 
     private fun showUndoSnackbar(message: String) {
         viewLifecycleOwner.lifecycleScope.allowUndo(
@@ -1893,5 +1996,8 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
 
         // Distance over which the homepage content fades out where it meets the toolbars.
         private val HOMEPAGE_EDGE_FADE_LENGTH = 24.dp
+
+        /** Distance the homepage drifts down while fading out as search starts. */
+        private val HOMEPAGE_SEARCH_DRIFT = 16.dp
     }
 }
