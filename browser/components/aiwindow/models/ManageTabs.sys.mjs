@@ -33,12 +33,14 @@ const UI_TYPE_BY_ACTION = {
 };
 
 /**
- * Finds tabs in active AI windows whose URLs are in validUrls.
+ * Finds tabs in active AI windows whose URLs are in validUrls and chats with
+ * conversations in chatIds.
  *
  * @param {Set<string>} validUrls
+ * @param {Set<string>} chatIds
  * @returns {{ matchedTabs: Array<object>, topAIWin: object|null }}
  */
-function findMatchingAIWindowTabs(validUrls) {
+function findMatchingAIWindowTabs(validUrls, chatIds) {
   const matchedTabs = [];
   let topAIWin = null;
 
@@ -51,8 +53,17 @@ function findMatchingAIWindowTabs(validUrls) {
     }
     for (const tab of win.gBrowser.tabs) {
       const url = tab.linkedBrowser?.currentURI?.spec;
-      if (validUrls.has(url)) {
-        matchedTabs.push({ tab, win, url, linkedPanel: tab.linkedPanel });
+      const chatId = chatIds.size
+        ? lazy.AIWindow.getChatTabConversationId(tab)
+        : null;
+      if (validUrls.has(url) || chatIds.has(chatId)) {
+        matchedTabs.push({
+          tab,
+          win,
+          url: chatId ? null : url,
+          linkedPanel: tab.linkedPanel,
+          chatId,
+        });
       }
     }
   }
@@ -80,6 +91,9 @@ function shouldRequireUserConfirmation(
   if (securityProperties?.untrustedInput) {
     return true;
   }
+  if (tabs.some(({ chatId }) => chatId)) {
+    return true;
+  }
   if (
     tabs.some(
       ({ tab }) => tab.pinned === true || (action === GROUP_TABS && tab.group)
@@ -105,7 +119,7 @@ function shouldRequireUserConfirmation(
 }
 
 /**
- * @param {{ validUrls: Set<string>, askConfirmation: boolean, includeChatTab: boolean, baseTelemetryInfo: object, conversation: ChatConversation, toolCallId?: string }} state
+ * @param {{ validUrls: Set<string>, chatIds: Set<string>, askConfirmation: boolean, includeChatTab: boolean, baseTelemetryInfo: object, conversation: ChatConversation, toolCallId?: string }} state
  * @param {{ action: string, verb: string, failureError: string, failureMessage: string,
  *           takeUIAction: (gathered: object) => Promise<object>,
  *           getToolResults: (result: object, gathered: object) => object }} toolHandler
@@ -113,7 +127,9 @@ function shouldRequireUserConfirmation(
 async function runManageTabsFlow(state, toolHandler) {
   const gatheredResult = await gatherTabs(
     state.validUrls,
-    state.baseTelemetryInfo
+    state.chatIds,
+    state.baseTelemetryInfo,
+    toolHandler.action
   );
 
   if (gatheredResult.earlyResult) {
@@ -254,8 +270,11 @@ function offerChatTab(gathered, conversation, checked) {
   });
 }
 
-async function gatherTabs(validUrls, baseTelemetryInfo) {
-  const { matchedTabs, topAIWin } = findMatchingAIWindowTabs(validUrls);
+async function gatherTabs(validUrls, chatIds, baseTelemetryInfo, action) {
+  const { matchedTabs, topAIWin } = findMatchingAIWindowTabs(
+    validUrls,
+    chatIds
+  );
 
   if (!matchedTabs.length) {
     lazy.ToolUITelemetry.recordBrowserActionComplete({
@@ -267,7 +286,8 @@ async function gatherTabs(validUrls, baseTelemetryInfo) {
     });
     return {
       earlyResult: {
-        toolResult: "Error: None of the provided URL tokens match an open tab.",
+        toolResult:
+          "Error: None of the provided URL tokens or chat IDs match an open tab.",
         uiData: null,
       },
     };
@@ -275,7 +295,7 @@ async function gatherTabs(validUrls, baseTelemetryInfo) {
 
   // Identify each tab by its browser's permanentKey
   const tabKeyByToken = new Map();
-  const tabs = matchedTabs.map(({ tab, win, url }) => {
+  const tabs = matchedTabs.map(({ tab, win, url, chatId }) => {
     const token = Services.uuid.generateUUID().toString();
     tabKeyByToken.set(token, tab.permanentKey);
     return {
@@ -287,15 +307,16 @@ async function gatherTabs(validUrls, baseTelemetryInfo) {
       inGroup: !!tab.group,
       selected: win.gBrowser.selectedTab === tab,
       iconSrc: url ? `page-icon:${url}` : "",
-      checked: true,
+      // The user picks which other chats go into a group.
+      checked: !(chatId && action === GROUP_TABS),
+      ...(chatId && { chatId }),
     };
   });
 
-  const summarizedTabInfo = tabs.map(({ url, title, checked }) => ({
-    url,
-    title,
-    checked,
-  }));
+  // Chats are identified by chat ID.
+  const summarizedTabInfo = tabs.map(({ url, title, checked, chatId }) =>
+    chatId ? { chatId, title, checked } : { url, title, checked }
+  );
 
   return {
     earlyResult: null,
@@ -456,7 +477,7 @@ function makeGroupTabsToolHandler(rawLabel) {
 /**
  * Tab management orchestrator to handle all tab-related actions.
  *
- * @param {{ action: string, validUrls: Set<string>, ask_confirmation: boolean, include_chat_tab?: boolean, label: string, baseTelemetryInfo: object, toolCallId?: string }} params
+ * @param {{ action: string, validUrls: Set<string>, chatIds?: Set<string>, ask_confirmation: boolean, include_chat_tab?: boolean, label: string, baseTelemetryInfo: object, toolCallId?: string }} params
  * @param {ChatConversation} conversation
  * @returns {Promise<object>}
  */
@@ -464,6 +485,7 @@ export async function manageTabsAction(
   {
     action,
     validUrls,
+    chatIds = new Set(),
     ask_confirmation,
     include_chat_tab = false,
     label = "",
@@ -486,6 +508,7 @@ export async function manageTabsAction(
   return runManageTabsFlow(
     {
       validUrls,
+      chatIds,
       askConfirmation: ask_confirmation,
       includeChatTab: include_chat_tab,
       baseTelemetryInfo,

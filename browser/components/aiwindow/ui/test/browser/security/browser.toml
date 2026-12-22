@@ -14,6 +14,8 @@ support-files = [
 
 ["browser_security_get_open_tabs_cap.js"]
 
+["browser_security_get_open_tabs_chats.js"]
+
 ["browser_security_get_open_tabs_windows.js"]
 
 ["browser_security_get_user_memories.js"]

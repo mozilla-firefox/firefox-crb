@@ -209,7 +209,9 @@ export class ToolUI {
       description: SELECTED_TABS_CONFIRMATION_DESCRIPTION,
       selectedTabs: selectedTabs
         .filter(tab => !tab.isChatTab)
-        .map(({ url, title }) => ({ url, title })),
+        .map(({ url, title, chatId }) =>
+          chatId ? { chatId, title } : { url, title }
+        ),
     };
 
     const pendingAction =

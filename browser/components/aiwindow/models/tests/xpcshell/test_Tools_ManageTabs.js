@@ -66,7 +66,7 @@ add_task(function test_manageTabs_schema_is_well_formed() {
   const params = tool.function.parameters;
   Assert.deepEqual(
     params.required.sort(),
-    ["action", "ask_confirmation", "url_tokens"].sort(),
+    ["action", "ask_confirmation"].sort(),
     "All required fields are listed"
   );
 
@@ -88,11 +88,6 @@ add_task(function test_manageTabs_schema_is_well_formed() {
     params.properties.url_tokens.items.type,
     "string",
     "url_tokens items are strings"
-  );
-  Assert.equal(
-    params.properties.url_tokens.minItems,
-    1,
-    "url_tokens requires at least one item"
   );
 });
 

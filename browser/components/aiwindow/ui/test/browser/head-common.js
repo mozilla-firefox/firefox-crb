@@ -1506,11 +1506,13 @@ async function submitSmartbar(
  * @param {MockEngineManager} options.mockEngineManager
  * @param {ChatConversation} options.conversation
  * @param {string} options.callId
+ * @param {object} [options.args] - Arguments of the get_open_tabs call
  */
 async function triggerGetOpenTabsToolCall({
   mockEngineManager,
   conversation,
   callId,
+  args = {},
 }) {
   await mockEngineManager.respondTo({
     purpose: "chat",
@@ -1521,7 +1523,10 @@ async function triggerGetOpenTabsToolCall({
       toolCalls: [
         {
           id: callId,
-          function: { name: GetOpenTabsTool.name, arguments: "{}" },
+          function: {
+            name: GetOpenTabsTool.name,
+            arguments: JSON.stringify(args),
+          },
         },
       ],
     },
