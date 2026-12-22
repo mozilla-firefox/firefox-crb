@@ -14,6 +14,7 @@ from mozbuild.artifact_builds import JOB_CHOICES as ARTIFACT_JOBS
 from mozilla_taskgraph.util.attributes import release_level
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
+from taskgraph.util.taskcluster import find_task_id
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -301,6 +302,33 @@ def use_profile_data(config, jobs):
                 )
             )
 
+        yield job
+
+
+@transforms.add
+def use_bolt_profile(config, jobs):
+    """Pick the profile at decision time, so that the task definition records
+    it. `same-push` depends on the profile collected on the push from a copy of
+    the build, or of the original build for a reproduced one, and an index path
+    pins a profile. Without a profile, libxul isn't optimized."""
+    for job in jobs:
+        resolve_keyed_by(
+            job,
+            "use-bolt-profile",
+            item_name=job["name"],
+            project=config.params["project"],
+        )
+        source = job.pop("use-bolt-profile", None)
+        profiled = job.pop("bolt-profile-of", job["name"])
+        if source and not job["attributes"].get("artifact-build"):
+            if source == "same-push":
+                job.setdefault("dependencies", {})["bolt-profile"] = (
+                    f"bolt-profile-{profiled}"
+                )
+                task_id = {"task-reference": "<bolt-profile>"}
+            else:
+                task_id = find_task_id(source)
+            job["worker"].setdefault("env", {})["MOZ_BOLT_PROFILE_TASK_ID"] = task_id
         yield job
 
 

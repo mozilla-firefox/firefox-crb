@@ -10,6 +10,7 @@ from gecko_taskgraph.transforms.build import (
     collapse_unified_builds,
     disable_clang_plugins,
     resolve_keyed_by_project,
+    use_bolt_profile,
     use_profile_data,
 )
 from gecko_taskgraph.transforms.build import use_artifact as use_artifact_transform
@@ -296,6 +297,77 @@ def test_resolve_keyed_by_project_keeps_unkeyed_null(run_transform):
         params=FakeParameters({"project": "mozilla-central"}),
     )
     assert job == {"name": "searchfox", "optimization": None}
+
+
+BOLT_INDEX = "gecko.v2.mozilla-central.revision.abcdef.firefox.linux64-bolt-profile"
+
+
+def run_use_bolt_profile(
+    run_transform,
+    monkeypatch,
+    use_bolt_profile_value,
+    find_task_id=None,
+    project="mozilla-central",
+    bolt_profile_of=None,
+    **attributes,
+):
+    monkeypatch.setattr("gecko_taskgraph.transforms.build.find_task_id", find_task_id)
+    build = linux_build()
+    if bolt_profile_of:
+        build["bolt-profile-of"] = bolt_profile_of
+    build["attributes"].update(attributes)
+    build["use-bolt-profile"] = use_bolt_profile_value
+    [job] = run_transform(
+        use_bolt_profile,
+        [build],
+        kind="build",
+        params=FakeParameters({"project": project}),
+    )
+    assert "use-bolt-profile" not in job
+    assert "bolt-profile-of" not in job
+    return (
+        job["worker"]["env"].get("MOZ_BOLT_PROFILE_TASK_ID"),
+        job.get("dependencies", {}).get("bolt-profile"),
+    )
+
+
+def test_use_bolt_profile_index(run_transform, monkeypatch):
+    assert run_use_bolt_profile(
+        run_transform, monkeypatch, BOLT_INDEX, lambda path: "abc"
+    ) == ("abc", None)
+
+
+@pytest.mark.parametrize(
+    "bolt_profile_of,expected",
+    (
+        (None, "bolt-profile-linux64/opt"),
+        ("linux64-shippable/opt", "bolt-profile-linux64-shippable/opt"),
+    ),
+)
+def test_use_bolt_profile_same_push(
+    run_transform, monkeypatch, bolt_profile_of, expected
+):
+    assert run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        {"by-project": {"mozilla-central": "same-push", "default": None}},
+        bolt_profile_of=bolt_profile_of,
+    ) == ({"task-reference": "<bolt-profile>"}, expected)
+
+
+def test_use_bolt_profile_other_project(run_transform, monkeypatch):
+    assert run_use_bolt_profile(
+        run_transform,
+        monkeypatch,
+        {"by-project": {"mozilla-central": "same-push", "default": None}},
+        project="autoland",
+    ) == (None, None)
+
+
+def test_use_bolt_profile_artifact_build(run_transform, monkeypatch):
+    assert run_use_bolt_profile(
+        run_transform, monkeypatch, "same-push", **{"artifact-build": True}
+    ) == (None, None)
 
 
 @pytest.mark.parametrize(
