@@ -19,6 +19,10 @@
 
 namespace mozilla {
 class PresShell;
+namespace detail {
+struct GridArea;
+struct LineRange;
+}  // namespace detail
 namespace dom {
 class Grid;
 }
@@ -356,14 +360,13 @@ class nsGridContainerFrame final : public nsContainerFrame,
   typedef mozilla::LogicalRect LogicalRect;
   typedef mozilla::WritingMode WritingMode;
   struct Grid;
-  struct GridArea;
+  using GridArea = mozilla::detail::GridArea;
   class LineNameMap;
-  struct LineRange;
+  using LineRange = mozilla::detail::LineRange;
   struct SharedGridData;
   struct SubgridFallbackTrackSizingFunctions;
   struct TrackSizingFunctions;
   struct Tracks;
-  struct TranslatedLineRange;
   friend nsContainerFrame* NS_NewGridContainerFrame(
       mozilla::PresShell* aPresShell, ComputedStyle* aStyle);
   explicit nsGridContainerFrame(ComputedStyle* aStyle,
