@@ -212,10 +212,10 @@ static CellISizeInfo GetISizeInfo(gfxContext* aRenderingContext,
   }
 
   auto minISize = stylePos->MinISize(aWM, anchorResolutionParams);
-  if (nsIFrame::ToExtremumLength(*maxISize)) {
+  if (nsIFrame::ToExtremumLength(*minISize)) {
     if (!aIsCell || minISize->BehavesLikeStretchOnInlineAxis()) {
       minISize = AnchorResolvedSizeHelper::Zero();
-    } else if (minISize->IsFitContent() || minISize->IsFitContentFunction()) {
+    } else if (minISize->IsFitContent()) {
       // TODO: Bug 1708310: Make sure fit-content() work properly in table.
       // for 'min-inline-size', '-moz-fit-content' is like 'min-content'
       minISize = AnchorResolvedSizeHelper::MinContent();
