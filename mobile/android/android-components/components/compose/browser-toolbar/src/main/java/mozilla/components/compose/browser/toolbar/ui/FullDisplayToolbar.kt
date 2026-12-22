@@ -6,6 +6,7 @@ package mozilla.components.compose.browser.toolbar.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.progressbar.AnimatedProgressBar
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.compose.base.theme.acornPrivateColorScheme
@@ -66,6 +71,7 @@ internal fun FullDisplayToolbar(
     outlineColor: Color = DividerDefaults.color,
     showDivider: Boolean = true,
     browserActionsColor: Color? = null,
+    searchTransitionProgress: () -> Float = { 0f },
     browserActionsStartModifier: Modifier = Modifier,
     pageActionsStartModifier: Modifier = Modifier,
     originModifier: Modifier = Modifier,
@@ -73,11 +79,18 @@ internal fun FullDisplayToolbar(
     browserActionsEndModifier: Modifier = Modifier,
 ) {
     val horizontalPadding = currentWindowAdaptiveInfoV2().windowSizeClass.browserChromebarHorizontalPadding()
+    val isInSearchTransition by
+        remember(searchTransitionProgress) { derivedStateOf { searchTransitionProgress() > 0f } }
 
     Surface(color = backgroundColor) {
         Box(modifier = modifier.semantics { testTagsAsResourceId = true }) {
             Row(
-                modifier = Modifier.padding(horizontal = horizontalPadding),
+                modifier =
+                    Modifier.transitionPadding(
+                        from = PaddingValues(horizontal = horizontalPadding),
+                        to = PaddingValues(),
+                        progress = searchTransitionProgress,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (browserActionsStart.isNotEmpty()) {
@@ -85,32 +98,27 @@ internal fun FullDisplayToolbar(
                         ActionContainer(
                             actions = browserActionsStart,
                             onInteraction = onInteraction,
-                            modifier = browserActionsStartModifier,
+                            modifier =
+                                browserActionsStartModifier.thenConditional(
+                                    Modifier.collapseBrowserActions(isAtStart = true, searchTransitionProgress)
+                                ) {
+                                    isInSearchTransition
+                                },
                         )
                     }
                 }
 
                 Row(
                     modifier =
-                        Modifier.padding(
-                                start =
-                                    when (browserActionsStart.isEmpty()) {
-                                        true -> TOOLBAR_PADDING_DP.dp
-                                        false -> NO_TOOLBAR_PADDING_DP.dp
-                                    },
-                                top = TOOLBAR_PADDING_DP.dp,
-                                end =
-                                    when (browserActionsEnd.isEmpty()) {
-                                        true -> TOOLBAR_PADDING_DP.dp
-                                        false -> NO_TOOLBAR_PADDING_DP.dp
-                                    },
-                                bottom =
-                                    when (gravity) {
-                                        Top -> TOOLBAR_PADDING_DP
-                                        Bottom ->
-                                            if (browserActionsEnd.isEmpty()) NO_TOOLBAR_PADDING_DP
-                                            else TOOLBAR_PADDING_DP
-                                    }.dp,
+                        Modifier.transitionPadding(
+                                from =
+                                    displayUrlBoxPadding(
+                                        gravity = gravity,
+                                        hasBrowserActionsStart = browserActionsStart.isNotEmpty(),
+                                        hasBrowserActionsEnd = browserActionsEnd.isNotEmpty(),
+                                    ),
+                                to = editUrlBoxPadding(),
+                                progress = searchTransitionProgress,
                             )
                             .height(48.dp)
                             .background(
@@ -168,7 +176,12 @@ internal fun FullDisplayToolbar(
                         ActionContainer(
                             actions = browserActionsEnd,
                             onInteraction = onInteraction,
-                            modifier = browserActionsEndModifier,
+                            modifier =
+                                browserActionsEndModifier.thenConditional(
+                                    Modifier.collapseBrowserActions(isAtStart = false, searchTransitionProgress)
+                                ) {
+                                    isInSearchTransition
+                                },
                         )
                     }
                 }
@@ -210,11 +223,38 @@ internal fun FullDisplayToolbar(
 }
 
 /**
+ * Padding around the URL box of the display toolbar.
+ *
+ * @param gravity [ToolbarGravity] for where the toolbar is being placed on the screen.
+ * @param hasBrowserActionsStart Whether there are browser actions before the URL box.
+ * @param hasBrowserActionsEnd Whether there are browser actions after the URL box.
+ */
+@Composable
+internal fun displayUrlBoxPadding(
+    gravity: ToolbarGravity,
+    hasBrowserActionsStart: Boolean,
+    hasBrowserActionsEnd: Boolean,
+): PaddingValues {
+    val padding = AcornTheme.layout.space.static100
+    val noPadding = 0.dp
+    return PaddingValues(
+        start = if (hasBrowserActionsStart) noPadding else padding,
+        top = padding,
+        end = if (hasBrowserActionsEnd) noPadding else padding,
+        bottom =
+            when (gravity) {
+                Top -> padding
+                Bottom -> if (hasBrowserActionsEnd) padding else noPadding
+            },
+    )
+}
+
+/**
  * Overrides `onSurface` for [content] with [color] so browser action icons (and the tab counter) can be tinted
  * independently of the page actions inside the address bar. A `null` [color] leaves the ambient color scheme untouched.
  */
 @Composable
-private fun BrowserActionsColorScheme(
+internal fun BrowserActionsColorScheme(
     color: Color?,
     content: @Composable () -> Unit,
 ) {
