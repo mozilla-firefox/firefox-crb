@@ -101,10 +101,6 @@ const logger = () => UrlbarShared.getLogger({ prefix: "SmartbarInput" });
 const UNLIMITED_MAX_RESULTS = 99;
 const MAX_INPUT_LENGTH = 32000;
 
-// Default Smartbar action before the user types or picks one. The live guess
-// changes with intent detection.
-const DEFAULT_SMARTBAR_ACTION = "chat";
-
 let getBoundsWithoutFlushing = element =>
   element.documentGlobal.windowUtils.getBoundsWithoutFlushing(element);
 let px = number => number.toFixed(2) + "px";
@@ -305,6 +301,8 @@ ${
   #smartbarAction = "";
   #smartbarActionPending = false;
   #smartbarActionLocked = false;
+  /** @type {SmartbarAction} */
+  #defaultSmartbarAction = "chat";
   #smartbarSearchEngineName = "";
   #detectedIntent = "";
   #smartbarAssistantIsGenerating = false;
@@ -458,7 +456,7 @@ ${
     if (this.#isSmartbarMode) {
       this.#ensureSmartbarEditor();
       this._inputCta = this.querySelector("input-cta");
-      this.smartbarAction = DEFAULT_SMARTBAR_ACTION;
+      this.smartbarAction = this.#defaultSmartbarAction;
       this._inputCta.addEventListener(
         "aiwindow-input-cta:on-action-change",
         this
@@ -1112,6 +1110,24 @@ ${
       if (!this.#smartbarAssistantIsGenerating) {
         this._inputCta.setAttribute("action", action);
       }
+    }
+  }
+
+  /**
+   * The action before the user types or picks one, which the host sets.
+   */
+  get defaultSmartbarAction() {
+    return this.#defaultSmartbarAction;
+  }
+
+  /**
+   * @param {SmartbarAction} action
+   */
+  set defaultSmartbarAction(action) {
+    this.#defaultSmartbarAction = action;
+    // Before the first connect, #initOnce() shows it. A URL still navigates.
+    if (this._inputCta && this.#detectedIntent != "navigate") {
+      this.#updateSmartbarCTAButton();
     }
   }
 
@@ -2934,7 +2950,7 @@ ${
     // Reset to the default action and resume guessing on the next input.
     this.#smartbarActionLocked = false;
     this.#smartbarSearchEngineName = "";
-    this.smartbarAction = DEFAULT_SMARTBAR_ACTION;
+    this.smartbarAction = this.#defaultSmartbarAction;
     this.#detectedIntent = "";
     this.#updateGoGuardrail();
     this.#updateCtaSearchEngineInfo();
@@ -6767,6 +6783,10 @@ ${
       ),
     };
 
+    if (this.#isSmartbarMode) {
+      options.defaultSmartbarAction = this.#defaultSmartbarAction;
+    }
+
     // Only add gBrowser-dependent properties if we're in a browser window.
     if (this.browserWindow.gBrowser) {
       options.userContextId = parseInt(
@@ -7344,7 +7364,14 @@ ${
     /** @type {SmartbarAction} */
     let detectedAction;
     if (!firstResult || !firstResult.heuristic) {
-      detectedAction = this.value ? "chat" : DEFAULT_SMARTBAR_ACTION;
+      // Mentions and agent commands only make sense in chat.
+      detectedAction =
+        this.inputField.hasMention ||
+        this.inputField.isHandlingMentions ||
+        this.inputField.isHandlingCommands ||
+        this.#isAgentCommand
+          ? "chat"
+          : this.#defaultSmartbarAction;
     } else {
       switch (firstResult.type) {
         case UrlbarShared.RESULT_TYPE.URL:
@@ -7358,7 +7385,7 @@ ${
           detectedAction = "search";
           break;
         default:
-          detectedAction = DEFAULT_SMARTBAR_ACTION;
+          detectedAction = this.#defaultSmartbarAction;
       }
     }
     // Always track the live guess, but only let it drive the button while the
