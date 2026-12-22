@@ -815,6 +815,11 @@ const PREF_OTHER_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   ["browser.settings-redesign.enabled", true],
   ["browser.smartwindow.smartbarMentions.logLevel", "Error"],
   ["keyword.enabled", true],
+  // Cosine distance threshold for semantic history results, and its ramp with
+  // the search string length. A max lower than the threshold disables the ramp.
+  ["places.semanticHistory.distanceThreshold", [0.4, "float"]],
+  ["places.semanticHistory.distanceThresholdMax", [0, "float"]],
+  ["places.semanticHistory.distanceThresholdPerChar", [0, "float"]],
   ["privacy.query_stripping.strip_on_share.enabled", true],
   ["privacy.userContext.enabled", true],
   ["security.insecure_connection_text.enabled", true],
