@@ -63,13 +63,11 @@ TEST_F(TestFileOutputStream, extendFileStreamWithSetEOF) {
       // We don't use the tested stream itself to check the file size as it
       // may report values which have not been written to disk.
       RefPtr<quota::FileOutputStream> check =
-          MakeRefPtr<quota::FileOutputStream>(quota::PERSISTENCE_TYPE_DEFAULT,
-                                              originMetadata,
+          MakeRefPtr<quota::FileOutputStream>(originMetadata,
                                               quota::Client::Type::SDB);
 
       RefPtr<quota::FileOutputStream> stream =
-          MakeRefPtr<quota::FileOutputStream>(quota::PERSISTENCE_TYPE_DEFAULT,
-                                              originMetadata,
+          MakeRefPtr<quota::FileOutputStream>(originMetadata,
                                               quota::Client::Type::SDB);
 
       {
