@@ -1,10 +1,10 @@
-// |jit-test| skip-if: !wasmStackSwitchingEnabled() || !hasFunction.oomAtAllocation
+// |jit-test| skip-if: !wasmStackSwitchingEnabled() || !hasFunction.oomAtAllocation; --no-ggc
 
 // A cont.bind that fails with OOM must leave the input continuation's params
 // unchanged.
 
 {
-  let {make, bind, run} = wasmEvalText(`(module
+  let {make, bind, check} = wasmEvalText(`(module
     (type $ft (func (param i64 i64 i64 i64) (result i64 i64 i64 i64)))
     (type $ct (cont $ft))
     (type $ft2 (func (param i64 i64) (result i64 i64 i64 i64)))
@@ -24,34 +24,43 @@
       i64.const 1 i64.const 2 i64.const 3 i64.const 4
       global.get $g
       resume $ct)
+    ;; Like run, but compares in wasm so that checking does not allocate.
+    (func (export "check") (result i32)
+      (local $a i64) (local $b i64) (local $c i64) (local $d i64)
+      i64.const 1 i64.const 2 i64.const 3 i64.const 4
+      global.get $g
+      resume $ct
+      local.set $d local.set $c local.set $b local.set $a
+      (i32.and (i32.and (i64.eq (local.get $a) (i64.const 1))
+                        (i64.eq (local.get $b) (i64.const 2)))
+               (i32.and (i64.eq (local.get $c) (i64.const 3))
+                        (i64.eq (local.get $d) (i64.const 4)))))
   )`).exports;
-  // Run tryBind before injecting OOM, so that JIT-compiling it cannot consume
-  // the injected failure.
-  function tryBind(n) {
-    make();
-    oomAtAllocation(n);
-    try {
-      bind();
-      return false;
-    } catch (e) {
-      return true;
-    } finally {
-      resetOOMFailure();
+  // A bind that failed leaves $g as it was: check it at the start of the next
+  // iteration, before make() replaces it. oomTest ignores exceptions thrown
+  // by the test function, so record the results and assert afterwards.
+  let failedBind = false;
+  let checks = 0;
+  let mismatches = 0;
+  function test() {
+    if (failedBind) {
+      failedBind = false;
+      checks++;
+      mismatches += check() != 1;
     }
+    make();
+    failedBind = true;
+    bind();
+    failedBind = false;
   }
-  for (let i = 0; i < 3; i++) {
-    tryBind(1e9);
-  }
-  let failed = false;
-  for (let n = 1; n < 200 && !failed; n++) {
-    failed = tryBind(n);
-  }
-  assertEq(failed, true);
-  assertEq(run().join(","), "1,2,3,4");
+  test();
+  oomTest(test);
+  assertEq(checks > 0, true);
+  assertEq(mismatches, 0);
 }
 
 {
-  let {setup, bind, run} = wasmEvalText(`(module
+  let {setup, bind, check} = wasmEvalText(`(module
     (tag $t (result i64 i64 i64 i64))
     (type $ftR (func (param i64 i64 i64 i64) (result i64)))
     (type $ctR (cont $ftR))
@@ -81,29 +90,28 @@
     (func (export "run") (result i64)
       i64.const 1 i64.const 2 i64.const 3 i64.const 4
       global.get $k resume $ctR)
+    (func (export "check") (result i32)
+      i64.const 1 i64.const 2 i64.const 3 i64.const 4
+      global.get $k resume $ctR
+      i64.const 1234
+      i64.eq)
   )`).exports;
-  // Run tryBind before injecting OOM, so that JIT-compiling it cannot consume
-  // the injected failure.
-  function tryBind(n) {
-    oomAtAllocation(n);
-    try {
-      bind();
-      return false;
-    } catch (e) {
-      return true;
-    } finally {
-      resetOOMFailure();
+  let failedBind = false;
+  let checks = 0;
+  let mismatches = 0;
+  function test() {
+    if (failedBind) {
+      failedBind = false;
+      checks++;
+      mismatches += check() != 1;
     }
-  }
-  for (let i = 0; i < 3; i++) {
     setup();
-    tryBind(1e9);
+    failedBind = true;
+    bind();
+    failedBind = false;
   }
-  setup();
-  let fails = 0;
-  for (let i = 0; i < 3; i++) {
-    fails += tryBind(1);
-  }
-  assertEq(fails, 3);
-  assertEq(run(), 1234n);
+  test();
+  oomTest(test);
+  assertEq(checks > 0, true);
+  assertEq(mismatches, 0);
 }

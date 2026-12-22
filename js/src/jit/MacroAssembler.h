@@ -4478,6 +4478,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
   FaultingCodeRange branchObjectIsWasmGcObject(bool isGcObject, Register src,
                                                Register scratch, Label* label);
 
+  // Jump to `fail` when an object allocated from wasm (a GC struct or array,
+  // or a continuation) must be allocated by the VM rather than inline.
+  // Clobbers `temp`.
+  void wasmBranchIfMustAllocateInVM(Register instance, Register allocSite,
+                                    Register temp, Label* fail);
+
   // `typeDefData` will be preserved. `instance` and `result` may be the same
   // register, in which case `instance` will be clobbered.
   void wasmNewStructObject(Register instance, Register result,

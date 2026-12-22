@@ -1883,10 +1883,11 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
   return AnyRef::fromJSObjectOrNull(cont).forCompiledCode();
 }
 
-/* static */ void* Instance::contNewEmpty(Instance* instance) {
+/* static */ void* Instance::contNewEmpty(Instance* instance,
+                                          gc::AllocSite* allocSite) {
   MOZ_ASSERT(SASigContNewEmpty.failureMode == FailureMode::FailOnNullPtr);
   JSContext* cx = instance->cx();
-  ContObject* cont = ContObject::createEmpty(cx);
+  ContObject* cont = ContObject::createEmpty(cx, allocSite);
   return AnyRef::fromJSObjectOrNull(cont).forCompiledCode();
 }
 
@@ -2677,6 +2678,15 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
 
 #ifdef ENABLE_WASM_JSPI
   if (codeMeta().stackSwitchingEnabled()) {
+    // Ion's inline allocation of empty continuations is disabled when this
+    // stays null.
+    if (JS::Prefs::wasm_stack_switching_nursery()) {
+      MOZ_ASSERT(cx->realm() == realm_);
+      contTemplate_ = GlobalObject::getOrCreateWasmContTemplate(cx);
+      if (!contTemplate_) {
+        return false;
+      }
+    }
     nurseryContsHeadAddress_ =
         cx->wasm().contNursery().addressOfHead();
   }
@@ -3270,6 +3280,11 @@ void Instance::tracePrivate(JSTracer* trc) {
   // GC.
   MOZ_ASSERT_IF(trc->isMarkingTracer(), gc::IsMarked(trc->runtime(), object_));
   TraceEdge(trc, &object_, "wasm instance object");
+#ifdef ENABLE_WASM_JSPI
+  if (contTemplate_) {
+    TraceEdge(trc, &contTemplate_, "wasm cont template");
+  }
+#endif
 
   // OK to just do one tier here; though the tiers have different funcImports
   // tables, they share the instance object.
