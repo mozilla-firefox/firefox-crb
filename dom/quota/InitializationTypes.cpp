@@ -16,8 +16,6 @@ nsLiteralCString StringGenerator::GetString(
       return "TemporaryStorage"_ns;
     case Initialization::DefaultRepository:
       return "DefaultRepository"_ns;
-    case Initialization::TemporaryRepository:
-      return "TemporaryRepository"_ns;
     case Initialization::UpgradeStorageFrom0_0To1_0:
       return "UpgradeStorageFrom0_0To1_0"_ns;
     case Initialization::UpgradeStorageFrom1_0To2_0:
@@ -30,6 +28,8 @@ nsLiteralCString StringGenerator::GetString(
       return "UpgradeStorageFrom2_2To2_3"_ns;
     case Initialization::UpgradeStorageFrom2_3To2_4:
       return "UpgradeStorageFrom2_3To2_4"_ns;
+    case Initialization::UpgradeStorageFrom2_4To2_5:
+      return "UpgradeStorageFrom2_4To2_5"_ns;
     case Initialization::UpgradeFromIndexedDBDirectory:
       return "UpgradeFromIndexedDBDirectory"_ns;
     case Initialization::UpgradeFromPersistentStorageDirectory:

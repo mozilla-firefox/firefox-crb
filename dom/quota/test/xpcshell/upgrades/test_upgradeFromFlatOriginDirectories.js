@@ -125,9 +125,6 @@ function* testSteps() {
     // TODO: Remove this block once temporary storage initialization is able to
     //       ignore unknown directories.
     getRelativeFile("storage/default/invalid+++example.com").remove(false);
-    try {
-      getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
-    } catch (ex) {}
 
     info("Checking origin directories");
 

@@ -84,4 +84,6 @@ prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
 ["test_upgradeStorageFrom2_2.js"]
 
+["test_upgradeStorageFrom2_4.js"]
+
 ["test_upgradeStorageFrom3to4.js"]
