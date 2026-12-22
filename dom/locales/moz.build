@@ -14,9 +14,6 @@ with Files("en-US/chrome/dom/**"):
 with Files("en-US/chrome/layout/**"):
     BUG_COMPONENT = ("Core", "DOM: Core & HTML")
 
-with Files("en-US/chrome/layout/css.properties"):
-    BUG_COMPONENT = ("Core", "CSS Parsing and Computation")
-
 with Files("en-US/dom/htmlparser.ftl"):
     BUG_COMPONENT = ("Core", "DOM: HTML Parser")
 

@@ -66,7 +66,6 @@ using mozilla::ipc::FileDescriptor;
 static const char kContentBundles[][52] = {
     "chrome://branding/locale/brand.properties",
     "chrome://global/locale/commonDialogs.properties",
-    "chrome://global/locale/css.properties",
     "chrome://global/locale/dom/dom.properties",
     "chrome://global/locale/layout/HtmlForm.properties",
     "chrome://global/locale/printing.properties",

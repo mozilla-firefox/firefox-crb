@@ -13,10 +13,10 @@ namespace IPC {
 template <>
 struct ParamTraits<PropertiesFile>
     : public ContiguousEnumSerializer<PropertiesFile,
-                                      PropertiesFile::CSS_PROPERTIES,
+                                      PropertiesFile::FORMS_PROPERTIES,
                                       PropertiesFile::COUNT> {};
 
-static_assert(uint8_t(PropertiesFile::CSS_PROPERTIES) == 0);
+static_assert(uint8_t(PropertiesFile::FORMS_PROPERTIES) == 0);
 
 template <>
 struct ParamTraits<mozilla::dom::FluentResourceFile>

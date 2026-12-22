@@ -780,10 +780,10 @@ nsresult SheetLoadData::VerifySheetReadyToParse(nsresult aStatus,
     }
     mLoader->mReporter->AddConsoleReport(
         shouldAllow ? nsIScriptError::warningFlag : nsIScriptError::errorFlag,
-        "CSS Loader"_ns, PropertiesFile::CSS_PROPERTIES, referrerSpec, 0, 0,
-        shouldAllow ? "MimeNotCssWarn"_ns : "MimeNotCss"_ns,
-        {NS_ConvertUTF8toUTF16(mURI->GetSpecOrDefault()),
-         NS_ConvertUTF8toUTF16(contentType)});
+        "CSS Loader"_ns, FluentResourceFile::LAYOUT, referrerSpec, 0, 0,
+        shouldAllow ? "css-stylesheet-mime-type-loaded"_ns
+                    : "css-stylesheet-mime-type-blocked"_ns,
+        {{"url"_ns, mURI->GetSpecOrDefault()}, {"mimeType"_ns, contentType}});
     if (!shouldAllow) {
       LOG_WARN(
           ("  Ignoring sheet with improper MIME type %s", contentType.get()));
