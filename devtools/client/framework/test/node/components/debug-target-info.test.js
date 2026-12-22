@@ -16,6 +16,22 @@ const {
   CONNECTION_TYPES,
 } = require("resource://devtools/client/shared/remote-debugging/constants.js");
 const DESCRIPTOR_TYPES = require("resource://devtools/client/fronts/descriptors/descriptor-types.js");
+const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
+const LocalizationProvider = React.createFactory(
+  FluentReact.LocalizationProvider
+);
+const {
+  ReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
+
+/**
+ * Render the provided element in a LocalizationProvider.
+ */
+function render(element) {
+  return renderer.create(
+    LocalizationProvider({ l10n: new ReactLocalization([]) }, element)
+  );
+}
 
 /**
  * Stub for the L10N property expected by the DebugTargetInfo component.
@@ -117,21 +133,19 @@ const THIS_FIREFOX_NO_NAME_TARGET_INFO = {
 describe("DebugTargetInfo component", () => {
   describe("Connection info", () => {
     it("displays connection info for USB Release target", () => {
-      const component = renderer.create(DebugTargetInfo(USB_TARGET_INFO));
+      const component = render(DebugTargetInfo(USB_TARGET_INFO));
       expect(
         findByClassName(component.root, "qa-connection-info").length
       ).toEqual(1);
     });
 
     it("renders the expected snapshot for USB Release target", () => {
-      const component = renderer.create(DebugTargetInfo(USB_TARGET_INFO));
+      const component = render(DebugTargetInfo(USB_TARGET_INFO));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
     it("hides the connection info for This Firefox target", () => {
-      const component = renderer.create(
-        DebugTargetInfo(THIS_FIREFOX_TARGET_INFO)
-      );
+      const component = render(DebugTargetInfo(THIS_FIREFOX_TARGET_INFO));
       expect(
         findByClassName(component.root, "qa-connection-info").length
       ).toEqual(0);
@@ -140,23 +154,19 @@ describe("DebugTargetInfo component", () => {
 
   describe("Target title", () => {
     it("displays the target title if the target of the Toolbox has a name", () => {
-      const component = renderer.create(
-        DebugTargetInfo(THIS_FIREFOX_TARGET_INFO)
-      );
+      const component = render(DebugTargetInfo(THIS_FIREFOX_TARGET_INFO));
       expect(
         findByClassName(component.root, "qa-descriptor-title").length
       ).toEqual(1);
     });
 
     it("renders the expected snapshot for This Firefox target", () => {
-      const component = renderer.create(
-        DebugTargetInfo(THIS_FIREFOX_TARGET_INFO)
-      );
+      const component = render(DebugTargetInfo(THIS_FIREFOX_TARGET_INFO));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
     it("doesn't display the target title if the target of the Toolbox has no name", () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(THIS_FIREFOX_NO_NAME_TARGET_INFO)
       );
       expect(
@@ -165,7 +175,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it("renders the expected snapshot for a Toolbox with an unnamed target", () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(THIS_FIREFOX_NO_NAME_TARGET_INFO)
       );
       expect(component.toJSON()).toMatchSnapshot();
@@ -177,7 +187,7 @@ describe("DebugTargetInfo component", () => {
       const props = buildProps(USB_TARGET_INFO, {
         descriptorType: DESCRIPTOR_TYPES.TAB,
       });
-      const component = renderer.create(DebugTargetInfo(props));
+      const component = render(DebugTargetInfo(props));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
@@ -185,7 +195,7 @@ describe("DebugTargetInfo component", () => {
       const props = buildProps(USB_TARGET_INFO, {
         descriptorType: DESCRIPTOR_TYPES.WORKER,
       });
-      const component = renderer.create(DebugTargetInfo(props));
+      const component = render(DebugTargetInfo(props));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
@@ -193,7 +203,7 @@ describe("DebugTargetInfo component", () => {
       const props = buildProps(USB_TARGET_INFO, {
         descriptorType: DESCRIPTOR_TYPES.EXTENSION,
       });
-      const component = renderer.create(DebugTargetInfo(props));
+      const component = render(DebugTargetInfo(props));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
@@ -201,7 +211,7 @@ describe("DebugTargetInfo component", () => {
       const props = buildProps(THIS_FIREFOX_TARGET_INFO, {
         descriptorType: DESCRIPTOR_TYPES.EXTENSION,
       });
-      const component = renderer.create(DebugTargetInfo(props));
+      const component = render(DebugTargetInfo(props));
       expect(component.toJSON()).toMatchSnapshot();
     });
 
@@ -209,14 +219,14 @@ describe("DebugTargetInfo component", () => {
       const props = buildProps(USB_TARGET_INFO, {
         descriptorType: DESCRIPTOR_TYPES.PROCESS,
       });
-      const component = renderer.create(DebugTargetInfo(props));
+      const component = render(DebugTargetInfo(props));
       expect(component.toJSON()).toMatchSnapshot();
     });
   });
 
   describe("Always on top button", () => {
     it("displays always on top button for local webextension target", () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(THIS_FIREFOX_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.EXTENSION,
@@ -229,7 +239,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for remote webextension toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(USB_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.EXTENSION,
@@ -242,7 +252,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for local tab toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(THIS_FIREFOX_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.TAB,
@@ -255,7 +265,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for remote tab toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(USB_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.TAB,
@@ -268,7 +278,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for local worker toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(THIS_FIREFOX_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.WORKER,
@@ -281,7 +291,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for remote worker toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(USB_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.WORKER,
@@ -294,7 +304,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for local process toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(THIS_FIREFOX_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.PROCESS,
@@ -307,7 +317,7 @@ describe("DebugTargetInfo component", () => {
     });
 
     it(`does not display "Always on top" button for remote process toolbox`, () => {
-      const component = renderer.create(
+      const component = render(
         DebugTargetInfo(
           buildProps(USB_TARGET_INFO, {
             descriptorType: DESCRIPTOR_TYPES.PROCESS,
