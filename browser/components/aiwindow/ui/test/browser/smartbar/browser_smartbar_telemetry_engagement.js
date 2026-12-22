@@ -24,10 +24,12 @@ describe("Smartbar engagement telemetry", () => {
       await PlacesUtils.history.clear();
     });
 
+    // The sidebar defaults to chat, so Enter picks its Ask row.
     it("carries the Smart Window extra keys for a chat", async () => {
-      await typeInSmartbar(browser, "tell me a joke");
+      const { sidebarBrowser } = await page.openSidebar();
+      await typeInSmartbar(sidebarBrowser, "tell me a joke");
 
-      await submitSmartbar(browser, { action: null });
+      await submitSmartbar(sidebarBrowser, { action: null });
 
       const events = Glean.urlbar.engagement.testGetValue() ?? [];
       const smartbarEvent = events.find(e => e.extra.sap === "smartbar");
@@ -42,7 +44,7 @@ describe("Smartbar engagement telemetry", () => {
       );
       Assert.equal(
         extra.location,
-        "fullpage",
+        "sidebar",
         "engagement has correct location"
       );
       Assert.equal(extra.model, expectedModel, "engagement has correct model");
@@ -53,8 +55,15 @@ describe("Smartbar engagement telemetry", () => {
       );
     });
 
+    // The fallback row only follows an Ask row that a chat default puts first,
+    // so give New Tab that default.
     it("reports the AI search fallback row when it is picked", async () => {
       await stubLoadURL(browser);
+      await SpecialPowers.spawn(browser, [], () => {
+        content.document.querySelector(
+          "ai-window"
+        ).smartbar.defaultSmartbarAction = "chat";
+      });
       await promiseSmartbarSuggestionsOpen(browser, () =>
         typeInSmartbar(browser, "tell me a joke")
       );
@@ -158,7 +167,7 @@ describe("Smartbar engagement telemetry", () => {
       Assert.ok(extra.chat_id, "intent_change_preview has chat_id");
       Assert.equal(
         extra.current_intent,
-        "chat",
+        "search",
         "intent_change_preview has correct current_intent"
       );
       Assert.equal(
