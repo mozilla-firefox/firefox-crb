@@ -8,11 +8,14 @@ the code the profile is applied to.
 """
 
 from taskgraph.transforms.base import TransformSequence
+from taskgraph.util.schema import resolve_keyed_by
 
 from gecko_taskgraph.transforms.reproducible import DROPPED_ATTRIBUTES, DROPPED_ENV
 
 cs_instrumented_build = TransformSequence()
 cs_profile = TransformSequence()
+bolt_input_build = TransformSequence()
+bolt_profile = TransformSequence()
 
 
 def make_unshipped_copy(task, description, symbol, perfherder_option):
@@ -76,3 +79,28 @@ def make_cs_profiles(config, tasks):
         task.pop("index", None)
         task["treeherder"]["symbol"] = "Bpgo(cs-run)"
         yield task
+
+
+@bolt_input_build.add
+def make_bolt_input_builds(config, tasks):
+    """Build the libxul of the builds that use the BOLT profile of their own
+    push, without a profile."""
+    for task in tasks:
+        resolve_keyed_by(
+            task,
+            "use-bolt-profile",
+            item_name=task["name"],
+            project=config.params["project"],
+        )
+        if task.pop("use-bolt-profile", None) != "same-push":
+            continue
+        make_unshipped_copy(task, "BOLT profile input", "Bpgo(bolt-B)", "bolt-input")
+        yield task
+
+
+@bolt_profile.add
+def drop_unused_bolt_profiles(config, tasks):
+    """Only profile the builds that use the BOLT profile of their own push."""
+    for task in tasks:
+        if task["dependencies"]["build"] in config.kind_dependencies_tasks:
+            yield task

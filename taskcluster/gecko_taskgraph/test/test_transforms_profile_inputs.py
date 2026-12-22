@@ -5,10 +5,20 @@
 import pytest
 from mozunit import main
 
+from gecko_taskgraph.test.conftest import FakeParameters
 from gecko_taskgraph.transforms.profile_inputs import (
+    drop_unused_bolt_profiles,
+    make_bolt_input_builds,
     make_cs_instrumented_builds,
     make_cs_profiles,
 )
+
+USE_BOLT_PROFILE = {
+    "by-project": {
+        "mozilla-beta": "same-push",
+        "default": None,
+    }
+}
 
 
 def shippable_build(**extra):
@@ -24,6 +34,49 @@ def shippable_build(**extra):
         },
         **extra,
     }
+
+
+@pytest.mark.parametrize(
+    "project", ("mozilla-central", "mozilla-release", "autoland", "try")
+)
+def test_bolt_input_build_skipped(run_transform, project):
+    assert not list(
+        run_transform(
+            make_bolt_input_builds,
+            [shippable_build(**{"use-bolt-profile": USE_BOLT_PROFILE})],
+            params=FakeParameters({"project": project}),
+        )
+    )
+
+
+def test_bolt_input_build(run_transform):
+    [task] = run_transform(
+        make_bolt_input_builds,
+        [shippable_build(**{"use-bolt-profile": USE_BOLT_PROFILE})],
+        params=FakeParameters({"project": "mozilla-beta"}),
+    )
+    assert task == {
+        "name": "linux64-shippable/opt",
+        "description": "Linux64 Shippable (BOLT profile input)",
+        "attributes": {},
+        "treeherder": {"symbol": "Bpgo(bolt-B)"},
+        "run-on-projects": [],
+        "worker": {
+            "env": {"SOURCE_DATE_EPOCH": "1", "PERFHERDER_EXTRA_OPTIONS": "bolt-input"}
+        },
+    }
+
+
+@pytest.mark.parametrize("used", (True, False))
+def test_drop_unused_bolt_profiles(run_transform, used):
+    build = "bolt-input-build-linux64-shippable/opt"
+    task = {"name": "linux64-shippable/opt", "dependencies": {"build": build}}
+    tasks = run_transform(
+        drop_unused_bolt_profiles,
+        [task],
+        kind_dependencies_tasks={build: None} if used else {},
+    )
+    assert list(tasks) == ([task] if used else [])
 
 
 @pytest.mark.parametrize(
