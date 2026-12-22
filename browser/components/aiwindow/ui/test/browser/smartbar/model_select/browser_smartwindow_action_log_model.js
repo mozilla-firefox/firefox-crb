@@ -25,14 +25,11 @@ const MODEL_ONLY_ACTION_LOG = [
 useFilePrefs([[AUTO_MODEL_PREF, true]]);
 
 add_setup(async function () {
-  _setRemoteClientForTesting({
-    get: async () => [...MOCK_RS_RECORDS, ROUTED_AUTO_RS_RECORD],
-  });
-  _clearModelsDataCacheForTesting();
-  registerCleanupFunction(() => {
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-    _clearModelsDataCacheForTesting();
-  });
+  await PromptRecordsTestUtils.serve([
+    ...MOCK_RS_RECORDS,
+    ROUTED_AUTO_RS_RECORD,
+  ]);
+  registerCleanupFunction(() => PromptRecordsTestUtils.serve(MOCK_RS_RECORDS));
 });
 
 describe("Action log model step", () => {

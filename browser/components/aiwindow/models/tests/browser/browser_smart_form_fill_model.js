@@ -8,12 +8,7 @@ const { MockEngineManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
 
-const {
-  MODEL_FEATURES,
-  getRemoteClient,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { MODEL_FEATURES, getRemoteClient } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
@@ -62,24 +57,20 @@ async function useValueGenerationPrompts() {
   );
   const moduleIds = new Set(VALUE_GENERATION_MODULES.map(record => record.id));
 
-  _setRemoteClientForTesting({
-    get: async () => [
-      ...records.filter(
-        record => record !== params && !moduleIds.has(record.id)
-      ),
-      {
-        ...params,
-        modules: [
-          ...params.modules.filter(module => !moduleNames.has(module.name)),
-          ...VALUE_GENERATION_MODULES.map(record => ({
-            name: record.module,
-            version: record.version,
-          })),
-        ],
-      },
-      ...VALUE_GENERATION_MODULES,
-    ],
-  });
+  await PromptRecordsTestUtils.serve([
+    ...records.filter(record => record !== params && !moduleIds.has(record.id)),
+    {
+      ...params,
+      modules: [
+        ...params.modules.filter(module => !moduleNames.has(module.name)),
+        ...VALUE_GENERATION_MODULES.map(record => ({
+          name: record.module,
+          version: record.version,
+        })),
+      ],
+    },
+    ...VALUE_GENERATION_MODULES,
+  ]);
 }
 
 function makeRequest(id) {
@@ -298,8 +289,8 @@ describe("SmartFormFillModel", () => {
       await useValueGenerationPrompts();
     });
 
-    afterEach(() => {
-      _clearRemoteClientForTesting();
+    afterEach(async () => {
+      await PromptRecordsTestUtils.restore();
     });
 
     it("builds a value generation request with the expected schema", async () => {
