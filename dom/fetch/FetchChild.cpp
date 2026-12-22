@@ -190,12 +190,7 @@ mozilla::ipc::IPCResult FetchChild::RecvOnFlushConsoleReport(
   if (NS_IsMainThread()) {
     MOZ_ASSERT(mIsKeepAliveRequest);
     // extract doc object to flush the console report
-    for (const auto& report : aReports) {
-      mReporter->AddConsoleReport(
-          report.errorFlags(), report.category(), report.propertiesFile(),
-          report.sourceFileURI(), report.lineNumber(), report.columnNumber(),
-          report.messageName(), report.stringParams());
-    }
+    mReporter->AddCollectedConsoleReports(aReports);
 
     MOZ_ASSERT(mPromise);
     nsCOMPtr<nsPIDOMWindowInner> window =
@@ -221,13 +216,7 @@ mozilla::ipc::IPCResult FetchChild::RecvOnFlushConsoleReport(
   nsCOMPtr<nsIRunnable> r = NS_NewRunnableFunction(
       __func__, [reports = std::move(aReports), reporter = std::move(reporter),
                  workerRef = std::move(workerRef)]() mutable {
-        for (const auto& report : reports) {
-          reporter->AddConsoleReport(
-              report.errorFlags(), report.category(), report.propertiesFile(),
-              report.sourceFileURI(), report.lineNumber(),
-              report.columnNumber(), report.messageName(),
-              report.stringParams());
-        }
+        reporter->AddCollectedConsoleReports(reports);
 
         if (workerRef->Private()->IsServiceWorker()) {
           reporter->FlushReportsToConsoleForServiceWorkerScope(
