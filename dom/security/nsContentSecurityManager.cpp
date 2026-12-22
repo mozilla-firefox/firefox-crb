@@ -144,13 +144,12 @@ void nsContentSecurityManager::ReportBlockedDataURI(nsIURI* aURI,
     dataSpec.Truncate(50);
     dataSpec.AppendLiteral("...");
   }
-  AutoTArray<nsString, 1> params;
-  CopyUTF8toUTF16(NS_UnescapeURL(dataSpec), *params.AppendElement());
   nsAutoString errorText;
-  const char* stringID =
-      aIsRedirect ? "BlockRedirectToDataURI" : "BlockTopLevelDataURINavigation";
-  nsresult rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, stringID, params, errorText);
+  nsresult rv = nsContentUtils::FormatFluentString(
+      FluentResourceFile::DOM_SECURITY,
+      aIsRedirect ? "security-redirect-to-data-uri-blocked"_ns
+                  : "security-top-level-data-uri-navigation-blocked"_ns,
+      {{"url"_ns, NS_UnescapeURL(dataSpec)}}, errorText);
   if (NS_FAILED(rv)) {
     return;
   }
@@ -1239,14 +1238,12 @@ static nsresult CheckAllowFileProtocolScriptLoad(nsIChannel* aChannel) {
     nsAutoCString spec;
     uri->GetSpec(spec);
 
-    AutoTArray<nsString, 1> params;
-    CopyUTF8toUTF16(NS_UnescapeURL(spec), *params.AppendElement());
-    CopyUTF8toUTF16(NS_UnescapeURL(contentType), *params.AppendElement());
-
-    nsContentUtils::ReportToConsole(nsIScriptError::warningFlag,
-                                    "FILE_SCRIPT_BLOCKED"_ns, doc,
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    "BlockFileScriptWithWrongMimeType", params);
+    nsContentUtils::ReportToConsole(
+        nsIScriptError::warningFlag, "FILE_SCRIPT_BLOCKED"_ns, doc,
+        FluentResourceFile::DOM_SECURITY,
+        "security-file-script-blocked-wrong-mime-type"_ns,
+        {{"url"_ns, NS_UnescapeURL(spec)},
+         {"mimeType"_ns, NS_UnescapeURL(contentType)}});
 
     return NS_ERROR_CONTENT_BLOCKED;
   }
@@ -1308,13 +1305,11 @@ static nsresult CheckAllowExtensionProtocolScriptLoad(nsIChannel* aChannel) {
     nsAutoCString spec;
     uri->GetSpec(spec);
 
-    AutoTArray<nsString, 1> params;
-    CopyUTF8toUTF16(NS_UnescapeURL(spec), *params.AppendElement());
-
-    nsContentUtils::ReportToConsole(nsIScriptError::warningFlag,
-                                    "EXTENSION_SCRIPT_BLOCKED"_ns, doc,
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    "BlockExtensionScriptWithWrongExt", params);
+    nsContentUtils::ReportToConsole(
+        nsIScriptError::warningFlag, "EXTENSION_SCRIPT_BLOCKED"_ns, doc,
+        FluentResourceFile::DOM_SECURITY,
+        "security-extension-script-blocked-wrong-extension"_ns,
+        {{"url"_ns, NS_UnescapeURL(spec)}});
 
     return NS_ERROR_CONTENT_BLOCKED;
   }
