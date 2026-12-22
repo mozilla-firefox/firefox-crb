@@ -732,6 +732,12 @@ class nsGridContainerFrame::TrackPlan {
                                      const TrackSizingFunctions& aFunctions,
                                      const TrackPlan& aSizes);
 
+  // Return the start position and length of the tracks covered by aRange,
+  // which must be definite at both ends and cover at least one track.
+  void PositionAndLengthOf(const LineRange& aRange, nscoord* aPos,
+                           nscoord* aLength) const;
+  nscoord LengthOf(const LineRange& aRange) const;
+
  private:
   CopyableTArray<nsGridContainerFrame::TrackSize> mTrackSizes;
 };
@@ -913,19 +919,6 @@ struct nsGridContainerFrame::LineRange {
    * https://drafts.csswg.org/css-grid-2/#auto-placement-algo
    */
   uint32_t HypotheticalEnd() const { return mEnd; }
-
-  /**
-   * Given an array of track sizes, return the starting position and length
-   * of the tracks in this line range.
-   */
-  void ToPositionAndLength(const TrackPlan& aTrackPlan, nscoord* aPos,
-                           nscoord* aLength) const;
-
-  /**
-   * Given an array of track sizes, return the length of the tracks in this
-   * line range.
-   */
-  nscoord ToLength(const TrackPlan& aTrackPlan) const;
 
   void Translate(int32_t aOffset) {
     MOZ_ASSERT(IsDefinite());
@@ -3059,7 +3052,7 @@ struct nsGridContainerFrame::Tracks {
   nscoord ResolveSize(const LineRange& aRange) const {
     MOZ_ASSERT(mCanResolveLineRangeSize);
     MOZ_ASSERT(aRange.Extent() > 0, "grid items cover at least one track");
-    return aRange.ToLength(mSizes);
+    return mSizes.LengthOf(aRange);
   }
 
   // Returns the offset for the given track and baseline sharing group, or the
@@ -4109,7 +4102,7 @@ static void CopyUsedTrackSizes(TrackPlan& aResult,
       MOZ_ASSERT(!parent->IsGridContainerFrame());
       outerGridItemFrame = parent;
     }
-    auto sizeInAxis = range.ToLength(aUsedTrackSizes->mTrackPlans[parentAxis]);
+    auto sizeInAxis = aUsedTrackSizes->mTrackPlans[parentAxis].LengthOf(range);
     LogicalSize pmPercentageBasis =
         aSubgrid->mIsOrthogonal ? LogicalSize(wm, nscoord(0), sizeInAxis)
                                 : LogicalSize(wm, sizeInAxis, nscoord(0));
@@ -4191,7 +4184,7 @@ void nsGridContainerFrame::UsedTrackSizes::ResolveTrackSizesForAxis(
   } else {
     const auto& range = subgrid->mArea.LineRangeForAxis(parentAxis);
     nscoord contentBoxSize =
-        range.ToLength(parentSizes->mTrackPlans[parentAxis]);
+        parentSizes->mTrackPlans[parentAxis].LengthOf(range);
     auto parentWM = aFrame->GetParent()->GetWritingMode();
     contentBoxSize -=
         subgrid->mMarginBorderPadding.StartEnd(parentAxis, parentWM);
@@ -6023,7 +6016,7 @@ static nscoord ContentContribution(const GridItemInfo& aGridItem,
           }
           MOZ_ASSERT(originalItem, "huh?");
           const auto& range = originalItem->mArea.LineRangeForAxis(subgridAxis);
-          const nscoord sz = range.ToLength(uts->mTrackPlans[subgridAxis]);
+          const nscoord sz = uts->mTrackPlans[subgridAxis].LengthOf(range);
           if (childWM.IsOrthogonalTo(subgridFrame->GetWritingMode())) {
             availBSize = sz;
             cbSize.BSize(childWM) = sz;
@@ -7851,25 +7844,22 @@ nscoord nsGridContainerFrame::Tracks::TotalTrackSizeWithoutAlignment(
   return SumOfGridTracksAndGaps();
 }
 
-void nsGridContainerFrame::LineRange::ToPositionAndLength(
-    const TrackPlan& aTrackSizes, nscoord* aPos, nscoord* aLength) const {
-  MOZ_ASSERT(mStart != kAutoLine && mEnd != kAutoLine,
+void TrackPlan::PositionAndLengthOf(const LineRange& aRange, nscoord* aPos,
+                                    nscoord* aLength) const {
+  MOZ_ASSERT(aRange.mStart != kAutoLine && aRange.mEnd != kAutoLine,
              "expected a definite LineRange");
-  MOZ_ASSERT(mStart < mEnd);
-  nscoord startPos = aTrackSizes[mStart].mPosition;
-  const TrackSize& sz = aTrackSizes[mEnd - 1];
+  MOZ_ASSERT(aRange.mStart < aRange.mEnd);
+  const nscoord startPos = mTrackSizes[aRange.mStart].mPosition;
+  const TrackSize& last = mTrackSizes[aRange.mEnd - 1];
   *aPos = startPos;
-  *aLength = (sz.mPosition + sz.mBase) - startPos;
+  *aLength = (last.mPosition + last.mBase) - startPos;
 }
 
-nscoord nsGridContainerFrame::LineRange::ToLength(
-    const TrackPlan& aTrackSizes) const {
-  MOZ_ASSERT(mStart != kAutoLine && mEnd != kAutoLine,
-             "expected a definite LineRange");
-  MOZ_ASSERT(mStart < mEnd);
-  nscoord startPos = aTrackSizes[mStart].mPosition;
-  const TrackSize& sz = aTrackSizes[mEnd - 1];
-  return (sz.mPosition + sz.mBase) - startPos;
+nscoord TrackPlan::LengthOf(const LineRange& aRange) const {
+  nscoord pos;
+  nscoord length;
+  PositionAndLengthOf(aRange, &pos, &length);
+  return length;
 }
 
 void nsGridContainerFrame::Tracks::ToPositionAndLengthForAbsPos(
@@ -7896,7 +7886,7 @@ void nsGridContainerFrame::Tracks::ToPositionAndLengthForAbsPos(
       *aLength = std::max(aGridOrigin + endPos, 0);
     } else if (MOZ_LIKELY(aRange.mStart != aRange.mEnd)) {
       nscoord pos;
-      aRange.ToPositionAndLength(mSizes, &pos, aLength);
+      mSizes.PositionAndLengthOf(aRange, &pos, aLength);
       *aPos = aGridOrigin + pos;
     } else {
       // The grid area only covers removed 'auto-fit' tracks.
@@ -7931,7 +7921,7 @@ LogicalSize nsGridContainerFrame::GridReflowInput::PercentageBasisFor(
         const auto& range =
             aGridItem.mArea.LineRangeForAxis(subgridIAxisInGridWM);
         cbSize.ISize(subgridWM) =
-            range.ToLength(uts->mTrackPlans[LogicalAxis::Inline]);
+            uts->mTrackPlans[LogicalAxis::Inline].LengthOf(range);
       }
       if (!subgridFrame->IsRowSubgrid() &&
           uts->mCanResolveLineRangeSize[LogicalAxis::Block]) {
@@ -7940,7 +7930,7 @@ LogicalSize nsGridContainerFrame::GridReflowInput::PercentageBasisFor(
         const auto& range =
             aGridItem.mArea.LineRangeForAxis(subgridBAxisInGridWM);
         cbSize.BSize(subgridWM) =
-            range.ToLength(uts->mTrackPlans[LogicalAxis::Block]);
+            uts->mTrackPlans[LogicalAxis::Block].LengthOf(range);
       }
       return cbSize.ConvertTo(wm, subgridWM);
     }
@@ -7964,8 +7954,8 @@ LogicalRect nsGridContainerFrame::GridReflowInput::ContainingBlockFor(
   nscoord i, b, iSize, bSize;
   MOZ_ASSERT(aArea.mCols.Extent() > 0, "grid items cover at least one track");
   MOZ_ASSERT(aArea.mRows.Extent() > 0, "grid items cover at least one track");
-  aArea.mCols.ToPositionAndLength(mCols.mSizes, &i, &iSize);
-  aArea.mRows.ToPositionAndLength(mRows.mSizes, &b, &bSize);
+  mCols.mSizes.PositionAndLengthOf(aArea.mCols, &i, &iSize);
+  mRows.mSizes.PositionAndLengthOf(aArea.mRows, &b, &bSize);
   return LogicalRect(mWM, i, b, iSize, bSize);
 }
 
