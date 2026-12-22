@@ -707,21 +707,18 @@ static const unsigned PushedFP = 16;
 static const unsigned SetFP = 20;
 static const unsigned PoppedFP = 4;
 static const unsigned PoppedFPJitEntry = 8;
-static const unsigned DiscardedFP = 4;
 #elif defined(JS_CODEGEN_LOONG64)
 static const unsigned PushedRetAddr = 8;
 static const unsigned PushedFP = 16;
 static const unsigned SetFP = 20;
 static const unsigned PoppedFP = 4;
 static const unsigned PoppedFPJitEntry = 8;
-static const unsigned DiscardedFP = 4;
 #elif defined(JS_CODEGEN_RISCV64)
 static const unsigned PushedRetAddr = 8;
 static const unsigned PushedFP = 12;
 static const unsigned SetFP = 16;
 static const unsigned PoppedFP = 4;
 static const unsigned PoppedFPJitEntry = 8;
-static const unsigned DiscardedFP = 4;
 #elif defined(JS_CODEGEN_NONE)
 // Synthetic values to satisfy asserts and avoid compiler warnings.
 static const unsigned PushedRetAddr = 0;
@@ -1036,40 +1033,8 @@ void wasm::GenerateMinimalEpilogue(MacroAssembler& masm, uint32_t* ret) {
   GenerateCallableEpilogue(masm, /*framePushed=*/0, ret);
 }
 
-// Undo GenerateCallablePrologue: on return, the stack pointer, the frame
-// pointer and the return address are as they were at the call.
-static void GenerateDiscardFrame(MacroAssembler& masm) {
-#if defined(JS_CODEGEN_X86) || defined(JS_CODEGEN_X64)
-  masm.pop(FramePointer);
-#elif defined(JS_CODEGEN_ARM)
-  // A single instruction, so that StartUnwinding sees no intermediate state.
-  masm.as_dtm(IsLoad, sp, (1 << FramePointer.code()) | (1 << lr.code()), IA,
-              WriteBack);
-#elif defined(JS_CODEGEN_ARM64)
-  // GenerateCallablePrologue uses the real SP.
-  const vixl::Register stashedSPreg = masm.GetStackPointer64();
-  masm.SetStackPointer64(vixl::sp);
-  masm.Ldp(ARMRegister(FramePointer, 64), ARMRegister(lr, 64),
-           MemOperand(sp, sizeof(Frame), vixl::PostIndex));
-  masm.SetStackPointer64(stashedSPreg);
-#elif defined(JS_CODEGEN_MIPS64) || defined(JS_CODEGEN_LOONG64) || \
-    defined(JS_CODEGEN_RISCV64)
-#  ifdef JS_CODEGEN_RISCV64
-  AutoForbidPoolsAndNops afp(&masm, 3);
-#  endif
-  masm.loadPtr(Address(StackPointer, Frame::returnAddressOffset()), ra);
-  masm.loadPtr(Address(StackPointer, Frame::callerFPOffset()), FramePointer);
-  DebugOnly<uint32_t> poppedFP = masm.currentOffset();
-  masm.addToStackPtr(Imm32(sizeof(Frame)));
-  MOZ_ASSERT_IF(!masm.oom(), DiscardedFP == masm.currentOffset() - poppedFP);
-#else
-  MOZ_CRASH();
-#endif
-}
-
 void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
                                     const CallIndirectId& callIndirectId,
-                                    const Maybe<uint32_t>& tier1FuncIndex,
                                     FuncOffsets* offsets,
                                     FaultingCodeRange* badSigTrap) {
   AutoCreatedBy acb(masm, "wasm::GenerateFunctionPrologue");
@@ -1086,21 +1051,6 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
   // signature.
   //
   // unchecked call entry - used for regular direct same-instance calls.
-  //
-  // A tier-1 function in a tiering mode instead has this layout:
-  // ---------------------------------------------
-  // checked call entry:    callable prologue
-  //                        check signature
-  //                        discard the frame, fall through
-  // unchecked call entry:  jump via this function's tiering jump table slot
-  // tier entry:            callable prologue
-  //                        functionBody
-  // -----------------------------------------------
-  // Direct calls go via the jump table slot, which points at the tier entry
-  // of the best available tier, so they never execute the redirect.  All other
-  // callers hold the unchecked or checked entry and so reach the best tier
-  // via the redirect.  In all other cases the tier entry is the unchecked
-  // call entry.
 
   // The checked call entry is a call target, so must have CodeAlignment.
   // Its offset is normally zero.
@@ -1120,11 +1070,7 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
   masm.flushBuffer();
   masm.haltingAlign(CodeAlignment);
 
-  const bool redirect = tier1FuncIndex.isSome();
-
   Label functionBody;
-  Label discardFrame;
-  Label* afterSigCheck = redirect ? &discardFrame : &functionBody;
 
   offsets->begin = masm.currentOffset();
 
@@ -1159,7 +1105,7 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
         if (callIndirectId.hasSuperType()) {
           // Check if this function's type is exactly the expected function type
           masm.branchPtr(Assembler::Condition::Equal, WasmTableCallSigReg,
-                         scratch1, afterSigCheck);
+                         scratch1, &functionBody);
 
           // Otherwise, we need to see if this function's type is a sub type of
           // the expected function type. This requires us to check if the
@@ -1191,7 +1137,7 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
           masm.branchPtr(Assembler::Condition::NotEqual, WasmTableCallSigReg,
                          scratch1, &fail);
         }
-        masm.jump(afterSigCheck);
+        masm.jump(&functionBody);
 
         // Put the trap behind a jump so that we play nice with static code
         // prediction. We can't move this out of the prologue or it will mess
@@ -1209,7 +1155,7 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
         Label fail;
         masm.branch32(Assembler::Condition::NotEqual, WasmTableCallSigReg,
                       Imm32(callIndirectId.immediate()), &fail);
-        masm.jump(afterSigCheck);
+        masm.jump(&functionBody);
 
         // Put the trap behind a jump so that we play nice with static code
         // prediction. We can't move this out of the prologue or it will mess
@@ -1244,28 +1190,7 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
     // GenerateCallablePrologue flushed a pool before the prologue code,
     // contrary to assumption.
 
-    if (redirect) {
-      // This must immediately precede the unchecked call entry, so that
-      // StartUnwinding never sees a pc in the checked entry with no frame.
-      masm.bind(&discardFrame);
-      GenerateDiscardFrame(masm);
-    } else {
-      masm.nopAlign(CodeAlignment);
-    }
-  }
-
-  if (redirect) {
-    offsets->uncheckedCallEntry =
-        masm.indirectTarget(TargetKind::Call).offset();
-    masm.wasmJumpViaJumpTable(*tier1FuncIndex);
     masm.nopAlign(CodeAlignment);
-    GenerateCallablePrologue(masm, &offsets->tierEntry);
-    masm.bind(&functionBody);
-#ifdef JS_CODEGEN_ARM64
-    masm.Mov(PseudoStackPointer64, vixl::sp);
-#endif
-    MOZ_ASSERT(masm.framePushed() == 0);
-    return;
   }
 
   // Generate unchecked call entry:
@@ -1281,8 +1206,6 @@ void wasm::GenerateFunctionPrologue(MacroAssembler& masm,
   // "manually".
   masm.Mov(PseudoStackPointer64, vixl::sp);
 #endif
-
-  offsets->tierEntry = offsets->uncheckedCallEntry;
 
   MOZ_ASSERT(masm.framePushed() == 0);
 }
@@ -2082,23 +2005,9 @@ bool js::wasm::StartUnwinding(const RegisterState& registers,
   uint32_t offsetFromEntry;
   if (codeRange->isFunction()) {
     if (offsetInCode < codeRange->funcUncheckedCallEntry()) {
-#if defined(JS_CODEGEN_MIPS64) || defined(JS_CODEGEN_LOONG64) || \
-    defined(JS_CODEGEN_RISCV64)
-      if (codeRange->funcTierEntry() != codeRange->funcUncheckedCallEntry() &&
-          offsetInCode + DiscardedFP >= codeRange->funcUncheckedCallEntry()) {
-        // At the end of GenerateDiscardFrame, which has restored fp and ra as
-        // they are at the unchecked call entry.
-        offsetFromEntry = 0;
-      } else
-#endif
-      {
-        offsetFromEntry = offsetInCode - codeRange->funcCheckedCallEntry();
-      }
-    } else if (offsetInCode < codeRange->funcTierEntry()) {
-      // In the pre-prologue redirect; nothing has been pushed.
-      offsetFromEntry = 0;
+      offsetFromEntry = offsetInCode - codeRange->funcCheckedCallEntry();
     } else {
-      offsetFromEntry = offsetInCode - codeRange->funcTierEntry();
+      offsetFromEntry = offsetInCode - codeRange->funcUncheckedCallEntry();
     }
   } else {
     offsetFromEntry = offsetInCode - codeRange->begin();

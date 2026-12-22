@@ -592,10 +592,7 @@ bool BaseCompiler::beginFunction() {
   perfSpewer_.markStartOffset(masm.currentOffset());
   perfSpewer_.recordOffset(masm, "Prologue");
   FaultingCodeRange badSigTrap;
-  GenerateFunctionPrologue(
-      masm, callIndirectId,
-      compilerEnv_.mode() != CompileMode::Once ? Some(func_.index) : Nothing(),
-      &offsets_, &badSigTrap);
+  GenerateFunctionPrologue(masm, callIndirectId, &offsets_, &badSigTrap);
   if (badSigStackMap && badSigTrap.isValid() &&
       !stackMaps_->add(badSigTrap.resumeOffset(), badSigStackMap)) {
     return false;
@@ -5774,8 +5771,12 @@ bool BaseCompiler::emitReturnCall() {
                                        fr.fixedAllocSize());
     masm.wasmReturnCallImport(desc, callee, retCallInfo, retCallFallback);
   } else {
-    CallSiteDesc desc(bytecodeOffset(), CallSiteKind::ReturnFunc);
-    masm.wasmReturnCall(desc, funcIndex, retCallInfo);
+    if (compilerEnv_.mode() != CompileMode::Once) {
+      masm.wasmReturnCallViaJumpTable(funcIndex, retCallInfo);
+    } else {
+      CallSiteDesc desc(bytecodeOffset(), CallSiteKind::ReturnFunc);
+      masm.wasmReturnCall(desc, funcIndex, retCallInfo);
+    }
   }
 
   MOZ_ASSERT(stackMapGenerator_.framePushedExcludingOutboundCallArgs.isSome());

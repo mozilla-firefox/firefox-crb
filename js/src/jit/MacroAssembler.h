@@ -640,6 +640,9 @@ class MacroAssembler : public MacroAssemblerSpecific {
   CodeOffset wasmCallViaJumpTable(const wasm::CallSiteDesc& desc,
                                   uint32_t funcIndex);
   void wasmJumpViaJumpTable(uint32_t funcIndex);
+  // Code pointers held by tables, funcrefs and imports are addresses of slots
+  // holding the code pointer; this loads the code pointer.
+  void wasmLoadCodeFromSlot(Register reg);
   inline void call(const wasm::CallSiteDesc& desc, wasm::Trap trap);
 
   CodeOffset callWithPatch() PER_SHARED_ARCH;
@@ -4212,6 +4215,9 @@ class MacroAssembler : public MacroAssemblerSpecific {
                             const ReturnCallAdjustmentInfo& retCallInfo,
                             const ReturnCallFallback& retCallFallback);
 
+  // Tail call a function in the same instance via its tiering jump table slot.
+  void wasmReturnCallViaJumpTable(uint32_t funcIndex,
+                                  const ReturnCallAdjustmentInfo& retCallInfo);
   CodeOffset wasmReturnCall(const wasm::CallSiteDesc& desc,
                             uint32_t funcDefIndex,
                             const ReturnCallAdjustmentInfo& retCallInfo);
