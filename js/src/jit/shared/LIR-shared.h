@@ -1021,7 +1021,13 @@ inline LStackSlot LStackArea::resultAlloc(LInstruction* lir,
 }
 
 inline bool LNode::isCallPreserved(AnyRegister reg) const {
-  return isWasmCall() && LWasmCall::isCallPreserved(reg);
+  bool preserved = isWasmCall() && LWasmCall::isCallPreserved(reg);
+  MOZ_ASSERT_IF(preserved, mayBeCallPreserved(reg));
+  return preserved;
+}
+
+inline bool LNode::mayBeCallPreserved(AnyRegister reg) {
+  return LWasmCall::isCallPreserved(reg);
 }
 
 template <size_t NumDefs>
