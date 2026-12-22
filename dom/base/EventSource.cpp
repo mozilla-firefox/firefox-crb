@@ -1084,11 +1084,10 @@ nsresult EventSourceImpl::InitChannelAndRequestEventSource(
                        nullptr,     // loadGroup
                        nullptr,     // aCallbacks
                        loadFlags);  // aLoadFlags
-    NS_ENSURE_SUCCESS(rv, rv);
 
     auto workerRef = mWorkerRef.Lock();
 
-    if (*workerRef) {
+    if (NS_SUCCEEDED(rv) && *workerRef) {
       nsCOMPtr<nsILoadInfo> loadInfo = channel->LoadInfo();
       loadInfo->SetIsInThirdPartyContext(
           (*workerRef)->Private()->IsThirdPartyContext());
@@ -1104,7 +1103,10 @@ nsresult EventSourceImpl::InitChannelAndRequestEventSource(
                        loadFlags);  // aLoadFlags
   }
 
-  NS_ENSURE_SUCCESS(rv, rv);
+  if (NS_FAILED(rv)) {
+    DispatchFailConnection();
+    return rv;
+  }
 
   mHttpChannel = do_QueryInterface(channel);
   NS_ENSURE_TRUE(mHttpChannel, NS_ERROR_NO_INTERFACE);
