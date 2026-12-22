@@ -72,6 +72,7 @@ class CanonicalBrowsingContext;
 class ContentParent;
 class Element;
 class DataTransfer;
+class DelayedFileDrop;
 class BrowserHost;
 class BrowserBridgeParent;
 
@@ -727,6 +728,12 @@ class BrowserParent final : public PBrowserParent,
 
   void MaybeInvokeDragSession(EventMessage aMessage);
 
+  // Hydrates the files of a drop that the content process is holding back, then
+  // sends it the updated data and tells it to dispatch the drop. All files are
+  // allowed if aAllowedFilePaths is Nothing.
+  void HydrateAndDispatchDelayedDrop(
+      DelayedFileDrop* aDrop, Maybe<nsTHashSet<nsString>>&& aAllowedFilePaths);
+
   BrowserParent* TopLevelBrowserParent();
 
  protected:
@@ -809,6 +816,8 @@ class BrowserParent final : public PBrowserParent,
   // Parent (SendRealDragEvent) -> Child -> Parent (RecvDropLinks)
   // and have to ensure that the child did not modify links to be loaded.
   bool QueryDropLinksForVerification();
+
+  void DispatchHydratedDrop(DelayedFileDrop* aDrop);
 
  private:
   // This is used when APZ needs to find the BrowserParent associated with a
@@ -977,6 +986,9 @@ class BrowserParent final : public PBrowserParent,
   nsIWidget::Cursor mCursor;
 
   nsTArray<nsString> mVerifyDropLinks;
+
+  // The drop whose files are currently being hydrated, if any.
+  RefPtr<DelayedFileDrop> mHydratingDrop;
 
   uint64_t mRenderLayersEpoch = 0;
 

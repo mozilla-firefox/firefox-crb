@@ -25,6 +25,7 @@
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/DataTransfer.h"
 #include "mozilla/dom/DataTransferItemList.h"
+#include "mozilla/dom/DelayedFileDrop.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/DocumentInlines.h"
 #include "mozilla/dom/DragEvent.h"
@@ -41,6 +42,7 @@
 #include "nsIFrame.h"
 #include "nsIImageLoadingContent.h"
 #include "nsIInterfaceRequestorUtils.h"
+#include "nsILoadContext.h"
 #include "nsIMutableArray.h"
 #include "nsINode.h"
 #include "nsITransferable.h"
@@ -1404,6 +1406,9 @@ nsBaseDragSession::SendStoreDropTargetAndDelayEndDragSession(
   LOGI("[%p] %s | mDelayedDropBrowserParent: %p", this, __FUNCTION__,
        mDelayedDropBrowserParent.get());
   NS_ENSURE_TRUE(mDelayedDropBrowserParent, NS_ERROR_FAILURE);
+  nsCOMPtr<nsILoadContext> loadContext =
+      mDelayedDropBrowserParent->GetLoadContext();
+  mDelayedFileDrop = DelayedFileDrop::MaybeCreate(this, loadContext);
   uint32_t dropEffect = nsIDragService::DRAGDROP_ACTION_NONE;
   if (mDataTransfer) {
     dropEffect = mDataTransfer->DropEffectInt();
@@ -1418,6 +1423,7 @@ NS_IMETHODIMP
 nsBaseDragSession::SendDispatchToDropTargetAndResumeEndDragSession(
     bool aShouldDrop, const nsTArray<RefPtr<nsIFile>>& aAllowedFiles) {
   MOZ_ASSERT(mDelayedDropBrowserParent);
+  RefPtr<DelayedFileDrop> delayedFileDrop = mDelayedFileDrop.forget();
   nsTHashSet<nsString> allowedFilePaths;
   if (aShouldDrop) {
     for (const auto& allowedFile : aAllowedFiles) {
@@ -1444,9 +1450,14 @@ nsBaseDragSession::SendDispatchToDropTargetAndResumeEndDragSession(
       "dispatch drop to child",
       this, __FUNCTION__, mDelayedDropBrowserParent.get(),
       TrueOrFalse(aShouldDrop));
-  (void)mDelayedDropBrowserParent
-      ->SendDispatchToDropTargetAndResumeEndDragSession(
-          aShouldDrop, std::move(allowedFilePaths));
+  if (aShouldDrop && delayedFileDrop) {
+    mDelayedDropBrowserParent->HydrateAndDispatchDelayedDrop(
+        delayedFileDrop, Some(std::move(allowedFilePaths)));
+  } else {
+    (void)mDelayedDropBrowserParent
+        ->SendDispatchToDropTargetAndResumeEndDragSession(
+            aShouldDrop, std::move(allowedFilePaths));
+  }
   mDelayedDropBrowserParent = nullptr;
   return NS_OK;
 }
@@ -1477,12 +1488,11 @@ nsBaseDragSession::DispatchToDropTargetAndResumeEndDragSession(
   mDelayedDropFrame = nullptr;
   auto edsData = std::move(mEndDragSessionData);
 
-  if (!delayedDropTarget) {
-    MOZ_ASSERT(!edsData && !delayedDropFrame);
-    return NS_OK;
-  }
-  if (!delayedDropFrame) {
-    // Weak frame was deleted
+  if (!delayedDropTarget || !delayedDropFrame) {
+    // The target is gone, e.g. because the page navigated.
+    if (edsData) {
+      EndDragSession(edsData->mDoneDrag, edsData->mKeyModifiers);
+    }
     return NS_OK;
   }
   // Remove all files that are not in the aAllowedFiles list

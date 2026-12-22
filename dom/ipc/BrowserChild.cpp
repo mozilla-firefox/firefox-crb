@@ -2290,6 +2290,13 @@ mozilla::ipc::IPCResult BrowserChild::RecvUpdateDragSession(
   if (RefPtr<nsIDragSession> session = GetDragSession()) {
     nsCOMPtr<DataTransfer> dataTransfer = ConvertToDataTransfer(
         aPrincipal, std::move(aTransferables), aEventMessage);
+    // Only a drop that was held back sends eDragStart. Its drop effect has
+    // already been set, see RecvStoreDropTargetAndDelayEndDragSession.
+    if (aEventMessage == eDragStart) {
+      if (RefPtr<DataTransfer> oldDataTransfer = session->GetDataTransfer()) {
+        dataTransfer->SetDropEffectInt(oldDataTransfer->DropEffectInt());
+      }
+    }
     session->SetDataTransfer(dataTransfer);
     DRAGSERVICE_LOGD(
         "[%p] %s | session: %p | aEventMessage: %s | Updated dragSession "
@@ -2377,7 +2384,10 @@ BrowserChild::RecvDispatchToDropTargetAndResumeEndDragSession(
   DRAGSERVICE_LOGD("[%p] %s | aShouldDrop: %s", this, __FUNCTION__,
                    TrueOrFalse(aShouldDrop));
   nsCOMPtr<nsIDragSession> dragSession = GetDragSession();
-  MOZ_ASSERT(dragSession);
+  if (!dragSession) {
+    // The drop was not accepted, so ending the session was not delayed.
+    return IPC_OK();
+  }
   RefPtr<nsIWidget> widget = mPuppetWidget;
   nsTHashSet<nsString> allowedPaths =
       aShouldDrop ? std::move(aAllowedFilesPaths) : nsTHashSet<nsString>();

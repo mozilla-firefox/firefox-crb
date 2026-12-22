@@ -105,6 +105,7 @@
 
 #include "BrowserChild.h"
 #include "ColorPickerParent.h"
+#include "DelayedFileDrop.h"
 #include "FilePickerParent.h"
 #include "IHistory.h"
 #include "MMPrinter.h"
@@ -759,6 +760,7 @@ void BrowserParent::Destroy() {
   // and send back __delete__().
   (void)SendDestroy();
   mIsDestroyed = true;
+  mHydratingDrop = nullptr;
 
 #if !defined(MOZ_WIDGET_ANDROID)
   // We're beginning to destroy this BrowserParent. Immediately drop the
@@ -833,6 +835,8 @@ mozilla::ipc::IPCResult BrowserParent::Recv__delete__() {
 }
 
 void BrowserParent::ActorDestroy(ActorDestroyReason why) {
+  mHydratingDrop = nullptr;
+
   // Need to close undeleted ContentPermissionRequestParents before tab is
   // closed.
   // FIXME: Why is PContentPermissionRequest not managed by PBrowser?
@@ -1746,16 +1750,80 @@ void BrowserParent::SendRealDragEvent(WidgetDragEvent& aEvent,
     return;
   }
   MOZ_ASSERT(!Manager()->IsInputPriorityEventEnabled());
-  aEvent.mRefPoint = TransformParentToChild(aEvent.mRefPoint);
   if (aEvent.mMessage == eDrop) {
     if (!QueryDropLinksForVerification()) {
       return;
     }
+
+    RefPtr<nsIWidget> widget = GetTopLevelWidget();
+    nsCOMPtr<nsIDragSession> session = nsContentUtils::GetDragSession(widget);
+    nsCOMPtr<nsILoadContext> loadContext = GetLoadContext();
+    if (RefPtr<DelayedFileDrop> drop =
+            session ? DelayedFileDrop::MaybeCreate(session, loadContext)
+                    : nullptr) {
+      // The child transforms the point itself for this message.
+      (void)SendStoreDropTargetAndDelayEndDragSession(
+          aEvent.mRefPoint, aDropEffect, aDragAction, aPrincipal,
+          aPolicyContainer);
+      HydrateAndDispatchDelayedDrop(drop, Nothing());
+      return;
+    }
   }
+  aEvent.mRefPoint = TransformParentToChild(aEvent.mRefPoint);
   DebugOnly<bool> ret = PBrowserParent::SendRealDragEvent(
       aEvent, aDragAction, aDropEffect, aPrincipal, aPolicyContainer);
   NS_WARNING_ASSERTION(ret, "PBrowserParent::SendRealDragEvent() failed");
   MOZ_ASSERT(!ret || aEvent.HasBeenPostedToRemoteProcess());
+}
+
+void BrowserParent::HydrateAndDispatchDelayedDrop(
+    DelayedFileDrop* aDrop, Maybe<nsTHashSet<nsString>>&& aAllowedFilePaths) {
+  mHydratingDrop = aDrop;
+  aDrop->Hydrate(std::move(aAllowedFilePaths))
+      ->Then(GetMainThreadSerialEventTarget(), __func__,
+             [self = RefPtr{this}, drop = RefPtr{aDrop}](
+                 const GenericPromise::ResolveOrRejectValue&) {
+               self->DispatchHydratedDrop(drop);
+             });
+}
+
+void BrowserParent::DispatchHydratedDrop(DelayedFileDrop* aDrop) {
+  if (mHydratingDrop != aDrop) {
+    return;
+  }
+  mHydratingDrop = nullptr;
+
+  nsTArray<IPCTransferableData> ipcTransferables;
+  nsContentUtils::TransferablesToIPCTransferableDatas(
+      aDrop->Transferables(), ipcTransferables, false, Manager());
+
+  nsTHashSet<nsString> allowedFilePaths;
+  if (Maybe<nsTHashSet<nsString>> paths = aDrop->TakeAllowedFilePaths()) {
+    allowedFilePaths = paths.extract();
+  } else {
+    // Files that do not come from the file system have an empty path.
+    allowedFilePaths.Insert(u""_ns);
+    for (const auto& transferable : ipcTransferables) {
+      for (const auto& item : transferable.items()) {
+        if (item.data().type() !=
+            IPCTransferableDataType::TIPCTransferableDataBlob) {
+          continue;
+        }
+        const auto& file =
+            item.data().get_IPCTransferableDataBlob().blob().file();
+        if (file) {
+          allowedFilePaths.Insert(file->fullPath());
+        }
+      }
+    }
+  }
+
+  // The content process may still have to remove disallowed files, so the new
+  // data must be as writable as the one from InvokeChildDragSession.
+  (void)SendUpdateDragSession(aDrop->TriggeringPrincipal(),
+                              std::move(ipcTransferables), eDragStart);
+  (void)SendDispatchToDropTargetAndResumeEndDragSession(
+      true, std::move(allowedFilePaths));
 }
 
 void BrowserParent::SendMouseWheelEvent(WidgetWheelEvent& aEvent) {
@@ -4090,6 +4158,9 @@ void BrowserParent::GetIPCTransferableData(
   transfer->FillAllExternalData();
   nsCOMPtr<nsILoadContext> lc = GetLoadContext();
   nsCOMPtr<nsIArray> transferables = transfer->GetTransferables(lc);
+  // Merely dragging a file over a page must not hydrate it. The size gets
+  // updated on drop, before the page can access the file.
+  DelayedFileDrop::UseUnhydratedSizes(transferables);
   nsContentUtils::TransferablesToIPCTransferableDatas(
       transferables, aIPCTransferables, false, Manager());
 }
@@ -4113,6 +4184,14 @@ void BrowserParent::MaybeInvokeDragSession(EventMessage aMessage) {
   RefPtr<nsIDragSession> session = dragService->GetCurrentSession(widget);
   if (dragService->MaybeAddBrowser(this)) {
     if (session) {
+      if (mHydratingDrop) {
+        // The content process only supports one drag session at a time, so give
+        // up on the previous drop.
+        mHydratingDrop = nullptr;
+        (void)SendDispatchToDropTargetAndResumeEndDragSession(
+            false, nsTHashSet<nsString>());
+      }
+
       // We need to send transferable data to child process.
       nsTArray<IPCTransferableData> ipcTransferables;
       GetIPCTransferableData(session, ipcTransferables);

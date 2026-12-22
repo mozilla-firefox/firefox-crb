@@ -44,6 +44,7 @@ class SourceSurface;
 namespace dom {
 class BrowserParent;
 class DataTransfer;
+class DelayedFileDrop;
 class Selection;
 }  // namespace dom
 
@@ -217,6 +218,9 @@ class nsBaseDragSession : public nsIDragSession {
   // Parent process PBrowser with a the remote drag session that corresponds to
   // this one and is currently delayed.
   RefPtr<mozilla::dom::BrowserParent> mDelayedDropBrowserParent;
+
+  // The data of that delayed drop, if it has files that need hydration.
+  RefPtr<mozilla::dom::DelayedFileDrop> mDelayedFileDrop;
 
   RefPtr<mozilla::dom::WindowContext> mSourceWindowContext;
   RefPtr<mozilla::dom::WindowContext> mSourceTopWindowContext;

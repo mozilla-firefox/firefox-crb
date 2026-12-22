@@ -16,6 +16,9 @@ support-files = [
 
 ["browser_bug1539497.js"]
 
+["browser_dragdrop_cloud_placeholder.js"]
+support-files = ["file_dragdrop_cloud_placeholder.html"]
+
 ["browser_dragdrop_invalid_remote_drag.js"]
 support-files = [
   "file_empty.html",
