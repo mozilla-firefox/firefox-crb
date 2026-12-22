@@ -19,7 +19,6 @@ site-permissions-unblock-redirect = Unblock third-party redirect…
 ## screen space).
 
 site-permissions-state-allowed = Allowed
-site-permissions-state-allowed-for-session = Allowed for Session
 site-permissions-state-allowed-temporarily = Allowed Temporarily
 site-permissions-state-blocked-temporarily = Blocked Temporarily
 site-permissions-state-blocked = Blocked
@@ -32,8 +31,6 @@ site-permissions-option-always-ask =
     .label = Always Ask
 site-permissions-option-allow =
     .label = Allow
-site-permissions-option-allow-for-session =
-    .label = Allow for Session
 site-permissions-option-block =
     .label = Block
 

@@ -172,7 +172,6 @@ export var SitePermissions = {
   ALLOW: Services.perms.ALLOW_ACTION,
   BLOCK: Services.perms.DENY_ACTION,
   PROMPT: Services.perms.PROMPT_ACTION,
-  ALLOW_COOKIES_FOR_SESSION: Ci.nsICookiePermission.ACCESS_SESSION,
   AUTOPLAY_BLOCKED_ALL: Ci.nsIAutoplay.BLOCKED_ALL,
 
   // Permission scopes.
@@ -577,12 +576,6 @@ export var SitePermissions = {
       }
     }
 
-    if (state == this.ALLOW_COOKIES_FOR_SESSION && permissionID != "cookie") {
-      throw new Error(
-        "ALLOW_COOKIES_FOR_SESSION can only be set on the cookie permission"
-      );
-    }
-
     // Save temporary permissions.
     if (scope == this.SCOPE_TEMPORARY) {
       if (!browser) {
@@ -754,8 +747,6 @@ export var SitePermissions = {
         return "site-permissions-option-always-ask";
       case this.ALLOW:
         return "site-permissions-option-allow";
-      case this.ALLOW_COOKIES_FOR_SESSION:
-        return "site-permissions-option-allow-for-session";
       case this.BLOCK:
         return "site-permissions-option-block";
       default:
@@ -787,8 +778,6 @@ export var SitePermissions = {
           return "site-permissions-state-allowed-temporarily";
         }
         return "site-permissions-state-allowed";
-      case this.ALLOW_COOKIES_FOR_SESSION:
-        return "site-permissions-state-allowed-for-session";
       case this.BLOCK:
         if (
           scope &&
@@ -901,11 +890,7 @@ let gPermissions = {
     },
 
     cookie: {
-      states: [
-        SitePermissions.ALLOW,
-        SitePermissions.ALLOW_COOKIES_FOR_SESSION,
-        SitePermissions.BLOCK,
-      ],
+      states: [SitePermissions.ALLOW, SitePermissions.BLOCK],
       getDefault() {
         if (
           Services.cookies.getCookieBehavior(false) ==

@@ -36,7 +36,7 @@ const permissionExceptionsL10n = {
   },
   cookie: {
     window: "permissions-exceptions-cookie-window2",
-    description: "permissions-exceptions-cookie-desc",
+    description: "permissions-exceptions-cookie-desc2",
   },
   popup: {
     window: "permissions-exceptions-popup-window3",
@@ -95,7 +95,7 @@ var gPermissionManager = {
    * @param {string} params.permissionType Permission type for which the dialog should be shown
    * @param {string} params.prefilledHost The value which the URL field should initially contain
    * @param {boolean} params.blockVisible Display the "Block" button in the dialog
-   * @param {boolean} params.sessionVisible Display the "Allow for Session" button in the dialog (Only for Cookie & HTTPS-Only permissions)
+   * @param {boolean} params.sessionVisible Display the "Turn Off Temporarily" button (Only for HTTPS-Only permissions) and the URL field in the dialog
    * @param {boolean} params.allowVisible Display the "Allow" button in the dialog
    * @param {boolean} params.disableETPVisible Display the "Add Exception" button in the dialog (Only for ETP permissions)
    * @param {boolean} params.addVisible Display the "Add" button in the dialog (Only for ipp-vpn permissions)
@@ -116,7 +116,6 @@ var gPermissionManager = {
     this._removeButton = document.getElementById("removePermission");
     this._removeAllButton = document.getElementById("removeAllPermissions");
 
-    this._btnCookieSession = document.getElementById("btnCookieSession");
     this._btnBlock = document.getElementById("btnBlock");
     this._btnDisableETP = document.getElementById("btnDisableETP");
     this._btnAllow = document.getElementById("btnAllow");
@@ -150,9 +149,6 @@ var gPermissionManager = {
 
     document.getElementById("btnDisableETP").hidden = !params.disableETPVisible;
     document.getElementById("btnBlock").hidden = !params.blockVisible;
-    document.getElementById("btnCookieSession").hidden = !(
-      params.sessionVisible && this._type == "cookie"
-    );
     document.getElementById("btnHttpsOnlyOff").hidden = !(
       this._type == "https-only-load-insecure"
     );
@@ -225,11 +221,6 @@ var gPermissionManager = {
           break;
         case "removeAllPermissions":
           gPermissionManager.onAllPermissionsDelete();
-          break;
-        case "btnCookieSession":
-          gPermissionManager.addPermission(
-            Ci.nsICookiePermission.ACCESS_SESSION
-          );
           break;
         case "btnBlock":
           gPermissionManager.addPermission(Ci.nsIPermissionManager.DENY_ACTION);
@@ -323,7 +314,6 @@ var gPermissionManager = {
     return (
       capability == Ci.nsIPermissionManager.ALLOW_ACTION ||
       capability == Ci.nsIPermissionManager.DENY_ACTION ||
-      capability == Ci.nsICookiePermission.ACCESS_SESSION ||
       // Bug 1753600 there are still a few legacy cookies around that have the capability 9,
       // _getCapabilityL10nId will throw if it receives a capability of 9
       // that is not in combination with the type https-only-load-insecure
@@ -344,8 +334,6 @@ var gPermissionManager = {
         return "permissions-capabilities-listitem-allow";
       case Ci.nsIPermissionManager.DENY_ACTION:
         return "permissions-capabilities-listitem-block";
-      case Ci.nsICookiePermission.ACCESS_SESSION:
-        return "permissions-capabilities-listitem-allow-session";
       default:
         throw new Error(`Unknown capability: ${capability}`);
     }
@@ -649,8 +637,6 @@ var gPermissionManager = {
   },
 
   onHostInput(siteField) {
-    this._btnCookieSession.disabled =
-      this._btnCookieSession.hidden || !siteField.value;
     this._btnHttpsOnlyOff.disabled =
       this._btnHttpsOnlyOff.hidden || !siteField.value;
     this._btnHttpsOnlyOffTmp.disabled =
