@@ -8,10 +8,10 @@ describe("resuming a journey from the sidebar", () => {
 
   it("resumes the journey from the page", async () => {
     const { win, stubs, engine } = page;
-    const { sidebarBrowser } = await openAIWindowSidebar(win, JOURNEY_URL);
+    await openAIWindowSidebar(win, JOURNEY_URL);
     await waitForResumeChip(win);
 
-    (await getPromptButtons(sidebarBrowser))[0].click();
+    querySidebarPrompts(win, ".sw-prompt-button")[0].click();
     await engine.respondTo({
       purpose: "chat",
       response: "Sure.",
@@ -62,12 +62,12 @@ describe("resuming a journey from the sidebar", () => {
 
   it("doesn’t resume the journey of a deleted memory", async () => {
     const { win, stubs } = page;
-    const { sidebarBrowser } = await openAIWindowSidebar(win, JOURNEY_URL);
+    await openAIWindowSidebar(win, JOURNEY_URL);
     await waitForResumeChip(win);
     const aiWindow = getSidebarAIWindow(win);
 
     MemoriesManager.getAllMemories.resolves([]);
-    (await getPromptButtons(sidebarBrowser))[0].click();
+    querySidebarPrompts(win, ".sw-prompt-button")[0].click();
     await TestUtils.waitForCondition(
       () => !getPromptLabels(win).includes(RESUME_HEADLINE),
       "The chip of a deleted memory is removed"
@@ -103,7 +103,7 @@ describe("resuming a journey from the sidebar", () => {
     );
     await BrowserTestUtils.switchTab(win.gBrowser, journeyTab);
     await waitForResumeChip(win);
-    (await getPromptButtons(sidebarBrowser))[0].click();
+    querySidebarPrompts(win, ".sw-prompt-button")[0].click();
     await engine.respondTo({
       purpose: "chat",
       response: "Sure.",

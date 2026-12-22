@@ -7,8 +7,7 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { installClientErrorListeners } from "chrome://browser/content/aiwindow/modules/ClientErrorTelemetry.mjs";
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { ERROR_CODES } from "chrome://browser/content/aiwindow/components/chat-assistant-error.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://browser/content/aiwindow/components/smartwindow-prompts.mjs";
+import { getFollowUpSuggestions } from "chrome://browser/content/aiwindow/components/smartwindow-prompts.mjs";
 // Not imported by smartwindow-prompts, which the chat page also loads in the
 // content process, where this module's top-level ChromeUtils use throws.
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -46,6 +45,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/TitleGeneration.sys.mjs",
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  AIWINDOW_EVENT:
+    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowConstants.sys.mjs",
   AIWindowUI:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   EMPTY_SMARTBAR_INPUT_STATE:
@@ -320,6 +321,11 @@ export class AIWindow extends MozLitElement {
   };
 
   #browser;
+  #chatContentReady = Promise.withResolvers();
+  #chatContentGlobal = null;
+  #nextChatRestoreId = 0;
+  #pendingChatRestoreId = null;
+  #pendingReply = null;
   #smartbar;
   #smartbarToggleButton;
   #conversation = null;
@@ -358,8 +364,12 @@ export class AIWindow extends MozLitElement {
   #replyTextGapTracking = null;
 
   #starters = [];
-  #starterPromptsAbortController = null;
+  #starterLoad = null;
+  #nextStarterLoadId = 0;
+  #nextTurnId = 0;
   #resumeCardsAbortController = null;
+  #resumeCardsSettled = Promise.withResolvers();
+  #ready = Promise.withResolvers();
   #smartbarReadyPromise;
   #resolveSmartbarReady;
   #sidebarStarterCache = new Map();
@@ -405,14 +415,6 @@ export class AIWindow extends MozLitElement {
   // Skip resume loading UI when generation cannot produce results.
   get #resumeActivityMemoriesEnabled() {
     return this.#memoriesOptedIn && this.#hasMemories;
-  }
-
-  get #canShowResumeCards() {
-    return (
-      this.mode === MODE.FULLPAGE &&
-      this.#canLoadResumeCards &&
-      this.#resumeActivityEnabled
-    );
   }
 
   get #isShownConversationGenerating() {
@@ -643,6 +645,13 @@ export class AIWindow extends MozLitElement {
     this.promoMessage = null;
     this.showDisclaimer = this.mode !== MODE.FULLPAGE;
     this.isGenerating = false;
+    this.addEventListener(lazy.AIWINDOW_EVENT.TURN_FINISHED, event =>
+      lazy.SmartWindowTelemetry.onTurnFinished(event)
+    );
+    this.addEventListener(
+      lazy.AIWINDOW_EVENT.ASSISTANT_MESSAGE_RENDERED,
+      event => lazy.SmartWindowTelemetry.onAssistantMessageRendered(event)
+    );
     this.#setModelChoice(lazy.getCurrentModelChoiceId());
 
     // Apply chat-active immediately if restoring a conversation
@@ -727,14 +736,6 @@ export class AIWindow extends MozLitElement {
     this.#dispatchMessageToChatContent(message, replyTextUpdateInfo);
   };
 
-  onMemoriesApplied() {
-    Glean.smartWindow.memoryApplied.record({
-      location: this.mode,
-      chat_id: this.conversationId,
-      message_seq: this.#conversation?.messageCount ?? 0,
-    });
-  }
-
   /**
    * Gets the conversation id from data-conversation-id attribute
    *
@@ -818,7 +819,6 @@ export class AIWindow extends MozLitElement {
           context: this.getClientErrorContext(),
         })
     );
-    this.#loadPendingConversation();
     this.#setupWindowModeObserver();
 
     // Saving the chrome window ref to avoid leaks when we drag a tab out
@@ -852,6 +852,35 @@ export class AIWindow extends MozLitElement {
    */
   get conversation() {
     return this.#conversation;
+  }
+
+  /** @returns {Promise<void>} Settles when startup finishes or the element disconnects. */
+  get ready() {
+    return this.#ready.promise;
+  }
+
+  /**
+   * @returns {Promise<?MozBrowser>} The browser once its current chat document
+   * can receive messages, or null if the ai-window disconnects.
+   */
+  async waitForChatBrowser() {
+    while (this.isConnected) {
+      const windowGlobal = this.#browser?.browsingContext?.currentWindowGlobal;
+      if (windowGlobal && windowGlobal === this.#chatContentGlobal) {
+        return this.#browser;
+      }
+      if (this.#chatContentGlobal) {
+        this.#chatContentGlobal = null;
+        this.#chatContentReady = Promise.withResolvers();
+      }
+      await this.#chatContentReady.promise;
+    }
+    return null;
+  }
+
+  /** @returns {Promise<string>} The outcome of the initial resume-card load. */
+  get resumeCardsSettled() {
+    return this.#resumeCardsSettled.promise;
   }
 
   /** @returns {?SmartbarInput} The Smartbar, once it has been created. */
@@ -1021,10 +1050,9 @@ export class AIWindow extends MozLitElement {
   disconnectedCallback() {
     // Cancel any pending inference for starter prompts so the promise chain
     // does not prevent this window from being garbage collected.
-    this.#starterPromptsAbortController?.abort();
-    this.#starterPromptsAbortController = null;
+    this.#finishStarterLoad(this.#starterLoad);
     this.#resumeCardsAbortController?.abort();
-    this.#resumeCardsAbortController = null;
+    this.#resumeCardsSettled.resolve("canceled");
 
     this.#abortController?.abort();
     this.#abortController = null;
@@ -1143,6 +1171,9 @@ export class AIWindow extends MozLitElement {
       this.#browser.remove();
       this.#browser = null;
     }
+    this.#chatContentGlobal = null;
+    this.#chatContentReady.resolve();
+    this.#pendingChatRestoreId = null;
 
     // Clean up conversation
     this.#removeConversationListeners();
@@ -1152,6 +1183,7 @@ export class AIWindow extends MozLitElement {
     // Unblock any pending loadStarterPrompts awaiting smartbar-ready so
     // they can see isConnected=false and exit cleanly.
     this.#resolveSmartbarReady?.();
+    this.#ready.resolve();
 
     this.ownerDocument.removeEventListener("OpenConversation", this);
 
@@ -1305,12 +1337,10 @@ export class AIWindow extends MozLitElement {
    * Loads a conversation if one is set on the data-conversation-id attribute.
    */
   async #loadPendingConversation() {
+    const initialConversation = this.#conversation;
     const conversationId = this.#getPendingConversationId();
-    if (!conversationId || conversationId == this.#conversation.id) {
-      // No externally-provided ID, or the one an earlier call stamped, which
-      // the store may not have yet — stamp the fresh constructor conversation
-      // onto the host browser so navigating away and back can recover it,
-      // and record it in history.state for session/undo-close restore.
+    if (!conversationId || conversationId == initialConversation.id) {
+      // Stamp the current conversation ID for navigation and session restore.
       this.#hostBrowser?.setAttribute(
         "data-conversation-id",
         this.#conversation.id
@@ -1321,6 +1351,14 @@ export class AIWindow extends MozLitElement {
 
     const conversation =
       await lazy.AIWindow.chatStore.findConversationById(conversationId);
+    if (
+      !this.isConnected ||
+      this.#conversation !== initialConversation ||
+      initialConversation.messageCount ||
+      this.#getPendingConversationId() !== conversationId
+    ) {
+      return;
+    }
 
     conversation
       ? this.openConversation(conversation)
@@ -1376,10 +1414,17 @@ export class AIWindow extends MozLitElement {
     this.#syncTopSites();
 
     await this.#loadPendingConversation().catch(error => {
-      console.error(
-        `loadPendingConversation() error: ${error.toString()}, \nstack: ${error.stack}`
-      );
+      lazy.log.error("Failed to load the pending conversation", error);
     });
+    await this.#smartbarReadyPromise;
+
+    if (this.isConnected) {
+      this.#dispatchChromeEvent(
+        lazy.AIWINDOW_EVENT.READY,
+        this.#getAIWindowEventOptions()
+      );
+      this.#ready.resolve();
+    }
   }
 
   /**
@@ -1457,62 +1502,99 @@ export class AIWindow extends MozLitElement {
    * starter prompts was triggered
    */
   async loadStarterPrompts(clear, selectedTab) {
-    const currentUrl = selectedTab.linkedBrowser.currentURI.spec ?? "";
+    if (this.mode === MODE.FULLPAGE && this.ownerDocument.hidden) {
+      await this.#smartbarReadyPromise;
+    }
+    const tab = this.mode === MODE.FULLPAGE ? this.#getEventTab() : selectedTab;
     const conversation = this.#conversation;
-
-    const startersAlreadyLoading =
-      conversation &&
-      !conversation.messageCount &&
-      conversation.transientStarterUrl === currentUrl;
-    if (startersAlreadyLoading) {
+    if (!tab || !conversation || !this.#isNewChatLoadCurrent(tab)) {
+      return;
+    }
+    const pageUrl = tab.linkedBrowser.currentURI.spec;
+    if (conversation.transientStarterUrl === pageUrl) {
       return;
     }
 
-    if (conversation && !conversation.messageCount) {
-      conversation.transientStarterUrl = currentUrl;
-    }
-    // Kept meanwhile, so switching back to the tab shows them right away.
-    const cachedStarters = conversation?.transientStarters;
+    this.#finishStarterLoad(this.#starterLoad);
+    const load = {
+      id: ++this.#nextStarterLoadId,
+      tab,
+      conversation,
+      pageUrl,
+      controller: new AbortController(),
+    };
+    this.#starterLoad = load;
+    // The cached starters are kept meanwhile, so switching back to the tab
+    // shows them right away.
+    conversation.transientStarterUrl = pageUrl;
 
+    let slots = null;
     try {
-      await this.#loadStarterSlots(clear, selectedTab);
-    } finally {
-      // Retry on the next tab switch or navigation if nothing rendered.
-      if (
-        conversation &&
-        conversation.transientStarters === cachedStarters &&
-        conversation.transientStarterUrl === currentUrl
-      ) {
-        conversation.transientStarterUrl = null;
+      await this.#smartbarReadyPromise;
+      this.#smartbarReadyPromise = null;
+      if (!this.#isStarterLoadCurrent(load)) {
+        return;
       }
+      if (this.#isSmartPageSidebar) {
+        slots = { layout: lazy.STARTER_LAYOUTS.sidebar, sources: {} };
+        return;
+      }
+      if (clear) {
+        this.#renderStarterPrompts([], false);
+      }
+      slots = await this.#getStarterSlots(load);
+    } finally {
+      this.#finishStarterLoad(load, slots);
     }
   }
 
-  async #loadStarterSlots(clear, selectedTab) {
-    await this.#smartbarReadyPromise;
-    this.#smartbarReadyPromise = null;
+  #isStarterLoadCurrent(load) {
+    return (
+      this.#starterLoad === load &&
+      this.#conversation === load.conversation &&
+      this.#isNewChatLoadCurrent(load.tab) &&
+      load.tab.linkedBrowser.currentURI.spec === load.pageUrl
+    );
+  }
 
-    // If the tab switched by the time this function was invoked, or the node is
-    // not connected yet, or the conversation has already started then don't
-    // trigger loading more conversation starter prompts
-    if (!this.#isNewChatLoadCurrent(selectedTab)) {
+  #finishStarterLoad(load, slots = null) {
+    if (!load || this.#starterLoad !== load) {
       return;
     }
-
-    // Cancel any previous pending loadStarterPrompts call, and create a new
-    // controller so this call can be canceled when the element disconnects
-    // (preventing the pending inference promise chain from keeping the
-    // window alive).
-    this.#starterPromptsAbortController?.abort();
-    if (this.#isSmartPageSidebar) {
-      this.#conversation.transientStarters = [];
-      this.#renderStarterPrompts([]);
-      return;
+    const published = slots !== null && this.#isStarterLoadCurrent(load);
+    this.#starterLoad = null;
+    let starters = null;
+    if (published) {
+      starters = this.#renderStarterSlots(
+        slots.layout,
+        slots.sources,
+        slots.digestStarters
+      );
+    } else {
+      // Retry on the next tab switch or navigation.
+      if (load.conversation.transientStarterUrl === load.pageUrl) {
+        load.conversation.transientStarterUrl = null;
+      }
+      load.controller.abort();
     }
+    this.#dispatchChromeEvent("ai-window:starters-settled", {
+      detail: {
+        mode: this.mode,
+        tab: load.tab,
+        conversationId: load.conversation.id,
+        pageUrl: load.pageUrl,
+        loadId: load.id,
+        outcome: published ? "published" : "canceled",
+        starters,
+      },
+    });
+  }
 
-    const abortController = new AbortController();
-    this.#starterPromptsAbortController = abortController;
-
+  async #getStarterSlots(load) {
+    const {
+      conversation,
+      controller: { signal },
+    } = load;
     const toolbarWin = this.#topChromeWindow;
     const suggestionsMode =
       this.mode === MODE.SIDEBAR
@@ -1523,10 +1605,6 @@ export class AIWindow extends MozLitElement {
       !(
         suggestionsMode == "toolbar" && lazy.SmartActionsToolbar.offersJourneys
       );
-    if (clear) {
-      this.#renderStarterPrompts([], false);
-    }
-
     const layout =
       this.mode === MODE.SIDEBAR
         ? lazy.STARTER_LAYOUTS.sidebar
@@ -1539,11 +1617,8 @@ export class AIWindow extends MozLitElement {
 
       const newTabStarterIds =
         await lazy.NewTabStarterGenerator.getPrompts(tabCount);
-      if (
-        abortController.signal.aborted ||
-        selectedTab !== this.#getCurrentTab()
-      ) {
-        return;
+      if (!this.#isStarterLoadCurrent(load)) {
+        return null;
       }
 
       // Kick off the sidebar generation concurrently so its request is issued
@@ -1556,15 +1631,13 @@ export class AIWindow extends MozLitElement {
         if (suggestionsMode && !lazy.AIWindowUI.isSidebarOpen(toolbarWin)) {
           // A closed sidebar doesn't ask for the bar's actions, and loads them
           // when it opens.
-          if (this.#conversation) {
-            this.#conversation.transientStarterUrl = null;
-          }
+          conversation.transientStarterUrl = null;
           sidebarStarters = [];
         } else if (suggestionsMode) {
           // Static starters fill in when the bar has none to spare.
           sidebarStartersPromise = lazy.SmartActionsToolbar.startersForSidebar(
             toolbarWin,
-            selectedTab
+            load.tab
           ).catch(error => {
             lazy.log.error(
               "[Prompts] Failed to get the suggestions toolbar's actions:",
@@ -1589,8 +1662,8 @@ export class AIWindow extends MozLitElement {
                 contextTabs,
                 2,
                 memoriesEnabled,
-                this.conversationId,
-                abortController.signal
+                conversation.id,
+                signal
               )
               .catch(e => {
                 lazy.log.error(
@@ -1603,7 +1676,7 @@ export class AIWindow extends MozLitElement {
         }
 
         if (matchesSidebarJourney) {
-          sidebarJourney = this.#matchSidebarJourney(selectedTab);
+          sidebarJourney = this.#matchSidebarJourney(load.tab);
         }
       }
 
@@ -1622,7 +1695,11 @@ export class AIWindow extends MozLitElement {
         if (sidebarStartersPromise) {
           sidebarStarters = await sidebarStartersPromise;
 
-          if (sidebarStarters?.length && startersKey !== null) {
+          if (
+            sidebarStarters?.length &&
+            startersKey !== null &&
+            !signal.aborted
+          ) {
             this.#sidebarStarterCache.delete(startersKey);
             if (
               this.#sidebarStarterCache.size >= MAX_SIDEBAR_STARTER_CACHE_KEYS
@@ -1635,12 +1712,6 @@ export class AIWindow extends MozLitElement {
         }
 
         const journey = await sidebarJourney;
-
-        // If tab switched while waiting for conversation starters
-        // return, do not render the starters meant for selectedTab
-        if (selectedTab !== this.#getCurrentTab()) {
-          return;
-        }
 
         sources[lazy.STARTER_SOURCE.SIDEBAR_LLM] = { items: sidebarStarters };
         if (journey) {
@@ -1656,12 +1727,7 @@ export class AIWindow extends MozLitElement {
       lazy.log.error("[Prompts] Failed to load initial starters:", e);
     }
 
-    if (this.#starterPromptsAbortController === abortController) {
-      this.#starterPromptsAbortController = null;
-    }
-    if (!abortController.signal.aborted) {
-      this.#renderStarterSlots(layout, sources, digestStarters);
-    }
+    return { layout, sources, digestStarters };
   }
 
   get #sidebarJourneysEnabled() {
@@ -1706,15 +1772,24 @@ export class AIWindow extends MozLitElement {
   /**
    * Loads resume cards for the fullpage new tab. Only runs on the first
    * load, and is skipped when the resumeActivity Nimbus variable is off.
-   *
-   * @param {MozTabbrowserTab} selectedTab The selected tab when loading
-   * resume cards was triggered
    */
-  async loadResumeCards(selectedTab) {
+  async loadResumeCards() {
+    if (this.mode !== MODE.FULLPAGE) {
+      this.#resumeCardsSettled.resolve("skipped");
+      return;
+    }
+
     // Wait for the tab to be shown before consuming its one-time card load.
     await this.#smartbarReadyPromise;
 
-    if (!this.#canShowResumeCards || !this.#isNewChatLoadCurrent(selectedTab)) {
+    if (!this.#canLoadResumeCards) {
+      return;
+    }
+    if (
+      !this.#resumeActivityEnabled ||
+      !this.#isNewChatLoadCurrent(this.#getEventTab())
+    ) {
+      this.#resumeCardsSettled.resolve("skipped");
       return;
     }
 
@@ -1729,6 +1804,18 @@ export class AIWindow extends MozLitElement {
       }
     }, RESUME_CARDS_LOADING_DELAY_MS);
 
+    const finish = outcome => {
+      if (this.#resumeCardsAbortController === abortController) {
+        this.#resumeCardsAbortController = null;
+        clearTimeout(loadingTimer);
+        this.resumeCardsLoading = false;
+        this.#resumeCardsSettled.resolve(outcome);
+      }
+    };
+    const onAbort = () => finish("canceled");
+    abortController.signal.addEventListener("abort", onAbort, { once: true });
+
+    let outcome = "skipped";
     try {
       // Refresh the memory gate before loading resume cards.
       await this.#refreshHasMemories();
@@ -1743,14 +1830,16 @@ export class AIWindow extends MozLitElement {
         await lazy.JourneyManager.suggestJourneysToResume();
       if (!abortController.signal.aborted) {
         this.#applyResumeActivities(resumeActivities);
+        outcome = this.resumeCards.length ? "published" : "empty";
       }
     } catch (e) {
       if (!abortController.signal.aborted) {
         lazy.log.error("[Prompts] Failed to load resume cards:", e);
+        outcome = "error";
       }
     } finally {
-      clearTimeout(loadingTimer);
-      this.resumeCardsLoading = false;
+      abortController.signal.removeEventListener("abort", onAbort);
+      finish(outcome);
     }
   }
 
@@ -1760,6 +1849,7 @@ export class AIWindow extends MozLitElement {
    * @param {StarterLayout} layout
    * @param {StarterSources} sources
    * @param {object[]} [digestStarters] - Shown before the slots.
+   * @returns {object[]} The starters shown.
    */
   #renderStarterSlots(layout, sources, digestStarters = []) {
     const { starters, settled } = lazy.fillStarterSlots(layout, sources);
@@ -1775,6 +1865,7 @@ export class AIWindow extends MozLitElement {
       this.#conversation.transientStarters = shown;
     }
     this.#renderStarterPrompts(shown, true, settled);
+    return shown;
   }
 
   #hasValidHeadline({ content }) {
@@ -1853,7 +1944,11 @@ export class AIWindow extends MozLitElement {
       const resumePrompts = quickPrompts.filter(
         starter => starter.type === "resume"
       ).length;
-      this.onQuickPromptDisplayed(quickPrompts.length, resumePrompts);
+      lazy.SmartWindowTelemetry.recordQuickPromptDisplayed(
+        this,
+        quickPrompts.length,
+        resumePrompts
+      );
     }
     this.requestUpdate();
   }
@@ -2160,7 +2255,7 @@ export class AIWindow extends MozLitElement {
    * @private
    */
   #handleContextChips = () => {
-    this.#dispatchChromeEvent("ai-window:context-chips-changed", {
+    this.#dispatchChromeEvent(lazy.AIWINDOW_EVENT.CONTEXT_CHIPS_CHANGED, {
       bubbles: true,
       detail: {
         contextChips: this.#smartbar?.contextChips,
@@ -3029,24 +3124,6 @@ export class AIWindow extends MozLitElement {
   }
 
   /**
-   * Records a quick_prompt_displayed Glean event.
-   * Called for both conversation starters and follow-up suggestions.
-   *
-   * @param {number} prompts - Number of prompts shown
-   * @param {number} [resumePrompts] - Number of those prompts that were
-   *   resume pills
-   */
-  onQuickPromptDisplayed = (prompts, resumePrompts = 0) => {
-    Glean.smartWindow.quickPromptDisplayed.record({
-      location: this.mode,
-      chat_id: this.conversationId,
-      message_seq: this.#conversation?.messageCount ?? 0,
-      prompts,
-      resume_prompts: resumePrompts,
-    });
-  };
-
-  /**
    * Records a quick_prompt_clicked Glean event.
    *
    * @param {"default"|"resume"|"followup"} starterType - The type of prompt
@@ -3266,7 +3343,7 @@ export class AIWindow extends MozLitElement {
     const conversation = this.#conversation;
     const browsingContext = this.#getBrowsingContext();
 
-    this.#starterPromptsAbortController?.abort();
+    this.#finishStarterLoad(this.#starterLoad);
     this.#resumeCardsAbortController?.abort();
     this.showStarters = false;
     this.showFooter = false;
@@ -3285,11 +3362,30 @@ export class AIWindow extends MozLitElement {
       (() => {});
     this.isGenerating = true;
     this.#generatingConversation = conversation;
+    const turn = {
+      id: ++this.#nextTurnId,
+      conversationId: conversation.id,
+      tab: this.#getEventTab(),
+      mode: this.mode,
+    };
+    this.dispatchEvent(
+      new CustomEvent(lazy.AIWINDOW_EVENT.TURN_STARTED, {
+        bubbles: true,
+        composed: true,
+        detail: turn,
+      })
+    );
 
     const requestStart = ChromeUtils.now();
+    const modelName = this.modelName;
     let assistantMessage;
     let turnContext;
     let replyTextGapTracking;
+    let replyTextGap = null;
+    let turnResult;
+    let response;
+    let duration;
+    let outcome = "completed";
     let firstTokenTime = null;
     const onUpdate = (_e, message) => {
       if (message.role !== lazy.MESSAGE_ROLE.ASSISTANT) {
@@ -3301,7 +3397,7 @@ export class AIWindow extends MozLitElement {
         { startTime: requestStart },
         "Time to first token (TTFT)"
       );
-      conversation?.off("chat-conversation:message-update", onUpdate);
+      conversation.off("chat-conversation:message-update", onUpdate);
     };
     conversation.on("chat-conversation:message-update", onUpdate);
 
@@ -3385,7 +3481,7 @@ export class AIWindow extends MozLitElement {
         }
       }
 
-      const turnResult = await lazy.Chat.fetchWithHistory({
+      turnResult = await lazy.Chat.fetchWithHistory({
         conversation,
         browsingContext,
         mode: this.mode,
@@ -3394,53 +3490,20 @@ export class AIWindow extends MozLitElement {
         tokenPromise,
       });
 
-      if (turnResult && turnContext && !signal.aborted) {
-        const turnExtras = {
-          location: turnContext.location,
-          chat_id: turnContext.conversationId,
-          message_seq: turnContext.messageSeq,
-          request_id: turnContext.requestId,
-          model: turnContext.model,
-          turn_index: turnContext.turnIndex,
-          context_message_count: turnContext.contextMessageCount,
-          context_length: turnContext.contextLength,
-          model_request_count: turnResult.modelRequestCount,
-          tool_call_count: turnResult.toolCallCount,
-          ...(turnResult.outputTokens !== null && {
-            output_tokens: turnResult.outputTokens,
-          }),
-        };
-
-        Glean.smartWindow.timeToTurnComplete.record({
-          ...turnExtras,
-          duration: Math.round(ChromeUtils.now() - turnContext.startedAt),
-        });
-
-        if (turnResult.accumulatedTimeToFirstChunk !== null) {
-          Glean.smartWindow.accumulatedTimeToFirstChunk.record({
-            ...turnExtras,
-            duration: Math.round(turnResult.accumulatedTimeToFirstChunk),
-          });
-        }
-
-        if (
-          replyTextGapTracking?.hasTaggedFirstReplyTextUpdate &&
-          this.#replyTextGapTracking === replyTextGapTracking &&
-          replyTextGapTracking.actor === this.#getAIChatContentActor()
-        ) {
-          // Clearing isGenerating drops the measurement in chat content.
-          replyTextGapTracking.actor
-            .takeMaxReplyTextUpdateGap(replyTextGapTracking.requestId)
-            .catch(() => null)
-            .then(maxTextUpdateGap => {
-              if (maxTextUpdateGap !== null) {
-                Glean.smartWindow.largestReplyTextUpdateGap.record({
-                  ...turnExtras,
-                  duration: Math.round(maxTextUpdateGap),
-                });
-              }
-            });
-        }
+      duration = Math.round(ChromeUtils.now() - requestStart);
+      response = this.#getModelResponseContext(conversation);
+      if (turnResult === null) {
+        outcome = "handed-off";
+      } else if (
+        !signal.aborted &&
+        replyTextGapTracking?.hasTaggedFirstReplyTextUpdate &&
+        this.#replyTextGapTracking === replyTextGapTracking &&
+        replyTextGapTracking.actor === this.#getAIChatContentActor()
+      ) {
+        // Clearing isGenerating drops the measurement in chat content.
+        replyTextGap = replyTextGapTracking.actor
+          .takeMaxReplyTextUpdateGap(replyTextGapTracking.requestId)
+          .catch(() => null);
       }
 
       ChromeUtils.addProfilerMarker(
@@ -3448,23 +3511,21 @@ export class AIWindow extends MozLitElement {
         { startTime: requestStart },
         "Total turnaround time"
       );
-
-      this.#sendModelResponseTelemetryEvent(
-        null,
-        this.#getModelRequestLatencyAndDuration(requestStart, firstTokenTime),
-        { isRetry }
-      );
     } catch (e) {
+      duration = Math.round(ChromeUtils.now() - requestStart);
+      outcome = "error";
       if (!signal.aborted) {
         this.showSearchingIndicator(false, null);
-        this.#handleError(
-          e,
-          this.#getModelRequestLatencyAndDuration(requestStart, firstTokenTime),
-          { isRetry }
+        response = this.#getModelResponseContext(
+          conversation,
+          this.#handleError(e)
         );
       }
       this.requestUpdate?.();
     } finally {
+      if (firstTokenTime === null) {
+        conversation.off("chat-conversation:message-update", onUpdate);
+      }
       stopWatchingTabClose();
       if (this.#abortController?.signal === signal) {
         this.isGenerating = false;
@@ -3472,6 +3533,26 @@ export class AIWindow extends MozLitElement {
         this.#abortController = null;
         this.#replyTextGapTracking = null;
       }
+      this.dispatchEvent(
+        new CustomEvent(lazy.AIWINDOW_EVENT.TURN_FINISHED, {
+          bubbles: true,
+          composed: true,
+          detail: {
+            ...turn,
+            outcome: signal.aborted ? "stopped" : outcome,
+            duration,
+            latency: firstTokenTime
+              ? Math.round(firstTokenTime - requestStart)
+              : 0,
+            modelName,
+            isRetry,
+            turnContext,
+            turnResult,
+            response,
+            replyTextGap,
+          },
+        })
+      );
     }
   }
 
@@ -3517,6 +3598,19 @@ export class AIWindow extends MozLitElement {
         this.#topChromeWindow,
         "smartwindow-sidebar-starters-changed"
       );
+    }
+    if (
+      changedProps.has("showStarters") &&
+      Boolean(changedProps.get("showStarters")) !== this.showStarters
+    ) {
+      this.#dispatchChromeEvent("ai-window:starters-visibility-changed", {
+        detail: {
+          mode: this.mode,
+          tab: this.#getEventTab(),
+          conversationId: this.conversationId,
+          visible: this.showStarters,
+        },
+      });
     }
     if (changedProps.has("availableModels")) {
       this.#dropUnavailableAutoOverride();
@@ -3565,21 +3659,35 @@ export class AIWindow extends MozLitElement {
       historyResults: this.#conversation?.getHistoryResultsSnapshot() ?? [],
       citations: msg?.citations ?? [],
     });
-    const followupCount = msg?.tokens?.followup?.length;
-    if (followupCount) {
-      this.onQuickPromptDisplayed(followupCount);
-    }
-    if (msg?.memoriesApplied?.length) {
-      this.onMemoriesApplied();
-    }
+    this.#pendingReply = msg;
   };
 
-  #getModelRequestLatencyAndDuration(requestStart, firstTokenTime) {
-    const duration = Math.round(ChromeUtils.now() - requestStart);
-    const latency = firstTokenTime
-      ? Math.round(firstTokenTime - requestStart)
-      : 0;
-    return { duration, latency };
+  /**
+   * Publishes the completed assistant message rendered by the chat actor.
+   *
+   * @param {string} messageId - ID reported by the chat content process.
+   */
+  onAssistantMessageRendered(messageId) {
+    const message = this.#getMessageById(messageId);
+    if (message?.role !== lazy.MESSAGE_ROLE.ASSISTANT) {
+      return;
+    }
+    const live = message === this.#pendingReply;
+    if (live) {
+      this.#pendingReply = null;
+    }
+    this.dispatchEvent(
+      new CustomEvent(lazy.AIWINDOW_EVENT.ASSISTANT_MESSAGE_RENDERED, {
+        bubbles: true,
+        composed: true,
+        detail: {
+          conversationId: this.conversationId,
+          messageId,
+          followupCount: live ? getFollowUpSuggestions(message).length : 0,
+          memoriesApplied: live && !!message.memoriesApplied?.length,
+        },
+      })
+    );
   }
 
   /**
@@ -3669,33 +3777,18 @@ export class AIWindow extends MozLitElement {
     return { lastMessage, messageCount: countAtLastMatch };
   }
 
-  #sendModelResponseTelemetryEvent(
-    error,
-    { duration, latency },
-    { isRetry = false } = {}
-  ) {
-    const { lastMessage: lastAssistantMessage, messageCount } =
-      this.#getConversationLastMessageAndCount(lazy.MESSAGE_ROLE.ASSISTANT);
-    const { name: errorName, httpStatus } = error
-      ? resolveModelResponseError(error)
-      : { name: "", httpStatus: 0 };
-
-    Glean.smartWindow.modelResponse.record({
-      location: this.mode === MODE.FULLPAGE ? "home" : MODE.SIDEBAR,
-      chat_id: this.conversationId,
-      message_seq: messageCount,
-      request_id: lastAssistantMessage?.parentMessageId,
-      intent: "chat",
-      tokens: lazy.Chat.lastUsage?.completion_tokens ?? 0,
-      memories: lastAssistantMessage?.memoriesApplied?.length ?? 0,
-      latency,
-      duration,
-      error: errorName,
-      http_status: httpStatus,
-      model: this.modelName,
-      is_retry: isRetry,
-      auth_provider: lazy.AuthProvider.currentProviderName ?? undefined,
-    });
+  #getModelResponseContext(conversation, error) {
+    const { lastMessage, messageCount } =
+      this.#getConversationLastMessageAndCount(
+        lazy.MESSAGE_ROLE.ASSISTANT,
+        conversation
+      );
+    return {
+      messageSeq: messageCount,
+      requestId: lastMessage?.parentMessageId,
+      memories: lastMessage?.memoriesApplied?.length ?? 0,
+      error,
+    };
   }
 
   /**
@@ -3742,7 +3835,7 @@ export class AIWindow extends MozLitElement {
       : window.browsingContext;
   }
 
-  #handleError(error, { latency, duration }, { isRetry = false } = {}) {
+  #handleError(error) {
     console.error(error);
     const newErrorMessage = {
       role: "",
@@ -3753,12 +3846,8 @@ export class AIWindow extends MozLitElement {
         clientReason: error.clientReason,
       },
     };
-    this.#sendModelResponseTelemetryEvent(
-      error,
-      { latency, duration },
-      { isRetry }
-    );
     this.#dispatchMessageToChatContent(newErrorMessage);
+    return resolveModelResponseError(error);
   }
 
   #isAtTurnLimit(conversation) {
@@ -3932,22 +4021,51 @@ export class AIWindow extends MozLitElement {
   /**
    * Delivers messages to the child process if there are some pending when the
    * parent actor receives AIChatContent:Ready event from the child process.
+   *
+   * @param {AIChatContentParent} actor - The actor that reported readiness.
    */
-  onContentReady() {
+  onContentReady(actor) {
+    if (actor.manager !== this.#browser?.browsingContext?.currentWindowGlobal) {
+      return;
+    }
+    this.#chatContentGlobal = actor.manager;
+    this.#chatContentReady.resolve();
+
     if (this.#pendingRestoreConversation) {
       const conv = this.#pendingRestoreConversation;
       this.#pendingRestoreConversation = null;
       this.openConversation(conv);
       return;
     }
-    const actor = this.#getAIChatContentActor();
-    if (actor) {
-      if (this.#conversation?.messages?.length) {
-        this.#pendingMessageDelivery = true;
-      }
-      this.#deliverConversationMessages(actor);
-      actor.setGeneratingOnChatContent(this.isGenerating);
+    if (this.#conversation?.messages?.length) {
+      this.#pendingMessageDelivery = true;
     }
+    this.#deliverConversationMessages(actor);
+    actor.setGeneratingOnChatContent(this.isGenerating);
+  }
+
+  /**
+   * Publishes a restore after its transcript and scroll position are applied.
+   *
+   * @param {AIChatContentParent} actor - The actor that completed the restore.
+   * @param {number} restoreId - Identifier of the restore sent to the actor.
+   */
+  onConversationRestored(actor, restoreId) {
+    if (
+      this.#pendingChatRestoreId !== restoreId ||
+      actor.manager !== this.#browser?.browsingContext?.currentWindowGlobal
+    ) {
+      return;
+    }
+    this.#pendingChatRestoreId = null;
+    this.#dispatchChromeEvent("ai-window:conversation-restored", {
+      detail: {
+        conversationId: this.conversationId,
+        mode: this.mode,
+        tab: this.#getEventTab(),
+        restoreId,
+      },
+    });
   }
 
   /**
@@ -3980,9 +4098,11 @@ export class AIWindow extends MozLitElement {
     });
 
     // send a message to restore the scroll position after a conversation was restored
+    this.#pendingChatRestoreId = ++this.#nextChatRestoreId;
     this.#dispatchMessageToActor(actor, {
       role: "restored-all-messages-in-a-conversation",
       convId: this.#conversation.id,
+      restoreId: this.#pendingChatRestoreId,
     });
   }
 
@@ -4043,6 +4163,11 @@ export class AIWindow extends MozLitElement {
    */
   #swapConversation(conversation) {
     this.#replyTextGapTracking = null;
+    this.#pendingChatRestoreId = null;
+    this.#pendingReply = null;
+    if (conversation !== this.#conversation) {
+      this.#finishStarterLoad(this.#starterLoad);
+    }
     this.#removeConversationListeners();
     this.#conversation = conversation;
     this.requestUpdate();
@@ -4352,8 +4477,7 @@ export class AIWindow extends MozLitElement {
 
     switch (action) {
       case "retry":
-        this.#retryFromAssistantMessageId(messageId, undefined);
-        break;
+        return this.#retryFromAssistantMessageId(messageId, undefined);
 
       case "retry-without-memories":
         Glean.smartWindow.retryNoMemories.record({
@@ -4361,16 +4485,13 @@ export class AIWindow extends MozLitElement {
           chat_id: this.conversationId,
           message_seq: this.#conversation?.messageCount ?? 0,
         });
-        this.#retryFromAssistantMessageId(messageId, false);
-        break;
+        return this.#retryFromAssistantMessageId(messageId, false);
 
       case "retry-after-error":
-        this.#retryAfterError();
-        break;
+        return this.#retryAfterError();
 
       case "remove-applied-memory":
-        this.#removeAppliedMemory(messageId, memory);
-        break;
+        return this.#removeAppliedMemory(messageId, memory);
 
       case "toggle-applied-memories":
         if (data.open) {
@@ -4395,6 +4516,7 @@ export class AIWindow extends MozLitElement {
         this.#openFeedbackModal(action);
         break;
     }
+    return undefined;
   }
 
   async handleToolUIUpdate(data) {
@@ -4584,11 +4706,18 @@ export class AIWindow extends MozLitElement {
       if (!e.clientReason) {
         e.clientReason = "retryOrchestrationFailure";
       }
-      this.#handleError(
-        e,
-        this.#getModelRequestLatencyAndDuration(retryStart, null),
-        { isRetry: true }
-      );
+      lazy.SmartWindowTelemetry.recordModelResponse({
+        mode: this.mode,
+        conversationId: this.conversationId,
+        duration: Math.round(ChromeUtils.now() - retryStart),
+        latency: 0,
+        modelName: this.modelName,
+        isRetry: true,
+        response: this.#getModelResponseContext(
+          this.#conversation,
+          this.#handleError(e)
+        ),
+      });
     } finally {
       this._isRetrying = false;
     }
