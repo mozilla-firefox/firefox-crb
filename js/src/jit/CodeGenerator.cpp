@@ -10861,20 +10861,12 @@ void CodeGenerator::visitWasmCall(LWasmCall* lir) {
       if (isReturnCall) {
         ReturnCallAdjustmentInfo retCallInfo(
             callBase->stackArgAreaSizeUnaligned(), inboundStackArgBytes_);
-        if (callee.funcViaJumpTable()) {
-          masm.wasmReturnCallViaJumpTable(callee.funcIndex(), retCallInfo);
-        } else {
-          masm.wasmReturnCall(desc, callee.funcIndex(), retCallInfo);
-        }
+        masm.wasmReturnCallViaJumpTable(callee.funcIndex(), retCallInfo);
         // The rest of the method is unnecessary for a return call.
         return;
       }
       MOZ_ASSERT(!isReturnCall);
-      if (callee.funcViaJumpTable()) {
-        retOffset = masm.wasmCallViaJumpTable(desc, callee.funcIndex());
-      } else {
-        retOffset = masm.call(desc, callee.funcIndex());
-      }
+      retOffset = masm.wasmCallViaJumpTable(desc, callee.funcIndex());
       reloadInstance = false;
       reloadPinnedRegs = false;
       switchRealm = false;
