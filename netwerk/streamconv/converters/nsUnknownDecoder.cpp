@@ -401,9 +401,9 @@ void nsUnknownDecoder::DetermineContentType(nsIRequest* aRequest) {
           spec.AppendLiteral("...");
         }
         httpChannel->LogMimeTypeMismatch(
-            "XTCOWithMIMEValueMissing"_ns, false, NS_ConvertUTF8toUTF16(spec),
+            "XTCOWithMIMEValueMissing"_ns, false, spec,
             // Type is not used in the Error Message but required
-            NS_ConvertUTF8toUTF16(type));
+            type);
       }
       return;
     }
