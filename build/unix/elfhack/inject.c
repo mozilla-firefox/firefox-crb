@@ -2,6 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#ifndef _GNU_SOURCE
+#  define _GNU_SOURCE  // For dl_iterate_phdr.
+#endif
 #include <stdint.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -26,6 +29,7 @@
 #endif
 
 #ifdef RELRHACK
+#  include <link.h>
 #  include "relrhack.h"
 #  define mprotect_cb mprotect
 #  define sysconf_cb sysconf
@@ -175,6 +179,22 @@ __attribute__((section(".text._init_relro"))) int init_relro(int argc,
 
 extern __attribute__((visibility("hidden"))) Elf_Dyn _DYNAMIC[];
 
+struct phdrs {
+  uintptr_t base;
+  const Elf_Phdr* phdr;
+  int num;
+};
+
+static int find_phdrs(struct dl_phdr_info* info, size_t size, void* data) {
+  struct phdrs* phdrs = (struct phdrs*)data;
+  if (info->dlpi_addr != phdrs->base) {
+    return 0;
+  }
+  phdrs->phdr = info->dlpi_phdr;
+  phdrs->num = info->dlpi_phnum;
+  return 1;
+}
+
 static void _relrhack_init(void) {
   // Get the location of the SHT_RELR data from the PT_DYNAMIC segment.
   uintptr_t elf_header = (uintptr_t)&__ehdr_start;
@@ -191,13 +211,17 @@ static void _relrhack_init(void) {
   Elf_Addr* relhack_end = (Elf_Addr*)((uintptr_t)relhack + size);
 
   // Find the location of the PT_GNU_RELRO segment in the program headers.
-  Elf_Phdr* phdr = (Elf_Phdr*)(elf_header + __ehdr_start.e_phoff);
+  // llvm-bolt moves them to a new segment, at an address that matches e_phoff,
+  // but strip then changes the file offset of that segment, and e_phoff with
+  // it, so ask the dynamic loader for their address.
+  struct phdrs phdrs = {elf_header, NULL, 0};
+  dl_iterate_phdr(find_phdrs, &phdrs);
   char* relro_start = NULL;
   char* relro_end = NULL;
-  for (int i = 0; i < __ehdr_start.e_phnum; i++) {
-    if (phdr[i].p_type == PT_GNU_RELRO) {
-      relro_start = (char*)(elf_header + phdr[i].p_vaddr);
-      relro_end = (char*)(relro_start + phdr[i].p_memsz);
+  for (int i = 0; i < phdrs.num; i++) {
+    if (phdrs.phdr[i].p_type == PT_GNU_RELRO) {
+      relro_start = (char*)(elf_header + phdrs.phdr[i].p_vaddr);
+      relro_end = (char*)(relro_start + phdrs.phdr[i].p_memsz);
       break;
     }
   }
