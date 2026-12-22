@@ -734,6 +734,8 @@ var GMPProvider = {
   },
 
   _plugins: null,
+  _backgroundInstallManager: null,
+  _backgroundUpdateTask: null,
 
   startup() {
     configureLogging();
@@ -812,9 +814,30 @@ var GMPProvider = {
     }
   },
 
+  /**
+   * Called by the add-on manager's periodic update check when add-on updates
+   * are disabled, which skips GMPWrapper.findUpdates.
+   */
+  backgroundUpdateCheck() {
+    this._log.trace("backgroundUpdateCheck");
+    if (this._backgroundUpdateTask) {
+      this._log.trace("backgroundUpdateCheck - already running");
+      return this._backgroundUpdateTask;
+    }
+    this._backgroundInstallManager = new lazy.GMPInstallManager();
+    this._backgroundUpdateTask = this._backgroundInstallManager
+      .simpleCheckAndInstall()
+      .finally(() => {
+        this._backgroundInstallManager = null;
+        this._backgroundUpdateTask = null;
+      });
+    return this._backgroundUpdateTask;
+  },
+
   shutdown() {
     this._log.trace("shutdown");
     Services.prefs.removeObserver(GMPPrefs.KEY_LOG_BASE, configureLogging);
+    this._backgroundInstallManager?.uninit();
 
     let shutdownTask = (async () => {
       this._log.trace("shutdown - shutdownTask");
