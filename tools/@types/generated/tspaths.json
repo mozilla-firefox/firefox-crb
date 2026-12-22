@@ -7483,6 +7483,9 @@
       "resource://testing-common/ImageTestUtils.sys.mjs": [
         "../../../testing/modules/ImageTestUtils.sys.mjs"
       ],
+      "resource://testing-common/IntentClassifier.sys.mjs": [
+        "../../../browser/components/aiwindow/models/IntentClassifier.sys.mjs"
+      ],
       "resource://testing-common/JSObjectsTestUtils.sys.mjs": [
         "../../../devtools/shared/tests/objects/JSObjectsTestUtils.sys.mjs"
       ],
