@@ -304,7 +304,7 @@ function Solitaire({
         className="solitaire-dialog"
         role={playing ? undefined : "none"}
         aria-labelledby={playing ? "solitaire-widget-label" : undefined}
-        // eslint-disable-next-line react/no-unknown-property
+        // eslint-disable-next-line @eslint-react/dom-no-unknown-property
         closedby="any"
         onClose={handleClose}
       >

@@ -404,7 +404,6 @@ function mapStateToProps(state, _props) {
 
 const OI = connect(mapStateToProps, actions)(ObjectInspector);
 
-// eslint-disable-next-line react/display-name
 const ObjectInspectorWrapper = props => {
   const { roots, standalone = false } = props;
 

@@ -21,7 +21,7 @@ export function WidgetAboutDialog({
     <dialog
       className="widget-about-dialog"
       ref={dialogRef}
-      // eslint-disable-next-line react/no-unknown-property
+      // eslint-disable-next-line @eslint-react/dom-no-unknown-property
       closedby="any"
       aria-labelledby={titleId}
       onClose={onClose}
