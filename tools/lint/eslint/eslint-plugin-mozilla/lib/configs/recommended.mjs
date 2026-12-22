@@ -215,6 +215,10 @@ export default [
       // throw new Error("error")).
       "no-throw-literal": "error",
 
+      // Disallow let or var variables that are read but never assigned.
+      // TODO: Enable for at least production code in bug 2109094.
+      "no-unassigned-vars": "off",
+
       // Disallow the use of Boolean literals in conditional expressions.
       "no-unneeded-ternary": "error",
 
@@ -242,6 +246,10 @@ export default [
       // No using variables before defined
       // "no-use-before-define": ["error", "nofunc"],
 
+      // Disallow variable assignments when the value is not used.
+      // TODO: Enable for at least production code in bug 2109094.
+      "no-useless-assignment": "off",
+
       // Disallow unnecessary .call() and .apply()
       "no-useless-call": "error",
 
@@ -260,6 +268,10 @@ export default [
 
       // This may conflict with prettier, so turn it off.
       "prefer-arrow-callback": "off",
+
+      // Disallow losing originally caught error when re-throwing custom errors.
+      // TODO: Enable for at least production code in bug 2109094.
+      "preserve-caught-error": "off",
 
       // Not passing anything to .catch/.then doesn't work, error:
       "promise/valid-params": "error",
