@@ -200,7 +200,6 @@ export default [
       "dom/security/test/sec-fetch/test_trustworthy_loopback.html",
       "dom/security/test/sec-fetch/test_websocket.html",
       "dom/security/test/sec-fetch/test_window_open_popupBlockerEnabled.html",
-      "dom/serviceworkers/test/console_monitor.js",
       "dom/serviceworkers/test/script_file_upload.js",
       "dom/serviceworkers/test/test_scopes.html",
       "dom/serviceworkers/test/test_third_party_iframes.html",
