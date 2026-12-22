@@ -910,6 +910,9 @@ class LNode {
   // By default, it is assumed that all registers are clobbered by a call.
   inline bool isCallPreserved(AnyRegister reg) const;
 
+  // Whether isCallPreserved(reg) can be true for any call.
+  static inline bool mayBeCallPreserved(AnyRegister reg);
+
   uint32_t id() const { return id_; }
   void setId(uint32_t id) {
     MOZ_ASSERT(!id_);

@@ -1728,7 +1728,8 @@ bool BacktrackingAllocator::init() {
 ///////////////////////////////////////////////////////////////////////////////
 
 // Whether the call `ins` clobbers `reg`: it does unless one of its fixed
-// outputs is in `reg`, or `reg` is call-preserved.
+// outputs is in `reg`, or `reg` is call-preserved.  SomeCallMayNotClobber must
+// return true for any register this returns false for.
 static bool CallClobbers(LInstruction* ins, AnyRegister reg) {
   for (size_t i = 0; i < ins->numDefs(); i++) {
     if (ins->getDef(i)->isFixed() &&
@@ -1739,6 +1740,23 @@ static bool CallClobbers(LInstruction* ins, AnyRegister reg) {
   return !ins->isCallPreserved(reg);
 }
 
+using FixedOutputVector = Vector<LAllocation, 4, JitAllocPolicy>;
+
+// Whether some call might not clobber `reg`, given the distinct fixed outputs
+// of all the calls.  If not, every call clobbers it.
+static bool SomeCallMayNotClobber(const FixedOutputVector& fixedOutputs,
+                                  AnyRegister reg) {
+  if (LNode::mayBeCallPreserved(reg)) {
+    return true;
+  }
+  for (const LAllocation& output : fixedOutputs) {
+    if (output.aliases(LAllocation(reg))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Helper for ::buildLivenessInfo.  Each register is unavailable across every
 // call that clobbers it.  `callPositions` is sorted, so each register's call
 // positions come out sorted too.
@@ -1746,22 +1764,46 @@ bool BacktrackingAllocator::computeCallClobbers() {
   if (callPositions.empty()) {
     return true;
   }
-  Vector<CodePosition, 0, JitAllocPolicy> positions(alloc());
-  if (!positions.reserve(callPositions.length())) {
-    return false;
+
+  FixedOutputVector fixedOutputs(alloc());
+  for (CodePosition pos : callPositions) {
+    LInstruction* ins = insData[pos]->toInstruction();
+    for (size_t i = 0; i < ins->numDefs(); i++) {
+      LDefinition* def = ins->getDef(i);
+      if (def->isFixed() &&
+          std::find(fixedOutputs.begin(), fixedOutputs.end(), *def->output()) ==
+              fixedOutputs.end() &&
+          !fixedOutputs.append(*def->output())) {
+        return false;
+      }
+    }
   }
+
+  Vector<CodePosition, 0, JitAllocPolicy> positions(alloc());
   for (AnyRegisterIterator iter(allRegisters_.asLiveSet()); iter.more();
        ++iter) {
     AnyRegister reg = *iter;
+    PhysicalRegister& r = registers[reg.code()];
+    if (!SomeCallMayNotClobber(fixedOutputs, reg)) {
+#ifdef DEBUG
+      for (CodePosition pos : callPositions) {
+        MOZ_ASSERT(CallClobbers(insData[pos]->toInstruction(), reg));
+      }
+#endif
+      r.callClobbers = mozilla::Span<const CodePosition>(
+          callPositions.begin(), callPositions.length());
+      continue;
+    }
+    if (!positions.reserve(callPositions.length())) {
+      return false;
+    }
     positions.clear();
     for (CodePosition pos : callPositions) {
       if (CallClobbers(insData[pos]->toInstruction(), reg)) {
         positions.infallibleAppend(pos);
       }
     }
-    PhysicalRegister& r = registers[reg.code()];
     if (positions.length() == callPositions.length()) {
-      // Every call clobbers this register, which is the common case.
       r.callClobbers = mozilla::Span<const CodePosition>(
           callPositions.begin(), callPositions.length());
       continue;
