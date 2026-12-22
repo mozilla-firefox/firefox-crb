@@ -103,6 +103,27 @@ fewer threads and less memory.
   about 350,000 for libxul, against about 1,300 with `-split-functions` off.
   They didn't make a measurable difference on Speedometer 3.
 
+## Android
+
+BOLT can't be used on Android yet, so `--enable-link-for-bolt` isn't available
+there:
+
+- relrhack doesn't hide the packed relative relocations of Android libraries
+  from the dynamic section, unlike on desktop, so that recent versions of
+  Android can apply them. BOLT hasn't been tested on such libraries.
+- `llvm-bolt -instrument` crashes when the first `.fini_array` entry is a
+  symbolic relocation or a packed one, which is the case for libxul. The
+  symbolic case is fixed in
+  [llvm-project#252050](https://github.com/llvm/llvm-project/pull/252050),
+  which the clang toolchain has a backport of.
+- On AArch64, clang links with `--fix-cortex-a53-843419`, so `llvm-bolt` needs
+  `--drop-cortex-a53-843419-veneers` to remove the veneers lld adds.
+- The instrumentation runtime has to be built against bionic. The clang
+  toolchain only has the glibc one.
+- `bolt-profile` runs Firefox on the host. Profiling would have to happen on an
+  emulator or a device instead, like the Android PGO training does.
+- BOLT doesn't support 32-bit ARM, so armv7 builds can't use it at all.
+
 ## BOLT in CI
 
 The Linux x86-64 and AArch64 builds that use the PGO profile (the shippable
