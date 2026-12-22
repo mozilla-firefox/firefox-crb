@@ -65,6 +65,23 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
   static #exposureRecorded;
 
   /**
+   * Controllers whose current search session stopped semantic search because
+   * embedding a query took longer than `places.semanticHistory.maxQueryEmbedMs`.
+   *
+   * @type {WeakSet<UrlbarParentController>}
+   */
+  #stoppedSessions = new WeakSet();
+
+  /**
+   * Number of search sessions ended per controller, used to tell whether a
+   * query's search session is still the current one when its embedding
+   * resolves.
+   *
+   * @type {WeakMap<UrlbarParentController, number>}
+   */
+  #endedSessionsCount = new WeakMap();
+
+  /**
    * Provides a shared instance of the semantic manager, so that other consumers
    * won't wrongly initialize it with different parameters.
    *
@@ -193,8 +210,12 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    *
    * @param {object} queryContext
    *   The context of the query, including the search string.
+   * @param {UrlbarParentController} [controller]
    */
-  async isActive(queryContext) {
+  async isActive(queryContext, controller) {
+    if (controller && this.#stoppedSessions.has(controller)) {
+      return false;
+    }
     const minSearchStringLength = lazy.UrlbarPrefs.get(
       "suggest.semanticHistory.minLength"
     );
@@ -228,9 +249,11 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    * @param {UrlbarQueryContext} queryContext
    * @param {(provider: UrlbarProvider, result: UrlbarResult) => void} addCallback
    *   Callback invoked by the provider to add a new result.
+   * @param {UrlbarParentController} [controller]
    */
-  async startQuery(queryContext, addCallback) {
+  async startQuery(queryContext, addCallback, controller) {
     let instance = this.queryInstance;
+    let session = this.#currentSession(controller);
     this.#maybeRecordExposure();
     let domainScope =
       UrlbarProviderSemanticHistorySearch.getDomainScope(queryContext);
@@ -243,6 +266,7 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
           domainScope.searchText.length
         )
       );
+      this.#maybeStopSession(resultObject, controller, session);
     }
     if (instance != this.queryInstance) {
       return;
@@ -255,6 +279,7 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
           UrlbarProviderSemanticHistorySearch.getMeaningfulLength(queryContext)
         )
       );
+      this.#maybeStopSession(resultObject, controller, session);
     }
     let results = resultObject.results;
     if (!results || instance != this.queryInstance) {
@@ -408,6 +433,50 @@ export class UrlbarProviderSemanticHistorySearch extends UrlbarProvider {
    */
   getPriority() {
     return 0;
+  }
+
+  /**
+   * @param {UrlbarParentController} [controller]
+   * @returns {number} Identifies the controller's current search session.
+   */
+  #currentSession(controller) {
+    return (controller && this.#endedSessionsCount.get(controller)) || 0;
+  }
+
+  /**
+   * Stops semantic search for the rest of the controller's search session when
+   * embedding the query was too slow, so slow embeddings don't pile up as the
+   * user keeps typing. Does nothing if the search session that started the
+   * query has ended since.
+   *
+   * @param {?{exceededMaxEmbedTime?: boolean}} resultObject
+   * @param {UrlbarParentController|undefined} controller
+   * @param {number} session
+   *   The controller's search session when the query started.
+   */
+  #maybeStopSession(resultObject, controller, session) {
+    if (
+      !resultObject?.exceededMaxEmbedTime ||
+      !controller ||
+      this.#currentSession(controller) != session ||
+      this.#stoppedSessions.has(controller)
+    ) {
+      return;
+    }
+    this.#stoppedSessions.add(controller);
+    Glean.places.semanticHistorySearchStopped.add(1);
+  }
+
+  /**
+   * @param {UrlbarQueryContext} _queryContext
+   * @param {UrlbarParentController} controller
+   */
+  onSearchSessionEnd(_queryContext, controller) {
+    this.#stoppedSessions.delete(controller);
+    this.#endedSessionsCount.set(
+      controller,
+      this.#currentSession(controller) + 1
+    );
   }
 
   /**

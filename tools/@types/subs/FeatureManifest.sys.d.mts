@@ -551,6 +551,14 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
+            semanticHistoryMaxQueryEmbedMs: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
             semanticHistoryMaxChunkTimeMs: {
                 type: string;
                 setPref: {
