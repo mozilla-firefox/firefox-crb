@@ -2396,7 +2396,7 @@ pref("sidebar.animation.expand-on-hover.duration-ms", 200);
 pref("sidebar.animation.expand-on-hover.delay-duration-ms", 200);
 
 // This pref is used to store user customized tools in the sidebar launcher and shouldn't be changed.
-// See https://source.firefox.dev/docs/browser/components/sidebar/docs/index.html for ways
+// See https://source.firefox.dev/docs/browser/components/sidebar/docs/adding-a-sidebar-tool.html for ways
 // you can introduce a new tool to the sidebar launcher.
 pref("sidebar.main.tools", "");
 pref("sidebar.installed.extensions", "");
@@ -2431,7 +2431,7 @@ pref("sidebar.notification.badge.aichat", false);
 
 // Adds the contextual password manager to the launcher for existing sidebar
 // users, as long as browser.contextual-password-manager.enabled is true.
-// See browser/components/sidebar/docs/index.md.
+// See browser/components/sidebar/docs/adding-a-sidebar-tool.md.
 pref(
   "sidebar.newTool.migration.passwords",
   '{"visibilityPref":"browser.contextual-password-manager.enabled"}'
@@ -2440,7 +2440,7 @@ pref(
 pref("browser.resourceMonitor.enabled", false);
 // Registers the Resource Monitor for sidebar new-tool migration. When
 // browser.resourceMonitor.enabled flips to true, the tool is auto-added
-// to sidebar.main.tools. See browser/components/sidebar/docs/index.md.
+// to sidebar.main.tools. See browser/components/sidebar/docs/adding-a-sidebar-tool.md.
 pref(
   "sidebar.newTool.migration.resourcemonitor",
   '{"visibilityPref":"browser.resourceMonitor.enabled"}'
