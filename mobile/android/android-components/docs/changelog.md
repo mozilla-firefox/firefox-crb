@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 164.0 (In Development)
+* **browser-domains**
+  * The domain autocomplete providers now skip saved custom URLs that can't be parsed into a domain, such as `https://` or `www.`, instead of throwing an `IllegalStateException`. [Bug 2108890](https://bugzilla.mozilla.org/show_bug.cgi?id=2108890)
 * **support-ktx**
   * ⚠️ **Breaking change**: Removed `Activity.reportFullyDrawnSafe`. Since AndroidX Activity 1.13.1, `ComponentActivity.reportFullyDrawn()` catches the `SecurityException` it worked around; call `reportFullyDrawn()` on a `ComponentActivity` instead. [Bug 2107569](https://bugzilla.mozilla.org/show_bug.cgi?id=2107569)
 * **ui-icons**
