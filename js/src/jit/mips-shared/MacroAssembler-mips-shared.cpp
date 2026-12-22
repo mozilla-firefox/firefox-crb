@@ -1779,67 +1779,6 @@ CodeOffset MacroAssembler::call(Label* label) {
   return CodeOffset(currentOffset());
 }
 
-CodeOffset MacroAssembler::callWithPatch() {
-  UseScratchRegisterScope temps(*this);
-  as_bal(BOffImm16(3 * sizeof(uint32_t)));
-  addPtr(Imm32(5 * sizeof(uint32_t)), ra);
-  // Allocate space which will be patched by patchCall().
-  spew(".space 32bit initValue 0xffff ffff");
-  writeInst(UINT32_MAX);
-  Register scratch = temps.Acquire();
-  as_lw(scratch, ra, -(int32_t)(5 * sizeof(uint32_t)));
-  addPtr(ra, scratch);
-  as_jr(scratch);
-  as_nop();
-  return CodeOffset(currentOffset());
-}
-
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  BufferOffset call(callerOffset - 7 * sizeof(uint32_t));
-
-  BOffImm16 offset = BufferOffset(calleeOffset).diffB<BOffImm16>(call);
-  if (!offset.isInvalid()) {
-    InstImm* bal = (InstImm*)editSrc(call);
-    bal->setBOffImm16(offset);
-  } else {
-    uint32_t u32Offset = callerOffset - 5 * sizeof(uint32_t);
-    uint32_t* u32 =
-        reinterpret_cast<uint32_t*>(editSrc(BufferOffset(u32Offset)));
-    *u32 = calleeOffset - callerOffset;
-  }
-}
-
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  UseScratchRegisterScope temps(*this);
-  Register scratch = temps.Acquire();
-  ma_move(scratch, ra);
-  as_bal(BOffImm16(3 * sizeof(uint32_t)));
-  Register scratch2 = temps.Acquire();
-  as_lw(scratch2, ra, 0);
-  // Allocate space which will be patched by patchFarJump().
-  CodeOffset farJump(currentOffset());
-  spew(".space 32bit initValue 0xffff ffff");
-  writeInst(UINT32_MAX);
-  addPtr(ra, scratch2);
-  as_jr(scratch2);
-  ma_move(ra, scratch);
-  return farJump;
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  uint32_t* u32 =
-      reinterpret_cast<uint32_t*>(editSrc(BufferOffset(farJump.offset())));
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-  *u32 = targetOffset - farJump.offset();
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  uint32_t* u32 = reinterpret_cast<uint32_t*>(farJump);
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-
-  *u32 = (intptr_t)target - (intptr_t)farJump;
-}
-
 CodeOffset MacroAssembler::call(wasm::SymbolicAddress target) {
   movePtr(target, CallReg);
   return call(CallReg);

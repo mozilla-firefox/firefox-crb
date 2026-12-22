@@ -1185,23 +1185,6 @@ class AssemblerX86Shared : public AssemblerShared {
     }
   }
 
-  CodeOffset callWithPatch() { return CodeOffset(masm.call().offset()); }
-
-  void patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-    unsigned char* code = masm.data();
-    X86Encoding::SetRel32(code + callerOffset, code + calleeOffset);
-  }
-  CodeOffset farJumpWithPatch() { return CodeOffset(masm.jmp().offset()); }
-  void patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-    unsigned char* code = masm.data();
-    X86Encoding::SetRel32(code + farJump.offset(), code + targetOffset);
-  }
-  static void patchFarJump(uint8_t* farJump, uint8_t* target) {
-    MOZ_RELEASE_ASSERT(mozilla::Abs(target - farJump) <=
-                       (intptr_t)jit::MaxCodeBytesPerProcess);
-    X86Encoding::SetRel32(farJump, target);
-  }
-
   // This is for patching during code generation, not after.
   void patchAddl(CodeOffset offset, int32_t n) {
     unsigned char* code = masm.data();

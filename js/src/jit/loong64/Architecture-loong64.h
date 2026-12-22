@@ -490,10 +490,6 @@ static const uint32_t SpillSlotSize =
 static constexpr uint32_t ShadowStackSpace = 0;
 static const uint32_t SizeOfReturnAddressAfterCall = 0;
 
-// This should be minRange(callWithPatch, farJumpWithPatch) == minRange(+/-128
-// GiB, +/-2 GiB).
-static const uint32_t JumpImmediateRange = INT32_MAX;
-
 struct VRegister;
 
 struct FloatRegister {

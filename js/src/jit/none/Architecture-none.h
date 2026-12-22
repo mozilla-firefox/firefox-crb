@@ -154,7 +154,6 @@ struct FloatRegister {
 inline bool hasMultiAlias() { MOZ_CRASH(); }
 
 static constexpr uint32_t ShadowStackSpace = 0;
-static const uint32_t JumpImmediateRange = INT32_MAX;
 
 #ifdef JS_NUNBOX32
 static const int32_t NUNBOX32_TYPE_OFFSET = 4;

@@ -4380,21 +4380,6 @@ void MacroAssembler::call(JitCode* c) {
   callJitNoProfiler(scratch);
 }
 
-CodeOffset MacroAssembler::callWithPatch() {
-  // The caller ensures that the call is always in range using thunks (below)
-  // as necessary.
-  as_bl(BOffImm(), Always, /* documentation */ nullptr);
-  return CodeOffset(currentOffset());
-}
-
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  BufferOffset inst(callerOffset - 4);
-  BOffImm off = BufferOffset(calleeOffset).diffB<BOffImm>(inst);
-  MOZ_RELEASE_ASSERT(!off.isInvalid(),
-                     "Failed to insert necessary far jump islands");
-  as_bl(off, Always, inst);
-}
-
 // ===============================================================
 // Tail jumps.
 
@@ -4408,65 +4393,6 @@ void MacroAssembler::tailJump(JitCode* code) { jump(code); }
 
 // ===============================================================
 // Patchable near/far jumps.
-
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  static_assert(32 * 1024 * 1024 - JumpImmediateRange >
-                    wasm::MaxFuncs * 3 * sizeof(Instruction),
-                "always enough space for thunks");
-
-  // The goal of the thunk is to be able to jump to any address without the
-  // usual 32MiB branch range limitation. Additionally, to make the thunk
-  // simple to use, the thunk does not use the constant pool or require
-  // patching an absolute address. Instead, a relative offset is used which
-  // can be patched during compilation.
-
-  // Inhibit pools since these three words must be contiguous so that the offset
-  // calculations below are valid.
-  AutoForbidPoolsAndNops afp(this, 3);
-
-  // When pc is used, the read value is the address of the instruction + 8.
-  // This is exactly the address of the uint32 word we want to load.
-  ScratchRegisterScope scratch(*this);
-  ma_ldr(DTRAddr(pc, DtrOffImm(0)), scratch);
-
-  // Branch by making pc the destination register.
-  ma_add(pc, scratch, pc, LeaveCC, Always);
-
-  // Allocate space which will be patched by patchFarJump().
-  CodeOffset farJump(currentOffset());
-  writeInst(UINT32_MAX);
-
-  return farJump;
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  uint32_t* u32 =
-      reinterpret_cast<uint32_t*>(editSrc(BufferOffset(farJump.offset())));
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-
-  uint32_t addOffset = farJump.offset() - 4;
-  MOZ_ASSERT(editSrc(BufferOffset(addOffset))->is<InstALU>());
-
-  // When pc is read as the operand of the add, its value is the address of
-  // the add instruction + 8.
-  *u32 = (targetOffset - addOffset) - 8;
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  uint32_t* u32 = reinterpret_cast<uint32_t*>(farJump);
-  MOZ_ASSERT(*u32 == UINT32_MAX);
-
-  uint8_t* addPtr = reinterpret_cast<uint8_t*>(u32) - 4;
-  MOZ_ASSERT(reinterpret_cast<Instruction*>(addPtr)->is<InstALU>());
-
-  int32_t distance = target - addPtr;
-  MOZ_RELEASE_ASSERT(mozilla::Abs(distance) <=
-                     (intptr_t)jit::MaxCodeBytesPerProcess);
-
-  // When pc is read as the operand of the add, its value is the address of
-  // the add instruction + 8.
-  *u32 = distance - 8;
-}
 
 CodeOffset MacroAssembler::nopPatchableToCall() {
   AutoForbidPoolsAndNops afp(this,

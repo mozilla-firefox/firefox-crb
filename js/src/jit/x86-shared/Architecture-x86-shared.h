@@ -32,8 +32,6 @@ static constexpr uint32_t ShadowStackSpace = 32;
 static constexpr uint32_t ShadowStackSpace = 0;
 #endif
 
-static const uint32_t JumpImmediateRange = INT32_MAX;
-
 class Registers {
  public:
   using Code = uint8_t;

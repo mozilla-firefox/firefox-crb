@@ -643,9 +643,6 @@ class MacroAssembler : public MacroAssemblerSpecific {
   // holding the code pointer; this loads the code pointer.
   void wasmLoadCodeFromSlot(Register reg);
 
-  CodeOffset callWithPatch() PER_SHARED_ARCH;
-  void patchCall(uint32_t callerOffset, uint32_t calleeOffset) PER_SHARED_ARCH;
-
   // Push the return address and make a call. On platforms where this function
   // is not defined, push the link register (pushReturnAddress) at the entry
   // point of the callee.
@@ -683,14 +680,6 @@ class MacroAssembler : public MacroAssemblerSpecific {
  public:
   // ===============================================================
   // Patchable near/far jumps.
-
-  // "Far jumps" provide the ability to jump to any uint32_t offset from any
-  // other uint32_t offset without using a constant pool (thus returning a
-  // simple CodeOffset instead of a CodeOffsetJump).
-  CodeOffset farJumpWithPatch() PER_SHARED_ARCH;
-  void patchFarJump(CodeOffset farJump, uint32_t targetOffset) PER_SHARED_ARCH;
-  static void patchFarJump(uint8_t* farJump, uint8_t* target)
-      DEFINED_ON(arm, arm64, x86_shared, loong64, mips64, riscv64);
 
   // Emit a nop that can be patched to and from a nop and a call with int32
   // relative displacement.

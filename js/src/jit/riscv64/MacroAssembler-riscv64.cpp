@@ -2780,24 +2780,6 @@ CodeOffset MacroAssembler::call(wasm::SymbolicAddress imm) {
   return call(CallReg);
 }
 
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  // Allocate space which will be patched by patchFarJump().
-  AutoForbidPoolsAndNops afp(this, 5);
-
-  UseScratchRegisterScope temps(this);
-  Register scratch = temps.Acquire();
-  Register scratch2 = temps.Acquire();
-
-  CodeOffset farJump(nextOffset().getOffset());
-  auipc(scratch, 0);
-  lw(scratch2, scratch, 4 * kInstrSize);
-  add(scratch, scratch, scratch2);
-  jr(scratch);
-  comment(".space 32bit [0xffff'ffff]");
-  emit(UINT32_MAX);
-  return farJump;
-}
-
 CodeOffset MacroAssembler::moveNearAddressWithPatch(Register dest) {
   return movWithPatch(ImmPtr(nullptr), dest);
 }
@@ -4145,76 +4127,6 @@ void MacroAssembler::patchCallToNop(uint8_t* call) {
   (instr + 4 * kInstrSize)->SetNop();
   (instr + 5 * kInstrSize)->SetNop();
   (instr + 6 * kInstrSize)->SetNop();
-}
-
-CodeOffset MacroAssembler::callWithPatch() {
-  AutoForbidPoolsAndNops afp(this, 2);
-
-  UseScratchRegisterScope temps(this);
-  Register scratch = temps.Acquire();
-  auto [Hi20, Lo12] = ToHigh20Low12(0);
-  auipc(scratch, Hi20);     // Read PC + Hi20 into scratch.
-  jalr(scratch, Lo12, {});  // jump PC + Hi20 + Lo12
-  return CodeOffset(currentOffset());
-}
-
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  DEBUG_PRINTF("\tpatchCall\n");
-
-  BufferOffset call(callerOffset - 2 * kInstrSize);
-  DEBUG_PRINTF("\tcallerOffset %d\n", callerOffset);
-
-  int32_t offset = BufferOffset(calleeOffset).getOffset() - call.getOffset();
-
-  Instruction* auipc_ = getInstructionAt(call);
-  Instruction* jalr_ =
-      getInstructionAt(BufferOffset(callerOffset - 1 * kInstrSize));
-
-  DEBUG_PRINTF("\t%p %u\n\t", auipc_, callerOffset - 2 * kInstrSize);
-  disassembleInstr(auipc_);
-  DEBUG_PRINTF("\t%p %u\n\t", jalr_, callerOffset - 1 * kInstrSize);
-
-  disassembleInstr(jalr_);
-  DEBUG_PRINTF("\t\n");
-
-  MOZ_ASSERT(jalr_->IsJalr() && auipc_->IsAuipc());
-  MOZ_ASSERT(auipc_->RdValue() == jalr_->Rs1Value());
-
-  auto [Hi20, Lo12] = ToHigh20Low12(offset);
-
-  auipc_->SetImm20UValue(Hi20);
-  jalr_->SetImm12Value(Lo12);
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  // See farJumpWithPatch for the expected code layout:
-  //   auipc        ; farJump
-  //   lw
-  //   add
-  //   jr
-  //   <immediate>  ; farJump + 4 * kInstrSize
-  Instruction* inst =
-      getInstructionAt(BufferOffset(farJump.offset() + 4 * kInstrSize));
-
-  int64_t distance = int64_t(targetOffset) - int64_t(farJump.offset());
-
-  MOZ_ASSERT(inst->InstructionBits() == int32_t(UINT32_MAX));
-  inst->SetInstructionBits(mozilla::AssertedCast<int32_t>(distance));
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  // See farJumpWithPatch for the expected code layout:
-  //   auipc        ; farJump
-  //   lw
-  //   add
-  //   jr
-  //   <immediate>  ; farJump + 4 * kInstrSize
-  Instruction* inst = Instruction::At(farJump + 4 * kInstrSize);
-
-  int64_t distance = int64_t(target) - int64_t(farJump);
-
-  MOZ_ASSERT(inst->InstructionBits() == int32_t(UINT32_MAX));
-  inst->SetInstructionBits(mozilla::AssertedCast<int32_t>(distance));
 }
 
 void MacroAssembler::patchNearAddressMove(CodeLocationLabel loc,

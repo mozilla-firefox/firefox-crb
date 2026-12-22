@@ -1767,29 +1767,6 @@ void MacroAssembler::call(JitCode* c) {
   blr(scratch64);
 }
 
-CodeOffset MacroAssembler::callWithPatch() {
-  // This needs to sync.  Wasm goes through this one for intramodule calls.
-  //
-  // In other cases, wasm goes through masm.wasmCallImport(),
-  // masm.wasmCallBuiltinInstanceMethod, masm.wasmCallIndirect, all of which
-  // sync.
-  //
-  // This sync is believed to be necessary, although no case in jit-test/tests
-  // has been observed to cause SP != PSP here.
-  syncStackPtr();
-  bl(0, LabelDoc());
-  return CodeOffset(currentOffset());
-}
-void MacroAssembler::patchCall(uint32_t callerOffset, uint32_t calleeOffset) {
-  Instruction* inst = getInstructionAt(BufferOffset(callerOffset - 4));
-  MOZ_ASSERT(inst->IsBL());
-  ptrdiff_t relTarget = (int)calleeOffset - ((int)callerOffset - 4);
-  ptrdiff_t relTarget00 = relTarget >> 2;
-  MOZ_RELEASE_ASSERT((relTarget & 0x3) == 0);
-  MOZ_RELEASE_ASSERT(vixl::IsInt26(relTarget00));
-  bl(inst, relTarget00);
-}
-
 // ===============================================================
 // Tail jumps.
 
@@ -1829,67 +1806,6 @@ void MacroAssembler::tailJump(JitCode* code) { jump(code); }
 
 // ===============================================================
 // Patchable near/far jumps.
-
-CodeOffset MacroAssembler::farJumpWithPatch() {
-  // Far jumps may go to call targets, so to be compatible with BTI they must
-  // branch through x16 or x17, which are the only scratch registers.
-  vixl::UseScratchRegisterScope temps(this);
-  const ARMRegister scratch = temps.AcquireX();
-  const ARMRegister scratch2 = temps.AcquireX();
-  MOZ_ASSERT(scratch2.asUnsized() == ScratchReg ||
-             scratch2.asUnsized() == ScratchReg2);
-
-  AutoForbidPoolsAndNops afp(this,
-                             /* max number of instructions in scope = */ 7);
-
-  mozilla::DebugOnly<uint32_t> before = currentOffset();
-
-  align(8);  // At most one nop
-
-  Label branch;
-  adr(scratch2, &branch);
-  ldr(scratch, vixl::MemOperand(scratch2, 4));
-  add(scratch2, scratch2, scratch);
-  CodeOffset offs(currentOffset());
-  bind(&branch);
-  br(scratch2);
-  Emit(UINT32_MAX);
-  Emit(UINT32_MAX);
-
-  mozilla::DebugOnly<uint32_t> after = currentOffset();
-
-  MOZ_ASSERT_IF(!oom(), after - before == 24 || after - before == 28);
-
-  return offs;
-}
-
-void MacroAssembler::patchFarJump(CodeOffset farJump, uint32_t targetOffset) {
-  Instruction* inst1 = getInstructionAt(BufferOffset(farJump.offset() + 4));
-  Instruction* inst2 = getInstructionAt(BufferOffset(farJump.offset() + 8));
-
-  int64_t distance = (int64_t)targetOffset - (int64_t)farJump.offset();
-
-  MOZ_ASSERT(inst1->InstructionBits() == UINT32_MAX);
-  MOZ_ASSERT(inst2->InstructionBits() == UINT32_MAX);
-
-  inst1->SetInstructionBits((uint32_t)distance);
-  inst2->SetInstructionBits((uint32_t)(distance >> 32));
-}
-
-void MacroAssembler::patchFarJump(uint8_t* farJump, uint8_t* target) {
-  Instruction* inst1 = (Instruction*)(farJump + 4);
-  Instruction* inst2 = (Instruction*)(farJump + 8);
-
-  int64_t distance = (int64_t)target - (int64_t)farJump;
-  MOZ_RELEASE_ASSERT(mozilla::Abs(distance) <=
-                     (intptr_t)jit::MaxCodeBytesPerProcess);
-
-  MOZ_ASSERT(inst1->InstructionBits() == UINT32_MAX);
-  MOZ_ASSERT(inst2->InstructionBits() == UINT32_MAX);
-
-  inst1->SetInstructionBits((uint32_t)distance);
-  inst2->SetInstructionBits((uint32_t)(distance >> 32));
-}
 
 CodeOffset MacroAssembler::nopPatchableToCall() {
   AutoForbidPoolsAndNops afp(this,
