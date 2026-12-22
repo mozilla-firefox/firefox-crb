@@ -26,44 +26,14 @@ export default [
       "mozilla/var-only-at-top-level": "error",
 
       // React rules extending/overriding the top-level rules.
-      "react/no-access-state-in-setstate": "off",
-      "react/display-name": "error",
-      "react/prop-types": "error",
-      "react/sort-comp": [
-        "error",
-        {
-          order: [
-            "static-methods",
-            "instance-variables",
-            "lifecycle",
-            "everything-else",
-            "render",
-          ],
-          groups: {
-            lifecycle: [
-              "displayName",
-              "propTypes",
-              "contextTypes",
-              "childContextTypes",
-              "mixins",
-              "statics",
-              "defaultProps",
-              "constructor",
-              "getDefaultProps",
-              "getInitialState",
-              "state",
-              "getChildContext",
-              "UNSAFE_componentWillMount",
-              "componentDidMount",
-              "UNSAFE_componentWillReceiveProps",
-              "shouldComponentUpdate",
-              "UNSAFE_componentWillUpdate",
-              "componentDidUpdate",
-              "componentWillUnmount",
-            ],
-          },
-        },
-      ],
+      "@eslint-react/no-access-state-in-setstate": "off",
+      "@eslint-react/no-missing-component-display-name": "error",
+      "@eslint-react/no-missing-context-display-name": "error",
+      // devtools currently uses React 16 where these rules aren't applicable.
+      "@eslint-react/dom-no-render-return-value": "off",
+      "@eslint-react/dom-no-find-dom-node": "off",
+      "@eslint-react/no-set-state-in-component-did-mount": "off",
+      "@eslint-react/no-set-state-in-component-did-update": "off",
 
       // Disallow using variables outside the blocks they are defined (especially
       // since only let and const are used, see "no-var").
@@ -132,7 +102,7 @@ export default [
       "react-hooks/rules-of-hooks": "off",
     },
     settings: {
-      react: {
+      "react-x": {
         version: "16.8",
       },
     },
@@ -224,18 +194,6 @@ export default [
     ],
     rules: {
       "mozilla/reject-relative-requires": "error",
-    },
-  },
-  {
-    // These tests use old React. We should accept deprecated API usages
-    files: [
-      "client/inspector/markup/test/events/doc_markup_events_react_development_15.4.1.html",
-      "client/inspector/markup/test/events/doc_markup_events_react_development_15.4.1_jsx.html",
-      "client/inspector/markup/test/events/doc_markup_events_react_production_15.3.1.html",
-      "client/inspector/markup/test/events/doc_markup_events_react_production_15.3.1_jsx.html",
-    ],
-    rules: {
-      "react/no-deprecated": "off",
     },
   },
   {

@@ -38,10 +38,7 @@ const DEFAULT_PROPS = {
 // Base.jsx owns the subpanel state in production. This harness stands in for
 // it: openPanel records the category and shows the panel, closePanel hides
 // the panel but keeps the category, exactly as Base does.
-const Harness = React.forwardRef(function Harness(
-  { onOpenPanel, onClosePanel, ...props },
-  ref
-) {
+function Harness({ onOpenPanel, onClosePanel, ...props }) {
   const [showPanel, setShowPanel] = React.useState(false);
   const [activeCategory, setActiveCategory] = React.useState(null);
   const openPanel = categoryId => {
@@ -55,7 +52,6 @@ const Harness = React.forwardRef(function Harness(
   };
   return (
     <WallpaperCategories
-      ref={ref}
       {...props}
       showPanel={showPanel}
       activeCategory={activeCategory}
@@ -63,7 +59,7 @@ const Harness = React.forwardRef(function Harness(
       closePanel={closePanel}
     />
   );
-});
+}
 
 describe("<WallpaperCategories>", () => {
   beforeEach(() => {

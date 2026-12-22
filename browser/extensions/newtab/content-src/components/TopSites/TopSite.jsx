@@ -845,7 +845,7 @@ export class _TopSiteList extends React.PureComponent {
     const started = !prevProps.draggedSite && this.props.draggedSite;
     const ended = prevProps.draggedSite && !this.props.draggedSite;
     if (started || ended) {
-      // eslint-disable-next-line react/no-did-update-set-state
+      // eslint-disable-next-line @eslint-react/no-set-state-in-component-did-update
       this.setState(ended ? _TopSiteList.DEFAULT_STATE : { activeIndex: null });
     }
 
@@ -853,7 +853,7 @@ export class _TopSiteList extends React.PureComponent {
     // the row count shrinks, the focused tile may no longer be rendered, leaving
     // the row with no tab stop — reset to the first tile to keep the row focusable.
     if (prevProps.TopSitesRows !== this.props.TopSitesRows) {
-      // eslint-disable-next-line react/no-did-update-set-state
+      // eslint-disable-next-line @eslint-react/no-set-state-in-component-did-update
       this.setState({ focusedIndex: 0 });
     }
   }
