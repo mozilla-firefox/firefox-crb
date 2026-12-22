@@ -1,0 +1,51 @@
+<!DOCTYPE HTML>
+<meta charset="utf-8">
+<title>Batched lines match unbatched lines on an accelerated canvas</title>
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<link rel="stylesheet" href="/tests/SimpleTest/test.css">
+<script>
+// The batch-lines reftests can't tell whether the canvas was accelerated, so
+// report here when it isn't, as they are then not testing anything.
+function drawLines() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 64; i++) {
+    ctx.strokeStyle = `rgba(${i * 4}, 128, ${255 - i * 4}, 0.5)`;
+    ctx.beginPath();
+    ctx.moveTo(4 * i, 4);
+    ctx.lineTo(256 - 4 * i, 252);
+    ctx.stroke();
+  }
+  const isAccelerated =
+    SpecialPowers.wrap(ctx).getDebugInfo(true).isAccelerated;
+  return { isAccelerated, data: ctx.getImageData(0, 0, 256, 256).data };
+}
+
+async function drawWithPref(batch) {
+  await SpecialPowers.pushPrefEnv({
+    set: [["gfx.canvas.accelerated.batch-lines", batch]],
+  });
+  return drawLines();
+}
+
+add_task(async function () {
+  const unbatched = await drawWithPref(false);
+  const batched = await drawWithPref(true);
+  if (!unbatched.isAccelerated || !batched.isAccelerated) {
+    todo(false, "Accelerated canvas is not available");
+    return;
+  }
+  let maxDifference = 0;
+  for (let i = 0; i < batched.data.length; i++) {
+    maxDifference = Math.max(
+      maxDifference,
+      Math.abs(batched.data[i] - unbatched.data[i])
+    );
+  }
+  ok(batched.data.some(v => v != 0), "Lines were drawn");
+  ok(maxDifference <= 2, `Maximum channel difference is ${maxDifference}`);
+});
+</script>
