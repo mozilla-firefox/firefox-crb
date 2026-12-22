@@ -531,580 +531,616 @@ Cryptomining.l10nKeys = {
   },
 };
 
-let TrackingProtection =
-  new (class TrackingProtection extends ProtectionCategory {
-    iconSrc = "chrome://browser/skin/canvas.svg";
-    l10nKeys = {
-      content: "tracking-content",
-      general: "tracking-content",
-      title: {
-        blocking: "protections-blocking-tracking-content",
-        "not-blocking": "protections-not-blocking-tracking-content",
+let TrackingProtection = new (class extends ProtectionCategory {
+  iconSrc = "chrome://browser/skin/canvas.svg";
+  l10nKeys = {
+    content: "tracking-content",
+    general: "tracking-content",
+    title: {
+      blocking: "protections-blocking-tracking-content",
+      "not-blocking": "protections-not-blocking-tracking-content",
+    },
+  };
+  #isInitialized = false;
+
+  constructor() {
+    super(
+      "trackers",
+      {
+        prefEnabled: "privacy.trackingprotection.enabled",
       },
-    };
-    #isInitialized = false;
-
-    constructor() {
-      super(
-        "trackers",
-        {
-          prefEnabled: "privacy.trackingprotection.enabled",
-        },
-        {
-          load: null,
-          block:
-            Ci.nsIWebProgressListener.STATE_BLOCKED_TRACKING_CONTENT |
-            Ci.nsIWebProgressListener.STATE_BLOCKED_EMAILTRACKING_CONTENT,
-        }
-      );
-
-      this.prefEnabledInPrivateWindows =
-        "privacy.trackingprotection.pbmode.enabled";
-      this.prefTrackingTable = "urlclassifier.trackingTable";
-      this.prefTrackingAnnotationTable =
-        "urlclassifier.trackingAnnotationTable";
-      this.prefAnnotationsLevel2Enabled =
-        "privacy.annotate_channels.strict_list.enabled";
-      this.prefEmailTrackingProtectionEnabled =
-        "privacy.trackingprotection.emailtracking.enabled";
-      this.prefEmailTrackingProtectionEnabledInPrivateWindows =
-        "privacy.trackingprotection.emailtracking.pbmode.enabled";
-
-      this.enabledGlobally = false;
-      this.emailTrackingProtectionEnabledGlobally = false;
-
-      this.enabledInPrivateWindows = false;
-      this.emailTrackingProtectionEnabledInPrivateWindows = false;
-
-      XPCOMUtils.defineLazyPreferenceGetter(
-        this,
-        "trackingTable",
-        this.prefTrackingTable,
-        ""
-      );
-      XPCOMUtils.defineLazyPreferenceGetter(
-        this,
-        "trackingAnnotationTable",
-        this.prefTrackingAnnotationTable,
-        ""
-      );
-      XPCOMUtils.defineLazyPreferenceGetter(
-        this,
-        "annotationsLevel2Enabled",
-        this.prefAnnotationsLevel2Enabled,
-        false
-      );
-    }
-
-    init() {
-      this.updateEnabled();
-
-      if (!this.#isInitialized) {
-        Services.prefs.addObserver(this.prefEnabled, this);
-        Services.prefs.addObserver(this.prefEnabledInPrivateWindows, this);
-        Services.prefs.addObserver(
-          this.prefEmailTrackingProtectionEnabled,
-          this
-        );
-        Services.prefs.addObserver(
-          this.prefEmailTrackingProtectionEnabledInPrivateWindows,
-          this
-        );
-        this.#isInitialized = true;
+      {
+        load: null,
+        block:
+          Ci.nsIWebProgressListener.STATE_BLOCKED_TRACKING_CONTENT |
+          Ci.nsIWebProgressListener.STATE_BLOCKED_EMAILTRACKING_CONTENT,
       }
-    }
+    );
 
-    uninit() {
-      if (this.#isInitialized) {
-        Services.prefs.removeObserver(this.prefEnabled, this);
-        Services.prefs.removeObserver(this.prefEnabledInPrivateWindows, this);
-        Services.prefs.removeObserver(
-          this.prefEmailTrackingProtectionEnabled,
-          this
-        );
-        Services.prefs.removeObserver(
-          this.prefEmailTrackingProtectionEnabledInPrivateWindows,
-          this
-        );
-        this.#isInitialized = false;
-      }
-    }
+    this.prefEnabledInPrivateWindows =
+      "privacy.trackingprotection.pbmode.enabled";
+    this.prefTrackingTable = "urlclassifier.trackingTable";
+    this.prefTrackingAnnotationTable = "urlclassifier.trackingAnnotationTable";
+    this.prefAnnotationsLevel2Enabled =
+      "privacy.annotate_channels.strict_list.enabled";
+    this.prefEmailTrackingProtectionEnabled =
+      "privacy.trackingprotection.emailtracking.enabled";
+    this.prefEmailTrackingProtectionEnabledInPrivateWindows =
+      "privacy.trackingprotection.emailtracking.pbmode.enabled";
 
-    observe() {
-      this.updateEnabled();
-      this.updateCategoryItem();
-    }
+    this.enabledGlobally = false;
+    this.emailTrackingProtectionEnabledGlobally = false;
 
-    get trackingProtectionLevel2Enabled() {
-      const CONTENT_TABLE = "content-track-digest256";
-      return this.trackingTable.includes(CONTENT_TABLE);
-    }
+    this.enabledInPrivateWindows = false;
+    this.emailTrackingProtectionEnabledInPrivateWindows = false;
 
-    get enabled() {
-      return (
-        this.enabledGlobally ||
-        this.emailTrackingProtectionEnabledGlobally ||
-        (this.isWindowPrivate &&
-          (this.enabledInPrivateWindows ||
-            this.emailTrackingProtectionEnabledInPrivateWindows))
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "trackingTable",
+      this.prefTrackingTable,
+      ""
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "trackingAnnotationTable",
+      this.prefTrackingAnnotationTable,
+      ""
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "annotationsLevel2Enabled",
+      this.prefAnnotationsLevel2Enabled,
+      false
+    );
+  }
+
+  init() {
+    this.updateEnabled();
+
+    if (!this.#isInitialized) {
+      Services.prefs.addObserver(this.prefEnabled, this);
+      Services.prefs.addObserver(this.prefEnabledInPrivateWindows, this);
+      Services.prefs.addObserver(this.prefEmailTrackingProtectionEnabled, this);
+      Services.prefs.addObserver(
+        this.prefEmailTrackingProtectionEnabledInPrivateWindows,
+        this
       );
+      this.#isInitialized = true;
     }
+  }
 
-    updateEnabled() {
-      this.enabledGlobally = Services.prefs.getBoolPref(this.prefEnabled);
-      this.enabledInPrivateWindows = Services.prefs.getBoolPref(
-        this.prefEnabledInPrivateWindows
+  uninit() {
+    if (this.#isInitialized) {
+      Services.prefs.removeObserver(this.prefEnabled, this);
+      Services.prefs.removeObserver(this.prefEnabledInPrivateWindows, this);
+      Services.prefs.removeObserver(
+        this.prefEmailTrackingProtectionEnabled,
+        this
       );
-      this.emailTrackingProtectionEnabledGlobally = Services.prefs.getBoolPref(
-        this.prefEmailTrackingProtectionEnabled
+      Services.prefs.removeObserver(
+        this.prefEmailTrackingProtectionEnabledInPrivateWindows,
+        this
       );
-      this.emailTrackingProtectionEnabledInPrivateWindows =
-        Services.prefs.getBoolPref(
-          this.prefEmailTrackingProtectionEnabledInPrivateWindows
-        );
+      this.#isInitialized = false;
     }
+  }
 
-    isAllowingLevel1(state) {
-      return (
-        (state &
-          Ci.nsIWebProgressListener.STATE_LOADED_LEVEL_1_TRACKING_CONTENT) !=
-        0
+  observe() {
+    this.updateEnabled();
+    this.updateCategoryItem();
+  }
+
+  get trackingProtectionLevel2Enabled() {
+    const CONTENT_TABLE = "content-track-digest256";
+    return this.trackingTable.includes(CONTENT_TABLE);
+  }
+
+  get enabled() {
+    return (
+      this.enabledGlobally ||
+      this.emailTrackingProtectionEnabledGlobally ||
+      (this.isWindowPrivate &&
+        (this.enabledInPrivateWindows ||
+          this.emailTrackingProtectionEnabledInPrivateWindows))
+    );
+  }
+
+  updateEnabled() {
+    this.enabledGlobally = Services.prefs.getBoolPref(this.prefEnabled);
+    this.enabledInPrivateWindows = Services.prefs.getBoolPref(
+      this.prefEnabledInPrivateWindows
+    );
+    this.emailTrackingProtectionEnabledGlobally = Services.prefs.getBoolPref(
+      this.prefEmailTrackingProtectionEnabled
+    );
+    this.emailTrackingProtectionEnabledInPrivateWindows =
+      Services.prefs.getBoolPref(
+        this.prefEmailTrackingProtectionEnabledInPrivateWindows
       );
-    }
+  }
 
-    isAllowingLevel2(state) {
-      return (
-        (state &
-          Ci.nsIWebProgressListener.STATE_LOADED_LEVEL_2_TRACKING_CONTENT) !=
-        0
-      );
-    }
+  isAllowingLevel1(state) {
+    return (
+      (state &
+        Ci.nsIWebProgressListener.STATE_LOADED_LEVEL_1_TRACKING_CONTENT) !=
+      0
+    );
+  }
 
-    isAllowing(state) {
-      return this.isAllowingLevel1(state) || this.isAllowingLevel2(state);
-    }
+  isAllowingLevel2(state) {
+    return (
+      (state &
+        Ci.nsIWebProgressListener.STATE_LOADED_LEVEL_2_TRACKING_CONTENT) !=
+      0
+    );
+  }
 
-    updateSubView() {
-      let { items, anyShimAllowed } = this._generateSubViewListItems();
+  isAllowing(state) {
+    return this.isAllowingLevel1(state) || this.isAllowingLevel2(state);
+  }
 
-      // If we don't have trackers we would usually not show the menu item
-      // allowing the user to show the sub-panel. However, in the edge case
-      // that we annotated trackers on the page using the strict list but did
-      // not detect trackers on the page using the basic list, we currently
-      // still show the panel. To reduce the confusion, tell the user that we have
-      // not detected any tracker.
-      if (!items.childNodes.length) {
-        let emptyImage = document.createXULElement("image");
-        emptyImage.classList.add("protections-popup-trackersView-empty-image");
-        emptyImage.classList.add("trackers-icon");
+  updateSubView() {
+    let { items, anyShimAllowed } = this._generateSubViewListItems();
 
-        let emptyLabel = document.createXULElement("label");
-        emptyLabel.classList.add("protections-popup-empty-label");
-        document.l10n.setAttributes(
-          emptyLabel,
-          "content-blocking-trackers-view-empty"
-        );
+    // If we don't have trackers we would usually not show the menu item
+    // allowing the user to show the sub-panel. However, in the edge case
+    // that we annotated trackers on the page using the strict list but did
+    // not detect trackers on the page using the basic list, we currently
+    // still show the panel. To reduce the confusion, tell the user that we have
+    // not detected any tracker.
+    if (!items.childNodes.length) {
+      let emptyImage = document.createXULElement("image");
+      emptyImage.classList.add("protections-popup-trackersView-empty-image");
+      emptyImage.classList.add("trackers-icon");
 
-        items.appendChild(emptyImage);
-        items.appendChild(emptyLabel);
-
-        this.subViewList.classList.add("empty");
-      } else {
-        this.subViewList.classList.remove("empty");
-      }
-
-      this.subViewShimAllowHint.hidden = !anyShimAllowed;
-
-      this.subViewList.textContent = "";
-      this.subViewList.append(items);
-      const l10nId =
-        this.enabled && !gProtectionsHandler.hasException
-          ? "protections-blocking-tracking-content"
-          : "protections-not-blocking-tracking-content";
-      document.l10n.setAttributes(this.subView, l10nId);
-    }
-
-    _isListed(actions) {
-      if (!super._isListed(actions)) {
-        return false;
-      }
-
-      // Because we might use different lists for annotation vs. blocking, we
-      // need to make sure that this is a tracker that we would actually have blocked
-      // before showing it to the user.
-      return !(
-        this.annotationsLevel2Enabled &&
-        !this.trackingProtectionLevel2Enabled &&
-        actions.some(
-          ([state]) =>
-            (state &
-              Ci.nsIWebProgressListener
-                .STATE_LOADED_LEVEL_2_TRACKING_CONTENT) !=
-            0
-        )
-      );
-    }
-  })();
-
-let ThirdPartyCookies =
-  new (class ThirdPartyCookies extends ProtectionCategory {
-    iconSrc = "chrome://browser/skin/controlcenter/3rdpartycookies.svg";
-    l10nKeys = {
-      content: "cross-site-tracking-cookies",
-      general: "tracking-cookies",
-      title: {
-        blocking: "protections-blocking-cookies-third-party",
-        "not-blocking": "protections-not-blocking-cookies-third-party",
-      },
-    };
-
-    constructor() {
-      super(
-        "cookies",
-        {
-          // This would normally expect a boolean pref. However, this category
-          // overwrites the enabled getter for custom handling of cookie behavior
-          // states.
-          prefEnabled: "network.cookie.cookieBehavior",
-        },
-        {
-          // ThirdPartyCookies implements custom flag processing.
-          allow: null,
-          shim: null,
-          load: null,
-          block: null,
-        }
+      let emptyLabel = document.createXULElement("label");
+      emptyLabel.classList.add("protections-popup-empty-label");
+      document.l10n.setAttributes(
+        emptyLabel,
+        "content-blocking-trackers-view-empty"
       );
 
-      ChromeUtils.defineLazyGetter(this, "categoryLabel", () =>
-        document.getElementById("protections-popup-cookies-category-label")
-      );
+      items.appendChild(emptyImage);
+      items.appendChild(emptyLabel);
 
-      this.prefEnabledValues = [
-        // These values match the ones exposed under the Content Blocking section
-        // of the Preferences UI.
-        Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN, // Block all third-party cookies
-        Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER, // Block third-party cookies from trackers
-        Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN, // Partition all third-party cookies
-        Ci.nsICookieService.BEHAVIOR_REJECT, // Block all cookies
-      ];
-
-      XPCOMUtils.defineLazyPreferenceGetter(
-        this,
-        "behaviorPref",
-        this.prefEnabled,
-        Ci.nsICookieService.BEHAVIOR_ACCEPT,
-        this.updateCategoryItem.bind(this)
-      );
+      this.subViewList.classList.add("empty");
+    } else {
+      this.subViewList.classList.remove("empty");
     }
 
-    isBlocking(state) {
-      return (
-        (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_TRACKER) !=
-          0 ||
-        (state &
-          Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_SOCIALTRACKER) !=
-          0 ||
-        (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_ALL) != 0 ||
-        (state &
-          Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_BY_PERMISSION) !=
-          0 ||
-        (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_FOREIGN) !=
-          0 ||
-        (state & Ci.nsIWebProgressListener.STATE_COOKIES_PARTITIONED_TRACKER) !=
+    this.subViewShimAllowHint.hidden = !anyShimAllowed;
+
+    this.subViewList.textContent = "";
+    this.subViewList.append(items);
+    const l10nId =
+      this.enabled && !gProtectionsHandler.hasException
+        ? "protections-blocking-tracking-content"
+        : "protections-not-blocking-tracking-content";
+    document.l10n.setAttributes(this.subView, l10nId);
+  }
+
+  _isListed(actions) {
+    if (!super._isListed(actions)) {
+      return false;
+    }
+
+    // Because we might use different lists for annotation vs. blocking, we
+    // need to make sure that this is a tracker that we would actually have blocked
+    // before showing it to the user.
+    return !(
+      this.annotationsLevel2Enabled &&
+      !this.trackingProtectionLevel2Enabled &&
+      actions.some(
+        ([state]) =>
+          (state &
+            Ci.nsIWebProgressListener.STATE_LOADED_LEVEL_2_TRACKING_CONTENT) !=
           0
+      )
+    );
+  }
+})();
+
+let ThirdPartyCookies = new (class extends ProtectionCategory {
+  iconSrc = "chrome://browser/skin/controlcenter/3rdpartycookies.svg";
+  l10nKeys = {
+    content: "cross-site-tracking-cookies",
+    general: "tracking-cookies",
+    title: {
+      blocking: "protections-blocking-cookies-third-party",
+      "not-blocking": "protections-not-blocking-cookies-third-party",
+    },
+  };
+
+  constructor() {
+    super(
+      "cookies",
+      {
+        // This would normally expect a boolean pref. However, this category
+        // overwrites the enabled getter for custom handling of cookie behavior
+        // states.
+        prefEnabled: "network.cookie.cookieBehavior",
+      },
+      {
+        // ThirdPartyCookies implements custom flag processing.
+        allow: null,
+        shim: null,
+        load: null,
+        block: null,
+      }
+    );
+
+    ChromeUtils.defineLazyGetter(this, "categoryLabel", () =>
+      document.getElementById("protections-popup-cookies-category-label")
+    );
+
+    this.prefEnabledValues = [
+      // These values match the ones exposed under the Content Blocking section
+      // of the Preferences UI.
+      Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN, // Block all third-party cookies
+      Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER, // Block third-party cookies from trackers
+      Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN, // Partition all third-party cookies
+      Ci.nsICookieService.BEHAVIOR_REJECT, // Block all cookies
+    ];
+
+    XPCOMUtils.defineLazyPreferenceGetter(
+      this,
+      "behaviorPref",
+      this.prefEnabled,
+      Ci.nsICookieService.BEHAVIOR_ACCEPT,
+      this.updateCategoryItem.bind(this)
+    );
+  }
+
+  isBlocking(state) {
+    return (
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_TRACKER) != 0 ||
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_SOCIALTRACKER) !=
+        0 ||
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_ALL) != 0 ||
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_BY_PERMISSION) !=
+        0 ||
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_BLOCKED_FOREIGN) != 0 ||
+      (state & Ci.nsIWebProgressListener.STATE_COOKIES_PARTITIONED_TRACKER) != 0
+    );
+  }
+
+  isDetected(state) {
+    if (this.isBlocking(state)) {
+      return true;
+    }
+
+    if (
+      [
+        Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
+        Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER,
+        Ci.nsICookieService.BEHAVIOR_ACCEPT,
+      ].includes(this.behaviorPref)
+    ) {
+      return (
+        (state & Ci.nsIWebProgressListener.STATE_COOKIES_LOADED_TRACKER) != 0 ||
+        (SocialTracking.enabled &&
+          (state &
+            Ci.nsIWebProgressListener.STATE_COOKIES_LOADED_SOCIALTRACKER) !=
+            0)
       );
     }
 
-    isDetected(state) {
-      if (this.isBlocking(state)) {
-        return true;
-      }
+    // We don't have specific flags for the other cookie behaviors so just
+    // fall back to STATE_COOKIES_LOADED.
+    return (state & Ci.nsIWebProgressListener.STATE_COOKIES_LOADED) != 0;
+  }
 
-      if (
-        [
-          Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
-          Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER,
-          Ci.nsICookieService.BEHAVIOR_ACCEPT,
-        ].includes(this.behaviorPref)
-      ) {
-        return (
-          (state & Ci.nsIWebProgressListener.STATE_COOKIES_LOADED_TRACKER) !=
-            0 ||
-          (SocialTracking.enabled &&
-            (state &
-              Ci.nsIWebProgressListener.STATE_COOKIES_LOADED_SOCIALTRACKER) !=
-              0)
-        );
-      }
-
-      // We don't have specific flags for the other cookie behaviors so just
-      // fall back to STATE_COOKIES_LOADED.
-      return (state & Ci.nsIWebProgressListener.STATE_COOKIES_LOADED) != 0;
+  updateCategoryItem() {
+    if (!super.updateCategoryItem()) {
+      return;
     }
 
-    updateCategoryItem() {
-      if (!super.updateCategoryItem()) {
-        return;
-      }
-
-      let l10nId;
-      if (!this.enabled) {
-        l10nId = "content-blocking-cookies-blocking-trackers-label";
-      } else {
-        switch (this.behaviorPref) {
-          case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
-            l10nId = "content-blocking-cookies-blocking-third-party-label";
-            break;
-          case Ci.nsICookieService.BEHAVIOR_REJECT:
-            l10nId = "content-blocking-cookies-blocking-all-label";
-            break;
-          case Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN:
-            l10nId = "content-blocking-cookies-blocking-unvisited-label";
-            break;
-          case Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER:
-          case Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN:
-            l10nId = "content-blocking-cookies-blocking-trackers-label";
-            break;
-          default:
-            console.error(
-              `Error: Unknown cookieBehavior pref observed: ${this.behaviorPref}`
-            );
-            this.categoryLabel.removeAttribute("data-l10n-id");
-            this.categoryLabel.textContent = "";
-            return;
-        }
-      }
-      document.l10n.setAttributes(this.categoryLabel, l10nId);
-    }
-
-    get enabled() {
-      return this.prefEnabledValues.includes(this.behaviorPref);
-    }
-
-    _generateSubViewListItems(logs) {
-      logs ??= [JSON.parse(gBrowser.selectedBrowser.getContentBlockingLog())];
-      let fragment = document.createDocumentFragment();
-
-      // A cookie origin may be blocked on several pages of the same site; group
-      // by origin so it is listed once, with a count of the pages it appeared
-      // on.
-      let grouped = new Map();
-      for (let log of logs) {
-        let categories = this._processContentBlockingLog(log);
-        for (let category of this._categoryNames()) {
-          for (let info of categories[category]) {
-            let entry = grouped.get(info.origin);
-            if (entry) {
-              entry.count++;
-            } else {
-              grouped.set(info.origin, { info, count: 1 });
-            }
-          }
-        }
-      }
-
-      for (let { info, count } of grouped.values()) {
-        fragment.appendChild(this._createCookieListItem(info, count));
-      }
-      return { items: fragment };
-    }
-
-    getBlockerCount(logs) {
-      logs ??= [JSON.parse(gBrowser.selectedBrowser.getContentBlockingLog())];
-      let count = 0;
-      for (let log of logs) {
-        let categories = this._processContentBlockingLog(log);
-        for (let category of this._categoryNames()) {
-          count += categories[category].length;
-        }
-      }
-      return count;
-    }
-
-    _categoryNames() {
-      let categoryNames = ["trackers"];
-      switch (this.behaviorPref) {
-        case Ci.nsICookieService.BEHAVIOR_REJECT:
-          categoryNames.push("firstParty");
-        // eslint-disable-next-line no-fallthrough
-        case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
-          categoryNames.push("thirdParty");
-      }
-      return categoryNames;
-    }
-
-    updateSubView() {
-      let contentBlockingLog = gBrowser.selectedBrowser.getContentBlockingLog();
-      contentBlockingLog = JSON.parse(contentBlockingLog);
-
-      let categories = this._processContentBlockingLog(contentBlockingLog);
-
-      this.subViewList.textContent = "";
-
-      for (let category of this._categoryNames()) {
-        let itemsToShow = categories[category];
-
-        if (!itemsToShow.length) {
-          continue;
-        }
-
-        let box = document.createXULElement("vbox");
-        box.className = "protections-popup-cookiesView-list-section";
-        let label = document.createXULElement("label");
-        label.className = "protections-popup-cookiesView-list-header";
-        let l10nId;
-        switch (category) {
-          case "trackers":
-            l10nId = "content-blocking-cookies-view-trackers-label";
-            break;
-          case "firstParty":
-            l10nId = "content-blocking-cookies-view-first-party-label";
-            break;
-          case "thirdParty":
-            l10nId = "content-blocking-cookies-view-third-party-label";
-            break;
-        }
-        if (l10nId) {
-          document.l10n.setAttributes(label, l10nId);
-        }
-        box.appendChild(label);
-
-        for (let info of itemsToShow) {
-          box.appendChild(this._createCookieListItem(info));
-        }
-
-        this.subViewList.appendChild(box);
-      }
-
-      this.subViewHeading.hidden = false;
-      if (!this.enabled) {
-        document.l10n.setAttributes(
-          this.subView,
-          "protections-not-blocking-cross-site-tracking-cookies"
-        );
-        return;
-      }
-
-      let l10nId = this.subViewTitleL10nId(!gProtectionsHandler.hasException);
-      if (!l10nId) {
-        return;
-      }
-
+    let l10nId;
+    if (!this.enabled) {
+      l10nId = "content-blocking-cookies-blocking-trackers-label";
+    } else {
       switch (this.behaviorPref) {
         case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
-          this.subViewHeading.hidden = true;
-          if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
-            this.subViewHeading.nextSibling.hidden = true;
-          }
+          l10nId = "content-blocking-cookies-blocking-third-party-label";
           break;
         case Ci.nsICookieService.BEHAVIOR_REJECT:
-          this.subViewHeading.hidden = true;
-          if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
-            this.subViewHeading.nextSibling.hidden = true;
-          }
+          l10nId = "content-blocking-cookies-blocking-all-label";
           break;
         case Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN:
-          this.subViewHeading.hidden = true;
-          if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
-            this.subViewHeading.nextSibling.hidden = true;
-          }
+          l10nId = "content-blocking-cookies-blocking-unvisited-label";
           break;
-      }
-
-      document.l10n.setAttributes(this.subView, l10nId);
-    }
-
-    /**
-     * The title depends on which cookies the user chose to block, not only on
-     * whether they are being blocked.
-     *
-     * @param {boolean} blocking - Whether the category is blocking.
-     * @returns {?string} - The l10n id of the title, null for an unknown
-     *   cookie behavior.
-     */
-    subViewTitleL10nId(blocking) {
-      switch (this.behaviorPref) {
-        case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
-          return blocking
-            ? "protections-blocking-cookies-third-party"
-            : "protections-not-blocking-cookies-third-party";
-        case Ci.nsICookieService.BEHAVIOR_REJECT:
-          return blocking
-            ? "protections-blocking-cookies-all"
-            : "protections-not-blocking-cookies-all";
-        case Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN:
-          return "protections-blocking-cookies-unvisited";
         case Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER:
         case Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN:
-          return blocking
-            ? "protections-blocking-cookies-trackers"
-            : "protections-not-blocking-cross-site-tracking-cookies";
-        case Ci.nsICookieService.BEHAVIOR_ACCEPT:
-          return "protections-not-blocking-cross-site-tracking-cookies";
+          l10nId = "content-blocking-cookies-blocking-trackers-label";
+          break;
+        default:
+          console.error(
+            `Error: Unknown cookieBehavior pref observed: ${this.behaviorPref}`
+          );
+          this.categoryLabel.removeAttribute("data-l10n-id");
+          this.categoryLabel.textContent = "";
+          return;
       }
-      console.error(
-        `Error: Unknown cookieBehavior pref when updating subview: ${this.behaviorPref}`
-      );
-      return null;
     }
+    document.l10n.setAttributes(this.categoryLabel, l10nId);
+  }
 
-    _getExceptionState(origin) {
-      let thirdPartyStorage = Services.perms.testPermissionFromPrincipal(
-        gBrowser.contentPrincipal,
-        "3rdPartyStorage^" + origin
-      );
+  get enabled() {
+    return this.prefEnabledValues.includes(this.behaviorPref);
+  }
 
-      if (thirdPartyStorage != Services.perms.UNKNOWN_ACTION) {
-        return thirdPartyStorage;
-      }
+  _generateSubViewListItems(logs) {
+    logs ??= [JSON.parse(gBrowser.selectedBrowser.getContentBlockingLog())];
+    let fragment = document.createDocumentFragment();
 
-      let principal =
-        Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
-      // Cookie exceptions get "inherited" from parent- to sub-domain, so we need to
-      // make sure to include parent domains in the permission check for "cookie".
-      return Services.perms.testPermissionFromPrincipal(principal, "cookie");
-    }
-
-    _clearException(origin) {
-      for (let perm of Services.perms.getAllForPrincipal(
-        gBrowser.contentPrincipal
-      )) {
-        if (perm.type == "3rdPartyStorage^" + origin) {
-          Services.perms.removePermission(perm);
-        }
-      }
-
-      // OAs don't matter here, so we can just use the hostname.
-      let host = Services.io.newURI(origin).host;
-
-      // Cookie exceptions get "inherited" from parent- to sub-domain, so we need to
-      // clear any cookie permissions from parent domains as well.
-      for (let perm of Services.perms.all) {
-        if (
-          perm.type == "cookie" &&
-          Services.eTLD.hasRootDomain(host, perm.principal.host)
-        ) {
-          Services.perms.removePermission(perm);
+    // A cookie origin may be blocked on several pages of the same site; group
+    // by origin so it is listed once, with a count of the pages it appeared
+    // on.
+    let grouped = new Map();
+    for (let log of logs) {
+      let categories = this._processContentBlockingLog(log);
+      for (let category of this._categoryNames()) {
+        for (let info of categories[category]) {
+          let entry = grouped.get(info.origin);
+          if (entry) {
+            entry.count++;
+          } else {
+            grouped.set(info.origin, { info, count: 1 });
+          }
         }
       }
     }
 
-    // Transforms and filters cookie entries in the content blocking log
-    // so that we can categorize and display them in the UI.
-    _processContentBlockingLog(log) {
-      let newLog = {
-        firstParty: [],
-        trackers: [],
-        thirdParty: [],
+    for (let { info, count } of grouped.values()) {
+      fragment.appendChild(this._createCookieListItem(info, count));
+    }
+    return { items: fragment };
+  }
+
+  getBlockerCount(logs) {
+    logs ??= [JSON.parse(gBrowser.selectedBrowser.getContentBlockingLog())];
+    let count = 0;
+    for (let log of logs) {
+      let categories = this._processContentBlockingLog(log);
+      for (let category of this._categoryNames()) {
+        count += categories[category].length;
+      }
+    }
+    return count;
+  }
+
+  _categoryNames() {
+    let categoryNames = ["trackers"];
+    switch (this.behaviorPref) {
+      case Ci.nsICookieService.BEHAVIOR_REJECT:
+        categoryNames.push("firstParty");
+      // eslint-disable-next-line no-fallthrough
+      case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
+        categoryNames.push("thirdParty");
+    }
+    return categoryNames;
+  }
+
+  updateSubView() {
+    let contentBlockingLog = gBrowser.selectedBrowser.getContentBlockingLog();
+    contentBlockingLog = JSON.parse(contentBlockingLog);
+
+    let categories = this._processContentBlockingLog(contentBlockingLog);
+
+    this.subViewList.textContent = "";
+
+    for (let category of this._categoryNames()) {
+      let itemsToShow = categories[category];
+
+      if (!itemsToShow.length) {
+        continue;
+      }
+
+      let box = document.createXULElement("vbox");
+      box.className = "protections-popup-cookiesView-list-section";
+      let label = document.createXULElement("label");
+      label.className = "protections-popup-cookiesView-list-header";
+      let l10nId;
+      switch (category) {
+        case "trackers":
+          l10nId = "content-blocking-cookies-view-trackers-label";
+          break;
+        case "firstParty":
+          l10nId = "content-blocking-cookies-view-first-party-label";
+          break;
+        case "thirdParty":
+          l10nId = "content-blocking-cookies-view-third-party-label";
+          break;
+      }
+      if (l10nId) {
+        document.l10n.setAttributes(label, l10nId);
+      }
+      box.appendChild(label);
+
+      for (let info of itemsToShow) {
+        box.appendChild(this._createCookieListItem(info));
+      }
+
+      this.subViewList.appendChild(box);
+    }
+
+    this.subViewHeading.hidden = false;
+    if (!this.enabled) {
+      document.l10n.setAttributes(
+        this.subView,
+        "protections-not-blocking-cross-site-tracking-cookies"
+      );
+      return;
+    }
+
+    let l10nId = this.subViewTitleL10nId(!gProtectionsHandler.hasException);
+    if (!l10nId) {
+      return;
+    }
+
+    switch (this.behaviorPref) {
+      case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
+        this.subViewHeading.hidden = true;
+        if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
+          this.subViewHeading.nextSibling.hidden = true;
+        }
+        break;
+      case Ci.nsICookieService.BEHAVIOR_REJECT:
+        this.subViewHeading.hidden = true;
+        if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
+          this.subViewHeading.nextSibling.hidden = true;
+        }
+        break;
+      case Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN:
+        this.subViewHeading.hidden = true;
+        if (this.subViewHeading.nextSibling.nodeName == "toolbarseparator") {
+          this.subViewHeading.nextSibling.hidden = true;
+        }
+        break;
+    }
+
+    document.l10n.setAttributes(this.subView, l10nId);
+  }
+
+  /**
+   * The title depends on which cookies the user chose to block, not only on
+   * whether they are being blocked.
+   *
+   * @param {boolean} blocking - Whether the category is blocking.
+   * @returns {?string} - The l10n id of the title, null for an unknown
+   *   cookie behavior.
+   */
+  subViewTitleL10nId(blocking) {
+    switch (this.behaviorPref) {
+      case Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN:
+        return blocking
+          ? "protections-blocking-cookies-third-party"
+          : "protections-not-blocking-cookies-third-party";
+      case Ci.nsICookieService.BEHAVIOR_REJECT:
+        return blocking
+          ? "protections-blocking-cookies-all"
+          : "protections-not-blocking-cookies-all";
+      case Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN:
+        return "protections-blocking-cookies-unvisited";
+      case Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER:
+      case Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN:
+        return blocking
+          ? "protections-blocking-cookies-trackers"
+          : "protections-not-blocking-cross-site-tracking-cookies";
+      case Ci.nsICookieService.BEHAVIOR_ACCEPT:
+        return "protections-not-blocking-cross-site-tracking-cookies";
+    }
+    console.error(
+      `Error: Unknown cookieBehavior pref when updating subview: ${this.behaviorPref}`
+    );
+    return null;
+  }
+
+  _getExceptionState(origin) {
+    let thirdPartyStorage = Services.perms.testPermissionFromPrincipal(
+      gBrowser.contentPrincipal,
+      "3rdPartyStorage^" + origin
+    );
+
+    if (thirdPartyStorage != Services.perms.UNKNOWN_ACTION) {
+      return thirdPartyStorage;
+    }
+
+    let principal =
+      Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
+    // Cookie exceptions get "inherited" from parent- to sub-domain, so we need to
+    // make sure to include parent domains in the permission check for "cookie".
+    return Services.perms.testPermissionFromPrincipal(principal, "cookie");
+  }
+
+  _clearException(origin) {
+    for (let perm of Services.perms.getAllForPrincipal(
+      gBrowser.contentPrincipal
+    )) {
+      if (perm.type == "3rdPartyStorage^" + origin) {
+        Services.perms.removePermission(perm);
+      }
+    }
+
+    // OAs don't matter here, so we can just use the hostname.
+    let host = Services.io.newURI(origin).host;
+
+    // Cookie exceptions get "inherited" from parent- to sub-domain, so we need to
+    // clear any cookie permissions from parent domains as well.
+    for (let perm of Services.perms.all) {
+      if (
+        perm.type == "cookie" &&
+        Services.eTLD.hasRootDomain(host, perm.principal.host)
+      ) {
+        Services.perms.removePermission(perm);
+      }
+    }
+  }
+
+  // Transforms and filters cookie entries in the content blocking log
+  // so that we can categorize and display them in the UI.
+  _processContentBlockingLog(log) {
+    let newLog = {
+      firstParty: [],
+      trackers: [],
+      thirdParty: [],
+    };
+
+    let firstPartyDomain = null;
+    try {
+      firstPartyDomain = Services.eTLD.getBaseDomain(gBrowser.currentURI);
+    } catch (e) {
+      // There are nasty edge cases here where someone is trying to set a cookie
+      // on a public suffix or an IP address. Just categorize those as third party...
+      if (
+        e.result != Cr.NS_ERROR_HOST_IS_IP_ADDRESS &&
+        e.result != Cr.NS_ERROR_INSUFFICIENT_DOMAIN_LEVELS
+      ) {
+        throw e;
+      }
+    }
+
+    for (let [origin, actions] of Object.entries(log)) {
+      if (!origin.startsWith("http")) {
+        continue;
+      }
+
+      let info = {
+        origin,
+        isAllowed: true,
+        exceptionState: this._getExceptionState(origin),
       };
+      let hasCookie = false;
+      let isTracker = false;
 
-      let firstPartyDomain = null;
+      // Extract information from the states entries in the content blocking log.
+      // Each state will contain a single state flag from nsIWebProgressListener.
+      // Note that we are using the same helper functions that are applied to the
+      // bit map passed to onSecurityChange (which contains multiple states), thus
+      // not checking exact equality, just presence of bits.
+      for (let [state, blocked] of actions) {
+        if (this.isDetected(state)) {
+          hasCookie = true;
+        }
+        if (TrackingProtection.isAllowing(state)) {
+          isTracker = true;
+        }
+        // blocked tells us whether the resource was actually blocked
+        // (which it may not be in case of an exception).
+        if (this.isBlocking(state)) {
+          info.isAllowed = !blocked;
+        }
+      }
+
+      if (!hasCookie) {
+        continue;
+      }
+
+      let isFirstParty = false;
       try {
-        firstPartyDomain = Services.eTLD.getBaseDomain(gBrowser.currentURI);
+        let uri = Services.io.newURI(origin);
+        isFirstParty = Services.eTLD.getBaseDomain(uri) == firstPartyDomain;
       } catch (e) {
-        // There are nasty edge cases here where someone is trying to set a cookie
-        // on a public suffix or an IP address. Just categorize those as third party...
         if (
           e.result != Cr.NS_ERROR_HOST_IS_IP_ADDRESS &&
           e.result != Cr.NS_ERROR_INSUFFICIENT_DOMAIN_LEVELS
@@ -1113,129 +1149,80 @@ let ThirdPartyCookies =
         }
       }
 
-      for (let [origin, actions] of Object.entries(log)) {
-        if (!origin.startsWith("http")) {
-          continue;
-        }
-
-        let info = {
-          origin,
-          isAllowed: true,
-          exceptionState: this._getExceptionState(origin),
-        };
-        let hasCookie = false;
-        let isTracker = false;
-
-        // Extract information from the states entries in the content blocking log.
-        // Each state will contain a single state flag from nsIWebProgressListener.
-        // Note that we are using the same helper functions that are applied to the
-        // bit map passed to onSecurityChange (which contains multiple states), thus
-        // not checking exact equality, just presence of bits.
-        for (let [state, blocked] of actions) {
-          if (this.isDetected(state)) {
-            hasCookie = true;
-          }
-          if (TrackingProtection.isAllowing(state)) {
-            isTracker = true;
-          }
-          // blocked tells us whether the resource was actually blocked
-          // (which it may not be in case of an exception).
-          if (this.isBlocking(state)) {
-            info.isAllowed = !blocked;
-          }
-        }
-
-        if (!hasCookie) {
-          continue;
-        }
-
-        let isFirstParty = false;
-        try {
-          let uri = Services.io.newURI(origin);
-          isFirstParty = Services.eTLD.getBaseDomain(uri) == firstPartyDomain;
-        } catch (e) {
-          if (
-            e.result != Cr.NS_ERROR_HOST_IS_IP_ADDRESS &&
-            e.result != Cr.NS_ERROR_INSUFFICIENT_DOMAIN_LEVELS
-          ) {
-            throw e;
-          }
-        }
-
-        if (isFirstParty) {
-          newLog.firstParty.push(info);
-        } else if (isTracker) {
-          newLog.trackers.push(info);
-        } else {
-          newLog.thirdParty.push(info);
-        }
+      if (isFirstParty) {
+        newLog.firstParty.push(info);
+      } else if (isTracker) {
+        newLog.trackers.push(info);
+      } else {
+        newLog.thirdParty.push(info);
       }
-
-      return newLog;
     }
 
-    _createCookieListItem({ origin, isAllowed, exceptionState }, count = 1) {
-      let listItem = document.createElementNS(
-        "http://www.w3.org/1999/xhtml",
-        "div"
+    return newLog;
+  }
+
+  _createCookieListItem({ origin, isAllowed, exceptionState }, count = 1) {
+    let listItem = document.createElementNS(
+      "http://www.w3.org/1999/xhtml",
+      "div"
+    );
+    listItem.className = "protections-popup-list-item";
+    // Repeat the origin in the tooltip in case it's too long
+    // and overflows in our panel.
+    listItem.tooltipText = origin;
+
+    let label = document.createXULElement("label");
+    label.value = origin;
+    label.className = "protections-popup-list-host-label";
+    label.setAttribute("crop", "end");
+    listItem.append(label);
+
+    if (count > 1) {
+      listItem.classList.add("protections-popup-list-item-with-count");
+      listItem.append(this._getCountLabel(count));
+    }
+
+    if (
+      (isAllowed && exceptionState == Services.perms.ALLOW_ACTION) ||
+      (!isAllowed && exceptionState == Services.perms.DENY_ACTION)
+    ) {
+      listItem.classList.add("protections-popup-list-item-with-state");
+
+      let stateLabel = document.createXULElement("label");
+      stateLabel.className = "protections-popup-list-state-label";
+      let l10nId;
+      if (isAllowed) {
+        l10nId = "content-blocking-cookies-view-allowed-label";
+        listItem.classList.toggle("allowed", true);
+      } else {
+        l10nId = "content-blocking-cookies-view-blocked-label";
+      }
+      document.l10n.setAttributes(stateLabel, l10nId);
+
+      let removeException = document.createXULElement("button");
+      removeException.className = "permission-popup-permission-remove-button";
+      document.l10n.setAttributes(
+        removeException,
+        "content-blocking-cookies-view-remove-button",
+        { domain: origin }
       );
-      listItem.className = "protections-popup-list-item";
-      // Repeat the origin in the tooltip in case it's too long
-      // and overflows in our panel.
-      listItem.tooltipText = origin;
+      removeException.appendChild(stateLabel);
 
-      let label = document.createXULElement("label");
-      label.value = origin;
-      label.className = "protections-popup-list-host-label";
-      label.setAttribute("crop", "end");
-      listItem.append(label);
-
-      if (count > 1) {
-        listItem.classList.add("protections-popup-list-item-with-count");
-        listItem.append(this._getCountLabel(count));
-      }
-
-      if (
-        (isAllowed && exceptionState == Services.perms.ALLOW_ACTION) ||
-        (!isAllowed && exceptionState == Services.perms.DENY_ACTION)
-      ) {
-        listItem.classList.add("protections-popup-list-item-with-state");
-
-        let stateLabel = document.createXULElement("label");
-        stateLabel.className = "protections-popup-list-state-label";
-        let l10nId;
-        if (isAllowed) {
-          l10nId = "content-blocking-cookies-view-allowed-label";
-          listItem.classList.toggle("allowed", true);
-        } else {
-          l10nId = "content-blocking-cookies-view-blocked-label";
-        }
-        document.l10n.setAttributes(stateLabel, l10nId);
-
-        let removeException = document.createXULElement("button");
-        removeException.className = "permission-popup-permission-remove-button";
-        document.l10n.setAttributes(
-          removeException,
-          "content-blocking-cookies-view-remove-button",
-          { domain: origin }
-        );
-        removeException.appendChild(stateLabel);
-
-        removeException.addEventListener(
-          "click",
-          () => {
-            this._clearException(origin);
-            removeException.remove();
-            listItem.classList.toggle("allowed", !isAllowed);
-          },
-          { once: true }
-        );
-        listItem.append(removeException);
-      }
-
-      return listItem;
+      removeException.addEventListener(
+        "click",
+        () => {
+          this._clearException(origin);
+          removeException.remove();
+          listItem.classList.toggle("allowed", !isAllowed);
+        },
+        { once: true }
+      );
+      listItem.append(removeException);
     }
-  })();
+
+    return listItem;
+  }
+})();
 
 let SocialTracking =
   new (class SocialTrackingProtection extends ProtectionCategory {

@@ -177,7 +177,7 @@ class PageDataCache {
  *   the format defined by the schemas at `browser/components/pagedata/schemas`.
  */
 
-export const PageDataService = new (class PageDataService extends EventEmitter {
+export const PageDataService = new (class extends EventEmitter {
   /**
    * Caches page data discovered from browsers.
    *

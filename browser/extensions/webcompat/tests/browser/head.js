@@ -48,7 +48,7 @@ const { UrlClassifierTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/UrlClassifierTestUtils.sys.mjs"
 );
 
-const WebCompatExtension = new (class WebCompatExtension {
+const WebCompatExtension = new (class {
   constructor() {
     const { extension } = WebExtensionPolicy.getByID("webcompat@mozilla.org");
     this.extension = extension;
