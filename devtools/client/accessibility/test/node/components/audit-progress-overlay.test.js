@@ -24,6 +24,12 @@ const {
 
 const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
 const LocalizationProvider = createFactory(FluentReact.LocalizationProvider);
+const {
+  ReactLocalization,
+} = require("resource://devtools/client/shared/fluent-l10n/fluent-l10n.js");
+const {
+  createSourceReactLocalization,
+} = require("resource://devtools/client/shared/test-helpers/jest-fixtures/Localization.js");
 
 const ConnectedAuditProgressOverlayClass = require("resource://devtools/client/accessibility/components/AuditProgressOverlay.js");
 const AuditProgressOverlayClass =
@@ -34,7 +40,10 @@ function testTextProgressBar(store, expectedLocalizedStringId) {
   const wrapper = mount(
     Provider(
       { store },
-      LocalizationProvider({ bundles: [] }, AuditProgressOverlay())
+      LocalizationProvider(
+        { l10n: new ReactLocalization([]) },
+        AuditProgressOverlay()
+      )
     )
   );
   expect(wrapper.html()).toMatchSnapshot();
@@ -66,7 +75,10 @@ describe("AuditProgressOverlay component:", () => {
     const wrapper = mount(
       Provider(
         { store },
-        LocalizationProvider({ bundles: [] }, AuditProgressOverlay())
+        LocalizationProvider(
+          { l10n: new ReactLocalization([]) },
+          AuditProgressOverlay()
+        )
       )
     );
     expect(wrapper.html()).toMatchSnapshot();
@@ -94,7 +106,10 @@ describe("AuditProgressOverlay component:", () => {
     const wrapper = mount(
       Provider(
         { store },
-        LocalizationProvider({ bundles: [] }, AuditProgressOverlay())
+        LocalizationProvider(
+          { l10n: new ReactLocalization([]) },
+          AuditProgressOverlay()
+        )
       )
     );
     expect(wrapper.html()).toMatchSnapshot();
@@ -109,7 +124,7 @@ describe("AuditProgressOverlay component:", () => {
 
     const localized = overlayContainer.childAt(0);
     expect(localized.prop("id")).toBe("accessibility-progress-progressbar");
-    expect(localized.prop("$nodeCount")).toBe(5);
+    expect(localized.prop("vars")).toEqual({ nodeCount: 5 });
     expect(overlayContainer.childAt(1).type()).toBe("progress");
 
     testProgress(wrapper, 0);
@@ -144,5 +159,31 @@ describe("AuditProgressOverlay component:", () => {
     });
 
     testTextProgressBar(store, "accessibility-progress-finishing");
+  });
+
+  it("renders the localized node count", () => {
+    const l10n = createSourceReactLocalization(require("@fluent/bundle"), [
+      "devtools/client/accessibility.ftl",
+    ]);
+    for (const [total, expected] of [
+      [1, "Checking 1 node"],
+      [5, "Checking 5 nodes"],
+    ]) {
+      const store = setupStore({
+        preloadedState: {
+          audit: {
+            auditing: [AUDIT_TYPE.CONTRAST],
+            progress: { total, percentage: 0 },
+          },
+        },
+      });
+      const wrapper = mount(
+        Provider(
+          { store },
+          LocalizationProvider({ l10n }, AuditProgressOverlay())
+        )
+      );
+      expect(wrapper.find("#audit-progress-container").text()).toBe(expected);
+    }
   });
 });
