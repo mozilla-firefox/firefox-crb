@@ -315,8 +315,9 @@ struct BaseCompiler final {
   // Per-callee stubs, each a single indirect jump through the jump table.
   // Direct call sites call these, so that a callee's indirect branch lives at
   // one hot site instead of at every call site.  A null value means the callee
-  // has been called once so far, without a stub.
-  HashMap<uint32_t, Label*, DefaultHasher<uint32_t>, SystemAllocPolicy>
+  // has been called once so far, without a stub.  Allocated from the
+  // compilation's LifoAlloc, to avoid a malloc and free for every function.
+  HashMap<uint32_t, Label*, DefaultHasher<uint32_t>, jit::JitAllocPolicy>
       callStubs_;
 
   // The stack maps for this compilation.
