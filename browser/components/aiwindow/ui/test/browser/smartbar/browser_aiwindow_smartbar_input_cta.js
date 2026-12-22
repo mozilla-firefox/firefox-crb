@@ -294,7 +294,7 @@ describe("Smartbar input CTA", () => {
     });
   });
 
-  describe("with a picked engine that is then removed", () => {
+  describe("with an installed search engine", () => {
     const engineName = "AIWindowFallbackTest";
     let searchExtension;
     let engineId;
@@ -321,7 +321,34 @@ describe("Smartbar input CTA", () => {
       searchExtension = null;
     });
 
-    it("searches with the default engine", async () => {
+    it("searches with the picked engine and keeps the default engine", async () => {
+      const defaultEngineId = SearchService.defaultEngine.id;
+      await stubOpenSERP(browser);
+      await typeInSmartbar(browser, "kangaroo");
+
+      await selectSmartbarSearchEngine(browser, engineName);
+      await waitForSmartbarAction(browser, "search");
+      await submitSmartbar(browser, { action: null });
+
+      const searchResult = await getStubOpenSERPResult(browser);
+      Assert.equal(
+        searchResult.engineId,
+        engineId,
+        "The search goes to the engine picked from Search with"
+      );
+      Assert.equal(
+        searchResult.terms,
+        "kangaroo",
+        "The picked engine is given the typed query"
+      );
+      Assert.equal(
+        SearchService.defaultEngine.id,
+        defaultEngineId,
+        "Picking an engine for one search leaves the default engine unchanged"
+      );
+    });
+
+    it("searches with the default engine once the picked engine is removed", async () => {
       await stubOpenSERP(browser);
       await typeInSmartbar(browser, "kittens playing");
       await TestUtils.waitForCondition(
