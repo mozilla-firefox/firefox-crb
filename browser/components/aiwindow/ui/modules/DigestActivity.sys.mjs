@@ -4,22 +4,103 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  DIGEST_SCHEDULE_TYPE:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestManager:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs",
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
 export const DIGEST_HIGHLIGHT_DURATION_MS = 20 * 60 * 1000;
 export const DIGEST_HIGHLIGHT_CLEARED = "smartwindow-digest-highlight-cleared";
 export const DIGEST_DISMISSED = "smartwindow-digest-dismissed";
 export const DIGEST_ENABLED = "smartwindow-digest-enabled";
+export const DIGEST_CREATE_FAILED = "smartwindow-digest-create-failed";
+
+const PREF_DIGESTS = "browser.smartwindow.memories.dailyDigest.enabled";
+const PREF_MEMORIES_CONVERSATION =
+  "browser.smartwindow.memories.generateFromConversation";
+const PREF_MEMORIES_HISTORY =
+  "browser.smartwindow.memories.generateFromHistory";
 
 const _clearedHighlightDigestIds = new Set();
+const _unseenCreateFailures = [];
 const _enabledAtByDigestId = new Map();
+
+/**
+ * Whether opening a digest should start a new report: always for an on-demand
+ * digest, and for a scheduled one only if it has no finished report yet or an
+ * edit no finished report has used.
+ *
+ * @param {object} digest - A stored digest
+ * @returns {boolean}
+ */
+function needsNewReport(digest) {
+  const onDemand =
+    digest.schedule?.type === lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND;
+  const hasReport = digest.ai_tab_slug.some(({ ran_at }) => ran_at !== null);
+  return onDemand || digest.edited_at !== null || !hasReport;
+}
 
 export const DigestActivity = {
   DIGEST_HIGHLIGHT_CLEARED,
   DIGEST_DISMISSED,
   DIGEST_ENABLED,
+  DIGEST_CREATE_FAILED,
+
+  // Core handlers
+
+  /**
+   * Whether digests show: the digest pref is on and memories are on.
+   *
+   * @returns {boolean}
+   */
+  isEnabled() {
+    return (
+      Services.prefs.getBoolPref(PREF_DIGESTS, false) &&
+      (Services.prefs.getBoolPref(PREF_MEMORIES_CONVERSATION, false) ||
+        Services.prefs.getBoolPref(PREF_MEMORIES_HISTORY, false))
+    );
+  },
+
+  /**
+   * Builds the digest prompts and the "Create a digest" menu that start the
+   * full-page starter row.
+   *
+   * @returns {Promise<object[]>} Starters for each enabled digest, newest
+   *   first, then the menu when there are suggestions to list.
+   */
+  async getStarters() {
+    const digests = (await lazy.DigestManager.getEnabledDigests()).toSorted(
+      (a, b) => b.enabled_at - a.enabled_at
+    );
+    const starters = digests.map(digest => ({
+      type: "digest",
+      id: digest.id,
+      title: digest.title,
+      text: digest.title,
+      status: digest.status,
+      url: this.getReportURL(digest),
+      highlightExpiresAt: this.getHighlightExpiresAt(digest),
+    }));
+    const suggestions = await this.getCreateMenuSuggestions();
+    if (suggestions.length) {
+      starters.push({ type: "digest-create", suggestions });
+    }
+    return starters;
+  },
+
+  /**
+   * @param {object} digest - A stored digest
+   * @returns {string} The URL of the digest's latest report, or of the error
+   *   page if it has none.
+   */
+  getReportURL(digest) {
+    const slug = digest.ai_tab_slug.at(-1)?.slug ?? "error";
+    return lazy.AITab.buildViewerURL(slug);
+  },
 
   /**
    * Loads the suggestions the "Create a digest" menu lists: every suggested
@@ -32,6 +113,87 @@ export const DigestActivity = {
     const { other } = await lazy.DigestManager.getSuggestedDigests();
     return other;
   },
+
+  /**
+   * Observes digest changes made in any window. Each listener is called as an
+   * observer, with the digest's ID as its data.
+   *
+   * @param {object} listeners
+   * @param {Function} listeners.onEnabled - A digest was enabled.
+   * @param {Function} listeners.onDismissed - A digest was dismissed.
+   * @param {Function} listeners.onCreateFailed - A new digest's first report
+   *   failed.
+   */
+  addListeners({ onEnabled, onDismissed, onCreateFailed }) {
+    Services.obs.addObserver(onEnabled, DIGEST_ENABLED);
+    Services.obs.addObserver(onDismissed, DIGEST_DISMISSED);
+    Services.obs.addObserver(onCreateFailed, DIGEST_CREATE_FAILED);
+  },
+
+  /**
+   * Stops observing with the listeners given to addListeners.
+   *
+   * @param {object} listeners - The same listeners given to addListeners.
+   */
+  removeListeners(listeners) {
+    Services.obs.removeObserver(listeners.onEnabled, DIGEST_ENABLED);
+    Services.obs.removeObserver(listeners.onDismissed, DIGEST_DISMISSED);
+    Services.obs.removeObserver(listeners.onCreateFailed, DIGEST_CREATE_FAILED);
+  },
+
+  /**
+   * Starts a new report for a digest when it needs one, then opens the report
+   * its prompt or toast links to, in the current tab, a new tab or a new
+   * window, based on the click. A report already running for it is joined
+   * instead of starting another.
+   *
+   * @param {MouseEvent} event - The click or middle click on the link
+   * @param {string} digestId
+   */
+  async runDigestGeneration(event, digestId) {
+    event.preventDefault();
+    const link = event.currentTarget;
+    const where = lazy.BrowserUtils.whereToOpenLink(event);
+    try {
+      const digest = await lazy.DigestManager.getDigestById(digestId);
+      if (digest && needsNewReport(digest)) {
+        const report = lazy.DigestManager.refreshDigestReport(digestId);
+        followReport(digest, report).catch(error => {
+          console.error("Could not finish a digest report", error);
+        });
+      }
+    } catch (error) {
+      console.error("Could not start a digest report", error);
+    }
+    lazy.URILoadingHelper.openTrustedLinkIn(
+      link.documentGlobal.browsingContext.topChromeWindow,
+      link.href,
+      where
+    );
+  },
+
+  /**
+   * Shows a digest toast in `document`.
+   *
+   * @param {Document} document
+   * @param {object} properties - The toast's type, mode and digest.
+   */
+  showToast(document, properties) {
+    const toast = document.createElement("smartwindow-digest-toast");
+    Object.assign(toast, properties);
+    document.body.append(toast);
+  },
+
+  /**
+   * Removes a dismissed digest's pill from every window.
+   *
+   * @param {string} digestId
+   */
+  dismiss(digestId) {
+    Services.obs.notifyObservers(null, DIGEST_DISMISSED, digestId);
+  },
+
+  // Highlight
 
   /**
    * Starts a digest's highlight and tells every window the digest is enabled.
@@ -75,12 +237,48 @@ export const DigestActivity = {
     Services.obs.notifyObservers(null, DIGEST_HIGHLIGHT_CLEARED, digestId);
   },
 
+  // Error handling
+
   /**
-   * Removes a dismissed digest's pill from every window.
+   * The new digests whose first report failed since this was last asked, so a
+   * toast should say so.
    *
-   * @param {string} digestId
+   * @returns {object[]} The digests as they were before their first report.
    */
-  dismiss(digestId) {
-    Services.obs.notifyObservers(null, DIGEST_DISMISSED, digestId);
+  takeCreateFailures() {
+    return _unseenCreateFailures.splice(0);
+  },
+
+  /**
+   * Shows a toast in `document` for each new digest whose first report
+   * failed.
+   *
+   * @param {Document} document
+   */
+  showCreateFailures(document) {
+    for (const digest of this.takeCreateFailures()) {
+      this.showToast(document, { type: "error", mode: "default", digest });
+    }
   },
 };
+
+/**
+ * Waits for a digest's report. If the digest still has no report then, it goes
+ * back to the suggestions, and every window hears of it through
+ * DIGEST_CREATE_FAILED. The failure waits for takeCreateFailures.
+ *
+ * @param {object} digest - The digest before its report.
+ * @param {Promise} report - The report's run.
+ */
+async function followReport(digest, report) {
+  try {
+    await report;
+  } catch (error) {
+    console.error("Could not make a digest report", error);
+  }
+  if (!(await lazy.DigestManager.returnDigestToSuggestions(digest.id))) {
+    return;
+  }
+  _unseenCreateFailures.push(digest);
+  Services.obs.notifyObservers(null, DIGEST_CREATE_FAILED, digest.id);
+}

@@ -99,6 +99,7 @@ describe("DigestStore", () => {
         last_read_time: 2500,
         next_run_time: 3000,
         enabled_at: 1500,
+        edited_at: 1200,
       });
       await IOUtils.writeJSON(
         path,
@@ -108,7 +109,7 @@ describe("DigestStore", () => {
       Assert.deepEqual(
         await store.getDigests(),
         [allNull, allSet],
-        "ai_tab_slug, schedule, length, best_suggestion, last_run_time, last_read_time, next_run_time, and enabled_at load unchanged whether empty, null, or set"
+        "ai_tab_slug, schedule, length, best_suggestion, last_run_time, last_read_time, next_run_time, enabled_at, and edited_at load unchanged whether empty, null, or set"
       );
     });
 
@@ -336,6 +337,7 @@ describe("DigestStore", () => {
           last_read_time: null,
           next_run_time: null,
           enabled_at: null,
+          edited_at: null,
           created_at: digest.created_at,
           updated_at: digest.created_at,
         },
@@ -440,6 +442,8 @@ describe("DigestStore", () => {
         { enabled_at: -1 },
         { enabled_at: "1000" },
         { enabled_at: undefined },
+        { edited_at: -1 },
+        { edited_at: "1000" },
         { created_at: null },
         { updated_at: Infinity },
         { unknown: true },
@@ -1560,6 +1564,7 @@ describe("DigestStore", () => {
         { last_read_time: "1000" },
         { next_run_time: "1000" },
         { enabled_at: "1000" },
+        { edited_at: "1000" },
         { created_at: 1.5 },
         { updated_at: null },
       ];
@@ -1773,6 +1778,7 @@ function makeDigest(overrides = {}) {
     last_read_time: null,
     next_run_time: 1000,
     enabled_at: 500,
+    edited_at: null,
     created_at: 500,
     updated_at: 500,
     ...overrides,

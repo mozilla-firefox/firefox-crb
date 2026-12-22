@@ -384,15 +384,18 @@
   opacity: 0;
 }
 
-.sw-prompt-button.has-interacted:not(:hover, :focus, :active)::part(button)::after {
+.sw-prompt-button.has-interacted:not(:hover, :focus, :active)::part(button)::after,
+.sw-prompt-link.has-interacted:not(:hover, :focus, :active)::after {
   animation: hover-focus-fade-out 200ms ease-out forwards;
 }
 
-.sw-prompt-button:is(:hover, :focus)::part(button)::after {
+.sw-prompt-button:is(:hover, :focus)::part(button)::after,
+.sw-prompt-link:is(:hover, :focus)::after {
   animation: hover-focus-fade-in 200ms ease-in forwards;
 }
 
-.sw-prompt-button:active::part(button)::after {
+.sw-prompt-button:active::part(button)::after,
+.sw-prompt-link:active::after {
   animation: active-fade-in 200ms ease-in forwards;
   background-image: linear-gradient(400deg, var(--sw-prompt-gradient-violet) 40%, var(--sw-prompt-gradient-pink) 100%);
 }
@@ -403,7 +406,9 @@
 
 /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens, stylelint-plugin-mozilla/no-base-design-tokens */
 .sw-prompt-button::part(button)::before,
-.sw-prompt-button::part(button)::after {
+.sw-prompt-button::part(button)::after,
+.sw-prompt-link::before,
+.sw-prompt-link::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--border-width));
@@ -417,12 +422,14 @@
   transition: all ease-out 200ms;
 }
 
-.sw-prompt-button::part(button)::before {
+.sw-prompt-button::part(button)::before,
+.sw-prompt-link::before {
   background: linear-gradient(180deg, var(--prompt-button-background-color) 60%, var(--color-violet-30) 100%);
   opacity: 1;
 }
 
-.sw-prompt-button::part(button)::after {
+.sw-prompt-button::part(button)::after,
+.sw-prompt-link::after {
   background-image: linear-gradient(365deg, var(--sw-prompt-gradient-violet) 50%, var(--sw-prompt-gradient-pink) 80%, var(--sw-prompt-gradient-orange) 100%);
   opacity: 0;
 }

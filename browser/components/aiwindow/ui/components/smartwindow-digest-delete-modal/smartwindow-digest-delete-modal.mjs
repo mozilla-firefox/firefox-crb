@@ -74,15 +74,12 @@ export class SmartWindowDigestDeleteModal extends MozLitElement {
       this.#dispatch("success", { digest: disabled });
     } catch (error) {
       console.error("Failed to delete digest:", error);
-      this.#showErrorToast();
+      lazy.DigestActivity.showToast(this.ownerDocument, {
+        type: "error",
+        mode: "delete",
+      });
       this.#dispatch("error", { error });
     }
-  }
-
-  #showErrorToast() {
-    const toast = this.ownerDocument.createElement("smartwindow-digest-toast");
-    Object.assign(toast, { type: "error", mode: "delete" });
-    this.ownerDocument.body.append(toast);
   }
 
   render() {
