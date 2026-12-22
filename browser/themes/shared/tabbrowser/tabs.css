@@ -648,15 +648,15 @@ tab-split-view-wrapper[dragtarget] {
        * we build a stack of `--lwt-accent-color` (guaranteed opaque), then
        * `--toolbox-background-color`, then `--tab-background-color-selected`.
        *
-       * We rely on at least one of `--toolbox-background-color` / `--tab-background-color-selected`
-       * being opaque on the system themes, so even though `--lwt-accent-color` is
-       * not set there, it ends up working out because we never see it through.
+       * `--lwt-accent-color` is not set on the system themes, so there we fall back
+       * to `--background-color-box`, which is opaque. That matters when the other
+       * layers are transparent, e.g. with mica on Windows.
        *
        * We also apply one extra color on top (--audio-overlay-extra-background)
        * for hover / active feedback.
        */
       --audio-overlay-extra-background: transparent;
-      background-color: var(--lwt-accent-color);
+      background-color: var(--lwt-accent-color, var(--background-color-box));
       -moz-context-properties: fill;
       fill: currentColor;
       color-scheme: var(--tab-selected-color-scheme);
@@ -733,15 +733,15 @@ tab-split-view-wrapper[dragtarget] {
          * we build a stack of `--lwt-accent-color` (guaranteed opaque), then
          * `--toolbox-background-color`, then `--tab-background-color-selected`.
          *
-         * We rely on at least one of `--toolbox-background-color` / `--tab-background-color-selected`
-         * being opaque on the system themes, so even though `--lwt-accent-color` is
-         * not set there, it ends up working out because we never see it through.
+         * `--lwt-accent-color` is not set on the system themes, so there we fall back
+         * to `--background-color-box`, which is opaque. That matters when the other
+         * layers are transparent, e.g. with mica on Windows.
          *
          * We also apply one extra color on top (--audio-overlay-extra-background)
          * for hover / active feedback.
          */
         --audio-overlay-extra-background: transparent;
-        background-color: var(--lwt-accent-color);
+        background-color: var(--lwt-accent-color, var(--background-color-box));
         background-image: image(var(--audio-overlay-extra-background)), image(var(--toolbox-background-color));
         color: var(--tab-text-color-selected);
         fill: currentColor;
@@ -818,7 +818,7 @@ tab-split-view-wrapper[dragtarget] {
   z-index: 1; /* Overlay tab title */
   list-style-image: url("chrome://global/skin/icons/tab-notes-12.svg");
 
-  background-color: var(--lwt-accent-color);
+  background-color: var(--lwt-accent-color, var(--background-color-box));
   /* FIXME: What's the point of the image(transparent)? */
   background-image: image(transparent), image(var(--toolbox-background-color));
   -moz-context-properties: fill;
@@ -2988,15 +2988,15 @@ tab-group {
        * we build a stack of `--lwt-accent-color` (guaranteed opaque), then
        * `--toolbox-background-color`, then `--tab-background-color-selected`.
        *
-       * We rely on at least one of `--toolbox-background-color` / `--tab-background-color-selected`
-       * being opaque on the system themes, so even though `--lwt-accent-color` is
-       * not set there, it ends up working out because we never see it through.
+       * `--lwt-accent-color` is not set on the system themes, so there we fall back
+       * to `--background-color-box`, which is opaque. That matters when the other
+       * layers are transparent, e.g. with mica on Windows.
        *
        * We also apply one extra color on top (--close-button-extra-background)
        * for hover / active feedback.
        */
       --close-button-extra-background: var(--button-background-color-ghost);
-      background-color: var(--lwt-accent-color);
+      background-color: var(--lwt-accent-color, var(--background-color-box));
       background-image: image(var(--close-button-extra-background)), image(var(--tab-background-color-selected)), image(var(--toolbox-background-color));
       color-scheme: var(--tab-selected-color-scheme);
       color: var(--tab-text-color-selected);
