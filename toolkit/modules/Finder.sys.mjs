@@ -37,6 +37,7 @@ export function Finder(docShell) {
   this._fastFind.init(docShell);
 
   this._currentFoundRange = null;
+  this._matchCountRequestId = 0;
   this._docShell = docShell;
   this._listeners = [];
   this._previousLink = null;
@@ -607,6 +608,8 @@ Finder.prototype = {
   },
 
   async requestMatchesCount(aWord, optionalArgs) {
+    let requestId = ++this._matchCountRequestId;
+
     if (
       this._lastFindResult == Ci.nsITypeAheadFind.FIND_NOTFOUND ||
       this.searchString == "" ||
@@ -650,6 +653,11 @@ Finder.prototype = {
         contextRange: optionalArgs.contextRange || 0,
       })
     );
+
+    // A newer request resolved this one early. Leave the shared result for it.
+    if (requestId != this._matchCountRequestId) {
+      return null;
+    }
 
     // Without a valid result, there's nothing to notify about. This happens
     // when the iterator was started before and won the race.
