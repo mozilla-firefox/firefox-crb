@@ -216,6 +216,15 @@ pub unsafe extern "C" fn crash_helper_connect(client_socket: RawFd) -> *mut Cras
     }
 }
 
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub unsafe extern "C" fn crash_helper_report_crash(client: *mut CrashHelperClient) {
+    // SAFETY: Unchecked because this needs to be called in as signal handler.
+    let client = client.as_ref().unwrap_unchecked();
+
+    client.connector.report_crash();
+}
+
 /// Shutdown the crash helper and dispose of the client object.
 ///
 /// # Safety
