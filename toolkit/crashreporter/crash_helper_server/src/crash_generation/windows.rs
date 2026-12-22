@@ -2,18 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use super::{BreakpadProcessId, CrashGenerator};
+use super::{make_annotation_bool, AnnotationsDescriptor, CrashGenerator};
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use crash_helper_common::{
     crash_annotations::CrashAnnotation, get_last_error, messages, ApplicationInfo, ExtraCrashData,
-    RawProcessHandle,
+    PlatformError, RawProcessHandle,
 };
-use mozannotation_server::{AnnotationData, CAnnotation};
+use mozannotation_server::CAnnotation;
 use std::{
     convert::TryInto,
     env,
     fs::{create_dir_all, File},
+    io,
     mem::{size_of, zeroed, MaybeUninit},
     os::windows::io::AsRawHandle,
     path::PathBuf,
@@ -43,8 +44,10 @@ impl CrashGenerator {
     pub(crate) fn generate_wer_minidump(
         &mut self,
         message: messages::WindowsErrorReportingMinidump,
-    ) -> Result<(), ()> {
-        let (minidump_file, path) = self.create_minidump_file()?;
+    ) -> Result<()> {
+        let Ok((minidump_file, path)) = self.create_minidump_file() else {
+            bail!("Could not create minidump file");
+        };
 
         let minidump_type: MINIDUMP_TYPE = self.get_minidump_type();
         let mut context = message.context;
@@ -81,18 +84,20 @@ impl CrashGenerator {
         };
 
         if res != FALSE {
-            let process_id = BreakpadProcessId { pid, handle };
+            let descriptor = AnnotationsDescriptor {
+                process: handle,
+                // SAFETY: Calling `GetProcessId()` is always safe
+                is_main_process: self.client_pid == pid,
+            };
             let extra_data = ExtraCrashData {
                 error: None,
-                annotations: vec![CAnnotation {
-                    id: CrashAnnotation::WindowsErrorReporting as u32,
-                    data: AnnotationData::ByteBuffer(vec![1]),
-                }],
+                annotations: vec![make_annotation_bool(
+                    CrashAnnotation::WindowsErrorReporting,
+                    true,
+                )],
             };
-
-            let annotations = super::retrieve_annotations(handle, super::ProcessType::Child);
-            let error = self.finalize_crash_report(handle, annotations, Some(&extra_data), &path);
-            self.insert_crash_report(&process_id, &path, error);
+            let report = self.finalize_crash_report(descriptor, &path, Some(&extra_data));
+            self.insert_crash_report(pid, report);
         }
 
         Ok(())
@@ -121,16 +126,16 @@ impl CrashGenerator {
         minidump_type
     }
 
-    fn create_minidump_file(&self) -> Result<(File, PathBuf), ()> {
+    fn create_minidump_file(&self) -> Result<(File, PathBuf), io::Error> {
         // Make sure that the target directory is present
-        create_dir_all(&self.minidump_path).map_err(|_| ())?;
+        create_dir_all(&self.minidump_path)?;
 
         let uuid = Uuid::new_v4()
             .as_hyphenated()
             .encode_lower(&mut Uuid::encode_buffer())
             .to_string();
         let path = self.minidump_path.clone().join(uuid + ".dmp");
-        let file = File::create(&path).map_err(|_| ())?;
+        let file = File::create(&path)?;
         Ok((file, path))
     }
 }
@@ -176,14 +181,14 @@ fn is_windows8_or_later() -> bool {
     }
 }
 
-fn get_process_handle(pid: u32) -> Result<HANDLE, ()> {
+fn get_process_handle(pid: u32) -> Result<HANDLE, PlatformError> {
     // SAFETY: No pointers involved, worst case we get an error
     let handle = unsafe {
         OpenProcess(PROCESS_ALL_ACCESS, /* bInheritHandle */ FALSE, pid)
     };
 
     if handle.is_null() {
-        Err(())
+        Err(PlatformError::OpenProcess(pid, get_last_error()))
     } else {
         Ok(handle)
     }
