@@ -18,6 +18,15 @@ struct ParamTraits<PropertiesFile>
 
 static_assert(uint8_t(PropertiesFile::CSS_PROPERTIES) == 0);
 
+template <>
+struct ParamTraits<mozilla::dom::FluentResourceFile>
+    : public ContiguousEnumSerializer<
+          mozilla::dom::FluentResourceFile,
+          mozilla::dom::FluentResourceFile::DOM,
+          mozilla::dom::FluentResourceFile::_COUNT> {};
+
+static_assert(uint8_t(mozilla::dom::FluentResourceFile::DOM) == 0);
+
 }  // namespace IPC
 
 #endif  // mozilla_dom_ConsoleReportIPCUtils_h

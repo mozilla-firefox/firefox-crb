@@ -6,6 +6,7 @@
 #define mozilla_ConsoleReportCollector_h
 
 #include "mozilla/Mutex.h"
+#include "mozilla/Variant.h"
 #include "nsIConsoleReportCollector.h"
 #include "nsTArray.h"
 
@@ -24,6 +25,12 @@ class ConsoleReportCollector final : public nsIConsoleReportCollector {
                         const nsACString& aSourceFileURI, uint32_t aLineNumber,
                         uint32_t aColumnNumber, const nsACString& aMessageName,
                         const nsTArray<nsString>& aStringParams) override;
+
+  void AddConsoleReport(uint32_t aErrorFlags, const nsACString& aCategory,
+                        dom::FluentResourceFile aFile,
+                        const nsACString& aSourceFileURI, uint32_t aLineNumber,
+                        uint32_t aColumnNumber, const nsACString& aL10nId,
+                        const nsTArray<intl::FluentArg>& aArgs) override;
 
   void FlushReportsToConsole(
       uint64_t aInnerWindowID,
@@ -51,29 +58,39 @@ class ConsoleReportCollector final : public nsIConsoleReportCollector {
  private:
   ~ConsoleReportCollector();
 
+  struct PropertiesMessage {
+    PropertiesFile mFile;
+    nsCString mMessageName;
+    CopyableTArray<nsString> mStringParams;
+  };
+
+  struct FluentMessage {
+    dom::FluentResourceFile mFile;
+    nsCString mL10nId;
+    CopyableTArray<intl::FluentArg> mArgs;
+  };
+
+  using Message = Variant<PropertiesMessage, FluentMessage>;
+
   struct PendingReport {
     PendingReport(uint32_t aErrorFlags, const nsACString& aCategory,
-                  PropertiesFile aPropertiesFile,
                   const nsACString& aSourceFileURI, uint32_t aLineNumber,
-                  uint32_t aColumnNumber, const nsACString& aMessageName,
-                  const nsTArray<nsString>& aStringParams)
+                  uint32_t aColumnNumber, Message&& aMessage)
         : mErrorFlags(aErrorFlags),
           mCategory(aCategory),
-          mPropertiesFile(aPropertiesFile),
           mSourceFileURI(aSourceFileURI),
           mLineNumber(aLineNumber),
           mColumnNumber(aColumnNumber),
-          mMessageName(aMessageName),
-          mStringParams(aStringParams.Clone()) {}
+          mMessage(std::move(aMessage)) {}
+
+    nsresult Localize(nsAString& aResult) const;
 
     const uint32_t mErrorFlags;
     const nsCString mCategory;
-    const PropertiesFile mPropertiesFile;
     const nsCString mSourceFileURI;
     const uint32_t mLineNumber;
     const uint32_t mColumnNumber;
-    const nsCString mMessageName;
-    const CopyableTArray<nsString> mStringParams;
+    const Message mMessage;
   };
 
   Mutex mMutex{"mozilla::ConsoleReportCollector"};
