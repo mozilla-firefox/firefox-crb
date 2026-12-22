@@ -76,8 +76,12 @@ static inline nsAutoString GetStatusCodeAsString(nsIHttpChannel* aHttp) {
   return result;
 }
 
-static void LogBlockedRequest(nsIRequest* aRequest, const char* aProperty,
-                              const char16_t* aParam, uint32_t aBlockingReason,
+// aCategory is used to link to the MDN documentation for the error, and
+// aArgs are the arguments for the aL10nId message, other than the URL.
+static void LogBlockedRequest(nsIRequest* aRequest, const char* aCategory,
+                              const nsACString& aL10nId,
+                              nsTArray<intl::FluentArg>&& aArgs,
+                              uint32_t aBlockingReason,
                               nsIHttpChannel* aCreatingChannel,
                               bool aIsWarning = false) {
   nsresult rv = NS_OK;
@@ -97,14 +101,9 @@ static void LogBlockedRequest(nsIRequest* aRequest, const char* aProperty,
 
   // Generate the error message
   nsAutoString blockedMessage;
-  AutoTArray<nsString, 2> params;
-  CopyUTF8toUTF16(spec, *params.AppendElement());
-  if (aParam) {
-    params.AppendElement(aParam);
-  }
-  NS_ConvertUTF8toUTF16 specUTF16(spec);
-  rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, aProperty, params, blockedMessage);
+  aArgs.AppendElement(intl::FluentArg("url"_ns, spec));
+  rv = nsContentUtils::FormatFluentString(dom::FluentResourceFile::DOM_SECURITY,
+                                          aL10nId, aArgs, blockedMessage);
 
   if (NS_FAILED(rv)) {
     NS_WARNING("Failed to log blocked cross-site request (no formalizedStr");
@@ -112,7 +111,7 @@ static void LogBlockedRequest(nsIRequest* aRequest, const char* aProperty,
   }
 
   nsAutoString msg(blockedMessage.get());
-  nsDependentCString category(aProperty);
+  nsDependentCString category(aCategory);
 
   if (XRE_IsParentProcess()) {
     if (aCreatingChannel) {
@@ -140,7 +139,7 @@ static void LogBlockedRequest(nsIRequest* aRequest, const char* aProperty,
     fromChromeContext = loadInfo->TriggeringPrincipal()->IsSystemPrincipal();
   }
 
-  // we are passing aProperty as the category so we can link to the
+  // we are passing aCategory as the category so we can link to the
   // appropriate MDN docs depending on the specific error.
   uint64_t innerWindowID = nsContentUtils::GetInnerWindowID(aRequest);
   // The |innerWindowID| could be 0 if this request is created from script.
@@ -715,7 +714,7 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
   topChannel.swap(mHttpChannel);
 
   if (StaticPrefs::content_cors_disable()) {
-    LogBlockedRequest(aRequest, "CORSDisabled", nullptr,
+    LogBlockedRequest(aRequest, "CORSDisabled", "security-cors-disabled"_ns, {},
                       nsILoadInfo::BLOCKING_REASON_CORSDISABLED, topChannel);
     return NS_ERROR_DOM_BAD_URI;
   }
@@ -724,18 +723,20 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
   nsresult status;
   nsresult rv = aRequest->GetStatus(&status);
   if (NS_FAILED(rv)) {
-    LogBlockedRequest(aRequest, "CORSDidNotSucceed2", nullptr,
-                      nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
-                      topChannel);
+    LogBlockedRequest(
+        aRequest, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
+        {{"status"_ns, ""_ns}}, nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
+        topChannel);
     return rv;
   }
 
   if (NS_FAILED(status)) {
     if (NS_BINDING_ABORTED != status) {
       // Don't want to log mere cancellation as an error.
-      LogBlockedRequest(aRequest, "CORSDidNotSucceed2", nullptr,
-                        nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
-                        topChannel);
+      LogBlockedRequest(
+          aRequest, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
+          {{"status"_ns, ""_ns}},
+          nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED, topChannel);
     }
     return status;
   }
@@ -752,9 +753,9 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
       // Access will be checked in UpdateChannel.
       return NS_OK;
     }
-    LogBlockedRequest(aRequest, "CORSRequestNotHttp", nullptr,
-                      nsILoadInfo::BLOCKING_REASON_CORSREQUESTNOTHTTP,
-                      topChannel);
+    LogBlockedRequest(
+        aRequest, "CORSRequestNotHttp", "security-cors-request-not-http"_ns, {},
+        nsILoadInfo::BLOCKING_REASON_CORSREQUESTNOTHTTP, topChannel);
     return NS_ERROR_DOM_BAD_URI;
   }
 
@@ -774,7 +775,8 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
   rv = http->VisitOriginalResponseHeaders(visitor);
   if (NS_FAILED(rv)) {
     LogBlockedRequest(
-        aRequest, "CORSMultipleAllowOriginNotAllowed", nullptr,
+        aRequest, "CORSMultipleAllowOriginNotAllowed",
+        "security-cors-multiple-allow-origin-not-allowed"_ns, {},
         nsILoadInfo::BLOCKING_REASON_CORSMULTIPLEALLOWORIGINNOTALLOWED,
         topChannel);
     return rv;
@@ -784,9 +786,10 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
                                allowedOriginHeader);
   if (NS_FAILED(rv)) {
     auto statusCode = GetStatusCodeAsString(http);
-    LogBlockedRequest(aRequest, "CORSMissingAllowOrigin2", statusCode.get(),
-                      nsILoadInfo::BLOCKING_REASON_CORSMISSINGALLOWORIGIN,
-                      topChannel);
+    LogBlockedRequest(
+        aRequest, "CORSMissingAllowOrigin2",
+        "security-cors-missing-allow-origin"_ns, {{"status"_ns, statusCode}},
+        nsILoadInfo::BLOCKING_REASON_CORSMISSINGALLOWORIGIN, topChannel);
     return rv;
   }
 
@@ -799,7 +802,8 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
   // below since "if (A && B)" is included in "if (A || !B)".
   //
   if (mWithCredentials && allowedOriginHeader.EqualsLiteral("*")) {
-    LogBlockedRequest(aRequest, "CORSNotSupportingCredentials", nullptr,
+    LogBlockedRequest(aRequest, "CORSNotSupportingCredentials",
+                      "security-cors-not-supporting-credentials"_ns, {},
                       nsILoadInfo::BLOCKING_REASON_CORSNOTSUPPORTINGCREDENTIALS,
                       topChannel);
     return NS_ERROR_DOM_BAD_URI;
@@ -813,7 +817,8 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
     if (!allowedOriginHeader.Equals(origin)) {
       LogBlockedRequest(
           aRequest, "CORSAllowOriginNotMatchingOrigin",
-          NS_ConvertUTF8toUTF16(allowedOriginHeader).get(),
+          "security-cors-allow-origin-not-matching-origin"_ns,
+          {{"allowedOrigin"_ns, allowedOriginHeader}},
           nsILoadInfo::BLOCKING_REASON_CORSALLOWORIGINNOTMATCHINGORIGIN,
           topChannel);
       return NS_ERROR_DOM_BAD_URI;
@@ -828,7 +833,8 @@ nsresult nsCORSListenerProxy::CheckRequestApproved(nsIRequest* aRequest) {
 
     if (!allowCredentialsHeader.EqualsLiteral("true")) {
       LogBlockedRequest(
-          aRequest, "CORSMissingAllowCredentials", nullptr,
+          aRequest, "CORSMissingAllowCredentials",
+          "security-cors-missing-allow-credentials"_ns, {},
           nsILoadInfo::BLOCKING_REASON_CORSMISSINGALLOWCREDENTIALS, topChannel);
       return NS_ERROR_DOM_BAD_URI;
     }
@@ -1215,7 +1221,8 @@ nsresult nsCORSListenerProxy::UpdateChannel(nsIChannel* aChannel,
   // because we can't send a useful Origin header which is required for CORS.
   if (nsContentUtils::IsExpandedPrincipal(mOriginHeaderPrincipal)) {
     nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aChannel);
-    LogBlockedRequest(aChannel, "CORSOriginHeaderNotAdded", nullptr,
+    LogBlockedRequest(aChannel, "CORSOriginHeaderNotAdded",
+                      "security-cors-origin-header-not-added"_ns, {},
                       nsILoadInfo::BLOCKING_REASON_CORSORIGINHEADERNOTADDED,
                       httpChannel);
     return NS_ERROR_DOM_BAD_URI;
@@ -1279,9 +1286,9 @@ nsresult nsCORSListenerProxy::CheckPreflightNeeded(nsIChannel* aChannel,
     // Note: A preflight is not needed for moz-extension:-requests either, but
     // there is already a check for that in the caller of CheckPreflightNeeded,
     // in UpdateChannel.
-    LogBlockedRequest(aChannel, "CORSRequestNotHttp", nullptr,
-                      nsILoadInfo::BLOCKING_REASON_CORSREQUESTNOTHTTP,
-                      mHttpChannel);
+    LogBlockedRequest(
+        aChannel, "CORSRequestNotHttp", "security-cors-request-not-http"_ns, {},
+        nsILoadInfo::BLOCKING_REASON_CORSREQUESTNOTHTTP, mHttpChannel);
     return NS_ERROR_DOM_BAD_URI;
   }
 
@@ -1321,9 +1328,10 @@ nsresult nsCORSListenerProxy::CheckPreflightNeeded(nsIChannel* aChannel,
   nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(http);
   if (!internal) {
     auto statusCode = GetStatusCodeAsString(http);
-    LogBlockedRequest(aChannel, "CORSDidNotSucceed2", statusCode.get(),
-                      nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED,
-                      mHttpChannel);
+    LogBlockedRequest(
+        aChannel, "CORSDidNotSucceed2", "security-cors-did-not-succeed"_ns,
+        {{"status"_ns, statusCode}},
+        nsILoadInfo::BLOCKING_REASON_CORSDIDNOTSUCCEED, mHttpChannel);
     return NS_ERROR_DOM_BAD_URI;
   }
 
@@ -1542,7 +1550,8 @@ nsCORSPreflightListener::AsyncOnChannelRedirect(
       !NS_IsHSTSUpgradeRedirect(aOldChannel, aNewChannel, aFlags)) {
     nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aOldChannel);
     LogBlockedRequest(
-        aOldChannel, "CORSExternalRedirectNotAllowed", nullptr,
+        aOldChannel, "CORSExternalRedirectNotAllowed",
+        "security-cors-external-redirect-not-allowed"_ns, {},
         nsILoadInfo::BLOCKING_REASON_CORSEXTERNALREDIRECTNOTALLOWED,
         httpChannel);
     return NS_ERROR_DOM_BAD_URI;
@@ -1569,7 +1578,9 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
   rv = http->GetRequestSucceeded(&succeedded);
   if (NS_FAILED(rv) || !succeedded) {
     auto statusCode = GetStatusCodeAsString(http);
-    LogBlockedRequest(aRequest, "CORSPreflightDidNotSucceed3", statusCode.get(),
+    LogBlockedRequest(aRequest, "CORSPreflightDidNotSucceed3",
+                      "security-cors-preflight-did-not-succeed"_ns,
+                      {{"status"_ns, statusCode}},
                       nsILoadInfo::BLOCKING_REASON_CORSPREFLIGHTDIDNOTSUCCEED,
                       parentHttpChannel);
     return NS_ERROR_DOM_BAD_URI;
@@ -1589,7 +1600,8 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
     }
     if (!NS_IsValidHTTPToken(method)) {
       LogBlockedRequest(aRequest, "CORSInvalidAllowMethod",
-                        NS_ConvertUTF8toUTF16(method).get(),
+                        "security-cors-invalid-allow-method"_ns,
+                        {{"method"_ns, method}},
                         nsILoadInfo::BLOCKING_REASON_CORSINVALIDALLOWMETHOD,
                         parentHttpChannel);
       return NS_ERROR_DOM_BAD_URI;
@@ -1602,9 +1614,9 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
     }
   }
   if (!foundMethod) {
-    LogBlockedRequest(aRequest, "CORSMethodNotFound", nullptr,
-                      nsILoadInfo::BLOCKING_REASON_CORSMETHODNOTFOUND,
-                      parentHttpChannel);
+    LogBlockedRequest(
+        aRequest, "CORSMethodNotFound", "security-cors-method-not-found"_ns, {},
+        nsILoadInfo::BLOCKING_REASON_CORSMETHODNOTFOUND, parentHttpChannel);
     return NS_ERROR_DOM_BAD_URI;
   }
 
@@ -1621,7 +1633,8 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
     }
     if (!NS_IsValidHTTPToken(header)) {
       LogBlockedRequest(aRequest, "CORSInvalidAllowHeader",
-                        NS_ConvertUTF8toUTF16(header).get(),
+                        "security-cors-invalid-allow-header"_ns,
+                        {{"header"_ns, header}},
                         nsILoadInfo::BLOCKING_REASON_CORSINVALIDALLOWHEADER,
                         parentHttpChannel);
       return NS_ERROR_DOM_BAD_URI;
@@ -1654,8 +1667,10 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
           // When `Access-Control-Allow-Headers` is `*` and there is no
           // `Authorization` header listed, we send a deprecation warning to the
           // console.
-          LogBlockedRequest(aRequest, "CORSAllowHeaderFromPreflightDeprecation",
-                            nullptr, 0, parentHttpChannel, true);
+          LogBlockedRequest(
+              aRequest, "CORSAllowHeaderFromPreflightDeprecation",
+              "security-cors-allow-header-from-preflight-deprecation"_ns, {}, 0,
+              parentHttpChannel, true);
           glean::network::cors_authorization_header
               .Get("covered_by_wildcard"_ns)
               .Add(1);
@@ -1669,7 +1684,8 @@ nsresult nsCORSPreflightListener::CheckPreflightRequestApproved(
     if (!headers.Contains(mPreflightHeaders[i], comparator)) {
       LogBlockedRequest(
           aRequest, "CORSMissingAllowHeaderFromPreflight2",
-          NS_ConvertUTF8toUTF16(mPreflightHeaders[i]).get(),
+          "security-cors-missing-allow-header-from-preflight"_ns,
+          {{"header"_ns, mPreflightHeaders[i]}},
           nsILoadInfo::BLOCKING_REASON_CORSMISSINGALLOWHEADERFROMPREFLIGHT,
           parentHttpChannel);
       if (isAuthorization) {
@@ -1715,7 +1731,8 @@ nsresult nsCORSListenerProxy::StartCORSPreflight(
 
   if (StaticPrefs::content_cors_disable()) {
     nsCOMPtr<nsIHttpChannel> http = do_QueryInterface(aRequestChannel);
-    LogBlockedRequest(aRequestChannel, "CORSDisabled", nullptr,
+    LogBlockedRequest(aRequestChannel, "CORSDisabled",
+                      "security-cors-disabled"_ns, {},
                       nsILoadInfo::BLOCKING_REASON_CORSDISABLED, http);
     return NS_ERROR_DOM_BAD_URI;
   }

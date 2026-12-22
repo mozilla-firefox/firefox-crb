@@ -85,8 +85,8 @@ static nsresult IsEligible(nsIChannel* aChannel,
   GetReferrerSpec(aChannel, referrer);
   aReporter->AddConsoleReport(
       nsIScriptError::errorFlag, "Sub-resource Integrity"_ns,
-      PropertiesFile::SECURITY_PROPERTIES, referrer, 0, 0,
-      "IneligibleResource"_ns, {NS_ConvertUTF8toUTF16(requestSpec)});
+      FluentResourceFile::DOM_SECURITY, referrer, 0, 0,
+      "security-sri-ineligible-resource"_ns, {{"url"_ns, requestSpec}});
   return NS_ERROR_SRI_NOT_ELIGIBLE;
 }
 
@@ -113,15 +113,16 @@ nsresult SRICheck::IntegrityMetadata(const nsAString& aMetadataList,
     if (aReporter && metadata.IsMalformed()) {
       aReporter->AddConsoleReport(
           nsIScriptError::warningFlag, "Sub-resource Integrity"_ns,
-          PropertiesFile::SECURITY_PROPERTIES, aSourceFileURI, 0, 0,
-          "MalformedIntegrityHash"_ns, {NS_ConvertUTF8toUTF16(token)});
+          FluentResourceFile::DOM_SECURITY, aSourceFileURI, 0, 0,
+          "security-sri-malformed-hash"_ns, {{"token"_ns, token}});
     } else if (aReporter && !metadata.IsAlgorithmSupported()) {
       nsAutoCString alg;
       metadata.GetAlgorithm(&alg);
       aReporter->AddConsoleReport(
           nsIScriptError::warningFlag, "Sub-resource Integrity"_ns,
-          PropertiesFile::SECURITY_PROPERTIES, aSourceFileURI, 0, 0,
-          "UnsupportedHashAlg"_ns, {NS_ConvertUTF8toUTF16(alg)});
+          FluentResourceFile::DOM_SECURITY, aSourceFileURI, 0, 0,
+          "security-sri-unsupported-hash-algorithm"_ns,
+          {{"algorithm"_ns, alg}});
     }
 
     nsAutoCString alg1, alg2;
@@ -177,8 +178,8 @@ SRICheckDataVerifier::SRICheckDataVerifier(const SRIMetadata& aMetadata,
     GetReferrerSpec(aChannel, referrer);
     aReporter->AddConsoleReport(nsIScriptError::warningFlag,
                                 "Sub-resource Integrity"_ns,
-                                PropertiesFile::SECURITY_PROPERTIES, referrer,
-                                0, 0, "NoValidMetadata"_ns, {});
+                                FluentResourceFile::DOM_SECURITY, referrer, 0,
+                                0, "security-sri-no-valid-metadata"_ns, {});
     mInvalidMetadata = true;
     return;  // ignore invalid metadata for forward-compatibility
   }
@@ -267,8 +268,8 @@ nsresult SRICheckDataVerifier::VerifyHash(
       // if neither succeeded, we can bail out and warn
       aReporter->AddConsoleReport(nsIScriptError::errorFlag,
                                   "Sub-resource Integrity"_ns,
-                                  PropertiesFile::SECURITY_PROPERTIES, referrer,
-                                  0, 0, "InvalidIntegrityBase64"_ns, {});
+                                  FluentResourceFile::DOM_SECURITY, referrer, 0,
+                                  0, "security-sri-invalid-base64"_ns, {});
       return NS_ERROR_SRI_CORRUPT;
     }
     binaryHash.Assign(reinterpret_cast<const char*>(decoded.Elements()),
@@ -293,8 +294,8 @@ nsresult SRICheckDataVerifier::VerifyHash(
     GetReferrerSpec(aChannel, referrer);
     aReporter->AddConsoleReport(nsIScriptError::errorFlag,
                                 "Sub-resource Integrity"_ns,
-                                PropertiesFile::SECURITY_PROPERTIES, referrer,
-                                0, 0, "InvalidIntegrityLength"_ns, {});
+                                FluentResourceFile::DOM_SECURITY, referrer, 0,
+                                0, "security-sri-invalid-length"_ns, {});
     return NS_ERROR_SRI_CORRUPT;
   }
 
@@ -365,12 +366,13 @@ nsresult SRICheckDataVerifier::Verify(const SRIMetadata& aMetadata,
   nsAutoCString referrer;
   GetReferrerSpec(aChannel, referrer);
 
-  aReporter->AddConsoleReport(
-      nsIScriptError::errorFlag, "Sub-resource Integrity"_ns,
-      PropertiesFile::SECURITY_PROPERTIES, referrer, 0, 0,
-      "IntegrityMismatch3"_ns,
-      {NS_ConvertUTF8toUTF16(alg), NS_ConvertUTF8toUTF16(requestSpec),
-       NS_ConvertUTF8toUTF16(encodedHash)});
+  aReporter->AddConsoleReport(nsIScriptError::errorFlag,
+                              "Sub-resource Integrity"_ns,
+                              FluentResourceFile::DOM_SECURITY, referrer, 0, 0,
+                              "security-sri-integrity-mismatch"_ns,
+                              {{"algorithm"_ns, alg},
+                               {"url"_ns, requestSpec},
+                               {"hash"_ns, encodedHash}});
 
   return NS_ERROR_SRI_CORRUPT;
 }
