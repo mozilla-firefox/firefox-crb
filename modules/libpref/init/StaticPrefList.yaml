@@ -7689,6 +7689,12 @@
   value: 5280
   mirror: always
 
+# Whether to batch accelerated solid color line draws into instanced draws.
+- name: gfx.canvas.accelerated.batch-lines
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 - name: gfx.canvas.accelerated.shared-page-size
   type: RelaxedAtomicUint32
   value: 1024
