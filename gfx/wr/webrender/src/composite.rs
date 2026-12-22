@@ -1232,7 +1232,7 @@ impl CompositeState {
                 resource_cache,
                 gpu_buffer,
                 deferred_resolves,
-                true,
+                external_surface.external_image_id.is_some(),
             );
 
             if cache_item.texture_id != TextureSource::Invalid {
