@@ -130,24 +130,6 @@
     "kind": "boolean",
     "description": "Count the number of times a new top page was starting to load"
   },
-  "FX_THUMBNAILS_CAPTURE_TIME_MS": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "never",
-    "kind": "exponential",
-    "high": 500,
-    "n_buckets": 15,
-    "description": "THUMBNAILS: Time (ms) it takes to capture a thumbnail"
-  },
-  "FX_THUMBNAILS_STORE_TIME_MS": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "never",
-    "kind": "exponential",
-    "high": 500,
-    "n_buckets": 15,
-    "description": "THUMBNAILS: Time (ms) it takes to store a thumbnail in the cache"
-  },
   "FX_MIGRATION_ENTRY_POINT_CATEGORICAL": {
     "record_in_processes": ["main"],
     "products": ["firefox"],
@@ -277,20 +259,6 @@
     "releaseChannelCollection": "opt-out",
     "keyed": true,
     "description": "How many extensions were matched to be imported from another browser, keyed by the name of the browser."
-  },
-  "FX_ABOUTHOME_CACHE_CONSTRUCTION": {
-    "record_in_processes": ["content"],
-    "products": ["firefox"],
-    "alert_emails": ["mconley@mozilla.com"],
-    "bug_numbers": [
-      1622263, 1683101, 1714258, 1730042, 1754641, 1781978, 1811151, 1841926
-    ],
-    "expires_in_version": "never",
-    "kind": "exponential",
-    "high": 10000,
-    "n_buckets": 100,
-    "description": "The length of time (in milliseconds) that it takes for the cache worker to generate the cache and return it to the main thread",
-    "releaseChannelCollection": "opt-out"
   },
   "FX_SESSION_RESTORE_STARTUP_INIT_SESSION_MS": {
     "record_in_processes": ["main"],
@@ -1014,50 +982,6 @@
     "releaseChannelCollection": "opt-out",
     "bug_numbers": [1621402, 1525076, 1874944],
     "alert_emails": ["omc-core@mozilla.com"]
-  },
-  "FX_THUMBNAILS_BG_QUEUE_SIZE_ON_CAPTURE": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "default",
-    "kind": "exponential",
-    "high": 100,
-    "n_buckets": 15,
-    "description": "BACKGROUND THUMBNAILS: Size of capture queue when a capture request is received"
-  },
-  "FX_THUMBNAILS_BG_CAPTURE_QUEUE_TIME_MS": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "default",
-    "kind": "exponential",
-    "high": 300000,
-    "n_buckets": 20,
-    "description": "BACKGROUND THUMBNAILS: Time the capture request spent in the queue before being serviced (ms)"
-  },
-  "FX_THUMBNAILS_BG_CAPTURE_DONE_REASON_2": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "default",
-    "kind": "enumerated",
-    "n_values": 10,
-    "description": "BACKGROUND THUMBNAILS: Reason the capture completed (see TEL_CAPTURE_DONE_* constants in BackgroundPageThumbs.sys.mjs)"
-  },
-  "FX_THUMBNAILS_BG_CAPTURE_PAGE_LOAD_TIME_MS": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "default",
-    "kind": "exponential",
-    "high": 60000,
-    "n_buckets": 20,
-    "description": "BACKGROUND THUMBNAILS: Time the capture's page load took (ms)"
-  },
-  "FX_THUMBNAILS_BG_CAPTURE_CANVAS_DRAW_TIME_MS": {
-    "record_in_processes": ["main", "content"],
-    "products": ["firefox", "fennec"],
-    "expires_in_version": "default",
-    "kind": "exponential",
-    "high": 500,
-    "n_buckets": 15,
-    "description": "BACKGROUND THUMBNAILS: Time it took to draw the capture's window to canvas (ms)"
   },
   "STORAGE_ACCESS_GRANTED_COUNT": {
     "record_in_processes": ["main", "content"],

@@ -1186,6 +1186,7 @@ newtab:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1781978
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1811151
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1841926
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1622263
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1683101
@@ -1198,7 +1199,6 @@ newtab:
     notification_emails:
       - mconley@mozilla.com
     expires: never
-    telemetry_mirror: FX_ABOUTHOME_CACHE_CONSTRUCTION
 
   metric_registered:
     type: labeled_boolean
@@ -3640,13 +3640,13 @@ deletion.request:
       scalar deletion.request.impression_id.
     bugs:
       - https://bugzil.la/1602064
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzil.la/1602064
     notification_emails:
       - najiang@mozilla.com
     expires: never
     send_in_pings: ["deletion-request"]
-    telemetry_mirror: DELETION_REQUEST_IMPRESSION_ID
 
   context_id:
     type: string
@@ -3657,13 +3657,13 @@ deletion.request:
       scalar deletion.request.context_id.
     bugs:
       - https://bugzil.la/1729474
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzil.la/1729474
     notification_emails:
       - najiang@mozilla.com
     expires: never
     send_in_pings: ["deletion-request"]
-    telemetry_mirror: DELETION_REQUEST_CONTEXT_ID
 
 contextual.services.topsites:
   impression:
@@ -3677,12 +3677,12 @@ contextual.services.topsites:
       scalar contextual.services.topsites.impression.
     bugs:
       - https://bugzil.la/1688698
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzil.la/1688698
     notification_emails:
       - najiang@mozilla.com
     expires: never
-    telemetry_mirror: CONTEXTUAL_SERVICES_TOPSITES_IMPRESSION
 
   click:
     type: labeled_counter
@@ -3695,12 +3695,12 @@ contextual.services.topsites:
       scalar contextual.services.topsites.click.
     bugs:
       - https://bugzil.la/1688698
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzil.la/1688698
     notification_emails:
       - najiang@mozilla.com
     expires: never
-    telemetry_mirror: CONTEXTUAL_SERVICES_TOPSITES_CLICK
 
 # Mirrors the ads_client category defined by the vendored component in
 # third_party/application-services/components/ads-client/metrics.yaml. That file

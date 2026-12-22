@@ -21,12 +21,12 @@ thumbnails:
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_CAPTURE_TIME_MS
 
   store_time:
     type: timing_distribution
@@ -38,12 +38,12 @@ thumbnails:
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_STORE_TIME_MS
 
   queue_size_on_capture:
     type: custom_distribution
@@ -60,12 +60,12 @@ thumbnails:
     unit: queue length
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_BG_QUEUE_SIZE_ON_CAPTURE
 
   capture_queue_time:
     type: timing_distribution
@@ -78,12 +78,12 @@ thumbnails:
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_BG_CAPTURE_QUEUE_TIME_MS
 
   capture_done_reason_2:
     type: custom_distribution
@@ -99,12 +99,12 @@ thumbnails:
     histogram_type: linear
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_BG_CAPTURE_DONE_REASON_2
 
   capture_page_load_time:
     type: timing_distribution
@@ -116,12 +116,12 @@ thumbnails:
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_BG_CAPTURE_PAGE_LOAD_TIME_MS
 
   capture_canvas_draw_time:
     type: timing_distribution
@@ -134,9 +134,9 @@ thumbnails:
     time_unit: millisecond
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
+      - https://bugzil.la/2089178
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1935420
     notification_emails:
       - sdowne@mozilla.com
     expires: never
-    telemetry_mirror: FX_THUMBNAILS_BG_CAPTURE_CANVAS_DRAW_TIME_MS

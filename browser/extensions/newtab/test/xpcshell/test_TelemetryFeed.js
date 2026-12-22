@@ -72,29 +72,25 @@ add_task(async function test_telemetry_prefs() {
 });
 
 add_task(async function test_deletionRequest_scalars() {
+  Services.fog.testResetFOG();
   info("TelemetryFeed.init should set two scalars for deletion-request");
 
-  Services.telemetry.clearScalars();
   let instance = new TelemetryFeed();
   instance.init();
 
-  let snapshot = Services.telemetry.getSnapshotForScalars(
-    "deletion-request",
-    false
-  ).parent;
-  TelemetryTestUtils.assertScalar(
-    snapshot,
-    "deletion.request.impression_id",
-    instance._impressionId
+  Assert.equal(
+    Glean.deletionRequest.impressionId.testGetValue(),
+    instance._impressionId,
+    "ImpressionID should match"
   );
 
   // We'll only set the context_id in the deletion request if rotation is
   // disabled.
   if (!ContextId.rotationEnabled) {
-    TelemetryTestUtils.assertScalar(
-      snapshot,
-      "deletion.request.context_id",
-      FAKE_UUID
+    Assert.equal(
+      Glean.deletionRequest.contextId.testGetValue(),
+      FAKE_UUID,
+      "ContextID should match"
     );
   }
 
@@ -1709,6 +1705,7 @@ add_task(
 
 add_task(
   async function test_handleTopSitesSponsoredImpressionStats_add_keyed_scalar() {
+    Services.fog.testResetFOG();
     info(
       "TelemetryFeed.handleTopSitesSponsoredImpressionStats should add to " +
         "keyed scalar on an impression event"
@@ -1716,7 +1713,6 @@ add_task(
 
     let sandbox = sinon.createSandbox();
     let instance = new TelemetryFeed();
-    Services.telemetry.clearScalars();
 
     let data = {
       type: "impression",
@@ -1726,10 +1722,8 @@ add_task(
       reporting_url: "https://test.reporting.net/",
     };
     await instance.handleTopSitesSponsoredImpressionStats({ data });
-    TelemetryTestUtils.assertKeyedScalar(
-      TelemetryTestUtils.getProcessScalars("parent", true, true),
-      "contextual.services.topsites.impression",
-      "newtab_1",
+    Assert.equal(
+      Glean.contextualServicesTopsites.impression.newtab_1.testGetValue(),
       1
     );
 
@@ -1739,6 +1733,7 @@ add_task(
 
 add_task(
   async function test_handleTopSitesSponsoredImpressionStats_add_keyed_scalar_click() {
+    Services.fog.testResetFOG();
     info(
       "TelemetryFeed.handleTopSitesSponsoredImpressionStats should add to " +
         "keyed scalar on a click event"
@@ -1746,7 +1741,6 @@ add_task(
 
     let sandbox = sinon.createSandbox();
     let instance = new TelemetryFeed();
-    Services.telemetry.clearScalars();
 
     let data = {
       type: "click",
@@ -1756,10 +1750,8 @@ add_task(
       reporting_url: "https://test.reporting.net/",
     };
     await instance.handleTopSitesSponsoredImpressionStats({ data });
-    TelemetryTestUtils.assertKeyedScalar(
-      TelemetryTestUtils.getProcessScalars("parent", true, true),
-      "contextual.services.topsites.click",
-      "newtab_1",
+    Assert.equal(
+      Glean.contextualServicesTopsites.click.newtab_1.testGetValue(),
       1
     );
 

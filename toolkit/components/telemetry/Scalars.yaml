@@ -2950,23 +2950,6 @@ startup:
 # The following section is for the "deletion-request" ping (bug 1585410). All the
 # extra identifiers other than `client_id` could be added here.
 deletion.request:
-  impression_id:
-    bug_numbers:
-      - 1602064
-    description: >
-      An identifier used by user interaction pings in Pocket/newtab and Messaging System.
-    expires: never
-    kind: string
-    notification_emails:
-      - najiang@mozilla.com
-    release_channel_collection: opt-out
-    products:
-      - 'firefox'
-    record_in_processes:
-      - 'main'
-    record_into_store:
-      - 'deletion-request'
-
   sync_device_id:
     bug_numbers:
       - 1604844
@@ -2977,23 +2960,6 @@ deletion.request:
     notification_emails:
       - rfkelly@mozilla.com
       - sync-team@mozilla.com
-    release_channel_collection: opt-out
-    products:
-      - 'firefox'
-    record_in_processes:
-      - 'main'
-    record_into_store:
-      - 'deletion-request'
-
-  context_id:
-    bug_numbers:
-      - 1729474
-    description: >
-      An identifier to identify users for Contextual Services user interaction pings.
-    expires: never
-    kind: string
-    notification_emails:
-      - najiang@mozilla.com
     release_channel_collection: opt-out
     products:
       - 'firefox'
@@ -3443,42 +3409,6 @@ migration:
     kind: uint
     notification_emails:
       - mconley@mozilla.com
-    release_channel_collection: opt-out
-    products:
-      - 'firefox'
-    record_in_processes:
-      - main
-
-contextual.services.topsites:
-  impression:
-    bug_numbers:
-      - 1688698
-    description: >
-      A keyed uint recording how many times the user has viewed the sponsored TopSites
-      on the newtab page. The key is a combination of the source and the placement of
-      the TopSites tile (1-based). such as 'urlbar_1', 'newtab_2'.
-    expires: never
-    kind: uint
-    keyed: true
-    notification_emails:
-      - najiang@mozilla.com
-    release_channel_collection: opt-out
-    products:
-      - 'firefox'
-    record_in_processes:
-      - main
-  click:
-    bug_numbers:
-      - 1688698
-    description: >
-      A keyed uint recording how many times the user has clicked on the sponsored TopSites
-      on the newtab page. The key is a combination of the source and the placement of
-      the TopSites tile (1-based). such as 'urlbar_1', 'newtab_2'.
-    expires: never
-    kind: uint
-    keyed: true
-    notification_emails:
-      - najiang@mozilla.com
     release_channel_collection: opt-out
     products:
       - 'firefox'
