@@ -3,20 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "nsExceptionHandler.h"
-#include "nsExceptionHandlerUtils.h"
 #include "ExtraFileParser.h"
 
 #include "json/json.h"
-#include "nsIDUtils.h"
 #include "nsIFileStreams.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
 #include "mozilla/GeckoArgs.h"
-#include "mozilla/EnumeratedRange.h"
 #include "mozilla/Services.h"
 #include "nsIObserverService.h"
 #include "mozilla/RuntimeExceptionModule.h"
-#include "mozilla/TimeStamp.h"
 
 #include "nsPrintfCString.h"
 #include "nsSystemInfo.h"
@@ -41,7 +37,6 @@
 #  endif
 
 #  include "nsXULAppAPI.h"
-#  include "breakpad-client/windows/crash_generation/client_info.h"
 #  include "breakpad-client/windows/crash_generation/crash_generation_server.h"
 #  include "breakpad-client/windows/handler/exception_handler.h"
 #  include <dbghelp.h>
@@ -51,12 +46,10 @@
 #  include "mozilla/WindowsDllBlocklist.h"
 #  include "nsDirectoryServiceUtils.h"
 #  include "nsWindowsDllInterceptor.h"
-#  include "psapi.h"  // For PERFORMANCE_INFORMATION and K32GetPerformanceInfo()
 #  if defined(HAVE_64BIT_BUILD)
 #    include "jsfriendapi.h"
 #  endif  // defined(HAVE_64BIT_BUILD)
 #elif defined(XP_MACOSX)
-#  include "breakpad-client/mac/crash_generation/client_info.h"
 #  include "breakpad-client/mac/crash_generation/crash_generation_server.h"
 #  include "breakpad-client/mac/handler/exception_handler.h"
 #  include <string>
@@ -65,30 +58,21 @@
 #  include <crt_externs.h>
 #  include <fcntl.h>
 #  include <mach/mach.h>
-#  include <mach/vm_statistics.h>
-#  include <sys/sysctl.h>
 #  include <sys/types.h>
 #  include <spawn.h>
 #  include <unistd.h>
 #  include "mac_utils.h"
 #elif defined(XP_LINUX)
-#  include "nsIINIParser.h"
 #  if defined(MOZ_WIDGET_ANDROID)
 #    include "common/linux/eintr_wrapper.h"
-#  else
-#    include <sys/prctl.h>  // For prctl() and PR_SET_PTRACER
-#  endif                    // defined(MOZ_WIDGET_ANDROID)
-#  include "common/linux/linux_libc_support.h"
+#  endif  // defined(MOZ_WIDGET_ANDROID)
 #  include "third_party/lss/linux_syscall_support.h"
-#  include "breakpad-client/linux/crash_generation/client_info.h"
 #  include "breakpad-client/linux/crash_generation/crash_generation_server.h"
 #  include "breakpad-client/linux/handler/exception_handler.h"
-#  include <fcntl.h>
 #  include <sys/types.h>
-#  include "sys/sysinfo.h"
+#  include <sys/sysinfo.h>
 #  include <sys/wait.h>
 #  include <unistd.h>
-#  include "mozilla/ScopeExit.h"
 #  include "mozilla/toolkit/crashreporter/rust_minidump_writer_linux_ffi_generated.h"
 #  include <sys/auxv.h>
 #else
@@ -121,18 +105,11 @@ CFStringRef reporterClientAppID = CFSTR("org.mozilla.crashreporter");
 #  include "common/linux/file_id.h"
 #endif
 
-using google_breakpad::ClientInfo;
 using google_breakpad::CrashGenerationServer;
 #ifdef XP_LINUX
 using google_breakpad::MinidumpDescriptor;
 #elif defined(XP_WIN)
 using google_breakpad::ExceptionHandler;
-#endif
-#if defined(MOZ_WIDGET_ANDROID)
-using google_breakpad::auto_wasteful_vector;
-using google_breakpad::FileID;
-using google_breakpad::kDefaultBuildIdSize;
-using google_breakpad::PageAllocator;
 #endif
 using namespace mozilla;
 
@@ -159,16 +136,9 @@ typedef std::wstring xpstring;
 #  define XP_TEXT(x) L##x
 #  define CONVERT_XP_CHAR_TO_UTF16(x) x
 #  define XP_STRLEN(x) wcslen(x)
-#  define my_strlen strlen
-#  define my_memchr memchr
 #  define CRASH_HELPER_FILENAME u"crashhelper.exe"_ns
-#  define CRASH_REPORTER_FILENAME u"crashreporter.exe"_ns
-#  define XP_PATH_SEPARATOR L"\\"
 #  define XP_PATH_SEPARATOR_CHAR L'\\'
 #  define XP_PATH_MAX (MAX_PATH + 1)
-// "<reporter path>" "<minidump path>"
-#  define CMDLINE_SIZE ((XP_PATH_MAX * 2) + 6)
-#  define XP_TTOA(time, buffer) _i64toa((time), (buffer), 10)
 #  define XP_STOA(size, buffer) _ui64toa((size), (buffer), 10)
 #else
 typedef char XP_CHAR;
@@ -176,79 +146,28 @@ typedef std::string xpstring;
 #  define XP_TEXT(x) x
 #  define CONVERT_XP_CHAR_TO_UTF16(x) NS_ConvertUTF8toUTF16(x)
 #  define CRASH_HELPER_FILENAME u"crashhelper"_ns
-#  define CRASH_REPORTER_FILENAME u"crashreporter"_ns
-#  define XP_PATH_SEPARATOR "/"
 #  define XP_PATH_SEPARATOR_CHAR '/'
 #  define XP_PATH_MAX PATH_MAX
-#  ifdef XP_LINUX
-#    define XP_STRLEN(x) my_strlen(x)
-#    define XP_TTOA(time, buffer) \
-      my_u64tostring(uint64_t(time), (buffer), sizeof(buffer))
-#    define XP_STOA(size, buffer) \
-      my_u64tostring((size), (buffer), sizeof(buffer))
-#  else
-#    define XP_STRLEN(x) strlen(x)
-#    define XP_TTOA(time, buffer) sprintf(buffer, "%" PRIu64, uint64_t(time))
-#    define XP_STOA(size, buffer) sprintf(buffer, "%zu", size_t(size))
-#    define my_strlen strlen
-#    define my_memchr memchr
-#    define sys_close close
-#    define sys_fork fork
-#    define sys_open open
-#    define sys_read read
-#    define sys_write write
-#  endif
+#  define XP_STRLEN(x) strlen(x)
+#  define XP_STOA(size, buffer) sprintf((buffer), "%" PRIu64, uint64_t(size))
 #endif  // XP_WIN
 
-#if defined(__GNUC__)
-#  define MAYBE_UNUSED __attribute__((unused))
-#else
-#  define MAYBE_UNUSED
-#endif  // defined(__GNUC__)
-
-#ifndef XP_LINUX
-static const XP_CHAR dumpFileExtension[] = XP_TEXT(".dmp");
-#endif
-
-static const XP_CHAR extraFileExtension[] = XP_TEXT(".extra");
 static const XP_CHAR memoryReportExtension[] = XP_TEXT(".memory.json.gz");
 constinit static std::optional<xpstring> defaultMemoryReportPath;
-
-static const char kCrashMainID[] = "crash.main.3\n";
 
 static StaticMutex gCrashHelperClientMutex;
 static CrashHelperClient* gCrashHelperClient
     MOZ_GUARDED_BY(gCrashHelperClientMutex) = nullptr;
 static google_breakpad::ExceptionHandler* gExceptionHandler = nullptr;
-static mozilla::Atomic<bool> gEncounteredChildException(false);
+static mozilla::Atomic<bool> gEncounteredException(false);
 constinit static nsCString gServerURL;
 
 static MOZ_GLIBCXX_CONSTINIT xpstring pendingDirectory;
-static MOZ_GLIBCXX_CONSTINIT xpstring crashReporterPath;
 static MOZ_GLIBCXX_CONSTINIT xpstring crashHelperPath;
 static MOZ_GLIBCXX_CONSTINIT xpstring memoryReportPath;
 
 // Where crash events should go.
 static MOZ_GLIBCXX_CONSTINIT xpstring eventsDirectory;
-
-// If this is false, we don't launch the crash reporter
-static bool doReport = true;
-
-// The time of the last recorded crash, as a time_t value.
-static time_t lastCrashTime = 0;
-// The pathname of a file to store the crash time in
-static XP_CHAR lastCrashTimeFilename[XP_PATH_MAX] = {0};
-// The UUID to use for the CrashEventID if a main process crash occurs.
-// We should not generate a UUID in the crash handler because GenerateUUID is
-// not async-signal-safe without rewriting the logic. See bug 2081887.
-static nsID mainProcessCrashEventID;
-
-#if defined(MOZ_WIDGET_ANDROID)
-// on Android 4.2 and above there is a user serial number associated
-// with the current process that gets lost when we fork so we need to
-// explicitly pass it to am
-static char* androidUserSerial = nullptr;
-#endif
 
 // this holds additional data sent via the API
 static Mutex* notesFieldLock;
@@ -257,10 +176,6 @@ static bool isGarbageCollecting;
 static uint32_t eventloopNestingLevel = 0;
 static time_t inactiveStateStart = 0;
 static uint64_t inactiveStateDuration = 0;
-
-// Avoid a race during application termination.
-static Mutex* dumpSafetyLock;
-static bool isSafeToDump = false;
 
 // Whether to include heap regions of the crash context.
 static bool sIncludeContextHeap = false;
@@ -366,14 +281,6 @@ static void ReleaseResources() {
 #endif  // defined(XP_WIN)
 }
 
-#ifdef XP_LINUX
-static inline void my_u64tostring(uint64_t aValue, char* aBuffer,
-                                  size_t aBufferLength) {
-  my_memset(aBuffer, 0, aBufferLength);
-  my_uitos(aBuffer, aValue, my_uint_len(aValue));
-}
-#endif
-
 static void CreateFileFromPath(const xpstring& path, nsIFile** file) {
   (void)NS_NewPathStringLocalFile(
       DependentPathString(path.c_str(), path.size()), file);
@@ -408,6 +315,8 @@ static time_t GetCurrentTimeForCrashTime() {
 #endif
 }
 
+#if defined(XP_LINUX)
+
 static XP_CHAR* Concat(XP_CHAR* str, const XP_CHAR* toAppend, size_t* size) {
   size_t appendLen = XP_STRLEN(toAppend);
   if (appendLen >= *size) {
@@ -422,64 +331,13 @@ static XP_CHAR* Concat(XP_CHAR* str, const XP_CHAR* toAppend, size_t* size) {
   return str;
 }
 
+#endif  // defined(XP_LINUX)
+
 void AnnotateOOMAllocationSize(size_t size) { gOOMAllocationSize = size; }
 
 static size_t gTexturesSize = 0;
 
 void AnnotateTexturesSize(size_t size) { gTexturesSize = size; }
-
-#ifndef XP_WIN
-// Like Windows CopyFile for *nix
-//
-// This function is not declared static even though it's not used outside of
-// this file because of an issue in Fennec which prevents breakpad's exception
-// handler from invoking the MinidumpCallback function. See bug 1424304.
-bool copy_file(const char* from, const char* to) {
-  const int kBufSize = 4096;
-  int fdfrom = sys_open(from, O_RDONLY, 0);
-  if (fdfrom < 0) {
-    return false;
-  }
-
-  bool ok = false;
-
-  int fdto = sys_open(to, O_WRONLY | O_CREAT, 0666);
-  if (fdto < 0) {
-    sys_close(fdfrom);
-    return false;
-  }
-
-  char buf[kBufSize];
-  while (true) {
-    int r = sys_read(fdfrom, buf, kBufSize);
-    if (r == 0) {
-      ok = true;
-      break;
-    }
-    if (r < 0) {
-      break;
-    }
-    char* wbuf = buf;
-    while (r) {
-      int w = sys_write(fdto, wbuf, r);
-      if (w > 0) {
-        r -= w;
-        wbuf += w;
-      } else if (errno != EINTR) {
-        break;
-      }
-    }
-    if (r) {
-      break;
-    }
-  }
-
-  sys_close(fdfrom);
-  sys_close(fdto);
-
-  return ok;
-}
-#endif
 
 /**
  * The PlatformWriter class provides a tool to create and write to a file that
@@ -499,7 +357,7 @@ class PlatformWriter {
 #ifdef XP_WIN
       CloseHandle(mFD);
 #elif defined(XP_UNIX)
-      sys_close(mFD);
+      close(mFD);
 #endif
     }
   }
@@ -509,7 +367,7 @@ class PlatformWriter {
     mFD = CreateFile(aPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                      FILE_ATTRIBUTE_NORMAL, nullptr);
 #elif defined(XP_UNIX)
-    mFD = sys_open(aPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    mFD = open(aPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
 #endif
   }
 
@@ -526,7 +384,7 @@ class PlatformWriter {
     }
   }
 
-  void WriteString(const char* aStr) { WriteBuffer(aStr, my_strlen(aStr)); }
+  void WriteString(const char* aStr) { WriteBuffer(aStr, strlen(aStr)); }
 
   template <int N>
   void WriteLiteral(const char (&aStr)[N]) {
@@ -558,7 +416,7 @@ class PlatformWriter {
           break;
         }
 #elif defined(XP_UNIX)
-        ssize_t written_bytes = sys_write(mFD, buffer, length);
+        ssize_t written_bytes = write(mFD, buffer, length);
         if (written_bytes < 0) {
           if (errno == EAGAIN) {
             continue;
@@ -593,12 +451,12 @@ class JSONAnnotationWriter : public AnnotationWriter {
 
   void Write(Annotation aAnnotation, const char* aValue,
              size_t aLen = 0) override {
-    size_t len = aLen ? aLen : my_strlen(aValue);
+    size_t len = aLen ? aLen : strlen(aValue);
     const char* annotationStr = AnnotationToString(aAnnotation);
 
     if (len && CrashReporter::ShouldIncludeAnnotation(aAnnotation, aValue)) {
       WritePrefix();
-      mWriter.WriteBuffer(annotationStr, my_strlen(annotationStr));
+      mWriter.WriteBuffer(annotationStr, strlen(annotationStr));
       WriteSeparator();
       WriteEscapedString(aValue, len);
       WriteSuffix();
@@ -657,7 +515,7 @@ class BinaryAnnotationWriter : public AnnotationWriter {
 
   void Write(Annotation aAnnotation, const char* aValue,
              size_t aLen = 0) override {
-    uint64_t len = aLen ? aLen : my_strlen(aValue);
+    uint64_t len = aLen ? aLen : strlen(aValue);
     mPlatformWriter.WriteBuffer((const char*)&aAnnotation, sizeof(aAnnotation));
     mPlatformWriter.WriteBuffer((const char*)&len, sizeof(len));
     mPlatformWriter.WriteBuffer(aValue, len);
@@ -672,594 +530,6 @@ class BinaryAnnotationWriter : public AnnotationWriter {
  private:
   PlatformWriter& mPlatformWriter;
 };
-
-#ifdef MOZ_PHC
-
-// 21 is the max length of a 64-bit decimal address entry, including the
-// trailing comma or '\0'. And then we add another 32 just to be safe.
-const size_t phcStringifiedAnnotationSize =
-    (mozilla::phc::StackTrace::kMaxFrames * 21) + 32;
-
-static void PHCStackTraceToString(char* aBuffer, size_t aBufferLen,
-                                  const phc::StackTrace& aStack) {
-  char addrString[32];
-  *aBuffer = 0;
-  for (size_t i = 0; i < aStack.mLength; i++) {
-    if (i != 0) {
-      strcat(aBuffer, ",");
-    }
-    XP_STOA(uintptr_t(aStack.mPcs[i]), addrString);
-    strncat(aBuffer, addrString, aBufferLen - 1);
-  }
-}
-
-// The stack traces are encoded as a comma-separated list of decimal
-// (not hexadecimal!) addresses, e.g. "12345678,12345679,12345680".
-static void WritePHCStackTrace(AnnotationWriter& aWriter,
-                               const Annotation aName,
-                               const Maybe<phc::StackTrace>& aStack) {
-  if (aStack.isNothing()) {
-    return;
-  }
-
-  // 21 is the max length of a 64-bit decimal address entry, including the
-  // trailing comma or '\0'. And then we add another 32 just to be safe.
-  char addrsString[phcStringifiedAnnotationSize];
-  PHCStackTraceToString(addrsString, sizeof(addrsString), *aStack);
-  aWriter.Write(aName, addrsString);
-}
-
-static void WritePHCAddrInfo(AnnotationWriter& writer,
-                             const phc::AddrInfo* aAddrInfo) {
-  // Is this a PHC allocation needing special treatment?
-  if (aAddrInfo && aAddrInfo->mKind != phc::AddrInfo::Kind::Unknown) {
-    const char* kindString;
-    switch (aAddrInfo->mKind) {
-      case phc::AddrInfo::Kind::Unknown:
-        kindString = "Unknown(?!)";
-        break;
-      case phc::AddrInfo::Kind::NeverAllocatedPage:
-        kindString = "NeverAllocatedPage";
-        break;
-      case phc::AddrInfo::Kind::InUsePage:
-        kindString = "InUsePage(?!)";
-        break;
-      case phc::AddrInfo::Kind::FreedPage:
-        kindString = "FreedPage";
-        break;
-      case phc::AddrInfo::Kind::GuardPage:
-        kindString = "GuardPage";
-        break;
-      default:
-        kindString = "Unmatched(?!)";
-        break;
-    }
-    writer.Write(Annotation::PHCKind, kindString);
-    writer.Write(Annotation::PHCBaseAddress,
-                 reinterpret_cast<uint64_t>(aAddrInfo->mBaseAddr));
-    writer.Write(Annotation::PHCUsableSize,
-                 static_cast<uint64_t>(aAddrInfo->mUsableSize));
-
-    WritePHCStackTrace(writer, Annotation::PHCAllocStack,
-                       aAddrInfo->mAllocStack);
-    WritePHCStackTrace(writer, Annotation::PHCFreeStack, aAddrInfo->mFreeStack);
-  }
-}
-
-#endif
-
-/**
- * If minidump_id is null, we assume that dump_path contains the full
- * dump file path.
- */
-static void OpenAPIData(PlatformWriter& aWriter, const XP_CHAR* dump_path,
-                        const XP_CHAR* minidump_id = nullptr) {
-  static XP_CHAR extraDataPath[XP_PATH_MAX];
-  size_t size = XP_PATH_MAX;
-  XP_CHAR* p;
-  if (minidump_id) {
-    p = Concat(extraDataPath, dump_path, &size);
-    p = Concat(p, XP_PATH_SEPARATOR, &size);
-    p = Concat(p, minidump_id, &size);
-  } else {
-    p = Concat(extraDataPath, dump_path, &size);
-    // Skip back past the .dmp extension, if any.
-    if (*(p - 4) == XP_TEXT('.')) {
-      p -= 4;
-      size += 4;
-    }
-  }
-  Concat(p, extraFileExtension, &size);
-  aWriter.Open(extraDataPath);
-}
-
-#ifdef XP_WIN
-static void AnnotateMemoryStatus(AnnotationWriter& aWriter) {
-  MEMORYSTATUSEX statex;
-  statex.dwLength = sizeof(statex);
-  if (GlobalMemoryStatusEx(&statex)) {
-    aWriter.Write(Annotation::SystemMemoryUsePercentage,
-                  static_cast<uint64_t>(statex.dwMemoryLoad));
-    aWriter.Write(Annotation::TotalVirtualMemory, statex.ullTotalVirtual);
-    aWriter.Write(Annotation::AvailableVirtualMemory, statex.ullAvailVirtual);
-    aWriter.Write(Annotation::TotalPhysicalMemory, statex.ullTotalPhys);
-    aWriter.Write(Annotation::AvailablePhysicalMemory, statex.ullAvailPhys);
-  }
-
-  PERFORMANCE_INFORMATION info;
-  if (K32GetPerformanceInfo(&info, sizeof(info))) {
-    aWriter.Write(Annotation::TotalPageFile,
-                  static_cast<uint64_t>(info.CommitLimit * info.PageSize));
-    aWriter.Write(Annotation::AvailablePageFile,
-                  static_cast<uint64_t>((info.CommitLimit - info.CommitTotal) *
-                                        info.PageSize));
-  }
-}
-#elif XP_MACOSX
-// Extract the total physical memory of the system.
-static void WritePhysicalMemoryStatus(AnnotationWriter& aWriter) {
-  uint64_t physicalMemoryByteSize = 0;
-  const size_t NAME_LEN = 2;
-  int name[NAME_LEN] = {/* Hardware */ CTL_HW,
-                        /* 64-bit physical memory size */ HW_MEMSIZE};
-  size_t infoByteSize = sizeof(physicalMemoryByteSize);
-  if (sysctl(name, NAME_LEN, &physicalMemoryByteSize, &infoByteSize,
-             /* We do not replace data */ nullptr,
-             /* We do not replace data */ 0) != -1) {
-    aWriter.Write(Annotation::TotalPhysicalMemory, physicalMemoryByteSize);
-  }
-}
-
-// Extract available and purgeable physical memory.
-static void WriteAvailableMemoryStatus(AnnotationWriter& aWriter) {
-  auto host = mach_host_self();
-  vm_statistics64_data_t stats;
-  unsigned int count = HOST_VM_INFO64_COUNT;
-  if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&stats, &count) ==
-      KERN_SUCCESS) {
-    aWriter.Write(Annotation::AvailablePhysicalMemory,
-                  static_cast<uint64_t>(stats.free_count * vm_page_size));
-    aWriter.Write(Annotation::PurgeablePhysicalMemory,
-                  static_cast<uint64_t>(stats.purgeable_count * vm_page_size));
-  }
-}
-
-// Extract the status of the swap.
-static void WriteSwapFileStatus(AnnotationWriter& aWriter) {
-  const size_t NAME_LEN = 2;
-  int name[] = {/* Hardware */ CTL_VM,
-                /* 64-bit physical memory size */ VM_SWAPUSAGE};
-  struct xsw_usage swapUsage;
-  size_t infoByteSize = sizeof(swapUsage);
-  if (sysctl(name, NAME_LEN, &swapUsage, &infoByteSize,
-             /* We do not replace data */ nullptr,
-             /* We do not replace data */ 0) != -1) {
-    aWriter.Write(Annotation::AvailableSwapMemory, swapUsage.xsu_avail);
-  }
-}
-static void AnnotateMemoryStatus(AnnotationWriter& aWriter) {
-  WritePhysicalMemoryStatus(aWriter);
-  WriteAvailableMemoryStatus(aWriter);
-  WriteSwapFileStatus(aWriter);
-}
-
-#elif XP_LINUX
-
-static void AnnotateMemoryStatus(AnnotationWriter& aWriter) {
-  // We can't simply call `sysinfo` as this requires libc.
-  // So we need to parse /proc/meminfo.
-
-  // We read the entire file to memory prior to parsing
-  // as it makes the parser code a little bit simpler.
-  // As /proc/meminfo is synchronized via `proc_create_single`,
-  // there's no risk of race condition regardless of how we
-  // read it.
-
-  // The buffer in which we're going to load the entire file.
-  // A typical size for /proc/meminfo is 1KiB, so 4KiB should
-  // be large enough until further notice.
-  const size_t BUFFER_SIZE_BYTES = 4096;
-  char buffer[BUFFER_SIZE_BYTES];
-
-  size_t bufferLen = 0;
-  {
-    // Read and load into memory.
-    int fd = sys_open("/proc/meminfo", O_RDONLY, /* chmod */ 0);
-    if (fd == -1) {
-      // No /proc/meminfo? Well, fail silently.
-      return;
-    }
-    auto Guard = MakeScopeExit([fd]() { (void)sys_close(fd); });
-
-    ssize_t bytesRead = 0;
-    do {
-      if ((bytesRead = sys_read(fd, buffer + bufferLen,
-                                BUFFER_SIZE_BYTES - bufferLen)) < 0) {
-        if ((errno == EAGAIN) || (errno == EINTR)) {
-          continue;
-        }
-
-        // Cannot read for some reason. Let's give up.
-        return;
-      }
-
-      bufferLen += bytesRead;
-
-      if (bufferLen == BUFFER_SIZE_BYTES) {
-        // The file is too large, bail out
-        return;
-      }
-    } while (bytesRead != 0);
-  }
-
-  // Each line of /proc/meminfo looks like
-  // SomeLabel:       number unit
-  // The last line is empty.
-  // Let's write a parser.
-  // Note that we don't care about writing a normative parser, so
-  // we happily skip whitespaces without checking that it's necessary.
-
-  // A stack-allocated structure containing a 0-terminated string.
-  // We could avoid the memory copies and make it a slice at the cost
-  // of a slightly more complicated parser. Since we're not in a
-  // performance-critical section, we didn't.
-  struct DataBuffer {
-    DataBuffer() : data{0}, pos(0) {}
-    // Clear the buffer.
-    void reset() {
-      pos = 0;
-      data[0] = 0;
-    }
-    // Append a character.
-    //
-    // In case of error (if c is '\0' or the buffer is full), does nothing.
-    void append(char c) {
-      if (c == 0 || pos >= sizeof(data) - 1) {
-        return;
-      }
-      data[pos++] = c;
-      data[pos] = 0;
-    }
-    // Compare the buffer against a nul-terminated string.
-    bool operator==(const char* s) const {
-      for (size_t i = 0; i < pos; ++i) {
-        if (s[i] != data[i]) {
-          // Note: Since `data` never contains a '0' in positions [0,pos)
-          // this will bailout once we have reached the end of `s`.
-          return false;
-        }
-      }
-      return true;
-    }
-
-    // A NUL-terminated string of `pos + 1` chars (the +1 is for the 0).
-    char data[256];
-
-    // Invariant: < 256.
-    size_t pos;
-  };
-
-  // A DataBuffer holding the string representation of a non-negative number.
-  struct NumberBuffer : DataBuffer {
-    // If possible, convert the string into a number.
-    // Returns `true` in case of success, `false` in case of failure.
-    bool asNumber(size_t* number) {
-      int result;
-      if (!my_strtoui(&result, data)) {
-        return false;
-      }
-      *number = result;
-      return true;
-    }
-  };
-
-  // A DataBuffer holding the string representation of a unit. As of this
-  // writing, we only support unit `kB`, which seems to be the only unit used in
-  // `/proc/meminfo`.
-  struct UnitBuffer : DataBuffer {
-    // If possible, convert the string into a multiplier, e.g. `kB => 1024`.
-    // Return `true` in case of success, `false` in case of failure.
-    bool asMultiplier(size_t* multiplier) {
-      if (*this == "kB") {
-        *multiplier = 1024;
-        return true;
-      }
-      // Other units don't seem to be specified/used.
-      return false;
-    }
-  };
-
-  // The state of the mini-parser.
-  enum class State {
-    // Reading the label, including the trailing ':'.
-    Label,
-    // Reading the number, ignoring any whitespace.
-    Number,
-    // Reading the unit, ignoring any whitespace.
-    Unit,
-  };
-
-  // A single measure being read from /proc/meminfo, e.g.
-  // the total physical memory available on the system.
-  struct Measure {
-    Measure() : state(State::Label) {}
-    // Reset the measure for a new read.
-    void reset() {
-      state = State::Label;
-      label.reset();
-      number.reset();
-      unit.reset();
-    }
-    // Attempt to convert the measure into a number.
-    // Return `true` if both the number and the multiplier could be
-    // converted, `false` otherwise.
-    // In case of overflow, produces the maximal possible `size_t`.
-    bool asValue(size_t* result) {
-      size_t numberAsSize = 0;
-      if (!number.asNumber(&numberAsSize)) {
-        return false;
-      }
-      size_t unitAsMultiplier = 0;
-      if (!unit.asMultiplier(&unitAsMultiplier)) {
-        return false;
-      }
-      if (numberAsSize * unitAsMultiplier >= numberAsSize) {
-        *result = numberAsSize * unitAsMultiplier;
-      } else {
-        // Overflow. Unlikely, but just in case, let's return
-        // the maximal possible value.
-        *result = size_t(-1);
-      }
-      return true;
-    }
-
-    // The label being read, e.g. `MemFree`. Does not include the trailing ':'.
-    DataBuffer label;
-
-    // The number being read, e.g. "1024".
-    NumberBuffer number;
-
-    // The unit being read, e.g. "kB".
-    UnitBuffer unit;
-
-    // What we're reading at the moment.
-    State state;
-  };
-
-  // A value we wish to store for later processing.
-  // e.g. to compute `AvailablePageFile`, we need to
-  // store `CommitLimit` and `Committed_AS`.
-  struct ValueStore {
-    ValueStore() : value(0), found(false) {}
-    size_t value;
-    bool found;
-  };
-  ValueStore commitLimit;
-  ValueStore committedAS;
-  ValueStore memTotal;
-  ValueStore swapTotal;
-
-  // The current measure.
-  Measure measure;
-
-  for (size_t pos = 0; pos < size_t(bufferLen); ++pos) {
-    const char c = buffer[pos];
-    switch (measure.state) {
-      case State::Label:
-        if (c == ':') {
-          // We have finished reading the label.
-          measure.state = State::Number;
-        } else {
-          measure.label.append(c);
-        }
-        break;
-      case State::Number:
-        if (c == ' ') {
-          // Ignore whitespace
-        } else if ('0' <= c && c <= '9') {
-          // Accumulate numbers.
-          measure.number.append(c);
-        } else {
-          // We have jumped to the unit.
-          measure.unit.append(c);
-          measure.state = State::Unit;
-        }
-        break;
-      case State::Unit:
-        if (c == ' ') {
-          // Ignore whitespace
-        } else if (c == '\n') {
-          // Flush line.
-          // - If this one of the measures we're interested in, write it.
-          // - Once we're done, reset the parser.
-          auto Guard = MakeScopeExit([&measure]() { measure.reset(); });
-
-          struct PointOfInterest {
-            // The label we're looking for, e.g. "MemTotal".
-            const char* label;
-            // If non-nullptr, store the value at this address.
-            ValueStore* dest;
-            // If other than Annotation::Count, write the value for this
-            // annotation.
-            Annotation annotation;
-          };
-          const PointOfInterest POINTS_OF_INTEREST[] = {
-              {"MemTotal", &memTotal, Annotation::TotalPhysicalMemory},
-              {"MemFree", nullptr, Annotation::AvailablePhysicalMemory},
-              {"MemAvailable", nullptr, Annotation::AvailableVirtualMemory},
-              {"SwapFree", nullptr, Annotation::AvailableSwapMemory},
-              {"SwapTotal", &swapTotal, Annotation::Count},
-              {"CommitLimit", &commitLimit, Annotation::Count},
-              {"Committed_AS", &committedAS, Annotation::Count},
-          };
-          for (const auto& pointOfInterest : POINTS_OF_INTEREST) {
-            if (measure.label == pointOfInterest.label) {
-              size_t value;
-              if (measure.asValue(&value)) {
-                if (pointOfInterest.dest != nullptr) {
-                  pointOfInterest.dest->found = true;
-                  pointOfInterest.dest->value = value;
-                }
-                if (pointOfInterest.annotation != Annotation::Count) {
-                  aWriter.Write(pointOfInterest.annotation,
-                                static_cast<uint64_t>(value));
-                }
-              }
-              break;
-            }
-          }
-          // Otherwise, ignore.
-        } else {
-          measure.unit.append(c);
-        }
-        break;
-    }
-  }
-
-  if (commitLimit.found && committedAS.found) {
-    // If available, attempt to determine the available virtual memory.
-    // As `commitLimit` is not guaranteed to be larger than `committedAS`,
-    // we return `0` in case the commit limit has already been exceeded.
-    uint64_t availablePageFile = (committedAS.value <= commitLimit.value)
-                                     ? (commitLimit.value - committedAS.value)
-                                     : 0;
-    aWriter.Write(Annotation::AvailablePageFile, availablePageFile);
-  }
-  if (memTotal.found && swapTotal.found) {
-    // If available, attempt to determine the available virtual memory.
-    aWriter.Write(Annotation::TotalPageFile,
-                  static_cast<uint64_t>(memTotal.value + swapTotal.value));
-  }
-}
-
-#else
-
-static void AnnotateMemoryStatus(AnnotationTable&) {
-  // No memory data for other platforms yet.
-}
-
-#endif  // XP_WIN || XP_MACOSX || XP_LINUX || else
-
-#if !defined(MOZ_WIDGET_ANDROID)
-
-/**
- * Launches the program specified in aProgramPath with aMinidumpPath as its
- * sole argument.
- *
- * @param aProgramPath The path of the program to be launched
- * @param aMinidumpPath The path of the minidump file, passed as an argument
- *        to the launched program
- */
-static bool LaunchProgram(const XP_CHAR* aProgramPath,
-                          const XP_CHAR* aMinidumpPath) {
-#  ifdef XP_WIN
-  XP_CHAR cmdLine[CMDLINE_SIZE];
-  XP_CHAR* p;
-
-  size_t size = CMDLINE_SIZE;
-  p = Concat(cmdLine, L"\"", &size);
-  p = Concat(p, aProgramPath, &size);
-  p = Concat(p, L"\" \"", &size);
-  p = Concat(p, aMinidumpPath, &size);
-  Concat(p, L"\"", &size);
-
-  PROCESS_INFORMATION pi = {};
-  STARTUPINFO si = {};
-  si.cb = sizeof(si);
-
-  // If CreateProcess() fails don't do anything.
-  if (CreateProcess(
-          /* lpApplicationName */ nullptr, (LPWSTR)cmdLine,
-          /* lpProcessAttributes */ nullptr, /* lpThreadAttributes */ nullptr,
-          /* bInheritHandles */ FALSE,
-          NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB,
-          /* lpEnvironment */ nullptr, /* lpCurrentDirectory */ nullptr, &si,
-          &pi)) {
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-  }
-#  elif defined(XP_MACOSX)
-  pid_t pid = 0;
-  char* const my_argv[] = {const_cast<char*>(aProgramPath),
-                           const_cast<char*>(aMinidumpPath), nullptr};
-
-  char** env = nullptr;
-  char*** nsEnv = _NSGetEnviron();
-  if (nsEnv) {
-    env = *nsEnv;
-  }
-
-  int rv = posix_spawnp(&pid, my_argv[0], nullptr, nullptr, my_argv, env);
-
-  if (rv != 0) {
-    return false;
-  }
-#  else   // !XP_MACOSX
-  pid_t pid = sys_fork();
-
-  if (pid == -1) {
-    return false;
-  } else if (pid == 0) {
-    (void)execl(aProgramPath, aProgramPath, aMinidumpPath, nullptr);
-    _exit(1);
-  }
-#  endif  // XP_MACOSX
-
-  return true;
-}
-
-#else
-
-/**
- * Launch the crash reporter activity on Android
- *
- * @param aProgramPath The path of the program to be launched
- * @param aMinidumpPath The path to the crash minidump file
- */
-
-static bool LaunchCrashHandlerService(const XP_CHAR* aProgramPath,
-                                      const XP_CHAR* aMinidumpPath) {
-  static XP_CHAR extrasPath[XP_PATH_MAX];
-  size_t size = XP_PATH_MAX;
-
-  XP_CHAR* p = Concat(extrasPath, aMinidumpPath, &size);
-  p = Concat(p - 3, "extra", &size);
-
-  pid_t pid = sys_fork();
-
-  if (pid == -1)
-    return false;
-  else if (pid == 0) {
-    // Invoke the crash handler service using am
-    if (androidUserSerial) {
-      (void)execlp(
-          "/system/bin/am", "/system/bin/am", "start-foreground-service",
-          "--user", androidUserSerial, "-a", "org.mozilla.gecko.ACTION_CRASHED",
-          "-n", aProgramPath, "--es", "minidumpPath", aMinidumpPath, "--es",
-          "extrasPath", extrasPath, "--ez", "fatal", "true", "--es",
-          "processVisibility", "MAIN", "--es", "processType", "main", (char*)0);
-    } else {
-      (void)execlp(
-          "/system/bin/am", "/system/bin/am", "start-foreground-service", "-a",
-          "org.mozilla.gecko.ACTION_CRASHED", "-n", aProgramPath, "--es",
-          "minidumpPath", aMinidumpPath, "--es", "extrasPath", extrasPath,
-          "--ez", "fatal", "true", "--es", "processVisibility", "MAIN", "--es",
-          "processType", "main", (char*)0);
-    }
-    _exit(1);
-
-  } else {
-    // We need to wait on the 'am start' command above to finish, otherwise
-    // everything will be killed by the ActivityManager as soon as the signal
-    // handler exits
-    int status;
-    (void)HANDLE_EINTR(sys_waitpid(pid, &status, __WALL));
-  }
-
-  return true;
-}
-
-#endif
 
 nsresult RecordPlatformAnnotations() {
   if (!GetEnabled()) {
@@ -1380,168 +650,10 @@ static void WriteAnnotations(AnnotationWriter& aWriter,
   }
 }
 
-// WARNING: This function is called from within the exception handler, and must
-// not do things that are unsafe from an exception handler (like allocating
-// memory).
-static void WriteAnnotationsForMainProcessCrash(PlatformWriter& pw,
-                                                const phc::AddrInfo* addrInfo,
-                                                time_t crashTime) {
-  JSONAnnotationWriter writer(pw);
-
-  for (auto key : MakeEnumeratedRange(Annotation::Count)) {
-    uint32_t contents = 0;
-    size_t len = 0;
-    size_t address =
-        mozannotation_get_contents(static_cast<uint32_t>(key), &contents, &len);
-    if (address != 0) {
-      switch (TypeOfAnnotation(key)) {
-        case AnnotationType::String:
-          switch (contents) {
-            case ANNOTATION_CONTENTS_NSCSTRINGPOINTER: {
-              const nsCString* string =
-                  reinterpret_cast<const nsCString*>(address);
-              writer.Write(key, string->Data(), string->Length());
-            } break;
-            case ANNOTATION_CONTENTS_CSTRINGPOINTER:
-              address = *(reinterpret_cast<size_t*>(address));
-              if (address == 0) {
-                break;
-              }
-              // FALLTHROUGH
-            case ANNOTATION_CONTENTS_CSTRING: {
-              writer.Write(key, reinterpret_cast<const char*>(address));
-            } break;
-            case ANNOTATION_CONTENTS_BYTEBUFFER:
-              writer.Write(key, reinterpret_cast<const char*>(address), len);
-              break;
-            case ANNOTATION_CONTENTS_OWNEDBYTEBUFFER:
-              writer.Write(key, reinterpret_cast<const char*>(address), len);
-              break;
-            case ANNOTATION_CONTENTS_EMPTY:
-              break;
-          }
-          break;
-        case AnnotationType::Boolean:
-          writer.Write(key, *reinterpret_cast<const bool*>(address));
-          break;
-        case AnnotationType::U32:
-          writer.Write(key, static_cast<uint64_t>(
-                                *reinterpret_cast<uint32_t*>(address)));
-          break;
-        case AnnotationType::U64:
-          writer.Write(key, *reinterpret_cast<uint64_t*>(address));
-          break;
-        case AnnotationType::USize:
-          writer.Write(
-              key, static_cast<uint64_t>(*reinterpret_cast<size_t*>(address)));
-          break;
-        case AnnotationType::Object:
-          // Object annotations are only produced later by minidump-analyzer.
-          break;
-      }
-    }
-  }
-
-  AnnotateMemoryStatus(writer);
-  writer.Write(Annotation::CrashTime, uint64_t(crashTime));
-  // Add a unique identifier for this main process crash event (generated in
-  // SetExceptionHandler). We cannot have reached this point of the exception
-  // handler without this value having already been set (and in the worst-case
-  // scenario, it will be the nil UUID from static zero-initialization).
-  {
-    NSID_TrimBracketsASCII uuidString(mainProcessCrashEventID);
-    writer.Write(Annotation::CrashEventID, uuidString.Data(),
-                 uuidString.Length());
-  }
-
-  // ToSeconds preserves the full precision of the TimeDuration. It is assumed
-  // that visualizations of this value will format/truncate it to their needs.
-  double uptimeTS =
-      (TimeStamp::NowLoRes() - TimeStamp::ProcessCreation()).ToSeconds();
-  char uptimeTSString[64] = {};
-  SimpleNoCLibDtoA(uptimeTS, uptimeTSString, sizeof(uptimeTSString));
-  writer.Write(Annotation::UptimeTS, uptimeTSString);
-
-  // calculate time since last crash (if possible).
-  if (lastCrashTime != 0) {
-    uint64_t timeSinceLastCrash = crashTime - lastCrashTime;
-
-    writer.Write(Annotation::SecondsSinceLastCrash, timeSinceLastCrash);
-  }
-
-#if defined(XP_WIN) && defined(HAS_DLL_BLOCKLIST)
-  // HACK: The DLL blocklist code will manually write its annotations as JSON
-  DllBlocklist_WriteNotes();
-#endif  // defined(XP_WIN) && defined(HAS_DLL_BLOCKLIST)
-
-#ifdef MOZ_PHC
-  WritePHCAddrInfo(writer, addrInfo);
-#endif
-}
-
-static void WriteCrashEventFile(time_t crashTime, const char* crashTimeString,
-                                const phc::AddrInfo* addrInfo,
-#ifdef XP_LINUX
-                                const MinidumpDescriptor& descriptor
-#else
-                                const XP_CHAR* minidump_id
-#endif
-) {
-#ifdef MOZ_BACKGROUNDTASKS
-  if (BackgroundTasks::IsBackgroundTaskMode()) {
-    // Do not generate a crash event file if the main process was running a
-    // background task, as the crash won't be visible to the user.
-    return;
-  }
-#endif
-
-  // Minidump IDs are UUIDs (36) + NULL.
-  static char id_ascii[37] = {};
-#ifdef XP_LINUX
-  const char* index = strrchr(descriptor.path(), '/');
-  MOZ_ASSERT(index);
-  MOZ_ASSERT(strlen(index) == 1 + 36 + 4);  // "/" + UUID + ".dmp"
-  for (uint32_t i = 0; i < 36; i++) {
-    id_ascii[i] = *(index + 1 + i);
-  }
-#else
-  MOZ_ASSERT(XP_STRLEN(minidump_id) == 36);
-  for (uint32_t i = 0; i < 36; i++) {
-    id_ascii[i] = *((char*)(minidump_id + i));
-  }
-#endif
-
-  PlatformWriter eventFile;
-
-  if (!eventsDirectory.empty()) {
-    static XP_CHAR crashEventPath[XP_PATH_MAX];
-    size_t size = XP_PATH_MAX;
-    XP_CHAR* p;
-    p = Concat(crashEventPath, eventsDirectory.c_str(), &size);
-    p = Concat(p, XP_PATH_SEPARATOR, &size);
-#ifdef XP_LINUX
-    Concat(p, id_ascii, &size);
-#else
-    Concat(p, minidump_id, &size);
-#endif
-
-    eventFile.Open(crashEventPath);
-    eventFile.WriteLiteral(kCrashMainID);
-    eventFile.WriteString(crashTimeString);
-    eventFile.WriteLiteral("\n");
-    eventFile.WriteString(id_ascii);
-    eventFile.WriteLiteral("\n");
-    WriteAnnotationsForMainProcessCrash(eventFile, addrInfo, crashTime);
-  }
-}
-
-// Callback invoked from breakpad's exception handler, this writes out the
-// last annotations after a crash occurs and launches the crash reporter client.
-//
-// This function is not declared static even though it's not used outside of
-// this file because of an issue in Fennec which prevents breakpad's exception
-// handler from invoking it. See bug 1424304.
-bool MinidumpCallback(
+// Callback invoked from breakpad's exception handler in the main process. This
+// doesn't do anything on desktop platforms but informs the crash helper that
+// the main process is going down on Android.
+static bool MinidumpCallback(
 #ifdef XP_LINUX
     const MinidumpDescriptor& descriptor,
 #else
@@ -1552,89 +664,20 @@ bool MinidumpCallback(
     EXCEPTION_POINTERS* exinfo, MDRawAssertionInfo* assertion,
 #endif
     const phc::AddrInfo* addrInfo, bool succeeded) {
-  static XP_CHAR minidumpPath[XP_PATH_MAX];
-  size_t size = XP_PATH_MAX;
-  XP_CHAR* p;
-#ifndef XP_LINUX
-  p = Concat(minidumpPath, dump_path, &size);
-  p = Concat(p, XP_PATH_SEPARATOR, &size);
-  p = Concat(p, minidump_id, &size);
-  Concat(p, dumpFileExtension, &size);
+#if defined(MOZ_WIDGET_ANDROID)
+  // Inform the crash helper that the client is going down. This lets
+  // the crash helper process the crash, while we keep the main process alive
+  // to give the crash helper a chance to launch the crash reporter activity.
+  // No checking for `gCrashHelperClient` because we must have already
+  // populated it if the exception handler was set, and no taking the mutex
+  // because we're in a signal handler and we're crashing anyway.
+
+  MOZ_PUSH_IGNORE_THREAD_SAFETY
+  crash_helper_report_crash(gCrashHelperClient);
+  MOZ_POP_THREAD_SAFETY
 #else
-  Concat(minidumpPath, descriptor.path(), &size);
-#endif
-
-  static XP_CHAR memoryReportLocalPath[XP_PATH_MAX];
-  size = XP_PATH_MAX;
-#ifndef XP_LINUX
-  p = Concat(memoryReportLocalPath, dump_path, &size);
-  p = Concat(p, XP_PATH_SEPARATOR, &size);
-  p = Concat(p, minidump_id, &size);
-#else
-  p = Concat(memoryReportLocalPath, descriptor.path(), &size);
-  // Skip back past the .dmp extension
-  p -= 4;
-#endif
-  Concat(p, memoryReportExtension, &size);
-
-  if (!memoryReportPath.empty()) {
-#ifdef XP_WIN
-    CopyFile(memoryReportPath.c_str(), memoryReportLocalPath, false);
-#else
-    copy_file(memoryReportPath.c_str(), memoryReportLocalPath);
-#endif
-  }
-
-  time_t crashTime = GetCurrentTimeForCrashTime();
-  char crashTimeString[32];
-  XP_TTOA(crashTime, crashTimeString);
-
-  // write crash time to file
-  if (lastCrashTimeFilename[0] != 0) {
-    PlatformWriter lastCrashFile(lastCrashTimeFilename);
-    lastCrashFile.WriteString(crashTimeString);
-  }
-
-  WriteCrashEventFile(crashTime, crashTimeString, addrInfo,
-#ifdef XP_LINUX
-                      descriptor
-#else
-                      minidump_id
-#endif
-  );
-
-  {
-    PlatformWriter apiData;
-#ifdef XP_LINUX
-    OpenAPIData(apiData, descriptor.path());
-#else
-    OpenAPIData(apiData, dump_path, minidump_id);
-#endif
-    WriteAnnotationsForMainProcessCrash(apiData, addrInfo, crashTime);
-  }
-
-  bool returnValue = succeeded;
-  bool isBackgroundTaskMode = false;
-#ifdef MOZ_BACKGROUNDTASKS
-  isBackgroundTaskMode = BackgroundTasks::IsBackgroundTaskMode();
-#endif
-  if (doReport && isSafeToDump && !isBackgroundTaskMode) {
-    // We launch the crash reporter client/dialog only if we've been explicitly
-    // asked to report crashes and if we weren't already trying to unset the
-    // exception handler (which is indicated by isSafeToDump being false).
-#if defined(MOZ_WIDGET_ANDROID)  // Android
-    returnValue =
-        LaunchCrashHandlerService(crashReporterPath.c_str(), minidumpPath);
-#else  // Windows, Mac, Linux, etc...
-    returnValue = LaunchProgram(crashReporterPath.c_str(), minidumpPath);
-#endif
-  }
-
-#ifdef XP_WIN
-  TerminateProcess(GetCurrentProcess(), 1);
-#endif
-
-  return returnValue;
+#endif  // defined(MOZ_WIDGET_ANDROID)
+  return true;
 }
 
 #if defined(XP_MACOSX) || defined(__ANDROID__) || defined(XP_LINUX)
@@ -1688,26 +731,18 @@ static size_t BuildTempPath(char* aBuf, size_t aBufLen) {
   return EnsureTrailingSlash(aBuf, aBufLen);
 }
 
-#elif defined(__ANDROID__)
+#elif defined(XP_LINUX)
 
 static size_t BuildTempPath(char* aBuf, size_t aBufLen) {
   // GeckoAppShell sets this in the environment
   const char* tempenv = PR_GetEnv("TMPDIR");
+  [[maybe_unused]] const char* tmpPath = "/tmp/";
   if (!tempenv) {
+#  if defined(__ANDROID__)
     return false;
-  }
-  size_t size = aBufLen;
-  Concat(aBuf, tempenv, &size);
-  return EnsureTrailingSlash(aBuf, aBufLen);
-}
-
-#elif defined(XP_UNIX)
-
-static size_t BuildTempPath(char* aBuf, size_t aBufLen) {
-  const char* tempenv = PR_GetEnv("TMPDIR");
-  const char* tmpPath = "/tmp/";
-  if (!tempenv) {
+#  else
     tempenv = tmpPath;
+#  endif
   }
   size_t size = aBufLen;
   Concat(aBuf, tempenv, &size);
@@ -1772,7 +807,9 @@ static void PrepareCrashTimeAnnotations() {
 // This includes disabling the I/O interposer and DLL blocklist which both
 // would get in the way. We also free the resources we have reserved, such as
 // address space on 32-bit Windows builds, so that they're available to the
-// minidump generation code.
+// minidump generation code. Child processes must wait to rendez-vous with the
+// crash helper before they can be dumped, the main process does not as it
+// did the rendez-vous procedure while launching the helper itself.
 static void PrepareForMinidump(bool isChildProcess = true) {
   mozilla::IOInterposer::Disable();
   ReleaseResources();
@@ -1799,6 +836,10 @@ static ExceptionHandler::FilterResult Filter(void* context,
     return ExceptionHandler::FilterResult::ContinueSearch;
   }
 
+  if (gEncounteredException.exchange(true)) {
+    return ExceptionHandler::FilterResult::AbortWithoutMinidump;
+  }
+
   PrepareForMinidump(/* isChildProcess */ false);
   return ExceptionHandler::FilterResult::HandleException;
 }
@@ -1809,7 +850,7 @@ static ExceptionHandler::FilterResult ChildFilter(
     return ExceptionHandler::FilterResult::ContinueSearch;
   }
 
-  if (gEncounteredChildException.exchange(true)) {
+  if (gEncounteredException.exchange(true)) {
     return ExceptionHandler::FilterResult::AbortWithoutMinidump;
   }
 
@@ -1843,12 +884,16 @@ static MINIDUMP_TYPE GetMinidumpType() {
 #else
 
 static bool Filter(void* context) {
+  if (gEncounteredException.exchange(true)) {
+    return false;
+  }
+
   PrepareForMinidump(/* isChildProcess */ false);
   return true;
 }
 
 static bool ChildFilter(void* context) {
-  if (gEncounteredChildException.exchange(true)) {
+  if (gEncounteredException.exchange(true)) {
     return false;
   }
 
@@ -1898,15 +943,6 @@ static nsresult LocateExecutable(nsIFile* aXREDirectory, const nsAString& aName,
   nsCOMPtr<nsIFile> exePath;
   nsresult rv = aXREDirectory->Clone(getter_AddRefs(exePath));
   NS_ENSURE_SUCCESS(rv, rv);
-
-#  ifdef XP_MACOSX
-  if (aName.Equals(CRASH_REPORTER_FILENAME)) {
-    exePath->SetNativeLeafName("MacOS"_ns);
-    exePath->Append(u"crashreporter.app"_ns);
-    exePath->Append(u"Contents"_ns);
-    exePath->Append(u"MacOS"_ns);
-  }
-#  endif
 
   exePath->Append(aName);
   aPath = exePath->NativePath();
@@ -1959,6 +995,16 @@ static void RegisterAnnotations() {
       static_cast<uint32_t>(Annotation::BlockedDllList),
       DllBlocklist_GetBlocklistWriterData());
 #endif  // defined(XP_WIN) && defined(HAS_DLL_BLOCKLIST)
+#ifdef MOZ_PHC
+  // HACK: We're using the PHCBaseAddress annotation to point to the actual
+  // PHC address information object. This is because we currently have no
+  // difference between the internal representation of annotations and their
+  // external representation. Once we remove the old annotation API this
+  // will be properly addressed.
+  mozannotation_register_bytebuffer(
+      static_cast<uint32_t>(Annotation::PHCBaseAddress),
+      &mozilla::phc::gAddrInfo, sizeof(mozilla::phc::gAddrInfo));
+#endif  // MOZ_PHC
 }
 
 static void TeardownAppNotes() {
@@ -1969,6 +1015,20 @@ static void TeardownAppNotes() {
   notesField = nullptr;
 }
 
+#if defined(XP_WIN) || defined(XP_MACOSX) || defined(XP_IOS)
+using CrashPipeType = const char*;
+#else
+using CrashPipeType = mozilla::UniqueFileHandle;
+#endif
+
+static CrashPipeType GetChildNotificationPipe() {
+#if defined(XP_WIN) || defined(XP_MACOSX)
+  return childCrashNotifyPipe.get();
+#elif defined(XP_LINUX)
+  return DuplicateFileHandle(clientSocketFd);
+#endif
+}
+
 nsresult SetExceptionHandler(nsIFile* aXREDirectory, bool force /*=false*/) {
   if (gExceptionHandler) return NS_ERROR_ALREADY_INITIALIZED;
 
@@ -1976,33 +1036,9 @@ nsresult SetExceptionHandler(nsIFile* aXREDirectory, bool force /*=false*/) {
     return NS_OK;
   }
 
-  // this environment variable prevents us from launching
-  // the crash reporter client
-  doReport = ShouldReport();
-
   RegisterRuntimeExceptionModule();
   InitializeAppNotes();
   RegisterAnnotations();
-
-#if !defined(MOZ_WIDGET_ANDROID)
-  // Locate the crash reporter executable
-  PathString crashReporterPath_temp;
-  nsresult rv = LocateExecutable(aXREDirectory, CRASH_REPORTER_FILENAME,
-                                 crashReporterPath_temp);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  crashReporterPath = crashReporterPath_temp.get();
-#else
-  // On Android, we launch a service defined via MOZ_ANDROID_CRASH_HANDLER
-  const char* androidCrashHandler = PR_GetEnv("MOZ_ANDROID_CRASH_HANDLER");
-  if (androidCrashHandler) {
-    crashReporterPath = xpstring(androidCrashHandler);
-  } else {
-    NS_WARNING("No Android crash handler set");
-  }
-#endif  // !defined(MOZ_WIDGET_ANDROID)
 
   // get temp path to use for minidump path
   PathString tempPath;
@@ -2013,58 +1049,37 @@ nsresult SetExceptionHandler(nsIFile* aXREDirectory, bool force /*=false*/) {
   ReserveResources();
 
 #ifdef XP_WIN
-  // Pre-load psapi.dll to prevent it from being loaded during exception
-  // handling.
-  ::LoadLibraryW(L"psapi.dll");
-#endif  // XP_WIN
-
-#ifdef MOZ_WIDGET_ANDROID
-  androidUserSerial = getenv("MOZ_ANDROID_USER_SERIAL_NUMBER");
-#endif
-
-  // Initialize the flag and mutex used to avoid dump processing
-  // once browser termination has begun.
-  NS_ASSERTION(!dumpSafetyLock, "Shouldn't have a lock yet");
-  // Do not deallocate this lock while it is still possible for
-  // isSafeToDump to be tested on another thread.
-  dumpSafetyLock = new Mutex("dumpSafetyLock");
-  MutexAutoLock lock(*dumpSafetyLock);
-  isSafeToDump = true;
-
-  // Set the CrashEventID to use in the event of a main process crash
-  mainProcessCrashEventID = nsID::GenerateUUID();
-
-  // now set the exception handler
-#ifdef XP_LINUX
-  MinidumpDescriptor descriptor(tempPath.get());
-#endif
-
-#ifdef XP_WIN
   previousUnhandledExceptionFilter = GetUnhandledExceptionFilter();
 #endif
 
+#ifdef XP_LINUX
+  // MinidumpDescriptor requires a non-empty path.
+  google_breakpad::MinidumpDescriptor path(".");
+#endif  // XP_LINUX
+
   gExceptionHandler = new google_breakpad::ExceptionHandler(
 #ifdef XP_LINUX
-      descriptor,
+      path,
 #elif defined(XP_WIN)
       std::wstring(tempPath.get()),
 #else
-                     tempPath.get(),
+                   tempPath.get(),
 #endif
-
-      Filter, MinidumpCallback, nullptr,
+      Filter, MinidumpCallback,
+      /* callback_context */ nullptr,
 #ifdef XP_WIN
       google_breakpad::ExceptionHandler::HANDLER_ALL, GetMinidumpType(),
-      (const wchar_t*)nullptr, nullptr);
+      (const wchar_t*)NS_ConvertUTF8toUTF16(GetChildNotificationPipe()).get(),
+      nullptr);
 #else
       true
 #  ifdef XP_MACOSX
       ,
-      nullptr
+      GetChildNotificationPipe()
 #  endif
 #  ifdef XP_LINUX
-      ,
-      -1
+          ,
+      GetChildNotificationPipe().release()
 #  endif
   );
 #endif  // XP_WIN
@@ -2135,15 +1150,6 @@ nsresult SetMinidumpPath(const nsAString& aPath) {
   path = NS_ConvertUTF16toUTF8(aPath);
 #endif
 
-  // Set the path for the in-process exception handler
-#ifdef XP_WIN
-  gExceptionHandler->set_dump_path(std::wstring(path.getW()));
-#elif defined(XP_LINUX)
-  gExceptionHandler->set_minidump_descriptor(MinidumpDescriptor(path.get()));
-#else
-  gExceptionHandler->set_dump_path(path.get());
-#endif
-
   // Set the path used by the crash helper for out-of-process crash generation
   StaticMutexAutoLock lock(gCrashHelperClientMutex);
   if (gCrashHelperClient) {
@@ -2153,77 +1159,6 @@ nsresult SetMinidumpPath(const nsAString& aPath) {
   }
 
   return NS_OK;
-}
-
-static nsresult WriteDataToFile(nsIFile* aFile, const nsACString& data) {
-  PRFileDesc* fd;
-  nsresult rv = aFile->OpenNSPRFileDesc(PR_WRONLY | PR_CREATE_FILE, 00600, &fd);
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  rv = NS_OK;
-  if (PR_Write(fd, data.Data(), data.Length()) == -1) {
-    rv = NS_ERROR_FAILURE;
-  }
-  PR_Close(fd);
-  return rv;
-}
-
-static nsresult GetFileContents(nsIFile* aFile, nsACString& data) {
-  PRFileDesc* fd;
-  nsresult rv = aFile->OpenNSPRFileDesc(PR_RDONLY, 0, &fd);
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  rv = NS_OK;
-  int32_t filesize = PR_Available(fd);
-  if (filesize <= 0) {
-    rv = NS_ERROR_FILE_NOT_FOUND;
-  } else {
-    data.SetLength(filesize);
-    if (PR_Read(fd, data.BeginWriting(), filesize) == -1) {
-      rv = NS_ERROR_FAILURE;
-    }
-  }
-  PR_Close(fd);
-  return rv;
-}
-
-// Function typedef for initializing a piece of data that we
-// don't already have.
-typedef nsresult (*InitDataFunc)(nsACString&);
-
-// Attempt to read aFile's contents into aContents, if aFile
-// does not exist, create it and initialize its contents
-// by calling aInitFunc for the data.
-static nsresult GetOrInit(nsIFile* aDir, const nsACString& filename,
-                          nsACString& aContents, InitDataFunc aInitFunc) {
-  bool exists;
-
-  nsCOMPtr<nsIFile> dataFile;
-  nsresult rv = aDir->Clone(getter_AddRefs(dataFile));
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  rv = dataFile->AppendNative(filename);
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  rv = dataFile->Exists(&exists);
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  if (!exists) {
-    if (aInitFunc) {
-      // get the initial value and write it to the file
-      rv = aInitFunc(aContents);
-      NS_ENSURE_SUCCESS(rv, rv);
-      rv = WriteDataToFile(dataFile, aContents);
-    } else {
-      // didn't pass in an init func
-      rv = NS_ERROR_FAILURE;
-    }
-  } else {
-    // just get the file's contents
-    rv = GetFileContents(dataFile, aContents);
-  }
-
-  return rv;
 }
 
 // Ensure a directory exists and create it if missing.
@@ -2276,11 +1211,6 @@ static nsresult SetupCrashReporterDirectory(nsIFile* aAppDataDirectory,
   return NS_OK;
 }
 
-// Annotate the crash report with a Unique User ID and time
-// since install.  Also do some prep work for recording
-// time since last crash, which must be calculated at
-// crash time.
-// If any piece of data doesn't exist, initialize it first.
 nsresult SetupExtraData(nsIFile* aAppDataDirectory, nsIFile* aXreDirectory) {
   nsCOMPtr<nsIFile> dataDirectory;
   nsresult rv = SetupCrashReporterDirectory(aAppDataDirectory, "Crash Reports",
@@ -2311,63 +1241,25 @@ nsresult SetupExtraData(nsIFile* aAppDataDirectory, nsIFile* aXreDirectory) {
     RecordAnnotationU64(Annotation::InstallTime, install_time);
   }
 
-  // this is a little different, since we can't init it with anything,
-  // since it's stored at crash time, and we can't annotate the
-  // crash report with the stored value, since we really want
-  // (now - LastCrash), so we just get a value if it exists,
-  // and store it in a time_t value.
-  nsAutoCString last_crash_time;
-  if (NS_SUCCEEDED(
-          GetOrInit(dataDirectory, "LastCrash"_ns, last_crash_time, nullptr))) {
-    lastCrashTime = (time_t)atol(last_crash_time.get());
-  }
-
-  // not really the best place to init this, but I have the path I need here
-  nsCOMPtr<nsIFile> lastCrashFile;
-  rv = dataDirectory->Clone(getter_AddRefs(lastCrashFile));
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  rv = lastCrashFile->AppendNative("LastCrash"_ns);
-  NS_ENSURE_SUCCESS(rv, rv);
-  memset(lastCrashTimeFilename, 0, sizeof(lastCrashTimeFilename));
-
-  PathString filename;
-  rv = GetNativePathFromFile(lastCrashFile, filename);
-  NS_ENSURE_SUCCESS(rv, rv);
-
-  if (filename.Length() < XP_PATH_MAX) {
-#if defined(XP_WIN)
-    wcsncpy(lastCrashTimeFilename, filename.get(), filename.Length());
-#else
-    strncpy(lastCrashTimeFilename, filename.get(), filename.Length());
-#endif
-  }
-
   return NS_OK;
 }
 
 nsresult UnsetExceptionHandler() {
-  if (isSafeToDump) {
-    MutexAutoLock lock(*dumpSafetyLock);
-    isSafeToDump = false;
-  }
-
 #ifdef XP_WIN
   // allow SetUnhandledExceptionFilter
   gBlockUnhandledExceptionFilter = false;
 #endif
+
+  if (!gExceptionHandler) {
+    return NS_ERROR_NOT_INITIALIZED;
+  }
 
   delete gExceptionHandler;
 
   gServerURL = "";
   TeardownAppNotes();
 
-  if (!gExceptionHandler) return NS_ERROR_NOT_INITIALIZED;
-
   gExceptionHandler = nullptr;
-
-  delete dumpSafetyLock;
-  dumpSafetyLock = nullptr;
 
   std::set_terminate(oldTerminateHandler);
 
@@ -2622,6 +1514,8 @@ void SetIncludeContextHeap(bool aValue) {
 
 #ifdef XP_WIN
   if (gExceptionHandler) {
+    // TODO: This needs to be re-implemented by communicating with the crash
+    // helper process. It also needs to be set on a per-process basis.
     gExceptionHandler->set_include_context_heap(sIncludeContextHeap);
   }
 #endif
@@ -3290,20 +2184,6 @@ void SetCrashHelperPipes(FileHandle breakpadFd, FileHandle crashHelperFd) {
 }
 #endif  // defined(MOZ_WIDGET_ANDROID)
 
-#if defined(XP_WIN) || defined(XP_MACOSX) || defined(XP_IOS)
-using CrashPipeType = const char*;
-#else
-using CrashPipeType = mozilla::UniqueFileHandle;
-#endif
-
-static CrashPipeType GetChildNotificationPipe() {
-#if defined(XP_WIN) || defined(XP_MACOSX)
-  return childCrashNotifyPipe.get();
-#elif defined(XP_LINUX)
-  return DuplicateFileHandle(clientSocketFd);
-#endif
-}
-
 bool RegisterChildIPCChannel(mozilla::geckoargs::ChildProcessArgs& aArgs,
                              GeckoChildID aID) {
   StaticMutexAutoLock lock(gCrashHelperClientMutex);
@@ -3399,16 +2279,6 @@ bool SetRemoteExceptionHandler(int& aArgc, char** aArgv) {
   InitializeAppNotes();
   RegisterAnnotations();
 
-#ifdef MOZ_PHC
-  // HACK: We're using the PHCBaseAddress annotation to point to the actual
-  // PHC address information object. This is because we currently have no
-  // difference between the internal representation of annotations and their
-  // external representation. Once we remove the old annotation API this
-  // will be properly addressed.
-  mozannotation_register_bytebuffer(
-      static_cast<uint32_t>(Annotation::PHCBaseAddress),
-      &mozilla::phc::gAddrInfo, sizeof(mozilla::phc::gAddrInfo));
-#endif
 #if defined(XP_WIN)
   gExceptionHandler = new google_breakpad::ExceptionHandler(
       L"", ChildFilter,
