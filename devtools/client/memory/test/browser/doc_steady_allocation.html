@@ -8,6 +8,7 @@
       "use strict";
 
       var objects = window.objects = [];
+      // eslint-disable-next-line no-shadow
       var allocate = this.allocate = function allocate() {
         for (let i = 0; i < 100; i++) {
           objects.push({});
