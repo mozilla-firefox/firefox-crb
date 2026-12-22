@@ -61,6 +61,24 @@ const PAGES = {
   transparentToolbar: pageWith(
     onMouseUp(`${ADD_MENU} place(el, "width:120px;height:30px;opacity:0");`)
   ),
+  popoverMenu: pageWith(
+    onMouseUp(`document.getElementById("menu").showPopover();`),
+    `<div id="menu" popover style="margin:0;inset:auto;left:100px;top:130px;width:120px;height:30px"></div>`
+  ),
+  ariaHiddenMenu: pageWith(
+    onMouseUp(
+      `document.getElementById("menu").removeAttribute("aria-hidden");`
+    ),
+    `<div id="menu" aria-hidden="true" style="position:absolute;left:100px;top:130px;width:120px;height:30px;background:#ccc"></div>`
+  ),
+  canvasEditor: pageWith(
+    "",
+    `<canvas style="position:fixed;inset:0;width:100%;height:100%"></canvas>`
+  ),
+  textLayerOverCanvas: pageWith(
+    "",
+    `<canvas style="position:fixed;inset:0;width:100%;height:100%"></canvas><div style="position:fixed;inset:0"><span>text layer</span></div>`
+  ),
   deeplyNestedMenu: pageWith(
     onMouseUp(`document.getElementById("deep").hidden = false;`),
     `<div style="position:absolute;left:100px;top:130px;width:120px;height:30px;background:#ccc"><div><div><div><div><div><div><div><div><div><div><span id="deep" hidden>menu</span></div></div></div></div></div></div></div></div></div></div></div>`
@@ -232,6 +250,60 @@ add_task(async function test_deeply_nested_menu_suppresses_menu() {
 });
 
 /**
+ * Check that a popover the page opens next to the selection, which changes no
+ * attribute, suppresses the menu.
+ */
+add_task(async function test_popover_suppresses_menu() {
+  const result = await selectOn(PAGES.popoverMenu);
+  Assert.ok(!result.shown, "The menu is not offered");
+  Assert.deepEqual(
+    suppressedReasons(),
+    ["page_menu"],
+    "The reason is recorded"
+  );
+});
+
+/**
+ * Check that a menu the page reveals by removing aria-hidden suppresses the
+ * menu.
+ */
+add_task(async function test_aria_hidden_menu_suppresses_menu() {
+  const result = await selectOn(PAGES.ariaHiddenMenu);
+  Assert.ok(!result.shown, "The menu is not offered");
+  Assert.deepEqual(
+    suppressedReasons(),
+    ["page_menu"],
+    "The reason is recorded"
+  );
+});
+
+/**
+ * Check that selecting on a canvas, where the page draws its own selection and
+ * menu, suppresses the menu.
+ */
+add_task(async function test_selecting_on_canvas_suppresses_menu() {
+  const result = await selectOn(PAGES.canvasEditor);
+  Assert.ok(!result.shown, "The menu is not offered");
+  Assert.ok(result.suppressed, "The parent was told why");
+  Assert.equal(result.panelState, "closed", "The menu stays closed");
+  Assert.deepEqual(
+    suppressedReasons(),
+    ["page_menu"],
+    "The reason is recorded"
+  );
+});
+
+/**
+ * Check that a text layer over a canvas, as in the PDF viewer, keeps the menu.
+ */
+add_task(async function test_text_layer_over_canvas_keeps_menu() {
+  const result = await selectOn(PAGES.textLayerOverCanvas);
+  Assert.ok(result.shown, "The menu is shown");
+  Assert.ok(!result.suppressed, "The menu is not suppressed");
+  Assert.deepEqual(suppressedReasons(), [], "Nothing is recorded");
+});
+
+/**
  * Check that elements that are far from the selection, invisible, or too big to
  * be a menu, do not suppress it.
  */
@@ -261,6 +333,35 @@ add_task(async function test_detection_follows_prefs() {
     prefs: { "browser.highlightToSearch.detectPageMenus": false },
   });
   Assert.ok(result.shown, "The menu is shown with the detection turned off");
+
+  result = await selectOn(PAGES.popoverMenu, {
+    prefs: { "browser.highlightToSearch.detectPageMenus": false },
+  });
+  Assert.ok(
+    result.shown,
+    "The menu is shown with a popover and the detection turned off"
+  );
+
+  result = await selectOn(PAGES.canvasEditor, {
+    prefs: { "browser.highlightToSearch.detectPageMenus": false },
+  });
+  Assert.ok(
+    result.shown,
+    "The menu is shown on a canvas with the detection turned off"
+  );
+
+  result = await selectOn(PAGES.canvasEditor, {
+    prefs: {
+      "browser.highlightToSearch.featureGate": false,
+      "browser.ml.chat.shortcuts": true,
+      "browser.ml.chat.shortcut.onboardingMouseoverCount": 2,
+      "browser.ml.chat.provider": "http://localhost:8080",
+    },
+  });
+  Assert.ok(
+    result.shown,
+    "The menu is shown on a canvas while the feature gate is off"
+  );
 
   result = await selectOn(PAGES.injectedToolbar, {
     prefs: {
