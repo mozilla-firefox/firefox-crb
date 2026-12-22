@@ -634,6 +634,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
 
   inline CodeOffset call(const wasm::CallSiteDesc& desc, const Register reg);
   inline CodeOffset call(const wasm::CallSiteDesc& desc, uint32_t funcDefIndex);
+  // Call or jump to a function in the same instance via its tiering jump table
+  // slot.  These clobber ABINonArgReg0, or x16/x17 on arm64.
+  CodeOffset wasmCallViaJumpTable(uint32_t funcIndex);
+  CodeOffset wasmCallViaJumpTable(const wasm::CallSiteDesc& desc,
+                                  uint32_t funcIndex);
+  void wasmJumpViaJumpTable(uint32_t funcIndex);
   inline void call(const wasm::CallSiteDesc& desc, wasm::Trap trap);
 
   CodeOffset callWithPatch() PER_SHARED_ARCH;
