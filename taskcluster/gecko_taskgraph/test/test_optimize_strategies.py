@@ -40,7 +40,6 @@ from gecko_taskgraph.optimize.perf_batching import (
 )
 from gecko_taskgraph.optimize.strategies import SkipUnlessMissing, SkipUnlessSchedules
 from gecko_taskgraph.util import bugbug, chunking
-from gecko_taskgraph.util.backstop import BACKSTOP_PUSH_INTERVAL
 from gecko_taskgraph.util.bugbug import (
     BUGBUG_BASE_URL,
     CT_LOW,
@@ -66,6 +65,7 @@ def params():
         "branch": "autoland",
         "bugbug_confidence_threshold": "low",
         "bugbug_num_pushes": 1,
+        "expanded": False,
         "head_repository": "https://hg.mozilla.org/integration/autoland",
         "head_rev": "abcdef",
         "project": "autoland",
@@ -1026,13 +1026,13 @@ def test_expanded(params):
     opt = registry["skip-unless-expanded"]
 
     params["backstop"] = False
-    params["pushlog_id"] = BACKSTOP_PUSH_INTERVAL / 2
+    params["expanded"] = True
     scheduled = {
         t.label for t in default_tasks if not opt.should_remove_task(t, params, None)
     }
     assert scheduled == all_labels
 
-    params["pushlog_id"] += 1
+    params["expanded"] = False
     scheduled = {
         t.label for t in default_tasks if not opt.should_remove_task(t, params, None)
     }
@@ -1109,6 +1109,7 @@ def test_project_autoland_test_very_low_manifests(monkeypatch, params):
         "backstop": False,
         "bugbug_confidence_threshold": "very_low",
         "bugbug_num_pushes": 10,
+        "expanded": True,
         "pushlog_id": 10,
     })
 
@@ -1269,6 +1270,7 @@ def test_project_autoland_test(monkeypatch, responses, params):
 
     # On expanded pushes, some things are optimized.
     params["backstop"] = False
+    params["expanded"] = True
     params["pushlog_id"] = 10
     params["bugbug_confidence_threshold"] = "very_low"
     params["bugbug_num_pushes"] = 10
@@ -1278,6 +1280,7 @@ def test_project_autoland_test(monkeypatch, responses, params):
     assert scheduled == {"task-0-label", "task-1-label", "task-2-label", "task-3-label"}
 
     # On regular pushes, more things are optimized.
+    params["expanded"] = False
     params["pushlog_id"] = 11
     params["bugbug_confidence_threshold"] = "low"
     params["bugbug_num_pushes"] = 1
@@ -1310,10 +1313,10 @@ def test_perf_cadence_aliases(params):
         ("perf-cadence-expanded", "skip-unless-expanded"),
     ]
     for backstop in (True, False):
-        for pushlog_id in (10, 11, 20):
+        for expanded in (True, False):
             params["backstop"] = backstop
             params["android_perftest_backstop"] = backstop
-            params["pushlog_id"] = pushlog_id
+            params["expanded"] = expanded
             for alias, original in pairs:
                 assert bool(
                     registry[alias].should_remove_task(task, params, None)

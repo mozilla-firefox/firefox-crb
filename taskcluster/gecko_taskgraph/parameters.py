@@ -83,6 +83,7 @@ class GeckoParametersSchema(Schema, kw_only=True, rename=None):
     dontbuild: bool
     build_number: int
     enable_always_target: Union[bool, list[str]]
+    expanded: bool = False
     files_changed: list[str]
     hg_branch: Optional[str]
     next_version: Optional[str]
@@ -132,6 +133,7 @@ def get_defaults(repo_root=None):
         "bugbug_confidence_threshold": "low",
         "bugbug_num_pushes": 1,
         "dontbuild": False,
+        "expanded": False,
         "base_repository": "https://hg.mozilla.org/mozilla-unified",
         "build_number": 1,
         "enable_always_target": ["docker-image"],

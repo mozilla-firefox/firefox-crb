@@ -203,33 +203,45 @@ def test_decision_parameters_try_auto_unsupported_project(
             assert params["filters"] == ["try_auto"]
 
 
+@patch("gecko_taskgraph.decision.get_expanded_pushes")
 @patch("gecko_taskgraph.decision.is_backstop")
 @patch("gecko_taskgraph.decision.get_hg_revision_metadata")
 @patch("gecko_taskgraph.decision.get_repository")
 @patch("gecko_taskgraph.decision.get_changed_files")
 @pytest.mark.parametrize(
-    "project,pushlog_id,backstop,expected",
+    "project,backstop,expanded_pushes,expected",
     (
         pytest.param(
-            "autoland", "140", False, ("very_low", 10), id="autoland-expanded"
+            "autoland", False, 10, (True, "very_low", 10), id="autoland-expanded"
         ),
-        pytest.param("autoland", "143", False, ("low", 1), id="autoland-regular"),
-        pytest.param("autoland", "140", True, ("low", 1), id="autoland-backstop"),
-        pytest.param("mozilla-central", "140", False, ("low", 1), id="mozilla-central"),
+        pytest.param(
+            "autoland",
+            False,
+            12,
+            (True, "very_low", 12),
+            id="autoland-expanded-after-dontbuild",
+        ),
+        pytest.param("autoland", False, 0, (False, "low", 1), id="autoland-regular"),
+        pytest.param("autoland", True, 0, (False, "low", 1), id="autoland-backstop"),
+        pytest.param(
+            "mozilla-central", True, 0, (False, "low", 1), id="mozilla-central"
+        ),
     ),
 )
-def test_decision_parameters_bugbug_manifest_selection(
+def test_decision_parameters_expanded(
     mock_get_changed_files,
     mock_get_repository,
     mock_get_hg_revision_metadata,
     mock_is_backstop,
+    mock_get_expanded_pushes,
     options,
     project,
-    pushlog_id,
     backstop,
+    expanded_pushes,
     expected,
 ):
     mock_is_backstop.return_value = backstop
+    mock_get_expanded_pushes.return_value = expanded_pushes
     mock_get_hg_revision_metadata.return_value = _hg_metadata("commit message")
     mock_get_repository.return_value = MagicMock(default_branch="baseref")
     mock_get_changed_files.return_value = []
@@ -237,15 +249,43 @@ def test_decision_parameters_bugbug_manifest_selection(
     options = dict(
         options,
         project=project,
-        pushlog_id=pushlog_id,
         allow_parameter_override=False,
     )
     params = decision.get_decision_parameters(FAKE_GRAPH_CONFIG, options)
 
     assert (
+        params["expanded"],
         params["bugbug_confidence_threshold"],
         params["bugbug_num_pushes"],
     ) == expected
+
+
+@pytest.mark.parametrize(
+    "backstop,expanded,expected",
+    (
+        pytest.param(True, False, ["backstop"], id="backstop"),
+        pytest.param(False, True, ["expanded"], id="expanded"),
+        pytest.param(False, False, [], id="regular"),
+    ),
+)
+def test_set_decision_indexes(monkeypatch, backstop, expanded, expected):
+    inserted = []
+    monkeypatch.setattr(
+        decision, "insert_index", lambda path, task_id: inserted.append(path)
+    )
+    decision.set_decision_indexes(
+        "abc",
+        {
+            "android_perftest_backstop": False,
+            "backstop": backstop,
+            "expanded": expanded,
+            "project": "autoland",
+        },
+        {"trust-domain": "gecko"},
+    )
+    assert inserted == [
+        f"gecko.v2.autoland.latest.taskgraph.{name}" for name in expected
+    ]
 
 
 def _note_mock_repo(mock_get_repository, mock_get_hg_revision_metadata, note):

@@ -31,6 +31,12 @@ topic.
   builds and tests should run to ensure regressions aren't accidentally
   missed.
 
+`expanded`
+
+: Whether or not this push is an "expanded" push. That is a push, halfway
+  between backstop pushes, where some tasks that don't run on every push
+  run, and where more tests are selected on autoland.
+
 `base_repository`
 
 : The repository from which to do an initial clone, utilizing any available

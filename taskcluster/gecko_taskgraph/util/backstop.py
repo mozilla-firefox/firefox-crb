@@ -14,6 +14,8 @@ ANDROID_PERFTEST_BACKSTOP_INDEX = (
     "{trust-domain}.v2.{project}.latest.taskgraph.android_backstop"
 )
 BACKSTOP_INDEX = "{trust-domain}.v2.{project}.latest.taskgraph.backstop"
+EXPANDED_PUSH_INTERVAL = BACKSTOP_PUSH_INTERVAL // 2
+EXPANDED_INDEX = "{trust-domain}.v2.{project}.latest.taskgraph.expanded"
 
 STRATEGY_TO_INDEX_MAP = {
     "android_perftest_backstop": ANDROID_PERFTEST_BACKSTOP_INDEX,
@@ -21,13 +23,62 @@ STRATEGY_TO_INDEX_MAP = {
 }
 
 
-def is_expanded(params):
-    """Whether the given parameters represent an "expanded" push, a push at half
-    the backstop push interval that isn't a backstop push."""
-    return (
-        not params["backstop"]
-        and int(params["pushlog_id"]) % (BACKSTOP_PUSH_INTERVAL // 2) == 0
-    )
+def _last_indexed_pushlog_id(index, pushlog_id):
+    """Returns the pushlog ID of the decision task indexed at `index`, or None
+    if there is none or it failed. A decision task that is still running is
+    assumed to be for the push `pushlog_id`."""
+    try:
+        task_id = find_task_id(index)
+    except TaskclusterRestFailure:
+        return None
+
+    if state_task(task_id) in ("failed", "exception"):
+        return None
+
+    try:
+        return int(get_artifact(task_id, "public/parameters.yml")["pushlog_id"])
+    except TaskclusterRestFailure as e:
+        if e.status_code == 404:
+            return pushlog_id
+        raise
+
+
+def get_expanded_pushes(
+    params,
+    push_interval=EXPANDED_PUSH_INTERVAL,
+    trust_domain="gecko",
+    integration_projects=INTEGRATION_PROJECTS,
+):
+    """Determines whether the given parameters represent an "expanded" push, a
+    push that isn't a backstop push, made once `push_interval` pushes have
+    passed since the last backstop or expanded push.
+
+    Returns:
+        int: The number of pushes since the last backstop or expanded push,
+             which the expanded push covers, or 0 if it isn't an expanded push.
+    """
+    if (
+        params["backstop"]
+        or params.get("dontbuild")
+        or params["repository_type"] == "git"
+        or params["project"] not in integration_projects
+    ):
+        return 0
+
+    pushlog_id = int(params["pushlog_id"])
+    subs = {"trust-domain": trust_domain, "project": params["project"]}
+    last_ids = [
+        _last_indexed_pushlog_id(index.format(**subs), pushlog_id)
+        for index in (BACKSTOP_INDEX, EXPANDED_INDEX)
+    ]
+    last_ids = [last_id for last_id in last_ids if last_id is not None]
+    if not last_ids:
+        return 0
+
+    pushes = pushlog_id - max(last_ids)
+    if pushes < push_interval:
+        return 0
+    return min(pushes, BACKSTOP_PUSH_INTERVAL)
 
 
 def is_backstop(

@@ -18,12 +18,15 @@ As a result:
 | Push | Performance tasks that run |
 |---|---|
 | Backstop push | All push-based performance tasks |
-| Every 10th push (pushlog ID a multiple of 10) | Tier 1 raptor tests against builds that are not shippable, currently Speedometer 3 on the `nightlyasrelease` builds |
+| Expanded push | Tier 1 raptor tests against builds that are not shippable, currently Speedometer 3 on the `nightlyasrelease` builds |
 | Any other push | None |
 
 A push is a backstop push when 20 pushes or 4 hours have passed since the last backstop push (`is_backstop` in {searchfox}`taskcluster/gecko_taskgraph/util/backstop.py`), which the decision task records in the `backstop` parameter (see [Parameters](/taskcluster/parameters.md)).
 Both the push count and the time restart from the last backstop push, so a backstop triggered by time shifts the following ones, and quiet periods such as weekends get one every 4 hours.
 Pushes with `DONTBUILD` in their commit message are never backstop pushes.
+
+A push is an expanded push when it isn't a backstop push and 10 pushes have passed since the last backstop or expanded push (`get_expanded_pushes` in the same file), which the decision task records in the `expanded` parameter.
+Like backstop pushes, pushes with `DONTBUILD` in their commit message are never expanded pushes.
 
 The decision task also computes a separate Android performance backstop, every 30 pushes or 6 hours, recorded in the `android_perftest_backstop` parameter.
 It adds no runs on autoland: the tasks using it run against shippable builds, which are dropped on pushes that are not regular backstop pushes, and the Android hardware tests that run on autoland, on `android-hw-a55`, are switched to the regular backstop by the raptor transforms.
@@ -38,7 +41,7 @@ Each alias behaves exactly like the strategy it wraps unless it is overridden:
 | Alias | Wraps | Used by |
 |---|---|---|
 | `perf-cadence-backstop` | `skip-unless-backstop` | raptor at tier 2 and above outside `android-hw` platforms, raptor and mobile browsertime on `android-hw-a55`, mozperftest |
-| `perf-cadence-expanded` | `skip-unless-expanded`, which runs on backstop pushes and every 10th push | raptor at tier 1 outside `android-hw` platforms |
+| `perf-cadence-expanded` | `skip-unless-expanded`, which runs on backstop and expanded pushes | raptor at tier 1 outside `android-hw` platforms |
 | `perf-cadence-android` | `skip-unless-android-perftest-backstop` | mobile browsertime outside `android-hw-a55` |
 | `perf-cadence-default` | `test` | talos, awsy |
 

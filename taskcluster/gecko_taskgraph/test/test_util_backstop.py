@@ -15,8 +15,9 @@ from gecko_taskgraph.util.backstop import (
     BACKSTOP_INDEX,
     BACKSTOP_PUSH_INTERVAL,
     BACKSTOP_TIME_INTERVAL,
+    EXPANDED_INDEX,
+    get_expanded_pushes,
     is_backstop,
-    is_expanded,
 )
 
 LAST_BACKSTOP_PUSHID = 1
@@ -194,18 +195,82 @@ def test_is_backstop(
     assert is_backstop(params) is expected
 
 
+LAST_EXPANDED_TASK_ID = "expanded"
+
+
+def add_last_push_responses(responses, index, task_id, last, state="completed"):
+    index_url = get_index_url(
+        index.format(**{"trust-domain": "gecko", "project": "autoland"})
+    )
+    if last is None:
+        responses.add(responses.GET, index_url, status=404)
+        return
+    responses.add(responses.GET, index_url, json={"taskId": task_id})
+    responses.add(
+        responses.GET,
+        get_task_url(task_id) + "/status",
+        json={"status": {"state": state}},
+    )
+    if state == "failed":
+        return
+    artifact_url = get_artifact_url(task_id, "public%2Fparameters.yml")
+    if last == "running":
+        responses.add(responses.GET, artifact_url, status=404)
+        return
+    content_url = f"https://taskcluster.example.com/redirect/{task_id}.yml"
+    responses.add(responses.GET, artifact_url, status=303, json={"url": content_url})
+    responses.add(responses.GET, content_url, body=f'pushlog_id: "{last}"')
+
+
 @pytest.mark.parametrize(
-    "pushlog_id,backstop,expected",
+    "pushlog_id,last_backstop,last_expanded,expanded_state,extra_params,expected",
     (
-        pytest.param(BACKSTOP_PUSH_INTERVAL // 2, False, True, id="expanded"),
-        pytest.param(BACKSTOP_PUSH_INTERVAL, True, False, id="backstop"),
-        pytest.param(BACKSTOP_PUSH_INTERVAL // 2 + 1, False, False, id="regular"),
+        pytest.param(110, 100, None, "completed", {}, 10, id="expanded"),
+        pytest.param(109, 100, None, "completed", {}, 0, id="too soon"),
+        pytest.param(112, 100, None, "completed", {}, 12, id="after dontbuild"),
+        pytest.param(115, 100, 110, "completed", {}, 0, id="after expanded"),
+        pytest.param(120, 100, 110, "completed", {}, 10, id="second expanded"),
+        pytest.param(114, 104, 100, "completed", {}, 10, id="after time backstop"),
+        pytest.param(110, 100, 105, "failed", {}, 10, id="last expanded failed"),
+        pytest.param(110, 100, "running", "running", {}, 0, id="expanded running"),
+        pytest.param(140, 100, None, "completed", {}, 20, id="capped"),
+        pytest.param(
+            110, 100, None, "completed", {"dontbuild": True}, 0, id="dontbuild"
+        ),
+        pytest.param(110, 100, None, "completed", {"backstop": True}, 0, id="backstop"),
+        pytest.param(110, 100, None, "completed", {"project": "try"}, 0, id="try"),
+        pytest.param(
+            110, 100, None, "completed", {"repository_type": "git"}, 0, id="git"
+        ),
     ),
 )
-def test_is_expanded(pushlog_id, backstop, expected):
-    """A push is either a backstop, an expanded or a regular push."""
-    params = {"pushlog_id": str(pushlog_id), "backstop": backstop}
-    assert is_expanded(params) is expected
+def test_get_expanded_pushes(
+    monkeypatch,
+    responses,
+    params,
+    pushlog_id,
+    last_backstop,
+    last_expanded,
+    expanded_state,
+    extra_params,
+    expected,
+):
+    monkeypatch.delenv("TASKCLUSTER_PROXY_URL", raising=False)
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", "https://taskcluster.example.com")
+    if not extra_params:
+        add_last_push_responses(
+            responses, BACKSTOP_INDEX, str(LAST_BACKSTOP_PUSHID), last_backstop
+        )
+        add_last_push_responses(
+            responses,
+            EXPANDED_INDEX,
+            LAST_EXPANDED_TASK_ID,
+            last_expanded,
+            expanded_state,
+        )
+
+    params.update({"backstop": False, "pushlog_id": str(pushlog_id), **extra_params})
+    assert get_expanded_pushes(params) == expected
 
 
 if __name__ == "__main__":

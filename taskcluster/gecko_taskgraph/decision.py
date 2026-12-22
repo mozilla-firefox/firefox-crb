@@ -38,8 +38,9 @@ from .util.ab import resolve_ab_base_builds
 from .util.backstop import (
     ANDROID_PERFTEST_BACKSTOP_INDEX,
     BACKSTOP_INDEX,
+    EXPANDED_INDEX,
+    get_expanded_pushes,
     is_backstop,
-    is_expanded,
 )
 from .util.bugbug import (
     PUSH_SCHEDULES_ENV,
@@ -520,11 +521,13 @@ def get_decision_parameters(graph_config, options):
     # Determine if this should be a backstop push.
     parameters["backstop"] = is_backstop(parameters)
 
-    # Expanded autoland pushes run the tests bugbug selects for the last 10 pushes,
-    # at a lower threshold.
-    if project == "autoland" and is_expanded(parameters):
+    # Expanded autoland pushes run the tests bugbug selects, at a lower threshold,
+    # for the pushes since the last backstop or expanded push.
+    expanded_pushes = get_expanded_pushes(parameters)
+    parameters["expanded"] = expanded_pushes > 0
+    if project == "autoland" and parameters["expanded"]:
         parameters["bugbug_confidence_threshold"] = "very_low"
-        parameters["bugbug_num_pushes"] = 10
+        parameters["bugbug_num_pushes"] = expanded_pushes
 
     # For the android perf tasks, run them 50% less often
     parameters["android_perftest_backstop"] = is_backstop(
@@ -726,6 +729,8 @@ def set_decision_indexes(decision_task_id, params, graph_config):
     index_paths = []
     if params["android_perftest_backstop"]:
         index_paths.insert(0, ANDROID_PERFTEST_BACKSTOP_INDEX)
+    if params["expanded"]:
+        index_paths.insert(0, EXPANDED_INDEX)
     if params["backstop"]:
         # When two Decision tasks run at nearly the same time, it's possible
         # they both end up being backstops if the second checks the backstop
