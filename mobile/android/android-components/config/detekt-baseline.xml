@@ -130,7 +130,6 @@
     <ID>HardcodedPaddingUsage:CFRPopupContent.kt$(end = 6.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(6.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(vertical = 6.dp)</ID>
-    <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (browserActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = TOOLBAR_PADDING_DP.dp, end = when (browserActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = when (gravity) { Top -&gt; TOOLBAR_PADDING_DP Bottom -&gt; if (browserActionsEnd.isEmpty()) NO_TOOLBAR_PADDING_DP else TOOLBAR_PADDING_DP }.dp, )</ID>
     <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (pageActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = NO_TOOLBAR_PADDING_DP.dp, end = when (pageActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = NO_TOOLBAR_PADDING_DP.dp, )</ID>
     <ID>HardcodedPaddingUsage:IdentityCredentialItem.kt$(horizontal = AcornTheme.layout.space.static200, vertical = 6.dp)</ID>
     <ID>HardcodedPaddingUsage:LoginPickerView.kt$( start = 64.dp, top = AcornTheme.layout.space.static100, end = AcornTheme.layout.space.static100, bottom = AcornTheme.layout.space.static100, )</ID>
