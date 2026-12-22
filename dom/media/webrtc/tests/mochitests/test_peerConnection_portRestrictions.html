@@ -14,7 +14,6 @@
 // Runs in the parent process. Opens UDP/TCP listeners on request and reports
 // whether the browser ever sent a datagram / opened a connection to them.
 function portRestrictionsListenerScript() {
-  /* eslint-env mozilla/chrome-script */
   let udpSocket = null;
   let tcpSocket = null;
   let observed = false;
