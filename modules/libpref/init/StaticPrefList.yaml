@@ -16655,7 +16655,7 @@
 - name: network.proxy.detect_system_proxy_changes
   type: RelaxedAtomicBool
 #ifdef XP_WIN
-  value: @IS_NIGHTLY_BUILD@
+  value: true
 #else
   value: false
 #endif

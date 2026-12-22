@@ -3511,6 +3511,12 @@ networking:
       setPref:
         branch: default
         pref: "network.prefetch-next"
+    detectSystemProxyChanges:
+      description: Whether to watch for system proxy setting changes instead of querying the system on every lookup. Read once when the system proxy service is created, so a change takes effect after a restart.
+      type: boolean
+      setPref:
+        branch: user
+        pref: "network.proxy.detect_system_proxy_changes"
 
 networkingEarlyHints:
   description: "Networking (Necko) Early Hints"
