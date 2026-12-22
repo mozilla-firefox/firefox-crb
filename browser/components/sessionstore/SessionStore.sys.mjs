@@ -822,8 +822,70 @@ class _SessionStore {
           // out so they can be restored, and save any open groups so they are
           // available to the user.
           if (ss.sessionType == ss.DEFER_SESSION) {
-            let [iniState, remainingState] =
-              this.#prepDataForDeferredRestore(state);
+            let iniState, remainingState;
+            try {
+              [iniState, remainingState] =
+                this.#prepDataForDeferredRestore(state);
+            } catch (deferredRestoreError) {
+              // Prep has failed, so fall back to the saved session data
+              decision.initError = deferredRestoreError?.name ?? "UnknownError";
+              decision.initErrorStage = "prep";
+              remainingState = structuredClone(state);
+              iniState = {
+                windows: [],
+                selectedWindow: 1,
+                savedGroups: [],
+              };
+              this.#log.error(
+                "Deferred session prep failed",
+                deferredRestoreError
+              );
+
+              // Clone and clean up iniState.savedGroups
+              try {
+                if (Array.isArray(state.savedGroups)) {
+                  iniState.savedGroups = Cu.cloneInto(state.savedGroups, {});
+                  this.#clearStaleSavedGroupFlags(
+                    iniState.savedGroups,
+                    state.windows
+                  );
+                } else if (state.savedGroups != null) {
+                  this.#log.error(
+                    "Deferred session: saved groups is not an array",
+                    typeof state.savedGroups
+                  );
+                }
+              } catch (cloneGroupsError) {
+                decision.initError = cloneGroupsError?.name ?? "UnknownError";
+                decision.initErrorStage = "clone_saved_groups";
+                this.#log.error(
+                  "Deferred session: cloning saved groups failed",
+                  cloneGroupsError
+                );
+                iniState.savedGroups = state.savedGroups
+                  .filter(Boolean)
+                  .map(group => ({ ...group }));
+                this.#clearStaleSavedGroupFlags(
+                  iniState.savedGroups,
+                  state.windows
+                );
+              }
+
+              try {
+                iniState.savedGroups = this.#updateOpenGroupsToSavedGroups(
+                  state.windows,
+                  iniState.savedGroups
+                );
+              } catch (openGroupsError) {
+                decision.initError = openGroupsError?.name ?? "UnknownError";
+                decision.initErrorStage = "open_to_saved_groups";
+                this.#log.error(
+                  "Deferred session: saving open groups failed",
+                  openGroupsError
+                );
+              }
+            }
+
             // iniState carries windows with pinned tabs to open or closed tabs
             // and groups to carry over, and/or saved groups to preserve.
             if (iniState.windows.length || iniState.savedGroups.length) {
@@ -838,16 +900,16 @@ class _SessionStore {
             // both cases flagged removeAfterRestore so an explicit restore
             // later doesn't duplicate them. So a window here does not imply
             // anything will be opened.
-            if (iniState.windows.some(win => win.tabs.length)) {
+            if (iniState.windows.some(win => win.tabs?.length)) {
               decision.action = "pinned_only";
             } else if (iniState.windows.length || iniState.savedGroups.length) {
               decision.action = "deferred_only";
             }
             this.#log.debug(
-              `initSession deferred restore with ${iniState.windows.length} initial windows, ${remainingState.windows.length} remaining windows`
+              `initSession deferred restore with ${iniState.windows.length} initial windows, ${remainingState?.windows?.length ?? 0} remaining windows`
             );
 
-            if (remainingState.windows.length) {
+            if (remainingState?.windows?.length) {
               LastSession.setState(remainingState);
             }
             Glean.browserEngagement.sessionrestoreInterstitial.deferred_restore.add(
@@ -947,7 +1009,8 @@ class _SessionStore {
             win => delete win._maybeDontRestoreTabs
           );
         } catch (ex) {
-          decision.initError = ex.name;
+          decision.initError = ex?.name ?? "UnknownError";
+          decision.initErrorStage = "session_file";
           this.#log.error("The session file is invalid: ", ex);
         } finally {
           // Saved tab groups are independent of the windows above, and the
@@ -981,7 +1044,8 @@ class _SessionStore {
       Glean.sessionRestore.startupInitSession.stopAndAccumulate(timerId);
       return state;
     } catch (ex) {
-      decision.initError = ex.name;
+      decision.initError = ex?.name ?? "UnknownError";
+      decision.initErrorStage = "init";
       throw ex;
     } finally {
       this.#recordSessionDecision(ss, decision, resumeSessionOnce);
@@ -1036,6 +1100,7 @@ class _SessionStore {
     }
     if (decision.initError) {
       extra.init_error = decision.initError;
+      extra.init_error_stage = decision.initErrorStage;
     }
 
     Glean.sessionRestore.startupSessionDecision.record(extra);
@@ -7820,6 +7885,67 @@ class _SessionStore {
       return aURL == aWinData[0].tabs[0].entries[0].url;
     }
     return false;
+  }
+
+  /**
+   * Remove removeAfterRestore from saved groups that no open group in the
+   * given windows belongs to.
+   *
+   * @param {SavedTabGroupStateData[]} savedGroups
+   * @param {WindowStateData[]} windows
+   */
+  #clearStaleSavedGroupFlags(savedGroups, windows) {
+    let openGroupIds = new Set(
+      (Array.isArray(windows) ? windows : [])
+        .flatMap(win => win?.groups ?? [])
+        .map(group => group?.id)
+    );
+    for (let group of savedGroups) {
+      if (!openGroupIds.has(group?.id)) {
+        delete group?.removeAfterRestore;
+      }
+    }
+  }
+
+  /**
+   * Updates the open tab groups of the given windows into saved groups flagged
+   * removeAfterRestore. Tabs whose group is not listed in its window's groups
+   * are skipped. The given savedGroups are not modified.
+   *
+   * @param {WindowStateData[]} windows
+   * @param {SavedTabGroupStateData[]} savedGroups
+   * @returns {SavedTabGroupStateData[]}
+   *          The saved groups, with the open groups added or flagged
+   */
+  #updateOpenGroupsToSavedGroups(windows, savedGroups) {
+    let result = savedGroups.filter(Boolean).map(group => ({ ...group }));
+    for (let win of Array.isArray(windows) ? windows : []) {
+      for (let groupState of win?.groups ?? []) {
+        let tabs = (win.tabs ?? []).filter(
+          tab => tab?.groupId && tab.groupId == groupState?.id && !tab.pinned
+        );
+        if (!tabs.length) {
+          continue;
+        }
+        let existing = result.find(group => group?.id == groupState.id);
+        if (existing) {
+          existing.removeAfterRestore = true;
+          continue;
+        }
+        let groupToSave = lazy.TabGroupState.savedInClosedWindow(groupState);
+        groupToSave.removeAfterRestore = true;
+        for (let tab of tabs) {
+          let tabData = this.formatTabStateForSavedGroup(tab);
+          if (tabData) {
+            groupToSave.tabs.push(tabData);
+          }
+        }
+        if (groupToSave.tabs.length) {
+          result.push(groupToSave);
+        }
+      }
+    }
+    return result;
   }
 
   /**

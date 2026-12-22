@@ -74,6 +74,15 @@ class TestSavedGroupsSurviveUnusableSession(SessionStoreTestCase):
             "return SessionStore.savedGroups.map(group => group?.id ?? null)"
         )
 
+    def _saved_group_flags(self):
+        return self.marionette.execute_script(
+            """
+            return Object.fromEntries(
+              SessionStore.savedGroups.map(group => [group.id, group.removeAfterRestore ?? null])
+            );
+            """
+        )
+
     def _principal(self):
         return self.marionette.execute_script(
             """
@@ -115,4 +124,112 @@ class TestSavedGroupsSurviveUnusableSession(SessionStoreTestCase):
             self._saved_group_ids(),
             ["saved-1", "saved-2", "saved-3"],
             "Saved tab groups should survive a session that cannot be prepared",
+        )
+
+    def test_only_open_saved_groups_keep_their_restore_flag(self):
+        # Same unusable window as above. Its tab belongs to saved-1, so that
+        # group is open and keeps removeAfterRestore. saved-2 is not open, so
+        # its flag is cleared.
+        state = {
+            "windows": [
+                {
+                    "tabs": [
+                        {
+                            "entries": [
+                                {
+                                    "url": "about:blank",
+                                    "triggeringPrincipal_base64": self._principal(),
+                                }
+                            ],
+                            "index": 1,
+                            "groupId": "saved-1",
+                        }
+                    ],
+                    "groups": [{"id": "saved-1", "name": "Group 1", "color": "blue"}],
+                    "selected": 1,
+                }
+            ],
+            "savedGroups": [
+                {**saved_group(1), "removeAfterRestore": True},
+                {**saved_group(2), "removeAfterRestore": True},
+            ],
+        }
+
+        self._restart_with(state)
+
+        self.assertEqual(
+            self._saved_group_flags(),
+            {"saved-1": True, "saved-2": None},
+            "Only the open saved group should keep its restore flag",
+        )
+
+    def test_open_group_is_saved_when_the_window_cannot_be_prepared(self):
+        state = {
+            "windows": [
+                {
+                    "tabs": [
+                        {
+                            "entries": [
+                                {
+                                    "url": "about:blank",
+                                    "triggeringPrincipal_base64": self._principal(),
+                                }
+                            ],
+                            "index": 1,
+                            "groupId": "open-1",
+                        }
+                    ],
+                    "groups": [{"id": "open-1", "name": "Open 1", "color": "red"}],
+                    "selected": 1,
+                }
+            ],
+            "savedGroups": [saved_group(1)],
+        }
+
+        self._restart_with(state)
+
+        self.assertEqual(
+            self._saved_group_ids(),
+            ["saved-1", "open-1"],
+            "An open group should be saved when the window cannot be prepared",
+        )
+        self.assertEqual(
+            self._saved_group_flags(),
+            {"saved-1": None, "open-1": True},
+            "The open group should be flagged so restoring the last session does not duplicate it",
+        )
+
+    def test_open_group_without_restorable_tabs_is_not_saved(self):
+        state = {
+            "windows": [
+                {
+                    "tabs": [
+                        {
+                            "entries": [],
+                            "index": 1,
+                            "groupId": "open-1",
+                        },
+                        {
+                            "entries": [
+                                {
+                                    "url": "about:blank",
+                                    "triggeringPrincipal_base64": self._principal(),
+                                }
+                            ],
+                            "index": 1,
+                        },
+                    ],
+                    "groups": [{"id": "open-1", "name": "Open 1", "color": "red"}],
+                    "selected": 2,
+                }
+            ],
+            "savedGroups": [saved_group(1)],
+        }
+
+        self._restart_with(state)
+
+        self.assertEqual(
+            self._saved_group_ids(),
+            ["saved-1"],
+            "A group whose tabs cannot be saved should not be added as an empty saved group",
         )

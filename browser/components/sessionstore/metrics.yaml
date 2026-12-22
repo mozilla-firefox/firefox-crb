@@ -207,7 +207,17 @@ session_restore:
       init_error:
         description: >
           The name of the error thrown while preparing the session, if one was.
-          The session is left in whatever state it had reached.
+          If the thrown value has no name, this is "UnknownError". If more than
+          one step fails, this is the last error. The session is left in
+          whatever state it had reached. Use init_error_stage to find the step.
+        type: string
+      init_error_stage:
+        description: >
+          The step of the init process that init_error came from. One of
+          "prep", "clone_saved_groups", "open_to_saved_groups" (saving open tab
+          groups as saved groups), "session_file" (reading session data) or
+          "init" (any other error during session init). Only set with
+          init_error.
         type: string
       permanent_private:
         description: >
