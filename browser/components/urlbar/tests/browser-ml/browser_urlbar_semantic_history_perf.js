@@ -29,6 +29,9 @@ MLPerfTestUtils.init(this);
 const METRIC_PREFIX = "SEMANTICHISTORY";
 const EMBEDDER_FEATURE_ID = "simple-text-embedder";
 const SEMANTIC_RESULT_LATENCY = "semantic-result-latency";
+const HYBRID_SEMANTIC_RESULT_LATENCY = "hybrid-semantic-result-latency";
+const RERANKING_PREF =
+  "places.semanticHistory.similarityFrecencyReranking.enabled";
 const UPDATE_COMPLETE_TOPIC = "places-semantichistorymanager-update-complete";
 
 // The query is semantically close to the dessert entries below but shares no
@@ -79,7 +82,7 @@ const perfMetadata = {
   owner: "GenAI Team",
   name: "browser_urlbar_semantic_history_perf.js",
   description:
-    "User-perceived latency and inference memory for semantic history search, driven through history ingestion and the production urlbar flow",
+    "User-perceived latency and inference memory for semantic history search, with and without similarity-frecency reranking, driven through history ingestion and the production urlbar flow",
   options: {
     default: {
       perfherder: true,
@@ -96,6 +99,11 @@ const perfMetadata = {
         },
         {
           name: "SEMANTICHISTORY-semantic-result-latency",
+          unit: "ms",
+          shouldAlert: true,
+        },
+        {
+          name: "SEMANTICHISTORY-hybrid-semantic-result-latency",
           unit: "ms",
           shouldAlert: true,
         },
@@ -224,8 +232,9 @@ async function hasSemanticResult() {
 
 // One urlbar search: from typing the query to the semantic result showing in
 // the view. The provider awaits its inference inside the query, so the result
-// is in the view once the query completes.
-async function searchOnce() {
+// is in the view once the query completes. The latency is reported as
+// `metricName`.
+async function searchOnce(metricName) {
   const start = performance.now();
   await UrlbarTestUtils.promiseAutocompleteResultPopup({
     window,
@@ -239,7 +248,7 @@ async function searchOnce() {
   );
   await UrlbarTestUtils.promisePopupClose(window, () => gURLBar.blur());
   const measurements = {};
-  measurements[SEMANTIC_RESULT_LATENCY] = latency;
+  measurements[metricName] = latency;
   return measurements;
 }
 
@@ -297,11 +306,33 @@ add_task(async function test_semantic_history_perf() {
   // session, engine not yet running) and warm (engine resident, timeoutMS -1).
   await MLPerfTestUtils.runPerfScenario({
     metricPrefix: METRIC_PREFIX,
-    scenario: searchOnce,
+    scenario: () => searchOnce(SEMANTIC_RESULT_LATENCY),
     engines: [{ featureId: EMBEDDER_FEATURE_ID }],
     measureFirstUse: false,
     coldIterations: 5,
     warmIterations: 5,
     memoryIterations: 3,
   });
+
+  // Similarity-frecency reranking fetches more candidates and scores them,
+  // which only adds work after the embedding, so the engine series above
+  // already cover it and only the user-perceived latency is reported.
+  await SpecialPowers.pushPrefEnv({ set: [[RERANKING_PREF, true]] });
+  const { results } = await semanticManager.infer(
+    { searchString: SEARCH_QUERY },
+    UrlbarPrefs.get("places.semanticHistory.distanceThreshold")
+  );
+  Assert.ok(
+    results.length && results.every(r => typeof r.score == "number"),
+    "Semantic results are reranked by similarity and frecency"
+  );
+  await MLPerfTestUtils.runPerfScenario({
+    metricPrefix: METRIC_PREFIX,
+    scenario: () => searchOnce(HYBRID_SEMANTIC_RESULT_LATENCY),
+    measureFirstUse: false,
+    coldIterations: 5,
+    warmIterations: 5,
+    memoryIterations: 0,
+  });
+  await SpecialPowers.popPrefEnv();
 });
