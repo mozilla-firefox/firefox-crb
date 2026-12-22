@@ -223,7 +223,7 @@ class ASWebAuthSession {
   }
 }
 
-export const ASWebAuthSessionService = new (class ASWebAuthSessionService {
+export const ASWebAuthSessionService = new (class {
   constructor() {
     this.activeSessions = new Map();
     this.pendingSetups = new Map();

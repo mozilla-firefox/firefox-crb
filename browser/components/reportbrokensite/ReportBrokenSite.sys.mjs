@@ -442,7 +442,7 @@ export class ViewState {
   }
 }
 
-export var ReportBrokenSite = new (class ReportBrokenSite {
+export var ReportBrokenSite = new (class ReportBrokenSiteInternal {
   static WEBCOMPAT_REPORTER_CONFIG = {
     src: "desktop-reporter",
     utm_campaign: "report-broken-site",
@@ -467,8 +467,14 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
   get enabled() {
     return (
       Services.policies.isAllowed("feedbackCommands") &&
-      Services.prefs.getBoolPref(ReportBrokenSite.DATAREPORTING_PREF, false) &&
-      Services.prefs.getBoolPref(ReportBrokenSite.REPORTER_ENABLED_PREF, true)
+      Services.prefs.getBoolPref(
+        ReportBrokenSiteInternal.DATAREPORTING_PREF,
+        false
+      ) &&
+      Services.prefs.getBoolPref(
+        ReportBrokenSiteInternal.REPORTER_ENABLED_PREF,
+        true
+      )
     );
   }
 
@@ -498,8 +504,9 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
   }
 
   #OBSERVED_PREFS = {
-    [ReportBrokenSite.SCREENSHOTS_ENABLED_PREF]: "onScreenshotsPrefChanged",
-    [ReportBrokenSite.SHOW_SEND_MORE_INFO_PREF]:
+    [ReportBrokenSiteInternal.SCREENSHOTS_ENABLED_PREF]:
+      "onScreenshotsPrefChanged",
+    [ReportBrokenSiteInternal.SHOW_SEND_MORE_INFO_PREF]:
       "onShowSendMoreInfoPrefChanged",
   };
 
@@ -543,10 +550,12 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
     // to exempt release and ESR from seeing this UI.
     let hidden;
     if (
-      Services.prefs.prefHasUserValue(ReportBrokenSite.SHOW_SEND_MORE_INFO_PREF)
+      Services.prefs.prefHasUserValue(
+        ReportBrokenSiteInternal.SHOW_SEND_MORE_INFO_PREF
+      )
     ) {
       hidden = !Services.prefs.getBoolPref(
-        ReportBrokenSite.SHOW_SEND_MORE_INFO_PREF,
+        ReportBrokenSiteInternal.SHOW_SEND_MORE_INFO_PREF,
         false
       );
     } else {
@@ -574,17 +583,17 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
   static #hasCustomElements = new WeakSet();
 
   static #loadCustomElements(window) {
-    if (ReportBrokenSite.#hasCustomElements.has(window)) {
+    if (ReportBrokenSiteInternal.#hasCustomElements.has(window)) {
       // Don't add the elements again for the same window.
       return;
     }
     Services.scriptloader.loadSubScriptWithOptions(
-      ReportBrokenSite.REGISTER_CUSTOM_ELEMENTS_SCRIPT,
+      ReportBrokenSiteInternal.REGISTER_CUSTOM_ELEMENTS_SCRIPT,
       {
         target: window,
       }
     );
-    ReportBrokenSite.#hasCustomElements.add(window);
+    ReportBrokenSiteInternal.#hasCustomElements.add(window);
   }
 
   #descriptionErrorTextPromise;
@@ -592,7 +601,7 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
   init(win) {
     // Called in browser-init.js via the category manager registration
     // in BrowserComponents.manifest
-    ReportBrokenSite.#loadCustomElements(win);
+    ReportBrokenSiteInternal.#loadCustomElements(win);
 
     this.#onNewWindow(win);
 
@@ -911,7 +920,10 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
     );
 
     const multiview = target.closest("panelmultiview");
-    multiview.showSubView(ReportBrokenSite.DETAILS_PANELVIEW_ID, target);
+    multiview.showSubView(
+      ReportBrokenSiteInternal.DETAILS_PANELVIEW_ID,
+      target
+    );
   }
 
   async #sendButtonHandler(event) {
@@ -987,7 +999,10 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
           JSON.stringify(url);
 
         const multiview = target.closest("panelmultiview");
-        multiview.showSubView(ReportBrokenSite.PREVIEW_PANELVIEW_ID, target);
+        multiview.showSubView(
+          ReportBrokenSiteInternal.PREVIEW_PANELVIEW_ID,
+          target
+        );
         this.#recordGleanEvent("previewed");
       });
   }
@@ -1216,7 +1231,7 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
 
     const endpointUrl =
       Services.prefs.getStringPref(
-        ReportBrokenSite.NEW_REPORT_ENDPOINT_PREF,
+        ReportBrokenSiteInternal.NEW_REPORT_ENDPOINT_PREF,
         ""
       ) || DEFAULT_NEW_REPORT_ENDPOINT;
 
@@ -1232,7 +1247,7 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
           description,
           endpointUrl,
           reportUrl: url,
-          reporterConfig: ReportBrokenSite.WEBCOMPAT_REPORTER_CONFIG,
+          reporterConfig: ReportBrokenSiteInternal.WEBCOMPAT_REPORTER_CONFIG,
           sendTabSpecificInfo: !wrongTabInfo,
           sendBlockedUrls: shouldSendBlockedTrackers,
           webcompatInfo,
@@ -1282,16 +1297,16 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
       case "protections-popup-report-broken-site-button":
         document
           .getElementById("protections-popup-multiView")
-          .showSubView(ReportBrokenSite.MAIN_PANELVIEW_ID);
+          .showSubView(ReportBrokenSiteInternal.MAIN_PANELVIEW_ID);
         break;
       case "trustpanel-report-broken-site-button":
         document
           .getElementById("trustpanel-popup-multiView")
-          .showSubView(ReportBrokenSite.MAIN_PANELVIEW_ID, target);
+          .showSubView(ReportBrokenSiteInternal.MAIN_PANELVIEW_ID, target);
         break;
       case "appMenu-report-broken-site-button":
         documentGlobal.PanelUI.showSubView(
-          ReportBrokenSite.MAIN_PANELVIEW_ID,
+          ReportBrokenSiteInternal.MAIN_PANELVIEW_ID,
           target
         );
         break;
@@ -1304,7 +1319,7 @@ export var ReportBrokenSite = new (class ReportBrokenSite {
         appMenuPopup?.hidePopup();
 
         documentGlobal.PanelUI.showSubView(
-          ReportBrokenSite.MAIN_PANELVIEW_ID,
+          ReportBrokenSiteInternal.MAIN_PANELVIEW_ID,
           documentGlobal.PanelUI.menuButton
         );
         break;

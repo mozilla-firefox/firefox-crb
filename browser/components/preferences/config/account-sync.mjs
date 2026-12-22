@@ -58,7 +58,7 @@ Preferences.addAll([
 /**
  * A helper class for managing sync related UI behavior.
  */
-export var SyncHelpers = new (class SyncHelpers {
+export var SyncHelpers = new (class {
   /**
    * href for Connect another device link.
    *
