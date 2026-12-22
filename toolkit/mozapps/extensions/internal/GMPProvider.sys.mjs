@@ -812,6 +812,15 @@ var GMPProvider = {
     }
   },
 
+  /**
+   * Called by the add-on manager's periodic update check when add-on updates
+   * are disabled, which skips GMPWrapper.findUpdates.
+   */
+  backgroundUpdateCheck() {
+    this._log.trace("backgroundUpdateCheck");
+    return new lazy.GMPInstallManager().simpleCheckAndInstall();
+  },
+
   shutdown() {
     this._log.trace("shutdown");
     Services.prefs.removeObserver(GMPPrefs.KEY_LOG_BASE, configureLogging);
