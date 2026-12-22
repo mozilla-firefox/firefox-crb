@@ -5,6 +5,7 @@
 #include "FileBlobImpl.h"
 
 #include "BaseBlobImpl.h"
+#include "mozilla/FileHydration.h"
 #include "mozilla/SlicedInputStream.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/dom/WorkerRunnable.h"
@@ -141,7 +142,7 @@ uint64_t FileBlobImpl::GetSize(ErrorResult& aRv) {
     MOZ_ASSERT(mWholeFile,
                "Should only use lazy size when using the whole file");
     int64_t fileSize;
-    aRv = mFile->GetFileSize(&fileSize);
+    aRv = GetHydratedFileSize(mFile, &fileSize);
     if (NS_WARN_IF(aRv.Failed())) {
       return 0;
     }
