@@ -170,6 +170,7 @@ import org.mozilla.fenix.home.toolbar.FenixHomeToolbar
 import org.mozilla.fenix.home.toolbar.HomeNavigationBar
 import org.mozilla.fenix.home.toolbar.HomeToolbarComposable
 import org.mozilla.fenix.home.toolbar.HomeToolbarComposable.Companion.DirectToSearchConfig
+import org.mozilla.fenix.home.toolbar.MiddleSearchTransitionState
 import org.mozilla.fenix.home.toolbar.WallpaperToolbarScrim
 import org.mozilla.fenix.home.toolbar.collapsingTopBar
 import org.mozilla.fenix.home.toolbar.homepageToolbarColors
@@ -248,6 +249,8 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
     private val snackbarHostState = SnackbarHostState()
 
     @VisibleForTesting internal var homeNavigationBar: HomeNavigationBar? = null
+
+    private val middleSearchTransitionState = MiddleSearchTransitionState()
 
     /** Height of the search suggestions shown with the toolbar, updated as they are laid out, before the homepage. */
     private val searchSuggestionsHeight = mutableIntStateOf(0)
@@ -519,6 +522,7 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                 (awesomeBarComposable ?: initializeAwesomeBarComposable(toolbarStore, modifier))?.SearchSuggestions()
             },
             navigationBarContent = { homeNavigationBar?.Content() },
+            middleSearchTransitionState = middleSearchTransitionState,
             onSearchSuggestionsMeasured = { searchSuggestionsHeight.intValue = it },
         )
     }
@@ -813,7 +817,12 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                                     captureToolbarBounds = captureToolbarBounds,
                                     modifier =
                                         Modifier.onSizeChanged { topBarHeight = it.height }
-                                            .thenConditional(Modifier.collapsingTopBar(collapsingTopBarState)) {
+                                            .thenConditional(
+                                                Modifier.collapsingTopBar(
+                                                    state = collapsingTopBarState,
+                                                    clip = { !middleSearchTransitionState.isAddressBarShown },
+                                                )
+                                            ) {
                                                 settings.isHomepageMiddleSearchEnabled
                                             },
                                 )
@@ -1097,6 +1106,7 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                         .thenConditional(Modifier.blockingTouches()) { isFadingIntoSearch }
                         .thenConditional(Modifier.collapsed()) { isCoveredBySearch },
                 contentFadeLength = HOMEPAGE_EDGE_FADE_LENGTH.takeIf { fadeContentEdges },
+                middleSearchTransitionState = middleSearchTransitionState,
             )
 
             if (microsurveyVisible) {

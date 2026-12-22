@@ -12,8 +12,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
@@ -131,13 +131,18 @@ internal class CollapsingTopBarState(
 /**
  * Lays out the top bar so that only its visible part, per [state], takes up space, sliding the rest out of view at the
  * top.
+ *
+ * @param state [CollapsingTopBarState] of the top bar.
+ * @param clip Whether to clip the top bar to its visible part, which content drawn outside of it needs to disable.
  */
-internal fun Modifier.collapsingTopBar(state: CollapsingTopBarState): Modifier =
-    clipToBounds()
-        .layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            state.layoutOffset = state.offset
-            val visibleHeight = (placeable.height + state.offset).roundToInt().coerceIn(0, placeable.height)
-            layout(placeable.width, visibleHeight) { placeable.place(0, visibleHeight - placeable.height) }
-        }
-        .onSizeChanged { state.height = it.height }
+internal fun Modifier.collapsingTopBar(state: CollapsingTopBarState, clip: () -> Boolean = { true }): Modifier =
+    graphicsLayer {
+        this.clip = clip()
+    }
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        state.layoutOffset = state.offset
+        val visibleHeight = (placeable.height + state.offset).roundToInt().coerceIn(0, placeable.height)
+        layout(placeable.width, visibleHeight) { placeable.place(0, visibleHeight - placeable.height) }
+    }
+    .onSizeChanged { state.height = it.height }
