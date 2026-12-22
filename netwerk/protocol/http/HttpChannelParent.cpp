@@ -2148,13 +2148,12 @@ nsresult HttpChannelParent::LogBlockedCORSRequest(const nsAString& aMessage,
   return NS_OK;
 }
 
-nsresult HttpChannelParent::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                                bool aWarning,
-                                                const nsAString& aURL,
-                                                const nsAString& aContentType) {
+nsresult HttpChannelParent::LogMimeTypeMismatch(
+    const nsACString& aMessageName, bool aWarning, const nsACString& aURL,
+    const nsACString& aContentType) {
   if (mIPCClosed || NS_WARN_IF(!SendLogMimeTypeMismatch(
-                        nsCString(aMessageName), aWarning, nsString(aURL),
-                        nsString(aContentType)))) {
+                        nsCString(aMessageName), aWarning, nsCString(aURL),
+                        nsCString(aContentType)))) {
     return NS_ERROR_UNEXPECTED;
   }
   return NS_OK;

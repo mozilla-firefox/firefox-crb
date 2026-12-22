@@ -390,8 +390,8 @@ ObliviousHttpChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 
 NS_IMETHODIMP
 ObliviousHttpChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                          bool aWarning, const nsAString& aURL,
-                                          const nsAString& aContentType) {
+                                          bool aWarning, const nsACString& aURL,
+                                          const nsACString& aContentType) {
   return mInnerChannel->LogMimeTypeMismatch(aMessageName, aWarning, aURL,
                                             aContentType);
 }
