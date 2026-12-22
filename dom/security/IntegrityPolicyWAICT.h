@@ -9,6 +9,7 @@
 #include "mozilla/dom/IntegrityPolicy.h"
 #include "mozilla/dom/ReportingBinding.h"
 #include "mozilla/dom/WAICTManifestBinding.h"
+#include "mozilla/intl/FluentArg.h"
 #include "nsCOMPtr.h"
 #include "nsHashKeys.h"
 #include "nsIStreamLoader.h"
@@ -70,8 +71,8 @@ class IntegrityPolicyWAICT : public nsIStreamLoaderObserver {
   void ResolvePromiseInvalidManifest();
   void FetchManifest();
   void ReportMessage(uint32_t aErrorFlags, const nsACString& aCategory,
-                     const char* aMessageName,
-                     const nsTArray<nsString>& aParams);
+                     const nsACString& aL10nId,
+                     nsTArray<intl::FluentArg>&& aArgs);
   void ReportViolation(nsIURI* aURI,
                        IntegrityPolicy::DestinationType aDestination,
                        IntegrityViolationReason aReason) const;
@@ -91,8 +92,8 @@ class IntegrityPolicyWAICT : public nsIStreamLoaderObserver {
   struct ConsoleMsgQueueElem {
     uint32_t mErrorFlags = 0;
     nsCString mCategory;
-    nsCString mMessageName;
-    nsTArray<nsString> mParams;
+    nsCString mL10nId;
+    nsTArray<intl::FluentArg> mArgs;
   };
 
   nsTArray<ConsoleMsgQueueElem> mConsoleMsgQueue;

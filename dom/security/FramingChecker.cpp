@@ -29,7 +29,7 @@ using namespace mozilla;
 using namespace mozilla::dom;
 
 /* static */
-void FramingChecker::ReportError(const char* aMessageTag,
+void FramingChecker::ReportError(const nsACString& aL10nId,
                                  nsIHttpChannel* aChannel, nsIURI* aURI,
                                  const nsAString& aPolicy) {
   MOZ_ASSERT(aChannel);
@@ -47,13 +47,10 @@ void FramingChecker::ReportError(const char* aMessageTag,
     return;
   }
 
-  nsTArray<nsString> params;
-  params.AppendElement(aPolicy);
-  params.AppendElement(NS_ConvertUTF8toUTF16(spec));
-
   httpChannel->AddConsoleReport(nsIScriptError::errorFlag, "X-Frame-Options"_ns,
-                                PropertiesFile::SECURITY_PROPERTIES, spec, 0, 0,
-                                nsDependentCString(aMessageTag), params);
+                                FluentResourceFile::DOM_SECURITY, spec, 0, 0,
+                                aL10nId,
+                                {{"value"_ns, aPolicy}, {"url"_ns, spec}});
 
   // we are notifying observers for testing purposes because there is no event
   // to gather that an iframe load was blocked or not.
@@ -177,7 +174,8 @@ bool FramingChecker::CheckFrameOptions(nsIChannel* aChannel,
                               xfoOptions.SAMEORIGIN + xfoOptions.INVALID;
   if (xfoUniqueOptions > 1 &&
       (xfoOptions.DENY || xfoOptions.ALLOWALL || xfoOptions.SAMEORIGIN)) {
-    ReportError("XFrameOptionsInvalid", httpChannel, uri, u"invalid"_ns);
+    ReportError("security-x-frame-options-invalid"_ns, httpChannel, uri,
+                u"invalid"_ns);
     return false;
   }
 
@@ -185,13 +183,15 @@ bool FramingChecker::CheckFrameOptions(nsIChannel* aChannel,
   // value). if header has any invalid options, but no valid directives (DENY,
   // ALLOWALL, SAMEORIGIN) then allow the load.
   if (xfoOptions.INVALID) {
-    ReportError("XFrameOptionsInvalid", httpChannel, uri, u"invalid"_ns);
+    ReportError("security-x-frame-options-invalid"_ns, httpChannel, uri,
+                u"invalid"_ns);
     return true;
   }
 
   // Step 8. if the value of the header is DENY prohibit the load.
   if (xfoOptions.DENY) {
-    ReportError("XFrameOptionsDeny", httpChannel, uri, u"deny"_ns);
+    ReportError("security-x-frame-options-deny"_ns, httpChannel, uri,
+                u"deny"_ns);
     return false;
   }
 
@@ -223,7 +223,8 @@ bool FramingChecker::CheckFrameOptions(nsIChannel* aChannel,
 
     // one of the ancestors is not same origin as this document
     if (!principal || !principal->IsSameOrigin(uri)) {
-      ReportError("XFrameOptionsDeny", httpChannel, uri, u"sameorigin"_ns);
+      ReportError("security-x-frame-options-deny"_ns, httpChannel, uri,
+                  u"sameorigin"_ns);
       return false;
     }
     ctx = ctx->GetParent();

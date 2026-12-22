@@ -401,7 +401,7 @@ void nsUnknownDecoder::DetermineContentType(nsIRequest* aRequest) {
           spec.AppendLiteral("...");
         }
         httpChannel->LogMimeTypeMismatch(
-            "XTCOWithMIMEValueMissing"_ns, false, spec,
+            "security-xcto-mime-type-missing"_ns, false, spec,
             // Type is not used in the Error Message but required
             type);
       }

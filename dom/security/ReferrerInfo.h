@@ -8,6 +8,7 @@
 #include "mozilla/HashFunctions.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/dom/ReferrerPolicyBinding.h"
+#include "mozilla/intl/FluentArg.h"
 #include "nsCOMPtr.h"
 #include "nsIReferrerInfo.h"
 #include "nsReadableUtils.h"
@@ -404,8 +405,8 @@ class ReferrerInfo : public nsIReferrerInfo {
   /*
    * Write message to the error console
    */
-  void LogMessageToConsole(nsIHttpChannel* aChannel, const char* aMsg,
-                           const nsTArray<nsString>& aParams) const;
+  void LogMessageToConsole(nsIHttpChannel* aChannel, const nsACString& aL10nId,
+                           const nsTArray<intl::FluentArg>& aArgs) const;
 
   friend class mozilla::URLAndReferrerInfo;
 
