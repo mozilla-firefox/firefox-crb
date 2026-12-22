@@ -828,8 +828,8 @@ NullHttpChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 
 NS_IMETHODIMP
 NullHttpChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                     bool aWarning, const nsAString& aURL,
-                                     const nsAString& aContentType) {
+                                     bool aWarning, const nsACString& aURL,
+                                     const nsACString& aContentType) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 
