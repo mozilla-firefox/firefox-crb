@@ -12,7 +12,6 @@ JAR_MANIFESTS += ["jar.mn"]
 
 UNIFIED_SOURCES = [
     "ExtraFileParser.cpp",
-    "nsExceptionHandlerUtils.cpp",
 ]
 
 PREPROCESSED_IPDL_SOURCES = [
@@ -148,5 +147,4 @@ LICENSED_UNDER["google-bsd"].paths = [
 
 SOURCE_HEADERS += [
     "ExtraFileParser.h",
-    "nsExceptionHandlerUtils.h",
 ]

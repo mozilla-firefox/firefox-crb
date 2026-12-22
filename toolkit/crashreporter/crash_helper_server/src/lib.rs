@@ -17,13 +17,23 @@ use crash_helper_common::{
     ApplicationInfo, BreakpadChar, BreakpadData, BreakpadRawData, BreakpadString, IPCConnector,
     IPCListener, Pid,
 };
-use std::ffi::OsString;
+use std::{
+    env,
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use crash_generation::{finalize_breakpad_minidump, initialize_static_annotations};
 use ipc_server::{IPCServer, IPCServerState};
+#[cfg(not(target_os = "android"))]
+use platform::CRASH_REPORTER_PATH;
+
+use crate::ipc_server::ClientEnvironment;
 
 // Indicates how the client is operating. When in background mode the crash
 // helper will not prompt the user if the client crashes.
+#[derive(Clone, Copy)]
 enum ClientMode {
     Foreground,
     #[allow(unused)] // Unused on Android
@@ -106,7 +116,17 @@ pub unsafe extern "C" fn crash_generator_logic_desktop(
         Ok(connector) => connector,
     };
 
+    // SAFETY: The `background_mode` string must be guaranteed to be valid by
+    // the caller.
+    let mode_str = unsafe { OsString::from_ptr(background_mode) };
+    let mode = if OsString::from("background").eq(&mode_str) {
+        ClientMode::Background
+    } else {
+        ClientMode::Foreground
+    };
+
     let ipc_server = IPCServer::new(
+        mode,
         client_pid,
         client_handle,
         listener,
@@ -122,9 +142,10 @@ pub unsafe extern "C" fn crash_generator_logic_desktop(
     } else {
         ClientMode::Foreground
     };
+    let instance = CrashHelperInstance { mode };
 
     match ipc_server {
-        Ok(ipc_server) => main_loop(ipc_server, mode),
+        Ok(ipc_server) => instance.main_loop(ipc_server),
         Err(e) => {
             log::error!("Could not create the IPC server (error: {e:?})");
             #[cfg(not(target_os = "android"))]
@@ -151,6 +172,8 @@ pub unsafe extern "C" fn crash_generator_logic_desktop(
 pub unsafe extern "C" fn crash_generator_logic_android(
     build_id: *const BreakpadChar,
     pid: Pid,
+    crash_handler: *const BreakpadChar,
+    user_serial_number: i64,
     breakpad_data: BreakpadRawData,
     minidump_path: *const BreakpadChar,
     pipe: crash_helper_common::RawIPCConnector,
@@ -165,6 +188,13 @@ pub unsafe extern "C" fn crash_generator_logic_android(
         Some(ProcessHandle::from_raw_handle(pid)),
     ));
 
+    let crash_handler = unsafe { <OsString as BreakpadString>::from_ptr(crash_handler) };
+    let crash_handler = crash_handler.to_str().unwrap().to_string();
+    let user_serial_number = if user_serial_number >= 0 {
+        Some(user_serial_number as u64)
+    } else {
+        None
+    };
     let breakpad_data = BreakpadData::new(breakpad_data);
     let minidump_path = unsafe { <OsString as BreakpadString>::from_ptr(minidump_path) };
 
@@ -182,6 +212,7 @@ pub unsafe extern "C" fn crash_generator_logic_android(
             }
         };
         let ipc_server = match IPCServer::new(
+            ClientMode::Foreground,
             pid,
             /* client_handle */ None,
             listener,
@@ -196,23 +227,90 @@ pub unsafe extern "C" fn crash_generator_logic_android(
             }
         };
 
-        main_loop(ipc_server, ClientMode::Foreground);
+        let instance = CrashHelperInstance {
+            mode: ClientMode::Foreground,
+            crash_handler,
+            user_serial_number,
+        };
+
+        instance.main_loop(ipc_server);
     });
 }
 
-fn main_loop(mut ipc_server: IPCServer, #[allow(unused)] mode: ClientMode) -> i32 {
-    loop {
-        match ipc_server.run() {
-            Ok(_result @ IPCServerState::ClientDisconnected) => {
-                return 0;
+struct CrashHelperInstance {
+    mode: ClientMode,
+    #[cfg(target_os = "android")]
+    crash_handler: String,
+    #[cfg(target_os = "android")]
+    user_serial_number: Option<u64>,
+}
+
+impl CrashHelperInstance {
+    fn main_loop(&self, mut ipc_server: IPCServer) -> i32 {
+        loop {
+            match ipc_server.run() {
+                Ok(result) => {
+                    match result {
+                        IPCServerState::Running => {} // Go on
+                        IPCServerState::ClientDisconnected => {
+                            return 0;
+                        }
+                        IPCServerState::ClientCrashed(report, environment) => {
+                            Self::update_last_crash(&environment, report.crash_time);
+                            match self.maybe_report_crash(&report.path, environment) {
+                                Ok(_) => {
+                                    return 0;
+                                }
+                                Err(err) => {
+                                    log::error!("Could not report a crash (error: {err})");
+                                    return -1;
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    log::error!("The crashhelper encountered an error, exiting (error: {err})");
+                    return -1;
+                }
             }
-            Err(error) => {
-                log::error!("The crashhelper encountered an error, exiting (error: {error})");
-                return -1;
-            }
-            _ => {} // Go on
         }
     }
+
+    fn update_last_crash(environment: &ClientEnvironment, crash_time: u64) {
+        let data_dir = PathBuf::from(environment.data_dir());
+        let last_crash_file = data_dir.join("LastCrash");
+        if let Err(err) = fs::write(last_crash_file, crash_time.to_string()) {
+            log::error!("Could not update the `LastCrash` file: {err}");
+        }
+    }
+
+    fn maybe_report_crash(
+        &self,
+        minidump: &Path,
+        environment: ClientEnvironment,
+    ) -> anyhow::Result<()> {
+        if env_var_is_set("MOZ_CRASHREPORTER_NO_REPORT")
+            || env_var_is_set("MOZ_CRASHREPORTER_FULLDUMP")
+            || matches!(self.mode, ClientMode::Background)
+        {
+            return Ok(());
+        }
+
+        self.report_crash(minidump, environment)
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn crashreporter_path() -> std::path::PathBuf {
+    let mut path = unwrap_res_with_message(env::current_exe(), "Could not get the executable path");
+    path.pop();
+    path.push(CRASH_REPORTER_PATH);
+    path
+}
+
+fn env_var_is_set(name: &'static str) -> bool {
+    env::var(name).is_ok_and(|v| !v.is_empty())
 }
 
 #[cfg(not(target_os = "android"))]
