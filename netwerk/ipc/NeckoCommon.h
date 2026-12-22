@@ -103,8 +103,8 @@ class HttpChannelSecurityWarningReporter : public nsISupports {
       const nsAString& aMessage, const nsACString& aCategory,
       bool aIsWarning = false) = 0;
   [[nodiscard]] virtual nsresult LogMimeTypeMismatch(
-      const nsACString& aMessageName, bool aWarning, const nsAString& aURL,
-      const nsAString& aContentType) = 0;
+      const nsACString& aMessageName, bool aWarning, const nsACString& aURL,
+      const nsACString& aContentType) = 0;
 };
 
 struct OnStartRequestParams {

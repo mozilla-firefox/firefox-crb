@@ -640,8 +640,8 @@ InterceptedHttpChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 NS_IMETHODIMP
 InterceptedHttpChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
                                             bool aWarning,
-                                            const nsAString& aURL,
-                                            const nsAString& aContentType) {
+                                            const nsACString& aURL,
+                                            const nsACString& aContentType) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 

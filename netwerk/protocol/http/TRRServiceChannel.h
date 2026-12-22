@@ -68,8 +68,8 @@ class TRRServiceChannel : public HttpBaseChannel,
                                    const nsACString& aCategory,
                                    bool aIsWarning) override;
   NS_IMETHOD LogMimeTypeMismatch(const nsACString& aMessageName, bool aWarning,
-                                 const nsAString& aURL,
-                                 const nsAString& aContentType) override;
+                                 const nsACString& aURL,
+                                 const nsACString& aContentType) override;
   NS_IMETHOD GetIsAuthChannel(bool* aIsAuthChannel) override;
 
   NS_IMETHOD SetNotificationCallbacks(
