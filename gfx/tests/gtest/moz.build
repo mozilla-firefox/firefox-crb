@@ -25,6 +25,7 @@ UNIFIED_SOURCES += [
     "TestMatrix.cpp",
     "TestMoz2D.cpp",
     "TestNVImage.cpp",
+    "TestOTSUtils.cpp",
     "TestPlanarYCbCrImage.cpp",
     "TestPoint.cpp",
     "TestPolygon.cpp",

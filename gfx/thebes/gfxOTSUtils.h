@@ -10,9 +10,11 @@
 #include "opentype-sanitiser.h"
 
 struct gfxOTSMozAlloc {
-  void* Grow(void* aPtr, size_t aLength) { return moz_xrealloc(aPtr, aLength); }
+  // Returns nullptr on failure, leaving aPtr valid.
+  void* Grow(void* aPtr, size_t aLength) { return realloc(aPtr, aLength); }
   void* ShrinkToFit(void* aPtr, size_t aLength) {
-    return moz_xrealloc(aPtr, aLength);
+    void* ptr = realloc(aPtr, aLength);
+    return ptr ? ptr : aPtr;
   }
   void Free(void* aPtr) { free(aPtr); }
 };
@@ -30,6 +32,10 @@ class gfxOTSExpandingMemoryStream : public ots::OTSStream {
                                        size_t limit = DEFAULT_LIMIT)
       : mLength(initial < limit ? initial : limit), mLimit(limit), mOff(0) {
     mPtr = mAlloc.Grow(nullptr, mLength);
+    if (!mPtr) {
+      mLength = 0;
+      return;
+    }
     std::memset(mPtr, 0, mLength);
   }
 
@@ -59,7 +65,11 @@ class gfxOTSExpandingMemoryStream : public ots::OTSStream {
       if (newLength > mLimit) {
         newLength = mLimit;
       }
-      mPtr = mAlloc.Grow(mPtr, newLength);
+      void* newPtr = mAlloc.Grow(mPtr, newLength);
+      if (!newPtr) {
+        return false;
+      }
+      mPtr = newPtr;
       std::memset(static_cast<char*>(mPtr) + mLength, 0, newLength - mLength);
       mLength = newLength;
       return WriteRaw(data, length);
