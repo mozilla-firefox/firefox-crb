@@ -273,6 +273,71 @@ class MultiLocalizationHelper {
   }
 }
 
+/**
+ * Synchronous access to Fluent messages, for code that can't use the DOM or
+ * React localization. The Localization is only created on first use.
+ *
+ * getStr(), getMessage() and getAttributes() are arrow functions, so they keep
+ * working when called on their own, without the instance:
+ *
+ *   const { getStr } = new FluentSyncLocalizationHelper(["foo.ftl"]);
+ *   getStr("foo-title");
+ */
+class FluentSyncLocalizationHelper {
+  #localization;
+  #resourceIds;
+
+  /**
+   * @param {string[]} resourceIds
+   *        The Fluent resources to load, e.g. "devtools/client/foo.ftl".
+   */
+  constructor(resourceIds) {
+    this.#resourceIds = resourceIds;
+  }
+
+  get localization() {
+    this.#localization ??= new Localization(this.#resourceIds, true);
+    return this.#localization;
+  }
+
+  /**
+   * Retrieve the value of a localized message.
+   *
+   * @param {string} id
+   * @param {object} [args]
+   * @return {string|null}
+   */
+  getStr = (id, args) => this.localization.formatValueSync(id, args);
+
+  /**
+   * Retrieve the value and the attributes of a localized message.
+   *
+   * @param {string} id
+   * @param {object} [args]
+   * @return {{value: string|null, attributes: Record<string, string>}}
+   *         The value, and an object mapping attribute names to their values.
+   */
+  getMessage = (id, args) => {
+    const [message] = this.localization.formatMessagesSync([{ id, args }]);
+    const attributes = {};
+    for (const { name, value } of message?.attributes || []) {
+      attributes[name] = value;
+    }
+    return { value: message?.value ?? null, attributes };
+  };
+
+  /**
+   * Retrieve the attributes of a localized message.
+   *
+   * @param {string} id
+   * @param {object} [args]
+   * @return {Record<string, string>}
+   *         An object mapping attribute names to their values.
+   */
+  getAttributes = (id, args) => this.getMessage(id, args).attributes;
+}
+
+exports.FluentSyncLocalizationHelper = FluentSyncLocalizationHelper;
 exports.LocalizationHelper = LocalizationHelper;
 exports.localizeMarkup = localizeMarkup;
 exports.MultiLocalizationHelper = MultiLocalizationHelper;
