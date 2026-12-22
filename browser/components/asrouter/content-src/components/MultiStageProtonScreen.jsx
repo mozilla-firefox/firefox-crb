@@ -1227,7 +1227,6 @@ export class ProtonScreen extends React.PureComponent {
           this.mainContentHeader = input;
         }}
         no-rdm={content.no_rdm ? "" : null}
-        // eslint-disable-next-line react/no-unknown-property
         initial-card={
           content.position === "card-stack" &&
           this.props.isFirstScreen &&

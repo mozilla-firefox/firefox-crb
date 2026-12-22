@@ -59,15 +59,6 @@ export default [
       "mozilla/reject-importGlobalProperties": "error",
       "mozilla/var-only-at-top-level": "error",
 
-      // React rules extending/overriding the top-level rules.
-      "react/prop-types": "off",
-      "react/sort-comp": [
-        "error",
-        {
-          order: ["propTypes", "everything-else", "render"],
-        },
-      ],
-
       // Check for import errors.
       "import-x/no-duplicates": "error",
       "import-x/named": "error",
