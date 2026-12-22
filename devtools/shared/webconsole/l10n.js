@@ -4,19 +4,14 @@
 
 "use strict";
 
-let localization;
-function getLocalization() {
-  if (!localization) {
-    localization = new Localization(
-      [
-        "devtools/shared/webconsole.ftl",
-        "devtools/shared/webconsole-commands.ftl",
-      ],
-      true
-    );
-  }
-  return localization;
-}
+const {
+  FluentSyncLocalizationHelper,
+} = require("resource://devtools/shared/l10n.js");
+
+const fluentL10n = new FluentSyncLocalizationHelper([
+  "devtools/shared/webconsole.ftl",
+  "devtools/shared/webconsole-commands.ftl",
+]);
 
 let dateFormatter;
 let timestampFormatter;
@@ -67,35 +62,8 @@ const l10n = {
     return dateFormatter.format(milliseconds || Date.now());
   },
 
-  /**
-   * Retrieve the value of a localized message.
-   *
-   * @param {string} id
-   *        The Fluent message id.
-   * @param {object} [args]
-   *        The variables used to format the message.
-   * @return {string}
-   */
-  getStr(id, args) {
-    return getLocalization().formatValueSync(id, args);
-  },
-
-  /**
-   * Retrieve the attributes of a localized message.
-   *
-   * @param {string} id
-   *        The Fluent message id.
-   * @return {object}
-   *         An object mapping attribute names to their localized values.
-   */
-  getAttributes(id) {
-    const [message] = getLocalization().formatMessagesSync([{ id }]);
-    const attributes = {};
-    for (const { name, value } of message?.attributes || []) {
-      attributes[name] = value;
-    }
-    return attributes;
-  },
+  getStr: fluentL10n.getStr,
+  getAttributes: fluentL10n.getAttributes,
 };
 
 module.exports = l10n;
