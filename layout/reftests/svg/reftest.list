@@ -306,6 +306,8 @@ fuzzy(0-1,0-10000) == mask-basic-02.svg mask-basic-02-ref.svg
 == mask-css-transform.html mask-css-transform-ref.html
 == mask-empty-size.svg about:blank
 == mask-extref-dataURI-01.svg pass.svg
+== mask-huge-bounds-01.svg mask-huge-bounds-01-ref.svg
+== mask-huge-bounds-02.html mask-huge-bounds-02-ref.html
 == mask-large-child-01.svg mask-large-child-01-ref.svg
 == mask-large-image-01.html mask-large-image-01-ref.html
 == mask-large-image-no-paint-01.html mask-large-image-no-paint-01-ref.html

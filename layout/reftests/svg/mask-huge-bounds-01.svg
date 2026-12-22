@@ -1,0 +1,12 @@
+<!--
+     Any copyright is dedicated to the Public Domain.
+     http://creativecommons.org/publicdomain/zero/1.0/
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500">
+  <title>Luminance mask on a shape whose bounds exceed the maximum surface size</title>
+  <mask id="m">
+    <rect x="-50000" y="-50000" width="100000" height="100000" fill="white"/>
+    <rect x="100" y="75" width="200" height="150" fill="black"/>
+  </mask>
+  <rect x="-50000" y="-50000" width="100000" height="100000" fill="lime" mask="url(#m)"/>
+</svg>

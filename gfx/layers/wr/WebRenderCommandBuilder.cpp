@@ -2976,6 +2976,12 @@ Maybe<wr::ImageMask> WebRenderCommandBuilder::BuildWrMaskImage(
     return Nothing();
   }
 
+  // Only cover the visible part of a mask that is too large for a surface. It
+  // is then recorded again whenever the visible part changes.
+  if (!Factory::AllowedSurfaceSize(itemRect.Size().ToUnknownSize())) {
+    itemRect = visibleRect;
+  }
+
   LayoutDeviceToLayerScale2D layerScale(scale.xScale, scale.yScale);
 
   // Rect the mask image is placed and sampled over; it becomes the mask clip

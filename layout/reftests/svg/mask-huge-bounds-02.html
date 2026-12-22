@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<!--
+     Any copyright is dedicated to the Public Domain.
+     http://creativecommons.org/publicdomain/zero/1.0/
+-->
+<html class="reftest-wait">
+<title>Moving a masked box whose bounds exceed the maximum surface size</title>
+<style>
+  body { margin: 0; }
+  #clip { position: relative; width: 700px; height: 500px; overflow: hidden; }
+  #masked {
+    position: absolute;
+    left: -1000px;
+    top: -1000px;
+    width: 100000px;
+    height: 100000px;
+    background: lime;
+    mask: linear-gradient(black, black) 1100px 1075px / 200px 150px no-repeat;
+  }
+</style>
+<div id="clip"><div id="masked"></div></div>
+<script>
+  document.addEventListener("MozReftestInvalidate", () => {
+    document.getElementById("masked").style.left = "-900px";
+    document.documentElement.classList.remove("reftest-wait");
+  }, { once: true });
+</script>
+</html>
