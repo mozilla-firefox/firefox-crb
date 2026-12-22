@@ -21,7 +21,12 @@
 
 // ***************************************************************************
 // Statistics data structures.
-
+//
+// Note that some fields are read off thread without a lock.  They are
+// relaxed atomics which is enough for correctness, but they provide no
+// consistency with which order they're read, this is intentional.  There's
+// also no consistency between gathering stats across arenas or huge
+// allocations.
 struct arena_stats_t {
   // Number of bytes currently mapped.
   size_t mapped = 0;
@@ -30,12 +35,12 @@ struct arena_stats_t {
   size_t committed = 0;
 
   // Per-size-category statistics.
-  size_t allocated_small = 0;
+  mozilla::Atomic<size_t, mozilla::Relaxed> allocated_small;
 
-  size_t allocated_large = 0;
+  mozilla::Atomic<size_t, mozilla::Relaxed> allocated_large;
 
   // The number of "memory operations" aka mallocs/frees.
-  uint64_t operations = 0;
+  mozilla::Atomic<uint64_t, mozilla::Relaxed> operations;
 };
 
 // Describe size classes to which allocations are rounded up to.
@@ -271,15 +276,11 @@ struct arena_t : public BaseAllocClass {
   // sense together).
   arena_stats_t mStats MOZ_GUARDED_BY(mLock);
 
-  // We can read the allocated counts from mStats without a lock:
-  size_t AllocatedBytes() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
+  size_t AllocatedBytes() const {
     return mStats.allocated_small + mStats.allocated_large;
   }
 
-  // We can read the operations field from mStats without a lock:
-  uint64_t Operations() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
-    return mStats.operations;
-  }
+  uint64_t Operations() const { return mStats.operations; }
 
  private:
   // Queue of dirty-page-containing chunks this arena manages.  Generally it is
