@@ -35,6 +35,7 @@ const Template = ({ digestStatus, highlighted }) => html`
           domains: ["bbcnews.com", "apnews.com"],
           schedule: { type: "daily", hour: 9, minute: 0 },
           status: digestStatus,
+          url: "about:smartpage?page=morning-news",
           // Keeps the highlight on while the story is open.
           highlightExpiresAt: highlighted
             ? Date.now() + 24 * 60 * 60 * 1000

@@ -403,10 +403,10 @@ export const DigestManager = {
   },
 
   /**
-   * Edit a digest's content and schedule. Use the other helpers to change its
-   * status or read state. Edits are validated together, so a rejected edit
-   * changes nothing. A report being generated for the digest is canceled and
-   * generated again from the edited digest.
+   * Edit a digest's content and schedule, and, if it is on a schedule after
+   * the edit, set edited_at to now. Use the other helpers to change its status or read state. Edits are validated
+   * together, so a rejected edit changes nothing. A report being generated
+   * for the digest is canceled and generated again from the edited digest.
    *
    * @param {string} id - Digest ID
    * @param {object} edits - Any of title, description, schedule, domains, and
@@ -420,6 +420,12 @@ export const DigestManager = {
     assertAllowedFields(edits, EDITABLE_FIELDS);
     const digest = await this.getDigestById(id);
     const updates = { ...edits };
+    const schedule = Object.hasOwn(edits, "schedule")
+      ? edits.schedule
+      : digest?.schedule;
+    if (schedule && schedule.type !== lazy.DIGEST_SCHEDULE_TYPE.ON_DEMAND) {
+      updates.edited_at = Date.now();
+    }
 
     // Recompute next_run_time only for an enabled digest whose schedule changed
     if (
@@ -909,6 +915,7 @@ export const DigestManager = {
     const lastRunTime = Date.now();
     const runUpdates = {
       last_run_time: lastRunTime,
+      edited_at: null,
       next_run_time:
         digest.status === lazy.DIGEST_STATUS.ENABLED && digest.schedule
           ? this.computeNextRunTime(digest.schedule, lastRunTime)

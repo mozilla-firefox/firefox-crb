@@ -613,8 +613,8 @@ smartwindow-digest-toast-created-weekly =
 smartwindow-digest-toast-created =
     .heading = Digest created for “{ $title }”
     .message = Find it on your new tab.
-smartwindow-digest-toast-view =
-    .label = View digest
+# View is a verb
+smartwindow-digest-toast-view = View digest
 
 ## Shown when creating, editing or deleting a digest fails.
 
