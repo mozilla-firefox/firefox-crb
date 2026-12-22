@@ -498,11 +498,7 @@ void* JSFunction::wasmUncheckedCallEntry() const {
 }
 
 void* JSFunction::wasmCheckedCallEntry() const {
-  uint8_t* codeRangeBase;
-  const wasm::CodeRange* codeRange;
-  wasmInstance().code().funcCodeRange(wasmFuncIndex(), &codeRange,
-                                      &codeRangeBase);
-  return codeRangeBase + codeRange->funcCheckedCallEntry();
+  return wasmInstance().code().checkedCallSlot(wasmFuncIndex());
 }
 
 static bool fun_mayResolve(const JSAtomState& names, jsid id, JSObject*) {
