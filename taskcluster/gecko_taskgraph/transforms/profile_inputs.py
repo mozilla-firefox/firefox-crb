@@ -77,7 +77,11 @@ def make_cs_profiles(config, tasks):
             continue
         task["description"] += " (context-sensitive)"
         task.pop("index", None)
+        task.pop("cs-profile-from-previous-push", None)
         task["treeherder"]["symbol"] = "Bpgo(cs-run)"
+        # On mozilla-central, the builds of the next push use the profile.
+        # Elsewhere, the builds of the push depend on it.
+        task["run-on-projects"] = ["mozilla-central"]
         yield task
 
 

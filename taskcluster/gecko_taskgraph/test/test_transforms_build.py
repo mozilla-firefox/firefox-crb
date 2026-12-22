@@ -4,11 +4,14 @@
 
 import pytest
 from mozunit import main
+from taskcluster.exceptions import TaskclusterRestFailure
+from taskgraph.task import Task
 
 from gecko_taskgraph.test.conftest import FakeParameters
 from gecko_taskgraph.transforms.build import (
     collapse_unified_builds,
     disable_clang_plugins,
+    find_previous_push_task,
     resolve_keyed_by_project,
     use_bolt_profile,
     use_profile_data,
@@ -370,15 +373,97 @@ def test_use_bolt_profile_artifact_build(run_transform, monkeypatch):
     ) == (None, None)
 
 
+NOT_FOUND = TaskclusterRestFailure("Not found", None, status_code=404)
+SERVER_ERROR = TaskclusterRestFailure("Internal error", None, status_code=500)
+
+
+def run_find_previous_push_task(monkeypatch, run_transform, graphs, tasks_for):
+    """`graphs` maps pushlog ids to the state of the task in their graph, or to
+    the error getting its status."""
+
+    def find_task_id(path):
+        prefix, pushlog_id, suffix = path.rsplit(".", 2)
+        assert (prefix, suffix) == (
+            "test-domain.v2.mozilla-central.pushlog-id",
+            "decision",
+        )
+        if int(pushlog_id) not in graphs:
+            raise NOT_FOUND
+        return pushlog_id
+
+    def get_artifact(task_id, path):
+        assert path == "public/label-to-taskid.json"
+        return {"label": task_id} if graphs[int(task_id)] else {}
+
+    def status_task(task_id):
+        state = graphs[int(task_id)]
+        if isinstance(state, Exception):
+            raise state
+        return {"state": state}
+
+    build = "gecko_taskgraph.transforms.build"
+    monkeypatch.setattr(f"{build}.find_task_id", find_task_id)
+    monkeypatch.setattr(f"{build}.get_artifact", get_artifact)
+    monkeypatch.setattr(f"{build}.status_task", status_task)
+    return run_transform(
+        find_previous_push_task,
+        "label",
+        params=FakeParameters({
+            "project": "mozilla-central",
+            "pushlog_id": "100",
+            "tasks_for": tasks_for,
+        }),
+    )
+
+
 @pytest.mark.parametrize(
-    "use_pgo,use_cs_pgo,expected",
+    "graphs,tasks_for,expected",
     (
-        (True, False, "generate-profile-win64-shippable/opt"),
-        (True, True, "generate-cs-profile-win64-shippable/opt"),
-        ("win64-shippable/opt", True, "generate-cs-profile-win64-shippable/opt"),
+        pytest.param({100: "completed", 99: "completed"}, "hg-push", "99", id="push"),
+        pytest.param({100: "completed", 99: "completed"}, "cron", "100", id="cron"),
+        pytest.param(
+            {99: NOT_FOUND, 98: "running", 97: None, 95: "completed"},
+            "hg-push",
+            "95",
+            id="older",
+        ),
+        pytest.param({94: "completed"}, "hg-push", "", id="too-old"),
     ),
 )
-def test_use_profile_data(monkeypatch, run_transform, use_pgo, use_cs_pgo, expected):
+def test_find_previous_push_task(
+    monkeypatch, run_transform, graphs, tasks_for, expected
+):
+    assert (
+        run_find_previous_push_task(monkeypatch, run_transform, graphs, tasks_for)
+        == expected
+    )
+
+
+def test_find_previous_push_task_error(monkeypatch, run_transform):
+    with pytest.raises(TaskclusterRestFailure):
+        run_find_previous_push_task(
+            monkeypatch, run_transform, {99: SERVER_ERROR}, "hg-push"
+        )
+
+
+@pytest.mark.parametrize(
+    "use_pgo,use_cs_pgo,previous_push,expected,profdata",
+    (
+        (True, False, False, "generate-profile-win64-shippable/opt", "profdata"),
+        (True, True, False, "generate-cs-profile-win64-shippable/opt", "profdata"),
+        (
+            "win64-shippable/opt",
+            True,
+            False,
+            "generate-cs-profile-win64-shippable/opt",
+            "profdata",
+        ),
+        (True, True, True, "generate-profile-win64-shippable/opt", "profdata-cs"),
+    ),
+)
+def test_use_profile_data(
+    monkeypatch, run_transform, use_pgo, use_cs_pgo, previous_push, expected, profdata
+):
     monkeypatch.setattr(
         "gecko_taskgraph.transforms.build.worker_type_implementation",
         lambda *args: ("docker-worker", "linux"),
@@ -393,9 +478,22 @@ def test_use_profile_data(monkeypatch, run_transform, use_pgo, use_cs_pgo, expec
     if use_cs_pgo:
         build["use-cs-pgo"] = True
     params = FakeParameters({"try_task_config": {}})
-    [job] = run_transform(use_profile_data, [build], kind="build", params=params)
+    generate_profile = Task(
+        kind="generate-profile",
+        label="generate-profile-win64-shippable/opt",
+        attributes={"cs-profile-from-previous-push": previous_push},
+        task={},
+    )
+    [job] = run_transform(
+        use_profile_data,
+        [build],
+        kind="build",
+        params=params,
+        kind_dependencies_tasks={generate_profile.label: generate_profile},
+    )
     assert "use-cs-pgo" not in job
     assert job["dependencies"]["generate-profile"] == expected
+    assert job["fetches"]["generate-profile"] == [f"{profdata}.tar.xz"]
 
 
 if __name__ == "__main__":

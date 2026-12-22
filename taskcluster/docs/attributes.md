@@ -443,6 +443,13 @@ review bot build & test analysis, and the task will run for every new Phabricato
 diff. Any supported and detected issue will be automatically reported on the
 Phabricator revision.
 
+## cs-profile-from-previous-push
+
+Set on generate-profile tasks that also publish `profdata-cs.tar.xz`, their
+profile merged with the context-sensitive profile of a previous push. Builds
+with `use-cs-pgo` use it instead of a context-sensitive profile of their own
+push.
+
 ## retrigger
 
 Whether the task can be retriggered, or if it needs to be re-run.

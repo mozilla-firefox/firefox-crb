@@ -8,6 +8,9 @@ Apply some defaults and minor modifications to the pgo jobs.
 import logging
 
 from taskgraph.transforms.base import TransformSequence
+from taskgraph.util.schema import resolve_keyed_by
+
+from gecko_taskgraph.transforms.build import find_previous_push_task
 
 logger = logging.getLogger(__name__)
 
@@ -39,4 +42,23 @@ def run_profile_data(config, jobs):
             {"artifact": artifact, "extract": not artifact.endswith((".dmg", ".apk"))},
             "target.crashreporter-symbols.zip",
         ]
+        yield job
+
+
+@transforms.add
+def use_previous_cs_profile(config, jobs):
+    """Pass the context-sensitive profile of the previous push that completed,
+    if any, for profileserver.py to merge it into profdata-cs.tar.xz."""
+    for job in jobs:
+        resolve_keyed_by(
+            job,
+            "cs-profile-from-previous-push",
+            item_name=job["name"],
+            project=config.params["project"],
+        )
+        if job.pop("cs-profile-from-previous-push", False):
+            job["attributes"]["cs-profile-from-previous-push"] = True
+            job["worker"].setdefault("env", {})["MOZ_PREVIOUS_CS_PROFILE_TASK_ID"] = (
+                find_previous_push_task(config, f"generate-cs-profile-{job['name']}")
+            )
         yield job

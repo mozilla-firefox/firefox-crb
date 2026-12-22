@@ -127,6 +127,7 @@ def generate_profile():
     return {
         "name": "win64-shippable/opt",
         "description": "Win64 Profile Generation",
+        "cs-profile-from-previous-push": {"by-project": {"default": False}},
         "index": {"job-name": "win64-profile"},
         "treeherder": {"symbol": "Bpgo(run)"},
         "run-on-projects": [],
@@ -143,7 +144,7 @@ def test_cs_profile(run_transform):
         "name": "win64-shippable/opt",
         "description": "Win64 Profile Generation (context-sensitive)",
         "treeherder": {"symbol": "Bpgo(cs-run)"},
-        "run-on-projects": [],
+        "run-on-projects": ["mozilla-central"],
     }
 
 

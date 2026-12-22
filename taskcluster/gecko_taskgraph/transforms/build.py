@@ -12,9 +12,10 @@ import re
 
 from mozbuild.artifact_builds import JOB_CHOICES as ARTIFACT_JOBS
 from mozilla_taskgraph.util.attributes import release_level
+from taskcluster.exceptions import TaskclusterRestFailure
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.schema import resolve_keyed_by
-from taskgraph.util.taskcluster import find_task_id
+from taskgraph.util.taskcluster import find_task_id, get_artifact, status_task
 from taskgraph.util.treeherder import add_suffix
 
 from gecko_taskgraph.util.attributes import RELEASE_PROJECTS
@@ -281,10 +282,20 @@ def use_profile_data(config, jobs):
         else:
             name = use_pgo
         dependencies = f"generate-profile-{name}"
+        profdata = "profdata.tar.xz"
         if use_cs_pgo:
-            dependencies = f"generate-cs-profile-{name}"
+            # On mozilla-central, generate-profile merges the context-sensitive
+            # profile of the previous push, so that the build doesn't wait for
+            # one of its own push.
+            generate_profile = config.kind_dependencies_tasks.get(dependencies)
+            if generate_profile and generate_profile.attributes.get(
+                "cs-profile-from-previous-push"
+            ):
+                profdata = "profdata-cs.tar.xz"
+            else:
+                dependencies = f"generate-cs-profile-{name}"
         job.setdefault("dependencies", {})["generate-profile"] = dependencies
-        job.setdefault("fetches", {})["generate-profile"] = ["profdata.tar.xz"]
+        job.setdefault("fetches", {})["generate-profile"] = [profdata]
         job["worker"]["env"].update({"TASKCLUSTER_PGO_PROFILE_USE": "1"})
 
         _, worker_os = worker_type_implementation(
@@ -303,6 +314,27 @@ def use_profile_data(config, jobs):
             )
 
         yield job
+
+
+def find_previous_push_task(config, label):
+    """Return the completed task of `label` in the on-push graph of the closest
+    of the 5 previous pushes that has one, or an empty string. Cron graphs also
+    look at the graph of their own push."""
+    last = int(config.params["pushlog_id"])
+    if config.params["tasks_for"] != "cron":
+        last -= 1
+    index = f"{config.graph_config['trust-domain']}.v2.{config.params['project']}"
+    for pushlog_id in range(last, max(last - 5, 0), -1):
+        try:
+            decision = find_task_id(f"{index}.pushlog-id.{pushlog_id}.decision")
+            task_id = get_artifact(decision, "public/label-to-taskid.json").get(label)
+            if task_id and status_task(task_id).get("state") == "completed":
+                return task_id
+        except TaskclusterRestFailure as e:
+            if e.status_code != 404:
+                raise
+    logger.warning(f"No completed {label} task in the pushes up to {last}")
+    return ""
 
 
 @transforms.add
