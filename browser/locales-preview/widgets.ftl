@@ -67,3 +67,15 @@ widget-generation-error-unsupported =
 widget-generation-error-policy =
     .heading = We can’t help with this request
     .message = Try asking something else.
+
+## Shown on the placeholder of a widget while it is being made.
+
+widget-placeholder-title = Creating your widget
+widget-placeholder-subtitle = This may take a few minutes…
+
+## Shown one at a time, in turn, while a widget is being made. They don’t
+## reflect the actual progress.
+
+widget-placeholder-step-designing = Designing your widget
+widget-placeholder-step-polishing = Polishing details
+widget-placeholder-step-building = Building your widget

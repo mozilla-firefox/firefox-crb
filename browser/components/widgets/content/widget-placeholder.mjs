@@ -9,8 +9,6 @@ import "chrome://global/content/elements/moz-button.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/widgets/widget-error-message.mjs";
 
-const STOP_ICON =
-  "chrome://browser/content/aiwindow/assets/stop-generation.svg";
 const RETRY_ICON = "chrome://global/skin/icons/reload.svg";
 const SPARKLES_IMAGE = "chrome://browser/content/widgets/assets/sparkles.svg";
 
@@ -47,7 +45,7 @@ CSS.registerProperty({
 
 /**
  * Shows the prompt during widget creation and an error message on failure.
- * Sends `WidgetPlaceholder:Edit` from the cancel buttons to reopen the
+ * Sends `WidgetPlaceholder:Edit` from the cancel button to reopen the
  * composer with the prompt and `WidgetPlaceholder:Retry` to send the request
  * again.
  *
@@ -119,14 +117,33 @@ export class WidgetPlaceholder extends MozLitElement {
   creatingTemplate() {
     return html`
       <img class="sparkles" src=${SPARKLES_IMAGE} alt="" />
-      <p class="prompt"><q>${this.prompt}</q></p>
-      <moz-button
-        class="cancel"
-        type="icon muted"
-        iconsrc=${STOP_ICON}
-        data-l10n-id="widget-placeholder-cancel-button"
-        @click=${this.#onEdit}
-      ></moz-button>
+      <progress class="progress" aria-labelledby="title"></progress>
+      <div class="heading">
+        <p
+          id="title"
+          aria-hidden="true"
+          data-l10n-id="widget-placeholder-title"
+        ></p>
+        <p data-l10n-id="widget-placeholder-subtitle"></p>
+      </div>
+      <div class="status">
+        <p class="prompt"><q>${this.prompt}</q></p>
+        <p
+          class="step"
+          aria-hidden="true"
+          data-l10n-id="widget-placeholder-step-designing"
+        ></p>
+        <p
+          class="step"
+          aria-hidden="true"
+          data-l10n-id="widget-placeholder-step-polishing"
+        ></p>
+        <p
+          class="step"
+          aria-hidden="true"
+          data-l10n-id="widget-placeholder-step-building"
+        ></p>
+      </div>
     `;
   }
 

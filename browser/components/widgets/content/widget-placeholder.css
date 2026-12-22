@@ -4,6 +4,7 @@
 
 :host {
   --widget-placeholder-border-colors: var(--color-violet-50), var(--color-pink-40), var(--color-yellow-30), var(--color-violet-50);
+  --widget-placeholder-segment-color: var(--text-color);
 
   position: relative;
   display: flex;
@@ -19,6 +20,8 @@
   text-align: center;
 
   @media not (prefers-contrast) {
+    --widget-placeholder-segment-color: light-dark(var(--color-violet-40), var(--color-violet-20));
+
     border-color: transparent;
 
     &::before {
@@ -64,9 +67,20 @@
   justify-content: center;
   gap: var(--space-small);
   min-inline-size: 0;
-  padding-block: calc(var(--space-medium) + var(--button-size-icon-small));
+  padding-block: var(--space-medium);
   padding-inline: var(--space-large);
   border-radius: inherit;
+
+  :host(:not([error])) & {
+    justify-content: start;
+    gap: var(--space-medium);
+    padding-block-start: calc(var(--space-xxlarge) + var(--space-medium));
+    padding-inline: var(--space-xlarge);
+  }
+
+  :host([error]) & {
+    padding-block: calc(var(--space-medium) + var(--button-size-icon-small));
+  }
 
   &:focus-visible {
     outline: var(--focus-outline);
@@ -79,20 +93,114 @@ p {
 }
 
 .sparkles {
-  inline-size: var(--size-image-medium);
-  block-size: var(--size-image-medium);
+  inline-size: var(--size-image-small);
+  block-size: var(--size-image-small);
+  margin-block-end: var(--space-medium);
 }
 
-.prompt {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  padding-inline: var(--space-medium);
-  overflow: hidden;
-  overflow-wrap: anywhere;
+.progress {
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--size-item-small);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--border-radius-circle);
+  background-color: var(--background-color-canvas);
 
-  > q {
-    white-space: pre-wrap;
+  &::-moz-progress-bar {
+    border-radius: inherit;
+    background-color: var(--widget-placeholder-segment-color);
+  }
+}
+
+.heading {
+  color: var(--text-color);
+}
+
+.status {
+  display: grid;
+  inline-size: 100%;
+  margin-block-start: var(--space-medium);
+
+  > p {
+    grid-area: 1 / 1;
+    font-size: var(--font-size-small);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    padding-inline: var(--space-small);
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
+
+.prompt > q {
+  white-space: pre-wrap;
+}
+
+.step {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .status > p {
+    animation: widget-placeholder-line 12s linear infinite;
+  }
+
+  .step:nth-child(2) {
+    animation-delay: -9s;
+  }
+
+  .step:nth-child(3) {
+    animation-delay: -6s;
+  }
+
+  .step:nth-child(4) {
+    animation-delay: -3s;
+  }
+
+  .progress::-moz-progress-bar {
+    inline-size: 25%;
+    animation: widget-placeholder-slide 2s ease-in-out infinite;
+  }
+
+  :host(:dir(rtl)) .progress::-moz-progress-bar {
+    animation-name: widget-placeholder-slide-rtl;
+  }
+}
+
+@keyframes widget-placeholder-line {
+  0%,
+  24%,
+  100% {
+    opacity: 1;
+  }
+
+  24.5%,
+  99.5% {
+    opacity: 0;
+  }
+}
+
+@keyframes widget-placeholder-slide {
+  from {
+    translate: -100%;
+  }
+
+  to {
+    translate: 400%;
+  }
+}
+
+@keyframes widget-placeholder-slide-rtl {
+  from {
+    translate: 100%;
+  }
+
+  to {
+    translate: -400%;
   }
 }
 

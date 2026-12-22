@@ -126,11 +126,6 @@ widget-placeholder-building =
 widget-placeholder-failed =
   .aria-label = Your widget couldn’t be created
 
-# Stops making the widget and reopens its prompt.
-widget-placeholder-cancel-button =
-  .title = Cancel
-  .aria-label = Cancel
-
 # Sends the failed request for a widget again.
 widget-placeholder-retry-button =
   .label = Try again

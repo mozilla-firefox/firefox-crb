@@ -65,18 +65,62 @@
           "No error parts"
         );
 
+        let progress = root.querySelector("progress.progress");
+        ok(progress, "Progress bar");
+        is(progress?.position, -1, "Progress bar is indeterminate");
+        let title = root.getElementById(progress?.getAttribute("aria-labelledby"));
+        is(title?.dataset.l10nId, "widget-placeholder-title", "Progress bar named by the title");
+        is(
+          title?.getAttribute("aria-hidden"),
+          "true",
+          "Title hidden, the group label says it"
+        );
+        let subtitle = root.querySelector(
+          '.heading > [data-l10n-id="widget-placeholder-subtitle"]'
+        );
+        ok(subtitle, "Subtitle under the title");
+        let lines = [...(root.querySelector(".status")?.children ?? [])];
+        isDeeply(
+          lines.map(line => line.dataset.l10nId ?? line.className),
+          [
+            "prompt",
+            "widget-placeholder-step-designing",
+            "widget-placeholder-step-polishing",
+            "widget-placeholder-step-building",
+          ],
+          "Status lines in order, prompt first"
+        );
+        ok(
+          lines.length && lines.slice(1).every(line => line.getAttribute("aria-hidden") == "true"),
+          "Steps hidden from assistive technology"
+        );
+        ok(
+          lines.length && lines.slice(1).every(line => line.classList.contains("step")),
+          "Steps carry the step class"
+        );
+        is(
+          lines[0]?.querySelector("q")?.textContent,
+          "weather",
+          "Prompt line quotes the prompt"
+        );
+        ok(!lines[0]?.hasAttribute("aria-hidden"), "Prompt stays readable");
+        await document.l10n.translateFragment(root);
+        ok(title?.textContent.trim(), "Title translated");
+        ok(subtitle?.textContent.trim(), "Subtitle translated");
+        ok(
+          lines.slice(1).every(line => line.textContent.trim()),
+          "Steps translated"
+        );
+
         let content = root.querySelector(".content");
         is(
           content.dataset.l10nId,
           "widget-placeholder-building",
           "Placeholder label"
         );
+        ok(!root.querySelector("moz-button"), "No buttons while creating");
         placeholder.focus();
         is(root.activeElement, content, "Placeholder focused");
-        synthesizeKey("KEY_Tab");
-        let cancel = root.querySelector(".cancel");
-        is(root.activeElement, cancel, "Cancel focused");
-        await assertClickFires(cancel, "WidgetPlaceholder:Edit");
         is(placeholder.announcements.length, 0, "No announcements");
         placeholder.remove();
       });
@@ -112,7 +156,10 @@
         is(root.querySelector(".content"), content, "Same container");
         is(content.dataset.l10nId, "widget-placeholder-failed", "Failed label");
         is(root.activeElement, content, "Placeholder stays focused");
-        ok(!root.querySelector(".prompt, .cancel"), "No creating parts");
+        ok(
+          !root.querySelector(".prompt, progress, .heading, .status"),
+          "No creating parts"
+        );
 
         await document.l10n.translateFragment(root);
         is(
@@ -145,6 +192,25 @@
         placeholder.remove();
       });
 
+      add_task(async function test_retry_moves_focus_to_card() {
+        let placeholder = await createPlaceholder({
+          prompt: "weather",
+          error: "service",
+        });
+        let root = placeholder.shadowRoot;
+        placeholder.focus();
+        synthesizeKey("KEY_Tab");
+        is(root.activeElement, root.querySelector(".retry"), "Retry focused");
+        placeholder.error = null;
+        await placeholder.updateComplete;
+        await TestUtils.waitForCondition(
+          () => root.activeElement == root.querySelector(".content"),
+          "Focus back on the card"
+        );
+        is(placeholder.announcements.length, 0, "No announcements");
+        placeholder.remove();
+      });
+
       add_task(async function test_error_on_mount() {
         let placeholder = await createPlaceholder({
           prompt: "weather",
@@ -152,6 +218,53 @@
         });
         await document.l10n.translateFragment(placeholder.shadowRoot);
         is(placeholder.announcements.length, 0, "No announcement on mount");
+        placeholder.remove();
+      });
+
+      add_task(async function test_creating_layout() {
+        let placeholder = await createPlaceholder({
+          prompt:
+            "A to-do list with several lists, deadlines and tags\nthat I can prioritize and get notified about, plus an unbrokenstringthatgoesonandonandonandonandonandon",
+        });
+        let root = placeholder.shadowRoot;
+        await document.l10n.translateFragment(root);
+        let lines = [...root.querySelector(".status").children];
+        is(lines.length, 4, "Four status lines");
+        ok(
+          lines.every(line => line.getBoundingClientRect().height > 0),
+          "Status lines have boxes"
+        );
+        let tops = lines.map(line => line.getBoundingClientRect().top);
+        ok(
+          tops.every(top => top == tops[0]),
+          "Status lines share one spot"
+        );
+        let progress = root.querySelector("progress");
+        is(
+          getComputedStyle(progress).appearance,
+          "none",
+          "Custom-styled progress bar"
+        );
+        let prompt = root.querySelector(".prompt");
+        ok(
+          prompt.scrollHeight > prompt.clientHeight,
+          "Long prompt clamped to two lines"
+        );
+        placeholder.remove();
+      });
+
+      add_task(async function test_unbroken_prompt_wraps() {
+        let placeholder = await createPlaceholder({
+          prompt:
+            "averylongunbrokenpromptwithnospacesatallthatkeepsgoingandgoingandgoing",
+        });
+        let root = placeholder.shadowRoot;
+        let prompt = root.querySelector(".prompt");
+        ok(prompt.clientWidth > 0, "Prompt has a box");
+        ok(
+          prompt.scrollWidth <= prompt.clientWidth,
+          "Unbroken prompt doesn't overflow"
+        );
         placeholder.remove();
       });
     </script>
