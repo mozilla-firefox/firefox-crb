@@ -2032,9 +2032,6 @@ const OnboardingVideo = props => {
 
 
 
-const SubmenuButton = props => {
-  return document.createXULElement ? /*#__PURE__*/external_React_default().createElement(SubmenuButtonInner, props) : null;
-};
 function translateMenuitem(item, element) {
   let {
     label
@@ -2196,6 +2193,9 @@ const SubmenuButtonInner = ({
     "aria-expanded": isSubmenuExpanded,
     "aria-labelledby": !isMoreButton ? `${buttonConfig.attached_to || content.attached_to || ""} submenu_button`.trim() : null
   }));
+};
+const SubmenuButton = props => {
+  return document.createXULElement ? /*#__PURE__*/external_React_default().createElement(SubmenuButtonInner, props) : null;
 };
 ;// ./content-src/components/AdditionalCTA.jsx
 /* This Source Code Form is subject to the terms of the Mozilla Public
@@ -3797,10 +3797,6 @@ const ActionChecklist = ({
 
 
 const BROWSER_STYLES = ["height", "width", "border", "borderRadius", "flex", "margin", "padding"];
-const EmbeddedBrowser = props => {
-  // Conditionally render the component only if the environment supports XULElements (such as in Spotlight modals)
-  return document.createXULElement && props.url ? /*#__PURE__*/external_React_default().createElement(EmbeddedBrowserInner, props) : null;
-};
 const EmbeddedBrowserInner = ({
   url,
   style
@@ -3842,6 +3838,10 @@ const EmbeddedBrowserInner = ({
     className: "embedded-browser-container",
     ref: ref
   });
+};
+const EmbeddedBrowser = props => {
+  // Conditionally render the component only if the environment supports XULElements (such as in Spotlight modals)
+  return document.createXULElement && props.url ? /*#__PURE__*/external_React_default().createElement(EmbeddedBrowserInner, props) : null;
 };
 /* harmony default export */ const components_EmbeddedBrowser = (EmbeddedBrowser);
 ;// ./content-src/components/ConfirmationChecklist.jsx
@@ -4558,175 +4558,6 @@ function useAutoDismiss(autoDismiss, messageId) {
     };
   }, [after, messageId]);
 }
-const MultiStageProtonScreen = props => {
-  const {
-    autoAdvance,
-    advanceOnExperimentLoad,
-    handleAction,
-    messageId,
-    navigate,
-    order
-  } = props;
-  useAutoDismiss(props.autoDismiss, messageId);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    if (!autoAdvance && !advanceOnExperimentLoad) {
-      return () => {};
-    }
-    if (autoAdvance) {
-      const value = autoAdvance?.actionEl ?? autoAdvance;
-      const timeout = autoAdvance?.actionTimeMS ?? DEFAULT_AUTO_ADVANCE_MS;
-      const timer = setTimeout(() => {
-        handleAction({
-          currentTarget: {
-            value
-          },
-          name: "AUTO_ADVANCE"
-        });
-      }, timeout);
-      return () => clearTimeout(timer);
-    }
-
-    // If not doing a standard auto advance, handle auto advancing when experiments load.
-
-    // Defaults for when advance_on_experiment_load is true.
-    const minMsDefault = 3000;
-    const maxMsDefault = 8000;
-    let minMs = advanceOnExperimentLoad?.minDisplayMs ?? minMsDefault;
-    let maxMs = advanceOnExperimentLoad?.maxDisplayMs ?? maxMsDefault;
-
-    // Ensure max >= min.
-    if (maxMs < minMs) {
-      maxMs = minMs;
-    }
-    const startTime = performance.now();
-    let cancelled = false;
-    let advanced = false;
-    let minDone = false;
-    let experimentsDone = false;
-    let nimbusResult = null;
-    let maxTimeoutFired = false;
-    const doAdvance = () => {
-      if (cancelled || advanced) {
-        return;
-      }
-      advanced = true;
-      const screen_duration = Math.round(performance.now() - startTime);
-      let reason;
-      if (maxTimeoutFired) {
-        reason = "max_display_timeout";
-      } else if (nimbusResult === "error") {
-        reason = "nimbus_error";
-      } else if (nimbusResult === "timeout") {
-        reason = "nimbus_timeout";
-      } else {
-        reason = "nimbus_ready";
-      }
-      MultiStageUtils.sendActionTelemetry(messageId, "advance_on_experiment_load", "SPLASH_DISMISSED", {
-        reason,
-        screen_duration
-      });
-      navigate(false);
-    };
-    const maybeAdvance = () => {
-      if (minDone && experimentsDone) {
-        doAdvance();
-      }
-    };
-    const minTimerId = window.setTimeout(() => {
-      minDone = true;
-      maybeAdvance();
-    }, minMs);
-    const maxTimerId = window.setTimeout(() => {
-      maxTimeoutFired = true;
-      doAdvance();
-    }, maxMs);
-
-    // Use an IIFE to keep the effect itself synchronous
-    (async () => {
-      try {
-        if (typeof window.AWWaitForNimbus === "function") {
-          nimbusResult = await window.AWWaitForNimbus();
-        }
-        // If AWWaitForNimbus is missing, treat as "done" immediately.
-      } catch (e) {} finally {
-        experimentsDone = true;
-        maybeAdvance();
-      }
-    })();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(minTimerId);
-      window.clearTimeout(maxTimerId);
-    };
-  }, [autoAdvance, advanceOnExperimentLoad, handleAction, messageId, order, navigate]);
-
-  // Set narrow on an outer element to allow for use of SCSS outer selector and
-  // consolidation of styles for small screen widths with those for messages
-  // configured to always be narrow
-  if (props.content.narrow) {
-    document.querySelector("#multi-stage-message-root")?.setAttribute("narrow", "");
-  } else {
-    // Clear narrow attribute in case it was set by a previous screen
-    document.querySelector("#multi-stage-message-root")?.removeAttribute("narrow");
-  }
-  function useMediaQuery(query) {
-    const [doesMatch, setDoesMatch] = (0,external_React_namespaceObject.useState)(() => window.matchMedia(query).matches);
-    (0,external_React_namespaceObject.useEffect)(() => {
-      const mediaQueryList = window.matchMedia(query);
-      const onChange = event => setDoesMatch(event.matches);
-      mediaQueryList.addEventListener("change", onChange);
-      return () => mediaQueryList.removeEventListener("change", onChange);
-    }, [query]);
-    return doesMatch;
-  }
-  const isWideScreen = useMediaQuery("(min-width: 800px)");
-  return /*#__PURE__*/external_React_default().createElement(ProtonScreen, {
-    content: props.content,
-    id: props.id,
-    order: props.order,
-    activeTheme: props.activeTheme,
-    activeThemeId: props.activeThemeId,
-    installedAddons: props.installedAddons,
-    screenMultiSelects: props.screenMultiSelects,
-    setScreenMultiSelects: props.setScreenMultiSelects,
-    activeMultiSelect: props.activeMultiSelect,
-    setActiveMultiSelect: props.setActiveMultiSelect,
-    activeSingleSelectSelections: props.activeSingleSelectSelections,
-    setActiveSingleSelectSelection: props.setActiveSingleSelectSelection,
-    textInputs: props.textInputs,
-    setTextInput: props.setTextInput,
-    pinnedSites: props.pinnedSites,
-    setPinnedSite: props.setPinnedSite,
-    contentToggleChecked: props.contentToggleChecked,
-    setContentToggleChecked: props.setContentToggleChecked,
-    totalNumberOfScreens: props.totalNumberOfScreens,
-    handleAction: props.handleAction,
-    isFirstScreen: props.isFirstScreen,
-    isLastScreen: props.isLastScreen,
-    isSingleScreen: props.isSingleScreen,
-    previousOrder: props.previousOrder,
-    autoAdvance: props.autoAdvance,
-    advanceOnExperimentLoad: props.advanceOnExperimentLoad,
-    navigate: props.navigate,
-    isRtamo: props.isRtamo,
-    addonId: props.addonId,
-    addonType: props.addonType,
-    addonName: props.addonName,
-    addonURL: props.addonURL,
-    addonIconURL: props.addonIconURL,
-    themeScreenshots: props.themeScreenshots,
-    messageId: props.messageId,
-    negotiatedLanguage: props.negotiatedLanguage,
-    langPackInstallPhase: props.langPackInstallPhase,
-    forceHideStepsIndicator: props.forceHideStepsIndicator,
-    ariaRole: props.ariaRole,
-    aboveButtonStepsIndicator: props.aboveButtonStepsIndicator,
-    requireAction: props.requireAction,
-    isWideScreen: isWideScreen,
-    animationsPaused: props.animationsPaused,
-    toggleAnimationsPaused: props.toggleAnimationsPaused
-  });
-};
 const ProtonScreenActionButtons = props => {
   const {
     content,
@@ -5454,6 +5285,175 @@ class ProtonScreen extends (external_React_default()).PureComponent {
     })));
   }
 }
+const MultiStageProtonScreen = props => {
+  const {
+    autoAdvance,
+    advanceOnExperimentLoad,
+    handleAction,
+    messageId,
+    navigate,
+    order
+  } = props;
+  useAutoDismiss(props.autoDismiss, messageId);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    if (!autoAdvance && !advanceOnExperimentLoad) {
+      return () => {};
+    }
+    if (autoAdvance) {
+      const value = autoAdvance?.actionEl ?? autoAdvance;
+      const timeout = autoAdvance?.actionTimeMS ?? DEFAULT_AUTO_ADVANCE_MS;
+      const timer = setTimeout(() => {
+        handleAction({
+          currentTarget: {
+            value
+          },
+          name: "AUTO_ADVANCE"
+        });
+      }, timeout);
+      return () => clearTimeout(timer);
+    }
+
+    // If not doing a standard auto advance, handle auto advancing when experiments load.
+
+    // Defaults for when advance_on_experiment_load is true.
+    const minMsDefault = 3000;
+    const maxMsDefault = 8000;
+    let minMs = advanceOnExperimentLoad?.minDisplayMs ?? minMsDefault;
+    let maxMs = advanceOnExperimentLoad?.maxDisplayMs ?? maxMsDefault;
+
+    // Ensure max >= min.
+    if (maxMs < minMs) {
+      maxMs = minMs;
+    }
+    const startTime = performance.now();
+    let cancelled = false;
+    let advanced = false;
+    let minDone = false;
+    let experimentsDone = false;
+    let nimbusResult = null;
+    let maxTimeoutFired = false;
+    const doAdvance = () => {
+      if (cancelled || advanced) {
+        return;
+      }
+      advanced = true;
+      const screen_duration = Math.round(performance.now() - startTime);
+      let reason;
+      if (maxTimeoutFired) {
+        reason = "max_display_timeout";
+      } else if (nimbusResult === "error") {
+        reason = "nimbus_error";
+      } else if (nimbusResult === "timeout") {
+        reason = "nimbus_timeout";
+      } else {
+        reason = "nimbus_ready";
+      }
+      MultiStageUtils.sendActionTelemetry(messageId, "advance_on_experiment_load", "SPLASH_DISMISSED", {
+        reason,
+        screen_duration
+      });
+      navigate(false);
+    };
+    const maybeAdvance = () => {
+      if (minDone && experimentsDone) {
+        doAdvance();
+      }
+    };
+    const minTimerId = window.setTimeout(() => {
+      minDone = true;
+      maybeAdvance();
+    }, minMs);
+    const maxTimerId = window.setTimeout(() => {
+      maxTimeoutFired = true;
+      doAdvance();
+    }, maxMs);
+
+    // Use an IIFE to keep the effect itself synchronous
+    (async () => {
+      try {
+        if (typeof window.AWWaitForNimbus === "function") {
+          nimbusResult = await window.AWWaitForNimbus();
+        }
+        // If AWWaitForNimbus is missing, treat as "done" immediately.
+      } catch (e) {} finally {
+        experimentsDone = true;
+        maybeAdvance();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(minTimerId);
+      window.clearTimeout(maxTimerId);
+    };
+  }, [autoAdvance, advanceOnExperimentLoad, handleAction, messageId, order, navigate]);
+
+  // Set narrow on an outer element to allow for use of SCSS outer selector and
+  // consolidation of styles for small screen widths with those for messages
+  // configured to always be narrow
+  if (props.content.narrow) {
+    document.querySelector("#multi-stage-message-root")?.setAttribute("narrow", "");
+  } else {
+    // Clear narrow attribute in case it was set by a previous screen
+    document.querySelector("#multi-stage-message-root")?.removeAttribute("narrow");
+  }
+  function useMediaQuery(query) {
+    const [doesMatch, setDoesMatch] = (0,external_React_namespaceObject.useState)(() => window.matchMedia(query).matches);
+    (0,external_React_namespaceObject.useEffect)(() => {
+      const mediaQueryList = window.matchMedia(query);
+      const onChange = event => setDoesMatch(event.matches);
+      mediaQueryList.addEventListener("change", onChange);
+      return () => mediaQueryList.removeEventListener("change", onChange);
+    }, [query]);
+    return doesMatch;
+  }
+  const isWideScreen = useMediaQuery("(min-width: 800px)");
+  return /*#__PURE__*/external_React_default().createElement(ProtonScreen, {
+    content: props.content,
+    id: props.id,
+    order: props.order,
+    activeTheme: props.activeTheme,
+    activeThemeId: props.activeThemeId,
+    installedAddons: props.installedAddons,
+    screenMultiSelects: props.screenMultiSelects,
+    setScreenMultiSelects: props.setScreenMultiSelects,
+    activeMultiSelect: props.activeMultiSelect,
+    setActiveMultiSelect: props.setActiveMultiSelect,
+    activeSingleSelectSelections: props.activeSingleSelectSelections,
+    setActiveSingleSelectSelection: props.setActiveSingleSelectSelection,
+    textInputs: props.textInputs,
+    setTextInput: props.setTextInput,
+    pinnedSites: props.pinnedSites,
+    setPinnedSite: props.setPinnedSite,
+    contentToggleChecked: props.contentToggleChecked,
+    setContentToggleChecked: props.setContentToggleChecked,
+    totalNumberOfScreens: props.totalNumberOfScreens,
+    handleAction: props.handleAction,
+    isFirstScreen: props.isFirstScreen,
+    isLastScreen: props.isLastScreen,
+    isSingleScreen: props.isSingleScreen,
+    previousOrder: props.previousOrder,
+    autoAdvance: props.autoAdvance,
+    advanceOnExperimentLoad: props.advanceOnExperimentLoad,
+    navigate: props.navigate,
+    isRtamo: props.isRtamo,
+    addonId: props.addonId,
+    addonType: props.addonType,
+    addonName: props.addonName,
+    addonURL: props.addonURL,
+    addonIconURL: props.addonIconURL,
+    themeScreenshots: props.themeScreenshots,
+    messageId: props.messageId,
+    negotiatedLanguage: props.negotiatedLanguage,
+    langPackInstallPhase: props.langPackInstallPhase,
+    forceHideStepsIndicator: props.forceHideStepsIndicator,
+    ariaRole: props.ariaRole,
+    aboveButtonStepsIndicator: props.aboveButtonStepsIndicator,
+    requireAction: props.requireAction,
+    isWideScreen: isWideScreen,
+    animationsPaused: props.animationsPaused,
+    toggleAnimationsPaused: props.toggleAnimationsPaused
+  });
+};
 const localizableThingShape = {
   // A raw, untranslated string (typically used for EN-only experiments) or
   // an $l10n object.
@@ -6696,400 +6696,6 @@ const TRANSITION_OUT_TIME = 1000;
 // Keep in sync with --card-stack-duration in _multistage.scss.
 const CARD_STACK_TRANSITION_OUT_TIME = 400;
 const LANGUAGE_MISMATCH_SCREEN_ID = "AW_LANGUAGE_MISMATCH";
-const MultiStageAboutWelcome = props => {
-  const gateInitialPaint = props.gateInitialPaint ?? false;
-  let {
-    defaultScreens
-  } = props;
-  const didFilter = (0,external_React_namespaceObject.useRef)(false);
-  const [didMount, setDidMount] = (0,external_React_namespaceObject.useState)(false);
-  const [contentToggleChecked, setContentToggleChecked] = (0,external_React_namespaceObject.useState)(true);
-  const [screens, setScreens] = (0,external_React_namespaceObject.useState)(defaultScreens);
-  const [index, setScreenIndex] = (0,external_React_namespaceObject.useState)(props.startScreen);
-  const [previousOrder, setPreviousOrder] = (0,external_React_namespaceObject.useState)(props.startScreen - 1);
-  // Gate first paint until we've finished the initial filtering pass.
-  const [ready, setReady] = (0,external_React_namespaceObject.useState)(false);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    (async () => {
-      // If we want to load index from history state, we don't want to send impression yet
-      if (!didMount) {
-        return;
-      }
-      // On about:welcome first load, screensVisited should be empty
-      let screensVisited = didFilter.current ? screens.slice(0, index) : [];
-      let upcomingScreens = defaultScreens.filter(s => !screensVisited.find(v => v.id === s.id))
-      // Filter out Language Mismatch screen from upcoming
-      // screens if screens set from useLanguageSwitcher hook
-      // has filtered language screen
-      .filter(upcomingScreen => !(!screens.find(s => s.id === LANGUAGE_MISMATCH_SCREEN_ID) && upcomingScreen.id === LANGUAGE_MISMATCH_SCREEN_ID));
-      let filteredScreens = screensVisited.concat((await window.AWEvaluateScreenTargeting(upcomingScreens)) ?? upcomingScreens);
-
-      // Use existing screen for the filtered screen to carry over any modification
-      // e.g. if AW_LANGUAGE_MISMATCH exists, use it from existing screens
-      setScreens(filteredScreens.map(filtered => filtered.id === LANGUAGE_MISMATCH_SCREEN_ID ? screens.find(s => s.id === filtered.id) ?? filtered : filtered));
-      // Mark the initial filter pass complete and allow the first paint.
-      if (!didFilter.current) {
-        didFilter.current = true;
-        setReady(true);
-      }
-
-      // After completing screen filtering, trigger any unhandled campaign
-      // action present in the attribution campaign data. This updates the
-      // "trailhead.firstrun.didHandleCampaignAction" preference, marking the
-      // actions as complete to prevent them from being handled on subsequent
-      // visits to about:welcome. Do not await getting the action to avoid
-      // blocking the thread.
-      window.AWGetUnhandledCampaignAction?.().then(action => {
-        if (typeof action === "string") {
-          MultiStageUtils.handleCampaignAction(action, props.message_id);
-        }
-      }).catch(error => {
-        console.error("Failed to get unhandled campaign action:", error);
-      });
-      const screenInitials = filteredScreens.map(({
-        id
-      }) => id?.split("_")[1]?.[0]).join("");
-      // Send impression ping when respective screen first renders
-      // eslint-disable-next-line no-shadow
-      filteredScreens.forEach((screen, order) => {
-        if (index === order) {
-          const messageId = `${props.message_id}_${order}_${screen.id}_${screenInitials}`;
-          MultiStageUtils.sendImpressionTelemetry(messageId, {
-            screen_family: props.message_id,
-            screen_index: order,
-            screen_id: screen.id,
-            screen_initials: screenInitials,
-            ...getTileImpressionContext(screen.content?.tiles)
-          });
-
-          // Impression actions should be fired before recording the
-          // impression, so the check that ensures that actions run only once
-          // has an accurate count of how many impressions have actually occured
-          if (screen.content?.impression_action) {
-            MultiStageUtils.handleImpressionAction(screen.content.impression_action, messageId, screen.id);
-          }
-          window.AWAddScreenImpression?.(screen);
-        }
-      });
-
-      // Remember that a new screen has loaded for browser navigation
-      if (props.updateHistory && index > window.history.state) {
-        window.history.pushState(index, "");
-      }
-
-      // Remember the previous screen index so we can animate the transition
-      setPreviousOrder(index);
-    })();
-  }, [index, didMount]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [flowParams, setFlowParams] = (0,external_React_namespaceObject.useState)(null);
-  const {
-    metricsFlowUri
-  } = props;
-  (0,external_React_namespaceObject.useEffect)(() => {
-    (async () => {
-      if (metricsFlowUri) {
-        setFlowParams(await MultiStageUtils.fetchFlowParams(metricsFlowUri));
-      }
-    })();
-  }, [metricsFlowUri]);
-
-  // Allow "in" style to render to actually transition towards regular state,
-  // which also makes using browser back/forward navigation skip transitions.
-  const [transition, setTransition] = (0,external_React_namespaceObject.useState)(props.transitions ? "in" : "");
-  (0,external_React_namespaceObject.useEffect)(() => {
-    if (transition === "in") {
-      // Don't clobber an "out" transition started in the meantime.
-      requestAnimationFrame(() => requestAnimationFrame(() => setTransition(prev => prev === "in" ? "" : prev)));
-    }
-  }, [transition]);
-  const isCardStack = defaultScreens?.[0]?.content?.position === "card-stack";
-  const transitionOutTime = isCardStack ? CARD_STACK_TRANSITION_OUT_TIME : TRANSITION_OUT_TIME;
-
-  // Transition to next screen, opening about:home on last screen button CTA
-  const handleTransition = goBack => {
-    // Only handle transitioning out from a screen once.
-    if (transition === "out") {
-      return;
-    }
-
-    // The card stack plays a single exit animation on teardown, so finishing
-    // from its last screen would otherwise wait for that twice.
-    if (isCardStack && !goBack && index >= screens.length - 1) {
-      window.AWFinish();
-      return;
-    }
-
-    // Start transitioning things "out" immediately when moving forwards.
-    setTransition(props.transitions ? "out" : "");
-
-    // Actually move forwards after all transitions finish.
-    setTimeout(() => {
-      if (goBack) {
-        setTransition(props.transitions ? "in" : "");
-        setScreenIndex(prevState => prevState - 1);
-      } else if (index < screens.length - 1) {
-        setTransition(props.transitions ? "in" : "");
-        setScreenIndex(prevState => prevState + 1);
-      } else {
-        window.AWFinish();
-      }
-    }, props.transitions ? transitionOutTime : 0);
-  };
-  (0,external_React_namespaceObject.useEffect)(() => {
-    // When about:welcome loads (on refresh or pressing back button
-    // from about:home), ensure history state usEffect runs before
-    // useEffect hook that send impression telemetry
-    setDidMount(true);
-    if (props.updateHistory) {
-      // Switch to the screen tracked in state (null for initial state)
-      // or last screen index if a user navigates by pressing back
-      // button from about:home
-      const handler = ({
-        state
-      }) => {
-        if (transition === "out") {
-          return;
-        }
-        setTransition(props.transitions ? "out" : "");
-        setTimeout(() => {
-          setTransition(props.transitions ? "in" : "");
-          setScreenIndex(Math.min(state, screens.length - 1));
-        }, props.transitions ? transitionOutTime : 0);
-      };
-
-      // Handle page load, e.g., going back to about:welcome from about:home
-      const {
-        state
-      } = window.history;
-      if (state) {
-        setScreenIndex(Math.min(state, screens.length - 1));
-        setPreviousOrder(Math.min(state, screens.length - 1));
-      }
-
-      // Watch for browser back/forward button navigation events
-      window.addEventListener("popstate", handler);
-      return () => window.removeEventListener("popstate", handler);
-    }
-    // React calls a non-undefined return value on unmount, so `false` here
-    // throws when the message is torn down.
-    return undefined;
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [multiSelects, setMultiSelects] = (0,external_React_namespaceObject.useState)({});
-
-  // Save the active multi select state for each screen as an object keyed by
-  // screen id. Each screen id has an array containing checkbox ids used in
-  // handleAction to update MULTI_ACTION data. This allows us to remember the
-  // state of each screen's multi select checkboxes when navigating back and
-  // forth between screens, while also allowing a message to have more than one
-  // multi select screen.
-  const [activeMultiSelects, setActiveMultiSelects] = (0,external_React_namespaceObject.useState)({});
-
-  // Save the active single select state for each screen as an object keyed
-  // by screen id. Similar to above, this allows us to remember the state of
-  // each screen's single select picker when navigating back and forth between
-  // screens, and allows us to have multiple single selects on a screen.
-  const [activeSingleSelectSelections, setActiveSingleSelectSelections] = (0,external_React_namespaceObject.useState)({});
-
-  // Save textarea inputs for each screen as an object keyed by screen id. It's
-  // structured like this: { screenId: { textareaId: { value, isValid } } }
-  const [textInputs, setTextInputs] = (0,external_React_namespaceObject.useState)({});
-
-  // Track whether each screen has had at least one successful pin, keyed by
-  // screen id. This is a boolean (there is no "unpin"), used to gate a
-  // primary button with `disabled: "hasPinnedSite"`.
-  const [pinnedSites, setPinnedSites] = (0,external_React_namespaceObject.useState)({});
-
-  // Whether animated backgrounds/illustrations are paused for this session.
-  // Defaults to paused when the user has prefers-reduced-motion: reduce set,
-  // so we never autoplay motion for those users. The toggle stays consistent
-  // among screens once the user interacts with it, and is saved to a pref so
-  // it carries across onboarding surfaces (e.g. Spotlight -> about:welcome).
-  const [animationsPaused, setAnimationsPaused] = (0,external_React_namespaceObject.useState)(() => typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    (async () => {
-      const saved = await window.AWGetAnimationsPaused?.();
-      if (typeof saved === "boolean") {
-        setAnimationsPaused(saved);
-      }
-    })();
-    const onPausedChanged = event => setAnimationsPaused(!!event.detail);
-    window.addEventListener("AWAnimationsPausedChanged", onPausedChanged);
-    return () => window.removeEventListener("AWAnimationsPausedChanged", onPausedChanged);
-  }, []);
-  const toggleAnimationsPaused = () => {
-    const paused = !animationsPaused;
-    setAnimationsPaused(paused);
-    window.AWSetAnimationsPaused?.(paused);
-  };
-
-  // Get the active theme so the rendering code can make it selected
-  // by default.
-  const [activeTheme, setActiveTheme] = (0,external_React_namespaceObject.useState)(null);
-  const [initialTheme, setInitialTheme] = (0,external_React_namespaceObject.useState)(null);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    (async () => {
-      let theme = await window.AWGetSelectedTheme();
-      setInitialTheme(theme);
-      setActiveTheme(theme);
-    })();
-  }, []);
-  const [activeThemeId, setActiveThemeId] = (0,external_React_namespaceObject.useState)(null);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    let mounted = true;
-    const refreshActiveThemeId = async () => {
-      let themeId = await window.AWGetActiveThemeId?.();
-      if (mounted) {
-        setActiveThemeId(themeId);
-      }
-    };
-    refreshActiveThemeId();
-    window.addEventListener("LightweightTheme:Set", refreshActiveThemeId);
-    return () => {
-      mounted = false;
-      window.removeEventListener("LightweightTheme:Set", refreshActiveThemeId);
-    };
-  }, []);
-  const {
-    negotiatedLanguage,
-    langPackInstallPhase,
-    languageFilteredScreens
-  } = useLanguageSwitcher(props.appAndSystemLocaleInfo, screens, index, setScreenIndex);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    setScreens(languageFilteredScreens);
-  }, [languageFilteredScreens]);
-  const [installedAddons, setInstalledAddons] = (0,external_React_namespaceObject.useState)(null);
-  (0,external_React_namespaceObject.useEffect)(() => {
-    (async () => {
-      let addons = await window.AWGetInstalledAddons();
-      setInstalledAddons(addons);
-    })();
-  }, [index]);
-
-  // Do not render anything until the first filtering pass completes if gating
-  // initial paint is enabled.
-  if (gateInitialPaint && !ready) {
-    return null;
-  }
-  return /*#__PURE__*/external_React_default().createElement((external_React_default()).Fragment, null, /*#__PURE__*/external_React_default().createElement("div", {
-    className: `outer-wrapper onboardingContainer proton transition-${transition}`,
-    style: props.backdrop ? {
-      background: props.backdrop
-    } : {}
-  }, screens.map((currentScreen, order) => {
-    const isFirstScreen = currentScreen === screens[0];
-    const isLastScreen = currentScreen === screens[screens.length - 1];
-    const totalNumberOfScreens = screens.length;
-    const isSingleScreen = totalNumberOfScreens === 1;
-    const setActiveMultiSelect = (valueOrFn, multiSelectId) => {
-      setActiveMultiSelects(prevState => {
-        const currentScreenSelections = prevState[currentScreen.id] || {};
-        return {
-          ...prevState,
-          [currentScreen.id]: {
-            ...currentScreenSelections,
-            [multiSelectId]: typeof valueOrFn === "function" ? valueOrFn(currentScreenSelections[multiSelectId]) : valueOrFn
-          }
-        };
-      });
-    };
-    const setScreenMultiSelects = (valueOrFn, multiSelectId) => {
-      setMultiSelects(prevState => {
-        const currentMultiSelects = prevState[currentScreen.id] || {};
-        return {
-          ...prevState,
-          [currentScreen.id]: {
-            ...currentMultiSelects,
-            [multiSelectId]: typeof valueOrFn === "function" ? valueOrFn(currentMultiSelects[multiSelectId]) : valueOrFn
-          }
-        };
-      });
-    };
-    const setActiveSingleSelectSelection = (valueOrFn, singleSelectId) => {
-      setActiveSingleSelectSelections(prevState => {
-        const currentScreenSelections = prevState[currentScreen.id] || {};
-        return {
-          ...prevState,
-          [currentScreen.id]: {
-            ...currentScreenSelections,
-            [singleSelectId]: typeof valueOrFn === "function" ? valueOrFn(prevState[currentScreen.id]) : valueOrFn
-          }
-        };
-      });
-    };
-    const setPinnedSite = () => {
-      setPinnedSites(prevState => ({
-        ...prevState,
-        [currentScreen.id]: true
-      }));
-    };
-    const setTextInput = (value, inputId) => {
-      setTextInputs(prevState => {
-        const currentScreenInputs = prevState[currentScreen.id] || {};
-        return {
-          ...prevState,
-          [currentScreen.id]: {
-            ...currentScreenInputs,
-            [inputId]: value
-          }
-        };
-      });
-    };
-    return index === order ? /*#__PURE__*/external_React_default().createElement(WelcomeScreen, {
-      key: currentScreen.id + order,
-      id: currentScreen.id,
-      totalNumberOfScreens: totalNumberOfScreens,
-      isFirstScreen: isFirstScreen,
-      isLastScreen: isLastScreen,
-      isSingleScreen: isSingleScreen,
-      order: order,
-      previousOrder: previousOrder,
-      content: currentScreen.content,
-      navigate: handleTransition,
-      autoAdvance: currentScreen.auto_advance,
-      autoDismiss: currentScreen.auto_dismiss,
-      advanceOnExperimentLoad: currentScreen.advance_on_experiment_load,
-      messageId: `${props.message_id}_${order}_${currentScreen.id}`,
-      UTMTerm: props.utm_term,
-      flowParams: flowParams,
-      activeTheme: activeTheme,
-      activeThemeId: activeThemeId,
-      initialTheme: initialTheme,
-      setActiveTheme: setActiveTheme,
-      setInitialTheme: setInitialTheme,
-      screenMultiSelects: multiSelects[currentScreen.id],
-      setScreenMultiSelects: setScreenMultiSelects,
-      activeMultiSelect: activeMultiSelects[currentScreen.id],
-      setActiveMultiSelect: setActiveMultiSelect,
-      activeSingleSelectSelections: activeSingleSelectSelections[currentScreen.id],
-      setActiveSingleSelectSelection: setActiveSingleSelectSelection,
-      textInputs: textInputs[currentScreen.id],
-      setTextInput: setTextInput,
-      pinnedSites: pinnedSites[currentScreen.id],
-      setPinnedSite: setPinnedSite,
-      contentToggleChecked: contentToggleChecked,
-      setContentToggleChecked: setContentToggleChecked,
-      negotiatedLanguage: negotiatedLanguage,
-      langPackInstallPhase: langPackInstallPhase,
-      forceHideStepsIndicator: currentScreen.force_hide_steps_indicator,
-      ariaRole: props.ariaRole,
-      requireAction: props.requireAction,
-      aboveButtonStepsIndicator: currentScreen.above_button_steps_indicator,
-      installedAddons: installedAddons,
-      setInstalledAddons: setInstalledAddons,
-      addonId: props.addonId,
-      addonType: props.addonType,
-      addonName: props.addonName,
-      addonURL: props.addonURL,
-      addonIconURL: props.addonIconURL,
-      themeScreenshots: props.themeScreenshots,
-      isRtamo: currentScreen.content.isRtamo,
-      animationsPaused: animationsPaused,
-      toggleAnimationsPaused: toggleAnimationsPaused
-    }) : null;
-  })));
-};
 const renderSingleSecondaryCTAButton = ({
   content,
   button,
@@ -7622,6 +7228,400 @@ class WelcomeScreen extends (external_React_default()).PureComponent {
     });
   }
 }
+const MultiStageAboutWelcome = props => {
+  const gateInitialPaint = props.gateInitialPaint ?? false;
+  let {
+    defaultScreens
+  } = props;
+  const didFilter = (0,external_React_namespaceObject.useRef)(false);
+  const [didMount, setDidMount] = (0,external_React_namespaceObject.useState)(false);
+  const [contentToggleChecked, setContentToggleChecked] = (0,external_React_namespaceObject.useState)(true);
+  const [screens, setScreens] = (0,external_React_namespaceObject.useState)(defaultScreens);
+  const [index, setScreenIndex] = (0,external_React_namespaceObject.useState)(props.startScreen);
+  const [previousOrder, setPreviousOrder] = (0,external_React_namespaceObject.useState)(props.startScreen - 1);
+  // Gate first paint until we've finished the initial filtering pass.
+  const [ready, setReady] = (0,external_React_namespaceObject.useState)(false);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    (async () => {
+      // If we want to load index from history state, we don't want to send impression yet
+      if (!didMount) {
+        return;
+      }
+      // On about:welcome first load, screensVisited should be empty
+      let screensVisited = didFilter.current ? screens.slice(0, index) : [];
+      let upcomingScreens = defaultScreens.filter(s => !screensVisited.find(v => v.id === s.id))
+      // Filter out Language Mismatch screen from upcoming
+      // screens if screens set from useLanguageSwitcher hook
+      // has filtered language screen
+      .filter(upcomingScreen => !(!screens.find(s => s.id === LANGUAGE_MISMATCH_SCREEN_ID) && upcomingScreen.id === LANGUAGE_MISMATCH_SCREEN_ID));
+      let filteredScreens = screensVisited.concat((await window.AWEvaluateScreenTargeting(upcomingScreens)) ?? upcomingScreens);
+
+      // Use existing screen for the filtered screen to carry over any modification
+      // e.g. if AW_LANGUAGE_MISMATCH exists, use it from existing screens
+      setScreens(filteredScreens.map(filtered => filtered.id === LANGUAGE_MISMATCH_SCREEN_ID ? screens.find(s => s.id === filtered.id) ?? filtered : filtered));
+      // Mark the initial filter pass complete and allow the first paint.
+      if (!didFilter.current) {
+        didFilter.current = true;
+        setReady(true);
+      }
+
+      // After completing screen filtering, trigger any unhandled campaign
+      // action present in the attribution campaign data. This updates the
+      // "trailhead.firstrun.didHandleCampaignAction" preference, marking the
+      // actions as complete to prevent them from being handled on subsequent
+      // visits to about:welcome. Do not await getting the action to avoid
+      // blocking the thread.
+      window.AWGetUnhandledCampaignAction?.().then(action => {
+        if (typeof action === "string") {
+          MultiStageUtils.handleCampaignAction(action, props.message_id);
+        }
+      }).catch(error => {
+        console.error("Failed to get unhandled campaign action:", error);
+      });
+      const screenInitials = filteredScreens.map(({
+        id
+      }) => id?.split("_")[1]?.[0]).join("");
+      // Send impression ping when respective screen first renders
+      // eslint-disable-next-line no-shadow
+      filteredScreens.forEach((screen, order) => {
+        if (index === order) {
+          const messageId = `${props.message_id}_${order}_${screen.id}_${screenInitials}`;
+          MultiStageUtils.sendImpressionTelemetry(messageId, {
+            screen_family: props.message_id,
+            screen_index: order,
+            screen_id: screen.id,
+            screen_initials: screenInitials,
+            ...getTileImpressionContext(screen.content?.tiles)
+          });
+
+          // Impression actions should be fired before recording the
+          // impression, so the check that ensures that actions run only once
+          // has an accurate count of how many impressions have actually occured
+          if (screen.content?.impression_action) {
+            MultiStageUtils.handleImpressionAction(screen.content.impression_action, messageId, screen.id);
+          }
+          window.AWAddScreenImpression?.(screen);
+        }
+      });
+
+      // Remember that a new screen has loaded for browser navigation
+      if (props.updateHistory && index > window.history.state) {
+        window.history.pushState(index, "");
+      }
+
+      // Remember the previous screen index so we can animate the transition
+      setPreviousOrder(index);
+    })();
+  }, [index, didMount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [flowParams, setFlowParams] = (0,external_React_namespaceObject.useState)(null);
+  const {
+    metricsFlowUri
+  } = props;
+  (0,external_React_namespaceObject.useEffect)(() => {
+    (async () => {
+      if (metricsFlowUri) {
+        setFlowParams(await MultiStageUtils.fetchFlowParams(metricsFlowUri));
+      }
+    })();
+  }, [metricsFlowUri]);
+
+  // Allow "in" style to render to actually transition towards regular state,
+  // which also makes using browser back/forward navigation skip transitions.
+  const [transition, setTransition] = (0,external_React_namespaceObject.useState)(props.transitions ? "in" : "");
+  (0,external_React_namespaceObject.useEffect)(() => {
+    if (transition === "in") {
+      // Don't clobber an "out" transition started in the meantime.
+      requestAnimationFrame(() => requestAnimationFrame(() => setTransition(prev => prev === "in" ? "" : prev)));
+    }
+  }, [transition]);
+  const isCardStack = defaultScreens?.[0]?.content?.position === "card-stack";
+  const transitionOutTime = isCardStack ? CARD_STACK_TRANSITION_OUT_TIME : TRANSITION_OUT_TIME;
+
+  // Transition to next screen, opening about:home on last screen button CTA
+  const handleTransition = goBack => {
+    // Only handle transitioning out from a screen once.
+    if (transition === "out") {
+      return;
+    }
+
+    // The card stack plays a single exit animation on teardown, so finishing
+    // from its last screen would otherwise wait for that twice.
+    if (isCardStack && !goBack && index >= screens.length - 1) {
+      window.AWFinish();
+      return;
+    }
+
+    // Start transitioning things "out" immediately when moving forwards.
+    setTransition(props.transitions ? "out" : "");
+
+    // Actually move forwards after all transitions finish.
+    setTimeout(() => {
+      if (goBack) {
+        setTransition(props.transitions ? "in" : "");
+        setScreenIndex(prevState => prevState - 1);
+      } else if (index < screens.length - 1) {
+        setTransition(props.transitions ? "in" : "");
+        setScreenIndex(prevState => prevState + 1);
+      } else {
+        window.AWFinish();
+      }
+    }, props.transitions ? transitionOutTime : 0);
+  };
+  (0,external_React_namespaceObject.useEffect)(() => {
+    // When about:welcome loads (on refresh or pressing back button
+    // from about:home), ensure history state usEffect runs before
+    // useEffect hook that send impression telemetry
+    setDidMount(true);
+    if (props.updateHistory) {
+      // Switch to the screen tracked in state (null for initial state)
+      // or last screen index if a user navigates by pressing back
+      // button from about:home
+      const handler = ({
+        state
+      }) => {
+        if (transition === "out") {
+          return;
+        }
+        setTransition(props.transitions ? "out" : "");
+        setTimeout(() => {
+          setTransition(props.transitions ? "in" : "");
+          setScreenIndex(Math.min(state, screens.length - 1));
+        }, props.transitions ? transitionOutTime : 0);
+      };
+
+      // Handle page load, e.g., going back to about:welcome from about:home
+      const {
+        state
+      } = window.history;
+      if (state) {
+        setScreenIndex(Math.min(state, screens.length - 1));
+        setPreviousOrder(Math.min(state, screens.length - 1));
+      }
+
+      // Watch for browser back/forward button navigation events
+      window.addEventListener("popstate", handler);
+      return () => window.removeEventListener("popstate", handler);
+    }
+    // React calls a non-undefined return value on unmount, so `false` here
+    // throws when the message is torn down.
+    return undefined;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [multiSelects, setMultiSelects] = (0,external_React_namespaceObject.useState)({});
+
+  // Save the active multi select state for each screen as an object keyed by
+  // screen id. Each screen id has an array containing checkbox ids used in
+  // handleAction to update MULTI_ACTION data. This allows us to remember the
+  // state of each screen's multi select checkboxes when navigating back and
+  // forth between screens, while also allowing a message to have more than one
+  // multi select screen.
+  const [activeMultiSelects, setActiveMultiSelects] = (0,external_React_namespaceObject.useState)({});
+
+  // Save the active single select state for each screen as an object keyed
+  // by screen id. Similar to above, this allows us to remember the state of
+  // each screen's single select picker when navigating back and forth between
+  // screens, and allows us to have multiple single selects on a screen.
+  const [activeSingleSelectSelections, setActiveSingleSelectSelections] = (0,external_React_namespaceObject.useState)({});
+
+  // Save textarea inputs for each screen as an object keyed by screen id. It's
+  // structured like this: { screenId: { textareaId: { value, isValid } } }
+  const [textInputs, setTextInputs] = (0,external_React_namespaceObject.useState)({});
+
+  // Track whether each screen has had at least one successful pin, keyed by
+  // screen id. This is a boolean (there is no "unpin"), used to gate a
+  // primary button with `disabled: "hasPinnedSite"`.
+  const [pinnedSites, setPinnedSites] = (0,external_React_namespaceObject.useState)({});
+
+  // Whether animated backgrounds/illustrations are paused for this session.
+  // Defaults to paused when the user has prefers-reduced-motion: reduce set,
+  // so we never autoplay motion for those users. The toggle stays consistent
+  // among screens once the user interacts with it, and is saved to a pref so
+  // it carries across onboarding surfaces (e.g. Spotlight -> about:welcome).
+  const [animationsPaused, setAnimationsPaused] = (0,external_React_namespaceObject.useState)(() => typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    (async () => {
+      const saved = await window.AWGetAnimationsPaused?.();
+      if (typeof saved === "boolean") {
+        setAnimationsPaused(saved);
+      }
+    })();
+    const onPausedChanged = event => setAnimationsPaused(!!event.detail);
+    window.addEventListener("AWAnimationsPausedChanged", onPausedChanged);
+    return () => window.removeEventListener("AWAnimationsPausedChanged", onPausedChanged);
+  }, []);
+  const toggleAnimationsPaused = () => {
+    const paused = !animationsPaused;
+    setAnimationsPaused(paused);
+    window.AWSetAnimationsPaused?.(paused);
+  };
+
+  // Get the active theme so the rendering code can make it selected
+  // by default.
+  const [activeTheme, setActiveTheme] = (0,external_React_namespaceObject.useState)(null);
+  const [initialTheme, setInitialTheme] = (0,external_React_namespaceObject.useState)(null);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    (async () => {
+      let theme = await window.AWGetSelectedTheme();
+      setInitialTheme(theme);
+      setActiveTheme(theme);
+    })();
+  }, []);
+  const [activeThemeId, setActiveThemeId] = (0,external_React_namespaceObject.useState)(null);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    let mounted = true;
+    const refreshActiveThemeId = async () => {
+      let themeId = await window.AWGetActiveThemeId?.();
+      if (mounted) {
+        setActiveThemeId(themeId);
+      }
+    };
+    refreshActiveThemeId();
+    window.addEventListener("LightweightTheme:Set", refreshActiveThemeId);
+    return () => {
+      mounted = false;
+      window.removeEventListener("LightweightTheme:Set", refreshActiveThemeId);
+    };
+  }, []);
+  const {
+    negotiatedLanguage,
+    langPackInstallPhase,
+    languageFilteredScreens
+  } = useLanguageSwitcher(props.appAndSystemLocaleInfo, screens, index, setScreenIndex);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    setScreens(languageFilteredScreens);
+  }, [languageFilteredScreens]);
+  const [installedAddons, setInstalledAddons] = (0,external_React_namespaceObject.useState)(null);
+  (0,external_React_namespaceObject.useEffect)(() => {
+    (async () => {
+      let addons = await window.AWGetInstalledAddons();
+      setInstalledAddons(addons);
+    })();
+  }, [index]);
+
+  // Do not render anything until the first filtering pass completes if gating
+  // initial paint is enabled.
+  if (gateInitialPaint && !ready) {
+    return null;
+  }
+  return /*#__PURE__*/external_React_default().createElement((external_React_default()).Fragment, null, /*#__PURE__*/external_React_default().createElement("div", {
+    className: `outer-wrapper onboardingContainer proton transition-${transition}`,
+    style: props.backdrop ? {
+      background: props.backdrop
+    } : {}
+  }, screens.map((currentScreen, order) => {
+    const isFirstScreen = currentScreen === screens[0];
+    const isLastScreen = currentScreen === screens[screens.length - 1];
+    const totalNumberOfScreens = screens.length;
+    const isSingleScreen = totalNumberOfScreens === 1;
+    const setActiveMultiSelect = (valueOrFn, multiSelectId) => {
+      setActiveMultiSelects(prevState => {
+        const currentScreenSelections = prevState[currentScreen.id] || {};
+        return {
+          ...prevState,
+          [currentScreen.id]: {
+            ...currentScreenSelections,
+            [multiSelectId]: typeof valueOrFn === "function" ? valueOrFn(currentScreenSelections[multiSelectId]) : valueOrFn
+          }
+        };
+      });
+    };
+    const setScreenMultiSelects = (valueOrFn, multiSelectId) => {
+      setMultiSelects(prevState => {
+        const currentMultiSelects = prevState[currentScreen.id] || {};
+        return {
+          ...prevState,
+          [currentScreen.id]: {
+            ...currentMultiSelects,
+            [multiSelectId]: typeof valueOrFn === "function" ? valueOrFn(currentMultiSelects[multiSelectId]) : valueOrFn
+          }
+        };
+      });
+    };
+    const setActiveSingleSelectSelection = (valueOrFn, singleSelectId) => {
+      setActiveSingleSelectSelections(prevState => {
+        const currentScreenSelections = prevState[currentScreen.id] || {};
+        return {
+          ...prevState,
+          [currentScreen.id]: {
+            ...currentScreenSelections,
+            [singleSelectId]: typeof valueOrFn === "function" ? valueOrFn(prevState[currentScreen.id]) : valueOrFn
+          }
+        };
+      });
+    };
+    const setPinnedSite = () => {
+      setPinnedSites(prevState => ({
+        ...prevState,
+        [currentScreen.id]: true
+      }));
+    };
+    const setTextInput = (value, inputId) => {
+      setTextInputs(prevState => {
+        const currentScreenInputs = prevState[currentScreen.id] || {};
+        return {
+          ...prevState,
+          [currentScreen.id]: {
+            ...currentScreenInputs,
+            [inputId]: value
+          }
+        };
+      });
+    };
+    return index === order ? /*#__PURE__*/external_React_default().createElement(WelcomeScreen, {
+      key: currentScreen.id + order,
+      id: currentScreen.id,
+      totalNumberOfScreens: totalNumberOfScreens,
+      isFirstScreen: isFirstScreen,
+      isLastScreen: isLastScreen,
+      isSingleScreen: isSingleScreen,
+      order: order,
+      previousOrder: previousOrder,
+      content: currentScreen.content,
+      navigate: handleTransition,
+      autoAdvance: currentScreen.auto_advance,
+      autoDismiss: currentScreen.auto_dismiss,
+      advanceOnExperimentLoad: currentScreen.advance_on_experiment_load,
+      messageId: `${props.message_id}_${order}_${currentScreen.id}`,
+      UTMTerm: props.utm_term,
+      flowParams: flowParams,
+      activeTheme: activeTheme,
+      activeThemeId: activeThemeId,
+      initialTheme: initialTheme,
+      setActiveTheme: setActiveTheme,
+      setInitialTheme: setInitialTheme,
+      screenMultiSelects: multiSelects[currentScreen.id],
+      setScreenMultiSelects: setScreenMultiSelects,
+      activeMultiSelect: activeMultiSelects[currentScreen.id],
+      setActiveMultiSelect: setActiveMultiSelect,
+      activeSingleSelectSelections: activeSingleSelectSelections[currentScreen.id],
+      setActiveSingleSelectSelection: setActiveSingleSelectSelection,
+      textInputs: textInputs[currentScreen.id],
+      setTextInput: setTextInput,
+      pinnedSites: pinnedSites[currentScreen.id],
+      setPinnedSite: setPinnedSite,
+      contentToggleChecked: contentToggleChecked,
+      setContentToggleChecked: setContentToggleChecked,
+      negotiatedLanguage: negotiatedLanguage,
+      langPackInstallPhase: langPackInstallPhase,
+      forceHideStepsIndicator: currentScreen.force_hide_steps_indicator,
+      ariaRole: props.ariaRole,
+      requireAction: props.requireAction,
+      aboveButtonStepsIndicator: currentScreen.above_button_steps_indicator,
+      installedAddons: installedAddons,
+      setInstalledAddons: setInstalledAddons,
+      addonId: props.addonId,
+      addonType: props.addonType,
+      addonName: props.addonName,
+      addonURL: props.addonURL,
+      addonIconURL: props.addonIconURL,
+      themeScreenshots: props.themeScreenshots,
+      isRtamo: currentScreen.content.isRtamo,
+      animationsPaused: animationsPaused,
+      toggleAnimationsPaused: toggleAnimationsPaused
+    }) : null;
+  })));
+};
 ;// ./content-src/components/MultistageWithDismiss.jsx
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,

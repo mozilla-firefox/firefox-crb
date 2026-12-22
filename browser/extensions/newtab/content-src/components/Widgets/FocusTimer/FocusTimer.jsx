@@ -142,6 +142,45 @@ export const getClipPath = progress => {
   return `polygon(${points.join(", ")})`;
 };
 
+function EditableTimerFields({
+  minutesRef,
+  secondsRef,
+  tabIndex = 0,
+  ...props
+}) {
+  return (
+    <>
+      <span
+        contentEditable="true"
+        suppressContentEditableWarning={true}
+        ref={minutesRef}
+        className="timer-set-minutes"
+        onKeyDown={props.onKeyDown}
+        onBeforeInput={props.onBeforeInput}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
+        tabIndex={tabIndex}
+      >
+        {formatTime(props.timeLeft).split(":")[0]}
+      </span>
+      :
+      <span
+        contentEditable="true"
+        suppressContentEditableWarning={true}
+        ref={secondsRef}
+        className="timer-set-seconds"
+        onKeyDown={props.onKeyDown}
+        onBeforeInput={props.onBeforeInput}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
+        tabIndex={tabIndex}
+      >
+        {formatTime(props.timeLeft).split(":")[1]}
+      </span>
+    </>
+  );
+}
+
 /* eslint-disable complexity, max-statements */
 export const FocusTimer = ({
   dispatch,
@@ -1098,42 +1137,3 @@ export const FocusTimer = ({
   ) : null;
 };
 /* eslint-enable complexity, max-statements */
-
-function EditableTimerFields({
-  minutesRef,
-  secondsRef,
-  tabIndex = 0,
-  ...props
-}) {
-  return (
-    <>
-      <span
-        contentEditable="true"
-        suppressContentEditableWarning={true}
-        ref={minutesRef}
-        className="timer-set-minutes"
-        onKeyDown={props.onKeyDown}
-        onBeforeInput={props.onBeforeInput}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
-        tabIndex={tabIndex}
-      >
-        {formatTime(props.timeLeft).split(":")[0]}
-      </span>
-      :
-      <span
-        contentEditable="true"
-        suppressContentEditableWarning={true}
-        ref={secondsRef}
-        className="timer-set-seconds"
-        onKeyDown={props.onKeyDown}
-        onBeforeInput={props.onBeforeInput}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
-        tabIndex={tabIndex}
-      >
-        {formatTime(props.timeLeft).split(":")[1]}
-      </span>
-    </>
-  );
-}

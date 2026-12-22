@@ -11,6 +11,16 @@ import React from "react";
 // Animation time is mirrored in DSContextFooter.scss
 const ANIMATION_DURATION = 3000;
 
+export const StatusMessage = ({ icon, fluentID }) => (
+  <div className="status-message">
+    <span
+      aria-haspopup="true"
+      className={`story-badge-icon icon icon-${icon}`}
+    />
+    <div className="story-context-label" data-l10n-id={fluentID} />
+  </div>
+);
+
 const TransitionWrapper = ({ icon, fluentID, ...transitionProps }) => {
   const nodeRef = React.useRef(null);
 
@@ -42,16 +52,6 @@ export const DSMessageLabel = props => {
 
   return null;
 };
-
-export const StatusMessage = ({ icon, fluentID }) => (
-  <div className="status-message">
-    <span
-      aria-haspopup="true"
-      className={`story-badge-icon icon icon-${icon}`}
-    />
-    <div className="story-context-label" data-l10n-id={fluentID} />
-  </div>
-);
 
 export const SponsorLabel = ({
   sponsored_by_override,

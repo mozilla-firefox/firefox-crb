@@ -15,13 +15,6 @@ const BROWSER_STYLES = [
   "padding",
 ];
 
-export const EmbeddedBrowser = props => {
-  // Conditionally render the component only if the environment supports XULElements (such as in Spotlight modals)
-  return document.createXULElement && props.url ? (
-    <EmbeddedBrowserInner {...props} />
-  ) : null;
-};
-
 const EmbeddedBrowserInner = ({ url, style }) => {
   const ref = useRef(null);
   const browserRef = useRef(null);
@@ -69,6 +62,13 @@ const EmbeddedBrowserInner = ({ url, style }) => {
   }, [style]);
 
   return <div className="embedded-browser-container" ref={ref}></div>;
+};
+
+export const EmbeddedBrowser = props => {
+  // Conditionally render the component only if the environment supports XULElements (such as in Spotlight modals)
+  return document.createXULElement && props.url ? (
+    <EmbeddedBrowserInner {...props} />
+  ) : null;
 };
 
 export default EmbeddedBrowser;

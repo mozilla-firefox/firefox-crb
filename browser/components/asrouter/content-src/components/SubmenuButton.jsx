@@ -5,10 +5,6 @@
 import React, { useEffect, useRef, useCallback, useState } from "react";
 import { Localized } from "./MSLocalized";
 
-export const SubmenuButton = props => {
-  return document.createXULElement ? <SubmenuButtonInner {...props} /> : null;
-};
-
 function translateMenuitem(item, element) {
   let { label } = item;
   if (!label) {
@@ -187,4 +183,8 @@ const SubmenuButtonInner = ({
       />
     </Localized>
   );
+};
+
+export const SubmenuButton = props => {
+  return document.createXULElement ? <SubmenuButtonInner {...props} /> : null;
 };

@@ -117,211 +117,6 @@ function useAutoDismiss(autoDismiss, messageId) {
   }, [after, messageId]);
 }
 
-export const MultiStageProtonScreen = props => {
-  const {
-    autoAdvance,
-    advanceOnExperimentLoad,
-    handleAction,
-    messageId,
-    navigate,
-    order,
-  } = props;
-  useAutoDismiss(props.autoDismiss, messageId);
-  useEffect(() => {
-    if (!autoAdvance && !advanceOnExperimentLoad) {
-      return () => {};
-    }
-
-    if (autoAdvance) {
-      const value = autoAdvance?.actionEl ?? autoAdvance;
-      const timeout = autoAdvance?.actionTimeMS ?? DEFAULT_AUTO_ADVANCE_MS;
-
-      const timer = setTimeout(() => {
-        handleAction({
-          currentTarget: {
-            value,
-          },
-          name: "AUTO_ADVANCE",
-        });
-      }, timeout);
-      return () => clearTimeout(timer);
-    }
-
-    // If not doing a standard auto advance, handle auto advancing when experiments load.
-
-    // Defaults for when advance_on_experiment_load is true.
-    const minMsDefault = 3000;
-    const maxMsDefault = 8000;
-
-    let minMs = advanceOnExperimentLoad?.minDisplayMs ?? minMsDefault;
-    let maxMs = advanceOnExperimentLoad?.maxDisplayMs ?? maxMsDefault;
-
-    // Ensure max >= min.
-    if (maxMs < minMs) {
-      maxMs = minMs;
-    }
-
-    const startTime = performance.now();
-    let cancelled = false;
-    let advanced = false;
-    let minDone = false;
-    let experimentsDone = false;
-    let nimbusResult = null;
-    let maxTimeoutFired = false;
-
-    const doAdvance = () => {
-      if (cancelled || advanced) {
-        return;
-      }
-      advanced = true;
-
-      const screen_duration = Math.round(performance.now() - startTime);
-      let reason;
-      if (maxTimeoutFired) {
-        reason = "max_display_timeout";
-      } else if (nimbusResult === "error") {
-        reason = "nimbus_error";
-      } else if (nimbusResult === "timeout") {
-        reason = "nimbus_timeout";
-      } else {
-        reason = "nimbus_ready";
-      }
-      MultiStageUtils.sendActionTelemetry(
-        messageId,
-        "advance_on_experiment_load",
-        "SPLASH_DISMISSED",
-        { reason, screen_duration }
-      );
-
-      navigate(false);
-    };
-
-    const maybeAdvance = () => {
-      if (minDone && experimentsDone) {
-        doAdvance();
-      }
-    };
-
-    const minTimerId = window.setTimeout(() => {
-      minDone = true;
-      maybeAdvance();
-    }, minMs);
-
-    const maxTimerId = window.setTimeout(() => {
-      maxTimeoutFired = true;
-      doAdvance();
-    }, maxMs);
-
-    // Use an IIFE to keep the effect itself synchronous
-    (async () => {
-      try {
-        if (typeof window.AWWaitForNimbus === "function") {
-          nimbusResult = await window.AWWaitForNimbus();
-        }
-        // If AWWaitForNimbus is missing, treat as "done" immediately.
-      } catch (e) {
-      } finally {
-        experimentsDone = true;
-        maybeAdvance();
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(minTimerId);
-      window.clearTimeout(maxTimerId);
-    };
-  }, [
-    autoAdvance,
-    advanceOnExperimentLoad,
-    handleAction,
-    messageId,
-    order,
-    navigate,
-  ]);
-
-  // Set narrow on an outer element to allow for use of SCSS outer selector and
-  // consolidation of styles for small screen widths with those for messages
-  // configured to always be narrow
-  if (props.content.narrow) {
-    document
-      .querySelector("#multi-stage-message-root")
-      ?.setAttribute("narrow", "");
-  } else {
-    // Clear narrow attribute in case it was set by a previous screen
-    document
-      .querySelector("#multi-stage-message-root")
-      ?.removeAttribute("narrow");
-  }
-
-  function useMediaQuery(query) {
-    const [doesMatch, setDoesMatch] = useState(
-      () => window.matchMedia(query).matches
-    );
-
-    useEffect(() => {
-      const mediaQueryList = window.matchMedia(query);
-      const onChange = event => setDoesMatch(event.matches);
-
-      mediaQueryList.addEventListener("change", onChange);
-      return () => mediaQueryList.removeEventListener("change", onChange);
-    }, [query]);
-
-    return doesMatch;
-  }
-
-  const isWideScreen = useMediaQuery("(min-width: 800px)");
-
-  return (
-    <ProtonScreen
-      content={props.content}
-      id={props.id}
-      order={props.order}
-      activeTheme={props.activeTheme}
-      activeThemeId={props.activeThemeId}
-      installedAddons={props.installedAddons}
-      screenMultiSelects={props.screenMultiSelects}
-      setScreenMultiSelects={props.setScreenMultiSelects}
-      activeMultiSelect={props.activeMultiSelect}
-      setActiveMultiSelect={props.setActiveMultiSelect}
-      activeSingleSelectSelections={props.activeSingleSelectSelections}
-      setActiveSingleSelectSelection={props.setActiveSingleSelectSelection}
-      textInputs={props.textInputs}
-      setTextInput={props.setTextInput}
-      pinnedSites={props.pinnedSites}
-      setPinnedSite={props.setPinnedSite}
-      contentToggleChecked={props.contentToggleChecked}
-      setContentToggleChecked={props.setContentToggleChecked}
-      totalNumberOfScreens={props.totalNumberOfScreens}
-      handleAction={props.handleAction}
-      isFirstScreen={props.isFirstScreen}
-      isLastScreen={props.isLastScreen}
-      isSingleScreen={props.isSingleScreen}
-      previousOrder={props.previousOrder}
-      autoAdvance={props.autoAdvance}
-      advanceOnExperimentLoad={props.advanceOnExperimentLoad}
-      navigate={props.navigate}
-      isRtamo={props.isRtamo}
-      addonId={props.addonId}
-      addonType={props.addonType}
-      addonName={props.addonName}
-      addonURL={props.addonURL}
-      addonIconURL={props.addonIconURL}
-      themeScreenshots={props.themeScreenshots}
-      messageId={props.messageId}
-      negotiatedLanguage={props.negotiatedLanguage}
-      langPackInstallPhase={props.langPackInstallPhase}
-      forceHideStepsIndicator={props.forceHideStepsIndicator}
-      ariaRole={props.ariaRole}
-      aboveButtonStepsIndicator={props.aboveButtonStepsIndicator}
-      requireAction={props.requireAction}
-      isWideScreen={isWideScreen}
-      animationsPaused={props.animationsPaused}
-      toggleAnimationsPaused={props.toggleAnimationsPaused}
-    />
-  );
-};
-
 export const ProtonScreenActionButtons = props => {
   const {
     content,
@@ -1405,6 +1200,211 @@ export class ProtonScreen extends React.PureComponent {
     );
   }
 }
+
+export const MultiStageProtonScreen = props => {
+  const {
+    autoAdvance,
+    advanceOnExperimentLoad,
+    handleAction,
+    messageId,
+    navigate,
+    order,
+  } = props;
+  useAutoDismiss(props.autoDismiss, messageId);
+  useEffect(() => {
+    if (!autoAdvance && !advanceOnExperimentLoad) {
+      return () => {};
+    }
+
+    if (autoAdvance) {
+      const value = autoAdvance?.actionEl ?? autoAdvance;
+      const timeout = autoAdvance?.actionTimeMS ?? DEFAULT_AUTO_ADVANCE_MS;
+
+      const timer = setTimeout(() => {
+        handleAction({
+          currentTarget: {
+            value,
+          },
+          name: "AUTO_ADVANCE",
+        });
+      }, timeout);
+      return () => clearTimeout(timer);
+    }
+
+    // If not doing a standard auto advance, handle auto advancing when experiments load.
+
+    // Defaults for when advance_on_experiment_load is true.
+    const minMsDefault = 3000;
+    const maxMsDefault = 8000;
+
+    let minMs = advanceOnExperimentLoad?.minDisplayMs ?? minMsDefault;
+    let maxMs = advanceOnExperimentLoad?.maxDisplayMs ?? maxMsDefault;
+
+    // Ensure max >= min.
+    if (maxMs < minMs) {
+      maxMs = minMs;
+    }
+
+    const startTime = performance.now();
+    let cancelled = false;
+    let advanced = false;
+    let minDone = false;
+    let experimentsDone = false;
+    let nimbusResult = null;
+    let maxTimeoutFired = false;
+
+    const doAdvance = () => {
+      if (cancelled || advanced) {
+        return;
+      }
+      advanced = true;
+
+      const screen_duration = Math.round(performance.now() - startTime);
+      let reason;
+      if (maxTimeoutFired) {
+        reason = "max_display_timeout";
+      } else if (nimbusResult === "error") {
+        reason = "nimbus_error";
+      } else if (nimbusResult === "timeout") {
+        reason = "nimbus_timeout";
+      } else {
+        reason = "nimbus_ready";
+      }
+      MultiStageUtils.sendActionTelemetry(
+        messageId,
+        "advance_on_experiment_load",
+        "SPLASH_DISMISSED",
+        { reason, screen_duration }
+      );
+
+      navigate(false);
+    };
+
+    const maybeAdvance = () => {
+      if (minDone && experimentsDone) {
+        doAdvance();
+      }
+    };
+
+    const minTimerId = window.setTimeout(() => {
+      minDone = true;
+      maybeAdvance();
+    }, minMs);
+
+    const maxTimerId = window.setTimeout(() => {
+      maxTimeoutFired = true;
+      doAdvance();
+    }, maxMs);
+
+    // Use an IIFE to keep the effect itself synchronous
+    (async () => {
+      try {
+        if (typeof window.AWWaitForNimbus === "function") {
+          nimbusResult = await window.AWWaitForNimbus();
+        }
+        // If AWWaitForNimbus is missing, treat as "done" immediately.
+      } catch (e) {
+      } finally {
+        experimentsDone = true;
+        maybeAdvance();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(minTimerId);
+      window.clearTimeout(maxTimerId);
+    };
+  }, [
+    autoAdvance,
+    advanceOnExperimentLoad,
+    handleAction,
+    messageId,
+    order,
+    navigate,
+  ]);
+
+  // Set narrow on an outer element to allow for use of SCSS outer selector and
+  // consolidation of styles for small screen widths with those for messages
+  // configured to always be narrow
+  if (props.content.narrow) {
+    document
+      .querySelector("#multi-stage-message-root")
+      ?.setAttribute("narrow", "");
+  } else {
+    // Clear narrow attribute in case it was set by a previous screen
+    document
+      .querySelector("#multi-stage-message-root")
+      ?.removeAttribute("narrow");
+  }
+
+  function useMediaQuery(query) {
+    const [doesMatch, setDoesMatch] = useState(
+      () => window.matchMedia(query).matches
+    );
+
+    useEffect(() => {
+      const mediaQueryList = window.matchMedia(query);
+      const onChange = event => setDoesMatch(event.matches);
+
+      mediaQueryList.addEventListener("change", onChange);
+      return () => mediaQueryList.removeEventListener("change", onChange);
+    }, [query]);
+
+    return doesMatch;
+  }
+
+  const isWideScreen = useMediaQuery("(min-width: 800px)");
+
+  return (
+    <ProtonScreen
+      content={props.content}
+      id={props.id}
+      order={props.order}
+      activeTheme={props.activeTheme}
+      activeThemeId={props.activeThemeId}
+      installedAddons={props.installedAddons}
+      screenMultiSelects={props.screenMultiSelects}
+      setScreenMultiSelects={props.setScreenMultiSelects}
+      activeMultiSelect={props.activeMultiSelect}
+      setActiveMultiSelect={props.setActiveMultiSelect}
+      activeSingleSelectSelections={props.activeSingleSelectSelections}
+      setActiveSingleSelectSelection={props.setActiveSingleSelectSelection}
+      textInputs={props.textInputs}
+      setTextInput={props.setTextInput}
+      pinnedSites={props.pinnedSites}
+      setPinnedSite={props.setPinnedSite}
+      contentToggleChecked={props.contentToggleChecked}
+      setContentToggleChecked={props.setContentToggleChecked}
+      totalNumberOfScreens={props.totalNumberOfScreens}
+      handleAction={props.handleAction}
+      isFirstScreen={props.isFirstScreen}
+      isLastScreen={props.isLastScreen}
+      isSingleScreen={props.isSingleScreen}
+      previousOrder={props.previousOrder}
+      autoAdvance={props.autoAdvance}
+      advanceOnExperimentLoad={props.advanceOnExperimentLoad}
+      navigate={props.navigate}
+      isRtamo={props.isRtamo}
+      addonId={props.addonId}
+      addonType={props.addonType}
+      addonName={props.addonName}
+      addonURL={props.addonURL}
+      addonIconURL={props.addonIconURL}
+      themeScreenshots={props.themeScreenshots}
+      messageId={props.messageId}
+      negotiatedLanguage={props.negotiatedLanguage}
+      langPackInstallPhase={props.langPackInstallPhase}
+      forceHideStepsIndicator={props.forceHideStepsIndicator}
+      ariaRole={props.ariaRole}
+      aboveButtonStepsIndicator={props.aboveButtonStepsIndicator}
+      requireAction={props.requireAction}
+      isWideScreen={isWideScreen}
+      animationsPaused={props.animationsPaused}
+      toggleAnimationsPaused={props.toggleAnimationsPaused}
+    />
+  );
+};
 
 const localizableThingShape = {
   // A raw, untranslated string (typically used for EN-only experiments) or

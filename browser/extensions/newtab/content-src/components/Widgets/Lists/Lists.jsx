@@ -167,6 +167,282 @@ const renderListSwitcherOrTitle = ({
   );
 };
 
+function EditableText({
+  value,
+  isEditing,
+  setIsEditing,
+  onSave,
+  onCancel,
+  children,
+  type,
+  dataL10nId = null,
+  ariaLabelL10nId = null,
+  maxLength = 100,
+  saveOnBlur = true,
+}) {
+  const [tempValue, setTempValue] = useState(value);
+  const inputRef = useRef(null);
+  const wrapperRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const cancellingRef = useRef(false);
+
+  // True if tempValue is empty, null/undefined, or only whitespace
+  const showPlaceholder = (tempValue ?? "").trim() === "";
+  const inputL10nId =
+    showPlaceholder && dataL10nId ? dataL10nId : ariaLabelL10nId;
+  const inputL10nAttrs =
+    showPlaceholder && dataL10nId ? "placeholder,aria-label" : "aria-label";
+
+  useEffect(() => {
+    if (isEditing) {
+      cancellingRef.current = false;
+      previousFocusRef.current = document.activeElement;
+      inputRef.current?.focus();
+    }
+  }, [isEditing]);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setTempValue(value);
+    }
+  }, [isEditing, value]);
+
+  const handleRestoreFocus = () => {
+    const target = previousFocusRef.current;
+    if (target && document.contains(target)) {
+      target.focus();
+    }
+  };
+
+  function handleKeyDown(e) {
+    if (e.key === "Enter") {
+      onSave(tempValue.trim());
+      setIsEditing(false);
+    } else if (e.key === "Escape") {
+      cancellingRef.current = true;
+      setIsEditing(false);
+      setTempValue(value);
+      onCancel?.();
+      handleRestoreFocus();
+    }
+  }
+
+  function handleOnBlur(e) {
+    // Skip save when cancelling via Escape or the clear button — the
+    // restored focus would otherwise trip handleOnBlur into saving.
+    if (cancellingRef.current) {
+      cancellingRef.current = false;
+      return;
+    }
+    // Skip save when focus moved to the cancel button so its click handler can run.
+    if (e.relatedTarget && wrapperRef.current?.contains(e.relatedTarget)) {
+      return;
+    }
+    if (!saveOnBlur) {
+      if (tempValue.trim()) {
+        return;
+      }
+      setIsEditing(false);
+      onCancel?.();
+      return;
+    }
+    onSave(tempValue.trim());
+    setIsEditing(false);
+  }
+
+  function handleClear() {
+    cancellingRef.current = true;
+    setIsEditing(false);
+    setTempValue(value);
+    onCancel?.();
+    handleRestoreFocus();
+  }
+
+  const input = (
+    <input
+      className={`edit-${type}`}
+      ref={inputRef}
+      type="text"
+      value={tempValue}
+      maxLength={maxLength}
+      onChange={event => setTempValue(event.target.value)}
+      onBlur={handleOnBlur}
+      onKeyDown={handleKeyDown}
+      {...(inputL10nId ? { "data-l10n-id": inputL10nId } : {})}
+      {...(inputL10nId ? { "data-l10n-attrs": inputL10nAttrs } : {})}
+    />
+  );
+
+  if (!isEditing) {
+    return [children];
+  }
+
+  if (type === "list") {
+    return (
+      <div className="edit-list-wrapper" ref={wrapperRef}>
+        {input}
+        <moz-button
+          className="edit-list-clear"
+          type="icon ghost"
+          size="small"
+          iconSrc="chrome://global/skin/icons/close.svg"
+          data-l10n-id="newtab-widget-lists-edit-clear"
+          onClick={handleClear}
+        />
+      </div>
+    );
+  }
+
+  return input;
+}
+
+function ListItem({
+  task,
+  updateTask,
+  deleteTask,
+  moveTask,
+  isValidUrl,
+  type,
+  isFirst = false,
+  isLast = false,
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const isCompleted = type === TASK_TYPE.COMPLETED;
+
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function toggleCompleted(completed) {
+    if (completed && !prefersReducedMotion) {
+      setExiting(true);
+    } else {
+      updateTask({ ...task, completed }, type);
+    }
+  }
+
+  function handleCheckboxChange(e) {
+    toggleCompleted(e.target.checked);
+  }
+
+  // When the CSS transition finishes, dispatch the real “completed = true”
+  function handleTransitionEnd(e) {
+    // only fire once for the exit:
+    if (e.propertyName === "opacity" && exiting) {
+      updateTask({ ...task, completed: true }, type);
+      setExiting(false);
+    }
+  }
+
+  function handleSave(newValue) {
+    const trimmedTask = newValue.trimEnd();
+    if (trimmedTask && trimmedTask !== task.value) {
+      updateTask(
+        { ...task, value: newValue, isUrl: isValidUrl(trimmedTask) },
+        type
+      );
+      setIsEditing(false);
+    }
+  }
+
+  function handleDelete() {
+    deleteTask(task, type);
+  }
+
+  const taskLabel = task.isUrl ? (
+    <a
+      href={task.value}
+      rel="noopener noreferrer"
+      target="_blank"
+      className="task-label"
+      title={task.value}
+    >
+      {task.value}
+    </a>
+  ) : (
+    <label
+      className="task-label"
+      title={task.value}
+      onClick={() =>
+        isCompleted ? toggleCompleted(false) : setIsEditing(true)
+      }
+    >
+      {task.value}
+    </label>
+  );
+
+  return (
+    <div
+      className={`task-item task-type-${type} ${exiting ? " exiting" : ""}`}
+      id={task.id}
+      key={task.id}
+      onTransitionEnd={handleTransitionEnd}
+    >
+      <div className="checkbox-wrapper" key={isEditing}>
+        <moz-checkbox
+          onChange={handleCheckboxChange}
+          checked={task.completed || exiting || undefined}
+          aria-label={task.value}
+        />
+        {isCompleted ? (
+          taskLabel
+        ) : (
+          <EditableText
+            isEditing={isEditing}
+            setIsEditing={setIsEditing}
+            value={task.value}
+            onSave={handleSave}
+            type="task"
+            ariaLabelL10nId="newtab-widget-lists-input-menu-edit2"
+          >
+            {taskLabel}
+          </EditableText>
+        )}
+      </div>
+      <moz-button
+        data-l10n-id="newtab-menu-section-tooltip"
+        iconSrc="chrome://global/skin/icons/more.svg"
+        menuId={`panel-task-${task.id}`}
+        type="ghost"
+      />
+      <panel-list className="panel-list-no-icons" id={`panel-task-${task.id}`}>
+        {!isCompleted && (
+          <>
+            {task.isUrl && (
+              <panel-item
+                data-l10n-id="newtab-widget-lists-input-menu-open-link"
+                onClick={() => window.open(task.value, "_blank", "noopener")}
+              ></panel-item>
+            )}
+            <panel-item
+              {...(isFirst ? { disabled: true } : {})}
+              onClick={() => moveTask(task, "up")}
+              data-l10n-id="newtab-widget-lists-input-menu-move-up"
+            ></panel-item>
+            <panel-item
+              {...(isLast ? { disabled: true } : {})}
+              onClick={() => moveTask(task, "down")}
+              data-l10n-id="newtab-widget-lists-input-menu-move-down"
+            ></panel-item>
+            <panel-item
+              data-l10n-id="newtab-widget-lists-input-menu-edit"
+              className="edit-item"
+              onClick={() => setIsEditing(true)}
+            ></panel-item>
+          </>
+        )}
+        <panel-item
+          data-l10n-id="newtab-widget-lists-input-menu-delete"
+          className="delete-item"
+          onClick={handleDelete}
+        ></panel-item>
+      </panel-list>
+    </div>
+  );
+}
+
 // eslint-disable-next-line complexity, max-statements
 function Lists({
   dispatch,
@@ -989,282 +1265,6 @@ function Lists({
       </div>
     </article>
   );
-}
-
-function ListItem({
-  task,
-  updateTask,
-  deleteTask,
-  moveTask,
-  isValidUrl,
-  type,
-  isFirst = false,
-  isLast = false,
-}) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [exiting, setExiting] = useState(false);
-  const isCompleted = type === TASK_TYPE.COMPLETED;
-
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  function toggleCompleted(completed) {
-    if (completed && !prefersReducedMotion) {
-      setExiting(true);
-    } else {
-      updateTask({ ...task, completed }, type);
-    }
-  }
-
-  function handleCheckboxChange(e) {
-    toggleCompleted(e.target.checked);
-  }
-
-  // When the CSS transition finishes, dispatch the real “completed = true”
-  function handleTransitionEnd(e) {
-    // only fire once for the exit:
-    if (e.propertyName === "opacity" && exiting) {
-      updateTask({ ...task, completed: true }, type);
-      setExiting(false);
-    }
-  }
-
-  function handleSave(newValue) {
-    const trimmedTask = newValue.trimEnd();
-    if (trimmedTask && trimmedTask !== task.value) {
-      updateTask(
-        { ...task, value: newValue, isUrl: isValidUrl(trimmedTask) },
-        type
-      );
-      setIsEditing(false);
-    }
-  }
-
-  function handleDelete() {
-    deleteTask(task, type);
-  }
-
-  const taskLabel = task.isUrl ? (
-    <a
-      href={task.value}
-      rel="noopener noreferrer"
-      target="_blank"
-      className="task-label"
-      title={task.value}
-    >
-      {task.value}
-    </a>
-  ) : (
-    <label
-      className="task-label"
-      title={task.value}
-      onClick={() =>
-        isCompleted ? toggleCompleted(false) : setIsEditing(true)
-      }
-    >
-      {task.value}
-    </label>
-  );
-
-  return (
-    <div
-      className={`task-item task-type-${type} ${exiting ? " exiting" : ""}`}
-      id={task.id}
-      key={task.id}
-      onTransitionEnd={handleTransitionEnd}
-    >
-      <div className="checkbox-wrapper" key={isEditing}>
-        <moz-checkbox
-          onChange={handleCheckboxChange}
-          checked={task.completed || exiting || undefined}
-          aria-label={task.value}
-        />
-        {isCompleted ? (
-          taskLabel
-        ) : (
-          <EditableText
-            isEditing={isEditing}
-            setIsEditing={setIsEditing}
-            value={task.value}
-            onSave={handleSave}
-            type="task"
-            ariaLabelL10nId="newtab-widget-lists-input-menu-edit2"
-          >
-            {taskLabel}
-          </EditableText>
-        )}
-      </div>
-      <moz-button
-        data-l10n-id="newtab-menu-section-tooltip"
-        iconSrc="chrome://global/skin/icons/more.svg"
-        menuId={`panel-task-${task.id}`}
-        type="ghost"
-      />
-      <panel-list className="panel-list-no-icons" id={`panel-task-${task.id}`}>
-        {!isCompleted && (
-          <>
-            {task.isUrl && (
-              <panel-item
-                data-l10n-id="newtab-widget-lists-input-menu-open-link"
-                onClick={() => window.open(task.value, "_blank", "noopener")}
-              ></panel-item>
-            )}
-            <panel-item
-              {...(isFirst ? { disabled: true } : {})}
-              onClick={() => moveTask(task, "up")}
-              data-l10n-id="newtab-widget-lists-input-menu-move-up"
-            ></panel-item>
-            <panel-item
-              {...(isLast ? { disabled: true } : {})}
-              onClick={() => moveTask(task, "down")}
-              data-l10n-id="newtab-widget-lists-input-menu-move-down"
-            ></panel-item>
-            <panel-item
-              data-l10n-id="newtab-widget-lists-input-menu-edit"
-              className="edit-item"
-              onClick={() => setIsEditing(true)}
-            ></panel-item>
-          </>
-        )}
-        <panel-item
-          data-l10n-id="newtab-widget-lists-input-menu-delete"
-          className="delete-item"
-          onClick={handleDelete}
-        ></panel-item>
-      </panel-list>
-    </div>
-  );
-}
-
-function EditableText({
-  value,
-  isEditing,
-  setIsEditing,
-  onSave,
-  onCancel,
-  children,
-  type,
-  dataL10nId = null,
-  ariaLabelL10nId = null,
-  maxLength = 100,
-  saveOnBlur = true,
-}) {
-  const [tempValue, setTempValue] = useState(value);
-  const inputRef = useRef(null);
-  const wrapperRef = useRef(null);
-  const previousFocusRef = useRef(null);
-  const cancellingRef = useRef(false);
-
-  // True if tempValue is empty, null/undefined, or only whitespace
-  const showPlaceholder = (tempValue ?? "").trim() === "";
-  const inputL10nId =
-    showPlaceholder && dataL10nId ? dataL10nId : ariaLabelL10nId;
-  const inputL10nAttrs =
-    showPlaceholder && dataL10nId ? "placeholder,aria-label" : "aria-label";
-
-  useEffect(() => {
-    if (isEditing) {
-      cancellingRef.current = false;
-      previousFocusRef.current = document.activeElement;
-      inputRef.current?.focus();
-    }
-  }, [isEditing]);
-
-  useEffect(() => {
-    if (!isEditing) {
-      setTempValue(value);
-    }
-  }, [isEditing, value]);
-
-  const handleRestoreFocus = () => {
-    const target = previousFocusRef.current;
-    if (target && document.contains(target)) {
-      target.focus();
-    }
-  };
-
-  function handleKeyDown(e) {
-    if (e.key === "Enter") {
-      onSave(tempValue.trim());
-      setIsEditing(false);
-    } else if (e.key === "Escape") {
-      cancellingRef.current = true;
-      setIsEditing(false);
-      setTempValue(value);
-      onCancel?.();
-      handleRestoreFocus();
-    }
-  }
-
-  function handleOnBlur(e) {
-    // Skip save when cancelling via Escape or the clear button — the
-    // restored focus would otherwise trip handleOnBlur into saving.
-    if (cancellingRef.current) {
-      cancellingRef.current = false;
-      return;
-    }
-    // Skip save when focus moved to the cancel button so its click handler can run.
-    if (e.relatedTarget && wrapperRef.current?.contains(e.relatedTarget)) {
-      return;
-    }
-    if (!saveOnBlur) {
-      if (tempValue.trim()) {
-        return;
-      }
-      setIsEditing(false);
-      onCancel?.();
-      return;
-    }
-    onSave(tempValue.trim());
-    setIsEditing(false);
-  }
-
-  function handleClear() {
-    cancellingRef.current = true;
-    setIsEditing(false);
-    setTempValue(value);
-    onCancel?.();
-    handleRestoreFocus();
-  }
-
-  const input = (
-    <input
-      className={`edit-${type}`}
-      ref={inputRef}
-      type="text"
-      value={tempValue}
-      maxLength={maxLength}
-      onChange={event => setTempValue(event.target.value)}
-      onBlur={handleOnBlur}
-      onKeyDown={handleKeyDown}
-      {...(inputL10nId ? { "data-l10n-id": inputL10nId } : {})}
-      {...(inputL10nId ? { "data-l10n-attrs": inputL10nAttrs } : {})}
-    />
-  );
-
-  if (!isEditing) {
-    return [children];
-  }
-
-  if (type === "list") {
-    return (
-      <div className="edit-list-wrapper" ref={wrapperRef}>
-        {input}
-        <moz-button
-          className="edit-list-clear"
-          type="icon ghost"
-          size="small"
-          iconSrc="chrome://global/skin/icons/close.svg"
-          data-l10n-id="newtab-widget-lists-edit-clear"
-          onClick={handleClear}
-        />
-      </div>
-    );
-  }
-
-  return input;
 }
 
 export { Lists };
