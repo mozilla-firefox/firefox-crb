@@ -214,6 +214,16 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
+  if (mIsFullscreen && !mDocument->Fullscreen()) {
+    mPromise->MaybeReject(NS_ERROR_DOM_SECURITY_ERR);
+    mDocument->ClearOrientationPendingPromise();
+    return NS_OK;
+  }
+
+  // Activating the tab re-applies the stored lock, so only store it once
+  // nothing but the platform can refuse it.
+  bc->Top()->SetOrientationLock(mOrientationLock, IgnoreErrors());
+
   OrientationType previousOrientationType = bc->GetCurrentOrientationType();
   mScreenOrientation->LockDeviceOrientation(mOrientationLock, mIsFullscreen)
       ->Then(
@@ -575,9 +585,11 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
     return nullptr;
   }
 
-  bc->SetOrientationLock(aOrientation, aRv);
-  if (aRv.Failed()) {
-    return nullptr;
+  if (aOrientation == hal::ScreenOrientation::None) {
+    bc->SetOrientationLock(aOrientation, aRv);
+    if (aRv.Failed()) {
+      return nullptr;
+    }
   }
 
   AbortInProcessOrientationPromises(bc);

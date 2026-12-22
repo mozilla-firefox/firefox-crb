@@ -322,6 +322,105 @@ class OrientationDelegateTest : BaseSessionTest() {
         exitFullscreenAndWaitForUnlock()
     }
 
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun orientationLockWithCanceledFullscreenIsNotReapplied() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("full-screen-api.allow-trusted-requests-only" to false))
+        mainSession.loadTestPath(FULLSCREEN_PATH)
+        mainSession.waitForPageStop()
+
+        val request =
+            mainSession.evaluatePromiseJS(
+                """
+                (() => {
+                    const target = document.querySelector('#fullscreen');
+                    target.requestFullscreen().catch(() => {});
+                    const lock = screen.orientation.lock('landscape-primary').then(() => 'locked', e => e.name);
+                    target.remove();
+                    return lock;
+                })()
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock is rejected", request.value, equalTo("SecurityError"))
+        reactivateAndExpectUnlock()
+    }
+
+    @Test
+    fun orientationLockIsNotAppliedWhenFullscreenExitsFirst() {
+        goFullscreen()
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+            }
+        )
+        // Removing the fullscreen element exits fullscreen before the lock task runs.
+        val request =
+            mainSession.evaluatePromiseJS(
+                """
+                (() => {
+                    const lock = screen.orientation.lock('landscape-primary').then(() => 'locked', e => e.name);
+                    document.querySelector('#fullscreen').remove();
+                    return lock;
+                })()
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock is rejected", request.value, equalTo("SecurityError"))
+        mainSession.waitForRoundTrip()
+
+        reactivateAndExpectUnlock()
+    }
+
+    @Test
+    fun orientationLockIsReappliedOnActivation() {
+        goFullscreen()
+        lockLandscape()
+
+        mainSession.setActive(false)
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    assertThat(
+                        "The existing lock is applied again",
+                        aOrientation,
+                        equalTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
+                    )
+                    return GeckoResult.allow()
+                }
+
+                @AssertCalled(false) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class)
+    }
+
+    @Test
+    fun orientationUnlockIsNotReappliedOnActivation() {
+        goFullscreen()
+        lockLandscape()
+        mainSession.evaluateJS("screen.orientation.unlock()")
+        waitForUnlock()
+        reactivateAndExpectUnlock()
+    }
+
+    private fun reactivateAndExpectUnlock() {
+        mainSession.setActive(false)
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+
+                @AssertCalled(count = 1) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class)
+    }
+
     @Test
     fun orientationUnlockByClosingSession() {
         goFullscreen()
