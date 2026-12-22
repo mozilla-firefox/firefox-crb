@@ -2280,6 +2280,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   mGeckoChild = inChild;
   mBlockedLastMouseDown = NO;
+  mBlockLastMouseUp = NO;
   mExpectingWheelStop = NO;
   mZoomStateAtLastSingleClick = NO;
 
@@ -2991,11 +2992,19 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
     return;
   }
 
-  if ([self maybeRollup:theEvent] ||
-      !ChildViewMouseTracker::WindowAcceptsEvent([self window], theEvent, self,
+  if ([self maybeRollup:theEvent]) {
+    // Like other platforms, only block the mousedown that rolled up a popup,
+    // so that the mouseup still reaches Gecko and clears :active.
+    mBlockedLastMouseDown = YES;
+    mBlockLastMouseUp = NO;
+    return;
+  }
+
+  if (!ChildViewMouseTracker::WindowAcceptsEvent([self window], theEvent, self,
                                                  isClickThrough)) {
     // Remember blocking because that means we want to block mouseup as well.
     mBlockedLastMouseDown = YES;
+    mBlockLastMouseUp = YES;
     return;
   }
 
@@ -3028,6 +3037,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   mGeckoChild->DispatchInputEvent(&geckoEvent);
   mBlockedLastMouseDown = NO;
+  mBlockLastMouseUp = NO;
 
   // XXX maybe call markedTextSelectionChanged:client: here?
 
@@ -3043,7 +3053,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
   mForceClickLookupRequested = NO;
   mForceClickConsumedClick = NO;
 
-  if (!mGeckoChild || mBlockedLastMouseDown || mPerformedDrag) {
+  if (!mGeckoChild || mBlockLastMouseUp || mPerformedDrag) {
     // There is case that mouseUp event will be fired right after DnD on macOS.
     // As mPerformedDrag will be YES at end of DnD processing, ignore this
     // mouseUp event fired right after DnD.
