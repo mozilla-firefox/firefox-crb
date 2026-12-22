@@ -270,9 +270,6 @@ skip-if = [
 skip-if = [
   "true",
 ]
-support-files = [
-  "console_monitor.js",
-]
 
 ["test_file_blob_response.html"]
 
