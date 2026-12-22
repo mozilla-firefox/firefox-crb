@@ -547,6 +547,7 @@
                 <data android:host="settings_search_engine"/>
                 <data android:host="settings_tracking_protection"/>
                 <data android:host="settings_app_icon"/>
+                <data android:host="select_wallpaper"/>
                 <data android:host="share_sheet"/>
                 <data android:host="turn_on_sync"/>
                 <data android:host="urls_bookmarks"/>
