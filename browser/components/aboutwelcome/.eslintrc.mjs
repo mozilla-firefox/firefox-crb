@@ -9,11 +9,6 @@ export default [
   {
     // When adding items to this file please check for effects on sub-directories.
     plugins: { "import-x": importX },
-    settings: {
-      react: {
-        version: "16.2.0",
-      },
-    },
     rules: {
       "accessor-pairs": [
         "error",
