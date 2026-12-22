@@ -243,6 +243,11 @@ bool ModuleGenerator::linkCallSites() {
         break;
       case CallSiteKind::ReturnFunc:
       case CallSiteKind::Func: {
+        if (target.isNone()) {
+          // A call via the tiering jump table; nothing to patch.
+          MOZ_ASSERT(kind == CallSiteKind::Func);
+          break;
+        }
         auto patch = [this, kind](uint32_t callerOffset,
                                   uint32_t calleeOffset) {
           if (kind == CallSiteKind::ReturnFunc) {

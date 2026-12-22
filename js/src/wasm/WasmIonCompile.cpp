@@ -2834,7 +2834,10 @@ class FunctionCompiler {
     CallSiteDesc desc(bytecodeOffset, inlinedCallerOffsetsIndex_,
                       CallSiteKind::Func);
     ResultType resultType = ResultType::Vector(funcType.results());
-    auto callee = CalleeDesc::function(funcIndex);
+    // With eager tiering the tier-2 code is complete and final, and may be
+    // serialized and later deserialized without a jump table.
+    bool viaJumpTable = compilerEnv().mode() == CompileMode::LazyTiering;
+    auto callee = CalleeDesc::function(funcIndex, viaJumpTable);
     ArgTypeVector argTypes(funcType);
 
     return emitCallArgs(funcType, args, &callState) &&
