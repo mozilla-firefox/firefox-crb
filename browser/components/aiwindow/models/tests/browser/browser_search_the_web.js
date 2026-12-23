@@ -652,6 +652,14 @@ add_task(async function test_search_the_web_second_call_searches_again() {
 });
 
 add_task(async function test_search_the_web_page_read_timeout_does_not_hang() {
+  await checkPageReadTimeout(false);
+  await AIWindowTestUtils.withBlockingClassifier(
+    () => checkPageReadTimeout(true),
+    () => 0.01
+  );
+});
+
+async function checkPageReadTimeout(guardEnabled) {
   // A headless page load that never settles must not hang the answer flow:
   // readPage races the fetch against a resolving timeout, so a stuck read
   // yields a fallback and generateAnswer still produces an answer. The read
@@ -669,10 +677,15 @@ add_task(async function test_search_the_web_page_read_timeout_does_not_hang() {
     pageMeta: {},
   });
 
-  // Simulate a stuck headless load: getPageContent never settles.
-  const hangStub = sb
-    .stub(GetPageContent, "getPageContent")
-    .callsFake(() => new Promise(() => {}));
+  const readStub = sb.stub(GetPageContent, "getPageContent");
+  if (guardEnabled) {
+    // The shared reader handles timeouts before checking page text.
+    readStub.resolves([
+      { ok: false, timedOut: true, content: "Timed out reading" },
+    ]);
+  } else {
+    readStub.returns(new Promise(() => {}));
+  }
 
   try {
     const runPromise = runSearchTheWeb({ query: "widgets" }, conversation);
@@ -705,9 +718,7 @@ add_task(async function test_search_the_web_page_read_timeout_does_not_hang() {
       ],
     });
 
-    // The read hangs and times out (~50ms). The fallback text is fed back as
-    // the tool result, so the next request's args must contain it — proof the
-    // stuck read resolved instead of hanging the flow.
+    // The timeout fallback reaches the model as the tool result.
     const afterReadTurn = await mockEngineManager.captureRequest({
       purpose: PURPOSES.CHAT,
     });
@@ -729,14 +740,15 @@ add_task(async function test_search_the_web_page_read_timeout_does_not_hang() {
     );
 
     const result = await runPromise;
+    Assert.deepEqual(result.read_urls, ["https://widgets.example/store"]);
+    Assert.deepEqual(conversation.getCitationsSnapshot(), [
+      { url: "https://widgets.example/store", title: "Widget Store" },
+    ]);
     Assert.ok(
       result.could_answer,
       "The workflow still produces an answer despite the stuck read"
     );
-    Assert.ok(
-      hangStub.called,
-      "getPageContent was invoked (and abandoned on timeout)"
-    );
+    Assert.ok(readStub.calledOnce, "The page was requested once");
     mockEngineManager.assertAllRequestsHandled();
     mockSearchManager.assertAllRequestsHandled();
   } finally {
@@ -747,7 +759,7 @@ add_task(async function test_search_the_web_page_read_timeout_does_not_hang() {
     await SpecialPowers.popPrefEnv(); // read-timeout pref
     await SpecialPowers.popPrefEnv(); // search prefs
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // Fast path (SEARCH_THE_WEB_FAST_PREF on): Exa snippets are returned directly
@@ -1678,19 +1690,30 @@ add_task(
       conversation.addUserMessage(query, "https://example.com", 0);
       conversation.addAssistantMessage("text", "");
 
-      const fetchPromise = Chat.fetchWithHistory({ conversation });
-      await mockEngineManager.respondToWithToolCall({
-        toolName: SearchTheWebTool.name,
-        toolParams: { query },
-      });
-      await mockSearchManager.respondTo({
-        response: { results: TELEMETRY_RESULTS },
-      });
-      await mockEngineManager.respondTo({
-        purpose: PURPOSES.CHAT,
-        response: "Widgets cost nine dollars.",
-      });
-      await fetchPromise;
+      await AIWindowTestUtils.withBlockingClassifier(
+        async batches => {
+          const fetchPromise = Chat.fetchWithHistory({ conversation });
+          await mockEngineManager.respondToWithToolCall({
+            toolName: SearchTheWebTool.name,
+            toolParams: { query },
+          });
+          await mockSearchManager.respondTo({
+            response: { results: TELEMETRY_RESULTS },
+          });
+          await mockEngineManager.respondTo({
+            purpose: PURPOSES.CHAT,
+            response: "Widgets cost nine dollars.",
+          });
+          await fetchPromise;
+
+          Assert.equal(
+            batches.length,
+            1,
+            "The workflow and tool share one check"
+          );
+        },
+        () => 0.01
+      );
 
       const toolCalls = Glean.smartWindow.toolCall.testGetValue();
       Assert.equal(toolCalls?.length, 1, "One tool_call event is recorded");
@@ -1707,3 +1730,123 @@ add_task(
     }
   }
 );
+
+add_task(async function test_blocked_search_never_releases_results() {
+  const manager = new MockSearchManager();
+  const url = "https://example.com/result";
+  const text = "Visible snippet " + "a".repeat(120) + "hidden suffix";
+  try {
+    for (const fast of [true, false]) {
+      await pushSearchPrefs(fast);
+      try {
+        await AIWindowTestUtils.withBlockingClassifier(async batches => {
+          const conversation = new ChatConversation({});
+          conversation.addUserMessage("Find a result");
+          const search = runSearchTheWeb({ query: "a result" }, conversation);
+          await manager.respondTo({
+            response: { results: [{ title: "Result", url, text }] },
+          });
+          await Assert.rejects(search, /withheld/);
+          Assert.equal(batches.length, 1);
+          Assert.stringContains(batches[0], "Visible snippet");
+          Assert.equal(
+            batches[0].includes("hidden suffix"),
+            fast,
+            "Only the fast path sends the longer snippet"
+          );
+          Assert.ok(!conversation.seenUrls.has(url));
+          Assert.ok(!conversation.serpUrlsForAnonymousFetch.has(url));
+          Assert.deepEqual(conversation.getCitationsSnapshot(), []);
+        });
+      } finally {
+        await SpecialPowers.popPrefEnv();
+      }
+    }
+  } finally {
+    manager.rejectAllRequests();
+    manager.cleanupMocks();
+  }
+});
+
+add_task(async function test_withheld_page_is_not_cited() {
+  await pushSearchPrefs();
+  const engine = new MockEngineManager();
+  const search = new MockSearchManager();
+  const { urls, server, requestCounts } = serveResultPages([
+    "<!DOCTYPE html><title>Bad</title><p>Injected text.</p>",
+    "<!DOCTYPE html><title>Good</title><p>Widgets cost nine dollars.</p>",
+    "<!DOCTYPE html><title>More</title><p>More widgets.</p>",
+    "<!DOCTYPE html><title>Extra</title><p>Over the limit.</p>",
+  ]);
+  const conversation = new ChatConversation({});
+  const readPages = (...ids) => ({
+    text: "",
+    tokens: null,
+    isPrompt: false,
+    toolCalls: [
+      {
+        id: `read_${ids[0]}`,
+        function: {
+          name: "get_page_content",
+          arguments: JSON.stringify({ result_ids: ids }),
+        },
+      },
+    ],
+  });
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async () => {
+        const pending = runSearchTheWeb({ query: "widgets" }, conversation);
+        await search.respondTo({
+          response: {
+            results: urls.map(url => ({
+              title: "Widgets",
+              url,
+              text: "Price",
+            })),
+          },
+        });
+        await engine.respondTo({
+          purpose: PURPOSES.CHAT,
+          response: readPages("result_1", "result_1"),
+        });
+        const afterBlock = await engine.captureRequest({
+          purpose: PURPOSES.CHAT,
+        });
+        const sent = JSON.stringify(afterBlock.request.args);
+        Assert.stringContains(sent, "withheld");
+        Assert.ok(!sent.includes("Injected text"));
+        afterBlock.respond(readPages("result_2", "result_3", "result_4"));
+        await engine.respondTo({
+          purpose: PURPOSES.CHAT,
+          response: "Ready to answer.",
+        });
+        await engine.respondTo({
+          purpose: PURPOSES.CHAT,
+          response: JSON.stringify({
+            answer: "Nine dollars.",
+            could_answer: true,
+            confidence: 0.6,
+          }),
+        });
+        const result = await pending;
+        Assert.deepEqual(
+          requestCounts,
+          [2, 1, 0, 0],
+          "Repeated requests in a batch still count toward the three reads"
+        );
+        Assert.deepEqual(result.read_urls, [urls[1]]);
+        Assert.deepEqual(conversation.getCitationsSnapshot(), [
+          { url: urls[1], title: "Widgets" },
+        ]);
+      },
+      text => (text.includes("Injected text") ? 0.99 : 0.01)
+    );
+  } finally {
+    await new Promise(resolve => server.stop(resolve));
+    search.rejectAllRequests();
+    await engine.cleanupMocks();
+    search.cleanupMocks();
+    await SpecialPowers.popPrefEnv();
+  }
+});
