@@ -141,5 +141,29 @@ test(t => {
 
     assert_false(a.checked, "a and b are still in the same group");
 }, "A radio moved within the same tree stays in its radio button group");
+
+test(t => {
+    const { container } = setup(t);
+    const target = document.createElement("form");
+    target.id = "target";
+    const moved = document.createElement("div");
+    const ancestor = document.createElement("form");
+    const inAncestor = radio("form-attribute");
+    const inTarget = radio("form-attribute");
+    inTarget.setAttribute("form", "target");
+    const other = document.createElement("div");
+    ancestor.append(inAncestor, inTarget);
+    moved.append(ancestor);
+    container.append(target, moved, other);
+    inAncestor.checked = true;
+    inTarget.checked = true;
+
+    other.moveBefore(moved, null);
+
+    assert_equals(inAncestor.form, ancestor);
+    assert_equals(inTarget.form, target);
+    assert_true(inAncestor.checked, "the ancestor form's radio is still checked");
+    assert_true(inTarget.checked, "the target form's radio is still checked");
+}, "Moving a radio with a form attribute doesn't make it join its ancestor form's group");
 </script>
 </body>

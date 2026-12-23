@@ -75,7 +75,7 @@ class HTMLElement final : public nsGenericHTMLFormElement {
   HTMLFieldSetElement* GetFieldSetInternal() const override;
   bool CanBeDisabled() const override;
   void UpdateDisabledState(bool aNotify) override;
-  void UpdateFormOwner(bool aBindToTree, Element* aFormIdElement) override;
+  void UpdateFormOwner(bool aTreeChanged, Element* aFormIdElement) override;
 
   void UpdateBarredFromConstraintValidation();
 

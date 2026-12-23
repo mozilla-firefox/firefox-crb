@@ -184,4 +184,104 @@ test(t => {
   assert_equals(input.form, form);
   assert_equals(new FormData(form).get("q"), "x");
 }, "Removing an empty form attribute resets the form owner to the ancestor form");
+
+for (const [localName, getForm] of [
+  ["input", el => el.form],
+  ["form-control", el => el.attachInternals().form],
+]) {
+  test(t => {
+    const form = document.createElement("form");
+    form.id = "b";
+    t.add_cleanup(() => form.remove());
+    const control = document.createElement(localName);
+    control.setAttribute("form", "a");
+    control.setAttribute("form", "b");
+    form.appendChild(control);
+
+    document.body.appendChild(form);
+
+    assert_equals(getForm(control), form);
+  }, `Changing the form attribute of a disconnected ${localName} is honoured when it is connected with its target form`);
+
+  test(t => {
+    const container = document.createElement("div");
+    t.add_cleanup(() => container.remove());
+    const form = document.createElement("form");
+    form.id = "a";
+    const control = document.createElement(localName);
+    container.append(form, control);
+    control.setAttribute("form", "a");
+    control.setAttribute("form", "b");
+    form.remove();
+
+    document.body.appendChild(container);
+
+    assert_equals(getForm(control), null);
+  }, `Changing the form attribute of a disconnected ${localName} does not leave it associated with the previous target form`);
+
+  test(t => {
+    const form = document.createElement("form");
+    form.id = "a";
+    const control = document.createElement(localName);
+    form.append(control);
+    const owner = localName === "input" ? control : control.attachInternals();
+
+    control.setAttribute("form", "a");
+    assert_equals(owner.form, form, "The form attribute is the ancestor form's ID");
+    control.setAttribute("form", "b");
+    assert_equals(owner.form, form, "The form attribute is another ID");
+    control.setAttribute("form", "");
+    assert_equals(owner.form, form, "The form attribute is empty");
+    assert_array_equals(form.elements, [control]);
+  }, `Changing the form attribute of a disconnected ${localName} keeps it associated with its ancestor form`);
+
+  test(t => {
+    const container = document.createElement("div");
+    t.add_cleanup(() => container.remove());
+    const ancestor = document.createElement("form");
+    const target = document.createElement("form");
+    target.id = "b";
+    const control = document.createElement(localName);
+    control.setAttribute("form", "b");
+    ancestor.append(control);
+    container.append(ancestor, target);
+    const owner = localName === "input" ? control : control.attachInternals();
+    assert_equals(owner.form, ancestor, "Before connecting");
+
+    document.body.appendChild(container);
+    assert_equals(owner.form, target, "Connected");
+    target.id = "c";
+    assert_equals(owner.form, null, "Connected, without an ID match");
+    target.id = "b";
+    assert_equals(owner.form, target, "Connected, with an ID match again");
+
+    container.remove();
+    assert_equals(owner.form, ancestor, "Disconnected again");
+    assert_array_equals(ancestor.elements, [control]);
+    assert_equals(target.elements.length, 0);
+  }, `Connecting and disconnecting a ${localName} switches between its target form and its ancestor form`);
+}
+
+test(t => {
+  const container = document.createElement("div");
+  t.add_cleanup(() => container.remove());
+  container.innerHTML = `
+    <form id="b"></form>
+    <form><input type="radio" name="group" form="b" checked></form>
+  `;
+  const radio = container.querySelector("input");
+  const ownerless = document.createElement("input");
+  ownerless.type = "radio";
+  ownerless.name = "group";
+  ownerless.checked = true;
+  t.add_cleanup(() => ownerless.remove());
+  document.body.append(ownerless);
+  assert_equals(radio.form, container.lastElementChild);
+
+  document.body.append(container);
+
+  assert_equals(radio.form, container.firstElementChild);
+  assert_true(radio.checked);
+  assert_true(ownerless.checked, "The ownerless radio remains checked");
+}, "Connecting a radio with an ancestor form and an earlier target form does not make it join the ownerless group");
 </script>

@@ -289,12 +289,9 @@ void HTMLElement::UpdateFormOwner() {
   MOZ_ASSERT(GetCustomElementData()->mState ==
              CustomElementData::State::eCustom);
 
-  // If @form is set, the element *has* to be in a composed document,
-  // otherwise it wouldn't be possible to find an element with the
-  // corresponding id. If @form isn't set, the element *has* to have a parent,
-  // otherwise it wouldn't be possible to find a form ancestor. We should not
-  // call UpdateFormOwner if none of these conditions are fulfilled.
-  if (HasAttr(nsGkAtoms::form) ? IsInComposedDoc() : !!GetParent()) {
+  // Without a parent there can't be a form ancestor, but @form can still
+  // associate us with a form.
+  if (GetParent() || HasAttr(nsGkAtoms::form)) {
     UpdateFormOwner(true, nullptr);
   }
   UpdateFieldSet(true);
@@ -386,7 +383,7 @@ void HTMLElement::UpdateDisabledState(bool aNotify) {
   }
 }
 
-void HTMLElement::UpdateFormOwner(bool aBindToTree, Element* aFormIdElement) {
+void HTMLElement::UpdateFormOwner(bool aTreeChanged, Element* aFormIdElement) {
   MOZ_ASSERT(IsFormAssociatedElement());
 
   CustomElementData* data = GetCustomElementData();
@@ -394,8 +391,13 @@ void HTMLElement::UpdateFormOwner(bool aBindToTree, Element* aFormIdElement) {
     return;
   }
 
+  // The cycle collector can unlink the internals before we're unbound.
+  if (!data->GetElementInternals()->HasTarget()) {
+    return;
+  }
+
   HTMLFormElement* oldForm = GetFormInternal();
-  nsGenericHTMLFormElement::UpdateFormOwner(aBindToTree, aFormIdElement);
+  nsGenericHTMLFormElement::UpdateFormOwner(aTreeChanged, aFormIdElement);
   HTMLFormElement* newForm = GetFormInternal();
   if (newForm != oldForm) {
     LifecycleCallbackArgs args;

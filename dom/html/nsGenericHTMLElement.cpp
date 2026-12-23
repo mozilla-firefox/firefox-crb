@@ -599,8 +599,6 @@ void nsGenericHTMLElement::UnbindFromTree(UnbindContext& aContext) {
 
 HTMLFormElement* nsGenericHTMLElement::FindAncestorForm(
     HTMLFormElement* aCurrentForm) {
-  NS_ASSERTION(!HasAttr(nsGkAtoms::form) || IsHTMLElement(nsGkAtoms::img),
-               "FindAncestorForm should not be called if @form is set!");
   if (IsInNativeAnonymousSubtree()) {
     return nullptr;
   }
@@ -1916,10 +1914,17 @@ void nsGenericHTMLFormElement::ClearForm(bool aRemoveFromForm,
                                          bool aUnbindOrDelete) {
   MOZ_ASSERT(IsFormAssociatedElement());
 
-  HTMLFormElement* form = GetFormInternal();
-  if (!form) {
+  if (!GetFormInternal()) {
     return;
   }
+
+  UnsetForm(aRemoveFromForm);
+  AfterClearForm(aUnbindOrDelete);
+}
+
+void nsGenericHTMLFormElement::UnsetForm(bool aRemoveFromForm) {
+  HTMLFormElement* form = GetFormInternal();
+  MOZ_ASSERT(form);
 
   if (aRemoveFromForm) {
     nsAutoString nameVal, idVal;
@@ -1939,7 +1944,6 @@ void nsGenericHTMLFormElement::ClearForm(bool aRemoveFromForm,
 
   UnsetFlags(ADDED_TO_FORM);
   SetFormInternal(nullptr, false);
-  AfterClearForm(aUnbindOrDelete);
 }
 
 nsresult nsGenericHTMLFormElement::BindToTree(BindContext& aContext,
@@ -1948,12 +1952,9 @@ nsresult nsGenericHTMLFormElement::BindToTree(BindContext& aContext,
   NS_ENSURE_SUCCESS(rv, rv);
 
   if (IsFormAssociatedElement()) {
-    // If @form is set, the element *has* to be in a composed document,
-    // otherwise it wouldn't be possible to find an element with the
-    // corresponding id. If @form isn't set, the element *has* to have a parent,
-    // otherwise it wouldn't be possible to find a form ancestor. We should not
-    // call UpdateFormOwner if none of these conditions are fulfilled.
-    if (HasAttr(nsGkAtoms::form) ? IsInComposedDoc() : aParent.IsContent()) {
+    // Without a parent there can't be a form ancestor, but @form can still
+    // associate us with a form.
+    if (aParent.IsContent() || HasAttr(nsGkAtoms::form)) {
       UpdateFormOwner(true, nullptr);
     }
     // Set parent fieldset which should be used for the disabled state.
@@ -1967,8 +1968,12 @@ void nsGenericHTMLFormElement::UnbindFromTree(UnbindContext& aContext) {
   SaveState();
 
   const bool formAssociated = IsFormAssociatedElement();
+  // When moving, BindToTree() resets the form owner, and we can't be associated
+  // with an ancestor form in the meantime.
+  const bool resetFormOwner =
+      formAssociated && HasAttr(nsGkAtoms::form) && !aContext.IsMove();
   if (formAssociated) {
-    if (HTMLFormElement* form = GetFormInternal()) {
+    if (HTMLFormElement* form = GetFormInternal(); form && !resetFormOwner) {
       // Might need to unset form
       if (aContext.IsUnbindRoot(this)) {
         // No more parent means no more form
@@ -1994,6 +1999,10 @@ void nsGenericHTMLFormElement::UnbindFromTree(UnbindContext& aContext) {
   nsGenericHTMLElement::UnbindFromTree(aContext);
 
   if (formAssociated) {
+    if (resetFormOwner) {
+      // @form no longer applies, so fall back to the nearest ancestor form.
+      UpdateFormOwner(true, nullptr);
+    }
     // The element might not have a fieldset anymore.
     UpdateFieldSet(false);
   }
@@ -2046,7 +2055,12 @@ void nsGenericHTMLFormElement::AfterSetAttr(
     if (aName == nsGkAtoms::form) {
       bool hadOldValue = aOldValue && !aOldValue->GetAtomValue()->IsEmpty();
       bool hasNewValue = aValue && !aValue->GetAtomValue()->IsEmpty();
-      if (hadOldValue || hasNewValue) {
+      if (!IsInComposedDoc()) {
+        // @form only applies while connected, see UpdateFormOwner().
+        if (GetFormInternal() != FindAncestorForm()) {
+          UpdateFormOwner(false, nullptr);
+        }
+      } else if (hadOldValue || hasNewValue) {
         if (!hadOldValue && hasNewValue) {
           AddFormAttributeObserver();
         }
@@ -2057,11 +2071,9 @@ void nsGenericHTMLFormElement::AfterSetAttr(
         if (hadOldValue && !hasNewValue) {
           RemoveFormAttributeObserver();
         }
-      } else if (aValue && aValue->GetAtomValue()->IsEmpty()) {
-        // Ensure that empty @form value clears the form owner.
-        ClearForm(true, false);
-      } else if (aOldValue && !aValue) {
-        // Removing an empty @form value resets the form owner.
+      } else {
+        // @form is empty or an empty @form was removed, so there's no ID to
+        // observe.
         UpdateFormOwner(false, nullptr);
       }
     } else if (HTMLFormElement* form = GetFormIfRegistered()) {
@@ -2200,35 +2212,41 @@ bool nsGenericHTMLFormElement::IsElementDisabledForEvents(WidgetEvent* aEvent,
   return IsDisabled();
 }
 
-void nsGenericHTMLFormElement::UpdateFormOwner(bool aBindToTree,
+void nsGenericHTMLFormElement::UpdateFormOwner(bool aTreeChanged,
                                                Element* aFormIdElement) {
   MOZ_ASSERT(IsFormAssociatedElement());
-  MOZ_ASSERT(!aBindToTree || !aFormIdElement,
-             "aFormIdElement shouldn't be set if aBindToTree is true!");
+  MOZ_ASSERT(!aTreeChanged || !aFormIdElement,
+             "aFormIdElement shouldn't be set if aTreeChanged is true!");
 
+  const bool hasFormAttr = HasAttr(nsGkAtoms::form);
   HTMLFormElement* form = GetFormInternal();
-  if (!aBindToTree) {
+  if (!aTreeChanged) {
     ClearForm(true, false);
+    form = nullptr;
+  } else if (form && hasFormAttr) {
+    // Whether @form applies may have changed.
+    UnsetForm(true);
     form = nullptr;
   }
 
   HTMLFormElement* oldForm = form;
   if (!form) {
-    // If @form is set, we have to use that to find the form.
-    nsAutoString formId;
-    if (GetAttr(nsGkAtoms::form, formId)) {
+    // If @form is set and we're connected, we have to use that to find the
+    // form.
+    if (hasFormAttr && IsInComposedDoc()) {
+      nsAutoString formId;
+      GetAttr(nsGkAtoms::form, formId);
       if (!formId.IsEmpty()) {
         Element* element = nullptr;
 
-        if (aBindToTree) {
+        if (aTreeChanged) {
           element = AddFormAttributeObserver();
         } else {
           element = aFormIdElement;
         }
 
         NS_ASSERTION(
-            !IsInComposedDoc() ||
-                element == GetAttrAssociatedElementInternal(nsGkAtoms::form),
+            element == GetAttrAssociatedElementInternal(nsGkAtoms::form),
             "element should be equals to the current element "
             "associated via @form!");
 
@@ -2238,18 +2256,16 @@ void nsGenericHTMLFormElement::UpdateFormOwner(bool aBindToTree,
             (StaticPrefs::dom_shadowdom_referenceTarget_enabled() ||
              element->GetContainingShadow() == GetContainingShadow())) {
           form = static_cast<HTMLFormElement*>(element);
-          SetFormInternal(form, aBindToTree);
+          SetFormInternal(form, aTreeChanged);
         }
       }
     } else {
-      // We now have a parent, so we may have picked up an ancestor form. Search
-      // for it.  Note that if form is already set we don't want to do this,
-      // because that means someone (probably the content sink) has already set
-      // it to the right value.  Also note that even if being bound here didn't
-      // change our parent, we still need to search, since our parent chain
-      // probably changed _somewhere_.
+      // Our parent chain may have changed, so search for an ancestor form.
+      // Note that if form is already set we don't want to do this, because that
+      // means someone (probably the content sink) has already set it to the
+      // right value.
       form = FindAncestorForm();
-      SetFormInternal(form, aBindToTree);
+      SetFormInternal(form, aTreeChanged);
     }
   }
 

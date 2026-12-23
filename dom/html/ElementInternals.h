@@ -90,6 +90,9 @@ class ElementInternals final : public nsIFormControl,
   nsGenericHTMLElement* GetValidationAnchor(ErrorResult& aRv) const;
   CustomStateSet* States();
 
+  // False once the cycle collector has unlinked us.
+  bool HasTarget() const { return mTarget; }
+
   // nsIFormControl
   mozilla::dom::HTMLFieldSetElement* GetFieldSet() override {
     return mFieldSet;

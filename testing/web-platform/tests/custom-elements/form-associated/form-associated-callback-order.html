@@ -74,6 +74,36 @@ test(t => {
 }, "Removing a control with a form attribute calls disconnectedCallback before formAssociatedCallback");
 
 test(t => {
+  const { face } = setup(t);
+  const container = create(t, "div", "container");
+  const ancestor = create(t, "form", "ancestor");
+  ancestor.appendChild(face);
+  container.appendChild(ancestor);
+  face.setAttribute("form", "form");
+  log.length = 0;
+
+  document.body.appendChild(container);
+  assert_array_equals(log, ["face: connected", "face: formAssociated(form)"]);
+  log.length = 0;
+
+  container.remove();
+  assert_array_equals(log, ["face: disconnected", "face: formAssociated(ancestor)"]);
+}, "Connecting and disconnecting a control whose form attribute refers to a form outside the inserted subtree calls formAssociatedCallback once each time");
+
+test(t => {
+  const { form, face } = setup(t);
+  form.appendChild(face);
+  log.length = 0;
+
+  face.setAttribute("form", "");
+  assert_array_equals(log, ["face: formAssociated(null)"]);
+  log.length = 0;
+
+  face.removeAttribute("form");
+  assert_array_equals(log, ["face: formAssociated(form)"]);
+}, "Setting and removing an empty form attribute calls formAssociatedCallback");
+
+test(t => {
   const { form } = setup(t);
   const container = create(t, "div", "container");
   const face1 = create(t, "face-element", "face1");

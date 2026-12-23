@@ -681,7 +681,8 @@ class nsGenericHTMLElement : public nsGenericHTMLElementBase {
    *        a connected subtree with the node, the current form will be
    *        returned.  This is needed to handle cases when HTML elements have a
    *        current form that they're not descendants of.
-   * @note This method should not be called if the element has a form attribute.
+   * @note This ignores the form attribute, which takes precedence over the
+   *       ancestors of a connected form-associated element.
    */
   mozilla::dom::HTMLFormElement* FindAncestorForm(
       mozilla::dom::HTMLFormElement* aCurrentForm = nullptr);
@@ -1107,6 +1108,13 @@ class nsGenericHTMLFormElement : public nsGenericHTMLElement {
   virtual void AfterClearForm(bool aUnbindOrDelete) {}
 
   /**
+   * Drops the form owner, which has to be set, without AfterClearForm().
+   *
+   * @param aRemoveFromForm Whether to remove the element from the form's lists.
+   */
+  void UnsetForm(bool aRemoveFromForm);
+
+  /**
    * Check our disabled content attribute and fieldset's (if it exists) disabled
    * state to decide whether our disabled flag should be toggled.
    */
@@ -1133,17 +1141,17 @@ class nsGenericHTMLFormElement : public nsGenericHTMLElement {
       mozilla::dom::HTMLFieldSetElement* aFieldset) {}
 
   /**
-   * This method will update the form owner, using @form or looking to a parent.
+   * This method will update the form owner, using @form if the element is
+   * connected, or looking to a parent.
    *
-   * @param aBindToTree Whether the element is being attached to the tree.
+   * @param aTreeChanged Whether the element is being attached to or detached
+   * from the tree.
    * @param aFormIdElement The element associated with the id in @form. If
-   * aBindToTree is false, aFormIdElement *must* contain the element associated
-   * with the id in @form. Otherwise, it *must* be null.
-   *
-   * @note Callers of UpdateFormOwner have to be sure the element is in a
-   * document (GetUncomposedDoc() != nullptr).
+   * aTreeChanged is false and the element is in a composed document,
+   * aFormIdElement *must* contain the element associated with the id in @form.
+   * Otherwise, it *must* be null.
    */
-  virtual void UpdateFormOwner(bool aBindToTree, Element* aFormIdElement);
+  virtual void UpdateFormOwner(bool aTreeChanged, Element* aFormIdElement);
 
   /**
    * This method will update mFieldset and set it to the first fieldset parent.
