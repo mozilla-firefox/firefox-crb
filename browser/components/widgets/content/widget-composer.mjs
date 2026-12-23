@@ -315,7 +315,7 @@ export class WidgetComposer extends MozLitElement {
         <div class="actions">
           <moz-button
             class="submit"
-            type=${canSubmit ? "primary" : "ghost icon"}
+            type="primary"
             iconsrc=${SUBMIT_ICON}
             data-l10n-id="widget-composer-submit-button"
             ?disabled=${!canSubmit}
