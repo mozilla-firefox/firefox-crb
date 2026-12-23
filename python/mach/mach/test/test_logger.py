@@ -77,6 +77,43 @@ class TestLoggingManager(unittest.TestCase):
         )
         self.assertEqual(stream.getvalue(), "3 warnings present.\n")
 
+    def test_replace_terminal_handler_inherit(self):
+        manager = LoggingManager()
+        manager.add_terminal_logging(fh=io.StringIO(), level=logging.WARNING)
+        old = manager.terminal_handler
+        old.addFilter(manager.structured_filter)
+
+        plain = logging.StreamHandler(io.StringIO())
+        self.assertIs(manager.replace_terminal_handler(plain), old)
+        self.assertEqual(plain.level, logging.NOTSET)
+        self.assertEqual(plain.filters, [])
+
+        manager.replace_terminal_handler(old)
+        inheriting = logging.StreamHandler(io.StringIO())
+        self.addCleanup(manager.replace_terminal_handler, None)
+        manager.replace_terminal_handler(inheriting, inherit=True)
+        self.assertEqual(inheriting.level, logging.WARNING)
+        self.assertEqual(inheriting.filters, [manager.structured_filter])
+
+    def test_filter_terminal(self):
+        manager = LoggingManager()
+        manager.add_terminal_logging(fh=io.StringIO())
+        self.addCleanup(manager.replace_terminal_handler, None)
+        original = manager.terminal_handler
+
+        def log_filter(record):
+            return False
+
+        replacement = logging.StreamHandler(io.StringIO())
+        with self.assertRaises(ValueError):
+            with manager.filter_terminal(log_filter):
+                self.assertEqual(original.filters, [log_filter])
+                manager.replace_terminal_handler(replacement, inherit=True)
+                self.assertEqual(replacement.filters, [log_filter])
+                raise ValueError
+        self.assertEqual(original.filters, [])
+        self.assertEqual(replacement.filters, [])
+
 
 if __name__ == "__main__":
     main()

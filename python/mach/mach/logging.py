@@ -7,6 +7,7 @@
 # logging framework.
 
 import codecs
+import contextlib
 import logging
 import os
 import sys
@@ -388,14 +389,21 @@ class LoggingManager:
         self.terminal_handler = handler
         self.terminal_formatter = formatter
 
-    def replace_terminal_handler(self, handler):
+    def replace_terminal_handler(self, handler, inherit=False):
         """Replace the installed terminal handler.
 
         Returns the old handler or None if none was configured.
         If the new handler is None, removes any existing handler and disables
         logging to the terminal.
+        If ``inherit`` is True, the new handler takes over the level and the
+        filters of the old one.
         """
         old = self.terminal_handler
+
+        if inherit and old and handler:
+            handler.setLevel(old.level)
+            for log_filter in old.filters:
+                handler.addFilter(log_filter)
 
         if old:
             for logger in self.structured_loggers:
@@ -408,6 +416,23 @@ class LoggingManager:
         self.terminal_handler = handler
 
         return old
+
+    @contextlib.contextmanager
+    def filter_terminal(self, log_filter):
+        """Filter the terminal output for the duration of the context.
+
+        The filter is also removed from a handler that inherited it through
+        ``replace_terminal_handler``.
+        """
+        original = self.terminal_handler
+        if original:
+            original.addFilter(log_filter)
+        try:
+            yield
+        finally:
+            for handler in (original, self.terminal_handler):
+                if handler:
+                    handler.removeFilter(log_filter)
 
     def enable_unstructured(self):
         """Enable logging of unstructured messages."""

@@ -711,8 +711,7 @@ class OutputManager(LoggingMixin):
 
         self._handler = TerminalLoggingHandler(self.console)
         self._handler.setFormatter(log_manager.terminal_formatter)
-        old = log_manager.replace_terminal_handler(self._handler)
-        self._handler.level = old.level
+        log_manager.replace_terminal_handler(self._handler, inherit=True)
 
         if os.environ.get("MACH_NO_TERMINAL_FOOTER", None):
             footer = None

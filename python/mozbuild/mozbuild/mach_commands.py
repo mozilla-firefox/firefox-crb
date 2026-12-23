@@ -789,12 +789,11 @@ def show_log(command_context, log_file=None):
             less_handler.setFormatter(
                 command_context.log_manager.terminal_handler.formatter
             )
-            less_handler.setLevel(command_context.log_manager.terminal_handler.level)
 
             # replace the existing terminal handler with the new one for 'less' while
             # still keeping the original one to set back later
             original_handler = command_context.log_manager.replace_terminal_handler(
-                less_handler
+                less_handler, inherit=True
             )
 
             # Save this value so we can set it back to the original value later

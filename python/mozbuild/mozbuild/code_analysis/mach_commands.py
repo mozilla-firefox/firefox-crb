@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import mozpack.path as mozpath
 from mach.decorators import Command, CommandArgument, SubCommand
+from mach.logging import BUILD_ERROR
 from mach.main import Mach
 from mach.resource_usage import record_resource_usage
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
@@ -25,6 +26,7 @@ from mozversioncontrol import get_repository_object
 
 from mozbuild import build_commands
 from mozbuild.controller.clobber import Clobberer
+from mozbuild.util import is_running_under_coding_agent
 
 
 # FIXME: use itertools.batched when moving to python 3.12
@@ -180,6 +182,25 @@ TOOLS_CHECKER_FAILED_FILE = 8
 TOOLS_CHECKER_LIST_EMPTY = 9
 TOOLS_GRADLE_FAILED = 10
 
+# Log actions carrying the results of `mach static-analysis check`.
+AGENT_ACTIONS = ("build_output", "static-analysis", "warning_summary", "write_output")
+
+
+@contextlib.contextmanager
+def _limit_agent_output(command_context, verbose, actions=()):
+    """Under a coding agent, only let errors and `actions` reach the terminal."""
+    if verbose or not is_running_under_coding_agent():
+        yield
+        return
+
+    def is_allowed(record):
+        return (
+            record.levelno >= BUILD_ERROR or getattr(record, "action", None) in actions
+        )
+
+    with command_context.log_manager.filter_terminal(is_allowed):
+        yield
+
 
 @Command(
     "clang-tidy",
@@ -308,19 +329,29 @@ def check(  # noqa: PLR0913
     command_context.activate_virtualenv()
     command_context.log_manager.enable_unstructured()
 
-    with record_resource_usage(command_context, "static-analysis"):
-        return _check(
-            command_context,
-            patterns,
-            jobs,
-            verbose,
-            checks,
-            fix,
-            header_filter,
-            output,
-            format,
-            outgoing,
+    if not verbose and is_running_under_coding_agent():
+        command_context.log(
+            logging.WARNING,
+            "static-analysis",
+            {},
+            "AI agent detected. Terminal output limited to clang-tidy results and "
+            "errors. Use --verbose for the full output.",
         )
+
+    with _limit_agent_output(command_context, verbose, AGENT_ACTIONS):
+        with record_resource_usage(command_context, "static-analysis"):
+            return _check(
+                command_context,
+                patterns,
+                jobs,
+                verbose,
+                checks,
+                fix,
+                header_filter,
+                output,
+                format,
+                outgoing,
+            )
 
 
 def _check(
@@ -355,7 +386,8 @@ def _check(
         return rc
 
     with _timed_phase(command_context, "Running the export tiers"):
-        rc = _build_export(command_context, jobs=jobs, verbose=verbose)
+        with _limit_agent_output(command_context, verbose):
+            rc = _build_export(command_context, jobs=jobs, verbose=verbose)
     if rc != 0:
         return rc
 
