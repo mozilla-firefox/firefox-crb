@@ -18,11 +18,29 @@ const TIP_PREF = "browser.widgets.generated.promptTip.seen";
 const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
-const { GENERATION_ERRORS } = ChromeUtils.importESModule(
+const { GENERATION_ERRORS, MAX_PROMPT_LENGTH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
 );
 const lazy = {};
 XPCOMUtils.defineLazyPreferenceGetter(lazy, "promptTipSeen", TIP_PREF, false);
+
+// The counter appears when this many characters or fewer remain.
+const COUNTER_REMAINING = 250;
+
+/**
+ * @param {string} text - The raw text of the prompt.
+ * @returns {"normal"|"approaching"|"over"} How near the trimmed prompt is to
+ *   the limit, counted in UTF-16 code units as the generator counts it.
+ */
+function limitState(text) {
+  let count = text.trim().length;
+  if (count > MAX_PROMPT_LENGTH) {
+    return "over";
+  }
+  return count >= MAX_PROMPT_LENGTH - COUNTER_REMAINING
+    ? "approaching"
+    : "normal";
+}
 
 /**
  * The errors the composer shows above its text field, with the Fluent id of
@@ -92,6 +110,10 @@ export class WidgetComposer extends MozLitElement {
 
   #promptChangedSinceError = false;
 
+  #stateBeforeComposition = null;
+
+  #limitAnnouncement = 0;
+
   constructor() {
     super();
     this.value = "";
@@ -147,6 +169,7 @@ export class WidgetComposer extends MozLitElement {
   }
 
   #onInput(event) {
+    let before = this.#stateBeforeComposition ?? limitState(this.value);
     this.value = event.target.value;
     this.edited = true;
     this.#promptChangedSinceError = true;
@@ -157,6 +180,62 @@ export class WidgetComposer extends MozLitElement {
       );
     }
     this.#maybeShowTip();
+    if (event.isComposing) {
+      this.#stateBeforeComposition = before;
+    } else {
+      this.#stateBeforeComposition = null;
+      this.#announceLimit(before, limitState(this.value));
+    }
+  }
+
+  #tooLongText() {
+    return document.l10n.formatValue(
+      "widget-composer-prompt-too-long-announcement",
+      { maxAllowedCharacters: MAX_PROMPT_LENGTH }
+    );
+  }
+
+  /**
+   * Announces an edit that takes the prompt into the approaching or over
+   * state. A newer crossing replaces an announcement still being formatted,
+   * and further edits in the same state keep it.
+   *
+   * @param {string} before - The limit state before the edit.
+   * @param {string} after - The limit state after the edit.
+   */
+  async #announceLimit(before, after) {
+    if (before == after || after == "normal") {
+      return;
+    }
+    let id = ++this.#limitAnnouncement;
+    let text =
+      after == "over"
+        ? await this.#tooLongText()
+        : await document.l10n.formatValue(
+            "widget-composer-approaching-limit-announcement",
+            { maxAllowedCharacters: MAX_PROMPT_LENGTH }
+          );
+    if (
+      text &&
+      id == this.#limitAnnouncement &&
+      this.isConnected &&
+      limitState(this.value) == after
+    ) {
+      this.ariaNotify(text, after == "over" ? { priority: "high" } : undefined);
+    }
+  }
+
+  async #announceBlocked() {
+    let id = ++this.#limitAnnouncement;
+    let text = await this.#tooLongText();
+    if (
+      text &&
+      id == this.#limitAnnouncement &&
+      this.isConnected &&
+      limitState(this.value) == "over"
+    ) {
+      this.ariaNotify(text, { priority: "high" });
+    }
   }
 
   #maybeShowTip() {
@@ -203,11 +282,17 @@ export class WidgetComposer extends MozLitElement {
   #onKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      this.#submit();
+      if (!event.repeat) {
+        this.#submit();
+      }
     }
   }
 
   #submit() {
+    if (limitState(this.value) == "over") {
+      this.#announceBlocked();
+      return;
+    }
     let text = this.value.trim();
     if (!text || this.submitDisabled) {
       return;
@@ -237,12 +322,20 @@ export class WidgetComposer extends MozLitElement {
 
   render() {
     let hasText = !!this.value.trim();
-    let canSubmit = hasText && !this.submitDisabled;
+    let state = limitState(this.value);
+    let over = state == "over";
+    let canSubmit = hasText && !this.submitDisabled && !over;
     let concealed = this.value !== "" || this.showTip || !!this.widget;
     let hasError = COMPOSER_ERROR_L10N_IDS.has(this.error);
     let showErrorRing = hasError && !this.#promptChangedSinceError;
     let invalid = showErrorRing && this.error != GENERATION_ERRORS.BUDGET;
-    let describedBy = hasError ? "error disclaimer" : "disclaimer";
+    let describedBy = [
+      hasError && "error",
+      state != "normal" && "counter",
+      "disclaimer",
+    ]
+      .filter(Boolean)
+      .join(" ");
     return html`
       <link
         rel="stylesheet"
@@ -313,9 +406,28 @@ export class WidgetComposer extends MozLitElement {
           @keydown=${this.#onKeyDown}
         ></textarea>
         <div class="actions">
+          ${state != "normal"
+            ? html`<span class="counter">
+                ${over
+                  ? html`<img
+                      class="counter-icon"
+                      src="chrome://browser/content/widgets/assets/warning.svg"
+                      alt=""
+                    />`
+                  : nothing}
+                <span
+                  id="counter"
+                  data-l10n-id="widget-composer-character-limit"
+                  data-l10n-args=${JSON.stringify({
+                    totalCharacters: this.value.trim().length,
+                    maxAllowedCharacters: MAX_PROMPT_LENGTH,
+                  })}
+                ></span>
+              </span>`
+            : nothing}
           <moz-button
             class="submit"
-            type=${canSubmit ? "primary" : "ghost icon"}
+            type="primary"
             iconsrc=${SUBMIT_ICON}
             data-l10n-id="widget-composer-submit-button"
             ?disabled=${!canSubmit}

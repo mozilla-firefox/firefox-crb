@@ -92,6 +92,16 @@ widget-composer-disclaimer = Widgets are built with AI. Check that yours works a
 # text field for describing a widget is empty.
 widget-composer-examples-intro = Start with these examples, or write your own…
 
+# Counter shown before the send button in the text field for describing a
+# widget, once the description is close to or over the character limit.
+# Variables:
+#   $totalCharacters (Number): the number of characters the user has entered, not counting spaces at the start or end.
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-character-limit =
+  { $maxAllowedCharacters ->
+     *[other] { NUMBER($totalCharacters, useGrouping: "false") }/{ NUMBER($maxAllowedCharacters, useGrouping: "false") } characters
+  }
+
 ## Tip shown once, above the text field for describing a widget, the first
 ## time someone types in it or picks an example. It can be dismissed. The
 ## heading is followed by two paragraphs.
