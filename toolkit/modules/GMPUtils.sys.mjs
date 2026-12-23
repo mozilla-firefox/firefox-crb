@@ -280,14 +280,18 @@ export var GMPPrefs = {
 
   /**
    * Checks whether or not the specified preference is set in relation to the
-   * specified plugin.
+   * specified plugin, either by the user or on the default branch, which is
+   * where policies set it.
    *
    * @param aKey The preference key value to use.
    * @param aPlugin The plugin to scope the preference to.
    * @return true if the preference is set, false otherwise.
    */
   isSet(aKey, aPlugin) {
-    return Services.prefs.prefHasUserValue(this.getPrefKey(aKey, aPlugin));
+    return (
+      Services.prefs.getPrefType(this.getPrefKey(aKey, aPlugin)) !=
+      Services.prefs.PREF_INVALID
+    );
   },
 
   /**

@@ -5,6 +5,9 @@
 // 1 day default
 const DEFAULT_SECONDS_BETWEEN_CHECKS = 60 * 60 * 24;
 
+// Same as the timeout for update.xml in ProductAddonChecker.
+const CHROMIUM_UPDATE_TIMEOUT_MS = 20000;
+
 import { Log } from "resource://gre/modules/Log.sys.mjs";
 import {
   GMPPrefs,
@@ -72,7 +75,12 @@ function redirectChromiumUpdateService(uri) {
       reject("Fetching " + uri + " results in error code: " + e.target.status);
     };
 
+    xmlHttp.ontimeout = function () {
+      reject("Fetching " + uri + " timed out");
+    };
+
     xmlHttp.open("GET", uri);
+    xmlHttp.timeout = CHROMIUM_UPDATE_TIMEOUT_MS;
     xmlHttp.overrideMimeType("*/*");
     xmlHttp.setRequestHeader("Range", "bytes=0-0");
     xmlHttp.send();
@@ -151,6 +159,11 @@ function downloadLocalConfig(sources) {
     return { addons: addons.filter(x => x !== false) };
   });
 }
+
+// The check and installs (by plugin id) in progress. These are shared by all
+// instances, so that overlapping callers don't repeat the same work.
+let gPendingCheck = null;
+const gPendingInstalls = new Map();
 
 /**
  * Provides an easy API for downloading and installing GMP Addons
@@ -516,6 +529,23 @@ GMPInstallManager.prototype = {
     this.gmpDownloader = new GMPDownloader(gmpAddon);
     return this.gmpDownloader.start();
   },
+  /**
+   * Like installAddon, but joins an install of the same plugin which is already
+   * in progress, and does nothing if one has completed since the check.
+   */
+  async _joinOrInstallAddon(gmpAddon) {
+    let pendingInstall = gPendingInstalls.get(gmpAddon.id);
+    if (!pendingInstall) {
+      if (gmpAddon.isInstalled || gmpAddon.isFallbackDowngrade) {
+        return;
+      }
+      pendingInstall = this.installAddon(gmpAddon).finally(() =>
+        gPendingInstalls.delete(gmpAddon.id)
+      );
+      gPendingInstalls.set(gmpAddon.id, pendingInstall);
+    }
+    await pendingInstall;
+  },
   _getTimeSinceLastCheck() {
     let now = Math.round(Date.now() / 1000);
     // Default to 0 here because `now - 0` will be returned later if that case
@@ -558,13 +588,22 @@ GMPInstallManager.prototype = {
    * Will only install if not already installed and will log the results.
    * This will only install/update the OpenH264 and EME plugins
    *
+   * @param {object} [options]
+   * @param {string} [options.pluginId]
+   *        Only install this plugin. This doesn't count as the regular check of
+   *        all plugins, so it doesn't delay the next one.
+   * @param {boolean} [options.userRequested]
+   *        Check even if the last check was recent, and install even if the
+   *        plugin is disabled or doesn't update automatically.
    * @return a promise which will be resolved if all addons could be installed
    *         successfully, rejected otherwise.
    */
-  async simpleCheckAndInstall() {
+  async simpleCheckAndInstall({ pluginId = null, userRequested = false } = {}) {
     let log = getScopedLogger("GMPInstallManager.simpleCheckAndInstall");
 
-    if (this._versionchangeOccurred()) {
+    if (userRequested) {
+      log.info("Checking at the request of the user.");
+    } else if (!pluginId && this._versionchangeOccurred()) {
       log.info(
         "A version change occurred. Ignoring " +
           "media.gmp-manager.lastCheck to check immediately for " +
@@ -589,9 +628,21 @@ GMPInstallManager.prototype = {
     }
 
     try {
-      let { addons } = await this.checkForAddons();
-      this._updateLastCheck();
+      gPendingCheck ??= this.checkForAddons().finally(() => {
+        gPendingCheck = null;
+      });
+      let { addons } = await gPendingCheck;
+      // uninit() can't stop a check which another instance started.
+      if (Services.startup.shuttingDown) {
+        log.info("Shutting down, not installing updates.");
+        return { status: "shutting-down" };
+      }
       log.info("Found " + addons.length + " addons advertised.");
+      if (pluginId) {
+        addons = addons.filter(gmpAddon => gmpAddon.id == pluginId);
+      } else {
+        this._updateLastCheck();
+      }
       let addonsToInstall = addons.filter(function (gmpAddon) {
         log.info("Found addon: " + gmpAddon.toString());
 
@@ -622,7 +673,9 @@ GMPInstallManager.prototype = {
 
         let addonUpdateEnabled = false;
         if (GMP_PLUGIN_IDS.includes(gmpAddon.id)) {
-          if (!this._isAddonEnabled(gmpAddon.id)) {
+          if (userRequested) {
+            addonUpdateEnabled = true;
+          } else if (!this._isAddonEnabled(gmpAddon.id)) {
             log.info(
               "GMP |" + gmpAddon.id + "| has been disabled; skipping check."
             );
@@ -646,8 +699,10 @@ GMPInstallManager.prototype = {
       }, this);
 
       if (!addonsToInstall.length) {
-        let now = Math.round(Date.now() / 1000);
-        GMPPrefs.setInt(GMPPrefs.KEY_UPDATE_LAST_EMPTY_CHECK, now);
+        if (!pluginId) {
+          let now = Math.round(Date.now() / 1000);
+          GMPPrefs.setInt(GMPPrefs.KEY_UPDATE_LAST_EMPTY_CHECK, now);
+        }
         log.info("No new addons to install, returning");
         return { status: "nothing-new-to-install" };
       }
@@ -655,8 +710,12 @@ GMPInstallManager.prototype = {
       let installResults = [];
       let failureEncountered = false;
       for (let addon of addonsToInstall) {
+        if (Services.startup.shuttingDown) {
+          log.info("Shutting down, not installing |" + addon.id + "|.");
+          return { status: "shutting-down", results: installResults };
+        }
         try {
-          await this.installAddon(addon);
+          await this._joinOrInstallAddon(addon);
           installResults.push({
             id: addon.id,
             result: "succeeded",
@@ -821,6 +880,17 @@ GMPExtractor.prototype = {
     let worker = new ChromeWorker(
       "resource://gre/modules/GMPExtractor.worker.js"
     );
+    worker.onerror = function (event) {
+      let log = getScopedLogger("GMPExtractor");
+      worker.terminate();
+      log.error("Extractor worker failed for zip file: " + zipURI);
+      log.error("Error: " + event.message);
+      deferredPromise.reject({
+        target: this,
+        status: event.message,
+        type: "exception",
+      });
+    };
     worker.onmessage = function (msg) {
       let log = getScopedLogger("GMPExtractor");
       worker.terminate();

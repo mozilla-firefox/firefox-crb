@@ -1383,59 +1383,64 @@ var AddonManagerInternal = {
 
       Services.obs.notifyObservers(null, "addons-background-update-start");
 
-      if (this.updateEnabled) {
-        // Keep track of all the async add-on updates happening in parallel
-        let updates = [];
+      // Keep track of all the async add-on updates happening in parallel
+      let updates = [];
 
-        let allAddons = await this.getAllAddons();
+      let addons;
+      if (this.updateEnabled) {
+        addons = await this.getAllAddons();
 
         // Repopulate repository cache first, to ensure compatibility overrides
         // are up to date before checking for addon updates.
         await lazy.AddonRepository.backgroundUpdateCheck();
-
-        for (let addon of allAddons) {
-          // Check all add-ons for updates so that any compatibility updates will
-          // be applied
-
-          if (!(addon.permissions & AddonManager.PERM_CAN_UPGRADE)) {
-            continue;
-          }
-
-          updates.push(
-            new Promise(resolve => {
-              addon.findUpdates(
-                {
-                  onUpdateAvailable(aAddon, aInstall) {
-                    // Start installing updates when the add-on can be updated and
-                    // background updates should be applied.
-                    logger.debug("Found update for add-on ${id}", aAddon);
-                    if (AddonManager.shouldAutoUpdate(aAddon)) {
-                      // XXX we really should resolve when this install is done,
-                      // not when update-available check completes, no?
-                      logger.debug(`Starting upgrade install of ${aAddon.id}`);
-                      aInstall.promptHandler = (...args) =>
-                        AddonManagerInternal.updatePromptHandler(...args);
-                      aInstall.install();
-                    }
-                  },
-
-                  onUpdateFinished: aAddon => {
-                    logger.debug("onUpdateFinished for ${id}", aAddon);
-                    resolve();
-                  },
-                },
-                AddonManager.UPDATE_WHEN_PERIODIC_UPDATE
-              );
-            })
-          );
-        }
-        Services.obs.notifyObservers(
-          null,
-          "addons-background-updates-found",
-          updates.length
-        );
-        await Promise.all(updates);
+      } else {
+        // GMPs are not user-installed extensions, so keep them up to date
+        // even when add-on updates are disabled.
+        addons = await this.getAddonsByTypes(["plugin"]);
       }
+
+      for (let addon of addons) {
+        // Check all add-ons for updates so that any compatibility updates will
+        // be applied
+
+        if (!(addon.permissions & AddonManager.PERM_CAN_UPGRADE)) {
+          continue;
+        }
+
+        updates.push(
+          new Promise(resolve => {
+            addon.findUpdates(
+              {
+                onUpdateAvailable(aAddon, aInstall) {
+                  // Start installing updates when the add-on can be updated and
+                  // background updates should be applied.
+                  logger.debug("Found update for add-on ${id}", aAddon);
+                  if (AddonManager.shouldAutoUpdate(aAddon)) {
+                    // XXX we really should resolve when this install is done,
+                    // not when update-available check completes, no?
+                    logger.debug(`Starting upgrade install of ${aAddon.id}`);
+                    aInstall.promptHandler = (...args) =>
+                      AddonManagerInternal.updatePromptHandler(...args);
+                    aInstall.install();
+                  }
+                },
+
+                onUpdateFinished: aAddon => {
+                  logger.debug("onUpdateFinished for ${id}", aAddon);
+                  resolve();
+                },
+              },
+              AddonManager.UPDATE_WHEN_PERIODIC_UPDATE
+            );
+          })
+        );
+      }
+      Services.obs.notifyObservers(
+        null,
+        "addons-background-updates-found",
+        updates.length
+      );
+      await Promise.all(updates);
 
       if (AddonManagerInternal.systemUpdateEnabled()) {
         try {

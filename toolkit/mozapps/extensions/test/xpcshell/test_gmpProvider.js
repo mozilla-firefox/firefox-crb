@@ -77,6 +77,8 @@ var gPrefs = Services.prefs;
 var gGetKey = GMPPrefs.getPrefKey;
 
 const MockGMPInstallManagerPrototype = {
+  __proto__: GMPInstallManager.prototype,
+
   checkForAddons: () =>
     Promise.resolve({
       addons: [...gMockAddons.values()],
@@ -478,7 +480,163 @@ add_task(async function test_periodicUpdate() {
     );
     Assert.strictEqual(result, true);
     Assert.equal(gInstalledAddonId, addon.id);
+
+    // The clock went backwards since the last check.
+    gPrefs.setIntPref(
+      GMPPrefs.KEY_UPDATE_LAST_CHECK,
+      Date.now() / 1000 + SEC_IN_A_DAY
+    );
+    gInstalledAddonId = "";
+    result = await addon.findUpdates(
+      {},
+      AddonManager.UPDATE_WHEN_PERIODIC_UPDATE
+    );
+    Assert.strictEqual(result, true);
+    Assert.equal(gInstalledAddonId, addon.id);
   }
 
   GMPInstallManager.prototype = originalInstallManager;
+});
+
+add_task(async function test_findUpdates_disabledPlugin() {
+  let originalInstallManager = GMPInstallManager.prototype;
+  GMPInstallManager.prototype = MockGMPInstallManagerPrototype;
+
+  try {
+    for (let addon of await promiseAddonsByIDs([...gMockAddons.keys()])) {
+      let enabledKey = gGetKey(GMPPrefs.KEY_PLUGIN_ENABLED, addon.id);
+      gPrefs.setBoolPref(enabledKey, false);
+      gPrefs.setIntPref(GMPPrefs.KEY_UPDATE_LAST_CHECK, 0);
+
+      gInstalledAddonId = "";
+      let checkPeriodically = () =>
+        addon.findUpdates({}, AddonManager.UPDATE_WHEN_PERIODIC_UPDATE);
+      let checkForUser = () =>
+        addon.findUpdates({}, AddonManager.UPDATE_WHEN_USER_REQUESTED);
+
+      Assert.strictEqual(await checkPeriodically(), true, "Checked");
+      Assert.equal(gInstalledAddonId, "", "Not updated periodically");
+
+      await Promise.all([checkPeriodically(), checkForUser()]);
+      Assert.equal(
+        gInstalledAddonId,
+        addon.id,
+        "Updated by the user during a periodic check"
+      );
+
+      gInstalledAddonId = "";
+      let lastCheck = Math.round(Date.now() / 1000) - 60;
+      gPrefs.setIntPref(GMPPrefs.KEY_UPDATE_LAST_CHECK, lastCheck);
+      await checkForUser();
+      Assert.equal(
+        gInstalledAddonId,
+        addon.id,
+        "Updated by the user soon after the last check"
+      );
+      Assert.equal(
+        gPrefs.getIntPref(GMPPrefs.KEY_UPDATE_LAST_CHECK),
+        lastCheck,
+        "Checking one plugin doesn't delay the check of all plugins"
+      );
+      gPrefs.setBoolPref(enabledKey, true);
+    }
+  } finally {
+    GMPInstallManager.prototype = originalInstallManager;
+  }
+});
+
+add_task(async function test_missingCDM() {
+  let originalInstallManager = GMPInstallManager.prototype;
+  let runs = [];
+  let checks = 0;
+  let check = Promise.withResolvers();
+  let installed = [];
+  GMPInstallManager.prototype = {
+    __proto__: originalInstallManager,
+    simpleCheckAndInstall(options) {
+      let run = super.simpleCheckAndInstall(options);
+      runs.push(run);
+      return run;
+    },
+    checkForAddons: async () => {
+      checks++;
+      return check.promise;
+    },
+    installAddon: async addon => {
+      installed.push(addon.id);
+    },
+  };
+
+  try {
+    Services.obs.notifyObservers(null, "EMEVideo:CDMMissing");
+    await TestUtils.waitForCondition(
+      () => runs.length >= gMockEmeAddons.size,
+      "Both Widevine plugins ask for a check"
+    );
+    check.resolve({ addons: [...gMockEmeAddons.values()] });
+    await Promise.all(runs);
+    Assert.equal(checks, 1, "The Widevine plugins share one check");
+    Assert.deepEqual(installed, [...gMockEmeAddons.keys()]);
+  } finally {
+    GMPInstallManager.prototype = originalInstallManager;
+  }
+});
+
+add_task(async function test_autoUpdateDefaultBranch() {
+  let defaults = gPrefs.getDefaultBranch("");
+  for (let addon of await promiseAddonsByIDs([...gMockAddons.keys()])) {
+    let key = gGetKey(GMPPrefs.KEY_PLUGIN_AUTOUPDATE, addon.id);
+    gPrefs.clearUserPref(key);
+    Assert.equal(addon.applyBackgroundUpdates, AddonManager.AUTOUPDATE_DEFAULT);
+
+    defaults.setBoolPref(key, false);
+    gPrefs.lockPref(key);
+    Assert.equal(addon.applyBackgroundUpdates, AddonManager.AUTOUPDATE_DISABLE);
+
+    gPrefs.unlockPref(key);
+    defaults.deleteBranch(key);
+  }
+});
+
+add_task(async function test_backgroundUpdateCheckWithAddonUpdatesDisabled() {
+  let originalInstallManager = GMPInstallManager.prototype;
+  let installed = new Set();
+  GMPInstallManager.prototype = {
+    __proto__: MockGMPInstallManagerPrototype,
+    installAddon: async addon => {
+      installed.add(addon.id);
+    },
+  };
+
+  let extensionChecks = 0;
+  let extension = {
+    id: "extension@tests.mozilla.org",
+    type: "extension",
+    permissions: AddonManager.PERM_CAN_UPGRADE,
+    findUpdates(listener) {
+      extensionChecks++;
+      listener.onUpdateFinished(this);
+    },
+  };
+  let extensionProvider = {
+    name: "MockExtensionProvider",
+    getAddonsByTypes: async types =>
+      !types || types.includes("extension") ? [extension] : [],
+  };
+  AddonManagerPrivate.registerProvider(extensionProvider, ["extension"]);
+
+  gPrefs.setBoolPref("extensions.update.enabled", false);
+  gPrefs.setIntPref(GMPPrefs.KEY_UPDATE_LAST_CHECK, 0);
+  try {
+    await AddonManagerPrivate.backgroundUpdateCheck();
+    await TestUtils.waitForCondition(
+      () => installed.size == gMockAddons.size,
+      "GMPs are updated when add-on updates are disabled"
+    );
+    Assert.equal(extensionChecks, 0, "Extensions are not checked for updates");
+  } finally {
+    gPrefs.clearUserPref("extensions.update.enabled");
+    AddonManagerPrivate.unregisterProvider(extensionProvider);
+    GMPInstallManager.prototype = originalInstallManager;
+  }
 });
