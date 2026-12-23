@@ -773,7 +773,8 @@ class MochitestArguments(ArgumentContainer):
             ["--marionette"],
             {
                 "default": None,
-                "help": "host:port to use when connecting to Marionette",
+                "help": "host:port to use for Marionette. By default, the browser uses "
+                "a system allocated port.",
             },
         ],
         [
