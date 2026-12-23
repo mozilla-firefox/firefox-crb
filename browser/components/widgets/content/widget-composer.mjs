@@ -110,6 +110,10 @@ export class WidgetComposer extends MozLitElement {
 
   #promptChangedSinceError = false;
 
+  #stateBeforeComposition = null;
+
+  #limitAnnouncement = 0;
+
   constructor() {
     super();
     this.value = "";
@@ -165,6 +169,7 @@ export class WidgetComposer extends MozLitElement {
   }
 
   #onInput(event) {
+    let before = this.#stateBeforeComposition ?? limitState(this.value);
     this.value = event.target.value;
     this.edited = true;
     this.#promptChangedSinceError = true;
@@ -175,6 +180,40 @@ export class WidgetComposer extends MozLitElement {
       );
     }
     this.#maybeShowTip();
+    if (event.isComposing) {
+      this.#stateBeforeComposition = before;
+    } else {
+      this.#stateBeforeComposition = null;
+      let after = limitState(this.value);
+      if (after != before && after != "normal") {
+        this.#announce(after);
+      }
+    }
+  }
+
+  /**
+   * Announces that the prompt is approaching or over the limit. An
+   * announcement still being formatted is dropped if a newer one starts or the
+   * prompt has left that state by the time it is ready.
+   *
+   * @param {"approaching"|"over"} state - The limit state to announce.
+   */
+  async #announce(state) {
+    let id = ++this.#limitAnnouncement;
+    let text = await document.l10n.formatValue(
+      state == "over"
+        ? "widget-composer-prompt-too-long-announcement"
+        : "widget-composer-approaching-limit-announcement",
+      { maxAllowedCharacters: MAX_PROMPT_LENGTH }
+    );
+    if (
+      text &&
+      id == this.#limitAnnouncement &&
+      this.isConnected &&
+      limitState(this.value) == state
+    ) {
+      this.ariaNotify(text, state == "over" ? { priority: "high" } : undefined);
+    }
   }
 
   #maybeShowTip() {
@@ -221,13 +260,19 @@ export class WidgetComposer extends MozLitElement {
   #onKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      this.#submit();
+      if (!event.repeat) {
+        this.#submit();
+      }
     }
   }
 
   #submit() {
+    if (limitState(this.value) == "over") {
+      this.#announce("over");
+      return;
+    }
     let text = this.value.trim();
-    if (!text || this.submitDisabled || limitState(this.value) == "over") {
+    if (!text || this.submitDisabled) {
       return;
     }
     this.dispatchEvent(
