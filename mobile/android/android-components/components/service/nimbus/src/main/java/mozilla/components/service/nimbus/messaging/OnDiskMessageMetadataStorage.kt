@@ -2,12 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:OptIn(ExperimentalAndroidComponentsApi::class)
+
 package mozilla.components.service.nimbus.messaging
 
 import android.content.Context
 import android.util.AtomicFile
 import androidx.annotation.VisibleForTesting
 import java.io.File
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.support.ktx.util.readAndDeserialize
 import mozilla.components.support.ktx.util.writeString
 import org.json.JSONArray
@@ -16,6 +19,7 @@ import org.json.JSONObject
 internal const val FILE_NAME = "nimbus_messages_metadata.json"
 
 /** A storage that persists [Message.Metadata] into disk. */
+@ExperimentalAndroidComponentsApi
 class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetadataStorage {
     private val diskCacheLock = Any()
 
