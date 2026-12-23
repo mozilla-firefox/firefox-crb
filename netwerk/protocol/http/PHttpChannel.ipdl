@@ -127,8 +127,8 @@ child:
 
   async LogMimeTypeMismatch(nsCString messageName,
                             bool warning,
-                            nsString url,
-                            nsString contentType);
+                            nsCString url,
+                            nsCString contentType);
 
   async OriginalCacheInputStreamAvailable(IPCStream? stream);
 

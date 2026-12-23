@@ -199,10 +199,10 @@ class HttpChannelChild final : public PHttpChannelChild,
 
   virtual mozilla::ipc::IPCResult RecvLogMimeTypeMismatch(
       const nsACString& aMessageName, const bool& aWarning,
-      const nsAString& aURL, const nsAString& aContentType) override;
+      const nsACString& aURL, const nsACString& aContentType) override;
   NS_IMETHOD LogMimeTypeMismatch(const nsACString& aMessageName, bool aWarning,
-                                 const nsAString& aURL,
-                                 const nsAString& aContentType) override;
+                                 const nsACString& aURL,
+                                 const nsACString& aContentType) override;
 
   virtual void ExplicitSetUploadStreamLength(
       uint64_t aContentLength, bool aSetContentLengthHeader) override;
