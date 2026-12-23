@@ -54,6 +54,7 @@ avoid-blacklist-and-whitelist:
         - browser/base/content/test/browser-trustPanel/browser_trust_panel.js
         - browser/base/content/test/browser-trustPanel/browser_trust_panel_icon.js
         - browser/base/content/test/browser-trustPanel/browser_trust_panel_privacy_metrics_alignment.js
+        - browser/base/content/test/browser-trustPanel/browser_trust_panel_redesign_breach_alert.js
         - browser/base/content/test/browser-trustPanel/browser_trust_panel_telemetry.js
         - browser/components/enterprisepolicies/Policies.sys.mjs
         - browser/components/migration/ChromeMigrationUtils.sys.mjs

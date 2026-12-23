@@ -107,6 +107,27 @@
         <html:script type="module" src="chrome://browser/content/controlcenter/components/breach-alert-panel.mjs"></html:script>
         <html:breach-alert-panel id="trustpanel-breach-alert-section-redesign" redesign="">
         </html:breach-alert-panel>
+        <hbox id="trustpanel-compact-summary-redesign" hidden="true">
+          <hbox id="trustpanel-compact-etp-card-redesign" class="trustpanel-compact-summary-card">
+            <hbox id="trustpanel-compact-etp-label-wrapper-redesign">
+              <image id="trustpanel-compact-etp-indicator-redesign"></image>
+              <label id="trustpanel-compact-etp-label-redesign" data-l10n-id="trustpanel-etp-label-redesign"></label>
+            </hbox>
+            <html:moz-toggle data-l10n-attrs="label, description" id="trustpanel-compact-toggle-redesign"></html:moz-toggle>
+          </hbox>
+          <toolbarbutton id="trustpanel-compact-trackers-redesign" class="trustpanel-compact-summary-card">
+            <hbox id="trustpanel-compact-tracker-caption-redesign">
+              <label id="trustpanel-compact-tracker-label-redesign" data-l10n-id="trustpanel-compact-summary-trackers-blocked" data-l10n-args='{"count":0}'><html:span data-l10n-name="count"/></label>
+              <image id="trustpanel-compact-tracker-arrow-redesign"></image>
+            </hbox>
+          </toolbarbutton>
+          <hbox id="trustpanel-compact-no-trackers-card-redesign" class="trustpanel-compact-summary-card" hidden="true">
+            <label data-l10n-id="trustpanel-compact-summary-no-trackers"></label>
+          </hbox>
+          <hbox id="trustpanel-compact-etp-off-card-redesign" class="trustpanel-compact-summary-card" hidden="true">
+            <label data-l10n-id="trustpanel-compact-summary-etp-off"></label>
+          </hbox>
+        </hbox>
         <vbox id="trustpanel-graphic-section-redesign">
           <vbox id="trustpanel-graphic-section-inner-redesign">
             <hbox id="trustpanel-toggle-checkbox-container-redesign">

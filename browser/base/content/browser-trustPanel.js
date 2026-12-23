@@ -503,6 +503,13 @@ class TrustPanel {
         );
       }
 
+      document
+        .getElementById("trustpanel-compact-toggle-redesign")
+        .addEventListener("click", () => this.#toggleTrackingProtection());
+      document
+        .getElementById("trustpanel-compact-trackers-redesign")
+        .addEventListener("click", event => this.#openBlockerSubview(event));
+
       const toggleRedesign = document.getElementById(
         "trustpanel-toggle-redesign"
       );
@@ -1018,11 +1025,11 @@ class TrustPanel {
     const breachedStatus = await this.#breachedStatus.getForSite(
       this.#asciiHost
     );
-    if (
+    const isBreached =
       breachedStatus.status !== "disabled" &&
       breachedStatus.status !== "pending" &&
-      breachedStatus.status !== "not-breached"
-    ) {
+      breachedStatus.status !== "not-breached";
+    if (isBreached) {
       graphicSection.hidden = true;
       breachAlertGraphicSection.hidden = false;
       breachAlertGraphicSection.breachStatus = breachedStatus.status;
@@ -1037,6 +1044,12 @@ class TrustPanel {
       graphicSection.hidden = false;
       breachAlertGraphicSection.hidden = true;
     }
+    this.#updateCompactSummary({
+      show:
+        this.#isRedesign &&
+        (breachedStatus.status === "breached" ||
+          breachedStatus.status === "affected"),
+    });
 
     if (this.#uri) {
       let favicon = await PlacesUtils.favicons.getFaviconForPage(this.#uri);
@@ -1292,6 +1305,8 @@ class TrustPanel {
       this.#isRedesign ? false : count === 0
     );
 
+    this.#updateCompactSummary();
+
     // This element is in the main view but updated in case
     // any content blocking events were missed.
     const blockerHeader = this.#getElement("trustpanel-blocker-section-header");
@@ -1453,6 +1468,70 @@ class TrustPanel {
     Glean.trustpanel.securityInfoOpened.record({
       connection: this.#connectionState(),
     });
+  }
+
+  /**
+   * Updates the compact tracking protection toggle and tracker count shown
+   * under the redesigned breach alert.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.show] - Whether the summary is shown. Left
+   *   unchanged when omitted.
+   */
+  #updateCompactSummary({ show } = {}) {
+    const summary = document.getElementById(
+      "trustpanel-compact-summary-redesign"
+    );
+    if (show !== undefined) {
+      summary.hidden = !show;
+    }
+    if (summary.hidden) {
+      return;
+    }
+
+    const toggle = document.getElementById(
+      "trustpanel-compact-toggle-redesign"
+    );
+    toggle.toggleAttribute("pressed", this.#trackingProtectionEnabled);
+    document.l10n.setAttributes(
+      toggle,
+      this.#trackingProtectionEnabled
+        ? "trustpanel-etp-toggle-on"
+        : "trustpanel-etp-toggle-off",
+      { host: this.#displayHost }
+    );
+    const canHandle = ContentBlockingAllowList.canHandle(
+      window.gBrowser.selectedBrowser
+    );
+    this.#updateAttribute(
+      document.getElementById("trustpanel-compact-etp-card-redesign"),
+      "disabled",
+      !canHandle
+    );
+    this.#updateAttribute(toggle, "disabled", !canHandle);
+
+    const etpOff = !this.#trackingProtectionEnabled;
+    const count = this.#getCumulativeTrackerCount();
+    this.#updateAttribute(
+      document.getElementById("trustpanel-compact-trackers-redesign"),
+      "hidden",
+      etpOff || !count
+    );
+    this.#updateAttribute(
+      document.getElementById("trustpanel-compact-no-trackers-card-redesign"),
+      "hidden",
+      etpOff || !!count
+    );
+    this.#updateAttribute(
+      document.getElementById("trustpanel-compact-etp-off-card-redesign"),
+      "hidden",
+      !etpOff
+    );
+
+    document.l10n.setArgs(
+      document.getElementById("trustpanel-compact-tracker-label-redesign"),
+      { count }
+    );
   }
 
   #openBlockerSubview(event) {
