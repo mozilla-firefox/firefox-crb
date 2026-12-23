@@ -722,7 +722,7 @@ class QuotaManager final : public BackgroundThreadObject {
   void OriginClearCompleted(const OriginMetadata& aOriginMetadata,
                             const ClientStorageScope& aClientStorageScope);
 
-  void RepositoryClearCompleted(PersistenceType aPersistenceType);
+  void PrivateRepositoryClearCompleted();
 
   void StartIdleMaintenance() {
     AssertIsOnOwningThread();

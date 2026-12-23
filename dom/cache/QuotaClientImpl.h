@@ -44,7 +44,7 @@ class CacheQuotaClient final : public quota::Client {
   virtual void OnOriginClearCompleted(
       const OriginMetadata& aOriginMetadata) override;
 
-  void OnRepositoryClearCompleted(PersistenceType aPersistenceType) override;
+  void OnPrivateRepositoryClearCompleted() override;
 
   virtual void ReleaseIOThreadObjects() override;
 

@@ -140,13 +140,8 @@ void FileSystemQuotaClient::OnOriginClearCompleted(
   }
 }
 
-void FileSystemQuotaClient::OnRepositoryClearCompleted(
-    quota::PersistenceType aPersistenceType) {
+void FileSystemQuotaClient::OnPrivateRepositoryClearCompleted() {
   quota::AssertIsOnIOThread();
-
-  if (aPersistenceType != quota::PERSISTENCE_TYPE_PRIVATE) {
-    return;
-  }
 
   for (const auto& cipherKeyManager : mCipherKeyManagers.Values()) {
     cipherKeyManager->Invalidate();
