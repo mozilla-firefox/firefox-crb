@@ -25,6 +25,9 @@ class nsIRollupListener {
     const mozilla::LayoutDeviceIntPoint* mPoint = nullptr;
     // Whether to allow panel animations.
     AllowAnimations mAllowAnimations = AllowAnimations::Yes;
+    // Whether the rollup was triggered by a left mouse button press at mPoint,
+    // whose mouseup will be dispatched.
+    bool mIsLeftMouseDown = false;
   };
 
   /**

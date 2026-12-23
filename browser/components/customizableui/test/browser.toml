@@ -415,6 +415,8 @@ fail-if = [
 
 ["browser_toolbar_context_menu_smart_actions.js"]
 
+["browser_toolbarbutton_active_on_rollup.js"]
+
 ["browser_touchbar_customization.js"]
 skip-if = [
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'",

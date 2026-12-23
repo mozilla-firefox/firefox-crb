@@ -7999,9 +7999,18 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
     }
 
     rollupOptions.mPoint = &pos;
+    rollupOptions.mIsLeftMouseDown = aMessage == WM_LBUTTONDOWN;
     nsIContent* lastRollup = nullptr;
     consumeRollupEvent = rollupListener->Rollup(rollupOptions, &lastRollup);
     nsAutoRollup::SetLastRollup(lastRollup);
+
+    if (consumeRollupEvent && aMessage == WM_LBUTTONDOWN) {
+      // The mousedown won't be dispatched, so capture the mouse here, to get
+      // the mouseup that clears :active even if it happens outside the window.
+      if (nsWindow* window = WinUtils::GetNSWindowPtr(aWnd)) {
+        window->CaptureMouse(true);
+      }
+    }
   } else {
     consumeRollupEvent = rollupListener->Rollup(rollupOptions);
   }

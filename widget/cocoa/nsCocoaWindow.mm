@@ -227,9 +227,14 @@ static uint32_t sUniqueKeyEventId = 0;
 
 // Like maybeRollup:, for an event at aScreenPoint. aRollupPoint, if set, is
 // passed on to the rollup listener as where a press happened.
+// aIsLeftMouseDown is whether that press is a left mouse down whose mouseup
+// will be dispatched.
 - (BOOL)maybeRollupAt:(NSPoint)aScreenPoint
               isWheel:(BOOL)aIsWheel
-          rollupPoint:(const NSPoint*)aRollupPoint;
+          rollupPoint:(const NSPoint*)aRollupPoint
+      isLeftMouseDown:(BOOL)aIsLeftMouseDown;
+
+- (BOOL)maybeRollup:(NSEvent*)theEvent isLeftMouseDown:(BOOL)aIsLeftMouseDown;
 
 @end
 
@@ -2043,7 +2048,10 @@ NSGestureRecognizer* gLastDragGesture = nil;  // [weak]
   NSPoint windowPoint = [aView convertPoint:[aTouch locationInView:aView]
                                      toView:nil];
   NSPoint screenPoint = [aView.window convertPointToScreen:windowPoint];
-  return [aView maybeRollupAt:screenPoint isWheel:NO rollupPoint:&screenPoint];
+  return [aView maybeRollupAt:screenPoint
+                      isWheel:NO
+                  rollupPoint:&screenPoint
+              isLeftMouseDown:NO];
 }
 
 // APZ sets :hover on the touched element in the document that handles the
@@ -2280,6 +2288,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   mGeckoChild = inChild;
   mBlockedLastMouseDown = NO;
+  mBlockLastMouseUp = NO;
   mExpectingWheelStop = NO;
   mZoomStateAtLastSingleClick = NO;
 
@@ -2572,20 +2581,26 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 // Returns true if the event should no longer be processed, false otherwise.
 // This does not return whether or not anything was rolled up.
 - (BOOL)maybeRollup:(NSEvent*)theEvent {
+  return [self maybeRollup:theEvent isLeftMouseDown:NO];
+}
+
+- (BOOL)maybeRollup:(NSEvent*)theEvent isLeftMouseDown:(BOOL)aIsLeftMouseDown {
   BOOL isWheelTypeEvent = [theEvent type] == NSEventTypeScrollWheel ||
                           [theEvent type] == NSEventTypeMagnify ||
                           [theEvent type] == NSEventTypeSmartMagnify;
   NSPoint mouseLocation = [NSEvent mouseLocation];
-  return [self
-      maybeRollupAt:nsCocoaUtils::ScreenLocationForEvent(theEvent)
-            isWheel:isWheelTypeEvent
-        rollupPoint:[theEvent type] == NSEventTypeLeftMouseDown ? &mouseLocation
-                                                                : nullptr];
+  return [self maybeRollupAt:nsCocoaUtils::ScreenLocationForEvent(theEvent)
+                     isWheel:isWheelTypeEvent
+                 rollupPoint:[theEvent type] == NSEventTypeLeftMouseDown
+                                 ? &mouseLocation
+                                 : nullptr
+             isLeftMouseDown:aIsLeftMouseDown];
 }
 
 - (BOOL)maybeRollupAt:(NSPoint)aScreenPoint
               isWheel:(BOOL)aIsWheel
-          rollupPoint:(const NSPoint*)aRollupPoint {
+          rollupPoint:(const NSPoint*)aRollupPoint
+      isLeftMouseDown:(BOOL)aIsLeftMouseDown {
   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
 
   BOOL consumeEvent = NO;
@@ -2653,6 +2668,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
     FlipCocoaScreenCoordinate(point);
     devPoint = mGeckoChild->CocoaPointsToDevPixels(point);
     rollupOptions.mPoint = &devPoint;
+    rollupOptions.mIsLeftMouseDown = aIsLeftMouseDown;
   }
   consumeEvent = (BOOL)rollupListener->Rollup(rollupOptions);
   return consumeEvent;
@@ -2991,11 +3007,15 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
     return;
   }
 
-  if ([self maybeRollup:theEvent] ||
-      !ChildViewMouseTracker::WindowAcceptsEvent([self window], theEvent, self,
-                                                 isClickThrough)) {
-    // Remember blocking because that means we want to block mouseup as well.
+  BOOL windowAcceptsEvent = ChildViewMouseTracker::WindowAcceptsEvent(
+      [self window], theEvent, self, isClickThrough);
+  if ([self maybeRollup:theEvent isLeftMouseDown:windowAcceptsEvent] ||
+      !windowAcceptsEvent) {
+    // Like other platforms, only block the mouseup if the window doesn't
+    // accept the click, so that the mouseup after a click that rolled up a
+    // popup still reaches Gecko and clears :active.
     mBlockedLastMouseDown = YES;
+    mBlockLastMouseUp = !windowAcceptsEvent;
     return;
   }
 
@@ -3028,6 +3048,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   mGeckoChild->DispatchInputEvent(&geckoEvent);
   mBlockedLastMouseDown = NO;
+  mBlockLastMouseUp = NO;
 
   // XXX maybe call markedTextSelectionChanged:client: here?
 
@@ -3043,7 +3064,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
   mForceClickLookupRequested = NO;
   mForceClickConsumedClick = NO;
 
-  if (!mGeckoChild || mBlockedLastMouseDown || mPerformedDrag) {
+  if (!mGeckoChild || mBlockLastMouseUp || mPerformedDrag) {
     // There is case that mouseUp event will be fired right after DnD on macOS.
     // As mPerformedDrag will be YES at end of DnD processing, ignore this
     // mouseUp event fired right after DnD.
