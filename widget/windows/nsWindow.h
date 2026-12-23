@@ -468,12 +468,23 @@ class nsWindow final : public nsIWidget {
     };
 
     PointerInfo(int32_t aPointerId, LayoutDeviceIntPoint& aPoint,
-                PointerType aType)
-        : mPointerId(aPointerId), mPosition(aPoint), mType(aType) {}
+                PointerType aType, uint32_t aFlags = 0, uint32_t aPressure = 0,
+                uint32_t aOrientation = 0)
+        : mPointerId(aPointerId),
+          mPosition(aPoint),
+          mType(aType),
+          mFlags(aFlags),
+          mPressure(aPressure),
+          mOrientation(aOrientation) {}
 
     int32_t mPointerId;
     LayoutDeviceIntPoint mPosition;
     PointerType mType;
+    // Last POINTER_FLAGS, pressure and orientation successfully injected for
+    // this pointer. Only used for touch.
+    uint32_t mFlags;
+    uint32_t mPressure;
+    uint32_t mOrientation;
   };
 
   class FrameState {

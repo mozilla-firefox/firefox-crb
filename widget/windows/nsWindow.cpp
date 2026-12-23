@@ -8591,14 +8591,11 @@ bool nsWindow::InitTouchInjection() {
   return true;
 }
 
-bool nsWindow::InjectTouchPoint(uint32_t aId, LayoutDeviceIntPoint& aPoint,
-                                POINTER_FLAGS aFlags, uint32_t aPressure,
-                                uint32_t aOrientation) {
-  if (aId > TOUCH_INJECT_MAX_POINTS) {
-    WinUtils::Log("Pointer ID exceeds maximum. See TOUCH_INJECT_MAX_POINTS.");
-    return false;
-  }
-
+static POINTER_TOUCH_INFO MakeTouchInfo(uint32_t aId,
+                                        const LayoutDeviceIntPoint& aPoint,
+                                        POINTER_FLAGS aFlags,
+                                        uint32_t aPressure,
+                                        uint32_t aOrientation) {
   POINTER_TOUCH_INFO info{};
 
   info.touchFlags = TOUCH_FLAG_NONE;
@@ -8613,13 +8610,45 @@ bool nsWindow::InjectTouchPoint(uint32_t aId, LayoutDeviceIntPoint& aPoint,
   info.pointerInfo.ptPixelLocation.x = aPoint.x;
   info.pointerInfo.ptPixelLocation.y = aPoint.y;
 
-  info.rcContact.top = info.pointerInfo.ptPixelLocation.y - 2;
-  info.rcContact.bottom = info.pointerInfo.ptPixelLocation.y + 2;
-  info.rcContact.left = info.pointerInfo.ptPixelLocation.x - 2;
-  info.rcContact.right = info.pointerInfo.ptPixelLocation.x + 2;
+  info.rcContact.top = aPoint.y - 2;
+  info.rcContact.bottom = aPoint.y + 2;
+  info.rcContact.left = aPoint.x - 2;
+  info.rcContact.right = aPoint.x + 2;
+  return info;
+}
+
+bool nsWindow::InjectTouchPoint(uint32_t aId, LayoutDeviceIntPoint& aPoint,
+                                POINTER_FLAGS aFlags, uint32_t aPressure,
+                                uint32_t aOrientation) {
+  if (aId > TOUCH_INJECT_MAX_POINTS) {
+    WinUtils::Log("Pointer ID exceeds maximum. See TOUCH_INJECT_MAX_POINTS.");
+    return false;
+  }
+
+  // Windows expects every frame to describe all the contacts currently on the
+  // desktop, so report the other active touch pointers as unchanged.
+  nsTArray<POINTER_TOUCH_INFO> frame;
+  for (const auto& entry : mActivePointers.Values()) {
+    const PointerInfo* other = entry.get();
+    if (other->mType != PointerInfo::PointerType::TOUCH ||
+        other->mPointerId == int32_t(aId)) {
+      continue;
+    }
+    if (frame.Length() + 1 >= TOUCH_INJECT_MAX_POINTS) {
+      break;
+    }
+    POINTER_FLAGS otherFlags =
+        POINTER_FLAG_UPDATE |
+        (other->mFlags & (POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT));
+    frame.AppendElement(MakeTouchInfo(other->mPointerId, other->mPosition,
+                                      otherFlags, other->mPressure,
+                                      other->mOrientation));
+  }
+  frame.AppendElement(
+      MakeTouchInfo(aId, aPoint, aFlags, aPressure, aOrientation));
 
   for (int i = 0; i < 3; i++) {
-    if (sInjectTouchFuncPtr(1, &info)) {
+    if (sInjectTouchFuncPtr(uint32_t(frame.Length()), frame.Elements())) {
       break;
     }
     DWORD error = GetLastError();
@@ -8718,35 +8747,31 @@ nsresult nsWindow::SynthesizeNativeTouchPoint(
   uint32_t pressure = (uint32_t)ceil(aPointerPressure * 1024);
 
   // If we already know about this pointer id get it's record
-  return mActivePointers.WithEntryHandle(aPointerId, [&](auto&& entry) {
-    POINTER_FLAGS flags;
-    // Can't use MOZ_TRY because it confuses WithEntryHandle
-    auto result = PointerStateToFlag(aPointerState, !!entry);
-    if (result.isOk()) {
-      flags = result.unwrap();
-    } else {
-      return result.unwrapErr();
-    }
+  PointerInfo* known = mActivePointers.Get(aPointerId);
+  auto flagsResult = PointerStateToFlag(aPointerState, !!known);
+  if (flagsResult.isErr()) {
+    return flagsResult.unwrapErr();
+  }
+  POINTER_FLAGS flags = flagsResult.unwrap();
+  if (known && known->mType != PointerInfo::PointerType::TOUCH) {
+    return NS_ERROR_UNEXPECTED;
+  }
 
-    if (!entry) {
-      entry.Insert(std::make_unique<PointerInfo>(
-          aPointerId, aPoint, PointerInfo::PointerType::TOUCH));
-    } else {
-      if (entry.Data()->mType != PointerInfo::PointerType::TOUCH) {
-        return NS_ERROR_UNEXPECTED;
-      }
-      if (aPointerState & TOUCH_REMOVE) {
-        // Remove the pointer from our tracking list. This is UniquePtr wrapped,
-        // so shouldn't leak.
-        entry.Remove();
-      }
-    }
+  bool injected = InjectTouchPoint(aPointerId, aPoint, flags, pressure,
+                                   aPointerOrientation);
 
-    return !InjectTouchPoint(aPointerId, aPoint, flags, pressure,
-                             aPointerOrientation)
-               ? NS_ERROR_UNEXPECTED
-               : NS_OK;
-  });
+  if (known && (aPointerState & TOUCH_REMOVE)) {
+    // Stop tracking the pointer even if the injection failed, so that it does
+    // not linger in subsequent frames.
+    mActivePointers.Remove(aPointerId);
+  } else if (injected) {
+    // Only start tracking a pointer once Windows has accepted it.
+    mActivePointers.InsertOrUpdate(
+        aPointerId, std::make_unique<PointerInfo>(
+                        aPointerId, aPoint, PointerInfo::PointerType::TOUCH,
+                        (uint32_t)flags, pressure, aPointerOrientation));
+  }
+  return injected ? NS_OK : NS_ERROR_UNEXPECTED;
 }
 
 #if !defined(NTDDI_WIN10_RS5) || (NTDDI_VERSION < NTDDI_WIN10_RS5)
