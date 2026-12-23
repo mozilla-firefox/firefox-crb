@@ -221,6 +221,7 @@ open class FenixApplication : Application(), Provider, ThemeProvider, LegacyTabS
             appStore = lazy { components.appStore },
             scope = applicationScope + ioDispatcher,
             isExperimentationEnabled = { components.settings.isExperimentationEnabled },
+            maybeMigrateMetadata = { components.nimbus.maybeMigrateMessageMetadata() },
         )
 
     override fun onCreate() {
