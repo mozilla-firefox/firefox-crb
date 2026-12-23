@@ -107,6 +107,13 @@ try:
 except ImportError:
     build = None
 
+try:
+    from mach.filelock import FileLock, Timeout
+    from mach.util import get_state_dir
+except ImportError:
+    # Test packages may not have it, and CI runs one harness per machine.
+    FileLock = None
+
 here = os.path.abspath(os.path.dirname(__file__))
 
 NO_TESTS_FOUND = """
@@ -419,16 +426,37 @@ class MessageLogger:
 
 
 def _port_in_use(port):
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        # On Windows, SO_REUSEADDR lets bind() succeed on a port another
-        # process is listening on.
-        if not mozinfo.isWin:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    # On macOS, bind() succeeds on one of these addresses while another process
+    # is listening on the other.
+    for host in ("127.0.0.1", "0.0.0.0"):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            # On Windows, SO_REUSEADDR lets bind() succeed on a port another
+            # process is listening on.
+            if not mozinfo.isWin:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((host, port))
+            except OSError:
+                return True
+    return False
+
+
+_port_locks = {}
+
+
+def _claim_port(port):
+    """Return whether the port is free, and keep this user's other harnesses off
+    it until this one exits."""
+    if _port_in_use(port):
+        return False
+    if FileLock and port not in _port_locks:
+        lock = FileLock(os.path.join(get_state_dir(), f"mochitest-port-{port}.lock"))
         try:
-            s.bind(("127.0.0.1", port))
+            lock.acquire(timeout=0)
+        except Timeout:
             return False
-        except OSError:
-            return True
+        _port_locks[port] = lock
+    return True
 
 
 def _port_diagnostic_hint(port):
@@ -1421,7 +1449,7 @@ class MochitestDesktop:
         """
 
         port = int(options.websocket_process_bridge_port)
-        if _port_in_use(port):
+        if not _claim_port(port):
             new_port = self.findFreePort(socket.SOCK_STREAM)
             self.log.info(
                 f"websocket/process bridge port {port} already in use, "
@@ -1649,7 +1677,7 @@ class MochitestDesktop:
         ]
         for attr, name in port_attrs:
             port = int(getattr(options, attr))
-            if _port_in_use(port):
+            if not _claim_port(port):
                 new_port = self.findFreePort(socket.SOCK_STREAM)
                 self.log.info(
                     f"{name} port {port} already in use, "
