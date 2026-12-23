@@ -132,7 +132,7 @@ class TestFileSystemWritableFileStreamParent
 
       const auto metadata = GetTestOriginMetadata();
       stream.mQuotaObject = quota::QuotaManager::Get()->GetQuotaObject(
-          metadata.mPersistenceType, metadata, quota::Client::FILESYSTEM, file);
+          metadata, quota::Client::FILESYSTEM, file);
       ASSERT_TRUE(stream.mQuotaObject);
 
       nsCOMPtr<quota::RemoteQuotaObjectParentTracker> tracker =

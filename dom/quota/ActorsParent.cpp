@@ -2975,11 +2975,10 @@ void QuotaManager::ResetUsageForClient(const ClientMetadata& aClientMetadata) {
   }()));
 }
 
-UsageInfo QuotaManager::GetUsageForClient(PersistenceType aPersistenceType,
-                                          const OriginMetadata& aOriginMetadata,
+UsageInfo QuotaManager::GetUsageForClient(const OriginMetadata& aOriginMetadata,
                                           Client::Type aClientType) {
   MOZ_ASSERT(!NS_IsMainThread());
-  MOZ_ASSERT(aPersistenceType != PERSISTENCE_TYPE_PERSISTENT);
+  MOZ_ASSERT(aOriginMetadata.mPersistenceType != PERSISTENCE_TYPE_PERSISTENT);
 
   MutexAutoLock lock(mQuotaMutex);
 
@@ -2988,7 +2987,8 @@ UsageInfo QuotaManager::GetUsageForClient(PersistenceType aPersistenceType,
     return UsageInfo{};
   }
 
-  RefPtr<GroupInfo> groupInfo = pair->LockedGetGroupInfo(aPersistenceType);
+  RefPtr<GroupInfo> groupInfo =
+      pair->LockedGetGroupInfo(aOriginMetadata.mPersistenceType);
   if (!groupInfo) {
     return UsageInfo{};
   }
@@ -3814,17 +3814,15 @@ void QuotaManager::RemoveOriginFromCache(
 }
 
 already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    Client::Type aClientType, nsIFile* aFile, int64_t aFileSize,
-    int64_t* aFileSizeOut /* = nullptr */) {
+    const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+    nsIFile* aFile, int64_t aFileSize, int64_t* aFileSizeOut /* = nullptr */) {
   NS_ASSERTION(!NS_IsMainThread(), "Wrong thread!");
-  MOZ_ASSERT(aOriginMetadata.mPersistenceType == aPersistenceType);
 
   if (aFileSizeOut) {
     *aFileSizeOut = 0;
   }
 
-  if (aPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+  if (aOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
     return nullptr;
   }
 
@@ -3879,7 +3877,8 @@ already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
       return nullptr;
     }
 
-    RefPtr<GroupInfo> groupInfo = pair->LockedGetGroupInfo(aPersistenceType);
+    RefPtr<GroupInfo> groupInfo =
+        pair->LockedGetGroupInfo(aOriginMetadata.mPersistenceType);
 
     if (!groupInfo) {
       return nullptr;
@@ -3918,8 +3917,8 @@ already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
 }
 
 already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    Client::Type aClientType, const nsAString& aPath, int64_t aFileSize,
+    const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+    const nsAString& aPath, int64_t aFileSize,
     int64_t* aFileSizeOut /* = nullptr */) {
   NS_ASSERTION(!NS_IsMainThread(), "Wrong thread!");
 
@@ -3929,8 +3928,8 @@ already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
 
   QM_TRY_INSPECT(const auto& file, QM_NewLocalFile(aPath), nullptr);
 
-  return GetQuotaObject(aPersistenceType, aOriginMetadata, aClientType, file,
-                        aFileSize, aFileSizeOut);
+  return GetQuotaObject(aOriginMetadata, aClientType, file, aFileSize,
+                        aFileSizeOut);
 }
 
 already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
@@ -3949,13 +3948,12 @@ already_AddRefed<QuotaObject> QuotaManager::GetQuotaObject(
     const auto& directoryLock = *maybeDirectoryLock;
     MOZ_DIAGNOSTIC_ASSERT(directoryLock->ShouldUpdateLockIdTable());
 
-    const PersistenceType persistenceType = directoryLock->GetPersistenceType();
     const OriginMetadata& originMetadata = directoryLock->OriginMetadata();
     const Client::Type clientType = directoryLock->ClientType();
 
     lock.reset();
 
-    return GetQuotaObject(persistenceType, originMetadata, clientType, aPath);
+    return GetQuotaObject(originMetadata, clientType, aPath);
   }
 
   MOZ_ASSERT(aDirectoryLockId == -1);
@@ -5229,7 +5227,6 @@ nsresult QuotaManager::InitializeOrigin(
                           QM_TRY_INSPECT(
                               const auto& usageInfo,
                               (*mClients)[clientType]->InitOrigin(
-                                  aFullOriginMetadata.mPersistenceType,
                                   aFullOriginMetadata,
                                   /* aCanceled */ Atomic<bool>(false)));
 
@@ -5271,7 +5268,6 @@ nsresult QuotaManager::InitializeOrigin(
                           QM_TRY(MOZ_TO_RESULT(
                               (*mClients)[clientType]
                                   ->InitOriginWithoutTracking(
-                                      aFullOriginMetadata.mPersistenceType,
                                       aFullOriginMetadata,
                                       /* aCanceled */ Atomic<bool>(false))));
                         }
