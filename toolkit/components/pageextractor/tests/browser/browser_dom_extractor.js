@@ -560,12 +560,11 @@ add_task(async function test_dom_extractor_inline_block_styling() {
   is(
     (await getPageExtractor().getText()).text,
     [
-      "Bare text is sent in a batch.",
-      "Inline text at the root is sent in a batch.",
+      "Bare text is sent in a batch. Inline text at the root is sent in a batch.",
       'Display "block"',
       "overrides the inline designation.",
     ].join("\n"),
-    "Inline and block styling are extracted as separate blocks."
+    "Inline text on one line stays together, and block styling starts a new line."
   );
 
   return cleanup();
@@ -1635,6 +1634,55 @@ add_task(async function test_dom_extractor_reads_the_page_behind_a_dialog() {
       "\n"
     ),
     "The page behind a dialog is read"
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_dom_extractor_joins_pieces_on_one_line() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  // prettier-ignore
+  const { getPageExtractor, cleanup } = await html`
+    <style>
+      .piece { display: inline-block; }
+      .row { display: inline-block; width: 100%; }
+      .row + .row { text-align: right; }
+      .pill { display: inline-block; padding: 0 8px; }
+      button { padding: 0; border: 0; }
+    </style>
+    <p>Price: <span class="piece">3</span><span class="piece">5</span><span class="piece">.</span><span class="piece">9</span> USD</p>
+    <div><span class="piece"> 4 </span><span class="piece"> 2 </span></div>
+    <div><span class="piece">£2.25</span><span class="piece" style="margin-left: 1em">37.5p each</span></div>
+    <div><span class="row">First row</span><span class="row">Second row</span></div>
+    <div style="display: flex"><div>Left column</div><div>Right column</div></div>
+    <div style="display: flex"><div><span class="piece">Size</span></div><div><span class="piece">Color</span></div></div>
+    <div><span class="piece">4.5</span><span class="piece" style="margin-left: -1em">out of 5 stars</span></div>
+    <ul><li class="piece"><a href="https://example.com/">Home</a></li><li class="piece"><a href="https://example.com/cakes">Cakes</a></li></ul>
+    <div><span class="piece">20% off.</span><a class="piece" href="https://example.com/offer">Was £3.00</a></div>
+    <div><span class="pill">XS</span><span class="pill">S</span><span class="pill">M</span></div>
+    <div><button>XS</button><button>S</button><button>M</button></div>
+  `;
+
+  is(
+    (await getPageExtractor().getText()).text,
+    [
+      "Price: 35.9 USD",
+      "42",
+      "£2.25 37.5p each",
+      "First row",
+      "Second row",
+      "Left column",
+      "Right column",
+      "Size",
+      "Color",
+      "4.5",
+      "out of 5 stars",
+      "[Home](https://example.com/) [Cakes](https://example.com/cakes)",
+      "20% off. [Was £3.00](https://example.com/offer)",
+      "XS S M",
+      "XS S M",
+    ].join("\n"),
+    "Pieces rendered on one line are joined the way they are displayed"
   );
 
   await cleanup();
