@@ -1348,8 +1348,8 @@ TRRServiceChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 
 NS_IMETHODIMP
 TRRServiceChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                       bool aWarning, const nsAString& aURL,
-                                       const nsAString& aContentType) {
+                                       bool aWarning, const nsACString& aURL,
+                                       const nsACString& aContentType) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 
