@@ -92,19 +92,15 @@ async function testSteps() {
     globalLimitBytes
   );
 
-  info("Filling the default and temporary repositories of a single origin");
+  info("Filling the default repository of a single origin");
 
-  // The estimate sums the origin's usage across all best-effort repositories,
-  // so data stored with the "temporary" persistence type must be added to the
-  // default repository usage rather than reported on its own.
   await fillOrigin(getPrincipal("https://foo1.example4.com"), 100);
-  await fillOrigin(getPrincipal("https://foo1.example4.com"), 50, "temporary");
 
-  info("Verifying the estimate sums default and temporary repository usage");
+  info("Verifying the estimate reports default repository usage");
 
   await verifyOriginEstimation(
     getPrincipal("https://foo1.example4.com"),
-    150,
+    100,
     groupLimitBytes
   );
 

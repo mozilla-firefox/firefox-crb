@@ -58,8 +58,6 @@ async function testOriginMismatch() {
   // (bug 1594075).
   let invalidDir = getRelativeFile("storage/default/invalid+++example.com");
   invalidDir.remove(true);
-  invalidDir = getRelativeFile("storage/temporary/invalid+++example.com");
-  invalidDir.remove(true);
 
   info("Initializing temporary storage");
 

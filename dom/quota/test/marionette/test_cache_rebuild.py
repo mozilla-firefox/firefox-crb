@@ -94,14 +94,14 @@ class CacheRescan(QuotaTestCase):
             self.assertFalse(self._has_origin(self.storage_file, stale_origin))
 
     def test_undecodable_row_does_not_block_rebuild(self):
-        # The temporary repository is scanned before the default one, so an
-        # undecodable default row must not discard its already reconciled rows.
+        # An undecodable row must not discard the rows of other origins that
+        # were already reconciled.
         bad_origin = "https://undecodable.example.com"
-        temporary_origin = "https://undecodable-temporary.example.com"
-        assert self.initTemporaryOrigin("temporary", temporary_origin)
+        other_origin = "https://undecodable-other.example.com"
+        assert self.initTemporaryOrigin("default", other_origin)
         with self._stopped_browser():
             self._assert_cache_complete()
-            self.assertTrue(self._has_origin(self.storage_file, temporary_origin))
+            self.assertTrue(self._has_origin(self.storage_file, other_origin))
             self._execute_sql(
                 f"""
                 INSERT INTO origin (repository_id, suffix, group_, origin,
@@ -120,7 +120,7 @@ class CacheRescan(QuotaTestCase):
         with self._stopped_browser(in_app=False):
             self._assert_cache_complete()
             self.assertFalse(self._has_origin(self.storage_file, bad_origin))
-            self.assertTrue(self._has_origin(self.storage_file, temporary_origin))
+            self.assertTrue(self._has_origin(self.storage_file, other_origin))
 
     def test_changed_usage_refreshes_row_after_invalidation(self):
         value = "refresh-row-value" * 1024
