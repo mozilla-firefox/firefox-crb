@@ -26,6 +26,12 @@ pub type RawProcessHandle = nix::libc::pid_t;
 #[derive(Clone)]
 pub struct ProcessHandle(nix::libc::pid_t);
 
+impl ProcessHandle {
+    pub fn equals_raw(&self, other: RawProcessHandle) -> bool {
+        self.0 == other
+    }
+}
+
 impl AsRawProcessHandle for ProcessHandle {
     fn as_raw_handle(&self) -> RawProcessHandle {
         self.0
