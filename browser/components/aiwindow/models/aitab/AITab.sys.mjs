@@ -30,6 +30,8 @@ import {
 } from "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  PromptInjectionBlocked:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   A2UI: "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   AIStorage: "moz-src:///toolkit/components/ai/AIStorage.sys.mjs",
   AIWindow:
@@ -422,7 +424,15 @@ export class AITab {
       slugSuggestion,
       onSlugReserved,
     };
-    const result = await AITab.#generate(options, conversation);
+    let result;
+    try {
+      result = await AITab.#generate(options, conversation);
+    } catch (error) {
+      if (!(error instanceof lazy.PromptInjectionBlocked)) {
+        throw error;
+      }
+      result = { error, code: "prompt_injection_blocked" };
+    }
 
     const completeExtra = {
       is_success: !result.error,
@@ -448,6 +458,9 @@ export class AITab {
       Glean.smartWindow.aitabCreateComplete.record(completeExtra);
     }
 
+    if (result.error instanceof lazy.PromptInjectionBlocked) {
+      throw result.error;
+    }
     return result.error ? { error: result.error, code: result.code } : result;
   }
 
