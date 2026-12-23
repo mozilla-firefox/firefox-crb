@@ -22,6 +22,7 @@ const {
   SCOPE_PROFILE,
   SCOPE_PROFILE_WRITE,
   SCOPE_PROFILE_UID,
+  allServiceScopes,
   scopesForService,
 } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsCommon.sys.mjs"
@@ -758,6 +759,27 @@ add_task(async function test_setScopedKeys() {
   });
 });
 
+add_task(async function test_setScopedKeys_merges() {
+  const fxa = new MockFxAccounts();
+  await fxa.setSignedInUser({ ...getTestUser("foo"), verified: true });
+  await fxa.keys.setScopedKeys(MOCK_ACCOUNT_KEYS.scopedKeys);
+  const otherKey = { kid: "1-other", k: "other", kty: "oct" };
+  await fxa.keys.setScopedKeys({ "other-scope": otherKey });
+  Assert.ok(
+    await fxa.keys.hasKeysForScope(SCOPE_APP_SYNC),
+    "a flow without the sync scope keeps the sync key"
+  );
+  Assert.ok(await fxa.keys.hasKeysForScope("other-scope"));
+  const newSyncKey = {
+    ...MOCK_ACCOUNT_KEYS.scopedKeys[SCOPE_APP_SYNC],
+    k: "new",
+  };
+  await fxa.keys.setScopedKeys({ [SCOPE_APP_SYNC]: newSyncKey });
+  const { scopedKeys } = await fxa._internal.getUserAccountData(["scopedKeys"]);
+  Assert.deepEqual(scopedKeys[SCOPE_APP_SYNC], newSyncKey, "new keys win");
+  Assert.deepEqual(scopedKeys["other-scope"], otherKey);
+});
+
 add_task(async function test_setScopedKeys_user_not_signed_in() {
   const fxa = new MockFxAccounts();
   await Assert.rejects(
@@ -1452,6 +1474,15 @@ add_task(
     Assert.ok(scopes.includes("https://identity.mozilla.com/apps/relay"));
   }
 );
+
+add_task(async function test_all_service_scopes() {
+  let all = allServiceScopes();
+  for (let [service, scopes] of Object.entries(all)) {
+    Assert.deepEqual(scopes, scopesForService(service), service);
+  }
+  all.relay.push("bogus");
+  Assert.ok(!allServiceScopes().relay.includes("bogus"), "returns copies");
+});
 
 add_test(function test_getOAuthToken_invalid_param() {
   let fxa = new MockFxAccounts();

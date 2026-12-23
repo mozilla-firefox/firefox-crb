@@ -297,9 +297,10 @@ export class FxAccountsKeys {
   }
 
   /**
-   * Set externally derived scoped keys in internal storage
+   * Merge externally derived scoped keys into internal storage.
    *
-   * @param {object} scopedKeys: The scoped keys object derived by the oauth flow
+   * @param {object} scopedKeys: The scoped keys object derived by an oauth flow
+   *   which adds new keys for the account.
    *
    * @return { Promise }: A promise that resolves if the keys were successfully stored,
    *    or rejects if we failed to persist the keys, or if the user is not signed in already
@@ -311,7 +312,7 @@ export class FxAccountsKeys {
         throw new Error("Cannot persist keys, no user signed in");
       }
       await currentState.updateUserAccountData({
-        scopedKeys,
+        scopedKeys: { ...userData.scopedKeys, ...scopedKeys },
       });
     });
   }

@@ -34,6 +34,7 @@ import {
   log,
   logPII,
   logManager,
+  scopesForBrowser,
   scopesForService,
 } from "resource://gre/modules/FxAccountsCommon.sys.mjs";
 
@@ -1044,8 +1045,18 @@ FxAccountsInternal.prototype = {
     return this._telemetry;
   },
 
-  beginOAuthFlow(scopes) {
-    return this.oauth.beginOAuthFlow(scopes);
+  // Takes `{ service, scopes }`, at least one of which is required. Without
+  // `scopes`, they are resolved from `service` and the browser's own scopes.
+  beginOAuthFlow({ service, scopes }) {
+    if (!scopes?.length) {
+      if (!service) {
+        throw new Error("At least one of service or scopes must be specified");
+      }
+      scopes = [
+        ...new Set([...scopesForBrowser(), ...scopesForService(service)]),
+      ];
+    }
+    return this.oauth.beginOAuthFlow({ service, scopes });
   },
 
   completeOAuthFlow(sessionToken, code, state) {

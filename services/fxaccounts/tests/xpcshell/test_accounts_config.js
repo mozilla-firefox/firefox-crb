@@ -9,9 +9,8 @@ const { FxAccounts } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccounts.sys.mjs"
 );
 
-const { CLIENT_IS_THUNDERBIRD } = ChromeUtils.importESModule(
-  "resource://gre/modules/FxAccountsCommon.sys.mjs"
-);
+const { CLIENT_IS_THUNDERBIRD, scopesForBrowser, scopesForService } =
+  ChromeUtils.importESModule("resource://gre/modules/FxAccountsCommon.sys.mjs");
 
 ChromeUtils.defineLazyGetter(lazy, "fxAccounts", () => {
   return ChromeUtils.importESModule(
@@ -146,17 +145,22 @@ add_task(async function test_promise_account_service_param() {
     CLIENT_IS_THUNDERBIRD ? "8269bacd7bbc7f80" : "5882386c6d801776"
   );
   Assert.equal(url.searchParams.get("service"), "sync");
+  Assert.deepEqual(url.searchParams.get("scope").split(" "), [
+    ...new Set([...scopesForBrowser(), ...scopesForService("sync")]),
+  ]);
 
   let url2 = new URL(
-    await FxAccounts.config.promiseConnectAccountURI("custom-service", "test")
+    await FxAccounts.config.promiseConnectAccountURI("relay", "test")
   );
-  Assert.equal(url2.searchParams.get("context"), "oauth_webchannel_v1");
-  Assert.equal(
-    url2.searchParams.get("client_id"),
-    CLIENT_IS_THUNDERBIRD ? "8269bacd7bbc7f80" : "5882386c6d801776"
-  );
+  Assert.equal(url2.searchParams.get("service"), "relay");
+  Assert.deepEqual(url2.searchParams.get("scope").split(" "), [
+    ...new Set([...scopesForBrowser(), ...scopesForService("relay")]),
+  ]);
 
-  Assert.equal(url2.searchParams.get("service"), "custom-service");
+  await Assert.rejects(
+    FxAccounts.config.promiseConnectAccountURI("custom-service", "test"),
+    /unknown FxA service/
+  );
 });
 
 add_task(async function test_misc() {
