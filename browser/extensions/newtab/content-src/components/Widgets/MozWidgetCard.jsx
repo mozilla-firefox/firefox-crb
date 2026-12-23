@@ -31,6 +31,7 @@ let aboutRequestSeq = 0;
 const USER_ACTION_TYPES = {
   ...WIDGET_USER_ACTIONS,
   ABOUT: "about",
+  FRAME_FOCUS: "frame_focus",
 };
 
 // The skeleton shapes appear this long after the cover goes up, which has to
@@ -84,6 +85,8 @@ export function MozWidgetCard({
   const [aboutRequestId, setAboutRequestId] = useState(null);
   const [aboutDetails, setAboutDetails] = useState(null);
   const about = useSelector(state => state.ExtensionWidgetAbout);
+  const frameFocus = useSelector(state => state.WidgetFrameFocus);
+  const frameKey = useRef(null);
   const sizeAtImpression = useRef(null);
   const loadStarted = useRef(null);
   const holdTimer = useRef(null);
@@ -154,6 +157,7 @@ export function MozWidgetCard({
     return () => clearTimeout(timer);
   }, [src, waiting, isPageVisible]);
 
+  const frameFocusRecorded = useRef(false);
   useEffect(() => {
     const card = widgetRef.current;
     if (!card) {
@@ -181,6 +185,16 @@ export function MozWidgetCard({
           );
         }
       }
+      if (entry.extensionID && card.frame && !frameFocusRecorded.current) {
+        frameKey.current ??= crypto.randomUUID();
+        card.frame.name = frameKey.current;
+        dispatch(
+          ac.OnlyToMain({
+            type: at.WIDGETS_FRAME_ARM,
+            data: { key: frameKey.current },
+          })
+        );
+      }
       setIsReady(true);
       setFailure(null);
     };
@@ -190,7 +204,20 @@ export function MozWidgetCard({
       card.removeEventListener("widget-error", onError);
       card.removeEventListener("widget-ready", onReady);
     };
-  }, []);
+  }, [dispatch, entry.extensionID]);
+
+  useEffect(() => {
+    if (
+      frameKey.current &&
+      frameFocus[frameKey.current] &&
+      !frameFocusRecorded.current
+    ) {
+      frameFocusRecorded.current = true;
+      recordUserAction(USER_ACTION_TYPES.FRAME_FOCUS, {
+        source: WIDGET_SOURCES.WIDGET,
+      });
+    }
+  }, [frameFocus, recordUserAction]);
 
   const handleChangeSize = useCallback(
     newSize => {

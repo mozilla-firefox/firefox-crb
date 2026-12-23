@@ -19,6 +19,7 @@ const {
   PictureOfTheDay,
   FramedWidgets,
   ExtensionWidgetAbout,
+  WidgetFrameFocus,
 } = reducers;
 
 describe("Reducers", () => {
@@ -65,6 +66,29 @@ describe("Reducers", () => {
           data,
         })
       ).toEqual(data);
+    });
+  });
+
+  describe("WidgetFrameFocus", () => {
+    it("starts empty", () => {
+      expect(WidgetFrameFocus(undefined, { type: "OTHER" })).toEqual({});
+    });
+
+    it("adds each focused key", () => {
+      const focused = (state, key) =>
+        WidgetFrameFocus(state, {
+          type: at.WIDGETS_FRAME_FOCUSED,
+          data: { key },
+        });
+      expect(focused(focused(undefined, "a"), "b")).toEqual({
+        a: true,
+        b: true,
+      });
+    });
+
+    it("returns the previous state for other actions", () => {
+      const prev = { a: true };
+      expect(WidgetFrameFocus(prev, { type: "OTHER" })).toBe(prev);
     });
   });
 

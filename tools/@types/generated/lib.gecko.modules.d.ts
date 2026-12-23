@@ -1426,6 +1426,7 @@ export interface Modules {
   "resource://newtab/lib/Widgets/RecentSearchesFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/RecentSearchesFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/TimerFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/TimerFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/TravelFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/TravelFeed.sys.mjs"),
+  "resource://newtab/lib/Widgets/WidgetFrameFocusFeed.sys.mjs": typeof import("resource://newtab/lib/Widgets/WidgetFrameFocusFeed.sys.mjs"),
   "resource://newtab/lib/Widgets/WidgetsMerinoResult.sys.mjs": typeof import("resource://newtab/lib/Widgets/WidgetsMerinoResult.sys.mjs"),
   "resource://newtab/lib/actors/NewTabAttributionParent.sys.mjs": typeof import("resource://newtab/lib/actors/NewTabAttributionParent.sys.mjs"),
   "resource://nimbus/ExperimentAPI.sys.mjs": typeof import("resource://nimbus/ExperimentAPI.sys.mjs"),

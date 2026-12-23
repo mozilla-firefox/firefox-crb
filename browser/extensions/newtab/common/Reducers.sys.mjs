@@ -250,6 +250,7 @@ export const INITIAL_STATE = {
   },
   ExtensionWidgets: {},
   ExtensionWidgetAbout: null,
+  WidgetFrameFocus: {},
   PrivacyWidget: {
     initialized: false,
     // Count of trackers blocked today, fetched by PrivacyFeed.
@@ -1478,6 +1479,15 @@ function ExtensionWidgetAbout(
   }
 }
 
+function WidgetFrameFocus(prevState = INITIAL_STATE.WidgetFrameFocus, action) {
+  switch (action.type) {
+    case at.WIDGETS_FRAME_FOCUSED:
+      return { ...prevState, [action.data.key]: true };
+    default:
+      return prevState;
+  }
+}
+
 export const reducers = {
   TopSites,
   App,
@@ -1500,6 +1510,7 @@ export const reducers = {
   ExternalComponents,
   ExtensionWidgets,
   ExtensionWidgetAbout,
+  WidgetFrameFocus,
   PrivacyWidget,
   PictureOfTheDay,
   RecentSearches,
