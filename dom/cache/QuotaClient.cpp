@@ -366,11 +366,9 @@ void CacheQuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  if (aOriginMetadata.mIsPrivate) {
-    if (auto entry = mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
-      entry.Data()->Invalidate();
-      entry.Remove();
-    }
+  if (auto entry = mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
+    entry.Data()->Invalidate();
+    entry.Remove();
   }
 }
 
