@@ -104,7 +104,25 @@ const SINGLE_MODEL_CONFIG = {
   timeoutMS: -1,
 };
 
-const SINGLE_MODEL_RUN_OPTIONS = { pooling: "mean", normalize: true };
+// Input-truncation limits, mirroring FormAutofillML.sys.mjs. They belong in
+// the measured configuration: capping the tokens bounds what a long field
+// costs, so latency measured without them is not the latency production sees.
+const ENCODER_MAX_LENGTH = 64;
+const COMBINED_MAX_LENGTH = 320;
+
+const SINGLE_MODEL_RUN_OPTIONS = {
+  pooling: "mean",
+  normalize: true,
+  max_length: COMBINED_MAX_LENGTH,
+};
+
+// Raw attention-masked mean pooling, NO L2 normalization -- must match how the
+// head was trained (FormAutofillML.sys.mjs).
+const ENCODER_RUN_OPTIONS = {
+  pooling: "mean",
+  normalize: false,
+  max_length: ENCODER_MAX_LENGTH,
+};
 
 const ENGINES = {
   "autofill-encoder": {
@@ -120,9 +138,7 @@ const ENGINES = {
     numThreads: 2,
     request: {
       args: [ENCODER_INPUTS],
-      // Raw attention-masked mean pooling, NO L2 normalization -- must match
-      // how the head was trained (FormAutofillML.sys.mjs).
-      options: { pooling: "mean", normalize: false },
+      options: ENCODER_RUN_OPTIONS,
     },
   },
   "autofill-head": {
@@ -483,7 +499,7 @@ async function runTwoHeadAccuracySweep({ backend, tag }) {
       const batch = uniqueStrings.slice(i, i + ACCURACY_BATCH_SIZE);
       let embeddings = await encoder.engine.run({
         args: [batch],
-        options: { pooling: "mean", normalize: false },
+        options: ENCODER_RUN_OPTIONS,
       });
       // feature-extraction can triple-nest a singleton batch.
       if (

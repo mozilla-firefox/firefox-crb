@@ -61,6 +61,19 @@ ChromeUtils.defineESModuleGetters(
 const NATIVE_BACKEND = "onnx-native";
 const WASM_BACKEND = "onnx";
 
+// Tasks where a request's `options.max_length` means "truncate the INPUT at N
+// tokens". transformers.js tokenizes these with `truncation: true`, which cuts
+// at the tokenizer's `model_max_length` and ignores the pipeline options, so
+// the limit has to be applied to the tokenizer itself (see #runPipeline).
+//
+// Generation tasks must NOT be listed here: for those transformers.js already
+// reads `max_length` as the number of tokens to GENERATE, and clamping the
+// tokenizer to it would truncate their prompt to a handful of tokens.
+const INPUT_MAX_LENGTH_TASKS = new Set([
+  "feature-extraction",
+  "text-classification",
+]);
+
 // Do not allow transformer.js internals to fetch on its own. Always use the ModelHub.
 /** @type {any} */ (globalThis).fetch = () =>
   Promise.reject(new Error("fetch() is disabled in the ONNX backend."));
@@ -1084,9 +1097,10 @@ export class ONNXPipeline {
           metrics: { ...metrics },
         };
       } else {
-        if (this.#config.taskName === "feature-extraction" && tokenizer) {
+        if (INPUT_MAX_LENGTH_TASKS.has(this.#config.taskName) && tokenizer) {
           // The transformers.js pipeline does not forward max_length to the
-          // tokenizer.
+          // tokenizer. Recomputed from the model's own limit on every run, so
+          // one short-limit request does not clamp later ones.
           tokenizer.model_max_length = Math.min(
             this.#modelMaxLength ?? Infinity,
             requestWithCallback.options?.max_length ?? Infinity

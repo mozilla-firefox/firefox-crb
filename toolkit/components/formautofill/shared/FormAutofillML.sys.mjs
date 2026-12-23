@@ -41,6 +41,35 @@ function withModelRevision(config) {
 // Dimension of a single pooled field embedding produced by the encoder.
 const EMBEDDING_DIM = 384;
 
+// How many tokens of one input string the model is allowed to see. The
+// tokenizer truncates at this length, so a field carrying an enormous context
+// string costs no more than an ordinary one -- the batch is padded to its
+// longest member, so without a cap a single such field inflates every row in
+// the batch, and attention cost grows with the square of that length.
+//
+// The two classifiers need different limits because they feed the encoder
+// differently:
+//
+//   - The two-head encoder sees ONE section per string (a field's own tokens,
+//     or a neighbor's). Across the training corpus those are a median of 18
+//     tokens, 48 at the 99th percentile, 113 at the longest. Sweeping this
+//     limit through the shipped ONNX path over five held-out sets
+//     (in-distribution, Japanese, German, Polish, and the multilingual tail)
+//     costs at most 0.10pp of exact accuracy at 64 tokens against no
+//     truncation at all -- the tokens past that carry no signal.
+//
+//   - The single-model classifier sees `cur ++ bb-PREV ++ aa-NEXT` as ONE
+//     string (median 79 tokens, 206 at the 99th percentile, 305 at the
+//     longest). Truncation drops tokens from the END, and combineAdjacentTokens
+//     appends the NEXT-field context last, so a tight limit here would discard
+//     a field's neighbor context before any of its own. The sweep does not
+//     apply to this layout, so its limit is a BOUND rather than a measured
+//     value: it sits just above the longest string in the corpus, and so
+//     should not clip any field that resembles a real one. It exists to stop
+//     a page from feeding the model an unbounded string, not to save tokens.
+const ENCODER_MAX_LENGTH = 64;
+const COMBINED_MAX_LENGTH = 320;
+
 // Opt-in classifier, gated on `extensions.formautofill.useml.twoHead`. It is
 // deployed as two engines. The ENCODER is a stock `feature-extraction` model
 // that turns each field's tokens into a single pooled embedding. The HEAD is a
@@ -345,7 +374,11 @@ export class FormAutofillML {
 
     const results = await engines[0].run({
       args: [mlFields.map(fd => fd.mlDataCombined)],
-      options: { pooling: "mean", normalize: true },
+      options: {
+        pooling: "mean",
+        normalize: true,
+        max_length: COMBINED_MAX_LENGTH,
+      },
     });
 
     this.applyResults(mlFields, results);
@@ -394,11 +427,19 @@ export class FormAutofillML {
     //   - An absent previous/next section is the empty string "", which the
     //     encoder turns into a fixed non-zero [CLS][SEP] embedding (NOT a zero
     //     vector), so the difference features become `cur - emptyEmb`.
+    //
+    // Truncation at ENCODER_MAX_LENGTH is the one place this deliberately does
+    // NOT match training, which truncated at the model's own 512. See that
+    // constant for the measured cost.
     const sections = mlFields.map(fd => fd.mlData);
     const uniqueStrings = [...new Set([""].concat(...sections))];
     let embeddings = await encoderEngine.run({
       args: [uniqueStrings],
-      options: { pooling: "mean", normalize: false },
+      options: {
+        pooling: "mean",
+        normalize: false,
+        max_length: ENCODER_MAX_LENGTH,
+      },
     });
 
     // feature-extraction can triple-nest a singleton batch; un-nest it the same
