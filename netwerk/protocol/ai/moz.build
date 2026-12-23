@@ -9,6 +9,12 @@ EXPORTS.mozilla.net += [
     "AIProtocolHandler.h",
 ]
 
+XPIDL_SOURCES += [
+    "nsIAIChromeResolver.idl",
+]
+
+XPIDL_MODULE = "necko_ai"
+
 UNIFIED_SOURCES += [
     "AIProtocolHandler.cpp",
 ]

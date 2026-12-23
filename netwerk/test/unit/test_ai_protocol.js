@@ -137,3 +137,14 @@ add_task(async function test_disabled() {
   Assert.throws(() => newChannel(`${ORIGIN}/`), /NS_ERROR_DOM_BAD_URI/);
   Services.prefs.setBoolPref("network.ai-scheme.enabled", true);
 });
+
+add_task(async function test_chrome_path_is_not_read_from_cache() {
+  const cache = await new CacheStorage("chrome", principalFor(ORIGIN)).open(
+    "ai"
+  );
+  await cache.put(`${ORIGIN}/_chrome/notes.txt`, new Response("stored"));
+
+  const result = await load(`${ORIGIN}/_chrome/notes.txt`);
+
+  Assert.equal(result.status, Cr.NS_ERROR_FILE_NOT_FOUND);
+});
