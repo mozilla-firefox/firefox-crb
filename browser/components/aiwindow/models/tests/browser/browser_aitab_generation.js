@@ -13,6 +13,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AITabSources:
+    "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
@@ -1725,4 +1727,134 @@ add_task(async function test_generateAITab_cannot_reserve_for_a_modification() {
     /cannot reserve a slug for a modification/,
     "A modification keeps its page's slug, so it cannot reserve another"
   );
+});
+
+add_task(async function test_ai_tab_uses_checked_title() {
+  const engine = new lazy.MockEngineManager();
+  const win = await AIWindowTestUtils.openAIWindow();
+  const { url, cleanup } = servePage();
+  const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
+  tab.setAttribute("label", "Guide " + "x".repeat(100) + "Unchecked suffix");
+  async function generatePrompt() {
+    const pending = lazy.AITab.generateAITab(
+      { urlList: [url] },
+      lazy.newConversation()
+    );
+    const generation = await engine.captureRequest({
+      purpose: lazy.PURPOSES.AITAB,
+    });
+    const prompt = generation.request.args
+      .map(message => message.content)
+      .join("\n");
+    generation.respond(JSON.stringify(GENERATED_SURFACE));
+    await pending;
+    return prompt;
+  }
+  try {
+    Assert.stringContains(await generatePrompt(), "## " + tab.label);
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const prompt = await generatePrompt();
+        Assert.equal(batches.length, 1);
+        Assert.stringContains(batches[0], "Guide ");
+        Assert.ok(!batches[0].includes("Unchecked suffix"));
+        Assert.stringContains(prompt, '## "Guide ');
+        Assert.ok(!prompt.includes("Unchecked suffix"));
+      },
+      () => 0
+    );
+  } finally {
+    await BrowserTestUtils.closeWindow(win);
+    await cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_source_stops_ai_tab_generation() {
+  Services.fog.testResetFOG();
+  const { url, cleanup } = servePage();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async batches => {
+      await Assert.rejects(
+        lazy.AITab.generateAITab({ urlList: [url] }, lazy.newConversation()),
+        /withheld/
+      );
+      Assert.equal(batches.length, 1);
+      Assert.stringContains(batches[0], url);
+      const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
+      Assert.equal(complete.extra.is_success, "false");
+      Assert.equal(complete.extra.error, "prompt_injection_blocked");
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_blocked_source_keeps_inline_content() {
+  const engine = new lazy.MockEngineManager();
+  const { url, cleanup } = servePage();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async () => {
+      const pending = lazy.AITab.generateAITab(
+        { urlList: [url], rawContent: "Notes about hotels in Porto" },
+        lazy.newConversation()
+      );
+      const generation = await engine.captureRequest({
+        purpose: lazy.PURPOSES.AITAB,
+      });
+      const prompt = JSON.stringify(generation.request.args);
+      Assert.stringContains(prompt, "hotels in Porto");
+      Assert.ok(!prompt.includes("Budget Central Hostel"));
+      generation.respond(JSON.stringify(GENERATED_SURFACE));
+      const result = await pending;
+      Assert.ok(!result.error, "The page is generated from the inline content");
+    });
+  } finally {
+    await cleanup();
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_source_uses_no_text_budget() {
+  const { url, cleanup } = servePage();
+  const rawText = "Notes about hotels in Porto";
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async () => {
+      const { sourceText, urlsUsed } = await lazy.AITabSources.collectSources({
+        urls: [url],
+        rawText,
+        sourceTextBudget: rawText.length,
+        conversation: lazy.newConversation(),
+      });
+      Assert.deepEqual(urlsUsed, []);
+      Assert.stringContains(sourceText, rawText);
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_stop_during_check_cancels_ai_tab_generation() {
+  Services.fog.testResetFOG();
+  const { url, cleanup } = servePage();
+  const controller = new AbortController();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async () => {
+        const result = await lazy.AITab.generateAITab(
+          { urlList: [url], signal: controller.signal },
+          lazy.newConversation()
+        );
+        Assert.equal(result.code, "canceled");
+        const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
+        Assert.equal(complete.extra.error, "canceled");
+      },
+      () => {
+        controller.abort();
+        return 0;
+      }
+    );
+  } finally {
+    await cleanup();
+  }
 });
