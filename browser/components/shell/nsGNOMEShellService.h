@@ -15,7 +15,7 @@
 class nsGNOMEShellService final : public nsShellService,
                                   public nsIGNOMEShellService {
  public:
-  nsGNOMEShellService() : mAppIsInPath(false) {}
+  nsGNOMEShellService() = default;
 
   NS_DECL_ISUPPORTS_INHERITED
   NS_DECL_NSISHELLSERVICE
@@ -30,9 +30,9 @@ class nsGNOMEShellService final : public nsShellService,
   nsGNOMEShellSearchProvider mSearchProvider;
 #endif
   bool GetAppPathFromLauncher();
-  bool mUseLocaleFilenames;
+  bool mUseLocaleFilenames = false;
   nsCString mAppPath;
-  bool mAppIsInPath;
+  bool mAppIsInPath = false;
 };
 
 #endif  // nsgnomeshellservice_h_
