@@ -4,6 +4,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
+import { PromptInjectionBlocked } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { beginSearchTheWebRequest } from "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs";
 
@@ -18,6 +19,8 @@ import { runLLMaJTelemetry } from "moz-src:///browser/components/aiwindow/models
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  AIWindowUI:
+    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   console: () =>
@@ -519,6 +522,35 @@ Object.assign(Chat, {
           }
           resolveToolCall(toolCall, content);
         } catch (error) {
+          if (error instanceof PromptInjectionBlocked) {
+            resolveToolCall(toolCall, {
+              tool_call_id: id,
+              name: toolName,
+              args: toolUIArgs,
+              body: {
+                error: "Content withheld by prompt injection protection.",
+              },
+            });
+            resolveToolCalls(
+              [...unresolvedToolCalls],
+              "Tool call skipped because another tool ended the turn.",
+              "skipped"
+            );
+            turnResult.toolCallCount++;
+            conversation.securityProperties.commit();
+            conversation.addAssistantWithL10nMessage(error.l10nId);
+            await lazy.AIWindow.chatStore
+              ?.updateConversation(conversation)
+              .catch(() => {});
+            if (isSearchHandoff) {
+              const win = originalEmbedderElement?.documentGlobal;
+              if (win && !win.closed && lazy.AIWindowUI.isSidebarOpen(win)) {
+                await lazy.AIWindowUI.openSidebar(win, conversation);
+              }
+              return null;
+            }
+            return turnResult;
+          }
           isSearchHandoff = false;
           console.error(error);
           result = { error: `Tool execution failed: ${String(error)}` };

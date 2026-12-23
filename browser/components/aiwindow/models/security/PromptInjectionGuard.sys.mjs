@@ -15,10 +15,35 @@ const lazy = XPCOMUtils.declareLazy({
   overlap: { pref: PREF_BRANCH + "overlap" },
   blockThreshold: { pref: PREF_BRANCH + "blockThreshold" },
   timeoutMs: { pref: PREF_BRANCH + "timeoutMs" },
+  enabled: { pref: PREF_BRANCH + "enabled" },
+  applyToCustomEndpoint: { pref: PREF_BRANCH + "applyToCustomEndpoint" },
+  openAIEngine:
+    "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
+  console: () =>
+    console.createInstance({
+      logModule: "PromptInjectionGuard",
+      maxLogLevelPref: PREF_BRANCH + "logLevel",
+    }),
 });
 
 /** This input cannot be classified, even when the service is healthy. */
 class InputRejected extends Error {}
+
+export const GUARD_ACTION = "prompt_injection_guard";
+
+/** Stops the current turn before withheld data reaches an inference request. */
+export class PromptInjectionBlocked extends Error {
+  constructor(rejected = false) {
+    super(
+      rejected
+        ? "Untrusted content withheld because the classifier rejected the input"
+        : "Untrusted content withheld due to possible prompt injection"
+    );
+    this.l10nId = rejected
+      ? "prompt-injection-rejected"
+      : "prompt-injection-stopped";
+  }
+}
 
 function getConfig() {
   const endpoint = new URL(lazy.endpoint);
@@ -143,5 +168,76 @@ export const PromptInjectionGuard = {
     } finally {
       clearTimeout(timer);
     }
+  },
+
+  /**
+   * Check a batch before exposing it to the model or publishing its links.
+   *
+   * @param {?ChatConversation} conversation - Null for background checks.
+   * @param {string[]} texts
+   * @param {AbortSignal} [signal]
+   * @param {{pageNumber: number, address: string}} [page] - Display details for the action log.
+   * @returns {Promise<object|null>} The action log entry, or null when disabled
+   *   or running without a conversation. An outage allows the batch with a warning.
+   * @throws {PromptInjectionBlocked} For a detection or a rejected input.
+   * @throws {DOMException} When the caller cancels the check.
+   */
+  async check(conversation, texts, signal, page) {
+    if (!lazy.enabled) {
+      return null;
+    }
+    const inputs = texts.filter(text => text?.trim());
+    if (!inputs.length) {
+      return null;
+    }
+    signal?.throwIfAborted();
+    const action = {
+      name: GUARD_ACTION,
+      ...(page && { args: page }),
+      tool_call_id: Services.uuid.generateUUID().toString(),
+      body: { pending: true },
+    };
+    const message = conversation?.addToolCallMessage?.(action);
+    const startTime = ChromeUtils.now();
+    let status = "unavailable";
+    try {
+      if (
+        !lazy.applyToCustomEndpoint &&
+        (lazy.openAIEngine.hasCustomEndpoint() ||
+          conversation?.engine?.isCustomEndpoint)
+      ) {
+        status = "skipped";
+      } else {
+        status = (await this.scan(inputs.join("\n\n"), signal))
+          ? "blocked"
+          : "clear";
+      }
+    } catch (error) {
+      if (signal?.aborted) {
+        status = "canceled";
+        throw signal.reason;
+      }
+      if (error instanceof InputRejected) {
+        status = "rejected";
+      } else {
+        lazy.console.warn("Prompt injection check failed", error?.name);
+      }
+    } finally {
+      ChromeUtils.addProfilerMarker(
+        "SmartWindow",
+        { startTime },
+        `prompt-injection-check(${status})`
+      );
+      if (message) {
+        conversation.updateToolCallMessage(message, {
+          ...action,
+          body: { status },
+        });
+      }
+    }
+    if (status === "blocked" || status === "rejected") {
+      throw new PromptInjectionBlocked(status === "rejected");
+    }
+    return message?.content ?? null;
   },
 };
