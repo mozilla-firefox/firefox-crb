@@ -507,6 +507,13 @@ add_task(async function test_tabs_showhide() {
     is(id, extension.id, "tab hiddenBy value is correct");
   }
 
+  info(
+    "Test closing the last visible tab, the next tab which is hidden should become the selectedTab and will be visible."
+  );
+  ok(!otherwin.gBrowser.selectedTab.hidden, "selected tab is not hidden");
+  BrowserTestUtils.removeTab(otherwin.gBrowser.selectedTab);
+  ok(!otherwin.gBrowser.selectedTab.hidden, "tab was unhidden");
+
   info("Showall will unhide any remaining hidden tabs.");
   extension.sendMessage("showall");
   await extension.awaitMessage("shown");

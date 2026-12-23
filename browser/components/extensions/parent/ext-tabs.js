@@ -344,7 +344,8 @@ this.tabs = class extends ExtensionAPIPersistent {
         // and events that are triggered while tabs are swapped between windows.
         if (
           updatedTab.initializing ||
-          updatedTab.documentGlobal.gBrowserInit?.isAdoptingTab()
+          updatedTab.documentGlobal.gBrowserInit?.isAdoptingTab() ||
+          tabTracker.adoptedTabs.has(updatedTab)
         ) {
           return;
         }

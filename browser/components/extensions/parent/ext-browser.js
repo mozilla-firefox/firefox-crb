@@ -332,6 +332,7 @@ class TabTracker extends TabTrackerBase {
     this._tabIds = new Map();
     this._nextId = 1;
     this._deferredTabOpenEvents = new WeakMap();
+    this.adoptedTabs = new WeakSet();
 
     this._handleTabDestroyed = this._handleTabDestroyed.bind(this);
   }
@@ -341,8 +342,6 @@ class TabTracker extends TabTrackerBase {
       return;
     }
     this.initialized = true;
-
-    this.adoptedTabs = new WeakSet();
 
     this._handleWindowOpen = this._handleWindowOpen.bind(this);
     this._handleWindowClose = this._handleWindowClose.bind(this);
