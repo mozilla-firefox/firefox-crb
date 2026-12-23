@@ -308,6 +308,11 @@ add_task(async function test_expand_on_hover_pinned_tab_close_button() {
     BrowserTestUtils.isVisible(unpinnedTab.closeButton),
     "The hovered unpinned tab is showing the close button."
   );
+  is(
+    window.getComputedStyle(unpinnedTab.closeButton).position,
+    "absolute",
+    "The hovered unpinned tab is showing the floating close button."
+  );
   window.windowUtils.disableNonTestMouseEvents(false);
 
   await mouseOutSidebarToCollapse();
