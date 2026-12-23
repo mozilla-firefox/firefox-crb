@@ -4,22 +4,14 @@
 
 package org.mozilla.focus.activity.robots
 
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.ViewMatchers.hasSibling
-import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
-import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.uiautomator.UiObject
 import androidx.test.uiautomator.UiSelector
-import org.hamcrest.Matchers.allOf
-import org.hamcrest.Matchers.containsString
 import org.junit.Assert.assertTrue
-import org.mozilla.focus.R
 import org.mozilla.focus.helpers.TestHelper.mDevice
 import org.mozilla.focus.helpers.TestHelper.packageName
 import org.mozilla.focus.helpers.TestHelper.waitingTime
 import org.mozilla.focus.helpers.TestHelper.waitingTimeShort
+import org.mozilla.focus.session.ui.TabsPopupTestTags
 
 class TabsTrayRobot {
     fun verifyTabsOrder(vararg tabTitle: String) {
@@ -28,8 +20,8 @@ class TabsTrayRobot {
                 mDevice
                     .findObject(
                         UiSelector()
-                            .resourceId("$packageName:id/session_item")
-                            .index(tab)
+                            .resourceId(TabsPopupTestTags.SESSION_ITEM)
+                            .instance(tab)
                             .childSelector(UiSelector().textContains(tabTitle[tab]))
                     )
                     .waitForExists(waitingTime)
@@ -37,26 +29,28 @@ class TabsTrayRobot {
         }
     }
 
-    fun verifyCloseTabButton(tabTitle: String) = closeTabButton(tabTitle).check(matches(isDisplayed()))
+    fun verifyCloseTabButton(tabTitle: String) = assertTrue(closeTabButton(tabTitle).waitForExists(waitingTime))
 
     fun verifyTheAddNewTabButtonIsDisplayed() {
-        addNewTabButton().check(matches(isDisplayed()))
+        assertTrue(addNewTabButton().waitForExists(waitingTime))
     }
 
     fun verifyTheCloseOtherTabsButtonIsDisplayed() {
-        onView(withText("Close other tabs")).check(matches(isDisplayed()))
+        assertTrue(
+            mDevice.findObject(UiSelector().resourceId(TabsPopupTestTags.CLOSE_OTHER_TABS)).waitForExists(waitingTime)
+        )
     }
 
     class Transition {
         fun selectTab(tabTitle: String, interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            onView(withText(containsString(tabTitle))).perform(click())
+            tabTitle(tabTitle).also { it.waitForExists(waitingTime) }.click()
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
         }
 
         fun closeTab(tabTitle: String, interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            closeTabButton(tabTitle).perform(click())
+            closeTabButton(tabTitle).click()
             // waiting for the tab to be completely gone before trying other actions on the toolbar
             mDevice
                 .findObject(
@@ -69,7 +63,7 @@ class TabsTrayRobot {
         }
 
         fun clickTheAddNewTabButton(interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            addNewTabButton().perform(click())
+            addNewTabButton().also { it.waitForExists(waitingTime) }.click()
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
@@ -77,12 +71,15 @@ class TabsTrayRobot {
     }
 }
 
-private fun closeTabButton(tabTitle: String) =
-    onView(
-        allOf(
-            withId(R.id.close_button),
-            hasSibling(withText(containsString(tabTitle))),
-        )
+private fun tabTitle(tabTitle: String): UiObject =
+    mDevice.findObject(
+        UiSelector().resourceId(TabsPopupTestTags.SESSION_ITEM).childSelector(UiSelector().textContains(tabTitle))
     )
 
-private fun addNewTabButton() = onView(withText("Add new tab"))
+private fun closeTabButton(tabTitle: String): UiObject {
+    val title = tabTitle(tabTitle)
+    title.waitForExists(waitingTime)
+    return title.getFromParent(UiSelector().resourceId(TabsPopupTestTags.CLOSE_BUTTON))
+}
+
+private fun addNewTabButton(): UiObject = mDevice.findObject(UiSelector().resourceId(TabsPopupTestTags.ADD_NEW_TAB))
