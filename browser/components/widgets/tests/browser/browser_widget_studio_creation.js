@@ -680,6 +680,53 @@ add_task(async function test_composer_error() {
   SidebarController.hide();
 });
 
+add_task(async function test_composer_paste_over_limit() {
+  let calls = createSpy.callCount;
+  let panel = await openWidgetsSidebar();
+  try {
+    await waitForComposerFocus(panel);
+    let { composer } = panel;
+    is(composer.value, "", "Composer empty");
+    ok(!composer.submitDisabled, "Submit enabled");
+
+    let text = "a".repeat(2500);
+    await SimpleTest.promiseClipboardChange(text, () =>
+      SpecialPowers.clipboardCopyString(text)
+    );
+    EventUtils.synthesizeKey("v", { accelKey: true }, panel.documentGlobal);
+    await TestUtils.waitForCondition(
+      () => !!composer.value,
+      "Paste reached the composer"
+    );
+    await composer.updateComplete;
+    let root = composer.shadowRoot;
+    let textarea = root.querySelector("textarea");
+    is(composer.value, text, "Composer holds the pasted text");
+    is(textarea.value, text, "Textarea holds the pasted text");
+    ok(root.querySelector(".counter-icon"), "Counter icon shown");
+    ok(!root.querySelector("widget-error-message"), "No error message");
+    ok(root.querySelector(".submit").disabled, "Submit disabled");
+    is(createSpy.callCount, calls, "Nothing created");
+
+    EventUtils.synthesizeKey("KEY_Enter", {}, panel.documentGlobal);
+    await panel.updateComplete;
+    is(createSpy.callCount, calls, "Enter creates nothing");
+    is(panel.composer, composer, "Composer kept");
+    is(composer.value, text, "Prompt kept");
+
+    textarea.value = "a".repeat(2000);
+    textarea.dispatchEvent(new panel.documentGlobal.Event("input"));
+    await composer.updateComplete;
+    ok(!root.querySelector(".counter-icon"), "Counter icon hidden");
+    ok(!root.querySelector(".submit").disabled, "Submit enabled");
+  } finally {
+    panel.composer?.focus();
+    EventUtils.synthesizeKey("a", { accelKey: true }, panel.documentGlobal);
+    EventUtils.synthesizeKey("KEY_Backspace", {}, panel.documentGlobal);
+    SidebarController.hide();
+  }
+});
+
 add_task(async function test_failed_install() {
   await SpecialPowers.pushPrefEnv({ set: [[PROVIDER_PREF, false]] });
   let panel = await openWidgetsSidebar();
