@@ -77,6 +77,13 @@ TEST(TimeUnit, Base)
     EXPECT_EQ(a.mBase, 1000000);
   }
   {
+    TimeUnit a = TimeUnit::FromMilliseconds(100);
+    EXPECT_EQ(a.mTicks.value(), 100);
+    EXPECT_EQ(a.mBase, 1000);
+    EXPECT_EQ(a, TimeUnit::FromMicroseconds(100000));
+    EXPECT_EQ(a.ToMicroseconds(), 100000);
+  }
+  {
     TimeUnit a = TimeUnit::FromSeconds(6.0);
     EXPECT_EQ(a.mTicks.value(), 6000000);
     EXPECT_EQ(a.mBase, 1000000);

@@ -1465,7 +1465,40 @@ void ExternalEngineStateMachine::RecoverFromHardwareReset() {
     LOG("In the recover state already");
     return;
   }
+  if (mState.IsShutdownEngine() || mHasFatalError) {
+    LOG("Ignore the hardware context reset after shutdown or a fatal error");
+    return;
+  }
   mRecoveryAttempts++;
+  // Give up when playback did not progress between two resets while playing,
+  // as Chromium does. A paused engine cannot advance, so it gets a few
+  // attempts.
+  constexpr uint32_t kMaxRecoveryCountWithoutProgress = 3;
+  // Resets that are far apart in time are unrelated, so only a reset soon after
+  // the last recovery counts toward the limit.
+  const auto kRecoveryWindow = TimeDuration::FromSeconds(30);
+  const TimeStamp now = TimeStamp::Now();
+  const bool isFarFromLastRecovery =
+      !mLastRecoveryTime.IsNull() && now - mLastRecoveryTime > kRecoveryWindow;
+  mLastRecoveryTime = now;
+  if (isFarFromLastRecovery || HasPlaybackProgressSinceLastRecovery()) {
+    mRecoveryCountWithoutProgress = 0;
+  } else if (mPlayState == MediaDecoder::PLAY_STATE_PLAYING ||
+             mRecoveryCountWithoutProgress >=
+                 kMaxRecoveryCountWithoutProgress) {
+    LOG("Hardware context reset repeated without playback progress (pos={}), "
+        "give up recovering",
+        mCurrentPosition.Ref().ToMicroseconds());
+    Maybe<int32_t> platformError = mHardwareResetError;
+    ReportRecoveryTelemetry(false);
+    DecodeError(
+        MediaResult(NS_ERROR_DOM_MEDIA_DECODE_ERR,
+                    "Hardware context reset repeated without playback progress",
+                    platformError));
+    return;
+  }
+  mPositionAtLastRecovery = Some(mCurrentPosition.Ref());
+  mRecoveryCountWithoutProgress++;
   if (IsBeingProfiledOrLogEnabled()) {
     nsPrintfCString msg(
         "Hardware context reset, recovering engine (pos=%" PRId64 ")",
@@ -1510,6 +1543,22 @@ void ExternalEngineStateMachine::UpdateSecondaryVideoContainer() {
   LOG("UpdateSecondaryVideoContainer={}",
       fmt::ptr(mSecondaryVideoContainer.Ref().get()));
   mOnSecondaryVideoContainerInstalled.Notify(mSecondaryVideoContainer.Ref());
+}
+
+bool ExternalEngineStateMachine::HasPlaybackProgressSinceLastRecovery() const {
+  AssertOnTaskQueue();
+  if (!mPositionAtLastRecovery) {
+    return true;
+  }
+  // Follows Chromium, which gives up when media time did not move enough
+  // between two resets:
+  // https://github.com/chromium/chromium/blob/c2ec87afba405f7a54c51bbf50a47a83ae30e425/third_party/blink/renderer/platform/media/web_media_player_impl.cc#L408-L413
+  // Unlike Chromium, a move back, from a seek or a loop, also counts as
+  // progress.
+  constexpr auto kMinProgress = media::TimeUnit::FromMilliseconds(100);
+  const media::TimeUnit position = mCurrentPosition.Ref();
+  const media::TimeUnit last = *mPositionAtLastRecovery;
+  return (position > last ? position - last : last - position) > kMinProgress;
 }
 
 RefPtr<SetCDMPromise> ExternalEngineStateMachine::SetCDMProxy(
