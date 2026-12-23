@@ -3,65 +3,48 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 use crash_helper_client::report_external_exception;
-use ini::Ini;
-use libc::time;
-use serde::Serialize;
-use serde_json::ser::to_writer;
-use std::convert::TryInto;
-use std::ffi::{c_void, OsString};
-use std::fs::{DirBuilder, File};
-use std::io::{BufRead, BufReader, Write};
-use std::mem::{size_of, zeroed};
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::os::windows::io::{
-    AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle, RawHandle,
+use crash_helper_common::{get_last_error, Pid};
+use std::{
+    convert::TryInto,
+    ffi::c_void,
+    mem::{size_of, zeroed},
+    os::windows::io::{
+        AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle, RawHandle,
+    },
+    ptr::null_mut,
 };
-use std::path::{Path, PathBuf};
-use std::ptr::{null, null_mut};
-use std::slice::from_raw_parts;
-use uuid::Uuid;
-use windows_sys::core::{BOOL, HRESULT, PWSTR};
-use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation};
-use windows_sys::Win32::Foundation::WIN32_ERROR;
-use windows_sys::Win32::{
-    Foundation::{
-        CloseHandle, GetLastError, SetLastError, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS,
-        EXCEPTION_BREAKPOINT, E_UNEXPECTED, FALSE, FILETIME, HANDLE, HWND, LPARAM, MAX_PATH,
-        STATUS_SUCCESS, S_OK, TRUE,
+use windows_sys::{
+    core::{BOOL, HRESULT, PWSTR},
+    Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation},
+    Win32::{
+        Foundation::{
+            SetLastError, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, E_UNEXPECTED, FALSE, HANDLE,
+            STATUS_SUCCESS, S_OK, TRUE, WIN32_ERROR,
+        },
+        Security::{
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, IsTokenRestricted,
+            TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+        },
+        System::{
+            ErrorReporting::WER_RUNTIME_EXCEPTION_INFORMATION,
+            SystemServices::SECURITY_MANDATORY_MEDIUM_RID,
+            Threading::{
+                GetProcessId, OpenProcess, OpenProcessToken, TerminateProcess, PROCESS_ALL_ACCESS,
+                PROCESS_BASIC_INFORMATION,
+            },
+        },
     },
-    Security::{
-        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, IsTokenRestricted,
-        TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
-    },
-    System::Com::CoTaskMemFree,
-    System::Diagnostics::Debug::{
-        GetThreadContext, MiniDumpWithFullMemoryInfo, MiniDumpWithIndirectlyReferencedMemory,
-        MiniDumpWithProcessThreadData, MiniDumpWithUnloadedModules, MiniDumpWriteDump,
-        EXCEPTION_POINTERS, MINIDUMP_EXCEPTION_INFORMATION, MINIDUMP_TYPE,
-    },
-    System::ErrorReporting::WER_RUNTIME_EXCEPTION_INFORMATION,
-    System::ProcessStatus::K32GetModuleFileNameExW,
-    System::SystemInformation::{
-        VerSetConditionMask, VerifyVersionInfoW, OSVERSIONINFOEXW, VER_MAJORVERSION,
-        VER_MINORVERSION, VER_SERVICEPACKMAJOR, VER_SERVICEPACKMINOR,
-    },
-    System::SystemServices::{SECURITY_MANDATORY_MEDIUM_RID, VER_GREATER_EQUAL},
-    System::Threading::{
-        CreateProcessW, GetProcessId, GetProcessTimes, GetThreadId, OpenProcess, OpenProcessToken,
-        OpenThread, TerminateProcess, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT,
-        NORMAL_PRIORITY_CLASS, PROCESS_ALL_ACCESS, PROCESS_BASIC_INFORMATION, PROCESS_INFORMATION,
-        STARTUPINFOW, THREAD_GET_CONTEXT,
-    },
-    UI::Shell::{FOLDERID_RoamingAppData, SHGetKnownFolderPath},
-    UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsHungAppWindow},
 };
 
+#[allow(clippy::upper_case_acronyms)]
 type DWORD = u32;
+#[allow(clippy::upper_case_acronyms)]
 type ULONG = u32;
-type DWORDLONG = u64;
-type LPVOID = *mut c_void;
-type PVOID = LPVOID;
+#[allow(clippy::upper_case_acronyms)]
+type PVOID = *mut c_void;
+#[allow(clippy::upper_case_acronyms)]
 type PBOOL = *mut BOOL;
+#[allow(clippy::upper_case_acronyms)]
 type PDWORD = *mut DWORD;
 #[allow(non_camel_case_types)]
 type PWER_RUNTIME_EXCEPTION_INFORMATION = *mut WER_RUNTIME_EXCEPTION_INFORMATION;
@@ -142,107 +125,37 @@ fn out_of_process_exception_event_callback(
     exception_information: PWER_RUNTIME_EXCEPTION_INFORMATION,
 ) -> Result<()> {
     // SAFETY: `exception_information` is guaranteed to point to an object of
-    // type `WER_RUNTIME_EXCEPTION_INFORMATION`.
+    // type `WER_RUNTIME_EXCEPTION_INFORMATION` and is alive for the entire
+    // duration of this function call.
     let exception_information = unsafe { &mut *exception_information };
+
     // SAFETY: The `hProcess` field is guaranteed to be a valid process handle
     let process =
         unsafe { BorrowedHandle::borrow_raw(exception_information.hProcess as RawHandle) };
-    let is_fatal = exception_information.bIsFatal.to_bool();
-    let mut is_ui_hang = false;
-    if !is_fatal {
-        'hang: {
-            // Check whether this error is a hang. A hang always results in an EXCEPTION_BREAKPOINT.
-            // Hangs may have an hThread/context that is unrelated to the hanging thread, so we get
-            // it by searching for process windows that are hung.
-            if exception_information.exceptionRecord.ExceptionCode == EXCEPTION_BREAKPOINT {
-                if let Ok(thread_id) = find_hung_window_thread(process) {
-                    // SAFETY: This is always safe to call.
-                    //
-                    // In the case of a hang, change the crashing thread to be the one that created
-                    // the hung window.
-                    //
-                    // This is all best-effort, so don't return errors (just fall through to the
-                    // Ok return).
-                    let thread_handle = unsafe { OpenThread(THREAD_GET_CONTEXT, FALSE, thread_id) };
-                    // SAFETY: `thread_handle` is guaranteed to be valid and the
-                    // `context` parameter points to an object on the stack.
-                    if !thread_handle.is_null()
-                        && unsafe {
-                            GetThreadContext(thread_handle, &mut exception_information.context)
-                        }
-                        .to_bool()
-                    {
-                        exception_information.hThread = thread_handle;
-                        break 'hang;
-                    }
-                }
-            }
 
-            // A non-fatal but non-hang exception should not do anything else.
-            return Ok(());
-        }
-        is_ui_hang = true;
+    if exception_information.bIsFatal == FALSE {
+        // We do not report non-fatal events, though we might in the future.
+        // We suspect these should be mostly hangs.
+        return Err(());
     }
 
     let process_type: u32 = (context as usize).try_into().map_err(|_| ())?;
-    if process_type == MAIN_PROCESS_TYPE {
+    let parent_pid = if process_type == MAIN_PROCESS_TYPE {
         match is_sandboxed_process(process) {
-            Ok(false) => {
-                let application_info = ApplicationInformation::from_process(process)?;
-                let startup_time = get_startup_time(process)?;
-                let crash_report = CrashReport::new(&application_info, startup_time, is_ui_hang);
-                crash_report.write_minidump(exception_information)?;
-
-                handle_main_process_crash(crash_report, &application_info)
-            }
+            Ok(false) => get_process_id(process)?,
             _ => {
                 // The parent process should never be sandboxed, bail out so the
                 // process which is impersonating it gets killed right away. Also
                 // bail out if is_sandboxed_process() failed while checking.
-                Ok(())
+                return Ok(());
             }
         }
     } else {
-        handle_child_process_crash(exception_information)
-    }
-}
-
-/// Find whether the given process has a hung window, and return the thread id related to the
-/// window.
-fn find_hung_window_thread(process: BorrowedHandle) -> Result<DWORD> {
-    let process_id = get_process_id(process)?;
-
-    struct WindowSearch {
-        process_id: DWORD,
-        ui_thread_id: Option<DWORD>,
-    }
-
-    let mut search = WindowSearch {
-        process_id,
-        ui_thread_id: None,
+        let parent_process = get_parent_process(process)?;
+        get_process_id(parent_process.as_handle())?
     };
 
-    unsafe extern "system" fn enum_window_callback(wnd: HWND, data: LPARAM) -> BOOL {
-        let data = &mut *(data as *mut WindowSearch);
-        let mut window_proc_id = DWORD::default();
-        let thread_id = GetWindowThreadProcessId(wnd, &mut window_proc_id);
-        if thread_id != 0 && window_proc_id == data.process_id && IsHungAppWindow(wnd).to_bool() {
-            data.ui_thread_id = Some(thread_id);
-            FALSE
-        } else {
-            TRUE
-        }
-    }
-
-    // SAFETY: All the pointers going into this call point to stack-allocated
-    // variables and `enum_window_callback` is guaranteed to be a valid
-    // function pointer
-    //
-    // Disregard the return value, we are trying for best-effort service (it's okay if ui_thread_id
-    // is never set).
-    unsafe { EnumWindows(Some(enum_window_callback), &mut search as *mut _ as LPARAM) };
-
-    search.ui_thread_id.ok_or(())
+    handle_process_crash(exception_information, parent_pid)
 }
 
 fn get_parent_process(process: BorrowedHandle) -> Result<OwnedHandle> {
@@ -250,20 +163,9 @@ fn get_parent_process(process: BorrowedHandle) -> Result<OwnedHandle> {
     get_process_handle(pbi.InheritedFromUniqueProcessId as u32)
 }
 
-fn handle_main_process_crash(
-    crash_report: CrashReport,
-    application_information: &ApplicationInformation,
-) -> Result<()> {
-    crash_report.write_extra_file()?;
-    crash_report.write_event_file()?;
-
-    launch_crash_reporter_client(&application_information.install_path, &crash_report);
-
-    Ok(())
-}
-
-fn handle_child_process_crash(
+fn handle_process_crash(
     exception_information: PWER_RUNTIME_EXCEPTION_INFORMATION,
+    parent_pid: Pid,
 ) -> Result<()> {
     // SAFETY: The `hProcess` field is guaranteed to contain a valid handle.
     let process =
@@ -271,8 +173,6 @@ fn handle_child_process_crash(
     // SAFETY: The `hThread` field is guaranteed to contain a valid handle
     let thread =
         unsafe { BorrowedHandle::borrow_raw((*exception_information).hThread as RawHandle) };
-    let parent_process = get_parent_process(process)?;
-    let parent_pid = get_process_id(parent_process.as_handle())?;
 
     // SAFETY: All the pointers going into this function are guaranteed to be
     // valid and will only be read from.
@@ -287,37 +187,6 @@ fn handle_child_process_crash(
     }
 
     Ok(())
-}
-
-fn get_startup_time(process: BorrowedHandle) -> Result<u64> {
-    const ZERO_FILETIME: FILETIME = FILETIME {
-        dwLowDateTime: 0,
-        dwHighDateTime: 0,
-    };
-    let mut create_time: FILETIME = ZERO_FILETIME;
-    let mut exit_time: FILETIME = ZERO_FILETIME;
-    let mut kernel_time: FILETIME = ZERO_FILETIME;
-    let mut user_time: FILETIME = ZERO_FILETIME;
-
-    // SAFETY: All the pointers going into this call point to stack-allocated
-    // variables and `process` is guaranteed to be a valid handle.
-    unsafe {
-        if GetProcessTimes(
-            process.as_raw_handle() as HANDLE,
-            &mut create_time as *mut _,
-            &mut exit_time as *mut _,
-            &mut kernel_time as *mut _,
-            &mut user_time as *mut _,
-        ) == 0
-        {
-            return Err(());
-        }
-    }
-    let start_time_in_ticks =
-        ((create_time.dwHighDateTime as u64) << 32) + create_time.dwLowDateTime as u64;
-    let windows_tick: u64 = 10000000;
-    let sec_to_unix_epoch = 11644473600;
-    Ok((start_time_in_ticks / windows_tick) - sec_to_unix_epoch)
 }
 
 fn get_process_id(process: BorrowedHandle) -> Result<DWORD> {
@@ -336,428 +205,6 @@ fn get_process_handle(pid: DWORD) -> Result<OwnedHandle> {
         Ok(unsafe { OwnedHandle::from_raw_handle(handle as RawHandle) })
     } else {
         Err(())
-    }
-}
-
-fn launch_crash_reporter_client(install_path: &Path, crash_report: &CrashReport) {
-    // Prepare the command line
-    let client_path = install_path.join("crashreporter.exe");
-
-    let mut cmd_line = OsString::from("\"");
-    cmd_line.push(client_path);
-    cmd_line.push("\" \"");
-    cmd_line.push(crash_report.get_minidump_path());
-    cmd_line.push("\"\0");
-    let mut cmd_line: Vec<u16> = cmd_line.encode_wide().collect();
-
-    // SAFETY: A zero-initialized `PROCESS_INFORMATION` structure is valid.
-    let mut pi = unsafe { zeroed::<PROCESS_INFORMATION>() };
-    let si = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>().try_into().unwrap(),
-        // SAFETY: A zero-initialized `STARTUPINFOW` structure is valid.
-        ..unsafe { zeroed() }
-    };
-
-    // SAFETY: `cmd_line` is guaranteed to point to a valid command-line
-    // buffer which will be kept alive for the duration of the call.
-    // `si` and `pi` point to stack-allocated objects. After a successful
-    // call `pi.hProcess and pi.hThread` are guaranteed to contain valid
-    // handles.
-    unsafe {
-        if CreateProcessW(
-            null_mut(),
-            cmd_line.as_mut_ptr(),
-            null_mut(),
-            null_mut(),
-            FALSE,
-            NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-            null_mut(),
-            null_mut(),
-            &si,
-            &mut pi,
-        ) != 0
-        {
-            CloseHandle(pi.hProcess);
-            CloseHandle(pi.hThread);
-        }
-    }
-}
-
-#[derive(Debug)]
-struct ApplicationData {
-    vendor: Option<String>,
-    name: String,
-    version: String,
-    build_id: String,
-    product_id: String,
-    server_url: String,
-}
-
-impl ApplicationData {
-    fn load_from_disk(install_path: &Path) -> Result<ApplicationData> {
-        let ini_path = ApplicationData::get_path(install_path);
-        let conf = Ini::load_from_file(ini_path).map_err(|_e| ())?;
-
-        // Parse the "App" section
-        let app_section = conf.section(Some("App")).ok_or(())?;
-        let vendor = app_section.get("Vendor").map(|s| s.to_owned());
-        let name = app_section.get("Name").ok_or(())?.to_owned();
-        let version = app_section.get("Version").ok_or(())?.to_owned();
-        let build_id = app_section.get("BuildID").ok_or(())?.to_owned();
-        let product_id = app_section.get("ID").ok_or(())?.to_owned();
-
-        // Parse the "Crash Reporter" section
-        let crash_reporter_section = conf.section(Some("Crash Reporter")).ok_or(())?;
-        let server_url = crash_reporter_section
-            .get("ServerURL")
-            .ok_or(())?
-            .to_owned();
-
-        Ok(ApplicationData {
-            vendor,
-            name,
-            version,
-            build_id,
-            product_id,
-            server_url,
-        })
-    }
-
-    fn get_path(install_path: &Path) -> PathBuf {
-        install_path.join("application.ini")
-    }
-}
-
-#[derive(Serialize)]
-#[allow(non_snake_case)]
-struct Annotations {
-    BuildID: String,
-    CrashTime: String,
-    InstallTime: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    Hang: Option<String>,
-    ProductID: String,
-    ProductName: String,
-    ReleaseChannel: String,
-    ServerURL: String,
-    StartupTime: String,
-    UptimeTS: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    Vendor: Option<String>,
-    Version: String,
-    WindowsErrorReporting: String,
-}
-
-impl Annotations {
-    fn from_application_data(
-        application_data: &ApplicationData,
-        release_channel: String,
-        install_time: u64,
-        crash_time: u64,
-        startup_time: u64,
-        ui_hang: bool,
-    ) -> Annotations {
-        Annotations {
-            BuildID: application_data.build_id.clone(),
-            CrashTime: crash_time.to_string(),
-            InstallTime: install_time.to_string(),
-            Hang: ui_hang.then(|| "ui".to_string()),
-            ProductID: application_data.product_id.clone(),
-            ProductName: application_data.name.clone(),
-            ReleaseChannel: release_channel,
-            ServerURL: application_data.server_url.clone(),
-            StartupTime: startup_time.to_string(),
-            UptimeTS: (crash_time - startup_time).to_string() + ".0",
-            Vendor: application_data.vendor.clone(),
-            Version: application_data.version.clone(),
-            WindowsErrorReporting: "1".to_string(),
-        }
-    }
-}
-
-/// Encapsulates the information about the application that crashed. This includes the install path as well as version information
-struct ApplicationInformation {
-    install_path: PathBuf,
-    application_data: ApplicationData,
-    release_channel: String,
-    crash_reports_dir: PathBuf,
-    install_time: u64,
-}
-
-impl ApplicationInformation {
-    fn from_process(process: BorrowedHandle) -> Result<ApplicationInformation> {
-        let exe_path = ApplicationInformation::get_application_path(process)?;
-        let install_path = exe_path.parent().ok_or(())?.to_path_buf();
-        let application_data = ApplicationData::load_from_disk(install_path.as_ref())?;
-        let release_channel = ApplicationInformation::get_release_channel(install_path.as_ref())?;
-        let crash_reports_dir = ApplicationInformation::get_crash_reports_dir(&application_data)?;
-        let install_time =
-            crash_helper_common::ApplicationInfo::compute_install_time(Some(exe_path)).unwrap_or(0);
-
-        Ok(ApplicationInformation {
-            install_path,
-            application_data,
-            release_channel,
-            crash_reports_dir,
-            install_time,
-        })
-    }
-
-    fn get_application_path(process: BorrowedHandle) -> Result<PathBuf> {
-        let mut path: [u16; MAX_PATH as usize + 1] = [0; MAX_PATH as usize + 1];
-        // SAFETY: The `process` handle is guaranteed to be valid and the
-        // `path` pointer is allocated on the stack just above.
-        unsafe {
-            let res = K32GetModuleFileNameExW(
-                process.as_raw_handle() as HANDLE,
-                std::ptr::null_mut(),
-                path.as_mut_ptr(),
-                (MAX_PATH + 1) as DWORD,
-            );
-
-            if res == 0 {
-                return Err(());
-            }
-
-            let application_path = PathBuf::from(OsString::from_wide(&path[0..res as usize]));
-            Ok(application_path)
-        }
-    }
-
-    fn get_release_channel(install_path: &Path) -> Result<String> {
-        let channel_prefs =
-            File::open(install_path.join("defaults/pref/channel-prefs.js")).map_err(|_e| ())?;
-        let lines = BufReader::new(channel_prefs).lines();
-        let line = lines
-            .filter_map(std::result::Result::ok)
-            .find(|line| line.contains("app.update.channel"))
-            .ok_or(())?;
-        line.split("\"").nth(3).map(|s| s.to_string()).ok_or(())
-    }
-
-    fn get_crash_reports_dir(application_data: &ApplicationData) -> Result<PathBuf> {
-        let mut psz_path: PWSTR = null_mut();
-        // SAFETY: `psz_path` points to a stack-allocated variable.
-        unsafe {
-            let res = SHGetKnownFolderPath(
-                &FOLDERID_RoamingAppData as *const _,
-                0,
-                std::ptr::null_mut(),
-                &mut psz_path as *mut _,
-            );
-
-            if res == S_OK {
-                let mut len = 0;
-                while psz_path.offset(len).read() != 0 {
-                    len += 1;
-                }
-                let str = OsString::from_wide(from_raw_parts(psz_path, len as usize));
-                CoTaskMemFree(psz_path as _);
-                let mut path = PathBuf::from(str);
-                if let Some(vendor) = &application_data.vendor {
-                    path.push(vendor);
-                }
-                path.push(&application_data.name);
-                path.push("Crash Reports");
-                Ok(path)
-            } else {
-                Err(())
-            }
-        }
-    }
-}
-
-struct CrashReport {
-    uuid: String,
-    crash_reports_path: PathBuf,
-    release_channel: String,
-    annotations: Annotations,
-    crash_time: u64,
-}
-
-impl CrashReport {
-    fn new(
-        application_information: &ApplicationInformation,
-        startup_time: u64,
-        ui_hang: bool,
-    ) -> CrashReport {
-        let uuid = Uuid::new_v4()
-            .as_hyphenated()
-            .encode_lower(&mut Uuid::encode_buffer())
-            .to_owned();
-        let crash_reports_path = application_information.crash_reports_dir.clone();
-        // SAFETY: calling `time()` is always safe.
-        let crash_time: u64 = unsafe { time(null_mut()) as u64 };
-        let annotations = Annotations::from_application_data(
-            &application_information.application_data,
-            application_information.release_channel.clone(),
-            application_information.install_time,
-            crash_time,
-            startup_time,
-            ui_hang,
-        );
-        CrashReport {
-            uuid,
-            crash_reports_path,
-            release_channel: application_information.release_channel.clone(),
-            annotations,
-            crash_time,
-        }
-    }
-
-    fn is_nightly(&self) -> bool {
-        self.release_channel == "nightly" || self.release_channel == "default"
-    }
-
-    fn get_minidump_type(&self) -> MINIDUMP_TYPE {
-        let mut minidump_type = MiniDumpWithFullMemoryInfo | MiniDumpWithUnloadedModules;
-        if self.is_nightly() {
-            // This is Nightly only because this doubles the size of minidumps based
-            // on the experimental data.
-            minidump_type |= MiniDumpWithProcessThreadData;
-
-            // dbghelp.dll on Win7 can't handle overlapping memory regions so we only
-            // enable this feature on Win8 or later.
-            if is_windows8_or_later() {
-                // This allows us to examine heap objects referenced from stack objects
-                // at the cost of further doubling the size of minidumps.
-                minidump_type |= MiniDumpWithIndirectlyReferencedMemory
-            }
-        }
-        minidump_type
-    }
-
-    fn get_pending_path(&self) -> PathBuf {
-        self.crash_reports_path.join("pending")
-    }
-
-    fn get_events_path(&self) -> PathBuf {
-        self.crash_reports_path.join("events")
-    }
-
-    fn get_minidump_path(&self) -> PathBuf {
-        self.get_pending_path().join(self.uuid.to_string() + ".dmp")
-    }
-
-    fn get_extra_file_path(&self) -> PathBuf {
-        self.get_pending_path()
-            .join(self.uuid.to_string() + ".extra")
-    }
-
-    fn get_event_file_path(&self) -> PathBuf {
-        self.get_events_path().join(&self.uuid)
-    }
-
-    fn write_minidump(
-        &self,
-        exception_information: PWER_RUNTIME_EXCEPTION_INFORMATION,
-    ) -> Result<()> {
-        // Make sure that the target directory is present
-        DirBuilder::new()
-            .recursive(true)
-            .create(self.get_pending_path())
-            .map_err(|_e| ())?;
-
-        let minidump_path = self.get_minidump_path();
-        let minidump_file = File::create(minidump_path).map_err(|_e| ())?;
-        let minidump_type: MINIDUMP_TYPE = self.get_minidump_type();
-        // SAFETY: The `hProcess` field is guaranteed to contain a valid handle.
-        let process =
-            unsafe { BorrowedHandle::borrow_raw((*exception_information).hProcess as RawHandle) };
-
-        // SAFETY: We control all the pointers going into the
-        // `MiniDumpWriteDump()` call and all the handles involved are also
-        // guaranteed to be valid.
-        unsafe {
-            let mut exception_pointers = EXCEPTION_POINTERS {
-                ExceptionRecord: &mut ((*exception_information).exceptionRecord),
-                ContextRecord: &mut ((*exception_information).context),
-            };
-
-            let exception = MINIDUMP_EXCEPTION_INFORMATION {
-                ThreadId: GetThreadId((*exception_information).hThread),
-                ExceptionPointers: &mut exception_pointers,
-                ClientPointers: FALSE,
-            };
-
-            MiniDumpWriteDump(
-                process.as_raw_handle() as HANDLE,
-                get_process_id(process)?,
-                minidump_file.as_raw_handle() as _,
-                minidump_type,
-                &exception,
-                /* userStream */ null(),
-                /* callback */ null(),
-            )
-            .success()
-        }
-    }
-
-    fn write_extra_file(&self) -> Result<()> {
-        let extra_file = File::create(self.get_extra_file_path()).map_err(|_e| ())?;
-        to_writer(extra_file, &self.annotations).map_err(|_e| ())
-    }
-
-    fn write_event_file(&self) -> Result<()> {
-        // Make that the target directory is present
-        DirBuilder::new()
-            .recursive(true)
-            .create(self.get_events_path())
-            .map_err(|_e| ())?;
-
-        let mut event_file = File::create(self.get_event_file_path()).map_err(|_e| ())?;
-        writeln!(event_file, "crash.main.3").map_err(|_e| ())?;
-        writeln!(event_file, "{}", self.crash_time).map_err(|_e| ())?;
-        writeln!(event_file, "{}", self.uuid).map_err(|_e| ())?;
-        to_writer(event_file, &self.annotations).map_err(|_e| ())
-    }
-}
-
-fn is_windows8_or_later() -> bool {
-    let mut info = OSVERSIONINFOEXW {
-        dwOSVersionInfoSize: size_of::<OSVERSIONINFOEXW>().try_into().unwrap(),
-        dwMajorVersion: 6,
-        dwMinorVersion: 2,
-        // SAFETY: Zero-initialized fields are fine.
-        ..unsafe { zeroed() }
-    };
-
-    // SAFETY: The pointer going into the `VerifyVersionInfoW()` call points
-    // to a stack-allocated variable.
-    unsafe {
-        let mut mask: DWORDLONG = 0;
-        let ge: u8 = VER_GREATER_EQUAL.try_into().unwrap();
-        mask = VerSetConditionMask(mask, VER_MAJORVERSION, ge);
-        mask = VerSetConditionMask(mask, VER_MINORVERSION, ge);
-        mask = VerSetConditionMask(mask, VER_SERVICEPACKMAJOR, ge);
-        mask = VerSetConditionMask(mask, VER_SERVICEPACKMINOR, ge);
-
-        VerifyVersionInfoW(
-            &mut info,
-            VER_MAJORVERSION | VER_MINORVERSION | VER_SERVICEPACKMAJOR | VER_SERVICEPACKMINOR,
-            mask,
-        )
-        .to_bool()
-    }
-}
-
-trait WinBool: Sized {
-    fn to_bool(self) -> bool;
-    fn if_true<T>(self, value: T) -> Result<T> {
-        if self.to_bool() {
-            Ok(value)
-        } else {
-            Err(())
-        }
-    }
-    fn success(self) -> Result<()> {
-        self.if_true(())
-    }
-}
-
-impl WinBool for BOOL {
-    fn to_bool(self) -> bool {
-        !matches!(self, FALSE)
     }
 }
 
@@ -836,7 +283,6 @@ fn is_sandboxed_process(process: BorrowedHandle) -> Result<bool> {
             &mut buffer_size as *mut _,
         )
     };
-
     if res != TRUE {
         return Err(());
     }
@@ -856,11 +302,6 @@ fn is_sandboxed_process(process: BorrowedHandle) -> Result<bool> {
     let integrity_level = unsafe { *GetSidSubAuthority(sid, sid_subauthority_count.into()) };
 
     Ok((integrity_level < SECURITY_MANDATORY_MEDIUM_RID as u32) || is_restricted)
-}
-
-fn get_last_error() -> WIN32_ERROR {
-    // SAFETY: This is always safe to call
-    unsafe { GetLastError() }
 }
 
 fn set_last_error(error: WIN32_ERROR) {
