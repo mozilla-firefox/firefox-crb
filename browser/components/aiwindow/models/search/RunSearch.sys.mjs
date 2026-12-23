@@ -253,9 +253,7 @@ export class RunSearch {
     try {
       const result = await pageExtractor.getText({
         sufficientLength: RunSearch.MAX_CHARACTERS,
-        cleanWhitespace: true,
-        removeBoilerplate: false,
-        sourceUrl: browser.currentURI?.spec,
+        keepBoilerplate: true,
       });
       if (!result) {
         return "No content could be extracted from the search results page.";

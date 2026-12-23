@@ -35,7 +35,6 @@ add_task(async function test_dom_extractor_reader_mode() {
 
   /** @type {GetTextOptions} */
   const forceBoilerplateRemoval = {
-    removeBoilerplate: true,
     _forceRemoveBoilerplate: true,
   };
 
@@ -47,7 +46,7 @@ add_task(async function test_dom_extractor_reader_mode() {
 
   is(
     normalizeWhitespace(
-      (await getPageExtractor(forceBoilerplateRemoval).getText()).text
+      (await getPageExtractor().getText(forceBoilerplateRemoval)).text
     ),
     text,
     "Normal page content supports boilerplate removal through reader mode"
@@ -102,9 +101,7 @@ add_task(async function test_reader_mode_skipped_for_a_product_page() {
       </div>
     `;
 
-    const { text } = await getPageExtractor().getText({
-      removeBoilerplate: true,
-    });
+    const { text } = await getPageExtractor().getText();
     ok(text.includes("$106.97"), "The price survives boilerplate removal");
     ok(text.includes("Zoom Vomero 5 Women's Shoes"), "The title survives");
     ok(text.includes("Add to Bag"), "The buy button survives");
@@ -141,9 +138,7 @@ add_task(async function test_reader_mode_applied_to_a_declared_article() {
     <footer>Subscribe to our newsletter</footer>
   `;
 
-  const { text } = await getPageExtractor().getText({
-    removeBoilerplate: true,
-  });
+  const { text } = await getPageExtractor().getText();
   ok(text.includes("walking-on-clouds"), "The article body is extracted");
   ok(!text.includes("Site navigation"), "Navigation is removed");
   ok(!text.includes("Subscribe to our newsletter"), "The footer is removed");
@@ -166,12 +161,16 @@ add_task(async function test_reader_mode_applied_for_og_type_article() {
     <div>Share this story</div>
   `;
 
-  const { text } = await getPageExtractor().getText({
-    removeBoilerplate: true,
-  });
+  const { text } = await getPageExtractor().getText();
   ok(text.includes("walking-on-clouds"), "The article body is extracted");
   ok(!text.includes("Site navigation"), "Navigation is removed");
   ok(!text.includes("Share this story"), "Text outside the article is removed");
+
+  const kept = await getPageExtractor().getText({ keepBoilerplate: true });
+  ok(
+    kept.text.includes("Share this story"),
+    "Keeping the boilerplate reads the whole article page"
+  );
 
   await cleanup();
 });
@@ -192,7 +191,7 @@ add_task(async function test_landmarks_holding_the_product_are_kept() {
   `;
 
   is(
-    (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+    (await getPageExtractor().getText()).text,
     [
       "Zoom Vomero 5",
       "$106.97",
@@ -225,7 +224,7 @@ add_task(
     `;
 
     is(
-      (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+      (await getPageExtractor().getText()).text,
       ["New this week", "8 Ball Zip Hoodie", "$165"].join("\n"),
       "A header in a shadow root belongs to the content around its host"
     );
@@ -241,7 +240,7 @@ add_task(async function test_page_with_only_landmarks_is_not_read_as_empty() {
   `;
 
   is(
-    (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+    (await getPageExtractor().getText()).text,
     "We are closed for the holidays",
     "Landmarks are read when the page has no other text"
   );
@@ -270,7 +269,7 @@ add_task(
     `;
 
     is(
-      (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+      (await getPageExtractor().getText()).text,
       [
         "Thread title",
         "The first post in the thread.",
@@ -279,10 +278,47 @@ add_task(
       "Boilerplate removal keeps the main content and skips the page landmarks"
     );
     ok(
-      (await getPageExtractor().getText()).text.includes("Breadcrumb trail"),
+      (
+        await getPageExtractor().getText({ keepBoilerplate: true })
+      ).text.includes("Breadcrumb trail"),
       "Without boilerplate removal the landmarks are still read"
     );
 
     await cleanup();
   }
 );
+
+add_task(async function test_viewport_and_canvas_reads_of_an_article() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { cleanup, getPageExtractor } = await html`
+    <meta property="og:type" content="article" />
+    <nav>Site navigation</nav>
+    <article>
+      <h1>Etymology of Mochitests</h1>
+      <canvas width="100" height="100"></canvas>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+    </article>
+    <p style="margin-top: 5000px">Below the fold</p>
+  `;
+  const actor = getPageExtractor();
+
+  const viewport = await actor.getText({ justViewport: true });
+  ok(
+    viewport.text.includes("Site navigation"),
+    "A viewport read has the navigation the user can see"
+  );
+  ok(
+    !viewport.text.includes("Below the fold"),
+    "A viewport read has nothing the user has to scroll to"
+  );
+
+  const { text, canvasSnapshots } = await actor.getText({
+    includeCanvasSnapshots: true,
+  });
+  is(canvasSnapshots.length, 1, "The article's canvas is captured");
+  ok(!text.includes("Site navigation"), "Navigation is still removed");
+
+  await cleanup();
+});

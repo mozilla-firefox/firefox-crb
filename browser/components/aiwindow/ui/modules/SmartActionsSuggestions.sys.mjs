@@ -374,8 +374,6 @@ export async function generateFromPrompt(
     (extraction ??= tab.linkedBrowser.browsingContext.currentWindowGlobal
       ?.getActor("PageExtractor")
       .getText({
-        cleanWhitespace: true,
-        removeBoilerplate: true,
         sufficientLength,
         useSimpleText: true,
       }));

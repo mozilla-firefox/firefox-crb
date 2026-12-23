@@ -27,7 +27,6 @@ add_task(async function test_dom_extractor_default_options() {
   is(
     (
       await actor.getText({
-        removeBoilerplate: true,
         _forceRemoveBoilerplate: true,
       })
     ).text,
@@ -109,7 +108,6 @@ add_task(
       (
         await getPageExtractor().getText({
           sufficientLength,
-          removeBoilerplate: true,
           _forceRemoveBoilerplate: true,
         })
       ).text,
@@ -206,7 +204,6 @@ add_task(async function test_dom_extractor_whitespace_collapse_reader_mode() {
   is(
     (
       await actor.getText({
-        removeBoilerplate: true,
         _forceRemoveBoilerplate: true,
       })
     ).text,
@@ -754,25 +751,24 @@ add_task(async function test_canvas_snapshot_basic() {
 add_task(async function test_canvas_snapshot_multiple_limited() {
   const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
   const { getPageExtractor, cleanup } = await html`
-    <canvas id="c1" width="100" height="100"></canvas>
-    <canvas id="c2" width="100" height="100"></canvas>
-    <canvas id="c3" width="100" height="100"></canvas>
-    <canvas id="c4" width="100" height="100"></canvas>
     <script>
-      for (const canvas of document.querySelectorAll("canvas")) {
+      for (let i = 0; i < 11; i++) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 100;
+        canvas.height = 100;
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "blue";
         ctx.fillRect(0, 0, 100, 100);
+        document.body.append(canvas);
       }
     </script>
   `;
 
   const { canvasSnapshots } = await getPageExtractor().getText({
     includeCanvasSnapshots: true,
-    maxCanvasCount: 2,
   });
 
-  is(canvasSnapshots.length, 2, "Limited to 2 canvases");
+  is(canvasSnapshots.length, 10, "Limited to 10 canvases");
 
   return cleanup();
 });
@@ -790,12 +786,11 @@ add_task(async function test_canvas_snapshot_scaling() {
 
   const { canvasSnapshots } = await getPageExtractor().getText({
     includeCanvasSnapshots: true,
-    maxCanvasDimension: 500,
   });
 
   is(canvasSnapshots.length, 1, "One canvas captured");
-  is(canvasSnapshots[0].width, 500, "Scaled width to max dimension");
-  is(canvasSnapshots[0].height, 250, "Height scaled proportionally");
+  is(canvasSnapshots[0].width, 1024, "Scaled width to max dimension");
+  is(canvasSnapshots[0].height, 512, "Height scaled proportionally");
 
   return cleanup();
 });
@@ -850,7 +845,6 @@ add_task(async function test_canvas_snapshot_min_size_filter() {
 
   const { canvasSnapshots } = await getPageExtractor().getText({
     includeCanvasSnapshots: true,
-    minCanvasSize: 50,
   });
 
   is(canvasSnapshots.length, 1, "Only large canvas captured");
@@ -986,66 +980,6 @@ add_task(async function test_canvas_snapshot_empty() {
 
   is(canvasSnapshots.length, 1, "Empty canvas captured");
   is(canvasSnapshots[0].blob.type, "image/webp", "Format is WebP");
-
-  return cleanup();
-});
-
-add_task(async function test_canvas_snapshot_webp_format() {
-  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
-  const { getPageExtractor, cleanup } = await html`
-    <canvas id="test" width="100" height="100"></canvas>
-    <script>
-      const ctx = document.getElementById("test").getContext("2d");
-      ctx.fillStyle = "yellow";
-      ctx.fillRect(0, 0, 100, 100);
-    </script>
-  `;
-
-  const { canvasSnapshots } = await getPageExtractor().getText({
-    includeCanvasSnapshots: true,
-    canvasQuality: 0.5,
-  });
-
-  is(canvasSnapshots.length, 1, "Canvas captured");
-  is(canvasSnapshots[0].blob.type, "image/webp", "Format is WebP");
-  Assert.greater(canvasSnapshots[0].blob.size, 0, "Blob has content");
-
-  return cleanup();
-});
-
-add_task(async function test_canvas_snapshot_quality_impact() {
-  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
-  const { getPageExtractor, cleanup } = await html`
-    <canvas id="test" width="200" height="200"></canvas>
-    <script>
-      const ctx = document.getElementById("test").getContext("2d");
-      const gradient = ctx.createLinearGradient(0, 0, 200, 200);
-      gradient.addColorStop(0, "red");
-      gradient.addColorStop(0.5, "green");
-      gradient.addColorStop(1, "blue");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, 200, 200);
-    </script>
-  `;
-
-  const highQuality = await getPageExtractor().getText({
-    includeCanvasSnapshots: true,
-    canvasQuality: 0.95,
-  });
-
-  const lowQuality = await getPageExtractor().getText({
-    includeCanvasSnapshots: true,
-    canvasQuality: 0.1,
-  });
-
-  Assert.greater(
-    highQuality.canvasSnapshots[0].blob.size,
-    lowQuality.canvasSnapshots[0].blob.size,
-    "Higher quality produces larger blob"
-  );
-
-  is(highQuality.canvasSnapshots[0].blob.type, "image/webp", "Format is WebP");
-  is(lowQuality.canvasSnapshots[0].blob.type, "image/webp", "Format is WebP");
 
   return cleanup();
 });
@@ -1248,7 +1182,7 @@ add_task(async function test_dom_extractor_simple_text_with_site_strategy() {
 
   const { text } = await getPageExtractor().getText({
     useSimpleText: true,
-    sourceUrl: "https://www.google.com/search?q=test",
+    _sourceUrl: "https://www.google.com/search?q=test",
   });
 
   ok(

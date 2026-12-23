@@ -188,9 +188,12 @@ export class PageExtractorParent extends JSWindowActorParent {
    * @returns {Promise<ExtractionResult | null>}
    */
   async getText(options = {}, traceId) {
-    if (options._forceRemoveBoilerplate && !Cu.isInAutomation) {
+    if (
+      (options._forceRemoveBoilerplate || options._sourceUrl) &&
+      !Cu.isInAutomation
+    ) {
       throw new Error(
-        "The _forceRemoveBoilerplate option from GetTextOptions can only be used in tests."
+        "The _forceRemoveBoilerplate and _sourceUrl options from GetTextOptions can only be used in tests."
       );
     }
 
@@ -198,6 +201,12 @@ export class PageExtractorParent extends JSWindowActorParent {
       lazy.Phase.getText,
       { options, traceId },
       async event => {
+        const { documentURI } = this.manager;
+        // The profiler does not strip data: URLs, which hold the whole page.
+        if (documentURI?.schemeIs("http") || documentURI?.schemeIs("https")) {
+          event.addData({ sourceUrl: documentURI.spec });
+        }
+
         if (this.#isPDF()) {
           const result = await this.#getTextFromPDF(options, event.traceId);
           event.finish({

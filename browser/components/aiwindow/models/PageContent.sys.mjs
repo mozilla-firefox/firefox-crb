@@ -314,7 +314,6 @@ export class GetPageContent {
         pageExtractor,
         conversation,
         `${sanitizeUntrustedContent(tab.label)} (${url})`,
-        url,
         signal,
         includeMetadata
       );
@@ -340,7 +339,6 @@ export class GetPageContent {
               pageExtractor,
               conversation,
               label,
-              url,
               signal,
               includeMetadata,
               traceId
@@ -367,7 +365,6 @@ export class GetPageContent {
           pageExtractor,
           conversation,
           label,
-          url,
           signal,
           includeMetadata,
           traceId
@@ -385,7 +382,6 @@ export class GetPageContent {
    * @param {PageExtractorParent} pageExtractor
    * @param {ChatConversation} conversation
    * @param {string} label
-   * @param {string} sourceUrl
    * @param {AbortSignal} [signal] - Rejects the extraction early if it aborts,
    *   which lets the headless browser hosting the read be torn down promptly.
    * @param {boolean} [includeMetadata]
@@ -401,7 +397,6 @@ export class GetPageContent {
     pageExtractor,
     conversation,
     label,
-    sourceUrl,
     signal,
     includeMetadata,
     traceId
@@ -414,9 +409,6 @@ export class GetPageContent {
         {
           sufficientLength: GetPageContent.MAX_CHARACTERS,
           sufficientTranscriptLength: GetPageContent.MAX_TRANSCRIPT_CHARACTERS,
-          cleanWhitespace: true,
-          removeBoilerplate: true,
-          sourceUrl,
         },
         traceId
       ),

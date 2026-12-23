@@ -161,6 +161,10 @@ describe("run_search security", () => {
       toolMessage.content.body.includes(SERP_BODY_MARKER),
       "Tool result includes content extracted from the SERP body."
     );
+    Assert.ok(
+      toolMessage.content.body.includes("Related searches"),
+      "Tool result keeps the parts of the SERP outside the results."
+    );
     Assert.equal(capturedQueries.length, 1, "Exactly one search was issued.");
     Assert.equal(
       new URLSearchParams(capturedQueries[0]).get("q"),
@@ -411,6 +415,10 @@ function serpHtml(query, { empty }) {
       article.append(anchor, description);
       doc.body.appendChild(article);
     }
+
+    const related = doc.createElement("footer");
+    related.textContent = "Related searches";
+    doc.body.appendChild(related);
   }
 
   return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;

@@ -347,8 +347,6 @@ async function getPageText(windowGlobal, textCharLimit) {
   try {
     const extraction = await windowGlobal.getActor("PageExtractor").getText({
       sufficientLength: textCharLimit,
-      removeBoilerplate: true,
-      sourceUrl: windowGlobal.documentURI.spec,
     });
     return extraction?.text ?? "";
   } catch (error) {

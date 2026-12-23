@@ -74,15 +74,15 @@ add_task(async function test_page_extractor_profiler_markers() {
     </article>
   `;
 
+  const pageUrl = gBrowser.selectedBrowser.currentURI.spec;
+
   await ProfilerTestUtils.startProfilerForMarkerTests();
   let extraction;
   let profile;
   try {
     extraction = await getPageExtractor().getText({
       sufficientLength: 1000,
-      removeBoilerplate: true,
       _forceRemoveBoilerplate: true,
-      sourceUrl: "https://example.com/private-path",
     });
     profile = await ProfilerTestUtils.stopNowAndGetProfile();
     // Flush before cleanup() tears down the content actor and discards its
@@ -111,21 +111,15 @@ add_task(async function test_page_extractor_profiler_markers() {
   );
   is(
     parentMarker.options,
-    "sufficientLength=1000, removeBoilerplate=true, _forceRemoveBoilerplate=true",
+    "sufficientLength=1000, _forceRemoveBoilerplate=true",
     "The passed options were recorded on the marker."
   );
-  // sourceUrl is kept out of the unsanitized `options` string and put on its
-  // own "url"-format field, which is what the profiler strips when a profile
-  // is shared with URLs excluded.
-  is(
-    parentMarker.options.includes("example.com"),
-    false,
-    "The source URL did not leak into the unsanitized options string."
-  );
+  // The "url"-format field is what the profiler strips when a profile is shared
+  // with URLs excluded.
   is(
     parentMarker.sourceUrl,
-    "https://example.com/private-path",
-    "The source URL was recorded on its own sanitizable field."
+    pageUrl,
+    "The page's own URL was recorded on its own sanitizable field."
   );
 
   const requestMarkers = markers.filter(
@@ -707,7 +701,7 @@ add_task(
     try {
       extraction = await tab.linkedBrowser.browsingContext.currentWindowGlobal
         .getActor("PageExtractor")
-        .getText({ removeBoilerplate: true, _forceRemoveBoilerplate: true });
+        .getText({ _forceRemoveBoilerplate: true });
       await Services.fog.testFlushAllChildren();
     } finally {
       BrowserTestUtils.removeTab(tab);
@@ -775,7 +769,6 @@ add_task(async function test_page_extractor_get_text_reports_inner_failure() {
         };
         try {
           await actor.getText({
-            removeBoilerplate: true,
             _forceRemoveBoilerplate: true,
           });
           return { rejected: false };
@@ -1021,10 +1014,10 @@ add_task(async function test_page_extractor_pdf_markers() {
 
 /**
  * DOMExtractor picks a site-specific strategy (e.g. "google-search") from
- * the sourceUrl option, independent of where the page actually loaded from.
+ * the page's URL, which the test-only _sourceUrl option stands in for.
  * A plain page never sets this field (asserted in
  * test_page_extractor_profiler_markers above); this proves it's recorded on
- * the content-process "get-text" phase for a real Google search sourceUrl,
+ * the content-process "get-text" phase for a real Google search URL,
  * the same trigger browser_dom_extractor_search_tool.js uses for the
  * extraction behavior itself.
  */
@@ -1039,7 +1032,7 @@ add_task(async function test_page_extractor_site_strategy_event() {
 
   try {
     await getPageExtractor().getText({
-      sourceUrl: "https://www.google.com/search?q=test",
+      _sourceUrl: "https://www.google.com/search?q=test",
     });
     await Services.fog.testFlushAllChildren();
   } finally {
@@ -1051,7 +1044,7 @@ add_task(async function test_page_extractor_site_strategy_event() {
     contentEvent.extra.site_strategy,
     "google-search",
     "The google-search site strategy was recorded for a Google search " +
-      "results sourceUrl."
+      "results URL."
   );
 });
 

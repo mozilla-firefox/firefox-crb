@@ -81,7 +81,7 @@ async function serveGoogleDoc({
   return {
     browser: tab.linkedBrowser,
     pageUrl,
-    // The page is served locally, so a docs.google.com sourceUrl is what makes
+    // The page is served locally, so a docs.google.com _sourceUrl is what makes
     // the extractor treat it as a Google Doc. The view is still fetched from
     // the local server because its URL comes from the live page.
     sourceUrl: `https://docs.google.com${path}`,
@@ -170,7 +170,7 @@ add_task(async function test_reads_the_view() {
   const doc = await serveGoogleDoc();
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(
@@ -202,7 +202,7 @@ add_task(async function test_view_respects_text_options() {
   const doc = await serveGoogleDoc();
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
       sufficientLength: 1,
     });
 
@@ -220,7 +220,7 @@ add_task(async function test_page_cannot_see_the_request() {
   const doc = await serveGoogleDoc();
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
     is(
       result.text,
@@ -251,7 +251,7 @@ add_task(async function test_carries_page_params() {
   });
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(
@@ -320,7 +320,7 @@ add_task(async function test_falls_back_to_the_generic_walk() {
     const doc = await serveGoogleDoc({ viewHandler });
     try {
       const result = await doc.getPageExtractor().getText({
-        sourceUrl: doc.sourceUrl,
+        _sourceUrl: doc.sourceUrl,
       });
 
       is(result.text, EDITOR_TEXT, `The generic walk is kept when ${name}.`);
@@ -360,7 +360,7 @@ add_task(async function test_follows_same_origin_redirects() {
 
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(
@@ -392,7 +392,7 @@ add_task(async function test_sends_the_tabs_cookies() {
   });
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(
@@ -421,7 +421,7 @@ add_task(async function test_sends_the_containers_cookies() {
     userContextId: 2,
   });
   try {
-    await doc.getPageExtractor().getText({ sourceUrl: doc.sourceUrl });
+    await doc.getPageExtractor().getText({ _sourceUrl: doc.sourceUrl });
 
     Assert.deepEqual(
       doc.viewCookies,
@@ -450,7 +450,7 @@ add_task(async function test_falls_back_when_the_view_stalls() {
 
   try {
     const resultPromise = doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
     await viewRequested.promise;
     await SpecialPowers.spawn(doc.browser, [], () => {
@@ -490,20 +490,20 @@ add_task(async function test_no_view_request() {
     },
     {
       name: "the page is on another host",
-      options: { sourceUrl: "https://example.com/document/d/testdoc/edit" },
+      options: { _sourceUrl: "https://example.com/document/d/testdoc/edit" },
     },
     {
       name: "the page is a spreadsheet",
-      options: { sourceUrl: "https://docs.google.com/spreadsheets/d/x/edit" },
+      options: { _sourceUrl: "https://docs.google.com/spreadsheets/d/x/edit" },
     },
     {
       name: "the document is published to the web",
-      options: { sourceUrl: "https://docs.google.com/document/d/e/x/pub" },
+      options: { _sourceUrl: "https://docs.google.com/document/d/e/x/pub" },
     },
     {
       name: "the page is not served over https",
       // eslint-disable-next-line sdl/no-insecure-url
-      options: { sourceUrl: "http://docs.google.com/document/d/testdoc/edit" },
+      options: { _sourceUrl: "http://docs.google.com/document/d/testdoc/edit" },
     },
   ];
 
@@ -511,7 +511,7 @@ add_task(async function test_no_view_request() {
     const doc = await serveGoogleDoc();
     try {
       const result = await doc.getPageExtractor().getText({
-        sourceUrl: doc.sourceUrl,
+        _sourceUrl: doc.sourceUrl,
         ...options,
       });
 
@@ -530,7 +530,7 @@ add_task(async function test_no_view_request_when_disabled() {
   const doc = await serveGoogleDoc();
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
     is(result.text, EDITOR_TEXT, "The generic walk is used when disabled.");
     is(doc.viewRequests.length, 0, "No view is requested when disabled.");
@@ -546,7 +546,7 @@ add_task(async function test_view_at_the_cap_is_read_whole() {
   });
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(
@@ -565,7 +565,7 @@ add_task(async function test_download_cap() {
   });
   try {
     const result = await doc.getPageExtractor().getText({
-      sourceUrl: doc.sourceUrl,
+      _sourceUrl: doc.sourceUrl,
     });
 
     is(

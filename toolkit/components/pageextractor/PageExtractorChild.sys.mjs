@@ -66,6 +66,9 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
+const MAX_CANVAS_DIMENSION = 1024;
+const CANVAS_QUALITY = 0.8;
+
 // Reader mode keeps only the largest block of prose, so it only suits articles.
 const ARTICLE_TYPES = [
   "Article",
@@ -302,10 +305,7 @@ export class PageExtractorChild extends JSWindowActorChild {
       let strategy;
       if (this.isAboutReader()) {
         const document = this.browsingContext?.window?.document;
-        const extraction = await this.getText(
-          { removeBoilerplate: true },
-          event.traceId
-        );
+        const extraction = await this.getText({}, event.traceId);
         const text = extraction?.text ?? "";
         const language = document?.querySelector(".container")?.lang ?? "";
         result = {
@@ -566,7 +566,12 @@ export class PageExtractorChild extends JSWindowActorChild {
         // logged and degrades to an empty string so the generic page
         // extraction is used.
         let youtubeContentPromise = null;
-        const sourceUrl = URL.parse(options.sourceUrl);
+        // A viewport read is what the user sees, so it gets no site handling.
+        const sourceUrl = options.justViewport
+          ? null
+          : URL.parse(options._sourceUrl ?? document?.documentURI);
+        const removeBoilerplate =
+          !options.keepBoilerplate && !options.justViewport;
         if (lazy.shouldExtractYouTube(sourceUrl)) {
           youtubeContentPromise = this.#trace(
             lazy.Phase.youtubeExtract,
@@ -591,9 +596,8 @@ export class PageExtractorChild extends JSWindowActorChild {
           });
         }
 
-        // The view covers the whole document, so it's skipped for viewport-only
-        // reads. Any failure or empty view falls through to the generic walk.
-        if (lazy.shouldExtractGoogleDoc(sourceUrl) && !options.justViewport) {
+        // Any failure or empty view falls through to the generic walk.
+        if (lazy.shouldExtractGoogleDoc(sourceUrl)) {
           const googleDocExtraction = await this.#trace(
             lazy.Phase.googleDocsExtract,
             { traceId: event.traceId, strategy: "google-docs" },
@@ -605,7 +609,12 @@ export class PageExtractorChild extends JSWindowActorChild {
                 );
               const extraction =
                 googleDoc &&
-                lazy.extractTextFromDOM(googleDoc, googleDoc.body, options);
+                lazy.extractTextFromDOM(
+                  googleDoc,
+                  googleDoc.body,
+                  options,
+                  sourceUrl
+                );
               googleDocEvent.finish({
                 status: googleDoc && !extraction.text ? "empty" : status,
                 textLength: extraction?.text.length,
@@ -660,9 +669,8 @@ export class PageExtractorChild extends JSWindowActorChild {
             event.finish({ status: "unavailable" });
             return null;
           }
-        } else if (options.removeBoilerplate) {
-          // Boilerplate removal is requested. See if reader mode can be applied, and then
-          // use that for boilerplate removal.
+        } else if (removeBoilerplate && !options.includeCanvasSnapshots) {
+          // Reader mode's copy of the page has no drawn canvases.
 
           if (
             (metadata &&
@@ -731,17 +739,22 @@ export class PageExtractorChild extends JSWindowActorChild {
           { traceId: event.traceId, strategy },
           domEvent => {
             // Reader mode has already removed the boilerplate.
-            const skipLandmarks =
-              strategy == "dom" && Boolean(options.removeBoilerplate);
+            const skipLandmarks = strategy == "dom" && removeBoilerplate;
             let result = lazy.extractTextFromDOM(
               document,
               rootNode,
               options,
+              sourceUrl,
               skipLandmarks
             );
             if (skipLandmarks && !result.text) {
               // The page has all of its text in landmarks.
-              result = lazy.extractTextFromDOM(document, rootNode, options);
+              result = lazy.extractTextFromDOM(
+                document,
+                rootNode,
+                options,
+                sourceUrl
+              );
             }
             domEvent.addData({
               textLength: result.text.length,
@@ -761,7 +774,6 @@ export class PageExtractorChild extends JSWindowActorChild {
         if (options.includeCanvasSnapshots && canvases.length) {
           canvasSnapshots = await this.#captureCanvases(
             canvases,
-            options,
             event.traceId
           );
         }
@@ -843,17 +855,13 @@ export class PageExtractorChild extends JSWindowActorChild {
    * to language models while preserving visual fidelity.
    *
    * @param {HTMLCanvasElement[]} canvases
-   * @param {GetTextOptions} options
    * @param {TraceId} traceId
    * @returns {Promise<CanvasSnapshot[]>}
    */
-  async #captureCanvases(canvases, options, traceId) {
-    const maxDimension = options.maxCanvasDimension ?? 1024;
-    const quality = options.canvasQuality ?? 0.8;
-
+  async #captureCanvases(canvases, traceId) {
     return this.#trace(lazy.Phase.canvasCapture, { traceId }, async event => {
       const results = await Promise.all(
-        canvases.map(c => this.#captureCanvas(c, maxDimension, quality))
+        canvases.map(c => this.#captureCanvas(c))
       );
       const snapshots = results.filter(Boolean);
       event.finish({ status: "success", canvasCount: snapshots.length });
@@ -868,11 +876,9 @@ export class PageExtractorChild extends JSWindowActorChild {
    * original canvas.
    *
    * @param {HTMLCanvasElement} canvas
-   * @param {number} maxDimension
-   * @param {number} quality
    * @returns {Promise<CanvasSnapshot | null>}
    */
-  async #captureCanvas(canvas, maxDimension, quality) {
+  async #captureCanvas(canvas) {
     const window = canvas.documentGlobal;
     const { width: originalWidth, height: originalHeight } = canvas;
 
@@ -881,7 +887,7 @@ export class PageExtractorChild extends JSWindowActorChild {
 
       const scale = Math.min(
         1,
-        maxDimension / Math.max(originalWidth, originalHeight)
+        MAX_CANVAS_DIMENSION / Math.max(originalWidth, originalHeight)
       );
       const targetWidth = Math.floor(originalWidth * scale);
       const targetHeight = Math.floor(originalHeight * scale);
@@ -902,7 +908,7 @@ export class PageExtractorChild extends JSWindowActorChild {
       try {
         blob = await offscreen.convertToBlob({
           type: "image/webp",
-          quality,
+          quality: CANVAS_QUALITY,
         });
       } catch (securityError) {
         // Tainted canvas fall back to original canvas toBlob which works
@@ -910,7 +916,7 @@ export class PageExtractorChild extends JSWindowActorChild {
           canvas.toBlob(
             b => (b ? resolve(b) : reject(new Error("toBlob failed"))),
             "image/webp",
-            quality
+            CANVAS_QUALITY
           );
         });
 

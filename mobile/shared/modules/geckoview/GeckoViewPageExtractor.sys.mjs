@@ -22,7 +22,10 @@ export class GeckoViewPageExtractor extends GeckoViewModule {
       case "GeckoView:PageExtractor:GetTextContent": {
         try {
           await this.getActor("PageExtractor")
-            .getText(aData ?? {})
+            .getText({
+              keepBoilerplate: !aData?.removeBoilerplate,
+              useSimpleText: Boolean(aData?.useSimpleText),
+            })
             .then(
               result => {
                 aCallback.onSuccess({

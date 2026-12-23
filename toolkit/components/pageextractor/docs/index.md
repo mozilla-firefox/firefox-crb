@@ -67,11 +67,7 @@ and call `getText`:
 ```javascript
 const browser = gBrowser.selectedBrowser;
 const actor = browser.browsingContext.currentWindowGlobal.getActor("PageExtractor");
-const result = await actor.getText({
-  sufficientLength: 4000,
-  removeBoilerplate: true,
-  sourceUrl: browser.currentURI.spec,
-});
+const result = await actor.getText({ sufficientLength: 4000 });
 ```
 
 `getText` waits until the page is ready enough for extraction. It does not wait
@@ -81,8 +77,9 @@ can replace the page while your request is pending, so handle all of these
 outcomes.
 
 The type definitions in the component list the options and result fields.
-Options can request Reader Mode cleanup, viewport-only extraction, simple text,
-early stopping, or canvas capture.
+By default, boilerplate is removed and sites that need extra handling are
+recognized by URL. Options can keep the boilerplate or request viewport-only
+extraction, simple text, early stopping, or canvas capture.
 
 ## Read the page's own metadata
 
@@ -196,15 +193,11 @@ means this hidden browser and has nothing to do with launching Firefox with
 ```javascript
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 
-const sourceUrl = "https://example.com/article";
 const text = await PageExtractorParent.getHeadlessExtractor({
-  urlString: sourceUrl,
+  urlString: "https://example.com/article",
   anonymousFetch: true,
   callback: async (actor, traceId) => {
-    const result = await actor.getText(
-      { sufficientLength: 4000, removeBoilerplate: true, sourceUrl },
-      traceId
-    );
+    const result = await actor.getText({ sufficientLength: 4000 }, traceId);
     return result?.text ?? "";
   },
 });

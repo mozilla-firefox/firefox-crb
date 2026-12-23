@@ -12,27 +12,18 @@ export type GetTextOptions = Partial<{
   // The same as sufficientLength, but for a video transcript that replaces the
   // page content, e.g. on YouTube. Falls back to sufficientLength when unset.
   sufficientTranscriptLength: number;
-  // Just include the viewport content.
+  // Just include the viewport content, with no boilerplate removal or handling
+  // for specific sites.
   justViewport: boolean;
-  // Skip canvases smaller than this dimension
-  minCanvasSize: number;
-  // Max canvases to collect
-  maxCanvasCount: number;
-  // Enable canvas capture
+  // Enable canvas capture. Reader mode is not used, as it has no canvases.
   includeCanvasSnapshots: boolean;
-  // Max width/height for captured canvases
-  maxCanvasDimension: number;
-  // WebP quality 0-1
-  canvasQuality: number;
-  // Make two attempts to extract the text content. First prefer reader mode for the
-  // content as it will remove boilerplate, but only for pages that declare themselves
-  // to be articles. Otherwise fall back to the DOMExtractor, and skip the page's
-  // landmarks such as its navigation and footer.
-  removeBoilerplate: boolean;
-  // A test-only option for forcing this behavior.
+  // Keep the page's navigation, footer and other boilerplate, which is removed
+  // by default.
+  keepBoilerplate: boolean;
+  // A test-only option for using reader mode on pages that are not articles.
   _forceRemoveBoilerplate: boolean;
-  // The URL of the page being extracted. Used to apply custom extraction strategies for specific sites.
-  sourceUrl: string;
+  // A test-only option for treating a local page as if it was loaded from this URL.
+  _sourceUrl: string;
   // Return plain prose instead of the default markdown-annotated text. Anchors
   // keep their text but lose their target, and whitespace within a block
   // collapses to single spaces. Paragraph breaks between blocks are preserved.

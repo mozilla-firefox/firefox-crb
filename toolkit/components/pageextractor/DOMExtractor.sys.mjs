@@ -31,6 +31,8 @@ const CONTENT_SELECTOR =
   "article, main, section, [role=article], [role=main], [role=region]";
 const LINK_TARGET_LENGTH = 40;
 const MIN_VISIBLE_FONT_SIZE_PX = 2;
+const MIN_CANVAS_SIZE = 50;
+const MAX_CANVAS_COUNT = 10;
 const INLINE_LEVEL_DISPLAYS = new Set([
   "inline",
   "inline-block",
@@ -137,11 +139,6 @@ class ExtractionContext {
   /**
    * @type {number}
    */
-  #minCanvasSize;
-
-  /**
-   * @type {number}
-   */
   #maxCanvasCount;
 
   /**
@@ -166,14 +163,14 @@ class ExtractionContext {
    *
    * @param {Document} document
    * @param {GetTextOptions} options
+   * @param {URL | null} sourceUrl
    * @param {boolean} skipLandmarks
    */
-  constructor(document, options, skipLandmarks) {
+  constructor(document, options, sourceUrl, skipLandmarks) {
     this.#options = options;
     this.#skipLandmarks = skipLandmarks;
-    this.#minCanvasSize = options.minCanvasSize ?? 50;
     this.#maxCanvasCount = options.includeCanvasSnapshots
-      ? (options.maxCanvasCount ?? 10)
+      ? MAX_CANVAS_COUNT
       : 0;
 
     if (options.justViewport) {
@@ -187,9 +184,7 @@ class ExtractionContext {
       };
     }
 
-    if (options.sourceUrl) {
-      this.#strategy = getStrategyForUrl(URL.parse(options.sourceUrl));
-    }
+    this.#strategy = getStrategyForUrl(sourceUrl);
   }
 
   /**
@@ -312,8 +307,7 @@ class ExtractionContext {
       return;
     }
 
-    const minSize = this.#minCanvasSize;
-    if (canvas.width < minSize || canvas.height < minSize) {
+    if (canvas.width < MIN_CANVAS_SIZE || canvas.height < MIN_CANVAS_SIZE) {
       return;
     }
 
@@ -723,6 +717,7 @@ class ExtractionContext {
  * @param {Document} document
  * @param {HTMLElement} rootNode
  * @param {GetTextOptions} options
+ * @param {URL | null} sourceUrl
  * @param {boolean} [skipLandmarks] - Leave out the page's navigation, banner,
  *   footer and sidebars.
  *
@@ -780,9 +775,15 @@ export function extractTextFromDOM(
   document,
   rootNode,
   options,
+  sourceUrl,
   skipLandmarks = false
 ) {
-  const context = new ExtractionContext(document, options, skipLandmarks);
+  const context = new ExtractionContext(
+    document,
+    options,
+    sourceUrl,
+    skipLandmarks
+  );
 
   subdivideAndExtractText(rootNode, context);
 

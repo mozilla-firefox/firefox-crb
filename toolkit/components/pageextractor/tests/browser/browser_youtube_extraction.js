@@ -4,7 +4,7 @@
 "use strict";
 
 /**
- * Tests for YouTube extraction. When the sourceUrl is a YouTube watch page, the
+ * Tests for YouTube extraction. When the page is a YouTube watch page, the
  * extractor reads the video metadata from the page markup and the caption
  * transcript from the DOM, then emits a single labeled block that replaces the
  * generic page walk. Both the new (transcript-segment-view-model) and legacy
@@ -428,12 +428,21 @@ add_task(async function test_structured_content_new_generation() {
   const { getPageExtractor, cleanup } = await html`${NEW_GENERATION_SEGMENTS}`;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
     EXPECTED_CONTENT,
     "Metadata sections should precede the transcript"
+  );
+
+  const viewport = await actor.getText({
+    _sourceUrl: YOUTUBE_URL,
+    justViewport: true,
+  });
+  ok(
+    !viewport.text.includes("Transcript:"),
+    "A viewport read does not return the whole transcript"
   );
 
   await cleanup();
@@ -458,7 +467,7 @@ add_task(async function test_transcript_not_duplicated_across_panels() {
   const { getPageExtractor, cleanup } = await html`${DUPLICATE_PANEL_SEGMENTS}`;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -475,7 +484,7 @@ add_task(async function test_structured_content_legacy_generation() {
     await html`${LEGACY_GENERATION_SEGMENTS}`;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -512,7 +521,7 @@ add_task(async function test_transcript_panel_opened_on_click() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -554,7 +563,7 @@ add_task(async function test_structural_transcript_button_preferred() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -605,7 +614,7 @@ add_task(async function test_transcript_panel_closed_after_extraction() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -662,7 +671,7 @@ add_task(async function test_untagged_panel_closed_after_extraction() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -716,7 +725,7 @@ add_task(async function test_already_open_transcript_left_open() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -753,7 +762,7 @@ add_task(async function test_transcript_panel_never_loads() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -799,7 +808,7 @@ add_task(async function test_panel_closed_when_segments_never_render() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -865,7 +874,7 @@ add_task(async function test_ambiguous_panels_not_closed_on_timeout() {
   `;
   const actor = getPageExtractor();
 
-  await actor.getText({ sourceUrl: YOUTUBE_URL });
+  await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   const anyClosed = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     [
@@ -881,7 +890,7 @@ add_task(async function test_ambiguous_panels_not_closed_on_timeout() {
 });
 
 /**
- * A non-YouTube sourceUrl should not trigger structured extraction, and the
+ * A non-YouTube URL should not trigger structured extraction, and the
  * segment text should flow through the generic extraction unchanged.
  */
 add_task(async function test_no_structured_content_for_non_youtube() {
@@ -890,7 +899,7 @@ add_task(async function test_no_structured_content_for_non_youtube() {
   const actor = getPageExtractor();
 
   const result = await actor.getText({
-    sourceUrl: "https://example.com/article",
+    _sourceUrl: "https://example.com/article",
   });
 
   ok(
@@ -916,7 +925,7 @@ add_task(async function test_youtube_without_content() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -939,7 +948,7 @@ add_task(async function test_no_transcript_prepends_metadata_block() {
   `;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   is(
     result.text,
@@ -961,7 +970,7 @@ add_task(async function test_content_truncated_to_sufficient_length() {
 
   const sufficientLength = 50;
   const result = await actor.getText({
-    sourceUrl: YOUTUBE_URL,
+    _sourceUrl: YOUTUBE_URL,
     sufficientLength,
   });
 
@@ -985,7 +994,7 @@ add_task(async function test_transcript_uses_its_own_length_limit() {
 
   const sufficientTranscriptLength = 80;
   const result = await actor.getText({
-    sourceUrl: YOUTUBE_URL,
+    _sourceUrl: YOUTUBE_URL,
     sufficientLength: 20,
     sufficientTranscriptLength,
   });
@@ -1011,7 +1020,7 @@ add_task(async function test_disabled_by_pref() {
   const { getPageExtractor, cleanup } = await html`${NEW_GENERATION_SEGMENTS}`;
   const actor = getPageExtractor();
 
-  const result = await actor.getText({ sourceUrl: YOUTUBE_URL });
+  const result = await actor.getText({ _sourceUrl: YOUTUBE_URL });
 
   ok(
     !result.text.includes("Title:") && !result.text.includes("Transcript:"),

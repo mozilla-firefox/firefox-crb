@@ -73,7 +73,7 @@ function ensureSchemaRegistered() {
  * Formats only the options the caller passed to getText(), so the marker
  * shows what was selected, not defaults it never applied.
  *
- * `sourceUrl` is excluded: it goes on its own "url"-format field, which the
+ * `_sourceUrl` is excluded: URLs go on their own "url"-format field, which the
  * profiler sanitizes. Anything added here lands in a "string" field that it
  * does not, so keep URLs and paths out.
  *
@@ -81,7 +81,7 @@ function ensureSchemaRegistered() {
  */
 function formatOptions(options) {
   return Object.entries(options)
-    .filter(([key, value]) => value !== undefined && key !== "sourceUrl")
+    .filter(([key, value]) => value !== undefined && key !== "_sourceUrl")
     .map(([key, value]) => `${key}=${value}`)
     .join(", ");
 }
@@ -364,9 +364,6 @@ export class PageExtractorEvent {
     const formatted = this.#options ? formatOptions(this.#options) : "";
     if (formatted) {
       this.#data.options = formatted;
-    }
-    if (this.#options?.sourceUrl) {
-      this.#data.sourceUrl = this.#options.sourceUrl;
     }
     ChromeUtils.addProfilerMarker(
       `PageExtractor #${this.#traceId.id}`,

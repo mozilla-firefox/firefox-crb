@@ -3,10 +3,14 @@
 
 "use strict";
 
+const { HttpServer } = ChromeUtils.importESModule(
+  "resource://testing-common/httpd.sys.mjs"
+);
+
 /**
  * Tests for custom DOM extraction strategies for search engine result pages.
  * These tests verify that the DOMExtractor applies site-specific extraction
- * rules when a sourceUrl option is provided.
+ * rules based on the page's URL.
  */
 
 const SAMPLE_HTML = `<div class="MjjYud">
@@ -75,9 +79,9 @@ const SAMPLE_HTML = `<div class="MjjYud">
 </div>`;
 
 /**
- * Test extraction without sourceUrl option (default behavior).
+ * Test extraction of a page that is not a search result page.
  */
-add_task(async function test_extraction_without_page_url() {
+add_task(async function test_extraction_of_other_pages() {
   const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
   const { getPageExtractor, cleanup } = await html`${SAMPLE_HTML}`;
   const actor = getPageExtractor();
@@ -96,7 +100,7 @@ add_task(async function test_extraction_without_page_url() {
   is(
     result.text,
     expected,
-    "Without a sourceUrl, the default strategy should preserve cite breadcrumbs and format block anchors as markdown"
+    "The default strategy should preserve cite breadcrumbs and format block anchors as markdown"
   );
 
   return cleanup();
@@ -127,7 +131,7 @@ add_task(async function test_google_search_domain_matching() {
   ].join("\n");
 
   for (const url of googleDomains) {
-    const result = await actor.getText({ sourceUrl: url });
+    const result = await actor.getText({ _sourceUrl: url });
     is(
       result.text,
       expected,
@@ -192,7 +196,7 @@ add_task(async function test_non_google_sites_preserve_default_strategy() {
   ].join("\n");
 
   for (const url of nonGoogleUrls) {
-    const result = await actor.getText({ sourceUrl: url });
+    const result = await actor.getText({ _sourceUrl: url });
     is(
       result.text,
       expected,
@@ -237,7 +241,7 @@ add_task(
     const actor = getPageExtractor();
 
     const result = await actor.getText({
-      sourceUrl: "https://www.google.com/search?q=test",
+      _sourceUrl: "https://www.google.com/search?q=test",
     });
 
     const expected = [
@@ -285,7 +289,7 @@ add_task(async function test_google_search_filter_selector_outside_anchor() {
   const actor = getPageExtractor();
 
   const result = await actor.getText({
-    sourceUrl: "https://www.google.com/search?q=test",
+    _sourceUrl: "https://www.google.com/search?q=test",
   });
 
   const expected = ["Preamble text.", "Following description."].join("\n");
@@ -324,7 +328,7 @@ add_task(async function test_google_search_markdown_deduped_per_block() {
   const actor = getPageExtractor();
 
   const result = await actor.getText({
-    sourceUrl: "https://www.google.com/search?q=test",
+    _sourceUrl: "https://www.google.com/search?q=test",
   });
 
   const expected = [
@@ -364,7 +368,7 @@ add_task(async function test_google_search_block_links_with_selector() {
   const actor = getPageExtractor();
 
   const result = await actor.getText({
-    sourceUrl: "https://www.google.com/search?q=test",
+    _sourceUrl: "https://www.google.com/search?q=test",
   });
 
   const expected = [
@@ -385,7 +389,7 @@ add_task(async function test_google_search_block_links_with_selector() {
 
 /**
  * Test that inline anchors within paragraph text are formatted as markdown links.
- * Unlike block anchors, inline link formatting applies regardless of sourceUrl.
+ * Unlike block anchors, inline link formatting applies regardless of the page's URL.
  */
 add_task(async function test_inline_links_formatted_as_markdown() {
   const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
@@ -405,7 +409,7 @@ add_task(async function test_inline_links_formatted_as_markdown() {
     "https://example.com/article",
     undefined,
   ]) {
-    const result = await actor.getText({ sourceUrl: url });
+    const result = await actor.getText({ _sourceUrl: url });
     is(
       result.text,
       expected,
@@ -429,7 +433,7 @@ add_task(async function test_multiple_inline_links_in_block() {
   const actor = getPageExtractor();
 
   const result = await actor.getText({
-    sourceUrl: "https://www.google.com/search?q=test",
+    _sourceUrl: "https://www.google.com/search?q=test",
   });
 
   const expected =
@@ -442,4 +446,65 @@ add_task(async function test_multiple_inline_links_in_block() {
   );
 
   return cleanup();
+});
+
+add_task(async function test_google_search_recognized_from_the_page_url() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.security.https_first", false]],
+  });
+  const server = new HttpServer();
+  server.registerPathHandler("/search", (_request, response) => {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.write(`<!DOCTYPE html><body><div>
+      <a href="https://example.com/path">
+        <h3>Result title</h3>
+        <cite>https://example.com &gt; path</cite>
+        <p>Result description.</p>
+      </a></div></body>`);
+  });
+  server.start(-1);
+  server.identity.add("http", "www.google.de", 80);
+
+  const proxyService = Cc[
+    "@mozilla.org/network/protocol-proxy-service;1"
+  ].getService(Ci.nsIProtocolProxyService);
+  const proxyInfo = proxyService.newProxyInfo(
+    "http",
+    "localhost",
+    server.identity.primaryPort,
+    "",
+    "",
+    0,
+    4096,
+    null
+  );
+  const filter = {
+    applyFilter(channel, defaultProxyInfo, callback) {
+      callback.onProxyFilterResult(
+        channel.URI.host === "www.google.de" ? proxyInfo : defaultProxyInfo
+      );
+    },
+  };
+  proxyService.registerChannelFilter(filter, 0);
+
+  const tab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    // eslint-disable-next-line sdl/no-insecure-url
+    "http://www.google.de/search?q=test"
+  );
+  try {
+    const { text } = await tab.linkedBrowser.browsingContext.currentWindowGlobal
+      .getActor("PageExtractor")
+      .getText();
+    is(
+      text,
+      "[Result title](https://example.com/path)\nResult description.",
+      "A page loaded from Google search is read as search results"
+    );
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+    proxyService.unregisterChannelFilter(filter);
+    await new Promise(resolve => server.stop(resolve));
+    await SpecialPowers.popPrefEnv();
+  }
 });

@@ -131,25 +131,29 @@ describe("Smart Form Fill form review generation", () => {
   });
 
   it("requests page extraction with boilerplate removed", async () => {
-    const getTextStub = sinon
-      .stub(PageExtractorParent.prototype, "getText")
-      .resolves({ text: "extracted page text", links: [] });
-    onTestFinished(() => getTextStub.restore());
+    const getTextSpy = sinon.spy(PageExtractorParent.prototype, "getText");
+    onTestFinished(() => getTextSpy.restore());
+    await SpecialPowers.spawn(context.win.gBrowser.selectedBrowser, [], () => {
+      const nav = content.document.createElement("nav");
+      nav.textContent = "Site menu";
+      content.document.body.prepend(nav);
+    });
 
     const { dialog, reviewBrowser } = await openFormReview(context);
 
     await respondWithGeneratedFields(context.engine, []);
     await waitForFormReviewState(reviewBrowser, FORM_REVIEW_STATES.FINAL);
 
-    Assert.ok(
-      getTextStub.called,
-      "Smart Form Fill should request page extraction"
+    const texts = (await Promise.all(getTextSpy.returnValues)).map(
+      result => result?.text ?? ""
     );
     Assert.ok(
-      getTextStub
-        .getCalls()
-        .every(call => call.args[0]?.removeBoilerplate === true),
-      "Every extraction call should request boilerplate removal"
+      texts.some(text => text.includes("Email")),
+      "Smart Form Fill reads the form page"
+    );
+    Assert.ok(
+      !texts.some(text => text.includes("Site menu")),
+      "The page's menu is left out of what Smart Form Fill reads"
     );
 
     const dialogClosed = waitForFormReviewClose(context.win, dialog);
