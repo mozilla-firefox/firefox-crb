@@ -576,6 +576,34 @@ describe("<FramedWidgetCard>", () => {
       expect(card).not.toHaveAttribute("loading");
     });
 
+    it("does not arm its frame for focus telemetry", () => {
+      const originalCrypto = global.crypto;
+      Object.defineProperty(global, "crypto", {
+        configurable: true,
+        value: { randomUUID: () => "key" },
+      });
+      try {
+        const { card, dispatch } = renderCard({ menu: MENU });
+        card.frame = { contentWindow: { location: { replace: jest.fn() } } };
+
+        act(() => {
+          card.dispatchEvent(new CustomEvent("widget-ready"));
+        });
+
+        expect(
+          dispatch.mock.calls.filter(
+            ([action]) => action.type === at.WIDGETS_FRAME_ARM
+          )
+        ).toHaveLength(0);
+        expect(card.frame.name).toBeUndefined();
+      } finally {
+        Object.defineProperty(global, "crypto", {
+          configurable: true,
+          value: originalCrypto,
+        });
+      }
+    });
+
     it("keeps the error when only a choice changes", () => {
       const { card, store } = renderCard({ menu: MENU });
       const replace = jest.fn();

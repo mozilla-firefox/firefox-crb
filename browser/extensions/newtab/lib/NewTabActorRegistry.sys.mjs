@@ -33,6 +33,20 @@ const JSWINDOWACTORS = {
     },
     safeForUntrustedWebProcess: true,
   },
+  NewTabWidgetFrame: {
+    parent: {
+      esModuleURI:
+        "resource://newtab/lib/actors/NewTabWidgetFrameParent.sys.mjs",
+    },
+    child: {
+      esModuleURI:
+        "resource://newtab/lib/actors/NewTabWidgetFrameChild.sys.mjs",
+      // No events: only the feed's Arm query creates the child, so unarmed
+      // frames never get one.
+    },
+    allFrames: true,
+    matches: ["moz-extension://*/*"],
+  },
   MozNewTabRemoteRendererProtocol: {
     parent: {
       esModuleURI:
