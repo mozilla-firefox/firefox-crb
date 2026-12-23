@@ -3,5 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 MOCHITEST_MANIFESTS += ["mochitest/mochitest.toml"]
-BROWSER_CHROME_MANIFESTS += ["browser/browser.toml"]
+BROWSER_CHROME_MANIFESTS += [
+    "browser/browser.toml",
+    "browser/browser_adopt_tab_after_fallback.toml",
+]
 MOCHITEST_CHROME_MANIFESTS += ["chrome/chrome.toml"]
