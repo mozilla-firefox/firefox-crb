@@ -366,8 +366,9 @@ class SettingsTest {
     }
 
     @Test
-    fun `GIVEN Android Automotive WHEN reading the autofill settings THEN they are all disabled by default`() {
+    fun `GIVEN Android Automotive and the sensitive data feature is disabled WHEN reading the autofill settings THEN they are all disabled`() {
         shadowOf(testContext.packageManager).setSystemFeature(PackageManager.FEATURE_AUTOMOTIVE, true)
+        FxNimbus.features.automotiveSensitiveData.withCachedValue(AutomotiveSensitiveData(enabled = false))
         val automotiveSettings = Settings(testContext)
 
         assertFalse(automotiveSettings.isAutofillSupported)
@@ -375,6 +376,8 @@ class SettingsTest {
         assertFalse(automotiveSettings.shouldAutofillLogins)
         assertFalse(automotiveSettings.shouldAutofillCreditCardDetails)
         assertFalse(automotiveSettings.shouldAutofillAddressDetails)
+
+        FxNimbus.features.automotiveSensitiveData.withCachedValue(null)
     }
 
     @Test

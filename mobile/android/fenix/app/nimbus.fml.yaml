@@ -944,7 +944,7 @@ features:
           enabled on Android Automotive OS. Address autofill is also controlled by this flag. Has no effect on other
           devices.
         type: Boolean
-        default: false
+        default: true
 
   browser-first:
     no-lint: [MISSING_CONTACTS]
