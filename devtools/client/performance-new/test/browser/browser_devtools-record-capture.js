@@ -177,6 +177,9 @@ async function setPresetCaptureAndAssertUrl({
       "is recording"
   );
 
+  // Gathering the profile before the profiler stops can take longer than
+  // getActiveButtonFromText waits for on slow builds such as TSan.
+  const profilerStopped = TestUtils.topicObserved("profiler-stopped");
   info("Click the button to capture the recording.");
   captureRecording.click();
 
@@ -186,6 +189,8 @@ async function setPresetCaptureAndAssertUrl({
     "We have requested to stop the profiler."
   );
 
+  info("Wait for the profiler to stop.");
+  await profilerStopped;
   await getActiveButtonFromText(document, "Start recording");
   is(
     getRecordingState(),
