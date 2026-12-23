@@ -269,9 +269,9 @@ class UniqueStacks final : public mozilla::FailureLatch {
              const mozilla::Maybe<unsigned>& aLine,
              const mozilla::Maybe<unsigned>& aColumn,
              const mozilla::Maybe<JS::ProfilingCategoryPair>& aCategoryPair)
-        : mData(NormalFrameData{aLocation, aRelevantForJS, aBaselineInterp,
-                                aInnerWindowID, aSourceId, aLine, aColumn,
-                                aCategoryPair}) {}
+        : mData(NormalFrameData{std::move(aLocation), aRelevantForJS,
+                                aBaselineInterp, aInnerWindowID, aSourceId,
+                                aLine, aColumn, aCategoryPair}) {}
 
     FrameKey(void* aJITAddress, uint32_t aJITDepth, uint32_t aRangeIndex,
              uint32_t aLine, uint32_t aColumn, uint64_t aLastSamplePos)

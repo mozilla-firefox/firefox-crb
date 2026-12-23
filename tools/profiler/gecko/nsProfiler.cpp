@@ -637,12 +637,10 @@ nsProfiler::DumpProfileToFileAsync(const nsACString& aFilename,
     return result.StealNSResult();
   }
 
-  nsCString filename(aFilename);
-
   StartGathering(aSinceTime)
       ->Then(
           GetMainThreadSerialEventTarget(), __func__,
-          [filename,
+          [filename = nsCString(aFilename),
            promise](const mozilla::ProfileAndAdditionalInformation& aResult) {
             if (aResult.mProfile.Length() >=
                 size_t(std::numeric_limits<std::streamsize>::max())) {
@@ -677,12 +675,11 @@ nsProfiler::DumpProfileToFileAsyncNoJs(const nsACString& aFilename,
                                                      __func__);
   }
 
-  nsCString filename(aFilename);
-
   return StartGathering(aSinceTime)
       ->Then(
           GetMainThreadSerialEventTarget(), __func__,
-          [filename](const mozilla::ProfileAndAdditionalInformation& aResult) {
+          [filename = nsCString(aFilename)](
+              const mozilla::ProfileAndAdditionalInformation& aResult) {
             if (aResult.mProfile.Length() >=
                 size_t(std::numeric_limits<std::streamsize>::max())) {
               return GatheringPromiseFileDump::CreateAndReject(

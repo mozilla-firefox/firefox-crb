@@ -6174,8 +6174,8 @@ void profiler_dump_and_stop() {
     // only. We also stop the profiler within the runnable, as otherwise we
     // may find ourselves stopping the profiler before the runnable has
     // gathered all the profile data.
-    NS_DispatchToMainThread(
-        NS_NewRunnableFunction("WriteProfileDataToFile", [=] {
+    NS_DispatchToMainThread(NS_NewRunnableFunction(
+        "WriteProfileDataToFile", [path = std::move(path)] {
           nsCOMPtr<nsIProfiler> nsProfiler(
               do_GetService("@mozilla.org/tools/profiler;1"));
           nsProfiler->DumpProfileToFileAsyncNoJs(path.value(), 0)

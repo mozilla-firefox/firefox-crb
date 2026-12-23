@@ -17,7 +17,7 @@
 // A helper function for creating failure error messages in
 // AutoObjectMapper*::Map.
 static void failedToMessage(void (*aLog)(const char*), const char* aHowFailed,
-                            std::string aFileName) {
+                            const std::string& aFileName) {
   char buf[300];
   SprintfLiteral(buf, "AutoObjectMapper::Map: Failed to %s \'%s\'", aHowFailed,
                  aFileName.c_str());
