@@ -220,6 +220,12 @@ struct SigHandlerCoordinator {
   sem_t mMessage3;       // To samplee: "resume"
   sem_t mMessage4;       // To sampler: "finished with sSigHandlerCoordinator"
   ucontext_t mUContext;  // Context at signal
+#if defined(MOZ_TSAN)
+  // Address of the context the signal handler was given.
+  const void* mSignalUContextAddress;
+  // Context of the signal handler itself.
+  ucontext_t mHandlerUContext;
+#endif
 };
 
 struct SigHandlerCoordinator* Sampler::sSigHandlerCoordinator = nullptr;
@@ -236,6 +242,10 @@ static void SigprofHandler(int aSignal, siginfo_t* aInfo, void* aContext) {
   // for use, please copy your register context into it."
   Sampler::sSigHandlerCoordinator->mUContext =
       *static_cast<ucontext_t*>(aContext);
+#if defined(MOZ_TSAN)
+  Sampler::sSigHandlerCoordinator->mSignalUContextAddress = aContext;
+  getcontext(&Sampler::sSigHandlerCoordinator->mHandlerUContext);
+#endif
 
   // Send message 2: tell the sampler thread that the context has been copied
   // into |sSigHandlerCoordinator->mUContext|.  sem_post can never fail by
@@ -469,6 +479,25 @@ void Sampler::SuspendAndSampleAndResumeThread(
     // Extract the current register values.
     Registers regs;
     PopulateRegsFromContext(regs, &sSigHandlerCoordinator->mUContext);
+#if defined(MOZ_TSAN)
+    // TSan runs an asynchronous signal handler immediately only when the
+    // thread is in a blocking call, and then passes the kernel's context, which
+    // is on the thread's stack above the handler. Otherwise it defers the
+    // handler to the exit of the next interceptor and passes a copy of the
+    // context saved when the signal arrived. By then, the stack below the saved
+    // stack pointer has been reused, so unwinding from it yields garbage.
+    // Unwind from the handler's own registers instead: the thread stays in the
+    // handler until it is resumed, and its stack leads back through the
+    // interceptor to the code that called it.
+    Registers handlerRegs;
+    PopulateRegsFromContext(handlerRegs,
+                            &sSigHandlerCoordinator->mHandlerUContext);
+    const void* signalContext = sSigHandlerCoordinator->mSignalUContextAddress;
+    if (!(signalContext > handlerRegs.mSP &&
+          signalContext < aThreadData.StackTop())) {
+      regs = handlerRegs;
+    }
+#endif
     aProcessRegs(regs, aNow);
 
     //----------------------------------------------------------------//
