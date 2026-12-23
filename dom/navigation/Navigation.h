@@ -286,6 +286,10 @@ class Navigation final : public DOMEventTargetHelper {
 
   void SetCurrentEntryIndex(const SessionHistoryInfo* aTargetInfo);
 
+  // Aborts the ongoing navigation if it is an intercepted traversal to an entry
+  // that is no longer in mEntries.
+  MOZ_CAN_RUN_SCRIPT void AbortTraversalIfTargetDisposed();
+
   Document* GetAssociatedDocument() const;
 
   // Update the state managing if we need to dispatch the traverse event or not.
