@@ -102,6 +102,26 @@ add_task(async function test() {
   );
 
   // Show MP dialog when Copy Password button clicked
+  const clipboardBeforeCopy = "clipboard before copying the password";
+  await SimpleTest.promiseClipboardChange(clipboardBeforeCopy, () =>
+    SpecialPowers.clipboardCopyString(clipboardBeforeCopy)
+  );
+  Services.fog.testResetFOG();
+  // The reload above replaced the actor, so get the current one here.
+  let actor =
+    browser.browsingContext.currentWindowGlobal.getActor("AboutLogins");
+  let responseSandbox = sinon.createSandbox();
+  registerCleanupFunction(() => responseSandbox.restore());
+  let responseSent = Promise.withResolvers();
+  let sendStub = responseSandbox
+    .stub(actor, "sendAsyncMessage")
+    .callsFake(function (name, ...args) {
+      let returned = sendStub.wrappedMethod.call(this, name, ...args);
+      if (name == "AboutLogins:PrimaryPasswordResponse") {
+        responseSent.resolve(args[0]);
+      }
+      return returned;
+    });
   mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("cancel");
   await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
     let loginItem = content.document.querySelector("login-item");
@@ -110,17 +130,58 @@ add_task(async function test() {
   });
   await mpDialogShown;
   info("Primary Password dialog shown and canceled");
-  mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
-  info("Clicking copy password button again");
-  await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
+  let response = await responseSent.promise;
+  responseSandbox.restore();
+  Assert.strictEqual(
+    response.result,
+    false,
+    "The page is told the Primary Password prompt was canceled"
+  );
+  Assert.ok(
+    promptEvents().some(
+      extra =>
+        extra.source == "reauth" &&
+        extra.trigger == "copy_logins" &&
+        extra.result == "cancel"
+    ),
+    "The canceled copy prompt is recorded"
+  );
+  // This spawn is sent after the response on the same channel, so the page
+  // has handled the cancel before it runs.
+  await SpecialPowers.spawn(browser, [], async function () {
     let loginItem = content.document.querySelector("login-item");
     let copyButton = loginItem.shadowRoot.querySelector("copy-password-button");
-    copyButton.click();
+    Assert.ok(
+      !copyButton.dataset.copied,
+      "Copy button should not show the copied state if MP dialog canceled"
+    );
   });
-  await mpDialogShown;
-  info("Primary Password dialog shown and authenticated");
+  Assert.equal(
+    SpecialPowers.getClipboardData("text/plain"),
+    clipboardBeforeCopy,
+    "Clipboard should be unchanged if MP dialog canceled"
+  );
+
+  await SimpleTest.promiseClipboardChange(TEST_LOGIN1.password, async () => {
+    mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
+    info("Clicking copy password button again");
+    await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async function () {
+      let loginItem = content.document.querySelector("login-item");
+      let copyButton = loginItem.shadowRoot.querySelector(
+        "copy-password-button"
+      );
+      copyButton.click();
+    });
+    await mpDialogShown;
+    info("Primary Password dialog shown and authenticated");
+  });
   await SpecialPowers.spawn(browser, [], async function () {
-    info("Password was copied to clipboard");
+    let loginItem = content.document.querySelector("login-item");
+    let copyButton = loginItem.shadowRoot.querySelector("copy-password-button");
+    Assert.ok(
+      copyButton.dataset.copied,
+      "Copy button should show the copied state if MP dialog authenticated"
+    );
   });
 
   // Show MP dialog when Reveal Password checkbox is checked if not on a new login
