@@ -334,6 +334,7 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/models/search/RunSearch.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/search/RunSearch.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs"),
+  "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/tools/AddMemoryTool.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/tools/AddMemoryTool.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/tools/GeneratePageTool.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/tools/GeneratePageTool.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/tools/GetNavigationInfoTool.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/tools/GetNavigationInfoTool.sys.mjs"),
