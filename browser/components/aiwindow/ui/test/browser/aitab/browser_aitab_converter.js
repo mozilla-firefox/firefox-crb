@@ -55,7 +55,7 @@ add_task(async function test_aitab_document_is_rendered_as_shell() {
     Assert.equal(page.contentType, "text/html");
     Assert.equal(
       page.engine,
-      "chrome://browser/content/aiwindow/components/aitab.mjs"
+      `ai://${HOST}/_chrome/browser/content/aiwindow/components/aitab.mjs`
     );
     Assert.equal(page.fetchedType, AITAB_TYPE, "A fetch is not converted");
     Assert.equal(page.fetchedText, DOCUMENT);
@@ -82,5 +82,25 @@ add_task(function test_only_ai_channels_are_converted() {
       ),
     /NS_ERROR_NOT_AVAILABLE/,
     "A AITab document served by a website is not rendered"
+  );
+});
+
+add_task(async function test_aitab_document_tab_icon() {
+  await BrowserTestUtils.withNewTab(
+    `ai://${HOST}/report.aitab`,
+    async browser => {
+      const tab = gBrowser.getTabForBrowser(browser);
+      await TestUtils.waitForCondition(
+        () => gBrowser.getIcon(tab),
+        "The tab has an icon"
+      );
+
+      // Other schemes reach the tab as data: URLs, which can't follow its text
+      // color.
+      Assert.equal(
+        gBrowser.getIcon(tab),
+        "chrome://browser/content/aiwindow/assets/smart-page-16.svg"
+      );
+    }
   );
 });

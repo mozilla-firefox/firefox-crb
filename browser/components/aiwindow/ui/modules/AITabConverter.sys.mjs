@@ -12,7 +12,7 @@ const SHELL = `<!doctype html>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="chrome://browser/content/aiwindow/assets/smart-page-16.svg">
-<script type="module" src="chrome://browser/content/aiwindow/components/aitab.mjs"></script>
+<script type="module" src="/_chrome/browser/content/aiwindow/components/aitab.mjs"></script>
 <body></body>
 `;
 
