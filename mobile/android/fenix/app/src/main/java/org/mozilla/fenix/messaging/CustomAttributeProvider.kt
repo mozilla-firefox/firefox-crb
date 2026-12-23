@@ -25,6 +25,7 @@ import org.mozilla.fenix.ext.application
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.onboarding.MARKETING_CHANNEL_ID
 import org.mozilla.fenix.utils.isLargeScreenSize
+import org.mozilla.fenix.wallpapers.Wallpaper.Companion.isLocalWallpaper
 
 /** Custom attributes that the messaging framework will use to evaluate if message is eligible to be shown. */
 object CustomAttributeProvider : JexlAttributeProvider {
@@ -106,6 +107,7 @@ object CustomAttributeProvider : JexlAttributeProvider {
                     "fxa_connected_devices" to
                         (context.components.backgroundServices.syncStore.state.constellationState?.otherDevices?.size
                             ?: 0),
+                    "is_wallpaper_built_in" to isLocalWallpaper(settings.currentWallpaperName),
                 )
             )
         }

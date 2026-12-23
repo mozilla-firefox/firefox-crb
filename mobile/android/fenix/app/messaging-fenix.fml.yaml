@@ -86,6 +86,8 @@ import:
               IS_PIN_SEARCH_WIDGET_SUPPORTED: "is_pin_search_widget_supported == true"
               SEARCH_WIDGET_IS_INSTALLED: "search_widget_is_installed == true"
 
+              IS_WALLPAPER_BUILT_IN: "is_wallpaper_built_in == true"
+
             actions:
               ENABLE_PRIVATE_BROWSING: ://enable_private_browsing
               FXA_BEGIN_AUTH: ://fxa_begin_auth
@@ -107,6 +109,7 @@ import:
               OPEN_SETTINGS_TRACKING_PROTECTION: ://settings_tracking_protection
               OPEN_SETTINGS_WALLPAPERS: ://settings_wallpapers
               OPEN_SETTINGS_APP_ICON: ://settings_app_icon
+              SELECT_WALLPAPER: ://select_wallpaper
               OPEN_SETTINGS: ://settings
               OPEN_SHARE_SHEET: ://share_sheet
               OPEN_PROTECTIONS_DASHBOARD: ://protections_dashboard

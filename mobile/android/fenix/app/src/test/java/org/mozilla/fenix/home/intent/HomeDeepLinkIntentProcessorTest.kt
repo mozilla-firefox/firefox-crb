@@ -11,11 +11,19 @@ import androidx.core.net.toUri
 import androidx.navigation.NavController
 import io.mockk.Called
 import io.mockk.Runs
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import mozilla.appservices.places.BookmarkRoot
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.prompt.ShareData
@@ -34,14 +42,19 @@ import org.mozilla.fenix.GleanMetrics.TrackingProtection
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.NavGraphDirections
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
+import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
+import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.share.ShareSource
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.onboarding.MARKETING_CHANNEL_ID
 import org.mozilla.fenix.utils.Settings
+import org.mozilla.fenix.wallpapers.Wallpaper
+import org.mozilla.fenix.wallpapers.WallpapersUseCases.SelectWallpaperUseCase
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HomeDeepLinkIntentProcessorTest {
 
@@ -53,6 +66,9 @@ class HomeDeepLinkIntentProcessorTest {
     private lateinit var processorHome: HomeDeepLinkIntentProcessor
     private val settings: Settings = mockk(relaxed = true)
     private val shareUseCases: ShareUseCases = mockk(relaxed = true)
+    private val testScope = TestScope()
+    private val appStore = AppStore()
+    private val selectWallpaperUseCase: SelectWallpaperUseCase = mockk(relaxed = true)
 
     @Before
     fun setup() {
@@ -62,8 +78,11 @@ class HomeDeepLinkIntentProcessorTest {
         processorHome =
             HomeDeepLinkIntentProcessor(
                 activity = activity,
-                showAddSearchWidgetPrompt = ::showAddSearchWidgetPrompt,
                 shareUseCases = shareUseCases,
+                appStore = appStore,
+                selectWallpaperUseCase = selectWallpaperUseCase,
+                scope = testScope,
+                showAddSearchWidgetPrompt = ::showAddSearchWidgetPrompt,
             )
 
         every { settings.isAutofillSupported } returns true
@@ -330,7 +349,14 @@ class HomeDeepLinkIntentProcessorTest {
 
     @Test
     fun `process invalid open deep link`() {
-        val invalidProcessor = HomeDeepLinkIntentProcessor(activity, shareUseCases)
+        val invalidProcessor =
+            HomeDeepLinkIntentProcessor(
+                activity,
+                shareUseCases,
+                appStore,
+                selectWallpaperUseCase,
+                testScope,
+            )
 
         assertTrue(invalidProcessor.process(testIntent("open"), navController, out, settings))
 
@@ -465,6 +491,54 @@ class HomeDeepLinkIntentProcessorTest {
             TrackingProtection.privacyReportTapped.testGetValue()?.last()?.extra?.get("source"),
         )
     }
+
+    @Test
+    fun `process select_wallpaper deep link selects a wallpaper that loads before the timeout`() = testScope.runTest {
+        val wallpaper = generateWallpaper("wallpaper-a")
+
+        processorHome.process(testIntent("select_wallpaper?name=wallpaper-a"), navController, out, settings)
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        coVerify(exactly = 0) { selectWallpaperUseCase(any()) }
+
+        appStore.dispatch(AppAction.WallpaperAction.UpdateAvailableWallpapers(listOf(wallpaper)))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { selectWallpaperUseCase(wallpaper) }
+    }
+
+    @Test
+    fun `process select_wallpaper deep link does not select an unknown wallpaper`() = testScope.runTest {
+        appStore.dispatch(AppAction.WallpaperAction.UpdateAvailableWallpapers(listOf(generateWallpaper("other"))))
+
+        assertTrue(processorHome.process(testIntent("select_wallpaper?name=wallpaper-a"), navController, out, settings))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { selectWallpaperUseCase(any()) }
+    }
+
+    @Test
+    fun `process select_wallpaper deep link without a name does not select a wallpaper`() = testScope.runTest {
+        appStore.dispatch(AppAction.WallpaperAction.UpdateAvailableWallpapers(listOf(generateWallpaper("wallpaper-a"))))
+
+        assertTrue(processorHome.process(testIntent("select_wallpaper"), navController, out, settings))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { selectWallpaperUseCase(any()) }
+        verify { navController wasNot Called }
+        verify { out wasNot Called }
+    }
+
+    private fun generateWallpaper(name: String) =
+        Wallpaper(
+            name = name,
+            collection = Wallpaper.DefaultCollection,
+            textColor = null,
+            cardColorLight = null,
+            cardColorDark = null,
+            thumbnailFileState = Wallpaper.ImageFileState.Unavailable,
+            assetsFileState = Wallpaper.ImageFileState.Unavailable,
+        )
 
     private fun testIntent(uri: String) = Intent("", "$DEEP_LINK_SCHEME://$uri".toUri())
 

@@ -12,8 +12,15 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.annotation.VisibleForTesting
 import androidx.navigation.NavController
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.prompt.ShareData
+import mozilla.components.lib.state.ext.flow
 import mozilla.components.support.base.log.logger.Logger
 import org.mozilla.fenix.BrowserDirection
 import org.mozilla.fenix.BuildConfig
@@ -22,6 +29,7 @@ import org.mozilla.fenix.GlobalDirections
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.NavGraphDirections
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
+import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.share.ShareSource
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.ext.alreadyOnDestination
@@ -29,9 +37,12 @@ import org.mozilla.fenix.ext.openSetDefaultBrowserOption
 import org.mozilla.fenix.onboarding.MARKETING_CHANNEL_ID
 import org.mozilla.fenix.utils.Settings as AppSettings
 import org.mozilla.fenix.utils.maybeShowAddSearchWidgetPrompt
+import org.mozilla.fenix.wallpapers.WallpapersUseCases.SelectWallpaperUseCase
 
 // Intent extra to enable or disable TabTray animation setting for testing
 private const val EXTRA_TAB_TRAY_ANIMATION = "EXTRA_TAB_TRAY_ANIMATION"
+
+private val WALLPAPER_LOAD_TIMEOUT = 5.seconds
 
 @VisibleForTesting internal const val HOME_DEEPLINK_TELEMETRY_SOURCE = "deeplink"
 @VisibleForTesting internal const val PRIVACY_REPORT_NOTIFICATION_TELEMETRY_SOURCE = "privacy_report_notification"
@@ -40,6 +51,9 @@ private const val EXTRA_TAB_TRAY_ANIMATION = "EXTRA_TAB_TRAY_ANIMATION"
 class HomeDeepLinkIntentProcessor(
     private val activity: HomeActivity,
     private val shareUseCases: ShareUseCases,
+    private val appStore: AppStore,
+    private val selectWallpaperUseCase: SelectWallpaperUseCase,
+    private val scope: CoroutineScope,
     private val showAddSearchWidgetPrompt: (Activity) -> Unit = ::maybeShowAddSearchWidgetPrompt,
 ) : HomeIntentProcessor {
     private val logger = Logger("DeepLinkIntentProcessor")
@@ -161,6 +175,7 @@ class HomeDeepLinkIntentProcessor(
                 TrackingProtection.privacyReportTapped.record(
                     TrackingProtection.PrivacyReportTappedExtra(PRIVACY_REPORT_NOTIFICATION_TELEMETRY_SOURCE)
                 )
+            "select_wallpaper" -> selectWallpaper(deepLink.getQueryParameter("name"))
         }
     }
 
@@ -203,5 +218,25 @@ class HomeDeepLinkIntentProcessor(
                 )
             },
         )
+    }
+
+    private fun selectWallpaper(name: String?) {
+        if (name == null) return
+        scope.launch {
+            val wallpaper =
+                withTimeoutOrNull(WALLPAPER_LOAD_TIMEOUT) {
+                    appStore
+                        .flow()
+                        .mapNotNull { state ->
+                            state.wallpaperState.availableWallpapers.firstOrNull { it.name == name }
+                        }
+                        .first()
+                }
+            if (wallpaper == null) {
+                logger.info("Not setting wallpaper, unknown name or wallpapers not loaded: $name")
+                return@launch
+            }
+            selectWallpaperUseCase(wallpaper)
+        }
     }
 }

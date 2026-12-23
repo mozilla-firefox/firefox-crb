@@ -417,6 +417,9 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
             HomeDeepLinkIntentProcessor(
                 activity = this,
                 shareUseCases = components.useCases.shareUseCases,
+                appStore = components.appStore,
+                selectWallpaperUseCase = components.useCases.wallpaperUseCases.selectWallpaper,
+                scope = lifecycleScope,
             ),
             SpeechProcessingIntentProcessor(this, components.core.store),
             AssistIntentProcessor(),
