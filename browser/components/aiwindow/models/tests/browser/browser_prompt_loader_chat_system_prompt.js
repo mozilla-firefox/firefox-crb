@@ -109,6 +109,7 @@ add_task(
     const { prompt } = await buildChatSystemPrompt(CHAT_MODEL);
 
     for (const placeholder of [
+      "{featureNames}",
       "{skill_list}",
       "{locale}",
       "{timezone}",
@@ -118,6 +119,14 @@ add_task(
     ]) {
       Assert.ok(!prompt.includes(placeholder), `${placeholder} is rendered`);
     }
+    Assert.ok(
+      !/\{[#/]\w+\}/.test(prompt),
+      "No section tags are left in the prompt"
+    );
+    Assert.ok(
+      !prompt.includes("Smart Window -> "),
+      "An English locale gets no localized feature names"
+    );
 
     let previousIndex = -1;
     for (const skillName of gSkillNames) {
@@ -131,6 +140,113 @@ add_task(
     }
   }
 );
+
+/**
+ * Test that a non-English locale gets the localized feature names.
+ */
+add_task(async function test_buildChatSystemPrompt_lists_feature_names() {
+  // Setting requestedLocales writes these prefs, so the pref env is what puts
+  // them back, user value or not.
+  await SpecialPowers.pushPrefEnv({
+    clear: [
+      ["intl.locale.requested"],
+      ["extensions.getAddons.cache.lastLocale"],
+    ],
+  });
+  const originalAvailable = Services.locale.availableLocales;
+  try {
+    Services.locale.availableLocales = ["en-US", "de"];
+    Services.locale.requestedLocales = ["de"];
+    Assert.equal(Services.locale.appLocale, "de", "The app locale is German");
+
+    const { prompt } = await buildChatSystemPrompt(CHAT_MODEL);
+
+    Assert.ok(
+      !/\{[#/]?featureNames\}/.test(prompt),
+      "The featureNames placeholder and section tags are rendered"
+    );
+    // The test build has no German strings, so the name falls back to en-US.
+    Assert.ok(
+      prompt.includes("Smart Window -> Smart Window"),
+      "The chat prompt lists the localized Smart Window name"
+    );
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    Services.locale.availableLocales = originalAvailable;
+  }
+});
+
+/**
+ * Test that the englishLocale and notEnglishLocale sections each render only
+ * for their side of the app locale.
+ */
+add_task(async function test_buildChatSystemPrompt_english_locale_sections() {
+  const records = await getRemoteClient().get();
+  const withLocaleModule = records.map(record =>
+    record.id === gChatParams.id
+      ? {
+          ...record,
+          modules: [
+            ...record.modules,
+            { name: "locale-sections-test", version: "1.0" },
+          ],
+        }
+      : record
+  );
+  withLocaleModule.push({
+    id: "chat-locale-sections-test",
+    kind: "module",
+    feature: MODEL_FEATURES.CHAT,
+    module: "locale-sections-test",
+    model: "generic",
+    version: "1.0",
+    prompts: [
+      "# Locale sections test module",
+      "{#englishLocale}English locale: {englishLocale}{/englishLocale}",
+      "{#notEnglishLocale}Other locale: {notEnglishLocale}{/notEnglishLocale}",
+    ].join("\n"),
+  });
+  _setRemoteClientForTesting({ get: async () => withLocaleModule });
+
+  // Setting requestedLocales writes these prefs, so the pref env is what puts
+  // them back, user value or not.
+  await SpecialPowers.pushPrefEnv({
+    clear: [
+      ["intl.locale.requested"],
+      ["extensions.getAddons.cache.lastLocale"],
+    ],
+  });
+  const originalAvailable = Services.locale.availableLocales;
+  try {
+    Services.locale.availableLocales = ["en-US", "de"];
+
+    Services.locale.requestedLocales = ["en-US"];
+    let { prompt } = await buildChatSystemPrompt(CHAT_MODEL);
+    Assert.ok(
+      prompt.includes("English locale: en-US"),
+      "The englishLocale section renders for en-US"
+    );
+    Assert.ok(
+      !prompt.includes("Other locale:"),
+      "The notEnglishLocale section is left out for en-US"
+    );
+
+    Services.locale.requestedLocales = ["de"];
+    ({ prompt } = await buildChatSystemPrompt(CHAT_MODEL));
+    Assert.ok(
+      prompt.includes("Other locale: de"),
+      "The notEnglishLocale section renders for de"
+    );
+    Assert.ok(
+      !prompt.includes("English locale:"),
+      "The englishLocale section is left out for de"
+    );
+  } finally {
+    _clearRemoteClientForTesting();
+    await SpecialPowers.popPrefEnv();
+    Services.locale.availableLocales = originalAvailable;
+  }
+});
 
 /**
  * Test that the pages module follows the AITab preference.
