@@ -586,9 +586,9 @@ nsresult ReferrerInfo::LimitReferrerLength(
     aInAndOutTrimmedReferrer.AppendLiteral("/");
     if (aInAndOutTrimmedReferrer.Length() <=
         StaticPrefs::network_http_referer_referrerLengthLimit()) {
-      AutoTArray<nsString, 2> params = {
-          referrerLengthLimit, NS_ConvertUTF8toUTF16(aInAndOutTrimmedReferrer)};
-      LogMessageToConsole(aChannel, "ReferrerLengthOverLimitation", params);
+      LogMessageToConsole(aChannel, "security-referrer-length-over-limit"_ns,
+                          {{"limit"_ns, referrerLengthLimit},
+                           {"origin"_ns, aInAndOutTrimmedReferrer}});
       return NS_OK;
     }
   }
@@ -596,10 +596,9 @@ nsresult ReferrerInfo::LimitReferrerLength(
   // If we end up here either the trimmingPolicy is equal to
   // 'ePolicySchemeHostPort' or the 'origin' of any other policy is still over
   // the length limit. If so, truncate the referrer entirely.
-  AutoTArray<nsString, 2> params = {
-      std::move(referrerLengthLimit),
-      NS_ConvertUTF8toUTF16(aInAndOutTrimmedReferrer)};
-  LogMessageToConsole(aChannel, "ReferrerOriginLengthOverLimitation", params);
+  LogMessageToConsole(aChannel, "security-referrer-origin-length-over-limit"_ns,
+                      {{"limit"_ns, referrerLengthLimit},
+                       {"origin"_ns, aInAndOutTrimmedReferrer}});
   aInAndOutTrimmedReferrer.Truncate();
 
   return NS_OK;
@@ -731,10 +730,9 @@ bool ReferrerInfo::ShouldIgnoreLessRestrictedPolicies(
       nsresult rv = aChannel->GetURI(getter_AddRefs(uri));
       NS_ENSURE_SUCCESS(rv, false);
 
-      AutoTArray<nsString, 1> params = {
-          NS_ConvertUTF8toUTF16(uri->GetSpecOrDefault())};
-      LogMessageToConsole(aChannel, "ReferrerPolicyDisallowRelaxingWarning",
-                          params);
+      LogMessageToConsole(aChannel,
+                          "security-referrer-policy-relaxing-warning"_ns,
+                          {{"url"_ns, uri->GetSpecOrDefault()}});
     }
     return false;
   }
@@ -754,19 +752,18 @@ bool ReferrerInfo::ShouldIgnoreLessRestrictedPolicies(
     nsresult rv = aChannel->GetURI(getter_AddRefs(uri));
     NS_ENSURE_SUCCESS(rv, true);
 
-    AutoTArray<nsString, 2> params = {
-        NS_ConvertUTF8toUTF16(GetEnumString(aPolicy)),
-        NS_ConvertUTF8toUTF16(uri->GetSpecOrDefault())};
-    LogMessageToConsole(aChannel, "ReferrerPolicyDisallowRelaxingMessage",
-                        params);
+    LogMessageToConsole(aChannel,
+                        "security-referrer-policy-relaxing-ignored"_ns,
+                        {{"policy"_ns, GetEnumString(aPolicy)},
+                         {"url"_ns, uri->GetSpecOrDefault()}});
   }
 
   return isCrossSite;
 }
 
 void ReferrerInfo::LogMessageToConsole(
-    nsIHttpChannel* aChannel, const char* aMsg,
-    const nsTArray<nsString>& aParams) const {
+    nsIHttpChannel* aChannel, const nsACString& aL10nId,
+    const nsTArray<intl::FluentArg>& aArgs) const {
   MOZ_ASSERT(aChannel);
 
   nsCOMPtr<nsIURI> uri;
@@ -795,8 +792,8 @@ void ReferrerInfo::LogMessageToConsole(
   }
 
   nsAutoString localizedMsg;
-  rv = nsContentUtils::FormatLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES, aMsg, aParams, localizedMsg);
+  rv = nsContentUtils::FormatFluentString(FluentResourceFile::DOM_SECURITY,
+                                          aL10nId, aArgs, localizedMsg);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return;
   }

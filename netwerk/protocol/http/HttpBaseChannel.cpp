@@ -3005,11 +3005,10 @@ enum class Report { Error, Warning };
 
 // Helper Function to report messages to the console when the loaded
 // script had a wrong MIME type.
-void ReportMimeTypeMismatch(HttpBaseChannel* aChannel, const char* aMessageName,
-                            nsIURI* aURI, const nsACString& aContentType,
-                            Report report) {
-  aChannel->LogMimeTypeMismatch(nsCString(aMessageName),
-                                report == Report::Warning,
+void ReportMimeTypeMismatch(HttpBaseChannel* aChannel,
+                            const nsACString& aL10nId, nsIURI* aURI,
+                            const nsACString& aContentType, Report report) {
+  aChannel->LogMimeTypeMismatch(aL10nId, report == Report::Warning,
                                 aURI->GetSpecOrDefault(), aContentType);
 }
 
@@ -3037,13 +3036,12 @@ nsresult ProcessXCTO(HttpBaseChannel* aChannel, nsIURI* aURI,
     // since we are getting here, the XCTO header was sent;
     // a non matching value most likely means a mistake happenend;
     // e.g. sending 'nosnif' instead of 'nosniff', let's log a warning.
-    AutoTArray<nsString, 1> params;
-    CopyUTF8toUTF16(contentTypeOptionsHeader, *params.AppendElement());
     RefPtr<dom::Document> doc;
     aLoadInfo->GetLoadingDocument(getter_AddRefs(doc));
     nsContentUtils::ReportToConsole(nsIScriptError::warningFlag, "XCTO"_ns, doc,
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    "XCTOHeaderValueMissing", params);
+                                    dom::FluentResourceFile::DOM_SECURITY,
+                                    "security-xcto-header-value-missing"_ns,
+                                    {{"value"_ns, contentTypeOptionsHeader}});
     return NS_OK;
   }
 
@@ -3057,8 +3055,8 @@ nsresult ProcessXCTO(HttpBaseChannel* aChannel, nsIURI* aURI,
     if (contentType.EqualsLiteral(TEXT_CSS)) {
       return NS_OK;
     }
-    ReportMimeTypeMismatch(aChannel, "MimeTypeMismatch2", aURI, contentType,
-                           Report::Error);
+    ReportMimeTypeMismatch(aChannel, "security-mime-type-mismatch"_ns, aURI,
+                           contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
 
@@ -3068,8 +3066,8 @@ nsresult ProcessXCTO(HttpBaseChannel* aChannel, nsIURI* aURI,
             NS_ConvertUTF8toUTF16(contentType))) {
       return NS_OK;
     }
-    ReportMimeTypeMismatch(aChannel, "MimeTypeMismatch2", aURI, contentType,
-                           Report::Error);
+    ReportMimeTypeMismatch(aChannel, "security-mime-type-mismatch"_ns, aURI,
+                           contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
 
@@ -3110,8 +3108,9 @@ nsresult EnsureMIMEOfJSONModule(HttpBaseChannel* aChannel, nsIURI* aURI,
     return NS_OK;
   }
 
-  ReportMimeTypeMismatch(aChannel, "BlockJsonModuleWithWrongMimeType", aURI,
-                         contentType, Report::Error);
+  ReportMimeTypeMismatch(aChannel,
+                         "security-json-module-blocked-wrong-mime-type"_ns,
+                         aURI, contentType, Report::Error);
   return NS_ERROR_CORRUPTED_CONTENT;
 }
 
@@ -3260,7 +3259,8 @@ nsresult EnsureMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
   }
 
   if (block) {
-    ReportMimeTypeMismatch(aChannel, "BlockScriptWithWrongMimeType2", aURI,
+    ReportMimeTypeMismatch(aChannel,
+                           "security-script-blocked-wrong-mime-type"_ns, aURI,
                            contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
@@ -3316,7 +3316,8 @@ nsresult EnsureMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
 
   // We restrict importScripts() in worker code to JavaScript MIME types.
   if (internalType == nsIContentPolicy::TYPE_INTERNAL_WORKER_IMPORT_SCRIPTS) {
-    ReportMimeTypeMismatch(aChannel, "BlockImportScriptsWithWrongMimeType",
+    ReportMimeTypeMismatch(aChannel,
+                           "security-import-scripts-blocked-wrong-mime-type"_ns,
                            aURI, contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
@@ -3329,7 +3330,8 @@ nsresult EnsureMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
       }
     }
 #endif
-    ReportMimeTypeMismatch(aChannel, "BlockModuleWithWrongMimeType", aURI,
+    ReportMimeTypeMismatch(aChannel,
+                           "security-module-blocked-wrong-mime-type"_ns, aURI,
                            contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
@@ -3349,7 +3351,8 @@ nsresult EnsureMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
     }
 #endif
 
-    ReportMimeTypeMismatch(aChannel, "BlockWorkerWithWrongMimeType", aURI,
+    ReportMimeTypeMismatch(aChannel,
+                           "security-worker-blocked-wrong-mime-type"_ns, aURI,
                            contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
@@ -3365,7 +3368,8 @@ nsresult EnsureMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
     }
 #endif
 
-    ReportMimeTypeMismatch(aChannel, "BlockModuleWithWrongMimeType", aURI,
+    ReportMimeTypeMismatch(aChannel,
+                           "security-module-blocked-wrong-mime-type"_ns, aURI,
                            contentType, Report::Error);
     return NS_ERROR_CORRUPTED_CONTENT;
   }
@@ -3421,8 +3425,8 @@ void WarnWrongMIMEOfScript(HttpBaseChannel* aChannel, nsIURI* aURI,
   }
 #endif
 
-  ReportMimeTypeMismatch(aChannel, "WarnScriptWithWrongMimeType", aURI,
-                         contentType, Report::Warning);
+  ReportMimeTypeMismatch(aChannel, "security-script-loaded-wrong-mime-type"_ns,
+                         aURI, contentType, Report::Warning);
 }
 
 nsresult HttpBaseChannel::ValidateMIMEType() {
@@ -4017,9 +4021,9 @@ nsresult HttpBaseChannel::AddSecurityMessage(
   auto innerWindowID = loadInfo->GetInnerWindowID();
 
   nsAutoString errorText;
-  rv = nsContentUtils::GetLocalizedString(
-      PropertiesFile::SECURITY_PROPERTIES,
-      NS_ConvertUTF16toUTF8(aMessageTag).get(), errorText);
+  rv = nsContentUtils::FormatFluentString(dom::FluentResourceFile::DOM_SECURITY,
+                                          NS_ConvertUTF16toUTF8(aMessageTag),
+                                          {}, errorText);
   NS_ENSURE_SUCCESS(rv, rv);
 
   nsCOMPtr<nsIScriptError> error(do_CreateInstance(NS_SCRIPTERROR_CONTRACTID));
