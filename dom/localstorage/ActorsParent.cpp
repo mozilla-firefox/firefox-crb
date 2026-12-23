@@ -5325,7 +5325,8 @@ bool Datastore::UpdateUsage(int64_t aDelta) {
 
   MOZ_ASSERT(newUsage >= 0);
 
-  if (newUsage > StaticPrefs::dom_storage_default_quota() * 1024) {
+  if (newUsage >
+      static_cast<int64_t>(StaticPrefs::dom_storage_default_quota()) * 1024) {
     return false;
   }
 
