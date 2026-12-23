@@ -172,9 +172,13 @@ const DEFERRED_TASK_MAX_IDLE_WAIT_MS = 2 * 60000;
 // Number of entries to update at once.
 const DEFAULT_CHUNK_SIZE = Services.prefs.getIntPref(
   "places.semanticHistory.defaultBatchChunksize",
-  25
+  20
 );
-const MIN_CHUNK_SIZE = 10;
+// Smallest chunk size the soft throttle can reduce the chunk size to.
+const MIN_CHUNK_SIZE = Services.prefs.getIntPref(
+  "places.semanticHistory.minBatchChunksize",
+  10
+);
 
 // Minimum number of embeddings required before semantic search is enabled.
 const COMPLETED_EMBEDDINGS_MINIMUM = 10;
