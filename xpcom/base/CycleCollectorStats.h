@@ -65,6 +65,8 @@ struct CycleCollectorStats {
   bool mAnyLockedOut = false;
 
   // A file to dump CC activity to; set by MOZ_CCTIMER environment variable.
+  // This can be stdout or stderr, which must not be closed. An actual file is
+  // not closed at destruction, so it leaks when a worker exits (bug 2036912).
   FILE* mFile = nullptr;
 
   // In case CC slice was triggered during idle time, set to the end of the idle
