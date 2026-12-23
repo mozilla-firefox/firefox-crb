@@ -211,7 +211,7 @@ MediaEngineRemoteVideoSource::CreateFrom(
 }
 
 MediaEngineRemoteVideoSource::~MediaEngineRemoteVideoSource() {
-  if (mCaptureId >= 0) {
+  if (mFrameRelayRegistered) {
     camera::CamerasChild::RemoveCallbackIfExists(mCaptureId);
   }
   mFirstFramePromiseHolder.RejectIfExists(NS_ERROR_ABORT, __func__);
@@ -441,9 +441,13 @@ nsresult MediaEngineRemoteVideoSource::StartCapture(
 
   MOZ_ASSERT(mState == kStarted);
 
-  if (camera::GetChildAndCall(&camera::CamerasChild::StartCapture, mCapEngine,
-                              mCaptureId, mCapability, aConstraints,
-                              aResizeMode, this)) {
+  // CamerasChild::StartCapture registers this source as the FrameRelay, and
+  // unregisters it again if the start fails.
+  int error = camera::GetChildAndCall(&camera::CamerasChild::StartCapture,
+                                      mCapEngine, mCaptureId, mCapability,
+                                      aConstraints, aResizeMode, this);
+  mFrameRelayRegistered = error == camera::kSuccess;
+  if (error) {
     LOG("StartCapture failed");
     MutexAutoLock lock(mMutex);
     mState = kStopped;
@@ -480,6 +484,10 @@ nsresult MediaEngineRemoteVideoSource::Stop() {
     // CamerasParent replied with error. The capturer is still running.
     return NS_ERROR_FAILURE;
   }
+
+  // CamerasChild::StopCapture unregisters the FrameRelay on success and on IPC
+  // errors.
+  mFrameRelayRegistered = false;
 
   {
     MutexAutoLock lock(mMutex);

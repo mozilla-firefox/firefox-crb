@@ -154,6 +154,11 @@ class MediaEngineRemoteVideoSource : public MediaEngineSource,
   int mCaptureId = -1;
   const camera::CaptureEngine mCapEngine;  // source of media (cam, screen etc)
 
+  // Whether CamerasChild may still hold this source as the FrameRelay for
+  // mCaptureId. The destructor only removes the callback, which takes
+  // CamerasSingleton::Mutex(), while this is true. Owning thread only.
+  bool mFrameRelayRegistered = false;
+
   // A tracking id used to uniquely identify the source of video frames.
   // Set under mMutex on the owning thread. Accessed under one of the two.
   TrackingId mTrackingId;
