@@ -61,6 +61,7 @@ permalink: /changelog/
   * `UrlStringUtils.isURLLike` no longer treats text whose host ends in a number but is not a valid IPv4 address (such as `gpt6.3` or `http://gpt6.3`) as a URL, like desktop. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
   * `localhost`, a host followed by `/` (`intranet/`) and an IPv4 address with a user name are URLs, like desktop. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
   * 🆕 `UrlStringUtils.isURLLike` takes an optional `hasKnownSuffix` function; text whose suffix is unknown and email addresses are not URLs. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
+  * Host-like text with spaces after the host, such as `example.com/a b`, is a URL, like desktop. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
 * **service-firefox-accounts**
   * ⚠️ **Breaking change**: Moved `FxaService` and `FxaScope` to `concept-firefox-accounts`. Add the `org.mozilla.components:concept-firefox-accounts` dependency and import both types from `mozilla.components.concept.fxa`. [Bug 2085000](https://bugzilla.mozilla.org/show_bug.cgi?id=2085000)
 * **concept-sync**
