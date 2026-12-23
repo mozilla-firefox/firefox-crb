@@ -54,7 +54,7 @@ add_task(async function test_sold_out_product_is_reported() {
       "Price: 165 CAD",
       "Availability: out of stock",
       "",
-      "8 BALL ZIP HOODIE\n$165\nXS\nS",
+      "8 BALL ZIP HOODIE\n$165\nXS S",
     ].join("\n"),
     "A product with every size sold out says so before the page text"
   );
@@ -199,7 +199,7 @@ add_task(async function test_page_without_product_data_is_unchanged() {
   );
   is(
     text,
-    "8 BALL ZIP HOODIE\n$165\nXS\nS",
+    "8 BALL ZIP HOODIE\n$165\nXS S",
     "A page without product data is extracted as before"
   );
 });

@@ -38,6 +38,10 @@ const INLINE_LEVEL_DISPLAYS = new Set([
   "inline-grid",
   "inline-table",
 ]);
+// Pieces closer than this are drawn as one word, such as the digits of an
+// animated price.
+const TOUCHING_GAP_PX = 1;
+const CONTROL_SELECTOR = "a[href], button";
 const MARKDOWN_TEXT_ESCAPE_REGEX = /[\[\]()]/g;
 const OPEN_PAREN_REGEX = /\(/g;
 const CLOSE_PAREN_REGEX = /\)/g;
@@ -114,6 +118,11 @@ class ExtractionContext {
    * @type {number}
    */
   #linkTargetAdjustment = 0;
+
+  /**
+   * @type {InlineRun | null}
+   */
+  #previousRun = null;
 
   /**
    * @type {Set<string>}
@@ -522,7 +531,9 @@ class ExtractionContext {
     if (innerText) {
       if (node.documentGlobal) {
         // Use whitespace behavior from the DOM.
-        this.#textContent += "\n" + innerText;
+        const run = getInlineRun(node);
+        this.#textContent += getSeparator(this.#previousRun, run) + innerText;
+        this.#previousRun = run;
       } else {
         // Manually collapse whitespace since the DOM is not attached to a window.
         // The behavior of innerText is different here, and whitespace does not
@@ -1392,6 +1403,128 @@ function getIsBlockLike(node) {
   const style = documentGlobal.getComputedStyle(element) ?? { display: null };
 
   return style.display !== "inline" && style.display !== "none";
+}
+
+/**
+ * @typedef {object} InlineRun
+ * @property {Element} container - The nearest block that lays out the text.
+ * @property {DOMRect} first - The box of the text's first line.
+ * @property {DOMRect} last - The box of the text's last line.
+ * @property {boolean} leadingSpace - The text is drawn with a space before it.
+ * @property {boolean} trailingSpace - The text is drawn with a space after it.
+ * @property {boolean} isControl - The text is in, or contains, a link or button.
+ */
+
+/**
+ * Null for block-level nodes, which always start a new line.
+ *
+ * @param {Node} node
+ * @returns {InlineRun | null}
+ */
+function getInlineRun(node) {
+  const element = asElement(node);
+  const display = element
+    ? element.documentGlobal.getComputedStyle(element).display
+    : "inline";
+  if (!INLINE_LEVEL_DISPLAYS.has(display)) {
+    return null;
+  }
+  // Measures the contents, as the element's own box includes its padding.
+  const range = node.ownerDocument.createRange();
+  range.selectNodeContents(node);
+  const rects = range.getClientRects();
+  const container = getBlockContainer(node);
+  if (!rects.length || !container) {
+    return null;
+  }
+  // An inline-block is drawn without the space at its edges.
+  const text = display === "inline" ? (node.textContent ?? "") : "";
+  return {
+    container,
+    first: rects[0],
+    last: rects[rects.length - 1],
+    leadingSpace: isWhitespace(text.at(0)),
+    trailingSpace: isWhitespace(text.at(-1)),
+    isControl: Boolean(
+      (element ?? node.parentElement)?.closest(CONTROL_SELECTOR) ||
+      element?.querySelector(CONTROL_SELECTOR)
+    ),
+  };
+}
+
+/**
+ * CSS collapses these, but not a no-break space, which trim() would also match.
+ *
+ * @param {string | undefined} character
+ * @returns {boolean}
+ */
+function isWhitespace(character) {
+  return (
+    character == " " ||
+    character == "\n" ||
+    character == "\t" ||
+    character == "\r"
+  );
+}
+
+/**
+ * @param {Node} node
+ * @returns {Element | null}
+ */
+function getBlockContainer(node) {
+  for (
+    let parent = node.flattenedTreeParentNode;
+    parent;
+    parent = parent.flattenedTreeParentNode
+  ) {
+    const element = asElement(parent);
+    if (!element) {
+      continue;
+    }
+    const { display } = element.documentGlobal.getComputedStyle(element);
+    if (display !== "contents" && !INLINE_LEVEL_DISPLAYS.has(display)) {
+      return element;
+    }
+  }
+  return null;
+}
+
+/**
+ * @param {InlineRun | null} previous
+ * @param {InlineRun | null} next
+ * @returns {string}
+ */
+function getSeparator(previous, next) {
+  if (!previous || !next || previous.container !== next.container) {
+    return "\n";
+  }
+  const previousBox = previous.last;
+  const nextBox = next.first;
+  const verticalOverlap =
+    Math.min(previousBox.bottom, nextBox.bottom) -
+    Math.max(previousBox.top, nextBox.top);
+  if (verticalOverlap < Math.min(previousBox.height, nextBox.height) / 2) {
+    return "\n";
+  }
+  const gap = Math.max(
+    nextBox.left - previousBox.right,
+    previousBox.left - nextBox.right
+  );
+  if (gap < -TOUCHING_GAP_PX) {
+    // Overlapping pieces are stacked, as in a clipped screen-reader label.
+    return "\n";
+  }
+  // Links and buttons are separate choices, even when they touch.
+  if (
+    gap > TOUCHING_GAP_PX ||
+    previous.trailingSpace ||
+    next.leadingSpace ||
+    previous.isControl ||
+    next.isControl
+  ) {
+    return " ";
+  }
+  return "";
 }
 
 /**
