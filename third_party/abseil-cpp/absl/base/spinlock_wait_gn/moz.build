@@ -7,6 +7,7 @@
   ### DO NOT edit it by hand.                                       ###
 
 COMPILE_FLAGS["OS_INCLUDES"] = []
+NoVisibilityFlags()
 AllowCompilerWarnings()
 
 CXXFLAGS += [
@@ -43,13 +44,30 @@ if CONFIG["MOZ_DEBUG"] == "1":
 
 if CONFIG["OS_TARGET"] == "Android":
 
+    CXXFLAGS += [
+        "-fvisibility-inlines-hidden",
+        "-fvisibility=hidden"
+    ]
+
     DEFINES["ANDROID"] = True
     DEFINES["ANDROID_NDK_VERSION_ROLL"] = "r27_1"
     DEFINES["HAVE_SYS_UIO_H"] = True
     DEFINES["_GNU_SOURCE"] = True
     DEFINES["__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__"] = True
 
+if CONFIG["OS_TARGET"] == "Darwin":
+
+    CXXFLAGS += [
+        "-fvisibility-inlines-hidden",
+        "-fvisibility=hidden"
+    ]
+
 if CONFIG["OS_TARGET"] == "Linux":
+
+    CXXFLAGS += [
+        "-fvisibility-inlines-hidden",
+        "-fvisibility=hidden"
+    ]
 
     DEFINES["USE_AURA"] = "1"
     DEFINES["USE_GLIB"] = "1"
@@ -60,6 +78,11 @@ if CONFIG["OS_TARGET"] == "Linux":
     DEFINES["_LARGEFILE_SOURCE"] = True
 
 if CONFIG["OS_TARGET"] == "OpenBSD":
+
+    CXXFLAGS += [
+        "-fvisibility-inlines-hidden",
+        "-fvisibility=hidden"
+    ]
 
     DEFINES["USE_GLIB"] = "1"
     DEFINES["USE_OZONE"] = "1"
@@ -160,5 +183,3 @@ if CONFIG["OS_TARGET"] == "Linux" and CONFIG["TARGET_CPU"] == "x86":
 if CONFIG["OS_TARGET"] == "Linux" and CONFIG["TARGET_CPU"] == "x86_64":
 
     DEFINES["_GNU_SOURCE"] = True
-
-Library("spinlock_wait_gn")
