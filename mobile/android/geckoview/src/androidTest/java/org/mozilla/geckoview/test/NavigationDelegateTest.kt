@@ -1649,6 +1649,22 @@ class NavigationDelegateTest : BaseSessionTest() {
         )
     }
 
+    @WithDisplay(width = 600, height = 200)
+    @Test
+    fun neverDisplayedSessionUsesLastDisplaySize() {
+        val newSession = sessionRule.createOpenSession()
+        newSession.loadTestPath(VIEWPORT_PATH)
+        newSession.waitForPageStop()
+
+        val pixelRatio = newSession.evaluateJS("window.devicePixelRatio") as Double
+        val expectedInnerWidth = 600.0 / pixelRatio
+        assertThat(
+            "innerWidth of a session without a display should match the last display",
+            newSession.evaluateJS("window.innerWidth") as Double,
+            closeTo(expectedInnerWidth, 0.1),
+        )
+    }
+
     @Test
     fun load() {
         mainSession.loadUri("$TEST_ENDPOINT$HELLO_HTML_PATH")

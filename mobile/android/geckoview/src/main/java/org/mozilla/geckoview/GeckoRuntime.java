@@ -282,6 +282,10 @@ public final class GeckoRuntime implements Parcelable {
   private final CrashPullController.CrashPullProxy mCrashPullProxy;
   private final GeckoScreenChangeListener mScreenChangeListener;
 
+  // Size of the most recent surface given to any session; accessed on the UI thread only.
+  private int mLastSurfaceWidth;
+  private int mLastSurfaceHeight;
+
   private GeckoRuntime() {
     mWebExtensionController = new WebExtensionController(this);
     mAutocompleteStorageProxy = new Autocomplete.StorageProxy();
@@ -893,6 +897,22 @@ public final class GeckoRuntime implements Parcelable {
   @UiThread
   public void setWebNotificationDelegate(final @Nullable WebNotificationDelegate delegate) {
     mNotificationDelegate = delegate;
+  }
+
+  @UiThread
+  /* package */ void setLastSurfaceSize(final int width, final int height) {
+    mLastSurfaceWidth = width;
+    mLastSurfaceHeight = height;
+  }
+
+  @UiThread
+  /* package */ int getLastSurfaceWidth() {
+    return mLastSurfaceWidth;
+  }
+
+  @UiThread
+  /* package */ int getLastSurfaceHeight() {
+    return mLastSurfaceHeight;
   }
 
   @WrapForJNI
