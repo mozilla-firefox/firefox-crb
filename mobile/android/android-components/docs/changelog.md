@@ -55,6 +55,7 @@ permalink: /changelog/
   * 🆕 Added `String.creditCardNetworkType()`, which returns the `CreditCardNetworkType` of a credit card number, or `GENERIC` if it does not match a recognized network. Added `CreditCardNetworkType.securityCodeLength`, `CreditCardNetworkType.isValidSecurityCode()` and `CreditCardNetworkType.MAX_SECURITY_CODE_LENGTH` to check a security code against the rules of its network. [Bug 2094922](https://bugzilla.mozilla.org/show_bug.cgi?id=2094922)
   * 🆕 Added `RunWhenReadyQueue.awaitReady`, which suspends until the queue is marked as ready. [Bug 2101551](https://bugzilla.mozilla.org/show_bug.cgi?id=2101551)
   * `UrlStringUtils.isURLLike` no longer treats text whose host ends in a number but is not a valid IPv4 address (such as `gpt6.3` or `http://gpt6.3`) as a URL, like desktop. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
+  * `localhost`, a host followed by `/` (`intranet/`) and an IPv4 address with a user name are URLs, like desktop. [Bug 2105731](https://bugzilla.mozilla.org/show_bug.cgi?id=2105731)
 * **service-firefox-accounts**
   * ⚠️ **Breaking change**: Moved `FxaService` and `FxaScope` to `concept-firefox-accounts`. Add the `org.mozilla.components:concept-firefox-accounts` dependency and import both types from `mozilla.components.concept.fxa`. [Bug 2085000](https://bugzilla.mozilla.org/show_bug.cgi?id=2085000)
 * **concept-sync**
