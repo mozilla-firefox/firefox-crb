@@ -29,6 +29,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.never
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 
 @RunWith(AndroidJUnit4::class)
 class EditToolbarTest {
@@ -291,4 +294,45 @@ class EditToolbarTest {
         assertEquals("firefox".length, url.selectionStart)
         assertTrue(url.hasFocus())
     }
+
+    @Test
+    fun `GIVEN edit mode WHEN Esc is pressed THEN editing is cancelled and the event is consumed`() {
+        val (listener, toolbar) = createToolbarWithEditListener()
+
+        assertTrue(toolbar.edit.views.url.dispatchKeyEventPreIme(escapeKey()))
+
+        verify(listener, times(1)).onCancelEditing()
+    }
+
+    @Test
+    fun `GIVEN edit mode WHEN Esc is held down or released THEN editing is not cancelled again`() {
+        val (listener, toolbar) = createToolbarWithEditListener()
+        val url = toolbar.edit.views.url
+
+        assertTrue(url.dispatchKeyEventPreIme(escapeKey(repeatCount = 1)))
+        assertTrue(url.dispatchKeyEventPreIme(escapeKey(action = KeyEvent.ACTION_UP)))
+
+        verify(listener, never()).onCancelEditing()
+    }
+
+    @Test
+    fun `GIVEN edit mode WHEN Back is pressed THEN editing is cancelled and the event is not consumed`() {
+        val (listener, toolbar) = createToolbarWithEditListener()
+
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+        assertFalse(toolbar.edit.views.url.dispatchKeyEventPreIme(event))
+
+        verify(listener, times(1)).onCancelEditing()
+    }
+
+    private fun createToolbarWithEditListener(): Pair<Toolbar.OnEditListener, BrowserToolbar> {
+        val listener: Toolbar.OnEditListener = mock()
+        val toolbar = BrowserToolbar(testContext)
+        toolbar.setOnEditListener(listener)
+        toolbar.editMode()
+        return Pair(listener, toolbar)
+    }
+
+    private fun escapeKey(action: Int = KeyEvent.ACTION_DOWN, repeatCount: Int = 0) =
+        KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_ESCAPE, repeatCount)
 }

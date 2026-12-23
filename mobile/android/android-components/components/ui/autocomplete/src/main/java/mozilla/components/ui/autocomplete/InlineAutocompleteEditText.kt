@@ -233,7 +233,7 @@ constructor(
                 }
             }
 
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                 removeAutocomplete(text)
                 return false
             }

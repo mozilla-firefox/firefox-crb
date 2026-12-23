@@ -90,6 +90,7 @@ import mozilla.components.support.ktx.android.view.hideKeyboard
 import mozilla.components.support.utils.ext.pixelSizeFor
 import mozilla.components.ui.widgets.withCenterAlignedButtons
 import mozilla.telemetry.glean.private.NoExtras
+import org.mozilla.fenix.EscapeKeyHandler
 import org.mozilla.fenix.GleanMetrics.History as GleanHistory
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.NavHostActivity
@@ -138,7 +139,7 @@ private const val MATERIAL_DESIGN_SCRIM = "#52000000"
 /** Browser history screen. */
 @SuppressWarnings("TooManyFunctions", "LargeClass")
 class HistoryFragment :
-    LibraryPageFragment<History>(), UserInteractionHandler, MenuProvider, SystemInsetsPaddedFragment {
+    LibraryPageFragment<History>(), UserInteractionHandler, EscapeKeyHandler, MenuProvider, SystemInsetsPaddedFragment {
     private lateinit var historyStore: HistoryFragmentStore
     private lateinit var searchStore: SearchFragmentStore
     private lateinit var toolbarStore: BrowserToolbarStore
@@ -588,6 +589,8 @@ class HistoryFragment :
             false
         }
     }
+
+    override fun onEscapePressed(): Boolean = onBackPressed()
 
     override fun onDestroyView() {
         super.onDestroyView()

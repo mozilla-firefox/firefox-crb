@@ -27,8 +27,10 @@ import org.mozilla.fenix.helpers.MockkRetryTestRule
 import org.mozilla.fenix.home.HomeScreenViewModel
 import org.mozilla.fenix.navigation.NavControllerProvider
 import org.mozilla.fenix.tabstray.data.createTab
+import org.mozilla.fenix.tabstray.redux.action.TabsTrayAction
 import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
+import org.mozilla.fenix.tabstray.redux.store.TabsTrayStore
 import org.mozilla.fenix.utils.Settings
 import org.robolectric.RobolectricTestRunner
 
@@ -77,6 +79,31 @@ class TabManagementFragmentTest {
         fragment.dismissTabManager(navController = navController)
 
         verify { navController.popBackStack() }
+    }
+
+    @Test
+    fun `GIVEN select mode WHEN Esc is pressed THEN select mode is exited`() {
+        val store = spyk(TabsTrayStore(TabsTrayState(mode = TabsTrayState.Mode.Select())))
+        fragment.tabsTrayStore = store
+
+        assertTrue(fragment.onEscapePressed())
+
+        verify { store.dispatch(TabsTrayAction.ExitSelectMode) }
+    }
+
+    @Test
+    fun `GIVEN normal mode WHEN Esc is pressed THEN the key press is not handled`() {
+        val store = spyk(TabsTrayStore(TabsTrayState()))
+        fragment.tabsTrayStore = store
+
+        assertFalse(fragment.onEscapePressed())
+
+        verify(exactly = 0) { store.dispatch(any()) }
+    }
+
+    @Test
+    fun `GIVEN the store is not initialized WHEN Esc is pressed THEN the key press is not handled`() {
+        assertFalse(fragment.onEscapePressed())
     }
 
     @Test

@@ -166,6 +166,7 @@ import mozilla.components.ui.widgets.behavior.EngineViewClippingBehavior
 import mozilla.components.ui.widgets.withCenterAlignedButtons
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.BuildConfig
+import org.mozilla.fenix.EscapeKeyHandler
 import org.mozilla.fenix.FeatureFlags
 import org.mozilla.fenix.GleanMetrics.EmailMask
 import org.mozilla.fenix.GleanMetrics.MediaState
@@ -282,6 +283,7 @@ abstract class BaseBrowserFragment :
     UserInteractionHandler,
     ActivityResultHandler,
     OnLongPressedListener,
+    EscapeKeyHandler,
     AccessibilityManager.AccessibilityStateChangeListener {
 
     private var _binding: FragmentBrowserBinding? = null
@@ -2371,6 +2373,10 @@ abstract class BaseBrowserFragment :
             promptsFeature.onBackPressed() ||
             sessionFeature.onBackPressed() ||
             lastTabFeature.onBackPressed()
+    }
+
+    override fun onEscapePressed(): Boolean {
+        return findInPageIntegration.onBackPressed() || fullScreenFeature.onBackPressed()
     }
 
     @CallSuper

@@ -129,10 +129,13 @@ internal constructor(
                     )
 
                     setOnDispatchKeyEventPreImeListener { event ->
-                        if (event?.keyCode == KeyEvent.KEYCODE_BACK && editListener?.onCancelEditing() != false) {
+                        val isEscape = event?.keyCode == KeyEvent.KEYCODE_ESCAPE
+                        val isInitialEscape = isEscape && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+                        val isExitKey = event?.keyCode == KeyEvent.KEYCODE_BACK || isInitialEscape
+                        if (isExitKey && editListener?.onCancelEditing() != false) {
                             toolbar.displayMode()
                         }
-                        false
+                        isEscape
                     }
                 },
         )

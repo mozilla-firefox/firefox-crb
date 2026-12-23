@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.fenix.GleanMetrics.Metrics
 import org.mozilla.fenix.GleanMetrics.NativeShareSheet
+import org.mozilla.fenix.HomeActivity.Companion.handleEscapeKeyPress
 import org.mozilla.fenix.HomeActivity.Companion.handleMenuKeyPress
 import org.mozilla.fenix.browser.BrowserFragment
 import org.mozilla.fenix.browser.BrowserFragmentDirections
@@ -681,6 +682,42 @@ class HomeActivityTest {
 
         verify(exactly = 0) { navController.navigate(any<NavDirections>(), any<NavOptions>()) }
     }
+
+    @Test
+    fun `GIVEN the fragment handles Esc WHEN Esc is pressed THEN the key press is handled`() {
+        val fragment = mockk<Fragment>(moreInterfaces = arrayOf(EscapeKeyHandler::class))
+        every { (fragment as EscapeKeyHandler).onEscapePressed() } returns true
+
+        assertTrue(handleEscapeKeyPress(escapeKey(), fragment))
+    }
+
+    @Test
+    fun `GIVEN the fragment does not handle Esc WHEN Esc is pressed THEN leave the key press unhandled`() {
+        val fragment = mockk<Fragment>(moreInterfaces = arrayOf(EscapeKeyHandler::class))
+        every { (fragment as EscapeKeyHandler).onEscapePressed() } returns false
+
+        assertFalse(handleEscapeKeyPress(escapeKey(), fragment))
+    }
+
+    @Test
+    fun `GIVEN the fragment is not an EscapeKeyHandler WHEN Esc is pressed THEN leave the key press unhandled`() {
+        assertFalse(handleEscapeKeyPress(escapeKey(), mockk<Fragment>()))
+        assertFalse(handleEscapeKeyPress(escapeKey(), null))
+    }
+
+    @Test
+    fun `GIVEN Esc is held down or released WHEN the event arrives THEN the fragment is not notified`() {
+        val fragment = mockk<Fragment>(moreInterfaces = arrayOf(EscapeKeyHandler::class))
+        every { (fragment as EscapeKeyHandler).onEscapePressed() } returns true
+
+        assertFalse(handleEscapeKeyPress(escapeKey(repeatCount = 1), fragment))
+        assertFalse(handleEscapeKeyPress(escapeKey(action = KeyEvent.ACTION_UP), fragment))
+
+        verify(exactly = 0) { (fragment as EscapeKeyHandler).onEscapePressed() }
+    }
+
+    private fun escapeKey(action: Int = KeyEvent.ACTION_DOWN, repeatCount: Int = 0) =
+        KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_ESCAPE, repeatCount)
 
     private fun menuKeyDown(repeatCount: Int = 0) =
         KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, repeatCount)

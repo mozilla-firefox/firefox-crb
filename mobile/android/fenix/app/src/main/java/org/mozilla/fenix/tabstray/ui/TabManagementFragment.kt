@@ -66,6 +66,7 @@ import mozilla.components.support.ktx.android.view.setStatusBarTheme
 import mozilla.components.support.utils.ext.pixelSizeFor
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.Config
+import org.mozilla.fenix.EscapeKeyHandler
 import org.mozilla.fenix.GleanMetrics.PrivateBrowsingLocked
 import org.mozilla.fenix.GleanMetrics.TabsTray
 import org.mozilla.fenix.HomeActivity
@@ -136,7 +137,7 @@ import org.mozilla.fenix.utils.getSnackbarTimeout
 
 /** The fullscreen fragment for displaying the tabs management UI. */
 @Suppress("TooManyFunctions", "LargeClass")
-class TabManagementFragment : Fragment() {
+class TabManagementFragment : Fragment(), EscapeKeyHandler {
 
     private lateinit var tabManagerInteractor: TabManagerInteractor
     private lateinit var tabManagerController: TabManagerController
@@ -196,6 +197,14 @@ class TabManagementFragment : Fragment() {
                 )
             }
         }
+
+    override fun onEscapePressed(): Boolean {
+        if (::tabsTrayStore.isInitialized && tabsTrayStore.state.mode is TabsTrayState.Mode.Select) {
+            tabsTrayStore.dispatch(TabsTrayAction.ExitSelectMode)
+            return true
+        }
+        return false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
