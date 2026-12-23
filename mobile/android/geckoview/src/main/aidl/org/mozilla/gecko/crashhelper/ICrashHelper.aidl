@@ -5,5 +5,5 @@
 package org.mozilla.gecko.crashhelper;
 
 interface ICrashHelper {
-    boolean start(in int browserPid, in ParcelFileDescriptor breakpadFd, in String minidumpPath, in ParcelFileDescriptor serverFd);
+    boolean start(in int browserPid, in String crashHelperClass, in long userSerialNumber, in ParcelFileDescriptor breakpadFd, in String minidumpPath, in ParcelFileDescriptor serverFd);
 }
