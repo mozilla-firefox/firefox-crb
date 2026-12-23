@@ -27,6 +27,7 @@
 #include "mozilla/dom/quota/QuotaObject.h"
 #include "mozilla/dom/quota/ResultExtensions.h"
 #include "mozilla/dom/quota/UniversalDirectoryLock.h"
+#include "mozilla/glean/DomQuotaMetrics.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "nsFmtString.h"
@@ -824,6 +825,85 @@ TEST_F(TestQuotaManagerDirtyTracking, UnloadQuota_DoesNotSettleLeasedOrigin) {
 
   ASSERT_NO_FATAL_FAILURE(InitializeStorage());
   EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+}
+
+TEST_F(TestQuotaManagerDirtyTracking, LoadQuota_RecordsDirtyOrigins) {
+  // Returns the number of samples and their sum.
+  const auto getRecorded = []() -> std::pair<uint64_t, uint64_t> {
+    auto result = glean::quotamanager_initialize_temporarystorage::dirty_origins
+                      .TestGetValue();
+    EXPECT_TRUE(result.isOk());
+    const auto data = result.unwrapOr(Nothing());
+    return data ? std::pair<uint64_t, uint64_t>(data->count, data->sum)
+                : std::pair<uint64_t, uint64_t>(0, 0);
+  };
+
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+
+  // The unload settles the origin, so the next load finds it clean.
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  ASSERT_NO_FATAL_FAILURE(InitializeStorage());
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(false));
+
+  const auto [initialCount, initialSum] = getRecorded();
+  ASSERT_NO_FATAL_FAILURE(InitializeTemporaryStorage());
+  const auto [cleanCount, cleanSum] = getRecorded();
+  EXPECT_EQ(cleanCount, initialCount + 1);
+  EXPECT_EQ(cleanSum, initialSum);
+
+  // The unload leaves a leased origin dirty, like a crash would.
+  Maybe<WriteLease> lease;
+  PerformOnBackgroundThread([this, &lease]() {
+    lease = AcquireWriteLease(mOriginMetadata);
+    ASSERT_TRUE(lease);
+  });
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  lease.reset();
+  ASSERT_NO_FATAL_FAILURE(InitializeStorage());
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+
+  ASSERT_NO_FATAL_FAILURE(InitializeTemporaryStorage());
+  const auto [dirtyCount, dirtySum] = getRecorded();
+  EXPECT_EQ(dirtyCount, cleanCount + 1);
+  EXPECT_EQ(dirtySum, cleanSum + 1);
+}
+
+TEST_F(TestQuotaManagerDirtyTracking, UnloadQuota_RecordsDirtyOrigins) {
+  // Returns the number of samples and their sum.
+  const auto getRecorded = []() -> std::pair<uint64_t, uint64_t> {
+    auto result = glean::quotamanager_shutdown::dirty_origins.TestGetValue();
+    EXPECT_TRUE(result.isOk());
+    const auto data = result.unwrapOr(Nothing());
+    return data ? std::pair<uint64_t, uint64_t>(data->count, data->sum)
+                : std::pair<uint64_t, uint64_t>(0, 0);
+  };
+
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+
+  PerformOnBackgroundThread([this]() {
+    {
+      auto lease = AcquireWriteLease(mOriginMetadata);
+    }
+    EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
+  });
+
+  // The origin is counted before the unload settles it.
+  const auto [initialCount, initialSum] = getRecorded();
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  const auto [dirtyCount, dirtySum] = getRecorded();
+  EXPECT_EQ(dirtyCount, initialCount + 1);
+  EXPECT_EQ(dirtySum, initialSum + 1);
+
+  ASSERT_NO_FATAL_FAILURE(InitializeStorage());
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(false));
+  ASSERT_NO_FATAL_FAILURE(InitializeTemporaryStorage());
+  PerformOnBackgroundThread(
+      [this]() { EXPECT_FALSE(IsDirtyInMemory(mOriginMetadata)); });
+
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  const auto [cleanCount, cleanSum] = getRecorded();
+  EXPECT_EQ(cleanCount, dirtyCount + 1);
+  EXPECT_EQ(cleanSum, dirtySum);
 }
 
 // Client directory locks are held for as long as a client is open, so they
