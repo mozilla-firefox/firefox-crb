@@ -12,14 +12,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.service.nimbus.GleanMetrics.Messaging
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
+import mozilla.telemetry.glean.testing.GleanTestRule
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyLong
@@ -34,6 +38,8 @@ import org.mozilla.experiments.nimbus.internal.NimbusException
 
 @RunWith(AndroidJUnit4::class)
 class OnDiskMessageMetadataStorageTest {
+    @get:Rule val gleanTestRule = GleanTestRule(testContext)
+
     private lateinit var storage: OnDiskMessageMetadataStorage
     private val events: NimbusEventStore = mock()
 
@@ -174,6 +180,7 @@ class OnDiskMessageMetadataStorageTest {
         file().writeText("[]")
 
         assertEquals(emptyMap<String, Message.Metadata>(), storage.getMetadata())
+        assertEquals(1, Messaging.metadataUnreadable.testGetValue()!!.size)
     }
 
     @Test
@@ -182,6 +189,8 @@ class OnDiskMessageMetadataStorageTest {
             file().writeText("""{"version":99,"messages":[]}""")
 
             assertEquals(emptyMap<String, Message.Metadata>(), storage.getMetadata())
+            assertEquals(1, Messaging.metadataUnsupportedVersion.testGetValue()!!.size)
+            assertNull(Messaging.metadataUnreadable.testGetValue())
         }
 
     @Test
@@ -193,6 +202,8 @@ class OnDiskMessageMetadataStorageTest {
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertTrue(legacyFile().exists())
         assertFalse(file().exists())
+        assertNull(Messaging.metadataUnreadable.testGetValue())
+        assertMigrationRecorded(fromVersion = 1, toVersion = 1, failure = "read_legacy")
     }
 
     @Test
@@ -215,6 +226,8 @@ class OnDiskMessageMetadataStorageTest {
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertFalse(legacyFile().exists())
         assertEquals(setOf("id"), OnDiskMessageMetadataStorage(testContext).getMetadata().keys)
+        assertEquals(1, Messaging.metadataUnreadable.testGetValue()!!.size)
+        assertNull(Messaging.metadataMigrated.testGetValue())
     }
 
     @Test
@@ -223,6 +236,8 @@ class OnDiskMessageMetadataStorageTest {
 
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertFalse(file().exists())
+        assertNull(Messaging.metadataUnreadable.testGetValue())
+        assertNull(Messaging.metadataMigrated.testGetValue())
     }
 
     @Test
@@ -243,6 +258,7 @@ class OnDiskMessageMetadataStorageTest {
                 setOf("pressed", "dismissed", "normal"),
                 OnDiskMessageMetadataStorage(testContext).getMetadata().keys,
             )
+            assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION)
         }
 
     @Test
@@ -254,6 +270,7 @@ class OnDiskMessageMetadataStorageTest {
 
         verify(events, never()).recordEventOrThrow(anyLong(), anyString())
         assertEquals(json, file().readText())
+        assertNull(Messaging.metadataMigrated.testGetValue())
     }
 
     @Test
@@ -287,6 +304,7 @@ class OnDiskMessageMetadataStorageTest {
 
         assertEquals(VERSION_1_JSON, legacyFile().readText())
         assertFalse(file().exists())
+        assertMigrationRecorded(fromVersion = 1, toVersion = 1, failure = "record_event")
     }
 
     @Test
@@ -314,6 +332,20 @@ class OnDiskMessageMetadataStorageTest {
         spiedStorage.maybeMigrateLegacyFile(events)
 
         assertEquals(VERSION_1_JSON, legacyFile().readText())
+        assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION, failure = "write")
+    }
+
+    @Test
+    fun `GIVEN a later blocked event can't be recorded WHEN migrating THEN partial progress is reported`() = runTest {
+        legacyFile().writeText(VERSION_1_JSON)
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenReturn(CompletableDeferred(Unit)).thenAnswer {
+            throw NimbusException.DatabaseNotReady("")
+        }
+
+        storage.maybeMigrateLegacyFile(events)
+
+        assertTrue(legacyFile().exists())
+        assertMigrationRecorded(fromVersion = 1, toVersion = 1, failure = "partial_events")
     }
 
     @Test
@@ -326,6 +358,7 @@ class OnDiskMessageMetadataStorageTest {
 
         assertTrue(file().isDirectory)
         assertEquals(VERSION_1_JSON, legacyFile().readText())
+        assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION, failure = "read_metadata")
 
         assertTrue(file().delete())
         file().writeText(VERSION_2_JSON)
@@ -334,9 +367,39 @@ class OnDiskMessageMetadataStorageTest {
         assertEquals(setOf("id"), OnDiskMessageMetadataStorage(testContext).getMetadata().keys)
     }
 
+    @Test
+    fun `GIVEN the legacy file can't be deleted WHEN migrating THEN a deletion failure is reported`() = runTest {
+        legacyFile().writeText(VERSION_1_JSON)
+        storage.addMetadata(Message.Metadata("id"))
+        `when`(events.recordEventOrThrow(anyLong(), anyString())).thenAnswer {
+            if (legacyFile().isFile) {
+                assertTrue(legacyFile().delete())
+                assertTrue(legacyFile().mkdir())
+                legacyFile().resolve("child").writeText("")
+            }
+            CompletableDeferred(Unit)
+        }
+
+        storage.maybeMigrateLegacyFile(events)
+
+        assertTrue(legacyFile().exists())
+        assertMigrationRecorded(fromVersion = 1, toVersion = CURRENT_VERSION, failure = "delete")
+    }
+
     private fun file() = File(testContext.filesDir, "nimbus_messages_metadata.v2.json")
 
     private fun legacyFile() = File(testContext.filesDir, LEGACY_FILE_NAME)
+
+    private fun assertMigrationRecorded(fromVersion: Int, toVersion: Int, failure: String? = null) {
+        val expected =
+            mutableMapOf(
+                "from_version" to "$fromVersion",
+                "to_version" to "$toVersion",
+                "success" to (failure == null).toString(),
+            )
+        if (failure != null) expected["failure_reason"] = failure
+        assertEquals(expected, Messaging.metadataMigrated.testGetValue()!!.single().extra)
+    }
 
     private companion object {
         const val CURRENT_VERSION = 2
