@@ -7,6 +7,8 @@ run-if = [
 
 ["test_A2UI.js"]
 
+["test_AITabChromeResolver.js"]
+
 ["test_AITabDate.js"]
 
 ["test_AITabDelete.js"]
