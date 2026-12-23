@@ -128,6 +128,13 @@ class NimbusComponents(
     }
 
     /**
+     * Migrates the stored message metadata to its current version, if it is of an older version.
+     *
+     * Call before restoring the messages.
+     */
+    suspend fun maybeMigrateMessageMetadata() = messageMetadataStorage.maybeMigrateLegacyFile(events)
+
+    /**
      * Return the list of enrolled experiments for the crash reporter.
      *
      * This will not instantiate the NimbusClient and instead attempt to read from the Nimbus database directly.

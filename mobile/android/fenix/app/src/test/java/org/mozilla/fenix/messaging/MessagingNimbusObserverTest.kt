@@ -43,6 +43,22 @@ class MessagingNimbusObserverTest {
     }
 
     @Test
+    fun `WHEN the messages are restored THEN migrate the metadata before loading the messages`() = runTest {
+        val calls = mutableListOf<String>()
+        coEvery { controller.getMessages() } answers
+            {
+                calls += "getMessages"
+                emptyList()
+            }
+        val observer =
+            MessagingNimbusObserver(lazy { controller }, lazy { AppStore() }, this, { true }) { calls += "migrate" }
+
+        observer.restore()
+
+        assertEquals(listOf("migrate", "getMessages"), calls)
+    }
+
+    @Test
     fun `WHEN the messages are restored THEN update the messages with the source of the restore`() = runTest {
         val message = createMessage(id = "message")
         coEvery { controller.getMessages() } returns listOf(message)
