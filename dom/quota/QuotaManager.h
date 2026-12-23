@@ -320,6 +320,11 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<nsCOMPtr<nsIFile>, nsresult> GetOrCreateTemporaryOriginDirectory(
       const OriginMetadata& aOriginMetadata);
 
+  // Returns the directory of an initialized origin, creating the directory
+  // first if the origin was initialized without one.
+  Result<nsCOMPtr<nsIFile>, nsresult> GetOrCreateOriginDirectory(
+      const OriginMetadata& aOriginMetadata);
+
   Result<Ok, nsresult> EnsureTemporaryOriginDirectoryCreated(
       const OriginMetadata& aOriginMetadata);
 
@@ -630,6 +635,11 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
   EnsureTemporaryClientIsInitialized(const ClientMetadata& aClientMetadata,
                                      bool aCreateIfNonExistent);
+
+  // Returns a pair of an nsIFile object referring to the directory, and a bool
+  // indicating whether the directory was newly created.
+  Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+  EnsureClientIsInitialized(const ClientMetadata& aClientMetadata);
 
   RefPtr<BoolPromise> InitializeTemporaryStorage();
 

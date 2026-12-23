@@ -480,9 +480,9 @@ Context::QuotaInitRunnable::Run() {
         QuotaManager* quotaManager = QuotaManager::Get();
         MOZ_DIAGNOSTIC_ASSERT(quotaManager);
 
-        QM_TRY_UNWRAP(mDirectoryMetadata->mDir,
-                      quotaManager->GetOrCreateTemporaryOriginDirectory(
-                          *mDirectoryMetadata));
+        QM_TRY_UNWRAP(
+            mDirectoryMetadata->mDir,
+            quotaManager->GetOrCreateOriginDirectory(*mDirectoryMetadata));
 
         // An origin keeps the encryption state it was created with, so the
         // flag persisted for the origin takes precedence over the current
