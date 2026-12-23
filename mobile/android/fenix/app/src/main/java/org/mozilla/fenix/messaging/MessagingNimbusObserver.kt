@@ -32,17 +32,19 @@ import org.mozilla.fenix.components.appstate.AppAction.MessagingAction
  * @param scope Scope in which restores triggered by Nimbus updates run.
  * @param isExperimentationEnabled Evaluated on each feature update; restores triggered by feature updates are skipped
  *   when this returns false.
+ * @param maybeMigrateMetadata Migrates the message metadata, if it is of an older version.
  */
 class MessagingNimbusObserver(
     private val controller: Lazy<NimbusMessagingControllerInterface>,
     private val appStore: Lazy<AppStore>,
     private val scope: CoroutineScope,
     private val isExperimentationEnabled: () -> Boolean,
+    private val maybeMigrateMetadata: suspend () -> Unit = {},
 ) {
     private val restoreMutex = Mutex()
 
     /**
-     * Loads the messages and replaces [MessagingState.messages] with them.
+     * Migrates the message metadata, then loads the messages and replaces [MessagingState.messages] with them.
      *
      * Restores are serialized, and each one loads and dispatches under the same lock, so a restore that loaded stale
      * messages can never dispatch after a restore that started later.
@@ -51,6 +53,7 @@ class MessagingNimbusObserver(
      */
     suspend fun restore(source: String? = null) {
         restoreMutex.withLock {
+            maybeMigrateMetadata()
             val messages = controller.value.getMessages()
             appStore.value.dispatch(MessagingAction.UpdateMessages(messages, source))
         }
