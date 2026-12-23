@@ -645,6 +645,41 @@ Cell* refptr_test10() {
 // Swapping values that hold a refcounted pointer cannot drop a refcount to
 // zero, even though their move assignment appears to be able to release (and
 // GC).
+// A RefPtr whose single field is a GC pointer, so that assigning to the field
+// overwrites or clears the whole variable.
+template <>
+struct RefPtr<Cell> {
+  Cell* ptr;
+  ~RefPtr() {
+    if (ptr) GC();
+  }
+  bool forget() {
+    ptr = nullptr;
+    return true;
+  }
+};
+
+Cell* refptr_test11() {
+  static Cell cell;
+  RefPtr<Cell> v11;
+  // Clears v11 without reading it, so the dtor will not Release.
+  v11.ptr = nullptr;
+  Cell* ref_safe11 = &cell;
+  return ref_safe11;
+}
+
+Cell* refptr_test12() {
+  static Cell cell;
+  RefPtr<Cell> v12;
+  v12.forget();
+  // Gives v12 a new value after the forget(), so the dtor may Release.
+  v12.ptr = &cell;
+  Cell* ref_unsafe12 = &cell;
+  return ref_unsafe12;
+}
+
+// Swapping values that hold a refcounted pointer cannot drop a refcount to zero,
+// even though their move assignment appears to be able to release (and GC).
 struct RefAndCell {
   RefPtr<Cell*> ref;
   float num;

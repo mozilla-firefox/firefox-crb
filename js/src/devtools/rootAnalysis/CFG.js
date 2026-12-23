@@ -1062,6 +1062,122 @@ function edgeEndsValueLiveRange(ffg, edge, decl, body)
     return false;
 }
 
+// Bits returned by edgeVariableActions(), describing whether an edge consumes
+// and/or produces a value for a given variable.
+
+// The edge accesses the variable's previous value.
+var EDGE_READS = 1 << 0;
+
+// The edge replaces every part of the variable's value that can hold GC
+// pointers.
+var EDGE_OVERWRITES = 1 << 1;
+
+// Qualifies EDGE_OVERWRITES: the new value holds no live GC pointers (nullptr,
+// reset(), moved out of, annotated as GC safe, etc.). If this flag is set,
+// EDGE_OVERWRITES will be as well.
+var EDGE_CLEARS = 1 << 2;
+
+// Modifies EDGE_READS: the read is at the edge's destination rather than its
+// source. Used for return values, which are read at the very end of the
+// function.
+var EDGE_READS_AT_END = 1 << 3;
+
+function variableKey(variable)
+{
+    return ("Name" in variable) ? variable.Name[0] : "<Kind=" + variable.Kind + ">";
+}
+
+function collectMentionedVariables(exp, mentioned)
+{
+    const work = [exp];
+    while (work.length) {
+        const e = work.pop();
+        if (e.Kind == "Var") {
+            mentioned.add(variableKey(e.Variable));
+        } else if (e.Exp) {
+            work.push(...e.Exp);
+        }
+    }
+}
+
+// Map from variableKey() => null for every variable mentioned anywhere in the
+// edge.
+function mentionedVariables(edge)
+{
+    const mentioned = new Set();
+    for (const exp of (edge.Exp || [])) {
+        collectMentionedVariables(exp, mentioned);
+    }
+    for (const exp of (edge.PEdgeCallInstance ? [edge.PEdgeCallInstance.Exp] : [])) {
+        collectMentionedVariables(exp, mentioned);
+    }
+    for (const exp of (edge.PEdgeCallArguments?.Exp || [])) {
+        collectMentionedVariables(exp, mentioned);
+    }
+    return new Map(Array.from(mentioned, key => [key, null]));
+}
+
+function edgeIsFunctionExit(edge, body)
+{
+    return body.BlockId.Kind == "Function" && body.Index[1] == edge.Index[1];
+}
+
+// Return the set of EDGE_* bits describing what `edge` does with the variable
+// declared by `decl`. Results are cached in edge.varActions, since the same
+// edges are examined repeatedly while searching for paths from uses back to GC
+// calls.
+function edgeVariableActions(ffg, edge, decl, body)
+{
+    edge.varActions ??= mentionedVariables(edge);
+    const key = variableKey(decl.Variable);
+    let actions = edge.varActions.get(key);
+    if (actions === undefined &&
+        !(decl.Variable.Kind == "Return" && edgeIsFunctionExit(edge, body)))
+    {
+        return 0;
+    }
+    // null or undefined: not computed yet.
+    if (actions == null) {
+        actions = computeEdgeVariableActions(ffg, edge, decl, body);
+        edge.varActions.set(key, actions);
+    }
+    return actions;
+}
+
+function computeEdgeVariableActions(ffg, edge, decl, body)
+{
+    let actions = 0;
+    const clears = edgeEndsValueLiveRange(ffg, edge, decl, body);
+    if (clears) {
+        actions |= EDGE_CLEARS | EDGE_OVERWRITES;
+    }
+    if (edgeStartsValueLiveRange(ffg, edge, decl)) {
+        actions |= EDGE_OVERWRITES;
+    }
+
+    // edgeUsesVariable() also reports calls that only clear the variable, eg
+    // `v.reset()`. Moving out of the variable both reads and clears it.
+    const usePoint = edgeUsesVariable(ffg, edge, decl, body);
+    if (usePoint && (!clears || edgeMovesVariableOut(ffg, edge, decl, body))) {
+        actions |= EDGE_READS;
+        if (usePoint == edge.Index[1]) {
+            actions |= EDGE_READS_AT_END;
+        }
+    }
+
+    return actions;
+}
+
+// Return the point at which `edge` reads the variable, given its
+// edgeVariableActions(), or 0 if it does not.
+function edgeReadPoint(edge, actions)
+{
+    if (!(actions & EDGE_READS)) {
+        return 0;
+    }
+    return (actions & EDGE_READS_AT_END) ? edge.Index[1] : edge.Index[0];
+}
+
 function edgeMovesVariable(edge, decl)
 {
     if (edge.Kind != 'Call')
@@ -1308,19 +1424,20 @@ function getCallEdgeProperties(ffg, body, edge, calleeName) {
                 return "continue";
             }
 
-            if (!edgeUsesVariable(ffg, edge, decl, body)) {
-                // Nothing of interest on this edge, keep searching.
-                return "continue";
-            }
-
-            if (edgeEndsValueLiveRange(ffg, edge, decl, body)) {
+            const actions = edgeVariableActions(ffg, edge, decl, body);
+            if (actions & EDGE_CLEARS) {
                 // This path is safe!
                 return "prune";
             }
 
-            // Unsafe. Found a use that might set the variable to a
-            // nonzero refcount.
-            return "done";
+            if (actions & (EDGE_READS | EDGE_OVERWRITES)) {
+                // Unsafe. Found a use that might set the variable to a
+                // nonzero refcount.
+                return "done";
+            }
+
+            // Nothing of interest on this edge, keep searching.
+            return "continue";
         }
     }(ffg);
 
