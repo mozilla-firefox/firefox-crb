@@ -692,7 +692,7 @@ add_task(async function test_page_extractor_empty_page_is_empty() {
 
 /**
  * Reader mode declines some pages outright, such as a data: URL. The read
- * falls back to the page as it is, so reader-parse records "not-readerable"
+ * falls back to the live page, so reader-parse records "not-readerable"
  * and get-text still succeeds.
  */
 add_task(
