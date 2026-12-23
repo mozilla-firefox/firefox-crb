@@ -2516,6 +2516,12 @@ pref("browser.smartwindow.actionsToolbar.skipPlaceholders", "page_text,page_anch
 pref("browser.smartwindow.actionsToolbar.suggestionCache", 50);
 pref("browser.smartwindow.actionsToolbar.visible", true);
 pref("browser.smartwindow.pageMetadata.enabled", false);
+pref("browser.smartwindow.promptInjectionGuard.endpoint", "");
+pref("browser.smartwindow.promptInjectionGuard.timeoutMs", 5000);
+pref("browser.smartwindow.promptInjectionGuard.model", "guard-small");
+pref("browser.smartwindow.promptInjectionGuard.window", 1028);
+pref("browser.smartwindow.promptInjectionGuard.overlap", 128);
+pref("browser.smartwindow.promptInjectionGuard.blockThreshold", "0.820");
 // Default endpoint for preset models
 pref("browser.smartwindow.endpoint", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1");
 pref("browser.smartwindow.auth.impl", "fxa");
