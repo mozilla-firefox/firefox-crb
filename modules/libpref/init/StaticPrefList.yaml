@@ -4850,7 +4850,7 @@
 #ifdef ANDROID
   value: 5000
 #else
-  value: 300000
+  value: 30000
 #endif
   mirror: always
 
@@ -4864,7 +4864,7 @@
 #ifdef ANDROID
   value: 5000
 #else
-  value: 120000
+  value: 30000
 #endif
   mirror: always
 
