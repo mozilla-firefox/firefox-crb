@@ -29,7 +29,15 @@ MLPerfTestUtils.init(this);
 const METRIC_PREFIX = "SEMANTICHISTORY";
 const EMBEDDER_FEATURE_ID = "simple-text-embedder";
 const SEMANTIC_RESULT_LATENCY = "semantic-result-latency";
+const LARGE_HISTORY_RESULT_LATENCY = "large-history-semantic-result-latency";
+const RERANKED_RESULT_LATENCY = "reranked-semantic-result-latency";
+const RERANKING_PREF =
+  "places.semanticHistory.similarityFrecencyReranking.enabled";
 const UPDATE_COMPLETE_TOPIC = "places-semantichistorymanager-update-complete";
+
+// Synthetic pages added to measure searches on a large history. Together with
+// the indexed pages they stay below the 10,000 rows limit of the index.
+const SYNTHETIC_PAGES_COUNT = 9000;
 
 // The query is semantically close to the dessert entries below but shares no
 // word with any title or URL: a textual history match on the same URL would
@@ -79,7 +87,7 @@ const perfMetadata = {
   owner: "GenAI Team",
   name: "browser_urlbar_semantic_history_perf.js",
   description:
-    "User-perceived latency and inference memory for semantic history search, driven through history ingestion and the production urlbar flow",
+    "User-perceived latency and inference memory for semantic history search, with and without similarity-frecency reranking, driven through history ingestion and the production urlbar flow",
   options: {
     default: {
       perfherder: true,
@@ -96,6 +104,16 @@ const perfMetadata = {
         },
         {
           name: "SEMANTICHISTORY-semantic-result-latency",
+          unit: "ms",
+          shouldAlert: true,
+        },
+        {
+          name: "SEMANTICHISTORY-large-history-semantic-result-latency",
+          unit: "ms",
+          shouldAlert: true,
+        },
+        {
+          name: "SEMANTICHISTORY-reranked-semantic-result-latency",
           unit: "ms",
           shouldAlert: true,
         },
@@ -211,6 +229,60 @@ async function indexBatchOnce() {
   return {};
 }
 
+// Fills history and the vector index with synthetic pages. Embedding thousands
+// of titles would take too long, so this writes directly to the databases and
+// uses random vectors. They are far from any query, so the dessert pages remain
+// the nearest neighbors, but the index has to scan all of them.
+async function addSyntheticHistory(count) {
+  await PlacesUtils.withConnectionWrapper("addSyntheticHistory", db =>
+    db.execute(
+      `
+      WITH RECURSIVE pages(i, url) AS (
+        SELECT 1, 'https://synthetic.example.com/1'
+        UNION ALL
+        SELECT i + 1, 'https://synthetic.example.com/' || (i + 1)
+        FROM pages WHERE i < :count
+      )
+      INSERT INTO moz_places
+        (url, url_hash, title, rev_host, guid, visit_count, last_visit_date,
+         frecency, alt_frecency)
+      SELECT url, hash(url), 'Synthetic page ' || i,
+             'moc.elpmaxe.citehtnys.', GENERATE_GUID(), 1, :now,
+             :today + i % 100, :today + i % 100
+      FROM pages
+      `,
+      {
+        count,
+        now: Date.now() * 1000,
+        today: Math.floor(Date.now() / 86400000),
+      }
+    )
+  );
+
+  const conn = await semanticManager.getConnection();
+  await conn.executeTransaction(async () => {
+    const rows = await conn.execute(
+      `
+      INSERT INTO vec_history_mapping (url_hash)
+      SELECT url_hash FROM moz_places
+      WHERE rev_host = 'moc.elpmaxe.citehtnys.'
+      RETURNING rowid
+      `
+    );
+    Assert.equal(rows.length, count, "Every synthetic page is mapped");
+    const { embeddingSize } = semanticManager.embedder;
+    await conn.executeCached(
+      "INSERT INTO vec_history (rowid, embedding) VALUES (:rowid, :vector)",
+      rows.map(row => ({
+        rowid: row.getResultByName("rowid"),
+        vector: PlacesUtils.tensorToSQLBindable(
+          Array.from({ length: embeddingSize }, () => Math.random() - 0.5)
+        ),
+      }))
+    );
+  });
+}
+
 async function hasSemanticResult() {
   const count = UrlbarTestUtils.getResultCount(window);
   for (let i = 0; i < count; i++) {
@@ -224,8 +296,9 @@ async function hasSemanticResult() {
 
 // One urlbar search: from typing the query to the semantic result showing in
 // the view. The provider awaits its inference inside the query, so the result
-// is in the view once the query completes.
-async function searchOnce() {
+// is in the view once the query completes. The latency is reported as
+// `metricName`.
+async function searchOnce(metricName) {
   const start = performance.now();
   await UrlbarTestUtils.promiseAutocompleteResultPopup({
     window,
@@ -239,7 +312,7 @@ async function searchOnce() {
   );
   await UrlbarTestUtils.promisePopupClose(window, () => gURLBar.blur());
   const measurements = {};
-  measurements[SEMANTIC_RESULT_LATENCY] = latency;
+  measurements[metricName] = latency;
   return measurements;
 }
 
@@ -297,11 +370,54 @@ add_task(async function test_semantic_history_perf() {
   // session, engine not yet running) and warm (engine resident, timeoutMS -1).
   await MLPerfTestUtils.runPerfScenario({
     metricPrefix: METRIC_PREFIX,
-    scenario: searchOnce,
+    scenario: () => searchOnce(SEMANTIC_RESULT_LATENCY),
     engines: [{ featureId: EMBEDDER_FEATURE_ID }],
     measureFirstUse: false,
     coldIterations: 5,
     warmIterations: 5,
     memoryIterations: 3,
   });
+
+  // Reranking is only meant to be used with the native backend, or with static
+  // embeddings where it's not available.
+  if (Services.env.get("MOZ_ML_BACKENDS") === "onnx") {
+    info("Skipping the large history scenarios on the wasm backend");
+    return;
+  }
+
+  // Compare searches with and without similarity-frecency reranking on the same
+  // large history, since the cost of fetching more candidates depends on the
+  // number of indexed pages. Only warm searches are measured, because reranking
+  // happens after the embedding. The engine is pinned, but its series are not
+  // declared above, as they would only repeat the ones already reported.
+  const start = performance.now();
+  await addSyntheticHistory(SYNTHETIC_PAGES_COUNT);
+  info(`Added the synthetic history in ${performance.now() - start}ms`);
+
+  const searchLargeHistory = (metricName, engineMetricName) =>
+    MLPerfTestUtils.runPerfScenario({
+      metricPrefix: METRIC_PREFIX,
+      scenario: () => searchOnce(metricName),
+      engines: [
+        { featureId: EMBEDDER_FEATURE_ID, metricName: engineMetricName },
+      ],
+      measureFirstUse: false,
+      coldIterations: 0,
+      warmIterations: 10,
+      memoryIterations: 0,
+    });
+
+  await searchLargeHistory(LARGE_HISTORY_RESULT_LATENCY, "large-history");
+
+  await SpecialPowers.pushPrefEnv({ set: [[RERANKING_PREF, true]] });
+  const { results } = await semanticManager.infer(
+    { searchString: SEARCH_QUERY },
+    UrlbarPrefs.get("places.semanticHistory.distanceThreshold")
+  );
+  Assert.ok(
+    results.length && results.every(r => typeof r.score == "number"),
+    "Semantic results are reranked by similarity and frecency"
+  );
+  await searchLargeHistory(RERANKED_RESULT_LATENCY, "reranked");
+  await SpecialPowers.popPrefEnv();
 });
