@@ -1666,6 +1666,18 @@ class NavigationDelegateTest : BaseSessionTest() {
     }
 
     @Test
+    fun sessionWithoutDisplayHasNonZeroSize() {
+        mainSession.loadTestPath(VIEWPORT_PATH)
+        mainSession.waitForPageStop()
+
+        assertThat(
+            "innerWidth of a session that was never displayed should not be 0",
+            mainSession.evaluateJS("window.innerWidth") as Double,
+            greaterThan(0.0),
+        )
+    }
+
+    @Test
     fun load() {
         mainSession.loadUri("$TEST_ENDPOINT$HELLO_HTML_PATH")
         sessionRule.waitForPageStop()
