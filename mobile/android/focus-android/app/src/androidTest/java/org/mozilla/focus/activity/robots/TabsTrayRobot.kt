@@ -6,6 +6,7 @@ package org.mozilla.focus.activity.robots
 
 import androidx.test.uiautomator.UiObject
 import androidx.test.uiautomator.UiSelector
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.mozilla.focus.helpers.TestHelper.mDevice
 import org.mozilla.focus.helpers.TestHelper.packageName
@@ -36,9 +37,12 @@ class TabsTrayRobot {
     }
 
     fun verifyTheCloseOtherTabsButtonIsDisplayed() {
-        assertTrue(
-            mDevice.findObject(UiSelector().resourceId(TabsPopupTestTags.CLOSE_OTHER_TABS)).waitForExists(waitingTime)
-        )
+        assertTrue(closeOtherTabsButton().waitForExists(waitingTime))
+    }
+
+    fun verifyTheCloseOtherTabsButtonIsNotDisplayed() {
+        assertTrue(addNewTabButton().waitForExists(waitingTime))
+        assertFalse(closeOtherTabsButton().exists())
     }
 
     class Transition {
@@ -83,3 +87,6 @@ private fun closeTabButton(tabTitle: String): UiObject {
 }
 
 private fun addNewTabButton(): UiObject = mDevice.findObject(UiSelector().resourceId(TabsPopupTestTags.ADD_NEW_TAB))
+
+private fun closeOtherTabsButton(): UiObject =
+    mDevice.findObject(UiSelector().resourceId(TabsPopupTestTags.CLOSE_OTHER_TABS))
