@@ -886,6 +886,66 @@ export const AIWindowTestUtils = {
     return context().window.SpecialPowers;
   },
 
+  /**
+   * Run with a local classifier that captures each batch.
+   *
+   * @param {Function} task - Receives the submitted strings in request order.
+   * @param {Function} [score] - Returns the injection score or a promise for it.
+   * @param {number} [status] - Classifier HTTP status.
+   */
+  async withBlockingClassifier(task, score = () => 0.99, status = 200) {
+    const { HttpServer } = ChromeUtils.importESModule(
+      "resource://testing-common/httpd.sys.mjs"
+    );
+    const { NetUtil } = ChromeUtils.importESModule(
+      "resource://gre/modules/NetUtil.sys.mjs"
+    );
+    const server = new HttpServer();
+    const batches = [];
+    server.registerPathHandler("/classify", async (request, response) => {
+      const stream = request.bodyInputStream;
+      const { text } = JSON.parse(
+        NetUtil.readInputStreamToString(stream, stream.available(), {
+          charset: "UTF-8",
+        })
+      );
+      batches.push(text);
+      if (status !== 200) {
+        response.setStatusLine(request.httpVersion, status, "Classifier error");
+        return;
+      }
+      response.processAsync();
+      try {
+        const scores = { INJECTION: await score(text) };
+        response.write(
+          JSON.stringify({
+            model_name: "guard-small",
+            windows: [{ start: 0, end: text.length, tokens: 12, scores }],
+          })
+        );
+      } finally {
+        response.finish();
+      }
+    });
+    server.start(-1);
+    await this.specialPowers.pushPrefEnv({
+      set: [
+        ["browser.smartwindow.promptInjectionGuard.enabled", true],
+        [
+          "browser.smartwindow.promptInjectionGuard.endpoint",
+          "http://localhost:" + server.identity.primaryPort + "/classify",
+        ],
+        ["browser.smartwindow.promptInjectionGuard.fastlyPi", "test-token"],
+      ],
+    });
+    try {
+      await task(batches);
+    } finally {
+      await this.specialPowers.popPrefEnv();
+      await new Promise(resolve => server.stop(resolve));
+    }
+  },
+
   async toggleAIWindowPref(SpecialPowers, enabled) {
     await SpecialPowers.pushPrefEnv({
       set: [["browser.smartwindow.enabled", enabled]],

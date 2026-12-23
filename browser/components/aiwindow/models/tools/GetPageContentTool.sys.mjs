@@ -97,22 +97,27 @@ class GetPageContentToolImpl extends Tool {
    * @returns {Promise<{ result: Array<string> }>} One text per requested URL:
    *   the page content, or the sentence explaining why it could not be read.
    */
-  async run(params, { conversation, mode }) {
+  async run({ url_list }, { conversation, mode, signal }) {
     const startTime = new Date();
+    const formatPage = ({ content, metadata }) => {
+      const described = metadata && describePageMetadata(metadata);
+      return described ? `${content}\n\n${described}` : content;
+    };
     const pages = await lazy.GetPageContent.getPageContent(
       {
-        ...params,
+        url_list,
+        signal,
         includeMetadata: Services.prefs.getBoolPref(
           "browser.smartwindow.pageMetadata.enabled",
           false
         ),
       },
-      conversation
+      conversation,
+      formatPage
     );
-    const result = pages.map(({ content, metadata }) => {
-      const described = metadata && describePageMetadata(metadata);
-      return described ? `${content}\n\n${described}` : content;
-    });
+    signal?.throwIfAborted();
+    lazy.GetPageContent.throwIfOnlyBlocked(pages);
+    const result = pages.map(formatPage);
     Glean.smartWindow.getPageContent.record({
       location: mode,
       chat_id: conversation.id,
