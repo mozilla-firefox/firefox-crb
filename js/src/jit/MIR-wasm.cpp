@@ -1196,6 +1196,21 @@ MWasmReturnCall* MWasmReturnCall::New(TempAllocator& alloc,
 }
 
 #ifdef ENABLE_WASM_JSPI
+bool MWasmSuspend::init(MBasicBlock* fallthroughBlock,
+                        MBasicBlock* prePadBlock) {
+  MOZ_ASSERT(hasTryNote() == !!prePadBlock);
+
+  size_t numSuccessors = 1 + (hasTryNote() ? 1 : 0);
+  if (!successors_.resize(numSuccessors)) {
+    return false;
+  }
+  successors_[FallthroughBranchIndex] = fallthroughBlock;
+  if (hasTryNote()) {
+    successors_[prePadBranchIndex()] = prePadBlock;
+  }
+  return true;
+}
+
 bool MWasmResume::init(MBasicBlock* fallthroughBlock, MBasicBlock* prePadBlock,
                        size_t numHandlers) {
   MOZ_ASSERT(hasTryNote() == !!prePadBlock);
@@ -1218,10 +1233,6 @@ bool MWasmResume::initHandler(size_t index, uint32_t tagInstanceDataOffset,
   handlers_[index].tagInstanceDataOffset = tagInstanceDataOffset;
   handlers_[index].resultsAreaOffset = resultsAreaOffset;
   return true;
-}
-
-AliasSet MWasmSuspend::getAliasSet() const {
-  return MWasmCallBase::wasmCallAliasSet();
 }
 #endif  // ENABLE_WASM_JSPI
 

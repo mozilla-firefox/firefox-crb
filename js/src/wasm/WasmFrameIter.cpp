@@ -2599,6 +2599,8 @@ const char* wasm::ThunkedNativeToDescription(SymbolicAddress func) {
       return "call to native cont.new_empty function";
     case SymbolicAddress::ContUnwind:
       return "call to native cont.unwind function";
+    case SymbolicAddress::ContThrow:
+      return "call to native cont.throw function";
 #endif
     case SymbolicAddress::SlotsToAllocKindBytesTable:
       MOZ_CRASH(

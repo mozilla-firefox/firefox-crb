@@ -31,8 +31,11 @@ struct ResumeFromException;
 namespace wasm {
 
 class WasmFrameIter;
+class Code;
+class CodeBlock;
 class CodeRange;
 class FuncType;
+struct TryNote;
 
 // A wasm::SymbolicAddress represents a pointer to a well-known function/global
 // that is embedded in wasm code. Since wasm code is serialized and later
@@ -142,6 +145,7 @@ enum class SymbolicAddress {
   ContNew,
   ContNewEmpty,
   ContUnwind,
+  ContThrow,
 #endif
 #define VISIT_BUILTIN_FUNC(op, export, sa_name, ...) sa_name,
   FOR_EACH_BUILTIN_MODULE_FUNC(VISIT_BUILTIN_FUNC)
@@ -281,6 +285,7 @@ extern const SymbolicAddressSignature SASigArrayCopy;
 extern const SymbolicAddressSignature SASigContNew;
 extern const SymbolicAddressSignature SASigContNewEmpty;
 extern const SymbolicAddressSignature SASigContUnwind;
+extern const SymbolicAddressSignature SASigContThrow;
 #endif
 #define VISIT_BUILTIN_FUNC(op, export, sa_name, ...) \
   extern const SymbolicAddressSignature SASig##sa_name;
@@ -324,6 +329,10 @@ bool LookupBuiltinThunk(void* pc, const CodeRange** codeRange,
 bool EnsureBuiltinThunksInitialized();
 bool EnsureBuiltinThunksInitialized(
     jit::AutoMarkJitCodeWritableForThread& writable);
+
+// Find the try note for `pc` that handles an exception, following delegates.
+const TryNote* FindNonDelegateTryNote(const Code& code, const uint8_t* pc,
+                                      const CodeBlock** codeBlock);
 
 void HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
                          jit::ResumeFromException* rfe);
