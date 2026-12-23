@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+<style>
+rect { fill: red; }
+@media -moz-pref("layout.css.test.inline-sheet-cache") { rect { fill: lime; } }
+/* 2 */
+</style>
+<rect width="10" height="10"/>
+</svg>

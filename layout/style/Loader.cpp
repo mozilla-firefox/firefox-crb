@@ -27,6 +27,7 @@
 #include "mozilla/StyleSheetInlines.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/Try.h"
+#include "mozilla/URLExtraData.h"
 #include "mozilla/URLPreloader.h"
 #include "mozilla/css/ErrorReporter.h"
 #include "mozilla/css/StreamLoader.h"
@@ -1731,12 +1732,19 @@ static bool BaseURIsArePathCompatible(nsIURI* aA, nsIURI* aB) {
 }
 
 static bool CanReuseInlineSheet(SharedStyleSheetCache::InlineSheetEntry& aEntry,
-                                nsIURI* aNewBaseURI, bool aIsImage) {
+                                nsIURI* aNewBaseURI, bool aIsImage,
+                                bool aChromeRulesEnabled) {
   auto dependency = aEntry.mSheet->OriginalContentsUriDependency();
   if (aIsImage != aEntry.mWasLoadedAsImage) {
     // If the document was loaded as an image on one document, but wasn't on
     // another, we can't cache the sheet. Non-local URIs should not load in
     // those, see bug 1982344 and bug 2081280.
+    return false;
+  }
+  if (aChromeRulesEnabled != aEntry.mSheet->URLData()->ChromeRulesEnabled()) {
+    // Chrome-only CSS like -moz-pref() is accepted or rejected at parse time,
+    // so a sheet parsed for a document with chrome rules must not be reused
+    // for one without them, nor the other way around.
     return false;
   }
   if (dependency == StyleNonLocalUriDependency::No) {
@@ -1835,6 +1843,7 @@ Result<Loader::LoadSheetResult, nsresult> Loader::LoadInlineStyle(
   MediaMatched matched;
   mSheets->WithInlineEntryHandle(loadingPrincipal, aBuffer, [&](auto aHandle) {
     const bool asImage = mDocument->IsBeingUsedAsImage();
+    const bool chromeRulesEnabled = mDocument->ChromeRulesEnabled();
     if (aHandle) {
       for (auto& candidate : aHandle.Data()) {
         auto* cachedSheet = candidate.mSheet.get();
@@ -1845,7 +1854,8 @@ Result<Loader::LoadSheetResult, nsresult> Loader::LoadInlineStyle(
           // it from the cache. XXX can this happen now that we eagerly clone?
           continue;
         }
-        if (!CanReuseInlineSheet(candidate, baseURI, asImage)) {
+        if (!CanReuseInlineSheet(candidate, baseURI, asImage,
+                                 chromeRulesEnabled)) {
           continue;
         }
         sheet = cachedSheet->Clone(nullptr, nullptr);

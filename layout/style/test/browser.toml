@@ -11,6 +11,12 @@ support-files = [
 
 ["browser_bug453896.js"]
 
+["browser_inline_sheet_cache_chrome_rules.js"]
+support-files = [
+  "chrome_only_style_1.svg",
+  "chrome_only_style_2.svg",
+]
+
 ["browser_resource_cache_perf_timeline.js"]
 support-files = [
   "empty.html",
