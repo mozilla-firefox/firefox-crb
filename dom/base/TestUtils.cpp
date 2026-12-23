@@ -34,7 +34,7 @@ already_AddRefed<Promise> TestUtils::Gc(const GlobalObject& aGlobal,
         } else {
           WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
           workerPrivate->GarbageCollectInternal(workerPrivate->GetJSContext(),
-                                                false /* shrinking */,
+                                                true /* shrinking */,
                                                 false /* collect children */);
           workerPrivate->CycleCollectInternal(false);
         }
