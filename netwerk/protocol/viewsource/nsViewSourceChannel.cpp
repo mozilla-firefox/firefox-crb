@@ -1103,8 +1103,8 @@ nsViewSourceChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 
 NS_IMETHODIMP
 nsViewSourceChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                         bool aWarning, const nsAString& aURL,
-                                         const nsAString& aContentType) {
+                                         bool aWarning, const nsACString& aURL,
+                                         const nsACString& aContentType) {
   if (!mHttpChannel) {
     NS_WARNING("nsViewSourceChannel::LogMimeTypeMismatch mHttpChannel is null");
     return NS_ERROR_UNEXPECTED;
