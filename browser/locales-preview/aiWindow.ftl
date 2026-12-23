@@ -613,13 +613,20 @@ smartwindow-digest-toast-created-weekly =
 smartwindow-digest-toast-created =
     .heading = Digest created for “{ $title }”
     .message = Find it on your new tab.
-smartwindow-digest-toast-view =
-    .label = View digest
+# View is a verb
+smartwindow-digest-toast-view = View digest
 
 ## Shown when creating, editing or deleting a digest fails.
 
 smartwindow-digest-toast-error-create =
     .heading = Couldn’t create digest
+    .message = Something went wrong. Try again.
+# Shown on the new tab when a new digest’s first report couldn’t be made,
+# so the digest wasn’t created.
+# Variables:
+#   $title (String) - The digest's title, for example "Morning News"
+smartwindow-digest-toast-error-create-named =
+    .heading = Couldn’t create digest for “{ $title }”
     .message = Something went wrong. Try again.
 smartwindow-digest-toast-error-edit =
     .heading = Couldn’t save changes

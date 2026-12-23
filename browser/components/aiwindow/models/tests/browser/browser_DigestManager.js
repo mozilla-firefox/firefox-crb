@@ -439,13 +439,16 @@ add_task(async function test_create_digest_rejects_other_fields() {
  */
 add_task(async function test_edit_digest_content() {
   const created = await DigestManager.createDigest(makeDigestPartial());
+  Assert.strictEqual(created.edited_at, null, "A new digest was never edited");
 
   const edits = {
     title: "Food news in Lisbon",
     description: "Give me restaurant news from Lisbon.",
     domains: ["timeout.com"],
   };
+  const before = Date.now();
   const edited = await DigestManager.editDigest(created.id, edits);
+  Assert.greaterOrEqual(edited.edited_at, before, "edited_at is set to now");
   for (const [field, value] of Object.entries(edits)) {
     Assert.deepEqual(edited[field], value, `Edits ${field}`);
     Assert.notDeepEqual(
@@ -463,6 +466,36 @@ add_task(async function test_edit_digest_content() {
     await DigestManager.getDigestById(created.id),
     edited,
     "The edited version is stored"
+  );
+
+  await resetStore();
+});
+
+/**
+ * Tests editDigest sets edited_at only for a digest on a schedule after the
+ * edit
+ */
+add_task(async function test_edit_digest_edited_at_only_when_scheduled() {
+  const onDemand = await DigestManager.createDigest(
+    makeDigestPartial({ schedule: { type: DIGEST_SCHEDULE_TYPE.ON_DEMAND } })
+  );
+  const edited = await DigestManager.editDigest(onDemand.id, {
+    description: "Only museum news.",
+  });
+  Assert.strictEqual(
+    edited.edited_at,
+    null,
+    "An on-demand digest's edit isn't recorded"
+  );
+
+  const before = Date.now();
+  const scheduled = await DigestManager.editDigest(onDemand.id, {
+    schedule: WEEKLY_SCHEDULE,
+  });
+  Assert.greaterOrEqual(
+    scheduled.edited_at,
+    before,
+    "Switching it to a schedule is recorded"
   );
 
   await resetStore();
@@ -1161,6 +1194,53 @@ add_task(async function test_disable_digest() {
     reenabled.next_run_time,
     Date.now(),
     "Re-enabling schedules the next run from the kept schedule"
+  );
+
+  await resetStore();
+});
+
+/**
+ * Tests returnDigestToSuggestions turns a new digest with no finished report
+ * back into a suggestion, and leaves any other digest alone
+ */
+add_task(async function test_return_digest_to_suggestions() {
+  const created = await DigestStore.addDigest(
+    makeDigestPartial({
+      ai_tab_slug: [{ slug: "lisbon-suggested", ran_at: null }],
+    })
+  );
+  await DigestManager.editDigest(created.id, {
+    description: "Only museum news.",
+    schedule: WEEKLY_SCHEDULE,
+  });
+  await DigestManager.enableDigest(created.id);
+  await DigestStore.updateDigest(created.id, { last_run_time: 1000 });
+
+  const returned = await DigestManager.returnDigestToSuggestions(created.id);
+  Assert.equal(returned.status, DIGEST_STATUS.SUGGESTED, "It is suggested");
+  Assert.strictEqual(returned.next_run_time, null, "No run is scheduled");
+  Assert.strictEqual(returned.enabled_at, null, "enabled_at is cleared");
+  Assert.strictEqual(returned.last_run_time, null, "last_run_time is cleared");
+  Assert.strictEqual(returned.edited_at, null, "edited_at is cleared");
+  Assert.deepEqual(
+    returned.ai_tab_slug,
+    [{ slug: "lisbon-suggested", ran_at: null }],
+    "The suggested slug is kept"
+  );
+
+  await DigestManager.enableDigest(created.id, WEEKLY_SCHEDULE);
+  await DigestStore.updateDigest(created.id, {
+    ai_tab_slug: [{ slug: "lisbon-suggested", ran_at: 2000 }],
+  });
+  Assert.strictEqual(
+    await DigestManager.returnDigestToSuggestions(created.id),
+    null,
+    "A digest with a report stays enabled"
+  );
+  Assert.strictEqual(
+    await DigestManager.returnDigestToSuggestions("unknown"),
+    null,
+    "Returns null for an unknown id"
   );
 
   await resetStore();
