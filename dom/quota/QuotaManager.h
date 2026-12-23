@@ -18,6 +18,7 @@
 #include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
+#include "mozilla/Span.h"
 #include "mozilla/StaticString.h"
 #include "mozilla/ThreadBound.h"
 #include "mozilla/dom/Nullable.h"
@@ -939,6 +940,10 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<Ok, nsresult> CommitCacheTransaction();
 
   void RollbackCacheTransactionIfInProgress();
+
+  // Saves the metadata of the given origins in one transaction and marks them
+  // clean once it is committed. Origins that could not be saved stay dirty.
+  void LockedSettleOriginInfos(Span<const RefPtr<OriginInfo>> aOriginInfos);
 
   Result<Ok, nsresult> MarkCacheComplete();
 
