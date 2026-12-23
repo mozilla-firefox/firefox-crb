@@ -12,6 +12,7 @@ const { DigestStore } = ChromeUtils.importESModule(
 const {
   DIGEST_EXCLUDED_DOMAINS,
   DIGEST_LOOKBACK_MS,
+  DIGEST_REPORT_GENERATION_STATUS,
   DIGEST_SCHEDULE_TYPE,
   DIGEST_STATUS,
 } = ChromeUtils.importESModule(
@@ -1891,5 +1892,156 @@ add_task(async function test_refresh_digest_report_without_report() {
       e => e === error,
       "Rejects with the generation error"
     );
+  });
+});
+
+describe("report progress notifications", () => {
+  const { STARTED, FINISHED, FAILED } = DIGEST_REPORT_GENERATION_STATUS;
+  const found = exaResponse(urlRange("https://news.example.com/#", 1, 2));
+  let topics, observer;
+
+  /**
+   * Records the report topics sent for a digest.
+   *
+   * @param {string} id - Digest ID
+   */
+  function recordTopics(id) {
+    topics = [];
+    observer = (_subject, topic, data) => {
+      if (data === id) {
+        topics.push(topic);
+      }
+    };
+    for (const topic of Object.values(DIGEST_REPORT_GENERATION_STATUS)) {
+      Services.obs.addObserver(observer, topic);
+    }
+  }
+
+  afterEach(() => {
+    for (const topic of Object.values(DIGEST_REPORT_GENERATION_STATUS)) {
+      Services.obs.removeObserver(observer, topic);
+    }
+  });
+
+  it("reports a run that saves a report as started, then finished", async () => {
+    await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      createReportAITab.resolves({ slug: "progress-report" });
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      Assert.ok(
+        DigestManager.isGeneratingReport(digest.id),
+        "The digest is generating"
+      );
+      Assert.deepEqual(topics, [STARTED], "The start is sent right away");
+
+      await answerDigestSearches(mockSearchManager, {
+        open: { response: found },
+      });
+      await reportPromise;
+      Assert.deepEqual(topics, [STARTED, FINISHED], "The finish is sent");
+      Assert.ok(
+        !DigestManager.isGeneratingReport(digest.id),
+        "The digest is no longer generating"
+      );
+    });
+  });
+
+  it("reports a run without new content as finished", async () => {
+    await withDigestReportStub(async mockSearchManager => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      await answerDigestSearches(mockSearchManager, {
+        open: { response: exaResponse([]) },
+      });
+      Assert.strictEqual(await reportPromise, null, "No report is saved");
+      Assert.deepEqual(topics, [STARTED, FINISHED], "The finish is sent");
+    });
+  });
+
+  it("reports a run whose page is not generated as failed", async () => {
+    await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      createReportAITab.resolves(null);
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      await answerDigestSearches(mockSearchManager, {
+        open: { response: found },
+      });
+      Assert.strictEqual(await reportPromise, null, "It still returns null");
+      Assert.deepEqual(topics, [STARTED, FAILED], "The failure is sent");
+    });
+  });
+
+  it("reports a run whose search fails as failed", async () => {
+    await withDigestReportStub(async mockSearchManager => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      await answerDigestSearches(mockSearchManager, {
+        open: { response: "Unavailable", status: 503 },
+      });
+      await Assert.rejects(reportPromise, /./, "The report rejects");
+      Assert.deepEqual(topics, [STARTED, FAILED], "The failure is sent");
+    });
+  });
+
+  it("reports a run restarted by an edit as finished once", async () => {
+    await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      createReportAITab.resolves({ slug: "edited-progress-report" });
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      const firstSearch = await mockSearchManager.captureRequest();
+      await DigestManager.editDigest(digest.id, {
+        description: "Ferry timetables across the Tagus.",
+      });
+      firstSearch.respond(found);
+      await answerDigestSearches(mockSearchManager, {
+        open: { response: found },
+      });
+      await reportPromise;
+      Assert.deepEqual(
+        topics,
+        [STARTED, STARTED, FINISHED],
+        "Each run's start is sent, and only the last run's finish"
+      );
+    });
+  });
+
+  it("reports a run canceled by deleting its digest as finished", async () => {
+    await withDigestReportStub(async mockSearchManager => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      recordTopics(digest.id);
+
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      const search = await mockSearchManager.captureRequest();
+      await DigestManager.deleteDigest(digest.id);
+      search.respond(found);
+      await reportPromise;
+      Assert.deepEqual(topics, [STARTED, FINISHED], "The finish is sent");
+      Assert.ok(
+        !DigestManager.isGeneratingReport(digest.id),
+        "The digest is no longer generating"
+      );
+    });
   });
 });

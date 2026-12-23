@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { DigestActivity } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs"
+);
+
 const MODAL_PAGE =
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/digests/test_smartwindow_digest_modal_page.html";
 
@@ -149,6 +153,7 @@ describe("smartwindow-digest-modal", () => {
 
   describe("saving", () => {
     it("closes after a successful save and lets the event reach the page", async () => {
+      const startFirstReport = sinon.stub(DigestActivity, "startFirstReport");
       const digest = await suggestedDigest();
       await openModal({ digest });
       await typeInto(inForm(".description-input"), "Dietary guidance");
@@ -159,6 +164,8 @@ describe("smartwindow-digest-modal", () => {
       );
       await click(inForm(".submit-button"));
       await saved;
+      startFirstReport.restore();
+      ok(startFirstReport.calledOnce, "Its first report starts");
 
       await BrowserTestUtils.waitForMutationCondition(
         modal.shadowRoot,

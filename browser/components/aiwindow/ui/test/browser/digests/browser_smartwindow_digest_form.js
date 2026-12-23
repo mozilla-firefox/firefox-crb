@@ -363,7 +363,8 @@ describe("smartwindow-digest-form", () => {
   });
 
   describe("saving", () => {
-    it("turns on a suggested digest when submitted in default mode", async () => {
+    it("turns on a suggested digest and starts its first report when submitted in default mode", async () => {
+      const startFirstReport = sinon.stub(DigestActivity, "startFirstReport");
       const suggested = await suggestedDigest();
       await openForm({ digest: suggested });
       const description = "Dietary guidance";
@@ -375,11 +376,17 @@ describe("smartwindow-digest-form", () => {
       );
       await clickSubmit(win, el);
       const { detail } = await saved;
+      startFirstReport.restore();
 
       is(detail.mode, "default", "The event reports the mode");
       const stored = await DigestManager.getDigestById(suggested.id);
       is(stored.status, DIGEST_STATUS.ENABLED, "The stored digest is on");
       is(stored.description, description, "The description is saved");
+      ok(
+        startFirstReport.calledOnce &&
+          startFirstReport.firstCall.args[0].id === suggested.id,
+        "Its first report starts"
+      );
     });
 
     it("saves edits, including a site left in the input", async () => {
