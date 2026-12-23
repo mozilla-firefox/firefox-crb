@@ -3,7 +3,9 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import pprint
+import re
 import unittest
+from pathlib import Path
 
 import jsone
 import slugid
@@ -110,6 +112,24 @@ class TestTaskclusterYml(unittest.TestCase):
         # task owner as the pusher email.
         cot_context = self.github_push_context({"email": owner})
         self.assertEqual(self.render_owner(cot_context), owner)
+
+    def test_github_push_decision_image(self):
+        # The git decision task clones with the run-task baked into the
+        # taskgraph decision image, so the image must carry the taskgraph
+        # version the tree pins. taskcluster/update-taskgraph.sh moves both.
+        requirements = (Path(GECKO) / "taskcluster" / "requirements.txt").read_text()
+        version = re.search(
+            r"^taskcluster-taskgraph==(\S+)", requirements, re.MULTILINE
+        ).group(1)
+
+        context = self.github_push_context({"email": "someone@mozilla.com"})
+        payload = jsone.render(self.taskcluster_yml, context)["tasks"][0]["payload"]
+        self.assertRegex(
+            payload["image"],
+            rf"^mozillareleases/taskgraph:decision-v{re.escape(version)}@sha256:[0-9a-f]{{64}}$",
+        )
+        self.assertEqual(payload["command"][0], "/usr/local/bin/run-task")
+        self.assertNotIn("RUN_TASK_STARTUP_HOOK", payload["env"])
 
     def test_github_push_branch_with_slash(self):
         context = self.github_push_context({"email": "reviewbot@mozilla.com"})
