@@ -603,7 +603,8 @@ smart_window:
           be parsed or prepared. "skipped" means the call was not executed
           because another tool was selected to finish the turn. "aborted"
           means the call was not started because the response was stopped.
-          "execution_failed" covers thrown errors and tools that report a
+          "prompt_injection_blocked" means the guard withheld the tool result.
+          "execution_failed" covers other thrown errors and tools that report a
           failure by returning an error-bearing result, as search_the_web does.
           For the reason a search failed, see the error extra on
           smart_window.search_the_web
