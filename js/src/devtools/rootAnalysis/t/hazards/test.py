@@ -126,6 +126,8 @@ assert "Cell* refptr_test7()" in haz_functions
 assert "Cell* refptr_test8()" in haz_functions
 assert "Cell* refptr_test9()" not in haz_functions
 assert "Cell* refptr_test10()" in haz_functions
+assert "Cell* refptr_test11()" not in haz_functions
+assert "Cell* refptr_test12()" in haz_functions
 
 # Swaps of values holding refcounted pointers. swap<CellOnly> does not show up
 # here because it passes references to pointers.

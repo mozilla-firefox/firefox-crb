@@ -372,13 +372,14 @@ function findGCBeforeValueUse(ffg, start_body, start_point, funcAttrs, decl)
 
             assert(ppoint == edge.Index[0]);
 
-            if (edgeEndsValueLiveRange(ffg, edge, decl, body)) {
+            const actions = edgeVariableActions(ffg, edge, decl, body);
+            if (actions & EDGE_CLEARS) {
                 // Terminate the search through this point.
                 return null;
             }
 
-            const edge_starts = edgeStartsValueLiveRange(ffg, edge, decl);
-            const edge_uses = edgeUsesVariable(ffg, edge, decl, body);
+            const edge_starts = Boolean(actions & EDGE_OVERWRITES);
+            const edge_uses = edgeReadPoint(edge, actions);
 
             if (edge_starts || edge_uses) {
                 if (!body.minimumUse || ppoint < body.minimumUse)
@@ -554,16 +555,19 @@ function variableLiveAcrossGC(ffg, funcAttrs, decl, liveToEnd=false)
             // CopyObject, of course.
             //
 
-            // Ignore uses that are just invalidating the previous value. A move
-            // out of the variable both uses and invalidates it, so it is still
-            // a use.
-            if (edgeEndsValueLiveRange(ffg, edge, decl, body) &&
-                !edgeMovesVariableOut(ffg, edge, decl, body))
+            const actions = edgeVariableActions(ffg, edge, decl, body);
+            let usePoint = edgeReadPoint(edge, actions);
+
+            // A liveToEnd variable is treated as read at the end of the
+            // function, unless the final edge discards its value unread.
+            if (liveToEnd &&
+                edgeIsFunctionExit(edge, body) &&
+                ((actions & EDGE_READS) || !(actions & EDGE_CLEARS)) &&
+                !ignoreEdgeUse(edge, decl.Variable, body))
             {
-                continue;
+                usePoint = edge.Index[1];
             }
 
-            var usePoint = edgeUsesVariable(ffg, edge, decl, body, liveToEnd);
             if (usePoint) {
                 var call = findGCBeforeValueUse(ffg, body, usePoint, funcAttrs, decl);
                 if (!call)
