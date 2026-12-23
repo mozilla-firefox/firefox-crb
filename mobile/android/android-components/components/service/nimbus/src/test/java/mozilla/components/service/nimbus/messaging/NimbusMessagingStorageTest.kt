@@ -1022,4 +1022,7 @@ class NimbusMessagingStorageTest {
         private const val HOMESCREEN = "homescreen"
         private const val NOTIFICATION = "notification"
     }
+
+    private val Message.messageAction: MessageAction
+        get() = MessageAction(action = data.action, actionParams = data.actionParams)
 }
