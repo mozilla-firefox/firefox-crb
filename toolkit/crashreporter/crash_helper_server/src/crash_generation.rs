@@ -386,8 +386,8 @@ fn write_phc_annotations(file: &mut File, buff: &[u8]) -> Result<()> {
 
 fn serialize_phc_stack(stack_trace: &StackTrace) -> String {
     let mut string = String::new();
-    for i in 0..stack_trace.length {
-        string.push_str(&(stack_trace.pcs[i] as usize).to_string());
+    for &pc in stack_trace.pcs.iter().take(stack_trace.length) {
+        string.push_str((pc as usize).to_string().as_ref());
         string.push(',');
     }
 
