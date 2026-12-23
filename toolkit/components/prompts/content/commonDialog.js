@@ -137,14 +137,8 @@ function commonDialogOnLoad() {
   Dialog.onLoad(dialog);
 
   document.addEventListener("command", event => {
-    switch (event.target.id) {
-      case "cmd_copy":
-      case "cmd_selectAll":
-        goDoCommand(event.target.id);
-        break;
-      case "checkbox":
-        Dialog.onCheckbox();
-        break;
+    if (event.target.id == "checkbox") {
+      Dialog.onCheckbox();
     }
   });
 
