@@ -31,6 +31,13 @@ const CONTENT_SELECTOR =
   "article, main, section, [role=article], [role=main], [role=region]";
 const LINK_TARGET_LENGTH = 40;
 const MIN_VISIBLE_FONT_SIZE_PX = 2;
+const INLINE_LEVEL_DISPLAYS = new Set([
+  "inline",
+  "inline-block",
+  "inline-flex",
+  "inline-grid",
+  "inline-table",
+]);
 const MARKDOWN_TEXT_ESCAPE_REGEX = /[\[\]()]/g;
 const OPEN_PAREN_REGEX = /\(/g;
 const CLOSE_PAREN_REGEX = /\)/g;
@@ -1051,6 +1058,10 @@ function isNodeHidden(node) {
     return true;
   }
 
+  if (isInertCopy(element.closest("[inert]"))) {
+    return true;
+  }
+
   // This forces reflow, which has a performance cost, but this is also what JQuery uses for its :hidden and :visible.
   // https://github.com/jquery/jquery/blob/bd6b453b7effa78b292812dbe218491624994526/src/css/hiddenVisibleSelectors.js#L1-L10
   if (
@@ -1093,6 +1104,25 @@ function isNodeHidden(node) {
     visibility === "hidden" ||
     visibility === "collapse" ||
     opacity === "0"
+  );
+}
+
+/**
+ * Animated numbers draw the digits they are not showing as inert copies over
+ * the text. Other inert content, such as the page behind a dialog, is kept.
+ *
+ * @param {Element | null} inert
+ * @returns {boolean}
+ */
+function isInertCopy(inert) {
+  const parent = asElement(inert?.flattenedTreeParentNode);
+  if (!parent) {
+    return false;
+  }
+  const { documentGlobal } = inert;
+  return (
+    documentGlobal.getComputedStyle(inert).position === "absolute" &&
+    INLINE_LEVEL_DISPLAYS.has(documentGlobal.getComputedStyle(parent).display)
   );
 }
 
