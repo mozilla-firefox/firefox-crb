@@ -1146,8 +1146,8 @@ add_task(async function test_infer_similarity_frecency_reranking() {
 
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
-// recent chunk samples, so with the default chunk size of 25 we need clearly
-// more than 9 * 25 = 225 entries for the throttle check to run while work still
+// recent chunk samples, so with the default chunk size of 20 we need clearly
+// more than 9 * 20 = 180 entries for the throttle check to run while work still
 // remains.
 async function addManyVisits(prefix, count = 275) {
   let entries = Array.from({ length: count }, (_, i) => ({
@@ -1325,4 +1325,67 @@ add_task(async function test_soft_threshold_gated_by_min_entries() {
   Services.prefs.clearUserPref(
     "places.semanticHistory.minEntriesBeforeThrottle"
   );
+});
+
+add_task(async function test_soft_threshold_min_chunk_size() {
+  Services.prefs.setBoolPref("places.semanticHistory.featureGate", true);
+  // Every full window of chunks trips the soft threshold.
+  Services.prefs.setIntPref("places.semanticHistory.maxChunkTimeMs", 0);
+  Services.prefs.setIntPref(
+    "places.semanticHistory.maxChunkTimeMsFailsafe",
+    600000
+  );
+  Services.prefs.setIntPref(
+    "places.semanticHistory.minEntriesBeforeThrottle",
+    0
+  );
+  Services.prefs.setIntPref("places.semanticHistory.minBatchChunksize", 0);
+
+  await PlacesUtils.history.clear();
+  Services.fog.testResetFOG();
+  // Each chunk size, from 20 to 1, is used for 9 chunks before it's halved.
+  let entries = await addManyVisits("minchunk", 9 * (20 + 10 + 5 + 2 + 1) + 20);
+
+  let manager = createPlacesSemanticHistoryManager({
+    rowLimit: 1000,
+    changeThresholdCount: 1,
+    deferredTaskInterval: 10,
+  });
+  manager.embedder.setEngine(new MockMLEngine(manager.embedder));
+  await manager.semanticDB.removeDatabaseFiles();
+  let conn = await manager.getConnection();
+
+  for (let expectedSize of [10, 5, 2, 1, 1]) {
+    let stops =
+      Glean.places.semanticHistoryIndexingStopped.soft.testGetValue() ?? 0;
+    await manager.onPagesRankChanged();
+    await TestUtils.waitForCondition(
+      () =>
+        Glean.places.semanticHistoryIndexingStopped.soft.testGetValue() > stops,
+      "Indexing should stop because of the soft threshold",
+      100,
+      300
+    );
+    let { results } = await manager.findAddsChunk(conn);
+    Assert.equal(
+      results.length,
+      expectedSize,
+      `The chunk size should be reduced to ${expectedSize}`
+    );
+  }
+  Assert.less(
+    await countMappings(conn),
+    entries.length,
+    "There should still be entries to index"
+  );
+  await manager.shutdown();
+
+  for (let pref of [
+    "maxChunkTimeMs",
+    "maxChunkTimeMsFailsafe",
+    "minEntriesBeforeThrottle",
+    "minBatchChunksize",
+  ]) {
+    Services.prefs.clearUserPref(`places.semanticHistory.${pref}`);
+  }
 });
