@@ -318,8 +318,8 @@ sccache:
     fetch:
         type: git
         repo: https://github.com/mozilla/sccache
-        # 0.22.0 release
-        revision: 2a13e445dbcd72ef58f7e1ec010921fde67246b5
+        # 0.23.0 release
+        revision: d574a6d7df2c4a7949cb55b9ea401a195e89725b
 
 fxc2:
     description: fxc2 source code
