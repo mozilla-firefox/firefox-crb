@@ -4,6 +4,7 @@
 
 #include "AIProtocolHandler.h"
 
+#include "AIChromeURI.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/StaticPrefs_fission.h"
@@ -60,6 +61,21 @@ bool IsValidURI(nsIURI* aURI) {
 bool IsAllowedRequest(nsIURI* aURI, nsILoadInfo* aLoadInfo) {
   return StaticPrefs::network_ai_scheme_enabled() && IsValidURI(aURI) &&
          !aLoadInfo->GetOriginAttributes().IsPrivateBrowsing();
+}
+
+// Only allows types that never give page script a document.
+bool IsAllowedChromeLoad(nsILoadInfo* aLoadInfo) {
+  switch (aLoadInfo->GetExternalContentPolicyType()) {
+    case ExtContentPolicy::TYPE_SCRIPT:
+    case ExtContentPolicy::TYPE_STYLESHEET:
+    case ExtContentPolicy::TYPE_IMAGE:
+    case ExtContentPolicy::TYPE_IMAGESET:
+    case ExtContentPolicy::TYPE_FETCH:
+    case ExtContentPolicy::TYPE_OTHER:  // SVG references, such as <use>.
+      return true;
+    default:
+      return false;
+  }
 }
 
 // A content process opens the channel of a document again once the parent has
@@ -215,9 +231,15 @@ RefPtr<RemoteStreamPromise> ReadFromCache(nsIURI* aURI) {
   return promise;
 }
 
-// Reads the file nsIAIChromeResolver serves at aPath, the path of an ai: URL
-// after kChromePath.
-RefPtr<RemoteStreamPromise> ReadFromChrome(const nsACString& aPath) {
+// Reads the packaged file nsIAIChromeResolver serves at aURI, a URL under
+// kChromePath.
+RefPtr<RemoteStreamPromise> ReadFromChrome(nsIURI* aURI) {
+  nsAutoCString filePath;
+  nsresult rv = aURI->GetFilePath(filePath);
+  if (NS_FAILED(rv)) {
+    return RemoteStreamPromise::CreateAndReject(rv, __func__);
+  }
+
   nsCOMPtr<nsIAIChromeResolver> resolver =
       do_GetService(kChromeResolverContractID);
   // Applications without AITab pages have no resolver and serve nothing there.
@@ -227,7 +249,8 @@ RefPtr<RemoteStreamPromise> ReadFromChrome(const nsACString& aPath) {
   }
 
   RefPtr<dom::Promise> resolved;
-  nsresult rv = resolver->Resolve(aPath, getter_AddRefs(resolved));
+  rv = resolver->Resolve(Substring(filePath, kChromePath.Length()),
+                         getter_AddRefs(resolved));
   if (NS_FAILED(rv)) {
     return RemoteStreamPromise::CreateAndReject(rv, __func__);
   }
@@ -304,19 +327,27 @@ RefPtr<RemoteStreamPromise> AIProtocolHandler::NewStream(
     return RemoteStreamPromise::CreateAndReject(NS_ERROR_DOM_BAD_URI, __func__);
   }
 
-  nsAutoCString filePath;
-  nsresult rv = aURI->GetFilePath(filePath);
-  if (NS_FAILED(rv)) {
-    return RemoteStreamPromise::CreateAndReject(rv, __func__);
-  }
-
   // Checked before the Cache, so content stored at a /_chrome/ URL is never
   // served in place of a packaged chrome file.
-  if (StringBeginsWith(filePath, kChromePath)) {
-    return ReadFromChrome(Substring(filePath, kChromePath.Length()));
+  if (IsAIChromeURI(aURI)) {
+    // Packaged files load into a page, but never as a page, so page script
+    // never controls a document with a /_chrome/ URL. XHR is refused because it
+    // can return one.
+    if (!IsAllowedChromeLoad(aLoadInfo)) {
+      return RemoteStreamPromise::CreateAndReject(NS_ERROR_DOM_BAD_URI,
+                                                  __func__);
+    }
+    return ReadFromChrome(aURI);
   }
 
   return ReadFromCache(aURI);
+}
+
+bool IsAIChromeURI(nsIURI* aURI) {
+  nsAutoCString filePath;
+  return aURI && aURI->SchemeIs("ai") &&
+         NS_SUCCEEDED(aURI->GetFilePath(filePath)) &&
+         StringBeginsWith(filePath, kChromePath);
 }
 
 // static

@@ -91,6 +91,40 @@ describe("ai: /_chrome/ URLs", () => {
       Assert.stringContains(text, "LitElement");
     });
   });
+
+  describe("by the type of load", () => {
+    const spec = `${ORIGIN}/_chrome/browser/content/aiwindow/assets/smart-page-16.svg`;
+
+    for (const [name, type] of [
+      ["script", Ci.nsIContentPolicy.TYPE_SCRIPT],
+      ["stylesheet", Ci.nsIContentPolicy.TYPE_STYLESHEET],
+      ["image", Ci.nsIContentPolicy.TYPE_IMAGE],
+      ["srcset image", Ci.nsIContentPolicy.TYPE_IMAGESET],
+      ["fetch", Ci.nsIContentPolicy.TYPE_FETCH],
+      ["SVG reference", Ci.nsIContentPolicy.TYPE_OTHER],
+    ]) {
+      it(`serves the file for a ${name} load`, async () => {
+        const { status } = await load(spec, type);
+
+        Assert.equal(status, Cr.NS_OK);
+      });
+    }
+
+    for (const [name, type] of [
+      ["page", Ci.nsIContentPolicy.TYPE_DOCUMENT],
+      ["frame", Ci.nsIContentPolicy.TYPE_SUBDOCUMENT],
+      ["object", Ci.nsIContentPolicy.TYPE_OBJECT],
+      ["XHR", Ci.nsIContentPolicy.TYPE_XMLHTTPREQUEST],
+      ["XSLT", Ci.nsIContentPolicy.TYPE_XSLT],
+      ["font", Ci.nsIContentPolicy.TYPE_FONT],
+    ]) {
+      it(`refuses the file for a ${name} load`, async () => {
+        const { status } = await load(spec, type);
+
+        Assert.equal(status, Cr.NS_ERROR_DOM_BAD_URI);
+      });
+    }
+  });
 });
 
 describe("the files an ai: page imports", () => {
@@ -209,14 +243,16 @@ describe("the chrome resolver service", () => {
  * Loads `spec` through the ai: protocol handler in the parent process.
  *
  * @param {string} spec - An ai: URL.
+ * @param {nsContentPolicyType} [contentPolicyType] - What the load is for.
  * @returns {Promise<{status: nsresult, contentType: string, text: ?string}>}
  *   The load's status, and when it succeeded its content type and body
  *   decoded as UTF-8.
  */
-function load(spec) {
+function load(spec, contentPolicyType = Ci.nsIContentPolicy.TYPE_OTHER) {
   const channel = NetUtil.newChannel({
     uri: spec,
     loadUsingSystemPrincipal: true,
+    contentPolicyType,
   });
   return new Promise(resolve => {
     NetUtil.asyncFetch(channel, (stream, status) => {
