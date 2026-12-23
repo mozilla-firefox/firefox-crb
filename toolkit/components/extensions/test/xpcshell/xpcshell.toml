@@ -113,6 +113,8 @@ run-if = [
 
 ["test_ext_sandbox_csp.js"]
 
+["test_ext_sandbox_pages.js"]
+
 ["test_ext_schemas.js"]
 head = "head.js head_schemas.js"
 
