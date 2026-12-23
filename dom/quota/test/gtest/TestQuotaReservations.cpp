@@ -81,7 +81,9 @@ class TestQuotaReservations : public QuotaManagerDependencyFixture {
 
   void FlushDirtyOriginInfos() {
     ASSERT_NO_FATAL_FAILURE(WaitForCondition([&] {
-      PerformOnIOThread([&] { mQuotaManager->FlushDirtyOriginInfos(); });
+      PerformOnIOThread([&] {
+        mQuotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
+      });
       return !IsDirtyInMemory(mOriginMetadata);
     }));
   }
@@ -376,7 +378,7 @@ TEST_F(TestQuotaReservations, ExpiredOriginDoesNotAffectReplacement) {
   ASSERT_TRUE(object);
   ASSERT_NO_FATAL_FAILURE(ClearStoragesForOrigin(mOriginMetadata));
   PerformOnIOThread([&] {
-    mQuotaManager->FlushDirtyOriginInfos();
+    mQuotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
     ASSERT_FALSE(RefPtr<OriginInfo>(weakOrigin));
     EXPECT_TRUE(object->MaybeSetReservation(2000));
     EXPECT_TRUE(object->MaybeSetReservation(500));
