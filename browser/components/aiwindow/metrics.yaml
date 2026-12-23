@@ -602,7 +602,8 @@ smart_window:
           as one response allows. "invalid_arguments" means the arguments could not
           be parsed or prepared. "skipped" means the call was not executed
           because another tool was selected to finish the turn. "aborted"
-          means the call was not started because the response was stopped.
+          means the call was not started or did not finish because the
+          response was stopped.
           "prompt_injection_blocked" means the guard withheld the tool result.
           "execution_failed" covers other thrown errors and tools that report a
           failure by returning an error-bearing result, as search_the_web does.
