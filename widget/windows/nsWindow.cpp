@@ -6992,13 +6992,26 @@ bool nsWindow::OnTouch(WPARAM wParam, LPARAM lParam) {
       }
     }
 
+    // When a contact is lifted while the others only move, remove it before
+    // dispatching the move, so that consecutive touch moves never change their
+    // set of touches.
+    const bool dispatchEndFirst =
+        !touchInput.mTimeStamp.IsNull() &&
+        touchInput.mType == MultiTouchInput::MULTITOUCH_MOVE;
+    auto dispatchEnd = [&]() {
+      if (!touchEndInput.mTimeStamp.IsNull()) {
+        DispatchTouchOrPanGestureInput(touchEndInput, pInputs);
+      }
+    };
+    if (dispatchEndFirst) {
+      dispatchEnd();
+    }
     // Dispatch touch start and touch move event if we have one.
     if (!touchInput.mTimeStamp.IsNull()) {
       DispatchTouchOrPanGestureInput(touchInput, pInputs);
     }
-    // Dispatch touch end event if we have one.
-    if (!touchEndInput.mTimeStamp.IsNull()) {
-      DispatchTouchOrPanGestureInput(touchEndInput, pInputs);
+    if (!dispatchEndFirst) {
+      dispatchEnd();
     }
   }
 
