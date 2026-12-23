@@ -43,17 +43,24 @@ interface NimbusMessagingControllerInterface {
     /**
      * Called when a message has been dismissed by the user.
      *
-     * Records a messageDismissed event, and records that the message has been dismissed.
+     * Records a messageDismissed event, records the dismissal in the Nimbus event store, and blocks the message unless
+     * [MessageData.blockOnDismiss] is false.
      */
     suspend fun onMessageDismissed(message: Message)
 
     /**
-     * Called once the user has clicked on a message.
+     * Called once the user has clicked on an action of a message.
      *
-     * This records that the message has been clicked on, but does not record a glean event. That should be done when
-     * calling [getIntentForMessage].
+     * This records the click in the Nimbus event store and blocks the message, but does not record a glean event. That
+     * should be done when calling [getIntentForMessageAction].
+     *
+     * @param message the [Message] that was clicked.
+     * @param actionName the name Firefox gives to the action that was clicked, e.g. `primary_button`, the same as the
+     *   one passed to [getIntentForMessageAction]. The click of this action is recorded as the
+     *   `messaging.<message-id>.<actionName>.clicked` event, if the name contains only ASCII letters, digits,
+     *   underscores, or hyphens.
      */
-    suspend fun onMessageClicked(message: Message)
+    suspend fun onMessageClicked(message: Message, actionName: String)
 
     /**
      * Create and return the relevant [Intent] for the given [Message].
