@@ -11,6 +11,7 @@ DIRS += [
     "memories",
     "agents",
     "search",
+    "security",
     "tools",
 ]
 
