@@ -14,6 +14,7 @@
 #include "mozilla/dom/Document.h"
 #include "mozilla/extensions/WebExtensionPolicy.h"
 #include "mozilla/gfx/2D.h"
+#include "mozilla/net/AIChromeURI.h"
 
 using namespace mozilla::gfx;
 using namespace mozilla::image;
@@ -63,11 +64,14 @@ bool SVGContextPaint::IsAllowedForImageFromURI(nsIURI* aURI) {
   // Mozilla-controlled domains listed in the
   // svg.context-properties.content.allowed-domains pref.
   //
+  // ai: Smart Pages serve the same chrome:// icons from their own origin,
+  // under /_chrome/, so those are allowed too.
+  //
   nsAutoCString scheme;
   if (NS_SUCCEEDED(aURI->GetScheme(scheme)) &&
       (scheme.EqualsLiteral("chrome") || scheme.EqualsLiteral("resource") ||
        scheme.EqualsLiteral("page-icon") ||
-       scheme.EqualsLiteral("cached-favicon"))) {
+       scheme.EqualsLiteral("cached-favicon") || net::IsAIChromeURI(aURI))) {
     return true;
   }
   RefPtr<BasePrincipal> principal =
