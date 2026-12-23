@@ -65,6 +65,117 @@ add_task(async function test_dom_extractor_reader_mode() {
   await cleanup();
 });
 
+const REVIEW =
+  "Cushioning and a lightweight build stand out on these shoes, giving a " +
+  "soft, walking-on-clouds feel for long days on your feet, at work, and on " +
+  "trips. Fit runs true to size for most buyers, though some find they run " +
+  "a half size small. The retro styling pairs easily with athletic wear.";
+
+const PRODUCT_JSON_LD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Product",
+  name: "Zoom Vomero 5",
+  offers: { "@type": "Offer", price: "106.97", priceCurrency: "USD" },
+});
+
+add_task(async function test_reader_mode_skipped_for_a_product_page() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  // Some shops declare every page to be an article.
+  for (const declaration of [
+    "",
+    `<meta property="og:type" content="article" />`,
+  ]) {
+    const { cleanup, getPageExtractor } = await html`
+      ${declaration}
+      <script type="application/ld+json">
+        ${PRODUCT_JSON_LD}
+      </script>
+      <div>
+        <h1>Zoom Vomero 5 Women's Shoes</h1>
+        <div>$106.97</div>
+        <div>Add to Bag</div>
+      </div>
+      <div>
+        <p>${REVIEW}</p>
+        <p>${REVIEW}</p>
+        <p>${REVIEW}</p>
+      </div>
+    `;
+
+    const { text } = await getPageExtractor().getText({
+      removeBoilerplate: true,
+    });
+    ok(text.includes("$106.97"), "The price survives boilerplate removal");
+    ok(text.includes("Zoom Vomero 5 Women's Shoes"), "The title survives");
+    ok(text.includes("Add to Bag"), "The buy button survives");
+    ok(text.includes("walking-on-clouds"), "The reviews are still extracted");
+
+    await cleanup();
+  }
+});
+
+add_task(async function test_reader_mode_applied_to_a_declared_article() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { cleanup, getPageExtractor } = await html`
+    <script type="application/ld+json">
+      ${JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "NewsArticle",
+            mentions: { "@type": "Product", name: "Mochi" },
+          },
+          // A roundup declares its list of picks next to the article.
+          { "@type": "ItemList" },
+        ],
+      })}
+    </script>
+    <nav><a href="/home">Site navigation</a></nav>
+    <article>
+      <h1>Etymology of Mochitests</h1>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+    </article>
+    <div>Share this story</div>
+    <footer>Subscribe to our newsletter</footer>
+  `;
+
+  const { text } = await getPageExtractor().getText({
+    removeBoilerplate: true,
+  });
+  ok(text.includes("walking-on-clouds"), "The article body is extracted");
+  ok(!text.includes("Site navigation"), "Navigation is removed");
+  ok(!text.includes("Subscribe to our newsletter"), "The footer is removed");
+  ok(!text.includes("Share this story"), "Text outside the article is removed");
+
+  await cleanup();
+});
+
+add_task(async function test_reader_mode_applied_for_og_type_article() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { cleanup, getPageExtractor } = await html`
+    <meta property="og:type" content="article" />
+    <nav><a href="/home">Site navigation</a></nav>
+    <article>
+      <h1>Etymology of Mochitests</h1>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+      <p>${REVIEW}</p>
+    </article>
+    <div>Share this story</div>
+  `;
+
+  const { text } = await getPageExtractor().getText({
+    removeBoilerplate: true,
+  });
+  ok(text.includes("walking-on-clouds"), "The article body is extracted");
+  ok(!text.includes("Site navigation"), "Navigation is removed");
+  ok(!text.includes("Share this story"), "Text outside the article is removed");
+
+  await cleanup();
+});
+
 add_task(async function test_landmarks_holding_the_product_are_kept() {
   const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
   const { cleanup, getPageExtractor } = await html`
