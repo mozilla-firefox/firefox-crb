@@ -644,8 +644,7 @@ class ContObjectNursery {
  public:
   ~ContObjectNursery();
 
-  // Link and unlink a nursery ContObject. JIT code also unlinks inline, see
-  // EmitRemoveNurseryCont.
+  // Link and unlink a nursery ContObject. JIT code does the same inline.
   void add(ContObject* cont);
   void remove(ContObject* cont);
   ContObject** addressOfHead() { return &head_; }
@@ -678,7 +677,8 @@ class ContObject : public NativeObject {
                             uint32_t paramsAreaBytes, void* contBaseFrameStub,
                             const Code* creatorCode, gc::AllocSite* site);
   // Create a continuation that is empty and cannot be resumed.
-  static ContObject* createEmpty(JSContext* cx);
+  static ContObject* createEmpty(JSContext* cx, gc::AllocSite* site,
+                                 NewObjectKind newKind = GenericObject);
 
   // Terminate the Debugger.Frames on a suspended stack and free it.
   static void releaseStack(JSContext* cx, UniqueContStack stack);
@@ -778,6 +778,12 @@ struct HandlerJitOffsets {
 // Preserves cont, which must not alias output.
 void EmitPrepareResume(jit::MacroAssembler& masm, jit::Register cont,
                        jit::Register output, jit::Label* fail);
+
+// Link a new nursery cont at the head of the nursery continuation list (see
+// ContObjectNursery::add). Clobbers scratch1 and scratch2.
+void EmitAddNurseryCont(jit::MacroAssembler& masm, jit::Register instance,
+                        jit::Register cont, jit::Register scratch1,
+                        jit::Register scratch2);
 
 // Advances the resume target's unboundParamsArea by boundBytes and moves the
 // ContStack from inputCont to outputCont, unlinking inputCont from the nursery

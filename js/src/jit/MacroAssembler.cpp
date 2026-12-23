@@ -8008,13 +8008,9 @@ FaultingCodeRange MacroAssembler::branchObjectIsWasmGcObject(bool isGcObject,
   return fcr;
 }
 
-void MacroAssembler::wasmNewStructObject(Register instance, Register result,
-                                         Register allocSite, Register temp,
-                                         size_t offsetOfTypeDefData,
-                                         Label* fail, gc::AllocKind allocKind,
-                                         bool zeroFields) {
-  MOZ_ASSERT(instance != result);
-
+void MacroAssembler::wasmBranchIfMustAllocateInVM(Register instance,
+                                                  Register allocSite,
+                                                  Register temp, Label* fail) {
   // Don't execute the inline path if GC probes are built in.
 #ifdef JS_GC_PROBES
   jump(fail);
@@ -8035,11 +8031,20 @@ void MacroAssembler::wasmNewStructObject(Register instance, Register result,
   branch32(Assembler::NotEqual, temp, Imm32(0), fail);
 #endif
 
-  // If the alloc site is long lived, immediately fall back to the OOL path,
-  // which will handle that.
+  // Don't execute the inline path if the alloc site is long lived.
   branchTestPtr(Assembler::NonZero,
                 Address(allocSite, gc::AllocSite::offsetOfScriptAndState()),
                 Imm32(gc::AllocSite::LONG_LIVED_BIT), fail);
+}
+
+void MacroAssembler::wasmNewStructObject(Register instance, Register result,
+                                         Register allocSite, Register temp,
+                                         size_t offsetOfTypeDefData,
+                                         Label* fail, gc::AllocKind allocKind,
+                                         bool zeroFields) {
+  MOZ_ASSERT(instance != result);
+
+  wasmBranchIfMustAllocateInVM(instance, allocSite, temp, fail);
 
   size_t sizeBytes = gc::Arena::thingSize(allocKind);
   wasmBumpPointerAllocate(instance, result, allocSite, temp, fail, sizeBytes);
@@ -8071,30 +8076,7 @@ void MacroAssembler::wasmNewArrayObject(Register instance, Register result,
                                         uint32_t elemSize, bool zeroFields) {
   MOZ_ASSERT(instance != result);
 
-  // Don't execute the inline path if GC probes are built in.
-#ifdef JS_GC_PROBES
-  jump(fail);
-#endif
-
-  // Don't execute the inline path if there is an allocation metadata builder
-  // on the realm.
-  branch32(
-      Assembler::NotEqual,
-      Address(instance, wasm::Instance::offsetOfHasAllocationMetadataBuilder()),
-      Imm32(0), fail);
-
-#ifdef JS_GC_ZEAL
-  // Don't execute the inline path if gc zeal or tracing are active.
-  loadPtr(Address(instance, wasm::Instance::offsetOfAddressOfGCZealModeBits()),
-          temp);
-  load32(Address(temp, 0), temp);
-  branch32(Assembler::NotEqual, temp, Imm32(0), fail);
-#endif
-
-  // Don't execute the inline path if the alloc site is long lived.
-  branchTestPtr(Assembler::NonZero,
-                Address(allocSite, gc::AllocSite::offsetOfScriptAndState()),
-                Imm32(gc::AllocSite::LONG_LIVED_BIT), fail);
+  wasmBranchIfMustAllocateInVM(instance, allocSite, temp, fail);
 
   // Don't execute the inline path if the data won't fit in inline storage.
   branch32(Assembler::Above, numElements,
@@ -8230,30 +8212,7 @@ void MacroAssembler::wasmNewArrayObjectFixed(
   MOZ_ASSERT(arrayDataBytes <= WasmArrayObject_MaxInlineBytes);
   MOZ_ASSERT(instance != result);
 
-  // Don't execute the inline path if GC probes are built in.
-#ifdef JS_GC_PROBES
-  jump(fail);
-#endif
-
-  // Don't execute the inline path if there is an allocation metadata builder
-  // on the realm.
-  branch32(
-      Assembler::NotEqual,
-      Address(instance, wasm::Instance::offsetOfHasAllocationMetadataBuilder()),
-      Imm32(0), fail);
-
-#ifdef JS_GC_ZEAL
-  // Don't execute the inline path if gc zeal or tracing are active.
-  loadPtr(Address(instance, wasm::Instance::offsetOfAddressOfGCZealModeBits()),
-          temp1);
-  load32(Address(temp1, 0), temp1);
-  branch32(Assembler::NotEqual, temp1, Imm32(0), fail);
-#endif
-
-  // Don't execute the inline path if the alloc site is long lived.
-  branchTestPtr(Assembler::NonZero,
-                Address(allocSite, gc::AllocSite::offsetOfScriptAndState()),
-                Imm32(gc::AllocSite::LONG_LIVED_BIT), fail);
+  wasmBranchIfMustAllocateInVM(instance, allocSite, temp1, fail);
 
   gc::AllocKind allocKind = WasmArrayObject::allocKindForIL(arrayDataBytes);
   uint32_t totalSize = gc::Arena::thingSize(allocKind);

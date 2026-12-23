@@ -60,6 +60,11 @@ class PlainObject;
 class PropertyIteratorObject;
 class RegExpStatics;
 class SetObject;
+#ifdef ENABLE_WASM_JSPI
+namespace wasm {
+class ContObject;
+}
+#endif
 
 // Fixed slot capacities for PlainObjects. The global has a cached Shape for
 // PlainObject with default prototype for each of these values.
@@ -221,6 +226,11 @@ class GlobalObjectData {
   GCPtr<SetObject*> setObjectTemplate;
 
   GCPtr<PlainObject*> iterResultTemplate;
+
+#ifdef ENABLE_WASM_JSPI
+  // Template object for Ion's inline allocation of wasm continuations.
+  GCPtr<wasm::ContObject*> wasmContTemplate;
+#endif
 
   // Lazily initialized script source object to use for scripts cloned from the
   // self-hosting stencil.
@@ -1008,6 +1018,9 @@ class GlobalObject : public NativeObject {
 
   static MapObject* getOrCreateMapTemplateObject(JSContext* cx);
   static SetObject* getOrCreateSetTemplateObject(JSContext* cx);
+#ifdef ENABLE_WASM_JSPI
+  static wasm::ContObject* getOrCreateWasmContTemplate(JSContext* cx);
+#endif
 
   static const size_t IterResultObjectValueSlot = 0;
   static const size_t IterResultObjectDoneSlot = 1;

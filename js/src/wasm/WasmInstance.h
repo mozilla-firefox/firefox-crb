@@ -251,7 +251,11 @@ class alignas(16) Instance {
 #endif
 
 #ifdef ENABLE_WASM_JSPI
-  // The address of the head of the nursery continuation list, for JIT code.
+  // For allocating empty ContObjects inline from JIT code: the realm's template
+  // to copy the header from (GlobalObjectData::wasmContTemplate, or null when
+  // the wasm_stack_switching_nursery pref is off), and the address of the head
+  // of the nursery ContObject list.
+  GCPtr<ContObject*> contTemplate_;
   ContObject** nurseryContsHeadAddress_ = nullptr;
 #endif
 
@@ -362,6 +366,9 @@ class alignas(16) Instance {
     return offsetof(Instance, addressOfLastBufferedWholeCell_);
   }
 #ifdef ENABLE_WASM_JSPI
+  static constexpr size_t offsetOfContTemplate() {
+    return offsetof(Instance, contTemplate_);
+  }
   static constexpr size_t offsetOfNurseryContsHeadAddress() {
     return offsetof(Instance, nurseryContsHeadAddress_);
   }
@@ -687,7 +694,7 @@ class alignas(16) Instance {
 #ifdef ENABLE_WASM_JSPI
   static void* contNew(Instance* instance, void* funcRef, void* baseFrameStub,
                        uint32_t paramsAreaBytes, gc::AllocSite* allocSite);
-  static void* contNewEmpty(Instance* instance);
+  static void* contNewEmpty(Instance* instance, gc::AllocSite* allocSite);
   static void contUnwind(Instance* instance, wasm::Handlers* handlers);
 #endif
   static int32_t refTest(Instance* instance, void* refPtr,

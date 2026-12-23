@@ -1420,7 +1420,8 @@ ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
     return nullptr;
   }
   // A nursery continuation is not finalized, so track it to free its stack if
-  // it dies there. Every allocation path must do this.
+  // it dies there. Every allocation path must do this (see
+  // CodeGenerator::visitWasmNewEmptyCont for the inline one).
   if (IsInsideNursery(cont)) {
     cx->wasm().contNursery().add(cont);
   }
@@ -1444,9 +1445,13 @@ UniqueContStack ContObject::takeResumeBase(JSContext* cx) {
 }
 
 /* static */
-ContObject* ContObject::createEmpty(JSContext* cx) {
+ContObject* ContObject::createEmpty(JSContext* cx, gc::AllocSite* site,
+                                    NewObjectKind newKind) {
+  NewObjectOptions options = newKind == TenuredObject
+                                 ? NewObjectOptions{.newKind = TenuredObject}
+                                 : NewContObjectOptions(site);
   Rooted<ContObject*> cont(
-      cx, NewBuiltinClassInstance<ContObject>(cx, NewContObjectOptions(nullptr)));
+      cx, NewBuiltinClassInstance<ContObject>(cx, options));
   if (!cont) {
     ReportOutOfMemory(cx);
     return nullptr;
@@ -2051,6 +2056,31 @@ void EmitPrepareResume(MacroAssembler& masm, Register cont, Register output,
                output);
 }
 
+void EmitAddNurseryCont(MacroAssembler& masm, Register instance, Register cont,
+                        Register scratch1, Register scratch2) {
+  // scratch1 = &head, scratch2 = old head.
+  masm.loadPtr(
+      Address(instance, wasm::Instance::offsetOfNurseryContsHeadAddress()),
+      scratch1);
+  masm.loadPtr(Address(scratch1, 0), scratch2);
+
+  // cont->prev = nullptr; cont->next = old head.
+  masm.storeValue(JS::PrivateValue(nullptr),
+                  Address(cont, wasm::ContObject::offsetOfNurseryPrev()));
+  masm.storePrivateValue(
+      scratch2, Address(cont, wasm::ContObject::offsetOfNurseryNext()));
+
+  // if (old head) old head->prev = cont;
+  Label noOldHead;
+  masm.branchTestPtr(Assembler::Zero, scratch2, scratch2, &noOldHead);
+  masm.storePrivateValue(
+      cont, Address(scratch2, wasm::ContObject::offsetOfNurseryPrev()));
+  masm.bind(&noOldHead);
+
+  // head = cont.
+  masm.storePtr(cont, Address(scratch1, 0));
+}
+
 // Unlink cont from the nursery continuation list, as its stack is being taken.
 // See ContObjectNursery::remove. Clobbers scratch1 and scratch2.
 static void EmitRemoveNurseryCont(MacroAssembler& masm, Register instance,
@@ -2497,5 +2527,23 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
 }
 
 }  // namespace js::wasm
+
+/* static */
+wasm::ContObject* GlobalObject::getOrCreateWasmContTemplate(JSContext* cx) {
+  GlobalObjectData& data = cx->global()->data();
+  if (wasm::ContObject* obj = data.wasmContTemplate) {
+    return obj;
+  }
+  wasm::ContObject* cont =
+      wasm::ContObject::createEmpty(cx, nullptr, TenuredObject);
+  if (!cont) {
+    return nullptr;
+  }
+  // Ion copies the template's slots and elements pointers.
+  MOZ_ASSERT(!cont->hasDynamicSlots());
+  MOZ_ASSERT(!cont->hasDynamicElements());
+  data.wasmContTemplate.init(cont);
+  return cont;
+}
 
 #endif  // ENABLE_WASM_JSPI

@@ -1088,6 +1088,9 @@ void GlobalObjectData::trace(JSTracer* trc, GlobalObject* global) {
   TraceEdge(trc, &setObjectTemplate, "set-object-template");
 
   TraceEdge(trc, &iterResultTemplate, "iter-result-template_");
+#ifdef ENABLE_WASM_JSPI
+  TraceEdge(trc, &wasmContTemplate, "wasm-cont-template");
+#endif
 
   TraceEdge(trc, &selfHostingScriptSource, "self-hosting-script-source");
 }
