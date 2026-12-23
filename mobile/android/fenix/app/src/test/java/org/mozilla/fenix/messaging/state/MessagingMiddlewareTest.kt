@@ -118,7 +118,7 @@ class MessagingMiddlewareTest {
     @Test
     fun `WHEN MessageDismissed THEN update storage`() = runTest {
         val metadata = createMetadata(displayCount = 1, "same-id")
-        val message = createMessage(metadata)
+        val message = createMessage(metadata, data = MessageData())
         val store =
             AppStore(
                 AppState(messaging = MessagingState(messages = listOf(message))),
@@ -133,7 +133,7 @@ class MessagingMiddlewareTest {
 
     @Test
     fun `WHEN onMessageDismissed THEN remove the message from storage and state`() = runTest {
-        val message = createMessage(createMetadata(displayCount = 1))
+        val message = createMessage(createMetadata(displayCount = 1), data = MessageData())
         val store =
             AppStore(
                 AppState(
@@ -152,6 +152,29 @@ class MessagingMiddlewareTest {
         assertEquals(0, store.state.messaging.messages.size)
         // consumeMessageToShowIfNeeded causes messageToShow map size to be 0
         assertEquals(0, store.state.messaging.messageToShow.size)
+    }
+
+    @Test
+    fun `GIVEN a non-blocking message WHEN MessageDismissed THEN it stays in the messages`() = runTest {
+        val message = createMessage(data = MessageData(blockOnDismiss = false))
+        val store =
+            AppStore(
+                AppState(
+                    messaging =
+                        MessagingState(
+                            messages = listOf(message),
+                            messageToShow = mapOf(message.surface to message),
+                        )
+                ),
+                listOf(MessagingMiddleware(controller, this)),
+            )
+
+        store.dispatch(MessageDismissed(message.id))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(listOf(message), store.state.messaging.messages)
+        assertTrue(store.state.messaging.messageToShow.isEmpty())
+        coVerify { controller.onMessageDismissed(message) }
     }
 
     @Test
