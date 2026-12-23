@@ -1,0 +1,24 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * Serves the chrome files ai: pages are built from at
+ * ai://<host>/_chrome/<path>. Implemented by the application, in the parent
+ * process only. ai: URLs under /_chrome/ are only ever read from this service,
+ * never from the Cache.
+ */
+[scriptable, uuid(44871eee-da4b-4425-8b92-973079fddd6b)]
+interface nsIAIChromeResolver : nsISupports
+{
+  /**
+   * @param aPath
+   *        The path of an ai: URL after /_chrome/, without query and
+   *        fragment, still percent-encoded.
+   * @return A Promise resolved with the Response serving aPath, or with null
+   *         when aPath is not served.
+   */
+  Promise resolve(in AUTF8String aPath);
+};

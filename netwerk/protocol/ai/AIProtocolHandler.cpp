@@ -19,9 +19,11 @@
 #include "mozilla/dom/UnionTypes.h"
 #include "mozilla/dom/cache/CacheStorage.h"
 #include "mozilla/net/DocumentLoadListener.h"
+#include "nsIAIChromeResolver.h"
 #include "nsIGlobalObject.h"
 #include "nsIURIMutator.h"
 #include "nsIXULRuntime.h"
+#include "nsServiceManagerUtils.h"
 #include "xpcpublic.h"
 
 namespace mozilla::net {
@@ -31,6 +33,9 @@ namespace {
 constexpr auto kScheme = "ai"_ns;
 constexpr auto kCacheName = u"ai"_ns;
 constexpr auto kIndexPath = "/index.aitab"_ns;
+constexpr auto kChromePath = "/_chrome/"_ns;
+constexpr auto kChromeResolverContractID =
+    "@mozilla.org/network/ai-chrome-resolver;1";
 constexpr auto kDefaultContentType = "application/octet-stream"_ns;
 
 bool IsValidURI(nsIURI* aURI) {
@@ -99,11 +104,14 @@ nsresult GetCacheKey(nsIURI* aURI, nsACString& aKey) {
   return key->GetSpec(aKey);
 }
 
-class CacheMatchHandler final : public dom::PromiseNativeHandler {
+// Resolves with the body and content type of a Response. Rejects with
+// NS_ERROR_FILE_NOT_FOUND for a Response without a body or a non-object such as
+// null, and with NS_ERROR_UNEXPECTED for any other object.
+class ResponseHandler final : public dom::PromiseNativeHandler {
  public:
   NS_DECL_ISUPPORTS
 
-  explicit CacheMatchHandler(RemoteStreamPromise::Private* aPromise)
+  explicit ResponseHandler(RemoteStreamPromise::Private* aPromise)
       : mPromise(aPromise) {}
 
   void ResolvedCallback(JSContext* aCx, JS::Handle<JS::Value> aValue,
@@ -148,12 +156,12 @@ class CacheMatchHandler final : public dom::PromiseNativeHandler {
   }
 
  private:
-  ~CacheMatchHandler() { mPromise->Reject(NS_BINDING_ABORTED, __func__); }
+  ~ResponseHandler() { mPromise->Reject(NS_BINDING_ABORTED, __func__); }
 
   RefPtr<RemoteStreamPromise::Private> mPromise;
 };
 
-NS_IMPL_ISUPPORTS0(CacheMatchHandler)
+NS_IMPL_ISUPPORTS0(ResponseHandler)
 
 RefPtr<RemoteStreamPromise> ReadFromCache(nsIURI* aURI) {
   nsAutoCString key;
@@ -203,7 +211,29 @@ RefPtr<RemoteStreamPromise> ReadFromCache(nsIURI* aURI) {
   }
 
   auto promise = MakeRefPtr<RemoteStreamPromise::Private>(__func__);
-  match->AppendNativeHandler(new CacheMatchHandler(promise));
+  match->AppendNativeHandler(new ResponseHandler(promise));
+  return promise;
+}
+
+// Reads the file nsIAIChromeResolver serves at aPath, the path of an ai: URL
+// after kChromePath.
+RefPtr<RemoteStreamPromise> ReadFromChrome(const nsACString& aPath) {
+  nsCOMPtr<nsIAIChromeResolver> resolver =
+      do_GetService(kChromeResolverContractID);
+  // Applications without AITab pages have no resolver and serve nothing there.
+  if (!resolver) {
+    return RemoteStreamPromise::CreateAndReject(NS_ERROR_FILE_NOT_FOUND,
+                                                __func__);
+  }
+
+  RefPtr<dom::Promise> resolved;
+  nsresult rv = resolver->Resolve(aPath, getter_AddRefs(resolved));
+  if (NS_FAILED(rv)) {
+    return RemoteStreamPromise::CreateAndReject(rv, __func__);
+  }
+
+  auto promise = MakeRefPtr<RemoteStreamPromise::Private>(__func__);
+  resolved->AppendNativeHandler(new ResponseHandler(promise));
   return promise;
 }
 
@@ -272,6 +302,18 @@ RefPtr<RemoteStreamPromise> AIProtocolHandler::NewStream(
 
   if (!aLoadInfo || !IsAllowedRequest(aURI, aLoadInfo)) {
     return RemoteStreamPromise::CreateAndReject(NS_ERROR_DOM_BAD_URI, __func__);
+  }
+
+  nsAutoCString filePath;
+  nsresult rv = aURI->GetFilePath(filePath);
+  if (NS_FAILED(rv)) {
+    return RemoteStreamPromise::CreateAndReject(rv, __func__);
+  }
+
+  // Checked before the Cache, so content stored at a /_chrome/ URL is never
+  // served in place of a packaged chrome file.
+  if (StringBeginsWith(filePath, kChromePath)) {
+    return ReadFromChrome(Substring(filePath, kChromePath.Length()));
   }
 
   return ReadFromCache(aURI);

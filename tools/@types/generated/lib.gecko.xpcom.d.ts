@@ -14051,6 +14051,14 @@ interface nsIAboutModule extends nsISupports {
   getChromeURI(aURI: nsIURI): nsIURI;
 }
 
+// https://searchfox.org/firefox-main/source/netwerk/protocol/ai/nsIAIChromeResolver.idl
+
+/** <!-- binding_to(idl, interface_name, XPIDL_nsIAIChromeResolver) --> */
+interface nsIAIChromeResolver extends nsISupports {
+  /** <!-- binding_to(idl, method, XPIDL_nsIAIChromeResolver_resolve) --> */
+  resolve(aPath: string): Promise<any>;
+}
+
 // https://searchfox.org/firefox-main/source/netwerk/protocol/data/nsIDataChannel.idl
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIDataChannel) --> */
@@ -27416,6 +27424,7 @@ interface nsIXPCComponents_Interfaces {
   nsIDBusHandlerApp: nsJSIID<nsIDBusHandlerApp>;
   nsIMIMEService: nsJSIID<nsIMIMEService>;
   nsIAboutModule: nsJSIID<nsIAboutModule>;
+  nsIAIChromeResolver: nsJSIID<nsIAIChromeResolver>;
   nsIDataChannel: nsJSIID<nsIDataChannel>;
   nsIFileChannel: nsJSIID<nsIFileChannel>;
   nsIFileProtocolHandler: nsJSIID<nsIFileProtocolHandler>;

@@ -19,6 +19,7 @@ namespace mozilla::net {
  * Handler for ai: URLs. Every host is a distinct origin, and its content is
  * stored in the chrome namespace of the Cache API of that origin's principal
  * with default origin attributes, so every container shows the same content.
+ * Paths under /_chrome/ are instead served by nsIAIChromeResolver.
  * Loads in private browsing are refused. Content processes receive the content
  * from the parent through PNecko.
  */
@@ -31,7 +32,8 @@ class AIProtocolHandler final : public nsIProtocolHandler {
 
   /**
    * Parent process only. Reads the resource identified by aURI from the Cache
-   * of its origin. Rejects when the request is not valid or the resource does
+   * of its origin, or from nsIAIChromeResolver for paths under
+   * /_chrome/. Rejects when the request is not valid or the resource does
    * not exist.
    */
   static RefPtr<RemoteStreamPromise> NewStream(nsIURI* aURI,
