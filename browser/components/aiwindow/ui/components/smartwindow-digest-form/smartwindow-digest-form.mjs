@@ -374,6 +374,7 @@ export class SmartWindowDigestForm extends MozLitElement {
       if (this.#isEdit) {
         this.#showUpdatedHint();
       } else {
+        lazy.DigestActivity.startFirstReport(digest);
         lazy.DigestActivity.markEnabled(digest.id);
         lazy.DigestActivity.showToast(this.ownerDocument, {
           type: "success",

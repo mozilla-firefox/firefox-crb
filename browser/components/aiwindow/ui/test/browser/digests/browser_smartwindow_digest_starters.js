@@ -33,6 +33,19 @@ function digestFields(title) {
   };
 }
 
+/**
+ * @param {string} title
+ * @returns {Promise<object>} An enabled digest with a finished report.
+ */
+async function enabledDigestWithReport(title) {
+  const digest = await DigestManager.createDigest(digestFields(title), {
+    enableNow: true,
+  });
+  return DigestStore.updateDigest(digest.id, {
+    ai_tab_slug: [{ slug: `${digest.id}-report`, ran_at: Date.now() }],
+  });
+}
+
 describe("Digest starters on the Smart Window page", () => {
   let aiWindow, otherWin;
 
@@ -95,11 +108,33 @@ describe("Digest starters on the Smart Window page", () => {
     EventUtils.synthesizeMouseAtCenter(submit, {}, contentWin);
   }
 
+  let stubbedReport;
+
+  /**
+   * Stubs report generation so every run keeps going until the test ends.
+   */
+  function stubReport() {
+    stubbedReport = Promise.withResolvers();
+    sinon
+      .stub(DigestManager, "_generateDigestReport")
+      .callsFake(() => stubbedReport.promise);
+  }
+
   beforeEach(async () => {
     await deleteAllDigests();
   });
 
   afterEach(async () => {
+    if (stubbedReport) {
+      stubbedReport.resolve(null);
+      await TestUtils.waitForCondition(
+        () => !DigestManager._reportRuns.size,
+        "Every report run has settled"
+      );
+      sinon.restore();
+      DigestActivity.takeCreateFailures();
+      stubbedReport = null;
+    }
     if (otherWin) {
       await BrowserTestUtils.closeWindow(otherWin);
     }
@@ -108,9 +143,7 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   it("starts the row with each enabled digest, then the create menu", async () => {
-    const enabled = await DigestManager.createDigest(digestFields("Tennis"), {
-      enableNow: true,
-    });
+    const enabled = await enabledDigestWithReport("Tennis");
     await DigestManager.createDigest(digestFields("Zero-waste cooking"));
 
     await openPage();
@@ -203,6 +236,33 @@ describe("Digest starters on the Smart Window page", () => {
       await clickDigestPrompt();
       await opened;
       is(win.gBrowser.tabs.length, 1, "The report opens without a new tab");
+    });
+
+    it("links to a report that finishes while the prompt shows", async () => {
+      const [digest] = await DigestManager.getEnabledDigests();
+      const link = await TestUtils.waitForCondition(
+        () =>
+          prompts()
+            .shadowRoot.querySelector("smartwindow-digest-prompt")
+            ?.querySelector(".sw-prompt-link[href]"),
+        "The digest prompt has a link"
+      );
+      is(link.getAttribute("href"), reportURL, "It links to the newest report");
+
+      const newURL = AITab.buildViewerURL("tennis-newest");
+      DigestManager._generateDigestReport.callsFake(async id =>
+        DigestStore.updateDigest(id, {
+          ai_tab_slug: [
+            ...digest.ai_tab_slug,
+            { slug: "tennis-newest", ran_at: 3000 },
+          ],
+        })
+      );
+      await DigestManager.generateDigestReport(digest.id);
+      await TestUtils.waitForCondition(
+        () => link.getAttribute("href") === newURL,
+        "The prompt links to the report that just finished"
+      );
     });
 
     it("loads the new report in place of the one the click opened", async () => {
@@ -311,10 +371,12 @@ describe("Digest starters on the Smart Window page", () => {
     });
   });
 
-  it("links a digest without a report to the error page", async () => {
-    await DigestManager.createDigest(digestFields("Tennis"), {
+  it("links a digest without a page yet to the error page while its first report runs", async () => {
+    stubReport();
+    const digest = await DigestManager.createDigest(digestFields("Tennis"), {
       enableNow: true,
     });
+    DigestManager.generateDigestReport(digest.id);
     await openPage();
     const link = await TestUtils.waitForCondition(
       () =>
@@ -327,6 +389,33 @@ describe("Digest starters on the Smart Window page", () => {
       link.getAttribute("href"),
       AITab.buildViewerURL("error"),
       "It links to the error page"
+    );
+  });
+
+  it("returns a digest whose first report was cut off to the create menu", async () => {
+    const digest = await DigestManager.createDigest(digestFields("Tennis"), {
+      enableNow: true,
+    });
+
+    await openPage();
+
+    await TestUtils.waitForCondition(
+      () =>
+        prompts()
+          .prompts.find(({ type }) => type === "digest-create")
+          ?.suggestions.some(({ id }) => id === digest.id),
+      "The digest is back in the create menu"
+    );
+    ok(!starterTypes().includes("digest"), "It has no prompt");
+    is(
+      (await DigestManager.getDigestById(digest.id)).status,
+      "suggested",
+      "It is a suggestion again"
+    );
+    Assert.deepEqual(
+      DigestActivity.takeCreateFailures(),
+      [],
+      "No toast is owed"
     );
   });
 
@@ -351,6 +440,7 @@ describe("Digest starters on the Smart Window page", () => {
       digest = await DigestStore.updateDigest(digest.id, {
         ai_tab_slug: [{ slug: "tennis-suggested", ran_at: null }],
       });
+      DigestActivity.startFirstReport(digest);
       await openPage();
     });
 
@@ -365,37 +455,6 @@ describe("Digest starters on the Smart Window page", () => {
     });
 
     /**
-     * Middle-clicks the digest's prompt, which opens its page in a background
-     * tab and starts its first report, then closes that tab.
-     */
-    async function middleClickPrompt() {
-      const link = await TestUtils.waitForCondition(
-        () =>
-          prompts()
-            .shadowRoot.querySelector("smartwindow-digest-prompt")
-            ?.querySelector(".sw-prompt-link[href]"),
-        "The digest prompt has a link"
-      );
-      await TestUtils.waitForCondition(
-        () => link.getBoundingClientRect().width,
-        "The prompt has rendered"
-      );
-      const tabCount = win.gBrowser.tabs.length;
-      const opened = BrowserTestUtils.waitForNewTab(
-        win.gBrowser,
-        AITab.buildViewerURL("tennis-suggested")
-      );
-      EventUtils.synthesizeMouseAtCenter(
-        link,
-        { button: 1 },
-        link.documentGlobal
-      );
-      const tab = await opened;
-      is(win.gBrowser.tabs.length, tabCount + 1, "Only one tab opens");
-      BrowserTestUtils.removeTab(tab);
-    }
-
-    /**
      * Removes the error toasts from the page.
      */
     function removeErrorToasts() {
@@ -404,7 +463,7 @@ describe("Digest starters on the Smart Window page", () => {
       }
     }
 
-    it("starts a scheduled digest's first report when its prompt is clicked", async () => {
+    it("opens its page without starting another report when its prompt is clicked", async () => {
       const link = await TestUtils.waitForCondition(
         () =>
           prompts()
@@ -424,7 +483,7 @@ describe("Digest starters on the Smart Window page", () => {
       await opened;
       ok(
         DigestManager._generateDigestReport.calledOnceWith(digest.id),
-        "The first report is being made"
+        "Only the first report started when it was created is being made"
       );
 
       generation.reject(new Error("The report failed"));
@@ -440,7 +499,6 @@ describe("Digest starters on the Smart Window page", () => {
     });
 
     it("puts the digest back in the create menu with a toast when its first report fails", async () => {
-      await middleClickPrompt();
       generation.reject(new Error("The report failed"));
 
       const [toast] = await TestUtils.waitForCondition(
@@ -504,7 +562,6 @@ describe("Digest starters on the Smart Window page", () => {
     });
 
     it("keeps the digest once its first report is made", async () => {
-      await middleClickPrompt();
       await DigestStore.updateDigest(digest.id, {
         ai_tab_slug: [{ slug: "tennis-suggested", ran_at: Date.now() }],
       });
@@ -523,7 +580,6 @@ describe("Digest starters on the Smart Window page", () => {
     });
 
     it("waits to show the failure toast until a Smart Window page is visible", async () => {
-      await middleClickPrompt();
       const doc = aiWindow.ownerDocument;
       const pageTab = win.gBrowser.selectedTab;
       const otherTab = await BrowserTestUtils.openNewForegroundTab(
@@ -551,7 +607,27 @@ describe("Digest starters on the Smart Window page", () => {
     });
   });
 
+  it("starts the new digest's first report", async () => {
+    stubReport();
+    const suggestion = await DigestManager.createDigest(
+      digestFields("Zero-waste cooking")
+    );
+    await openPage();
+
+    await enableFirstSuggestion();
+
+    await TestUtils.waitForCondition(
+      () => DigestManager._generateDigestReport.calledWith(suggestion.id),
+      "The first report starts"
+    );
+    ok(
+      DigestManager.isGeneratingReport(suggestion.id),
+      "The first report is running"
+    );
+  });
+
   it("opens the digest's report from the success toast", async () => {
+    stubReport();
     await DigestManager.createDigest(digestFields("Zero-waste cooking"));
     await openPage();
     await enableFirstSuggestion();
@@ -573,6 +649,7 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   it("adds a digest's prompt as soon as it is enabled", async () => {
+    stubReport();
     await DigestManager.createDigest(digestFields("Zero-waste cooking"));
     await openPage();
     ok(!starterTypes().includes("digest"), "There is no digest prompt yet");
@@ -590,9 +667,8 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   it("puts a newly enabled digest's prompt first", async () => {
-    const existing = await DigestManager.createDigest(digestFields("Tennis"), {
-      enableNow: true,
-    });
+    stubReport();
+    const existing = await enabledDigestWithReport("Tennis");
     await DigestManager.createDigest(digestFields("Zero-waste cooking"));
     await openPage();
 
@@ -612,6 +688,7 @@ describe("Digest starters on the Smart Window page", () => {
   });
 
   it("updates the row in other windows when a digest is enabled", async () => {
+    stubReport();
     await DigestManager.createDigest(digestFields("Zero-waste cooking"));
     otherWin = await openAIWindow();
     const otherAIWindow = await openOnlyAIWindowTab(otherWin);
