@@ -3,7 +3,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { GUARD_ACTION } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
+import {
+  GUARD_ACTION,
+  PromptInjectionGuard,
+} from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import {
   getCachedModelsData,
   MODEL_FEATURES,
@@ -614,12 +617,17 @@ export class ChatConversation extends Conversation {
       if (!RESTORABLE_ROLES.includes(role)) {
         return false;
       }
-      const { type, body } = content ?? {};
+      const { type, body, withheldBody, l10nId } = content ?? {};
       if (type === "function") {
         return false;
       }
-      // Keep localized messages (rendered from l10n id)
-      if (type === "text" && !body && !content?.l10nId && !message.toolUIData) {
+      if (
+        type === "text" &&
+        !body &&
+        !withheldBody &&
+        !l10nId &&
+        !message.toolUIData
+      ) {
         return false;
       }
       return true;
@@ -921,12 +929,16 @@ export class ChatConversation extends Conversation {
    * @param {boolean} [skipUserDispatch=false] - If true, do not emit the
    *   message-update event after adding the user message (used for retries
    *   to avoid duplicate user messages in the child process).
+   * @param {object} [options]
+   * @param {string} [options.untrustedText] - Selected text in a shortcut.
+   * @param {AbortSignal} [options.signal]
    */
   async generatePrompt(
     prompt,
     pageUrl,
     userOpts = undefined,
-    skipUserDispatch = false
+    skipUserDispatch = false,
+    { untrustedText, signal } = {}
   ) {
     if (!this.messages.length) {
       await this.loadSystemPrompt();
@@ -938,14 +950,31 @@ export class ChatConversation extends Conversation {
     // method returns, so the full context is available to
     // getMessagesInChatCompletionsFormat() when the LLM call is made.
     let userContext = {};
+    const checkSelection = untrustedText && PromptInjectionGuard.enabled;
     const userMessage = this.addUserMessage(
-      prompt,
+      checkSelection ? "" : prompt,
       pageUrl,
       userOpts,
       userContext
     );
+    if (checkSelection) {
+      userMessage.content.withheld = true;
+      userMessage.content.withheldBody = prompt;
+      userMessage.content.selectionLength = untrustedText.trimEnd().length;
+    }
     if (!skipUserDispatch) {
       this.emit("chat-conversation:message-update", userMessage);
+    }
+
+    if (checkSelection) {
+      this.securityProperties.setUntrustedInput();
+      this.securityProperties.setPrivateData();
+      this.securityProperties.commit();
+      await PromptInjectionGuard.check(this, [untrustedText], signal);
+      signal?.throwIfAborted();
+      userMessage.content.body = prompt;
+      delete userMessage.content.withheldBody;
+      delete userMessage.content.withheld;
     }
 
     await this.injectRealTimeContext(userMessage, {
@@ -1179,6 +1208,7 @@ export class ChatConversation extends Conversation {
    */
   getMessagesInChatCompletionsFormat({ applyUrlTokens = true } = {}) {
     const isWireFiltered = m =>
+      (m.role === MESSAGE_ROLE.USER && m.content?.withheld) ||
       (m.role === MESSAGE_ROLE.TOOL && m.content?.name === GUARD_ACTION) ||
       // Empty-body assistant placeholders, added pre-stream to receive the
       // response body. Drop until the stream fills them in.
