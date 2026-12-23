@@ -161,10 +161,10 @@ add_task(async function dnr_main_frame_not_affected_by_restricted_initiator() {
   await contentPage.spawn([], () => {
     content.wrappedJSObject.location = "http://example.com/?redirme";
   });
-  await TestUtils.waitForCondition(
-    () => contentPage.browser.documentURI.spec !== "http://restricted/",
-    "Waiting for navigation to complete"
-  );
+  await TestUtils.waitForCondition(() => {
+    const url = contentPage.browser.documentURI?.spec;
+    return url && url !== "http://restricted/";
+  }, "Waiting for navigation to complete");
   Assert.equal(
     contentPage.browser.documentURI.spec,
     "http://example.com/?dnrwashere",
