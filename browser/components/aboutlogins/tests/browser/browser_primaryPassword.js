@@ -353,3 +353,116 @@ add_task(async function test_prompt_telemetry() {
   await LoginTestUtils.primaryPassword.disable();
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
+
+add_task(async function test_edit_login_requires_primary_password() {
+  ok(
+    !LoginHelper.getOSAuthEnabled(),
+    "OS auth must be disabled for PrP tests."
+  );
+  Services.fog.testResetFOG();
+  await LoginTestUtils.primaryPassword.enable();
+
+  let mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
+  let tab = await BrowserTestUtils.openNewForegroundTab({
+    gBrowser,
+    url: "about:logins",
+  });
+  await mpDialogShown;
+  let browser = tab.linkedBrowser;
+  await waitForLoginCountToReach(browser, 1);
+
+  // Resolves when the parent sends a prompt result to the page. A spawn sent
+  // after that runs once the page has handled the result.
+  let actor =
+    browser.browsingContext.currentWindowGlobal.getActor("AboutLogins");
+  let sandbox = sinon.createSandbox();
+  registerCleanupFunction(() => sandbox.restore());
+  let responseSent;
+  let sendStub = sandbox.stub(actor, "sendAsyncMessage").callsFake(function (
+    name,
+    ...args
+  ) {
+    let returned = sendStub.wrappedMethod.call(this, name, ...args);
+    if (name == "AboutLogins:PrimaryPasswordResponse") {
+      responseSent.resolve(args[0]);
+    }
+    return returned;
+  });
+
+  responseSent = Promise.withResolvers();
+  mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("cancel");
+  await SpecialPowers.spawn(browser, [], async function () {
+    let loginItem = content.document.querySelector("login-item");
+    loginItem.shadowRoot.querySelector("edit-button").click();
+  });
+  await mpDialogShown;
+  let response = await responseSent.promise;
+  Assert.strictEqual(
+    response.result,
+    false,
+    "The page is told the Edit prompt was canceled"
+  );
+  await SpecialPowers.spawn(browser, [], async function () {
+    let loginItem = content.document.querySelector("login-item");
+    Assert.ok(
+      !loginItem.dataset.editing,
+      "Login item should not enter edit mode if MP dialog canceled"
+    );
+  });
+
+  responseSent = Promise.withResolvers();
+  mpDialogShown = forceAuthTimeoutAndWaitForMPDialog("authenticate");
+  await SpecialPowers.spawn(browser, [], async function () {
+    let loginItem = content.document.querySelector("login-item");
+    loginItem.shadowRoot.querySelector("edit-button").click();
+  });
+  await mpDialogShown;
+  response = await responseSent.promise;
+  sandbox.restore();
+  Assert.strictEqual(
+    response.result,
+    true,
+    "The page is told the Edit prompt was authenticated"
+  );
+
+  let loginModified = TestUtils.topicObserved(
+    "passwordmgr-storage-changed",
+    (_, data) => data == "modifyLogin"
+  );
+  await SpecialPowers.spawn(browser, [], async function () {
+    let loginItem = content.document.querySelector("login-item");
+    Assert.ok(
+      loginItem.dataset.editing,
+      "Login item should enter edit mode if MP dialog authenticated"
+    );
+    loginItem.shadowRoot.querySelector("input[name='username']").value =
+      "user1-edited";
+    loginItem.shadowRoot.querySelector(".save-changes-button").click();
+  });
+  await loginModified;
+  await SpecialPowers.spawn(browser, [], async function () {
+    let loginItem = content.document.querySelector("login-item");
+    Assert.ok(
+      !loginItem.dataset.editing,
+      "Login item should leave edit mode after saving"
+    );
+  });
+
+  let logins = await Services.logins.getAllLogins();
+  Assert.equal(logins.length, 1, "There is still one saved login");
+  Assert.equal(logins[0].username, "user1-edited", "The new username is saved");
+  Assert.equal(logins[0].password, "pass1", "The password is unchanged");
+
+  Assert.deepEqual(
+    promptEvents().filter(extra => extra.source == "reauth"),
+    [
+      { source: "reauth", trigger: "edit_logins", result: "cancel" },
+      { source: "reauth", trigger: "edit_logins", result: "success" },
+    ],
+    "Both Edit prompts are recorded, canceled then authenticated"
+  );
+
+  Services.fog.testResetFOG();
+  await LoginTestUtils.primaryPassword.disable();
+  BrowserTestUtils.removeTab(tab);
+});
