@@ -6,6 +6,7 @@ package org.mozilla.fenix.home.sports.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ internal fun Scoreboard(
             ScorePill(
                 homeScore = match.homeScore,
                 awayScore = match.awayScore,
+                modifier = Modifier.wrapContentWidth(unbounded = true),
                 isLive = match.matchStatus.isLive(),
             )
         }
@@ -51,14 +53,14 @@ internal fun Scoreboard(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (match.matchStatus.hasSecondaryStatusSubtitle()) {
                 Text(
-                    text = secondStatusSubtitle(status = match.matchStatus, date = match.date),
+                    text = "Long long lngo idfngio lklkng long lnog lnong lnog nlong lnong long",
                     style = FirefoxTheme.typography.caption,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
-            val subtitle = statusSubtitle(status = match.matchStatus, time = match.time)
+            val subtitle = "Long long lngo idfngio lklkng long lnog lnong lnog nlong lnong long"
             if (subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
