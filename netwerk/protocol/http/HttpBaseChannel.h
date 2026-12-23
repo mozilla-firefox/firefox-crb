@@ -421,6 +421,15 @@ class HttpBaseChannel : public nsHashPropertyBag,
                         uint32_t aColumnNumber, const nsACString& aMessageName,
                         const nsTArray<nsString>& aStringParams) override;
 
+  void AddConsoleReport(
+      uint32_t aErrorFlags, const nsACString& aCategory,
+      mozilla::dom::FluentResourceFile aFile, const nsACString& aSourceFileURI,
+      uint32_t aLineNumber, uint32_t aColumnNumber, const nsACString& aL10nId,
+      const nsTArray<mozilla::intl::FluentArg>& aArgs) override;
+
+  void AddCollectedConsoleReports(
+      nsTArray<net::ConsoleReportCollected>&& aReports) override;
+
   void FlushReportsToConsole(
       uint64_t aInnerWindowID,
       ReportAction aAction = ReportAction::Forget) override;
