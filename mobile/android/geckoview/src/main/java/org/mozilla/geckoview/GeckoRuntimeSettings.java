@@ -845,7 +845,7 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
   /* package */ final PrefWithoutDefault<String> mBaselineFingerprintingProtectionOverrides =
       new PrefWithoutDefault<>("privacy.baselineFingerprintingProtection.overrides");
   /* package */ final Pref<Boolean> mFetchPriorityEnabled =
-      new Pref<Boolean>("network.fetchpriority.enabled", false);
+      new Pref<Boolean>("network.fetchpriority.enabled", true);
   /* package */ final Pref<Boolean> mParallelMarkingEnabled =
       new Pref<Boolean>("javascript.options.mem.gc_parallel_marking", false);
   /* package */ final Pref<Boolean> mCookieBehaviorOptInPartitioning =
