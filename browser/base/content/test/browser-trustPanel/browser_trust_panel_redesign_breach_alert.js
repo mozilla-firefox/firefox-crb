@@ -1,0 +1,150 @@
+/* Any copyright is dedicated to the Public Domain.
+   http://creativecommons.org/publicdomain/zero/1.0/ */
+
+/**
+ * Test the breach alert card of the redesigned trust panel.
+ */
+
+"use strict";
+
+ChromeUtils.defineESModuleGetters(this, {
+  BreachAlertStorage: "resource://gre/modules/BreachAlertStore.sys.mjs",
+  RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
+});
+
+const TEST_BREACH = {
+  AddedDate: Temporal.Now.plainDateTimeISO().toString(),
+  BreachDate: Temporal.Now.plainDateISO().toString(),
+  Domain: "example.org",
+  Name: "TestBreach",
+  PwnCount: 42,
+  DataClasses: ["Email addresses", "Passwords"],
+  _status: "synced",
+  id: "047940fe-d2fd-4314-b636-b4a952ee1234",
+  last_modified: "1541615610052",
+  schema: "1541615609018",
+};
+
+add_setup(async function () {
+  await RemoteSettings("fxmonitor-breaches").emit("sync", {
+    data: { current: [TEST_BREACH] },
+  });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.protectionsPanelRedesign.enabled", true],
+      ["browser.urlbar.trustPanel.breachAlerts", true],
+      ["browser.tabs.hoverPreview.enabled", false],
+    ],
+  });
+  registerCleanupFunction(async () => {
+    await RemoteSettings("fxmonitor-breaches").emit("sync", {
+      data: { current: [] },
+    });
+    const storage = new BreachAlertStorage();
+    await storage.initialize();
+    await storage.clearAllBreachAlertDismissals();
+  });
+});
+
+async function openPanelOnBreachedSite() {
+  const storage = new BreachAlertStorage();
+  await storage.initialize();
+  await storage.clearAllBreachAlertDismissals();
+
+  const tab = await BrowserTestUtils.openNewForegroundTab({
+    gBrowser,
+    opening: "https://example.org",
+    waitForLoad: true,
+  });
+  await UrlbarTestUtils.openTrustPanel(window);
+  const section = document.getElementById(
+    "trustpanel-breach-alert-section-redesign"
+  );
+  await TestUtils.waitForCondition(
+    () => section.shadowRoot?.querySelector(".card-redesign"),
+    "The redesigned breach card renders"
+  );
+  await section.updateComplete;
+  return { tab, section };
+}
+
+add_task(async function test_redesign_breach_card() {
+  const { tab, section } = await openPanelOnBreachedSite();
+
+  Assert.ok(!section.hidden, "The redesigned breach section is visible");
+  Assert.ok(
+    document.getElementById("trustpanel-graphic-section-redesign").hidden,
+    "The redesigned graphic section is hidden"
+  );
+
+  const root = section.shadowRoot;
+  Assert.equal(
+    root.querySelector(".card-redesign .heading").getAttribute("data-l10n-id"),
+    "trustpanel-breachalerts-breached-header",
+    "The heading uses the redesign string"
+  );
+  Assert.equal(
+    JSON.parse(
+      root
+        .querySelector(".card-redesign .heading")
+        .getAttribute("data-l10n-args")
+    ).host,
+    "example.org",
+    "The heading names the site"
+  );
+  const breachLink = root.querySelector("a[data-l10n-name=breach-link]");
+  Assert.ok(breachLink, "The description has a data breach link");
+  Assert.ok(
+    breachLink.href.startsWith(
+      "https://monitor.mozilla.org/breach-details/TestBreach?"
+    ),
+    "The link goes to the breach's own Monitor page"
+  );
+  Assert.ok(
+    root.querySelector("moz-button.close-button"),
+    "There is a close button"
+  );
+  Assert.ok(
+    !root.querySelector("moz-button[data-l10n-id$=button-dismiss]"),
+    "There is no Dismiss text button"
+  );
+
+  const opened = [];
+  const original = window.switchToTabHavingURI;
+  window.switchToTabHavingURI = url => opened.push(url);
+  try {
+    EventUtils.synthesizeMouseAtCenter(breachLink, {}, window);
+    await TestUtils.waitForCondition(() => opened.length, "Wait for the click");
+  } finally {
+    window.switchToTabHavingURI = original;
+  }
+  Assert.ok(
+    opened[0].startsWith(
+      "https://monitor.mozilla.org/breach-details/TestBreach?"
+    ),
+    "Clicking the link opens the breach's own Monitor page"
+  );
+
+  await UrlbarTestUtils.closeTrustPanel(window);
+  await BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function test_redesign_breach_card_dismiss() {
+  const { tab, section } = await openPanelOnBreachedSite();
+
+  section.shadowRoot.querySelector("moz-button.close-button").click();
+  await TestUtils.waitForCondition(
+    () => section.shadowRoot.querySelector(".container").hidden,
+    "The card hides after the close button is clicked"
+  );
+
+  await UrlbarTestUtils.closeTrustPanel(window);
+  await UrlbarTestUtils.openTrustPanel(window);
+  Assert.ok(
+    section.hidden,
+    "The dismissed breach is not shown the next time the panel opens"
+  );
+
+  await UrlbarTestUtils.closeTrustPanel(window);
+  await BrowserTestUtils.removeTab(tab);
+});
