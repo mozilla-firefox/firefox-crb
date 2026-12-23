@@ -2,12 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { html } from "chrome://global/content/vendor/lit.all.mjs";
+import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-message-bar.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://global/content/elements/moz-button.mjs";
+
+const { XPCOMUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/XPCOMUtils.sys.mjs"
+);
+
+const lazy = XPCOMUtils.declareLazy({
+  DigestActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+});
 
 const CREATED_L10N_IDS = Object.freeze({
   daily: "smartwindow-digest-toast-created-daily",
@@ -32,10 +39,10 @@ const ERROR_L10N_IDS = Object.freeze({
  * The toast never takes focus.
  * The toast removes itself when the window switches to classic.
  *
- * "View digest" fires smartwindow-digest-view, detail: { digest }.
+ * "View digest" links to the digest's latest report.
  *
  * @property {"success"|"error"} type - Whether the save worked.
- * @property {?object} digest - The saved digest, for a success toast.
+ * @property {?object} digest - Digest data.
  * @property {"default"|"edit"|"delete"} mode - What failed, for an error
  *   toast: "default" for creating a digest, "edit" for saving changes to one,
  *   "delete" for deleting one.
@@ -119,15 +126,16 @@ export class SmartWindowDigestToast extends MozLitElement {
     this.close();
   }
 
-  #onView() {
+  #onClick(event) {
+    lazy.DigestActivity?.clearHighlight(this.digest.id);
+    lazy.DigestActivity?.runDigestGeneration(event, this.digest.id);
     this.close();
-    this.dispatchEvent(
-      new CustomEvent("smartwindow-digest-view", {
-        detail: { digest: this.digest },
-        bubbles: true,
-        composed: true,
-      })
-    );
+  }
+
+  #onAuxClick(event) {
+    if (event.button == 1) {
+      this.#onClick(event);
+    }
   }
 
   #renderSuccess() {
@@ -140,23 +148,30 @@ export class SmartWindowDigestToast extends MozLitElement {
         data-l10n-args=${JSON.stringify({ title: this.digest?.title })}
         @message-bar:user-dismissed=${this.#onDismiss}
       >
-        <moz-button
+        <a
           slot="actions"
           class="view-button"
-          type="muted"
+          href=${lazy.DigestActivity?.getReportURL(this.digest)}
           data-l10n-id="smartwindow-digest-toast-view"
-          @click=${this.#onView}
-        ></moz-button>
+          @click=${this.#onClick}
+          @auxclick=${this.#onAuxClick}
+        ></a>
       </moz-message-bar>
     `;
   }
 
   #renderError() {
+    const firstReportFailed = this.mode == "default" && this.digest;
     return html`
       <moz-message-bar
         type="error"
         dismissable
-        data-l10n-id=${ERROR_L10N_IDS[this.mode]}
+        data-l10n-id=${firstReportFailed
+          ? "smartwindow-digest-toast-error-create-named"
+          : ERROR_L10N_IDS[this.mode]}
+        data-l10n-args=${firstReportFailed
+          ? JSON.stringify({ title: this.digest.title })
+          : nothing}
         @message-bar:user-dismissed=${this.#onDismiss}
       ></moz-message-bar>
     `;
