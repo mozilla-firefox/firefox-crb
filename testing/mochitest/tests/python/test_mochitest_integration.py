@@ -4,7 +4,10 @@
 
 import os
 import signal
+import socket
+import sys
 import threading
+from contextlib import suppress
 from functools import partial
 from unittest import mock
 
@@ -138,6 +141,29 @@ def test_output_repeat_order(flavor, runtests, test_name, monkeypatch):
     started = [os.path.basename(l["test"]) for l in filter_action("test_start", lines)]
     assert started == [tests[0], tests[0], tests[1], tests[1]]
     assert len(filter_action("test_end", lines)) == 4
+
+
+@pytest.mark.parametrize("flavor", ["plain"])
+def test_default_marionette_port_taken_before_launch(
+    flavor, runtests, test_name, monkeypatch
+):
+    """Another harness can take port 2828 after this one has seen it as free."""
+    port_in_use = sys.modules["runtests"]._port_in_use
+    monkeypatch.setattr(
+        "runtests._port_in_use", lambda port: port != 2828 and port_in_use(port)
+    )
+
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # Locally, another harness may really have the port.
+        with suppress(OSError):
+            s.bind(("127.0.0.1", 2828))
+            s.listen()
+        status, lines = runtests(test_name("pass"), headless=True)
+
+    assert status == 0
+    test_ends = filter_action("test_end", lines)
+    assert [l["status"] for l in test_ends] == ["PASS"]
 
 
 @pytest.mark.parametrize("runFailures", ["selftest", ""])
