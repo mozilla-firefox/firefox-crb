@@ -2516,6 +2516,9 @@ pref("browser.smartwindow.actionsToolbar.skipPlaceholders", "page_text,page_anch
 pref("browser.smartwindow.actionsToolbar.suggestionCache", 50);
 pref("browser.smartwindow.actionsToolbar.visible", true);
 pref("browser.smartwindow.pageMetadata.enabled", false);
+pref("browser.smartwindow.promptInjectionGuard.enabled", false);
+pref("browser.smartwindow.promptInjectionGuard.logLevel", "Error");
+pref("browser.smartwindow.promptInjectionGuard.applyToCustomEndpoint", true);
 pref("browser.smartwindow.promptInjectionGuard.endpoint", "");
 pref("browser.smartwindow.promptInjectionGuard.timeoutMs", 5000);
 pref("browser.smartwindow.promptInjectionGuard.model", "guard-small");

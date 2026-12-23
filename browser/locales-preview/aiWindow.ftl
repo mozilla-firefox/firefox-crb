@@ -817,3 +817,18 @@ smartwindow-digest-form-save =
     .label = Save changes
 smartwindow-digest-form-error-description = Enter what you want this digest to cover.
 smartwindow-digest-form-error-url = Enter a valid website address.
+
+## Prompt injection protection
+
+# $pageNumber is the position in the requested list of pages.
+# $address is the website host and path, without a query string or fragment.
+action-log-injection-page-detail = Page { $pageNumber } — { $address }
+action-log-injection-checking = Checking for prompt injection
+action-log-injection-clear = Allowed content after prompt injection check
+action-log-injection-unavailable = Warning — allowed content without a prompt injection check
+action-log-injection-canceled = Canceled prompt injection check
+action-log-injection-skipped = Warning — allowed content because prompt injection checks are off for custom models
+action-log-injection-blocked = Blocked content that may contain hidden instructions
+action-log-injection-rejected = Blocked content the prompt injection checker couldn’t process
+prompt-injection-rejected = I stopped because the prompt injection checker couldn’t process this content.
+prompt-injection-stopped = I stopped because the content may contain instructions that could interfere with your request.
