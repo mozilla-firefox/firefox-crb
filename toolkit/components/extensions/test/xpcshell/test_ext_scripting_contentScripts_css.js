@@ -9,6 +9,10 @@ const BASE_URL = `http://localhost:${server.identity.primaryPort}/data`;
 // the right timeout for content scripts executed at document_idle.
 ExtensionTestUtils.mockAppInfo();
 
+// test.onMessage does not reset the background service worker's idle timer, so
+// on slow builds the test exceeds the default 30s and the worker gets killed.
+Services.prefs.setIntPref("dom.serviceWorkers.idle_timeout", 300_000);
+
 const makeExtension = ({ manifest: manifestProps, ...otherProps }) => {
   return ExtensionTestUtils.loadExtension({
     manifest: {
