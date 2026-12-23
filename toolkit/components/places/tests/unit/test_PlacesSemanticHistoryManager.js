@@ -1144,6 +1144,86 @@ add_task(async function test_infer_similarity_frecency_reranking() {
   await manager.shutdown();
 });
 
+add_task(async function test_infer_slow_embedding() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const searchString = "embed time query";
+  const vector = makeVector(embeddingSize, { 0: 1 });
+  let manager = await setupIndexedManager(
+    [{ url: "https://embed.moz.com/", title: "embed time page", vector }],
+    [{ title: searchString, vector }]
+  );
+  let isEngineReady = true;
+  sinon.stub(manager.embedder, "isEngineReady").get(() => isEngineReady);
+  let onSlowEmbedding = sinon.stub();
+
+  await manager.infer({ searchString }, 0.4, onSlowEmbedding);
+  Assert.ok(
+    onSlowEmbedding.notCalled,
+    "Not called when embedding within the default limit"
+  );
+
+  let embedding;
+  manager.embedder.setEngine({
+    run() {
+      embedding = Promise.withResolvers();
+      return embedding.promise;
+    },
+  });
+  let nextSlowEmbedding = () =>
+    new Promise(resolve => {
+      onSlowEmbedding = sinon.spy(resolve);
+    });
+  Services.prefs.setIntPref("places.semanticHistory.maxQueryEmbedMs", 1);
+
+  for (let infer of [
+    () => manager.infer({ searchString }, 0.4, onSlowEmbedding),
+    () =>
+      manager.inferWithDomain(searchString, "moz.com", 0.4, onSlowEmbedding),
+  ]) {
+    let slow = nextSlowEmbedding();
+    let inference = infer();
+    await slow;
+    Assert.ok(true, "Called while the embedding is still running");
+    embedding.resolve([vector]);
+    Assert.equal(
+      (await inference).results.length,
+      1,
+      "The slow embedding still returns results"
+    );
+    Assert.ok(onSlowEmbedding.calledOnce, "Called only once");
+  }
+
+  let slow = nextSlowEmbedding();
+  let inference = manager.infer({ searchString }, 0.4, onSlowEmbedding);
+  await slow;
+  embedding.reject(new Error("Embedding failed"));
+  await inference;
+  Assert.ok(
+    onSlowEmbedding.calledOnce,
+    "Called for a slow embedding that fails"
+  );
+
+  let assertNotCalled = async message => {
+    onSlowEmbedding = sinon.stub();
+    inference = manager.infer({ searchString }, 0.4, onSlowEmbedding);
+    await new Promise(resolve => do_timeout(50, resolve));
+    embedding.resolve([vector]);
+    await inference;
+    Assert.ok(onSlowEmbedding.notCalled, message);
+  };
+
+  isEngineReady = false;
+  await assertNotCalled("Not called when the engine has to load the model");
+  isEngineReady = true;
+
+  Services.prefs.setIntPref("places.semanticHistory.maxQueryEmbedMs", 0);
+  await assertNotCalled("A limit of 0 disables the check");
+
+  Services.prefs.clearUserPref("places.semanticHistory.maxQueryEmbedMs");
+  await manager.shutdown();
+});
+
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
 // recent chunk samples, so with the default chunk size of 20 we need clearly
