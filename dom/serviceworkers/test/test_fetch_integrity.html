@@ -13,8 +13,8 @@
 <script type="text/javascript">
 "use strict";
 
-let security_localizer =
-  stringBundleService.createBundle("chrome://global/locale/security/security.properties");
+let malformedHashMessage;
+let noValidMetadataMessage;
 
 // Resolves with the inner window IDs of the deliveries of each of aMessages.
 // Once each message has been logged aClientCount times, a sentinel is posted
@@ -48,31 +48,71 @@ function waitForMessagesPerClient(aMessages, aClientCount) {
   });
 }
 
-function expect_security_console_message(/* msgId, args, ... */) {
-  let expectations = [];
-  // process repeated paired arguments of: msgId, args
-  for (let i = 0; i < arguments.length; i += 3) {
-    let msgId = arguments[i];
-    let args = arguments[i + 1];
-    let filename = arguments[i + 2];
-    expectations.push({
-      errorMessage: security_localizer.formatStringFromName(msgId, args),
-      sourceName: filename,
+// Errors from a ServiceWorker are recorded in the console API storage of the
+// process running it, keyed by scope, and never reach nsIConsoleService. That
+// may not be this process, so look at the storage of all of them.
+function serviceWorkerConsoleObserver() {
+  function processScript(scope, since) {
+    const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
+      Ci.nsIConsoleAPIStorage
+    );
+    const report = event => {
+      if (
+        event.innerID == "ServiceWorker" &&
+        event.ID == scope &&
+        event.timeStamp >= since
+      ) {
+        sendAsyncMessage("ServiceWorkerConsole:Event", {
+          message: event.arguments[0],
+          filename: event.filename,
+        });
+      }
+    };
+    storage.addLogEventListener(
+      report,
+      Services.scriptSecurityManager.getSystemPrincipal()
+    );
+    addMessageListener("ServiceWorkerConsole:Stop", function stop() {
+      removeMessageListener("ServiceWorkerConsole:Stop", stop);
+      storage.removeLogEventListener(report);
     });
+    storage.getEvents("ServiceWorker").forEach(report);
   }
-  return new Promise(resolve => {
-    SimpleTest.monitorConsole(resolve, expectations);
+
+  let url;
+  const forward = ({ data }) => sendAsyncMessage("event", data);
+
+  addMessageListener("start", ({ scope, since }) => {
+    const args = JSON.stringify([scope, since]);
+    url = `data:,${encodeURIComponent(`(${processScript})(...${args})`)}`;
+    Services.ppmm.addMessageListener("ServiceWorkerConsole:Event", forward);
+    Services.ppmm.loadProcessScript(url, true);
+  });
+  addMessageListener("stop", () => {
+    Services.ppmm.removeDelayedProcessScript(url);
+    Services.ppmm.broadcastAsyncMessage("ServiceWorkerConsole:Stop");
+    Services.ppmm.removeMessageListener("ServiceWorkerConsole:Event", forward);
   });
 }
 
-// (This doesn't really need to be its own task, but it allows the actual test
-// case to be self-contained.)
-add_task(function setupPrefs() {
+add_setup(function setupPrefs() {
   return SpecialPowers.pushPrefEnv({"set": [
     ["dom.serviceWorkers.enabled", true],
     ["dom.serviceWorkers.testing.enabled", true],
     ["browser.newtab.preload", false],
   ]});
+});
+
+add_setup(async function formatMessages() {
+  [malformedHashMessage, noValidMetadataMessage] =
+    await SpecialPowers.spawnChrome([], () => {
+      const { Localization } = Cu.getGlobalForObject(Services);
+      const l10n = new Localization(["dom/security.ftl"], true);
+      return [
+        l10n.formatValueSync("security-sri-malformed-hash", { token: "abc" }),
+        l10n.formatValueSync("security-sri-no-valid-metadata"),
+      ];
+    });
 });
 
 add_task(async function test_integrity_serviceWorker() {
@@ -83,35 +123,42 @@ add_task(async function test_integrity_serviceWorker() {
                                                             { scope: "./" });
   await waitForState(registration.installing, "activated");
 
-  info("Test for mNavigationInterceptions.")
+  info("Open another client of the ServiceWorker.");
   // The client_win will reload to another URL after opening filename2.
   let client_win = window.open(filename2);
 
-  let expectedMessage = expect_security_console_message(
-    "MalformedIntegrityHash",
-    ["abc"],
-    filename,
-    "NoValidMetadata",
-    [""],
-    filename,
-  );
-  let expectedMessage2 = expect_security_console_message(
-    "MalformedIntegrityHash",
-    ["abc"],
-    filename,
-    "NoValidMetadata",
-    [""],
-    filename,
-  );
+  let observer = SpecialPowers.loadChromeScript(serviceWorkerConsoleObserver);
+  let events = [];
+  let receivedMessages = new Promise(resolve => {
+    observer.addMessageListener("event", event => {
+      events.push(event);
+      if (events.length == 2) {
+        resolve();
+      }
+    });
+  });
+  observer.sendAsyncMessage("start", {
+    scope: registration.scope,
+    since: Date.now(),
+  });
 
-  info("Test for mControlledDocuments and report error message to console.");
+  info("Test that the error messages are reported for the ServiceWorker scope.");
   // The fetch will succeed because the integrity value is invalid and we are
   // looking for the console message regarding the bad integrity value.
   await fetch("fail.html");
+  await receivedMessages;
 
-  await wait_for_expected_message(expectedMessage);
+  isDeeply(
+    events,
+    [
+      { message: malformedHashMessage, filename },
+      { message: noValidMetadataMessage, filename },
+    ],
+    "The integrity errors were reported once for the ServiceWorker scope"
+  );
 
-  await wait_for_expected_message(expectedMessage2);
+  observer.sendAsyncMessage("stop");
+  observer.destroy();
 
   await registration.unregister();
   client_win.close();
@@ -148,10 +195,7 @@ add_task(async function test_integrity_sharedWorker() {
   await waitForBothConnected;
 
   let expectedMessages = waitForMessagesPerClient(
-    [
-      security_localizer.formatStringFromName("MalformedIntegrityHash", ["abc"]),
-      security_localizer.formatStringFromName("NoValidMetadata", [""]),
-    ],
+    [malformedHashMessage, noValidMetadataMessage],
     2
   );
 

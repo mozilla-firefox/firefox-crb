@@ -1088,10 +1088,10 @@ nsExternalHelperAppService::LoadURI(nsIURI* aURI,
     nsAutoCString spec;
     aURI->GetSpec(spec);
 
-    AutoTArray<nsString, 1> params = {NS_ConvertUTF8toUTF16(spec)};
-    nsresult rv = nsContentUtils::FormatLocalizedString(
-        PropertiesFile::SECURITY_PROPERTIES, "SandboxBlockedCustomProtocols",
-        params, localizedMsg);
+    nsresult rv = nsContentUtils::FormatFluentString(
+        FluentResourceFile::DOM_SECURITY,
+        "security-sandbox-custom-protocol-blocked"_ns, {{"url"_ns, spec}},
+        localizedMsg);
     NS_ENSURE_SUCCESS(rv, rv);
 
     // Log to the the parent window of the iframe. If there is no parent, fall
