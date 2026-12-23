@@ -76,6 +76,10 @@ automation-parallel:
 ifeq (1,$(MOZ_AUTOMATION_PACKAGE_TESTS))
 automation-parallel: download-wpt-manifest
 AUTOMATION_EXTRA_CMDLINE-package-tests = WPT_MANIFEST_UPDATED=1
+ifneq (,$(filter jsreftest,$(TEST_PKGS_TARZST)))
+automation-parallel: jsreftest-manifests
+AUTOMATION_EXTRA_CMDLINE-package-tests += JSREFTEST_MANIFESTS_GENERATED=1
+endif
 endif
 
 .PHONY: automation-parallel
