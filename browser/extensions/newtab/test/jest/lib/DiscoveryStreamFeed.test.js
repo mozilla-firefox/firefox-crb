@@ -164,7 +164,7 @@ describe("DiscoveryStreamFeed", () => {
         isEnabled: () => false,
         getClient: () => null,
       },
-      MozAdsPlacementRequestWithCount: class {
+      MozAdsPlacementRequest: class {
         constructor(obj) {
           this.obj = obj;
         }

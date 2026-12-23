@@ -13,8 +13,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ContextId: "moz-src:///browser/modules/ContextId.sys.mjs",
   MozAdsPlacementRequest:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
-  MozAdsPlacementRequestWithCount:
-    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   ObliviousHTTP: "resource://gre/modules/ObliviousHTTP.sys.mjs",
   PersistentCache: "resource://newtab/lib/PersistentCache.sys.mjs",
 });
@@ -475,7 +473,7 @@ export class AdsFeed {
         .filter(p => !isTile(p))
         .map(
           p =>
-            new lazy.MozAdsPlacementRequestWithCount({
+            new lazy.MozAdsPlacementRequest({
               placementId: p.placement,
               count: p.count,
               iabContent: null,

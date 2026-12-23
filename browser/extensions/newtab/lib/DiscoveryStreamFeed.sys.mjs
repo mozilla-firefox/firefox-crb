@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ContextId: "moz-src:///browser/modules/ContextId.sys.mjs",
   SectionsLayoutManager: "resource://newtab/lib/SectionsLayoutFeed.sys.mjs",
   maskLayoutAds: "resource://newtab/lib/SectionsLayoutFeed.sys.mjs",
-  MozAdsPlacementRequestWithCount:
+  MozAdsPlacementRequest:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
   MozAdsIabContent:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
@@ -749,7 +749,7 @@ export class DiscoveryStreamFeed {
       }
 
       requests.push(
-        new lazy.MozAdsPlacementRequestWithCount({
+        new lazy.MozAdsPlacementRequest({
           placementId,
           count,
           iabContent,
