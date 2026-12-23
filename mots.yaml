@@ -8,7 +8,7 @@
 # documentation and how to modify this file.
 repo: mozilla-central
 created_at: '2021-10-14T12:50:40.073465'
-updated_at: '2026-12-16T07:02:26.773642+00:00'
+updated_at: '2026-12-23T06:12:09.036411+00:00'
 export:
   path: ./docs/mots/index.md
   format: md
@@ -2224,6 +2224,7 @@ modules:
       - media/libyuv/**/*
       - modules/freetype2/**/*
       - modules/woff2/**/*
+      - browser/modules/GfxUtils.sys.mjs
       - third_party/angle/**/*
       - third_party/khronos/**/*
       - third_party/rust/aa-stroke/**/*
@@ -5677,5 +5678,5 @@ modules:
         - Ryan Tilder
       group: dev-platform
 hashes:
-  config: ba509ad80293d0bb370d80d4d7c653a94322eeee
-  export: 191383a8e28b1b7f6a858a11b4c00c2a64fd1d25
+  config: 2bedbc3b7af937687ff1ee92c48a88542d40832d
+  export: 4fb12bb3ecdc35cd512cb4704781ab83121e1c05
