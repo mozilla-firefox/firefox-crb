@@ -17,15 +17,18 @@ import java.nio.charset.CodingErrorAction
 import java.util.regex.Pattern
 
 /** Helpers for checking, normalizing and formatting strings that may be URLs. */
+@Suppress("TooManyFunctions")
 object UrlStringUtils {
     /**
      * Determine whether a string is a URL.
      *
      * This method performs a lenient check to determine whether a string is a URL. Anything that contains a :, ://, or
      * . and has no internal spaces is potentially a URL. HTTP/S URLs may also contain spaces outside the authority,
-     * such as in a path, query, or fragment.
+     * such as in a path, query, or fragment. A host whose last part is a number is a URL only if it is a valid IPv4
+     * address, like in desktop.
      */
-    fun isURLLike(string: String) = isURLLenient.matcher(string).matches() || isHttpOrHttpsURLLike(string)
+    fun isURLLike(string: String) =
+        (isURLLenient.matcher(string).matches() || isHttpOrHttpsURLLike(string)) && !isRejectedHost(string.trim())
 
     /** Whether [string] is an HTTP/S or scheme-less URL, allowing spaces in its path, query or fragment. */
     private fun isHttpOrHttpsURLLike(string: String): Boolean {
@@ -49,6 +52,78 @@ object UrlStringUtils {
         val slash = input.indexOf('/')
         return slash != -1 && input.indexOfAny(charArrayOf('?', '#'), slash) != -1
     }
+
+    private data class ParsedAuthority(val host: String, val hasPassword: Boolean, val hasScheme: Boolean)
+
+    private fun parseAuthority(text: String): ParsedAuthority? {
+        val authority = text.substring(0, authorityLength(text))
+        val schemeEnd = authority.indexOf(SCHEME_SEPARATOR)
+        return if (schemeEnd >= 0) {
+            parseAuthorityWithScheme(authority, schemeEnd)
+        } else {
+            parseAuthorityWithoutScheme(authority)
+        }
+    }
+
+    private fun parseAuthorityWithScheme(authority: String, schemeEnd: Int): ParsedAuthority? {
+        if (authority.substring(0, schemeEnd).lowercase() !in hostCheckedSchemes) return null
+        val match = schemeAuthority.matchEntire(authority.substring(schemeEnd + SCHEME_SEPARATOR.length))
+        return match?.let { ParsedAuthority(it.groupValues[1], hasPassword = false, hasScheme = true) }
+    }
+
+    private fun parseAuthorityWithoutScheme(authority: String): ParsedAuthority? {
+        val match = plainAuthority.matchEntire(authority) ?: return null
+        val userInfo = match.groups[1]?.value.orEmpty()
+        val hasPassword = ':' in userInfo
+        if (hasPassword && userInfo.substringBefore(':').lowercase() in schemesBeforeUserInfo) return null
+        return ParsedAuthority(match.groupValues[2], hasPassword, hasScheme = false)
+    }
+
+    private fun endsInNumber(host: String) = lastPartIsNumber.matches(host.substringAfterLast('.'))
+
+    private fun parseIpv4Part(part: String): Long? {
+        val (digits, radix) =
+            when {
+                part.startsWith("0x", ignoreCase = true) -> part.substring(2) to HEX_RADIX
+                part.length > 1 && part[0] == '0' -> part.substring(1) to OCTAL_RADIX
+                else -> part to DECIMAL_RADIX
+            }
+        val isValid = digits.all { it.code < ASCII_LIMIT && Character.digit(it, radix) >= 0 }
+        return when {
+            part.isEmpty() || !isValid -> null
+            digits.isEmpty() -> 0L
+            else -> digits.toLongOrNull(radix)
+        }
+    }
+
+    private fun isValidIpv4(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size > IPV4_MAX_PARTS || parts.last().equals("0x", ignoreCase = true)) return false
+        val numbers = parts.map { parseIpv4Part(it) ?: return false }
+        val lastPartLimit = 1L shl (BYTE_BITS * (IPV4_MAX_PARTS + 1 - numbers.size))
+        return numbers.dropLast(1).all { it <= IPV4_MAX_PART } && numbers.last() < lastPartLimit
+    }
+
+    private fun isRejectedHost(text: String): Boolean {
+        val parsed = parseAuthority(text) ?: return false
+        val host = parsed.host.trimEnd('.').lowercase()
+        // Like the URL standard, a host that ends in a number must be a valid IPv4 address.
+        return when {
+            host.isEmpty() -> false
+            endsInNumber(host) -> !isValidIpv4(host) || (!parsed.hasScheme && isBareShortIpv4(text, host, parsed))
+            else -> false
+        }
+    }
+
+    /**
+     * Whether a valid IPv4 host, if not written as 3 or 4 decimal groups, lacks a trailing slash, a query or a
+     * password.
+     */
+    private fun isBareShortIpv4(text: String, host: String, parsed: ParsedAuthority) =
+        !(decimalGroups.containsMatchIn(host) ||
+            text.endsWith('/') ||
+            hasQueryOrFragmentAfterSlash(text) ||
+            parsed.hasPassword)
 
     /**
      * Determine whether a string is a search term.
@@ -136,12 +211,56 @@ object UrlStringUtils {
     // Mirrors IPv4LikeRegex in docshell/base/URIFixup.sys.mjs, which also accepts a shorthand with two dots.
     private val ipv4Like by lazy { Regex("(\\d{1,3}\\.){2,3}\\d{1,3}") }
 
+    private val decimalGroups by lazy { Regex("^([0-9]{1,3}\\.){2,3}[0-9]{1,3}") }
+    private val lastPartIsNumber by lazy { Regex("[0-9]+|0[xX][0-9a-fA-F]*") }
+    private val schemeAuthority by lazy { Regex("(?:[^@\\[\\]]*@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
+    private val plainAuthority by lazy { Regex("(?:([^@\\[\\]]*)@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
+
     // To run tests on a non-Android device (like a computer), Pattern.compile
     // requires a flag to enable unicode support, so tests set this to Pattern.UNICODE_CHARACTER_CLASS.
     // At runtime this is not an issue because Android regular expressions are always unicode compliant.
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE) internal var flags = 0
 
     private const val SCHEME_SEPARATOR = "://"
+    private const val OCTAL_RADIX = 8
+    private const val DECIMAL_RADIX = 10
+    private const val ASCII_LIMIT = 128
+    private const val IPV4_MAX_PARTS = 4
+    private const val IPV4_MAX_PART = 255L
+    private const val BYTE_BITS = 8
+
+    private val hostCheckedSchemes = setOf("http", "https", "ftp", "ws", "wss")
+
+    private val schemesBeforeUserInfo =
+        setOf(
+            "mailto",
+            "sip",
+            "sips",
+            "xmpp",
+            "tel",
+            "sms",
+            "smsto",
+            "mms",
+            "mmsto",
+            "geo",
+            "intent",
+            "market",
+            "about",
+            "data",
+            "javascript",
+            "blob",
+            "view-source",
+            "file",
+            "chrome",
+            "resource",
+            "moz-extension",
+            "jar",
+            "ws",
+            "wss",
+            "ftp",
+            "http",
+            "https",
+        )
     private const val HTTP = "http://"
     private const val HTTPS = "https://"
     private const val WWW = "www."
