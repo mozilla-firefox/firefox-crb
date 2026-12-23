@@ -207,7 +207,8 @@ class nsMutationReceiverBase : public nsStubAnimationObserver {
         mAttributes(false),
         mAllAttributes(false),
         mAttributeOldValue(false),
-        mAnimations(false) {}
+        mAnimations(false),
+        mChromeOnlyNodes(false) {}
 
   nsMutationReceiverBase(nsINode* aRegisterTarget,
                          nsMutationReceiverBase* aParent)

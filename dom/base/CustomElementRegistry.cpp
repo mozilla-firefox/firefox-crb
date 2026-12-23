@@ -101,7 +101,7 @@ class CustomElementCallback final : public CustomElementReaction {
   RefPtr<CallbackFunction> mSecondaryCallback;
   // The type of callback (eCreated, eAttached, etc.)
   ElementCallbackType mType;
-  ElementCallbackType mSecondaryType;
+  ElementCallbackType mSecondaryType = ElementCallbackType::eConnected;
   // Arguments to be passed to the callback,
   LifecycleCallbackArgs mArgs;
 };
