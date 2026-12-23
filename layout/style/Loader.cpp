@@ -691,6 +691,13 @@ void SheetLoadData::OnStartRequest(nsIRequest* aRequest) {
     if (mParentData && !mParentData->mSheet->IsOriginClean()) {
       return false;
     }
+    // CSSOM edits are parsed with the sheet's chrome rules, so a document
+    // without them can't have access, even if same-origin or using CORS.
+    if (Document* doc = mLoader->GetDocument();
+        doc && !doc->ChromeRulesEnabled() &&
+        mSheet->URLData()->ChromeRulesEnabled()) {
+      return false;
+    }
     if (mSheet->GetCORSMode() != CORS_NONE) {
       return true;
     }

@@ -8,6 +8,7 @@
 
 #include "ReferrerInfo.h"
 #include "mozilla/NullPrincipal.h"
+#include "mozilla/net/AIChromeURI.h"
 #include "nsAboutProtocolUtils.h"
 
 namespace mozilla {
@@ -35,7 +36,8 @@ bool URLExtraData::ChromeRulesEnabled(nsIURI* aURI) {
     return false;
   }
   return aURI->SchemeIs("chrome") || aURI->SchemeIs("resource") ||
-         (aURI->SchemeIs("about") && !NS_IsContentAccessibleAboutURI(aURI));
+         (aURI->SchemeIs("about") && !NS_IsContentAccessibleAboutURI(aURI)) ||
+         net::IsAIChromeURI(aURI);
 }
 
 /* static */
