@@ -25,18 +25,57 @@ object UrlStringUtils {
      * This method performs a lenient check to determine whether a string is a URL. Anything that contains a :, ://, or
      * . and has no internal spaces is potentially a URL. HTTP/S URLs may also contain spaces outside the authority,
      * such as in a path, query, or fragment. A host whose last part is a number is a URL only if it is a valid IPv4
-     * address. `localhost`, an IPv4 address with a user name and a host followed by `/` are also URLs, like in desktop.
-     * An email address is not a URL.
+     * address. `localhost`, an IPv4 address with a user name, a host followed by `/` and a host without a dot followed
+     * by `/` and then `?` or `#` are also URLs, like in desktop. A user name without a password, whitespace or a
+     * backslash before the host does not change the result. An email address is not a URL.
      *
      * @param hasKnownSuffix Returns whether the suffix of a host such as `example.com` is known; text with an unknown
      *   suffix is not a URL. The default knows every suffix.
      */
     fun isURLLike(string: String, hasKnownSuffix: (String) -> Boolean = { true }): Boolean {
         val trimmedInput = string.trim()
-        return (isURLLenient.matcher(string).matches() ||
-            isHttpOrHttpsURLLike(string) ||
-            isLocalOrSlashHost(trimmedInput)) && !isRejectedHost(trimmedInput, hasKnownSuffix)
+        val hostText = textAfterUserName(trimmedInput)
+        val isUrl =
+            if (hostText == null) {
+                isURLLenient.matcher(string).matches() || isHttpOrHttpsURLLike(string)
+            } else {
+                // Desktop ignores a host:port after a user name when the host has no dot.
+                !hasDotlessHost(hostText) &&
+                    (isURLLenient.matcher(hostText).matches() || isHttpOrHttpsURLLike(hostText))
+            }
+        return (isUrl || isLocalOrSlashHost(hostText ?: trimmedInput)) && !isRejectedHost(trimmedInput, hasKnownSuffix)
     }
+
+    /**
+     * The text after the user name of [text] when its authority has no whitespace and a user name without a password
+     * and no scheme, or a user name in front of an IPv6 host; otherwise null.
+     */
+    private fun textAfterUserName(text: String): String? {
+        val authority = text.substring(0, authorityLength(text))
+        val parsed = parseAuthority(text)
+        val hasPlainUserName =
+            parsed != null &&
+                !parsed.hasScheme &&
+                parsed.userInfo != null &&
+                !parsed.hasPassword &&
+                authority.none { it.isWhitespace() }
+        return if (hasPlainUserName || isUserNameBeforeIpv6Host(authority)) {
+            text.substring(authority.indexOf('@') + 1)
+        } else {
+            null
+        }
+    }
+
+    private fun isUserNameBeforeIpv6Host(authority: String): Boolean {
+        val at = authority.indexOf('@')
+        return at != -1 &&
+            authority.getOrNull(at + 1) == '[' &&
+            authority.take(at).none { it in "[]" || isBreakingUserNameChar(it) }
+    }
+
+    private fun isBreakingUserNameChar(char: Char) = char.isWhitespace() || char == '\\'
+
+    private fun hasDotlessHost(text: String) = parseAuthority(text)?.host?.contains('.') == false
 
     /** Whether [string] is an HTTP/S or scheme-less URL, allowing spaces in its path, query or fragment. */
     private fun isHttpOrHttpsURLLike(string: String): Boolean {
@@ -50,8 +89,11 @@ object UrlStringUtils {
             return scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)
         }
         // Without "://", as in desktop's URIFixup, a space before the first "/", "?" or "#" means a search.
-        // Spaces after it are part of the path, query or fragment.
-        return authority.startsWith('[') || possiblyHostPort.matcher(trimmedInput).find() || ':' !in authority
+        // Spaces after it are part of the path, query or fragment. A user name is not part of the host.
+        val hostStart = authority.lastIndexOf('@') + 1
+        return authority.startsWith('[') ||
+            possiblyHostPort.matcher(trimmedInput.substring(hostStart)).find() ||
+            ':' !in authority.substring(hostStart)
     }
 
     private fun hasQueryOrFragmentAfterSlash(input: String): Boolean {
@@ -59,7 +101,12 @@ object UrlStringUtils {
         return slash != -1 && input.indexOfAny(charArrayOf('?', '#'), slash) != -1
     }
 
-    private data class ParsedAuthority(val host: String, val hasPassword: Boolean, val hasScheme: Boolean)
+    private data class ParsedAuthority(
+        val host: String,
+        val hasPassword: Boolean,
+        val hasScheme: Boolean,
+        val userInfo: String? = null,
+    )
 
     private fun parseAuthority(text: String): ParsedAuthority? {
         val authority = text.substring(0, authorityLength(text))
@@ -79,10 +126,12 @@ object UrlStringUtils {
 
     private fun parseAuthorityWithoutScheme(authority: String): ParsedAuthority? {
         val match = plainAuthority.matchEntire(authority) ?: return null
-        val userInfo = match.groups[1]?.value.orEmpty()
-        val hasPassword = ':' in userInfo
-        if (hasPassword && userInfo.substringBefore(':').lowercase() in schemesBeforeUserInfo) return null
-        return ParsedAuthority(match.groupValues[2], hasPassword, hasScheme = false)
+        val userInfo = match.groups[1]?.value
+        // Desktop searches text with whitespace or a backslash before the "@", like "contact john@gmail.com".
+        if (userInfo != null && userInfo.any(::isBreakingUserNameChar)) return null
+        val hasPassword = userInfo?.contains(':') == true
+        if (hasPassword && userInfo.orEmpty().substringBefore(':').lowercase() in schemesBeforeUserInfo) return null
+        return ParsedAuthority(match.groupValues[2], hasPassword, hasScheme = false, userInfo = userInfo)
     }
 
     private fun isLocalOrSlashHost(text: String): Boolean {
@@ -93,7 +142,8 @@ object UrlStringUtils {
         val host = parsed.host.trimEnd('.').lowercase()
         return host == "localhost" ||
             (decimalGroups.containsMatchIn(host) && isValidIpv4(host)) ||
-            (text.endsWith('/') && hostBeforeSlash.matches(host))
+            (hostBeforeSlash.matches(host) &&
+                (text.endsWith('/') || ('.' !in host && hasQueryOrFragmentAfterSlash(text))))
     }
 
     private fun endsInNumber(host: String) = lastPartIsNumber.matches(host.substringAfterLast('.'))
@@ -140,7 +190,7 @@ object UrlStringUtils {
         hasKnownSuffix: (String) -> Boolean,
     ): Boolean {
         if (parsed.hasPassword || !emailAddress.matches(text)) return false
-        val domain = text.substringAfterLast('@').lowercase()
+        val domain = text.substringAfterLast('@').lowercase().trimEnd('.')
         return '.' in domain && hasKnownSuffix(domain)
     }
 
