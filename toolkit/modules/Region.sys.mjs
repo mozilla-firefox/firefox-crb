@@ -234,12 +234,18 @@ class RegionDetector {
       result = await this.#getRegion();
     } catch (err) {
       telemetryResult = this.TELEMETRY[err.message] || this.TELEMETRY.ERROR;
-      log.error("Failed to fetch region", err);
+      let willRetry = false;
       if (lazy.retryTimeout) {
         this._retryCount++;
+        willRetry = this._retryCount < MAX_RETRIES;
         lazy.setTimeout(() => {
           Services.tm.idleDispatchToMainThread(this._fetchRegion.bind(this));
         }, lazy.retryTimeout);
+      }
+      if (err.message == "TIMEOUT" && willRetry) {
+        log.debug("Timed out fetching region, will retry", err);
+      } else {
+        log.error("Failed to fetch region", err);
       }
     }
 
@@ -389,9 +395,12 @@ class RegionDetector {
       log.info("_#getRegion returning ", res.country_code);
       return res.country_code;
     } catch (err) {
-      log.error("Error fetching region", err);
       let errCode = err.message in this.TELEMETRY ? err.message : "NO_RESULT";
-      throw new Error(errCode);
+      // The timeout aborts the request, which rejects a pending body read.
+      if (err.name == "AbortError") {
+        errCode = "TIMEOUT";
+      }
+      throw new Error(errCode, { cause: err });
     }
   }
 

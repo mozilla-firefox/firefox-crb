@@ -144,6 +144,28 @@ add_task(async function test_timeout() {
   await cleanup(srv);
 });
 
+add_task(async function test_timeout_reading_body() {
+  Services.fog.testResetFOG();
+
+  Services.prefs.setIntPref("browser.region.retry-timeout", 0);
+  Services.prefs.setIntPref("browser.region.timeout", RESPONSE_TIMEOUT);
+  let srv = useHttpServer(RegionTestUtils.REGION_URL_PREF);
+  srv.registerPathHandler("/", (req, res) => {
+    res.processAsync();
+    res.setStatusLine("1.1", 200, "OK");
+    res.setHeader("content-type", "application/json", true);
+    res.write('{"country_code":');
+    do_timeout(RESPONSE_DELAY, () => {
+      res.write('"UK"}');
+      res.finish();
+    });
+  });
+
+  await Region._fetchRegion();
+  await checkTelemetry(Region.TELEMETRY.TIMEOUT);
+  await cleanup(srv);
+});
+
 add_task(async function test_location() {
   let location = { location: { lat: -1, lng: 1 }, accuracy: 100 };
   let srv = useHttpServer("geo.provider.network.url");
