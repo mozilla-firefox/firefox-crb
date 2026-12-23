@@ -114,6 +114,10 @@ function isFlagged(text, response, config) {
 }
 
 export const PromptInjectionGuard = {
+  get enabled() {
+    return lazy.enabled;
+  },
+
   async classify(text, signal, config) {
     const fastlyRequest = lazy.fastlyPi?.trim();
     if (!fastlyRequest) {
