@@ -2137,6 +2137,15 @@ trustpanel-breachalerts-breached-description = { -brand-short-name } found a <a 
 trustpanel-breachalerts-breached-close =
     .aria-label = Dismiss
 
+# Variables:
+#   $count (Number) - The number of trackers blocked on this site.
+trustpanel-compact-summary-trackers-blocked = { $count ->
+    [one] <span data-l10n-name="count">{ $count }</span> tracker blocked
+   *[other] <span data-l10n-name="count">{ $count }</span> trackers blocked
+  }
+trustpanel-compact-summary-no-trackers = No known trackers found
+trustpanel-compact-summary-etp-off = Turn this on to block known trackers
+
 ## Reduced Protection Infobar ("ReducedProtectionNotification.sys.mjs")
 
 # "temporarily lower your tracking protection" refers to temporarily decreasing the amount of tracking protection.
