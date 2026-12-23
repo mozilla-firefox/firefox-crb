@@ -163,7 +163,7 @@ extern "C" MOZ_EXPORT const char* __tsan_default_suppressions() {
          "race:fire_glxtest_process\n"
          "race:iris_dri\n"
          // Bug 1824768
-         "race:libLLVM-12\n"
+         "race:libLLVM\n"
          "race:radeonsi_dri\n"
          // Bug 1722721 - WebRender using uninstrumented Mesa drivers
          "race:swrast_dri.so\n"
@@ -173,6 +173,8 @@ extern "C" MOZ_EXPORT const char* __tsan_default_suppressions() {
          "race:mozilla::widget::WaylandBuffer::BufferReleaseCallbackHandler\n"
           // Bug 1953677
          "race:i965_dri.so\n"
+         // Bug 2109448
+         "race:libspeechd.so\n"
 
 
 
