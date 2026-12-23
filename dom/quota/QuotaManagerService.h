@@ -71,6 +71,9 @@ class QuotaManagerService final : public nsIQuotaManagerService,
   // for the given process.
   void AbortOperationsForProcess(ContentParentId aContentParentId);
 
+  // Saves the metadata of all dirty origins that are not being written to.
+  void FlushAllDirtyOriginInfos();
+
  private:
   QuotaManagerService();
   ~QuotaManagerService();

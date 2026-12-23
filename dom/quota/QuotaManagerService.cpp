@@ -363,6 +363,15 @@ void QuotaManagerService::AbortOperationsForProcess(
   }
 }
 
+void QuotaManagerService::FlushAllDirtyOriginInfos() {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(NS_IsMainThread());
+
+  QM_TRY(MOZ_TO_RESULT(EnsureBackgroundActor()), QM_VOID);
+
+  QM_WARNONLY_TRY(OkIf(mBackgroundActor->SendFlushAllDirtyOriginInfos()));
+}
+
 nsresult QuotaManagerService::Init() {
   MOZ_ASSERT(NS_IsMainThread());
 

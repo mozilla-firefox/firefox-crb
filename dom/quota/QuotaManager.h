@@ -107,6 +107,13 @@ class GTEST_CLASS(TestQuotaManagerAndShutdownFixture,
                   ThumbnailPrivateIdentityTemporaryOriginCount);
 }  // namespace test
 
+enum class OriginFlushMode : uint8_t {
+  // Origins that have not been modified for a while, up to a maximum number.
+  Quiescent,
+  // Every origin that nobody is writing to.
+  AllUnleased,
+};
+
 class QuotaManager final : public BackgroundThreadObject {
   friend class CanonicalQuotaObject;
   friend class ClearDataOp;
@@ -463,6 +470,10 @@ class QuotaManager final : public BackgroundThreadObject {
   // Runs one FlushDirtyOriginInfos round on the IO thread. Testing only.
   RefPtr<BoolPromise> FlushDirtyOriginInfosForTesting();
 
+  // Runs one FlushDirtyOriginInfos round on the IO thread for all dirty origins
+  // without a write lease.
+  RefPtr<BoolPromise> FlushAllDirtyOriginInfos();
+
   using WriteLeasePromise = MozPromise<WriteLease, nsresult, true>;
 
   // Acquires a write lease on the origin and makes sure its dirty flag is
@@ -508,7 +519,8 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<WriteLease, nsresult> AcquireWriteLeaseSync(
       const OriginMetadata& aOriginMetadata);
 
-  void FlushDirtyOriginInfos();
+  // Saves the metadata of dirty origins and marks them clean. IO thread only.
+  void FlushDirtyOriginInfos(OriginFlushMode aMode);
 
  private:
   nsresult EnsureStorageIsInitializedInternal();
@@ -649,6 +661,8 @@ class QuotaManager final : public BackgroundThreadObject {
   nsresult InitializeTemporaryStorageInternal();
 
   nsresult EnsureTemporaryStorageIsInitializedInternal();
+
+  RefPtr<BoolPromise> RunFlushDirtyOriginInfosOp(OriginFlushMode aMode);
 
   nsresult InitializeFlushTimer();
 
