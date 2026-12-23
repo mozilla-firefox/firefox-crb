@@ -41,21 +41,6 @@ stage-package: multilocale.txt locale-manifest.in $(MOZ_PKG_MANIFEST)
 		$(if $(filter omni,$(MOZ_PACKAGER_FORMAT)),$(if $(NON_OMNIJAR_FILES),--non-resource $(NON_OMNIJAR_FILES)))
 
 prepare-package: stage-package
-ifdef RUN_FIND_DUPES
-	$(PYTHON3) $(MOZILLA_DIR)/toolkit/mozapps/installer/find-dupes.py $(DEFINES) $(ACDEFINES) $(MOZ_PKG_DUPEFLAGS) $(DIST)/$(MOZ_PKG_DIR)
-endif # RUN_FIND_DUPES
-ifdef RUN_MOZHARNESS_ZIP
-	# Package mozharness
-	$(call py_action,test_archive $(MOZHARNESS_PACKAGE), \
-		mozharness \
-		$(ABS_DIST)/$(PKG_PATH)$(MOZHARNESS_PACKAGE))
-endif # RUN_MOZHARNESS_ZIP
-ifdef MOZ_PACKAGE_JSSHELL
-	# Package JavaScript Shell
-	@echo 'Packaging JavaScript Shell...'
-	$(RM) $(PKG_JSSHELL)
-	$(call py_action,zip $(JSSHELL_NAME),-C $(DIST)/bin --strip $(abspath $(PKG_JSSHELL)) --files-from $(DEPTH)/jsshell-archive.list)
-endif # MOZ_PACKAGE_JSSHELL
 ifdef MOZ_AUTOMATION
 ifdef MOZ_ARTIFACT_BUILD_SYMBOLS
 	@echo 'Checking for crashreporter symbols from artifact build...'
@@ -111,6 +96,29 @@ ifneq (,$(MOZ_ASAN)$(LIBFUZZER)$(MOZ_UBSAN))
 	$(PYTHON3) $(MOZILLA_DIR)/build/unix/rewrite_sanitizer_dylib.py '$(DIST)/$(MOZ_PKG_DIR)/$(MOZ_PKG_BINPATH)'
 endif # MOZ_ASAN || LIBFUZZER || MOZ_UBSAN
 endif # Darwin_cocoa
+ifdef MOZ_APPSERVICES_IN_TREE
+ifdef MOZ_LIBMEGAZORD_ARTIFACTS
+	@echo 'Generating libmegazord.so artifacts archive ($(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip)'
+	$(call py_action,package_libmegazord_artifacts $(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip,--dist-bin '$(ABS_DIST)/bin' '$(ABS_DIST)/$(PKG_PATH)$(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip')
+endif
+endif
+
+# These archives and checks don't change the package, so they run in parallel
+# with its compression.
+package-find-dupes: prepare-package
+	$(PYTHON3) $(MOZILLA_DIR)/toolkit/mozapps/installer/find-dupes.py $(DEFINES) $(ACDEFINES) $(MOZ_PKG_DUPEFLAGS) $(DIST)/$(MOZ_PKG_DIR)
+
+package-mozharness:
+	$(call py_action,test_archive $(MOZHARNESS_PACKAGE), \
+		mozharness \
+		$(ABS_DIST)/$(PKG_PATH)$(MOZHARNESS_PACKAGE))
+
+package-jsshell:
+	@echo 'Packaging JavaScript Shell...'
+	$(RM) $(PKG_JSSHELL)
+	$(call py_action,zip $(JSSHELL_NAME),-C $(DIST)/bin --strip $(abspath $(PKG_JSSHELL)) --files-from $(DEPTH)/jsshell-archive.list)
+
+package-xpt-artifacts:
 ifndef MOZ_ARTIFACT_BUILDS
 ifdef COMPILE_ENVIRONMENT
 	@echo 'Generating XPT artifacts archive ($(XPT_ARTIFACTS_ARCHIVE_BASENAME).zip)'
@@ -128,17 +136,22 @@ ifeq (Darwin_cocoa, $(OS_ARCH)_$(MOZ_WIDGET_TOOLKIT))
 	$(call py_action,zip $(UPDATE_FRAMEWORK_ARTIFACTS_ARCHIVE_BASENAME).zip,--error-if-empty -C $(ABS_DIST)/update_framework_artifacts '$(ABS_DIST)/$(PKG_PATH)$(UPDATE_FRAMEWORK_ARTIFACTS_ARCHIVE_BASENAME).zip' '*.framework')
 endif # Darwin_cocoa
 endif # MOZ_ARTIFACT_BUILDS
-ifdef MOZ_APPSERVICES_IN_TREE
-ifdef MOZ_LIBMEGAZORD_ARTIFACTS
-	@echo 'Generating libmegazord.so artifacts archive ($(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip)'
-	$(call py_action,package_libmegazord_artifacts $(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip,--dist-bin '$(ABS_DIST)/bin' '$(ABS_DIST)/$(PKG_PATH)$(LIBMEGAZORD_SO_ARTIFACTS_ARCHIVE_BASENAME).zip')
-endif
-endif
 
-make-package-internal: prepare-package make-sourcestamp-file
+PACKAGE_EXTRA_TARGETS = \
+  $(if $(RUN_FIND_DUPES),package-find-dupes) \
+  $(if $(RUN_MOZHARNESS_ZIP),package-mozharness) \
+  $(if $(MOZ_PACKAGE_JSSHELL),package-jsshell) \
+  package-xpt-artifacts \
+  $(NULL)
+
+compress-package: prepare-package
 	@echo 'Compressing...'
 	$(call MAKE_PACKAGE,$(DIST))
 	echo $(PACKAGE) > $(ABS_DIST)/package_name.txt
+
+.PHONY: compress-package package-find-dupes package-mozharness package-jsshell package-xpt-artifacts
+
+make-package-internal: compress-package make-sourcestamp-file $(PACKAGE_EXTRA_TARGETS)
 
 make-package: FORCE
 	$(MAKE) make-package-internal
