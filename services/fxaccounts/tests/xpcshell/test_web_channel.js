@@ -696,8 +696,8 @@ add_task(async function test_helpers_login_same_user_signed_in() {
   );
 });
 
-// Replacing a stored session must clean up its device without resetting the
-// account state.
+// A new session for an existing account is held as pending until its oauth
+// flow completes, leaving the current session and device alone.
 add_task(async function test_helpers_login_same_user_new_session_token() {
   const setSignedInUser = sinon.stub().resolves();
   const updateUserAccountData = sinon.stub().resolves();
@@ -745,15 +745,11 @@ add_task(async function test_helpers_login_same_user_new_session_token() {
     "updateUserAccountData should be called"
   );
   const newAccountData = updateUserAccountData.firstCall.args[0];
-  Assert.equal(newAccountData.sessionToken, "new-session-token");
-  Assert.equal(newAccountData.device, null, "the old device is forgotten");
-  Assert.equal(newAccountData.encryptedSendTabKeys, null);
-
-  Assert.ok(
-    signOut.calledOnceWith("old-session-token"),
-    "the previous session should be destroyed"
-  );
-  sinon.assert.callOrder(updateUserAccountData, signOut);
+  Assert.ok(!("sessionToken" in newAccountData), "the session is unchanged");
+  Assert.equal(newAccountData.pendingSessionToken, "new-session-token");
+  Assert.ok(!("device" in newAccountData), "the device is unchanged");
+  Assert.ok(!("verified" in newAccountData), "verified is unchanged");
+  Assert.ok(!signOut.called, "the current session is kept");
   Assert.ok(!setSignedInUser.called, "setSignedInUser should not be called");
   Assert.ok(
     !helpers._disconnect.called,
@@ -808,8 +804,15 @@ add_task(async function test_helpers_login_same_user_reauth() {
     updateUserAccountData.calledOnce,
     "updateUserAccountData should be called"
   );
+  const newAccountData = updateUserAccountData.firstCall.args[0];
   Assert.ok(
-    !("device" in updateUserAccountData.firstCall.args[0]),
+    !("sessionToken" in newAccountData),
+    "the account still needs reauth until the oauth flow completes"
+  );
+  Assert.equal(newAccountData.pendingSessionToken, "new-session-token");
+  Assert.ok(!("verified" in newAccountData), "verified is unchanged");
+  Assert.ok(
+    !("device" in newAccountData),
     "the existing device should be left alone"
   );
   Assert.ok(!signOut.called, "there's no previous session to destroy");
@@ -937,13 +940,118 @@ add_task(async function test_helpers_persist_requested_services() {
     },
   });
 
-  Assert.equal(accountData.sessionToken, "a-new-session-token");
-  Assert.equal(accountData.device, null);
+  Assert.equal(accountData.sessionToken, "the-first-session-token");
+  Assert.equal(accountData.pendingSessionToken, "a-new-session-token");
   Assert.deepEqual(JSON.parse(accountData.requestedServices), {
     first_only: { x: 10 },
     sync: { important: true },
     new: { name: "opted in" },
   });
+});
+
+add_task(async function test_helpers_login_new_user_is_unverified() {
+  const setSignedInUser = sinon.stub().resolves();
+  const helpers = new FxAccountsWebChannelHelpers({
+    fxAccounts: {
+      _internal: {
+        getUserAccountData: () => Promise.resolve(null),
+        setSignedInUser,
+      },
+      telemetry: { recordConnection() {} },
+    },
+  });
+  await helpers.login({
+    uid: "testuser",
+    email: "testuser@testuser.com",
+    sessionToken: "session-token",
+    verified: true,
+  });
+  const accountData = setSignedInUser.firstCall.args[0];
+  Assert.strictEqual(accountData.verified, false);
+  Assert.equal(accountData.sessionToken, "session-token");
+  Assert.ok(!("pendingSessionToken" in accountData));
+});
+
+add_task(async function test_helpers_login_supersedes_pending_session() {
+  const updateUserAccountData = sinon.stub().resolves();
+  const signOut = sinon.stub().resolves();
+  const helpers = new FxAccountsWebChannelHelpers({
+    fxAccounts: {
+      _internal: {
+        getUserAccountData: () =>
+          Promise.resolve({
+            uid: "testuser",
+            pendingSessionToken: "abandoned-session-token",
+          }),
+        updateUserAccountData,
+        fxAccountsClient: { signOut },
+      },
+      telemetry: { recordConnection() {} },
+    },
+  });
+  await helpers.login({
+    uid: "testuser",
+    email: "testuser@testuser.com",
+    sessionToken: "new-session-token",
+  });
+  Assert.equal(
+    updateUserAccountData.firstCall.args[0].pendingSessionToken,
+    "new-session-token"
+  );
+  Assert.ok(signOut.calledOnceWith("abandoned-session-token"));
+});
+
+async function oauthLoginWithPendingSession(accountState) {
+  const completeOAuthFlow = sinon.stub().resolves({
+    scopedKeys: null,
+    refreshToken: "refresh-token",
+    scope: "profile",
+  });
+  const updateUserAccountData = sinon.stub().resolves();
+  const signOut = sinon.stub().resolves();
+  const helpers = new FxAccountsWebChannelHelpers({
+    fxAccounts: {
+      _internal: {
+        getUserAccountData: () => Promise.resolve(accountState),
+        completeOAuthFlow,
+        mergeAndPersistRefreshToken: sinon.stub().resolves(),
+        setScopedKeys: sinon.spy(),
+        updateUserAccountData,
+        setUserVerified: sinon.stub().resolves(),
+        fxAccountsClient: { signOut },
+      },
+    },
+  });
+  await helpers.oauthLogin({ code: "code", state: "state" });
+  Assert.equal(
+    completeOAuthFlow.firstCall.args[0],
+    "pending-session-token",
+    "the flow is completed with the pending session"
+  );
+  const commit = updateUserAccountData.firstCall.args[0];
+  Assert.equal(commit.sessionToken, "pending-session-token");
+  Assert.strictEqual(commit.pendingSessionToken, null);
+  return { commit, signOut };
+}
+
+add_task(async function test_helpers_oauth_login_commits_replacement_session() {
+  const { commit, signOut } = await oauthLoginWithPendingSession({
+    uid: "uid123",
+    sessionToken: "old-session-token",
+    pendingSessionToken: "pending-session-token",
+  });
+  Assert.strictEqual(commit.device, null, "the old device is forgotten");
+  Assert.strictEqual(commit.encryptedSendTabKeys, null);
+  Assert.ok(signOut.calledOnceWith("old-session-token"));
+});
+
+add_task(async function test_helpers_oauth_login_commits_reauth_session() {
+  const { commit, signOut } = await oauthLoginWithPendingSession({
+    uid: "uid123",
+    pendingSessionToken: "pending-session-token",
+  });
+  Assert.ok(!("device" in commit), "the device is kept");
+  Assert.ok(!signOut.called);
 });
 
 add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
@@ -953,10 +1061,12 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
     email: "user@example.com",
     requestedServices: "",
   };
-  const destroyOAuthToken = sinon.stub().resolves();
-  const completeOAuthFlow = sinon
-    .stub()
-    .resolves({ scopedKeys: null, refreshToken: "refresh-token" });
+  const mergeAndPersistRefreshToken = sinon.stub().resolves();
+  const completeOAuthFlow = sinon.stub().resolves({
+    scopedKeys: null,
+    refreshToken: "refresh-token",
+    scope: "profile",
+  });
   const setScopedKeys = sinon.spy();
   const setUserVerified = sinon.spy();
   const updateUserAccountData = sinon.stub().resolves();
@@ -968,7 +1078,7 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
           return accountState;
         },
         completeOAuthFlow,
-        destroyOAuthToken,
+        mergeAndPersistRefreshToken,
         setScopedKeys,
         updateUserAccountData,
         setUserVerified,
@@ -982,6 +1092,10 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
   Assert.equal(
     Services.prefs.getStringPref(PREF_LAST_FXA_USER_UID),
     CryptoUtils.sha256Base64("uid123")
+  );
+  // The refresh token is persisted (not thrown away) with its granted scope.
+  Assert.ok(
+    mergeAndPersistRefreshToken.calledOnceWith("refresh-token", "profile")
   );
   Assert.ok(setScopedKeys.notCalled);
   Assert.ok(updateUserAccountData.calledOnce);

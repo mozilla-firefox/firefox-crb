@@ -112,6 +112,8 @@ add_storage_task(async function checkNewUser(sm) {
     uid: "uid",
     email: "someone@somewhere.com",
     scopedKeys: { ...MOCK_ACCOUNT_KEYS.scopedKeys },
+    // The refresh token is a plaintext field (like the sessionToken).
+    refreshToken: { token: "a-refresh-token", scopes: ["profile"] },
     device: {
       id: "device id",
     },
@@ -125,6 +127,7 @@ add_storage_task(async function checkNewUser(sm) {
   Assert.equal(accountData.uid, initialAccountData.uid);
   Assert.equal(accountData.email, initialAccountData.email);
   Assert.deepEqual(accountData.scopedKeys, initialAccountData.scopedKeys);
+  Assert.deepEqual(accountData.refreshToken, initialAccountData.refreshToken);
   Assert.deepEqual(accountData.device, initialAccountData.device);
 
   // and it should have been written to storage.
@@ -133,6 +136,14 @@ add_storage_task(async function checkNewUser(sm) {
     sm.plainStorage.data.accountData.email,
     initialAccountData.email
   );
+  // The refresh token lands in plaintext storage, never secure storage.
+  Assert.deepEqual(
+    sm.plainStorage.data.accountData.refreshToken,
+    initialAccountData.refreshToken
+  );
+  if (sm.secureStorage) {
+    Assert.equal(sm.secureStorage.data.accountData.refreshToken, undefined);
+  }
   Assert.deepEqual(
     sm.plainStorage.data.accountData.device,
     initialAccountData.device

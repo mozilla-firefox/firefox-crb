@@ -13,6 +13,9 @@ var { AccountState } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccounts.sys.mjs"
 );
 
+// This suite exercises the refresh-token behavior, which is gated behind a pref.
+Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", true);
+
 function promiseNotification(topic) {
   return new Promise(resolve => {
     let observe = () => {
@@ -81,10 +84,10 @@ function MockFxAccountsClient(activeTokens) {
   this.getDeviceList = function () {
     return Promise.resolve();
   };
-  this.accessTokenWithSessionToken = function (
-    sessionTokenHex,
+  this.accessTokenWithRefreshToken = function (
+    refreshTokenHex,
     clientId,
-    scope,
+    scopes,
     ttl
   ) {
     let token = `token${this.numTokenFetches}`;
@@ -93,7 +96,7 @@ function MockFxAccountsClient(activeTokens) {
     }
     this.numTokenFetches += 1;
     this.activeTokens.add(token);
-    print("accessTokenWithSessionToken returning token", token);
+    print("accessTokenWithRefreshToken returning token", token);
     return Promise.resolve({ access_token: token, ttl });
   };
   this.oauthDestroy = sinon.stub().callsFake((_clientId, token) => {
@@ -147,6 +150,11 @@ async function createMockFxA() {
     email: "foo@example.com",
     uid: "1234@lcip.org",
     sessionToken: "dead",
+    // Seed a refresh token covering the scopes these tests use.
+    refreshToken: {
+      token: "refreshtoken",
+      scopes: ["test-scope", "test-scope-2", "test-ttl"],
+    },
     scopedKeys: {
       [SCOPE_OLD_SYNC]: {
         kid: "key id for sync key",
@@ -211,7 +219,12 @@ add_task(async function testSignOutDestroysTokens() {
   // now sign out - they should be removed.
   await fxa.signOut();
   await signoutComplete;
-  ok(client.oauthDestroy.calledTwice);
+  // Two cached access tokens plus the refresh token are all destroyed.
+  equal(client.oauthDestroy.callCount, 3);
+  ok(
+    client.oauthDestroy.calledWith(sinon.match.any, "refreshtoken"),
+    "the refresh token was revoked on sign out"
+  );
   // No active tokens left.
   equal(client.activeTokens.size, 0);
 });
