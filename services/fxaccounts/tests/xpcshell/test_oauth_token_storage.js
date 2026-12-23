@@ -259,3 +259,25 @@ add_task(async function testCachedTokenExpiry_justOutsideGracePeriod() {
     "Token expiring just outside grace period should be returned"
   );
 });
+
+add_task(async function testRefreshTokenPersistence() {
+  let fxa = await createMockFxA();
+  let cas = fxa._internal.currentAccountState;
+
+  const refreshToken = { token: "a-refresh-token", scopes: ["profile"] };
+  await cas.setRefreshToken(refreshToken);
+  deepEqual(await cas.getRefreshToken(), refreshToken);
+  deepEqual(cas.storageManager.accountData.refreshToken, refreshToken);
+});
+
+add_task(async function testSetRefreshTokenKeepsAccessCache() {
+  let fxa = await createMockFxA();
+  let cas = fxa._internal.currentAccountState;
+
+  cas.setCachedToken(["profile"], { token: "an-access-token" });
+  deepEqual(cas.getCachedToken(["profile"]), { token: "an-access-token" });
+
+  // Access tokens stay valid when the refresh token changes.
+  await cas.setRefreshToken({ token: "a-refresh-token", scopes: ["profile"] });
+  deepEqual(cas.getCachedToken(["profile"]), { token: "an-access-token" });
+});

@@ -107,6 +107,50 @@ add_task(async function test_fxa_sign_with_service_success() {
 });
 
 /**
+ * Tests that the FXA_SIGNIN_FLOW special action completes when the needed
+ * service is enabled after the UIState reaches STATUS_SIGNED_IN, as services
+ * are only enabled once the account is verified.
+ */
+add_task(async function test_fxa_sign_with_service_enabled_after_signed_in() {
+  let sandbox = sinon.createSandbox();
+  registerCleanupFunction(() => {
+    sandbox.restore();
+  });
+
+  await BrowserTestUtils.withNewTab("about:welcome", async browser => {
+    let fxaTabPromise = BrowserTestUtils.waitForNewTab(gBrowser);
+    let resultPromise = SpecialPowers.spawn(browser, [], async () => {
+      return content.wrappedJSObject.AWSendToParent("SPECIAL_ACTION", {
+        type: "FXA_SIGNIN_FLOW",
+        data: {
+          extraParams: {
+            service: "vpn",
+          },
+        },
+      });
+    });
+    let fxaTab = await fxaTabPromise;
+    let fxaTabClosing = BrowserTestUtils.waitForTabClosing(fxaTab);
+
+    sandbox.stub(UIState, "get").returns({
+      status: UIState.STATUS_SIGNED_IN,
+      syncEnabled: false,
+      email: "email@example.com",
+    });
+
+    Services.obs.notifyObservers(null, UIState.ON_UPDATE);
+    Services.obs.notifyObservers(null, ON_SERVICE_ENABLED_NOTIFICATION, "vpn");
+
+    await fxaTabClosing;
+    Assert.ok(true, "FxA tab automatically closed.");
+    let result = await resultPromise;
+    Assert.ok(result, "FXA_SIGNIN_FLOW action's result should be true");
+  });
+
+  sandbox.restore();
+});
+
+/**
  * Tests that the FXA_SIGNIN_FLOW action's data.autoClose parameter can
  * disable the autoclose behavior.
  */

@@ -595,8 +595,10 @@ export const SpecialMessageActions = {
       let { signal } = controller;
 
       // This nsIObserver will listen for the UIState status to change to
-      // STATUS_SIGNED_IN as our definitive signal that FxA sign-in has
-      // completed. It will then resolve the outer Promise to `true`.
+      // STATUS_SIGNED_IN, and for any needed service to be enabled, as our
+      // definitive signal that FxA sign-in has completed. Services are enabled
+      // once the account is verified, so these may arrive in either order. It
+      // will then resolve the outer Promise to `true`.
       let fxaObserver = {
         QueryInterface: ChromeUtils.generateQI([
           Ci.nsIObserver,
@@ -604,26 +606,20 @@ export const SpecialMessageActions = {
         ]),
 
         observe(aSubject, aTopic, aData) {
-          switch (aTopic) {
-            case lazy.UIState.ON_UPDATE: {
-              let state = lazy.UIState.get();
-              if (
-                (!neededService || sawNeededService) &&
-                state.status === lazy.UIState.STATUS_SIGNED_IN
-              ) {
-                // We completed sign-in, so tear down our listener / observer and resolve
-                // didSignIn to true.
-                controller.abort();
-                resolve(true);
-              }
-              break;
-            }
-            case lazy.ON_SERVICE_ENABLED_NOTIFICATION: {
-              if (aData === neededService) {
-                sawNeededService = true;
-              }
-              break;
-            }
+          if (
+            aTopic === lazy.ON_SERVICE_ENABLED_NOTIFICATION &&
+            aData === neededService
+          ) {
+            sawNeededService = true;
+          }
+          if (
+            (!neededService || sawNeededService) &&
+            lazy.UIState.get().status === lazy.UIState.STATUS_SIGNED_IN
+          ) {
+            // We completed sign-in, so tear down our listener / observer and resolve
+            // didSignIn to true.
+            controller.abort();
+            resolve(true);
           }
         },
       };
