@@ -65,8 +65,7 @@
                 ]
               }
             ]
-          },
-          { "name": "temporary", "dir": true }
+          }
         ]
       },
       { "name": "storage.sqlite", "dir": false }

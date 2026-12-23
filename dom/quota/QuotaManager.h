@@ -720,6 +720,11 @@ class QuotaManager final : public BackgroundThreadObject {
 
   void CleanupToBeRemovedDirectory();
 
+  // Removes what is left of the temporary repository, which storage version
+  // 2.5 retired. It is tried on every storage initialization, so that a
+  // failure only postpones the removal.
+  void RemoveRetiredTemporaryRepository();
+
   // Returns a bool indicating whether the directory was newly created.
   Result<bool, nsresult> EnsureOriginDirectory(nsIFile& aDirectory);
 
@@ -973,6 +978,8 @@ class QuotaManager final : public BackgroundThreadObject {
   nsresult UpgradeStorageFrom2_2To2_3(mozIStorageConnection* aConnection);
 
   nsresult UpgradeStorageFrom2_3To2_4(mozIStorageConnection* aConnection);
+
+  nsresult UpgradeStorageFrom2_4To2_5(mozIStorageConnection* aConnection);
 
   nsresult MaybeCreateOrUpgradeStorage(mozIStorageConnection& aConnection);
 

@@ -163,6 +163,7 @@ function* testSteps() {
       persistence: "persistent",
     },
 
+    // The temporary repository is removed during the upgrade.
     {
       oldPath: "storage/temporary/1007+f+app+++system.gaiamobile.org",
     },
@@ -171,41 +172,24 @@ function* testSteps() {
       oldPath: "storage/temporary/1007+t+https+++developer.cdn.mozilla.net",
     },
 
-    // The .metadata file was intentionally appended for this origin directory
-    // to test recovery from unfinished upgrades (some metadata files can be
-    // already upgraded).
+    // The package has an already upgraded .metadata file for this origin
+    // directory.
     {
       oldPath: "storage/temporary/chrome",
-      newPath: "storage/temporary/chrome",
-      metadataUpgraded: true,
-      chrome: true,
-      persistence: "temporary",
     },
 
     {
       oldPath: "storage/temporary/http+++localhost",
-      newPath: "storage/temporary/http+++localhost",
-      url: "http://localhost",
-      persistence: "temporary",
     },
 
-    // The .metadata file was intentionally removed for this origin directory
-    // to test restoring during upgrade.
+    // The package has no .metadata file for this origin directory.
     {
       oldPath: "storage/temporary/http+++localhost+81",
-      newPath: "storage/temporary/http+++localhost+81",
-      metadataRemoved: true,
-      url: "http://localhost:81",
-      persistence: "temporary",
     },
 
-    // The .metadata file was intentionally truncated for this origin directory
-    // to test restoring during upgrade.
+    // The package has a truncated .metadata file for this origin directory.
     {
       oldPath: "storage/temporary/http+++localhost+82",
-      newPath: "storage/temporary/http+++localhost+82",
-      url: "http://localhost:82",
-      persistence: "temporary",
     },
   ];
 
@@ -260,20 +244,16 @@ function* testSteps() {
       let metadataFile = originDir.clone();
       metadataFile.append(metadataFileName);
 
-      if (origin.metadataRemoved) {
-        metadataBuffers.push(new ArrayBuffer(0));
-      } else {
-        File.createFromNsIFile(metadataFile).then(grabArgAndContinueHandler);
-        let file = yield undefined;
+      File.createFromNsIFile(metadataFile).then(grabArgAndContinueHandler);
+      let file = yield undefined;
 
-        let fileReader = new FileReader();
-        fileReader.onload = continueToNextStepSync;
-        fileReader.readAsArrayBuffer(file);
+      let fileReader = new FileReader();
+      fileReader.onload = continueToNextStepSync;
+      fileReader.readAsArrayBuffer(file);
 
-        yield undefined;
+      yield undefined;
 
-        metadataBuffers.push(fileReader.result);
-      }
+      metadataBuffers.push(fileReader.result);
 
       if (origin.newPath != origin.oldPath) {
         originDir = getRelativeFile(origin.newPath);
@@ -297,7 +277,6 @@ function* testSteps() {
   // TODO: Remove this block once temporary storage initialization is able to
   //       ignore unknown directories.
   getRelativeFile("storage/default/invalid+++example.com").remove(false);
-  getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
   info("Checking origin directories");
 
@@ -331,17 +310,10 @@ function* testSteps() {
 
       info("Verifying blobs differ");
 
-      if (origin.metadataUpgraded) {
-        ok(
-          compareBuffers(metadataBuffer, metadataBuffers.shift()),
-          "Metadata doesn't differ"
-        );
-      } else {
-        ok(
-          !compareBuffers(metadataBuffer, metadataBuffers.shift()),
-          "Metadata differ"
-        );
-      }
+      ok(
+        !compareBuffers(metadataBuffer, metadataBuffers.shift()),
+        "Metadata differ"
+      );
     }
   }
 

@@ -8,6 +8,8 @@ loadScript("dom/quota/test/common/system.js");
 function enableStorageTesting() {
   Services.prefs.setBoolPref("dom.quotaManager.testing", true);
   Services.prefs.setBoolPref("dom.simpleDB.enabled", true);
+  // xpcshell can't run the background task that removes directories.
+  Services.prefs.setBoolPref("dom.quotaManager.backgroundTask.enabled", false);
   if (Services.appinfo.OS === "WINNT") {
     Services.prefs.setBoolPref("dom.quotaManager.useDOSDevicePathSyntax", true);
   }
@@ -16,6 +18,7 @@ function enableStorageTesting() {
 function resetStorageTesting() {
   Services.prefs.clearUserPref("dom.quotaManager.testing");
   Services.prefs.clearUserPref("dom.simpleDB.enabled");
+  Services.prefs.clearUserPref("dom.quotaManager.backgroundTask.enabled");
   if (Services.appinfo.OS === "WINNT") {
     Services.prefs.clearUserPref("dom.quotaManager.useDOSDevicePathSyntax");
   }

@@ -262,7 +262,7 @@ const uint32_t kSQLitePageSizeOverride = 4096;
 const uint32_t kMajorStorageVersion = 2;
 
 // Minor storage version. Bump for backwards-compatible changes.
-const uint32_t kMinorStorageVersion = 4;
+const uint32_t kMinorStorageVersion = 5;
 
 // The storage version we store in the SQLite database is a (signed) 32-bit
 // integer. The major version is left-shifted 16 bits so the max value is
@@ -3445,30 +3445,23 @@ nsresult QuotaManager::LoadQuota() {
       RECORD_IN_NIGHTLY(statusKeeper, rv);
     };
 
-    for (const PersistenceType type :
-         kInitializableBestEffortPersistenceTypes) {
-      if (NS_WARN_IF(IsShuttingDown())) {
-        RETURN_STATUS_OR_RESULT(statusKeeper, NS_ERROR_ABORT);
-      }
-
-      QM_TRY(([&]() -> Result<Ok, nsresult> {
-        QM_TRY(MOZ_TO_RESULT(([this, type, &MaybeCollectUnaccessedOrigin] {
-                 const auto innerFunc = [&](const auto&) -> nsresult {
-                   return InitializeRepository(type,
-                                               MaybeCollectUnaccessedOrigin);
-                 };
-
-                 return ExecuteInitialization(
-                     type == PERSISTENCE_TYPE_DEFAULT
-                         ? Initialization::DefaultRepository
-                         : Initialization::TemporaryRepository,
-                     innerFunc);
-               }())),
-               OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
-
-        return Ok{};
-      }()));
+    if (NS_WARN_IF(IsShuttingDown())) {
+      RETURN_STATUS_OR_RESULT(statusKeeper, NS_ERROR_ABORT);
     }
+
+    // The default repository is the only best effort repository with origin
+    // directories to load; private browsing origins never outlive a session.
+    QM_TRY(([&]() -> Result<Ok, nsresult> {
+      QM_TRY(MOZ_TO_RESULT(ExecuteInitialization(
+                 Initialization::DefaultRepository,
+                 [&](const auto&) -> nsresult {
+                   return InitializeRepository(PERSISTENCE_TYPE_DEFAULT,
+                                               MaybeCollectUnaccessedOrigin);
+                 })),
+             OK_IN_NIGHTLY_PROPAGATE_IN_OTHERS, statusKeeperFunc);
+
+      return Ok{};
+    }()));
 
 #ifdef NIGHTLY_BUILD
     if (NS_FAILED(statusKeeper)) {
@@ -5773,6 +5766,44 @@ nsresult QuotaManager::UpgradeStorageFrom2_3To2_4(
                                innerFunc);
 }
 
+nsresult QuotaManager::UpgradeStorageFrom2_4To2_5(
+    mozIStorageConnection* aConnection) {
+  AssertIsOnIOThread();
+  MOZ_ASSERT(aConnection);
+
+  const auto innerFunc = [&aConnection](const auto&) -> nsresult {
+#ifdef DEBUG
+    {
+      QM_TRY_INSPECT(
+          const int32_t& storageVersion,
+          MOZ_TO_RESULT_INVOKE_MEMBER(aConnection, GetSchemaVersion));
+
+      MOZ_ASSERT(storageVersion == MakeStorageVersion(2, 4));
+    }
+#endif
+
+    // Nothing can store or read data in the temporary repository anymore.
+    // Its directory is removed by RemoveRetiredTemporaryRepository.
+    QM_TRY_INSPECT(
+        const bool& hasOriginTable,
+        MOZ_TO_RESULT_INVOKE_MEMBER(aConnection, TableExists, "origin"_ns));
+
+    if (hasOriginTable) {
+      QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
+          nsPrintfCString("DELETE FROM origin WHERE repository_id = %d;",
+                          PERSISTENCE_TYPE_TEMPORARY))));
+    }
+
+    QM_TRY(
+        MOZ_TO_RESULT(aConnection->SetSchemaVersion(MakeStorageVersion(2, 5))));
+
+    return NS_OK;
+  };
+
+  return ExecuteInitialization(Initialization::UpgradeStorageFrom2_4To2_5,
+                               innerFunc);
+}
+
 nsresult QuotaManager::MaybeRemoveLocalStorageDataAndArchive(
     nsIFile& aLsArchiveFile) {
   AssertIsOnIOThread();
@@ -6242,7 +6273,7 @@ nsresult QuotaManager::MaybeCreateOrUpgradeStorage(
                            "VALUES (0)"))));
     } else {
       // This logic needs to change next time we change the storage!
-      static_assert(kStorageVersion == int32_t((2 << 16) + 4),
+      static_assert(kStorageVersion == int32_t((2 << 16) + 5),
                     "Upgrade function needed due to storage version increase.");
 
       while (storageVersion != kStorageVersion) {
@@ -6259,6 +6290,8 @@ nsresult QuotaManager::MaybeCreateOrUpgradeStorage(
         } else if (storageVersion == MakeStorageVersion(2, 3)) {
           QM_TRY(MOZ_TO_RESULT(UpgradeStorageFrom2_3To2_4(&aConnection)));
           vacuum = true;
+        } else if (storageVersion == MakeStorageVersion(2, 4)) {
+          QM_TRY(MOZ_TO_RESULT(UpgradeStorageFrom2_4To2_5(&aConnection)));
         } else {
           QM_FAIL(NS_ERROR_FAILURE, []() {
             NS_WARNING(
@@ -6597,6 +6630,8 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
 
     // Check to make sure that the storage version is correct.
     QM_TRY(MOZ_TO_RESULT(MaybeCreateOrUpgradeStorage(*connection)));
+
+    RemoveRetiredTemporaryRepository();
 
     QM_TRY(MaybeRemoveLocalStorageArchiveTmpFile());
 
@@ -9122,6 +9157,46 @@ void QuotaManager::ShutdownStorageInternal() {
   }
 
   mInitializationInfo.ResetFirstInitializationAttempts();
+}
+
+void QuotaManager::RemoveRetiredTemporaryRepository() {
+  AssertIsOnIOThread();
+
+  QM_TRY_INSPECT(const auto& directory,
+                 QM_NewLocalFile(GetStoragePath(PERSISTENCE_TYPE_TEMPORARY)),
+                 QM_VOID);
+
+  QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*directory),
+                 QM_VOID);
+  if (dirEntryKind == nsIFileKind::DoesNotExist) {
+    return;
+  }
+
+  QM_TRY(ArtificialFailure(nsIQuotaArtificialFailure::
+                               CATEGORY_REMOVE_RETIRED_TEMPORARY_REPOSITORY),
+         QM_VOID);
+
+#ifdef MOZ_BACKGROUNDTASKS
+  if (StaticPrefs::dom_quotaManager_backgroundTask_enabled()) {
+    // The repository can be large. A detached process removes what is in the
+    // to-be-removed directory, so neither storage initialization nor shutdown
+    // has to wait for it.
+    QM_TRY_INSPECT(const auto& toBeRemovedStorageDir,
+                   QM_NewLocalFile(*mToBeRemovedStoragePath), QM_VOID);
+
+    QM_TRY_INSPECT(const bool& created, EnsureDirectory(*toBeRemovedStorageDir),
+                   QM_VOID);
+
+    (void)created;
+
+    QM_WARNONLY_TRY(MOZ_TO_RESULT(directory->MoveTo(
+        toBeRemovedStorageDir, NSID_TrimBracketsUTF16(nsID::GenerateUUID()))));
+
+    return;
+  }
+#endif
+
+  QM_WARNONLY_TRY(MOZ_TO_RESULT(directory->Remove(/* aRecursive */ true)));
 }
 
 void QuotaManager::CleanupToBeRemovedDirectory() {

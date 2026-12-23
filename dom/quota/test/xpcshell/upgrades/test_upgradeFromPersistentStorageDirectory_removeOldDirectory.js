@@ -59,7 +59,6 @@ async function testUpgradeFromPersistentStorageDirectory_removeOldDirectory() {
   //       usage is able to ignore unknown directories.
   getRelativeFile("storage/default/invalid+++example.com").remove(false);
   getRelativeFile("storage/permanent/invalid+++example.com").remove(false);
-  getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
   info("Checking directories");
 

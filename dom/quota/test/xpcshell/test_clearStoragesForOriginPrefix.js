@@ -29,11 +29,6 @@ async function testSteps() {
       persistence: "persistent",
       key: "afterClearByOriginPrefix_persistent",
     },
-    {
-      origin: "http://example.com",
-      persistence: "temporary",
-      key: "afterClearByOriginPrefix_temporary",
-    },
   ];
 
   for (const item of testData) {
@@ -58,7 +53,6 @@ async function testSteps() {
     //       directories.
     getRelativeFile("storage/default/invalid+++example.com").remove(false);
     getRelativeFile("storage/permanent/invalid+++example.com").remove(false);
-    getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
     info("Clearing by origin prefix");
 

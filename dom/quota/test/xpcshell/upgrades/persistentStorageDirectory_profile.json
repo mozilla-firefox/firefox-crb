@@ -289,53 +289,6 @@
             ]
           },
           {
-            "name": "temporary",
-            "dir": true,
-            "entries": [
-              {
-                "name": "http+++localhost",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              },
-              {
-                "name": "http+++localhost+82",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              },
-              {
-                "todo": "This shouldn't exist, it regressed after accidental changes done in bug 1320404",
-                "name": "https+++developer.cdn.mozilla.net",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              },
-              {
-                "name": "chrome",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              },
-              {
-                "name": "http+++localhost+81",
-                "dir": true,
-                "entries": [
-                  { "name": ".metadata", "dir": false },
-                  { "name": ".metadata-v2", "dir": false }
-                ]
-              }
-            ]
-          },
-          {
             "name": "permanent",
             "dir": true,
             "entries": [
