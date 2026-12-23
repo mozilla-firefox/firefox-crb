@@ -3278,6 +3278,12 @@ nsresult QuotaManager::LoadQuota() {
           return Ok{};
         }));
 
+    // aDirtyOrigins also holds clean rows that need a rescan for other reasons.
+    glean::quotamanager_initialize_temporarystorage::dirty_origins
+        .AccumulateSingleSample(
+            std::count_if(aDirtyOrigins.cbegin(), aDirtyOrigins.cend(),
+                          [](const auto& aOrigin) { return aOrigin.mDirty; }));
+
     return NS_OK;
   };
 
@@ -3498,6 +3504,29 @@ void QuotaManager::UnloadQuota() {
   UninitializeFlushTimer();
 
   auto autoRemoveQuota = MakeScopeExit([&] { RemoveQuota(); });
+
+  {
+    uint64_t dirtyOrigins = 0;
+
+    MutexAutoLock lock(mQuotaMutex);
+
+    for (const auto& pair : mGroupInfoPairs.Values()) {
+      for (const PersistenceType type : kBestEffortPersistenceTypes) {
+        if (RefPtr<GroupInfo> groupInfo = pair->LockedGetGroupInfo(type)) {
+          for (const auto& originInfo : groupInfo->mOriginInfos) {
+            if (originInfo->LockedDirty() &&
+                originInfo->LockedDirectoryExists() &&
+                !originInfo->mIsPrivate) {
+              ++dirtyOrigins;
+            }
+          }
+        }
+      }
+    }
+
+    glean::quotamanager_shutdown::dirty_origins.AccumulateSingleSample(
+        dirtyOrigins);
+  }
 
   // Group cache-DB upserts (OriginUpserter::Refresh, also reached through
   // SettleDirectoryMetadata2) into common transactions, to prevent each loop

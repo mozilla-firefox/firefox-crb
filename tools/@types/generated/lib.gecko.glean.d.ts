@@ -5247,11 +5247,13 @@ interface GleanImpl {
   }
 
   quotamanagerInitializeTemporarystorage: {
+    dirtyOrigins: GleanCustomDistribution;
     nonPersistedZeroUsageOrigins: GleanCustomDistribution;
     totalTimeExcludingSuspend: GleanTimingDistribution;
   }
 
   quotamanagerShutdown: {
+    dirtyOrigins: GleanCustomDistribution;
     totalTimeExcludingSuspend: GleanTimingDistribution;
   }
 

@@ -293,6 +293,36 @@ quotamanager.initialize.temporarystorage:
       - jan.varga@gmail.com
       - storage-telemetry@mozilla.com
     expires: never
+  dirty_origins:
+    type: custom_distribution
+    description: >
+      Logs the number of origins whose saved metadata is marked as dirty when
+      temporary storage is initialized from the storage database. A dirty
+      origin was modified after its metadata was last saved, for example
+      because the previous session ended without a clean shutdown, and its usage
+      must be recomputed from the files on disk. A sample of zero is recorded
+      when no origin is dirty. Nothing is recorded when the storage database
+      can't be used and all origins are scanned.
+      This data helps to evaluate how effectively
+      dom.quotaManager.originWriteQuiescentThresholdMs,
+      dom.quotaManager.originMetadataFlushCheckIntervalMs and
+      dom.quotaManager.maxOriginsToSaveInOneBatch limit the recovery work
+      during startup.
+    range_min: 0
+    range_max: 65535
+    bucket_count: 50
+    histogram_type: exponential
+    unit: integer
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109214
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109214
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - jjalkanen@mozilla.com
+      - storage-telemetry@mozilla.com
+    expires: never
 quotamanager.shutdown:
   total_time_excluding_suspend:
     type: timing_distribution
@@ -319,6 +349,35 @@ quotamanager.shutdown:
       - technical
     notification_emails:
       - jan.varga@gmail.com
+      - storage-telemetry@mozilla.com
+    expires: never
+  dirty_origins:
+    type: custom_distribution
+    description: >
+      Logs the number of origins whose metadata in memory is ahead of the
+      metadata saved on disk when QuotaManager starts to unload quota
+      information, before any of them is saved. Origins that are still being
+      written to are included. Private browsing origins and origins without a
+      directory on disk are not included. A sample of zero is recorded when no
+      origin is dirty. A sample is recorded each time initialized temporary
+      storage is shut down, which also happens outside of browser shutdown, for
+      example when all storage is cleared.
+      This data helps to evaluate how much work the periodic flush leaves for
+      shutdown and to choose a value for
+      dom.quotaManager.maxOriginsToSaveInOneBatch.
+    range_min: 0
+    range_max: 65535
+    bucket_count: 50
+    histogram_type: exponential
+    unit: integer
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109214
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109214
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - jjalkanen@mozilla.com
       - storage-telemetry@mozilla.com
     expires: never
 
