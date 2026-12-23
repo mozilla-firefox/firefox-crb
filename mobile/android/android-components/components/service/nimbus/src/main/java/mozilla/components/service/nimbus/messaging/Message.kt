@@ -46,6 +46,9 @@ data class Message(
     val surface: MessageSurfaceId
         get() = data.surface
 
+    val blockOnDismiss: Boolean
+        get() = data.blockOnDismiss
+
     val isExpired: Boolean
         get() = metadata.displayCount >= style.maxDisplayCount
 

@@ -86,7 +86,9 @@ class MessagingMiddleware(
         id: String,
     ) {
         val message = findMessage(store, id) ?: return
-        store.dispatch(UpdateMessages(removeMessage(store, id)))
+        if (message.blockOnDismiss) {
+            store.dispatch(UpdateMessages(removeMessage(store, id)))
+        }
         consumeMessageToShowIfNeeded(store, id)
         coroutineScope.launch {
             controller.onMessageDismissed(message)
