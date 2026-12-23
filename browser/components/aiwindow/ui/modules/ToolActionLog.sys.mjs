@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { GUARD_ACTION } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { RUN_SEARCH } from "moz-src:///browser/components/aiwindow/models/search/RunSearch.sys.mjs";
 import { SearchTheWebTool } from "moz-src:///browser/components/aiwindow/models/tools/SearchTheWebTool.sys.mjs";
 import { ToolBroker } from "moz-src:///browser/components/aiwindow/models/tools/ToolBroker.sys.mjs";
@@ -11,6 +12,15 @@ import { ToolBroker } from "moz-src:///browser/components/aiwindow/models/tools/
  */
 
 export const ACTION_LOG_UI_TYPE = "action-log";
+
+const GUARD_LABELS = new Map([
+  ["clear", "action-log-injection-clear"],
+  ["blocked", "action-log-injection-blocked"],
+  ["rejected", "action-log-injection-rejected"],
+  ["unavailable", "action-log-injection-unavailable"],
+  ["canceled", "action-log-injection-canceled"],
+  ["skipped", "action-log-injection-skipped"],
+]);
 
 const EMPTY_ROWS = Object.freeze([]);
 
@@ -29,6 +39,16 @@ const EMPTY_ROWS = Object.freeze([]);
  * @type {Map<string, ActionLogConfig>}
  */
 const TOOL_ACTION_LOG_CONFIG = new Map([
+  [
+    GUARD_ACTION,
+    {
+      label: body => ({
+        l10nId:
+          GUARD_LABELS.get(body?.status) ?? "action-log-injection-checking",
+      }),
+      pendingLabel: { l10nId: "action-log-injection-checking" },
+    },
+  ],
   [
     RUN_SEARCH,
     {
@@ -126,6 +146,9 @@ export function buildActionLogRow(toolName, label, body, args, link) {
   ) {
     row.detailL10nId = "action-log-query-detail";
     row.detailL10nArgs = { query: args.query };
+  } else if (toolName === GUARD_ACTION && args?.address) {
+    row.detailL10nId = "action-log-injection-page-detail";
+    row.detailL10nArgs = { pageNumber: args.pageNumber, address: args.address };
   }
 
   if (link?.href) {
