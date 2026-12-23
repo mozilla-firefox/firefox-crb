@@ -361,7 +361,7 @@ add_task(async function test_cookie_allow_session() {
       URI("https://allowsession.example.com"),
       "cookie"
     ),
-    Ci.nsICookiePermission.ACCESS_SESSION
+    Ci.nsICookiePermission.ACCESS_ALLOW
   );
   equal(
     PermissionTestUtils.testPermission(

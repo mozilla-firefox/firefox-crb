@@ -983,7 +983,7 @@ export var Policies = {
             lazy.addPolicyPermission(
               origin,
               "cookie",
-              Ci.nsICookiePermission.ACCESS_SESSION
+              Ci.nsICookiePermission.ACCESS_ALLOW
             );
             lazy.addPolicyPermission(
               origin,
