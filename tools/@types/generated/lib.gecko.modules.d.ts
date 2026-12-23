@@ -349,6 +349,7 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/ui/actors/AIChatContentChild.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/actors/AIChatContentChild.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/actors/AITabParent.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/actors/AITabParent.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs"),
+  "moz-src:///browser/components/aiwindow/ui/modules/AITabChromeResolver.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/AITabChromeResolver.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs"),
   "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs"),
