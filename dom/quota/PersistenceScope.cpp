@@ -17,8 +17,7 @@ bool MatchesPersistentPersistenceScope(
 bool MatchesBestEffortPersistenceScope(
     const PersistenceScope& aPersistenceScope) {
   static PersistenceScope scope(PersistenceScope::CreateFromSet(
-      PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT,
-      PERSISTENCE_TYPE_PRIVATE));
+      PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE));
 
   return aPersistenceScope.Matches(scope);
 }

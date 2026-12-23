@@ -9,8 +9,6 @@ namespace mozilla::dom::quota {
 RefPtr<GroupInfo>& GroupInfoPair::GetGroupInfoForPersistenceType(
     PersistenceType aPersistenceType) {
   switch (aPersistenceType) {
-    case PERSISTENCE_TYPE_TEMPORARY:
-      return mTemporaryStorageGroupInfo;
     case PERSISTENCE_TYPE_DEFAULT:
       return mDefaultStorageGroupInfo;
     case PERSISTENCE_TYPE_PRIVATE:

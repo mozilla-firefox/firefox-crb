@@ -59,8 +59,7 @@ class GroupInfoPair {
   bool LockedHasGroupInfos() {
     AssertCurrentThreadOwnsQuotaMutex();
 
-    return mTemporaryStorageGroupInfo || mDefaultStorageGroupInfo ||
-           mPrivateStorageGroupInfo;
+    return mDefaultStorageGroupInfo || mPrivateStorageGroupInfo;
   }
 
   template <typename Iterator, typename Pred>
@@ -84,7 +83,6 @@ class GroupInfoPair {
 
   const nsCString mSuffix;
   const nsCString mGroup;
-  RefPtr<GroupInfo> mTemporaryStorageGroupInfo;
   RefPtr<GroupInfo> mDefaultStorageGroupInfo;
   RefPtr<GroupInfo> mPrivateStorageGroupInfo;
 };
