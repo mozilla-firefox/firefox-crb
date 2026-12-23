@@ -31,6 +31,7 @@ import {
   MODEL_FEATURES,
   parseAndExtractJSON,
 } from "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs";
+import { PromptInjectionGuard } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { ExaSearchProvider } from "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs";
@@ -344,7 +345,12 @@ function buildUserMessage({ query, context, nowISO, results }) {
   if (context && context.trim()) {
     lines.push(`Context: ${context}`);
   }
-  lines.push("", "Search results:");
+  lines.push("", "Search results:", formatSearchResults(results));
+  return lines.join("\n");
+}
+
+function formatSearchResults(results) {
+  const lines = [];
   results.forEach((result, index) => {
     const id = resultIdFor(index);
     const title = sanitizeUntrustedContent(result.title || "");
@@ -640,7 +646,7 @@ export async function runSearchTheWeb(toolParams, conversation, signal, mode) {
   let result;
   switch (selectSearchTheWebPath()) {
     case SEARCH_THE_WEB_PATH.FAST:
-      result = await runFastSearch(toolParams, conversation, mode);
+      result = await runFastSearch(toolParams, conversation, mode, signal);
       break;
     default:
       result = await runGroundedSearch(toolParams, conversation, signal);
@@ -699,9 +705,10 @@ function recordFastSearchTelemetry({
  * @param {ChatConversation} conversation - Originating conversation; owns the
  *   anonymous-fetch ledger and security state a follow-up page read depends on.
  * @param {string} [mode] - Surface the tool ran on, for telemetry.
+ * @param {AbortSignal} [signal] - Cancels the snippet check.
  * @returns {Promise<FastSearchWorkflowResult|SearchHandoffResult>}
  */
-async function runFastSearch(toolParams, conversation, mode) {
+async function runFastSearch(toolParams, conversation, mode, signal) {
   /** @type {FastSearchStats} */
   const stats = {
     retrieval: 0,
@@ -714,8 +721,9 @@ async function runFastSearch(toolParams, conversation, mode) {
     error: "",
   };
   const flowStart = ChromeUtils.now();
+  let outcome;
   try {
-    return await runFastSearchFlow(toolParams, conversation, stats);
+    outcome = await runFastSearchFlow(toolParams, conversation, stats);
   } catch (e) {
     // The flow returns its failures, so reaching here is a bug in it. Mark it
     // rather than let the event record a zero-result success.
@@ -731,6 +739,21 @@ async function runFastSearch(toolParams, conversation, mode) {
       totalDuration: ChromeUtils.now() - flowStart,
     });
   }
+
+  const { citations, ...result } = outcome;
+  if (result.results?.length) {
+    await PromptInjectionGuard.check(
+      conversation,
+      result.results.map(item => JSON.stringify(item)),
+      signal
+    );
+    const urls = citations.map(item => item.url);
+    // Publish links only after the snippets pass the guard or the check is unavailable.
+    conversation.addSeenUrls(urls);
+    conversation.addSerpUrlsForAnonymousFetch(urls);
+    conversation.addCitations(citations);
+  }
+  return result;
 }
 
 /**
@@ -739,7 +762,7 @@ async function runFastSearch(toolParams, conversation, mode) {
  * @param {object} toolParams
  * @param {ChatConversation} conversation
  * @param {FastSearchStats} stats - Mutated in place as the flow progresses.
- * @returns {Promise<FastSearchWorkflowResult|SearchHandoffResult>}
+ * @returns {Promise<(FastSearchWorkflowResult|SearchHandoffResult) & {citations?: Array<{url: string, title?: string}>}>}
  */
 async function runFastSearchFlow(toolParams, conversation, stats) {
   const query = toolParams?.query;
@@ -788,21 +811,6 @@ async function runFastSearchFlow(toolParams, conversation, stats) {
     }
     stats.returned = kept.length;
 
-    const urls = kept.map(item => item.url);
-
-    // Record the results as seen and add them to the anonymous-fetch ledger so a
-    // follow-up get_page_content is allowed.
-    conversation.addSeenUrls(urls);
-    conversation.addSerpUrlsForAnonymousFetch(urls);
-
-    // The snippets are excerpts of these pages, so they ground the answer the
-    // same way a full page read does on the grounded path.
-    conversation.addCitations(
-      kept.map(item =>
-        item.title ? { url: item.url, title: item.title } : { url: item.url }
-      )
-    );
-
     const results = kept.map(item => {
       const snippet = normalizeAndTruncateText(item.snippet);
       stats.snippetChars += snippet.text.length;
@@ -821,6 +829,9 @@ async function runFastSearchFlow(toolParams, conversation, stats) {
 
     return {
       results,
+      citations: kept.map(({ url, title }) =>
+        title ? { url, title } : { url }
+      ),
       requiresSearchHandoff: false,
     };
   } finally {
@@ -877,6 +888,12 @@ async function runGroundedSearch(toolParams, conversation, signal) {
     return failure([], [], "no search results");
   }
 
+  await PromptInjectionGuard.check(
+    conversation,
+    [formatSearchResults(results)],
+    signal
+  );
+
   // Record all results as seen and add them to the anonymous-fetch ledger. The
   // per-turn read limit (MAX_PAGES) caps how many are actually read.
   conversation.addSeenUrls(searchedUrls);
@@ -885,9 +902,10 @@ async function runGroundedSearch(toolParams, conversation, signal) {
   const fetchableSet = new Set(searchedUrls);
   const readUrls = [];
   const readSet = new Set();
+  let remaining = MAX_PAGES;
 
   const readPage = async requestedUrls => {
-    const remaining = MAX_PAGES - readUrls.length;
+    const guardEnabled = PromptInjectionGuard.enabled;
     if (remaining <= 0) {
       return ["Page read limit reached. Answer using what you have gathered."];
     }
@@ -899,16 +917,24 @@ async function runGroundedSearch(toolParams, conversation, signal) {
         "No further readable pages are available. Answer using what you have gathered.",
       ];
     }
-    fresh.forEach(url => {
-      readSet.add(url);
-      readUrls.push(url);
-    });
+    remaining -= fresh.length;
+    fresh.forEach(url => readSet.add(url));
 
     const readTimeoutMs = Services.prefs.getIntPref(
       READ_TIMEOUT_PREF,
       READ_TIMEOUT_DEFAULT_MS
     );
 
+    if (guardEnabled) {
+      const pages = await GetPageContent.getPageContent(
+        { url_list: fresh, signal, readTimeoutMs },
+        conversation
+      );
+      readUrls.push(...fresh.filter((_url, index) => !pages[index].blocked));
+      return pages.map(page => page.content);
+    }
+
+    readUrls.push(...fresh);
     // Reads pages individually (but async) with timeouts as specified so that a
     // single read failure doesn't kill the whole batch
     const readOne = async url => {
