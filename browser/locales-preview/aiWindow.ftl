@@ -832,3 +832,6 @@ action-log-injection-blocked = Blocked content that may contain hidden instructi
 action-log-injection-rejected = Blocked content the prompt injection checker couldn’t process
 prompt-injection-rejected = I stopped because the prompt injection checker couldn’t process this content.
 prompt-injection-stopped = I stopped because the content may contain instructions that could interfere with your request.
+
+# Shown in the recent chats menus until a conversation has a title.
+aiwindow-untitled-chat = Untitled chat

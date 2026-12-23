@@ -2447,6 +2447,7 @@ export const GenAI = {
           text,
           submitType: "shortcuts",
           untrustedInput: true,
+          untrustedText: context.contentType == "page" ? "" : content,
           privateData: true,
         });
       }

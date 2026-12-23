@@ -32,6 +32,8 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 const lazy = XPCOMUtils.declareLazy({
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  PromptInjectionBlocked:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
   GetPageContentTool:
     "moz-src:///browser/components/aiwindow/models/tools/GetPageContentTool.sys.mjs",
@@ -2568,6 +2570,7 @@ export class AIWindow extends MozLitElement {
    *   from (tab_list, tab_group or fxms), for telemetry.
    * @param {boolean} [options.untrustedInput=false] - Whether `text` includes
    *   untrusted content, e.g. text selected on a web page.
+   * @param {string} [options.untrustedText] - Web content without the user’s instructions.
    * @param {boolean} [options.privateData=false] - Whether `text` includes
    *   private data, e.g. content from the user's tabs.
    */
@@ -2584,6 +2587,7 @@ export class AIWindow extends MozLitElement {
     assistantToolUIData,
     aitabSource = null,
     untrustedInput = false,
+    untrustedText,
     privateData = false,
   }) {
     const trimmed = String(text ?? "").trim();
@@ -2633,6 +2637,7 @@ export class AIWindow extends MozLitElement {
       ...this.#createUserRoleOpts(contextMentions),
       pageUrl: contextPageUrl,
       ensureAssistantResponse: skipPromptGeneration,
+      untrustedText: untrustedInput ? (untrustedText ?? trimmed) : undefined,
       skipSystemPromptRefresh,
       assistantToolUIData,
     });
@@ -3137,16 +3142,21 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
-    const startTime = ChromeUtils.now();
-
     const firstUserMessage = this.#conversation.messages.find(
-      m => m.role === lazy.MESSAGE_ROLE.USER
+      m =>
+        m.role === lazy.MESSAGE_ROLE.USER &&
+        !m.content.withheld &&
+        m.content.body?.trim()
     );
+    if (!firstUserMessage) {
+      return;
+    }
 
+    const startTime = ChromeUtils.now();
     this.#conversation.titlePromise = lazy.generateChatTitle(
-      firstUserMessage?.content?.body,
+      firstUserMessage.content.body,
       {
-        url: firstUserMessage?.pageUrl?.href || "",
+        url: firstUserMessage.pageUrl?.href || "",
         title: this.#conversation.pageMeta?.title || "",
         description: this.#conversation.pageMeta?.description || "",
       },
@@ -3240,6 +3250,7 @@ export class AIWindow extends MozLitElement {
    * writes into. Used when the user turn is already present in the
    * conversation (e.g. resume-activity starters), so generatePrompt is not
    * called to create it.
+   * @param {string} [options.untrustedText] - Check before sending the user turn.
    * @param {boolean} [options.skipSystemPromptRefresh=false] - When true,
    * skip reloading the system prompt for this call. Used when a caller has
    * just built a bespoke system prompt (e.g. resume-activity starters) that
@@ -3256,6 +3267,7 @@ export class AIWindow extends MozLitElement {
       pageUrl,
       isRetry = false,
       ensureAssistantResponse = false,
+      untrustedText,
       skipSystemPromptRefresh = false,
       assistantToolUIData,
       ...userOpts
@@ -3335,7 +3347,8 @@ export class AIWindow extends MozLitElement {
           inputText,
           pageUrl,
           userOpts,
-          skipUserDispatch
+          skipUserDispatch,
+          { untrustedText, signal }
         );
 
         assistantMessage = conversation.addAssistantMessage("text", "");
@@ -3455,6 +3468,13 @@ export class AIWindow extends MozLitElement {
         { isRetry }
       );
     } catch (e) {
+      if (!signal.aborted && e instanceof lazy.PromptInjectionBlocked) {
+        conversation.addAssistantWithL10nMessage(e.l10nId);
+        await lazy.AIWindow.chatStore
+          ?.updateConversation(conversation)
+          .catch(() => {});
+        return;
+      }
       if (!signal.aborted) {
         this.showSearchingIndicator(false, null);
         this.#handleError(
@@ -3836,6 +3856,12 @@ export class AIWindow extends MozLitElement {
    */
   #dispatchMessageToActor(actor, message, replyTextUpdateInfo) {
     const newMessage = { ...message };
+    if (message.content?.withheldBody) {
+      newMessage.content = {
+        ...message.content,
+        body: message.content.withheldBody,
+      };
+    }
     const replyTextGapTracking = this.#replyTextGapTracking;
 
     if (
@@ -4568,8 +4594,14 @@ export class AIWindow extends MozLitElement {
       const messagesToDelete = await this.#conversation.retryMessage(userMsg);
       await lazy.AIWindow.chatStore.deleteMessages(messagesToDelete);
       await this.#updateConversation();
-      await this.#fetchAIResponse(userMsg.content.body, {
+      const { withheldBody, body, selectionLength, withheld } = userMsg.content;
+      const retryPrompt = withheldBody ?? body;
+      await this.#fetchAIResponse(retryPrompt, {
         skipUserDispatch: true,
+        untrustedText:
+          selectionLength || withheld
+            ? retryPrompt.slice(-(selectionLength ?? 0))
+            : undefined,
         memoriesEnabled:
           withMemories ?? this.#memoriesToggled ?? this.#memoriesIconShown,
         contextMentions: userMsg.content.contextMentions,
