@@ -396,6 +396,11 @@ void Navigation::UpdateEntriesForSameDocumentNavigation(
   switch (aNavigationType) {
     case NavigationType::Traverse:
       MOZ_LOG(gNavigationAPILog, LogLevel::Debug, ("Traverse navigation"));
+      if (!FindNavigationHistoryEntry(*aDestinationSHE)) {
+        // The entry was disposed while the traversal was in progress.
+        AbortTraversalIfTargetDisposed();
+        return;
+      }
       SetCurrentEntryIndex(aDestinationSHE);
       MOZ_ASSERT(mCurrentEntryIndex);
       break;
@@ -487,18 +492,35 @@ void Navigation::TruncateForwardEntries(uint32_t aNewLength) {
   disposedEntries.AppendElements(Span(mEntries).From(aNewLength));
   mEntries.TruncateLength(aNewLength);
 
+  // A navigation in another frame can remove the target of an ongoing traversal
+  // in this frame. If the traversal is not intercepted, it still commits, so
+  // keep the target.
+  // See https://github.com/whatwg/html/issues/12961
+  if (mOngoingNavigateEvent && mOngoingNavigateEvent->InterceptionState() ==
+                                   NavigateEvent::InterceptionState::None) {
+    RefPtr destination = mOngoingNavigateEvent->Destination();
+    RefPtr<NavigationHistoryEntry> target = destination->GetEntry();
+    if (target && disposedEntries.RemoveElement(target)) {
+      target->SetIndex(aNewLength);
+      mEntries.AppendElement(target);
+    }
+  }
+
   for (auto& entry : disposedEntries) {
     entry->ResetIndexForDisposal();
   }
 
   NS_DispatchToMainThread(NS_NewRunnableFunction(
       "Navigation::TruncateForwardEntries",
-      [oldEntries =
-           std::move(disposedEntries)]() MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA {
-        for (const RefPtr<NavigationHistoryEntry>& disposedNHE : oldEntries) {
-          MOZ_KnownLive(disposedNHE)->FireDisposeEvent();
-        }
-      }));
+      [self = RefPtr{this}, oldEntries = std::move(disposedEntries)]()
+          MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA {
+            for (const RefPtr<NavigationHistoryEntry>& disposedNHE :
+                 oldEntries) {
+              MOZ_KnownLive(disposedNHE)->FireDisposeEvent();
+            }
+            // See https://github.com/whatwg/html/pull/12368.
+            self->AbortTraversalIfTargetDisposed();
+          }));
 }
 
 static bool Equals(nsIURI* aURI, nsIURI* aOtherURI) {
@@ -622,6 +644,13 @@ struct NavigationWaitForAllScope final : public nsISupports,
     }
     // 2. Let navigable be event's relevant global object's navigable.
     RefPtr<nsDocShell> docShell = nsDocShell::Cast(document->GetDocShell());
+
+    // Nothing is committed yet. If the target entry was disposed while the
+    // precommit handlers ran, abort. Step 4 then returns.
+    // See https://github.com/whatwg/html/pull/12368.
+    RefPtr navigation = mNavigation;
+    navigation->AbortTraversalIfTargetDisposed();
+
     // 4. If event's abort controller's signal is aborted, then return.
     if (AbortSignal* signal = mEvent->Signal(); signal->Aborted()) {
       return;
@@ -695,7 +724,6 @@ struct NavigationWaitForAllScope final : public nsISupports,
           // given navigation, navigable's active session history entry, and
           // "reload".
           if (docShell) {
-            RefPtr navigation = mNavigation;
             navigation->UpdateEntriesForSameDocumentNavigation(
                 docShell->GetActiveSessionHistoryInfo(),
                 mEvent->NavigationType());
@@ -1994,6 +2022,24 @@ void Navigation::SetCurrentEntryIndex(const SessionHistoryInfo* aTargetInfo) {
   }
 
   LOG_FMTW("Session history entry did not exist");
+}
+
+void Navigation::AbortTraversalIfTargetDisposed() {
+  if (!mOngoingNavigateEvent || mOngoingNavigateEvent->InterceptionState() ==
+                                    NavigateEvent::InterceptionState::None) {
+    return;
+  }
+
+  // Only a traversal has a destination entry.
+  RefPtr destination = mOngoingNavigateEvent->Destination();
+  NavigationHistoryEntry* entry = destination->GetEntry();
+  if (!entry || mEntries.Contains(entry)) {
+    return;
+  }
+
+  if (AutoJSAPI jsapi; !NS_WARN_IF(!jsapi.Init(GetRelevantGlobal()))) {
+    AbortOngoingNavigation(jsapi.cx());
+  }
 }
 
 // https://html.spec.whatwg.org/#inform-the-navigation-api-about-aborting-navigation

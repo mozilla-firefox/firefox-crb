@@ -1388,8 +1388,17 @@ void CanonicalBrowsingContext::SessionHistoryCommit(
             nsSHistory::GetRootSHEntry(newActiveEntry);
         indexOfHistoryLoad = shistory->GetIndexOfEntry(root);
         if (indexOfHistoryLoad < 0) {
-          // Entry has been removed from the session history.
-          return;
+          // The entry was removed from the session history during the load.
+          // See https://github.com/whatwg/html/issues/12961
+          if (!IsTop()) {
+            // XXX The iframe shows the entry, but the session history keeps the
+            // previous entry of the iframe. The correct behavior is not clear.
+            // In Chrome, going back then skips an entry.
+            return;
+          }
+          // The top-level page now shows the entry, so add it back.
+          shistory->AddEntry(root);
+          indexOfHistoryLoad = shistory->GetIndexOfEntry(root);
         }
       }
 

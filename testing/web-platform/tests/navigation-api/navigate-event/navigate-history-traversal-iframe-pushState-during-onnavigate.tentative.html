@@ -1,0 +1,51 @@
+<!doctype html>
+<title>history.pushState() in an iframe during the navigate event of a traversal that is not intercepted</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#apply-the-history-step">
+<link rel="help" href="https://github.com/whatwg/html/issues/12961">
+<meta name="variant" content="?traverseTo">
+<meta name="variant" content="?forward">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<iframe id="i" src="/common/blank.html"></iframe>
+<script>
+promise_test(async t => {
+  await new Promise(resolve =>
+    window.addEventListener("load", () => t.step_timeout(resolve, 0), { once: true }));
+
+  await navigation.navigate("#a").finished;
+  const aKey = navigation.currentEntry.key;
+  await navigation.navigate("#b").finished;
+  const bEntry = navigation.currentEntry;
+  await navigation.back().finished;
+
+  bEntry.ondispose = t.unreached_func("The target entry must not be disposed");
+  navigation.addEventListener("navigate", () => {
+    i.contentWindow.history.pushState(null, "", "#pushed");
+  }, { once: true });
+
+  if (location.search === "?traverseTo") {
+    const { committed, finished } = navigation.traverseTo(bEntry.key);
+    assert_equals(await committed, bEntry);
+    assert_equals(await finished, bEntry);
+  } else {
+    history.forward();
+  }
+  await t.step_wait(() => location.hash === "#b", "Moves to #b");
+
+  assert_equals(navigation.currentEntry, bEntry);
+  assert_equals(navigation.entries().at(-1), bEntry);
+  assert_equals(navigation.entries().at(-2).key, aKey);
+
+  bEntry.ondispose = null;
+  history.replaceState(null, "", "#replaced");
+  assert_equals(navigation.currentEntry.key, bEntry.key);
+
+  assert_equals(i.contentWindow.location.hash, "#pushed", "iframe at #b");
+  history.back();
+  await t.step_wait(() => location.hash === "#a", "Moves back to #a");
+  assert_equals(i.contentWindow.location.hash, "#pushed", "iframe at #a");
+  assert_equals(navigation.currentEntry.key, aKey);
+}, "The traversal commits, and the target entry stays in the entry list");
+</script>
+</body>
