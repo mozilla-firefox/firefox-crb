@@ -30,6 +30,7 @@ const PAGE_REGION_SELECTOR =
 const CONTENT_SELECTOR =
   "article, main, section, [role=article], [role=main], [role=region]";
 const LINK_TARGET_LENGTH = 40;
+const MIN_VISIBLE_FONT_SIZE_PX = 2;
 const MARKDOWN_TEXT_ESCAPE_REGEX = /[\[\]()]/g;
 const OPEN_PAREN_REGEX = /\(/g;
 const CLOSE_PAREN_REGEX = /\)/g;
@@ -468,7 +469,7 @@ class ExtractionContext {
 
     this.#processedNodes.add(node);
 
-    if (isNodeHidden(node)) {
+    if (isNodeHidden(node) || isTextTooSmall(node)) {
       return;
     }
 
@@ -1093,6 +1094,41 @@ function isNodeHidden(node) {
     visibility === "collapse" ||
     opacity === "0"
   );
+}
+
+/**
+ * Pages remove the space between inline pieces with a font size of 0 on their
+ * wrapper, so a block is only too small when all of its text is.
+ *
+ * @param {Node} node
+ * @returns {boolean}
+ */
+function isTextTooSmall(node) {
+  const { documentGlobal } = node;
+  if (!documentGlobal) {
+    return false;
+  }
+  const walker = node.ownerDocument.createTreeWalker(
+    node,
+    NodeFilter.SHOW_TEXT
+  );
+  let hasText = false;
+  for (
+    let text = asTextNode(node) ?? walker.nextNode();
+    text;
+    text = walker.nextNode()
+  ) {
+    const parent = asElement(text.flattenedTreeParentNode);
+    if (!parent || !text.nodeValue.trim()) {
+      continue;
+    }
+    const { fontSize } = documentGlobal.getComputedStyle(parent);
+    if (parseFloat(fontSize) >= MIN_VISIBLE_FONT_SIZE_PX) {
+      return false;
+    }
+    hasText = true;
+  }
+  return hasText;
 }
 
 /**
