@@ -18,7 +18,6 @@ import mozilla.components.support.test.eq
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.telemetry.glean.testing.GleanTestRule
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -98,7 +97,7 @@ class NimbusMessagingControllerTest {
         }
 
     @Test
-    fun `WHEN calling onMessageDismissed THEN record a messageDismissed event and update metadata`() = runTest {
+    fun `WHEN calling onMessageDismissed THEN record a messageDismissed event and the dismissal`() = runTest {
         val message = createMessage("id-1")
         assertNull(GleanMessaging.messageDismissed.testGetValue())
 
@@ -109,7 +108,7 @@ class NimbusMessagingControllerTest {
         assertEquals(1, event.size)
         assertEquals(message.id, event.single().extra!!["message_key"])
 
-        verify(storage).updateMetadata(message.metadata.copy(dismissed = true))
+        verify(storage).onMessageDismissed(message)
     }
 
     @Test
@@ -199,14 +198,12 @@ class NimbusMessagingControllerTest {
     }
 
     @Test
-    fun `GIVEN message WHEN calling onMessageClicked THEN update stored metadata for message`() = runTest {
+    fun `GIVEN message WHEN calling onMessageClicked THEN the storage records the click`() = runTest {
         val message = createMessage("id-1")
-        assertFalse(message.metadata.pressed)
 
-        controller.onMessageClicked(message)
+        controller.onMessageClicked(message, "action-name")
 
-        val updatedMetadata = message.metadata.copy(pressed = true)
-        verify(storage).updateMetadata(updatedMetadata)
+        verify(storage).onMessageClicked(message, "action-name")
     }
 
     @Test
