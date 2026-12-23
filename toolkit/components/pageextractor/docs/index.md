@@ -8,7 +8,7 @@ features such as Smart Window use it to access the page the user is viewing.
 
 Web pages mix their main content with navigation, layout markup, frames, PDF
 viewers, and canvases. Page Extractor handles these cases in one place. It
-reads the rendered DOM, runs Reader Mode to remove boilerplate, extracts PDF
+reads the rendered DOM, removes boilerplate, extracts PDF
 text, and applies limited site-specific handling.
 
 The code lives in `toolkit/components/pageextractor`. File bugs under

@@ -64,3 +64,114 @@ add_task(async function test_dom_extractor_reader_mode() {
 
   await cleanup();
 });
+
+add_task(async function test_landmarks_holding_the_product_are_kept() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { cleanup, getPageExtractor } = await html`
+    <nav>Shop all shoes</nav>
+    <header>
+      <h1>Zoom Vomero 5</h1>
+      <p>$106.97</p>
+    </header>
+    <div role="main">
+      <p>Product photos</p>
+      <aside>Add to Bag</aside>
+      <div role="complementary">Free shipping</div>
+    </div>
+  `;
+
+  is(
+    (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+    [
+      "Zoom Vomero 5",
+      "$106.97",
+      "Product photos",
+      "Add to Bag",
+      "Free shipping",
+    ].join("\n"),
+    "A banner with the page's title and a sidebar in the content are read"
+  );
+
+  await cleanup();
+});
+
+add_task(
+  async function test_header_in_a_web_component_in_the_content_is_kept() {
+    const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+    const { cleanup, getPageExtractor } = await html`
+      <nav>Shop all hoodies</nav>
+      <main>
+        <p>New this week</p>
+        <div>
+          <template shadowrootmode="open">
+            <header>
+              <h2>8 Ball Zip Hoodie</h2>
+              <p>$165</p>
+            </header>
+          </template>
+        </div>
+      </main>
+    `;
+
+    is(
+      (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+      ["New this week", "8 Ball Zip Hoodie", "$165"].join("\n"),
+      "A header in a shadow root belongs to the content around its host"
+    );
+
+    await cleanup();
+  }
+);
+
+add_task(async function test_page_with_only_landmarks_is_not_read_as_empty() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { cleanup, getPageExtractor } = await html`
+    <header><p>We are closed for the holidays</p></header>
+  `;
+
+  is(
+    (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+    "We are closed for the holidays",
+    "Landmarks are read when the page has no other text"
+  );
+
+  await cleanup();
+});
+
+add_task(
+  async function test_boilerplate_removal_without_reader_mode_skips_landmarks() {
+    const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+    const { cleanup, getPageExtractor } = await html`
+      <header>
+        <span>Site logo</span>
+        <nav><a href="/shop">Shop</a> <a href="/help">Help</a></nav>
+      </header>
+      <div role="navigation">Breadcrumb trail</div>
+      <main>
+        <section>
+          <header><h1>Thread title</h1></header>
+          <p>The first post in the thread.</p>
+          <footer>Posted yesterday</footer>
+        </section>
+      </main>
+      <aside>Related threads</aside>
+      <footer>Copyright and legal links</footer>
+    `;
+
+    is(
+      (await getPageExtractor().getText({ removeBoilerplate: true })).text,
+      [
+        "Thread title",
+        "The first post in the thread.",
+        "Posted yesterday",
+      ].join("\n"),
+      "Boilerplate removal keeps the main content and skips the page landmarks"
+    );
+    ok(
+      (await getPageExtractor().getText()).text.includes("Breadcrumb trail"),
+      "Without boilerplate removal the landmarks are still read"
+    );
+
+    await cleanup();
+  }
+);
