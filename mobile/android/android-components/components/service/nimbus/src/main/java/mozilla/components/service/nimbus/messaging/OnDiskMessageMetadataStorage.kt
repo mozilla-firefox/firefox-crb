@@ -12,6 +12,7 @@ import androidx.annotation.VisibleForTesting
 import java.io.File
 import java.io.IOException
 import mozilla.components.ExperimentalAndroidComponentsApi
+import mozilla.components.service.nimbus.GleanMetrics.Messaging
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.util.readAndDeserialize
 import mozilla.components.support.ktx.util.writeString
@@ -31,6 +32,8 @@ private const val FILE_NAME = "nimbus_messages_metadata.v2.json"
 private const val VERSION_KEY = "version"
 private const val MESSAGES_KEY = "messages"
 
+// Metadata versions
+private const val LEGACY_VERSION = 1
 private const val METADATA_FORMAT_VERSION = 2
 
 /** A storage that persists [Message.Metadata] into disk. */
@@ -97,10 +100,12 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
                 json.getJSONArray(MESSAGES_KEY).toMetadataMap()
             } else {
                 logger.warn("Unsupported message metadata version")
+                Messaging.metadataUnsupportedVersion.record()
                 null
             }
         } catch (e: JSONException) {
             logger.warn("Malformed message metadata", e)
+            Messaging.metadataUnreadable.record()
             null
         }
 
@@ -136,37 +141,77 @@ class OnDiskMessageMetadataStorage(private val context: Context) : MessageMetada
                 JSONArray(legacyFile.readFully().decodeToString()).toLegacyBlockedIds()
             } catch (e: JSONException) {
                 logger.warn("Removing malformed legacy message metadata", e)
+                Messaging.metadataUnreadable.record()
                 legacyFile.delete()
                 return
             } catch (e: IOException) {
                 logger.warn("Unable to read legacy message metadata. Migration will retry on the next restore.", e)
+                MigrationResult.READ_LEGACY_FAILED.record()
                 return
             }
 
-        if (recordBlockedEvents(events, blockedIds)) replaceLegacyFile(legacyFile)
+        migrateMetadata(events, blockedIds, legacyFile).record()
     }
 
-    private suspend fun recordBlockedEvents(events: NimbusEventStore, blockedIds: Set<String>): Boolean {
-        for (id in blockedIds) {
+    private enum class MigrationResult(val version: Int, val failureReason: String? = null) {
+        READ_LEGACY_FAILED(LEGACY_VERSION, "read_legacy"),
+        RECORD_EVENT_FAILED(LEGACY_VERSION, "record_event"),
+        PARTIAL_EVENT_RECORDING_FAILED(LEGACY_VERSION, "partial_events"),
+        READ_METADATA_FAILED(METADATA_FORMAT_VERSION, "read_metadata"),
+        WRITE_FAILED(METADATA_FORMAT_VERSION, "write"),
+        DELETE_FAILED(METADATA_FORMAT_VERSION, "delete"),
+        SUCCESS(METADATA_FORMAT_VERSION);
+
+        fun record() {
+            Messaging.metadataMigrated.record(
+                Messaging.MetadataMigratedExtra(
+                    fromVersion = LEGACY_VERSION,
+                    toVersion = version,
+                    success = this == SUCCESS,
+                    failureReason = failureReason,
+                )
+            )
+        }
+    }
+
+    private suspend fun migrateMetadata(
+        events: NimbusEventStore,
+        blockedIds: Set<String>,
+        legacyFile: AtomicFile,
+    ): MigrationResult {
+        val result = recordBlockedEvents(events, blockedIds)
+        return if (result == MigrationResult.SUCCESS) replaceLegacyFile(legacyFile) else result
+    }
+
+    private suspend fun recordBlockedEvents(events: NimbusEventStore, blockedIds: Set<String>): MigrationResult {
+        for ((index, id) in blockedIds.withIndex()) {
             val eventId = blockedEventId(id)
             try {
                 events.recordEventOrThrow(eventId = eventId).await()
             } catch (e: NimbusException) {
                 logger.error("Unable to migrate the legacy flags for $eventId", e)
-                return false
+
+                return if (index == 0) {
+                    MigrationResult.RECORD_EVENT_FAILED
+                } else {
+                    MigrationResult.PARTIAL_EVENT_RECORDING_FAILED
+                }
             }
         }
-        return true
+        return MigrationResult.SUCCESS
     }
 
-    private fun replaceLegacyFile(legacyFile: AtomicFile) {
+    private fun replaceLegacyFile(legacyFile: AtomicFile): MigrationResult =
         synchronized(diskCacheLock) {
             if (metadataMap.isEmpty()) {
-                metadataMap = readFromDisk()?.toMutableMap() ?: return
+                metadataMap = readFromDisk()?.toMutableMap() ?: return MigrationResult.READ_METADATA_FAILED
             }
-            if (writeToDisk()) legacyFile.delete()
+
+            if (!writeToDisk()) return MigrationResult.WRITE_FAILED
+
+            legacyFile.delete()
+            if (fileExists(LEGACY_FILE_NAME)) MigrationResult.DELETE_FAILED else MigrationResult.SUCCESS
         }
-    }
 
     private fun fileExists(name: String): Boolean = File(context.filesDir, name).exists()
 
