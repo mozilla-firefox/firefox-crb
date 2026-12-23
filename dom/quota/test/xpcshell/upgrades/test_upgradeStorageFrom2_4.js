@@ -136,6 +136,11 @@ async function testUpgrade() {
     1,
     "Origins of the default repository were kept"
   );
+  Assert.equal(
+    countRows(conn, "repository", "id", retiredTemporaryRepositoryId),
+    0,
+    "The temporary repository was removed from the repository table"
+  );
   conn.close();
 
   info("Initializing temporary storage");
@@ -220,6 +225,45 @@ async function testUpgradeWithRemovalFailure() {
   await requestFinished(request);
 }
 
+// A row of the temporary repository isn't expected after the upgrade, but if
+// one shows up it must not fail temporary storage initialization.
+async function testRetiredRepositoryRow() {
+  info("Clearing");
+
+  let request = clear();
+  await requestFinished(request);
+
+  info("Initializing");
+
+  request = init();
+  await requestFinished(request);
+
+  request = initTemporaryStorage();
+  await requestFinished(request);
+
+  request = reset();
+  await requestFinished(request);
+
+  const conn = openStorageDatabase();
+  conn.executeSimpleSQL(
+    "INSERT OR IGNORE INTO repository (id, name) " +
+      `VALUES (${retiredTemporaryRepositoryId}, 'temporary')`
+  );
+  insertOrigin(conn, retiredTemporaryRepositoryId, "http://example.com");
+  conn.close();
+
+  info("Initializing temporary storage");
+
+  request = init();
+  await requestFinished(request);
+
+  request = initTemporaryStorage();
+  await requestFinished(request);
+
+  request = clear();
+  await requestFinished(request);
+}
+
 async function testSteps() {
   add_task(testUpgrade);
 
@@ -242,4 +286,6 @@ async function testSteps() {
     },
     testUpgradeWithRemovalFailure
   );
+
+  add_task(testRetiredRepositoryRow);
 }

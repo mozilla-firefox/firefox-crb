@@ -16,12 +16,20 @@
 
 namespace IPC {
 
+// The values of PersistenceType are not contiguous.
+struct PersistenceTypeValidator {
+  static bool IsLegalValue(
+      std::underlying_type_t<mozilla::dom::quota::PersistenceType> aValue) {
+    return aValue == mozilla::dom::quota::PERSISTENCE_TYPE_PERSISTENT ||
+           aValue == mozilla::dom::quota::PERSISTENCE_TYPE_DEFAULT ||
+           aValue == mozilla::dom::quota::PERSISTENCE_TYPE_PRIVATE;
+  }
+};
+
 template <>
 struct ParamTraits<mozilla::dom::quota::PersistenceType>
-    : public ContiguousEnumSerializer<
-          mozilla::dom::quota::PersistenceType,
-          mozilla::dom::quota::PERSISTENCE_TYPE_PERSISTENT,
-          mozilla::dom::quota::PERSISTENCE_TYPE_INVALID> {};
+    : public EnumSerializer<mozilla::dom::quota::PersistenceType,
+                            PersistenceTypeValidator> {};
 
 template <>
 struct ParamTraits<mozilla::dom::quota::Client::Type>

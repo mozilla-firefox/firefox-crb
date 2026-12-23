@@ -376,16 +376,13 @@ int64_t OriginInfo::LockedGroupUsageWithReservations() const {
 
   int64_t groupUsage = mGroupInfo->mUsage + mGroupInfo->mReservedUsage;
 
-  for (const auto& complementaryPersistenceType :
-       ComplementaryPersistenceTypes(mGroupInfo->mPersistenceType)) {
-    const auto& complementaryGroupInfo =
-        mGroupInfo->mGroupInfoPair->LockedGetGroupInfo(
-            complementaryPersistenceType);
+  const auto& complementaryGroupInfo =
+      mGroupInfo->mGroupInfoPair->LockedGetGroupInfo(
+          ComplementaryPersistenceType(mGroupInfo->mPersistenceType));
 
-    if (complementaryGroupInfo) {
-      groupUsage += complementaryGroupInfo->mUsage +
-                    complementaryGroupInfo->mReservedUsage;
-    }
+  if (complementaryGroupInfo) {
+    groupUsage +=
+        complementaryGroupInfo->mUsage + complementaryGroupInfo->mReservedUsage;
   }
 
   return groupUsage;

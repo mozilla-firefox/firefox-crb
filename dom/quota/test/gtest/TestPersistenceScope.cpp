@@ -35,8 +35,6 @@ TEST(DOM_Quota_PersistenceScope, MatchesValue)
     ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_PERSISTENT)));
     ASSERT_FALSE(persistenceScope.Matches(
-        PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_TEMPORARY)));
-    ASSERT_FALSE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT)));
     ASSERT_FALSE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_PRIVATE)));
@@ -44,15 +42,13 @@ TEST(DOM_Quota_PersistenceScope, MatchesValue)
 
   {
     const auto persistenceScope(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT));
+        PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE));
 
     ASSERT_FALSE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_PERSISTENT)));
     ASSERT_TRUE(persistenceScope.Matches(
-        PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_TEMPORARY)));
-    ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT)));
-    ASSERT_FALSE(persistenceScope.Matches(
+    ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_PRIVATE)));
   }
 
@@ -61,8 +57,6 @@ TEST(DOM_Quota_PersistenceScope, MatchesValue)
 
     ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_PERSISTENT)));
-    ASSERT_TRUE(persistenceScope.Matches(
-        PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_TEMPORARY)));
     ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT)));
     ASSERT_TRUE(persistenceScope.Matches(
@@ -81,29 +75,25 @@ TEST(DOM_Quota_PersistenceScope, MatchesSet)
     ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_PERSISTENT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY)));
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-        PERSISTENCE_TYPE_DEFAULT)));
-    ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT,
+        PERSISTENCE_TYPE_PRIVATE)));
+    ASSERT_FALSE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
         PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE)));
   }
 
   {
     const auto persistenceScope(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT));
+        PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE));
 
     ASSERT_FALSE(persistenceScope.Matches(
         PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_PERSISTENT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY)));
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-        PERSISTENCE_TYPE_DEFAULT)));
-    ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-        PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE)));
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT,
+        PERSISTENCE_TYPE_PRIVATE)));
   }
 
   {
@@ -112,13 +102,10 @@ TEST(DOM_Quota_PersistenceScope, MatchesSet)
     ASSERT_TRUE(persistenceScope.Matches(
         PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_PERSISTENT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY)));
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT)));
     ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-        PERSISTENCE_TYPE_DEFAULT)));
-    ASSERT_TRUE(persistenceScope.Matches(PersistenceScope::CreateFromSet(
-        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-        PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE)));
+        PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT,
+        PERSISTENCE_TYPE_PRIVATE)));
   }
 }
 

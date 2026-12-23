@@ -275,6 +275,9 @@ static_assert(kMinorStorageVersion <= 0xFFFF,
 const int32_t kStorageVersion =
     int32_t((kMajorStorageVersion << 16) + kMinorStorageVersion);
 
+// The id that the temporary repository had in storage.sqlite.
+const int32_t kRetiredTemporaryRepositoryId = 1;
+
 // See comments above about why these are a thing.
 const int32_t kHackyPreDowngradeStorageVersion = int32_t((3 << 16) + 0);
 const int32_t kHackyPostDowngradeStorageVersion = int32_t((2 << 16) + 1);
@@ -1199,9 +1202,8 @@ class CreateOrUpgradeDirectoryMetadataHelper final
   // The legacy PersistenceType, before the default repository introduction.
   enum class LegacyPersistenceType {
     Persistent = 0,
-    Temporary
-    // The PersistenceType had also PERSISTENCE_TYPE_INVALID, but we don't need
-    // it here.
+    // The legacy PersistenceType had also a temporary and an invalid value,
+    // but we don't need them here.
   };
 
   LazyInitializedOnce<const LegacyPersistenceType> mLegacyPersistenceType;
@@ -2235,9 +2237,7 @@ uint64_t QuotaManager::CollectOriginsForEviction(
         //
         // The same applies to ai: origins, which hold AI-generated content
         // that is only removed when the page or task owning it is deleted.
-        if (originInfo->mGroupInfo->mPersistenceType !=
-                PERSISTENCE_TYPE_TEMPORARY &&
-            originInfo->IsNonEvictableOrigin()) {
+        if (originInfo->IsNonEvictableOrigin()) {
           continue;
         }
 
@@ -2264,19 +2264,12 @@ uint64_t QuotaManager::CollectOriginsForEviction(
 
   // Split locks into separate arrays and filter out locks for persistent
   // storage, they can't block us.
-  auto [temporaryStorageLocks, defaultStorageLocks,
-        privateStorageLocks] = [this] {
-    nsTArray<NotNull<const DirectoryLockImpl*>> temporaryStorageLocks;
+  auto [defaultStorageLocks, privateStorageLocks] = [this] {
     nsTArray<NotNull<const DirectoryLockImpl*>> defaultStorageLocks;
     nsTArray<NotNull<const DirectoryLockImpl*>> privateStorageLocks;
 
     for (NotNull<const DirectoryLockImpl*> const lock : mDirectoryLocks) {
       const PersistenceScope& persistenceScope = lock->PersistenceScopeRef();
-
-      if (persistenceScope.Matches(
-              PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_TEMPORARY))) {
-        temporaryStorageLocks.AppendElement(lock);
-      }
 
       if (persistenceScope.Matches(
               PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT))) {
@@ -2289,8 +2282,7 @@ uint64_t QuotaManager::CollectOriginsForEviction(
       }
     }
 
-    return std::make_tuple(std::move(temporaryStorageLocks),
-                           std::move(defaultStorageLocks),
+    return std::make_tuple(std::move(defaultStorageLocks),
                            std::move(privateStorageLocks));
   }();
 
@@ -2299,8 +2291,7 @@ uint64_t QuotaManager::CollectOriginsForEviction(
   MutexAutoLock lock(mQuotaMutex);
 
   const auto [inactiveOrigins, sizeToBeFreed] =
-      [this, &temporaryStorageLocks = temporaryStorageLocks,
-       &defaultStorageLocks = defaultStorageLocks,
+      [this, &defaultStorageLocks = defaultStorageLocks,
        &privateStorageLocks = privateStorageLocks, aMinSizeToBeFreed] {
         nsTArray<NotNull<RefPtr<const OriginInfo>>> inactiveOrigins;
         for (const auto& entry : mGroupInfoPairs) {
@@ -2310,14 +2301,7 @@ uint64_t QuotaManager::CollectOriginsForEviction(
           MOZ_ASSERT(pair);
 
           RefPtr<GroupInfo> groupInfo =
-              pair->LockedGetGroupInfo(PERSISTENCE_TYPE_TEMPORARY);
-          if (groupInfo) {
-            Helper::GetInactiveOriginInfos(groupInfo->mOriginInfos,
-                                           temporaryStorageLocks,
-                                           inactiveOrigins);
-          }
-
-          groupInfo = pair->LockedGetGroupInfo(PERSISTENCE_TYPE_DEFAULT);
+              pair->LockedGetGroupInfo(PERSISTENCE_TYPE_DEFAULT);
           if (groupInfo) {
             Helper::GetInactiveOriginInfos(
                 groupInfo->mOriginInfos, defaultStorageLocks, inactiveOrigins);
@@ -3075,12 +3059,7 @@ void QuotaManager::RemoveQuota() {
     MOZ_ASSERT(pair);
 
     RefPtr<GroupInfo> groupInfo =
-        pair->LockedGetGroupInfo(PERSISTENCE_TYPE_TEMPORARY);
-    if (groupInfo) {
-      groupInfo->LockedRemoveOriginInfos();
-    }
-
-    groupInfo = pair->LockedGetGroupInfo(PERSISTENCE_TYPE_DEFAULT);
+        pair->LockedGetGroupInfo(PERSISTENCE_TYPE_DEFAULT);
     if (groupInfo) {
       groupInfo->LockedRemoveOriginInfos();
     }
@@ -3201,7 +3180,10 @@ nsresult QuotaManager::LoadQuota() {
 
           const auto maybePersistenceType =
               PersistenceTypeFromInt32(repositoryId, fallible);
-          QM_TRY(OkIf(maybePersistenceType.isSome()), Err(NS_ERROR_FAILURE));
+          // A row of a retired repository is ignored.
+          if (maybePersistenceType.isNothing()) {
+            return Ok{};
+          }
 
           FullOriginMetadata fullOriginMetadata;
 
@@ -4434,7 +4416,10 @@ Result<OriginCacheMap, nsresult> LoadOriginCacheIntoMap(
 
         const auto maybePersistenceType =
             PersistenceTypeFromInt32(repositoryId, fallible);
-        QM_TRY(OkIf(maybePersistenceType.isSome()), Err(NS_ERROR_FAILURE));
+        // A row of a retired repository is ignored.
+        if (maybePersistenceType.isNothing()) {
+          return Ok{};
+        }
 
         FullOriginMetadata fullOriginMetadata;
         fullOriginMetadata.mPersistenceType = maybePersistenceType.value();
@@ -4603,7 +4588,10 @@ QuotaManager::LoadOriginAccessTimes() {
 
         const auto maybePersistenceType =
             PersistenceTypeFromInt32(repositoryId, fallible);
-        QM_TRY(OkIf(maybePersistenceType.isSome()), Err(NS_ERROR_FAILURE));
+        // A row of a retired repository is ignored.
+        if (maybePersistenceType.isNothing()) {
+          return Ok{};
+        }
 
         OriginMetadata originMetadata;
         originMetadata.mPersistenceType = maybePersistenceType.value();
@@ -4922,7 +4910,6 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
 
   AssertIsOnIOThread();
   MOZ_ASSERT(aPersistenceType == PERSISTENCE_TYPE_PERSISTENT ||
-             aPersistenceType == PERSISTENCE_TYPE_TEMPORARY ||
              aPersistenceType == PERSISTENCE_TYPE_DEFAULT);
 
   // If we are shutting down, it's too late to initialize the repository.
@@ -5482,31 +5469,6 @@ QuotaManager::UpgradeFromPersistentStorageDirectoryToDefaultStorageDirectory(
       QM_TRY(MOZ_TO_RESULT(helper->Init()));
 
       QM_TRY(MOZ_TO_RESULT(helper->ProcessRepository()));
-
-      // Upgrade metadata files for origin directories in temporary storage.
-      QM_TRY_INSPECT(const auto& temporaryStorageDir,
-                     QM_NewLocalFile(*mTemporaryStoragePath));
-
-      QM_TRY_INSPECT(const bool& exists,
-                     MOZ_TO_RESULT_INVOKE_MEMBER(temporaryStorageDir, Exists));
-
-      if (exists) {
-        QM_TRY_INSPECT(
-            const bool& isDirectory,
-            MOZ_TO_RESULT_INVOKE_MEMBER(temporaryStorageDir, IsDirectory));
-
-        if (!isDirectory) {
-          NS_WARNING("temporary entry is not a directory!");
-          return NS_OK;
-        }
-
-        helper = MakeRefPtr<CreateOrUpgradeDirectoryMetadataHelper>(
-            temporaryStorageDir);
-
-        QM_TRY(MOZ_TO_RESULT(helper->Init()));
-
-        QM_TRY(MOZ_TO_RESULT(helper->ProcessRepository()));
-      }
     }
 
     // And finally rename persistent to default.
@@ -5789,9 +5751,15 @@ nsresult QuotaManager::UpgradeStorageFrom2_4To2_5(
         MOZ_TO_RESULT_INVOKE_MEMBER(aConnection, TableExists, "origin"_ns));
 
     if (hasOriginTable) {
+      // The repository table has a row for every persistence type that the
+      // origin table can refer to.
       QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
           nsPrintfCString("DELETE FROM origin WHERE repository_id = %d;",
-                          PERSISTENCE_TYPE_TEMPORARY))));
+                          kRetiredTemporaryRepositoryId))));
+
+      QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
+          nsPrintfCString("DELETE FROM repository WHERE id = %d;",
+                          kRetiredTemporaryRepositoryId))));
     }
 
     QM_TRY(
@@ -6892,9 +6860,7 @@ RefPtr<UniversalDirectoryLockPromise> QuotaManager::OpenStorageDirectory(
     // type. For example, the initialization of mTemporaryStorageLimit.
     if (MatchesBestEffortPersistenceScope(aPersistenceScope)) {
       temporaryStorageDirectoryLock = CreateDirectoryLockForInitialization(
-          *this,
-          PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                          PERSISTENCE_TYPE_DEFAULT),
+          *this, PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
           OriginScope::FromNull(), ClientStorageScope::CreateFromNull(),
           mTemporaryStorageInitialized,
           MakeBlockedByChecker(kUninitStorageOnlyCategory),
@@ -7001,9 +6967,7 @@ QuotaManager::OpenClientDirectoryImpl(
 
   if (IsBestEffortPersistenceType(persistenceType)) {
     temporaryStorageDirectoryLock = CreateDirectoryLockForInitialization(
-        *this,
-        PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                        PERSISTENCE_TYPE_DEFAULT),
+        *this, PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
         OriginScope::FromNull(), ClientStorageScope::CreateFromNull(),
         mTemporaryStorageInitialized,
         MakeBlockedByChecker(kUninitStorageOnlyCategory),
@@ -7012,9 +6976,7 @@ QuotaManager::OpenClientDirectoryImpl(
     const bool groupInitialized = IsTemporaryGroupInitialized(aClientMetadata);
 
     groupDirectoryLock = CreateDirectoryLockForInitialization(
-        *this,
-        PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                        PERSISTENCE_TYPE_DEFAULT),
+        *this, PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
         OriginScope::FromGroup(aClientMetadata.mGroup),
         ClientStorageScope::CreateFromNull(), groupInitialized,
         MakeBlockedByChecker(kUninitStorageOnlyCategory),
@@ -7332,8 +7294,7 @@ RefPtr<BoolPromise> QuotaManager::InitializeTemporaryGroup(
   AssertIsOnOwningThread();
 
   RefPtr<UniversalDirectoryLock> directoryLock = CreateDirectoryLockInternal(
-      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                      PERSISTENCE_TYPE_DEFAULT),
+      PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
       OriginScope::FromGroup(aPrincipalMetadata.mGroup),
       ClientStorageScope::CreateFromNull(),
       /* aExclusive */ false);
@@ -8181,8 +8142,7 @@ RefPtr<BoolPromise> QuotaManager::InitializeTemporaryStorage() {
   AssertIsOnOwningThread();
 
   RefPtr<UniversalDirectoryLock> directoryLock = CreateDirectoryLockInternal(
-      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                      PERSISTENCE_TYPE_DEFAULT),
+      PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
       OriginScope::FromNull(), ClientStorageScope::CreateFromNull(),
       /* aExclusive */ false);
 
@@ -9162,8 +9122,7 @@ void QuotaManager::ShutdownStorageInternal() {
 void QuotaManager::RemoveRetiredTemporaryRepository() {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(const auto& directory,
-                 QM_NewLocalFile(GetStoragePath(PERSISTENCE_TYPE_TEMPORARY)),
+  QM_TRY_INSPECT(const auto& directory, QM_NewLocalFile(*mTemporaryStoragePath),
                  QM_VOID);
 
   QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*directory),
@@ -9472,11 +9431,7 @@ std::pair<uint64_t, uint64_t> QuotaManager::GetUsageAndLimitForEstimate(
 
         // The estimate covers everything the origin stores, so the usage of
         // all best-effort repositories is summed up, like GetOriginUsage does:
-        // the private repository holds the origin's data in private browsing
-        // and the temporary repository holds data stored with the "temporary"
-        // persistence type. Only the default repository can be persisted, so
-        // this also includes the non-persisted temporary usage of a persisted
-        // origin (which used to report its default repository usage only).
+        // the private repository holds the origin's data in private browsing.
         AssertNoOverflow(originUsage, originInfo->LockedUsage());
         originUsage += originInfo->LockedUsage();
 
@@ -9877,12 +9832,6 @@ QuotaManager::GetOriginInfosExceedingGroupLimit() const {
     MOZ_ASSERT(pair);
 
     int64_t groupUsage = 0;
-
-    const RefPtr<GroupInfo> temporaryGroupInfo =
-        pair->LockedGetGroupInfo(PERSISTENCE_TYPE_TEMPORARY);
-    if (temporaryGroupInfo) {
-      groupUsage += temporaryGroupInfo->mUsage;
-    }
 
     const RefPtr<GroupInfo> defaultGroupInfo =
         pair->LockedGetGroupInfo(PERSISTENCE_TYPE_DEFAULT);
@@ -11466,10 +11415,6 @@ CreateOrUpgradeDirectoryMetadataHelper::LegacyPersistenceTypeFromFile(
     return Some(LegacyPersistenceType::Persistent);
   }
 
-  if (leafName.Equals(u"temporary"_ns)) {
-    return Some(LegacyPersistenceType::Temporary);
-  }
-
   return Nothing();
 }
 
@@ -11488,8 +11433,6 @@ PersistenceType CreateOrUpgradeDirectoryMetadataHelper::PersistenceTypeFromSpec(
   switch (*mLegacyPersistenceType) {
     case LegacyPersistenceType::Persistent:
       return PersistenceTypeFromLegacyPersistentSpec(aSpec);
-    case LegacyPersistenceType::Temporary:
-      return PERSISTENCE_TYPE_TEMPORARY;
   }
   MOZ_MAKE_COMPILER_ASSUME_IS_UNREACHABLE("Bad legacy persistence type value!");
 }
@@ -11565,28 +11508,10 @@ nsresult CreateOrUpgradeDirectoryMetadataHelper::PrepareOriginDirectory(
   AssertIsOnIOThread();
   MOZ_ASSERT(aRemoved);
 
-  if (*mLegacyPersistenceType == LegacyPersistenceType::Persistent) {
-    QM_TRY(MOZ_TO_RESULT(
-        MaybeUpgradeOriginDirectory(aOriginProps.mDirectory.get())));
+  QM_TRY(MOZ_TO_RESULT(
+      MaybeUpgradeOriginDirectory(aOriginProps.mDirectory.get())));
 
-    aOriginProps.mTimestamp = GetOriginLastModifiedTime(aOriginProps);
-  } else {
-    int64_t timestamp;
-    nsCString group;
-    nsCString origin;
-    Nullable<bool> isApp;
-
-    QM_WARNONLY_TRY_UNWRAP(
-        const auto maybeDirectoryMetadata,
-        MOZ_TO_RESULT(GetDirectoryMetadata(aOriginProps.mDirectory.get(),
-                                           timestamp, group, origin, isApp)));
-    if (!maybeDirectoryMetadata) {
-      aOriginProps.mTimestamp = GetOriginLastModifiedTime(aOriginProps);
-      aOriginProps.mNeedsRestore = true;
-    } else if (!isApp.IsNull()) {
-      aOriginProps.mIgnore = true;
-    }
-  }
+  aOriginProps.mTimestamp = GetOriginLastModifiedTime(aOriginProps);
 
   *aRemoved = false;
   return NS_OK;
@@ -11596,60 +11521,42 @@ nsresult CreateOrUpgradeDirectoryMetadataHelper::ProcessOriginDirectory(
     const OriginProps& aOriginProps) {
   AssertIsOnIOThread();
 
-  if (*mLegacyPersistenceType == LegacyPersistenceType::Persistent) {
-    QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata(
-        *aOriginProps.mDirectory, aOriginProps.mTimestamp,
-        aOriginProps.mOriginMetadata)));
+  QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata(*aOriginProps.mDirectory,
+                                               aOriginProps.mTimestamp,
+                                               aOriginProps.mOriginMetadata)));
 
-    // Move internal origins to new persistent storage.
-    if (PersistenceTypeFromLegacyPersistentSpec(aOriginProps.mSpec) ==
-        PERSISTENCE_TYPE_PERSISTENT) {
-      if (!mPermanentStorageDir) {
-        QuotaManager* quotaManager = QuotaManager::Get();
-        MOZ_ASSERT(quotaManager);
+  // Move internal origins to new persistent storage.
+  if (PersistenceTypeFromLegacyPersistentSpec(aOriginProps.mSpec) ==
+      PERSISTENCE_TYPE_PERSISTENT) {
+    if (!mPermanentStorageDir) {
+      QuotaManager* quotaManager = QuotaManager::Get();
+      MOZ_ASSERT(quotaManager);
 
-        const nsString& permanentStoragePath =
-            quotaManager->GetStoragePath(PERSISTENCE_TYPE_PERSISTENT);
+      const nsString& permanentStoragePath =
+          quotaManager->GetStoragePath(PERSISTENCE_TYPE_PERSISTENT);
 
-        QM_TRY_UNWRAP(mPermanentStorageDir,
-                      QM_NewLocalFile(permanentStoragePath));
-      }
-
-      const nsAString& leafName = aOriginProps.mLeafName;
-
-      QM_TRY_INSPECT(const auto& newDirectory,
-                     CloneFileAndAppend(*mPermanentStorageDir, leafName));
-
-      QM_TRY_INSPECT(const bool& exists,
-                     MOZ_TO_RESULT_INVOKE_MEMBER(newDirectory, Exists));
-
-      if (exists) {
-        QM_WARNING("Found %s in storage/persistent and storage/permanent !",
-                   NS_ConvertUTF16toUTF8(leafName).get());
-
-        QM_TRY(MOZ_TO_RESULT(
-            aOriginProps.mDirectory->Remove(/* recursive */ true)));
-      } else {
-        QM_TRY(MOZ_TO_RESULT(
-            aOriginProps.mDirectory->MoveTo(mPermanentStorageDir, u""_ns)));
-      }
+      QM_TRY_UNWRAP(mPermanentStorageDir,
+                    QM_NewLocalFile(permanentStoragePath));
     }
-  } else if (aOriginProps.mNeedsRestore) {
-    QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata(
-        *aOriginProps.mDirectory, aOriginProps.mTimestamp,
-        aOriginProps.mOriginMetadata)));
-  } else if (!aOriginProps.mIgnore) {
-    QM_TRY_INSPECT(const auto& file,
-                   CloneFileAndAppend(*aOriginProps.mDirectory,
-                                      nsLiteralString(METADATA_FILE_NAME)));
 
-    QM_TRY_INSPECT(const auto& stream,
-                   GetBinaryOutputStream(*file, FileFlag::Append));
+    const nsAString& leafName = aOriginProps.mLeafName;
 
-    MOZ_ASSERT(stream);
+    QM_TRY_INSPECT(const auto& newDirectory,
+                   CloneFileAndAppend(*mPermanentStorageDir, leafName));
 
-    // Currently unused (used to be isApp).
-    QM_TRY(MOZ_TO_RESULT(stream->WriteBoolean(false)));
+    QM_TRY_INSPECT(const bool& exists,
+                   MOZ_TO_RESULT_INVOKE_MEMBER(newDirectory, Exists));
+
+    if (exists) {
+      QM_WARNING("Found %s in storage/persistent and storage/permanent !",
+                 NS_ConvertUTF16toUTF8(leafName).get());
+
+      QM_TRY(
+          MOZ_TO_RESULT(aOriginProps.mDirectory->Remove(/* recursive */ true)));
+    } else {
+      QM_TRY(MOZ_TO_RESULT(
+          aOriginProps.mDirectory->MoveTo(mPermanentStorageDir, u""_ns)));
+    }
   }
 
   return NS_OK;

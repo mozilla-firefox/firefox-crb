@@ -780,10 +780,6 @@ class QuotaManager final : public BackgroundThreadObject {
       return *mPermanentStoragePath;
     }
 
-    if (aPersistenceType == PERSISTENCE_TYPE_TEMPORARY) {
-      return *mTemporaryStoragePath;
-    }
-
     if (aPersistenceType == PERSISTENCE_TYPE_DEFAULT) {
       return *mDefaultStoragePath;
     }

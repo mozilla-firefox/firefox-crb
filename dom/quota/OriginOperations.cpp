@@ -2680,8 +2680,7 @@ RefPtr<BoolPromise> GetCachedOriginUsageOp::OpenDirectory() {
   AssertIsOnOwningThread();
 
   return OpenStorageDirectory(
-      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                      PERSISTENCE_TYPE_DEFAULT,
+      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_DEFAULT,
                                       PERSISTENCE_TYPE_PRIVATE),
       OriginScope::FromOrigin(mPrincipalMetadata),
       ClientStorageScope::CreateFromNull(),
@@ -3962,8 +3961,7 @@ RefPtr<BoolPromise> EstimateOp::OpenDirectory() {
   AssertIsOnOwningThread();
 
   return OpenStorageDirectory(
-      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                      PERSISTENCE_TYPE_DEFAULT,
+      PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_DEFAULT,
                                       PERSISTENCE_TYPE_PRIVATE),
       OriginScope::FromGroup(mOriginMetadata.mGroup),
       ClientStorageScope::CreateFromNull(),

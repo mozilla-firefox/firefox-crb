@@ -5,7 +5,6 @@
 #ifndef mozilla_dom_quota_persistencetype_h_
 #define mozilla_dom_quota_persistencetype_h_
 
-#include <array>
 #include <cstdint>
 
 #include "mozilla/Maybe.h"
@@ -18,29 +17,28 @@ namespace mozilla::dom::quota {
 
 enum PersistenceType {
   PERSISTENCE_TYPE_PERSISTENT = 0,
-  PERSISTENCE_TYPE_TEMPORARY,
-  PERSISTENCE_TYPE_DEFAULT,
+  // The value 1 was used for the temporary persistence type. The values are
+  // stored in storage.sqlite, so it must not be reused.
+  PERSISTENCE_TYPE_DEFAULT = 2,
   PERSISTENCE_TYPE_PRIVATE,
 
-  // Only needed for IPC serialization helper, should never be used in code.
+  // Stands for an unset persistence type. The values above are not
+  // contiguous, so this is not the number of persistence types.
   PERSISTENCE_TYPE_INVALID
 };
 
 static const PersistenceType kAllPersistenceTypes[] = {
-    PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-    PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE};
+    PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT,
+    PERSISTENCE_TYPE_PRIVATE};
 
 static const PersistenceType kAllPersistenceTypesButPrivate[] = {
-    PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_TEMPORARY,
-    PERSISTENCE_TYPE_DEFAULT};
+    PERSISTENCE_TYPE_PERSISTENT, PERSISTENCE_TYPE_DEFAULT};
 
 static const PersistenceType kBestEffortPersistenceTypes[] = {
-    PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT,
-    PERSISTENCE_TYPE_PRIVATE};
+    PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE};
 
 static const PersistenceType kTemporaryPersistenceTypes[] = {
-    PERSISTENCE_TYPE_TEMPORARY, PERSISTENCE_TYPE_DEFAULT,
-    PERSISTENCE_TYPE_PRIVATE};
+    PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE};
 
 bool IsTemporaryPersistenceType(const PersistenceType aPersistenceType);
 
@@ -63,7 +61,8 @@ Maybe<PersistenceType> PersistenceTypeFromInt32(int32_t aInt32,
 Maybe<PersistenceType> PersistenceTypeFromFile(nsIFile& aFile,
                                                const fallible_t&);
 
-std::array<PersistenceType, 2> ComplementaryPersistenceTypes(
+// Returns the other best effort persistence type.
+PersistenceType ComplementaryPersistenceType(
     const PersistenceType aPersistenceType);
 
 }  // namespace mozilla::dom::quota

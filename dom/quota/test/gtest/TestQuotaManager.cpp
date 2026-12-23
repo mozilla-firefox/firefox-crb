@@ -2471,8 +2471,7 @@ TEST_F(TestQuotaManager,
 
     RefPtr<UniversalDirectoryLock> directoryLock =
         quotaManager->CreateDirectoryLockInternal(
-            PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                            PERSISTENCE_TYPE_DEFAULT),
+            PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
             OriginScope::FromNull(), ClientStorageScope::CreateFromNull(),
             /* aExclusive */ true);
 
@@ -2898,8 +2897,7 @@ TEST_F(TestQuotaManager,
 
     RefPtr<UniversalDirectoryLock> directoryLock =
         quotaManager->CreateDirectoryLockInternal(
-            PersistenceScope::CreateFromSet(PERSISTENCE_TYPE_TEMPORARY,
-                                            PERSISTENCE_TYPE_DEFAULT),
+            PersistenceScope::CreateFromValue(PERSISTENCE_TYPE_DEFAULT),
             OriginScope::FromGroup(testOriginMetadata.mGroup),
             ClientStorageScope::CreateFromNull(),
             /* aExclusive */ true);
@@ -4774,10 +4772,6 @@ TEST_F(TestQuotaManagerAndShutdownFixture,
       quotaManager->AddTemporaryOrigin(GetFullOriginMetadata(
           nsFmtCString("^userContextId={}", thumbnailPrivateIdentityId),
           "mozilla.com"_ns, "http://www.mozilla.com"_ns));
-      ASSERT_EQ(quotaManager->ThumbnailPrivateIdentityTemporaryOriginCount(),
-                2u);
-
-      quotaManager->RemoveTemporaryOrigins(PERSISTENCE_TYPE_TEMPORARY);
       ASSERT_EQ(quotaManager->ThumbnailPrivateIdentityTemporaryOriginCount(),
                 2u);
 
