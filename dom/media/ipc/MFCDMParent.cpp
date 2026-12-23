@@ -1912,19 +1912,25 @@ void MFCDMParent::MarkHDCPCondition(bool aSupported) {
   mReadinessMonitor.MarkFailed(Condition::Hdcp, E_FAIL);
 }
 
-RefPtr<GenericPromise> MFCDMParent::WaitForHDCPSettleAfterReset() {
-  ASSERT_CDM_ACCESS_READ_ONLY_ON_MANAGER_THREAD();
+void MFCDMParent::StartHDCPSettleCheck() {
+  ASSERT_CDM_ACCESS_ON_MANAGER_THREAD();
   // Used only as a settle timing signal after a hardware reset; proceed
   // regardless of whether HDCP is supported, and reject only if the query could
   // not be dispatched.
-  return QueryHDCPSupport(mKeySystem, dom::HDCPVersion::_2_2, mManagerThread)
-      ->Then(mManagerThread, __func__,
-             [](const HDCPSupportPromise::ResolveOrRejectValue& aRv) {
-               return aRv.IsResolve()
-                          ? GenericPromise::CreateAndResolve(true, __func__)
-                          : GenericPromise::CreateAndReject(NS_ERROR_FAILURE,
-                                                            __func__);
-             });
+  mHDCPSettleCheck =
+      QueryHDCPSupport(mKeySystem, dom::HDCPVersion::_2_2, mManagerThread)
+          ->Then(mManagerThread, __func__,
+                 [](const HDCPSupportPromise::ResolveOrRejectValue& aRv) {
+                   return aRv.IsResolve()
+                              ? GenericPromise::CreateAndResolve(true, __func__)
+                              : GenericPromise::CreateAndReject(
+                                    NS_ERROR_FAILURE, __func__);
+                 });
+}
+
+already_AddRefed<GenericPromise> MFCDMParent::TakeHDCPSettleCheck() {
+  ASSERT_CDM_ACCESS_ON_MANAGER_THREAD();
+  return mHDCPSettleCheck.forget();
 }
 
 void MFCDMParent::ConnectSessionEvents(MFCDMSession* aSession) {
