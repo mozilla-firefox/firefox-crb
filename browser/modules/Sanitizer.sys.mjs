@@ -1315,20 +1315,21 @@ async function sanitizeOnShutdown(progress) {
     Services.prefs.savePrefFile(null);
   }
 
-  if (!Sanitizer.shouldSanitizeOnShutdown) {
-    // In case the user has not activated sanitizeOnShutdown but has explicitely set exceptions
-    // to always clear particular origins, we clear those here
-
+  // Cookies and site data are not cleared on shutdown by default, either
+  // because sanitizeOnShutdown is off or because cookiesAndStorage is not
+  // selected. Still clear the origins the user explicitly asked to clear.
+  if (!isSiteDataClearedOnShutdownByDefault()) {
     progress.advancement = "session-permission";
 
     let exceptions = 0;
     let selectedPrincipals = [];
     // Let's see if we have to forget some particular site.
     for (let permission of Services.perms.all) {
-      if (
-        permission.type != "cookie" ||
-        permission.capability != Ci.nsICookiePermission.ACCESS_SESSION
-      ) {
+      let isClearOnShutdownPermission =
+        permission.type == "persist-data-on-shutdown" &&
+        permission.capability == Ci.nsIPermissionManager.DENY_ACTION;
+
+      if (!isClearOnShutdownPermission) {
         continue;
       }
 
@@ -1338,7 +1339,7 @@ async function sanitizeOnShutdown(progress) {
       }
 
       log(
-        "Custom session cookie permission detected for: " +
+        "Clear-on-shutdown permission detected for: " +
           permission.principal.asciiSpec
       );
       exceptions++;
@@ -1413,22 +1414,23 @@ async function maybeSanitizeSessionPrincipals(progress, principals, flags) {
 
   principals.forEach(principal => {
     progress.step = "checking-principal";
-    // Both isCookieSession and isShutdownExceptionAllowed use
+    // Both isShutdownClearingApplicable and isShutdownExceptionApplicable use
     // testPermissionFromPrincipal, which walks from the principal up to its
     // base domain, so each predicate finds a permission set on the principal
     // itself or on any ancestor.
     //
     // Decision order:
-    //   1. A cookie SESSION found on the principal or any ancestor forces
-    //      clearing. The user has explicitly asked for session-only cookies;
-    //      this takes priority over a shutdown exception.
+    //   1. A persist-data-on-shutdown DENY found on the principal or its
+    //      nearest ancestor with a persist-data-on-shutdown permission forces
+    //      clearing. An ALLOW set on a more specific host wins over a DENY on
+    //      an ancestor.
     //   2. A shutdown exception found on the principal or any ancestor (via
     //      the same walk) preserves first-party data. For partitioned data,
     //      the exception is matched against the partitionKey's base domain,
     //      so only the excepted site's own cookie jar is protected.
     //   3. Otherwise clear.
     let preserve;
-    if (isCookieSession(principal)) {
+    if (isShutdownClearingApplicable(principal)) {
       preserve = false;
     } else {
       preserve = isShutdownExceptionApplicable(
@@ -1484,10 +1486,22 @@ function isShutdownExceptionApplicable(
   return exceptionPartitionSites.has(baseDomain);
 }
 
-function isCookieSession(principal) {
+function isSiteDataClearedOnShutdownByDefault() {
   return (
-    Services.perms.testPermissionFromPrincipal(principal, "cookie") ==
-    Ci.nsICookiePermission.ACCESS_SESSION
+    Sanitizer.shouldSanitizeOnShutdown &&
+    Services.prefs.getBoolPref(
+      Sanitizer.PREF_SHUTDOWN_BRANCH + "cookiesAndStorage",
+      false
+    )
+  );
+}
+
+function isShutdownClearingApplicable(principal) {
+  return (
+    Services.perms.testPermissionFromPrincipal(
+      principal,
+      "persist-data-on-shutdown"
+    ) == Ci.nsIPermissionManager.DENY_ACTION
   );
 }
 
