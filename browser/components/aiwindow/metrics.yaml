@@ -4438,7 +4438,8 @@ smart_window:
           page_load_failed, page_not_found, page_not_editable,
           conversation_unavailable, pages_unreadable, pages_access_denied,
           nothing_to_change, history_limit, empty_response, invalid_json,
-          content_related, invalid_format, generation_failed, or save_failed
+          prompt_injection_blocked, content_related, invalid_format,
+          generation_failed, or save_failed
       retry_reason:
         type: string
         description: >
