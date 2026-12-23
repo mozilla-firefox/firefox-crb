@@ -6389,7 +6389,7 @@ For the sample commands found below, note that the capitalization used is import
   ```
 
 * contact: :mconley, Firefox Desktop Front-end team, :gijs, :fqueze, and :dthayer
-* source: [addon](https://hg.mozilla.org/mozilla-central/file/tip/testing/talos/talos/startup_test/startup_about_home_paint/addon/)
+* source: [addon](https://searchfox.org/firefox-main/source/testing/talos/talos/startup_test/startup_about_home_paint/addon/)
 * type: Startup_
 * measuring: The time from process start to the point where the about:home page reports that it has painted the Top Sites.
 * data: we load restart the browser 20 times, and collect a timestamp for each run.
@@ -6700,7 +6700,7 @@ For the sample commands found below, note that the capitalization used is import
   ```
 
 * contact: :mconley, Firefox Desktop Front-end team, :gijs, :fqueze, and :dthayer
-* source: [addon](https://hg.mozilla.org/mozilla-central/file/tip/testing/talos/talos/startup_test/startup_about_home_paint/addon/)
+* source: [addon](https://searchfox.org/firefox-main/source/testing/talos/talos/startup_test/startup_about_home_paint/addon/)
 * type: Startup_, [Real-world WebExtensions]
 * measuring: The time from process start to the point where the about:home page reports that it has painted the Top Sites when 5 popular, real-world WebExtensions are installed and enabled.
 * data: we install the 5 real-world WebExtensions, then load and restart the browser 20 times, and collect a timestamp for each run.
@@ -9768,7 +9768,7 @@ Talos will turn orange for 'x' jobs on windows 7 if your changeset
 accesses files which are not predefined in the
 {searchfox}`allowlist <testing/talos/talos/xtalos/xperf_allowlist.json>`
 during startup; specifically, before the
-"[sessionstore-windows-restored](https://hg.mozilla.org/mozilla-central/file/0eebc33d8593/toolkit/components/startup/nsAppStartup.cpp#l631)"
+"[sessionstore-windows-restored](https://searchfox.org/firefox-main/rev/502de4428829783d636b92c76b856cb51246b84b/toolkit/components/startup/nsAppStartup.cpp#941)"
 Firefox event. If your job turns orange, you will see a list of files in
 Treeherder (or in the log file) which have been accessed unexpectedly
 (similar to this):

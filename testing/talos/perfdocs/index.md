@@ -427,7 +427,7 @@ Talos will turn orange for 'x' jobs on windows 7 if your changeset
 accesses files which are not predefined in the
 {searchfox}`allowlist <testing/talos/talos/xtalos/xperf_allowlist.json>`
 during startup; specifically, before the
-"[sessionstore-windows-restored](https://hg.mozilla.org/mozilla-central/file/0eebc33d8593/toolkit/components/startup/nsAppStartup.cpp#l631)"
+"[sessionstore-windows-restored](https://searchfox.org/firefox-main/rev/502de4428829783d636b92c76b856cb51246b84b/toolkit/components/startup/nsAppStartup.cpp#941)"
 Firefox event. If your job turns orange, you will see a list of files in
 Treeherder (or in the log file) which have been accessed unexpectedly
 (similar to this):
