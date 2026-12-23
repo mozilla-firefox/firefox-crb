@@ -16,67 +16,34 @@
 let security_localizer =
   stringBundleService.createBundle("chrome://global/locale/security/security.properties");
 
-let consoleScript;
-let monitorCallbacks = [];
-
-function registerConsoleMonitor() {
-  return new Promise(resolve => {
-    var url = SimpleTest.getTestFileURL("console_monitor.js");
-    consoleScript = SpecialPowers.loadChromeScript(url);
-
-    consoleScript.addMessageListener("ready", resolve);
-    consoleScript.addMessageListener("monitor", function(msg) {
-      for (let i = 0; i < monitorCallbacks.length;) {
-         if (monitorCallbacks[i](msg)) {
-           ++i;
-         } else {
-           monitorCallbacks.splice(i, 1);
-         }
-      }
-    });
-    consoleScript.sendAsyncMessage("load", {});
-  });
-}
-
-function unregisterConsoleMonitor() {
-  return new Promise(resolve => {
-    consoleScript.addMessageListener("unloaded", () => {
-      consoleScript.destroy();
-      resolve();
-    });
-    consoleScript.sendAsyncMessage("unload", {});
-  });
-}
-
-function registerConsoleMonitorCallback(callback) {
-  monitorCallbacks.push(callback);
-}
-
-function waitForMessages() {
-  let messages = [];
-
-  // process repeated paired arguments of: msgId, args
-  for (let i = 0; i < arguments.length; i += 3) {
-    let msgId = arguments[i];
-    let args = arguments[i + 1];
-    messages.push(security_localizer.formatStringFromName(msgId, args));
-  }
+// Resolves with the inner window IDs of the deliveries of each of aMessages.
+// Once each message has been logged aClientCount times, a sentinel is posted
+// and deliveries are recorded until it arrives, so that duplicates show up.
+// The listener runs in the content process, where the window IDs are still
+// available.
+function waitForMessagesPerClient(aMessages, aClientCount) {
+  let deliveries = new Map(aMessages.map(message => [message, []]));
+  let sentinelPosted = false;
 
   return new Promise(resolve => {
-    registerConsoleMonitorCallback(msg => {
-      for (let i = 0; i < messages.length; ++i) {
-        if (messages[i] == msg.errorMessage) {
-          messages.splice(i, 1);
-          break;
-        }
+    SpecialPowers.registerConsoleListener(msg => {
+      if (!msg.isScriptError && msg.message == "SENTINEL") {
+        resolve(deliveries);
+        return;
       }
-
-      if (!messages.length) {
-        resolve();
-        return false;
+      let windowIDs = deliveries.get(msg.errorMessage);
+      if (!windowIDs) {
+        return;
       }
+      windowIDs.push(msg.innerWindowID);
 
-      return true;
+      if (
+        !sentinelPosted &&
+        [...deliveries.values()].every(ids => ids.length >= aClientCount)
+      ) {
+        sentinelPosted = true;
+        SpecialPowers.postConsoleSentinel();
+      }
     });
   });
 }
@@ -153,8 +120,6 @@ add_task(async function test_integrity_serviceWorker() {
 add_task(async function test_integrity_sharedWorker() {
   var filename = make_absolute_url("sharedWorker_fetch.js");
 
-  await registerConsoleMonitor();
-
   info("Attach main window to a SharedWorker.");
   let sharedWorker = new SharedWorker(filename);
   let waitForConnected = new Promise((resolve) => {
@@ -182,22 +147,12 @@ add_task(async function test_integrity_sharedWorker() {
   });
   await waitForBothConnected;
 
-  let expectedMessage = waitForMessages(
-    "MalformedIntegrityHash",
-    ["abc"],
-    filename,
-    "NoValidMetadata",
-    [""],
-    filename,
-  );
-
-  let expectedMessage2 = waitForMessages(
-    "MalformedIntegrityHash",
-    ["abc"],
-    filename,
-    "NoValidMetadata",
-    [""],
-    filename,
+  let expectedMessages = waitForMessagesPerClient(
+    [
+      security_localizer.formatStringFromName("MalformedIntegrityHash", ["abc"]),
+      security_localizer.formatStringFromName("NoValidMetadata", [""]),
+    ],
+    2
   );
 
   info("Start to fetch a URL with wrong integrity.")
@@ -215,12 +170,19 @@ add_task(async function test_integrity_sharedWorker() {
   });
   await waitForSRIFailed;
 
-  await expectedMessage;
-  await expectedMessage2;
+  let expectedWindowIDs = [window, client_win]
+    .map(win => SpecialPowers.wrap(win).windowGlobalChild.innerWindowId)
+    .sort();
+  let deliveries = await expectedMessages;
+  for (let [message, windowIDs] of deliveries) {
+    isDeeply(
+      [...windowIDs].sort(),
+      expectedWindowIDs,
+      `"${message}" was reported once to each client window`
+    );
+  }
 
   client_win.close();
-
-  await unregisterConsoleMonitor();
 });
 
 </script>
