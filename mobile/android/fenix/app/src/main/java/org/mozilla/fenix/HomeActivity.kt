@@ -1364,20 +1364,31 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
         // The KEYCODE_MENU event is handled here instead of onKeyDown or onKeyUp because
         // after navigating to another fragment like Settings or Bookmarks, and then back this
         // key event is somehow getting consumed before it reaches onKeyDown or onKeyUp.
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_MENU) {
-            val navHostFragment = supportFragmentManager.findFragmentById(R.id.container) as? NavHostFragment
-            val currentFragment = navHostFragment?.childFragmentManager?.primaryNavigationFragment
-            if (
+        if (
+            event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_MENU &&
                 handleMenuKeyPress(
                     event = event,
-                    currentFragment = currentFragment,
+                    currentFragment = currentNavFragment(),
                     navController = navHost.navController,
                 )
-            ) {
-                return true
-            }
+        ) {
+            return true
         }
-        return super.dispatchKeyEvent(event)
+        if (event.keyCode != KeyEvent.KEYCODE_ESCAPE) {
+            return super.dispatchKeyEvent(event)
+        }
+        val currentFragment = currentNavFragment()
+        // Handled before the focused view, as the engine view consumes every Esc key press.
+        if (handleEscapeKeyPress(event, currentFragment)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event) || shouldSwallowEscapeKeyPress(event, currentFragment)
+    }
+
+    private fun currentNavFragment(): Fragment? {
+        val navHostFragment = supportFragmentManager.findFragmentById(R.id.container) as? NavHostFragment
+        return navHostFragment?.childFragmentManager?.primaryNavigationFragment
     }
 
     final override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -1923,6 +1934,28 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 R.id.turnOnSyncFragment,
                 R.id.pairFragment,
             )
+
+        /**
+         * Lets [currentFragment] react to the initial press of the Esc key.
+         *
+         * @return true if the fragment handled the event.
+         */
+        @VisibleForTesting
+        internal fun handleEscapeKeyPress(event: KeyEvent, currentFragment: Fragment?): Boolean =
+            event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
+                event.action == KeyEvent.ACTION_DOWN &&
+                event.repeatCount == 0 &&
+                (currentFragment as? EscapeKeyHandler)?.onEscapePressed() == true
+
+        /**
+         * Whether an Esc key down that nobody consumed must be swallowed when [currentFragment] is an
+         * [EscapeKeyHandler], so that it is never turned into a fallback Back key.
+         */
+        @VisibleForTesting
+        internal fun shouldSwallowEscapeKeyPress(event: KeyEvent, currentFragment: Fragment?): Boolean =
+            event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
+                event.action == KeyEvent.ACTION_DOWN &&
+                currentFragment is EscapeKeyHandler
 
         /**
          * Opens the menu for a menu key [event] when [currentFragment] is home or the browser.

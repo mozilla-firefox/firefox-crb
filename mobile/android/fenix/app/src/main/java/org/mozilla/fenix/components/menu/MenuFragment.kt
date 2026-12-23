@@ -573,6 +573,12 @@ private class MenuBottomSheetDialog(
             }
             return true
         }
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.repeatCount == 0) {
+                dismiss()
+            }
+            return true
+        }
         return super.onKeyDown(keyCode, event)
     }
 }
