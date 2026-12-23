@@ -92,6 +92,7 @@
 #include "mozilla/net/AsyncUrlChannelClassifier.h"
 #include "mozilla/widget/AndroidVsync.h"
 #include "mozilla/widget/Screen.h"
+#include "mozilla/widget/ScreenManager.h"
 #include "nsAppShell.h"
 #include "nsContentUtils.h"
 #include "nsDragService.h"
@@ -2845,14 +2846,18 @@ nsresult nsWindow::Create(nsIWidget* aParent, const LayoutDeviceIntRect& aRect,
   ALOG("nsWindow[%p]::Create %p [%d %d %d %d]", (void*)this, (void*)aParent,
        aRect.x, aRect.y, aRect.width, aRect.height);
 
-  // A default size of 1x1 confuses MobileViewportManager, so
-  // use 0x0 instead. This is also a little more fitting since
-  // we don't yet have a surface yet (and therefore a valid size)
-  // and 0x0 is usually recognized as invalid.
+  // We don't have a surface yet, and a default size of 1x1 confuses
+  // MobileViewportManager.  Use the screen size as an estimate instead of
+  // 0x0, so content loaded before we're first displayed (e.g. tabs opened in
+  // the background, which may never have had a surface) isn't laid out with
+  // zero width.  The first surface will set the real size.
   LayoutDeviceIntRect rect = aRect;
-  if (aRect.width == 1 && aRect.height == 1) {
-    rect.width = 0;
-    rect.height = 0;
+  if (aRect.width <= 1 && aRect.height <= 1) {
+    rect.SizeTo(0, 0);
+    if (!aParent) {
+      RefPtr<Screen> screen = ScreenManager::GetSingleton().GetPrimaryScreen();
+      rect.SizeTo(screen->GetRect().Size());
+    }
   }
 
   mBounds = rect;
