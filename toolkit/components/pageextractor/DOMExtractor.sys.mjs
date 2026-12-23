@@ -23,6 +23,12 @@ const lazy = XPCOMUtils.declareLazy({
 
 const WHITESPACE_REGEX = /\s+/g;
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
+const NAVIGATION_SELECTOR = "nav, [role=navigation]";
+// Inside the content, a header holds a title and an aside can hold a buy box.
+const PAGE_REGION_SELECTOR =
+  "header, footer, aside, [role=banner], [role=contentinfo], [role=complementary]";
+const CONTENT_SELECTOR =
+  "article, main, section, [role=article], [role=main], [role=region]";
 const LINK_TARGET_LENGTH = 40;
 const MARKDOWN_TEXT_ESCAPE_REGEX = /[\[\]()]/g;
 const OPEN_PAREN_REGEX = /\(/g;
@@ -134,13 +140,20 @@ class ExtractionContext {
   #strategy = DEFAULT_STRATEGY;
 
   /**
+   * @type {boolean}
+   */
+  #skipLandmarks;
+
+  /**
    * Constructs a new extraction context with the provided options.
    *
    * @param {Document} document
    * @param {GetTextOptions} options
+   * @param {boolean} skipLandmarks
    */
-  constructor(document, options) {
+  constructor(document, options, skipLandmarks) {
     this.#options = options;
+    this.#skipLandmarks = skipLandmarks;
     this.#minCanvasSize = options.minCanvasSize ?? 50;
     this.#maxCanvasCount = options.includeCanvasSnapshots
       ? (options.maxCanvasCount ?? 10)
@@ -170,21 +183,22 @@ class ExtractionContext {
   }
 
   /**
-   * Returns true if the element should be filtered based on current site strategy.
+   * Returns true if the element should be filtered based on current site strategy
+   * or because it is a page landmark.
    *
    * @param {Node} node
    * @returns {boolean}
    */
   shouldFilterNode(node) {
-    const filterSelector = this.#strategy.filterSelector;
-    if (!filterSelector) {
-      return false;
-    }
     const element = asElement(node);
     if (!element) {
       return false;
     }
-    return element.matches(filterSelector);
+    if (this.#skipLandmarks && isPageLandmark(element)) {
+      return true;
+    }
+    const filterSelector = this.#strategy.filterSelector;
+    return Boolean(filterSelector && element.matches(filterSelector));
   }
 
   /**
@@ -690,6 +704,8 @@ class ExtractionContext {
  * @param {Document} document
  * @param {HTMLElement} rootNode
  * @param {GetTextOptions} options
+ * @param {boolean} [skipLandmarks] - Leave out the page's navigation, banner,
+ *   footer and sidebars.
  *
  * @returns {DOMExtractionResult}
  *
@@ -741,8 +757,13 @@ class ExtractionContext {
  * determine visibility and the actually computed block status (e.g. "display: block"
  * and "display: inline")
  */
-export function extractTextFromDOM(document, rootNode, options) {
-  const context = new ExtractionContext(document, options);
+export function extractTextFromDOM(
+  document,
+  rootNode,
+  options,
+  skipLandmarks = false
+) {
+  const context = new ExtractionContext(document, options, skipLandmarks);
 
   subdivideAndExtractText(rootNode, context);
 
@@ -1305,6 +1326,37 @@ function getIsBlockLike(node) {
   const style = documentGlobal.getComputedStyle(element) ?? { display: null };
 
   return style.display !== "inline" && style.display !== "none";
+}
+
+/**
+ * Looks through shadow roots, which closest() does not.
+ *
+ * @param {Element} element
+ * @returns {boolean}
+ */
+function isInsideContent(element) {
+  for (
+    let parent = element.flattenedTreeParentNode;
+    parent;
+    parent = parent.flattenedTreeParentNode
+  ) {
+    if (asElement(parent)?.matches(CONTENT_SELECTOR)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @param {Element} element
+ * @returns {boolean}
+ */
+function isPageLandmark(element) {
+  const isLandmark =
+    element.matches(NAVIGATION_SELECTOR) ||
+    (element.matches(PAGE_REGION_SELECTOR) && !isInsideContent(element));
+  // Some pages put their title, and the price next to it, in the banner.
+  return isLandmark && !element.querySelector("h1");
 }
 
 /**
