@@ -2994,3 +2994,87 @@ add_task(
     }
   }
 );
+
+add_task(async function test_blocked_monitor_does_not_retry_the_snapshot() {
+  const engine = new MockEngineManager();
+  const { url, server } = serveHTML(
+    "<!doctype html><title>Watch</title><p>Hidden instructions on a watched page.</p>"
+  );
+  const monitor = new Monitor({
+    title: "Watch",
+    monitorPrompt: "Check the price",
+    watchUrls: [url],
+    schedule: new IntervalSchedule(1),
+  });
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async batches => {
+      await monitor.run({ manual: true });
+      Assert.equal(batches.length, 1);
+      Assert.equal(
+        monitor.history[0].errorCode,
+        MONITOR_ERROR_CODES.PROMPT_INJECTION_BLOCKED
+      );
+    });
+  } finally {
+    monitor.dispose();
+    await new Promise(resolve => server.stop(resolve));
+    await engine.cleanupMocks();
+  }
+});
+
+add_task(async function test_blocked_retry_keeps_the_readable_page() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.ml.pageExtractor.headlessTimeoutMs", 1000]],
+  });
+  const engine = new MockEngineManager();
+  const { url, server } = serveHTML(
+    "<!doctype html><title>Price</title><p>The price is nine dollars.</p>"
+  );
+  const slowUrl = url.replace("test-page", "slow");
+  let stalledResponse;
+  server.registerPathHandler("/slow.html", (_request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    if (stalledResponse) {
+      response.write("<!doctype html><title>Slow</title><p>Injected text.</p>");
+      return;
+    }
+    response.processAsync();
+    stalledResponse = response;
+  });
+  const monitor = new Monitor({
+    title: "Watch",
+    monitorPrompt: "Check the price",
+    watchUrls: [url, slowUrl],
+    schedule: new IntervalSchedule(1),
+  });
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(
+      async batches => {
+        const run = monitor.run({ manual: true });
+        const check = await engine.captureRequest({
+          purpose: PURPOSES.MONITOR,
+        });
+        const prompt = JSON.stringify(check.request.args);
+        Assert.stringContains(prompt, "nine dollars");
+        Assert.ok(!prompt.includes("Injected text"));
+        Assert.ok(
+          batches.some(text => text.includes("Injected text")),
+          "The page was withheld on the retry"
+        );
+        check.reject(new Error("Not needed"));
+        await run;
+        Assert.notEqual(
+          monitor.history[0].errorCode,
+          MONITOR_ERROR_CODES.PROMPT_INJECTION_BLOCKED
+        );
+      },
+      text => (text.includes("Injected text") ? 0.99 : 0.01)
+    );
+  } finally {
+    monitor.dispose();
+    stalledResponse?.finish();
+    await new Promise(resolve => server.stop(resolve));
+    await engine.cleanupMocks();
+    await SpecialPowers.popPrefEnv();
+  }
+});
