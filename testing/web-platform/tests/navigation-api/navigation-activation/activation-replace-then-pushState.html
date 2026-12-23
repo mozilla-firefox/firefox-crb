@@ -1,0 +1,55 @@
+<!doctype html>
+<title>navigation.activation after history.pushState() during a replace navigation</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#finalize-a-cross-document-navigation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+promise_test(async t => {
+  const w = window.open("resources/replace-then-pushState.html?1");
+  t.add_cleanup(() => w.close());
+  const { firstKey, pushedKey } = await new Promise(resolve => {
+    window.addEventListener("message", e => resolve(e.data), { once: true });
+  });
+  await t.step_wait(() => w.location.search === "?2" &&
+                          w.document.readyState === "complete",
+                    "The replace navigation commits");
+
+  const { currentEntry, activation } = w.navigation;
+  assert_not_equals(currentEntry, null, "currentEntry");
+  assert_equals(activation.entry, currentEntry, "activation.entry");
+  assert_equals(activation.navigationType, "replace");
+  assert_equals(activation.from.key, pushedKey, "activation.from.key");
+  assert_equals(new URL(activation.from.url).search, "?pushed");
+  assert_equals(activation.from.index, -1);
+  assert_equals(currentEntry.key, pushedKey, "The pushed entry is replaced");
+  assert_array_equals(w.navigation.entries().map(e => e.key),
+                      [firstKey, pushedKey]);
+
+  // The entry list has to agree with the session history.
+  const loaded = new Promise(resolve => {
+    window.addEventListener("message", e => resolve(e.data), { once: true });
+  });
+  w.navigation.traverseTo(firstKey);
+  assert_equals((await loaded).search, "?1");
+  assert_equals(w.navigation.currentEntry.key, firstKey);
+}, "history.pushState() while a navigation that was converted to a replace is ongoing");
+
+promise_test(async t => {
+  const w = window.open("resources/replace-then-pushState.html?replaceState");
+  t.add_cleanup(() => w.close());
+  const { key } = await new Promise(resolve => {
+    window.addEventListener("message", e => resolve(e.data), { once: true });
+  });
+  await t.step_wait(() => w.location.search === "?2" &&
+                          w.document.readyState === "complete",
+                    "The replace navigation commits");
+
+  const { currentEntry, activation } = w.navigation;
+  assert_equals(currentEntry.key, key);
+  assert_equals(activation.entry, currentEntry, "activation.entry");
+  assert_equals(activation.navigationType, "replace");
+  assert_equals(activation.from.key, key, "activation.from.key");
+  assert_equals(new URL(activation.from.url).search, "?replaced");
+}, "history.replaceState() while a navigation that was converted to a replace is ongoing");
+</script>

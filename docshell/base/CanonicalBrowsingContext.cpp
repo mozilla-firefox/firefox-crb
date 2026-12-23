@@ -1412,6 +1412,15 @@ void CanonicalBrowsingContext::SessionHistoryCommit(
                "newActiveEntry=%p, ",
                mActiveEntry.get(), newActiveEntry.get()));
 
+      // The active entry can be different from when the load started. Update
+      // the key here too, to match what nsDocShell::CreateDocumentViewer does
+      // in the child process.
+      if (!loadFromSessionHistory &&
+          LOAD_TYPE_HAS_FLAGS(aLoadType,
+                              nsIWebNavigation::LOAD_FLAGS_REPLACE_HISTORY)) {
+        MaybeReuseNavigationKeyFromActiveEntry(newActiveEntry);
+      }
+
       bool addEntry = ShouldUpdateSessionHistory(aLoadType);
       if (IsTop()) {
         if (mActiveEntry && !mActiveEntry->GetFrameLoader()) {
