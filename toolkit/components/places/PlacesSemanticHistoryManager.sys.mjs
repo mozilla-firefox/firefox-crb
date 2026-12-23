@@ -127,6 +127,17 @@ XPCOMUtils.defineLazyPreferenceGetter(
   1000
 );
 
+// Smallest chunk size the soft throttle can reduce the chunk size to. With a
+// chunk size of 0 indexing would stop, as no entries would be found to update.
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minChunkSize",
+  "places.semanticHistory.minBatchChunksize",
+  10,
+  null,
+  val => Math.max(1, val)
+);
+
 const DEFAULT_RERANK_CANDIDATES = 10;
 const MAX_RERANK_CANDIDATES = 100;
 const DEFAULT_RERANK_SIMILARITY_WEIGHT = 0.5;
@@ -172,9 +183,8 @@ const DEFERRED_TASK_MAX_IDLE_WAIT_MS = 2 * 60000;
 // Number of entries to update at once.
 const DEFAULT_CHUNK_SIZE = Services.prefs.getIntPref(
   "places.semanticHistory.defaultBatchChunksize",
-  25
+  20
 );
-const MIN_CHUNK_SIZE = 10;
 
 // Minimum number of embeddings required before semantic search is enabled.
 const COMPLETED_EMBEDDINGS_MINIMUM = 10;
@@ -719,12 +729,12 @@ class PlacesSemanticHistoryManager {
                 );
                 return;
               }
-              // Soft throttle: halve the chunk size (down to MIN_CHUNK_SIZE) so
+              // Soft throttle: halve the chunk size (down to minChunkSize) so
               // the next run, re-armed by the usual Places observer events, does
               // less work. This reduction persists until the service restarts.
-              if (this.#chunkSize > MIN_CHUNK_SIZE) {
+              if (this.#chunkSize > lazy.minChunkSize) {
                 this.#chunkSize = Math.max(
-                  MIN_CHUNK_SIZE,
+                  lazy.minChunkSize,
                   Math.floor(this.#chunkSize / 2)
                 );
                 lazy.logger.debug(
