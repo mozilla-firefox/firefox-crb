@@ -8027,6 +8027,11 @@ public class GeckoSession {
     mHeight = surfaceInfo.mHeight;
     mNewSurfaceProvider = surfaceInfo.mNewSurfaceProvider;
 
+    final GeckoRuntime runtime = getRuntime();
+    if (runtime != null && mWidth > 0 && mHeight > 0) {
+      runtime.setLastSurfaceSize(mWidth, mHeight);
+    }
+
     if (mCompositorReady) {
       mCompositor.syncResumeResizeCompositor(
           surfaceInfo.mLeft,
@@ -8121,6 +8126,15 @@ public class GeckoSession {
       // If we have a valid surface, create the compositor now that we're attached.
       // Leave mSurface alone because we'll need it later for onCompositorReady.
       onSurfaceChanged(mSurfaceInfo);
+    } else if (mWidth == 0 && mHeight == 0) {
+      // We've never been displayed (e.g. a tab opened in the background).  Give
+      // the page the size it will most likely have once displayed rather than
+      // laying it out at 0x0; the real surface will replace this.
+      final GeckoRuntime runtime = getRuntime();
+      if (runtime != null && runtime.getLastSurfaceWidth() > 0) {
+        mCompositor.onBoundsChanged(
+            mLeft, mClientTop, runtime.getLastSurfaceWidth(), runtime.getLastSurfaceHeight());
+      }
     }
 
     mCompositor.sendToolbarAnimatorMessage(IS_COMPOSITOR_CONTROLLER_OPEN);
