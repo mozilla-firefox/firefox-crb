@@ -8,6 +8,8 @@ import android.util.Log
 import org.mozilla.fenix.helpers.Constants.TAG
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.nimbus.IpProtection
+import org.mozilla.fenix.nimbus.TrackersBlockedAnimation
+import org.mozilla.fenix.nimbus.TrackersBlockedAnimationMode
 import org.mozilla.fenix.nimbus.Translations
 
 object FxNimbusHelper {
@@ -45,5 +47,14 @@ object FxNimbusHelper {
             IpProtection(enabled = true)
         }
         Log.i(TAG, "enableIPProtection: Enabled the IP Protection feature")
+    }
+
+    /** Disable the trackers blocked animation, which replaces the "Site information" button while it plays. */
+    fun disableTrackersBlockedAnimation() {
+        Log.i(TAG, "disableTrackersBlockedAnimation: Trying to disable the trackers blocked animation")
+        FxNimbus.features.trackersBlockedAnimation.withInitializer { _ ->
+            TrackersBlockedAnimation(mode = TrackersBlockedAnimationMode.CONTROL)
+        }
+        Log.i(TAG, "disableTrackersBlockedAnimation: Disabled the trackers blocked animation")
     }
 }

@@ -136,6 +136,7 @@ class HomeActivityTestRule(
     override fun beforeActivityLaunched() {
         super.beforeActivityLaunched()
         setLongTapTimeout(3000)
+        FxNimbusHelper.disableTrackersBlockedAnimation()
         Log.i(TAG, "beforeActivityLaunched: Trying to apply the feature flags updates")
         applyFlagUpdates()
         Log.i(TAG, "beforeActivityLaunched: Successfully applied the feature flag updates")
@@ -315,6 +316,7 @@ internal constructor(
     override fun beforeActivityLaunched() {
         super.beforeActivityLaunched()
         setLongTapTimeout(3000)
+        FxNimbusHelper.disableTrackersBlockedAnimation()
         Log.i(TAG, "beforeActivityLaunched: Trying to apply the feature flag updates")
         applyFlagUpdates()
         Log.i(TAG, "beforeActivityLaunched: Successfully applied the feature flag updates")
