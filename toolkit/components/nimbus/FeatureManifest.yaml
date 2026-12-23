@@ -668,6 +668,16 @@ urlbar:
       description: >-
         The smallest batch chunk size the soft indexing throttle can reduce
         `semanticHistoryDefaultBatchChunksize` to. Defaulted at 10.
+    semanticHistoryMaxQueryEmbedMs:
+      type: int
+      setPref:
+        branch: user
+        pref: places.semanticHistory.maxQueryEmbedMs
+      description: >-
+        Maximum time (ms) to embed a semantic history search query. When
+        embedding a query takes longer, semantic history search stops for the
+        rest of that urlbar search session. Defaulted at 500; 0 disables the
+        limit.
     semanticHistoryMaxChunkTimeMs:
       type: int
       setPref:

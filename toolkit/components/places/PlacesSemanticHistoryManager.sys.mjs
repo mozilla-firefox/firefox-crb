@@ -165,6 +165,13 @@ XPCOMUtils.defineLazyPreferenceGetter(
   }
 );
 
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "maxQueryEmbedMs",
+  "places.semanticHistory.maxQueryEmbedMs",
+  500
+);
+
 // Time between deferred task executions.
 const DEFERRED_TASK_INTERVAL_MS = 3000;
 // Maximum time to wait for an idle before the task is executed anyway.
@@ -1200,6 +1207,9 @@ class PlacesSemanticHistoryManager {
    *   Runs the query, binding `vector` to the embedding of `searchText`, and
    *   returning at most `limit` rows sorted by ascending distance.
    * @returns {Promise<object>}
+   *   `{ results, metrics, exceededMaxEmbedTime }`, where
+   *   `exceededMaxEmbedTime` is whether embedding `searchText` took longer
+   *   than `places.semanticHistory.maxQueryEmbedMs`.
    */
   async #inferWith(searchText, query) {
     const inferStartTime = ChromeUtils.now();
@@ -1207,10 +1217,15 @@ class PlacesSemanticHistoryManager {
     await this.embedder.ensureEngine();
 
     let tensor;
+    let exceededMaxEmbedTime = false;
     try {
+      let embedStartTime = ChromeUtils.now();
       tensor = await this.embedder.embed(searchText, {
         purpose: "semantic-history:embed-query",
       });
+      exceededMaxEmbedTime =
+        lazy.maxQueryEmbedMs > 0 &&
+        ChromeUtils.now() - embedStartTime > lazy.maxQueryEmbedMs;
       tensor = this.#convertTensor(tensor, 1);
     } catch (ex) {
       lazy.logger.error(`Error processing tensor: ${ex}`);
@@ -1250,7 +1265,7 @@ class PlacesSemanticHistoryManager {
       "semanticHistorySearch details"
     );
 
-    return { results, metrics };
+    return { results, metrics, exceededMaxEmbedTime };
   }
 
   // for easier testing purpose.

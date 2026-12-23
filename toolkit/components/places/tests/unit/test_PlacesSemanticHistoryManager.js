@@ -1144,6 +1144,50 @@ add_task(async function test_infer_similarity_frecency_reranking() {
   await manager.shutdown();
 });
 
+add_task(async function test_infer_exceeded_max_embed_time() {
+  const embeddingSize =
+    createPlacesSemanticHistoryManager().embedder.embeddingSize;
+  const searchString = "embed time query";
+  const entries = [
+    {
+      url: "https://embed.moz.com/",
+      title: "embed time page",
+      vector: makeVector(embeddingSize, { 0: 1 }),
+    },
+  ];
+  let manager = await setupIndexedManager(entries, [
+    { title: searchString, vector: makeVector(embeddingSize, { 0: 1 }) },
+  ]);
+
+  // The mock engine takes at least 10ms per run.
+  Assert.equal(
+    (await manager.infer({ searchString }, 0.4)).exceededMaxEmbedTime,
+    false,
+    "A query embedded within the default limit doesn't exceed it"
+  );
+  Services.prefs.setIntPref("places.semanticHistory.maxQueryEmbedMs", 1);
+  Assert.equal(
+    (await manager.infer({ searchString }, 0.4)).exceededMaxEmbedTime,
+    true,
+    "A query embedded slower than the limit exceeds it"
+  );
+  Assert.equal(
+    (await manager.inferWithDomain(searchString, "moz.com", 0.4))
+      .exceededMaxEmbedTime,
+    true,
+    "Domain scoped searches report a slow embedding too"
+  );
+  Services.prefs.setIntPref("places.semanticHistory.maxQueryEmbedMs", 0);
+  Assert.equal(
+    (await manager.infer({ searchString }, 0.4)).exceededMaxEmbedTime,
+    false,
+    "A limit of 0 disables the check"
+  );
+
+  Services.prefs.clearUserPref("places.semanticHistory.maxQueryEmbedMs");
+  await manager.shutdown();
+});
+
 // Adds enough history to require several indexing chunks. The throttle only
 // evaluates once it has a full window (CHUNK_LATENCY_MONITORING_WINDOW, 9) of
 // recent chunk samples, so with the default chunk size of 20 we need clearly
