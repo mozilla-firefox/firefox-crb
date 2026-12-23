@@ -359,6 +359,11 @@ class ExternalEngineStateMachine final
 
   // Only used if setting CDM happens before the engine finishes initialization.
   RefPtr<CDMProxy> mPendingCDMProxy;
+
+  // The CDM proxy set on the current engine. An engine recreated after a
+  // hardware reset gets it again.
+  RefPtr<CDMProxy> mAppliedCDMProxy;
+
   MozPromiseRequestHolder<SetCDMPromise> mSetCDMProxyRequest;
 
   // If seek happens while the engine is still initializing, then we would
