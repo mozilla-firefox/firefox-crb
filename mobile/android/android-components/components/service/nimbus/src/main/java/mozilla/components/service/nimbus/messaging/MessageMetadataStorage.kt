@@ -4,7 +4,10 @@
 
 package mozilla.components.service.nimbus.messaging
 
+import mozilla.components.ExperimentalAndroidComponentsApi
+
 /** A storage that persists [Message.Metadata] into disk. */
+@ExperimentalAndroidComponentsApi
 interface MessageMetadataStorage {
     /** Provide all the message metadata saved in the storage. */
     suspend fun getMetadata(): Map<String, Message.Metadata>
