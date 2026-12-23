@@ -59,6 +59,24 @@ SimpleTest.finish = function finish() {
   from { background-color: rgb(255, 0, 0,); }
   to { background-color: rgb(0, 255, 0,); }
 }
+@property --offset {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --color {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: white;
+}
+@keyframes custom-property-offset {
+  from { --offset: 1.2; }
+  to { --offset: 1; }
+}
+@keyframes custom-property-color {
+  from { --color: red; }
+  to { --color: green; }
+}
 div {
   /* Element needs geometry to be eligible for layerization */
   width: 100px;
@@ -535,6 +553,41 @@ waitForAllPaints(async () => {
        'throttled');
 
     await ensureElementRemoval(parentElement);
+  });
+
+  add_task(async function custom_property_animations_in_out_of_view_element() {
+    const parentElement = addDiv(null, { style: 'overflow: hidden;' });
+    // This animation moves the element a bit but it remains out-of-view.
+    const div = addDiv(null,
+      { style: 'animation: custom-property-offset 100s infinite; ' +
+               'transform: translateX(calc(var(--offset) * 100%));' });
+    parentElement.appendChild(div);
+    const animation = div.getAnimations()[0];
+
+    await waitForAnimationReadyToRestyle(animation);
+
+    const restyleCount = await observeStyling(20);
+    is(restyleCount, 20,
+       'Custom property animation in out-of-view element should never be ' +
+       'throttled since the custom property may affect its position');
+
+    await ensureElementRemoval(parentElement);
+  });
+
+  add_task(async function no_restyling_color_custom_property_animations_out_of_view_element() {
+    const div = addDiv(null,
+      { style: 'animation: custom-property-color 100s infinite; ' +
+               'background-color: var(--color); ' +
+               'transform: translateY(-400px);' });
+    const animation = div.getAnimations()[0];
+
+    await waitForAnimationReadyToRestyle(animation);
+    const restyleCount = await observeStyling(5);
+
+    is(restyleCount, 0,
+       '<color> custom property animation in an out-of-view element ' +
+       'should never cause restyles');
+    await ensureElementRemoval(div);
   });
 
   add_task(async function restyling_main_thread_animations_in_scrolled_out_element() {

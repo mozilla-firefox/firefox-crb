@@ -1861,10 +1861,42 @@ void KeyframeEffect::SetPerformanceWarning(
   }
 }
 
+static bool HasAnyValueChange(
+    const nsTArray<AnimationPropertySegment>& aSegments) {
+  for (const AnimationPropertySegment& segment : aSegments) {
+    // We can't know non-replaceable values until we compose the animation, so
+    // assume a change there.
+    if (!segment.HasReplaceableValues() ||
+        segment.mFromValue != segment.mToValue) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool HasOnlyCustomPropertyColors(
+    const nsTArray<AnimationPropertySegment>& aSegments) {
+  for (const AnimationPropertySegment& segment : aSegments) {
+    if (segment.mFromValue.IsNull() || segment.mToValue.IsNull() ||
+        !segment.mFromValue.IsCustomPropertyColor() ||
+        !segment.mToValue.IsCustomPropertyColor()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void KeyframeEffect::CalculateCumulativeChangesForProperty(
     const AnimationProperty& aProperty) {
   if (aProperty.mProperty.IsCustom()) {
-    // Custom properties don't affect rendering on their own.
+    // Custom properties can feed any property via var(), e.g. transform, so we
+    // conservatively assume they affect layout, which disables throttling them
+    // when they are not visible. A <color> can only feed color values, which
+    // are visual-only.
+    if (HasAnyValueChange(aProperty.mSegments) &&
+        !HasOnlyCustomPropertyColors(aProperty.mSegments)) {
+      mCumulativeChanges.mLayout = true;
+    }
     return;
   }
 
@@ -1893,18 +1925,7 @@ void KeyframeEffect::CalculateCumulativeChangesForProperty(
     return;  // Property is visual-only.
   }
 
-  bool anyChange = false;
-  for (const AnimationPropertySegment& segment : aProperty.mSegments) {
-    if (!segment.HasReplaceableValues() ||
-        segment.mFromValue != segment.mToValue) {
-      // We can't know non-replaceable values until we compose the animation, so
-      // assume a change there.
-      anyChange = true;
-      break;
-    }
-  }
-
-  if (!anyChange) {
+  if (!HasAnyValueChange(aProperty.mSegments)) {
     return;
   }
 

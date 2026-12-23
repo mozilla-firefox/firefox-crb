@@ -664,6 +664,21 @@ impl Animate for CustomAnimatedValue {
 }
 
 impl CustomAnimatedValue {
+    /// Returns whether this value is a <color> or a list of <color>s.
+    pub fn is_color(&self) -> bool {
+        let Some(ref value) = self.value else {
+            return false;
+        };
+        match value.v {
+            ValueInner::Component(GenericValueComponent::Color(_)) => true,
+            ValueInner::List(ref list) => list
+                .components
+                .iter()
+                .all(|c| matches!(c, GenericValueComponent::Color(_))),
+            _ => false,
+        }
+    }
+
     pub(crate) fn from_computed(
         name: &crate::custom_properties::Name,
         value: Option<&ComputedValue>,

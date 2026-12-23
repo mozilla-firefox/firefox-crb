@@ -764,6 +764,14 @@ pub extern "C" fn Servo_AnimationValue_IsCurrentColor(value: &AnimationValue) ->
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn Servo_AnimationValue_IsCustomPropertyColor(value: &AnimationValue) -> bool {
+    match *value {
+        AnimationValue::Custom(ref value) => value.is_color(),
+        _ => false,
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn Servo_AnimationValue_GetOpacity(value: &AnimationValue) -> f32 {
     if let AnimationValue::Opacity(opacity) = *value {
         opacity

@@ -58,6 +58,11 @@ bool AnimationValue::IsCurrentColor() const {
   return Servo_AnimationValue_IsCurrentColor(mServo);
 }
 
+bool AnimationValue::IsCustomPropertyColor() const {
+  MOZ_ASSERT(mServo);
+  return Servo_AnimationValue_IsCustomPropertyColor(mServo);
+}
+
 const StyleTranslate& AnimationValue::GetTranslateProperty() const {
   MOZ_ASSERT(mServo);
   return *Servo_AnimationValue_GetTranslate(mServo);

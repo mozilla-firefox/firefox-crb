@@ -61,6 +61,10 @@ struct AnimationValue {
   // Currently only background-color is supported.
   bool IsCurrentColor() const;
 
+  // Returns true if this is a custom property value which is a <color> or a
+  // list of <color>s.
+  bool IsCustomPropertyColor() const;
+
   // Return a transform list for the transform property.
   const mozilla::StyleTransform& GetTransformProperty() const;
   const mozilla::StyleScale& GetScaleProperty() const;
