@@ -136,6 +136,279 @@
         await composer.updateComplete;
       }
 
+      function enterSubmits(composer) {
+        let submitted = false;
+        let onSubmit = () => {
+          submitted = true;
+        };
+        composer.addEventListener("WidgetComposer:Submit", onSubmit);
+        synthesizeKey("KEY_Enter");
+        composer.removeEventListener("WidgetComposer:Submit", onSubmit);
+        return submitted;
+      }
+
+      add_task(async function test_limit_counter() {
+        let composer = await createComposer();
+        try {
+          let root = composer.shadowRoot;
+          let field = root.querySelector("textarea");
+          await fill(composer, "a".repeat(1749));
+          ok(!root.querySelector(".counter"), "no counter below the threshold");
+          is(field.getAttribute("aria-describedby"), "disclaimer", "described");
+
+          await fill(composer, "a".repeat(1750));
+          ok(root.querySelector(".counter"), "counter at the threshold");
+          let counter = root.querySelector("#counter");
+          ok(counter, "counter text element");
+          if (counter) {
+            is(
+              counter.dataset.l10nId,
+              "widget-composer-character-limit",
+              "counter id"
+            );
+            isDeeply(
+              JSON.parse(counter.dataset.l10nArgs),
+              { totalCharacters: 1750, maxAllowedCharacters: 2000 },
+              "counter args"
+            );
+            await document.l10n.translateFragment(root);
+            is(counter.textContent, "1750/2000 characters", "counter text");
+          }
+          ok(!root.querySelector(".counter-icon"), "no icon yet");
+          is(
+            field.getAttribute("aria-describedby"),
+            "counter disclaimer",
+            "described by the counter"
+          );
+
+          await fill(composer, "a".repeat(1749));
+          ok(!root.querySelector(".counter"), "counter gone again");
+          is(
+            field.getAttribute("aria-describedby"),
+            "disclaimer",
+            "described by the disclaimer again"
+          );
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_over() {
+        let composer = await createComposer();
+        try {
+          let root = composer.shadowRoot;
+          let field = root.querySelector("textarea");
+          let submit = root.querySelector(".submit");
+          await fill(composer, "a".repeat(2001));
+          let icon = root.querySelector(".counter-icon");
+          ok(icon, "warning icon");
+          if (icon) {
+            is(icon.getAttribute("alt"), "", "decorative icon");
+            is(
+              icon.getAttribute("src"),
+              "chrome://browser/content/widgets/assets/warning.svg",
+              "warning icon src"
+            );
+          }
+          ok(
+            !root.querySelector("widget-error-message"),
+            "no error message when over"
+          );
+          ok(!root.querySelector(".field").hasAttribute("error"), "no ring");
+          ok(!field.hasAttribute("aria-invalid"), "not invalid");
+          is(
+            field.getAttribute("aria-describedby"),
+            "counter disclaimer",
+            "described by the counter"
+          );
+          ok(submit.disabled, "submit disabled");
+          ok(!enterSubmits(composer), "Enter sends nothing");
+          is(composer.error, null, "error property untouched");
+          await document.l10n.translateFragment(root);
+          ok(root.querySelector(".counter-icon"), "icon survives translation");
+
+          sendString("b");
+          await composer.updateComplete;
+          let counter = root.querySelector("#counter");
+          ok(counter, "counter text element");
+          if (counter) {
+            is(
+              JSON.parse(counter.dataset.l10nArgs).totalCharacters,
+              2002,
+              "typed on"
+            );
+          }
+          await document.l10n.translateFragment(root);
+          ok(root.querySelector(".counter-icon"), "icon survives retyping");
+          if (counter) {
+            is(counter.textContent, "2002/2000 characters", "over text");
+          }
+
+          await fill(composer, "a".repeat(2000));
+          ok(!root.querySelector(".counter-icon"), "no icon at 2000");
+          ok(!submit.disabled, "submit enabled");
+          let detail = nextSubmit(composer);
+          synthesizeKey("KEY_Enter");
+          is((await detail).prompt.length, 2000, "2000 characters sent");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_clear_error_while_over() {
+        let composer = await createComposer({ value: "weather" });
+        let root = composer.shadowRoot;
+        composer.error = "budget";
+        await composer.updateComplete;
+        is(
+          root.querySelector("widget-error-message").dataset.l10nId,
+          "widget-generation-error-budget",
+          "budget message shows"
+        );
+        await fill(composer, "a".repeat(2001));
+        let cleared = BrowserTestUtils.waitForEvent(
+          composer,
+          "WidgetComposer:ClearError"
+        );
+        synthesizeKey("a", { accelKey: true });
+        synthesizeKey("KEY_Backspace");
+        await cleared;
+        await composer.updateComplete;
+        is(composer.error, null, "error cleared");
+        ok(!root.querySelector("widget-error-message"), "no message");
+        composer.remove();
+      });
+
+      add_task(async function test_limit_counts_trimmed_code_units() {
+        let composer = await createComposer();
+        let root = composer.shadowRoot;
+        await fill(composer, "  " + "a".repeat(2000) + "  ");
+        try {
+          let counter = root.querySelector("#counter");
+          ok(counter, "counter shown");
+          if (counter) {
+            is(
+              JSON.parse(counter.dataset.l10nArgs).totalCharacters,
+              2000,
+              "trimmed count"
+            );
+          }
+          ok(!root.querySelector(".counter-icon"), "not over");
+          let detail = nextSubmit(composer);
+          synthesizeKey("KEY_Enter");
+          is((await detail).prompt, "a".repeat(2000), "trimmed prompt sent");
+
+          let emoji = "a".repeat(1998) + "🌧";
+          await fill(composer, emoji);
+          ok(!root.querySelector(".counter-icon"), "emoji at the limit");
+          detail = nextSubmit(composer);
+          synthesizeKey("KEY_Enter");
+          is((await detail).prompt, emoji, "emoji prompt sent");
+
+          await fill(composer, "a".repeat(1999) + "🌧");
+          ok(root.querySelector(".counter-icon"), "emoji over the limit");
+          ok(!enterSubmits(composer), "Enter sends nothing");
+
+          await fill(composer, " ".repeat(2500));
+          ok(!root.querySelector(".counter"), "no counter for blanks");
+          ok(root.querySelector(".submit").disabled, "submit disabled");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_over_keeps_sidebar_error() {
+        let composer = await createComposer({ value: "weather" });
+        try {
+          let root = composer.shadowRoot;
+          let field = root.querySelector("textarea");
+          let ring = () => root.querySelector(".field").hasAttribute("error");
+          let messageId = () =>
+            root.querySelector("widget-error-message")?.dataset.l10nId;
+          composer.error = "unclear";
+          await composer.updateComplete;
+          is(messageId(), "widget-generation-error-generation", "unclear");
+          ok(ring(), "ring shown");
+          is(field.getAttribute("aria-invalid"), "true", "invalid");
+
+          await fill(composer, "a".repeat(2001));
+          is(messageId(), "widget-generation-error-generation", "kept");
+          ok(!ring(), "ring cleared by the edit");
+          ok(!field.hasAttribute("aria-invalid"), "valid after the edit");
+          ok(root.querySelector(".counter-icon"), "warning icon");
+          is(
+            field.getAttribute("aria-describedby"),
+            "error counter disclaimer",
+            "described by error and counter"
+          );
+          ok(root.querySelector(".submit").disabled, "submit disabled");
+
+          composer.error = "budget";
+          await composer.updateComplete;
+          is(messageId(), "widget-generation-error-budget", "budget message");
+          ok(ring(), "ring for a new error");
+          ok(!field.hasAttribute("aria-invalid"), "budget is not invalid");
+          ok(root.querySelector(".counter-icon"), "still over");
+          ok(root.querySelector(".submit").disabled, "still disabled");
+
+          await fill(composer, "a".repeat(10));
+          is(messageId(), "widget-generation-error-budget", "budget kept");
+          is(composer.error, "budget", "error property kept");
+          ok(!root.querySelector(".counter"), "no counter");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_server_too_long_then_edit() {
+        let composer = await createComposer({ value: "short" });
+        try {
+          let root = composer.shadowRoot;
+          let field = root.querySelector("textarea");
+          let ring = () => root.querySelector(".field").hasAttribute("error");
+          let messages = () => root.querySelectorAll("widget-error-message");
+          composer.error = "prompt_too_long";
+          await composer.updateComplete;
+          is(
+            messages()[0]?.dataset.l10nId,
+            "widget-generation-error-prompt-too-long",
+            "server message"
+          );
+          is(field.getAttribute("aria-invalid"), "true", "invalid");
+
+          await fill(composer, "a".repeat(1800));
+          is(
+            messages()[0]?.dataset.l10nId,
+            "widget-generation-error-prompt-too-long",
+            "message kept"
+          );
+          ok(!ring(), "no ring");
+          ok(!field.hasAttribute("aria-invalid"), "valid");
+          ok(root.querySelector(".counter"), "counter shown");
+
+          await fill(composer, "a".repeat(2001));
+          is(messages().length, 1, "one message only");
+          is(
+            messages()[0]?.dataset.l10nId,
+            "widget-generation-error-prompt-too-long",
+            "message kept over the limit"
+          );
+          ok(root.querySelector(".counter-icon"), "warning icon");
+          ok(!ring(), "no ring");
+          ok(!field.hasAttribute("aria-invalid"), "valid");
+
+          await fill(composer, "a".repeat(10));
+          is(
+            messages()[0]?.dataset.l10nId,
+            "widget-generation-error-prompt-too-long",
+            "message kept below"
+          );
+          ok(!root.querySelector(".counter"), "no counter");
+        } finally {
+          composer.remove();
+        }
+      });
+
       add_task(async function test_submit_disabled_style() {
         let composer = await createComposer();
         try {
@@ -150,6 +423,34 @@
           await composer.updateComplete;
           is(submit.type, "primary", "enabled");
           ok(!submit.disabled, "enabled");
+          await fill(composer, "a".repeat(2001));
+          is(submit.type, "primary", "over the limit");
+          ok(submit.disabled, "over is disabled");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_submit_disabled() {
+        let composer = await createComposer({ submitDisabled: true });
+        try {
+          let submit = composer.shadowRoot.querySelector(".submit");
+          await fill(composer, "a".repeat(2001));
+          await fill(composer, "a".repeat(2000));
+          ok(submit.disabled, "disabled by the host");
+          ok(!enterSubmits(composer), "Enter sends nothing");
+          composer.submitDisabled = false;
+          await composer.updateComplete;
+          ok(!submit.disabled, "enabled");
+
+          await fill(composer, "a".repeat(2001));
+          composer.submitDisabled = true;
+          await composer.updateComplete;
+          ok(submit.disabled, "disabled");
+          composer.submitDisabled = false;
+          await composer.updateComplete;
+          ok(submit.disabled, "still disabled while over");
+          ok(!enterSubmits(composer), "Enter sends nothing while over");
         } finally {
           composer.remove();
         }
