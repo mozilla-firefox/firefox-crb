@@ -83,11 +83,11 @@ bool IntegrityPolicyWAICT::MaybeCheckResourceIntegrity(
                       *hashValue, nsCString(aHash));
 
           nsCString spec = aURI->GetSpecOrDefault();
-          nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(spec),
-                                       NS_ConvertUTF8toUTF16(*hashValue),
-                                       NS_ConvertUTF8toUTF16(aHash)};
           ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                        "WAICTHashMismatch", params);
+                        "security-waict-hash-mismatch"_ns,
+                        {{"url"_ns, spec},
+                         {"expected"_ns, *hashValue},
+                         {"computed"_ns, aHash}});
           ReportViolation(aURI, aDestination,
                           IntegrityViolationReason::No_manifest_match);
           return !mEnforce;
@@ -117,10 +117,9 @@ bool IntegrityPolicyWAICT::MaybeCheckResourceIntegrity(
               "lookup");
 
   nsCString spec = aURI->GetSpecOrDefault();
-  nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(spec),
-                               NS_ConvertUTF8toUTF16(aHash)};
   ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                "WAICTResourceNotInManifest", params);
+                "security-waict-resource-not-in-manifest"_ns,
+                {{"url"_ns, spec}, {"hash"_ns, aHash}});
   ReportViolation(aURI, aDestination,
                   IntegrityViolationReason::Missing_from_manifest);
   return !mEnforce;
@@ -151,19 +150,18 @@ already_AddRefed<IntegrityPolicyWAICT> IntegrityPolicyWAICT::Create(
 nsresult IntegrityPolicyWAICT::ParseHeader(const nsACString& aHeader) {
   auto dict = net::SFV::ParseDict(aHeader);
   if (!dict.IsValid()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader)};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderParseError", params);
+                  "security-waict-header-parse-error"_ns,
+                  {{"header"_ns, aHeader}});
     return NS_ERROR_FAILURE;
   }
 
   auto destinationsResult =
       IntegrityPolicy::ParseDestinations(dict, /* aIsWAICT */ true);
   if (destinationsResult.isErr()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader),
-                                 u"destinations"_ns};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderFieldParseError", params);
+                  "security-waict-header-field-parse-error"_ns,
+                  {{"header"_ns, aHeader}, {"field"_ns, "destinations"_ns}});
 
     return destinationsResult.unwrapErr();
   }
@@ -171,10 +169,9 @@ nsresult IntegrityPolicyWAICT::ParseHeader(const nsACString& aHeader) {
 
   auto endpointsResult = IntegrityPolicy::ParseEndpoints(dict);
   if (endpointsResult.isErr()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader),
-                                 u"endpoints"_ns};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderFieldParseError", params);
+                  "security-waict-header-field-parse-error"_ns,
+                  {{"header"_ns, aHeader}, {"field"_ns, "endpoints"_ns}});
 
     return endpointsResult.unwrapErr();
   }
@@ -182,18 +179,18 @@ nsresult IntegrityPolicyWAICT::ParseHeader(const nsACString& aHeader) {
 
   auto maxAgeResult = waict::ParseMaxAge(dict);
   if (maxAgeResult.isErr()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader), u"max-age"_ns};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderFieldParseError", params);
+                  "security-waict-header-field-parse-error"_ns,
+                  {{"header"_ns, aHeader}, {"field"_ns, "max-age"_ns}});
     return maxAgeResult.unwrapErr();
   }
   mMaxAge = maxAgeResult.unwrap();
 
   auto modeResult = waict::ParseMode(dict);
   if (modeResult.isErr()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader), u"mode"_ns};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderFieldParseError", params);
+                  "security-waict-header-field-parse-error"_ns,
+                  {{"header"_ns, aHeader}, {"field"_ns, "mode"_ns}});
 
     return modeResult.unwrapErr();
   }
@@ -203,9 +200,9 @@ nsresult IntegrityPolicyWAICT::ParseHeader(const nsACString& aHeader) {
   // as a trigger to activate WAICT.
   auto manifestURLResult = waict::ParseManifest(dict);
   if (manifestURLResult.isErr()) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(aHeader)};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTHeaderManifestParseError", params);
+                  "security-waict-header-manifest-parse-error"_ns,
+                  {{"header"_ns, aHeader}});
 
     return manifestURLResult.unwrapErr();
   }
@@ -241,7 +238,7 @@ IntegrityPolicyWAICT::ValidateManifest(const nsACString& aManifestJSON,
   if (aManifestJSON.IsEmpty() || !aOutManifest.Init(aManifestJSON)) {
     if (aPolicy) {
       aPolicy->ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                             "WAICTManifestJSONParseError", {});
+                             "security-waict-manifest-json-parse-error"_ns, {});
     }
     return ManifestValidationStatus::InvalidJSON;
   }
@@ -259,10 +256,10 @@ IntegrityPolicyWAICT::ValidateManifest(const nsACString& aManifestJSON,
     for (const auto& entry : aOutManifest.mHashes.Value().Entries()) {
       if (entry.mKey.IsEmpty() || !ValidateHashValue(entry.mValue)) {
         if (aPolicy) {
-          nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(entry.mKey),
-                                       NS_ConvertUTF8toUTF16(entry.mValue)};
-          aPolicy->ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                                 "WAICTManifestInvalidHash", params);
+          aPolicy->ReportMessage(
+              nsIScriptError::errorFlag, "WAICT"_ns,
+              "security-waict-manifest-invalid-hash"_ns,
+              {{"url"_ns, entry.mKey}, {"hash"_ns, entry.mValue}});
         }
 
         return ManifestValidationStatus::InvalidHashFormat;
@@ -274,9 +271,9 @@ IntegrityPolicyWAICT::ValidateManifest(const nsACString& aManifestJSON,
     for (const auto& hash : aOutManifest.mAny_hashes.Value()) {
       if (!ValidateHashValue(hash)) {
         if (aPolicy) {
-          nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(hash)};
           aPolicy->ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                                 "WAICTManifestInvalidAnyHash", params);
+                                 "security-waict-manifest-invalid-any-hash"_ns,
+                                 {{"hash"_ns, hash}});
         }
 
         return ManifestValidationStatus::InvalidHashFormat;
@@ -330,9 +327,9 @@ NS_IMETHODIMP IntegrityPolicyWAICT::OnStreamComplete(nsIStreamLoader* aLoader,
       if (NS_FAILED(NS_NewURI(getter_AddRefs(uri), entry.mKey, nullptr,
                               mDocumentURI)) ||
           NS_FAILED(uri->GetSpec(spec))) {
-        nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(entry.mKey)};
         ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                      "WAICTManifestInvalidURL", params);
+                      "security-waict-manifest-invalid-url"_ns,
+                      {{"url"_ns, entry.mKey}});
         ResolvePromiseInvalidManifest();
         return NS_OK;
       }
@@ -370,9 +367,9 @@ void IntegrityPolicyWAICT::FetchManifest() {
   nsresult rv =
       NS_NewURI(getter_AddRefs(uri), mManifestURL, nullptr, mDocumentURI);
   if (NS_FAILED(rv)) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(mManifestURL)};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTManifestFetchURLParseError", params);
+                  "security-waict-manifest-fetch-url-parse-error"_ns,
+                  {{"url"_ns, mManifestURL}});
     ResolvePromiseInvalidManifest();
     return;
   }
@@ -384,9 +381,9 @@ void IntegrityPolicyWAICT::FetchManifest() {
       nsIContentPolicy::TYPE_OTHER, /* aLoadGroup */ nullptr,
       /* aCallbacks */ nullptr, /* aLoadFlags */ nsIRequest::LOAD_BACKGROUND);
   if (NS_FAILED(rv)) {
-    nsTArray<nsString> params = {NS_ConvertUTF8toUTF16(mManifestURL)};
     ReportMessage(nsIScriptError::errorFlag, "WAICT"_ns,
-                  "WAICTManifestFetchError", params);
+                  "security-waict-manifest-fetch-error"_ns,
+                  {{"url"_ns, mManifestURL}});
     ResolvePromiseInvalidManifest();
   }
 }
@@ -402,22 +399,22 @@ void IntegrityPolicyWAICT::FlushConsoleMessages() {
 
   for (const auto& elem : mConsoleMsgQueue) {
     nsContentUtils::ReportToConsole(elem.mErrorFlags, elem.mCategory, doc,
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    elem.mMessageName.get(), elem.mParams);
+                                    FluentResourceFile::DOM_SECURITY,
+                                    elem.mL10nId, elem.mArgs);
   }
   mConsoleMsgQueue.Clear();
 }
 
 void IntegrityPolicyWAICT::ReportMessage(uint32_t aErrorFlags,
                                          const nsACString& aCategory,
-                                         const char* aMessageName,
-                                         const nsTArray<nsString>& aParams) {
+                                         const nsACString& aL10nId,
+                                         nsTArray<intl::FluentArg>&& aArgs) {
   if (mQueueUpMessages) {
     ConsoleMsgQueueElem& elem = *mConsoleMsgQueue.AppendElement();
     elem.mErrorFlags = aErrorFlags;
     elem.mCategory = aCategory;
-    elem.mMessageName = nsCString(aMessageName);
-    elem.mParams = aParams.Clone();
+    elem.mL10nId = aL10nId;
+    elem.mArgs = std::move(aArgs);
     return;
   }
 
@@ -427,8 +424,8 @@ void IntegrityPolicyWAICT::ReportMessage(uint32_t aErrorFlags,
   }
 
   nsContentUtils::ReportToConsole(aErrorFlags, aCategory, doc,
-                                  PropertiesFile::SECURITY_PROPERTIES,
-                                  aMessageName, aParams);
+                                  FluentResourceFile::DOM_SECURITY, aL10nId,
+                                  aArgs);
 }
 
 void IntegrityPolicyWAICT::ReportViolation(

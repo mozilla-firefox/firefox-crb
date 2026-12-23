@@ -42,7 +42,7 @@ class FramingChecker {
    * @param aURI the URI of the frame attempting to load
    * @param aPolicy the header value string from the frame to the console.
    */
-  static void ReportError(const char* aMessageTag, nsIHttpChannel* aChannel,
+  static void ReportError(const nsACString& aL10nId, nsIHttpChannel* aChannel,
                           nsIURI* aURI, const nsAString& aPolicy);
 };
 

@@ -3647,8 +3647,8 @@ static void WarnIfSandboxIneffective(nsIDocShell* aDocShell,
       !(aSandboxFlags & SANDBOXED_TOPLEVEL_NAVIGATION_USER_ACTIVATION)) {
     nsContentUtils::ReportToConsole(
         nsIScriptError::warningFlag, "Iframe Sandbox"_ns,
-        aDocShell->GetDocument(), PropertiesFile::SECURITY_PROPERTIES,
-        "BothAllowTopNavigationAndUserActivationPresent");
+        aDocShell->GetDocument(), FluentResourceFile::DOM_SECURITY,
+        "security-iframe-sandbox-allow-top-navigation-and-user-activation"_ns);
   }
   // If the document is sandboxed (via the HTML5 iframe sandbox
   // attribute) and both the allow-scripts and allow-same-origin
@@ -3691,9 +3691,9 @@ static void WarnIfSandboxIneffective(nsIDocShell* aDocShell,
     parentChannel->GetURI(getter_AddRefs(iframeUri));
     nsContentUtils::ReportToConsole(
         nsIScriptError::warningFlag, "Iframe Sandbox"_ns, parentDocument,
-        PropertiesFile::SECURITY_PROPERTIES,
-        "BothAllowScriptsAndSameOriginPresent", nsTArray<nsString>(),
-        SourceLocation(iframeUri.get()));
+        FluentResourceFile::DOM_SECURITY,
+        "security-iframe-sandbox-allow-scripts-and-same-origin"_ns,
+        nsTArray<intl::FluentArg>(), SourceLocation(iframeUri.get()));
   }
 }
 
@@ -3984,10 +3984,9 @@ void Document::SendToConsole(nsCOMArray<nsISecurityConsoleMessage>& aMessages) {
     nsAutoString category;
     aMessages[i]->GetCategory(category);
 
-    nsContentUtils::ReportToConsole(nsIScriptError::warningFlag,
-                                    NS_ConvertUTF16toUTF8(category), this,
-                                    PropertiesFile::SECURITY_PROPERTIES,
-                                    NS_ConvertUTF16toUTF8(messageTag).get());
+    nsContentUtils::ReportToConsole(
+        nsIScriptError::warningFlag, NS_ConvertUTF16toUTF8(category), this,
+        FluentResourceFile::DOM_SECURITY, NS_ConvertUTF16toUTF8(messageTag));
   }
 }
 

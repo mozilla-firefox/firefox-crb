@@ -5,6 +5,7 @@
 #ifndef mozilla_clearsitedata_h
 #define mozilla_clearsitedata_h
 
+#include "mozilla/intl/FluentArg.h"
 #include "nsIObserver.h"
 #include "nsTArray.h"
 
@@ -52,8 +53,8 @@ class ClearSiteData final : public nsIObserver {
                          const nsACString& aUnknownType) const;
 
   void LogToConsoleInternal(nsIHttpChannel* aChannel, nsIURI* aURI,
-                            const char* aMsg,
-                            const nsTArray<nsString>& aParams) const;
+                            const nsACString& aL10nId,
+                            const nsTArray<intl::FluentArg>& aArgs) const;
 
   // This method converts a Type to the corrisponding string format.
   void TypeToString(Type aType, nsAString& aStr) const;
