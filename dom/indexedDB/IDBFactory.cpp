@@ -371,21 +371,14 @@ PersistenceType IDBFactory::GetPersistenceType(
     return PERSISTENCE_TYPE_PERSISTENT;
   }
 
-  if (aPrincipalInfo.type() == PrincipalInfo::TContentPrincipalInfo) {
-    nsCString origin =
-        aPrincipalInfo.get_ContentPrincipalInfo().originNoSuffix();
-
-    if (QuotaManager::IsOriginInternal(origin)) {
-      // Internal origins always get persistent storage.
-      return PERSISTENCE_TYPE_PERSISTENT;
-    }
-
-    if (aPrincipalInfo.get_ContentPrincipalInfo().attrs().IsPrivateBrowsing()) {
-      return PERSISTENCE_TYPE_PRIVATE;
-    }
+  if (aPrincipalInfo.type() == PrincipalInfo::TContentPrincipalInfo &&
+      QuotaManager::IsOriginInternal(
+          aPrincipalInfo.get_ContentPrincipalInfo().originNoSuffix())) {
+    // Internal origins always get persistent storage.
+    return PERSISTENCE_TYPE_PERSISTENT;
   }
 
-  return PERSISTENCE_TYPE_DEFAULT;
+  return quota::PersistenceTypeForPrincipal(aPrincipalInfo);
 }
 
 void IDBFactory::UpdateActiveTransactionCount(int32_t aDelta) {

@@ -309,4 +309,20 @@ nsLiteralCString GetOriginForChrome() {
   return nsLiteralCString{kChromeOrigin};
 }
 
+PersistenceType PersistenceTypeForPrincipal(
+    const PrincipalInfo& aPrincipalInfo) {
+  if (aPrincipalInfo.type() == PrincipalInfo::TContentPrincipalInfo &&
+      aPrincipalInfo.get_ContentPrincipalInfo().attrs().IsPrivateBrowsing()) {
+    return PERSISTENCE_TYPE_PRIVATE;
+  }
+
+  return PERSISTENCE_TYPE_DEFAULT;
+}
+
+PersistenceType PersistenceTypeForPrincipal(
+    const PrincipalMetadata& aPrincipalMetadata) {
+  return aPrincipalMetadata.mIsPrivate ? PERSISTENCE_TYPE_PRIVATE
+                                       : PERSISTENCE_TYPE_DEFAULT;
+}
+
 }  // namespace mozilla::dom::quota
