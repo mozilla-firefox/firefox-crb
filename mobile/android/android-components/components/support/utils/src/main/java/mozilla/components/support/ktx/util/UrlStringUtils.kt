@@ -26,12 +26,16 @@ object UrlStringUtils {
      * . and has no internal spaces is potentially a URL. HTTP/S URLs may also contain spaces outside the authority,
      * such as in a path, query, or fragment. A host whose last part is a number is a URL only if it is a valid IPv4
      * address. `localhost`, an IPv4 address with a user name and a host followed by `/` are also URLs, like in desktop.
+     * An email address is not a URL.
+     *
+     * @param hasKnownSuffix Returns whether the suffix of a host such as `example.com` is known; text with an unknown
+     *   suffix is not a URL. The default knows every suffix.
      */
-    fun isURLLike(string: String): Boolean {
+    fun isURLLike(string: String, hasKnownSuffix: (String) -> Boolean = { true }): Boolean {
         val trimmedInput = string.trim()
         return (isURLLenient.matcher(string).matches() ||
             isHttpOrHttpsURLLike(string) ||
-            isLocalOrSlashHost(trimmedInput)) && !isRejectedHost(trimmedInput)
+            isLocalOrSlashHost(trimmedInput)) && !isRejectedHost(trimmedInput, hasKnownSuffix)
     }
 
     /** Whether [string] is an HTTP/S or scheme-less URL, allowing spaces in its path, query or fragment. */
@@ -119,16 +123,41 @@ object UrlStringUtils {
         return numbers.dropLast(1).all { it <= IPV4_MAX_PART } && numbers.last() < lastPartLimit
     }
 
-    private fun isRejectedHost(text: String): Boolean {
+    private fun isRejectedHost(text: String, hasKnownSuffix: (String) -> Boolean): Boolean {
         val parsed = parseAuthority(text) ?: return false
         val host = parsed.host.trimEnd('.').lowercase()
         // Like the URL standard, a host that ends in a number must be a valid IPv4 address.
         return when {
             host.isEmpty() -> false
             endsInNumber(host) -> !isValidIpv4(host) || (!parsed.hasScheme && isBareShortIpv4(text, host, parsed))
-            else -> false
+            parsed.hasScheme -> false
+            isEmailWithKnownSuffix(text, parsed, hasKnownSuffix) -> true
+            else -> hasUnknownSuffix(text, parsed, host, hasKnownSuffix)
         }
     }
+
+    private fun isEmailWithKnownSuffix(
+        text: String,
+        parsed: ParsedAuthority,
+        hasKnownSuffix: (String) -> Boolean,
+    ): Boolean {
+        if (parsed.hasPassword || !emailAddress.matches(text)) return false
+        val domain = text.substringAfterLast('@').lowercase()
+        return '.' in domain && hasKnownSuffix(domain)
+    }
+
+    private fun hasUnknownSuffix(
+        text: String,
+        parsed: ParsedAuthority,
+        host: String,
+        hasKnownSuffix: (String) -> Boolean,
+    ): Boolean {
+        val isExempt = '.' !in host || parsed.host.endsWith('.') || text.endsWith('/') || isWwwOnlyHost(host)
+        return !isExempt && host.substringAfterLast('.') !in localSuffixes && !hasKnownSuffix(host)
+    }
+
+    private fun isWwwOnlyHost(host: String) =
+        host.length > WWW.length && host.startsWith(WWW) && host.lastIndexOf('.') == WWW.length - 1
 
     /**
      * Whether a valid IPv4 host, if not written as 3 or 4 decimal groups, lacks a trailing slash, a query or a
@@ -228,6 +257,10 @@ object UrlStringUtils {
 
     private val decimalGroups by lazy { Regex("^([0-9]{1,3}\\.){2,3}[0-9]{1,3}") }
     private val hostBeforeSlash by lazy { Regex("[\\p{L}\\p{N}_.-]+") }
+    // Mirrors REGEXP_COMMON_EMAIL in browser/components/urlbar/content/UrlbarShared.mjs.
+    private val emailAddress by lazy {
+        Regex("^[A-Za-z0-9_!#$%&'*+/=?^`{|}~.-]+@[\\[\\]A-Za-z0-9.-]+$")
+    }
     private val lastPartIsNumber by lazy { Regex("[0-9]+|0[xX][0-9a-fA-F]*") }
     private val schemeAuthority by lazy { Regex("(?:[^@\\[\\]]*@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
     private val plainAuthority by lazy { Regex("(?:([^@\\[\\]]*)@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
@@ -246,6 +279,8 @@ object UrlStringUtils {
     private const val BYTE_BITS = 8
 
     private val hostCheckedSchemes = setOf("http", "https", "ftp", "ws", "wss")
+
+    private val localSuffixes = setOf("local", "localhost", "internal", "test", "example", "invalid")
 
     private val schemesBeforeUserInfo =
         setOf(

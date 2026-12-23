@@ -129,6 +129,19 @@ fun String.isIpv4OrIpv6(): Boolean {
 /** Checks if this String is a URL. */
 fun String.isUrl() = UrlStringUtils.isURLLike(this)
 
+/**
+ * Checks if this String is a URL.
+ *
+ * @param publicSuffixList Used to tell known suffixes from unknown ones: text whose suffix is unknown (`console.log`)
+ *   is not a URL. If null, every suffix is known.
+ */
+fun String.isUrl(publicSuffixList: PublicSuffixList?): Boolean =
+    if (publicSuffixList == null) {
+        UrlStringUtils.isURLLike(this)
+    } else {
+        UrlStringUtils.isURLLike(this, publicSuffixList::hasKnownSuffix)
+    }
+
 /** Checks if this String is a URL of a content resource. */
 fun String.isContentUrl() = this.startsWith("content://")
 
