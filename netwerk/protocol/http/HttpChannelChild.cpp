@@ -3632,22 +3632,22 @@ HttpChannelChild::LogBlockedCORSRequest(const nsAString& aMessage,
 }
 
 mozilla::ipc::IPCResult HttpChannelChild::RecvLogMimeTypeMismatch(
-    const nsACString& aMessageName, const bool& aWarning, const nsAString& aURL,
-    const nsAString& aContentType) {
+    const nsACString& aMessageName, const bool& aWarning,
+    const nsACString& aURL, const nsACString& aContentType) {
   (void)LogMimeTypeMismatch(aMessageName, aWarning, aURL, aContentType);
   return IPC_OK();
 }
 
 NS_IMETHODIMP
 HttpChannelChild::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                      bool aWarning, const nsAString& aURL,
-                                      const nsAString& aContentType) {
+                                      bool aWarning, const nsACString& aURL,
+                                      const nsACString& aContentType) {
   RefPtr<Document> doc;
   mLoadInfo->GetLoadingDocument(getter_AddRefs(doc));
 
   AutoTArray<nsString, 2> params;
-  params.AppendElement(aURL);
-  params.AppendElement(aContentType);
+  params.AppendElement(NS_ConvertUTF8toUTF16(aURL));
+  params.AppendElement(NS_ConvertUTF8toUTF16(aContentType));
   nsContentUtils::ReportToConsole(
       aWarning ? nsIScriptError::warningFlag : nsIScriptError::errorFlag,
       "MIMEMISMATCH"_ns, doc, PropertiesFile::SECURITY_PROPERTIES,

@@ -542,8 +542,8 @@ nsHttpChannel::LogBlockedCORSRequest(const nsAString& aMessage,
 
 NS_IMETHODIMP
 nsHttpChannel::LogMimeTypeMismatch(const nsACString& aMessageName,
-                                   bool aWarning, const nsAString& aURL,
-                                   const nsAString& aContentType) {
+                                   bool aWarning, const nsACString& aURL,
+                                   const nsACString& aContentType) {
   if (mWarningReporter) {
     RefPtr<HttpChannelSecurityWarningReporter> reporter(mWarningReporter);
     return reporter->LogMimeTypeMismatch(aMessageName, aWarning, aURL,
