@@ -38,6 +38,47 @@ describe("run_search from a Smart Window chat", () => {
       win = null;
     });
 
+    it("shows a blocked search in the sidebar and allows retry", async () => {
+      win = await openAIWindow();
+      const tab = await BrowserTestUtils.openNewForegroundTab(
+        win.gBrowser,
+        AIWINDOW_URL
+      );
+      await AIWindowTestUtils.preloadAndCloseSidebar(win, tab);
+      sandbox.stub(AIWindow, "performSearch").callsFake(() => {
+        BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, SERP_URL);
+      });
+      await AIWindowTestUtils.withBlockingClassifier(async batches => {
+        await AIWindowTestUtils.dispatchSmartbarCommit(
+          tab.linkedBrowser,
+          "search the web for something",
+          "chat"
+        );
+        await mock.engine.respondToWithToolCall({
+          toolName: "search_the_web",
+          toolParams: { query: "test search query" },
+        });
+        await searchManager.respondTo({ response: "failed", status: 503 });
+        const conversation = await TestUtils.waitForCondition(() => {
+          const chat = AIWindowUI._getSidebarAiWindow(win)?.conversation;
+          return (
+            chat?.messages.at(-1)?.content.l10nId ===
+              "prompt-injection-stopped" && chat
+          );
+        }, "The sidebar receives the stop message after navigation");
+        Assert.equal(batches.length, 1);
+        Assert.ok(
+          !handoffSpy.called,
+          "A blocked search never continues the model"
+        );
+        Assert.ok(
+          !Object.hasOwn(conversation, "_searchExecutedTurn"),
+          "The turn can search again"
+        );
+        Assert.ok(!JSON.stringify(conversation.messages).includes(batches[0]));
+      });
+    });
+
     // A full-page search preserves the conversation and renders its response
     // in the sidebar with a generated title.
     it("continues a full-page search in the sidebar", async () => {
