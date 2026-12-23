@@ -8713,6 +8713,23 @@ static Result<POINTER_FLAGS, nsresult> PointerStateToFlag(
   return flags;
 }
 
+// InjectTouchInput rejects contacts outside the virtual desktop with
+// ERROR_INVALID_PARAMETER. Clamp so that a drag past the screen edge keeps the
+// contact at the edge instead of failing, which would leave it stuck down.
+static LayoutDeviceIntPoint ClampToVirtualScreen(
+    const LayoutDeviceIntPoint& aPoint) {
+  const int left = ::GetSystemMetrics(SM_XVIRTUALSCREEN);
+  const int top = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
+  const int width = ::GetSystemMetrics(SM_CXVIRTUALSCREEN);
+  const int height = ::GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  if (width <= 0 || height <= 0) {
+    return aPoint;
+  }
+  return LayoutDeviceIntPoint(
+      std::clamp<int32_t>(aPoint.x, left, left + width - 1),
+      std::clamp<int32_t>(aPoint.y, top, top + height - 1));
+}
+
 nsresult nsWindow::SynthesizeNativeTouchPoint(
     uint32_t aPointerId, nsIWidget::TouchPointerState aPointerState,
     LayoutDeviceIntPoint aPoint, double aPointerPressure,
@@ -8757,8 +8774,9 @@ nsresult nsWindow::SynthesizeNativeTouchPoint(
     return NS_ERROR_UNEXPECTED;
   }
 
-  bool injected = InjectTouchPoint(aPointerId, aPoint, flags, pressure,
-                                   aPointerOrientation);
+  LayoutDeviceIntPoint point = ClampToVirtualScreen(aPoint);
+  bool injected =
+      InjectTouchPoint(aPointerId, point, flags, pressure, aPointerOrientation);
 
   if (known && (aPointerState & TOUCH_REMOVE)) {
     // Stop tracking the pointer even if the injection failed, so that it does
@@ -8768,7 +8786,7 @@ nsresult nsWindow::SynthesizeNativeTouchPoint(
     // Only start tracking a pointer once Windows has accepted it.
     mActivePointers.InsertOrUpdate(
         aPointerId, std::make_unique<PointerInfo>(
-                        aPointerId, aPoint, PointerInfo::PointerType::TOUCH,
+                        aPointerId, point, PointerInfo::PointerType::TOUCH,
                         (uint32_t)flags, pressure, aPointerOrientation));
   }
   return injected ? NS_OK : NS_ERROR_UNEXPECTED;
