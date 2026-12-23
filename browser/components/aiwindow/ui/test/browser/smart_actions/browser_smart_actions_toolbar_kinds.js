@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { pageInfoRead } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs"
+);
+
 describe("Smart actions toolbar local actions", () => {
   const page = useFeaturesWindow();
   const sandbox = useSandbox();
@@ -487,6 +491,33 @@ describe("Smart actions toolbar local actions", () => {
       ],
       "The first draw has the recipe's actions"
     );
+  });
+
+  describe("without the toolbar reading pages itself", () => {
+    usePrefs([[TOOLBAR_PREF, false]]);
+
+    it("stops reading a page left for a browser page once the window closes", async () => {
+      const win = await BrowserTestUtils.openNewBrowserWindow();
+      const tab = win.gBrowser.selectedTab;
+      await loadInTab(tab, newPageUrl());
+      const browser = tab.linkedBrowser;
+      const answer = Promise.withResolvers();
+      const getMetadata = sandbox
+        .stub(
+          browser.browsingContext.currentWindowGlobal.getActor("PageExtractor"),
+          "getStructuredMetadata"
+        )
+        .returns(answer.promise);
+      const read = pageInfoRead(browser, () => {});
+      Assert.ok(getMetadata.calledOnce, "Reads the page");
+      await loadInTab(tab, "about:config");
+      await BrowserTestUtils.closeWindow(win);
+      Assert.equal(browser.currentURI, null, "The browser has no address");
+
+      answer.resolve(null);
+
+      Assert.equal(await read, null, "Finds nothing on the page it left");
+    });
   });
 
   describe("with a page kind turned off remotely", () => {
