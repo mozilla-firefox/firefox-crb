@@ -226,6 +226,11 @@ forced-colors-theme-notice =
 smartwindow-themes-notice =
     .message = { -smart-window-brand-name } has its own built-in light and dark themes that follow your system settings.
 
+# Message-bar notice shown in the about:addons themes list view when the active theme has a fixed
+# color scheme, and thus doesn't change with the light/dark/device appearance buttons.
+theme-color-scheme-notice =
+    .message = Your active { -brand-product-name } theme may override some appearance settings.
+
 privacy-policy = Privacy Policy
 
 # Refers to the author of an add-on, shown below the name of the add-on.
