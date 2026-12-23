@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+:host {
+  --trustpanel-redesign-card-gradient-start: light-dark(#ebe2ff, var(--trustpanel-redesign-gradient-start, rgba(89, 57, 168, 0.5)));
+  --trustpanel-redesign-card-gradient-end: light-dark(#faf5ff, var(--trustpanel-redesign-gradient-end, rgba(62, 41, 118, 0.5)));
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-small);
+  padding-inline: var(--space-large);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.card-redesign {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xsmall);
+  padding: var(--space-xlarge) var(--space-xlarge) var(--space-large);
+  border-radius: var(--border-radius-medium);
+  background-image: linear-gradient(157.66deg, var(--trustpanel-redesign-card-gradient-start) 19%, var(--trustpanel-redesign-card-gradient-end) 81%);
+  text-align: center;
+
+  .heading,
+  p {
+    margin: 0;
+  }
+
+  .heading {
+    padding-inline: var(--space-large);
+    font-size: inherit;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .illustration {
+    margin-block-end: var(--space-medium);
+  }
+
+  p {
+    margin-block-end: var(--space-medium);
+  }
+}
+
+.close-button {
+  position: absolute;
+  inset-block-start: var(--space-medium);
+  inset-inline-end: var(--space-medium);
+}
+
+.illustration {
+  max-width: 100%;
+}
+
+@media (forced-colors) {
+  .card-redesign {
+    background-image: none;
+    background-color: Canvas;
+    color: CanvasText;
+    border: var(--border-width) solid currentColor;
+  }
+}

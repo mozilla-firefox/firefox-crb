@@ -27,6 +27,8 @@ export default {
     breachStatus: { control: "select", options: BREACH_STATUSES },
     breachNames: { control: "object" },
     affectedEmails: { control: "object" },
+    redesign: { control: "boolean" },
+    host: { control: "text" },
   },
 };
 
@@ -103,4 +105,29 @@ export const MonitorResolvedBreachAlert = ({
 MonitorResolvedBreachAlert.args = {
   breachStatus: "resolved",
   breachNames: ["Example breach"],
+};
+
+export const RedesignedAnonymousBreachAlert = ({
+  hidden,
+  breachStatus,
+  breachNames,
+  redesign,
+  host,
+}) => {
+  return html`
+    <breach-alert-panel
+      ?hidden=${hidden}
+      ?redesign=${redesign}
+      .host=${host}
+      .breachStatus=${breachStatus}
+      .breachNames=${breachNames}
+    >
+    </breach-alert-panel>
+  `;
+};
+RedesignedAnonymousBreachAlert.args = {
+  breachStatus: "breached",
+  breachNames: ["Example breach"],
+  redesign: true,
+  host: "example.com",
 };
