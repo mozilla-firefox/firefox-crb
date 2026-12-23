@@ -159,7 +159,7 @@ async function runTest(test, websites, doc) {
 }
 
 add_task(async function checkPermissions() {
-  await openPreferencesViaOpenPreferencesAPI("panePrivacy", {
+  await openPreferencesViaOpenPreferencesAPI("sitedataAdvanced", {
     leaveOpen: true,
   });
   let win = gBrowser.selectedBrowser.contentWindow;

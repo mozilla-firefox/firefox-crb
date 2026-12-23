@@ -336,7 +336,6 @@ Preferences.addAll([
   // History
   { id: "places.history.enabled", type: "bool" },
   { id: "browser.formfill.enable", type: "bool" },
-  { id: "privacy.history.custom", type: "bool" },
 
   // Cookies
   { id: "network.cookie.cookieBehavior", type: "int" },
@@ -360,6 +359,7 @@ Preferences.addAll([
   { id: "privacy.clearOnShutdown.downloads", type: "bool" },
   { id: "privacy.clearOnShutdown.sessions", type: "bool" },
   { id: "privacy.clearOnShutdown.formdata", type: "bool" },
+  { id: "privacy.clearOnShutdown_v2.formdata", type: "bool" },
   { id: "privacy.clearOnShutdown.siteSettings", type: "bool" },
   { id: "privacy.clearOnShutdown_v2.siteSettings", type: "bool" },
 
@@ -686,8 +686,8 @@ SettingGroupManager.registerGroups({
   },
   cookiesAndSiteData: {
     subcategory: "sitedata",
-    l10nId: "sitedata-heading",
-    iconSrc: "chrome://browser/skin/controlcenter/3rdpartycookies.svg",
+    l10nId: "sitedata-heading1",
+    //iconSrc: "chrome://browser/skin/controlcenter/3rdpartycookies.svg",
     headingLevel: 2,
     items: [
       {
@@ -696,6 +696,7 @@ SettingGroupManager.registerGroups({
         control: "moz-box-item",
         supportPage: "sitedata-learn-more",
       },
+
       {
         id: "manageDataSettingsGroup",
         control: "moz-box-group",
@@ -703,9 +704,10 @@ SettingGroupManager.registerGroups({
           type: "default",
         },
         items: [
+          //Clear browsing data now
           {
             id: "clearSiteDataButton",
-            l10nId: "sitedata-clear2",
+            l10nId: "sitedata-clear3",
             control: "moz-box-button",
             iconSrc: "chrome://browser/skin/flame.svg",
             controlAttrs: {
@@ -715,6 +717,7 @@ SettingGroupManager.registerGroups({
               `,
             },
           },
+          // Clear data for specific sites
           {
             id: "siteDataSettings",
             l10nId: "sitedata-settings3",
@@ -730,26 +733,43 @@ SettingGroupManager.registerGroups({
               `,
             },
           },
+          // Manage Cookies and Site Data Permissions
           {
-            id: "cookieExceptions",
-            l10nId: "sitedata-cookies-exceptions3",
+            id: "sitedataAdvancedButton",
             control: "moz-box-button",
-            controlAttrs: {
-              "search-l10n-ids": `
-                permissions-address,
-                permissions-block.label,
-                permissions-allow.label,
-                permissions-remove.label,
-                permissions-remove-all.label,
-                permissions-exceptions-cookie-desc2
-              `,
-            },
+            loadPane: "sitedataAdvanced",
+            l10nId: "sitedata-advanced-button",
           },
         ],
       },
+    ],
+  },
+  cookiesAndSiteDataAdvanced: {
+    l10nId: "sitedata-advanced-section-header",
+    headingLevel: 2,
+    items: [
       {
-        id: "deleteOnClose",
-        l10nId: "sitedata-delete-on-close2",
+        id: "rememberHistory",
+        l10nId: "history-remember-browser-option",
+      },
+      {
+        id: "rememberForms",
+        l10nId: "history-remember-search-option",
+      },
+      {
+        id: "cookieExceptions",
+        l10nId: "sitedata-cookies-exceptions5",
+        control: "moz-box-button",
+        controlAttrs: {
+          "search-l10n-ids": `
+            permissions-address,
+            permissions-block.label,
+            permissions-allow.label,
+            permissions-remove.label,
+            permissions-remove-all.label,
+            permissions-exceptions-cookie-desc2
+          `,
+        },
       },
     ],
   },
@@ -771,118 +791,78 @@ SettingGroupManager.registerGroups({
     ],
   },
   history: {
-    l10nId: "history-section-header",
-    iconSrc: "chrome://browser/skin/history.svg",
+    l10nId: "history-section-header4",
+    //iconSrc: "chrome://browser/skin/history.svg",
     items: [
+      // status bar message about clearing data
       {
-        id: "deleteOnCloseInfo",
-        l10nId: "sitedata-delete-on-close-private-browsing4",
+        id: "clearOnCloseInfo",
+        l10nId: "sitedata-clear-on-close-info-keep",
         control: "moz-message-bar",
         controlAttrs: {
           role: "status",
         },
       },
+      // Clear cookies and site data every time you close
       {
-        id: "historyMode",
-        control: "moz-radio-group",
-        l10nId: "history-mode-radio-group",
-        options: [
-          {
-            value: "remember",
-            l10nId: "history-remember-option-all2",
-          },
-          {
-            value: "custom",
-            l10nId: "history-remember-option-custom2",
-            items: [
-              {
-                id: "customHistoryButton",
-                control: "moz-box-button",
-                loadPane: "history",
-                l10nId: "history-custom-button",
-              },
-            ],
-          },
-          { value: "dontremember", l10nId: "history-remember-option-never2" },
-        ],
-        controlAttrs: {
-          "search-l10n-ids": `
-            history-remember-description4,
-            history-dontremember-description4,
-            history-custom-description4,
-            history-private-browsing-permanent.label,
-            history-remember-browser-option.label,
-            history-remember-search-option.label,
-            history-clear-on-close-option.label,
-            history-clear-on-close-settings.label
-          `,
-        },
-      },
-    ],
-  },
-  historyAdvanced: {
-    l10nId: "history-custom-section-header",
-    headingLevel: 2,
-    items: [
-      {
-        id: "privateBrowsingAutoStart",
-        l10nId: "history-private-browsing-permanent",
-      },
-      {
-        id: "rememberHistory",
-        l10nId: "history-remember-browser-option",
-      },
-      {
-        id: "rememberForms",
-        l10nId: "history-remember-search-option",
+        id: "deleteOnClose",
+        l10nId: "sitedata-delete-on-close4",
       },
       {
         id: "alwaysClear",
-        l10nId: "history-clear-on-close-option",
+        l10nId: "sitedata-clear-on-close-custom",
         items: [
+          // Choose what you want to clear
           {
-            id: "clearOnCloseGroup",
-            control: "moz-box-group",
+            id: "clearDataSettings",
+            l10nId: "sitedata-clear-on-close-settings2",
+            control: "moz-box-button",
             controlAttrs: {
-              type: "default",
+              "search-l10n-ids": `
+                item-history-and-downloads2.label,
+                item-cookies-site-data.label,
+                item-cached-content2.label,
+                item-form-search-history.label,
+                item-site-settings.label
+              `,
             },
-            items: [
-              {
-                id: "clearDataSettings",
-                l10nId: "history-clear-on-close-settings",
-                control: "moz-box-button",
-                controlAttrs: {
-                  "search-l10n-ids": `
-                        clear-data-settings-label,
-                        history-section-label,
-                        item-history-and-downloads2.label,
-                        item-cookies.label,
-                        item-active-logins.label,
-                        item-cache.label,
-                        item-form-search-history.label,
-                        data-section-label,
-                        item-site-settings.label,
-                        item-offline-apps.label
-                      `,
-                },
-              },
-              {
-                id: "shutdownClearingExceptions",
-                l10nId: "history-shutdown-exceptions",
-                control: "moz-box-button",
-                controlAttrs: {
-                  "search-l10n-ids": `
-                        permissions-address,
-                        permissions-allow.label,
-                        permissions-remove.label,
-                        permissions-remove-all.label,
-                        permissions-exceptions-shutdown-clearing-desc
-                      `,
-                },
-              },
-            ],
           },
         ],
+      },
+      {
+        id: "clearOnCloseGroup",
+        control: "moz-box-group",
+        controlAttrs: {
+          type: "default",
+        },
+        items: [
+          {
+            id: "shutdownClearingExceptions",
+            l10nId: "sitedata-shutdown-exceptions2",
+            control: "moz-box-button",
+            controlAttrs: {
+              "search-l10n-ids": `
+                    permissions-address,
+                    permissions-keep-button.label,
+                    permissions-clear-button.label,
+                    permissions-remove.label,
+                    permissions-remove-all.label,
+                    permissions-exceptions-shutdown-clearing-desc3
+                  `,
+            },
+          },
+        ],
+      },
+      // Never Remember History
+      {
+        id: "privateBrowsingAutoStart",
+        l10nId: "history-remember-option-never2",
+        controlAttrs: {
+          "search-l10n-ids": `
+            history-dontremember-description4,
+            history-private-browsing-permanent.label
+          `,
+        },
       },
     ],
   },
@@ -2781,26 +2761,14 @@ Preferences.addSetting(
 Preferences.addSetting({
   id: "privateBrowsingAutoStart",
   pref: PRIVATE_BROWSING_AUTO_START_PREF,
-  deps: ["historyMode"],
   onUserChange(value, _, setting) {
     onChangePrivateBrowsingAutoStart(value, () => {
       // User cancelled the action, revert the setting.
       setting.value = !value;
     });
   },
-  visible({ historyMode }) {
-    return PrivateBrowsingUtils.enabled && historyMode.value == "custom";
-  },
-  disabled({ historyMode }) {
-    return historyMode.disabled;
-  },
-});
-
-Preferences.addSetting({
-  id: "deleteOnCloseInfo",
-  deps: ["privateBrowsingAutoStart"],
-  visible({ privateBrowsingAutoStart }) {
-    return privateBrowsingAutoStart.value;
+  visible() {
+    return PrivateBrowsingUtils.enabled;
   },
 });
 
@@ -2914,6 +2882,14 @@ Preferences.addSetting(
 }
 
 Preferences.addSetting({
+  id: "sitedataAdvancedButton",
+  onUserClick(e) {
+    e.preventDefault();
+    gotoPref("sitedataAdvanced");
+  },
+});
+
+Preferences.addSetting({
   id: "cookieExceptions",
   disabled: () =>
     Services.prefs.prefIsLocked(
@@ -2956,10 +2932,6 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "sanitizeOnShutdown",
   pref: "privacy.sanitize.sanitizeOnShutdown",
-});
-Preferences.addSetting({
-  id: "historyModeCustom",
-  pref: "privacy.history.custom",
 });
 Preferences.addSetting({
   id: "cookieBehavior",
@@ -3026,19 +2998,6 @@ Preferences.addSetting({
   },
 });
 
-Preferences.addSetting({
-  id: "historyModeCustom",
-  pref: "privacy.history.custom",
-});
-Preferences.addSetting({
-  id: "historyEnabled",
-  pref: "places.history.enabled",
-});
-Preferences.addSetting({
-  id: "formFillEnabled",
-  pref: "browser.formfill.enable",
-});
-
 // Store this on the window so tests can suppress the prompt.
 window._shouldPromptForRestartPBM = true;
 async function onChangePrivateBrowsingAutoStart(value, revertFn) {
@@ -3069,137 +3028,9 @@ async function onChangePrivateBrowsingAutoStart(value, revertFn) {
 }
 
 Preferences.addSetting({
-  id: "historyMode",
-  deps: [
-    "historyModeCustom",
-    "privateBrowsingAutoStart",
-    "historyEnabled",
-    "formFillEnabled",
-    "sanitizeOnShutdown",
-  ],
-  get(
-    _,
-    {
-      historyModeCustom,
-      privateBrowsingAutoStart,
-      historyEnabled,
-      formFillEnabled,
-      sanitizeOnShutdown,
-    }
-  ) {
-    if (historyModeCustom.value) {
-      return "custom";
-    }
-
-    if (privateBrowsingAutoStart.value) {
-      return "dontremember";
-    }
-
-    if (
-      historyEnabled.value &&
-      formFillEnabled.value &&
-      !sanitizeOnShutdown.value
-    ) {
-      return "remember";
-    }
-
-    return "custom";
-  },
-  set(
-    value,
-    {
-      historyModeCustom,
-      privateBrowsingAutoStart,
-      historyEnabled,
-      formFillEnabled,
-      sanitizeOnShutdown,
-    },
-    setting
-  ) {
-    let lastHistoryModeCustom = historyModeCustom.value;
-    let lastHistoryEnabled = historyEnabled.value;
-    let lastFormFillEnabled = formFillEnabled.value;
-    let lastSanitizeOnShutdown = sanitizeOnShutdown.value;
-    let lastPrivateBrowsingAutoStart = privateBrowsingAutoStart.value;
-
-    let lastValue = setting.value;
-    let optionGroupElement = document.activeElement?.parentElement;
-    if (optionGroupElement.localName != "moz-radio-group") {
-      optionGroupElement = null;
-    }
-    let cancelFocusElement = optionGroupElement?.childElements.find(
-      option => option.value == lastValue
-    );
-
-    historyModeCustom.value = value == "custom";
-
-    if (value == "remember") {
-      historyEnabled.value = true;
-      formFillEnabled.value = true;
-      sanitizeOnShutdown.value = false;
-      privateBrowsingAutoStart.value = false;
-    } else if (value == "dontremember") {
-      privateBrowsingAutoStart.value = true;
-    }
-
-    if (privateBrowsingAutoStart.value !== lastPrivateBrowsingAutoStart) {
-      // The PBM autostart pref has changed so we need to prompt for restart.
-      onChangePrivateBrowsingAutoStart(privateBrowsingAutoStart.value, () => {
-        // User cancelled the action, revert the change.
-        // Simply reverting the setting value itself is not enough, because a
-        // state transition to "custom" does not override any of the sub-prefs.
-        // We need to update them all manually.
-        historyModeCustom.value = lastHistoryModeCustom;
-        historyEnabled.value = lastHistoryEnabled;
-        formFillEnabled.value = lastFormFillEnabled;
-        sanitizeOnShutdown.value = lastSanitizeOnShutdown;
-        privateBrowsingAutoStart.value = lastPrivateBrowsingAutoStart;
-        if (cancelFocusElement) {
-          cancelFocusElement.focus();
-        }
-      });
-    }
-  },
-  disabled({ privateBrowsingAutoStart, sanitizeOnShutdown }) {
-    // Disable history dropdown if PBM autostart is locked on, or if
-    // SanitizeOnShutdown policy locks clear-on-shutdown on (forces "custom").
-    return (
-      (privateBrowsingAutoStart.locked && privateBrowsingAutoStart.value) ||
-      (sanitizeOnShutdown.locked && sanitizeOnShutdown.value)
-    );
-  },
-  getControlConfig(config, { privateBrowsingAutoStart }) {
-    let dontRememberOption = config.options.find(
-      opt => opt.value == "dontremember"
-    );
-
-    // If PBM is unavailable hide the "Never remember history" option.
-    dontRememberOption.hidden = !PrivateBrowsingUtils.enabled;
-
-    // If the PBM autostart pref is locked disable the "Never remember history"
-    // option.
-    dontRememberOption.disabled =
-      privateBrowsingAutoStart.locked && !privateBrowsingAutoStart.value;
-
-    return { ...config };
-  },
-});
-
-Preferences.addSetting({
-  id: "customHistoryButton",
-  onUserClick(e) {
-    e.preventDefault();
-    gotoPref("paneHistory");
-  },
-});
-
-Preferences.addSetting({
   id: "rememberHistory",
   pref: "places.history.enabled",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
-  },
+  deps: ["privateBrowsingAutoStart"],
   disabled({ privateBrowsingAutoStart }) {
     return privateBrowsingAutoStart.value;
   },
@@ -3207,10 +3038,7 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "rememberForms",
   pref: "browser.formfill.enable",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
-  },
+  deps: ["privateBrowsingAutoStart"],
   disabled({ privateBrowsingAutoStart }) {
     return privateBrowsingAutoStart.value;
   },
@@ -3218,12 +3046,9 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "alwaysClear",
   pref: "privacy.sanitize.sanitizeOnShutdown",
-  deps: ["historyMode", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
-  },
-  disabled({ privateBrowsingAutoStart, historyMode }) {
-    return privateBrowsingAutoStart.value || historyMode.disabled;
+  deps: ["privateBrowsingAutoStart"],
+  disabled({ privateBrowsingAutoStart }) {
+    return privateBrowsingAutoStart.value;
   },
 });
 
@@ -3231,53 +3056,70 @@ Preferences.addSetting({
   id: "clearOnCloseGroup",
 });
 
-// Keyed on whether clearing will happen, not on alwaysClear.disabled: a policy
-// locking clearing on must leave the sub-settings alone, permanent private
-// browsing (nothing persists to clear) must not.
-function clearOnShutdownInactive({ alwaysClear, privateBrowsingAutoStart }) {
-  return !alwaysClear.value || privateBrowsingAutoStart.value;
+function openShutdownClearingExceptions() {
+  let clearsSiteDataByDefault =
+    Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown", false) &&
+    Services.prefs.getBoolPref(
+      "privacy.clearOnShutdown_v2.cookiesAndStorage",
+      false
+    );
+  gSubDialog.open(
+    "chrome://browser/content/preferences/dialogs/permissions.xhtml",
+    {},
+    {
+      blockVisible: true,
+      blockDisabled: clearsSiteDataByDefault,
+      sessionVisible: false,
+      allowVisible: true,
+      allowDisabled: !clearsSiteDataByDefault,
+      prefilledHost: "",
+      permissionType: "persist-data-on-shutdown",
+    }
+  );
+}
+
+function openClearOnShutdownSettings() {
+  gSubDialog.open(
+    "chrome://browser/content/sanitize_v2.xhtml",
+    {
+      features: "resizable=no",
+    },
+    {
+      mode: "clearOnShutdown",
+    }
+  );
 }
 
 Preferences.addSetting({
   id: "clearDataSettings",
-  deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
+  deps: ["alwaysClear", "privateBrowsingAutoStart"],
+  disabled({ alwaysClear, privateBrowsingAutoStart }) {
+    return !alwaysClear.value || privateBrowsingAutoStart.value;
   },
-  disabled: clearOnShutdownInactive,
-  onUserClick() {
-    gSubDialog.open(
-      "chrome://browser/content/sanitize_v2.xhtml",
-      {
-        features: "resizable=no",
-      },
-      {
-        mode: "clearOnShutdown",
-      }
-    );
+  onUserClick: openClearOnShutdownSettings,
+});
+
+Preferences.addSetting({
+  id: "clearOnCloseInfo",
+  deps: ["alwaysClear", "privateBrowsingAutoStart"],
+  getControlConfig(config, { alwaysClear, privateBrowsingAutoStart }) {
+    let l10nId = "sitedata-clear-on-close-info-keep";
+    if (privateBrowsingAutoStart.value) {
+      l10nId = "sitedata-delete-on-close-private-browsing4";
+    } else if (alwaysClear.value) {
+      l10nId = "sitedata-clear-on-close-info-delete";
+    }
+    return { ...config, l10nId };
   },
 });
 
 Preferences.addSetting({
   id: "shutdownClearingExceptions",
-  deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
+  deps: ["alwaysClear", "privateBrowsingAutoStart"],
+  disabled({ privateBrowsingAutoStart }) {
+    return privateBrowsingAutoStart.value;
   },
-  disabled: clearOnShutdownInactive,
-  onUserClick() {
-    gSubDialog.open(
-      "chrome://browser/content/preferences/dialogs/permissions.xhtml",
-      {},
-      {
-        blockVisible: false,
-        sessionVisible: false,
-        allowVisible: true,
-        prefilledHost: "",
-        permissionType: "persist-data-on-shutdown",
-      }
-    );
-  },
+  onUserClick: openShutdownClearingExceptions,
 });
 
 Preferences.addSetting({

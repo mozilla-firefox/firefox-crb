@@ -27,7 +27,7 @@ add_task(async function testInvalidCapabilityIgnored() {
     PermissionTestUtils.remove(IGNORED_ORIGIN, PERMISSION_TYPE);
   });
 
-  await openPreferencesViaOpenPreferencesAPI("panePrivacy", {
+  await openPreferencesViaOpenPreferencesAPI("sitedataAdvanced", {
     leaveOpen: true,
   });
   let doc = gBrowser.contentDocument;

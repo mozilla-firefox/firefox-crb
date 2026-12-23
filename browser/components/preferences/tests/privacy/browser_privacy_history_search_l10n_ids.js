@@ -11,28 +11,22 @@ add_task(
   async function history_search_l10n_ids_description_strings() {
     await openPreferencesViaOpenPreferencesAPI("privacy", { leaveOpen: true });
 
-    let historyMode = gBrowser.contentDocument.querySelector(
-      "setting-group[groupid='history'] #historyMode"
+    let neverRemember = gBrowser.contentDocument.querySelector(
+      "setting-group[groupid='history'] #privateBrowsingAutoStart"
     );
-    ok(historyMode, "historyMode element is rendered");
+    ok(neverRemember, "privateBrowsingAutoStart element is rendered");
 
-    let attr = historyMode.getAttribute("search-l10n-ids");
-    ok(attr, "historyMode has a search-l10n-ids attribute");
+    let attr = neverRemember.getAttribute("search-l10n-ids");
+    ok(attr, "privateBrowsingAutoStart has a search-l10n-ids attribute");
 
     let searchIds = attr.split(",").map(s => s.trim());
 
-    for (let id of [
-      "history-remember-description4",
-      "history-dontremember-description4",
-      "history-custom-description4",
-    ]) {
+    for (let id of ["history-dontremember-description4"]) {
       ok(
         searchIds.includes(id),
-        `search-l10n-ids on historyMode includes ${id}`
+        `search-l10n-ids on privateBrowsingAutoStart includes ${id}`
       );
     }
-
-    await assertRadioGroupAccessibleName(historyMode);
 
     BrowserTestUtils.removeTab(gBrowser.selectedTab);
   }

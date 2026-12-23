@@ -425,35 +425,6 @@ async function waitForAndAssertPrefState(pref, expectedValue, message) {
   });
 }
 
-/**
- * Select the given history mode via dropdown in the privacy pane.
- *
- * @param {Window} win - The preferences window which contains the
- * dropdown.
- * @param {string} value - The history mode to select.
- */
-async function selectHistoryMode(win, value) {
-  let historyMode = win.document.querySelector(
-    "setting-group[groupid='history'] #historyMode"
-  );
-  let updated = waitForSettingControlChange(historyMode);
-
-  let optionItems = Array.from(historyMode.children);
-  let targetItem = optionItems.find(option => option.value == value);
-  if (!targetItem) {
-    throw new Error(
-      "Could not find history mode popup item for value: " + value
-    );
-  }
-
-  if (historyMode.value == value) {
-    return;
-  }
-
-  targetItem.click();
-  await updated;
-}
-
 async function updateCheckBoxElement(checkbox, value) {
   ok(checkbox, "the " + checkbox.id + " checkbox should exist");
   is_element_visible(

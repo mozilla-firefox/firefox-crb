@@ -326,10 +326,10 @@ const CONFIG_PANES = Object.freeze({
     groupIds: ["firefoxLabsFeatures"],
     module: "chrome://browser/content/preferences/config/firefoxLabs.mjs",
   },
-  history: {
+  sitedataAdvanced: {
     parent: "privacy",
-    l10nId: "history-header2",
-    groupIds: ["historyAdvanced"],
+    l10nId: "sitedata-advanced-header1",
+    groupIds: ["cookiesAndSiteDataAdvanced"],
   },
   home: {
     l10nId: "home-section",
