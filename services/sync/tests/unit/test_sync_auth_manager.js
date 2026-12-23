@@ -43,6 +43,9 @@ const HOUR_MS = MINUTE_MS * 60;
 const MOCK_ACCESS_TOKEN =
   "e3c5caf17f27a0d9e351926a928938b3737df43e91d4992a5a5fca9a7bdef8ba";
 
+// These tests exercise the refresh-token behavior, which is gated behind a pref.
+Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", true);
+
 var globalIdentityConfig = makeIdentityConfig();
 var globalSyncAuthManager = new SyncAuthManager();
 configureFxAccountIdentity(globalSyncAuthManager, globalIdentityConfig);
@@ -143,17 +146,22 @@ add_task(async function test_initialializeWithAuthErrorAndDeletedAccount() {
   _("Verify sync state with auth error + account deleted");
 
   var identityConfig = makeIdentityConfig();
+  // Seed a refresh token so the real getOAuthToken mints from it.
+  identityConfig.fxaccount.user.refreshToken = {
+    token: "refreshToken",
+    scopes: [SCOPE_APP_SYNC],
+  };
   var syncAuthManager = new SyncAuthManager();
 
   // Use the real `getOAuthToken` method that calls
-  // `mockFxAClient.accessTokenWithSessionToken`.
+  // `mockFxAClient.accessTokenWithRefreshToken`.
   let fxaInternal = makeFxAccountsInternalMock(identityConfig);
   delete fxaInternal.getOAuthToken;
 
   configureFxAccountIdentity(syncAuthManager, identityConfig, fxaInternal);
   syncAuthManager._fxaService._internal.initialize();
 
-  let accessTokenWithSessionTokenCalled = false;
+  let accessTokenCalled = false;
   let accountStatusCalled = false;
   let sessionStatusCalled = false;
 
@@ -161,12 +169,17 @@ add_task(async function test_initialializeWithAuthErrorAndDeletedAccount() {
     FxAccountsClient.apply(this);
   };
   AuthErrorMockFxAClient.prototype = {
-    accessTokenWithSessionToken() {
-      accessTokenWithSessionTokenCalled = true;
+    accessTokenWithRefreshToken() {
+      accessTokenCalled = true;
       return Promise.reject({
         code: 401,
         errno: ERRNO_INVALID_AUTH_TOKEN,
       });
+    },
+    checkRefreshTokenStatus() {
+      // The refresh token is what was rejected, so introspection reports it as
+      // inactive; checkAccountStatus then consults accountStatus.
+      return Promise.resolve({ active: false });
     },
     accountStatus() {
       accountStatusCalled = true;
@@ -194,8 +207,9 @@ add_task(async function test_initialializeWithAuthErrorAndDeletedAccount() {
     "should reject because the account was deleted"
   );
 
-  Assert.ok(accessTokenWithSessionTokenCalled);
-  Assert.ok(sessionStatusCalled);
+  Assert.ok(accessTokenCalled);
+  // Only the refresh token was rejected, so the session status isn't checked.
+  Assert.ok(!sessionStatusCalled);
   Assert.ok(accountStatusCalled);
   Assert.ok(!syncAuthManager._token);
   Assert.ok(!syncAuthManager._hasValidToken());
@@ -437,9 +451,14 @@ add_task(async function test_getTokenErrors() {
 add_task(async function test_refreshAccessTokenOn401() {
   _("SyncAuthManager refreshes the FXA OAuth access token after a 401.");
   var identityConfig = makeIdentityConfig();
+  // Seed a refresh token so the real getOAuthToken mints from it.
+  identityConfig.fxaccount.user.refreshToken = {
+    token: "refreshToken",
+    scopes: [SCOPE_APP_SYNC],
+  };
   var syncAuthManager = new SyncAuthManager();
   // Use the real `getOAuthToken` method that calls
-  // `mockFxAClient.accessTokenWithSessionToken`.
+  // `mockFxAClient.accessTokenWithRefreshToken`.
   let fxaInternal = makeFxAccountsInternalMock(identityConfig);
   delete fxaInternal.getOAuthToken;
   configureFxAccountIdentity(syncAuthManager, identityConfig, fxaInternal);
@@ -451,7 +470,7 @@ add_task(async function test_refreshAccessTokenOn401() {
     FxAccountsClient.apply(this);
   };
   CheckSignMockFxAClient.prototype = {
-    accessTokenWithSessionToken() {
+    accessTokenWithRefreshToken() {
       ++getTokenCount;
       return Promise.resolve({ access_token: "token" });
     },

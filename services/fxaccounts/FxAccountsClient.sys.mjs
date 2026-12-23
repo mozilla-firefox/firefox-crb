@@ -6,6 +6,7 @@ import { CommonUtils } from "resource://services-common/utils.sys.mjs";
 
 import { HawkClient } from "resource://services-common/hawkclient.sys.mjs";
 import { deriveHawkCredentials } from "resource://services-common/hawkrequest.sys.mjs";
+import { RESTRequest } from "resource://services-common/rest.sys.mjs";
 import { CryptoUtils } from "moz-src:///services/crypto/modules/utils.sys.mjs";
 
 import {
@@ -21,11 +22,20 @@ import {
 import { Credentials } from "resource://gre/modules/Credentials.sys.mjs";
 
 const HOST_PREF = "identity.fxaccounts.auth.uri";
+// The OAuth server root, a different host than the auth server above. Used
+// for the refresh-token introspection endpoint.
+const OAUTH_HOST_PREF = "identity.fxaccounts.remote.oauth.uri";
 
 const SIGNIN = "/account/login";
 const SIGNUP = "/account/create";
 // Devices older than this many days will not appear in the devices list
 const DEVICES_FILTER_DAYS = 21;
+
+// Our OAuth token methods accept scopes as an array (a bare string is treated
+// as a single scope), but the server expects a space-separated string.
+function toScopeString(scopes) {
+  return (typeof scopes === "string" ? [scopes] : scopes).join(" ");
+}
 
 export var FxAccountsClient = function (
   host = Services.prefs.getStringPref(HOST_PREF)
@@ -498,6 +508,108 @@ FxAccountsClient.prototype = {
       ttl,
     };
     return this._request("/oauth/token", "POST", credentials, body);
+  },
+
+  /**
+   * Create a refresh token by authenticating using a session token. The
+   * `access_type=offline` parameter is what causes the server to issue a
+   * refresh token in addition to the access token.
+   *
+   * @param {string} sessionTokenHex
+   *        The session token encoded in hex
+   * @param {string} clientId
+   * @param {string[]|string} scopes
+   *        The scopes to request (an array, or a single scope as a string).
+   * @return {Promise<object>} Object containing a `refresh_token`,
+   *         `access_token`, `expires_in` and the granted `scope`.
+   */
+  async createRefreshTokenWithSessionToken(sessionTokenHex, clientId, scopes) {
+    const credentials = await deriveHawkCredentials(
+      sessionTokenHex,
+      "sessionToken"
+    );
+    const body = {
+      client_id: clientId,
+      scope: toScopeString(scopes),
+      grant_type: "fxa-credentials",
+      access_type: "offline",
+    };
+    return this._request("/oauth/token", "POST", credentials, body);
+  },
+
+  /**
+   * Obtain an OAuth access token using a refresh token. Not Hawk-authenticated;
+   * the refresh token in the body is the credential.
+   *
+   * @param {string} refreshTokenHex
+   *        The refresh token encoded in hex
+   * @param {string} clientId
+   * @param {string[]|string} scopes
+   *        The scopes to request (an array, or a single scope as a string).
+   * @param {number} [ttl]
+   *        Token time to live.
+   * @return {Promise<object>} Object containing an `access_token`,
+   *         `expires_in` and the granted `scope`.
+   */
+  async accessTokenWithRefreshToken(refreshTokenHex, clientId, scopes, ttl) {
+    const body = {
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refreshTokenHex,
+      scope: toScopeString(scopes),
+    };
+    if (ttl) {
+      body.ttl = ttl;
+    }
+    return this._request("/oauth/token", "POST", null, body);
+  },
+
+  /**
+   * Exchange a refresh token for one which also covers `scopes`, using the
+   * RFC 8693 token exchange grant. Not Hawk-authenticated, like
+   * `accessTokenWithRefreshToken`.
+   *
+   * @param {string} refreshTokenHex
+   *        The refresh token encoded in hex
+   * @param {string[]|string} scopes
+   *        The additional scopes to add (an array, or a single scope).
+   * @return {Promise<object>} Object containing the new `refresh_token`,
+   *         an `access_token`, `expires_in` and the combined `scope`.
+   */
+  async exchangeRefreshTokenForScope(refreshTokenHex, scopes) {
+    const body = {
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      subject_token: refreshTokenHex,
+      subject_token_type: "urn:ietf:params:oauth:token-type:refresh_token",
+      scope: toScopeString(scopes),
+    };
+    return this._request("/oauth/token", "POST", null, body);
+  },
+
+  /**
+   * Check whether a refresh token is still valid, using RFC 7662 token
+   * introspection. Unauthenticated, and on the OAuth server rather than the
+   * auth server, so it doesn't use `_request`.
+   *
+   * @param {string} refreshTokenHex The refresh token encoded in hex
+   * @returns {Promise<object>} Object containing `active` (boolean).
+   */
+  async checkRefreshTokenStatus(refreshTokenHex) {
+    const oauthServerURI = Services.prefs.getStringPref(OAUTH_HOST_PREF);
+    // should maybe use `/.well-known/openid-configuration`, but for now, simple url addition
+    const request = new RESTRequest(oauthServerURI + "/introspect");
+    request.setHeader("Accept", "application/json");
+    const resp = await request.post({
+      token: refreshTokenHex,
+      token_type_hint: "refresh_token",
+    });
+    if (!resp.success) {
+      log.error(
+        `Received HTTP ${resp.status} from refresh token introspection request`
+      );
+      throw new Error(`HTTP status ${resp.status} from introspection request`);
+    }
+    return JSON.parse(resp.body);
   },
 
   /**

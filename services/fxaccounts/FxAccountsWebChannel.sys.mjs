@@ -696,6 +696,7 @@ FxAccountsWebChannelHelpers.prototype = {
     let signedInUser = await this._fxAccounts._internal.getUserAccountData([
       "uid",
       "sessionToken",
+      "pendingSessionToken",
       "requestedServices",
     ]);
     let existingServices;
@@ -741,44 +742,70 @@ FxAccountsWebChannelHelpers.prototype = {
     // We need to remember the requested services because we can't act on them until we get the `oauth_login` message.
     // And because we might not get that message in this browser session (eg, the browser might restart before the
     // user enters their verification code), they are persisted with the account state.
-    log.debug(`storing info for services ${Object.keys(requestedServices)}`);
+    log.debug(`storing info for services '${Object.keys(requestedServices)}'`);
     accountData.requestedServices = JSON.stringify(requestedServices);
 
-    // Reauth can omit the stored token, while third-party auth can repeat the
-    // current session; neither should replace the device.
-    const previousSessionToken = signedInUser?.sessionToken;
-    const isReplacementSession =
-      !!previousSessionToken &&
-      !!accountData.sessionToken &&
-      previousSessionToken !== accountData.sessionToken;
-
     if (!signedInUser) {
+      // Account is unverified until `oauthLogin()` completes, when we get our tokens.
+      accountData.verified = false;
       await this._fxAccounts._internal.setSignedInUser(accountData);
       log.debug("Webchannel finished logging a user in.");
       return;
     }
 
-    if (isReplacementSession) {
+    // An existing account keeps its state until `oauthLogin()` completes, so
+    // an abandoned flow can't break it: we hold a new session as pending, as
+    // storing it would make an account needing reauth look healthy, and would
+    // replace the working session of a healthy one.
+    delete accountData.verified;
+    const newSessionToken = accountData.sessionToken;
+    delete accountData.sessionToken;
+    if (newSessionToken && newSessionToken !== signedInUser.sessionToken) {
+      const supersededToken = signedInUser.pendingSessionToken;
+      accountData.pendingSessionToken = newSessionToken;
+      await this._fxAccounts._internal.updateUserAccountData(accountData);
+      if (supersededToken && supersededToken !== newSessionToken) {
+        await this._destroySession(supersededToken);
+      }
+    } else {
+      await this._fxAccounts._internal.updateUserAccountData(accountData);
+    }
+    log.debug("Webchannel finished updating already logged in user.");
+  },
+
+  /**
+   * Makes the session held as pending by `login()` our current one, now its
+   * oauth flow has completed.
+   */
+  async _commitPendingSession(uid, previousSessionToken, pendingSessionToken) {
+    const update = {
+      uid,
+      sessionToken: pendingSessionToken,
+      pendingSessionToken: null,
+    };
+    // Reauth has no stored token, so keeps its device.
+    if (previousSessionToken) {
       // Our device record belongs to the old session, so forget it - the next
       // registration then creates a new record rather than trying to move the
       // old one, which the server rejects as a device/session conflict.
-      accountData.device = null;
-      accountData.encryptedSendTabKeys = null;
+      update.device = null;
+      update.encryptedSendTabKeys = null;
     }
-    await this._fxAccounts._internal.updateUserAccountData(accountData);
-    if (isReplacementSession) {
-      // Destroying the session also removes its device record. Failing to
-      // clean up must not fail the login we've already stored.
-      log.debug("Webchannel is destroying the previous session.");
-      try {
-        await this._fxAccounts._internal.fxAccountsClient.signOut(
-          previousSessionToken
-        );
-      } catch (ex) {
-        log.warn("failed to destroy the previous session", ex);
-      }
+    await this._fxAccounts._internal.updateUserAccountData(update);
+    if (previousSessionToken) {
+      await this._destroySession(previousSessionToken);
     }
-    log.debug("Webchannel finished updating already logged in user.");
+  },
+
+  // Destroying a session also removes its device record. Failing to clean up
+  // must not fail the login we've already stored.
+  async _destroySession(sessionToken) {
+    log.debug("Webchannel is destroying a previous session.");
+    try {
+      await this._fxAccounts._internal.fxAccountsClient.signOut(sessionToken);
+    } catch (ex) {
+      log.warn("failed to destroy a previous session", ex);
+    }
   },
 
   /**
@@ -788,22 +815,28 @@ FxAccountsWebChannelHelpers.prototype = {
    */
   async oauthLogin(oauthData) {
     log.debug("Webchannel is completing the oauth flow");
-    const { uid, sessionToken, requestedServices } =
+    const { uid, sessionToken, pendingSessionToken, requestedServices } =
       await this._fxAccounts._internal.getUserAccountData([
         "uid",
         "sessionToken",
+        "pendingSessionToken",
         "requestedServices",
       ]);
     // First we finish the ongoing oauth flow
-    const { scopedKeys, refreshToken } =
+    const { scopedKeys, refreshToken, scope } =
       await this._fxAccounts._internal.completeOAuthFlow(
-        sessionToken,
+        pendingSessionToken ?? sessionToken,
         oauthData.code,
         oauthData.state
       );
+    if (pendingSessionToken) {
+      await this._commitPendingSession(uid, sessionToken, pendingSessionToken);
+    }
 
-    // We don't currently use the refresh token in Firefox Desktop, lets be good citizens and revoke it.
-    await this._fxAccounts._internal.destroyOAuthToken({ token: refreshToken });
+    await this._fxAccounts._internal.mergeAndPersistRefreshToken(
+      refreshToken,
+      scope
+    );
 
     // Remember the account for future merge warnings etc.
     this.setPreviousAccountHashPref(uid);
@@ -817,6 +850,10 @@ FxAccountsWebChannelHelpers.prototype = {
       await this._fxAccounts._internal.setScopedKeys(scopedKeys);
     }
 
+    // Now that we have the scoped keys, we set our status to verified.
+    await this._fxAccounts._internal.setUserVerified();
+
+    // Once verified, kick off any services which were enabled.
     try {
       let parsedRequestedServices;
       if (requestedServices) {
@@ -831,9 +868,6 @@ FxAccountsWebChannelHelpers.prototype = {
       });
     }
 
-    // Now that we have the scoped keys, we set our status to verified.
-    // This will kick off Sync or other services we configured.
-    await this._fxAccounts._internal.setUserVerified();
     log.debug("Webchannel completed oauth flows");
   },
 
