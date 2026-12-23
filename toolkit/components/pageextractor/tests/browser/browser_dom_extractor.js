@@ -1585,3 +1585,57 @@ add_task(async function test_dom_extractor_keeps_canvas_in_zero_font_wrapper() {
 
   await cleanup();
 });
+
+add_task(async function test_dom_extractor_ignores_inert_copies_of_digits() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <p>Price</p>
+    <span class="price">
+      <template shadowrootmode="open">
+        <span style="display: inline-block; position: relative">
+          <span inert style="position: absolute; top: -1em">6</span>
+          <span style="display: inline-block">7</span>
+          <span inert style="position: absolute; top: 1em">8</span>
+        </span>
+      </template>
+    </span>
+    <p>After the price</p>
+    <div inert style="height: 0; overflow: hidden">
+      <p>Collapsed product details</p>
+    </div>
+  `;
+
+  is(
+    (await getPageExtractor().getText()).text,
+    ["Price", "7", "After the price", "Collapsed product details"].join("\n"),
+    "Inert copies of digits are skipped, and other inert content is kept"
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_dom_extractor_reads_the_page_behind_a_dialog() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  // Sites fix the page in place to stop it from scrolling behind a dialog.
+  const { getPageExtractor, cleanup } = await html`
+    <div inert style="position: fixed; top: 0; width: 100%">
+      <p>The product description</p>
+    </div>
+    <div inert style="position: absolute; top: 5em; width: 100%">
+      <p>The product reviews</p>
+    </div>
+    <div role="dialog" style="position: absolute; top: 10em">
+      <p>Accept cookies?</p>
+    </div>
+  `;
+
+  is(
+    (await getPageExtractor().getText()).text,
+    ["The product description", "The product reviews", "Accept cookies?"].join(
+      "\n"
+    ),
+    "The page behind a dialog is read"
+  );
+
+  await cleanup();
+});
