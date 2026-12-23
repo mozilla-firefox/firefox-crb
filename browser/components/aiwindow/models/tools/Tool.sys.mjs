@@ -233,7 +233,7 @@ export class Tool {
    * @param {() => Promise<ToolOutcome>} work
    * @returns {Promise<ToolOutcome>}
    */
-  async #recorded({ conversation, mode }, work) {
+  async #recorded({ conversation, mode, signal }, work) {
     const record = error =>
       recordToolCall({ toolName: this.name, mode, conversation, error });
     let outcome;
@@ -243,17 +243,20 @@ export class Tool {
         throw new Error(`${this.name} returned no outcome`);
       }
     } catch (error) {
-      record(
-        error instanceof PromptInjectionBlocked
-          ? "prompt_injection_blocked"
-          : "execution_failed"
-      );
+      let code = "execution_failed";
+      if (error instanceof PromptInjectionBlocked) {
+        code = "prompt_injection_blocked";
+      } else if (signal?.aborted) {
+        code = "aborted";
+      }
+      record(code);
       throw error;
     }
     if (outcome.handoff) {
       const { handoff } = outcome;
       return {
         ...outcome,
+        // Navigation aborts the original chat signal while the search continues in the sidebar.
         handoff: () => this.#recorded({ conversation, mode }, handoff),
       };
     }
