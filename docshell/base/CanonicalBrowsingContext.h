@@ -423,6 +423,9 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   bool AllowedInBFCache(const Maybe<uint64_t>& aChannelId, nsIURI* aNewURI);
 
+  // Evicts the page of this top-level BrowsingContext if it is in BFCache.
+  void RemoveFromBFCache();
+
  private:
   static nsresult ContainsSameOriginBfcacheEntry(
       SessionHistoryEntry* aEntry, mozilla::dom::BrowsingContext* aBC,

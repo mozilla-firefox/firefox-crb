@@ -80,6 +80,9 @@ skip-if = [
 
 ["browser_pbrowser_creation_failure.js"]
 
+["browser_subframe_process_switch_bfcache.js"]
+skip-if = ["!fission"]
+
 ["browser_subframesPreferUsed.js"]
 
 ["browser_transparent.js"]

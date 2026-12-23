@@ -1952,8 +1952,9 @@ mozilla::ipc::IPCResult ContentChild::RecvConstructBrowser(
     if (rv == NS_ERROR_OUT_OF_MEMORY) {
       NS_ABORT_OOM(0);
     }
-    IPC_FAIL_UNSAFE_PRINTF(browserChild, "BrowserChild::Init failed (rv=%s)",
-                           mozilla::GetStaticErrorName(rv));
+    return IPC_FAIL_UNSAFE_PRINTF(browserChild,
+                                  "BrowserChild::Init failed (rv=%s)",
+                                  mozilla::GetStaticErrorName(rv));
   }
 
   nsCOMPtr<nsIObserverService> os = services::GetObserverService();

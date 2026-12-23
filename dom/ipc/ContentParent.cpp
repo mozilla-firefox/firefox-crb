@@ -7840,37 +7840,7 @@ mozilla::ipc::IPCResult ContentParent::RecvRemoveFromBFCache(
     return IPC_OK();
   }
 
-  nsCOMPtr<nsFrameLoaderOwner> owner =
-      do_QueryInterface(aContext.get_canonical()->GetEmbedderElement());
-  if (!owner) {
-    return IPC_OK();
-  }
-
-  RefPtr<nsFrameLoader> frameLoader = owner->GetFrameLoader();
-  if (!frameLoader || !frameLoader->GetMaybePendingBrowsingContext()) {
-    return IPC_OK();
-  }
-
-  nsCOMPtr<nsISHistory> shistory = frameLoader->GetMaybePendingBrowsingContext()
-                                       ->Canonical()
-                                       ->GetSessionHistory();
-  if (!shistory) {
-    return IPC_OK();
-  }
-
-  uint32_t count = shistory->GetCount();
-  for (uint32_t i = 0; i < count; ++i) {
-    nsCOMPtr<nsISHEntry> entry;
-    shistory->GetEntryAtIndex(i, getter_AddRefs(entry));
-    RefPtr she = entry->GetAsSessionHistoryEntry();
-    if (RefPtr<nsFrameLoader> frameLoader = she->GetFrameLoader()) {
-      if (frameLoader->GetMaybePendingBrowsingContext() == aContext.get()) {
-        she->SetFrameLoader(nullptr);
-        frameLoader->Destroy();
-        break;
-      }
-    }
-  }
+  aContext.get_canonical()->RemoveFromBFCache();
 
   return IPC_OK();
 }

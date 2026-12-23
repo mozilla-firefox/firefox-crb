@@ -2648,6 +2648,12 @@ nsresult CanonicalBrowsingContext::PendingRemotenessChange::FinishSubframe() {
     return NS_ERROR_FAILURE;
   }
 
+  // Cannot process switch while in BFCache. Evict to not lose this navigation.
+  if (target->IsInBFCache()) {
+    target->Top()->Canonical()->RemoveFromBFCache();
+    return NS_ERROR_FAILURE;
+  }
+
   if (NS_WARN_IF(!mContentParentKeepAlive)) {
     return NS_ERROR_FAILURE;
   }
@@ -3888,6 +3894,37 @@ bool CanonicalBrowsingContext::AllowedInBFCache(
   }
 
   return bfcacheCombo == 0;
+}
+
+void CanonicalBrowsingContext::RemoveFromBFCache() {
+  // While in BFCache, the current BrowsingContext owns our session history.
+  nsCOMPtr<nsFrameLoaderOwner> owner = do_QueryInterface(GetEmbedderElement());
+  if (!owner) {
+    return;
+  }
+
+  RefPtr<nsFrameLoader> currentFrameLoader = owner->GetFrameLoader();
+  if (!currentFrameLoader ||
+      !currentFrameLoader->GetMaybePendingBrowsingContext()) {
+    return;
+  }
+
+  auto* shistory = static_cast<nsSHistory*>(
+      currentFrameLoader->GetMaybePendingBrowsingContext()
+          ->Canonical()
+          ->GetSessionHistory());
+  if (!shistory) {
+    return;
+  }
+
+  for (const RefPtr<SessionHistoryEntry>& entry : shistory->Entries()) {
+    RefPtr<nsFrameLoader> frameLoader = entry->GetFrameLoader();
+    if (frameLoader && frameLoader->GetMaybePendingBrowsingContext() == this) {
+      entry->SetFrameLoader(nullptr);
+      frameLoader->Destroy();
+      return;
+    }
+  }
 }
 
 struct ClearSiteWalkHistoryData {
