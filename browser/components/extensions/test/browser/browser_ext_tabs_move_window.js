@@ -174,3 +174,38 @@ add_task(async function test_currentWindowAfterTabMoved() {
   await extension.awaitMessage("done");
   await extension.unload();
 });
+
+add_task(async function test_move_selected_tab_does_not_leak_tab_id() {
+  const { ExtensionParent } = ChromeUtils.importESModule(
+    "resource://gre/modules/ExtensionParent.sys.mjs"
+  );
+  const { tabTracker } = ExtensionParent.apiManager.global;
+
+  let extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      permissions: ["tabs"],
+    },
+    background() {
+      browser.tabs.onUpdated.addListener(() => {});
+      browser.test.sendMessage("ready");
+    },
+  });
+  await extension.startup();
+  await extension.awaitMessage("ready");
+
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let selectedTab = win.gBrowser.selectedTab;
+  BrowserTestUtils.addTab(win.gBrowser);
+
+  info("Move the selected tab to another window");
+  let movedTab = gBrowser.adoptTab(selectedTab);
+  ok(movedTab, "tab was moved to the other window");
+
+  BrowserTestUtils.removeTab(movedTab);
+  await BrowserTestUtils.closeWindow(win);
+  await extension.unload();
+
+  for (let [tabId, nativeTab] of tabTracker._tabIds) {
+    isnot(nativeTab, selectedTab, `tabTracker does not keep tab ${tabId}`);
+  }
+});

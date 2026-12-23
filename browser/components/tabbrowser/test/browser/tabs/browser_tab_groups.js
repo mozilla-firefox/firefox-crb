@@ -527,6 +527,48 @@ add_task(async function test_closingLastTabAfterCollapsedTabGroup() {
   await BrowserTestUtils.closeWindow(fgWindow);
 });
 
+add_task(async function test_closingLastTabWithHiddenTabAndCollapsedGroup() {
+  // If there is one standalone tab that's active, a hidden tab, and a
+  // collapsed tab group, and the user closes the standalone tab, the first
+  // tab of the collapsed tab group should become the active tab and the
+  // hidden tab should stay hidden.
+  let fgWindow = await BrowserTestUtils.openNewBrowserWindow();
+
+  Assert.equal(fgWindow.gBrowser.tabs.length, 1, "only one tab exists");
+  let [standaloneTab] = fgWindow.gBrowser.tabs;
+
+  let hiddenTab = BrowserTestUtils.addTab(fgWindow.gBrowser, "about:blank", {
+    skipAnimation: true,
+  });
+  fgWindow.gBrowser.hideTab(hiddenTab);
+  Assert.ok(hiddenTab.hidden, "tab is hidden");
+
+  let groupedTab1 = BrowserTestUtils.addTab(fgWindow.gBrowser, "about:blank", {
+    skipAnimation: true,
+  });
+  let groupedTab2 = BrowserTestUtils.addTab(fgWindow.gBrowser, "about:blank", {
+    skipAnimation: true,
+  });
+  let group = fgWindow.gBrowser.addTabGroup([groupedTab1, groupedTab2]);
+  group.collapsed = true;
+
+  fgWindow.gBrowser.selectedTab = standaloneTab;
+
+  let waitForClose = BrowserTestUtils.waitForTabClosing(standaloneTab);
+  BrowserTestUtils.removeTab(standaloneTab);
+  await waitForClose;
+
+  Assert.equal(
+    fgWindow.gBrowser.selectedTab,
+    groupedTab1,
+    "first tab in the group should be the active tab"
+  );
+  Assert.ok(hiddenTab.hidden, "hidden tab should stay hidden");
+  Assert.ok(!fgWindow.closed, "window should stay open");
+
+  await BrowserTestUtils.closeWindow(fgWindow);
+});
+
 add_task(async function test_tabUngroup() {
   let extraTab1 = BrowserTestUtils.addTab(gBrowser, "about:blank");
 
