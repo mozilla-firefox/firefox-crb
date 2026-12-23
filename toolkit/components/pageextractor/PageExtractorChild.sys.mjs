@@ -631,18 +631,18 @@ export class PageExtractorChild extends JSWindowActorChild {
               rootNode = document.body;
             } else {
               lazy.console.log(
-                "Document is not readerable, boilerplate will not be removed"
+                "Document is not readerable, only page landmarks will be removed"
               );
             }
           } else {
             lazy.console.log(
-              "Document is not readerable, boilerplate will not be removed"
+              "Document is not readerable, only page landmarks will be removed"
             );
           }
         }
 
         if (!document || !rootNode) {
-          lazy.console.log("Extracting content without boilerplate removal.");
+          lazy.console.log("Extracting content without reader mode.");
           // No document or no root node is here, we should use the default extraction
           // strategy, of getting content directly from the hpage.
           document = window?.document;
@@ -661,7 +661,19 @@ export class PageExtractorChild extends JSWindowActorChild {
           lazy.Phase.domExtract,
           { traceId: event.traceId, strategy },
           domEvent => {
-            const result = lazy.extractTextFromDOM(document, rootNode, options);
+            // Reader mode has already removed the boilerplate.
+            const skipLandmarks =
+              strategy == "dom" && Boolean(options.removeBoilerplate);
+            let result = lazy.extractTextFromDOM(
+              document,
+              rootNode,
+              options,
+              skipLandmarks
+            );
+            if (skipLandmarks && !result.text) {
+              // The page has all of its text in landmarks.
+              result = lazy.extractTextFromDOM(document, rootNode, options);
+            }
             domEvent.addData({
               textLength: result.text.length,
               linkCount: result.links.length,
