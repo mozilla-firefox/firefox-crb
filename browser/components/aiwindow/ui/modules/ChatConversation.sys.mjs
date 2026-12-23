@@ -3,6 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { GUARD_ACTION } from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import {
   getCachedModelsData,
   MODEL_FEATURES,
@@ -1178,6 +1179,7 @@ export class ChatConversation extends Conversation {
    */
   getMessagesInChatCompletionsFormat({ applyUrlTokens = true } = {}) {
     const isWireFiltered = m =>
+      (m.role === MESSAGE_ROLE.TOOL && m.content?.name === GUARD_ACTION) ||
       // Empty-body assistant placeholders, added pre-stream to receive the
       // response body. Drop until the stream fills them in.
       (m.role === MESSAGE_ROLE.ASSISTANT && !m?.content?.body) ||

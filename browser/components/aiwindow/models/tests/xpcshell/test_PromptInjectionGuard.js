@@ -6,6 +6,15 @@ do_get_profile();
 const { PromptInjectionGuard: guard } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs"
 );
+const { ToolBroker } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/tools/ToolBroker.sys.mjs"
+);
+const { ChatConversation } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+);
+const { getActionLogConfigForTool } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ToolActionLog.sys.mjs"
+);
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
@@ -19,6 +28,8 @@ const prefs = Services.prefs.getBranch(
 const server = new HttpServer();
 
 add_setup(function setup() {
+  ToolBroker.init();
+  prefs.setBoolPref("enabled", true);
   server.start(-1);
   prefs.setStringPref(
     "endpoint",
@@ -26,6 +37,7 @@ add_setup(function setup() {
   );
   prefs.setStringPref("fastlyPi", "  test-token  ");
   registerCleanupFunction(async () => {
+    prefs.clearUserPref("enabled");
     prefs.clearUserPref("endpoint");
     prefs.clearUserPref("fastlyPi");
     await new Promise(resolve => server.stop(resolve));
@@ -179,6 +191,123 @@ add_task(
     }
   }
 );
+
+add_task(async function test_concurrent_checks_start_immediately() {
+  const requests = serveWindows(scoredWindow(0, 4, 0.1));
+  const checks = Array.from({ length: 8 }, () => guard.check(null, ["page"]));
+  prefs.setBoolPref("enabled", false);
+  try {
+    await Promise.all(checks);
+    Assert.equal(
+      requests.length,
+      checks.length,
+      "Every check started before the guard was disabled"
+    );
+  } finally {
+    prefs.setBoolPref("enabled", true);
+  }
+});
+
+add_task(async function test_action_log_and_model_messages() {
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Summarize");
+  const before = conversation.getMessagesInChatCompletionsFormat();
+  const requests = serveWindows(
+    scoredWindow(0, 3, 0.82),
+    scoredWindow(2, 5, 0.99),
+    scoredWindow(4, 7, 0.8199)
+  );
+  const texts = ["a", " ", "b", "c"];
+  prefs.setBoolPref("enabled", false);
+  await guard.check(conversation, texts);
+  prefs.setBoolPref("enabled", true);
+  await guard.check(conversation, [" ", ""]);
+  Assert.equal(requests.length, 0);
+
+  prefs.setStringPref("blockThreshold", "invalid");
+  try {
+    await Assert.rejects(guard.check(conversation, texts), /withheld/);
+    const { name, body } = conversation.messages.at(-1).content;
+    Assert.deepEqual(body, { status: "blocked" });
+    const { label } = getActionLogConfigForTool(name, body);
+    Assert.equal(label.l10nId, "action-log-injection-blocked");
+    Assert.deepEqual(
+      requests.map(r => r.body.text),
+      ["a\n\nb\n\nc"]
+    );
+
+    prefs.setStringPref("blockThreshold", "1");
+    await guard.check(conversation, texts);
+    Assert.equal(conversation.messages.at(-1).content.body.status, "clear");
+
+    prefs.clearUserPref("fastlyPi");
+    await guard.check(conversation, texts);
+    Assert.equal(
+      conversation.messages.at(-1).content.body.status,
+      "unavailable"
+    );
+    Assert.equal(requests.length, 2);
+    Assert.deepEqual(conversation.getMessagesInChatCompletionsFormat(), before);
+  } finally {
+    prefs.clearUserPref("blockThreshold");
+    prefs.setStringPref("fastlyPi", "test-token");
+  }
+});
+
+add_task(async function test_cancel_during_classification() {
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Summarize");
+  const controller = new AbortController();
+  server.registerPathHandler("/classify", () => controller.abort());
+
+  await Assert.rejects(
+    guard.check(conversation, ["sample"], controller.signal),
+    /AbortError/
+  );
+  Assert.equal(conversation.messages.at(-1).content.body.status, "canceled");
+});
+
+add_task(async function test_custom_endpoint() {
+  const custom = "browser.smartwindow.customEndpoint";
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Read");
+  try {
+    Services.prefs.setStringPref(custom, "https://example.org/");
+    const requests = serveWindows(scoredWindow(0, 4, 0.99));
+    await Assert.rejects(guard.check(conversation, ["test"]), /withheld/);
+    Assert.equal(requests.length, 1, "Custom endpoints are checked by default");
+
+    prefs.setBoolPref("applyToCustomEndpoint", false);
+    await guard.check(conversation, ["test"]);
+    const { name, body } = conversation.messages.at(-1).content;
+    Assert.equal(body.status, "skipped");
+    Assert.equal(
+      getActionLogConfigForTool(name, body).label.l10nId,
+      "action-log-injection-skipped"
+    );
+    Assert.equal(requests.length, 1, "Opting out sends no further requests");
+  } finally {
+    prefs.clearUserPref("applyToCustomEndpoint");
+    Services.prefs.clearUserPref(custom);
+  }
+});
+
+add_task(async function test_input_rejection_is_not_an_outage() {
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Read");
+  for (const status of [400, 413, 422]) {
+    serveClassifier({}, status);
+    await Assert.rejects(
+      guard.check(conversation, ["test"]),
+      /withheld/,
+      "HTTP " + status
+    );
+    Assert.equal(conversation.messages.at(-1).content.body.status, "rejected");
+  }
+  serveClassifier({ detail: "Unknown model_name" }, 400);
+  await guard.check(conversation, ["test"]);
+  Assert.equal(conversation.messages.at(-1).content.body.status, "unavailable");
+});
 
 add_task(async function test_outages_do_not_skip_later_checks() {
   for (const status of [500, 429, 503]) {
