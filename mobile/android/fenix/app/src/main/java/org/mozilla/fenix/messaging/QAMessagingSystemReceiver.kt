@@ -78,8 +78,8 @@ class QAMessagingSystemReceiver : BroadcastReceiver() {
 }
 
 /**
- * Removes the metadata of all messages, removes the messages to show, and restores the messages, so that they are
- * loaded again without their metadata.
+ * Removes the metadata of all messages and all the Nimbus events, removes the messages to show, and restores the
+ * messages, so that they are loaded again without their metadata.
  */
 internal suspend fun resetMessagingState(appStore: AppStore, clearMetadata: () -> Unit, restore: suspend () -> Unit) {
     clearMetadata()

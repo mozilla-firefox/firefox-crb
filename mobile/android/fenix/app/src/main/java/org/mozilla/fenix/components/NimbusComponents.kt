@@ -93,11 +93,16 @@ class NimbusComponents(
     fun createJexlHelper(): NimbusMessagingHelperInterface = messagingStorage.createMessagingHelper()
 
     /**
-     * Removes the metadata of all messages, such as their display counts and whether they were clicked.
+     * Removes the metadata of all messages, such as their display counts, and all the Nimbus events, which record
+     * whether messages were dismissed, clicked or blocked. Nimbus can only clear all of its events, so the events that
+     * other features and triggers rely on are cleared too.
      *
      * This is for QA tooling and tests only.
      */
-    fun clearMessagingMetadata() = messageMetadataStorage.clear()
+    fun clearMessagingMetadata() {
+        messageMetadataStorage.clear()
+        events.clearEvents()
+    }
 
     /**
      * The main entry point for UI surfaces to interact with (get, click, dismiss) messages from the Nimbus Messaging
