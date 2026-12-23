@@ -337,16 +337,17 @@ class NotificationClickedReceiverActivity : ComponentActivity() {
                 }
 
             if (message != null) {
+                val actionName = MessageController.ActionName.PRIMARY_BUTTON.value
                 withContext(Dispatchers.IO) {
                     // Update message as 'clicked'.
-                    messaging.onMessageClicked(message)
+                    messaging.onMessageClicked(message, actionName)
                 }
 
                 // Create the intent.
                 val intent =
                     messaging.getIntentForMessageAction(
                         message.id,
-                        MessageController.ActionName.PRIMARY_BUTTON.value,
+                        actionName,
                         message.messageAction,
                     )
                 if (intent != null) {
