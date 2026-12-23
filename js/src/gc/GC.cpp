@@ -5480,6 +5480,14 @@ void GCRuntime::collect(bool nonincrementalByAPI, const SliceBudget& budget,
                "their zone had been marked");
   }
 
+#ifdef ENABLE_WASM_JSPI
+  // Free the stacks that a nursery eviction while sweeping held back (see
+  // ContObjectNursery::freeDeadStacks). This must happen before script runs
+  // again, because nothing traces those stacks.
+  JSContext* cx = rt->mainContextFromOwnThread();
+  cx->wasm().contNursery().freeDeadStacks(cx);
+#endif
+
   JS_LOG(gc, Info, "end slice in state %s", StateName(incrementalState));
 
   UnscheduleZones(this);
@@ -5704,6 +5712,14 @@ void GCRuntime::collectNursery(JS::GCOptions options, JS::GCReason reason,
 
     nursery().disable();
   }
+
+#ifdef ENABLE_WASM_JSPI
+  // Free the stacks of wasm continuations that died in the nursery (see
+  // ContObjectNursery::holdStacksAfterMinorGC). This waits until the minor GC is
+  // over because freeing a stack terminates its Debugger.Frames.
+  JSContext* cx = rt->mainContextFromOwnThread();
+  cx->wasm().contNursery().freeDeadStacks(cx);
+#endif
 
   if (wasMarking) {
     resumeBackgroundMarking();

@@ -70,6 +70,7 @@ class Context {
   bool onContStack() const { return currentStack_ != nullptr; }
   ContStackAllocator& contStacks() { return contStacks_; }
   const ContStackAllocator& contStacks() const { return contStacks_; }
+  ContObjectNursery& contNursery() { return contNursery_; }
 
   const StackTarget& mainStackTarget() const { return mainStackTarget_; }
 
@@ -119,6 +120,10 @@ class Context {
 
   // Allocator for all ContStack objects owned by this context.
   ContStackAllocator contStacks_;
+
+  // Nursery ContObjects that may own a stack. Declared after contStacks_
+  // because it holds stacks that must be returned to it.
+  ContObjectNursery contNursery_;
 #endif
 };
 

@@ -256,6 +256,10 @@ class ContStack {
   // resume target stack.
   SwitchTarget* resumeTarget_ = nullptr;
 
+  // The next stack in ContObjectNursery's list of held stacks, while this stack
+  // waits there to be freed.
+  ContStack* nextHeld_ = nullptr;
+
   // Current state of the jit stack pages. Transitions:
   //   Ready -> Poisoned    via poison()    (filled with poison, NoAccess)
   //   Ready -> Decommitted via decommit()  (physical pages returned to OS)
@@ -307,6 +311,7 @@ class ContStack {
   static void free(ContStack* stack);
   friend ContStackDeleter;
   friend class ContStackArena;
+  friend class ContObjectNursery;
 
  public:
   // ABI byte size of the full param sequence for a cont func type, matching the
@@ -623,6 +628,33 @@ class ContStackAllocator {
   size_t sizeOfNonHeap() const;
 };
 
+// Tracks the nursery ContObjects that may own a stack. They are not finalized
+// if they die in the nursery, so their stacks are freed from here instead.
+//
+// See "Nursery allocating ContObject" in [SMDOC] Wasm Stack Switching.
+class ContObjectNursery {
+  // The head of a doubly linked list, through
+  // ContObject::Nursery{Prev,Next}Slot. A ContObject leaves the list when its
+  // stack is taken.
+  ContObject* head_ = nullptr;
+  // The stacks of ContObjects that died in the nursery, waiting for
+  // freeDeadStacks. A list through ContStack::nextHeld_ that owns its stacks.
+  ContStack* heldStacks_ = nullptr;
+
+ public:
+  ~ContObjectNursery();
+
+  // Link and unlink a nursery ContObject. JIT code also unlinks inline, see
+  // EmitRemoveNurseryCont.
+  void add(ContObject* cont);
+  void remove(ContObject* cont);
+  ContObject** addressOfHead() { return &head_; }
+  // Take the stacks owned by ContObjects that died in this minor GC.
+  void holdStacksAfterMinorGC(Nursery& nursery);
+  // Free the stacks held by holdStacksAfterMinorGC, once the minor GC is over.
+  void freeDeadStacks(JSContext* cx);
+};
+
 // A suspended wasm continuation that can be resumed.
 //
 // See [SMDOC] Wasm Stack Switching in WasmStacks.cpp for more information.
@@ -632,6 +664,10 @@ class ContObject : public NativeObject {
 
   enum {
     ResumeBaseSlot,
+    // The neighbours in the nursery continuation list, as private pointers
+    // (null at the ends), or undefined when not in the list.
+    NurseryPrevSlot,
+    NurseryNextSlot,
     SlotCount,
   };
 
@@ -640,12 +676,21 @@ class ContObject : public NativeObject {
   // wasm::GenerateContBaseFrameStub for the wasm function type.
   static ContObject* create(JSContext* cx, Handle<JSFunction*> target,
                             uint32_t paramsAreaBytes, void* contBaseFrameStub,
-                            const Code* creatorCode);
+                            const Code* creatorCode, gc::AllocSite* site);
   // Create a continuation that is empty and cannot be resumed.
   static ContObject* createEmpty(JSContext* cx);
 
+  // Terminate the Debugger.Frames on a suspended stack and free it.
+  static void releaseStack(JSContext* cx, UniqueContStack stack);
+
   static constexpr size_t offsetOfResumeBase() {
     return NativeObject::getFixedSlotOffset(ResumeBaseSlot);
+  }
+  static constexpr size_t offsetOfNurseryPrev() {
+    return NativeObject::getFixedSlotOffset(NurseryPrevSlot);
+  }
+  static constexpr size_t offsetOfNurseryNext() {
+    return NativeObject::getFixedSlotOffset(NurseryNextSlot);
   }
 
   ContStack* resumeBase() {
@@ -658,11 +703,7 @@ class ContObject : public NativeObject {
 
   // Destroy this continuation by taking the inner stack owned by it. Future
   // resume/cont.bind on this ContObject will trap.
-  UniqueContStack takeResumeBase() {
-    UniqueContStack result = UniqueContStack(resumeBase());
-    setFixedSlot(ResumeBaseSlot, JS::UndefinedValue());
-    return result;
-  }
+  UniqueContStack takeResumeBase(JSContext* cx);
 
  private:
   static const JSClassOps classOps_;
@@ -739,9 +780,11 @@ void EmitPrepareResume(jit::MacroAssembler& masm, jit::Register cont,
                        jit::Register output, jit::Label* fail);
 
 // Advances the resume target's unboundParamsArea by boundBytes and moves the
-// ContStack from inputCont to outputCont. Clobbers scratch.
-void EmitFinishContBind(jit::MacroAssembler& masm, jit::Register inputCont,
-                        jit::Register outputCont, jit::Register scratch,
+// ContStack from inputCont to outputCont, unlinking inputCont from the nursery
+// continuation list. Clobbers scratch and scratch2.
+void EmitFinishContBind(jit::MacroAssembler& masm, jit::Register instance,
+                        jit::Register inputCont, jit::Register outputCont,
+                        jit::Register scratch, jit::Register scratch2,
                         uint32_t boundBytes);
 
 // Resume a suspended continuation with the given handlers.
