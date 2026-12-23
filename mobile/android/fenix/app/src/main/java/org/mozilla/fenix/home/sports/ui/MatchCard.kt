@@ -121,7 +121,7 @@ internal fun MatchBody(
         ) {
             TeamSlot(team = match.home, modifier = Modifier.weight(1f))
 
-            Scoreboard(match = match, modifier = Modifier.weight(1f))
+            Scoreboard(match = match)
 
             TeamSlot(team = match.away, modifier = Modifier.weight(1f))
         }

@@ -6,6 +6,7 @@ package org.mozilla.fenix.home.sports.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -14,15 +15,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import org.mozilla.fenix.R
 import org.mozilla.fenix.home.sports.Match
 import org.mozilla.fenix.home.sports.MatchStatus
 import org.mozilla.fenix.home.sports.fake.FakeSportsPreview
 import org.mozilla.fenix.home.sports.isLive
 import org.mozilla.fenix.theme.FirefoxTheme
+
+private val StatusMaxWidth = 112.dp
 
 /**
  * Displays the [ScorePill] once the match has a score, followed by the match status and kickoff details.
@@ -48,13 +53,18 @@ internal fun Scoreboard(
             )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.widthIn(max = StatusMaxWidth),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             if (match.matchStatus.hasSecondaryStatusSubtitle()) {
                 Text(
                     text = secondStatusSubtitle(status = match.matchStatus, date = match.date),
                     style = FirefoxTheme.typography.caption,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
             }
 
@@ -65,6 +75,8 @@ internal fun Scoreboard(
                     style = FirefoxTheme.typography.caption,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
             }
         }
