@@ -2315,6 +2315,16 @@ void Navigation::CreateNavigationActivationFrom(
     return;
   }
 
+  // A document with an opaque origin has no navigation API entries, thus no
+  // current entry. NavigationActivation.entry must not be null, so make
+  // navigation.activation null instead.
+  // See https://github.com/whatwg/html/issues/13172.
+  RefPtr<NavigationHistoryEntry> currentEntry = GetCurrentEntry();
+  if (!currentEntry) {
+    mActivation = nullptr;
+    return;
+  }
+
   const SessionHistoryInfo* previousEntryForActivation =
       aPreviousEntryForActivation.ref().mSameOriginSessionHistoryInfo.ptrOr(
           nullptr);
@@ -2362,7 +2372,6 @@ void Navigation::CreateNavigationActivationFrom(
   // realm.
   // 5. Set activation's new entry to navigation's current entry.
   // 6. Set activation's navigation type to navigationType.
-  RefPtr<NavigationHistoryEntry> currentEntry = GetCurrentEntry();
   if (!mActivation) {
     mActivation = MakeRefPtr<NavigationActivation>(
         GetRelevantGlobal(), currentEntry, oldEntry, navigationType);
