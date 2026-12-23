@@ -4860,7 +4860,11 @@
 # things, if the value is below 100 ms, 100 ms will be used instead.
 - name: dom.quotaManager.originWriteQuiescentThresholdMs
   type: RelaxedAtomicUint32
+#ifdef ANDROID
+  value: 5000
+#else
   value: 300000
+#endif
   mirror: always
 
 # A time interval in milliseconds for checking if any origins have not been
@@ -4870,7 +4874,11 @@
 # with quota management and changing this value at runtime has no effect.
 - name: dom.quotaManager.originMetadataFlushCheckIntervalMs
   type: RelaxedAtomicUint32
+#ifdef ANDROID
+  value: 5000
+#else
   value: 120000
+#endif
   mirror: always
 
 # How many write-quiescent origins' metadata we try to save every
