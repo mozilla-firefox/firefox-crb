@@ -603,7 +603,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
   };
 
   OffscreenCanvasDisplayData data;
-  HTMLCanvasElement* canvasElement;
+  RefPtr<OffscreenCanvas> offscreenCanvas;
   RefPtr<gfx::SourceSurface> surface;
   RefPtr<SnapshotWorkerRunnable> workerRunnable;
 
@@ -617,10 +617,11 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
 #endif
 
     data = mData;
-    canvasElement = mCanvasElement;
     if (mWorkerRef) {
       workerRunnable = MakeRefPtr<SnapshotWorkerRunnable>(this);
       workerRunnable->Dispatch(mWorkerRef->Private());
+    } else {
+      offscreenCanvas = mOffscreenCanvas;
     }
   }
 
@@ -629,9 +630,8 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
     // owning thread and wait for the result.
     surface = workerRunnable->Wait(
         StaticPrefs::gfx_offscreencanvas_snapshot_timeout_ms(), data);
-  } else if (canvasElement) {
+  } else if (offscreenCanvas) {
     // If we have a context, it is owned by the main thread.
-    const auto* offscreenCanvas = canvasElement->GetOffscreenCanvas();
     if (nsICanvasRenderingContextInternal* context =
             offscreenCanvas->GetContext()) {
       surface =

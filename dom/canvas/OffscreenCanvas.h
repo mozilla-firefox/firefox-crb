@@ -44,7 +44,7 @@ using OwningOffscreenRenderingContext = class
 // Canvas to worker thread directly. Thus, we create this helper class and
 // store necessary data in it then pass it to worker thread.
 struct OffscreenCanvasCloneData final {
-  OffscreenCanvasCloneData(OffscreenCanvasDisplayHelper* aDisplay,
+  OffscreenCanvasCloneData(RefPtr<OffscreenCanvasDisplayHelper>&& aDisplay,
                            nsAtom* aLang, uint32_t aWidth, uint32_t aHeight,
                            layers::LayersBackend aCompositorBackend,
                            bool aNeutered, bool aIsWriteOnly,

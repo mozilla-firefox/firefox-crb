@@ -38,10 +38,10 @@ namespace mozilla::dom {
 static mozilla::LazyLogModule gFingerprinterDetection("FingerprinterDetection");
 
 OffscreenCanvasCloneData::OffscreenCanvasCloneData(
-    OffscreenCanvasDisplayHelper* aDisplay, nsAtom* aLang, uint32_t aWidth,
-    uint32_t aHeight, layers::LayersBackend aCompositorBackend, bool aNeutered,
-    bool aIsWriteOnly, nsIPrincipal* aExpandedReader)
-    : mDisplay(aDisplay),
+    RefPtr<OffscreenCanvasDisplayHelper>&& aDisplay, nsAtom* aLang,
+    uint32_t aWidth, uint32_t aHeight, layers::LayersBackend aCompositorBackend,
+    bool aNeutered, bool aIsWriteOnly, nsIPrincipal* aExpandedReader)
+    : mDisplay(std::move(aDisplay)),
       mLang(aLang),
       mWidth(aWidth),
       mHeight(aHeight),
@@ -407,8 +407,8 @@ UniquePtr<OffscreenCanvasCloneData> OffscreenCanvas::ToCloneData(
   }
 
   auto cloneData = std::make_unique<OffscreenCanvasCloneData>(
-      mDisplay, mLang, mWidth, mHeight, mCompositorBackendType, mNeutered,
-      mIsWriteOnly, mExpandedReader);
+      std::move(mDisplay), mLang, mWidth, mHeight, mCompositorBackendType,
+      mNeutered, mIsWriteOnly, mExpandedReader);
   SetNeutered();
   return cloneData;
 }

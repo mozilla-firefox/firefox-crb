@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<title>Test transferring an OffscreenCanvas with a placeholder more than once</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<link rel="help" href="https://html.spec.whatwg.org/#offscreencanvas-placeholder">
+
+<script id="myWorker" type="text/worker">
+
+var port;
+var ctx;
+
+self.onmessage = async function(e) {
+    switch (e.data.msg) {
+        case 'init':
+            importScripts(e.data.gcUrl);
+            port = e.data.port;
+            if (port)
+                port.onmessage = self.onmessage;
+            break;
+        case 'forward':
+            (port || self).postMessage({msg: 'use', canvas: e.data.canvas}, [e.data.canvas]);
+            break;
+        case 'use':
+            ctx = e.data.canvas.getContext('2d');
+            self.postMessage('done');
+            break;
+        case 'gc':
+            await garbageCollect();
+            self.postMessage('done');
+            break;
+        case 'draw':
+            ctx.fillStyle = e.data.color;
+            ctx.fillRect(0, 0, 100, 50);
+            self.postMessage('done');
+            break;
+    }
+};
+
+</script>
+
+<script>
+
+const gcUrl = new URL('/common/gc.js', location.href).href;
+
+function makeWorker(t)
+{
+    const script = document.getElementById("myWorker").textContent;
+    const worker = new Worker(URL.createObjectURL(new Blob([script])));
+    t.add_cleanup(() => worker.terminate());
+    return worker;
+}
+
+function nextMessage(worker)
+{
+    return new Promise((resolve, reject) => {
+        worker.addEventListener('message', e => resolve(e.data), {once: true});
+        worker.addEventListener('error', e => reject(new Error(e.message)), {once: true});
+    });
+}
+
+function request(worker, message, transfer)
+{
+    const reply = nextMessage(worker);
+    worker.postMessage(message, transfer);
+    return reply;
+}
+
+function makePlaceholder()
+{
+    const placeholder = document.createElement('canvas');
+    placeholder.width = 100;
+    placeholder.height = 50;
+    return placeholder;
+}
+
+function waitForColor(t, placeholder, expected, description)
+{
+    return t.step_wait(() => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(placeholder, 0, 0);
+        return ctx.getImageData(50, 25, 1, 1).data.join() == expected;
+    }, description);
+}
+
+promise_test(async t => {
+    const placeholder = makePlaceholder();
+    const offscreenCanvas = placeholder.transferControlToOffscreen();
+    const worker = makeWorker(t);
+    const worker2 = makeWorker(t);
+    const channel = new MessageChannel();
+    worker.postMessage({msg: 'init', gcUrl, port: channel.port1}, [channel.port1]);
+    worker2.postMessage({msg: 'init', gcUrl, port: channel.port2}, [channel.port2]);
+
+    const received = nextMessage(worker2);
+    worker.postMessage({msg: 'forward', canvas: offscreenCanvas}, [offscreenCanvas]);
+    await received;
+
+    await request(worker2, {msg: 'draw', color: '#f00'});
+    await waitForColor(t, placeholder, '255,0,0,255', 'Placeholder should be red');
+
+    await request(worker, {msg: 'gc'});
+    await request(worker2, {msg: 'draw', color: '#0f0'});
+    await waitForColor(t, placeholder, '0,255,0,255', 'Placeholder should be green');
+}, "Test that a placeholder canvas is still updated after its OffscreenCanvas is transferred between workers and the first worker is garbage collected");
+
+promise_test(async t => {
+    const placeholder = makePlaceholder();
+    const offscreenCanvas = placeholder.transferControlToOffscreen();
+    const worker = makeWorker(t);
+    worker.postMessage({msg: 'init', gcUrl});
+
+    const {canvas} = await request(worker, {msg: 'forward', canvas: offscreenCanvas}, [offscreenCanvas]);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0f0';
+    ctx.fillRect(0, 0, 100, 50);
+    await waitForColor(t, placeholder, '0,255,0,255', 'Placeholder should be green');
+}, "Test that a placeholder canvas is updated after its OffscreenCanvas is transferred to a worker and back");
+
+</script>
