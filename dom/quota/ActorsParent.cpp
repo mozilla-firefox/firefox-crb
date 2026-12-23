@@ -304,6 +304,10 @@ const char kContextualIdentityServiceLoadFinishedTopic[] =
     "contextual-identity-service-load-finished";
 const char kPrivateBrowsingObserverTopic[] = "last-pb-context-exited";
 
+// Sent when the application is paused and resumed. Android only.
+const char kApplicationBackgroundTopic[] = "application-background";
+const char kApplicationForegroundTopic[] = "application-foreground";
+
 const int32_t kCacheVersion = 5;
 
 // Number of origin row upserts per cache transaction.
@@ -879,6 +883,11 @@ NS_IMPL_ISUPPORTS(PBMQuotaCallback, nsIQuotaCallback)
 class QuotaManager::Observer final : public nsIObserver {
   static Observer* sInstance;
 
+  // Pending while the application is in the background and the dirty origins
+  // have not been flushed yet. Main thread only, like the notifications that
+  // start and cancel it.
+  nsCOMPtr<nsITimer> mBackgroundFlushTimer;
+
   bool mPendingProfileChange;
   bool mShutdownComplete;
 
@@ -899,6 +908,10 @@ class QuotaManager::Observer final : public nsIObserver {
   nsresult Init();
 
   nsresult Shutdown();
+
+  nsresult StartBackgroundFlushTimer();
+
+  void CancelBackgroundFlushTimer();
 
   NS_DECL_ISUPPORTS
   NS_DECL_NSIOBSERVER
@@ -1674,24 +1687,69 @@ nsresult QuotaManager::Observer::Init() {
                                          kPrivateBrowsingObserverTopic);
   QM_TRY(MOZ_TO_RESULT(lastPbContextExitedRegistrar.Register()));
 
+  Registrar applicationBackgroundRegistrar(obs, this,
+                                           kApplicationBackgroundTopic);
+  QM_TRY(MOZ_TO_RESULT(applicationBackgroundRegistrar.Register()));
+
+  Registrar applicationForegroundRegistrar(obs, this,
+                                           kApplicationForegroundTopic);
+  QM_TRY(MOZ_TO_RESULT(applicationForegroundRegistrar.Register()));
+
   xpcomShutdownRegistrar.Commit();
   profileDoChangeRegistrar.Commit();
   contextualIdentityServiceLoadFinishedRegistrar.Commit();
   profileBeforeChangeQmRegistrar.Commit();
   wakeNotificationRegistrar.Commit();
   lastPbContextExitedRegistrar.Commit();
+  applicationBackgroundRegistrar.Commit();
+  applicationForegroundRegistrar.Commit();
 
   return NS_OK;
 }
 
+nsresult QuotaManager::Observer::StartBackgroundFlushTimer() {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  CancelBackgroundFlushTimer();
+
+  // The timer is canceled in Shutdown, so it can't outlive the observer.
+  QM_TRY(MOZ_TO_RESULT(NS_NewTimerWithCallback(
+      getter_AddRefs(mBackgroundFlushTimer),
+      [this](nsITimer*) {
+        mBackgroundFlushTimer = nullptr;
+
+        auto* const quotaManagerService = QuotaManagerService::GetOrCreate();
+        QM_TRY(OkIf(quotaManagerService), QM_VOID);
+
+        quotaManagerService->FlushAllDirtyOriginInfos();
+      },
+      StaticPrefs::dom_quotaManager_backgroundFlushDelayMs(),
+      nsITimer::TYPE_ONE_SHOT, "QuotaManager::BackgroundFlushTimer"_ns)));
+
+  return NS_OK;
+}
+
+void QuotaManager::Observer::CancelBackgroundFlushTimer() {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  if (mBackgroundFlushTimer) {
+    QM_WARNONLY_TRY(MOZ_TO_RESULT(mBackgroundFlushTimer->Cancel()));
+    mBackgroundFlushTimer = nullptr;
+  }
+}
+
 nsresult QuotaManager::Observer::Shutdown() {
   MOZ_ASSERT(NS_IsMainThread());
+
+  CancelBackgroundFlushTimer();
 
   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
   if (NS_WARN_IF(!obs)) {
     return NS_ERROR_FAILURE;
   }
 
+  MOZ_ALWAYS_SUCCEEDS(obs->RemoveObserver(this, kApplicationForegroundTopic));
+  MOZ_ALWAYS_SUCCEEDS(obs->RemoveObserver(this, kApplicationBackgroundTopic));
   MOZ_ALWAYS_SUCCEEDS(obs->RemoveObserver(this, kPrivateBrowsingObserverTopic));
   MOZ_ALWAYS_SUCCEEDS(obs->RemoveObserver(this, NS_WIDGET_WAKE_OBSERVER_TOPIC));
   MOZ_ALWAYS_SUCCEEDS(
@@ -1851,6 +1909,9 @@ QuotaManager::Observer::Observe(nsISupports* aSubject, const char* aTopic,
     AutoRestore<bool> pending(mPendingProfileChange);
     mPendingProfileChange = true;
 
+    // Shutdown saves the dirty origins itself.
+    CancelBackgroundFlushTimer();
+
     mShutdownComplete = false;
 
     PBackgroundChild* backgroundActor =
@@ -1919,6 +1980,23 @@ QuotaManager::Observer::Observe(nsISupports* aSubject, const char* aTopic,
     if (NS_WARN_IF(NS_FAILED(rv))) {
       return rv;
     }
+
+    return NS_OK;
+  }
+
+  if (!strcmp(aTopic, kApplicationBackgroundTopic)) {
+    // Nothing to flush before the profile is available or during shutdown.
+    if (!gBasePath || mPendingProfileChange) {
+      return NS_OK;
+    }
+
+    QM_TRY(MOZ_TO_RESULT(StartBackgroundFlushTimer()));
+
+    return NS_OK;
+  }
+
+  if (!strcmp(aTopic, kApplicationForegroundTopic)) {
+    CancelBackgroundFlushTimer();
 
     return NS_OK;
   }
@@ -6720,10 +6798,19 @@ RefPtr<BoolPromise> QuotaManager::TemporaryStorageInitialized() {
 }
 
 RefPtr<BoolPromise> QuotaManager::FlushDirtyOriginInfosForTesting() {
+  return RunFlushDirtyOriginInfosOp(OriginFlushMode::Quiescent);
+}
+
+RefPtr<BoolPromise> QuotaManager::FlushAllDirtyOriginInfos() {
+  return RunFlushDirtyOriginInfosOp(OriginFlushMode::AllUnleased);
+}
+
+RefPtr<BoolPromise> QuotaManager::RunFlushDirtyOriginInfosOp(
+    OriginFlushMode aMode) {
   AssertIsOnOwningThread();
 
   auto flushDirtyOriginInfosOp =
-      CreateFlushDirtyOriginInfosOp(WrapMovingNotNullUnchecked(this));
+      CreateFlushDirtyOriginInfosOp(WrapMovingNotNullUnchecked(this), aMode);
 
   RegisterNormalOriginOp(*flushDirtyOriginInfosOp);
 
@@ -6732,7 +6819,7 @@ RefPtr<BoolPromise> QuotaManager::FlushDirtyOriginInfosForTesting() {
   return flushDirtyOriginInfosOp->OnResults();
 }
 
-void QuotaManager::FlushDirtyOriginInfos() {
+void QuotaManager::FlushDirtyOriginInfos(OriginFlushMode aMode) {
   AssertIsOnIOThread();
   MOZ_ASSERT(mStorageConnection);
 
@@ -6756,7 +6843,8 @@ void QuotaManager::FlushDirtyOriginInfos() {
       break;
     }
 
-    if (itemsToSettle.Length() >= maxOriginsToSaveInOneBatch) {
+    if (aMode == OriginFlushMode::Quiescent &&
+        itemsToSettle.Length() >= maxOriginsToSaveInOneBatch) {
       itemsToRequeue.AppendElement(std::move(info));
       continue;
     }
@@ -6786,7 +6874,8 @@ void QuotaManager::FlushDirtyOriginInfos() {
     }
 
     const auto age = now - info->GetLastModifiedTime();
-    if (age < writeQuiescentThresholdDuration) {
+    if (aMode == OriginFlushMode::Quiescent &&
+        age < writeQuiescentThresholdDuration) {
       itemsToRequeue.AppendElement(std::move(info));
       continue;
     }
@@ -8361,7 +8450,7 @@ nsresult QuotaManager::InitializeFlushTimer() {
       getter_AddRefs(mFlushDirtyOriginInfosTimer),
       [](nsITimer*) {
         if (QuotaManager* qm = QuotaManager::Get()) {
-          qm->FlushDirtyOriginInfos();
+          qm->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
         }
       },
       std::ceil(originInfoFlushInterval.ToMilliseconds()),

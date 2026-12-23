@@ -14,6 +14,7 @@
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/ScopeExit.h"
+#include "mozilla/Services.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/quota/Client.h"
 #include "mozilla/dom/quota/ClientDirectoryLock.h"
@@ -24,6 +25,7 @@
 #include "mozilla/dom/quota/OriginScope.h"
 #include "mozilla/dom/quota/PersistenceScope.h"
 #include "mozilla/dom/quota/QuotaManager.h"
+#include "mozilla/dom/quota/QuotaManagerService.h"
 #include "mozilla/dom/quota/QuotaObject.h"
 #include "mozilla/dom/quota/ResultExtensions.h"
 #include "mozilla/dom/quota/UniversalDirectoryLock.h"
@@ -32,6 +34,7 @@
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "nsFmtString.h"
 #include "nsIFile.h"
+#include "nsIObserverService.h"
 #include "nsIPrefBranch.h"
 #include "nsIPrefService.h"
 #include "nsIQuotaArtificialFailure.h"
@@ -131,7 +134,7 @@ TEST_F(TestQuotaManagerWithShortOriginFlushIntervals,
   PerformOnIOThread([]() {
     auto* quotaManager = QuotaManager::Get();
     ASSERT_TRUE(quotaManager);
-    quotaManager->FlushDirtyOriginInfos();
+    quotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
   });
 
   const auto originStateMetadataAfterImmediateFlush =
@@ -565,6 +568,16 @@ constexpr const char* kQuiescentThresholdPref =
     "dom.quotaManager.originWriteQuiescentThresholdMs";
 constexpr const char* kMaxOriginsToSavePref =
     "dom.quotaManager.maxOriginsToSaveInOneBatch";
+constexpr const char* kBackgroundFlushDelayPref =
+    "dom.quotaManager.backgroundFlushDelayMs";
+
+void NotifyObservers(const char* aTopic) {
+  nsCOMPtr<nsIObserverService> observerService =
+      mozilla::services::GetObserverService();
+  ASSERT_TRUE(observerService);
+  ASSERT_NS_SUCCEEDED(
+      observerService->NotifyObservers(nullptr, aTopic, nullptr));
+}
 
 // Makes every call in the given artificial failure category fail with
 // NS_ERROR_FAILURE while alive.
@@ -663,7 +676,9 @@ class TestQuotaManagerDirtyTracking : public TestQuotaManager {
     const auto observationEnd =
         TimeStamp::Now() + TimeDuration::FromMilliseconds(200);
     ASSERT_NO_FATAL_FAILURE(WaitForCondition([&] {
-      PerformOnIOThread([&] { mQuotaManager->FlushDirtyOriginInfos(); });
+      PerformOnIOThread([&] {
+        mQuotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
+      });
       if (aExpectDirty) {
         EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
         return !IsDirtyInMemory(mOriginMetadata) ||
@@ -983,7 +998,9 @@ TEST_F(TestQuotaManagerDirtyTracking, FlushDirtyOriginInfos_MultipleBatches) {
   ASSERT_NO_FATAL_FAILURE(
       WaitForCondition([&] { return TimeStamp::Now() >= quiescentAt; }));
 
-  PerformOnIOThread([this] { mQuotaManager->FlushDirtyOriginInfos(); });
+  PerformOnIOThread([this] {
+    mQuotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
+  });
 
   for (const auto& originMetadata : originMetadatas) {
     EXPECT_FALSE(IsDirtyInMemory(originMetadata));
@@ -991,6 +1008,155 @@ TEST_F(TestQuotaManagerDirtyTracking, FlushDirtyOriginInfos_MultipleBatches) {
   }
 
   ASSERT_NO_FATAL_FAILURE(ClearStorage());
+}
+
+// The quiescence threshold keeps the periodic flush from settling anything.
+class TestQuotaManagerBackgroundFlush : public TestQuotaManagerDirtyTracking {
+ protected:
+  static constexpr uint32_t kDelayMs = 100;
+
+  void SetUp() override {
+    ASSERT_NO_FATAL_FAILURE(TestQuotaManagerDirtyTracking::SetUp());
+    Preferences::SetUint(kQuiescentThresholdPref, 600000);
+    Preferences::SetUint(kBackgroundFlushDelayPref, kDelayMs);
+  }
+
+  void TearDown() override {
+    NotifyObservers("application-foreground");
+    Preferences::ClearUser(kBackgroundFlushDelayPref);
+    TestQuotaManagerDirtyTracking::TearDown();
+  }
+
+  void WaitUntilClean(const OriginMetadata& aOriginMetadata) {
+    ASSERT_NO_FATAL_FAILURE(
+        WaitForCondition([&] { return !IsDirtyInMemory(aOriginMetadata); }));
+    EXPECT_EQ(IsDirtyOnDisk(aOriginMetadata), Some(false));
+  }
+
+  // Long enough for a pending background flush to have run.
+  void WaitForBackgroundFlush() {
+    const auto end =
+        TimeStamp::Now() + TimeDuration::FromMilliseconds(3 * kDelayMs);
+    ASSERT_NO_FATAL_FAILURE(
+        WaitForCondition([&] { return TimeStamp::Now() >= end; }));
+    ProcessPendingNormalOriginOperations();
+  }
+};
+
+TEST_F(TestQuotaManagerBackgroundFlush, SettlesAllOrigins) {
+  Preferences::SetUint(kMaxOriginsToSavePref, 1);
+  auto clearPref =
+      MakeScopeExit([] { Preferences::ClearUser(kMaxOriginsToSavePref); });
+
+  const auto originMetadatas = GetNumberedOriginMetadatas(3);
+  for (const auto& originMetadata : originMetadatas) {
+    ASSERT_NO_FATAL_FAILURE(InitializeOrigin(originMetadata));
+    EXPECT_TRUE(IsDirtyInMemory(originMetadata));
+  }
+
+  NotifyObservers("application-background");
+
+  for (const auto& originMetadata : originMetadatas) {
+    ASSERT_NO_FATAL_FAILURE(WaitUntilClean(originMetadata));
+  }
+
+  ASSERT_NO_FATAL_FAILURE(ClearStorage());
+}
+
+TEST_F(TestQuotaManagerBackgroundFlush, ForegroundCancels) {
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+
+  NotifyObservers("application-background");
+  NotifyObservers("application-foreground");
+
+  ASSERT_NO_FATAL_FAILURE(WaitForBackgroundFlush());
+  EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitUntilClean(mOriginMetadata));
+}
+
+TEST_F(TestQuotaManagerBackgroundFlush, SkipsLeasedOrigin) {
+  const auto otherOriginMetadata = GetOtherTestOriginMetadata();
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(otherOriginMetadata));
+
+  Maybe<WriteLease> lease;
+  PerformOnBackgroundThread([this, &lease]() {
+    lease = AcquireWriteLease(mOriginMetadata);
+    ASSERT_TRUE(lease);
+  });
+
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitUntilClean(otherOriginMetadata));
+  EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+
+  lease.reset();
+
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitUntilClean(mOriginMetadata));
+
+  ASSERT_NO_FATAL_FAILURE(ClearStorage());
+}
+
+TEST_F(TestQuotaManagerBackgroundFlush, StorageNotInitialized) {
+  // Only storage is initialized, but temporary storage is not.
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitForBackgroundFlush());
+  ASSERT_NO_FATAL_FAILURE(AssertTemporaryStorageNotInitialized());
+
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitForBackgroundFlush());
+  ASSERT_NO_FATAL_FAILURE(AssertStorageNotInitialized());
+}
+
+// The flush request is queued behind the initialization on the IO thread.
+TEST_F(TestQuotaManagerBackgroundFlush, DuringInitialization) {
+  constexpr const char* kPausePref =
+      "dom.quotaManager.originOperations.pauseOnIOThreadMs";
+
+  Preferences::SetUint(kBackgroundFlushDelayPref, 0);
+  Preferences::SetUint(kPausePref, 500);
+  auto clearPref = MakeScopeExit([] { Preferences::ClearUser(kPausePref); });
+
+  PerformOnBackgroundThread(
+      [this]() { mQuotaManager->InitializeTemporaryStorage(); });
+  NotifyObservers("application-background");
+
+  ASSERT_NO_FATAL_FAILURE(WaitForBackgroundFlush());
+
+  ASSERT_NO_FATAL_FAILURE(AssertTemporaryStorageInitialized());
+
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+  NotifyObservers("application-background");
+  ASSERT_NO_FATAL_FAILURE(WaitUntilClean(mOriginMetadata));
+}
+
+TEST_F(TestQuotaManagerAndShutdownFixture, BackgroundFlush_DuringShutdown) {
+  for (const uint32_t delayMs : {0u, 100u}) {
+    Preferences::SetUint(kBackgroundFlushDelayPref, delayMs);
+    auto clearPref = MakeScopeExit(
+        [] { Preferences::ClearUser(kBackgroundFlushDelayPref); });
+
+    ASSERT_NO_FATAL_FAILURE(InitializeStorage());
+    ASSERT_NO_FATAL_FAILURE(InitializeTemporaryStorage());
+    ASSERT_NO_FATAL_FAILURE(InitializeTemporaryOrigin(GetTestOriginMetadata()));
+
+    NotifyObservers("application-background");
+    // A request that is already on its way when shutdown starts.
+    QuotaManagerService::GetOrCreate()->FlushAllDirtyOriginInfos();
+    ASSERT_NO_FATAL_FAILURE(ShutdownFixture());
+
+    // Ignored, there is no profile.
+    NotifyObservers("application-background");
+    NotifyObservers("application-foreground");
+
+    ASSERT_NO_FATAL_FAILURE(InitializeFixture());
+  }
 }
 
 // Client directory locks are held for as long as a client is open, so they
@@ -5033,8 +5199,8 @@ TEST_F(TestQuotaManagerAndClearStorage,
       ASSERT_TRUE(lease.isOk());
       quotaManager->UpdateOriginAccessTime(originMetadata, accessTime);
     }
-    quotaManager->FlushDirtyOriginInfos();
-    quotaManager->FlushDirtyOriginInfos();
+    quotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
+    quotaManager->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
   });
 
   const auto pendingMetadata = GetOriginStateMetadata(originMetadata);
@@ -5050,7 +5216,9 @@ TEST_F(TestQuotaManagerAndClearStorage,
 
   ASSERT_NO_FATAL_FAILURE(InitializeTemporaryOrigin(originMetadata));
   ASSERT_NO_FATAL_FAILURE(WaitForCondition([&] {
-    PerformOnIOThread([] { QuotaManager::Get()->FlushDirtyOriginInfos(); });
+    PerformOnIOThread([] {
+      QuotaManager::Get()->FlushDirtyOriginInfos(OriginFlushMode::Quiescent);
+    });
     const auto state = GetOriginStateMetadata(originMetadata);
     return state && !state->mDirty;
   }));

@@ -4878,6 +4878,15 @@
   value: 25
   mirror: always
 
+# How long to wait in milliseconds after the application goes to the background
+# before the metadata of dirty origins is saved. The delay lets components with a
+# higher priority do their I/O first. Nothing is saved if the application returns
+# to the foreground in the meantime. Only Android sends these notifications.
+- name: dom.quotaManager.backgroundFlushDelayMs
+  type: RelaxedAtomicUint32
+  value: 1000
+  mirror: always
+
 # When true, newly initialized origins get at-rest encryption (not just
 # private browsing). Existing origins keep their encryption state.
 - name: dom.quotaManager.encryption.enabled

@@ -390,11 +390,14 @@ class TemporaryStorageInitializedOp final : public InitializedRequestBase {
 // reports whether a flush round ran, rather than whether storage is
 // initialized.
 class FlushDirtyOriginInfosOp final : public InitializedRequestBase {
+  const OriginFlushMode mMode;
+
  public:
-  explicit FlushDirtyOriginInfosOp(
-      MovingNotNull<RefPtr<QuotaManager>> aQuotaManager)
+  FlushDirtyOriginInfosOp(MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+                          OriginFlushMode aMode)
       : InitializedRequestBase(std::move(aQuotaManager),
-                               "dom::quota::FlushDirtyOriginInfosOp") {}
+                               "dom::quota::FlushDirtyOriginInfosOp"),
+        mMode(aMode) {}
 
  private:
   ~FlushDirtyOriginInfosOp() = default;
@@ -1155,8 +1158,8 @@ RefPtr<ResolvableNormalOriginOp<bool>> CreateTemporaryStorageInitializedOp(
 }
 
 RefPtr<ResolvableNormalOriginOp<bool>> CreateFlushDirtyOriginInfosOp(
-    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager) {
-  return MakeRefPtr<FlushDirtyOriginInfosOp>(std::move(aQuotaManager));
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager, OriginFlushMode aMode) {
+  return MakeRefPtr<FlushDirtyOriginInfosOp>(std::move(aQuotaManager), aMode);
 }
 
 RefPtr<ResolvableNormalOriginOp<bool>> CreateTemporaryGroupInitializedOp(
@@ -2060,7 +2063,7 @@ nsresult FlushDirtyOriginInfosOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
 
   if (aQuotaManager.IsStorageInitializedInternal() &&
       aQuotaManager.IsTemporaryStorageInitializedInternal()) {
-    aQuotaManager.FlushDirtyOriginInfos();
+    aQuotaManager.FlushDirtyOriginInfos(mMode);
     mInitialized = true;
   }
 

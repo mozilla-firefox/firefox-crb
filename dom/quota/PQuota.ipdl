@@ -240,6 +240,10 @@ parent:
 
   async StopIdleMaintenance();
 
+  // Saves the metadata of all dirty origins that are not being written to.
+  // Parent process only.
+  async FlushAllDirtyOriginInfos();
+
   async AbortOperationsForProcess(ContentParentId contentParentId);
 
   async SetThumbnailPrivateIdentityId(uint32_t aThumbnailPrivateIdentityId);
