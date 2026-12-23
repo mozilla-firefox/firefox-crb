@@ -7,7 +7,6 @@
   dom                                                          (%dom/**/*.ftl)
 
 @AB_CD@.jar:
-  locale/@AB_CD@/global/css.properties                         (%chrome/layout/css.properties)
   locale/@AB_CD@/global/printing.properties                    (%chrome/layout/printing.properties)
   locale/@AB_CD@/global/nsWebBrowserPersist.properties         (%chrome/nsWebBrowserPersist.properties)
   locale/@AB_CD@/global/dom/dom.properties                     (%chrome/dom/dom.properties)

@@ -128,6 +128,16 @@ css-media-query-invalid-feature-value = Found invalid value for media feature.
 css-border-radius-too-large-dashed = Border radius is too large for ‘dashed’ style (the limit is 100000px). Rendering as solid.
 css-border-radius-too-large-dotted = Border radius is too large for ‘dotted’ style (the limit is 100000px). Rendering as solid.
 
+## Stylesheets served with the wrong MIME type, reported in the web console.
+## Do not translate “text/css”.
+##
+## Variables:
+##   $url (String) - URL of the stylesheet.
+##   $mimeType (String) - MIME type of the stylesheet (e.g. “text/plain”).
+
+css-stylesheet-mime-type-blocked = The stylesheet { $url } was not loaded because its MIME type, “{ $mimeType }”, is not “text/css”.
+css-stylesheet-mime-type-loaded = The stylesheet { $url } was loaded as CSS even though its MIME type, “{ $mimeType }”, is not “text/css”.
+
 ## Messages reported for invalid MathML markup.
 ## Do not translate the MathML markup, like <mmultiscripts/>.
 
