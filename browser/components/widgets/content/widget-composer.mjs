@@ -18,11 +18,29 @@ const TIP_PREF = "browser.widgets.generated.promptTip.seen";
 const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
-const { GENERATION_ERRORS } = ChromeUtils.importESModule(
+const { GENERATION_ERRORS, MAX_PROMPT_LENGTH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
 );
 const lazy = {};
 XPCOMUtils.defineLazyPreferenceGetter(lazy, "promptTipSeen", TIP_PREF, false);
+
+// The counter appears when this many characters or fewer remain.
+const COUNTER_REMAINING = 250;
+
+/**
+ * @param {string} text - The raw text of the prompt.
+ * @returns {"normal"|"approaching"|"over"} How near the trimmed prompt is to
+ *   the limit, counted in UTF-16 code units as the generator counts it.
+ */
+function limitState(text) {
+  let count = text.trim().length;
+  if (count > MAX_PROMPT_LENGTH) {
+    return "over";
+  }
+  return count >= MAX_PROMPT_LENGTH - COUNTER_REMAINING
+    ? "approaching"
+    : "normal";
+}
 
 /**
  * The errors the composer shows above its text field, with the Fluent id of
@@ -209,7 +227,7 @@ export class WidgetComposer extends MozLitElement {
 
   #submit() {
     let text = this.value.trim();
-    if (!text || this.submitDisabled) {
+    if (!text || this.submitDisabled || limitState(this.value) == "over") {
       return;
     }
     this.dispatchEvent(
@@ -237,12 +255,20 @@ export class WidgetComposer extends MozLitElement {
 
   render() {
     let hasText = !!this.value.trim();
-    let canSubmit = hasText && !this.submitDisabled;
+    let state = limitState(this.value);
+    let over = state == "over";
+    let canSubmit = hasText && !this.submitDisabled && !over;
     let concealed = this.value !== "" || this.showTip || !!this.widget;
     let hasError = COMPOSER_ERROR_L10N_IDS.has(this.error);
     let showErrorRing = hasError && !this.#promptChangedSinceError;
     let invalid = showErrorRing && this.error != GENERATION_ERRORS.BUDGET;
-    let describedBy = hasError ? "error disclaimer" : "disclaimer";
+    let describedBy = [
+      hasError && "error",
+      state != "normal" && "counter",
+      "disclaimer",
+    ]
+      .filter(Boolean)
+      .join(" ");
     return html`
       <link
         rel="stylesheet"
@@ -313,6 +339,25 @@ export class WidgetComposer extends MozLitElement {
           @keydown=${this.#onKeyDown}
         ></textarea>
         <div class="actions">
+          ${state != "normal"
+            ? html`<span class="counter">
+                ${over
+                  ? html`<img
+                      class="counter-icon"
+                      src="chrome://browser/content/widgets/assets/warning.svg"
+                      alt=""
+                    />`
+                  : nothing}
+                <span
+                  id="counter"
+                  data-l10n-id="widget-composer-character-limit"
+                  data-l10n-args=${JSON.stringify({
+                    totalCharacters: this.value.trim().length,
+                    maxAllowedCharacters: MAX_PROMPT_LENGTH,
+                  })}
+                ></span>
+              </span>`
+            : nothing}
           <moz-button
             class="submit"
             type="primary"
