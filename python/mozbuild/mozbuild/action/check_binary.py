@@ -253,10 +253,9 @@ def check_networking(binary):
     retcode = 0
     networking_functions = set([
         # socketpair is not concerning; it is restricted to AF_UNIX
-        "recv",
-        "send",
         # We would be concerned by recvmsg and sendmsg; but we believe
         # they are okay as documented in 1376621#c23
+        "listen",
         "gethostbyname",
         "gethostbyaddr",
         "gethostent",
@@ -277,15 +276,22 @@ def check_networking(binary):
         "setprotoent",
         "endprotoent",
     ])
-    # These are used by the crash monitor & crash monitor client to talk with
-    # the main process on Linux and macOS.
+
+    # These are used only by the crash_helper_server & crash_helper_client
+    # crates to talk with the main process on Linux.
     socket_functions = set([
         "connect",
         "accept",
-        "listen",
+        "recv",
+        "send",
     ])
 
-    if PLATFORM == "WINNT":
+    basename = os.path.basename(binary)
+
+    if not (
+        (basename in ["libcrash_helper_server.a", "libcrash_helper_client.a"])
+        and PLATFORM == "Linux"
+    ):
         networking_functions |= socket_functions
 
     bad_occurences_names = set()
@@ -297,7 +303,6 @@ def check_networking(binary):
     except Empty:
         raise RuntimeError("Could not parse readelf output?")
 
-    basename = os.path.basename(binary)
     if bad_occurences_names:
         s = (
             "TEST-UNEXPECTED-FAIL | check_networking | {} | Identified {} "
