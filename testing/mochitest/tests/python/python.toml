@@ -14,4 +14,6 @@ subsuite = "mochitest"
 ["test_mochitest_integration.py"]
 sequential = true
 
+["test_server_ports.py"]
+
 ["test_verify_tests.py"]
