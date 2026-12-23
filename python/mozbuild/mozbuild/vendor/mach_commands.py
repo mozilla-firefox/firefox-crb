@@ -153,7 +153,13 @@ def vendor(
     if not revision:
         revision = "HEAD"
 
-    from mozbuild.vendor.vendor_manifest import MozBuildUpdateError, VendorManifest
+    from mozbuild.vendor.host_base import is_upstream_unavailable
+    from mozbuild.vendor.vendor_manifest import (
+        MOZBUILD_UPDATE_ERROR_EXIT_CODE,
+        UPSTREAM_UNAVAILABLE_EXIT_CODE,
+        MozBuildUpdateError,
+        VendorManifest,
+    )
 
     vendor_command = command_context._spawn(VendorManifest)
     try:
@@ -171,8 +177,17 @@ def vendor(
             new_files_only,
         )
     except MozBuildUpdateError:
-        # Exit with -1 to distinguish this from the Exception case of exiting with 1
-        sys.exit(-1)
+        sys.exit(MOZBUILD_UPDATE_ERROR_EXIT_CODE)
+    except Exception as e:
+        if not is_upstream_unavailable(e):
+            raise
+        message = "The upstream host was unavailable, so try again later: {error}"
+        if check_for_update:
+            # Logging is turned off, so that only the new revision is printed
+            print(message.format(error=e), file=sys.stderr)
+        else:
+            command_context.log(logging.ERROR, "vendor", {"error": str(e)}, message)
+        sys.exit(UPSTREAM_UNAVAILABLE_EXIT_CODE)
 
     return 0
 
