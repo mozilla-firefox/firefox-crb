@@ -24,7 +24,7 @@ tasks:
         worker-type: b-linux-docker-updatebot-amd
         worker:
             docker-image: {in-tree: updatebot}
-            max-run-time: 4500
+            max-run-time: 7200
             taskcluster-proxy: true
             artifacts:
                 - type: directory
@@ -54,6 +54,13 @@ tasks:
             emails: ["tom@mozilla.com", "fbraun@mozilla.com"]
         fetches:
             toolchain:
-                - linux64-rust
+                - linux64-cbindgen
                 - linux64-cargo-vet
+                - linux64-clang
                 - linux64-gn
+                - linux64-nasm
+                - linux64-node
+                - linux64-pkgconf
+                - linux64-rust
+                - sysroot-wasm32-wasi
+                - sysroot-x86_64-linux-gnu

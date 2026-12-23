@@ -202,6 +202,30 @@ android-geckoview:
         # XPCShell
         - "^test-android !shippable !iso 'em-14 'xpcshell"
 
+appservices-vendor:
+    selector: fuzzy
+    full: true
+    no_artifact: true
+    include_duplicates: true
+    description: >-
+        Run Desktop and Android builds and tests covering an application-services
+        version bump and vendor, including the app-services-in-tree variants.
+    query:
+        - "^build-macosx64-aarch64/opt$"
+        - "^build-win64/opt$"
+        - "^build-linux64-appservices/opt$ | ^build-macosx64-appservices/opt$ | ^build-win64-appservices/opt$"
+        - "'source-test-vendor-verify-misc"
+        - "'test-linux2404-64/opt-xpcshell-*"
+        - "'build-components !nightly- !beta- !release-"
+        - "'test-components"
+        - "'test-apk-fenix-debug"
+        - "'ui-test-apk-fenix-arm-debug"
+        - "'ui-test-apk-fenix-tae-arm-debug"
+        - "'test-apk-focus-debug"
+        - "'ui-test-apk-focus-arm-debug"
+        - "^source-test 'android | 'fenix | 'focus"
+        - "'generate-baseline-profile-firebase-fenix-simulation"
+
 builds:
     selector: fuzzy
     description: >-

@@ -14,10 +14,12 @@ import datetime
 import logging
 import os
 import re
+import subprocess
 from urllib.parse import quote_plus
 
 import requests
 from mozbuild.vendor.host_base import BaseHost
+from mozbuild.vendor.host_github import GitHubHost
 
 log = logging.getLogger(__name__)
 logging.basicConfig(
@@ -187,6 +189,36 @@ def update_application_services(revision):
     )
 
 
+def vendor_desktop(revision):
+    """Vendor revision for Desktop, unless Desktop is already at or past it."""
+    gecko_path = os.environ["GECKO_PATH"]
+    yaml = "third_party/application-services/moz.yaml"
+    path = os.path.join(gecko_path, yaml)
+    in_tree = re.search(r"^\s*revision: (\w+)", get_contents(path), re.MULTILINE)[1]
+    host = GitHubHost({
+        "vendoring": {"url": "https://github.com/mozilla/application-services"}
+    })
+    status = host.api_get(f"compare/{in_tree}...{revision}")["status"]
+    if status in ("behind", "identical"):
+        log.warning(
+            f"Nightly revision {revision} is {status} relative to Desktop "
+            f"application-services at {in_tree}; not vendoring Desktop."
+        )
+        return
+    if status != "ahead":
+        raise Exception(
+            f"Desktop application-services at {in_tree} and nightly revision {revision} "
+            f"have {status}; vendor Desktop by hand."
+        )
+
+    for args in (
+        ["vendor", yaml, "-r", revision, "--ignore-modified"],
+        ["vendor", "rust", "--ignore-modified"],
+        ["uniffi", "generate"],
+    ):
+        subprocess.check_call(["./mach"] + args, cwd=gecko_path)
+
+
 class ASHost(BaseHost):
     def upstream_tag(self, revision):
         if revision == "HEAD":
@@ -209,6 +241,8 @@ def main():
         sys.exit(1)
 
     update_application_services(sys.argv[1])
+    if os.getenv("DRY_RUN") != "True":
+        vendor_desktop(sys.argv[1])
 
 
 if __name__ == "__main__":
