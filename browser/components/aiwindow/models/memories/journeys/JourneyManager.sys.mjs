@@ -33,6 +33,8 @@ let _savedGetConversationsByIdDescriptor = null;
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -787,6 +789,7 @@ export const JourneyManager = {
         formattedMessages: conversation.messages
           .filter(
             message =>
+              !message.content?.withheld &&
               ![lazy.MESSAGE_ROLE.SYSTEM, lazy.MESSAGE_ROLE.TOOL].includes(
                 message.role
               )
@@ -914,6 +917,10 @@ export const JourneyManager = {
     conversation.securityProperties.setUntrustedInput();
     conversation.securityProperties.commit();
 
+    await lazy.PromptInjectionGuard.check(
+      conversation,
+      entries.flatMap(entry => entry.urls.map(page => page.title))
+    );
     const runResult = await conversation.run({
       token: await lazy.AuthProvider.getToken(),
     });

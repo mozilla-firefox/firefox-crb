@@ -32,6 +32,8 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 const lazy = XPCOMUtils.declareLazy({
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   PromptInjectionBlocked:
     "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   Chat: "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs",
@@ -2894,6 +2896,7 @@ export class AIWindow extends MozLitElement {
     // to survive the request; the plain fallback leaves the system prompt to
     // #fetchAIResponse, which builds it for the model it resolves.
     let hasBespokeSystemPrompt = false;
+    let guardAction;
     this.#isGeneratingResumeActivityConversation = true;
     try {
       if (pageTab) {
@@ -2920,6 +2923,53 @@ export class AIWindow extends MozLitElement {
       // The suggestions toolbar records its own clicks.
       if (!fromToolbar) {
         this.#recordQuickPromptClicked("resume");
+      }
+      if (lazy.PromptInjectionGuard.enabled) {
+        const {
+          headline,
+          status: activityStatus,
+          previewTabs = [],
+        } = resumePrompt.content;
+        this.#abortController?.abort();
+        const controller = new AbortController();
+        this.#abortController = controller;
+        this.#generatingConversation = conversationAtClick;
+        this.isGenerating = true;
+        try {
+          guardAction = await lazy.PromptInjectionGuard.check(
+            conversationAtClick,
+            [headline, activityStatus, ...previewTabs.map(tab => tab.title)],
+            controller.signal
+          );
+          if (
+            controller.signal.aborted ||
+            this.#conversation !== conversationAtClick
+          ) {
+            return;
+          }
+        } catch (error) {
+          if (controller.signal.aborted) {
+            return;
+          }
+          if (!(error instanceof lazy.PromptInjectionBlocked)) {
+            throw error;
+          }
+          if (conversationAtClick !== this.#conversation) {
+            return;
+          }
+          conversationAtClick.addAssistantWithL10nMessage(error.l10nId);
+          this.openConversation(conversationAtClick);
+          await lazy.AIWindow.chatStore
+            ?.updateConversation(conversationAtClick)
+            .catch(() => {});
+          return;
+        } finally {
+          if (this.#abortController === controller) {
+            this.#abortController = null;
+            this.#generatingConversation = null;
+            this.isGenerating = false;
+          }
+        }
       }
       if (this.#resumeActivityMemoriesEnabled) {
         try {
@@ -2982,6 +3032,9 @@ export class AIWindow extends MozLitElement {
     // request only needs real-time context injected before it goes out.
     const userMessage = conversation.messages.at(-1);
     await conversation.injectRealTimeContext(userMessage, {});
+    if (guardAction) {
+      conversation.addToolCallMessage(guardAction);
+    }
     this.openConversation(conversation);
     this.submitChatMessage({
       text: userMessage?.content?.body ?? resumePrompt.content.headline,

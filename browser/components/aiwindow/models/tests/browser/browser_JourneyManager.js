@@ -156,7 +156,11 @@ async function addJourneyTestMemories(memories) {
               new ChatMessage({
                 ordinal,
                 role: message.role,
-                content: { type: "text", body: message.body },
+                content: {
+                  type: "text",
+                  body: message.body,
+                  withheld: message.withheld,
+                },
               })
           ),
         });
@@ -347,6 +351,11 @@ add_task(async function test_generateAndPersistJourneys() {
               role: MESSAGE_ROLE.ASSISTANT,
               body: "B2 keep 3",
             },
+            {
+              role: MESSAGE_ROLE.USER,
+              body: "B2 withheld selection",
+              withheld: true,
+            },
           ],
         }),
       ],
@@ -405,6 +414,7 @@ add_task(async function test_generateAndPersistJourneys() {
       for (const excludedContent of [
         "B2 system dropped",
         "B2 tool dropped",
+        "B2 withheld selection",
         "B2 oldest dropped",
         "Page A4",
       ]) {
@@ -2490,4 +2500,26 @@ add_task(async function test_excluded_and_dismissed_journeys_dont_match() {
       "A dismissed journey doesn’t match"
     );
   });
+});
+
+add_task(async function test_blocked_journey_checks_titles_without_memories() {
+  const engine = new MockEngineManager();
+  try {
+    await AIWindowTestUtils.withBlockingClassifier(async batches => {
+      const title = "Untrusted page title";
+      await Assert.rejects(
+        JourneyManager._generateJourneyMetadata([
+          {
+            memory: { memory_summary: "Private summary" },
+            urls: [{ title }],
+            chats: [],
+          },
+        ]),
+        /withheld/
+      );
+      Assert.deepEqual(batches, [title]);
+    });
+  } finally {
+    await engine.cleanupMocks();
+  }
 });

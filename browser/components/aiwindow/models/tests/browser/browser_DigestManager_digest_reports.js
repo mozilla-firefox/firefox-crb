@@ -1885,3 +1885,18 @@ add_task(async function test_refresh_digest_report_without_report() {
     );
   });
 });
+
+add_task(async function test_blocked_digest_checks_only_source_material() {
+  await AIWindowTestUtils.withBlockingClassifier(async batches => {
+    const digest = { description: "Private description" };
+    await Assert.rejects(
+      DigestManager._createDigestReportAITab(digest, REPORT_RESULTS),
+      /withheld/
+    );
+    Assert.equal(batches.length, 1);
+    Assert.ok(!batches[0].includes(digest.description));
+    for (const result of REPORT_RESULTS) {
+      Assert.stringContains(batches[0], result.snippet);
+    }
+  });
+});

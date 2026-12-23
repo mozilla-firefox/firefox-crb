@@ -458,6 +458,9 @@ add_task(async function test_attach_chats_to_memories() {
         makeMessage(MESSAGE_ROLE.USER, `Message ${i + 6}`, 50 - i)
       ),
       makeMessage(MESSAGE_ROLE.USER, "Message\n11   spans lines", 10),
+      makeMessage(MESSAGE_ROLE.USER, "Withheld", 2, {
+        content: { type: "text", body: "Withheld", withheld: true },
+      }),
       makeMessage(MESSAGE_ROLE.USER, "Edited away", 5, {
         isActiveBranch: false,
       }),

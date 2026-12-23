@@ -148,6 +148,54 @@ describe("Resume card actions", () => {
       ({ card } = await waitForResumeCard(aiWindow));
     });
 
+    it("stops before generating a response for a flagged resume card", async () => {
+      await AIWindowTestUtils.withBlockingClassifier(async batches => {
+        card.shadowRoot.querySelector(".resume-card-title").click();
+        await TestUtils.waitForCondition(
+          () =>
+            aiWindow.conversation.messages.at(-1)?.content.l10nId ===
+              "prompt-injection-stopped" && !aiWindow.isGenerating,
+          "The resume card shows the stop message"
+        );
+        Assert.equal(batches.length, 1);
+        Assert.ok(fetchWithHistory.notCalled);
+        const saved = await AIWindow.chatStore.findConversationById(
+          aiWindow.conversationId
+        );
+        Assert.equal(
+          saved.messages.at(-1).content.l10nId,
+          "prompt-injection-stopped"
+        );
+      });
+    });
+
+    it("keeps the response active while preparing a journey with protection off", async () => {
+      const journey = aiWindow.resumeCards[0];
+      const pending = Promise.withResolvers();
+      fetchWithHistory.onFirstCall().returns(pending.promise);
+      try {
+        aiWindow.submitChatMessage({
+          text: "First question",
+          submitType: "chat",
+        });
+        await TestUtils.waitForCondition(
+          () => fetchWithHistory.calledOnce,
+          "The first response is pending"
+        );
+        const [{ signal }] = fetchWithHistory.firstCall.args;
+        Assert.ok(!signal.aborted);
+        const resume = aiWindow.resumeJourney(journey);
+        Assert.ok(
+          !signal.aborted,
+          "Building the conversation keeps the stream"
+        );
+        await resume;
+        Assert.ok(signal.aborted, "The previous stream was stopped");
+      } finally {
+        pending.resolve();
+      }
+    });
+
     it("resumes in the same conversation with a confirmation card", async () => {
       const conversationIdAtClick = aiWindow.conversationId;
       Services.fog.testResetFOG();
