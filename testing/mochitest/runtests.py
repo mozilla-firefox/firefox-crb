@@ -2872,6 +2872,32 @@ toolbar#nav-bar {
             self.log.warning("Found 'firefox' running before starting test browser!")
             self.log.warning(firefoxes)
 
+    def prepareMarionettePort(self, marionette_args):
+        """Set the Marionette port in the profile and return the client arguments.
+
+        Unless a port was requested, the browser binds a system allocated one, so
+        that harnesses starting at the same time can't pick the same port.
+        """
+        port = int(
+            marionette_args.get("port", self.extraPrefs.get("marionette.port", 0))
+        )
+        if port and _port_in_use(port):
+            new_port = self.findFreePort(socket.SOCK_STREAM)
+            self.log.info(
+                f"Marionette port {port} already in use, falling back to port {new_port}"
+            )
+            port = new_port
+        self.profile.set_preferences({"marionette.port": port})
+
+        # A browser that was killed leaves its file behind, and the profile is
+        # reused for each scheme.
+        profile_path = self.profile.profile
+        port_file = os.path.join(profile_path, "MarionetteActivePort")
+        if os.path.exists(port_file):
+            os.remove(port_file)
+
+        return {**marionette_args, "port": port, "profile_path": profile_path}
+
     def runApp(  # noqa: PLR0912, PLR0913, PLR0915
         self,
         testUrl,
@@ -2973,6 +2999,8 @@ toolbar#nav-bar {
             # init script in the chrome scope of the application
             args.append("-marionette")
             env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+            # If inherited, the browser writes its port there instead of the profile.
+            env.pop("MOZ_MARIONETTE_PORT_FILE", None)
 
             # TODO: mozrunner should use -foreground at least for mac
             # https://bugzilla.mozilla.org/show_bug.cgi?id=916512
@@ -3067,20 +3095,7 @@ toolbar#nav-bar {
                 process_args=kp_kwargs,
             )
 
-            marionette_port = (
-                marionette_args.get("port", 2828) if marionette_args else 2828
-            )
-            if _port_in_use(marionette_port):
-                new_port = self.findFreePort(socket.SOCK_STREAM)
-                self.log.info(
-                    f"Marionette port {marionette_port} already in use, "
-                    f"falling back to port {new_port}"
-                )
-                marionette_port = new_port
-                if marionette_args is None:
-                    marionette_args = {}
-                marionette_args["port"] = new_port
-                self.profile.set_preferences({"marionette.port": new_port})
+            marionette_args = self.prepareMarionettePort(marionette_args or {})
 
             # start the runner
             self.message_logger.last_test_end = None
@@ -3106,7 +3121,6 @@ toolbar#nav-bar {
 
             try:
                 # start marionette and kick off the tests
-                marionette_args = marionette_args or {}
                 self.marionette = Marionette(**marionette_args)
                 # Marionette starts listening late in the browser startup.
                 with SystemResourceMonitor.marker(
