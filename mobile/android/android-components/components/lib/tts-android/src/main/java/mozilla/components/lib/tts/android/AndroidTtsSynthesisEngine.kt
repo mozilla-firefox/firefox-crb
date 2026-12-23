@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import mozilla.components.concept.audiocache.AudioCache
 import mozilla.components.concept.tts.TtsEngine
 import mozilla.components.concept.tts.Voice
 
@@ -51,14 +50,12 @@ class VoiceNotAvailableException(val voiceId: String) : Exception("The speech en
  *
  * @param binding The platform engine, shared with the voice provider so that the voices it offers are this engine's.
  *   Each request waits for it to finish binding rather than relying on a prepare() a caller could forget.
- * @param audioCache Where the audio files are written.
  * @param ioDispatcher The dispatcher the request runs on. `TextToSpeech.synthesizeToFile` reads and writes the disk
  *   before it hands the work to the engine, so it cannot run on the caller's thread: callers dispatch on
  *   `Dispatchers.Main`, where that trips StrictMode.
  */
 internal class AndroidTtsSpeechSynthesizer(
     private val binding: TtsBinding,
-    private val audioCache: AudioCache,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : TtsEngine {
 
@@ -86,7 +83,7 @@ internal class AndroidTtsSpeechSynthesizer(
     // The name is the bound engine's, and binding is IPC, so it runs off the caller's thread.
     override suspend fun engineName(): String = withContext(ioDispatcher) { binding.get().tts.defaultEngine }
 
-    override suspend fun synthesizeToFile(text: String): Result<File> {
+    override suspend fun synthesizeToFile(text: String, file: File): Result<Unit> {
         val bound = withContext(ioDispatcher) { binding.get() }
         val status = bound.started.await()
 
@@ -96,22 +93,14 @@ internal class AndroidTtsSpeechSynthesizer(
         }
 
         val utteranceId = UUID.randomUUID().toString()
-        val file = audioCache.create(utteranceId)
         return try {
-            val synthesized =
-                withContext(ioDispatcher) {
-                    val synthesized =
-                        withTimeoutOrNull(SYNTHESIS_TIMEOUT) {
-                            awaitSynthesis(bound.tts, text, file, utteranceId)
-                        }
-                    if (synthesized == null) {
-                        throw SpeechSynthesisException(TextToSpeech.ERROR_SERVICE)
-                    }
-                    synthesized
-                }
-            Result.success(synthesized)
+            withContext(ioDispatcher) {
+                withTimeoutOrNull(SYNTHESIS_TIMEOUT) {
+                    awaitSynthesis(bound.tts, text, file, utteranceId)
+                } ?: throw SpeechSynthesisException(TextToSpeech.ERROR_SERVICE)
+            }
+            Result.success(Unit)
         } catch (e: SpeechSynthesisException) {
-            audioCache.delete(file)
             when (e.errorCode) {
                 ERROR_NETWORK_TIMEOUT,
                 ERROR_NETWORK -> Result.failure(NoOfflineVoiceAvailableException())

@@ -14,7 +14,7 @@ interface TtsEngine {
     suspend fun engineName(): String
 
     /** Synthesizes [text], if successful returns the audio file, if failed returns Result.failure. */
-    suspend fun synthesizeToFile(text: String): Result<File>
+    suspend fun synthesizeToFile(text: String, file: File): Result<Unit>
 
     /**
      * Reads everything synthesized from here on in [voice], which has to be one [VoiceProvider.listVoices] returned.

@@ -12,6 +12,9 @@ android {
 }
 
 dependencies {
+    api project(':components:concept-tts')
+    api libs.kotlinx.coroutines
+
     testImplementation libs.androidx.test.junit
 }
 

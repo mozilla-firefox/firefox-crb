@@ -695,6 +695,7 @@ projects:
     path: components/concept/tts-playback
     publish: false
     upstream_dependencies:
+    - components:concept-tts
     - components:tooling-lint
   components:feature-accounts:
     description: Component for tying an account manager with the tabs feature to facilitate

@@ -12,8 +12,8 @@ import mozilla.components.concept.tts.Voice
 /**
  * A fake implementation of [TtsEngine] for use in tests.
  *
- * It never touches the speech engine, and it never writes a file either: it names one and records what it was asked to
- * say.
+ * It never touches the speech engine, and it never writes to the file it is given: it records the file and what it was
+ * asked to say.
  *
  * @property maxInputLength The limit to report. Set it low to exercise a caller's chunking.
  * @property enginePackageName The engine to report.
@@ -22,7 +22,7 @@ import mozilla.components.concept.tts.Voice
  *   article never gets going.
  * @property failWith What to fail that request with.
  * @property requests The text of every request, in the order it arrived.
- * @property files Every file it named, in the order it named them, so a test can name the ones a session left behind.
+ * @property files Every file it synthesized into, in order. A failed request adds none.
  * @property closed Whether [close] has been called.
  * @property voicesSet Every voice the engine was told to read with, in order.
  */
@@ -37,16 +37,15 @@ class FakeTtsEngine(
     var closed = false
     val voicesSet = mutableListOf<Voice>()
 
-    override suspend fun synthesizeToFile(text: String): Result<File> {
+    override suspend fun synthesizeToFile(text: String, file: File): Result<Unit> {
         requests.add(text)
         if (requests.size == failAtRequest) {
             return Result.failure(failWith)
         }
 
-        val named = File(File("/audio"), "${requests.size}.wav")
-        files.add(named)
+        files.add(file)
 
-        return Result.success(named)
+        return Result.success(Unit)
     }
 
     override suspend fun engineName(): String = enginePackageName

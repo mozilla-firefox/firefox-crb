@@ -5,6 +5,7 @@
 package mozilla.components.concept.ttsplayback
 
 import java.io.File
+import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -32,4 +33,9 @@ data class PlayableItem(
 }
 
 /** @property value The identifier, unique within one playlist. */
-@JvmInline value class PlayableItemId(val value: String)
+@JvmInline
+value class PlayableItemId(val value: String) {
+    companion object {
+        fun new() = PlayableItemId(UUID.randomUUID().toString())
+    }
+}
