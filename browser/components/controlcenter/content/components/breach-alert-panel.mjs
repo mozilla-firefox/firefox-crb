@@ -5,6 +5,9 @@
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
+const BREACH_DETAILS_URL = "https://monitor.mozilla.org/breach-details/";
+const BREACH_INFO_URL = "https://monitor.mozilla.org/breaches";
+
 /**
  * Small card for use in the Trust Panel that alerts the user of website breaches
  */
@@ -20,26 +23,58 @@ export default class BreachAlert extends MozLitElement {
     breachStatus: { type: String },
     breachNames: { type: Array },
     affectedEmails: { type: Array },
+    redesign: { type: Boolean, reflect: true },
+    host: { type: String },
   };
 
   constructor() {
     super();
     this.hidden = false;
     this.breachStatus = "disabled";
+    this.redesign = false;
+    this.host = "";
   }
 
-  async _handleCta(_event) {
-    Glean.trustpanel.breachAlertDiscoveredMonitor.record();
+  get _breachUrl() {
+    if (!this.breachNames?.length) {
+      return BREACH_INFO_URL;
+    }
+    let url = new URL(this.breachNames[0], BREACH_DETAILS_URL);
+    url.searchParams.set("utm_source", "firefox-desktop");
+    url.searchParams.set("utm_medium", "referral");
+    url.searchParams.set("utm_campaign", "privacy-panel");
+    url.searchParams.set("utm_content", "breach-details");
+    return url.href;
+  }
 
-    // Dispatched before the tab switch, which closes the Trust Panel by moving
-    // focus away from it, so that the close is attributed to this action
-    // instead of being counted as abandonment.
+  // Fluent replaces the link element when it applies the translation, which
+  // drops listeners attached to the link itself, so this is attached to its
+  // parent.
+  _handleBreachLink(event) {
+    if (!event.target.closest("a")) {
+      return;
+    }
+    event.preventDefault();
+    this._notifyMonitorOpened();
+    this.documentGlobal.switchToTabHavingURI(this._breachUrl, true);
+  }
+
+  // Dispatched before a tab switch, which closes the Trust Panel by moving
+  // focus away from it, so that the close is attributed to this action
+  // instead of being counted as abandonment.
+  _notifyMonitorOpened() {
     this.dispatchEvent(
       new CustomEvent("breachAlertMonitorOpened", {
         bubbles: true,
         composed: true,
       })
     );
+  }
+
+  async _handleCta(_event) {
+    Glean.trustpanel.breachAlertDiscoveredMonitor.record();
+
+    this._notifyMonitorOpened();
 
     this.documentGlobal.switchToTabHavingURI(
       "https://monitor.mozilla.org/?utm_medium=referral&utm_source=firefox-desktop&utm_campaign=privacy-panel&utm_content=sign-up-global",
@@ -76,6 +111,47 @@ export default class BreachAlert extends MozLitElement {
     );
   }
 
+  #renderRedesign() {
+    return html`
+      <link
+        rel="stylesheet"
+        href="chrome://browser/content/controlcenter/components/breach-alert-panel-redesign.css"
+      />
+      <div class="container" ?hidden=${this.hidden}>
+        <div class="card-redesign">
+          <moz-button
+            class="close-button"
+            type="icon ghost"
+            iconsrc="chrome://global/skin/icons/close.svg"
+            data-l10n-id="trustpanel-breachalerts-breached-close"
+            @click=${this._handleDismiss}
+          ></moz-button>
+          <img
+            class="illustration"
+            src="chrome://browser/content/controlcenter/assets/breach-alert-scan.svg"
+            alt=""
+          />
+          <h2
+            class="heading"
+            data-l10n-id="trustpanel-breachalerts-breached-header"
+            data-l10n-args=${JSON.stringify({ host: this.host })}
+          ></h2>
+          <p
+            data-l10n-id="trustpanel-breachalerts-breached-description"
+            @click=${this._handleBreachLink}
+          >
+            <a data-l10n-name="breach-link" href=${this._breachUrl}></a>
+          </p>
+          <moz-button
+            type="primary"
+            @click=${this._handleCta}
+            data-l10n-id="trustpanel-breachalerts-anonymous-breached-button-check-monitor"
+          ></moz-button>
+        </div>
+      </div>
+    `;
+  }
+
   render() {
     if (
       this.breachStatus === "disabled" ||
@@ -97,6 +173,10 @@ export default class BreachAlert extends MozLitElement {
       return html`
         TODO. Affected emails: ${JSON.stringify(this.affectedEmails)}.
       `;
+    }
+
+    if (this.redesign) {
+      return this.#renderRedesign();
     }
 
     return html`
