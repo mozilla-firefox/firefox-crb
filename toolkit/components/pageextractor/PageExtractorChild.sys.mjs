@@ -38,6 +38,8 @@ const lazy = XPCOMUtils.declareLazy({
   isProbablyReaderable: "resource://gre/modules/Readerable.sys.mjs",
   StructuredMetadataReader:
     "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs",
+  summarizeProducts:
+    "moz-src:///toolkit/components/pageextractor/ProductSummary.sys.mjs",
   youtubeTimeoutMs: {
     pref: "browser.pageextractor.youtube.timeoutMs",
     default: 3000,
@@ -525,14 +527,10 @@ export class PageExtractorChild extends JSWindowActorChild {
   }
 
   /**
-   * @param {Document} document
+   * @param {StructuredMetadataReader} reader
    * @returns {boolean}
    */
-  #isArticle(document) {
-    const reader = this.#readMetadata(document);
-    if (!reader) {
-      return false;
-    }
+  #isArticle(reader) {
     const isTopLevel = item => reader.depthOf(item) == 0;
     if (reader.findItems(...NON_ARTICLE_TYPES).some(isTopLevel)) {
       return false;
@@ -632,6 +630,12 @@ export class PageExtractorChild extends JSWindowActorChild {
           }
         }
 
+        // Read from the live page, as reader mode drops the structured data.
+        const metadata =
+          options.justViewport || !document
+            ? null
+            : this.#readMetadata(document);
+
         if (this.isAboutReader()) {
           strategy = "about-reader";
           event.addData({ strategy });
@@ -661,8 +665,8 @@ export class PageExtractorChild extends JSWindowActorChild {
           // use that for boilerplate removal.
 
           if (
-            (document &&
-              this.#isArticle(document) &&
+            (metadata &&
+              this.#isArticle(metadata) &&
               lazy.isProbablyReaderable(document)) ||
             options._forceRemoveBoilerplate
           ) {
@@ -778,6 +782,11 @@ export class PageExtractorChild extends JSWindowActorChild {
             ? "youtube-transcript"
             : "youtube-dom";
           event.addData({ strategy });
+        }
+
+        const productSummary = metadata ? lazy.summarizeProducts(metadata) : "";
+        if (productSummary) {
+          finalText = [productSummary, finalText].filter(Boolean).join("\n\n");
         }
 
         lazy.console.log("GetText", options);

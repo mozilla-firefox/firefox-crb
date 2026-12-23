@@ -16,6 +16,8 @@ support-files = [
 
 ["browser_dom_extractor_pdf.js"]
 
+["browser_dom_extractor_product_summary.js"]
+
 ["browser_dom_extractor_reader_mode.js"]
 
 ["browser_dom_extractor_search_tool.js"]
