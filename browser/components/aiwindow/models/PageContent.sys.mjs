@@ -10,6 +10,10 @@
  * @import { StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts"
  */
 
+import {
+  PromptInjectionGuard,
+  PromptInjectionBlocked,
+} from "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs";
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
@@ -19,6 +23,8 @@ import { getTabWithURL } from "moz-src:///browser/components/aiwindow/models/Tab
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   // @todo Bug 2009194
   // PageDataService:
   //   "moz-src:///browser/components/pagedata/PageDataService.sys.mjs",
@@ -106,11 +112,13 @@ export class GetPageContent {
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
    * `timedOut` is set when loading the page or extracting its content times out.
+   * `blocked` is set when prompt injection protection withheld the page.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
    * @param {AbortSignal} [toolParams.signal] - Cancels in-flight extractions
    *   (and tears down any headless browser) when it aborts.
+   * @param {number} [toolParams.readTimeoutMs] - Per-page extraction timeout.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
    * @param {number} [toolParams.loadTimeoutMs] - How long a headless load
    *   may take, in place of the default.
@@ -119,13 +127,20 @@ export class GetPageContent {
    *   and format. It is bounded for safety, not sized for a prompt, and is
    *   missing when the read failed.
    * @param {ChatConversation} conversation
-   * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata}>>}
+   * @param {Function} [getTextForCheck] - The text the caller will send to the model.
+   * @returns {Promise<Array<{url: ?string, ok: boolean, content: string, title?: string,
+   *   metadata?: StructuredMetadata, accessDenied?: true, timedOut?: true,
+   *   blocked?: PromptInjectionBlocked}>>}
    */
-  static async getPageContent(
-    { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
-    conversation
-  ) {
+  static async getPageContent(toolParams, conversation, getTextForCheck) {
+    const {
+      url_list,
+      signal,
+      settleDelayMs,
+      loadTimeoutMs,
+      readTimeoutMs,
+      includeMetadata = false,
+    } = toolParams;
     // Sanitize the inputs from the language model:
     if (!Array.isArray(url_list)) {
       return [
@@ -155,36 +170,53 @@ export class GetPageContent {
     // all of the conversations and collect a new Set of mentions.
     const mentionedUrls = conversation.getAllMentionURLs();
 
+    const guardEnabled = PromptInjectionGuard.enabled;
     const results = await Promise.all(
       url_list.map(async (url, index) => {
         if (!isAllowedURLProtocol(url) && !isSmartPageURL(URL.parse(url))) {
           return { url, ok: false, content: "This URL is not allowed: " + url };
         }
         const startTime = ChromeUtils.now();
+        let readSignal = signal;
+        let timer;
+        const timeout = readTimeoutMs ? new AbortController() : null;
+        if (timeout) {
+          timer = lazy.setTimeout(() => timeout.abort(), readTimeoutMs);
+          readSignal = signal
+            ? AbortSignal.any([signal, timeout.signal])
+            : timeout.signal;
+        }
         try {
-          const { ok, content, accessDenied, metadata } =
-            await GetPageContent.#getPageContentsForSingleURL(
+          const result = await raceAbort(
+            GetPageContent.#getPageContentsForSingleURL(
               url,
               mentionedUrls,
               conversation,
-              signal,
+              readSignal,
               settleDelayMs,
               loadTimeoutMs,
-              includeMetadata
-            );
+              { includeMetadata, guardEnabled }
+            ),
+            readSignal
+          );
           ChromeUtils.addProfilerMarker(
             "SmartWindow",
             { startTime },
             `Tool:get_page_content(${url})`
           );
-          return {
-            url,
-            ok,
-            content,
-            ...(accessDenied && { accessDenied }),
-            ...(metadata && { metadata }),
-          };
+          return { url, ...result };
         } catch (error) {
+          if (timeout?.signal.aborted) {
+            lazy.console.warn(
+              "Page read timed out after " + readTimeoutMs + "ms"
+            );
+            return {
+              url,
+              ok: false,
+              timedOut: true,
+              content: `Timed out reading ${url}. Answer with what you have gathered.`,
+            };
+          }
           if (signal?.aborted) {
             return {
               url,
@@ -215,12 +247,69 @@ export class GetPageContent {
             ok: false,
             content: `Could not retrieve the content for the page: ${url_list[index]}`,
           };
+        } finally {
+          lazy.clearTimeout(timer);
         }
       })
     );
-    lazy.console.log("[Tool] getPageContent", results);
+    if (!guardEnabled) {
+      lazy.console.log("[Tool] getPageContent", results);
+      return results;
+    }
+    return Promise.all(
+      results.map(async ({ links, ...page }, index) => {
+        if (!page.ok) {
+          return page;
+        }
+        try {
+          const url = new URL(page.url);
+          await PromptInjectionGuard.check(
+            conversation,
+            [getTextForCheck ? getTextForCheck(page) : page.content],
+            signal,
+            {
+              pageNumber: index + 1,
+              address: sanitizeUntrustedContent(url.host + url.pathname, true),
+            }
+          );
+          conversation.addSeenUrls(links);
+          return page;
+        } catch (error) {
+          if (error instanceof PromptInjectionBlocked) {
+            return {
+              url: page.url,
+              ok: false,
+              blocked: error,
+              content:
+                "Page content withheld by prompt injection protection. Do not retry.",
+            };
+          }
+          if (signal?.aborted) {
+            return {
+              url: page.url,
+              ok: false,
+              content: "The page read was canceled.",
+            };
+          }
+          throw error;
+        }
+      })
+    );
+  }
 
-    return results;
+  /**
+   * For callers with nothing else to work from: rethrows a prompt injection
+   * block when no page could be read.
+   *
+   * @param {Array<{ok: boolean, blocked?: PromptInjectionBlocked}>} pages -
+   *   What getPageContent returned.
+   * @throws {PromptInjectionBlocked}
+   */
+  static throwIfOnlyBlocked(pages) {
+    const blocked = pages.find(page => page.blocked)?.blocked;
+    if (blocked && !pages.some(page => page.ok)) {
+      throw blocked;
+    }
   }
 
   /**
@@ -272,10 +361,10 @@ export class GetPageContent {
    *   headless browser) when it aborts.
    * @param {number} [settleDelayMs] - Extra wait for headless loads.
    * @param {number} [loadTimeoutMs] - How long a headless load may take.
-   * @param {boolean} [includeMetadata]
+   * @param {{includeMetadata: boolean, guardEnabled: boolean}} options
    *
-   * @returns {Promise<{ok: boolean, content: string, accessDenied?: true,
-   *   metadata?: StructuredMetadata}>}
+   * @returns {Promise<{ok: boolean, content: string, title?: string, accessDenied?: true,
+   *   links?: string[], metadata?: StructuredMetadata}>}
    *   ok is false when content is a failure description rather than page text.
    */
   static async #getPageContentsForSingleURL(
@@ -285,7 +374,7 @@ export class GetPageContent {
     signal,
     settleDelayMs,
     loadTimeoutMs,
-    includeMetadata
+    options
   ) {
     if (signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
@@ -302,7 +391,9 @@ export class GetPageContent {
       if (!currentWindowContext) {
         return {
           ok: false,
-          content: `Cannot access content from the following webpage:\n - Title: ${sanitizeUntrustedContent(tab.label)}\n - URL: ${url}.`,
+          content: options.guardEnabled
+            ? `Cannot access content from the following webpage: ${url}.`
+            : `Cannot access content from the following webpage:\n - Title: ${sanitizeUntrustedContent(tab.label)}\n - URL: ${url}.`,
         };
       }
 
@@ -313,10 +404,10 @@ export class GetPageContent {
       return GetPageContent.#runExtraction(
         pageExtractor,
         conversation,
-        `${sanitizeUntrustedContent(tab.label)} (${url})`,
+        tab.label,
         url,
         signal,
-        includeMetadata
+        options
       );
     }
 
@@ -326,7 +417,6 @@ export class GetPageContent {
     // then the security properties check is bypassed here. URLs in the serp URL
     // ledger get a anonymous fetch path that does not carry user identity.
 
-    let label = url; // For headless fetches, use the URL as the label since we don't have a tab title.
     if (
       !mentionedUrls.has(url) &&
       conversation.securityProperties.untrustedInput &&
@@ -339,10 +429,10 @@ export class GetPageContent {
             GetPageContent.#runExtraction(
               pageExtractor,
               conversation,
-              label,
+              null,
               url,
               signal,
-              includeMetadata,
+              options,
               traceId
             ),
           anonymousFetch: true,
@@ -366,10 +456,10 @@ export class GetPageContent {
         GetPageContent.#runExtraction(
           pageExtractor,
           conversation,
-          label,
+          null,
           url,
           signal,
-          includeMetadata,
+          options,
           traceId
         ),
       settleDelayMs,
@@ -380,19 +470,18 @@ export class GetPageContent {
 
   /**
    * Main extraction function.
-   * label is of form `{tab.title} ({tab.url})`.
    *
    * @param {PageExtractorParent} pageExtractor
    * @param {ChatConversation} conversation
-   * @param {string} label
+   * @param {?string} title - Tab title, or null for a headless read.
    * @param {string} sourceUrl
    * @param {AbortSignal} [signal] - Rejects the extraction early if it aborts,
    *   which lets the headless browser hosting the read be torn down promptly.
-   * @param {boolean} [includeMetadata]
+   * @param {{includeMetadata: boolean, guardEnabled: boolean}} options
    * @param {TraceId} [traceId] - Correlates this extraction with the enclosing
    *   headless-extractor profiler marker.
-   * @returns {Promise<{ok: boolean, content: string,
-   *   metadata?: StructuredMetadata}>}
+   * @returns {Promise<{ok: boolean, content: string, title?: string,
+   *   links?: string[], metadata?: StructuredMetadata}>}
    *  A promise resolving to a formatted string containing the page content
    *  with mode and label information, or (with ok false) a failure message
    *  if no content is available.
@@ -400,10 +489,10 @@ export class GetPageContent {
   static async #runExtraction(
     pageExtractor,
     conversation,
-    label,
+    title,
     sourceUrl,
     signal,
-    includeMetadata,
+    { includeMetadata, guardEnabled },
     traceId
   ) {
     const pendingMetadata = includeMetadata
@@ -423,15 +512,22 @@ export class GetPageContent {
       signal
     );
 
+    const label =
+      title !== null
+        ? `${sanitizeUntrustedContent(title)} (${sourceUrl})`
+        : sourceUrl;
+    const failureLabel = guardEnabled ? sourceUrl : label;
     if (!extraction) {
       return {
         ok: false,
-        content: `get_page_content returned no content for ${label}.`,
+        content: `get_page_content returned no content for ${failureLabel}.`,
       };
     }
 
     const { text, links } = extraction;
-    conversation.addSeenUrls(links);
+    if (!guardEnabled) {
+      conversation.addSeenUrls(links);
+    }
 
     // If an extraction succeeds set the security properties.
     // The page content is private since it uses a web page load that has credentials.
@@ -442,7 +538,7 @@ export class GetPageContent {
     if (!text?.trim()) {
       return {
         ok: false,
-        content: `get_page_content returned no content for ${label}.`,
+        content: `get_page_content returned no content for ${failureLabel}.`,
       };
     }
 
@@ -450,6 +546,9 @@ export class GetPageContent {
     signal?.throwIfAborted();
     return {
       ok: true,
+      ...(guardEnabled && { links }),
+      ...(guardEnabled &&
+        title && { title: sanitizeUntrustedContent(title, true) }),
       content: `Content from ${label}:\n\n${text}`,
       ...(metadata && { metadata }),
     };
