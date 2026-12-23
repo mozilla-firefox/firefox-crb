@@ -17,7 +17,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.spyk
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -44,6 +46,7 @@ import mozilla.components.browser.state.engine.EngineMiddleware
 import mozilla.components.browser.state.ext.getUrl
 import mozilla.components.browser.state.search.RegionState
 import mozilla.components.browser.state.search.SearchEngine
+import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.ContentState
 import mozilla.components.browser.state.state.MediaSessionState
@@ -166,6 +169,7 @@ import org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration
 import org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration.LIBRARY_GROUP_ID
 import org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration.TOOLS_GROUP_ID
 import org.mozilla.fenix.components.menu.configuration.FenixMenuItem
+import org.mozilla.fenix.components.metrics.MetricsUtils
 import org.mozilla.fenix.components.search.BOOKMARKS_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.search.HISTORY_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.search.TABS_SEARCH_ENGINE_ID
@@ -916,6 +920,92 @@ class BrowserToolbarMiddlewareTest {
             "false",
             Events.enteredUrl.testGetValue()?.last()?.extra?.get("autocomplete"),
         )
+    }
+
+    @Test
+    fun `WHEN choosing to load a clipboard URL without a scheme THEN record that a URL was entered`() {
+        val clipboard =
+            ClipboardHandler(testContext).also {
+                it.text = "mozilla.org"
+            }
+        val currentTab = createTab("wikipedia.org", private = true)
+        val browserStore =
+            BrowserStore(
+                BrowserState(
+                    tabs = listOf(currentTab),
+                    selectedTabId = currentTab.id,
+                )
+            )
+        val browserUseCases: FenixBrowserUseCases = mockk(relaxed = true)
+        val useCases: UseCases = mockk {
+            every { fenixBrowserUseCases } returns browserUseCases
+        }
+        val middleware =
+            buildMiddleware(
+                browserStore = browserStore,
+                useCases = useCases,
+                clipboard = clipboard,
+            )
+        val toolbarStore = buildStore(middleware)
+        every { appStore.state.searchState.selectedSearchEngine?.searchEngine } returns searchEngine
+
+        toolbarStore.dispatch(LoadFromClipboardClicked)
+
+        verify {
+            browserUseCases.loadUrlOrSearch(
+                searchTermOrURL = "mozilla.org",
+                newTab = false,
+                searchEngine = searchEngine,
+                private = false,
+            )
+        }
+        assertEquals("false", Events.enteredUrl.testGetValue()?.last()?.extra?.get("autocomplete"))
+    }
+
+    @Test
+    fun `WHEN choosing to load a clipboard URL whose suffix is unknown THEN record a search`() {
+        val clipboard =
+            ClipboardHandler(testContext).also {
+                it.text = "console.log"
+            }
+        val currentTab = createTab("wikipedia.org", private = true)
+        val browserStore =
+            BrowserStore(
+                BrowserState(
+                    tabs = listOf(currentTab),
+                    selectedTabId = currentTab.id,
+                )
+            )
+        val browserUseCases: FenixBrowserUseCases = mockk(relaxed = true)
+        val useCases: UseCases = mockk {
+            every { fenixBrowserUseCases } returns browserUseCases
+        }
+        val middleware =
+            buildMiddleware(
+                browserStore = browserStore,
+                useCases = useCases,
+                clipboard = clipboard,
+            )
+        val toolbarStore = buildStore(middleware)
+        every { appStore.state.searchState.selectedSearchEngine?.searchEngine } returns searchEngine
+        mockkObject(MetricsUtils)
+        try {
+            toolbarStore.dispatch(LoadFromClipboardClicked)
+
+            verify {
+                browserUseCases.loadUrlOrSearch(
+                    searchTermOrURL = "console.log",
+                    newTab = false,
+                    searchEngine = searchEngine,
+                    private = false,
+                )
+            }
+            verify { MetricsUtils.recordSearchMetrics(any(), any(), any(), any()) }
+            assertEquals("console.log", browserStore.state.selectedTab?.content?.searchTerms)
+            assertNull(Events.enteredUrl.testGetValue())
+        } finally {
+            unmockkObject(MetricsUtils)
+        }
     }
 
     @Test
