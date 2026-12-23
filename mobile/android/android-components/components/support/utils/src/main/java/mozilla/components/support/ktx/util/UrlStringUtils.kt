@@ -49,11 +49,9 @@ object UrlStringUtils {
             val scheme = authority.substring(0, schemeEnd)
             return scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)
         }
-        // Without "://", as in desktop's URIFixup, spaces mean a search unless the input has a port, an IP address as
-        // its host, or a "?" or "#" after its first "/".
-        return authority.startsWith('[') ||
-            possiblyHostPort.matcher(trimmedInput).find() ||
-            (':' !in authority && (ipv4Like.matches(authority) || hasQueryOrFragmentAfterSlash(trimmedInput)))
+        // Without "://", as in desktop's URIFixup, a space before the first "/", "?" or "#" means a search.
+        // Spaces after it are part of the path, query or fragment.
+        return authority.startsWith('[') || possiblyHostPort.matcher(trimmedInput).find() || ':' !in authority
     }
 
     private fun hasQueryOrFragmentAfterSlash(input: String): Boolean {
@@ -251,9 +249,6 @@ object UrlStringUtils {
     private val possiblyHostPort by lazy {
         Pattern.compile("^[a-z0-9-]+(\\.[a-z0-9-]+)*:[0-9]{1,5}([/?#]|$)", Pattern.CASE_INSENSITIVE)
     }
-
-    // Mirrors IPv4LikeRegex in docshell/base/URIFixup.sys.mjs, which also accepts a shorthand with two dots.
-    private val ipv4Like by lazy { Regex("(\\d{1,3}\\.){2,3}\\d{1,3}") }
 
     private val decimalGroups by lazy { Regex("^([0-9]{1,3}\\.){2,3}[0-9]{1,3}") }
     private val hostBeforeSlash by lazy { Regex("[\\p{L}\\p{N}_.-]+") }
