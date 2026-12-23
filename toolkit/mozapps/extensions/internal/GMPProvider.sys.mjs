@@ -24,7 +24,6 @@ import {
   WIDEVINE_L3_ID,
 } from "resource://gre/modules/GMPUtils.sys.mjs";
 
-const SEC_IN_A_DAY = 24 * 60 * 60;
 // How long to wait after a user enabled EME before attempting to download CDMs.
 const GMP_CHECK_DELAY = 10 * 1000; // milliseconds
 
@@ -388,6 +387,8 @@ GMPWrapper.prototype = {
     // listeners by indicating that no updates exist (though some may).
     lazy.AddonManagerPrivate.callNoUpdateListeners(this, aListener);
 
+    let userRequested =
+      aReason === lazy.AddonManager.UPDATE_WHEN_USER_REQUESTED;
     if (aReason === lazy.AddonManager.UPDATE_WHEN_PERIODIC_UPDATE) {
       if (!lazy.AddonManager.shouldAutoUpdate(this)) {
         this._log.trace(
@@ -395,19 +396,7 @@ GMPWrapper.prototype = {
         );
         return Promise.resolve(false);
       }
-
-      let secSinceLastCheck =
-        Date.now() / 1000 -
-        Services.prefs.getIntPref(GMPPrefs.KEY_UPDATE_LAST_CHECK, 0);
-      if (secSinceLastCheck <= SEC_IN_A_DAY) {
-        this._log.trace(
-          "findUpdates() - " +
-            this._plugin.id +
-            " - last check was less then a day ago"
-        );
-        return Promise.resolve(false);
-      }
-    } else if (aReason !== lazy.AddonManager.UPDATE_WHEN_USER_REQUESTED) {
+    } else if (!userRequested) {
       this._log.trace(
         "findUpdates() - " +
           this._plugin.id +
@@ -416,49 +405,19 @@ GMPWrapper.prototype = {
       return Promise.resolve(false);
     }
 
-    if (this._updateTask !== null) {
-      this._log.trace(
-        "findUpdates() - " + this._plugin.id + " - update task already running"
-      );
-      return this._updateTask;
+    // The user's request may not join a periodic check, which could skip this
+    // plugin. The actual work is shared by GMPInstallManager.
+    if (!this._updateTask || userRequested) {
+      let updateTask = new lazy.GMPInstallManager()
+        .simpleCheckAndInstall({ pluginId: this._plugin.id, userRequested })
+        .then(({ status }) => status != "too-frequent-no-check")
+        .finally(() => {
+          if (this._updateTask == updateTask) {
+            this._updateTask = null;
+          }
+        });
+      this._updateTask = updateTask;
     }
-
-    this._updateTask = (async () => {
-      this._log.trace("findUpdates() - updateTask");
-      try {
-        let installManager = new lazy.GMPInstallManager();
-        let res = await installManager.checkForAddons();
-        let update = res.addons.find(addon => addon.id === this._plugin.id);
-        if (
-          update &&
-          update.isValid &&
-          !update.isInstalled &&
-          !update.isFallbackDowngrade
-        ) {
-          this._log.trace(
-            "findUpdates() - found update for " +
-              this._plugin.id +
-              ", installing"
-          );
-          await installManager.installAddon(update);
-        } else {
-          this._log.trace("findUpdates() - no updates for " + this._plugin.id);
-        }
-        this._log.info(
-          "findUpdates() - updateTask succeeded for " + this._plugin.id
-        );
-      } catch (e) {
-        this._log.error(
-          "findUpdates() - updateTask for " + this._plugin.id + " threw",
-          e
-        );
-        throw e;
-      } finally {
-        this._updateTask = null;
-      }
-      return true;
-    })();
-
     return this._updateTask;
   },
 

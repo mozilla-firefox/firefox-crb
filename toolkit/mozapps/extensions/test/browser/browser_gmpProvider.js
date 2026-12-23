@@ -31,6 +31,8 @@ var gPrefs = Services.prefs;
 var getKey = GMPPrefs.getPrefKey;
 
 const MockGMPInstallManagerPrototype = {
+  __proto__: GMPInstallManager.prototype,
+
   checkForAddons: () =>
     Promise.resolve({
       addons: gMockAddons,

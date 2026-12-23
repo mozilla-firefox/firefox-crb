@@ -552,6 +552,19 @@ add_task(
       Assert.ok(false, "adjustForChromiumUpdateService should succeed");
     }
 
+    // Request times out, should prefer old URL.
+    {
+      let addons = structuredClone(defaultAddons);
+      let myRequest = new mockRequest(200, "", {
+        dropRequest: true,
+        timeout: true,
+      });
+      await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
+        installManager.adjustForChromiumUpdateService(addons)
+      );
+      Assert.deepEqual(addons, defaultAddons);
+    }
+
     // URL is already a mirror, should promote mirror and demote old URL.
     try {
       let addons = structuredClone(defaultAddons);
@@ -1442,6 +1455,165 @@ add_task(async function test_simpleCheckAndInstall_tooFrequent() {
   Assert.equal(result.status, "too-frequent-no-check");
 
   Preferences.reset(GMPPrefs.KEY_URL_OVERRIDE);
+});
+
+/**
+ * Creates a GMPInstallManager which finds the given addons without using the
+ * network, and counts its checks and installs in `calls`.
+ */
+function createFakeInstallManager(addons, calls, install = async () => {}) {
+  let installManager = new GMPInstallManager();
+  installManager.checkForAddons = async () => {
+    calls.checks++;
+    return { addons };
+  };
+  installManager.installAddon = addon => {
+    calls.installs.push(addon.id);
+    return install(addon);
+  };
+  return installManager;
+}
+
+function createFakeAddon(id, version) {
+  GMPPrefs.setBool(GMPPrefs.KEY_EME_ENABLED, true);
+  GMPPrefs.setBool(GMPPrefs.KEY_PLUGIN_VISIBLE, true, id);
+  GMPPrefs.setBool(GMPPrefs.KEY_PLUGIN_FORCE_SUPPORTED, true, id);
+  registerCleanupFunction(() => {
+    GMPPrefs.reset(GMPPrefs.KEY_EME_ENABLED);
+    GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_VISIBLE, id);
+    GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_FORCE_SUPPORTED, id);
+  });
+  return new GMPAddon({
+    id,
+    version,
+    URL: "https://example.com/gmp.zip",
+    hashFunction: "sha256",
+    hashValue: "hash",
+  });
+}
+
+/**
+ * Tests that overlapping callers share the check and the installs.
+ */
+add_task(async function test_simpleCheckAndInstall_overlapping() {
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+  let addons = [
+    createFakeAddon(OPEN_H264_ID, "2.7.0"),
+    createFakeAddon(WIDEVINE_L3_ID, "4.10.3112.0"),
+  ];
+  let calls = { checks: 0, installs: [] };
+  let results = await Promise.all([
+    createFakeInstallManager(addons, calls).simpleCheckAndInstall(),
+    createFakeInstallManager(addons, calls).simpleCheckAndInstall(),
+  ]);
+
+  Assert.deepEqual(
+    results.map(r => r.status),
+    ["succeeded", "succeeded"]
+  );
+  Assert.equal(calls.checks, 1, "The check is shared");
+  Assert.deepEqual(
+    calls.installs,
+    [OPEN_H264_ID, WIDEVINE_L3_ID],
+    "Each plugin is installed once"
+  );
+
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+});
+
+/**
+ * Tests that a failure reaches every caller which shared the install, and that
+ * the next caller tries again.
+ */
+add_task(async function test_simpleCheckAndInstall_overlappingFailure() {
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+  let addons = [createFakeAddon(OPEN_H264_ID, "2.7.0")];
+  let calls = { checks: 0, installs: [] };
+  let fail = () => Promise.reject(new Error("install failed"));
+  let results = await Promise.allSettled([
+    createFakeInstallManager(addons, calls, fail).simpleCheckAndInstall(),
+    createFakeInstallManager(addons, calls, fail).simpleCheckAndInstall(),
+  ]);
+  Assert.deepEqual(
+    results.map(r => r.reason?.status),
+    ["failed", "failed"]
+  );
+  Assert.equal(calls.installs.length, 1, "The failed install was shared");
+
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+  let { status } = await createFakeInstallManager(
+    addons,
+    calls
+  ).simpleCheckAndInstall();
+  Assert.equal(status, "succeeded");
+  Assert.equal(calls.checks, 2);
+  Assert.equal(calls.installs.length, 2);
+
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+});
+
+/**
+ * Tests that a failure reaches every caller which shared the check, and that
+ * the next caller tries again.
+ */
+add_task(async function test_simpleCheckAndInstall_overlappingCheckFailure() {
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+  let addons = [createFakeAddon(OPEN_H264_ID, "2.7.0")];
+  let calls = { checks: 0, installs: [] };
+  let createFailingInstallManager = () => {
+    let installManager = createFakeInstallManager(addons, calls);
+    installManager.checkForAddons = async () => {
+      calls.checks++;
+      throw new Error("check failed");
+    };
+    return installManager;
+  };
+  let results = await Promise.allSettled([
+    createFailingInstallManager().simpleCheckAndInstall(),
+    createFailingInstallManager().simpleCheckAndInstall(),
+  ]);
+  Assert.deepEqual(
+    results.map(r => r.reason?.message),
+    ["check failed", "check failed"]
+  );
+  Assert.equal(calls.checks, 1, "The failed check was shared");
+
+  let { status } = await createFakeInstallManager(
+    addons,
+    calls
+  ).simpleCheckAndInstall();
+  Assert.equal(status, "succeeded");
+  Assert.equal(calls.checks, 2);
+
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+});
+
+/**
+ * Tests that a plugin isn't installed again when another caller finished
+ * installing it after the check.
+ */
+add_task(async function test_simpleCheckAndInstall_installedAfterCheck() {
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
+  let addons = [
+    createFakeAddon(OPEN_H264_ID, "2.7.0"),
+    createFakeAddon(WIDEVINE_L3_ID, "4.10.3112.0"),
+  ];
+  let calls = { checks: 0, installs: [] };
+  let { results } = await createFakeInstallManager(addons, calls, async () => {
+    let { id, version, hashValue } = addons[1];
+    GMPPrefs.setString(GMPPrefs.KEY_PLUGIN_HASHVALUE, hashValue, id);
+    GMPPrefs.setString(GMPPrefs.KEY_PLUGIN_VERSION, version, id);
+  }).simpleCheckAndInstall();
+  Assert.deepEqual(calls.installs, [OPEN_H264_ID]);
+  Assert.deepEqual(
+    results.map(r => r.id),
+    [OPEN_H264_ID, WIDEVINE_L3_ID],
+    "Both plugins needed an update after the check"
+  );
+
+  GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_HASHVALUE, WIDEVINE_L3_ID);
+  GMPPrefs.reset(GMPPrefs.KEY_PLUGIN_VERSION, WIDEVINE_L3_ID);
+  Preferences.reset(GMPPrefs.KEY_UPDATE_LAST_CHECK);
 });
 
 /**
