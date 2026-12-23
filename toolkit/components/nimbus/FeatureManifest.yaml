@@ -720,6 +720,36 @@ urlbar:
         the query beyond `suggestSemanticHistoryMinLength`, capped by
         `semanticHistoryDistanceThresholdMax`. Extra whitespace and the scheme,
         query and fragment of URLs don't count. Defaulted at 0 (no ramp).
+    semanticHistorySimilarityFrecencyReranking:
+      type: boolean
+      setPref:
+        branch: user
+        pref: places.semanticHistory.similarityFrecencyReranking.enabled
+      description: >-
+        Whether semantic history search fetches
+        `semanticHistoryRerankCandidates` nearest pages within the distance
+        threshold, scores them by a weighted sum of similarity and frecency
+        (normalized against the most frecent page in the profile), and returns
+        the top 2 by score. When false, the 2 nearest
+        pages are returned.
+    semanticHistoryRerankCandidates:
+      type: int
+      setPref:
+        branch: user
+        pref: places.semanticHistory.similarityFrecencyReranking.candidates
+      description: >-
+        Number of nearest pages considered when
+        `semanticHistorySimilarityFrecencyReranking` is enabled. Defaulted at
+        10, clamped between 2 and 100.
+    semanticHistoryRerankSimilarityWeight:
+      type: string
+      setPref:
+        branch: user
+        pref: places.semanticHistory.similarityFrecencyReranking.similarityWeight
+      description: >-
+        Weight (0.0 - 1.0) of similarity in the reranking score when
+        `semanticHistorySimilarityFrecencyReranking` is enabled; frecency gets
+        the remaining weight. Defaulted at 0.5.
     semanticHistorySmartwindowDistanceThreshold:
       type: string
       setPref:
