@@ -4,8 +4,11 @@
 
 use anyhow::Result;
 use crash_helper_common::ProcessHandle;
-use std::ffi::OsStr;
+use std::{ffi::OsStr, path::Path, process::Command};
 
+use crate::{crashreporter_path, ipc_server::ClientEnvironment, CrashHelperInstance};
+
+pub(crate) const CRASH_REPORTER_PATH: &str = "crashreporter.exe";
 pub(crate) const PROXY_RENDEZ_VOUS: bool = true;
 
 // This is just a no-op, the crash helper process is spawned as a detached
@@ -15,4 +18,21 @@ pub(crate) unsafe fn daemonize() {}
 pub(crate) fn get_client_handle(handle: &OsStr) -> Result<Option<ProcessHandle>> {
     let handle = ProcessHandle::deserialize(handle)?;
     Ok(Some(handle))
+}
+
+impl CrashHelperInstance {
+    pub(crate) fn report_crash(
+        &self,
+        minidump: &Path,
+        #[allow(unused)] environment: ClientEnvironment,
+    ) -> anyhow::Result<()> {
+        let crash_reporter = crashreporter_path();
+        let _ = Command::new(crash_reporter.as_path())
+            .arg(minidump)
+            .envs(environment.into_env_vars())
+            .spawn()?
+            .wait()?;
+
+        Ok(())
+    }
 }
