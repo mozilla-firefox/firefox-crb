@@ -151,14 +151,7 @@ async function assertWebRTCIndicatorStatus(expected) {
   if (!expected) {
     let win = Services.wm.getMostRecentWindow("Browser:WebRTCGlobalIndicator");
     if (win) {
-      await new Promise(resolve => {
-        win.addEventListener("unload", function listener(e) {
-          if (e.target == win.document) {
-            win.removeEventListener("unload", listener);
-            executeSoon(resolve);
-          }
-        });
-      });
+      await BrowserTestUtils.domWindowClosed(win);
     }
   }
 

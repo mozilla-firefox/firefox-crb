@@ -329,6 +329,7 @@ add_task(async function testNoSharedTabAttributeForCamera() {
   await observerPromise;
   checkDeviceSelectors(["microphone", "camera"]);
 
+  let indicator = promiseIndicatorWindow();
   let observerPromise1 = expectObserverCalled("getUserMedia:response:allow");
   let observerPromise2 = expectObserverCalled("recording-device-events");
   await promiseMessage(
@@ -339,6 +340,7 @@ add_task(async function testNoSharedTabAttributeForCamera() {
   );
   await observerPromise1;
   await observerPromise2;
+  await indicator;
   await checkSharingUI({ audio: true, video: true });
 
   ok(
