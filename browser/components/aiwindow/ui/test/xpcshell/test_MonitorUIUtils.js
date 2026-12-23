@@ -3,8 +3,13 @@
 
 "use strict";
 
-const { MonitorUIUtils } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs"
+const { MonitorUIUtils, formatChatHistoryForSuggestion } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs"
+  );
+
+const { ChatConversation } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
 
 const { MonitorAgent } = ChromeUtils.importESModule(
@@ -26,6 +31,18 @@ const { Region } = ChromeUtils.importESModule(
 const originalDelete = MonitorAgent.deleteMonitor;
 
 const SUPPORTED_REGIONS_PREF = "browser.smartwindow.agent.supportedRegions";
+
+add_task(function test_monitor_suggestion_omits_withheld_turns() {
+  const conversation = new ChatConversation({});
+  conversation.addUserMessage("Track the ticket price");
+  const blocked = conversation.addUserMessage("Withheld selection");
+  blocked.content.withheld = true;
+
+  Assert.equal(
+    formatChatHistoryForSuggestion(conversation),
+    "User: Track the ticket price"
+  );
+});
 
 /**
  * Test that deleteMonitorWithConfirmation returns correct values when confirmation is skipped

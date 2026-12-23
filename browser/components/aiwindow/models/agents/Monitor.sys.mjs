@@ -19,6 +19,8 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  PromptInjectionBlocked:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
@@ -120,6 +122,7 @@ export const MONITOR_ERROR_CODES = Object.freeze({
   INTERRUPTED: "interrupted",
   MODEL: "model_error",
   PROMPT_LOAD: "prompt_load_error",
+  PROMPT_INJECTION_BLOCKED: "prompt_injection_blocked",
   UNKNOWN: "unknown_error",
   ACTIVE_LIMIT: "active_limit_reached",
 });
@@ -549,7 +552,10 @@ export class Monitor {
         throwIfAborted(signal);
         // The pages were read, retry included, and couldn't be used: reading
         // them again would only fail the same way.
-        if (error instanceof MonitorRunError) {
+        if (
+          error instanceof MonitorRunError ||
+          error instanceof lazy.PromptInjectionBlocked
+        ) {
           throw error;
         }
         lazy.log.warn(
@@ -1111,6 +1117,7 @@ async function extractMonitorPageContent(
   // page could be read (or, defensively, there were no pages at all) the run
   // must fail rather than report "not met".
   if (!results.some(result => result.ok)) {
+    lazy.GetPageContent.throwIfOnlyBlocked(results);
     if (results.length && results.every(result => result.timedOut)) {
       throw new MonitorRunError(
         MONITOR_ERROR_CODES.PAGE_TIMEOUT,
@@ -1277,6 +1284,9 @@ export function monitorAgeMs(monitor, since = monitor.createdAt) {
  * @returns {string} A safe telemetry error code.
  */
 export function categorizeError(error) {
+  if (error instanceof lazy.PromptInjectionBlocked) {
+    return MONITOR_ERROR_CODES.PROMPT_INJECTION_BLOCKED;
+  }
   const message = (error?.message ?? String(error)).toLowerCase();
 
   // MLPA subcodes identify failures that share an HTTP status.

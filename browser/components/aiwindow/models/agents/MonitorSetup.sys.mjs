@@ -17,6 +17,10 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  PromptInjectionGuard:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
+  PromptInjectionBlocked:
+    "moz-src:///browser/components/aiwindow/models/security/PromptInjectionGuard.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -181,14 +185,19 @@ export const MonitorSetup = {
         }),
       ]);
 
-    const [pageText, memories] = await Promise.all([
-      this._extractOpenPageText(urls, conversation),
-      useMemories
-        ? this._getRelevantMemories(
-            urls.map(url => pageTitles[url]),
-            chatHistory
-          )
-        : "",
+    const pages = this._extractOpenPageText(urls, conversation, signal);
+    const getMemories = async () => {
+      const sources = lazy.PromptInjectionGuard.enabled
+        ? (await pages).allowedUrls
+        : urls;
+      return this._getRelevantMemories(
+        sources.map(url => pageTitles[url]),
+        chatHistory
+      );
+    };
+    const [{ pageText, allowedUrls }, memories] = await Promise.all([
+      pages,
+      useMemories ? getMemories() : "",
     ]);
     if (memories) {
       conversation.securityProperties?.setPrivateData();
@@ -206,7 +215,7 @@ export const MonitorSetup = {
       renderPrompt(userTemplate, {
         locale,
         language,
-        pages: urls
+        pages: allowedUrls
           .map(url => {
             const title = pageTitles[url];
             return title
@@ -311,33 +320,36 @@ export const MonitorSetup = {
    *
    * @param {string[]} urls
    * @param {object} conversation
-   * @returns {Promise<string>} The text of the pages that could be read, or ""
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<{pageText: string, allowedUrls: string[]}>} Readable text
+   *   and the original URLs excluding withheld pages.
    */
-  async _extractOpenPageText(urls, conversation) {
+  async _extractOpenPageText(urls, conversation, signal) {
     const openUrls = urls.filter(url => lazy.getTabWithURL(url));
     if (!openUrls.length) {
-      return "";
+      return { pageText: "", allowedUrls: urls };
     }
-    const abortController = new AbortController();
-    const timer = lazy.setTimeout(
-      () => abortController.abort(new Error("Reading the pages timed out.")),
-      PAGE_TEXT_TIMEOUT_MS
-    );
     try {
       const results = await lazy.GetPageContent.getPageContent(
-        { url_list: openUrls, signal: abortController.signal },
+        { url_list: openUrls, signal, readTimeoutMs: PAGE_TEXT_TIMEOUT_MS },
         conversation
       );
-      return results
+      lazy.GetPageContent.throwIfOnlyBlocked(results);
+      const blocked = new Set(
+        openUrls.filter((url, index) => results[index].blocked)
+      );
+      const pageText = results
         .filter(result => result.ok)
         .map(result => result.content)
         .join("\n\n<----- PAGE BREAK ---->\n\n")
         .slice(0, MAX_PAGE_TEXT_LENGTH);
+      return { pageText, allowedUrls: urls.filter(url => !blocked.has(url)) };
     } catch (error) {
+      if (error instanceof lazy.PromptInjectionBlocked) {
+        throw error;
+      }
       lazy.log.warn(`Could not read the pages: ${error.message ?? error}`);
-      return "";
-    } finally {
-      lazy.clearTimeout(timer);
+      return { pageText: "", allowedUrls: urls };
     }
   },
 };

@@ -833,5 +833,7 @@ action-log-injection-rejected = Blocked content the prompt injection checker cou
 prompt-injection-rejected = I stopped because the prompt injection checker couldn’t process this content.
 prompt-injection-stopped = I stopped because the content may contain instructions that could interfere with your request.
 
+smartwindow-tasks-history-error-prompt-injection = Prompt injection protection blocked the page content, so this task couldn’t run.
+
 # Shown in the recent chats menus until a conversation has a title.
 aiwindow-untitled-chat = Untitled chat
