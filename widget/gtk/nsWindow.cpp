@@ -675,7 +675,9 @@ bool nsWindow::WidgetTypeSupportsNativeCompositing() {
   if (IsDragPopup()) {
     return false;
   }
-  return mIsAccelerated;
+  // Don't use mIsAccelerated, because it is outdated after a fallback to
+  // software, and windows must agree on this for tabs to move between them.
+  return WidgetTypeSupportsAcceleration() && ComputeShouldAccelerate();
 }
 
 static bool IsPenEvent(GdkEvent* aEvent, bool* isEraser) {

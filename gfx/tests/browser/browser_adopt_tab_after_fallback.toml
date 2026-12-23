@@ -1,0 +1,11 @@
+[DEFAULT]
+run-if = [
+  "os == 'linux' && display == 'x11' && !headless", # On Wayland, every window has the same options while there is a GPU process.
+]
+prefs = [
+  "gfx.device-reset.limit=0",
+  "layers.gpu-process.enabled=true",
+  "layers.gpu-process.stable.min-uptime-ms=3600000",
+]
+
+["browser_adopt_tab_after_fallback.js"]
