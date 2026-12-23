@@ -90,16 +90,11 @@ impl AddrInfo {
     }
 
     fn check_consistency(&self) -> bool {
-        if (!is_phc_kind(self.kind))
+        !((!is_phc_kind(self.kind))
             || (self.alloc_stack.length > MAX_FRAMES)
             || (self.free_stack.length > MAX_FRAMES)
             || (self.alloc_stack.has_stack > 1)
             || (self.free_stack.has_stack > 1)
-            || (self.phc_was_locked > 1)
-        {
-            return false;
-        }
-
-        true
+            || (self.phc_was_locked > 1))
     }
 }
