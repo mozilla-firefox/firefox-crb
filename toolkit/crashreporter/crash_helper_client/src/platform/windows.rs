@@ -104,7 +104,7 @@ impl<'a> InheritedHandleList<'a> {
     fn add_unique(&mut self, handle: BorrowedHandle<'a>) {
         let raw_handle = handle.as_raw_handle();
 
-        if raw_handle == null_mut() {
+        if raw_handle.is_null() {
             return;
         }
 
@@ -257,7 +257,6 @@ impl CrashHelperClient {
                 ..unsafe { zeroed() }
             },
             lpAttributeList: ptal.as_mut_ptr(),
-            ..unsafe { zeroed() }
         };
 
         let res = unsafe {
@@ -366,7 +365,7 @@ impl<'a> InheritableStdHandle<'a> {
             return InheritableStdHandle { handle: None };
         }
 
-        if handle == null_mut() {
+        if handle.is_null() {
             return InheritableStdHandle { handle: None };
         }
 
