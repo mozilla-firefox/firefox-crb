@@ -612,7 +612,7 @@ class nsWindow : public nsIWidget {
                        const mozilla::LayoutDeviceIntPoint& aRefPoint,
                        bool isEraser = false);
   bool CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
-                      bool aAlwaysRollup);
+                      bool aAlwaysRollup, bool aIsLeftMouseDown = false);
   void RollupAllMenus() { CheckForRollup(0, 0, false, true); }
   void CheckForRollupDuringGrab() { RollupAllMenus(); }
 

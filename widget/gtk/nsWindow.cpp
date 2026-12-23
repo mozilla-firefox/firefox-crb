@@ -2832,7 +2832,8 @@ void nsWindow::OnButtonPressEvent(GdkEventButton* aEvent) {
   const auto refPoint = GetRefPoint(this, aEvent);
 
   // check to see if we should rollup
-  if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false)) {
+  if (CheckForRollup(aEvent->x_root, aEvent->y_root, false, false,
+                     aEvent->button == 1)) {
     if (aEvent->button == 3 && mDraggableRegion.Contains(refPoint)) {
       GUniquePtr<GdkEvent> eventCopy;
       if (aEvent->type != GDK_BUTTON_PRESS) {
@@ -5311,7 +5312,7 @@ void nsWindow::HideWindowChrome(bool aShouldHide) {
 }
 
 bool nsWindow::CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
-                              bool aAlwaysRollup) {
+                              bool aAlwaysRollup, bool aIsLeftMouseDown) {
   LOG("nsWindow::CheckForRollup() aAlwaysRollup %d", aAlwaysRollup);
   nsIRollupListener* rollupListener = GetActiveRollupListener();
   nsCOMPtr<nsIWidget> rollupWidget;
@@ -5362,6 +5363,7 @@ bool nsWindow::CheckForRollup(gdouble aMouseX, gdouble aMouseY, bool aIsWheel,
     if (!aIsWheel) {
       point = GdkEventCoordsToDevicePixels(aMouseX, aMouseY);
       options.mPoint = &point;
+      options.mIsLeftMouseDown = aIsLeftMouseDown;
     }
   }
 
