@@ -8,6 +8,7 @@
  * @import { GetTextOptions, CanvasSnapshot, ExtractionResult, PageMetadata, ReaderModeDocument, StructuredMetadata } from './PageExtractor.d.ts'
  * @import { PageExtractorParent } from './PageExtractorParent.sys.mjs'
  * @import { PageExtractorPhase, TraceId } from './PageExtractorEvents.sys.mjs'
+ * @import { StructuredMetadataReader } from './StructuredMetadataReader.sys.mjs'
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -35,6 +36,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs",
   Phase: () => lazy.PageExtractorEvent.Phase,
   isProbablyReaderable: "resource://gre/modules/Readerable.sys.mjs",
+  StructuredMetadataReader:
+    "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs",
   youtubeTimeoutMs: {
     pref: "browser.pageextractor.youtube.timeoutMs",
     default: 3000,
@@ -60,6 +63,29 @@ const lazy = XPCOMUtils.declareLazy({
     default: 2000,
   },
 });
+
+// Reader mode keeps only the largest block of prose, so it only suits articles.
+const ARTICLE_TYPES = [
+  "Article",
+  "NewsArticle",
+  "OpinionNewsArticle",
+  "ReportageNewsArticle",
+  "AnalysisNewsArticle",
+  "BackgroundNewsArticle",
+  "ReviewNewsArticle",
+  "SatireArticle",
+  "ScholarlyArticle",
+  "TechArticle",
+  "BlogPosting",
+  "LiveBlogPosting",
+  "Report",
+];
+const NON_ARTICLE_TYPES = [
+  "Product",
+  "ProductGroup",
+  "Offer",
+  "AggregateOffer",
+];
 
 /**
  * Extract a variety of content from pages for use in a smart window.
@@ -483,6 +509,43 @@ export class PageExtractorChild extends JSWindowActorChild {
   }
 
   /**
+   * @param {Document} document
+   * @returns {StructuredMetadataReader | null} Null on failure, so the text is
+   *   still extracted.
+   */
+  #readMetadata(document) {
+    try {
+      return new lazy.StructuredMetadataReader(
+        lazy.extractStructuredMetadata(document)
+      );
+    } catch (error) {
+      lazy.console.warn("Failed to read the page's metadata", error);
+      return null;
+    }
+  }
+
+  /**
+   * @param {Document} document
+   * @returns {boolean}
+   */
+  #isArticle(document) {
+    const reader = this.#readMetadata(document);
+    if (!reader) {
+      return false;
+    }
+    const isTopLevel = item => reader.depthOf(item) == 0;
+    if (reader.findItems(...NON_ARTICLE_TYPES).some(isTopLevel)) {
+      return false;
+    }
+    return (
+      reader.findItems(...ARTICLE_TYPES).some(isTopLevel) ||
+      reader
+        .metaValues("og:type")
+        .some(type => type.trim().toLowerCase() == "article")
+    );
+  }
+
+  /**
    * @see PageExtractorParent#getText for docs
    *
    * @param {GetTextOptions} options
@@ -598,7 +661,9 @@ export class PageExtractorChild extends JSWindowActorChild {
           // use that for boilerplate removal.
 
           if (
-            (document && lazy.isProbablyReaderable(document)) ||
+            (document &&
+              this.#isArticle(document) &&
+              lazy.isProbablyReaderable(document)) ||
             options._forceRemoveBoilerplate
           ) {
             // Run the document through reader mode, and use the DOMParser version of the
@@ -636,7 +701,7 @@ export class PageExtractorChild extends JSWindowActorChild {
             }
           } else {
             lazy.console.log(
-              "Document is not readerable, only page landmarks will be removed"
+              "Document is not a readerable article, only page landmarks will be removed"
             );
           }
         }
