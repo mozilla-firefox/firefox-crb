@@ -111,6 +111,11 @@ class OriginInfo final : public SupportsThreadSafeWeakPtr<OriginInfo> {
     mCacheRowStale = false;
   }
 
+  void LockedForgetDirtyOnDisk() {
+    AssertCurrentThreadOwnsQuotaMutex();
+    mDirtyOnDisk = false;
+  }
+
   bool LockedCacheRowStale() const {
     AssertCurrentThreadOwnsQuotaMutex();
 
