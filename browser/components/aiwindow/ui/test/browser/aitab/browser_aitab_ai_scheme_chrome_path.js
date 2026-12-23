@@ -12,6 +12,8 @@ const { AITabStore } = ChromeUtils.importESModule(
 
 const HOST = "chrome-path";
 const TITLE = "Chrome path";
+const ALLOWED_MODULE = "browser/content/aiwindow/modules/AITabUtils.mjs";
+const UNLISTED_MODULE = "browser/content/aiwindow/modules/ModelIcons.mjs";
 const CHROME_FILE_PATH =
   "/_chrome/browser/content/aiwindow/assets/smart-page-16.svg";
 const CHROME_TOKENS_PATH =
@@ -136,6 +138,39 @@ describe("an ai: Smart Page", () => {
     const documentURI = await xhrDocumentURI(tab.linkedBrowser, "/image.svg");
 
     Assert.equal(documentURI, `ai://${HOST}/image.svg`);
+  });
+
+  it("can import an allowed module from /_chrome/", async () => {
+    const tab = await tabs.open(`ai://${HOST}/`);
+
+    const imported = await importAsPage(
+      tab.linkedBrowser,
+      `/_chrome/${ALLOWED_MODULE}`
+    );
+
+    Assert.ok(imported, "The module loads");
+  });
+
+  it("can't import a module outside the allowlist from /_chrome/", async () => {
+    const tab = await tabs.open(`ai://${HOST}/`);
+
+    const imported = await importAsPage(
+      tab.linkedBrowser,
+      `/_chrome/${UNLISTED_MODULE}`
+    );
+
+    Assert.ok(!imported, "The module doesn't load");
+  });
+
+  it("can't import a module outside the allowlist from its chrome: URL", async () => {
+    const tab = await tabs.open(`ai://${HOST}/`);
+
+    const imported = await importAsPage(
+      tab.linkedBrowser,
+      `chrome://${UNLISTED_MODULE}`
+    );
+
+    Assert.ok(!imported, "The module doesn't load");
   });
 
   describe("with chrome-only CSS", () => {
@@ -310,6 +345,21 @@ describe("an ai: Smart Page", () => {
     });
   });
 });
+
+/**
+ * Imports a module from the page, with the page's principal.
+ *
+ * @param {MozBrowser} browser - The page's browser.
+ * @param {string} url - The module's URL, absolute or relative to the page.
+ * @returns {Promise<boolean>} Whether the module loaded.
+ */
+function importAsPage(browser, url) {
+  return SpecialPowers.spawn(browser, [url], moduleUrl =>
+    content.eval(
+      `import(${JSON.stringify(moduleUrl)}).then(() => true, () => false)`
+    )
+  );
+}
 
 /**
  * Requests a URL from the page with XHR, asking for a document.
