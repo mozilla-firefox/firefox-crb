@@ -28,14 +28,12 @@ namespace {
 class MockFileSystemQuotaClient : public FileSystemQuotaClient {
  public:
   MOCK_METHOD((Result<quota::UsageInfo, nsresult>), InitOrigin,
-              (quota::PersistenceType aPersistenceType,
-               const quota::OriginMetadata& aOriginMetadata,
+              (const quota::OriginMetadata& aOriginMetadata,
                const AtomicBool& aCanceled),
               (override));
 
   MOCK_METHOD((Result<quota::UsageInfo, nsresult>), GetUsageForOrigin,
-              (quota::PersistenceType aPersistenceType,
-               const quota::OriginMetadata& aOriginMetadata,
+              (const quota::OriginMetadata& aOriginMetadata,
                const AtomicBool& aCanceled),
               (override));
 
@@ -47,23 +45,20 @@ class MockFileSystemQuotaClient : public FileSystemQuotaClient {
     bool dummy;
 
     ON_CALL(*this, InitOrigin)
-        .WillByDefault(
-            [&dummy, this](quota::PersistenceType aPersistenceType,
+        .WillByDefault([&dummy, this](
                            const quota::OriginMetadata& aOriginMetadata,
                            const Atomic<bool>& aCanceled) {
-              (void)dummy;
-              return FileSystemQuotaClient::InitOrigin(
-                  aPersistenceType, aOriginMetadata, aCanceled);
-            });
+          (void)dummy;
+          return FileSystemQuotaClient::InitOrigin(aOriginMetadata, aCanceled);
+        });
 
     ON_CALL(*this, GetUsageForOrigin)
         .WillByDefault(
-            [&dummy, this](quota::PersistenceType aPersistenceType,
-                           const quota::OriginMetadata& aOriginMetadata,
+            [&dummy, this](const quota::OriginMetadata& aOriginMetadata,
                            const Atomic<bool>& aCanceled) {
               (void)dummy;
-              return FileSystemQuotaClient::GetUsageForOrigin(
-                  aPersistenceType, aOriginMetadata, aCanceled);
+              return FileSystemQuotaClient::GetUsageForOrigin(aOriginMetadata,
+                                                              aCanceled);
             });
   }
 };
@@ -142,11 +137,9 @@ TEST_F(TestFileSystemOriginInitialization, EmptyOriginDirectory) {
   {
     Sequence s;
 
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).Times(0).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).Times(0).InSequence(s);
 
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _))
-        .Times(0)
-        .InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).Times(0).InSequence(s);
   }
 
   // Initialize origin
@@ -198,11 +191,9 @@ TEST_F(TestFileSystemOriginInitialization, EmptyFileSystemDirectory) {
   {
     Sequence s;
 
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).Times(0).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).Times(0).InSequence(s);
 
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _))
-        .Times(0)
-        .InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).Times(0).InSequence(s);
   }
 
   // Initialize client
@@ -254,16 +245,16 @@ TEST_F(TestFileSystemOriginInitialization, EmptyFileSystemDatabase) {
     Sequence s;
 
     // GetOriginUsage check after database initialization.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check when temporary storage is not initialized.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Repeated temporary storage initialization.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Final GetOriginUsage check.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
   }
 
   // Initialize database
@@ -316,16 +307,16 @@ TEST_F(TestFileSystemOriginInitialization, EmptyFileSystemFile) {
     Sequence s;
 
     // GetOriginUsage check after file creation.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check when temporary storage is not initialized.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Repeated temporary storage initialization.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Final GetOriginUsage check.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
   }
 
   // Initialize database
@@ -382,19 +373,19 @@ TEST_F(TestFileSystemOriginInitialization, NonEmptyFileSystemFile) {
     Sequence s;
 
     // GetOriginUsage check after filling the file with content.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check after unlocking the file..
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check when temporary storage is not initialized.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Repeated temporary storage initialization.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Final GetOriginUsage check.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
   }
 
   // Initialize database
@@ -470,19 +461,19 @@ TEST_F(TestFileSystemOriginInitialization,
     Sequence s;
 
     // GetOriginUsage check after file creation.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check after filling the file with content.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check when temporary storage is not initialized.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Repeated temporary storage initialization.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Final GetOriginUsage check.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
   }
 
   // Initialize database
@@ -569,16 +560,16 @@ TEST_F(TestFileSystemOriginInitialization, RemovedFileSystemFile) {
     Sequence s;
 
     // GetOriginUsage check after removing the file..
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
 
     // GetOriginUsage check when temporary storage is not initialized.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Repeated temporary storage initialization.
-    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, InitOrigin(_, _)).InSequence(s);
 
     // Final GetOriginUsage check.
-    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _, _)).InSequence(s);
+    EXPECT_CALL(*sQuotaClient, GetUsageForOrigin(_, _)).InSequence(s);
   }
 
   // Initialize database
