@@ -543,6 +543,14 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
+            semanticHistoryMinBatchChunksize: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
             semanticHistoryMaxChunkTimeMs: {
                 type: string;
                 setPref: {
