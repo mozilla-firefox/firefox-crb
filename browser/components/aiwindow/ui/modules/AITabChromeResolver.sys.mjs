@@ -117,7 +117,9 @@ function rewrite(text) {
  * URLs in its scripts, stylesheets and images are rewritten to the same
  * location.
  */
-export const AITabChromeResolver = {
+export class AITabChromeResolver {
+  QueryInterface = ChromeUtils.generateQI(["nsIAIChromeResolver"]);
+
   /**
    * Reads and rewrites the requested path on request.
    *
@@ -142,5 +144,5 @@ export const AITabChromeResolver = {
       // The path has no chrome file, or the file can't be read.
       return null;
     }
-  },
-};
+  }
+}
