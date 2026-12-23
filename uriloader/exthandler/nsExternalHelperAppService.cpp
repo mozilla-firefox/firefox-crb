@@ -3098,7 +3098,7 @@ nsExternalHelperAppService::GetTypeFromExtension(const nsACString& aFileExt,
     nsresult rv =
         catMan->GetCategoryEntry("ext-to-type-mapping", lowercaseFileExt, type);
     if (NS_SUCCEEDED(rv)) {
-      aContentType = type;
+      aContentType = std::move(type);
       return NS_OK;
     }
   }
@@ -3409,7 +3409,7 @@ nsExternalHelperAppService::ValidateFileNameForSaving(
         fileName, aType, nullptr, nullptr, aFlags, true);
   }
 
-  aOutFileName = fileName;
+  aOutFileName = std::move(fileName);
   return NS_OK;
 }
 
@@ -3543,7 +3543,7 @@ nsExternalHelperAppService::ValidateFileNameForSaving(
             if (!uriExtension.IsEmpty()) {
               mimeInfo->ExtensionExists(uriExtension, &useOldExtension);
               if (useOldExtension) {
-                extension = uriExtension;
+                extension = std::move(uriExtension);
               }
             }
           }
@@ -3557,7 +3557,7 @@ nsExternalHelperAppService::ValidateFileNameForSaving(
           nsAutoCString primaryExtension;
           mimeInfo->GetPrimaryExtension(primaryExtension);
           if (!primaryExtension.IsEmpty()) {
-            extension = primaryExtension;
+            extension = std::move(primaryExtension);
           }
         }
 
@@ -3592,7 +3592,7 @@ nsExternalHelperAppService::ValidateFileNameForSaving(
   // Make the filename safe for the filesystem.
   SanitizeFileName(fileName, aFlags);
 
-  aFileName = fileName;
+  aFileName = std::move(fileName);
   return mimeInfo.forget();
 }
 

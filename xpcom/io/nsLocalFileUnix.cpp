@@ -1325,7 +1325,7 @@ nsLocalFile::MoveToNative(nsIFile* aNewParent, const nsACString& aNewName) {
 
   if (NS_SUCCEEDED(rv)) {
     // Adjust this
-    mPath = newPathName;
+    mPath = std::move(newPathName);
   }
   return rv;
 }

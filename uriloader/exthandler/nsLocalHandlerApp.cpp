@@ -50,7 +50,7 @@ nsLocalHandlerApp::GetPrettyNameOnNonMainThreadCallback() {
   // doing anything with the this pointer on the other thread
   auto result = GetName(name);
 
-  return [name, result](nsString& aName) -> nsresult {
+  return [name = std::move(name), result](nsString& aName) -> nsresult {
     aName = name;
     return result;
   };

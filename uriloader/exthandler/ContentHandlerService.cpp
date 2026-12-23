@@ -145,7 +145,7 @@ static inline void CopyHandlerInfoTonsIHandlerInfo(
   const HandlerApp& preferredApplicationHandler =
       info.preferredApplicationHandler();
   nsCOMPtr<nsIHandlerApp> preferredApp(
-      new RemoteHandlerApp(preferredApplicationHandler));
+      new RemoteHandlerApp(HandlerApp(preferredApplicationHandler)));
   aHandlerInfo->SetPreferredApplicationHandler(preferredApp);
   nsCOMPtr<nsIMutableArray> possibleHandlers;
   aHandlerInfo->GetPossibleApplicationHandlers(

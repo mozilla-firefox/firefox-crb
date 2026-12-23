@@ -41,7 +41,8 @@ class RemoteHandlerApp : public nsIHandlerApp {
   NS_DECL_ISUPPORTS
   NS_DECL_NSIHANDLERAPP
 
-  explicit RemoteHandlerApp(HandlerApp aAppChild) : mAppChild(aAppChild) {}
+  explicit RemoteHandlerApp(HandlerApp&& aAppChild)
+      : mAppChild(std::move(aAppChild)) {}
 
  private:
   virtual ~RemoteHandlerApp() = default;

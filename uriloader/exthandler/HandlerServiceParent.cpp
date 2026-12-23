@@ -48,7 +48,7 @@ ProxyHandlerInfo::ProxyHandlerInfo(const HandlerInfo& aHandlerInfo)
       mPrefAction(nsIHandlerInfo::alwaysAsk),
       mPossibleApps(do_CreateInstance(NS_ARRAY_CONTRACTID)) {
   for (auto& happ : aHandlerInfo.possibleApplicationHandlers()) {
-    mPossibleApps->AppendElement(new RemoteHandlerApp(happ));
+    mPossibleApps->AppendElement(new RemoteHandlerApp(HandlerApp(happ)));
   }
 }
 
@@ -69,8 +69,8 @@ NS_IMETHODIMP ProxyHandlerInfo::SetDescription(const nsAString& aDescription) {
 /* attribute nsIHandlerApp preferredApplicationHandler; */
 NS_IMETHODIMP ProxyHandlerInfo::GetPreferredApplicationHandler(
     nsIHandlerApp** aPreferredApplicationHandler) {
-  *aPreferredApplicationHandler =
-      new RemoteHandlerApp(mHandlerInfo.preferredApplicationHandler());
+  *aPreferredApplicationHandler = new RemoteHandlerApp(
+      HandlerApp(mHandlerInfo.preferredApplicationHandler()));
   NS_IF_ADDREF(*aPreferredApplicationHandler);
   return NS_OK;
 }
