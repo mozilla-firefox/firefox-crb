@@ -6746,8 +6746,8 @@ void QuotaManager::FlushDirtyOriginInfos() {
   MutexAutoLock lock(mQuotaMutex);
 
   const auto now = TimeStamp::Now();
-  uint32_t flushed = 0;
 
+  nsTArray<RefPtr<OriginInfo>> itemsToSettle;
   nsTArray<RefPtr<OriginInfo>> itemsToRequeue;
 
   while (true) {
@@ -6756,7 +6756,7 @@ void QuotaManager::FlushDirtyOriginInfos() {
       break;
     }
 
-    if (flushed >= maxOriginsToSaveInOneBatch) {
+    if (itemsToSettle.Length() >= maxOriginsToSaveInOneBatch) {
       itemsToRequeue.AppendElement(std::move(info));
       continue;
     }
@@ -6812,20 +6812,64 @@ void QuotaManager::FlushDirtyOriginInfos() {
       continue;
     }
 
-    if (NS_WARN_IF(NS_FAILED(SettleOriginMetadata(fullOriginMetadata)))) {
-      itemsToRequeue.AppendElement(std::move(info));
-      continue;
-    }
-    MOZ_ASSERT(!fullOriginMetadata.mDirty);
+    itemsToSettle.AppendElement(std::move(info));
+  }
 
-    info->LockedSetClean();
-    ++flushed;
+  const Span<const RefPtr<OriginInfo>> toSettle(itemsToSettle);
+  for (size_t start = 0; start < toSettle.Length();
+       start += kCacheTransactionBatchSize) {
+    LockedSettleOriginInfos(
+        toSettle.Subspan(start, std::min<size_t>(kCacheTransactionBatchSize,
+                                                 toSettle.Length() - start)));
+  }
+
+  for (auto& item : itemsToSettle) {
+    if (item->LockedDirty()) {
+      itemsToRequeue.AppendElement(std::move(item));
+    }
   }
 
   for (auto&& itemToRequeue : itemsToRequeue) {
     auto* message = new UnboundedMPSCQueue<RefPtr<OriginInfo>>::Message();
     message->data = std::move(itemToRequeue);
     mDirtyOriginInfos.Push(message);
+  }
+}
+
+void QuotaManager::LockedSettleOriginInfos(
+    Span<const RefPtr<OriginInfo>> aOriginInfos) {
+  AssertIsOnIOThread();
+  AssertCurrentThreadOwnsQuotaMutex();
+
+  // The content of a row is unknown until the transaction is committed, so the
+  // next write lease must record the dirty flag again if anything fails.
+  for (const auto& originInfo : aOriginInfos) {
+    MOZ_ASSERT(!originInfo->LockedHasWriteLease());
+    originInfo->LockedForgetDirtyOnDisk();
+  }
+
+  auto rollback =
+      MakeScopeExit([&] { RollbackCacheTransactionIfInProgress(); });
+
+  QM_TRY(StartCacheTransaction(), QM_VOID);
+
+  nsTArray<OriginInfo*> settledOriginInfos;
+  for (const auto& originInfo : aOriginInfos) {
+    auto metadata = originInfo->LockedFlattenToFullOriginMetadata();
+    if (NS_WARN_IF(NS_FAILED(SettleOriginMetadata(metadata)))) {
+      continue;
+    }
+    MOZ_ASSERT(!metadata.mDirty);
+
+    settledOriginInfos.AppendElement(originInfo.get());
+  }
+
+  QM_TRY(CommitCacheTransaction(), QM_VOID);
+
+  rollback.release();
+
+  for (auto* const originInfo : settledOriginInfos) {
+    originInfo->LockedSetClean();
   }
 }
 

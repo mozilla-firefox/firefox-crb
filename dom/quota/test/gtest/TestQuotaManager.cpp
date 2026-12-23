@@ -35,6 +35,7 @@
 #include "nsIPrefBranch.h"
 #include "nsIPrefService.h"
 #include "nsIQuotaArtificialFailure.h"
+#include "nsPrintfCString.h"
 #include "nsThreadUtils.h"
 #include "prtime.h"
 
@@ -562,6 +563,8 @@ namespace {
 
 constexpr const char* kQuiescentThresholdPref =
     "dom.quotaManager.originWriteQuiescentThresholdMs";
+constexpr const char* kMaxOriginsToSavePref =
+    "dom.quotaManager.maxOriginsToSaveInOneBatch";
 
 // Makes every call in the given artificial failure category fail with
 // NS_ERROR_FAILURE while alive.
@@ -668,6 +671,17 @@ class TestQuotaManagerDirtyTracking : public TestQuotaManager {
       }
       return !IsDirtyInMemory(mOriginMetadata);
     }));
+  }
+
+  static nsTArray<OriginMetadata> GetNumberedOriginMetadatas(uint32_t aCount) {
+    nsTArray<OriginMetadata> result;
+    for (uint32_t i = 0; i < aCount; ++i) {
+      const auto group = nsPrintfCString("example%u.com", i);
+      result.AppendElement(
+          OriginMetadata{GetPrincipalMetadata(group, "http://"_ns + group),
+                         PERSISTENCE_TYPE_DEFAULT});
+    }
+    return result;
   }
 
   OriginMetadata mOriginMetadata = GetTestOriginMetadata();
@@ -904,6 +918,79 @@ TEST_F(TestQuotaManagerDirtyTracking, UnloadQuota_RecordsDirtyOrigins) {
   const auto [cleanCount, cleanSum] = getRecorded();
   EXPECT_EQ(cleanCount, dirtyCount + 1);
   EXPECT_EQ(cleanSum, dirtySum);
+}
+
+class TestQuotaManagerFlushFailure
+    : public TestQuotaManagerDirtyTracking,
+      public testing::WithParamInterface<uint32_t> {};
+
+// An origin must not become clean in memory unless its row was committed. The
+// content of the row is unknown after a failure, so the next lease has to
+// record the dirty flag again.
+TEST_P(TestQuotaManagerFlushFailure, FlushDirtyOriginInfos_KeepsOriginDirty) {
+  ASSERT_NO_FATAL_FAILURE(InitializeOrigin(mOriginMetadata));
+
+  {
+    AutoArtificialFailure artificialFailure(GetParam());
+
+    ASSERT_NO_FATAL_FAILURE(FlushDirtyOriginInfos(/* aExpectDirty */ true));
+  }
+
+  EXPECT_TRUE(IsDirtyInMemory(mOriginMetadata));
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+
+  PerformOnBackgroundThread([this]() {
+    EXPECT_TRUE(
+        mQuotaManager->TryAcquireWriteLease(mOriginMetadata).isNothing());
+
+    auto lease = AcquireWriteLease(mOriginMetadata);
+    ASSERT_TRUE(lease);
+    EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(true));
+  });
+
+  // The origin is still queued.
+  ASSERT_NO_FATAL_FAILURE(FlushDirtyOriginInfos());
+  EXPECT_EQ(IsDirtyOnDisk(mOriginMetadata), Some(false));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    , TestQuotaManagerFlushFailure,
+    testing::Values(
+        nsIQuotaArtificialFailure::CATEGORY_START_CACHE_TRANSACTION,
+        nsIQuotaArtificialFailure::CATEGORY_COMMIT_CACHE_TRANSACTION),
+    [](const testing::TestParamInfo<uint32_t>& aInfo) {
+      return aInfo.param ==
+                     nsIQuotaArtificialFailure::CATEGORY_START_CACHE_TRANSACTION
+                 ? "Start"
+                 : "Commit";
+    });
+
+// One flush settles more origins than fit in a single transaction.
+TEST_F(TestQuotaManagerDirtyTracking, FlushDirtyOriginInfos_MultipleBatches) {
+  constexpr uint32_t kOriginCount = 60;
+
+  Preferences::SetUint(kMaxOriginsToSavePref, kOriginCount);
+  auto clearPref =
+      MakeScopeExit([] { Preferences::ClearUser(kMaxOriginsToSavePref); });
+
+  const auto originMetadatas = GetNumberedOriginMetadatas(kOriginCount);
+  for (const auto& originMetadata : originMetadatas) {
+    ASSERT_NO_FATAL_FAILURE(InitializeOrigin(originMetadata));
+  }
+
+  const auto quiescentAt =
+      TimeStamp::Now() + TimeDuration::FromMilliseconds(150);
+  ASSERT_NO_FATAL_FAILURE(
+      WaitForCondition([&] { return TimeStamp::Now() >= quiescentAt; }));
+
+  PerformOnIOThread([this] { mQuotaManager->FlushDirtyOriginInfos(); });
+
+  for (const auto& originMetadata : originMetadatas) {
+    EXPECT_FALSE(IsDirtyInMemory(originMetadata));
+    EXPECT_EQ(IsDirtyOnDisk(originMetadata), Some(false));
+  }
+
+  ASSERT_NO_FATAL_FAILURE(ClearStorage());
 }
 
 // Client directory locks are held for as long as a client is open, so they
