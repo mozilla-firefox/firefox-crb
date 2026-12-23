@@ -456,6 +456,355 @@
         }
       });
 
+      const realFormatValue = document.l10n.formatValue.bind(document.l10n);
+      const TOO_LONG =
+        "Your description has exceeded the 2000 character limit. Please shorten it, then try again.";
+      const NEARING = "Your description is nearing the 2000 character limit";
+      const nearingEntry = { message: NEARING, priority: undefined };
+      const tooLongEntry = { message: TOO_LONG, priority: "high" };
+
+      async function announcingComposer(props = {}) {
+        let announcements = [];
+        let composer = await createComposer({
+          ...props,
+          ariaNotify: (message, options) =>
+            announcements.push({ message, priority: options?.priority }),
+        });
+        return { composer, announcements };
+      }
+
+      // Gives Fluent time to finish before checking for unexpected announcements.
+      async function settle(composer) {
+        await composer.updateComplete;
+        await realFormatValue("widget-composer-character-limit", {
+          totalCharacters: 1,
+          maxAllowedCharacters: 1,
+        });
+        await TestUtils.waitForTick();
+        await TestUtils.waitForTick();
+      }
+
+      async function announced(composer, announcements, count) {
+        await TestUtils.waitForCondition(
+          () => announcements.length == count,
+          `${count} announcements`
+        );
+        await settle(composer);
+      }
+
+      add_task(async function test_limit_announces_crossings() {
+        let { composer, announcements } = await announcingComposer();
+        try {
+          await fill(composer, "a".repeat(1749));
+          sendString("a");
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [nearingEntry], "approaching once");
+          sendString("a");
+          await settle(composer);
+          is(announcements.length, 1, "no announcement within approaching");
+
+          await fill(composer, "a".repeat(2001));
+          await announced(composer, announcements, 2);
+          isDeeply(announcements[1], tooLongEntry, "over announced");
+          synthesizeKey("KEY_Backspace");
+          await announced(composer, announcements, 3);
+          isDeeply(announcements[2], nearingEntry, "back to approaching");
+
+          await fill(composer, "a".repeat(2001));
+          await announced(composer, announcements, 4);
+          await fill(composer, "a".repeat(10));
+          await settle(composer);
+          is(announcements.length, 4, "over to normal says nothing");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_over_announced_with_error_showing() {
+        let { composer, announcements } = await announcingComposer({
+          value: "weather",
+        });
+        try {
+          composer.error = "budget";
+          await composer.updateComplete;
+          await fill(composer, "a".repeat(2001));
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [tooLongEntry], "too-long text, not budget");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_enter_while_over_announces() {
+        let { composer, announcements } = await announcingComposer();
+        try {
+          await fill(composer, "a".repeat(2001));
+          await announced(composer, announcements, 1);
+          ok(!enterSubmits(composer), "Enter sends nothing");
+          await announced(composer, announcements, 2);
+          isDeeply(announcements[1], announcements[0], "warning repeated");
+
+          synthesizeKey("KEY_Enter", { repeat: 3 });
+          await announced(composer, announcements, 3);
+          await settle(composer);
+          is(announcements.length, 3, "a held Enter warns once");
+
+          await fill(composer, "a".repeat(2000));
+          ok(enterSubmits(composer), "Enter submits at 2000");
+          await announced(composer, announcements, 4);
+          isDeeply(announcements[3], nearingEntry, "only the nearing message");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_paste_announces_once() {
+        let { composer, announcements } = await announcingComposer();
+        try {
+          await fill(composer, "a".repeat(2500));
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [tooLongEntry], "one high warning");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_no_announcement_when_set() {
+        let { composer, announcements } = await announcingComposer({
+          value: "a".repeat(1800),
+        });
+        try {
+          composer.focus();
+          sendString("a");
+          await settle(composer);
+          is(announcements.length, 0, "initial value not announced");
+
+          composer.value = "a".repeat(2001);
+          await settle(composer);
+          ok(composer.shadowRoot.querySelector(".counter-icon"), "over shown");
+          is(announcements.length, 0, "set value not announced");
+          sendString("b");
+          await settle(composer);
+          is(announcements.length, 0, "baseline moved to the set value");
+
+          await fill(composer, "a".repeat(1990));
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [nearingEntry], "edits still announce");
+        } finally {
+          composer.remove();
+        }
+
+        Services.prefs.setBoolPref(TIP_PREF, true);
+        ({ composer, announcements } = await announcingComposer());
+        try {
+          await pillsReady(composer);
+          let pill = pills(composer)[0];
+          pill.setAttribute("prompt", "a".repeat(1800));
+          pill.click();
+          await composer.updateComplete;
+          ok(composer.shadowRoot.querySelector(".counter"), "counter shown");
+          await settle(composer);
+          is(announcements.length, 0, "example click not announced");
+          sendString("a");
+          await settle(composer);
+          is(announcements.length, 0, "baseline moved to the example");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_ime() {
+        let change = () =>
+          synthesizeCompositionChange({
+            composition: {
+              string: "a",
+              clauses: [{ length: 1, attr: COMPOSITION_ATTR_RAW_CLAUSE }],
+            },
+            caret: { start: 1, length: 0 },
+          });
+
+        let { composer, announcements } = await announcingComposer();
+        try {
+          await fill(composer, "a".repeat(1749));
+          change();
+          await composer.updateComplete;
+          is(composer.value.trim().length, 1750, "composing text counted");
+          await settle(composer);
+          is(announcements.length, 0, "nothing while composing");
+          synthesizeComposition({ type: "compositioncommitasis" });
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [nearingEntry], "commit announces");
+          sendString("a");
+          await settle(composer);
+          is(announcements.length, 1, "baseline moved to the commit");
+        } finally {
+          composer.remove();
+        }
+
+        ({ composer, announcements } = await announcingComposer());
+        try {
+          await fill(composer, "a".repeat(1749));
+          change();
+          synthesizeComposition({ type: "compositioncommit", data: "" });
+          await composer.updateComplete;
+          is(composer.value.length, 1749, "composition cancelled");
+          await settle(composer);
+          is(announcements.length, 0, "cancel says nothing");
+          sendString("a");
+          await announced(composer, announcements, 1);
+          isDeeply(announcements, [nearingEntry], "next key announces");
+        } finally {
+          composer.remove();
+        }
+      });
+
+      add_task(async function test_limit_pending_announcements() {
+        let calls = [];
+        document.l10n.formatValue = (id, args) => {
+          if (id == "widget-composer-prompt-too-long-announcement") {
+            return new Promise(resolve =>
+              calls.push({ resolve: text => resolve(text ?? TOO_LONG) })
+            );
+          }
+          if (id == "widget-composer-approaching-limit-announcement") {
+            return new Promise(resolve =>
+              calls.push({ resolve: text => resolve(text ?? NEARING) })
+            );
+          }
+          return realFormatValue(id, args);
+        };
+        let flush = async composer => {
+          await composer.updateComplete;
+          await TestUtils.waitForTick();
+          await TestUtils.waitForTick();
+        };
+        let run = async (name, steps) => {
+          calls.length = 0;
+          let { composer, announcements } = await announcingComposer();
+          try {
+            await steps(composer, announcements);
+          } finally {
+            composer.remove();
+          }
+          info(`case ${name} done`);
+        };
+
+        try {
+          await run("a", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            sendString("b");
+            sendString("c");
+            await composer.updateComplete;
+            is(calls.length, 1, "(a) one format call");
+            calls.forEach(call => call.resolve());
+            await flush(composer);
+            isDeeply(announcements, [tooLongEntry], "(a) one warning");
+          });
+
+          await run("b", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            composer.value = "a".repeat(10);
+            await composer.updateComplete;
+            calls.forEach(call => call.resolve());
+            await flush(composer);
+            is(announcements.length, 0, "(b) dropped once no longer over");
+          });
+
+          await run("c", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            composer.value = "a".repeat(2005);
+            await composer.updateComplete;
+            calls.forEach(call => call.resolve());
+            await flush(composer);
+            isDeeply(announcements, [tooLongEntry], "(c) kept while over");
+          });
+
+          await run("d", async (composer, announcements) => {
+            await fill(composer, "a".repeat(1749));
+            sendString("a");
+            await fill(composer, "a".repeat(1749));
+            await fill(composer, "a".repeat(1751));
+            is(calls.length, 2, "(d) two crossings");
+            calls[1].resolve("newer");
+            await flush(composer);
+            calls[0].resolve("older");
+            await flush(composer);
+            isDeeply(
+              announcements,
+              [{ message: "newer", priority: undefined }],
+              "(d) newest only"
+            );
+          });
+
+          await run("e", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            composer.remove();
+            calls.forEach(call => call.resolve());
+            await TestUtils.waitForTick();
+            await TestUtils.waitForTick();
+            is(announcements.length, 0, "(e) nothing once disconnected");
+          });
+
+          await run("f", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            calls[0].resolve();
+            await flush(composer);
+            isDeeply(announcements, [tooLongEntry], "(f) first warning");
+            ok(!enterSubmits(composer), "(f) Enter sends nothing");
+            await fill(composer, "a".repeat(2000));
+            is(calls.length, 3, "(f) Enter and the crossing back format");
+            calls[1].resolve();
+            calls[2].resolve();
+            await flush(composer);
+            isDeeply(
+              announcements,
+              [tooLongEntry, nearingEntry],
+              "(f) no warning for Enter once shortened"
+            );
+          });
+
+          await run("g", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            calls[0].resolve();
+            await flush(composer);
+            enterSubmits(composer);
+            enterSubmits(composer);
+            is(calls.length, 3, "(g) both Enters format");
+            calls[1].resolve();
+            calls[2].resolve();
+            await flush(composer);
+            isDeeply(
+              announcements,
+              [tooLongEntry, tooLongEntry],
+              "(g) one warning for two Enters"
+            );
+          });
+
+          await run("h", async (composer, announcements) => {
+            await fill(composer, "a".repeat(2001));
+            enterSubmits(composer);
+            await fill(composer, "a".repeat(2000));
+            await fill(composer, "a".repeat(2001));
+            is(calls.length, 4, "(h) crossing, Enter, crossing back, crossing");
+            calls[3].resolve();
+            await flush(composer);
+            calls[1].resolve();
+            calls[0].resolve();
+            calls[2].resolve();
+            await flush(composer);
+            isDeeply(announcements, [tooLongEntry], "(h) one warning");
+          });
+
+          await run("i", async composer => {
+            await fill(composer, "a".repeat(2001));
+            synthesizeKey("KEY_Enter", { repeat: 3 });
+            is(calls.length, 2, "(i) a held Enter formats once");
+          });
+        } finally {
+          delete document.l10n.formatValue;
+        }
+      });
+
       add_task(async function test_submit_disabled_keeps_prompt() {
         let composer = await createComposer({ submitDisabled: true });
         let submitted = false;

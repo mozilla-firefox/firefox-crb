@@ -67,3 +67,23 @@ widget-generation-error-unsupported =
 widget-generation-error-policy =
     .heading = We can’t help with this request
     .message = Try asking something else.
+
+##
+
+# Read out by screen readers, without being shown, when the description comes
+# close to the character limit, or comes back under it.
+# Variables:
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-approaching-limit-announcement =
+  { $maxAllowedCharacters ->
+     *[other] Your description is nearing the { NUMBER($maxAllowedCharacters, useGrouping: "false") } character limit
+  }
+
+# Read out by screen readers, without being shown, when the description goes
+# over the character limit or the user tries to send it while it is over.
+# Variables:
+#   $maxAllowedCharacters (Number): the maximum number of characters allowed for the description.
+widget-composer-prompt-too-long-announcement =
+  { $maxAllowedCharacters ->
+     *[other] Your description has exceeded the { NUMBER($maxAllowedCharacters, useGrouping: "false") } character limit. Please shorten it, then try again.
+  }
