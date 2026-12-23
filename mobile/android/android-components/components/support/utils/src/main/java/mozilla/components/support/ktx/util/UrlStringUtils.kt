@@ -25,10 +25,14 @@ object UrlStringUtils {
      * This method performs a lenient check to determine whether a string is a URL. Anything that contains a :, ://, or
      * . and has no internal spaces is potentially a URL. HTTP/S URLs may also contain spaces outside the authority,
      * such as in a path, query, or fragment. A host whose last part is a number is a URL only if it is a valid IPv4
-     * address, like in desktop.
+     * address. `localhost`, an IPv4 address with a user name and a host followed by `/` are also URLs, like in desktop.
      */
-    fun isURLLike(string: String) =
-        (isURLLenient.matcher(string).matches() || isHttpOrHttpsURLLike(string)) && !isRejectedHost(string.trim())
+    fun isURLLike(string: String): Boolean {
+        val trimmedInput = string.trim()
+        return (isURLLenient.matcher(string).matches() ||
+            isHttpOrHttpsURLLike(string) ||
+            isLocalOrSlashHost(trimmedInput)) && !isRejectedHost(trimmedInput)
+    }
 
     /** Whether [string] is an HTTP/S or scheme-less URL, allowing spaces in its path, query or fragment. */
     private fun isHttpOrHttpsURLLike(string: String): Boolean {
@@ -77,6 +81,17 @@ object UrlStringUtils {
         val hasPassword = ':' in userInfo
         if (hasPassword && userInfo.substringBefore(':').lowercase() in schemesBeforeUserInfo) return null
         return ParsedAuthority(match.groupValues[2], hasPassword, hasScheme = false)
+    }
+
+    private fun isLocalOrSlashHost(text: String): Boolean {
+        val authority = text.substring(0, authorityLength(text))
+        val hasOnlySpaces = text.none { it.isWhitespace() && it != ' ' }
+        if (!hasOnlySpaces || ' ' in authority || authority.endsWith(':')) return false
+        val parsed = parseAuthority(text)?.takeUnless { it.hasScheme } ?: return false
+        val host = parsed.host.trimEnd('.').lowercase()
+        return host == "localhost" ||
+            (decimalGroups.containsMatchIn(host) && isValidIpv4(host)) ||
+            (text.endsWith('/') && hostBeforeSlash.matches(host))
     }
 
     private fun endsInNumber(host: String) = lastPartIsNumber.matches(host.substringAfterLast('.'))
@@ -212,6 +227,7 @@ object UrlStringUtils {
     private val ipv4Like by lazy { Regex("(\\d{1,3}\\.){2,3}\\d{1,3}") }
 
     private val decimalGroups by lazy { Regex("^([0-9]{1,3}\\.){2,3}[0-9]{1,3}") }
+    private val hostBeforeSlash by lazy { Regex("[\\p{L}\\p{N}_.-]+") }
     private val lastPartIsNumber by lazy { Regex("[0-9]+|0[xX][0-9a-fA-F]*") }
     private val schemeAuthority by lazy { Regex("(?:[^@\\[\\]]*@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
     private val plainAuthority by lazy { Regex("(?:([^@\\[\\]]*)@)?([^:@\\[\\]]*)(?::[0-9]*)?") }
