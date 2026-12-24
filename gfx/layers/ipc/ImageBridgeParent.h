@@ -85,6 +85,9 @@ class ImageBridgeParent final : public PImageBridgeParent,
                                               const TextureInfo& aInfo);
   mozilla::ipc::IPCResult RecvReleaseCompositable(
       const CompositableHandle& aHandle);
+  mozilla::ipc::IPCResult RecvSyncWithCompositor(
+      const Maybe<CompositableHandle>& aHandle,
+      SyncWithCompositorResolver&& aResolve);
 
   PMediaSystemResourceManagerParent* AllocPMediaSystemResourceManagerParent();
   bool DeallocPMediaSystemResourceManagerParent(

@@ -28,6 +28,10 @@ namespace gfx {
 class SourceSurface;
 }
 
+namespace layers {
+class ImageContainer;
+}
+
 namespace dom {
 enum class OffscreenRenderingContextId : uint8_t;
 class Blob;
@@ -114,6 +118,8 @@ class OffscreenCanvas final : public DOMEventTargetHelper,
                                    ErrorResult& aRv);
 
   Maybe<uint64_t> GetWindowID() const;
+
+  RefPtr<layers::ImageContainer> GetImageContainer() const;
 
   nsICanvasRenderingContextInternal* GetContext() const {
     return mCurrentContext;

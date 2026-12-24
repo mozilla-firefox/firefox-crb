@@ -8,7 +8,8 @@
 #include <deque>
 #include <unordered_map>
 
-#include "CompositableHost.h"               // for CompositableHost
+#include "CompositableHost.h"  // for CompositableHost
+#include "mozilla/MozPromise.h"
 #include "mozilla/layers/ImageComposite.h"  // for ImageComposite
 #include "mozilla/webrender/RenderTextureHost.h"
 
@@ -61,6 +62,10 @@ class WebRenderImageHost : public CompositableHost, public ImageComposite {
 
   void ClearWrBridge(const wr::PipelineId& aPipelineId,
                      WebRenderBridgeParent* aWrBridge);
+
+  // Flushes every WebRenderBridgeParent currently displaying this host. Always
+  // resolves once that is done, even if any are destroyed in the meantime.
+  RefPtr<GenericNonExclusivePromise> SyncWithCompositor();
 
   TextureHost* GetCurrentTextureHost() { return mCurrentTextureHost; }
 

@@ -458,5 +458,24 @@ void WebRenderImageHost::ClearWrBridge(const wr::PipelineId& aPipelineId,
   SetCurrentTextureHost(nullptr);
 }
 
+RefPtr<GenericNonExclusivePromise> WebRenderImageHost::SyncWithCompositor() {
+  nsTArray<RefPtr<GenericNonExclusivePromise>> promises;
+  for (const auto& it : mWrBridges) {
+    if (RefPtr<WebRenderBridgeParent> wrBridge = it.second->WrBridge()) {
+      promises.AppendElement(wrBridge->SyncWithCompositor());
+    }
+  }
+
+  // CompositorThread() may already be null if we are shutting down.
+  nsCOMPtr<nsISerialEventTarget> thread = GetCurrentSerialEventTarget();
+  return GenericNonExclusivePromise::AllSettled(thread, promises)
+      ->Then(thread, __func__,
+             [](const GenericNonExclusivePromise::AllSettledPromiseType::
+                    ResolveOrRejectValue&) {
+               return GenericNonExclusivePromise::CreateAndResolve(true,
+                                                                   __func__);
+             });
+}
+
 }  // namespace layers
 }  // namespace mozilla
