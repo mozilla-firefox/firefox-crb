@@ -95,6 +95,7 @@ add_task(async function test_fill_hidden_by_locked_primary_password() {
   // test that the generated password option is not present when the user
   // didn't unlock the primary password.
   await LoginTestUtils.primaryPassword.enable();
+  Assert.ok(!Services.logins.isLoggedIn, "Primary Password is locked");
 
   await BrowserTestUtils.withNewTab(
     {
@@ -103,14 +104,15 @@ add_task(async function test_fill_hidden_by_locked_primary_password() {
     },
     async function (browser) {
       await SimpleTest.promiseFocus(browser.documentGlobal);
+      let fillItem = document.getElementById("fill-login");
+      let generatedPasswordItem = document.getElementById(
+        "fill-login-generated-password"
+      );
 
       await openPasswordContextMenu(
         browser,
         passwordInputSelector,
         () => false
-      );
-      let generatedPasswordItem = document.getElementById(
-        "fill-login-generated-password"
       );
       Assert.ok(
         BrowserTestUtils.isVisible(generatedPasswordItem),
@@ -120,8 +122,43 @@ add_task(async function test_fill_hidden_by_locked_primary_password() {
         generatedPasswordItem.disabled,
         "generated password item is disabled"
       );
+      Assert.ok(
+        BrowserTestUtils.isVisible(fillItem),
+        "fill item is visible on the password field"
+      );
+      Assert.ok(
+        fillItem.disabled,
+        "fill item is disabled on the password field"
+      );
 
+      let menuHidden = BrowserTestUtils.waitForPopupEvent(
+        CONTEXT_MENU,
+        "hidden"
+      );
       CONTEXT_MENU.hidePopup();
+      await menuHidden;
+
+      await openPasswordContextMenu(
+        browser,
+        "#form-basic-username",
+        () => false
+      );
+      Assert.ok(
+        BrowserTestUtils.isVisible(fillItem),
+        "fill item is visible on the username field"
+      );
+      Assert.ok(
+        fillItem.disabled,
+        "fill item is disabled on the username field"
+      );
+      Assert.ok(
+        BrowserTestUtils.isHidden(generatedPasswordItem),
+        "generated password item is hidden on the username field"
+      );
+
+      menuHidden = BrowserTestUtils.waitForPopupEvent(CONTEXT_MENU, "hidden");
+      CONTEXT_MENU.hidePopup();
+      await menuHidden;
     }
   );
 
