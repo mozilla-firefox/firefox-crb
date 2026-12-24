@@ -891,6 +891,44 @@ void WebRenderAPI::WaitUntilPresentationFlushed() {
   task.Wait();
 }
 
+RefPtr<GenericNonExclusivePromise>
+WebRenderAPI::WaitUntilPresentationFlushedAsync() {
+  class PresentationFlushedEvent final : public RendererEvent {
+   public:
+    PresentationFlushedEvent() { MOZ_COUNT_CTOR(PresentationFlushedEvent); }
+
+    ~PresentationFlushedEvent() {
+      MOZ_COUNT_DTOR(PresentationFlushedEvent);
+      // Events are dropped without running if the window is already gone.
+      mPromise.RejectIfExists(NS_ERROR_ABORT, __func__);
+    }
+
+    void Run(RenderThread& aRenderThread, WindowId aWindowId) override {
+      if (RendererOGL* renderer = aRenderThread.GetRenderer(aWindowId)) {
+        if (RenderCompositor* compositor = renderer->GetCompositor()) {
+          compositor->WaitUntilPresentationFlushed();
+        }
+      }
+      mPromise.Resolve(true, __func__);
+    }
+
+    RefPtr<GenericNonExclusivePromise> GetPromise() {
+      return mPromise.Ensure(__func__);
+    }
+
+    const char* Name() override { return "PresentationFlushedEvent"; }
+
+   private:
+    MozPromiseHolder<GenericNonExclusivePromise> mPromise;
+  };
+
+  auto event = std::make_unique<PresentationFlushedEvent>();
+  auto promise = event->GetPromise();
+
+  RunOnRenderThread(std::move(event));
+  return promise;
+}
+
 bool WebRenderAPI::CheckAndClearDidRasterize() {
   class CheckRasterizeEvent : public RendererEvent {
    public:
