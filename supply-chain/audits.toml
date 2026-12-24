@@ -5204,9 +5204,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.naga]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.naga-types]]
@@ -5228,9 +5231,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.naga-types]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.net2]]
@@ -8362,9 +8368,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.wgpu-core]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-core-deps-apple]]
@@ -8427,9 +8436,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.wgpu-core-deps-apple]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-core-deps-linux-android-bsd]]
@@ -8441,9 +8453,12 @@ criteria = "safe-to-deploy"
 version = "31.0.0"
 
 [[audits.wgpu-core-deps-linux-android-bsd]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-core-deps-windows]]
@@ -8455,9 +8470,12 @@ criteria = "safe-to-deploy"
 version = "31.0.0"
 
 [[audits.wgpu-core-deps-windows]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-core-deps-windows-linux-android]]
@@ -8525,9 +8543,12 @@ criteria = "safe-to-deploy"
 version = "31.0.0"
 
 [[audits.wgpu-core-remote]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-core-remote-types]]
@@ -8540,9 +8561,12 @@ criteria = "safe-to-deploy"
 version = "31.0.0"
 
 [[audits.wgpu-core-remote-types]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-hal]]
@@ -8683,9 +8707,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.wgpu-hal]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-naga-bridge]]
@@ -8718,9 +8745,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.wgpu-naga-bridge]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-sync]]
@@ -8732,9 +8762,12 @@ criteria = "safe-to-deploy"
 version = "31.0.0"
 
 [[audits.wgpu-sync]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.wgpu-types]]
@@ -8870,9 +8903,12 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 31.0.0"
 
 [[audits.wgpu-types]]
-who = "Jim Blandy <jimb@red-bean.com>"
+who = [
+    "Jim Blandy <jimb@red-bean.com>",
+    "Andy Leiserson <aleiserson@mozilla.com>",
+]
 criteria = "safe-to-deploy"
-delta = "31.0.0 -> 31.0.0@git:f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb"
+delta = "31.0.0 -> 31.0.0@git:a0c9d51b7b2e08407b077462542eecdcc1e4a934"
 importable = false
 
 [[audits.whatsys]]

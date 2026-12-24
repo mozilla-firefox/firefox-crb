@@ -2393,7 +2393,7 @@ impl Global {
                 image,
                 &hal_desc,
                 None,
-                wgh::vulkan::TextureMemory::Dedicated(memory),
+                wgh::vulkan::TextureMemory::DeviceMemory(vec![memory]),
             );
 
             // `create_texture_from_hal` populates an invalid texture on failure, so

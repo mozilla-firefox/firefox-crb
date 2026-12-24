@@ -104,7 +104,6 @@ gles = [
     "windows/Win32_System_LibraryLoader",
     "windows/Win32_UI_WindowsAndMessaging",
 ]
-internal_error_panic = []
 metal = [
     "naga/msl-out",
     "wgpu-sync/std",
@@ -128,6 +127,7 @@ renderdoc = [
     "dep:renderdoc-sys",
 ]
 static-dxc = ["dep:mach-dxcompiler-rs"]
+unexpected_error_panic = []
 validation_canary = ["wgpu-sync/std"]
 vulkan = [
     "naga/spv-out",
