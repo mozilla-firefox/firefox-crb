@@ -9,6 +9,7 @@
 // video on GLES devices without GL_OES_EGL_image_external_essl3 support.
 // This means we cannot use textureSize(), int inputs/outputs, etc.
 
+#define WR_HIGH_PRECISION_COLOR_SAMPLERS
 #include shared
 
 #ifdef WR_FEATURE_YUV
@@ -46,6 +47,10 @@ flat varying highp vec4 vUVBounds;
 #ifdef WR_FEATURE_TEXTURE_EXTERNAL_ESSL1
 uniform mediump vec2 uTextureSize;
 #endif
+#endif
+
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+flat varying mediump vec2 vResolveScRGB;
 #endif
 
 #ifdef WR_VERTEX_SHADER
@@ -167,6 +172,9 @@ void main(void) {
     }
 
     vUv = uv;
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+    vResolveScRGB = vec2(aParams.x, 0.0);
+#endif
 #ifndef WR_FEATURE_FAST_PATH
     vUVBounds = uvBounds;
     // Pass through color
@@ -240,6 +248,27 @@ void main(void) {
     // Apply clip alpha
     color *= clip_alpha;
 #endif
+#endif
+
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+    // Transfer functions operate on straight RGB, but DComp expects
+    // premultiplied linear scRGB for a surface with alpha.
+    if (color.a > 0.0) {
+        highp vec3 straight = color.rgb / color.a;
+        highp vec3 value = abs(straight);
+        highp vec3 linear = mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)),
+                               step(vec3(0.04045), value));
+        if (vResolveScRGB.x != 0.0) {
+            color.rgb = sign(straight) * linear * color.a;
+        } else {
+            // The SDR surface cannot carry extended range. Compress over-range
+            // colors together to avoid clipping each component independently.
+            highp vec3 rgb = max(straight, vec3(0.0));
+            color.rgb = rgb / max(1.0, max(rgb.r, max(rgb.g, rgb.b))) * color.a;
+        }
+    } else {
+        color.rgb = vec3(0.0);
+    }
 #endif
 
     write_output(color);

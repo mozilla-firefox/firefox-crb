@@ -146,6 +146,7 @@ pub struct YuvPattern {
     pub format: YuvFormat,
     pub color_space: YuvRangedColorSpace,
     pub channel_bit_depth: u32,
+    pub is_hdr10: bool,
     /// Texture target the planes are sampled from. Selects the matching
     /// ps_quad_yuv shader variant (TEXTURE_2D / RECT / EXTERNAL / EXTERNAL_BT709).
     pub sampler_kind: ImageBufferKind,
@@ -171,7 +172,7 @@ impl PatternBuilder for YuvPattern {
             pack_as_float(self.format as u32),
         ]);
         writer.push_one([m[0][0], m[0][1], m[0][2], pack_as_float(mat.rescale_factor as u32)]);
-        writer.push_one([m[1][0], m[1][1], m[1][2], 0.0]);
+        writer.push_one([m[1][0], m[1][1], m[1][2], pack_as_float(self.is_hdr10 as u32)]);
         writer.push_one([m[2][0], m[2][1], m[2][2], 0.0]);
         let addr = writer.finish();
 

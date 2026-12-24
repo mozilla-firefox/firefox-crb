@@ -47,6 +47,7 @@ struct TreeLayer {
     size: DeviceIntSize,
     is_opaque: bool,
     frames_since_used: usize,
+    use_scrgb: bool,
     usage: CompositorSurfaceUsage,
 }
 
@@ -77,7 +78,10 @@ impl LayerTree {
         }
 
         for (request, layer) in input.layers.iter().zip(self.visual_tree.iter()) {
-            if layer.is_opaque != request.is_opaque || !layer.usage.matches(&request.usage) {
+            if layer.is_opaque != request.is_opaque ||
+                layer.use_scrgb != input.use_scrgb ||
+                !layer.usage.matches(&request.usage)
+            {
                 return false;
             }
 
@@ -198,7 +202,11 @@ impl LayerTree {
             let existing_index = self
                 .surface_pool
                 .iter()
-                .position(|layer| layer.is_opaque == request.is_opaque && layer.usage.matches(&request.usage));
+                .position(|layer| {
+                    layer.is_opaque == request.is_opaque &&
+                        layer.use_scrgb == input.use_scrgb &&
+                        layer.usage.matches(&request.usage)
+                });
 
             let mut layer = match existing_index {
                 Some(existing_index) => {
@@ -221,7 +229,8 @@ impl LayerTree {
                                 id,
                                 size,
                                 request.is_opaque,
-                                needs_sync_dcomp_commit,
+                                needs_sync_dcomp_commit && !input.use_scrgb,
+                                input.use_scrgb,
                             );
                         },
                         CompositorSurfaceUsage::External { .. } => {
@@ -234,6 +243,7 @@ impl LayerTree {
                         size,
                         is_opaque: request.is_opaque,
                         frames_since_used: 0,
+                        use_scrgb: input.use_scrgb,
                         usage: request.usage,
                     }
                 },
@@ -510,6 +520,7 @@ mod tests {
             size: DeviceIntSize,
             is_opaque: bool,
             needs_sync_commit: bool,
+            _use_scrgb: bool,
         ) {
             self.calls.push(Call::CreateSwapchain {
                 id: id.0,
@@ -587,6 +598,7 @@ mod tests {
     fn input(layers: &[CompositorInputLayer], enable_screenshot: bool) -> CompositorInputConfig<'_> {
         CompositorInputConfig {
             enable_screenshot,
+            use_scrgb: false,
             layers,
         }
     }

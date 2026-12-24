@@ -152,7 +152,8 @@ class RenderCompositor {
                              wr::DeviceIntSize aTileSize, bool aIsOpaque) {}
   virtual void CreateSwapChainSurface(wr::NativeSurfaceId aId,
                                       wr::DeviceIntSize aSize, bool aIsOpaque,
-                                      bool aNeedsSyncDcompCommit) {}
+                                      bool aNeedsSyncDcompCommit,
+                                      bool aUseScRGB) {}
   virtual void ResizeSwapChainSurface(wr::NativeSurfaceId aId,
                                       wr::DeviceIntSize aSize) {}
   // Without OS layers, the only swapchain is the window and the dirty rects

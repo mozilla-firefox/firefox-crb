@@ -99,7 +99,8 @@ class RenderCompositorANGLE final : public RenderCompositor {
                            wr::ExternalImageId aExternalImage) override;
   void CreateSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
                               bool aIsOpaque,
-                              bool aNeedsSyncDcompCommit) override;
+                              bool aNeedsSyncDcompCommit,
+                              bool aUseScRGB) override;
   void ResizeSwapChainSurface(wr::NativeSurfaceId aId,
                               wr::DeviceIntSize aSize) override;
   void AddSurface(wr::NativeSurfaceId aId,

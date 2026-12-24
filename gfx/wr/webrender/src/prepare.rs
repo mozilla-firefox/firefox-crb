@@ -710,6 +710,8 @@ fn prepare_prim_for_render(
                 format: yuv_image_data.format,
                 color_space: yuv_image_data.color_space.with_range(yuv_image_data.color_range),
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
+                is_hdr10: frame_context.fb_config.hdr10_video_compositing &&
+                    common_data.flags.contains(PrimitiveFlags::HDR10_VIDEO),
                 sampler_kind,
             };
 

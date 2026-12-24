@@ -845,14 +845,15 @@ void RenderCompositorANGLE::PresentSwapChain(
 void RenderCompositorANGLE::CreateSwapChainSurface(wr::NativeSurfaceId aId,
                                                    wr::DeviceIntSize aSize,
                                                    bool aIsOpaque,
-                                                   bool aNeedsSyncDcompCommit) {
+                                                   bool aNeedsSyncDcompCommit,
+                                                   bool aUseScRGB) {
   if (!UseLayerCompositor()) {
     RenderCompositor::CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                             aNeedsSyncDcompCommit);
+                                             aNeedsSyncDcompCommit, aUseScRGB);
     return;
   }
   mDCLayerTree->CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                       aNeedsSyncDcompCommit);
+                                       aNeedsSyncDcompCommit, aUseScRGB);
 }
 
 void RenderCompositorANGLE::ResizeSwapChainSurface(wr::NativeSurfaceId aId,
@@ -902,6 +903,13 @@ void RenderCompositorANGLE::GetWindowProperties(WindowProperties* aProperties) {
   const bool enable_screenshot =
       mDCLayerTree && mDCLayerTree->GetAsyncScreenshotEnabled();
   aProperties->enable_screenshot = enable_screenshot;
+  aProperties->supports_fp16_compositing =
+      UseLayerCompositor() &&
+      StaticPrefs::gfx_webrender_dcomp_hdr_compositing_AtStartup() &&
+      mDCLayerTree->SupportsScRGBSwapChain();
+  aProperties->supports_scrgb_output =
+      aProperties->supports_fp16_compositing && !enable_screenshot &&
+      gfx::DeviceManagerDx::Get()->WindowHDREnabled(GetCompositorHwnd());
 }
 
 bool RenderCompositorANGLE::EnableAsyncScreenshot() {

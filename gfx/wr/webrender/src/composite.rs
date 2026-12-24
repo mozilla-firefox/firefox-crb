@@ -114,6 +114,7 @@ pub enum CompositeTileSurface {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum CompositeSurfaceFormat {
     Rgba,
+    ScrgbResolve,
     Yuv,
 }
 
@@ -1449,6 +1450,8 @@ pub struct NativeSurfaceInfo {
 pub struct WindowProperties {
     pub is_opaque: bool,
     pub enable_screenshot: bool,
+    pub supports_scrgb_output: bool,
+    pub supports_fp16_compositing: bool,
 }
 
 impl Default for WindowProperties {
@@ -1456,6 +1459,8 @@ impl Default for WindowProperties {
         WindowProperties {
             is_opaque: true,
             enable_screenshot: true,
+            supports_scrgb_output: false,
+            supports_fp16_compositing: false,
         }
     }
 }
@@ -1682,6 +1687,7 @@ pub trait Compositor {
         _size: DeviceIntSize,
         _is_opaque: bool,
         _needs_sync_commit: bool,
+        _use_scrgb: bool,
     ) {
         unimplemented!("create_swapchain_surface");
     }
@@ -1738,6 +1744,7 @@ pub struct CompositorInputLayer {
 #[derive(Debug)]
 pub struct CompositorInputConfig<'a> {
     pub enable_screenshot: bool,
+    pub use_scrgb: bool,
     /// Layers are indexed front to back; surfaces are added to the visual tree
     /// back to front.
     pub layers: &'a [CompositorInputLayer],

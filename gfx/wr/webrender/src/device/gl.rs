@@ -1879,6 +1879,7 @@ impl GlDevice {
             ImageFormat::RG8 => (gl::RG, 2, gl::UNSIGNED_BYTE),
             ImageFormat::RG16 => (gl::RG, 4, gl::UNSIGNED_SHORT),
             ImageFormat::RGBAF32 => (gl::RGBA, 16, gl::FLOAT),
+            ImageFormat::RGBAF16 => (gl::RGBA, 8, gl::HALF_FLOAT),
             ImageFormat::RGBAI32 => (gl::RGBA_INTEGER, 16, gl::INT),
         };
 
@@ -2308,6 +2309,12 @@ impl GlDevice {
                 external: gl::RGBA,
                 read: gl::RGBA,
                 pixel_type: gl::FLOAT,
+            },
+            ImageFormat::RGBAF16 => FormatDesc {
+                internal: gl::RGBA16F,
+                external: gl::RGBA,
+                read: gl::RGBA,
+                pixel_type: gl::HALF_FLOAT,
             },
             ImageFormat::RGBAI32 => FormatDesc {
                 internal: gl::RGBA32I,
