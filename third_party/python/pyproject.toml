@@ -48,7 +48,8 @@ dependencies = [
     "pyyaml==6.0.3",
     "redo~=3.0",
     "requests-unixsocket~=0.2",
-    "requests~=2.32",
+    # Needs >=2.32.5 for Sphinx 9.2.0 in the docs site.
+    "requests~=2.32.5",
     "responses~=0.10",
     "rich>=15.0.0",
     "rsa~=4.9",
