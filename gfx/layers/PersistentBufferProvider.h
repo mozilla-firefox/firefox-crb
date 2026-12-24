@@ -28,6 +28,7 @@ namespace layers {
 
 class CompositableForwarder;
 class FwdTransactionTracker;
+class ImageContainer;
 class KnowsCompositor;
 class TextureClient;
 
@@ -218,7 +219,7 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
   static already_AddRefed<PersistentBufferProviderShared> Create(
       gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
       KnowsCompositor* aKnowsCompositor, bool aWillReadFrequently = false,
-      const Maybe<uint64_t>& aWindowID = Nothing());
+      RefPtr<ImageContainer>&& aImageContainer = nullptr);
 
   bool IsShared() const override { return true; }
 
@@ -250,7 +251,7 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
                                  KnowsCompositor* aKnowsCompositor,
                                  RefPtr<TextureClient>& aTexture,
                                  bool aWillReadFrequently,
-                                 const Maybe<uint64_t>& aWindowID);
+                                 RefPtr<ImageContainer>&& aImageContainer);
 
   ~PersistentBufferProviderShared();
 
@@ -275,8 +276,8 @@ class PersistentBufferProviderShared : public PersistentBufferProvider,
   Maybe<uint32_t> mFront;
   // Whether to avoid acceleration.
   bool mWillReadFrequently = false;
-  // Owning window ID of the buffer provider.
-  Maybe<uint64_t> mWindowID;
+  // The container presenting our textures, if done via ImageBridge.
+  RefPtr<ImageContainer> mImageContainer;
 
   RefPtr<gfx::DrawTarget> mDrawTarget;
   RefPtr<gfx::SourceSurface> mSnapshot;

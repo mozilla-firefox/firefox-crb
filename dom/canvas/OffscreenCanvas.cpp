@@ -11,6 +11,7 @@
 #include "GLScreenBuffer.h"
 #include "ImageBitmap.h"
 #include "ImageBitmapRenderingContext.h"
+#include "ImageContainer.h"
 #include "WebGLChild.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/CheckedInt.h"
@@ -325,6 +326,10 @@ Maybe<uint64_t> OffscreenCanvas::GetWindowID() const {
     return Some(workerPrivate->WindowID());
   }
   return Nothing();
+}
+
+RefPtr<layers::ImageContainer> OffscreenCanvas::GetImageContainer() const {
+  return mDisplay ? mDisplay->GetImageContainer() : nullptr;
 }
 
 void OffscreenCanvas::UpdateDisplayData(
