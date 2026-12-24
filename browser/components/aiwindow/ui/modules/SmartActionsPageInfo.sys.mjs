@@ -297,10 +297,11 @@ export function declaredInfo(metadata, page) {
 
 /**
  * @param {MozBrowser} browser
- * @returns {string} The document and fragmentless URL the browser shows.
+ * @returns {string} The document and fragmentless URL the browser shows. A
+ *   closed browser that last showed a parent process page has no URL.
  */
 export function pageDocumentKey(browser) {
-  return `${browser.innerWindowID} ${browser.currentURI.specIgnoringRef}`;
+  return `${browser.innerWindowID} ${browser.currentURI?.specIgnoringRef}`;
 }
 
 /** @type {WeakMap<MozBrowser, {key: string, promise: Promise<?StructuredMetadata>}>} */
@@ -465,7 +466,7 @@ export async function pageInfoRead(browser, onDeclared) {
 export function pageInfo(browser, onDeclared) {
   const uri = browser.currentURI;
   if (
-    (!uri.schemeIs("http") && !uri.schemeIs("https")) ||
+    (!uri?.schemeIs("http") && !uri?.schemeIs("https")) ||
     !browser.browsingContext?.currentWindowGlobal
   ) {
     return { kind: null };
