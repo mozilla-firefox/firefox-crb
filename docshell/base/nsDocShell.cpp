@@ -1299,6 +1299,30 @@ static Navigation* NavigationOfDocument(Document* aDocument) {
   return inner ? inner->Navigation() : nullptr;
 }
 
+// Returns a copy of the Navigation API entries of aOldDocument, in which
+// aNewEntry replaces the entry that has the same key. The copy always contains
+// aNewEntry, because the new document needs it as its current entry.
+static nsTArray<SessionHistoryInfo> CopyEntriesAndReplace(
+    Document* aOldDocument, const SessionHistoryInfo& aNewEntry) {
+  nsTArray<SessionHistoryInfo> entries;
+  bool replaced = false;
+  if (RefPtr<Navigation> navigation = NavigationOfDocument(aOldDocument)) {
+    nsTArray<RefPtr<NavigationHistoryEntry>> oldEntries;
+    navigation->Entries(oldEntries);
+    for (const auto& entry : oldEntries) {
+      const SessionHistoryInfo* info = entry->SessionHistoryInfo();
+      const bool isReplaced =
+          info->NavigationKey() == aNewEntry.NavigationKey();
+      replaced |= isReplaced;
+      entries.AppendElement(isReplaced ? aNewEntry : *info);
+    }
+  }
+  if (!replaced) {
+    entries.AppendElement(aNewEntry);
+  }
+  return entries;
+}
+
 // https://html.spec.whatwg.org/#navigate-to-a-javascript:-url
 // javascript: URL loads don't go through the parent process, so the loading
 // entry is created here. The Navigation API entries of the new document are
@@ -1333,23 +1357,7 @@ static LoadingSessionHistoryInfo CreateLoadingEntryForJavascriptURL(
       PreviousSessionHistoryInfo::CreateValidatedPreviousEntry(
           aNewDocument, aOldDocument, aActiveEntry);
 
-  // The old document might not have entries, in which case the new entry gets
-  // appended.
-  bool replaced = false;
-  if (RefPtr<Navigation> navigation = NavigationOfDocument(&aOldDocument)) {
-    nsTArray<RefPtr<NavigationHistoryEntry>> oldEntries;
-    navigation->Entries(oldEntries);
-    for (const auto& entry : oldEntries) {
-      const bool isReplaced =
-          entry->SessionHistoryInfo()->NavigationKey() == info.NavigationKey();
-      replaced |= isReplaced;
-      loadingEntry.mContiguousEntries.AppendElement(
-          isReplaced ? info : *entry->SessionHistoryInfo());
-    }
-  }
-  if (!replaced) {
-    loadingEntry.mContiguousEntries.AppendElement(info);
-  }
+  loadingEntry.mContiguousEntries = CopyEntriesAndReplace(&aOldDocument, info);
   return loadingEntry;
 }
 
@@ -7233,7 +7241,26 @@ nsresult nsDocShell::CreateDocumentViewer(const nsACString& aContentType,
         NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
             targetURI, uri, false, false));
     if (sameOrigin) {
-      mLoadingEntry->mInfo.NavigationKey() = mActiveEntry->NavigationKey();
+      // The new document gets its navigation.entries() and
+      // navigation.activation from mLoadingEntry, which was filled when the
+      // load started. Update it if the old document called history.pushState()
+      // or replaceState() after that. Per spec, the load replaces the entry
+      // that is active when the load finishes.
+      if (mLoadingEntry->mPreviousEntry &&
+          mLoadingEntry->mPreviousEntry->mSameOriginSessionHistoryInfo) {
+        // This becomes navigation.activation.from.
+        mLoadingEntry->mPreviousEntry =
+            Some(PreviousSessionHistoryInfo(*mActiveEntry));
+      }
+      if (mLoadingEntry->mInfo.NavigationKey() !=
+          mActiveEntry->NavigationKey()) {
+        // The old document called pushState(), which made a new active entry.
+        mLoadingEntry->mInfo.NavigationKey() = mActiveEntry->NavigationKey();
+        Document* oldDocument =
+            mDocumentViewer ? mDocumentViewer->GetDocument() : nullptr;
+        mLoadingEntry->mContiguousEntries =
+            CopyEntriesAndReplace(oldDocument, mLoadingEntry->mInfo);
+      }
     }
   }
 

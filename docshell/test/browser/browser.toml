@@ -327,6 +327,9 @@ fail-if = [
   "a11y_checks", # Bug 2102258 about:networking sidebar sections are not accessible
 ]
 
+["browser_navigation_api_replace_then_pushState.js"]
+support-files = ["file_navigation_api_slow_coop.sjs"]
+
 ["browser_onbeforeunload_frame.js"]
 support-files = ["head_browser_onbeforeunload.js"]
 

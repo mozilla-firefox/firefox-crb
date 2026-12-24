@@ -1031,6 +1031,31 @@ void CanonicalBrowsingContext::MaybeReuseNavigationKeyFromActiveEntry(
   aEntry->SetNavigationKey(mActiveEntry->Info().NavigationKey());
 }
 
+void CanonicalBrowsingContext::UpdateLoadingInfoForReplace(
+    LoadingSessionHistoryInfo& aInfo) {
+  if (!Navigation::IsAPIEnabled() || !mActiveEntry ||
+      aInfo.mTriggeringNavigationType != Some(NavigationType::Replace)) {
+    return;
+  }
+
+  for (const auto& loading : mLoadingEntries) {
+    if (loading.mLoadId != aInfo.mLoadId) {
+      continue;
+    }
+    RefPtr<SessionHistoryEntry> entry = loading.mEntry;
+    MaybeReuseNavigationKeyFromActiveEntry(entry);
+    aInfo.mInfo.NavigationKey() = entry->Info().NavigationKey();
+    if (aInfo.mPreviousEntry &&
+        aInfo.mPreviousEntry->mSameOriginSessionHistoryInfo) {
+      aInfo.mPreviousEntry =
+          Some(PreviousSessionHistoryInfo(mActiveEntry->Info()));
+    }
+    aInfo.mContiguousEntries.Clear();
+    GetContiguousEntriesForLoad(aInfo, entry);
+    return;
+  }
+}
+
 using PrintPromise = CanonicalBrowsingContext::PrintPromise;
 // Clients must call StaticCloneForPrintingCreated or
 // NoStaticCloneForPrintingWillBeCreated before the underlying promise can
@@ -1411,6 +1436,15 @@ void CanonicalBrowsingContext::SessionHistoryCommit(
               ("SessionHistoryCommit called with mActiveEntry=%p, "
                "newActiveEntry=%p, ",
                mActiveEntry.get(), newActiveEntry.get()));
+
+      // The active entry can be different from when the load started. Update
+      // the key here too, to match what nsDocShell::CreateDocumentViewer does
+      // in the child process.
+      if (!loadFromSessionHistory &&
+          LOAD_TYPE_HAS_FLAGS(aLoadType,
+                              nsIWebNavigation::LOAD_FLAGS_REPLACE_HISTORY)) {
+        MaybeReuseNavigationKeyFromActiveEntry(newActiveEntry);
+      }
 
       bool addEntry = ShouldUpdateSessionHistory(aLoadType);
       if (IsTop()) {
