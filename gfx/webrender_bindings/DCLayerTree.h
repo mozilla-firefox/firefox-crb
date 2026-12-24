@@ -159,7 +159,8 @@ class DCLayerTree {
   void CompositorBeginFrame();
   void CompositorEndFrame();
   void CreateSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
-                              bool aIsOpaque, bool aNeedsSyncDcompCommit);
+                              bool aIsOpaque, bool aNeedsSyncDcompCommit,
+                              bool aUseScRGB);
   void ResizeSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize);
   void CreateExternalSurface(wr::NativeSurfaceId aId, bool aIsOpaque);
   void DestroySurface(NativeSurfaceId aId);
@@ -180,6 +181,7 @@ class DCLayerTree {
 
   gl::GLContext* GetGLContext() const { return mGL; }
   EGLConfig GetEGLConfig() const { return mEGLConfig; }
+  bool SupportsScRGBSwapChain();
   ID3D11Device* GetDevice() const { return mDevice; }
   ID3D11DeviceContext* GetDeviceContext() const { return mCtx; }
   IDCompositionDevice2* GetCompositionDevice() const {
@@ -237,6 +239,7 @@ class DCLayerTree {
 
   RefPtr<gl::GLContext> mGL;
   EGLConfig mEGLConfig;
+  Maybe<bool> mSupportsScRGBSwapChain;
 
   RefPtr<ID3D11Device> mDevice;
   RefPtr<ID3D11DeviceContext> mCtx;
@@ -461,7 +464,7 @@ class DCLayerDCompositionTexture : public DCLayerSurface {
 class DCSwapChain : public DCLayerSurface {
  public:
   DCSwapChain(wr::DeviceIntSize aSize, bool aIsOpaque,
-              DCLayerTree* aDCLayerTree);
+              DCLayerTree* aDCLayerTree, bool aUseScRGB = false);
   virtual ~DCSwapChain();
 
   bool Initialize() override;
@@ -478,6 +481,7 @@ class DCSwapChain : public DCLayerSurface {
 
  private:
   wr::DeviceIntSize mSize;
+  const bool mUseScRGB;
   RefPtr<IDXGISwapChain1> mSwapChain;
   EGLSurface mEGLSurface;
   bool mFirstPresent = true;

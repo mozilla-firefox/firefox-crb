@@ -306,7 +306,8 @@ void RenderCompositorLayerNative::CreateExternalSurface(wr::NativeSurfaceId aId,
 
 void RenderCompositorLayerNative::CreateSwapChainSurface(
     wr::NativeSurfaceId aId, wr::DeviceIntSize aSize, bool aIsOpaque,
-    bool aNeedsSyncDcompCommit) {
+    bool aNeedsSyncDcompCommit, bool aUseScRGB) {
+  MOZ_ASSERT(!aUseScRGB);
   MOZ_RELEASE_ASSERT(mSurfaces.find(aId) == mSurfaces.end());
 
   Surface surface{aSize, aIsOpaque};

@@ -209,9 +209,15 @@ uniform bool u_mali_workaround_dummy;
 // Shared shader uniforms
 //======================================================================================
 #ifdef WR_FEATURE_TEXTURE_2D
+#ifdef WR_HIGH_PRECISION_COLOR_SAMPLERS
+uniform highp sampler2D sColor0;
+uniform highp sampler2D sColor1;
+uniform highp sampler2D sColor2;
+#else
 uniform sampler2D sColor0;
 uniform sampler2D sColor1;
 uniform sampler2D sColor2;
+#endif
 #elif defined WR_FEATURE_TEXTURE_RECT
 uniform sampler2DRect sColor0;
 uniform sampler2DRect sColor1;

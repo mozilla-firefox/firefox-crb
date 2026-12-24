@@ -90,10 +90,11 @@ void wr_compositor_create_swapchain_surface(void* aCompositor,
                                             wr::NativeSurfaceId aId,
                                             wr::DeviceIntSize aSize,
                                             bool aIsOpaque,
-                                            bool aNeedsSyncDcompCommit) {
+                                            bool aNeedsSyncDcompCommit,
+                                            bool aUseScRGB) {
   RenderCompositor* compositor = static_cast<RenderCompositor*>(aCompositor);
   compositor->CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                     aNeedsSyncDcompCommit);
+                                     aNeedsSyncDcompCommit, aUseScRGB);
 }
 
 void wr_compositor_resize_swapchain(void* aCompositor, wr::NativeSurfaceId aId,

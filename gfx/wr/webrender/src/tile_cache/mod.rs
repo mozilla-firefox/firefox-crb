@@ -2680,7 +2680,13 @@ impl TileCacheInstance {
                 let prim_data = &dl_stores.yuv_images[handle];
 
                 let mut promotion_result: Result<CompositorSurfaceKind, SurfacePromotionFailure> = Ok(CompositorSurfaceKind::Blit);
-                if prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) {
+                // Exercise WebRender composition for non-protected HDR10 video,
+                // including when it would otherwise qualify for an external visual.
+                let composite_hdr10 = frame_context.config.hdr10_video_compositing &&
+                    prim_data.common.flags.contains(PrimitiveFlags::HDR10_VIDEO);
+                if !composite_hdr10 &&
+                    prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE)
+                {
                     // Note if this is one of the YuvImages we were considering for
                     // surface promotion. We only care for primitives that were added
                     // to us, indicated by is_root_tile_cache. Those are the only ones
@@ -2823,7 +2829,11 @@ impl TileCacheInstance {
                         return DrawState::Culled;
                     }
 
-                    profile.inc(profiler::COMPOSITOR_SURFACE_UNDERLAYS);
+                    if kind == CompositorSurfaceKind::Underlay {
+                        profile.inc(profiler::COMPOSITOR_SURFACE_UNDERLAYS);
+                    } else if composite_hdr10 {
+                        profile.inc(profiler::COMPOSITOR_SURFACE_BLITS);
+                    }
                 } else {
                     // In Err case, we handle as a blit, and proceed.
                     self.report_promotion_failure(promotion_result, pic_coverage_rect, false);

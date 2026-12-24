@@ -250,7 +250,7 @@ pub struct CompositeInstance {
     color: PremultipliedColorF,
 
     // Packed into a single vec4 (aParams)
-    _padding: f32,
+    resolve_scrgb: f32,
     color_space_or_uv_type: f32, // YuvColorSpace for YUV;
                                  // UV coordinate space for RGB
     yuv_format: f32,            // YuvFormat
@@ -283,7 +283,7 @@ impl CompositeInstance {
             rect,
             clip_rect,
             color,
-            _padding: 0.0,
+            resolve_scrgb: 0.0,
             color_space_or_uv_type: pack_as_float(UV_TYPE_NORMALIZED),
             yuv_format: 0.0,
             yuv_channel_bit_depth: 0.0,
@@ -292,6 +292,12 @@ impl CompositeInstance {
             rounded_clip_rect,
             rounded_clip_radii,
         }
+    }
+
+    pub fn new_hdr_resolve(rect: DeviceRect, use_scrgb: bool) -> Self {
+        let mut instance = Self::new(rect, rect, PremultipliedColorF::WHITE, (false, false), None);
+        instance.resolve_scrgb = if use_scrgb { 1.0 } else { 0.0 };
+        instance
     }
 
     pub fn new_rgb(
@@ -313,7 +319,7 @@ impl CompositeInstance {
             rect,
             clip_rect,
             color,
-            _padding: 0.0,
+            resolve_scrgb: 0.0,
             color_space_or_uv_type: pack_as_float(uv_type),
             yuv_format: 0.0,
             yuv_channel_bit_depth: 0.0,
@@ -341,7 +347,7 @@ impl CompositeInstance {
             rect,
             clip_rect,
             color: PremultipliedColorF::WHITE,
-            _padding: 0.0,
+            resolve_scrgb: 0.0,
             color_space_or_uv_type: pack_as_float(yuv_color_space as u32),
             yuv_format: pack_as_float(yuv_format as u32),
             yuv_channel_bit_depth: pack_as_float(yuv_channel_bit_depth),

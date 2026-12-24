@@ -411,6 +411,7 @@ impl RenderTaskGraphBuilder {
         gpu_buffers: &mut GpuBufferBuilder,
         deferred_resolves: &mut FrameVec<DeferredResolve>,
         max_shared_surface_size: i32,
+        use_extended_color_targets: bool,
         memory: &FrameMemory,
     ) -> RenderTaskGraph {
         // Copy the render tasks over to the immutable graph output
@@ -605,6 +606,7 @@ impl RenderTaskGraphBuilder {
                             }
 
                             let format = match kind {
+                                RenderTargetKind::Color if use_extended_color_targets => ImageFormat::RGBAF16,
                                 RenderTargetKind::Color => ImageFormat::RGBA8,
                                 RenderTargetKind::Alpha => ImageFormat::R8,
                             };
@@ -1271,7 +1273,7 @@ impl RenderTaskGraphBuilder {
             i32: GpuBufferBuilderI::new(&frame_memory, 0, FrameId::first()),
             edges: PathEdgeBufferBuilder::new(&frame_memory, 0),
         };
-        let g = self.end_frame(&mut rc, &mut gpu_buffers, &mut frame_memory.new_vec(), 2048, &frame_memory);
+        let g = self.end_frame(&mut rc, &mut gpu_buffers, &mut frame_memory.new_vec(), 2048, false, &frame_memory);
         g.print();
 
         assert_eq!(g.passes.len(), pass_count);

@@ -1917,6 +1917,11 @@ fn prepare_tiled_picture_surface(
 
                             frame_state.resource_cache.picture_textures.update(
                                 tile_cache.current_tile_size,
+                                if frame_context.fb_config.hdr10_video_compositing {
+                                    api::ImageFormat::RGBAF16
+                                } else {
+                                    api::ImageFormat::RGBA8
+                                },
                                 handle,
                                 &mut frame_state.resource_cache.texture_cache.next_id,
                                 &mut frame_state.resource_cache.texture_cache.pending_updates,

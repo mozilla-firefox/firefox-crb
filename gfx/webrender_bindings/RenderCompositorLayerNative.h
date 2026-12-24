@@ -70,7 +70,8 @@ class RenderCompositorLayerNative : public RenderCompositor {
   void DestroySurface(NativeSurfaceId aId) override;
   void CreateSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
                               bool aIsOpaque,
-                              bool aNeedsSyncDcompCommit) override;
+                              bool aNeedsSyncDcompCommit,
+                              bool aUseScRGB) override;
   void ResizeSwapChainSurface(wr::NativeSurfaceId aId,
                               wr::DeviceIntSize aSize) override;
   void AttachExternalImage(wr::NativeSurfaceId aId,
