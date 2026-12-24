@@ -1,0 +1,55 @@
+<!doctype html>
+<title>history.pushState() in another frame during the navigate event of an iframe traversal that is not intercepted</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#apply-the-history-step">
+<link rel="help" href="https://github.com/whatwg/html/issues/12961">
+<meta name="variant" content="?sibling-same-document">
+<meta name="variant" content="?sibling-cross-document">
+<meta name="variant" content="?top-same-document">
+<meta name="variant" content="?top-cross-document">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<iframe id="i" src="/common/blank.html"></iframe>
+<iframe id="sibling" src="/common/blank.html"></iframe>
+<script>
+promise_test(async t => {
+  await new Promise(resolve =>
+    window.addEventListener("load", () => t.step_timeout(resolve, 0), { once: true }));
+
+  const separator = location.search.endsWith("cross-document") ? "?" : "#";
+  const otherWindow = location.search.startsWith("?top") ? window : sibling.contentWindow;
+  const iframeWindow = i.contentWindow;
+  const isAt = name => iframeWindow.location.href.endsWith(separator + name) &&
+                       iframeWindow.document.readyState === "complete" &&
+                       iframeWindow.navigation.currentEntry.url === iframeWindow.location.href;
+
+  for (const name of ["a", "b"]) {
+    iframeWindow.location.href = "/common/blank.html" + separator + name;
+    await t.step_wait(() => isAt(name), `The iframe moves to ${name}`);
+    // Navigations before the load event completes replace the current entry.
+    await new Promise(resolve => t.step_timeout(resolve, 0));
+  }
+  const bKey = iframeWindow.navigation.currentEntry.key;
+  iframeWindow.history.back();
+  await t.step_wait(() => isAt("a"), "The iframe moves back to a");
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+
+  iframeWindow.navigation.addEventListener("navigate", () => {
+    otherWindow.history.pushState(null, "", "#pushed");
+  }, { once: true });
+  iframeWindow.history.forward();
+  await t.step_wait(() => isAt("b"), "The iframe moves to b");
+  assert_equals(otherWindow.location.hash, "#pushed");
+  assert_equals(iframeWindow.navigation.currentEntry.key, bKey);
+  assert_equals(iframeWindow.navigation.entries().at(-1), iframeWindow.navigation.currentEntry);
+
+  iframeWindow.history.replaceState(null, "", "#replaced");
+  assert_equals(iframeWindow.navigation.currentEntry.key, bKey);
+
+  history.back();
+  await t.step_wait(() => otherWindow.location.hash === "", "The other frame moves back");
+  iframeWindow.history.pushState(null, "", "#new");
+  assert_equals(iframeWindow.navigation.currentEntry.url, iframeWindow.location.href);
+}, "The traversal in the iframe commits, and session history stays usable");
+</script>
+</body>
