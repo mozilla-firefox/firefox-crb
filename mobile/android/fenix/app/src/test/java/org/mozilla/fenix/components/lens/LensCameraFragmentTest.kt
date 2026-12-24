@@ -33,6 +33,9 @@ import android.view.WindowManager
 import android.view.WindowMetrics
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.QRCodeWriter
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -1102,6 +1105,46 @@ class LensCameraFragmentTest {
     }
 
     @Test
+    fun `GIVEN cameraMode is QR AND acquireLatestImage throws IllegalStateException WHEN qrImageAvailableListener fires THEN it does not throw and qrInFlight is reset`() {
+        val fragment = LensCameraFragment()
+        fragment.cameraMode.value = CameraMode.QR
+        val mockReader: ImageReader = mockk()
+        every { mockReader.acquireLatestImage() } throws IllegalStateException("Image is already closed")
+
+        fragment.qrImageAvailableListener.onImageAvailable(mockReader)
+
+        assertFalse(fragment.qrInFlight.get())
+    }
+
+    @Test
+    fun `GIVEN a closed frame followed by a valid QR frame WHEN qrImageAvailableListener fires twice THEN the analyzer recovers and the second result is handled`() {
+        val fragment = LensCameraFragment()
+        fragment.qrAnalyzer = QrAnalyzer()
+        fragment.cameraMode.value = CameraMode.QR
+
+        val closedPlane: Image.Plane = mockk()
+        every { closedPlane.buffer } throws IllegalStateException("Image is already closed")
+        val closedImage: Image = mockk(relaxed = true)
+        every { closedImage.planes } returns arrayOf(closedPlane)
+        every { closedImage.close() } just Runs
+
+        val nextImage = mockQrYuvImage("https://example.com")
+        val mockReader: ImageReader = mockk()
+        every { mockReader.acquireLatestImage() } returnsMany listOf(closedImage, nextImage)
+
+        fragment.qrImageAvailableListener.onImageAvailable(mockReader)
+        assertFalse(fragment.qrInFlight.get())
+
+        fragment.qrImageAvailableListener.onImageAvailable(mockReader)
+        ShadowLooper.idleMainLooper()
+
+        verify { closedImage.close() }
+        verify { nextImage.close() }
+        assertTrue(fragment.qrResultSent)
+        assertFalse(fragment.qrInFlight.get())
+    }
+
+    @Test
     fun `GIVEN cameraMode is QR AND qrInFlight is already true WHEN qrImageAvailableListener fires THEN the frame is not acquired`() {
         val fragment = LensCameraFragment()
         fragment.cameraMode.value = CameraMode.QR
@@ -1464,5 +1507,25 @@ class LensCameraFragmentTest {
 
         assertTrue(bundle.getBoolean(LensCameraFragment.RESULT_QR_GALLERY_REQUEST))
         assertFalse(bundle.getBoolean(LensCameraFragment.RESULT_GALLERY_REQUEST))
+    }
+
+    private fun mockQrYuvImage(payload: String, size: Int = 200): Image {
+        val matrix: BitMatrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, size, size)
+        val data =
+            ByteArray(size * size) { index ->
+                val x = index % size
+                val y = index / size
+                if (matrix[x, y]) 0.toByte() else 255.toByte()
+            }
+        val plane: Image.Plane = mockk()
+        every { plane.buffer } returns ByteBuffer.wrap(data)
+        every { plane.rowStride } returns size
+        every { plane.pixelStride } returns 1
+        val image: Image = mockk()
+        every { image.planes } returns arrayOf(plane)
+        every { image.width } returns size
+        every { image.height } returns size
+        every { image.close() } just Runs
+        return image
     }
 }

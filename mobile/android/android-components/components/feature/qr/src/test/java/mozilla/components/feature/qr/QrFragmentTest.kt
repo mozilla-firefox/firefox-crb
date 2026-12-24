@@ -579,6 +579,24 @@ class QrFragmentTest {
     }
 
     @Test
+    fun `GIVEN a frame whose plane buffer throws IllegalStateException WHEN the image listener runs THEN the image is closed and the scanner is ready to scan`() {
+        val qrFragment = QrFragment.newInstance(mock<QrFragment.OnScanCompleteListener>())
+        QrFragment.qrState = QrFragment.STATE_FIND_QRCODE
+
+        val plane: Image.Plane = mock()
+        whenever(plane.buffer).thenThrow(IllegalStateException("Image is already closed"))
+        val image: Image = mock()
+        whenever(image.planes).thenReturn(arrayOf(plane))
+        val reader: ImageReader = mock()
+        whenever(reader.acquireNextImage()).thenReturn(image)
+
+        qrFragment.imageAvailableListener.onImageAvailable(reader)
+
+        verify(image).close()
+        assertEquals(QrFragment.STATE_FIND_QRCODE, QrFragment.qrState)
+    }
+
+    @Test
     fun `uses square preview of optimal size`() {
         val scanCompleteListener = mock<QrFragment.OnScanCompleteListener>()
         val qrFragment = spy(QrFragment.newInstance(scanCompleteListener))
