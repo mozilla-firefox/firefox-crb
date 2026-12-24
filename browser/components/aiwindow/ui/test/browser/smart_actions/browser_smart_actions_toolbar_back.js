@@ -8,6 +8,7 @@ const SEARCH_URL = "https://example.org/aiwindow-test-serp/?q=chili";
 
 describe("Smart actions toolbar back to results", () => {
   const page = useFeaturesWindow();
+  useTelemetry();
 
   afterEach(async () => {
     await loadInTab(page.tab, "about:blank");
@@ -69,6 +70,11 @@ describe("Smart actions toolbar back to results", () => {
     clickAction(page.win, "smart-actions-back-to-results");
 
     await back;
+    Assert.equal(
+      recorded("actionsToolbarClick").at(-1).pages_back,
+      "2",
+      "Counts the page and its anchor as one page back"
+    );
   });
 
   it("goes back to the search results the page came from", async () => {
