@@ -386,6 +386,12 @@ class D3D11DXVA2Manager : public DXVA2Manager {
     return mZeroCopyUsageInfo->SupportsZeroCopyNV12Texture();
   }
 
+  bool SupportsZeroCopyP010Texture() override {
+    return StaticPrefs::media_wmf_zero_copy_p010_textures_AtStartup() &&
+           SupportsZeroCopyNV12Texture() &&
+           DeviceManagerDx::Get()->CanUseP010();
+  }
+
   bool CanUseOneMoreZeroCopyNV12Texture() const override {
     return mZeroCopyUsageInfo->GetRefCount() < kMaxVideoFrameUsageCount;
   }

@@ -260,13 +260,12 @@ MediaResult WMFVideoMFTManager::InitInternal() {
       }
     }
 
-    // TODO(https://bugzilla.mozilla.org/show_bug.cgi?id=2008886)
-    // The zero-copy implementation doesn't support P010 for HDR video yet, only
-    // NV12 - change this when it is implemented.
     if (gfx::gfxVars::HwDecodedVideoZeroCopy() && mKnowsCompositor &&
         mKnowsCompositor->UsingHardwareWebRender() && mDXVA2Manager &&
         mDXVA2Manager->SupportsZeroCopyNV12Texture() &&
-        mColorDepth == gfx::ColorDepth::COLOR_8 && !IsHDR()) {
+        ((mColorDepth == gfx::ColorDepth::COLOR_8 && !IsHDR()) ||
+         (mColorDepth == gfx::ColorDepth::COLOR_10 &&
+          mDXVA2Manager->SupportsZeroCopyP010Texture()))) {
       mZeroCopyNV12Texture = true;
       const int kOutputBufferSize = 10;
 
