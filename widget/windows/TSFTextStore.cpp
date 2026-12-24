@@ -1875,12 +1875,12 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
 
   mWaitingQueryLayout = false;
 
-  if (mDestroyed ||
+  if (mDestroyed || NS_WARN_IF(!mDispatcher) ||
       (mContentForTSF.isSome() && mContentForTSF->IsLayoutChanged())) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStore::GetACPFromPoint() returned "
-             "TS_E_NOLAYOUT",
-             this));
+    MOZ_LOG_FMT(gIMELog, LogLevel::Warning,
+                "{}   TSFTextStore::GetACPFromPoint() returned "
+                "TS_E_NOLAYOUT",
+                static_cast<void*>(this));
     mHasReturnedNoLayoutError = true;
     return TS_E_NOLAYOUT;
   }
@@ -1891,39 +1891,36 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
 
   // NOTE: Don't check if the point is in the widget since the point can be
   //       outside of the widget if focused editor is in a XUL <panel>.
-
-  WidgetQueryContentEvent queryCharAtPointEvent(true, eQueryCharacterAtPoint,
-                                                mWidget);
-  mWidget->InitEvent(queryCharAtPointEvent, &ourPt);
-
   // FYI: WidgetQueryContentEvent may cause flushing pending layout and it
   //      may cause focus change or something.
-  RefPtr<TSFTextStore> kungFuDeathGrip(this);
-  DispatchEvent(queryCharAtPointEvent);
-  if (!mWidget || mWidget->Destroyed()) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStore::GetACPFromPoint() FAILED due to "
-             "mWidget was destroyed during eQueryCharacterAtPoint",
-             this));
+  const RefPtr<TSFTextStore> kungFuDeathGrip(this);
+  const OwningNonNull<TextEventDispatcher> dispatcher = *mDispatcher;
+  const Maybe<QueryContentResult> charAtPointResult =
+      dispatcher->QueryCharacterAtPoint(ourPt);
+  if (NS_WARN_IF(!mWidget) || NS_WARN_IF(mWidget->Destroyed())) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStore::GetACPFromPoint() FAILED due to "
+                "mWidget was destroyed during a "
+                "TextEventDispatcher::QueryCharacterAtPoint() call",
+                static_cast<void*>(this));
     return E_FAIL;
   }
 
-  MOZ_LOG(gIMELog, LogLevel::Debug,
-          ("0x%p   TSFTextStore::GetACPFromPoint(), queryCharAtPointEvent={ "
-           "mReply=%s }",
-           this, ToString(queryCharAtPointEvent.mReply).c_str()));
+  MOZ_LOG_FMT(gIMELog, LogLevel::Debug,
+              "{}   TSFTextStore::GetACPFromPoint(), characterAtPointResult={}",
+              static_cast<void*>(this), charAtPointResult);
 
-  if (NS_WARN_IF(queryCharAtPointEvent.Failed())) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStore::GetACPFromPoint() FAILED due to "
-             "eQueryCharacterAtPoint failure",
-             this));
+  if (NS_WARN_IF(charAtPointResult.isNothing())) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStore::GetACPFromPoint() FAILED due to "
+                "TextEventDispatcher::QueryCharacterAtPoint() failure",
+                static_cast<void*>(this));
     return E_FAIL;
   }
 
   // If dwFlags isn't set and the point isn't in any character's bounding box,
   // we should return TS_E_INVALIDPOINT.
-  if (!(dwFlags & GXFPF_NEAREST) && queryCharAtPointEvent.DidNotFindChar()) {
+  if (!(dwFlags & GXFPF_NEAREST) && charAtPointResult->DidNotFindChar()) {
     MOZ_LOG(gIMELog, LogLevel::Error,
             ("0x%p   TSFTextStore::GetACPFromPoint() FAILED due to the "
              "point contained by no bounding box",
@@ -1933,7 +1930,7 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
 
   // Although, we're not sure if mTentativeCaretOffset becomes NOT_FOUND,
   // let's assume that there is no content in such case.
-  NS_WARNING_ASSERTION(queryCharAtPointEvent.DidNotFindTentativeCaretOffset(),
+  NS_WARNING_ASSERTION(charAtPointResult->DidNotFindTentativeCaretOffset(),
                        "Tentative caret offset was not found");
 
   uint32_t offset;
@@ -1941,11 +1938,11 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
   // If dwFlags includes GXFPF_ROUND_NEAREST, we should return tentative
   // caret offset (MSDN calls it "range position").
   if (dwFlags & GXFPF_ROUND_NEAREST) {
-    offset = queryCharAtPointEvent.mReply->mTentativeCaretOffset.valueOr(0);
-  } else if (queryCharAtPointEvent.FoundChar()) {
+    offset = charAtPointResult->mTentativeCaretOffset.valueOr(0);
+  } else if (charAtPointResult->FoundChar()) {
     // Otherwise, we should return character offset whose bounding box contains
     // the point.
-    offset = queryCharAtPointEvent.mReply->StartOffset();
+    offset = charAtPointResult->StartOffset();
   } else {
     // If the point isn't in any character's bounding box but we need to return
     // the nearest character from the point, we should *guess* the character
@@ -1956,16 +1953,16 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
     //     expensive.
 
     // So, use tentative offset for now.
-    offset = queryCharAtPointEvent.mReply->mTentativeCaretOffset.valueOr(0);
+    offset = charAtPointResult->mTentativeCaretOffset.valueOr(0);
 
     // However, if it's after the last character, we need to decrement the
     // offset.
     Maybe<Content>& contentForTSF = ContentForTSF();
-    if (contentForTSF.isNothing()) {
-      MOZ_LOG(gIMELog, LogLevel::Error,
-              ("0x%p   TSFTextStore::GetACPFromPoint() FAILED due to "
-               "ContentForTSF() failure",
-               this));
+    if (contentForTSF.isNothing()) [[unlikely]] {
+      MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                  "{}   TSFTextStore::GetACPFromPoint() FAILED due to "
+                  "ContentForTSF() failure",
+                  static_cast<void*>(this));
       return E_FAIL;
     }
     if (contentForTSF->TextRef().Length() <= offset) {
@@ -1975,18 +1972,18 @@ STDMETHODIMP TSFTextStore::GetACPFromPoint(TsViewCookie vcView, const POINT* pt,
     }
   }
 
-  if (NS_WARN_IF(offset > LONG_MAX)) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStore::GetACPFromPoint() FAILED due to out of "
-             "range of the result",
-             this));
+  if (NS_WARN_IF(offset > LONG_MAX)) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStore::GetACPFromPoint() FAILED due to out of "
+                "range of the result",
+                static_cast<void*>(this));
     return TS_E_INVALIDPOINT;
   }
 
   *pacp = static_cast<LONG>(offset);
-  MOZ_LOG(gIMELog, LogLevel::Info,
-          ("0x%p   TSFTextStore::GetACPFromPoint() succeeded: *pacp=%ld", this,
-           *pacp));
+  MOZ_LOG_FMT(gIMELog, LogLevel::Info,
+              "{}   TSFTextStore::GetACPFromPoint() succeeded: *pacp={}",
+              static_cast<void*>(this), *pacp);
   return S_OK;
 }
 

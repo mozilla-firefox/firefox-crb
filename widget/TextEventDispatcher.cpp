@@ -1435,6 +1435,29 @@ Maybe<QueryContentResult> TextEventDispatcher::QueryEditorRect(
   return std::move(queryEvent.mReply);
 }
 
+Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
+    const LayoutDeviceIntPoint& aPoint) const {
+  return QueryCharacterAtPoint(aPoint, QueryContentOptions());
+}
+
+Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
+    const LayoutDeviceIntPoint& aPoint,
+    const QueryContentOptions& aOptions) const {
+  if (NS_WARN_IF(!mWidget)) [[unlikely]] {
+    return Nothing{};
+  }
+  WidgetQueryContentEvent queryEvent(true, eQueryCharacterAtPoint, mWidget);
+  queryEvent.mRefPoint = aPoint;
+  queryEvent.Init(aOptions);
+  // FYI: mWidget is grabbed by queryEvent so that it's safe to call
+  // DispatchEvent without a local strong pointer.
+  mWidget->DispatchEvent(&queryEvent);
+  if (queryEvent.Failed()) [[unlikely]] {
+    return Nothing{};
+  }
+  return std::move(queryEvent.mReply);
+}
+
 /******************************************************************************
  * TextEventDispatcher::PendingComposition
  *****************************************************************************/

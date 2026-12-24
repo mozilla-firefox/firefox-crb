@@ -558,6 +558,18 @@ class TextEventDispatcher final {
   Maybe<QueryContentResult> QueryEditorRect(const QueryContentOptions&) const;
 
   /**
+   * Return eQueryCharacterAtPoint event result.
+   */
+  Maybe<QueryContentResult> QueryCharacterAtPoint(
+      const LayoutDeviceIntPoint&) const;
+
+  /**
+   * Return eQueryCharacterAtPoint event result.
+   */
+  Maybe<QueryContentResult> QueryCharacterAtPoint(
+      const LayoutDeviceIntPoint&, const QueryContentOptions&) const;
+
+  /**
    * Return true if this is under some batching requests.
    */
   [[nodiscard]] bool IsBatching() const { return !!mBatching; }
