@@ -8,6 +8,7 @@
 
 import {
   html,
+  keyed,
   nothing,
   styleMap,
 } from "chrome://global/content/vendor/lit.all.mjs";
@@ -21,6 +22,10 @@ const DEFAULT_CSS =
 // Polling cadence for re-evaluating the message's declarative `content.states`
 // targeting while the message is visible.
 const POLL_INTERVAL_MS = 3000;
+
+// Upper bound on how long a message with `content.states` stays hidden waiting
+// for its first state evaluation before falling back to its base content.
+const INITIAL_STATE_TIMEOUT_MS = 1000;
 
 // Action types that, when present on a button's `action`, are dispatched
 // directly into New Tab's Redux store via the injected `dispatch` instead
@@ -60,11 +65,20 @@ export default class ASRouterNewTabMessage extends MozLitElement {
      * view, when the tab becomes visible, and on a recurring poll.
      */
     _matchedContent: { state: true },
+
+    /**
+     * Internal reactive state that is true while a message with
+     * `content.states` is waiting on its first state evaluation, during which
+     * the message is hidden.
+     */
+    _awaitingInitialState: { state: true },
   };
 
   #pollTimer = null;
   #onVisibilityChange = null;
   #reachedFinalState = false;
+  #initialStateTimer = null;
+  #initialStateResolved = false;
 
   connectedCallback() {
     super.connectedCallback();
@@ -78,18 +92,27 @@ export default class ASRouterNewTabMessage extends MozLitElement {
       this.#onVisibilityChange
     );
     this.#startPolling();
+
+    if (!this.#initialStateResolved) {
+      this._awaitingInitialState = true;
+      this.#initialStateTimer = globalThis.setTimeout(
+        () => this.#resolveInitialState(),
+        INITIAL_STATE_TIMEOUT_MS
+      );
+      this.#evaluateStates({ initial: true });
+    }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.#teardownTriggers();
+    this.#clearInitialStateTimer();
   }
 
   /**
    * isIntersecting is set by the newtab MessageWrapper after its
-   * IntersectionObserver fires, which can land after connectedCallback, so
-   * evaluating here - rather than eagerly in connectedCallback - makes the
-   * first evaluation deterministic instead of racing that prop.
+   * IntersectionObserver fires, so this re-evaluates once the message has
+   * scrolled into view. The first evaluation runs from connectedCallback.
    *
    * @param {Map} changedProperties
    */
@@ -134,8 +157,12 @@ export default class ASRouterNewTabMessage extends MozLitElement {
    * Skipped until the message has scrolled into view, while the tab is
    * backgrounded, and once a `final` state has been reached. The result is
    * applied asynchronously via setMatchedState().
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.initial] - Whether this is the first evaluation,
+   *   which skips the visibility checks.
    */
-  #evaluateStates() {
+  #evaluateStates({ initial = false } = {}) {
     if (this.#reachedFinalState) {
       return;
     }
@@ -144,8 +171,8 @@ export default class ASRouterNewTabMessage extends MozLitElement {
       return;
     }
     if (
-      this.ownerDocument.visibilityState !== "visible" ||
-      !this.isIntersecting
+      !initial &&
+      (this.ownerDocument.visibilityState !== "visible" || !this.isIntersecting)
     ) {
       return;
     }
@@ -172,6 +199,7 @@ export default class ASRouterNewTabMessage extends MozLitElement {
     const states = this.messageData?.content?.states ?? [];
     const matched = index >= 0 ? states[index] : null;
     this._matchedContent = matched?.content ?? null;
+    this.#resolveInitialState();
     // A state can opt out of all further re-evaluation once reached (e.g. a
     // terminal "completed" state), so a finished message stops polling and
     // stops reacting to visibility changes rather than being able to bounce
@@ -179,6 +207,36 @@ export default class ASRouterNewTabMessage extends MozLitElement {
     if (matched?.final) {
       this.#reachedFinalState = true;
       this.#teardownTriggers();
+    }
+  }
+
+  /**
+   * Called by ASRouterNewTabMessageChild, before the first evaluation returns,
+   * with the index of the `content.states` entry that last matched for these
+   * targetings (or -1 for none). Unlike setMatchedState(), a `final` state
+   * doesn't stop re-evaluation.
+   *
+   * @param {number} index
+   */
+  setRememberedState(index) {
+    if (this.#initialStateResolved) {
+      return;
+    }
+    const states = this.messageData?.content?.states ?? [];
+    this._matchedContent = (index >= 0 ? states[index] : null)?.content ?? null;
+    this.#resolveInitialState();
+  }
+
+  #resolveInitialState() {
+    this.#initialStateResolved = true;
+    this._awaitingInitialState = false;
+    this.#clearInitialStateTimer();
+  }
+
+  #clearInitialStateTimer() {
+    if (this.#initialStateTimer) {
+      globalThis.clearTimeout(this.#initialStateTimer);
+      this.#initialStateTimer = null;
     }
   }
 
@@ -444,10 +502,15 @@ export default class ASRouterNewTabMessage extends MozLitElement {
     if (!primaryButton && !secondaryButton) {
       return nothing;
     }
-    return html`<moz-button-group class="button-group">
-      ${this.#renderPrimaryButtonContent(primaryButton)}
-      ${this.#renderSecondaryButton(secondaryButton)}
-    </moz-button-group>`;
+    // moz-button-group moves primary buttons in its light DOM, which Lit can't
+    // track, so rebuild the group when the matched state changes.
+    return keyed(
+      this._matchedContent,
+      html`<moz-button-group class="button-group">
+        ${this.#renderPrimaryButtonContent(primaryButton)}
+        ${this.#renderSecondaryButton(secondaryButton)}
+      </moz-button-group>`
+    );
   }
 
   render() {
@@ -461,6 +524,7 @@ export default class ASRouterNewTabMessage extends MozLitElement {
           content?.hideDismissButton ? "no-dismiss" : "",
           this.#hasResponsiveImage(content) ? "has-responsive-image" : "",
           this.#imageAspectRatio(content) ? "custom-aspect-ratio" : "",
+          this._awaitingInitialState ? "awaiting-state" : "",
         ]
           .filter(Boolean)
           .join(" ")}

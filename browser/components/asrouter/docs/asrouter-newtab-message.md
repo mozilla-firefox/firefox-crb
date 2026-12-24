@@ -88,7 +88,9 @@ Each entry supports:
 
 States are evaluated in declaration order, and the first entry whose `targeting` currently matches wins - so list them most-to least-specific. If no state matches, the base `content` is shown.
 
-Evaluation happens once the message first scrolls into view, again whenever the tab becomes visible, and on a recurring poll while the message is visible. The poll is deliberate: some targeted changes have no event to hang off of - a taskbar pin that doesn't move window focus, or the default browser changing out from under us - and there is no OS signal that fires exactly when they happen.
+Evaluation happens as soon as the message is attached, again once it first scrolls into view, whenever the tab becomes visible, and on a recurring poll while the message is visible. The poll is deliberate: some targeted changes have no event to hang off of - a taskbar pin that doesn't move window focus, or the default browser changing out from under us - and there is no OS signal that fires exactly when they happen.
+
+Until the first evaluation returns, the message keeps its space but stays hidden, falling back to the base `content` after about a second. If the same `states` were already evaluated on another New Tab page this session, the message shows the last matched state right away instead.
 
 ### Handler Functions
 

@@ -2,6 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+// The index of the last matched state, keyed by the JSON of the state
+// targetings. Shared by every newtab page in this process.
+const gLastMatchedIndexes = new Map();
+
 export class ASRouterNewTabMessageChild extends JSWindowActorChild {
   handleEvent(event) {
     switch (event.type) {
@@ -19,7 +23,9 @@ export class ASRouterNewTabMessageChild extends JSWindowActorChild {
   /**
    * Asks the parent to evaluate the element's state targeting expressions, then
    * sets the index of the first matching state back into the element via its
-   * setMatchedState() method.
+   * setMatchedState() method. If these targetings were evaluated before in this
+   * process, the last matching index is first passed synchronously to the
+   * element's setRememberedState() method.
    *
    * @param {Element} el The <asrouter-newtab-message> element that requested
    *   the evaluation.
@@ -28,6 +34,10 @@ export class ASRouterNewTabMessageChild extends JSWindowActorChild {
    */
   async #enqueueTargetingEvaluation(el, detail) {
     const targetings = Array.from(Cu.waiveXrays(detail).targetings);
+    const key = JSON.stringify(targetings);
+    if (gLastMatchedIndexes.has(key)) {
+      Cu.waiveXrays(el).setRememberedState(gLastMatchedIndexes.get(key));
+    }
 
     let results;
     try {
@@ -45,6 +55,8 @@ export class ASRouterNewTabMessageChild extends JSWindowActorChild {
       return;
     }
     // Compute the first matching state here and set its index on the element.
-    Cu.waiveXrays(el).setMatchedState(results.findIndex(Boolean));
+    const index = results.findIndex(Boolean);
+    gLastMatchedIndexes.set(key, index);
+    Cu.waiveXrays(el).setMatchedState(index);
   }
 }

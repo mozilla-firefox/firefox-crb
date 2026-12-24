@@ -1249,6 +1249,220 @@ add_task(async function test_states_targeting_fails_closed() {
 });
 
 /**
+ * Tests that moving from a state with only a primary button to one with only a
+ * secondary button doesn't leave the primary button behind.
+ */
+add_task(async function test_states_swap_primary_for_secondary() {
+  let sandbox = sinon.createSandbox();
+
+  const testMessage = {
+    ...gTestNewTabMessage,
+    targeting: "true",
+    content: {
+      ...gTestNewTabMessage.content,
+      primaryButton: { label: "Primary", action: { type: "OPEN_URL" } },
+      secondaryButton: { label: "Secondary", action: { type: "OPEN_URL" } },
+      states: [
+        { targeting: "true", content: { secondaryButton: null } },
+        { targeting: "true", content: { primaryButton: null } },
+      ],
+    },
+  };
+
+  await withTestMessage(sandbox, testMessage, async () => {
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+    await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async () => {
+      let msgEl;
+      let shadow;
+      await ContentTaskUtils.waitForCondition(() => {
+        msgEl = content.document.querySelector("asrouter-newtab-message");
+        shadow = msgEl && Cu.waiveXrays(msgEl).shadowRoot;
+        let buttons = shadow?.querySelectorAll(".button-group moz-button");
+        return (
+          buttons?.length === 1 && buttons[0].textContent.trim() === "Primary"
+        );
+      }, "Only the primary button shows in the first state.");
+
+      // Make the first state stop matching so the second state wins.
+      msgEl.dispatchEvent(
+        new content.CustomEvent("ASRouterNewTabMessage:EvaluateTargeting", {
+          bubbles: true,
+          detail: { targetings: ["false", "true"] },
+        })
+      );
+
+      await ContentTaskUtils.waitForCondition(() => {
+        let buttons = shadow.querySelectorAll(".button-group moz-button");
+        return (
+          buttons.length === 1 && buttons[0].textContent.trim() === "Secondary"
+        );
+      }, "Only the secondary button shows once the second state matches.");
+    });
+  });
+
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  sandbox.restore();
+});
+
+// ASRouterNewTabMessageChild remembers matched states for the life of the
+// content process, so each task below uses targetings no other task uses.
+
+/**
+ * Returns a test message with a base heading and a single state, matched by
+ * `targeting`, that overrides it.
+ *
+ * @param {string} targeting
+ * @returns {object}
+ */
+function makeSingleStateMessage(targeting) {
+  return {
+    ...gTestNewTabMessage,
+    targeting: "true",
+    content: {
+      ...gTestNewTabMessage.content,
+      heading: "Base heading",
+      states: [{ targeting, content: { heading: "Matched state" } }],
+    },
+  };
+}
+
+/**
+ * Waits for the message to render, and returns whether it's still waiting on
+ * its first state evaluation and the heading it currently renders.
+ *
+ * @param {Browser} browser
+ * @returns {Promise<{awaiting: boolean, heading: string}>}
+ */
+function getRenderedMessage(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    let aside;
+    await ContentTaskUtils.waitForCondition(() => {
+      let msgEl = content.document.querySelector("asrouter-newtab-message");
+      aside =
+        msgEl &&
+        Cu.waiveXrays(msgEl).shadowRoot?.querySelector(
+          ".asrouter-newtab-message"
+        );
+      return aside;
+    }, "Found asrouter-newtab-message");
+    return {
+      awaiting: aside.classList.contains("awaiting-state"),
+      heading: aside.querySelector("#asrouter-newtab-message-heading")
+        .textContent,
+    };
+  });
+}
+
+/**
+ * Waits for the message to finish waiting on its first state evaluation, and
+ * returns the heading it renders.
+ *
+ * @param {Browser} browser
+ * @returns {Promise<string>}
+ */
+function waitForShownMessageHeading(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    let aside;
+    await ContentTaskUtils.waitForCondition(() => {
+      let msgEl = content.document.querySelector("asrouter-newtab-message");
+      aside =
+        msgEl &&
+        Cu.waiveXrays(msgEl).shadowRoot?.querySelector(
+          ".asrouter-newtab-message"
+        );
+      return aside && !aside.classList.contains("awaiting-state");
+    }, "The message is shown");
+    return aside.querySelector("#asrouter-newtab-message-heading").textContent;
+  });
+}
+
+/**
+ * Tests that a message with `content.states` stays hidden until its first state
+ * evaluation returns, without waiting for it to scroll into view.
+ */
+add_task(async function test_states_gate_initial_paint() {
+  let sandbox = sinon.createSandbox();
+
+  await withTestMessage(sandbox, makeSingleStateMessage("1 == 1"), async () => {
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+    let { awaiting, heading } = await getRenderedMessage(
+      gBrowser.selectedBrowser
+    );
+    Assert.ok(
+      awaiting || heading === "Matched state",
+      "The base content is hidden until the first state evaluation returns."
+    );
+    Assert.equal(
+      await waitForShownMessageHeading(gBrowser.selectedBrowser),
+      "Matched state",
+      "The matched state is shown without dispatching an evaluation by hand."
+    );
+  });
+
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  sandbox.restore();
+});
+
+/**
+ * Tests that a message with `content.states` falls back to its base content if
+ * the first state evaluation never returns.
+ */
+add_task(async function test_states_initial_paint_timeout() {
+  let sandbox = sinon.createSandbox();
+  sandbox.stub(ASRouter, "evaluateExpression").returns(new Promise(() => {}));
+
+  await withTestMessage(sandbox, makeSingleStateMessage("2 == 2"), async () => {
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+    Assert.equal(
+      await waitForShownMessageHeading(gBrowser.selectedBrowser),
+      "Base heading",
+      "The base content is shown when the first evaluation never returns."
+    );
+  });
+
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  sandbox.restore();
+});
+
+/**
+ * Tests that a later New Tab page paints the state that last matched for the
+ * same `content.states` before its own evaluation returns.
+ */
+add_task(async function test_states_remembered_state() {
+  let sandbox = sinon.createSandbox();
+
+  await withTestMessage(sandbox, makeSingleStateMessage("3 == 3"), async () => {
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+    Assert.equal(
+      await waitForShownMessageHeading(gBrowser.selectedBrowser),
+      "Matched state",
+      "The first page shows the matched state once evaluated."
+    );
+    BrowserTestUtils.removeTab(gBrowser.selectedTab);
+
+    // Keep the second page's own evaluation from ever returning.
+    sandbox.stub(ASRouter, "evaluateExpression").returns(new Promise(() => {}));
+
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+    let { awaiting, heading } = await getRenderedMessage(
+      gBrowser.selectedBrowser
+    );
+    Assert.ok(
+      !awaiting,
+      "The message isn't held hidden when a remembered state exists."
+    );
+    Assert.equal(
+      heading,
+      "Matched state",
+      "The remembered state is painted before the evaluation returns."
+    );
+  });
+
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  sandbox.restore();
+});
+
+/**
  * Tests that navigating a tab away from newtab stops its message from counting
  * toward activeNotifications.
  */

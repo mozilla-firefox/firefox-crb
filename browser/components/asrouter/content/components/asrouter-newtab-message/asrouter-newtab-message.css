@@ -12,6 +12,9 @@
   overflow: hidden;
 }
 
+.asrouter-newtab-message.awaiting-state {
+  visibility: hidden;
+}
 
 @media (min-width: 1122px) {
   .asrouter-newtab-message {
