@@ -4649,32 +4649,34 @@ NSRect IMEInputHandler::FirstRectForCharacterRange(NSRange& aRange,
 NSUInteger IMEInputHandler::CharacterIndexForPoint(NSPoint& aPoint) {
   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
 
-  MOZ_LOG(gIMELog, LogLevel::Info,
-          ("%p IMEInputHandler::CharacterIndexForPoint, aPoint={ x=%f, y=%f }",
-           this, aPoint.x, aPoint.y));
+  MOZ_LOG_FMT(gIMELog, LogLevel::Info,
+              "{} IMEInputHandler::CharacterIndexForPoint, aPoint={}",
+              static_cast<void*>(this), aPoint);
 
   NSWindow* mainWindow = [NSApp mainWindow];
-  if (!mWidget || !mainWindow) {
+  if (!mWidget || !mainWindow) [[unlikely]] {
     return NSNotFound;
   }
 
-  WidgetQueryContentEvent queryCharAtPointEvent(true, eQueryCharacterAtPoint,
-                                                mWidget);
+  const RefPtr<TextEventDispatcher> dispatcher =
+      mWidget->GetTextEventDispatcher();
+  if (NS_WARN_IF(!dispatcher)) [[unlikely]] {
+    return NSNotFound;
+  }
+
   NSPoint ptInWindow = nsCocoaUtils::ConvertPointFromScreen(mainWindow, aPoint);
   NSPoint ptInView = [mView convertPoint:ptInWindow fromView:nil];
-  queryCharAtPointEvent.mRefPoint.x =
-      static_cast<int32_t>(ptInView.x * mWidget->BackingScaleFactor());
-  queryCharAtPointEvent.mRefPoint.y =
-      static_cast<int32_t>(ptInView.y * mWidget->BackingScaleFactor());
-  mWidget->DispatchWindowEvent(queryCharAtPointEvent);
-  if (queryCharAtPointEvent.Failed() ||
-      queryCharAtPointEvent.DidNotFindChar() ||
-      queryCharAtPointEvent.mReply->StartOffset() >=
-          static_cast<uint32_t>(NSNotFound)) {
+  const LayoutDeviceIntPoint pointInWidget{
+      static_cast<int32_t>(ptInView.x * mWidget->BackingScaleFactor()),
+      static_cast<int32_t>(ptInView.y * mWidget->BackingScaleFactor())};
+  const Maybe<QueryContentResult> charAtPointResult =
+      dispatcher->QueryCharacterAtPoint(pointInWidget);
+  if (charAtPointResult.isNothing() || charAtPointResult->DidNotFindChar() ||
+      charAtPointResult->StartOffset() >= static_cast<uint32_t>(NSNotFound)) {
     return NSNotFound;
   }
 
-  return queryCharAtPointEvent.mReply->StartOffset();
+  return charAtPointResult->StartOffset();
 
   NS_OBJC_END_TRY_BLOCK_RETURN(NSNotFound);
 }

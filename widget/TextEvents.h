@@ -1173,6 +1173,23 @@ struct QueryContentResult {
     MOZ_ASSERT(mEventMessage == eQuerySelectedText);
     return mOffsetAndData.isSome();
   }
+  [[nodiscard]] bool FoundChar() const {
+    MOZ_ASSERT(mEventMessage == eQueryCharacterAtPoint);
+    return mOffsetAndData.isSome();
+  }
+
+  [[nodiscard]] bool FoundTentativeCaretOffset() const {
+    MOZ_ASSERT(mEventMessage == eQueryCharacterAtPoint);
+    return mTentativeCaretOffset.isSome();
+  }
+  [[nodiscard]] bool DidNotFindChar() const {
+    MOZ_ASSERT(mEventMessage == eQueryCharacterAtPoint);
+    return mOffsetAndData.isNothing();
+  }
+  [[nodiscard]] bool DidNotFindTentativeCaretOffset() const {
+    MOZ_ASSERT(mEventMessage == eQueryCharacterAtPoint);
+    return mTentativeCaretOffset.isNothing();
+  }
 
   MOZ_NEVER_INLINE_DEBUG const nsString& DataRef() const {
     MOZ_ASSERT(mOffsetAndData.isSome() || mEventMessage == eQuerySelectedText);
@@ -1362,14 +1379,14 @@ class WidgetQueryContentEvent final : public WidgetGUIEvent {
     return Succeeded() && mReply->FoundSelectionRange();
   }
 
-  bool FoundChar() const {
+  [[nodiscard]] bool FoundChar() const {
     MOZ_ASSERT(mMessage == eQueryCharacterAtPoint);
-    return Succeeded() && mReply->mOffsetAndData.isSome();
+    return Succeeded() && mReply->FoundChar();
   }
 
-  bool FoundTentativeCaretOffset() const {
+  [[nodiscard]] bool FoundTentativeCaretOffset() const {
     MOZ_ASSERT(mMessage == eQueryCharacterAtPoint);
-    return Succeeded() && mReply->mTentativeCaretOffset.isSome();
+    return Succeeded() && mReply->FoundTentativeCaretOffset();
   }
 
   bool DidNotFindSelection() const {
@@ -1377,14 +1394,14 @@ class WidgetQueryContentEvent final : public WidgetGUIEvent {
     return Failed() || !mReply->FoundSelectionRange();
   }
 
-  bool DidNotFindChar() const {
+  [[nodiscard]] bool DidNotFindChar() const {
     MOZ_ASSERT(mMessage == eQueryCharacterAtPoint);
-    return Failed() || mReply->mOffsetAndData.isNothing();
+    return Failed() || mReply->DidNotFindChar();
   }
 
-  bool DidNotFindTentativeCaretOffset() const {
+  [[nodiscard]] bool DidNotFindTentativeCaretOffset() const {
     MOZ_ASSERT(mMessage == eQueryCharacterAtPoint);
-    return Failed() || mReply->mTentativeCaretOffset.isNothing();
+    return Failed() || mReply->DidNotFindTentativeCaretOffset();
   }
 
   struct Input final {
