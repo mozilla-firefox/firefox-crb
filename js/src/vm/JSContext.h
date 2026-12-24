@@ -555,6 +555,8 @@ struct JS_PUBLIC_API JSContext : public JS::RootingContext,
   // `MaybeAcquireGlobalRegExpCache()` is used by callers in self-hosted
   // JavaScript to acquire the cache. The caller releases it using
   // `RegExpReleaseGlobalCache()`, typically using a try/finally block.
+  // Uncatchable exceptions skip finally blocks, so the cache is also released
+  // when the outermost activation exits.
   //
   // We use `RegExpGlobalCacheData` to store state related to the
   // cache.

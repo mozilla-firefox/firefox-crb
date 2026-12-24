@@ -43,6 +43,11 @@ inline Activation::~Activation() {
   cx_->asyncCauseForNewActivations = asyncCause_;
   cx_->asyncStackForNewActivations() = asyncStack_;
   cx_->asyncCallIsExplicit = asyncCallIsExplicit_;
+#ifdef NIGHTLY_BUILD
+  if (!prev_) {
+    cx_->regExpGlobalCacheData.ref().inUse = false;
+  }
+#endif
 }
 
 inline bool Activation::isProfiling() const {
