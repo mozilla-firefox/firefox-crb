@@ -74,3 +74,8 @@ load 2038800-1.html
 load 2038800-2.html
 load 2045513.html
 load 2049397.html
+pref(dom.template-for.enabled,true) load stream-html-never-closed.html
+pref(dom.template-for.enabled,true) load stream-html-never-closed-sanitizer-config.html
+pref(dom.template-for.enabled,true) load stream-html-never-closed-sanitizer-from-removed-iframe.html
+pref(dom.template-for.enabled,true) load stream-html-never-closed-open-table.html
+pref(dom.template-for.enabled,true) load stream-html-never-closed-in-removed-iframe.html

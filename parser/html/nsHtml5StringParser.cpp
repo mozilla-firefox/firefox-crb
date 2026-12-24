@@ -15,7 +15,28 @@
 using namespace mozilla;
 using mozilla::dom::Document;
 
-NS_IMPL_ISUPPORTS0(nsHtml5StringParser)
+NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(nsHtml5StringParser)
+  NS_INTERFACE_MAP_ENTRY(nsISupports)
+NS_INTERFACE_MAP_END
+
+NS_IMPL_CYCLE_COLLECTING_ADDREF(nsHtml5StringParser)
+NS_IMPL_CYCLE_COLLECTING_RELEASE(nsHtml5StringParser)
+
+NS_IMPL_CYCLE_COLLECTION_CLASS(nsHtml5StringParser)
+
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(nsHtml5StringParser)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mBuilder)
+  tmp->mTreeBuilder->Traverse(cb);
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
+
+// mBuilder may already be unlinked, so this can't Start() or Finish() it.
+// mTreeBuilder has a raw pointer to mBuilder, so mBuilder stays set.
+NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(nsHtml5StringParser)
+  tmp->mStreaming = false;
+  tmp->mTokenizer->end();
+  tmp->mTreeBuilder->SetCustomElementRegistry(mozilla::Nothing());
+  tmp->mBuilder->SetFragmentParseRoot(nullptr);
+NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 nsHtml5StringParser::nsHtml5StringParser()
     : mBuilder(new nsHtml5OplessBuilder()),

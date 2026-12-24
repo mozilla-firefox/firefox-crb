@@ -263,6 +263,10 @@ class nsHtml5TreeBuilder::SanitizerState {
     return mozilla::Nothing();
   }
 
+  void Traverse(nsCycleCollectionTraversalCallback& aCallback) {
+    ImplCycleCollectionTraverse(aCallback, mSanitizer, "mSanitizer");
+  }
+
  private:
   // The name an attribute of a token in aNamespace ends up with on the
   // element, which is what the configuration matches against.
@@ -321,6 +325,15 @@ void nsHtml5TreeBuilder::SetSanitizer(mozilla::dom::Sanitizer* aSanitizer,
     mSanitizerState = std::make_unique<SanitizerState>(aSanitizer, aSafe);
   } else {
     mSanitizerState = nullptr;
+  }
+}
+
+void nsHtml5TreeBuilder::Traverse(
+    nsCycleCollectionTraversalCallback& aCallback) {
+  ImplCycleCollectionTraverse(aCallback, mCustomElementRegistry,
+                              "mCustomElementRegistry");
+  if (mSanitizerState) {
+    mSanitizerState->Traverse(aCallback);
   }
 }
 

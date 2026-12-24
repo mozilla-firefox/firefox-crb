@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<div id="target"></div>
+<iframe id="frame"></iframe>
+<script>
+self.writer = target.streamAppendHTMLUnsafe({
+  sanitizer: new frame.contentWindow.Sanitizer({ removeElements: ['b'] }),
+}).getWriter();
+self.writer.write('<p>');
+frame.remove();
+</script>

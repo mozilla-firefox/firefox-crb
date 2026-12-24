@@ -376,6 +376,8 @@ void StopBorrowingText() { mBorrowableText.Stop(); }
 // which the parse end drops.
 bool HasSanitizer() { return !!mSanitizerState; }
 
+void Traverse(nsCycleCollectionTraversalCallback& aCallback);
+
 /**
  * Makes sure the buffers are large enough to be able to tokenize aLength
  * UTF-16 code units before having to make the buffers larger.

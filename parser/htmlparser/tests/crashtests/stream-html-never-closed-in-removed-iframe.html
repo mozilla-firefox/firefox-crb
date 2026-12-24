@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<iframe id="frame" srcdoc="
+  <div id='target'></div>
+  <script>
+    self.writer = target.streamAppendHTMLUnsafe().getWriter();
+    self.writer.write('<table><tr><td>');
+  </script>
+"></iframe>
+<script>
+onload = () => {
+  frame.remove();
+
+  setTimeout(() => {
+    // Force GC and CC.
+    SpecialPowers.forceShrinkingGC();
+    SpecialPowers.forceCC();
+    SpecialPowers.forceShrinkingGC();
+    SpecialPowers.forceCC();
+
+    document.documentElement.classList.remove('reftest-wait');
+  }, 0);
+};
+</script>
+</html>

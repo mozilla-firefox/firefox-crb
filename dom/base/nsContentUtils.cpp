@@ -7560,8 +7560,19 @@ class HTMLStreamingSink final : public UnderlyingSinkAlgorithmsWrapper {
 
 NS_IMPL_ISUPPORTS_CYCLE_COLLECTION_INHERITED_0(HTMLStreamingSink,
                                                UnderlyingSinkAlgorithmsWrapper)
-NS_IMPL_CYCLE_COLLECTION_INHERITED(HTMLStreamingSink,
-                                   UnderlyingSinkAlgorithmsWrapper, mTarget)
+
+NS_IMPL_CYCLE_COLLECTION_CLASS(HTMLStreamingSink)
+
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(
+    HTMLStreamingSink, UnderlyingSinkAlgorithmsWrapper)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mTarget, mParser)
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
+
+// mParser isn't unlinked: the destructor and callbacks dereference it.
+NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN_INHERITED(HTMLStreamingSink,
+                                                UnderlyingSinkAlgorithmsWrapper)
+  NS_IMPL_CYCLE_COLLECTION_UNLINK(mTarget)
+NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 }  // namespace
 
