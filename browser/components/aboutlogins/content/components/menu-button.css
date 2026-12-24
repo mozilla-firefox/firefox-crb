@@ -7,14 +7,30 @@
 }
 
 .menu-button {
-  background-image: url("chrome://global/skin/icons/more.svg");
-  background-repeat: no-repeat;
-  background-position: center;
+  display: grid;
+  place-content: center;
+  padding: 0;
   -moz-context-properties: fill;
   fill: currentColor;
   width: 30px;
   min-width: 30px;
   margin: 0;
+  transition: background-color var(--toolbarbutton-motion-duration-hover) var(--toolbarbutton-motion-easing);
+
+  &::before {
+    content: "";
+    width: var(--icon-size);
+    height: var(--icon-size);
+    background: url("chrome://global/skin/icons/more.svg") center / contain no-repeat;
+    transition: scale var(--toolbarbutton-motion-duration-release) var(--toolbarbutton-motion-easing);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:hover:active::before {
+      scale: var(--toolbarbutton-motion-scale);
+      transition-duration: var(--toolbarbutton-motion-duration-press);
+    }
+  }
 }
 
 .menu {
