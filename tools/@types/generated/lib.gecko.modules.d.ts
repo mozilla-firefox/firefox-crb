@@ -287,6 +287,7 @@ export interface Modules {
   "moz-src:///browser/components/aiwindow/models/Message.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/Message.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/PreferencesNavMap.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/PreferencesNavMap.sys.mjs"),
+  "moz-src:///browser/components/aiwindow/models/ProductData.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/ProductData.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/PromptOptimizer.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/PromptOptimizer.sys.mjs"),
   "moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs": typeof import("moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs"),

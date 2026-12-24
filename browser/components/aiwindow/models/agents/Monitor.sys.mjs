@@ -24,10 +24,14 @@ const lazy = XPCOMUtils.declareLazy({
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  describeProducts:
+    "moz-src:///browser/components/aiwindow/models/ProductData.sys.mjs",
   GetPageContent:
     "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
+  PRODUCT_DATA_HEADER:
+    "moz-src:///browser/components/aiwindow/models/ProductData.sys.mjs",
   ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   log: () =>
@@ -562,13 +566,31 @@ export class Monitor {
     }
 
     // Read the pages unless the baseline backfill above already did.
-    pageContent ??= await extractMonitorPageContent(
-      this.watchUrls,
-      conversation,
-      {
-        signal,
+    if (pageContent === null) {
+      const pages = await extractMonitorPageContent(
+        this.watchUrls,
+        conversation,
+        { signal }
+      );
+      pageContent = pages.pageContent;
+      // Without this, a snapshot from before product data was read, or when
+      // reading it failed, makes all of it look like a change.
+      if (
+        pages.productData &&
+        initialSnapshot &&
+        !initialSnapshot.pageContent.includes(lazy.PRODUCT_DATA_HEADER)
+      ) {
+        const updated = {
+          ...initialSnapshot,
+          pageContent: `${initialSnapshot.pageContent}\n\n${pages.productData}`,
+        };
+        // An edit may have dropped the snapshot during the read.
+        if (this.initialSnapshot === initialSnapshot) {
+          this.initialSnapshot = updated;
+        }
+        initialSnapshot = updated;
       }
-    );
+    }
     throwIfAborted(signal);
 
     let monitorAgentSystemPrompt, monitorAgentUserPrompt;
@@ -691,7 +713,7 @@ export class Monitor {
         MODEL_FEATURES.AGENT_MONITOR,
         { flowId: this.id }
       );
-      const pageContent = await extractMonitorPageContent(
+      const { pageContent } = await extractMonitorPageContent(
         watchUrlsAtCapture,
         conversation,
         { signal: captureSignal }
@@ -1069,6 +1091,7 @@ async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
     lazy.GetPageContent.getPageContent(
       {
         url_list: urls,
+        includeMetadata: true,
         signal,
         settleDelayMs: pageSettleDelayMs,
         loadTimeoutMs,
@@ -1081,6 +1104,14 @@ async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
   return results;
 }
 
+/**
+ * @param {string[]} urls
+ * @param {object} conversation
+ * @param {object} [options]
+ * @param {AbortSignal} [options.signal]
+ * @returns {Promise<{pageContent: string, productData: string}>} The pages'
+ *   text, each followed by its product data, and all of that data by itself.
+ */
 async function extractMonitorPageContent(
   urls,
   conversation,
@@ -1123,9 +1154,21 @@ async function extractMonitorPageContent(
     );
   }
 
-  return results
-    .map(result => result.content)
-    .join("\n\n<----- PAGE BREAK ---->\n\n");
+  const pages = results.map(({ content, metadata }) => ({
+    content,
+    products: metadata && lazy.describeProducts(metadata),
+  }));
+  return {
+    pageContent: pages
+      .map(({ content, products }) =>
+        products ? `${content}\n\n${products}` : content
+      )
+      .join("\n\n<----- PAGE BREAK ---->\n\n"),
+    productData: pages
+      .map(({ products }) => products)
+      .filter(Boolean)
+      .join("\n\n"),
+  };
 }
 
 export function urlListsEqual(a, b) {

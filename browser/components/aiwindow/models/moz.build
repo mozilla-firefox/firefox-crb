@@ -36,6 +36,7 @@ MOZ_SRC_FILES += [
     "openAIEngine.sys.mjs",
     "PageContent.sys.mjs",
     "PreferencesNavMap.sys.mjs",
+    "ProductData.sys.mjs",
     "PromptLoader.sys.mjs",
     "PromptOptimizer.sys.mjs",
     "SearchBrowsingHistory.sys.mjs",
