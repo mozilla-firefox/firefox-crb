@@ -548,6 +548,16 @@ class TextEventDispatcher final {
       int64_t aOffset, uint32_t aLength, const QueryContentOptions&) const;
 
   /**
+   * Return eQueryEditorRect event result.
+   */
+  Maybe<QueryContentResult> QueryEditorRect() const;
+
+  /**
+   * Return eQueryEditorRect event result.
+   */
+  Maybe<QueryContentResult> QueryEditorRect(const QueryContentOptions&) const;
+
+  /**
    * Return true if this is under some batching requests.
    */
   [[nodiscard]] bool IsBatching() const { return !!mBatching; }

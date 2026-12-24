@@ -1334,24 +1334,25 @@ bool IMMHandler::HandleQueryCharPosition(nsWindow* aWindow, LPARAM lParam,
   uint32_t len = mIsComposing ? mCompositionString.Length() : 0;
   *oResult = false;
   IMECHARPOSITION* pCharPosition = reinterpret_cast<IMECHARPOSITION*>(lParam);
-  if (!pCharPosition) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("IMMHandler::HandleQueryCharPosition, FAILED, due to "
-             "pCharPosition is null"));
+  if (!pCharPosition) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "IMMHandler::HandleQueryCharPosition, FAILED, due to "
+                "pCharPosition is null");
     return false;
   }
-  if (pCharPosition->dwSize < sizeof(IMECHARPOSITION)) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("IMMHandler::HandleReconvert, FAILED, pCharPosition->dwSize=%lu, "
-             "sizeof(IMECHARPOSITION)=%zu",
-             pCharPosition->dwSize, sizeof(IMECHARPOSITION)));
+  if (pCharPosition->dwSize < sizeof(IMECHARPOSITION)) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "IMMHandler::HandleQueryCharPosition, FAILED, "
+                "pCharPosition->dwSize={}, sizeof(IMECHARPOSITION)={}",
+                pCharPosition->dwSize, sizeof(IMECHARPOSITION));
     return false;
   }
-  if (::GetFocus() != aWindow->GetWindowHandle()) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("IMMHandler::HandleReconvert, FAILED, ::GetFocus()=%p, "
-             "OurWindowHandle=%p",
-             ::GetFocus(), aWindow->GetWindowHandle()));
+  if (::GetFocus() != aWindow->GetWindowHandle()) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "IMMHandler::HandleQueryCharPosition, FAILED, ::GetFocus()={}, "
+                "OurWindowHandle={}",
+                static_cast<void*>(::GetFocus()),
+                static_cast<void*>(aWindow->GetWindowHandle()));
     return false;
   }
   if (pCharPosition->dwCharPos > len) {
@@ -1383,19 +1384,23 @@ bool IMMHandler::HandleQueryCharPosition(nsWindow* aWindow, LPARAM lParam,
 
   pCharPosition->cLineHeight = r.Height();
 
-  WidgetQueryContentEvent queryEditorRectEvent(true, eQueryEditorRect, aWindow);
-  aWindow->InitEvent(queryEditorRectEvent);
-  DispatchEvent(aWindow, queryEditorRectEvent);
-  if (NS_WARN_IF(queryEditorRectEvent.Failed())) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("  IMMHandler::HandleQueryCharPosition, eQueryEditorRect failed"));
+  const RefPtr<TextEventDispatcher> dispatcher =
+      aWindow->GetTextEventDispatcher();
+  NS_ENSURE_TRUE(dispatcher, false);
+
+  const Maybe<QueryContentResult> editorRectResult =
+      dispatcher->QueryEditorRect();
+  if (NS_WARN_IF(editorRectResult.isNothing())) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "  IMMHandler::HandleQueryCharPosition, "
+                "TextEventDispatcher::QueryEditorRect() failed");
     ::GetWindowRect(aWindow->GetWindowHandle(), &pCharPosition->rcDocument);
   } else {
-    LayoutDeviceIntRect editorRectInWindow = queryEditorRectEvent.mReply->mRect;
-    nsWindow* window = !!queryEditorRectEvent.mReply->mFocusedWidget
-                           ? static_cast<nsWindow*>(
-                                 queryEditorRectEvent.mReply->mFocusedWidget)
-                           : aWindow;
+    LayoutDeviceIntRect editorRectInWindow = editorRectResult->mRect;
+    nsWindow* const window =
+        !!editorRectResult->mFocusedWidget
+            ? static_cast<nsWindow*>(editorRectResult->mFocusedWidget)
+            : aWindow;
     LayoutDeviceIntRect editorRectInScreen;
     ResolveIMECaretPos(window, editorRectInWindow, nullptr, editorRectInScreen);
     ::SetRect(&pCharPosition->rcDocument, editorRectInScreen.X(),
@@ -1405,14 +1410,14 @@ bool IMMHandler::HandleQueryCharPosition(nsWindow* aWindow, LPARAM lParam,
 
   *oResult = TRUE;
 
-  MOZ_LOG(
+  MOZ_LOG_FMT(
       gIMELog, LogLevel::Info,
-      ("IMMHandler::HandleQueryCharPosition, SUCCEEDED, pCharPosition={ "
-       "pt={ x=%ld, y=%ld }, cLineHeight=%d, rcDocument={ left=%ld, top=%ld, "
-       "right=%ld, bottom=%ld } }",
-       pCharPosition->pt.x, pCharPosition->pt.y, pCharPosition->cLineHeight,
-       pCharPosition->rcDocument.left, pCharPosition->rcDocument.top,
-       pCharPosition->rcDocument.right, pCharPosition->rcDocument.bottom));
+      "IMMHandler::HandleQueryCharPosition, SUCCEEDED, pCharPosition={{ "
+      "pt={{ x={}, y={} }}, cLineHeight={}, rcDocument={{ left={}, top={}, "
+      "right={}, bottom={} }} }}",
+      pCharPosition->pt.x, pCharPosition->pt.y, pCharPosition->cLineHeight,
+      pCharPosition->rcDocument.left, pCharPosition->rcDocument.top,
+      pCharPosition->rcDocument.right, pCharPosition->rcDocument.bottom);
   return true;
 }
 
