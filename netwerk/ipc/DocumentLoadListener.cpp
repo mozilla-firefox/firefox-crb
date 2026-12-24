@@ -2541,6 +2541,10 @@ void DocumentLoadListener::TriggerProcessSwitch(
             MOZ_ASSERT(self->mChannel,
                        "Something went wrong, channel got cancelled");
             const auto& [browserParent, browsingContext] = aResult;
+            if (self->mLoadingSessionHistoryInfo) {
+              browsingContext->UpdateLoadingInfoForReplace(
+                  *self->mLoadingSessionHistoryInfo);
+            }
             self->TriggerRedirectToRealChannel(
                 browsingContext,
                 Some(browserParent ? browserParent->Manager() : nullptr),

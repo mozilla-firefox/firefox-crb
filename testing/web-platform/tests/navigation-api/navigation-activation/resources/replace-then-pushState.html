@@ -1,0 +1,19 @@
+<!doctype html>
+<script>
+if (location.search === "?1") {
+  if (navigation.activation?.navigationType === "traverse") {
+    opener.postMessage({ search: location.search }, "*");
+  } else {
+    const firstKey = navigation.currentEntry.key;
+    // The document is not completely loaded, so this becomes a replace.
+    location.assign("?2");
+    history.pushState(null, "", "?pushed");
+    opener.postMessage({ firstKey, pushedKey: navigation.currentEntry.key }, "*");
+  }
+} else if (location.search === "?replaceState") {
+  const { key } = navigation.currentEntry;
+  location.assign("?2");
+  history.replaceState(null, "", "?replaced");
+  opener.postMessage({ key }, "*");
+}
+</script>

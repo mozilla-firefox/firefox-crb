@@ -141,6 +141,14 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   UniquePtr<LoadingSessionHistoryInfo> ReplaceLoadingSessionHistoryEntryForLoad(
       LoadingSessionHistoryInfo* aInfo, nsIChannel* aNewChannel);
 
+  // aInfo is the info of an ongoing replace load. Such a load replaces the
+  // entry that is active when the load finishes. That entry can change during
+  // the load, if the old document calls history.pushState() or replaceState().
+  // This updates aInfo to match the current active entry, before aInfo is sent
+  // to a new docshell. If the docshell does not change,
+  // nsDocShell::CreateDocumentViewer does the same update.
+  void UpdateLoadingInfoForReplace(LoadingSessionHistoryInfo& aInfo);
+
   // For a load retargeted from aSource into this new context: drops the loading
   // entry of aInfo from aSource, if it still has it, and creates a new one here
   // from aChannel. Returns the info the load must commit with.
