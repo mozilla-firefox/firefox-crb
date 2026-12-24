@@ -301,10 +301,10 @@ smart-actions-toolbar =
 ## menu, the toolbar context menu and View > Toolbars.
 
 smart-actions-visibility =
-    .label = Show Suggestions
+    .label = Suggestions Toolbar
     .accesskey = u
 smart-actions-always-show =
-    .label = When Available
+    .label = Show When Available
     .accesskey = A
 smart-actions-never-show =
     .label = Never Show
@@ -312,8 +312,8 @@ smart-actions-never-show =
 # The button after the suggestions above the webpage that opens their
 # options menu. It shows only an icon.
 smart-actions-options =
-    .aria-label = Suggestions options
-    .tooltiptext = Suggestions options
+    .aria-label = Suggestions toolbar options
+    .tooltiptext = Suggestions toolbar options
 # Asks for the page’s suggestions again.
 smart-actions-refresh =
     .label = Reload Suggestions
@@ -323,28 +323,28 @@ smart-actions-customize =
     .label = Customize Suggestions
     .accesskey = z
 smart-actions-customize-back =
-    .label = Back to search results
+    .label = Back to Search Results
     .accesskey = B
 smart-actions-customize-chat =
-    .label = Page questions
+    .label = Page Questions
     .accesskey = P
 smart-actions-customize-smart-page =
     .label = { -smart-page-brand-name }
     .accesskey = m
 smart-actions-customize-group =
-    .label = Tab group suggestions
+    .label = Tab Groups
     .accesskey = T
 smart-actions-customize-jump =
-    .label = Jump to section
-    .accesskey = J
+    .label = Page Sections
+    .accesskey = c
 smart-actions-customize-resume =
-    .label = Related past journeys
+    .label = Related Past Journeys
     .accesskey = R
 smart-actions-customize-search =
-    .label = Search suggestion
+    .label = Searches
     .accesskey = S
 smart-actions-customize-watch =
-    .label = Watch pages
+    .label = Page Watching
     .accesskey = W
 # Checked, Smart Window tries features still in development, like more kinds
 # of suggestions, and the suggestions options menu shows items for trying
@@ -357,14 +357,15 @@ smart-actions-experimental =
 ## webpage.
 
 smart-actions-setting =
-    .label = Show suggestions
-    .description = See suggestions tailored to each page.
+    .label = Show suggestions toolbar
+    .description = Get ideas for questions to ask and searches to try on each page.
 
 ## The Show Suggestions submenu in the Smart Window sidebar’s menu, for
 ## choosing where suggestions show.
 
 smart-actions-placement = Show Suggestions
-smart-actions-placement-toolbar = Above Webpage and in Sidebar
+# "Toolbar" is the suggestions toolbar above the webpage.
+smart-actions-placement-toolbar = In Toolbar and Sidebar
 smart-actions-placement-sidebar = Only in Sidebar
 
 ## Page actions that start a task watching the page for changes. Each
@@ -619,7 +620,7 @@ smart-actions-suggest-empty =
 # address or a phone or card number. Smart Window asks about such a page only
 # when this is clicked.
 smart-actions-suggest-sensitive =
-    .label = Ask about this page when you’re ready
+    .label = Show suggestions for this page
     .tooltiptext = This page might be private, so { -smart-window-brand-name } doesn’t look at it until you click
 # The button shows unavailable while the service asks the browser to wait.
 smart-actions-suggest-paused =

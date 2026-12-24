@@ -353,8 +353,34 @@ describe("Smart actions toolbar prompt", () => {
     await waitForSuggestButton(page.win, "smart-actions-suggest-empty");
   });
 
+  describe("with a short label limit", () => {
+    usePrefs([["browser.smartwindow.actionsToolbar.maxLabelLength", 13]]);
+
+    it("cuts labels over the limit", async () => {
+      const { respond } = await capturePrompt(page, "Find actions for {url}");
+
+      respond(
+        actionsJSON([
+          ["search", "chili recipes near me"],
+          ["chat", "Make it vegan"],
+        ])
+      );
+
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes("Make it vegan"),
+        "Waiting for the suggestions"
+      );
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        ["chili recipes", "Make it vegan"],
+        "Cuts the longer label and keeps the one at the limit"
+      );
+    });
+  });
+
   it("keeps a long suggestion whole in its tooltip", async () => {
-    const label = `How spicy is this chili ${"and why ".repeat(40)}?`;
+    const label = `How spicy is this chili ${"and why ".repeat(9)}?`;
     const { respond } = await capturePrompt(page, "Find actions for {url}");
 
     respond(actionsJSON([["chat", label]]));
