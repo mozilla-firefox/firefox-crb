@@ -47,23 +47,38 @@ NS_IMPL_ADDREF(nsQueryContentEventResult)
 NS_IMPL_RELEASE(nsQueryContentEventResult)
 
 nsQueryContentEventResult::nsQueryContentEventResult(
-    mozilla::WidgetQueryContentEvent&& aEvent)
-    : mEventMessage(aEvent.mMessage),
-      mSucceeded(aEvent.Succeeded()),
-      mReversed(false) {
+    WidgetQueryContentEvent&& aEvent)
+    : nsQueryContentEventResult(aEvent.mMessage, std::move(aEvent.mReply)) {}
+
+nsQueryContentEventResult::nsQueryContentEventResult(
+    EventMessage aMessage, Maybe<QueryContentResult>&& aResult)
+    : mEventMessage(aMessage), mSucceeded(aResult.isSome()) {
+  MOZ_ASSERT_IF(aResult.isSome(), mEventMessage == aResult->mEventMessage);
   if (mSucceeded) {
-    mOffsetAndData = std::move(aEvent.mReply->mOffsetAndData);
-    mTentativeCaretOffset = std::move(aEvent.mReply->mTentativeCaretOffset);
-    mRect = std::move(aEvent.mReply->mRect);
-    mRectArray = std::move(aEvent.mReply->mRectArray);
-    mReversed = aEvent.mReply->mReversed;
+    switch (mEventMessage) {
+      case eQueryTextContent:
+      case eQueryTextRect:
+      case eQueryCaretRect:
+        if (aResult->mOffsetAndData.isNothing()) {
+          mSucceeded = false;
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  if (mSucceeded) {
+    mOffsetAndData = std::move(aResult->mOffsetAndData);
+    mTentativeCaretOffset = std::move(aResult->mTentativeCaretOffset);
+    mRect = std::move(aResult->mRect);
+    mRectArray = std::move(aResult->mRectArray);
+    mReversed = aResult->mReversed;
   }
   // Mark as result that is longer used.
-  aEvent.mReply.reset();
+  aResult.reset();
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetOffset(uint32_t* aOffset) {
+NS_IMETHODIMP nsQueryContentEventResult::GetOffset(uint32_t* aOffset) {
   if (NS_WARN_IF(!mSucceeded)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
@@ -93,8 +108,8 @@ nsQueryContentEventResult::GetOffset(uint32_t* aOffset) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetTentativeCaretOffset(uint32_t* aOffset) {
+NS_IMETHODIMP nsQueryContentEventResult::GetTentativeCaretOffset(
+    uint32_t* aOffset) {
   bool notFound;
   nsresult rv = GetTentativeCaretOffsetNotFound(&notFound);
   if (NS_WARN_IF(NS_FAILED(rv))) {
@@ -107,16 +122,14 @@ nsQueryContentEventResult::GetTentativeCaretOffset(uint32_t* aOffset) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetReversed(bool* aReversed) {
+NS_IMETHODIMP nsQueryContentEventResult::GetReversed(bool* aReversed) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(mEventMessage == eQuerySelectedText, NS_ERROR_NOT_AVAILABLE);
   *aReversed = mReversed;
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetLeft(int32_t* aLeft) {
+NS_IMETHODIMP nsQueryContentEventResult::GetLeft(int32_t* aLeft) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(IsRectRelatedPropertyAvailable(mEventMessage),
                  NS_ERROR_NOT_AVAILABLE);
@@ -124,8 +137,7 @@ nsQueryContentEventResult::GetLeft(int32_t* aLeft) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetWidth(int32_t* aWidth) {
+NS_IMETHODIMP nsQueryContentEventResult::GetWidth(int32_t* aWidth) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(IsRectRelatedPropertyAvailable(mEventMessage),
                  NS_ERROR_NOT_AVAILABLE);
@@ -133,8 +145,7 @@ nsQueryContentEventResult::GetWidth(int32_t* aWidth) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetTop(int32_t* aTop) {
+NS_IMETHODIMP nsQueryContentEventResult::GetTop(int32_t* aTop) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(IsRectRelatedPropertyAvailable(mEventMessage),
                  NS_ERROR_NOT_AVAILABLE);
@@ -142,8 +153,7 @@ nsQueryContentEventResult::GetTop(int32_t* aTop) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetHeight(int32_t* aHeight) {
+NS_IMETHODIMP nsQueryContentEventResult::GetHeight(int32_t* aHeight) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(IsRectRelatedPropertyAvailable(mEventMessage),
                  NS_ERROR_NOT_AVAILABLE);
@@ -151,8 +161,7 @@ nsQueryContentEventResult::GetHeight(int32_t* aHeight) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetText(nsAString& aText) {
+NS_IMETHODIMP nsQueryContentEventResult::GetText(nsAString& aText) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(mEventMessage == eQuerySelectedText ||
                      mEventMessage == eQueryTextContent ||
@@ -163,15 +172,13 @@ nsQueryContentEventResult::GetText(nsAString& aText) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetSucceeded(bool* aSucceeded) {
+NS_IMETHODIMP nsQueryContentEventResult::GetSucceeded(bool* aSucceeded) {
   NS_ENSURE_TRUE(mEventMessage != eVoidEvent, NS_ERROR_NOT_INITIALIZED);
   *aSucceeded = mSucceeded;
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetNotFound(bool* aNotFound) {
+NS_IMETHODIMP nsQueryContentEventResult::GetNotFound(bool* aNotFound) {
   if (NS_WARN_IF(!mSucceeded) ||
       NS_WARN_IF(!IsNotFoundPropertyAvailable(mEventMessage))) {
     return NS_ERROR_NOT_AVAILABLE;
@@ -180,8 +187,8 @@ nsQueryContentEventResult::GetNotFound(bool* aNotFound) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetTentativeCaretOffsetNotFound(bool* aNotFound) {
+NS_IMETHODIMP nsQueryContentEventResult::GetTentativeCaretOffsetNotFound(
+    bool* aNotFound) {
   if (NS_WARN_IF(!mSucceeded)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
@@ -192,10 +199,11 @@ nsQueryContentEventResult::GetTentativeCaretOffsetNotFound(bool* aNotFound) {
   return NS_OK;
 }
 
-NS_IMETHODIMP
-nsQueryContentEventResult::GetCharacterRect(int32_t aOffset, int32_t* aLeft,
-                                            int32_t* aTop, int32_t* aWidth,
-                                            int32_t* aHeight) {
+NS_IMETHODIMP nsQueryContentEventResult::GetCharacterRect(int32_t aOffset,
+                                                          int32_t* aLeft,
+                                                          int32_t* aTop,
+                                                          int32_t* aWidth,
+                                                          int32_t* aHeight) {
   NS_ENSURE_TRUE(mSucceeded, NS_ERROR_NOT_AVAILABLE);
   NS_ENSURE_TRUE(mEventMessage == eQueryTextRectArray, NS_ERROR_NOT_AVAILABLE);
 

@@ -105,7 +105,9 @@ add_task(async function () {
           ],
           "after empty editor gets focus"
         );
-        const text = EventUtils.synthesizeQueryTextContent(0, 1000);
+        const text = EventUtils.synthesizeQueryTextContent(0, 1000, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           text?.succeeded,
           "query text content should succeed after empty editor gets focus"
@@ -117,7 +119,9 @@ add_task(async function () {
             "text should be only line breaks after empty editor gets focus"
           );
         }
-        const selection = EventUtils.synthesizeQuerySelectedText();
+        const selection = EventUtils.synthesizeQuerySelectedText({
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           selection?.succeeded,
           "query selected text should succeed after empty editor gets focus"
@@ -167,7 +171,9 @@ add_task(async function () {
           ],
           "after modifying focused editor"
         );
-        const text = EventUtils.synthesizeQueryTextContent(0, 1000);
+        const text = EventUtils.synthesizeQueryTextContent(0, 1000, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           text?.succeeded,
           "query text content should succeed after modifying focused editor"
@@ -179,7 +185,9 @@ add_task(async function () {
             "text should include the both paragraph's text after modifying focused editor"
           );
         }
-        const selection = EventUtils.synthesizeQuerySelectedText();
+        const selection = EventUtils.synthesizeQuerySelectedText({
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           selection?.succeeded,
           "query selected text should succeed after modifying focused editor"
@@ -223,7 +231,9 @@ add_task(async function () {
           ],
           "after removing all selection ranges from the focused editor"
         );
-        const text = EventUtils.synthesizeQueryTextContent(0, 1000);
+        const text = EventUtils.synthesizeQueryTextContent(0, 1000, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           text?.succeeded,
           "query text content should succeed after removing all selection ranges from the focused editor"
@@ -235,7 +245,9 @@ add_task(async function () {
             "text should include the both paragraph's text after removing all selection ranges from the focused editor"
           );
         }
-        const selection = EventUtils.synthesizeQuerySelectedText();
+        const selection = EventUtils.synthesizeQuerySelectedText({
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           selection?.succeeded,
           "query selected text should succeed after removing all selection ranges from the focused editor"
@@ -262,20 +274,19 @@ add_task(async function () {
 
       (function () {
         for (let i = -3; i < 3; i++) {
-          const text = EventUtils.synthesizeQueryTextContent(
-            i,
-            1,
-            /* isRelative= */ true
-          );
+          const text = EventUtils.synthesizeQueryTextContent(i, 1, {
+            relativeOffsetToInsertionPoint: true,
+            dispatchQueryContentEventDirectly: true,
+          });
           ok(
             text?.succeeded,
-            `synthesizeQueryTextContent(${i}, 1, true) should've succeeded`
+            `synthesizeQueryTextContent(${i}, 1, {relativeOffsetToInsertionPoint: true}) should've succeeded`
           );
           if (text?.succeeded) {
             is(
               text.text,
               "abcdef".charAt(i + 3),
-              `synthesizeQueryTextContent(${i}, 1, true) should return the character at offset relative to the caret offset, 3`
+              `synthesizeQueryTextContent(${i}, 1, {relativeOffsetToInsertionPoint: true}) should return the character at offset relative to the caret offset, 3`
             );
           }
         }
@@ -299,32 +310,44 @@ add_task(async function () {
           ],
           "removing editor should make ContentCacheInParent not have any data"
         );
-        const text = EventUtils.synthesizeQueryTextContent(0, 1000);
+        const text = EventUtils.synthesizeQueryTextContent(0, 1000, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           !text?.succeeded,
           "query text content should fail because no editable element has focus"
         );
-        const selection = EventUtils.synthesizeQuerySelectedText();
+        const selection = EventUtils.synthesizeQuerySelectedText({
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           !selection?.succeeded,
           "query selected text should fail because no editable element has focus"
         );
-        const caret = EventUtils.synthesizeQueryCaretRect(0);
+        const caret = EventUtils.synthesizeQueryCaretRect(0, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           !caret?.succeeded,
           "query caret rect should fail because no editable element has focus"
         );
-        const textRect = EventUtils.synthesizeQueryTextRect(0, 5, false);
+        const textRect = EventUtils.synthesizeQueryTextRect(0, 5, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           !textRect?.succeeded,
           "query text rect should fail because no editable element has focus"
         );
-        const textRectArray = EventUtils.synthesizeQueryTextRectArray(0, 5);
+        const textRectArray = EventUtils.synthesizeQueryTextRectArray(0, 5, {
+          dispatchQueryContentEventDirectly: true,
+        });
         ok(
           !textRectArray?.succeeded,
           "query text rect array should fail because no editable element has focus"
         );
-        const editorRect = EventUtils.synthesizeQueryEditorRect();
+        const editorRect = EventUtils.synthesizeQueryEditorRect({
+          dispatchQueryContentEventDirectly: true,
+        });
         todo(
           !editorRect?.succeeded,
           "query editor rect should fail because no editable element has focus"

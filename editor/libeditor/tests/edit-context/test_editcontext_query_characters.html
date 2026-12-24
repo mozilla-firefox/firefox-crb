@@ -64,7 +64,7 @@ function checkText(startOffset, count) {
 function checkTextRelative(startOffset, count) {
   startOffset += editContext.selectionStart;
   const expectedText = editContext.text.substring(startOffset, startOffset + count);
-  let result = synthesizeQueryTextContent(startOffset, count, true);
+  let result = synthesizeQueryTextContent(startOffset, count, {relativeOffsetToInsertionPoint: true});
   ok(result.succeeded,
      formatMessage('QueryTextContent should succeed on EditContext.'));
   is(result.text, expectedText,
@@ -108,7 +108,7 @@ function checkTextRect(start, count) {
 
 function checkCharacterAtPoint(characterIndex) {
   const rect = convertToRootRelativeRect(bounds[characterIndex]);
-  let result = synthesizeCharAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  let result = synthesizeQueryCharAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   ok(result.succeeded,
      formatMessage('QueryCharacterAtPoint should succeed on EditContext.'));
   ok(!result.notFound,
@@ -194,7 +194,7 @@ async function runTests(aHost) {
   {
     editContext.updateCharacterBounds(10000, bounds);
     const rect = convertToRootRelativeRect(bounds[0]);
-    const result = synthesizeCharAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const result = synthesizeQueryCharAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     ok(result.notFound,
        'Should not find character when character bounds offset is greater than length of text');
   }

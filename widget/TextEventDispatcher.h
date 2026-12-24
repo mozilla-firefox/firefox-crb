@@ -570,6 +570,25 @@ class TextEventDispatcher final {
       const LayoutDeviceIntPoint&, const QueryContentOptions&) const;
 
   /**
+   * Return eQueryCharacterAtPoint event result.
+   *
+   * @param aFocusedWidget  The widget which should have the focused element.
+   * E.g., the popup widget if a XUL <panel> has the focused element.
+   */
+  Maybe<QueryContentResult> QueryCharacterAtPoint(
+      nsIWidget* aFocusedWidget, const LayoutDeviceIntPoint&) const;
+
+  /**
+   * Return eQueryCharacterAtPoint event result.
+   *
+   * @param aFocusedWidget  The widget which should have the focused element.
+   * E.g., the popup widget if a XUL <panel> has the focused element.
+   */
+  Maybe<QueryContentResult> QueryCharacterAtPoint(
+      nsIWidget* aFocusedWidget, const LayoutDeviceIntPoint&,
+      const QueryContentOptions&) const;
+
+  /**
    * Return true if this is under some batching requests.
    */
   [[nodiscard]] bool IsBatching() const { return !!mBatching; }

@@ -1210,6 +1210,13 @@ interface nsIDOMWindowUtils : nsISupports {
                                                                          0x0400;
 
   /**
+   * Allow sendQueryContentEvent() to use TextEventDispatcher's query methods
+   * which may have content cache.
+   */
+  const unsigned long QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER =
+                                                                         0x0800;
+
+  /**
    * Synthesize a query content event. Note that the result value returned here
    * is in LayoutDevice pixels rather than CSS pixels.
    *

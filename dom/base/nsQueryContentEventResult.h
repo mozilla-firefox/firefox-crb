@@ -18,7 +18,11 @@ class nsIWidget;
 
 class nsQueryContentEventResult final : public nsIQueryContentEventResult {
  public:
-  explicit nsQueryContentEventResult(mozilla::WidgetQueryContentEvent&& aEvent);
+  explicit nsQueryContentEventResult(mozilla::WidgetQueryContentEvent&&);
+
+  nsQueryContentEventResult(mozilla::EventMessage,
+                            mozilla::Maybe<mozilla::QueryContentResult>&&);
+
   NS_DECL_ISUPPORTS
   NS_DECL_NSIQUERYCONTENTEVENTRESULT
 
@@ -27,15 +31,16 @@ class nsQueryContentEventResult final : public nsIQueryContentEventResult {
  protected:
   ~nsQueryContentEventResult() = default;
 
-  mozilla::EventMessage mEventMessage;
+  mozilla::EventMessage mEventMessage = mozilla::eVoidEvent;
 
   mozilla::Maybe<mozilla::OffsetAndData<uint32_t>> mOffsetAndData;
   mozilla::Maybe<uint32_t> mTentativeCaretOffset;
   mozilla::LayoutDeviceIntRect mRect;
   CopyableTArray<mozilla::LayoutDeviceIntRect> mRectArray;
 
-  bool mSucceeded;
-  bool mReversed;
+  bool mSucceeded = false;
+  bool mReversed = false;
+  bool mFromContentCache = false;
 };
 
 #endif  // mozilla_dom_nsQueryContentEventResult_h
