@@ -184,22 +184,25 @@ class QrFragment : Fragment() {
     /** An [ImageReader] that handles still image capture. This is the output file for our picture. */
     @VisibleForTesting internal var imageReader: ImageReader? = null
 
-    private val imageAvailableListener =
+    @VisibleForTesting
+    internal val imageAvailableListener =
         object : ImageReader.OnImageAvailableListener {
 
             private var image: Image? = null
 
             override fun onImageAvailable(reader: ImageReader) {
                 try {
-                    image = reader.acquireNextImage()
-                    val availableImage = image
-                    if (availableImage != null) {
-                        val source = readImageSource(availableImage)
-                        if (qrState == STATE_FIND_QRCODE) {
-                            qrState = STATE_DECODE_PROGRESS
+                    handleCaptureException("Failed to read camera image") {
+                        image = reader.acquireNextImage()
+                        val availableImage = image
+                        if (availableImage != null) {
+                            val source = readImageSource(availableImage)
+                            if (qrState == STATE_FIND_QRCODE) {
+                                qrState = STATE_DECODE_PROGRESS
 
-                            coroutineScope.launch {
-                                tryScanningSource(source)
+                                coroutineScope.launch {
+                                    tryScanningSource(source)
+                                }
                             }
                         }
                     }

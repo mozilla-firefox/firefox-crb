@@ -627,25 +627,34 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
 
     @VisibleForTesting
     internal val qrImageAvailableListener = ImageReader.OnImageAvailableListener { reader ->
-        if (cameraMode.value != CameraMode.QR) {
-            // Drain to keep the YUV buffer queue from filling up and stalling the camera pipeline.
-            reader.acquireLatestImage()?.close()
-            return@OnImageAvailableListener
-        }
-        if (!qrInFlight.compareAndSet(false, true)) return@OnImageAvailableListener
-        val image = reader.acquireLatestImage()
-        if (image == null) {
-            qrInFlight.set(false)
-            return@OnImageAvailableListener
-        }
-        try {
-            val result = qrAnalyzer.analyze(image)
-            if (!result.isNullOrEmpty()) {
-                mainHandler.post { handleQrResult(result) }
+        handleCaptureException("Failed to process QR image") {
+            if (cameraMode.value != CameraMode.QR) {
+                // Drain to keep the YUV buffer queue from filling up and stalling the camera pipeline.
+                reader.acquireLatestImage()?.close()
+                return@handleCaptureException
             }
-        } finally {
-            image.close()
-            qrInFlight.set(false)
+            if (!qrInFlight.compareAndSet(false, true)) return@handleCaptureException
+            try {
+                val image = reader.acquireLatestImage()
+                if (image != null) {
+                    try {
+                        val result =
+                            try {
+                                qrAnalyzer.analyze(image)
+                            } catch (e: IllegalStateException) {
+                                qrAnalyzer.reset()
+                                throw e
+                            }
+                        if (!result.isNullOrEmpty()) {
+                            mainHandler.post { handleQrResult(result) }
+                        }
+                    } finally {
+                        image.close()
+                    }
+                }
+            } finally {
+                qrInFlight.set(false)
+            }
         }
     }
 
