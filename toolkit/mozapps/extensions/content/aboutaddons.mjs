@@ -113,7 +113,7 @@ gViewController.defineView("list", async type => {
     },
   });
 
-  // Show the forced-colors and smart window theme notices only
+  // Show the forced-colors, smart window and color scheme theme notices only
   // in themes list view.
   if (type === "theme") {
     const forcedColorsNotice = document.createElement("forced-colors-notice");
@@ -123,6 +123,11 @@ gViewController.defineView("list", async type => {
       "smartwindow-themes-notice"
     );
     frag.appendChild(smartWindowNotice);
+
+    const colorSchemeNotice = document.createElement(
+      "theme-color-scheme-notice"
+    );
+    frag.appendChild(colorSchemeNotice);
   }
 
   list.setSections(sections);
