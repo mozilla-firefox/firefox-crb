@@ -425,7 +425,14 @@ export const QueryCache = {
     TotalBookmarksCount: new CachedTargetingGetter("getTotalBookmarksCount"),
     CheckBrowserNeedsUpdate: new CheckBrowserNeedsUpdate(),
     RecentBookmarks: new CachedTargetingGetter("getRecentBookmarks"),
-    UserMonthlyActivity: new CachedTargetingGetter("getUserMonthlyActivity"),
+    UserMonthlyActivity: new CachedTargetingGetter(
+      "getUserMonthlyActivity",
+      28
+    ),
+    UserMonthlyActivityLast84Days: new CachedTargetingGetter(
+      "getUserMonthlyActivity",
+      84
+    ),
     UnhandledCampaignAction: new CacheUnhandledCampaignAction(),
   },
   getters: {
@@ -1796,6 +1803,27 @@ const TargetingGetters = {
     return QueryCache.queries.UserMonthlyActivity.get().then(activity => {
       return activity.filter(entry => entry[0] >= 100).length;
     });
+  },
+
+  // A list of the number of active days in each of the last three 28-day
+  // windows, starting with the most recent window. `activityWindows[0]` is the
+  // number of active days during the last 28 days, `activityWindows[1]` is
+  // from 28–55 days ago, and `activityWindows[2]` is from 56–83 days ago.
+  get activityWindows() {
+    return QueryCache.queries.UserMonthlyActivityLast84Days.get().then(
+      activity => {
+        const monthlyWindows = [0, 0, 0];
+        const today = new Date();
+        for (const entry of activity) {
+          const [year, month, date] = String(entry[1]).split("-").map(Number);
+          const daysAgo = Math.floor(
+            (today - new Date(year, month - 1, date)) / (24 * 60 * 60 * 1000)
+          );
+          monthlyWindows[Math.floor(daysAgo / 28)]++;
+        }
+        return monthlyWindows;
+      }
+    );
   },
 
   /**
