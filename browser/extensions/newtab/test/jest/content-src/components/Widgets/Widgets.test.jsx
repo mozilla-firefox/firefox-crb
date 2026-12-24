@@ -2155,6 +2155,51 @@ describe("<Widgets> auto-minimize layout", () => {
     expect(containerActions(store)).toEqual([]);
   });
 
+  describe("with a widget's About overlay open", () => {
+    let overlay;
+    beforeEach(() => {
+      overlay = document.createElement("dialog");
+      overlay.className = "widget-about-overlay";
+      overlay.open = true;
+      overlay.close = jest.fn();
+      document.body.append(overlay);
+    });
+    afterEach(() => overlay.remove());
+
+    it("leaves the section open while a widget's About overlay is open", () => {
+      const { container, store } = renderWidgets(
+        makeState({
+          "pageLayouts.variant": "auto-minimize-widgets",
+          "pageLayouts.autoMinimizeDelayMs": 100,
+        })
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(60000);
+      });
+      expect(widgetsContainer(container)).not.toHaveAttribute(
+        "data-section-collapsed"
+      );
+      expect(containerActions(store)).toEqual([]);
+    });
+
+    it("closes an open About overlay when the section collapses", () => {
+      const { store } = renderWidgets(
+        makeState({ "widgets.row.expanded": true })
+      );
+      expect(overlay.close).not.toHaveBeenCalled();
+
+      act(() => {
+        store.dispatch({
+          type: at.PREF_CHANGED,
+          data: { name: "widgets.row.expanded", value: false },
+        });
+      });
+
+      expect(overlay.close).toHaveBeenCalled();
+    });
+  });
+
   it("does not re-arm the timer when an unrelated pref changes", () => {
     const { container, store } = renderWidgets(
       makeState({
