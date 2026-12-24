@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <meta name="timeout" content="long">
 <meta name="variant" content="?origin=same-origin">
+<meta name="variant" content="?origin=same-origin&amp;referrer-policy=unsafe-url">
 <meta name="variant" content="?origin=cross-site-redirect">
 <meta name="variant" content="?origin=cross-site-initial">
 <script src="/resources/testharness.js"></script>
@@ -15,6 +16,8 @@
 
 <script>
 setup(() => assertSpeculationRulesIsSupported());
+const referrerPolicy =
+    new URLSearchParams(location.search).get('referrer-policy');
 // Navigate to the initial URL of the prefetch.
 for (const prefetchTiming of
     ['redirect-received-before-navigation-start',
@@ -27,6 +30,9 @@ for (const prefetchTiming of
            prefetchFinalUrl,
            redirectToPrefetchInitialUrl,
            redirectToPrefetchFinalUrl} = await prepare(t, prefetchTiming);
+    if (referrerPolicy) {
+      await agent.setReferrerPolicy(referrerPolicy);
+    }
 
     if (waitForReady) {
       await agent.forceSinglePrefetchAndWaitForStatus(prefetchInitialUrl);
