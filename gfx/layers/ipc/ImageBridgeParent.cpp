@@ -27,6 +27,7 @@
 #include "mozilla/layers/RemoteTextureMap.h"
 #include "mozilla/layers/TextureHost.h"
 #include "mozilla/layers/TextureHostOGL.h"  // for TextureHostOGL
+#include "mozilla/layers/WebRenderImageHost.h"
 #include "mozilla/media/MediaSystemResourceManagerParent.h"  // for MediaSystemResourceManagerParent
 #include "mozilla/mozalloc.h"        // for operator new, etc
 #include "nsDebug.h"                 // for NS_ASSERTION, etc
@@ -309,6 +310,31 @@ mozilla::ipc::IPCResult ImageBridgeParent::RecvNewCompositable(
 mozilla::ipc::IPCResult ImageBridgeParent::RecvReleaseCompositable(
     const CompositableHandle& aHandle) {
   ReleaseCompositable(aHandle);
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult ImageBridgeParent::RecvSyncWithCompositor(
+    const Maybe<CompositableHandle>& aHandle,
+    SyncWithCompositorResolver&& aResolve) {
+  RefPtr<GenericNonExclusivePromise> promise;
+  if (aHandle) {
+    RefPtr<CompositableHost> host = FindCompositable(*aHandle);
+    if (auto* wrHost = host ? host->AsWebRenderImageHost() : nullptr) {
+      promise = wrHost->SyncWithCompositor();
+    }
+  }
+
+  if (!promise) {
+    aResolve(false);
+    return IPC_OK();
+  }
+
+  promise->Then(
+      GetCurrentSerialEventTarget(), __func__,
+      [resolve = std::move(aResolve)](
+          const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
+        resolve(aValue.IsResolve());
+      });
   return IPC_OK();
 }
 

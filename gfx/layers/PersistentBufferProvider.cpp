@@ -4,6 +4,7 @@
 
 #include "PersistentBufferProvider.h"
 
+#include "ImageContainer.h"
 #include "gfxPlatform.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/StaticPrefs_layers.h"
@@ -264,11 +265,10 @@ PersistentBufferProviderRemote::UseCompositableForwarder(
 
 // static
 already_AddRefed<PersistentBufferProviderShared>
-PersistentBufferProviderShared::Create(gfx::IntSize aSize,
-                                       gfx::SurfaceFormat aFormat,
-                                       KnowsCompositor* aKnowsCompositor,
-                                       bool aWillReadFrequently,
-                                       const Maybe<uint64_t>& aWindowID) {
+PersistentBufferProviderShared::Create(
+    gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
+    KnowsCompositor* aKnowsCompositor, bool aWillReadFrequently,
+    const RefPtr<ImageContainer>& aImageContainer) {
   if (!aKnowsCompositor || !aKnowsCompositor->GetTextureForwarder() ||
       !aKnowsCompositor->GetTextureForwarder()->IPCOpen()) {
     return nullptr;
@@ -293,20 +293,20 @@ PersistentBufferProviderShared::Create(gfx::IntSize aSize,
   RefPtr<PersistentBufferProviderShared> provider =
       new PersistentBufferProviderShared(aSize, aFormat, aKnowsCompositor,
                                          texture, aWillReadFrequently,
-                                         aWindowID);
+                                         aImageContainer);
   return provider.forget();
 }
 
 PersistentBufferProviderShared::PersistentBufferProviderShared(
     gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
     KnowsCompositor* aKnowsCompositor, RefPtr<TextureClient>& aTexture,
-    bool aWillReadFrequently, const Maybe<uint64_t>& aWindowID)
+    bool aWillReadFrequently, const RefPtr<ImageContainer>& aImageContainer)
     : mSize(aSize),
       mFormat(aFormat),
       mKnowsCompositor(aKnowsCompositor),
       mFront(Nothing()),
       mWillReadFrequently(aWillReadFrequently),
-      mWindowID(aWindowID) {
+      mImageContainer(aImageContainer) {
   MOZ_ASSERT(aKnowsCompositor);
   if (mTextures.append(aTexture)) {
     mBack = Some<uint32_t>(0);
@@ -485,7 +485,8 @@ PersistentBufferProviderShared::BorrowDrawTarget(
       // especially when switching between layer managers (during tab-switch).
       // To make sure we don't get too far ahead of the compositor, we send a
       // sync ping to the compositor thread...
-      mKnowsCompositor->SyncWithCompositor(mWindowID);
+      RefPtr<ImageContainer> container(mImageContainer);
+      mKnowsCompositor->SyncWithCompositor(container);
       // ...and try again.
       for (uint32_t i = 0; i < mTextures.length(); ++i) {
         if (!mTextures[i]->IsReadLocked()) {
