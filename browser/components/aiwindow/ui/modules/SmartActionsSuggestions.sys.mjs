@@ -80,6 +80,9 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   sensitiveInfoDetector: () => new lazy.SensitiveInfoDetector(),
   suggestionValidator: () => new lazy.JsonSchema.Validator(SUGGESTION_SCHEMA),
+  maxLabelLength: {
+    pref: "browser.smartwindow.actionsToolbar.maxLabelLength",
+  },
   metadataListLength: {
     pref: "browser.smartwindow.actionsToolbar.metadataListLength",
   },
@@ -448,12 +451,17 @@ export async function generateFromPrompt(
   request.answer = result?.finalOutput ?? null;
   const actions = lazy.parseAndExtractJSON(result, {})?.actions;
   return Array.isArray(actions)
-    ? actions.filter(
-        action =>
-          lazy.suggestionValidator.validate(action).valid &&
-          allowed.includes(action.type) &&
-          action.label.trim()
-      )
+    ? actions
+        .filter(
+          action =>
+            lazy.suggestionValidator.validate(action).valid &&
+            allowed.includes(action.type) &&
+            action.label.trim()
+        )
+        .map(action => ({
+          ...action,
+          label: action.label.slice(0, lazy.maxLabelLength),
+        }))
     : [];
 }
 
