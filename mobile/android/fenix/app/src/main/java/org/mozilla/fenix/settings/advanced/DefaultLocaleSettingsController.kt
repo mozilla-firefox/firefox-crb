@@ -54,12 +54,14 @@ interface LocaleSettingsController {
  *   locale changes.
  * @param localeUseCase A set of use cases for managing the application's locale, including setting a new locale or
  *   resetting to the system default.
+ * @param updateWidgets Update the home screen widgets to use the new locale.
  */
 class DefaultLocaleSettingsController(
     private val activity: Activity,
     private val localeSettingsStore: LocaleSettingsStore,
     private val browserStore: BrowserStore,
     private val localeUseCase: LocaleUseCases,
+    private val updateWidgets: () -> Unit,
 ) : LocaleSettingsController {
 
     override fun handleLocaleSelected(locale: Locale) {
@@ -70,6 +72,7 @@ class DefaultLocaleSettingsController(
         browserStore.dispatch(SearchAction.RefreshSearchEnginesAction)
         updateLocale(locale)
         updateBaseConfiguration(activity, locale)
+        updateWidgets()
 
         // Invalidate cached values to use the new locale
         FxNimbus.features.nimbusValidation.withCachedValue(null)
@@ -84,6 +87,7 @@ class DefaultLocaleSettingsController(
         browserStore.dispatch(SearchAction.RefreshSearchEnginesAction)
         resetToSystemDefault()
         updateBaseConfiguration(activity, localeSettingsStore.state.localeList[0])
+        updateWidgets()
 
         // Invalidate cached values to use the default locale
         FxNimbus.features.nimbusValidation.withCachedValue(null)

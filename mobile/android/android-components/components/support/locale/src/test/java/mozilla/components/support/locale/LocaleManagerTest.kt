@@ -174,4 +174,22 @@ class LocaleManagerTest {
         assertEquals("fr".toLocale(), captor.value.locales[0])
         assertEquals(Configuration.UI_MODE_NIGHT_YES, captor.value.uiMode and UI_MODE_NIGHT_MASK)
     }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun `GIVEN a locale has been set WHEN getting a localized context THEN it uses that locale`() {
+        LocaleManager.setNewLocale(testContext, locale = "fr".toLocale())
+
+        val context = LocaleManager.getLocalizedContext(testContext)
+
+        assertEquals("fr".toLocale(), context.resources.configuration.locales[0])
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun `GIVEN no locale has been set WHEN getting a localized context THEN it uses the system locale`() {
+        val context = LocaleManager.getLocalizedContext(testContext)
+
+        assertEquals("en_US".toLocale(), context.resources.configuration.locales[0])
+    }
 }
