@@ -1,0 +1,31 @@
+<!doctype html>
+<title>navigation.activation is null in a document with an opaque origin</title>
+<link rel="help" href="https://github.com/whatwg/html/issues/13172">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+promise_test(async t => {
+  const iframe = document.createElement("iframe");
+  iframe.sandbox = "allow-scripts";
+  iframe.src = "resources/report-activation.html?1";
+  t.add_cleanup(() => iframe.remove());
+
+  const nextMessage = () => new Promise(resolve => {
+    window.addEventListener("message", e => resolve(e.data), { once: true });
+  });
+
+  let message = nextMessage();
+  document.body.append(iframe);
+  assert_equals((await message).search, "?1");
+
+  for (const [action, search] of [["push", "?2"], ["back", "?1"]]) {
+    message = nextMessage();
+    iframe.contentWindow.postMessage(action, "*");
+    const result = await message;
+    assert_equals(result.search, search);
+    assert_true(result.currentEntryIsNull, `currentEntry after ${action}`);
+    assert_true(result.activationIsNull, `activation after ${action}`);
+  }
+}, "navigation.activation is null after a push and a traversal in an opaque origin iframe");
+</script>
