@@ -1,0 +1,143 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+.widget-about-overlay {
+  background-color: var(--dialog-background-color);
+  border: var(--border-width) solid var(--dialog-border-color);
+  border-radius: var(--dialog-border-radius);
+  box-shadow: var(--dialog-box-shadow);
+  box-sizing: border-box;
+  color: var(--text-color);
+  font-size: var(--font-size-small);
+  padding: 0;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  position-anchor: --widget-about-anchor;
+  inset: auto;
+  width: var(--size-layout-large);
+  /* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+  min-block-size: min(var(--size-layout-medium), calc(100vh - 2 * var(--space-xxlarge)));
+  max-inline-size: calc(100vw - 2 * var(--space-large));
+  max-block-size: calc(100vh - 2 * var(--space-xxlarge));
+  inset-block-start: anchor(start);
+  inset-inline-start: anchor(start);
+  /* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
+  margin: 0;
+  margin-block-start: var(--space-xxlarge);
+  margin-inline-start: var(--space-xxlarge);
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-inline flip-block,
+    --widget-about-centered-inline,
+    --widget-about-centered-inline flip-block,
+    --widget-about-in-view;
+
+  &[open] {
+    display: flex;
+  }
+
+  &::backdrop {
+    background-color: transparent;
+  }
+}
+
+@position-try --widget-about-centered-inline {
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+@position-try --widget-about-in-view {
+  inset: 0;
+  margin: auto;
+  block-size: fit-content;
+}
+
+moz-widget[about-open] {
+  anchor-name: --widget-about-anchor;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: var(--background-color-overlay);
+
+    @media (forced-colors) {
+      display: none;
+    }
+  }
+}
+
+.widget-about-overlay-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  padding: var(--space-large);
+  border-block-end: var(--border-width) solid var(--border-color);
+}
+
+.widget-about-overlay-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.widget-about-overlay-icon {
+  flex: none;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+.widget-about-overlay-body {
+  flex-grow: 1;
+  max-block-size: var(--size-layout-small);
+  overflow-y: auto;
+  padding: var(--space-large);
+}
+
+.widget-about-overlay-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-large);
+  margin: 0;
+}
+
+.widget-about-overlay-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xsmall);
+  min-inline-size: 0;
+}
+
+.widget-about-overlay-description {
+  grid-column: 1 / -1;
+}
+
+.widget-about-overlay-label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.widget-about-overlay-value {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.widget-about-overlay-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-large);
+  padding: var(--space-small) var(--space-large) var(--space-large);
+  border-block-start: var(--border-width) solid var(--border-color);
+}
+
+.widget-about-overlay-note {
+  margin: 0;
+  color: var(--text-color-deemphasized);
+}
+
+.widget-about-overlay-buttons {
+  display: flex;
+  justify-content: flex-end;
+}
