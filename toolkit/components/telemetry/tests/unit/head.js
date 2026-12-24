@@ -11,7 +11,6 @@ const { AppConstants } = ChromeUtils.importESModule(
 ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AddonTestUtils: "resource://testing-common/AddonTestUtils.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   HttpServer: "resource://testing-common/httpd.sys.mjs",
   Log: "resource://gre/modules/Log.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
@@ -471,19 +470,6 @@ function fakeIntlReady() {
   Services.obs.notifyObservers(null, "browser-delayed-startup-finished");
 }
 
-// Override the uninstall ping file names
-function fakeUninstallPingPath(aPathFcn) {
-  const { Policy } = ChromeUtils.importESModule(
-    "resource://gre/modules/TelemetryStorage.sys.mjs"
-  );
-  Policy.getUninstallPingPath =
-    aPathFcn ||
-    (id => ({
-      directory: new FileUtils.File(PathUtils.profileDir),
-      file: `uninstall_ping_0123456789ABCDEF_${id}.json`,
-    }));
-}
-
 // Return a date that is |offset| ms in the future from |date|.
 function futureDate(date, offset) {
   return new Date(date.getTime() + offset);
@@ -625,9 +611,6 @@ fakeSchedulerTimer(
 );
 // Make pind sending predictable.
 fakeMidnightPingFuzzingDelay(0);
-
-// Avoid using the directory service, which is not registered in some tests.
-fakeUninstallPingPath();
 
 const PLATFORM_VERSION = "1.9.2";
 const APP_VERSION = "1";
