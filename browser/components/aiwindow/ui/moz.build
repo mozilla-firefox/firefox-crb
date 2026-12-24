@@ -64,6 +64,7 @@ MOZ_SRC_FILES += [
     "modules/AccessSpotlight.sys.mjs",
     "modules/AgentPageDetector.sys.mjs",
     "modules/AgentUI.sys.mjs",
+    "modules/AITabChromeResolver.sys.mjs",
     "modules/AITabConstants.sys.mjs",
     "modules/AITabConverter.sys.mjs",
     "modules/AITabCreationNotification.sys.mjs",
