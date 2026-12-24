@@ -1188,9 +1188,15 @@ where
             NeedsSelectorFlags::No,
             MatchingForInvalidation::Yes,
         );
-        if featureless == RelativeSelectorAnchorMatchesFeaturelessHost::Yes {
-            matching_context.current_host = Some(element.opaque());
-        }
+        matching_context.current_host = if featureless
+            == RelativeSelectorAnchorMatchesFeaturelessHost::Yes
+            && invalidation.host.is_none()
+        {
+            // Selector from this shadow tree may anchor to its host, so set it.
+            Some(element.opaque())
+        } else {
+            invalidation.host
+        };
         let mut data = match element.mutate_data() {
             Some(data) => data,
             None => return true,
