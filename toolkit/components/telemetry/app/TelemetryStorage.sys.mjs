@@ -96,26 +96,6 @@ export var Policy = {
     AppConstants.platform == "android"
       ? PENDING_PINGS_QUOTA_BYTES_MOBILE
       : PENDING_PINGS_QUOTA_BYTES_DESKTOP,
-  /**
-   * @param {string} id The ID of the ping that will be written into the file. Can be "*" to
-   *                    make a pattern to find all pings for this installation.
-   * @return
-   *         {
-   *           directory: <nsIFile>, // Directory to save pings
-   *           file: <string>, // File name for this ping (or pattern for all pings)
-   *         }
-   */
-  getUninstallPingPath: id => {
-    // UpdRootD is e.g. C:\ProgramData\Mozilla\updates\<PATH HASH>
-    const updateDirectory = Services.dirsvc.get("UpdRootD", Ci.nsIFile);
-    const installPathHash = updateDirectory.leafName;
-
-    return {
-      // e.g. C:\ProgramData\Mozilla
-      directory: updateDirectory.parent.parent.clone(),
-      file: `uninstall_ping_${installPathHash}_${id}.json`,
-    };
-  },
 };
 
 /**
@@ -352,31 +332,6 @@ export var TelemetryStorage = {
    */
   removeAbortedSessionPing() {
     return TelemetryStorageImpl.removeAbortedSessionPing();
-  },
-
-  /**
-   * Save an uninstall ping to disk, removing any old ones from this
-   * installation first.
-   * This is stored independently from other pings, and only read by
-   * the Windows uninstaller.
-   *
-   * WINDOWS ONLY, does nothing and resolves immediately on other platforms.
-   *
-   * @return {promise} Promise that is resolved when the ping has been saved.
-   */
-  saveUninstallPing(ping) {
-    return TelemetryStorageImpl.saveUninstallPing(ping);
-  },
-
-  /**
-   * Remove all uninstall pings from this installation.
-   *
-   * WINDOWS ONLY, does nothing and resolves immediately on other platforms.
-   *
-   * @return {promise} Promise that is resolved when the pings have been removed.
-   */
-  removeUninstallPings() {
-    return TelemetryStorageImpl.removeUninstallPings();
   },
 
   /**
@@ -2004,48 +1959,6 @@ var TelemetryStorageImpl = {
         }
       }
     });
-  },
-
-  async saveUninstallPing(ping) {
-    if (AppConstants.platform != "win") {
-      return;
-    }
-
-    // Remove any old pings from this install first.
-    await this.removeUninstallPings();
-
-    let { directory: pingFile, file } = Policy.getUninstallPingPath(ping.id);
-    pingFile.append(file);
-
-    await this.savePingToFile(ping, pingFile.path, /* overwrite */ true);
-  },
-
-  async removeUninstallPings() {
-    if (AppConstants.platform != "win") {
-      return;
-    }
-
-    const { directory, file } = Policy.getUninstallPingPath("*");
-    const [prefix, suffix] = file.split("*");
-
-    for (const path of await IOUtils.getChildren(directory.path)) {
-      const filename = PathUtils.filename(path);
-      if (!filename.startsWith(prefix) || !filename.endsWith(suffix)) {
-        continue;
-      }
-
-      this._log.trace("removeUninstallPings - removing", path);
-      try {
-        await IOUtils.remove(path);
-        this._log.trace("removeUninstallPings - success");
-      } catch (ex) {
-        if (DOMException.isInstance(ex) && ex.name === "NotFoundError") {
-          this._log.trace("removeUninstallPings - no such file");
-        } else {
-          this._log.error("removeUninstallPings - error removing ping", ex);
-        }
-      }
-    }
   },
 
   /**

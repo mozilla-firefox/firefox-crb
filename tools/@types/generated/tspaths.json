@@ -6571,9 +6571,6 @@
       "resource://gre/modules/URLKeywordStopWords.sys.mjs": [
         "../../../toolkit/modules/URLKeywordStopWords.sys.mjs"
       ],
-      "resource://gre/modules/UninstallPing.sys.mjs": [
-        "../../../toolkit/components/telemetry/pings/UninstallPing.sys.mjs"
-      ],
       "resource://gre/modules/UntrustedModulesPing.sys.mjs": [
         "../../../toolkit/components/telemetry/pings/UntrustedModulesPing.sys.mjs"
       ],
