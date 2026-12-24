@@ -1426,9 +1426,9 @@ CoderResult CodeCodeBlock(Coder<mode>& coder,
 CoderResult CodeSharedCode(Coder<MODE_DECODE>& coder, wasm::SharedCode* item,
                            const wasm::ModuleMetadata& moduleMeta) {
 #ifdef ENABLE_WASM_JSPI
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 888);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 944);
 #else
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 848);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 904);
 #endif
 
   FuncImportVector funcImports;
@@ -1463,6 +1463,8 @@ CoderResult CodeSharedCode(Coder<MODE_DECODE>& coder, wasm::SharedCode* item,
   }
 
   // not serialized: debugStubOffset_
+  // not serialized: sharedHotnessCounters_ (only used for lazy tiering, and
+  // deserialized code is CompileMode::Once)
 
   uint32_t offsetOfRequestTierUpStub = 0;
   MOZ_TRY(CodePod(coder, &offsetOfRequestTierUpStub));
@@ -1501,9 +1503,9 @@ template <CoderMode mode>
 CoderResult CodeSharedCode(Coder<mode>& coder,
                            CoderArg<mode, wasm::SharedCode> item) {
 #ifdef ENABLE_WASM_JSPI
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 888);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 944);
 #else
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 848);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 904);
 #endif
   STATIC_ASSERT_ENCODING_OR_SIZING;
   // Don't encode the CodeMetadata or CodeTailMetadata, that is handled by
@@ -1522,6 +1524,8 @@ CoderResult CodeSharedCode(Coder<mode>& coder,
   MOZ_TRY(CodeCodeBlock(coder, &optimizedCodeBlock, optimizedLinkData));
 
   // not serialized: debugStubOffset_
+  // not serialized: sharedHotnessCounters_ (only used for lazy tiering, and
+  // deserialized code is CompileMode::Once)
 
   uint32_t offsetOfRequestTierUpStub = (*item)->requestTierUpStubOffset();
   MOZ_TRY(CodePod(coder, &offsetOfRequestTierUpStub));
