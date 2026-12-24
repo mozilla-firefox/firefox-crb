@@ -95,6 +95,8 @@ class DXVA2Manager {
 
   virtual bool SupportsZeroCopyNV12Texture() { return false; }
 
+  virtual bool SupportsZeroCopyP010Texture() { return false; }
+
   // Whether one more zero-copy NV12 texture stays within the usage limit of
   // SupportsZeroCopyNV12Texture(), which turns zero-copy off when exceeded.
   virtual bool CanUseOneMoreZeroCopyNV12Texture() const { return false; }

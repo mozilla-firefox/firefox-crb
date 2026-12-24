@@ -3269,10 +3269,12 @@ MediaResult FFmpegVideoDecoder<LIBAV_VER>::CreateImageD3D11(
       mInfo.ScaledImageRect(mFrame->width, mFrame->height);
   UINT index = (uintptr_t)mFrame->data[1];
 
-  // TODO(https://bugzilla.mozilla.org/show_bug.cgi?id=2008886)
-  // Currently the zero-copy path supports NV12 but not P010 so it can't do HDR
-  // yet, this can be implemented in future.
-  if (format == gfx::SurfaceFormat::NV12 && CanUseZeroCopyVideoFrame()) {
+  // Check the texture format, as `format` is P010 for HDR video in an NV12
+  // texture, which has to be converted by the copy.
+  const bool isZeroCopyFormat = format == gfx::SurfaceFormat::NV12 ||
+                                (desc.Format == DXGI_FORMAT_P010 &&
+                                 mDXVA2Manager->SupportsZeroCopyP010Texture());
+  if (isZeroCopyFormat && CanUseZeroCopyVideoFrame()) {
     mNumOfHWTexturesInUse++;
     FFMPEGV_LOG("CreateImageD3D11, zero copy, index={} (texInUse={}), isHDR={}",
                 index, mNumOfHWTexturesInUse.load(), (unsigned int)isHDR);

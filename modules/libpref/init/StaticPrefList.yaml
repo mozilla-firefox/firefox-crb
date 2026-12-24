@@ -13632,6 +13632,11 @@
     type: bool
     value: false
     mirror: once
+# Also use zero copy for hardware decoded P010 video.
+-   name: media.wmf.zero-copy-p010-textures
+    type: bool
+    value: false
+    mirror: once
 
 -   name: media.wmf.force.allow-p010-format
     type: RelaxedAtomicBool

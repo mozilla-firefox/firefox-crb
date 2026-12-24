@@ -260,13 +260,12 @@ MediaResult WMFVideoMFTManager::InitInternal() {
       }
     }
 
-    // TODO(https://bugzilla.mozilla.org/show_bug.cgi?id=2008886)
-    // The zero-copy implementation doesn't support P010 for HDR video yet, only
-    // NV12 - change this when it is implemented.
     if (gfx::gfxVars::HwDecodedVideoZeroCopy() && mKnowsCompositor &&
         mKnowsCompositor->UsingHardwareWebRender() && mDXVA2Manager &&
         mDXVA2Manager->SupportsZeroCopyNV12Texture() &&
-        mColorDepth == gfx::ColorDepth::COLOR_8 && !IsHDR()) {
+        ((mColorDepth == gfx::ColorDepth::COLOR_8 && !IsHDR()) ||
+         (mColorDepth == gfx::ColorDepth::COLOR_10 &&
+          mDXVA2Manager->SupportsZeroCopyP010Texture()))) {
       mZeroCopyNV12Texture = true;
       const int kOutputBufferSize = 10;
 
@@ -839,7 +838,7 @@ WMFVideoMFTManager::CreateD3DVideoFrame(IMFSample* aSample,
   gfx::IntRect pictureRegion =
       mVideoInfo.ScaledImageRect(mPictureSize.width, mPictureSize.height);
   RefPtr<Image> image;
-  if (mZeroCopyNV12Texture && mDXVA2Manager->SupportsZeroCopyNV12Texture()) {
+  if (UseZeroCopyVideoFrame()) {
     hr = mDXVA2Manager->WrapTextureWithImage(aSample, pictureRegion,
                                              getter_AddRefs(image));
   } else {
@@ -1167,11 +1166,17 @@ nsCString WMFVideoMFTManager::GetCodecName() const {
 }
 
 bool WMFVideoMFTManager::UseZeroCopyVideoFrame() const {
-  if (mZeroCopyNV12Texture && mDXVA2Manager &&
-      mDXVA2Manager->SupportsZeroCopyNV12Texture()) {
-    return true;
+  if (!mZeroCopyNV12Texture || !mDXVA2Manager ||
+      !mDXVA2Manager->SupportsZeroCopyNV12Texture()) {
+    return false;
   }
-  return false;
+  // The output format can differ from the one expected for the color depth.
+  const GUID& subType = mDecoder->GetOutputMediaSubType();
+  if (subType == MFVideoFormat_NV12) {
+    return mColorDepth == gfx::ColorDepth::COLOR_8 && !IsHDR();
+  }
+  return subType == MFVideoFormat_P010 &&
+         mDXVA2Manager->SupportsZeroCopyP010Texture();
 }
 
 GUID WMFVideoMFTManager::GetOutputSubtype() const {
