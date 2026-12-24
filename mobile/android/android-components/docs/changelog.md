@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 164.0 (In Development)
+* **compose-menu**
+  * 🆕 Added `EditMenuGridItemsContent`, the screen showing the items of a grid menu section as pills, shown and hidden, with `CustomizableMenuItemsStore` for its state. [Bug 2109386](https://bugzilla.mozilla.org/show_bug.cgi?id=2109386)
 * **support-ktx**
   * ⚠️ **Breaking change**: Removed `Activity.reportFullyDrawnSafe`. Since AndroidX Activity 1.13.1, `ComponentActivity.reportFullyDrawn()` catches the `SecurityException` it worked around; call `reportFullyDrawn()` on a `ComponentActivity` instead. [Bug 2107569](https://bugzilla.mozilla.org/show_bug.cgi?id=2107569)
 * **ui-icons**
