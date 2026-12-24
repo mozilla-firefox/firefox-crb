@@ -1,0 +1,19 @@
+<!doctype html>
+<script>
+window.onmessage = e => {
+  if (e.data === "back") {
+    history.back();
+  } else {
+    location.href = "?2";
+  }
+};
+window.onload = () => {
+  // Read entry to make sure that it does not crash.
+  navigation.activation?.entry;
+  parent.postMessage({
+    search: location.search,
+    currentEntryIsNull: navigation.currentEntry === null,
+    activationIsNull: navigation.activation === null,
+  }, "*");
+};
+</script>
