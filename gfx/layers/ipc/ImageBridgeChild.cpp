@@ -9,7 +9,6 @@
 #include "ImageBridgeParent.h"  // for ImageBridgeParent
 #include "ImageContainer.h"     // for ImageContainer
 #include "SynchronousTask.h"
-#include "WindowRenderer.h"
 #include "mozilla/Assertions.h"        // for MOZ_ASSERT, etc
 #include "mozilla/Monitor.h"           // for Monitor, MonitorAutoLock
 #include "mozilla/ReentrantMonitor.h"  // for ReentrantMonitor, etc
@@ -31,7 +30,6 @@
 #include "mozilla/media/MediaSystemResourceManagerChild.h"  // for MediaSystemResourceManagerChild
 #include "mozilla/mozalloc.h"  // for operator new, etc
 #include "nsContentUtils.h"
-#include "nsGlobalWindowInner.h"
 #include "nsISupportsImpl.h"         // for ImageContainer::AddRef, etc
 #include "nsTArray.h"                // for AutoTArray, nsTArray, etc
 #include "nsTArrayForwardDeclare.h"  // for AutoTArray
@@ -412,40 +410,37 @@ void ImageBridgeChild::WaitFlushTasks() {
   task.Wait();
 }
 
-void ImageBridgeChild::SyncWithCompositor(const Maybe<uint64_t>& aWindowID) {
+void ImageBridgeChild::SyncWithCompositor(ImageContainer* aContainer) {
+  if (!aContainer) {
+    return;
+  }
+
+  if (const CompositableHandle handle = aContainer->GetAsyncContainerHandle()) {
+    SyncWithCompositor(Some(handle));
+  }
+}
+
+void ImageBridgeChild::SyncWithCompositor(
+    const Maybe<CompositableHandle>& aHandle) {
   if (NS_WARN_IF(InImageBridgeChildThread())) {
     MOZ_ASSERT_UNREACHABLE("Cannot call on ImageBridge thread!");
-    return;
-  }
-
-  if (!aWindowID) {
-    return;
-  }
-
-  const auto fnSyncWithWindow = [&]() {
-    if (auto* window = nsGlobalWindowInner::GetInnerWindowWithId(*aWindowID)) {
-      if (auto* widget = window->GetNearestWidget()) {
-        if (auto* renderer = widget->GetWindowRenderer()) {
-          if (auto* kc = renderer->AsKnowsCompositor()) {
-            kc->SyncWithCompositor();
-          }
-        }
-      }
-    }
-  };
-
-  if (NS_IsMainThread()) {
-    fnSyncWithWindow();
     return;
   }
 
   SynchronousTask task("SyncWithCompositor Lock");
   RefPtr<Runnable> runnable =
       NS_NewRunnableFunction("ImageBridgeChild::SyncWithCompositor", [&]() {
-        AutoCompleteTask complete(&task);
-        fnSyncWithWindow();
+        if (!CanSend()) {
+          AutoCompleteTask complete(&task);
+          return;
+        }
+        SendSyncWithCompositor(
+            aHandle, [&task](bool) { AutoCompleteTask complete(&task); },
+            [&task](mozilla::ipc::ResponseRejectReason) {
+              AutoCompleteTask complete(&task);
+            });
       });
-  NS_DispatchToMainThread(runnable.forget());
+  GetThread()->Dispatch(runnable.forget());
   task.Wait();
 }
 
