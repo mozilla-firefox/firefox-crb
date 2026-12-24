@@ -82,6 +82,8 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Removed the progress bar from `TrackerProtectionDashboard` category rows and the `mozacProtectionsDashboardProgressBar` theme attribute. [Bug 2100545](https://bugzilla.mozilla.org/show_bug.cgi?id=2100545)
   * 🆕 Added an optional `onTrackerCategoryClick` callback to `TrackerProtectionDashboard` for handling taps on category rows. [Bug 2100544](https://bugzilla.mozilla.org/show_bug.cgi?id=2100544)
   * ⚠️ **Breaking change**: Added `TrackerCategory.CRYPTOMINERS`; exhaustive `when` expressions on `TrackerCategory` need a branch for it. [Bug 2108344](https://bugzilla.mozilla.org/show_bug.cgi?id=2108344)
+* **compose-engine**
+  * 🆕 Added `WebContentState`, `rememberWebContentState(engine)` and a `WebContent` overload taking a `WebContentState`, and added a `modifier` parameter to `WebContent`, so parent composables such as browser chrome hosts can follow the scrolling of the web content and set the dynamic toolbar max height and vertical clipping. [Bug 2103952](https://bugzilla.mozilla.org/show_bug.cgi?id=2103952)
 
 # 163.0
 * **compose-base**
