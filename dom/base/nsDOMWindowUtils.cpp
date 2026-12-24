@@ -2443,6 +2443,40 @@ nsDOMWindowUtils::SendQueryContentEvent(uint32_t aType, int64_t aOffset,
 
   pt += widget->WidgetToScreenOffset() - targetWidget->WidgetToScreenOffset();
 
+  if (aAdditionalFlags & QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER) {
+    RefPtr<TextEventDispatcher> dispatcher = widget->GetTextEventDispatcher();
+    if (NS_WARN_IF(!dispatcher)) [[unlikely]] {
+      return NS_ERROR_FAILURE;
+    }
+    Maybe<QueryContentResult> queryResult = [&]() -> Maybe<QueryContentResult> {
+      switch (message) {
+        case eQueryTextContent:
+          return dispatcher->QueryTextContent(aOffset, aLength, options);
+        case eQueryCaretRect:
+          return dispatcher->QueryCaretRect(aOffset, options);
+        case eQueryTextRect:
+          return dispatcher->QueryTextRect(aOffset, aLength, options);
+        case eQuerySelectedText:
+          return dispatcher->QuerySelection(selectionType, options);
+        case eQueryTextRectArray:
+          return dispatcher->QueryTextRectArray(aOffset, aLength, options);
+        case eQueryEditorRect:
+          return dispatcher->QueryEditorRect(options);
+        case eQueryCharacterAtPoint:
+          return dispatcher->QueryCharacterAtPoint(targetWidget, pt, options);
+        default:
+          MOZ_MAKE_COMPILER_ASSUME_IS_UNREACHABLE(
+              "Make a TextEventDispatcher::Query*() for the new event");
+          return Nothing{};
+      }
+    }();
+    RefPtr result =
+        MakeRefPtr<nsQueryContentEventResult>(message, std::move(queryResult));
+    result->SetEventResult(widget);
+    result.forget(aResult);
+    return NS_OK;
+  }
+
   WidgetQueryContentEvent queryEvent(true, message, targetWidget);
   InitEvent(queryEvent, &pt);
 
@@ -2469,9 +2503,9 @@ nsDOMWindowUtils::SendQueryContentEvent(uint32_t aType, int64_t aOffset,
 
   targetWidget->DispatchEvent(&queryEvent);
 
-  auto* result = new nsQueryContentEventResult(std::move(queryEvent));
+  RefPtr result = MakeRefPtr<nsQueryContentEventResult>(std::move(queryEvent));
   result->SetEventResult(widget);
-  NS_ADDREF(*aResult = result);
+  result.forget(aResult);
   return NS_OK;
 }
 

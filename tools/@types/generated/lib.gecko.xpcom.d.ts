@@ -3661,6 +3661,8 @@ interface nsIDOMWindowUtils extends nsISupports, Enums<typeof nsIDOMWindowUtils_
   readonly QUERY_CONTENT_FLAG_SELECTION_URLSTRIKEOUT?: 512;
   /** <!-- binding_to(idl, const, XPIDL_nsIDOMWindowUtils_QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT) --> */
   readonly QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT?: 1024;
+  /** <!-- binding_to(idl, const, XPIDL_nsIDOMWindowUtils_QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER) --> */
+  readonly QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER?: 2048;
   /** <!-- binding_to(idl, const, XPIDL_nsIDOMWindowUtils_QUERY_SELECTED_TEXT) --> */
   readonly QUERY_SELECTED_TEXT?: 3200;
   /** <!-- binding_to(idl, const, XPIDL_nsIDOMWindowUtils_QUERY_TEXT_CONTENT) --> */

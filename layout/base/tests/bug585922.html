@@ -24,7 +24,9 @@
           enableCaret(false); // hide the caret
           t.replaceData(0, 1, "b"); // replace the text node data
           // at this point, the selection is collapsed to offset 0
-          synthesizeQuerySelectedText(); // call nsCaret::GetGeometry
+          synthesizeQuerySelectedText(
+            {dispatchQueryContentEventDirectly: true}
+          ); // call nsCaret::GetGeometry
           sel.collapse(t, 1); // put the caret at the end again
           enableCaret(true); // show the caret again
           document.documentElement.removeAttribute("class");

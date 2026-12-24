@@ -220,7 +220,11 @@ function checkContentRelativeToSelection(aRelativeOffset, aLength, aExpectedOffs
     aID = "";
   }
   aMessage += " (aRelativeOffset=" + aRelativeOffset + "): "
-  let textContent = synthesizeQueryTextContent(aRelativeOffset, aLength, true);
+  let textContent = synthesizeQueryTextContent(
+    aRelativeOffset,
+    aLength,
+    {relativeOffsetToInsertionPoint: true}
+  );
   if (!checkQueryContentResult(textContent, aMessage +
                                "synthesizeQueryTextContent " + aID)) {
     return false;
@@ -310,7 +314,7 @@ function checkIMESelection(
       ok(false, aMessage + ": invalid selection type, " + aSelectionType);
   }
   isnot(selectionType, 0, aMessage + ": wrong value");
-  let selectedText = synthesizeQuerySelectedText(selectionType);
+  let selectedText = synthesizeQuerySelectedText({selectionType});
   if (!checkQueryContentResult(selectedText, aMessage +
                                ": synthesizeQuerySelectedText " + aID)) {
     return false;
@@ -1885,8 +1889,10 @@ async function runCompositionTest()
     return;
   }
 
-  let textRect3QueriedWithRelativeOffset = synthesizeQueryTextRect(-8, 1, true);
-  let textRect4QueriedWithRelativeOffset = synthesizeQueryTextRect(-8 + 1, 1, true);
+  let textRect3QueriedWithRelativeOffset =
+    synthesizeQueryTextRect(-8, 1, {relativeOffsetToInsertionPoint: true});
+  let textRect4QueriedWithRelativeOffset =
+    synthesizeQueryTextRect(-8 + 1, 1, {relativeOffsetToInsertionPoint: true});
   checkRect(textRect3QueriedWithRelativeOffset, textRect3, "runCompositionTest: textRect #2-1-2");
   checkRect(textRect4QueriedWithRelativeOffset, textRect4, "runCompositionTest: textRect #2-1-3");
 
@@ -4271,8 +4277,8 @@ function runCharAtPointTest(aFocusedEditor, aTargetName)
       "): the text rect isn't in the editor");
 
     // Test #1, getting same character rect by the point near the top-left.
-    let charAtPt1 = synthesizeCharAtPoint(textRect.left + 1,
-                                          textRect.top + 1);
+    let charAtPt1 = synthesizeQueryCharAtPoint(textRect.left + 1,
+                                               textRect.top + 1);
     if (checkQueryContentResult(charAtPt1,
           "runCharAtPointTest (" + aTargetName + "): charAtPt1: i=" + i)) {
       ok(!charAtPt1.notFound,
@@ -4292,8 +4298,8 @@ function runCharAtPointTest(aFocusedEditor, aTargetName)
     }
 
     // Test #2, getting same character rect by the point near the bottom-right.
-    let charAtPt2 = synthesizeCharAtPoint(textRect.left + textRect.width - 2,
-                                          textRect.top + textRect.height - 2);
+    let charAtPt2 = synthesizeQueryCharAtPoint(textRect.left + textRect.width - 2,
+                                               textRect.top + textRect.height - 2);
     if (checkQueryContentResult(charAtPt2,
           "runCharAtPointTest (" + aTargetName + "): charAtPt2: i=" + i)) {
       ok(!charAtPt2.notFound,
@@ -4313,8 +4319,8 @@ function runCharAtPointTest(aFocusedEditor, aTargetName)
     }
 
     // Test #3, getting left character offset.
-    let charAtPt3 = synthesizeCharAtPoint(textRect.left - 2,
-                                          textRect.top + 1);
+    let charAtPt3 = synthesizeQueryCharAtPoint(textRect.left - 2,
+                                               textRect.top + 1);
     if (checkQueryContentResult(charAtPt3,
           "runCharAtPointTest (" + aTargetName + "): charAtPt3: i=" + i)) {
       is(charAtPt3.notFound, kLeftSideOffset[i] == kNone,
@@ -4340,8 +4346,8 @@ function runCharAtPointTest(aFocusedEditor, aTargetName)
     }
 
     // Test #4, getting right character offset.
-    let charAtPt4 = synthesizeCharAtPoint(textRect.left + textRect.width + 1,
-                                          textRect.top + textRect.height - 2);
+    let charAtPt4 = synthesizeQueryCharAtPoint(textRect.left + textRect.width + 1,
+                                               textRect.top + textRect.height - 2);
     if (checkQueryContentResult(charAtPt4,
           "runCharAtPointTest (" + aTargetName + "): charAtPt4: i=" + i)) {
       is(charAtPt4.notFound, kRightSideOffset[i] == kNone,
@@ -4372,8 +4378,8 @@ function runCharAtPointAtOutsideTest()
     return;
   }
   // Check on a text node which is at the outside of editor.
-  let charAtPt = synthesizeCharAtPoint(editorRect.left + 20,
-                                       editorRect.top - 10);
+  let charAtPt = synthesizeQueryCharAtPoint(editorRect.left + 20,
+                                            editorRect.top - 10);
   if (checkQueryContentResult(charAtPt,
         "runCharAtPointAtOutsideTest: charAtPt")) {
     ok(charAtPt.notFound,

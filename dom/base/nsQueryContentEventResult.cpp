@@ -47,19 +47,35 @@ NS_IMPL_ADDREF(nsQueryContentEventResult)
 NS_IMPL_RELEASE(nsQueryContentEventResult)
 
 nsQueryContentEventResult::nsQueryContentEventResult(
-    mozilla::WidgetQueryContentEvent&& aEvent)
-    : mEventMessage(aEvent.mMessage),
-      mSucceeded(aEvent.Succeeded()),
-      mReversed(false) {
+    WidgetQueryContentEvent&& aEvent)
+    : nsQueryContentEventResult(aEvent.mMessage, std::move(aEvent.mReply)) {}
+
+nsQueryContentEventResult::nsQueryContentEventResult(
+    EventMessage aMessage, Maybe<QueryContentResult>&& aResult)
+    : mEventMessage(aMessage), mSucceeded(aResult.isSome()) {
+  MOZ_ASSERT_IF(aResult.isSome(), mEventMessage == aResult->mEventMessage);
   if (mSucceeded) {
-    mOffsetAndData = std::move(aEvent.mReply->mOffsetAndData);
-    mTentativeCaretOffset = std::move(aEvent.mReply->mTentativeCaretOffset);
-    mRect = std::move(aEvent.mReply->mRect);
-    mRectArray = std::move(aEvent.mReply->mRectArray);
-    mReversed = aEvent.mReply->mReversed;
+    switch (mEventMessage) {
+      case eQueryTextContent:
+      case eQueryTextRect:
+      case eQueryCaretRect:
+        if (aResult->mOffsetAndData.isNothing()) {
+          mSucceeded = false;
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  if (mSucceeded) {
+    mOffsetAndData = std::move(aResult->mOffsetAndData);
+    mTentativeCaretOffset = std::move(aResult->mTentativeCaretOffset);
+    mRect = std::move(aResult->mRect);
+    mRectArray = std::move(aResult->mRectArray);
+    mReversed = aResult->mReversed;
   }
   // Mark as result that is longer used.
-  aEvent.mReply.reset();
+  aResult.reset();
 }
 
 NS_IMETHODIMP
