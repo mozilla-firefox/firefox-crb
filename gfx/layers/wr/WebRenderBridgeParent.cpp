@@ -2659,6 +2659,80 @@ mozilla::ipc::IPCResult WebRenderBridgeParent::RecvSyncWithCompositor() {
   return IPC_OK();
 }
 
+RefPtr<GenericNonExclusivePromise> WebRenderBridgeParent::SyncWithCompositor() {
+  MOZ_RELEASE_ASSERT(CompositorThreadHolder::IsInCompositorThread());
+
+  if (!EnsureInitialized()) {
+    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_NOT_AVAILABLE,
+                                                       __func__);
+  }
+
+  LOG("WebRenderBridgeParent::SyncWithCompositor() PipelineId %" PRIx64
+      " Id %" PRIx64 " root %d",
+      wr::AsUint64(mPipelineId), wr::AsUint64(mLateInit->mApi->GetId()),
+      IsRootWebRenderBridgeParent());
+
+  class SceneBuildsFlushedNotification final : public wr::NotificationHandler {
+   public:
+    SceneBuildsFlushedNotification(
+        WebRenderBridgeParent* aParent,
+        GenericNonExclusivePromise::Private* aPromise)
+        : mThread(GetCurrentSerialEventTarget()),
+          mParent(aParent),
+          mPromise(aPromise) {}
+
+    // WebRender guarantees this is called, even if the transaction is dropped.
+    void Notify(wr::Checkpoint) override {
+      MOZ_ALWAYS_SUCCEEDS(mThread->Dispatch(NS_NewRunnableFunction(
+          "WebRenderBridgeParent::OnSceneBuildsFlushed",
+          [parent = std::move(mParent),
+           promise = std::move(mPromise)]() mutable {
+            parent->OnSceneBuildsFlushed(std::move(promise));
+          })));
+    }
+
+   private:
+    nsCOMPtr<nsISerialEventTarget> mThread;
+    RefPtr<WebRenderBridgeParent> mParent;
+    RefPtr<GenericNonExclusivePromise::Private> mPromise;
+  };
+
+  auto promise = MakeRefPtr<GenericNonExclusivePromise::Private>(__func__);
+
+  // The scene builder thread processes transactions in order, so once it gets
+  // to this one, it has built and forwarded every scene sent before it.
+  wr::TransactionBuilder txn(mLateInit->mApi);
+  txn.SetLowPriority(true);
+  txn.Notify(wr::Checkpoint::SceneBuilt,
+             std::make_unique<SceneBuildsFlushedNotification>(this, promise));
+  mLateInit->mApi->SendTransaction(txn);
+  return promise;
+}
+
+void WebRenderBridgeParent::OnSceneBuildsFlushed(
+    RefPtr<GenericNonExclusivePromise::Private>&& aPromise) {
+  MOZ_RELEASE_ASSERT(CompositorThreadHolder::IsInCompositorThread());
+
+  // The root can be destroyed before we are, if its window is going away.
+  RefPtr<WebRenderBridgeParent> root = GetRootWebRenderBridgeParent();
+  if (mDestroyed || (root && root->mDestroyed)) {
+    aPromise->Reject(NS_ERROR_ABORT, __func__);
+    return;
+  }
+
+  ScheduleGenerateFrame(wr::RenderReasons::FLUSH);
+  if (root) {
+    root->FlushFrameGeneration(wr::RenderReasons::CONTENT_SYNC);
+  }
+
+  // The render thread dispatches ProcessPipelineUpdates to the compositor
+  // thread for each frame before it settles this promise, so any unneeded
+  // textures will be freed before anything waiting on it runs on the compositor
+  // thread.
+  mLateInit->mApi->WaitUntilPresentationFlushedAsync()->ChainTo(
+      aPromise.forget(), __func__);
+}
+
 mozilla::ipc::IPCResult WebRenderBridgeParent::RecvSetConfirmedTargetAPZC(
     const uint64_t& aBlockId, nsTArray<ScrollableLayerGuid>&& aTargets) {
   for (size_t i = 0; i < aTargets.Length(); i++) {

@@ -338,6 +338,10 @@ class WebRenderAPI final {
 
   RefPtr<EndRecordingPromise> EndRecording();
 
+  // Like WaitUntilPresentationFlushed, but does not block the calling thread.
+  // The promise is rejected if the window is destroyed first.
+  RefPtr<GenericNonExclusivePromise> WaitUntilPresentationFlushedAsync();
+
 #ifdef MOZ_WIDGET_ANDROID
   using ScreenPixelsPromise = MozPromise<Ok, nsresult, true>;
   // Queues a task to the render thread to capture screen pixels for the next
