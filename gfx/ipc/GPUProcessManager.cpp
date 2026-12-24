@@ -505,12 +505,12 @@ bool GPUProcessManager::EnsureCompositorManagerChild() {
 bool GPUProcessManager::EnsureImageBridgeChild() {
   MOZ_DIAGNOSTIC_ASSERT(IsGPUReady());
 
-  if (ImageBridgeChild::GetSingleton()) {
+  if (ImageBridgeChild::IsInitialized(mProcessToken)) {
     return true;
   }
 
   if (!mGPUChild) {
-    ImageBridgeChild::InitSameProcess(AllocateNamespace());
+    ImageBridgeChild::InitSameProcess(AllocateNamespace(), mProcessToken);
     return true;
   }
 
@@ -526,7 +526,8 @@ bool GPUProcessManager::EnsureImageBridgeChild() {
 
   uint32_t ibNamespace = AllocateNamespace();
   mGPUChild->SendInitImageBridge(std::move(parentPipe), ibNamespace);
-  ImageBridgeChild::InitWithGPUProcess(std::move(childPipe), ibNamespace);
+  ImageBridgeChild::InitWithGPUProcess(std::move(childPipe), ibNamespace,
+                                       mProcessToken);
   return true;
 }
 
