@@ -1,0 +1,94 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#custom-widgets-about-overlay {
+  appearance: none;
+  background-color: transparent;
+  --panel-background-color: inherit;
+  --panel-border-color: inherit;
+  --panel-border-radius: var(--dialog-border-radius);
+  --panel-padding: 0;
+  --panel-text-color: inherit;
+  --panel-width: var(--size-layout-large);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+
+  &::part(content) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    min-block-size: 256px;
+  }
+
+  > .header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-small);
+    padding: var(--space-large);
+    border-block-end: var(--border-width) solid var(--border-color);
+
+    > .icon {
+      flex: none;
+      -moz-context-properties: fill;
+      fill: currentColor;
+    }
+
+    > .title {
+      margin: 0;
+      font-size: inherit;
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+
+  > .body {
+    box-sizing: border-box;
+    flex-grow: 1;
+    max-block-size: var(--size-layout-small);
+    overflow-y: auto;
+    padding: var(--space-large);
+  }
+
+  > .body > .details {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-large);
+    margin: 0;
+
+    > .row {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xsmall);
+      min-inline-size: 0;
+
+      > .label {
+        font-weight: var(--font-weight-semibold);
+      }
+
+      > .value {
+        margin: 0;
+        white-space: pre-line;
+      }
+    }
+
+    > .description {
+      grid-column: 1 / -1;
+    }
+  }
+
+  > .footer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-large);
+    padding: var(--space-small) var(--space-large) var(--space-large);
+    border-block-start: var(--border-width) solid var(--border-color);
+
+    > .note {
+      margin: 0;
+      color: var(--text-color-deemphasized);
+    }
+
+    > .buttons {
+      display: flex;
+      justify-content: flex-end;
+    }
+  }
+}

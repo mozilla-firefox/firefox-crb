@@ -14,6 +14,7 @@ import {
   COMPOSER_ERROR_L10N_IDS,
   SUBMIT_ICON,
 } from "chrome://browser/content/widgets/widget-composer.mjs";
+import { WidgetAboutOverlay } from "chrome://browser/content/widgets/widget-about-overlay.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/widgets/moz-widget.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
@@ -109,6 +110,11 @@ export class SidebarWidgetStudio extends SidebarPage {
   #filledFailure = null;
   /** @type {?{prompt: string, widgetId: ?string}} */
   #pendingPrompt = null;
+  /** @type {?WidgetAboutOverlay} */
+  #about = null;
+  /** @type {?Element} The card associated with the About overlay. */
+  #aboutCard = null;
+  #aboutToken = 0;
 
   constructor() {
     super();
@@ -140,6 +146,11 @@ export class SidebarWidgetStudio extends SidebarPage {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.#aboutToken++;
+    this.#about?.destroy();
+    this.#about = null;
+    this.#aboutCard?.removeAttribute("about-open");
+    this.#aboutCard = null;
     this.#unmountHeaderMenu();
     this.removeSidebarFocusedListeners();
     this.removeEventListener("focusin", this.#onFocusIn);
@@ -230,6 +241,53 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.handleSidebarFocusedEvent();
   }
 
+  async #openAbout(widget) {
+    let card = this.#cardFor(widget);
+    let token = ++this.#aboutToken;
+    this.#about?.hide();
+    this.#aboutCard?.removeAttribute("about-open");
+    this.#aboutCard = null;
+    let [installDate, updateDate] = await Promise.all([
+      widget.getInstallDate().catch(() => null),
+      widget.getUpdateDate().catch(() => null),
+    ]);
+    if (
+      token != this.#aboutToken ||
+      !this.isConnected ||
+      !card?.checkVisibility()
+    ) {
+      return;
+    }
+    this.#about ??= new WidgetAboutOverlay(this.topWindow.document, {
+      onShown: () => this.#aboutCard?.setAttribute("about-open", ""),
+      onHidden: reason => this.#onAboutHidden(reason),
+    });
+    this.#aboutCard = card;
+    this.#about.open(card, {
+      description: widget.description,
+      installDate,
+      updateDate,
+    });
+  }
+
+  // Only restore focus when the user presses Escape or activates Close.
+  #onAboutHidden(reason) {
+    let card = this.#aboutCard;
+    this.#aboutCard = null;
+    card?.removeAttribute("about-open");
+    if (!reason) {
+      return;
+    }
+    let menuButton = card?.checkVisibility()
+      ? card.shadowRoot.querySelector("#menu-button")
+      : null;
+    if (menuButton) {
+      menuButton.focus();
+    } else {
+      this.handleSidebarFocusedEvent();
+    }
+  }
+
   #changeSize(widget, size) {
     widget.size = size;
     Glean.customWidgets.changeSize.record({ size });
@@ -286,6 +344,11 @@ export class SidebarWidgetStudio extends SidebarPage {
 
   #cardMenuTemplate(widget) {
     return html`<panel-list slot="menu">
+      <panel-item
+        no-icon
+        data-l10n-id="custom-widgets-card-menu-about"
+        @click=${() => this.#openAbout(widget)}
+      ></panel-item>
       ${this.#editMenuItemTemplate(widget)}
       ${this.#moveMenuItemTemplate(widget)}
       <hr />
@@ -464,6 +527,12 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   async updated() {
+    // Folding a group hides its cards without removing them.
+    if (this.#aboutCard && !this.#aboutCard.checkVisibility()) {
+      this.#aboutCard.removeAttribute("about-open");
+      this.#aboutCard = null;
+      this.#about.hide();
+    }
     this.#fillPendingPrompt();
     if (this.#focusWhenStatusKnown && !this.authentication.isStatusPending) {
       this.#focusWhenStatusKnown = false;
