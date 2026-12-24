@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use api::units::*;
-use api::{ColorF, ImageBufferKind, ImageRendering, PremultipliedColorF};
+use api::{ColorF, ImageBufferKind, ImageFormat, ImageRendering, PremultipliedColorF};
 use crate::batch::BatchTextures;
 use crate::composite::{
     CompositeState, CompositeSurfaceFormat, CompositeTileSurface,
@@ -18,9 +18,10 @@ use std::collections::HashSet;
 use std::mem;
 use crate::debug_item::DebugItem;
 use crate::segment::EdgeMask;
-use crate::device::{BlendMode, DrawTarget, LoadOp, RenderPassDescriptor, StoreOp};
+use crate::device::{BlendMode, DrawTarget, LoadOp, RenderPassDescriptor, StoreOp, TextureFilter};
 use crate::gpu_types::{CompositeInstance, ZBufferId};
-use crate::internal_types::{FastHashMap, TextureSource};
+use crate::internal_types::{FastHashMap, RenderTargetInfo, Swizzle, TextureSource};
+use crate::renderer::TextureSampler;
 use crate::picture::ResolvedSurfaceTexture;
 use super::RenderResults;
 use crate::profiler::{self};
@@ -537,6 +538,56 @@ impl Renderer {
         self.device.end_render_pass(StoreOp::Store);
     }
 
+    /// Resolve only after all SDR and extended-range content has blended.
+    fn composite_extended_color(
+        &mut self,
+        composite_state: &CompositeState,
+        output: DrawTarget,
+        clear_color: ColorF,
+        projection: &default::Transform3D<f32>,
+        results: &mut RenderResults,
+        layer: &SwapChainLayer,
+        use_scrgb: bool,
+    ) {
+        let size = output.dimensions();
+        if self.scrgb_composite_texture.as_ref().is_some_and(|t| t.get_dimensions() != size) {
+            self.device.delete_texture(self.scrgb_composite_texture.take().unwrap());
+        }
+        if self.scrgb_composite_texture.is_none() {
+            self.scrgb_composite_texture = Some(self.device.create_texture(
+                ImageBufferKind::Texture2D, ImageFormat::RGBAF16, size.width, size.height,
+                TextureFilter::Nearest, Some(RenderTargetInfo { has_depth: false }),
+            ));
+        }
+
+        let target = DrawTarget::from_texture(self.scrgb_composite_texture.as_ref().unwrap(), false);
+        self.composite_pass(composite_state, target, clear_color, projection, results, None, layer);
+
+        self.device.begin_render_pass(&RenderPassDescriptor {
+            target: output,
+            render_area: None,
+            color_load: LoadOp::DontCare,
+            depth_load: LoadOp::DontCare,
+        });
+        self.device.set_blend_mode(BlendMode::None);
+        self.shaders.borrow_mut().get_composite_shader(
+            CompositeSurfaceFormat::ScrgbResolve, ImageBufferKind::Texture2D, CompositeFeatures::empty(),
+        ).bind(
+            &mut self.device, projection, None, &mut self.renderer_errors,
+            &mut self.profile, &mut self.command_log,
+        );
+
+        self.device.bind_texture(
+            TextureSampler::color(0), self.scrgb_composite_texture.as_ref().unwrap(), Swizzle::default(),
+        );
+        let rect = DeviceRect::from_size(size.to_f32());
+        self.draw_instanced_batch(
+            &[CompositeInstance::new_hdr_resolve(rect, use_scrgb)],
+            VertexArrayKind::Composite, &BatchTextures::empty(), &mut results.stats,
+        );
+        self.device.end_render_pass(StoreOp::Store);
+    }
+
     /// Composite picture cache tiles into the framebuffer. This is currently
     /// the only way that picture cache tiles get drawn. In future, the tiles
     /// will often be handed to the OS compositor, and this method will be
@@ -560,10 +611,9 @@ impl Renderer {
         let layer_mode = layer_tree::layer_mode(self.current_compositor_kind);
         let allows_external_layers = self.current_compositor_kind.allows_external_layers();
 
-        let (window_is_opaque, enable_screenshot) = {
-            let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
-            (props.is_opaque, props.enable_screenshot)
-        };
+        let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
+        let window_is_opaque = props.is_opaque;
+        let enable_screenshot = props.enable_screenshot;
 
         let mut input_layers: Vec<CompositorInputLayer> = Vec::new();
         let mut swapchain_layers = Vec::new();
@@ -995,12 +1045,28 @@ impl Renderer {
             }
         }
 
-        let mut full_render = self.debug_overlay_state.is_enabled;
+        let single_content_layer = layer_mode == LayerMode::Swapchains &&
+            input_layers.len() == 1 &&
+            matches!(input_layers[0].usage, CompositorSurfaceUsage::Content) &&
+            input_layers[0].offset == DeviceIntPoint::zero() &&
+            input_layers[0].clip_rect.size() == frame_device_size &&
+            frame_device_size.width > 0 && frame_device_size.height > 0 &&
+            frame_device_size.width <= self.device.max_texture_size() &&
+            frame_device_size.height <= self.device.max_texture_size();
+        let use_scrgb = single_content_layer && !enable_screenshot && props.supports_scrgb_output;
+        let resolve_extended_color = single_content_layer && (use_scrgb || self.hdr10_video_compositing);
+        if !resolve_extended_color {
+            if let Some(texture) = self.scrgb_composite_texture.take() {
+                self.device.delete_texture(texture);
+            }
+        }
+        let mut full_render = self.debug_overlay_state.is_enabled || resolve_extended_color;
 
         // Start compositing if using OS compositor
         {
             let input = CompositorInputConfig {
                 enable_screenshot,
+                use_scrgb,
                 layers: &input_layers,
             };
             full_render |= self.layer_tree.begin_frame(&mut self.compositor_config, &input);
@@ -1339,15 +1405,17 @@ impl Renderer {
             // TODO(gwc): When supporting external attached swapchains, need to skip the composite pass here
 
             // Draw each compositing pass in to a swap chain
-            self.composite_pass(
-                composite_state,
-                draw_target,
-                clear_color,
-                projection,
-                results,
-                partial_present_mode,
-                swapchain_layer,
-            );
+            if resolve_extended_color {
+                self.composite_extended_color(
+                    composite_state, draw_target, clear_color, projection, results,
+                    swapchain_layer, use_scrgb,
+                );
+            } else {
+                self.composite_pass(
+                    composite_state, draw_target, clear_color, projection, results,
+                    partial_present_mode, swapchain_layer,
+                );
+            }
 
             self.layer_tree.present_layer(&mut self.compositor_config, layer_index, dirty_rects);
         }

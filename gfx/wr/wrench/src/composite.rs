@@ -188,6 +188,7 @@ impl Compositor for WrCompositor {
         size: webrender::api::units::DeviceIntSize,
         is_opaque: bool,
         _needs_sync_commit: bool,
+        _use_scrgb: bool,
     ) {
         let mut layer = WrLayer::empty();
 
@@ -323,6 +324,7 @@ impl Compositor for WrCompositor {
         WindowProperties {
             is_opaque: true,
             enable_screenshot: false,
+            ..Default::default()
         }
     }
 }

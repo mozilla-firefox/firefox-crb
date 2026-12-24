@@ -136,6 +136,7 @@ pub struct WebRenderOptions {
     /// Delay promotion of moving 8-bit YUV images to compositor surfaces until
     /// their picture-space coverage rect has remained stable for several frames.
     pub enable_yuv_overlay_stability: bool,
+    pub hdr10_video_compositing: bool,
     /// Promote only the largest visible 8-bit YUV image to external compositing.
     /// Higher bit depths and RGB images retain their existing behavior.
     pub limit_sdr_yuv_external_composites: bool,
@@ -258,6 +259,7 @@ impl Default for WebRenderOptions {
             enable_aa: true,
             enable_dithering: false,
             enable_yuv_overlay_stability: false,
+            hdr10_video_compositing: false,
             limit_sdr_yuv_external_composites: false,
             debug_flags: DebugFlags::empty(),
             max_recorded_profiles: 0,
@@ -604,6 +606,7 @@ pub fn create_webrender_instance(
         max_shared_surface_size: options.max_shared_surface_size,
         enable_dithering: options.enable_dithering,
         enable_yuv_overlay_stability: options.enable_yuv_overlay_stability,
+        hdr10_video_compositing: options.hdr10_video_compositing,
     };
     info!("WR {:?}", config);
 
@@ -822,6 +825,8 @@ pub fn create_webrender_instance(
         documents_seen: FastHashSet::default(),
         force_redraw: true,
         compositor_config: options.compositor_config,
+        scrgb_composite_texture: None,
+        hdr10_video_compositing: options.hdr10_video_compositing,
         layer_tree: LayerTree::new(),
         current_compositor_kind: compositor_kind,
         limit_sdr_yuv_external_composites: options.limit_sdr_yuv_external_composites,

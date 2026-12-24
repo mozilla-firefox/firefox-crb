@@ -747,17 +747,36 @@ void DCLayerTree::PresentSwapChain(wr::NativeSurfaceId aId,
   }
 }
 
+bool DCLayerTree::SupportsScRGBSwapChain() {
+  if (mSupportsScRGBSwapChain.isNothing()) {
+    UINT formatSupport = 0;
+    constexpr UINT required = D3D11_FORMAT_SUPPORT_RENDER_TARGET |
+                              D3D11_FORMAT_SUPPORT_BLENDABLE;
+    if (FAILED(mDevice->CheckFormatSupport(DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                          &formatSupport)) ||
+        (formatSupport & required) != required) {
+      mSupportsScRGBSwapChain = Some(false);
+      return false;
+    }
+    // Check DXGI and the ANGLE pbuffer import together on the compositor device.
+    DCSwapChain probe(wr::DeviceIntSize{1, 1}, true, this, true);
+    mSupportsScRGBSwapChain = Some(probe.Initialize());
+  }
+  return mSupportsScRGBSwapChain.value();
+}
+
 void DCLayerTree::CreateSwapChainSurface(wr::NativeSurfaceId aId,
                                          wr::DeviceIntSize aSize,
                                          bool aIsOpaque,
-                                         bool aNeedsSyncDcompCommit) {
+                                         bool aNeedsSyncDcompCommit,
+                                         bool aUseScRGB) {
   MOZ_ASSERT_IF(mEnableAsyncScreenshot, !aNeedsSyncDcompCommit);
 
   auto it = mDCSurfaces.find(aId);
   MOZ_RELEASE_ASSERT(it == mDCSurfaces.end());
 
   UniquePtr<DCSurface> surface;
-  if (UseDCLayerDCompositionTexture()) {
+  if (!aUseScRGB && UseDCLayerDCompositionTexture()) {
     surface =
         std::make_unique<DCLayerDCompositionTexture>(aSize, aIsOpaque, this);
     if (!surface->Initialize()) {
@@ -766,7 +785,7 @@ void DCLayerTree::CreateSwapChainSurface(wr::NativeSurfaceId aId,
       RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
     }
   } else if (
-      !mEnableAsyncScreenshot &&
+      !aUseScRGB && !mEnableAsyncScreenshot &&
       (aNeedsSyncDcompCommit ||
        StaticPrefs::
            gfx_webrender_layer_compositor_force_composition_surface_AtStartup())) {
@@ -778,7 +797,7 @@ void DCLayerTree::CreateSwapChainSurface(wr::NativeSurfaceId aId,
       RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
     }
   } else {
-    surface = std::make_unique<DCSwapChain>(aSize, aIsOpaque, this);
+    surface = std::make_unique<DCSwapChain>(aSize, aIsOpaque, this, aUseScRGB);
     if (!surface->Initialize()) {
       gfxCriticalNote << "Failed to initialize DCSwapChain: "
                       << wr::AsUint64(aId);
@@ -1769,11 +1788,12 @@ void DCLayerDCompositionTexture::Present(const wr::DeviceIntRect* aDirtyRects,
 }
 
 DCSwapChain::DCSwapChain(wr::DeviceIntSize aSize, bool aIsOpaque,
-                         DCLayerTree* aDCLayerTree)
+                         DCLayerTree* aDCLayerTree, bool aUseScRGB)
     : DCLayerSurface(aIsOpaque, aDCLayerTree),
       mSwapChainBufferCount(gfx::gfxVars::UseWebRenderTripleBufferingWin() ? 3
                                                                            : 2),
       mSize(aSize),
+      mUseScRGB(aUseScRGB),
       mEGLSurface(EGL_NO_SURFACE) {
   MOZ_ASSERT(mSwapChainBufferCount == 2 || mSwapChainBufferCount == 3);
 }
@@ -1794,7 +1814,9 @@ DCSwapChain::~DCSwapChain() {
 }
 
 bool DCSwapChain::Initialize() {
-  DCSurface::Initialize();
+  if (!DCSurface::Initialize()) {
+    return false;
+  }
 
   const auto gl = mDCLayerTree->GetGLContext();
   const auto& gle = gl::GLContextEGL::Cast(gl);
@@ -1817,7 +1839,8 @@ bool DCSwapChain::Initialize() {
   DXGI_SWAP_CHAIN_DESC1 desc{};
   desc.Width = mSize.width;
   desc.Height = mSize.height;
-  desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+  desc.Format = mUseScRGB ? DXGI_FORMAT_R16G16B16A16_FLOAT
+                          : DXGI_FORMAT_B8G8R8A8_UNORM;
   desc.SampleDesc.Count = 1;
   desc.SampleDesc.Quality = 0;
   desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -1840,6 +1863,13 @@ bool DCSwapChain::Initialize() {
                     << LayoutDeviceIntSize(mSize.width, mSize.height);
     return false;
   }
+  if (mUseScRGB) {
+    constexpr auto colorSpace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+    auto swapChain3 = QI<IDXGISwapChain3>::From(mSwapChain);
+    if (!swapChain3 || FAILED(swapChain3->SetColorSpace1(colorSpace))) {
+      return false;
+    }
+  }
   mContentVisual->SetContent(mSwapChain);
 
   RefPtr<ID3D11Texture2D> backBuffer;
@@ -1858,6 +1888,7 @@ bool DCSwapChain::Initialize() {
   const EGLint pbuffer_attribs[]{LOCAL_EGL_WIDTH, mSize.width, LOCAL_EGL_HEIGHT,
                                  mSize.height, LOCAL_EGL_NONE};
   const auto buffer = reinterpret_cast<EGLClientBuffer>(backBuffer.get());
+  // ANGLE uses the D3D texture format for the pbuffer's color buffer.
   EGLConfig eglConfig = mDCLayerTree->GetEGLConfig();
 
   mEGLSurface = egl->fCreatePbufferFromClientBuffer(
@@ -1907,7 +1938,7 @@ bool DCSwapChain::Resize(wr::DeviceIntSize aSize) {
                    ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
                    : 0;
   hr = mSwapChain->ResizeBuffers(desc.BufferCount, aSize.width, aSize.height,
-                                 DXGI_FORMAT_B8G8R8A8_UNORM, flags);
+                                 DXGI_FORMAT_UNKNOWN, flags);
   if (FAILED(hr)) {
     gfxCriticalNote << "Failed to resize swap chain buffers: " << gfx::hexa(hr)
                     << " Size : "

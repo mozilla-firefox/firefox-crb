@@ -826,6 +826,8 @@ pub struct Renderer {
     compositor_config: CompositorConfig,
     /// Swapchain surfaces used by the Layer compositor.
     layer_tree: layer_tree::LayerTree,
+    scrgb_composite_texture: Option<Texture>,
+    hdr10_video_compositing: bool,
     current_compositor_kind: CompositorKind,
     /// Limit external compositing to one visible SDR YUV tile per frame.
     limit_sdr_yuv_external_composites: bool,
@@ -4156,6 +4158,9 @@ impl Renderer {
     pub fn deinit(mut self) {
         //Note: this is a fake frame, only needed because texture deletion is require to happen inside a frame
         self.device.begin_frame();
+        if let Some(texture) = self.scrgb_composite_texture.take() {
+            self.device.delete_texture(texture);
+        }
         // Destroy any swapchain surfaces owned by the Layer compositor. This must
         // happen before the native compositor is moved out of the config below.
         self.layer_tree.deinit(&mut self.compositor_config);
@@ -4469,7 +4474,7 @@ impl Renderer {
         {
             let mut png_data;
             let (data_ref, format) = match texture.get_format() {
-                ImageFormat::RGBAF32 => {
+                ImageFormat::RGBAF32 | ImageFormat::RGBAF16 => {
                     png_data = vec![0; (rect_size.width * rect_size.height * 4) as usize];
                     device.read_texture(texture, ImageFormat::RGBA8, &mut png_data);
                     (&png_data, ImageFormat::RGBA8)

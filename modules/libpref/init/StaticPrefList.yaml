@@ -8929,6 +8929,11 @@
   mirror: always
 
 #ifdef XP_WIN
+- name: gfx.webrender.dcomp-hdr-compositing
+  type: bool
+  value: true
+  mirror: once
+
 - name: gfx.webrender.layer-compositor-force-composition-surface
   type: bool
   value: false

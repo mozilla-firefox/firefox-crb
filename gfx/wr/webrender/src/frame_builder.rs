@@ -77,6 +77,7 @@ pub struct FrameBuilderConfig {
     pub max_shared_surface_size: i32,
     pub enable_dithering: bool,
     pub enable_yuv_overlay_stability: bool,
+    pub hdr10_video_compositing: bool,
 }
 
 pub struct FrameScratchBuffer {
@@ -851,6 +852,7 @@ impl FrameBuilder {
             &mut gpu_buffer_builder,
             &mut deferred_resolves,
             scene.config.max_shared_surface_size,
+            scene.config.hdr10_video_compositing,
             &frame_memory,
         );
 
