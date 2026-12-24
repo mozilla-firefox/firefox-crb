@@ -315,6 +315,29 @@ async function openCardMenu(card) {
 }
 
 /**
+ * Returns an item of a card menu.
+ *
+ * @param {Element} menu - the card menu
+ * @param {string} l10nId - the item's data-l10n-id
+ * @returns {?Element} the panel-item
+ */
+function cardMenuItem(menu, l10nId) {
+  return menu.querySelector(`:scope > panel-item[data-l10n-id="${l10nId}"]`);
+}
+
+/**
+ * Clicks an item in an open card menu and waits for the menu to close.
+ *
+ * @param {Element} menu - the open card menu
+ * @param {Element} item - the panel-item to click
+ */
+async function clickCardMenuItem(menu, item) {
+  let hidden = BrowserTestUtils.waitForEvent(menu, "hidden");
+  EventUtils.synthesizeMouseAtCenter(item, {}, item.documentGlobal);
+  await hidden;
+}
+
+/**
  * Returns the card of a widget in the widgets sidebar.
  *
  * @param {Element} panel - the sidebar-widget-studio

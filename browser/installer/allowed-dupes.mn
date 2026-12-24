@@ -108,3 +108,9 @@ browser/chrome/browser/builtin-addons/webcompat/injections/*
 # ship in separate packaging domains.
 browser/chrome/browser/builtin-addons/newtab/data/data/content/assets/kit-in-circle.svg
 chrome/toolkit/skin/classic/global/illustrations/kit-in-circle.svg
+
+# Bug 2103676 - sparkles-16.svg is shared between the Custom Widgets sidebar
+# (browser/components/widgets) and browser/extensions/newtab, which ship in
+# separate packaging domains.
+browser/chrome/browser/builtin-addons/newtab/data/data/content/assets/sparkles-16.svg
+browser/chrome/browser/content/browser/widgets/assets/sparkles-16.svg

@@ -829,16 +829,6 @@ async function assertCardMenuButtonName(card, name) {
   );
 }
 
-function cardMenuItem(menu, l10nId) {
-  return menu.querySelector(`:scope > panel-item[data-l10n-id="${l10nId}"]`);
-}
-
-async function clickCardMenuItem(menu, item) {
-  let hidden = BrowserTestUtils.waitForEvent(menu, "hidden");
-  EventUtils.synthesizeMouseAtCenter(item, {}, item.documentGlobal);
-  await hidden;
-}
-
 add_task(async function test_card_menu_moves_widget() {
   let { WidgetManager } = ChromeUtils.importESModule(
     "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
@@ -1257,6 +1247,7 @@ add_task(async function test_card_menu_changes_size() {
   Assert.deepEqual(
     cardMenuOrder(menu),
     [
+      "custom-widgets-card-menu-about",
       "widget-studio-card-menu-edit",
       "widget-studio-card-menu-move-to-homepage",
       "hr",
@@ -1333,6 +1324,7 @@ add_task(async function test_card_menu_changes_size() {
   Assert.deepEqual(
     cardMenuOrder(menu),
     [
+      "custom-widgets-card-menu-about",
       "widget-studio-card-menu-edit",
       "widget-studio-card-menu-move-to-sidebar",
       "hr",
@@ -1410,6 +1402,7 @@ add_task(async function test_card_menu_size_keyboard() {
   let menu = await openCardMenu(card());
   let item = sizeMenuItem(menu);
   EventUtils.synthesizeKey("KEY_ArrowDown", {}, window);
+  EventUtils.synthesizeKey("KEY_ArrowDown", {}, window);
   await TestUtils.waitForCondition(
     () => item.matches(":focus-within"),
     "Change Size focused"
@@ -1464,6 +1457,7 @@ add_task(async function test_card_menu_size_needs_two_sizes() {
   Assert.deepEqual(
     cardMenuOrder(menu),
     [
+      "custom-widgets-card-menu-about",
       "widget-studio-card-menu-move-to-homepage",
       "hr",
       "change-size",
