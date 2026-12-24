@@ -307,6 +307,7 @@
 #include "mozilla/intl/LocaleService.h"
 #include "mozilla/ipc/IdleSchedulerChild.h"
 #include "mozilla/ipc/MessageChannel.h"
+#include "mozilla/net/AIChromeURI.h"
 #include "mozilla/net/ChannelClassifierUtils.h"
 #include "mozilla/net/ChannelEventQueue.h"
 #include "mozilla/net/Cookie.h"
@@ -14186,6 +14187,12 @@ bool Document::CanRewriteURL(nsIURI* aTargetURL, bool aReportErrors) const {
   if (scheme != "http"_ns && scheme != "https"_ns &&
       scheme != "moz-extension"_ns && scheme != "ai"_ns &&
       scheme != "chrome"_ns && scheme != "resource"_ns) {
+    return false;
+  }
+
+  // ai: serves packaged chrome files under /_chrome/, and no document may take
+  // one of their URLs.
+  if (net::IsAIChromeURI(aTargetURL)) {
     return false;
   }
 

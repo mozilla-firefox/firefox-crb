@@ -14,7 +14,11 @@ function principalFor(spec, attrs = {}) {
 
 function newChannel(spec, loadingPrincipal) {
   if (!loadingPrincipal) {
-    return NetUtil.newChannel({ uri: spec, loadUsingSystemPrincipal: true });
+    return NetUtil.newChannel({
+      uri: spec,
+      loadUsingSystemPrincipal: true,
+      contentPolicyType: Ci.nsIContentPolicy.TYPE_FETCH,
+    });
   }
   return NetUtil.newChannel({
     uri: spec,
