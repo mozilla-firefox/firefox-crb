@@ -145,6 +145,86 @@ add_task(async function test_executeScript_frameId_slow_frame() {
   await do_test_executeScript_with_slow_frame({ targetSlowFrame: true });
 });
 
+// Tests that a content script can still use import() when its inner window was
+// reused for another document, after the initial about:blank is destroyed.
+add_task(async function test_import_after_slow_frame_loaded() {
+  await throttleAllIframeLoads();
+
+  let url = new URL("file_with_same_origin_frame.html", document.baseURI).href;
+  let win = await openTabAndAwaitLoad(url);
+
+  let extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      description: url,
+      permissions: ["scripting", "tabs"],
+      host_permissions: ["*://*/*"],
+      web_accessible_resources: ["module.js"],
+    },
+    files: {
+      "module.js": "export const value = 42;",
+    },
+    async background() {
+      let url = browser.runtime.getManifest().description;
+      // Replace port to work around bug 1468162.
+      let [tab] = await browser.tabs.query({
+        url: url.replace(/:\d+\//, "/"),
+      });
+      let [{ result: frameId }] = await browser.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => browser.runtime.getFrameId(frames[0]),
+        injectImmediately: true,
+      });
+
+      browser.test.onMessage.addListener(async () => {
+        let [{ result, error }] = await browser.scripting.executeScript({
+          target: { tabId: tab.id, frameIds: [frameId] },
+          injectImmediately: true,
+          func: async () => {
+            let runs = (globalThis.runs = (globalThis.runs ?? 0) + 1);
+            let { value } = await import(browser.runtime.getURL("module.js"));
+            return { runs, value, isBlank: document.URL === "about:blank" };
+          },
+        });
+        browser.test.assertEq(error?.message, undefined, "No error");
+        browser.test.sendMessage("imported", result);
+      });
+      browser.test.sendMessage("ready");
+    },
+  });
+
+  await extension.startup();
+  await extension.awaitMessage("ready");
+
+  extension.sendMessage("import");
+  SimpleTest.isDeeply(
+    await extension.awaitMessage("imported"),
+    { runs: 1, value: 42, isBlank: true },
+    "import() works in the initial about:blank"
+  );
+
+  await stopThrottlingAllIframeLoads();
+  await SimpleTest.promiseWaitForCondition(
+    () =>
+      win.frames[0].location.href !== "about:blank" &&
+      win.frames[0].document.readyState === "complete",
+    "The frame should finish loading"
+  );
+  for (let i = 0; i < 3; i++) {
+    SpecialPowers.forceGC();
+    SpecialPowers.forceCC();
+  }
+
+  extension.sendMessage("import");
+  SimpleTest.isDeeply(
+    await extension.awaitMessage("imported"),
+    { runs: 2, value: 42, isBlank: false },
+    "import() works in the same sandbox after the document was replaced"
+  );
+
+  await extension.unload();
+  win.close();
+});
+
 </script>
 
 </body>
