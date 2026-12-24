@@ -9,6 +9,7 @@
 #include <stdint.h>  // for uint32_t, uint64_t
 
 #include "CompositableTransactionParent.h"
+#include "mozilla/MozPromise.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/ipc/ProtocolUtils.h"
 #include "mozilla/layers/CompositorThread.h"
@@ -110,6 +111,10 @@ class ImageBridgeParent final : public PImageBridgeParent,
 
   static already_AddRefed<ImageBridgeParent> GetInstance(GeckoChildID aId);
 
+  // Provides the result for the SyncWithCompositor request which has no
+  // compositable. The caller only waits for one at a time.
+  void SetWindowSync(RefPtr<GenericNonExclusivePromise>&& aPromise);
+
   static bool NotifyImageComposites(
       nsTArray<ImageCompositeNotificationInfo>& aNotifications);
 
@@ -145,6 +150,12 @@ class ImageBridgeParent final : public PImageBridgeParent,
   RefPtr<CompositorThreadHolder> mCompositorThreadHolder;
 
   RefPtr<RemoteTextureTxnScheduler> mRemoteTextureTxnScheduler;
+
+  // PWebRenderBridge starts a window sync, but we are what replies once it has
+  // completed. The two requests may be received in either order, so at most one
+  // of these is set, depending on which was first.
+  RefPtr<GenericNonExclusivePromise> mWindowSync;
+  MozPromiseHolder<GenericNonExclusivePromise> mWindowSyncWaiter;
 };
 
 }  // namespace layers
