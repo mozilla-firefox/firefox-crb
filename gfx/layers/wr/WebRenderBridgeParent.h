@@ -366,6 +366,11 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
 
   void FlushPendingWrTransactionEventsWithWait();
 
+  // Flushes everything received so far for our window, so that any textures
+  // which are no longer needed are released. The promise is resolved once that
+  // is presented, or rejected if we are destroyed first.
+  RefPtr<GenericNonExclusivePromise> SyncWithCompositor();
+
  private:
   class ScheduleSharedSurfaceRelease;
 
@@ -467,6 +472,8 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
   void RollbackWrEpoch();
 
   void FlushSceneBuilds();
+  void OnSceneBuildsFlushed(
+      RefPtr<GenericNonExclusivePromise::Private>&& aPromise);
   void FlushFrameGeneration(wr::RenderReasons aReasons);
   void FlushFramePresentation();
 
