@@ -833,34 +833,45 @@ STDMETHODIMP TSFTextStoreBase::GetScreenExt(TsViewCookie vcView, RECT* prc) {
 }
 
 bool TSFTextStoreBase::GetScreenExtInternal(RECT& aScreenExt) {
-  MOZ_LOG(gIMELog, LogLevel::Debug,
-          ("0x%p   TSFTextStoreBase::GetScreenExtInternal()", this));
+  MOZ_LOG_FMT(gIMELog, LogLevel::Debug,
+              "{}   TSFTextStoreBase::GetScreenExtInternal()",
+              static_cast<void*>(this));
 
   MOZ_ASSERT(!mDestroyed);
 
   // use NS_QUERY_EDITOR_RECT to get rect in system, screen coordinates
-  WidgetQueryContentEvent queryEditorRectEvent(true, eQueryEditorRect, mWidget);
-  mWidget->InitEvent(queryEditorRectEvent);
-  DispatchEvent(queryEditorRectEvent);
-  if (queryEditorRectEvent.Failed()) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStoreBase::GetScreenExtInternal() FAILED due to "
-             "eQueryEditorRect failure",
-             this));
+  const RefPtr<TextEventDispatcher> dispatcher =
+      mWidget->GetTextEventDispatcher();
+  if (NS_WARN_IF(!dispatcher)) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStoreBase::GetScreenExtInternal() FAILED due to "
+                "no TextEventDispatcher",
+                static_cast<void*>(this));
+    return false;
+  }
+  const Maybe<QueryContentResult> editorRectResult =
+      dispatcher->QueryEditorRect();
+  if (NS_WARN_IF(editorRectResult.isNothing())) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStoreBase::GetScreenExtInternal() FAILED due to "
+                "TextEventDispatcher::QueryEditorRect() failure",
+                static_cast<void*>(this));
     return false;
   }
 
-  nsWindow* refWindow =
-      static_cast<nsWindow*>(!!queryEditorRectEvent.mReply->mFocusedWidget
-                                 ? queryEditorRectEvent.mReply->mFocusedWidget
-                                 : static_cast<nsIWidget*>(mWidget.get()));
-  // Result rect is in top level widget coordinates
-  refWindow = refWindow->GetTopLevelWindow(false);
-  if (!refWindow) {
-    MOZ_LOG(gIMELog, LogLevel::Error,
-            ("0x%p   TSFTextStoreBase::GetScreenExtInternal() FAILED due to "
-             "no top level window",
-             this));
+  nsWindow* refWindow = [&]() -> nsWindow* {
+    nsWindow* const win =
+        static_cast<nsWindow*>(!!editorRectResult->mFocusedWidget
+                                   ? editorRectResult->mFocusedWidget
+                                   : static_cast<nsIWidget*>(mWidget.get()));
+    // Result rect is in top level widget coordinates
+    return win->GetTopLevelWindow(false);
+  }();
+  if (NS_WARN_IF(!refWindow)) [[unlikely]] {
+    MOZ_LOG_FMT(gIMELog, LogLevel::Error,
+                "{}   TSFTextStoreBase::GetScreenExtInternal() FAILED due to "
+                "no top level window",
+                static_cast<void*>(this));
     return false;
   }
 
@@ -868,8 +879,8 @@ bool TSFTextStoreBase::GetScreenExtInternal(RECT& aScreenExt) {
   boundRect.MoveTo(0, 0);
 
   // Clip frame rect to window rect
-  boundRect.IntersectRect(queryEditorRectEvent.mReply->mRect, boundRect);
-  if (!boundRect.IsEmpty()) {
+  boundRect.IntersectRect(editorRectResult->mRect, boundRect);
+  if (!boundRect.IsEmpty()) [[likely]] {
     boundRect.MoveBy(refWindow->WidgetToScreenOffset());
     ::SetRect(&aScreenExt, boundRect.X(), boundRect.Y(), boundRect.XMost(),
               boundRect.YMost());
@@ -877,11 +888,11 @@ bool TSFTextStoreBase::GetScreenExtInternal(RECT& aScreenExt) {
     ::SetRectEmpty(&aScreenExt);
   }
 
-  MOZ_LOG(gIMELog, LogLevel::Debug,
-          ("0x%p   TSFTextStoreBase::GetScreenExtInternal() succeeded: "
-           "aScreenExt={ left=%ld, top=%ld, right=%ld, bottom=%ld }",
-           this, aScreenExt.left, aScreenExt.top, aScreenExt.right,
-           aScreenExt.bottom));
+  MOZ_LOG_FMT(gIMELog, LogLevel::Debug,
+              "{}   TSFTextStoreBase::GetScreenExtInternal() succeeded: "
+              "aScreenExt={{ left={}, top={}, right={}, bottom={} }}",
+              static_cast<void*>(this), aScreenExt.left, aScreenExt.top,
+              aScreenExt.right, aScreenExt.bottom);
   return true;
 }
 
