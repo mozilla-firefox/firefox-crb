@@ -1298,6 +1298,23 @@ projects:
     - components:support-test-libstate
     - components:support-utils
     - components:tooling-lint
+  components:feature-listen-sheet:
+    description: A feature that shows the Listen to Page sheet with the state of the
+      current listening session and its playback controls.
+    path: components/feature/listen-sheet
+    publish: false
+    upstream_dependencies:
+    - components:compose-base
+    - components:concept-base
+    - components:concept-fetch
+    - components:concept-tts
+    - components:lib-publicsuffixlist
+    - components:support-base
+    - components:support-ktx
+    - components:support-utils
+    - components:tooling-lint
+    - components:ui-colors
+    - components:ui-icons
   components:feature-listentopage:
     description: A feature that handles listening to a page.
     path: components/feature/listentopage
