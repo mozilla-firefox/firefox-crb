@@ -5,6 +5,29 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { actionCreators as ac } from "common/Actions.mjs";
 
+/**
+ * @typedef {object} FeatureHighlightProps
+ * @property {any} message - The modal's content element.
+ * @property {any} [icon] - Element drawn beside the message.
+ * @property {any} [toggle] - Content of the button that opens the modal.
+ * @property {string} [arrowPosition=""]
+ * @property {string} [position="top-left"]
+ * @property {string} [verticalPosition=""]
+ * @property {string} [title]
+ * @property {string} [ariaLabel]
+ * @property {string} [feature="FEATURE_HIGHLIGHT_DEFAULT"]
+ * @property {Function} [dispatch] - Redux dispatch.
+ * @property {Window} [windowObj=global]
+ * @property {boolean} [openedOverride=false]
+ * @property {boolean} [showButtonIcon=true]
+ * @property {() => void} [dismissCallback]
+ * @property {() => void} [outsideClickCallback]
+ * @property {string} [modalClassName=""]
+ */
+
+/**
+ * @param {FeatureHighlightProps} props
+ */
 export function FeatureHighlight({
   message,
   icon,

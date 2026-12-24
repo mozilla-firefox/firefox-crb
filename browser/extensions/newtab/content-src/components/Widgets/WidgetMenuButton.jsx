@@ -4,8 +4,20 @@
 
 import React from "react";
 
-// The "…" button that opens a widget's context menu. menuId is the id of the
-// panel-list it opens; l10nId should set both the title and the aria-label.
+/**
+ * @typedef {object} WidgetMenuButtonProps
+ * @property {string} className
+ * @property {string} menuId
+ * @property {string} l10nId
+ * @property {{current: Element|null}} [ref] - Set to the moz-button.
+ */
+
+/**
+ * The "…" button that opens a widget's context menu. menuId is the id of the
+ * panel-list it opens; l10nId should set both the title and the aria-label.
+ *
+ * @param {WidgetMenuButtonProps} props
+ */
 export const WidgetMenuButton = ({ className, menuId, l10nId, ref }) => (
   <moz-button
     className={className}

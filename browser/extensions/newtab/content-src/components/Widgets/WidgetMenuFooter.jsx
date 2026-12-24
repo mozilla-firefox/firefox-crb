@@ -10,8 +10,29 @@ import { WidgetHideMenuItem } from "./WidgetPlacement";
 
 const LEARN_MORE_URL = "https://support.mozilla.org/kb/firefox-new-tab-widgets";
 
-// Shared trailing block for the widget menus that use it, in a fixed order:
-// divider, Change size, Move, Hide widget, Learn more. Size submenu is passed in.
+/**
+ * @typedef {object} WidgetMenuFooterProps
+ * @property {Function} dispatch - Redux dispatch.
+ * @property {string} widgetId
+ * @property {Record<string, boolean>} widgetEnabledMap - Map of widget id to
+ *   whether it is enabled.
+ * @property {string} widgetName
+ * @property {string} enabledPref
+ * @property {string} [extensionID] - Set for a widget an extension provides.
+ * @property {string} widgetSize
+ * @property {string} learnMoreL10nId
+ * @property {any} sizeSubmenu - The "Change size" submenu element.
+ * @property {() => void} [onAfterHide]
+ * @property {() => void} [onLearnMore]
+ * @property {boolean} [showDivider=true]
+ */
+
+/**
+ * Shared trailing block for the widget menus that use it, in a fixed order:
+ * divider, Change size, Move, Hide widget, Learn more. Size submenu is passed in.
+ *
+ * @param {WidgetMenuFooterProps} props
+ */
 export const WidgetMenuFooter = ({
   dispatch,
   // widgetId is the registry id used by Move (e.g. "focusTimer"); widgetName is

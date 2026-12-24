@@ -11,6 +11,20 @@ import { useIntersectionObserver } from "../../lib/utils";
 // If a feature is triggered outside of this flow (e.g., the Mobile Download QR Promo),
 // it should emit New Tab-specific Glean events independently.
 
+/**
+ * @typedef {object} MessageWrapperProps
+ * @property {any} children - The message element, cloned with the handlers
+ *   below added to its props.
+ * @property {Function} dispatch - Redux dispatch.
+ * @property {boolean} [hiddenOverride] - Render even while the message is not
+ *   visible.
+ * @property {() => void} [onDismiss] - Called after the message is closed.
+ * @property {string} [wrapperClassName] - Extra class for the wrapper.
+ */
+
+/**
+ * @param {MessageWrapperProps} props
+ */
 function MessageWrapper({
   children,
   dispatch,
