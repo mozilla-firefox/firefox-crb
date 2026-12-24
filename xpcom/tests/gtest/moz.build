@@ -59,6 +59,7 @@ UNIFIED_SOURCES += [
     "TestStaticBackgroundTaskQueue.cpp",
     "TestStopGapEventTarget.cpp",
     "TestStorageStream.cpp",
+    "TestStringPattern.cpp",
     "TestStrings.cpp",
     "TestStringStream.cpp",
     "TestSubstringTuple.cpp",
