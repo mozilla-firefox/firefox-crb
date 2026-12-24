@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.navigation.findNavController
 import androidx.preference.Preference
@@ -75,8 +76,11 @@ constructor(
         }
 
     private fun refreshSearchEngineViews(view: View, state: SearchState) {
-        val searchEngineGroup = view.findViewById<RadioGroup>(R.id.search_engine_group)
-        searchEngineGroup!!.removeAllViews()
+        val searchEngineGroup = view.findViewById<RadioGroup>(R.id.search_engine_group) ?: return
+        val focusedRow = searchEngineGroup.focusedChild
+        val focusedEngineId = focusedRow?.findViewById<View>(R.id.radio_button)?.tag
+        val focusedIndex = searchEngineGroup.indexOfChild(focusedRow)
+        searchEngineGroup.removeAllViews()
         searchEngineGroup.tag = key
 
         val layoutInflater = LayoutInflater.from(context)
@@ -127,6 +131,14 @@ constructor(
 
                 searchEngineGroup.addView(searchEngineView, layoutParams)
             }
+
+        if (focusedEngineId != null) {
+            val rowToFocus =
+                searchEngineGroup.children.firstOrNull {
+                    it.findViewById<View>(R.id.radio_button)?.tag == focusedEngineId
+                } ?: searchEngineGroup.getChildAt(focusedIndex.coerceAtMost(searchEngineGroup.childCount - 1))
+            rowToFocus?.requestFocus()
+        }
     }
 
     private fun makeUseDefaultButton(
