@@ -17,8 +17,8 @@ android {
 }
 
 dependencies {
-    implementation project(":components:browser-state")
-    implementation project(":components:concept-engine")
+    api project(":components:browser-state")
+    api project(":components:concept-engine")
     implementation project(":components:support-ktx")
 
     implementation platform(libs.androidx.compose.bom)
@@ -33,6 +33,7 @@ dependencies {
     testImplementation project(':components:support-test')
 
     testImplementation libs.androidx.compose.ui.test
+    testImplementation libs.androidx.compose.ui.test.manifest
     testImplementation libs.androidx.test.core
     testImplementation libs.androidx.test.junit
     testImplementation libs.robolectric
