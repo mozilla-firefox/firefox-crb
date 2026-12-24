@@ -42,6 +42,7 @@ nimbus_targeting_environment:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2074891
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2030810
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2091094
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109835
     data_reviews: &targeting_context_data_reviews
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1928107
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1937207
@@ -62,6 +63,7 @@ nimbus_targeting_environment:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2074891
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2030810
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2091094
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2109835
     notification_emails: &targeting_context_notification_emails
       - beth@mozilla.com
       - project-nimbus@mozilla.com
@@ -137,6 +139,7 @@ nimbus_targeting_environment:
       - "activeExperiments"
       - "activeRollouts"
       - "activeWebPushSubscriptionCount"
+      - "activityWindows"
       - "addonsInfo"
       - "addressesSaved"
       - "allowedNotificationOrigins"
@@ -323,6 +326,23 @@ nimbus_targeting_context:
       - interaction
     type: quantity
     unit: subscriptions
+
+  activity_windows:
+    bugs: *targeting_context_bugs
+    data_reviews: *targeting_context_data_reviews
+    expires: *targeting_context_expiry
+    notification_emails: *targeting_context_notification_emails
+    send_in_pings: *targeting_context_pings
+    description: >
+      Information about the user's activity over the last 84 days, in 28-day
+      windows.
+    data_sensitivity:
+      - interaction
+    type: object
+    structure:
+      type: array
+      items:
+        type: number
 
   addons_info:
     bugs: *targeting_context_bugs

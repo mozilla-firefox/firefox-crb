@@ -804,6 +804,32 @@ userActiveDaysWithHundredPlusSites >= 5
 declare const userActiveDaysWithHundredPlusSites: Promise;
 ```
 
+### `activityWindows`
+The number of days the user was active (visited at least one URL) in each of
+the last three 28-day windows (84 days total), starting with the most recent
+window. `activityWindows[0]` is the number of active days during the last 28
+days, `activityWindows[1]` is for 28–55 days ago, and `activityWindows[2]` is
+for 56–83 days ago.
+
+#### Example
+* Was the user core active in the previous month, or the month before that?
+```java
+activityWindows[1] >= 21 || activityWindows[2] >= 21
+```
+* Is the user no longer core active this month?
+```java
+activityWindows[0] < 21
+```
+* Has the user's activity declined by at least 4 days in the last 2 months?
+```java
+activityWindows[0] - activityWindows[2] >= 4
+```
+
+#### Definition
+```ts
+declare const activityWindows: Promise<[number, number, number]>;
+```
+
 ### `usesFirefoxSync`
 
 Does the user use Firefox sync?

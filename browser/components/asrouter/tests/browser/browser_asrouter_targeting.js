@@ -3569,6 +3569,51 @@ add_task(
   }
 );
 
+add_task(async function check_activityWindows_bucketsByWindow() {
+  const sandbox = sinon.createSandbox();
+  try {
+    QueryCache.queries.UserMonthlyActivityLast84Days.expire();
+    const daysAgo = numDays => {
+      const date = new Date() - numDays * 24 * 60 * 60 * 1000;
+      return new Date(date).toISOString().split("T")[0];
+    };
+    sandbox
+      .stub(NewTabUtils.activityStreamProvider, "getUserMonthlyActivity")
+      .resolves([
+        [1, daysAgo(83)],
+        [2, daysAgo(56)],
+        [3, daysAgo(55)],
+        [4, daysAgo(27)],
+        [5, daysAgo(15)],
+        [6, daysAgo(0)],
+      ]);
+    Assert.deepEqual(
+      await ASRouterTargeting.Environment.activityWindows,
+      [3, 1, 2],
+      "should bucket days into 28-day windows, starting with the most recent window"
+    );
+  } finally {
+    sandbox.restore();
+  }
+});
+
+add_task(async function check_activityWindows_emptyActivity() {
+  const sandbox = sinon.createSandbox();
+  try {
+    QueryCache.queries.UserMonthlyActivityLast84Days.expire();
+    sandbox
+      .stub(NewTabUtils.activityStreamProvider, "getUserMonthlyActivity")
+      .resolves([]);
+    Assert.deepEqual(
+      await ASRouterTargeting.Environment.activityWindows,
+      [0, 0, 0],
+      "should return zeros for empty activity"
+    );
+  } finally {
+    sandbox.restore();
+  }
+});
+
 add_task(async function check_crashCount_noCrashesReturnsZero() {
   const sandbox = sinon.createSandbox();
   try {
