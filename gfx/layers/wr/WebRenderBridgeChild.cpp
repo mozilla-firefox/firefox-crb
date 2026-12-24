@@ -366,8 +366,7 @@ LayersIPCActor* WebRenderBridgeChild::GetLayersIPCActor() {
   return static_cast<LayersIPCActor*>(GetCompositorBridgeChild());
 }
 
-void WebRenderBridgeChild::SyncWithCompositor(
-    const Maybe<uint64_t>& aWindowID) {
+void WebRenderBridgeChild::SyncWithCompositor(ImageContainer* aContainer) {
   if (!IPCOpen()) {
     return;
   }
