@@ -58,7 +58,9 @@ parent:
   async ReleaseCompositable(CompositableHandle aHandle);
 
   // Flush the windows displaying the compositable, so that any textures which
-  // are no longer needed are released. Replies once the flush has completed.
+  // are no longer needed are released. Without a compositable, this is for the
+  // flush requested with PWebRenderBridge::SyncWithCompositor just before.
+  // Replies once the flush has completed.
   async SyncWithCompositor(CompositableHandle? aHandle) returns (bool aOk);
 };
 

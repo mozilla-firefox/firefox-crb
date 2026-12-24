@@ -2636,26 +2636,10 @@ mozilla::ipc::IPCResult WebRenderBridgeParent::RecvStopCaptureSequence() {
 }
 
 mozilla::ipc::IPCResult WebRenderBridgeParent::RecvSyncWithCompositor() {
-  if (!EnsureInitialized()) {
-    return IPC_OK();
+  if (RefPtr<ImageBridgeParent> imageBridge =
+          ImageBridgeParent::GetInstance(OtherChildID())) {
+    imageBridge->SetWindowSync(SyncWithCompositor());
   }
-
-  LOG("WebRenderBridgeParent::RecvSyncWithCompositor() PipelineId %" PRIx64
-      " Id %" PRIx64 " root %d",
-      wr::AsUint64(mPipelineId), wr::AsUint64(mLateInit->mApi->GetId()),
-      IsRootWebRenderBridgeParent());
-
-  FlushSceneBuilds();
-  if (RefPtr<WebRenderBridgeParent> root = GetRootWebRenderBridgeParent()) {
-    root->FlushFrameGeneration(wr::RenderReasons::CONTENT_SYNC);
-  }
-  FlushFramePresentation();
-  // Finally, we force the AsyncImagePipelineManager to handle all the
-  // pipeline updates produced in the last step, so that it frees any
-  // unneeded textures. Then we can return from this sync IPC call knowing
-  // that we've done everything we can to flush stuff on the compositor.
-  mLateInit->mAsyncImageManager->ProcessPipelineUpdates();
-
   return IPC_OK();
 }
 

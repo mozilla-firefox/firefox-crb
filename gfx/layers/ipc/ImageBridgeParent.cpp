@@ -150,6 +150,8 @@ void ImageBridgeParent::ActorDestroy(ActorDestroyReason aWhy) {
   // Can't alloc/dealloc shmems from now on.
   mClosed = true;
 
+  mWindowSync = nullptr;
+  mWindowSyncWaiter.RejectIfExists(NS_ERROR_ABORT, __func__);
   if (mRemoteTextureTxnScheduler) {
     mRemoteTextureTxnScheduler = nullptr;
   }
@@ -313,6 +315,15 @@ mozilla::ipc::IPCResult ImageBridgeParent::RecvReleaseCompositable(
   return IPC_OK();
 }
 
+void ImageBridgeParent::SetWindowSync(
+    RefPtr<GenericNonExclusivePromise>&& aPromise) {
+  if (mWindowSyncWaiter.IsEmpty()) {
+    mWindowSync = std::move(aPromise);
+  } else {
+    aPromise->ChainTo(mWindowSyncWaiter.Steal(), __func__);
+  }
+}
+
 mozilla::ipc::IPCResult ImageBridgeParent::RecvSyncWithCompositor(
     const Maybe<CompositableHandle>& aHandle,
     SyncWithCompositorResolver&& aResolve) {
@@ -322,6 +333,10 @@ mozilla::ipc::IPCResult ImageBridgeParent::RecvSyncWithCompositor(
     if (auto* wrHost = host ? host->AsWebRenderImageHost() : nullptr) {
       promise = wrHost->SyncWithCompositor();
     }
+  } else if (mWindowSync) {
+    promise = std::move(mWindowSync);
+  } else {
+    promise = mWindowSyncWaiter.Ensure(__func__);
   }
 
   if (!promise) {
