@@ -2400,10 +2400,6 @@ void xpc::RefreshSandboxesRTPCallerType() {
 }
 
 ModuleLoaderBase* SandboxPrivate::GetModuleLoader(JSContext* aCx) {
-  if (mModuleLoader) {
-    return mModuleLoader;
-  }
-
   JSObject* object = GetGlobalJSObject();
   nsGlobalWindowInner* sandboxWindow = xpc::SandboxWindowOrNull(object, aCx);
   if (!sandboxWindow) {
@@ -2412,8 +2408,18 @@ ModuleLoaderBase* SandboxPrivate::GetModuleLoader(JSContext* aCx) {
 
   ModuleLoader* mainModuleLoader =
       static_cast<ModuleLoader*>(sandboxWindow->GetModuleLoader(aCx));
+  if (!mainModuleLoader) {
+    return nullptr;
+  }
 
+  // The inner window can be reused for a new document, which has its own
+  // ScriptLoader.
   ScriptLoader* scriptLoader = mainModuleLoader->GetScriptLoader();
+  if (mModuleLoader &&
+      static_cast<ModuleLoader*>(mModuleLoader.get())->GetScriptLoader() ==
+          scriptLoader) {
+    return mModuleLoader;
+  }
 
   ModuleLoader* moduleLoader =
       new ModuleLoader(scriptLoader, this, ModuleLoader::WebExtension);
