@@ -2947,8 +2947,8 @@ struct psConstants {
 };
 
 static const char kShaderBltYUVHLGToRGBPQ_PS[] = R"(
-  Texture2D texY : register(t0);
-  Texture2D texUV : register(t1);
+  Texture2DArray texY : register(t0);
+  Texture2DArray texUV : register(t1);
   SamplerState samplerLinear : register(s0);
 
   static const uint MODE_BT709 = 0;
@@ -3022,8 +3022,8 @@ static const char kShaderBltYUVHLGToRGBPQ_PS[] = R"(
   float4 main(PS_INPUT input) : SV_TARGET {
     float2 uv = input.texCoord;
 
-    float y = texY.Sample(samplerLinear, uv).x;
-    float2 chroma = texUV.Sample(samplerLinear, uv).xy;
+    float y = texY.Sample(samplerLinear, float3(uv, 0)).x;
+    float2 chroma = texUV.Sample(samplerLinear, float3(uv, 0)).xy;
 
     float3 srcYUV = float3(y, chroma.x, chroma.y);
 
@@ -3583,12 +3583,16 @@ bool DCSurfaceVideo::ShaderBlt(const RECT& sourceRect,
   RefPtr<ID3D11ShaderResourceView> uvResourceView;
   D3D11_SHADER_RESOURCE_VIEW_DESC ySRVDesc = {};
   D3D11_SHADER_RESOURCE_VIEW_DESC uvSRVDesc = {};
-  ySRVDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-  ySRVDesc.Texture2D.MostDetailedMip = 0;
-  ySRVDesc.Texture2D.MipLevels = 1;
-  uvSRVDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-  uvSRVDesc.Texture2D.MostDetailedMip = 0;
-  uvSRVDesc.Texture2D.MipLevels = 1;
+  ySRVDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+  ySRVDesc.Texture2DArray.MostDetailedMip = 0;
+  ySRVDesc.Texture2DArray.MipLevels = 1;
+  ySRVDesc.Texture2DArray.FirstArraySlice = texture->ArrayIndex();
+  ySRVDesc.Texture2DArray.ArraySize = 1;
+  uvSRVDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+  uvSRVDesc.Texture2DArray.MostDetailedMip = 0;
+  uvSRVDesc.Texture2DArray.MipLevels = 1;
+  uvSRVDesc.Texture2DArray.FirstArraySlice = texture->ArrayIndex();
+  uvSRVDesc.Texture2DArray.ArraySize = 1;
   switch (inputTextureDesc.Format) {
     case DXGI_FORMAT_P010:
     case DXGI_FORMAT_P016:
