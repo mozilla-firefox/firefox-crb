@@ -131,7 +131,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesEverythingIdentical) {
   WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_TRUE(result.isCompatible);
@@ -148,7 +148,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesOSABIDiffers) {
   WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Linux_x86_64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Linux_x86_64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
@@ -166,7 +166,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesInvalidateCaches) {
                          "InvalidateCaches=1"_ns);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_TRUE(result.isCompatible);
@@ -186,7 +186,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesPurgeCachesFileExists) {
   CreatePurgeCachesFile(flagFile);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, flagFile);
 
   EXPECT_TRUE(result.isCompatible);
@@ -196,6 +196,78 @@ TEST_F(CheckCompatibilityTest, VersionMatchesPurgeCachesFileExists) {
   EXPECT_FALSE(result.hasEncryptedDatabases);
   EXPECT_STREQ(result.lastAppVersion.get(), "130.0");
   EXPECT_STREQ(result.lastAppBuildID.get(), "20250101000000");
+}
+
+TEST_F(CheckCompatibilityTest, VersionMatchesOmnijarStampMatches) {
+  nsCString version("130.0_20250101000000/20250101000000");
+  WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns,
+                         "LastOmnijarStamp=1234-5678,90-12"_ns);
+
+  CompatCheckResult result =
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+                         "1234-5678,90-12"_ns, mPlatformDir, mAppDir, nullptr);
+
+  EXPECT_TRUE(result.isCompatible);
+  EXPECT_TRUE(result.cachesOK);
+}
+
+TEST_F(CheckCompatibilityTest, VersionMatchesOmnijarStampDiffers) {
+  nsCString version("130.0_20250101000000/20250101000000");
+  WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns,
+                         "LastOmnijarStamp=1234-5678,90-12"_ns);
+
+  CompatCheckResult result =
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+                         "1235-5678,90-12"_ns, mPlatformDir, mAppDir, nullptr);
+
+  EXPECT_FALSE(result.isCompatible);
+  EXPECT_FALSE(result.cachesOK);
+  EXPECT_FALSE(result.isDowngrade);
+  EXPECT_FALSE(result.isDifferentInstall);
+  EXPECT_STREQ(result.lastAppVersion.get(), "130.0");
+  EXPECT_STREQ(result.lastAppBuildID.get(), "20250101000000");
+}
+
+TEST_F(CheckCompatibilityTest, VersionMatchesOmnijarStampMissing) {
+  nsCString version("130.0_20250101000000/20250101000000");
+  WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns);
+
+  CompatCheckResult result =
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+                         "1234-5678"_ns, mPlatformDir, mAppDir, nullptr);
+
+  EXPECT_FALSE(result.isCompatible);
+  EXPECT_FALSE(result.cachesOK);
+}
+
+TEST_F(CheckCompatibilityTest, BuildOmnijarStamp) {
+  nsAutoCString stamp;
+  BuildOmnijarStamp(mPlatformDir, mAppDir, stamp);
+  EXPECT_TRUE(stamp.IsEmpty());
+
+  auto writeOmnijar = [](nsIFile* aDir, const char* aContent) {
+    nsCOMPtr<nsIFile> file;
+    ASSERT_EQ(NS_OK, aDir->Clone(getter_AddRefs(file)));
+    ASSERT_EQ(NS_OK, file->AppendNative("omni.ja"_ns));
+    PRFileDesc* fd;
+    ASSERT_EQ(NS_OK, file->OpenNSPRFileDesc(
+                         PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE, 0600, &fd));
+    PR_Write(fd, aContent, strlen(aContent));
+    PR_Close(fd);
+    ASSERT_EQ(NS_OK, file->SetLastModifiedTime(1700000000000));
+  };
+
+  writeOmnijar(mPlatformDir, "gre");
+  writeOmnijar(mAppDir, "browser");
+  BuildOmnijarStamp(mPlatformDir, mAppDir, stamp);
+  EXPECT_STREQ(stamp.get(), "3-1700000000000,7-1700000000000");
+
+  BuildOmnijarStamp(mPlatformDir, nullptr, stamp);
+  EXPECT_STREQ(stamp.get(), "3-1700000000000");
+
+  writeOmnijar(mPlatformDir, "other gre");
+  BuildOmnijarStamp(mPlatformDir, mAppDir, stamp);
+  EXPECT_STREQ(stamp.get(), "9-1700000000000,7-1700000000000");
 }
 
 TEST_F(CheckCompatibilityTest, VersionMatchesDifferentPlatformDir) {
@@ -226,7 +298,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesDifferentPlatformDir) {
   WriteCompatIni(content);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
@@ -257,7 +329,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesDifferentAppDir) {
   WriteCompatIni(content);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
@@ -276,7 +348,7 @@ TEST_F(CheckCompatibilityTest, VersionUpgrade) {
 
   CompatCheckResult result =
       CheckCompatibility(mProfileDir, newVersion, "Darwin_aarch64-gcc3"_ns,
-                         mPlatformDir, mAppDir, nullptr);
+                         ""_ns, mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
   EXPECT_FALSE(result.cachesOK);
@@ -294,7 +366,7 @@ TEST_F(CheckCompatibilityTest, VersionDowngrade) {
 
   CompatCheckResult result =
       CheckCompatibility(mProfileDir, newVersion, "Darwin_aarch64-gcc3"_ns,
-                         mPlatformDir, mAppDir, nullptr);
+                         ""_ns, mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
   EXPECT_FALSE(result.cachesOK);
@@ -316,7 +388,7 @@ TEST_F(CheckCompatibilityTest, MinorVersionChangeNotDowngrade) {
 
   CompatCheckResult result =
       CheckCompatibility(mProfileDir, newVersion, "Darwin_aarch64-gcc3"_ns,
-                         mPlatformDir, mAppDir, nullptr);
+                         ""_ns, mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
   EXPECT_FALSE(result.cachesOK);
@@ -334,7 +406,7 @@ TEST_F(CheckCompatibilityTest, PatchVersionChangeNotDowngrade) {
 
   CompatCheckResult result =
       CheckCompatibility(mProfileDir, newVersion, "Darwin_aarch64-gcc3"_ns,
-                         mPlatformDir, mAppDir, nullptr);
+                         ""_ns, mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
   EXPECT_FALSE(result.cachesOK);
@@ -351,7 +423,7 @@ TEST_F(CheckCompatibilityTest, EncryptedDatabases) {
                          "EncryptedDatabases=1"_ns);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_TRUE(result.isCompatible);
@@ -368,7 +440,7 @@ TEST_F(CheckCompatibilityTest, EncryptedDatabasesAbsent) {
   WriteCompatIniWithDirs(version, "Darwin_aarch64-gcc3"_ns);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_TRUE(result.isCompatible);
@@ -384,7 +456,7 @@ TEST_F(CheckCompatibilityTest, NoCompatIni) {
   nsCString version("130.0_20250101000000/20250101000000");
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
@@ -401,7 +473,7 @@ TEST_F(CheckCompatibilityTest, SafeMode) {
 
   nsCString version("130.0_20250101000000/20250101000000");
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, mAppDir, nullptr);
 
   EXPECT_FALSE(result.isCompatible);
@@ -428,7 +500,7 @@ TEST_F(CheckCompatibilityTest, VersionMatchesNoAppDir) {
   WriteCompatIni(content);
 
   CompatCheckResult result =
-      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns,
+      CheckCompatibility(mProfileDir, version, "Darwin_aarch64-gcc3"_ns, ""_ns,
                          mPlatformDir, nullptr, nullptr);
 
   EXPECT_TRUE(result.isCompatible);

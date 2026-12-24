@@ -99,9 +99,16 @@ struct CompatCheckResult {
   nsCString lastVersion;
 };
 
+/**
+ * Builds a stamp identifying the omni.ja files in aGREDir and aAppDir (either
+ * may be null) from their sizes and modification times.
+ */
+void BuildOmnijarStamp(nsIFile* aGREDir, nsIFile* aAppDir, nsACString& aBuf);
+
 CompatCheckResult CheckCompatibility(nsIFile* aProfileDir,
                                      const nsCString& aVersion,
                                      const nsCString& aOSABI,
+                                     const nsCString& aOmnijarStamp,
                                      nsIFile* aXULRunnerDir, nsIFile* aAppDir,
                                      nsIFile* aFlagFile);
 

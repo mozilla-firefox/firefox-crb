@@ -4035,6 +4035,7 @@ int32_t CompareCompatVersions(const nsACString& aOldCompatVersion,
 CompatCheckResult CheckCompatibility(nsIFile* aProfileDir,
                                      const nsCString& aVersion,
                                      const nsCString& aOSABI,
+                                     const nsCString& aOmnijarStamp,
                                      nsIFile* aXULRunnerDir, nsIFile* aAppDir,
                                      nsIFile* aFlagFile) {
   CompatCheckResult result;
@@ -4116,6 +4117,15 @@ CompatCheckResult CheckCompatibility(nsIFile* aProfileDir,
 
   if (result.isDifferentInstall) return result;
 
+  // Builds from the same source can share a version, build ID and install
+  // path (e.g. a distribution package replacing Mozilla's), so also compare
+  // the omni.ja files the caches were generated from.
+  rv = parser.GetString("Compatibility", "LastOmnijarStamp", buf);
+  if (NS_FAILED(rv)) {
+    buf.Truncate();
+  }
+  if (!aOmnijarStamp.Equals(buf)) return result;
+
   // If we see this flag, caches are invalid.
   rv = parser.GetString("Compatibility", "InvalidateCaches", buf);
   result.cachesOK = (NS_FAILED(rv) || !buf.EqualsLiteral("1"));
@@ -4144,8 +4154,34 @@ static void BuildVersion(nsCString& aBuf) {
                      aBuf);
 }
 
+void BuildOmnijarStamp(nsIFile* aGREDir, nsIFile* aAppDir, nsACString& aBuf) {
+  aBuf.Truncate();
+  for (nsIFile* dir : {aGREDir, aAppDir}) {
+    if (!dir) {
+      continue;
+    }
+    nsCOMPtr<nsIFile> omnijar;
+    int64_t size = 0;
+    PRTime modTime = 0;
+    if (NS_FAILED(dir->Clone(getter_AddRefs(omnijar))) ||
+        NS_FAILED(omnijar->AppendNative(
+            nsLiteralCString(MOZ_STRINGIFY(OMNIJAR_NAME)))) ||
+        NS_FAILED(omnijar->GetFileSize(&size)) ||
+        NS_FAILED(omnijar->GetLastModifiedTime(&modTime))) {
+      continue;
+    }
+    if (!aBuf.IsEmpty()) {
+      aBuf.Append(',');
+    }
+    aBuf.AppendInt(size);
+    aBuf.Append('-');
+    aBuf.AppendInt(modTime);
+  }
+}
+
 static void WriteVersion(nsIFile* aProfileDir, const nsCString& aVersion,
-                         const nsCString& aOSABI, nsIFile* aXULRunnerDir,
+                         const nsCString& aOSABI,
+                         const nsCString& aOmnijarStamp, nsIFile* aXULRunnerDir,
                          nsIFile* aAppDir, bool invalidateCache) {
   nsCOMPtr<nsIFile> file;
   aProfileDir->Clone(getter_AddRefs(file));
@@ -4174,6 +4210,12 @@ static void WriteVersion(nsIFile* aProfileDir, const nsCString& aVersion,
   static const char kOSABIHeader[] = NS_LINEBREAK "LastOSABI=";
   PR_Write(fd, kOSABIHeader, sizeof(kOSABIHeader) - 1);
   PR_Write(fd, aOSABI.get(), aOSABI.Length());
+
+  if (!aOmnijarStamp.IsEmpty()) {
+    static const char kOmnijarHeader[] = NS_LINEBREAK "LastOmnijarStamp=";
+    PR_Write(fd, kOmnijarHeader, sizeof(kOmnijarHeader) - 1);
+    PR_Write(fd, aOmnijarStamp.get(), aOmnijarStamp.Length());
+  }
 
   static const char kPlatformDirHeader[] = NS_LINEBREAK "LastPlatformDir=";
 
@@ -5991,9 +6033,13 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
     flagFile->AppendNative(FILE_INVALIDATE_CACHES);
   }
 
-  CompatCheckResult compatResult =
-      CheckCompatibility(mProfD, version, osABI, mDirProvider.GetGREDir(),
-                         mAppData->directory, flagFile);
+  nsAutoCString omnijarStamp;
+  BuildOmnijarStamp(mDirProvider.GetGREDir(), mAppData->directory,
+                    omnijarStamp);
+
+  CompatCheckResult compatResult = CheckCompatibility(
+      mProfD, version, osABI, omnijarStamp, mDirProvider.GetGREDir(),
+      mAppData->directory, flagFile);
 
   bool cachesOK = compatResult.cachesOK;
 
@@ -6114,7 +6160,7 @@ int XREMain::XRE_mainStartup(bool* aExitFlag) {
     // Rewrite compatibility.ini to match the current build. The next run
     // should attempt to invalidate the caches if either this run is safe mode
     // or the attempt to invalidate the caches this time failed.
-    WriteVersion(mProfD, version, osABI, mDirProvider.GetGREDir(),
+    WriteVersion(mProfD, version, osABI, omnijarStamp, mDirProvider.GetGREDir(),
                  mAppData->directory, gSafeMode || !startupCacheValid);
   }
 
