@@ -463,7 +463,7 @@ add_task(async function test_deleted_during_final_save_still_completes() {
 
     const runPromise = MonitorAgent.runNow(id);
     await respondToMonitorCheck(mockEngineManager, true);
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () => !!releaseFinalSave,
       "The run reached the save of its result"
     );

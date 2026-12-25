@@ -617,11 +617,11 @@ describe("SmartFormFillModel", () => {
         SmartFormFillModel.generateFormValues(makeRequest(id))
       );
 
-      const engine = await TestUtils.waitForCondition(
+      const engine = await waitForBackgroundWork(
         () => mockEngineMan.engines.get(PURPOSE),
         "Wait for the value generation engine"
       );
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => engine.runRequests.size === 2,
         "Wait for two concurrent value generation requests"
       );
@@ -643,7 +643,7 @@ describe("SmartFormFillModel", () => {
         })
       );
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => engine.runRequests.size === 2,
         "The queued request starts when a slot becomes available"
       );

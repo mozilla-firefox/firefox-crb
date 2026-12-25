@@ -1091,7 +1091,7 @@ async function waitForEmbeddings(urlHashes) {
   semanticManager.testFlag = true;
   try {
     semanticManager.onPagesRankChanged();
-    await TestUtils.waitForCondition(async () => {
+    await waitForBackgroundWork(async () => {
       const [row] = await conn.execute(
         `SELECT COUNT(DISTINCT url_hash) AS indexed
          FROM vec_history_mapping

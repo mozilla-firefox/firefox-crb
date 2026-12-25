@@ -645,14 +645,10 @@ add_task(async function test_chat_tool_call_reads_smartpage_and_sets_flags() {
     });
 
     const followup = await mockEngine.captureRequest({ purpose: "chat" });
-    const toolMessage = await TestUtils.waitForCondition(
-      () =>
-        conversation.messages.find(
-          message => message.role === MESSAGE_ROLE.TOOL
-        ),
-      "The tool adds a result to the sidebar conversation"
+    const toolMessage = await AIWindowTestUtils.waitForToolResult(
+      conversation,
+      { toolName: GetPageContentTool.name }
     );
-    Assert.equal(toolMessage.content.name, GetPageContentTool.name);
     Assert.ok(
       toolMessage.content.body[0].includes(bodyText),
       "The tool result contains text extracted from the stored page"

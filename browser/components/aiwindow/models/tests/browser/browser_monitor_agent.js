@@ -314,11 +314,9 @@ async function runMonitorAgainstLatePage(mockEngineManager, lateContentMs) {
 
     // The baseline snapshot is captured in the background at creation and
     // goes through the same wait as the run.
-    const snapshot = await TestUtils.waitForCondition(
+    const snapshot = await waitForBackgroundWork(
       async () => (await MonitorAgent.listMonitors()).at(-1).initialSnapshot,
-      "Waiting for the initial snapshot capture",
-      200,
-      100
+      "Waiting for the initial snapshot capture"
     );
 
     const runPromise = MonitorAgent.runNow(monitor.id);
@@ -1897,7 +1895,7 @@ add_task(async function test_notification_snooze_action_defers_next_run() {
       "alertclickcallback",
       ""
     );
-    await TestUtils.waitForCondition(async () => {
+    await waitForBackgroundWork(async () => {
       const monitor = (await MonitorAgent.listMonitors()).find(
         m => m.id === id
       );
@@ -1949,7 +1947,7 @@ add_task(async function test_notification_snooze_resumes_on_schedule() {
       ""
     );
 
-    await TestUtils.waitForCondition(async () => {
+    await waitForBackgroundWork(async () => {
       const m = (await MonitorAgent.listMonitors()).find(x => x.id === id);
       return new Date(m.nextRunTime).getTime() - Date.now() > 12 * 3600000;
     }, "Snoozing pushes the next run past the blackout window");
@@ -1997,7 +1995,7 @@ add_task(async function test_notification_dismiss_action_mutes_notifications() {
       "alertclickcallback",
       ""
     );
-    await TestUtils.waitForCondition(async () => {
+    await waitForBackgroundWork(async () => {
       const monitor = (await MonitorAgent.listMonitors()).find(
         m => m.id === id
       );
@@ -2598,7 +2596,7 @@ add_task(async function test_expired_monitor_is_paused_on_startup_restore() {
       "alertclickcallback",
       ""
     );
-    monitor = await TestUtils.waitForCondition(async () => {
+    monitor = await waitForBackgroundWork(async () => {
       const m = await findMonitor("stale-monitor");
       return m.enabled ? m : null;
     }, "The resume action re-enables the monitor");

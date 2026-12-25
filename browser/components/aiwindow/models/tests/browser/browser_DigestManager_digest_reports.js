@@ -692,10 +692,7 @@ async function withDigestReportModel(task) {
     mockEngineManager.assertAllRequestsHandled();
   } finally {
     await mockEngineManager.cleanupMocks();
-    await AITabStore.destroyDatabase();
-    Services.prefs.clearUserPref(
-      "browser.smartwindow.aiTabHistory.removeDatabaseOnStartup"
-    );
+    await AIWindowTestUtils.clearAITabStore();
     await resetStore();
   }
 }
@@ -757,13 +754,11 @@ add_task(async function test_create_digest_report_aitab() {
       "Every row keeps the URL of the source it cites"
     );
 
-    let conversation;
-    await TestUtils.waitForCondition(async () => {
-      conversation = await ConversationStore.findConversationById(
-        page.toolConvId
-      );
-      return conversation;
-    }, "The generation conversation is stored");
+    const conversation = await AIWindowTestUtils.waitForSavedChat(
+      page.toolConvId,
+      () => true,
+      { store: ConversationStore }
+    );
     Assert.deepEqual(
       [...conversation.seenUrls],
       urls,

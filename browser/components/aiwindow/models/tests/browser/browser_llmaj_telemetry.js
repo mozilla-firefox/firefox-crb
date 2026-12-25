@@ -211,7 +211,7 @@ add_task(async function test_end_of_conversation_record_includes_triggers() {
   try {
     // The run sets LAST_RUN_PREF in its finally, after marking the conversation
     // processed, so wait for that too or the run outlives this task's cleanup.
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () => markStub.called && Services.prefs.getIntPref(LAST_RUN_PREF, 0),
       "scheduler marked the conversation as processed and finished its run"
     );
@@ -286,7 +286,7 @@ add_task(async function test_scheduler_keeps_conversation_when_jobs_not_sent() {
 
   const restoreScheduler = startSchedulerNow();
   try {
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () =>
         enqueueStub.called && Services.prefs.getIntPref(LAST_RUN_PREF, 0) !== 0,
       "scheduler finished its run"
@@ -336,7 +336,7 @@ add_task(async function test_scheduler_saves_prompts_sent_before_a_drop() {
 
   const restoreScheduler = startSchedulerNow();
   try {
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () => Services.prefs.getIntPref(LAST_RUN_PREF, 0) !== 0,
       "scheduler finished its run"
     );
@@ -383,11 +383,9 @@ add_task(
 
     const restoreScheduler = startSchedulerNow();
     try {
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => Services.prefs.getIntPref(LAST_RUN_PREF, 0) !== 0,
-        "scheduler finished its run",
-        100,
-        100
+        "scheduler finished its run"
       );
       Assert.ok(
         markStub.calledWith("missing", { wasSuccessful: 0 }, 3),

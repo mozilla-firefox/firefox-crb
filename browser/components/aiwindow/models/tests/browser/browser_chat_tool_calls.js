@@ -210,6 +210,25 @@ function getToolCallEvents() {
     .sort();
 }
 
+/**
+ * Waits for a search to reach the search endpoint, or for the model to get the
+ * next request because the search was refused.
+ *
+ * @param {MockSearchManager} mockSearchManager
+ * @param {MockLLMEngine} chatEngine
+ * @param {string} search - Which search, for the message when none comes.
+ */
+async function waitForSearchOrModelRequest(
+  mockSearchManager,
+  chatEngine,
+  search
+) {
+  await waitForBackgroundWork(
+    () => mockSearchManager.requests.length || chatEngine.runRequests.size,
+    `Waiting for ${search} to run or be refused`
+  );
+}
+
 add_task(async function test_chat_tool_call_batches() {
   await withToolCallFixture(
     async ({
@@ -581,7 +600,7 @@ add_task(async function test_two_searches_in_one_batch() {
         );
         firstSearch.respond({ results: [resultFor(0)] });
 
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () =>
             mockSearchManager.requests.length ||
             runSearchStub.called ||
@@ -734,10 +753,10 @@ add_task(async function test_search_limit_across_rounds() {
             `Round ${index} may call tools`
           );
           turn.respond({ text: "", toolCalls: [searchToolCall(index)] });
-          await TestUtils.waitForCondition(
-            () =>
-              mockSearchManager.requests.length || chatEngine.runRequests.size,
-            `Waiting for search ${index} to run or be refused`
+          await waitForSearchOrModelRequest(
+            mockSearchManager,
+            chatEngine,
+            `search ${index}`
           );
           if (mockSearchManager.requests.length) {
             (await mockSearchManager.captureRequest()).respond({
@@ -829,10 +848,10 @@ add_task(async function test_search_limit_within_one_batch() {
           search.respond({ results: [searchResult(index)] });
         }
         const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-        await TestUtils.waitForCondition(
-          () =>
-            mockSearchManager.requests.length || chatEngine.runRequests.size,
-          "Waiting for the fourth search to run or be refused"
+        await waitForSearchOrModelRequest(
+          mockSearchManager,
+          chatEngine,
+          "the fourth search"
         );
         Assert.ok(
           !mockSearchManager.requests.length,
@@ -935,7 +954,7 @@ add_task(async function test_model_ignoring_tool_choice_none_ends_the_turn() {
         const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
         let turnEnded = false;
         fetchPromise.then(() => (turnEnded = true));
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () => turnEnded || chatEngine.runRequests.size,
           "Waiting for the turn to end or request another model turn"
         );
@@ -1164,10 +1183,10 @@ add_task(async function test_retry_gets_a_fresh_search_budget() {
           toolCalls: [searchToolCall(2)],
         });
         const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-        await TestUtils.waitForCondition(
-          () =>
-            mockSearchManager.requests.length || chatEngine.runRequests.size,
-          "Waiting for the second search to run or be refused"
+        await waitForSearchOrModelRequest(
+          mockSearchManager,
+          chatEngine,
+          "the second search"
         );
         Assert.ok(
           !mockSearchManager.requests.length,
@@ -1588,11 +1607,10 @@ add_task(async function test_stop_before_move_to_sidebar_cancels_search() {
               ],
             });
             const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-            await TestUtils.waitForCondition(
-              () =>
-                mockSearchManager.requests.length ||
-                chatEngine.runRequests.size,
-              "Waiting for the retried search to run or be blocked"
+            await waitForSearchOrModelRequest(
+              mockSearchManager,
+              chatEngine,
+              "the retried search"
             );
             if (mockSearchManager.requests.length) {
               (await mockSearchManager.captureRequest()).respond({
@@ -1784,7 +1802,7 @@ add_task(async function test_handoff_uses_one_engine_lookup() {
           { status: 503 }
         );
         const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () => handoffStub.called || chatEngine.runRequests.size,
           "Waiting for the search to hand off or return to the model"
         );
@@ -1907,7 +1925,7 @@ add_task(async function test_handoff_needs_a_default_engine() {
             search.respond("upstream exploded", { status: 503 });
 
             const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-            await TestUtils.waitForCondition(
+            await waitForBackgroundWork(
               () => handoffStub.called || chatEngine.runRequests.size,
               "Waiting for the search to hand off or return to the model"
             );
@@ -2244,7 +2262,7 @@ add_task(async function test_abort_during_tool_stops_batch() {
             () => (outcome = "rejected")
           );
           const chatEngine = mockEngineManager.engines.get(PURPOSES.CHAT);
-          await TestUtils.waitForCondition(
+          await waitForBackgroundWork(
             () => outcome || chatEngine.runRequests.size,
             "Waiting for fetchWithHistory to return or request another model turn"
           );

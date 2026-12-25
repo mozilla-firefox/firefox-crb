@@ -623,7 +623,7 @@ add_task(
         set: [["browser.ai.control.smartWindow", "blocked"]],
       });
 
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () =>
           ResearchAgent.getReport(first.reportId)?.status ===
           RESEARCH_STATUS.STOPPED,

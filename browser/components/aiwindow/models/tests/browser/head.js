@@ -37,6 +37,10 @@ registerCleanupFunction(() =>
   setPageSettleDelayForTesting(PAGE_SETTLE_DELAY_MS)
 );
 
+function waitForBackgroundWork(condition, msg) {
+  return AIWindowTestUtils.waitForBackgroundWork(condition, msg);
+}
+
 /**
  * Start an HTTP server that serves HTML content.
  *
