@@ -27,6 +27,7 @@ task-defaults:
     worker:
         max-run-time: 7200
         env:
+            MOZ_PACKAGE_FAST_COMPRESSION: "1"
             PERFHERDER_EXTRA_OPTIONS: instrumented
             DISABLE_CLANG_PLUGIN: "1"
             MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE: system

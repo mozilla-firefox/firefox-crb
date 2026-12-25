@@ -40,6 +40,7 @@ tasks:
                   path: /builds/worker/perfherder-data-valgrind.json
                   name: public/build/perfherder-data-valgrind.json
             env:
+                MOZ_PACKAGE_FAST_COMPRESSION: "1"
                 NEED_XVFB: "true"
                 PERFHERDER_EXTRA_OPTIONS: valgrind
                 MOZ_PERFHERDER_UPLOAD: /builds/worker/perfherder-data-valgrind.json
