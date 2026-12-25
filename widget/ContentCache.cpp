@@ -40,8 +40,8 @@ LazyLogModule sContentCacheLog("ContentCacheWidgets");
 
 bool ContentCache::IsValid() const {
   if (mText.isNothing()) {
-    // mSelection and mCaret depend on mText.
-    if (NS_WARN_IF(mSelection.isSome()) || NS_WARN_IF(mCaret.isSome())) {
+    // mSelection depends on mText.
+    if (NS_WARN_IF(mSelection.isSome())) {
       return false;
     }
   } else {
@@ -50,11 +50,10 @@ bool ContentCache::IsValid() const {
       return false;
     }
 
-    // mCaret depends on mSelection.
-    if (mCaret.isSome() &&
+    // mLayout.mCaretRect depends on mSelection.
+    if (!mLayout.CaretRectRef().IsEmpty() &&
         (NS_WARN_IF(mSelection.isNothing()) ||
-         NS_WARN_IF(!mSelection->HasRange()) ||
-         NS_WARN_IF(mSelection->StartOffset() != mCaret->Offset()))) {
+         NS_WARN_IF(!mSelection->HasRange()))) {
       return false;
     }
   }
@@ -72,8 +71,8 @@ void ContentCache::AssertIfInvalid() const {
   // Do not use `ToString` here to avoid to expose unexpected data with
   // changing the type or `operator<<()`.
   nsPrintfCString info(
-      "ContentCache={ mText=%s, mSelection=%s, mCaret=%s, "
-      "mLayout.mTextRectArray=%s, mCompositionStart=%s }\n",
+      "ContentCache={ mText=%s, mSelection=%s, mLayout.mTextRectArray=%s, "
+      "mCompositionStart=%s }\n",
       // Don't expose mText.ref() value for protecting the user's privacy.
       mText.isNothing()
           ? "Nothing"
@@ -83,9 +82,6 @@ void ContentCache::AssertIfInvalid() const {
           : nsPrintfCString("{ mRange=%s }",
                             ToString(mSelection->mRange).c_str())
                 .get(),
-      mCaret.isNothing()
-          ? "Nothing"
-          : nsPrintfCString("{ mOffset=%u }", mCaret->mOffset).get(),
       mLayout.MaybeTextRectArrayRef().isNothing()
           ? "Nothing"
           : nsPrintfCString("{ Length()=%u }",
@@ -113,7 +109,6 @@ void ContentCacheInChild::Clear() {
   mTextChanged = mText.isSome();
   mText.reset();
   mSelection.reset();
-  mCaret.reset();
   mLayout.Clear();
 }
 
@@ -184,9 +179,9 @@ bool ContentCacheInChild::CacheSelection(nsIWidget* aWidget,
               PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor));
 
   mSelection.reset();
-  mCaret.reset();
 
-  if (mText.isNothing()) {
+  if (mText.isNothing()) [[unlikely]] {
+    mLayout.ResetCaretRect();
     return false;
   }
 
@@ -197,30 +192,33 @@ bool ContentCacheInChild::CacheSelection(nsIWidget* aWidget,
   // Therefore, we must not flush pending notifications here.
   querySelectedTextEvent.mInput.mNeedsToFlushLayout = false;
   aWidget->DispatchEvent(&querySelectedTextEvent);
-  if (NS_WARN_IF(querySelectedTextEvent.Failed())) {
+  if (NS_WARN_IF(querySelectedTextEvent.Failed())) [[unlikely]] {
     MOZ_LOG_FMT(
         sContentCacheLog, LogLevel::Error,
         "{} CacheSelection(), FAILED, couldn't retrieve the selected text",
         static_cast<void*>(this));
-    // XXX Allowing selection-independent character rects makes things
-    //     complicated in the parent...
+    mLayout.ResetCaretRect();
+    return false;
   }
+
   // ContentCache should store only editable content.  Therefore, if current
   // selection root is not editable, we don't need to store the selection, i.e.,
   // let's treat it as there is no selection.  However, if we already have
   // previously editable text, let's store the selection even if it becomes
   // uneditable because not doing so would create odd situation.  E.g., IME may
   // fail only querying selection after succeeded querying text.
-  else if (NS_WARN_IF(!querySelectedTextEvent.mReply->mIsEditableContent)) {
+  if (NS_WARN_IF(!querySelectedTextEvent.mReply->mIsEditableContent))
+      [[unlikely]] {
     MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
                 "{} CacheSelection(), FAILED, editable content had already "
                 "been blurred",
                 static_cast<void*>(this));
+    mLayout.ResetCaretRect();
     AssertIfInvalid();
     return false;
-  } else {
-    mSelection.emplace(querySelectedTextEvent);
   }
+
+  mSelection.emplace(querySelectedTextEvent);
 
   return (CacheCaretAndTextRects(aWidget, aNotification) ||
           querySelectedTextEvent.Succeeded()) &&
@@ -229,9 +227,8 @@ bool ContentCacheInChild::CacheSelection(nsIWidget* aWidget,
 
 bool ContentCacheInChild::CacheCaret(nsIWidget* aWidget,
                                      const IMENotification* aNotification) {
-  mCaret.reset();
-
   if (mSelection.isNothing()) {
+    mLayout.ResetCaretRect();
     return false;
   }
 
@@ -256,13 +253,18 @@ bool ContentCacheInChild::CacheCaret(nsIWidget* aWidget,
                   "{}   CacheCaret(), FAILED, couldn't retrieve the caret rect "
                   "at offset={}",
                   static_cast<void*>(this), offset);
+      mLayout.ResetCaretRect();
       return false;
     }
-    mCaret.emplace(offset, queryCaretRectEvent.mReply->mRect);
+    MOZ_ASSERT(!queryCaretRectEvent.mReply->mRect.IsEmpty());
+    mLayout.SetCaretRect(std::move(queryCaretRectEvent.mReply->mRect));
+  } else {
+    mLayout.ResetCaretRect();
   }
-  MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
-              "{}   CacheCaret(), Succeeded, mSelection={}, mCaret={}",
-              static_cast<void*>(this), mSelection, mCaret);
+  MOZ_LOG_FMT(
+      sContentCacheLog, LogLevel::Info,
+      "{}   CacheCaret(), Succeeded, mSelection={}, mLayout.mCaretRect={}",
+      static_cast<void*>(this), mSelection, mLayout.CaretRectRef());
   AssertIfInvalid();
   return IsValid();
 }
@@ -388,7 +390,7 @@ bool ContentCacheInChild::CacheText(nsIWidget* aWidget,
   // we should not get selection of non-editable content
   if (MOZ_UNLIKELY(mText.isNothing())) {
     mSelection.reset();
-    mCaret.reset();
+    mLayout.ResetCaretRect();
     mLayout.ResetTextRectArray();
     AssertIfInvalid();
     return false;
@@ -444,10 +446,11 @@ bool ContentCacheInChild::QueryCharRectArray(nsIWidget* aWidget,
 
 bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
                                          const IMENotification* aNotification) {
-  MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
-              "{} CacheTextRects(aWidget={}, aNotification={}), mCaret={}",
-              static_cast<void*>(this), static_cast<void*>(aWidget),
-              GetNotificationName(aNotification), mCaret);
+  MOZ_LOG_FMT(
+      sContentCacheLog, LogLevel::Info,
+      "{} CacheTextRects(aWidget={}, aNotification={}), mLayout.mCaretRect={}",
+      static_cast<void*>(this), static_cast<void*>(aWidget),
+      GetNotificationName(aNotification), mLayout.CaretRectRef());
 
   if (mSelection.isSome()) {
     mSelection->ClearRects();
@@ -756,7 +759,6 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
   if (aNotification && aNotification->mMessage == NOTIFY_IME_OF_BLUR) {
     mText.reset();
     mSelection.reset();
-    mCaret.reset();
     mLayout.Clear();
   } else {
     if (aOther.mTextChanged) {
@@ -764,7 +766,6 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
       // FYI: We don't manage mTextChanged in ContentCacheInParent.
     }
     mSelection = aOther.mSelection;
-    mCaret = aOther.mCaret;
     mLayout = aOther.mLayout;
   }
 
@@ -803,17 +804,17 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
     MOZ_LOG_FMT(
         sContentCacheLog, isValid ? LogLevel::Info : LogLevel::Error,
         "{}   AssignContent(aNotification={}), "
-        "{}, mText={}, mSelection={}, mCaret={}, WidgetHasComposition()={}, "
+        "{}, mText={}, mSelection={}, WidgetHasComposition()={}, "
         "mHandlingCompositions.Length()={}, mCompositionStart={}, "
-        "mPendingCommitLength={}, mLayout={{ mFirstCharRect={}, "
+        "mPendingCommitLength={}, mLayout={{ mFirstCharRect={}, mCaretRect={}, "
         "mTextRectArray={}, mLastCommitStringTextRectArray={}, mEditorRect={} "
         "}} ",
         static_cast<void*>(this), GetNotificationName(aNotification),
         isValid ? "Succeeded" : "FAILED",
         PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor),
-        mSelection, mCaret, WidgetHasComposition(),
-        mHandlingCompositions.Length(), mCompositionStart, mPendingCommitLength,
-        mLayout.FirstCharRectRef(), mLayout.MaybeTextRectArrayRef(),
+        mSelection, WidgetHasComposition(), mHandlingCompositions.Length(),
+        mCompositionStart, mPendingCommitLength, mLayout.FirstCharRectRef(),
+        mLayout.CaretRectRef(), mLayout.MaybeTextRectArrayRef(),
         mLayout.MaybeLastCommitStringTextRectArrayRef(),
         mLayout.EditorRectRef());
   }
@@ -1339,14 +1340,14 @@ bool ContentCacheInParent::GetCaretRect(uint32_t aOffset,
                                         LayoutDeviceIntRect& aCaretRect) const {
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
               "{} GetCaretRect(aOffset={}, aRoundToExistingOffset={}), "
-              "mCaret={}, mSelection={}, mLayout={{ mFirstCharRect={}, "
+              "mSelection={}, mLayout={{ mFirstCharRect={}, mCaretRect={}, "
               "mTextRectArray={} }}",
               static_cast<const void*>(this), aOffset, aRoundToExistingOffset,
-              mCaret, mSelection, mLayout.FirstCharRectRef(),
+              mSelection, mLayout.FirstCharRectRef(), mLayout.CaretRectRef(),
               mLayout.MaybeTextRectArrayRef());
 
-  if (mCaret.isSome() && mCaret->mOffset == aOffset) {
-    aCaretRect = mCaret->mRect;
+  if (mSelection.isSome() && !mLayout.CaretRectRef().IsEmpty()) {
+    aCaretRect = mLayout.CaretRectRef();
     return true;
   }
 
@@ -1372,9 +1373,9 @@ bool ContentCacheInParent::GetCaretRect(uint32_t aOffset,
   //     direction.  However, this is usually used by IME, so, assuming the
   //     character is in LRT context must not cause any problem.
   if (mSelection.isSome() && mSelection->mWritingMode.IsVertical()) {
-    aCaretRect.SetHeight(mCaret.isSome() ? mCaret->mRect.Height() : 1);
+    aCaretRect.SetHeight(std::max(mLayout.CaretRectRef().Height(), 1));
   } else {
-    aCaretRect.SetWidth(mCaret.isSome() ? mCaret->mRect.Width() : 1);
+    aCaretRect.SetWidth(std::max(mLayout.CaretRectRef().Width(), 1));
   }
   return true;
 }
@@ -2116,16 +2117,6 @@ std::string format_as(const ContentCache::Selection& aSelection) {
                         aSelection.StartOffset(), aSelection.EndOffset()),
       aSelection.Length());
   return result;
-}
-
-/*****************************************************************************
- * mozilla::ContentCache::Caret
- *****************************************************************************/
-
-std::string format_as(const ContentCache::Caret& aCaret) {
-  return fmt::format(
-      "{{ mOffset={}{} }}", aCaret.mOffset,
-      aCaret.HasRect() ? fmt::format(", mRect={}", aCaret.mRect) : "");
 }
 
 /*****************************************************************************
