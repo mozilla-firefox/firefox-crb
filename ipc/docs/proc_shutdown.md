@@ -30,6 +30,7 @@ If the browser is asked to close by the user or by other external events, the ma
 | `AppShutdownTelemetry`      | `"profile-before-change-telemetry"` | Send last telemetry and shut down the service. |
 | `XPCOMWillShutdown`         | `"xpcom-will-shutdown"`             | Only a few listeners. From this point we are inside `ShutdownXPCOM`. |
 | `XPCOMShutdown`             | `"xpcom-shutdown"`                  | The last phase in which we can do things in a sane XPCOM environment. Quite a few components register a shutdown blocker here. |
+| `XPCOMShutdownWorkers`      | `"xpcom-shutdown-workers"`          | Wait for all DOM workers to finish. They were already cancelled during `XPCOMShutdown`. Graphics shuts down right after this phase, so workers can still use it here. |
 | `XPCOMShutdownThreads`      | `"xpcom-shutdown-threads"`          | Shutdown and join all `nsThread` based threads (and pools) except the main thread, as well as the timer thread and servo thread pools. Once we get here we are already in a partly dysfunctional state, things that shutdown here should not depend on many other things working for them to shutdown cleanly. Ideally the threads are idling already when we get here. |
 | `XPCOMShutdownFinal`        | n/a                                 | Main thread shutdown, last round of main thread events execution. The observer service is already dead at this stage. |
 | `CCPostLastCycleCollection` | n/a                                 | We destroy the main thread's JS Context and unload static XPCOM components. |
@@ -66,6 +67,7 @@ Of the above shutdown phases, child processes are only aware of:
 | `AppShutdownConfirmed`      | `"content-child-will-shutdown"` | Only in content processes, see the notification topic. We passed the point of no return. Will break existing `spinEventLoopUntilOrQuit` loops. |
 | `XPCOMWillShutdown`         | `"xpcom-will-shutdown"`         | Same as parent. Note that in non-leak-checking builds, content processes exit before entering XPCOM shutdown at all! |
 | `XPCOMShutdown`             | `"xpcom-shutdown"`              | Same as parent. |
+| `XPCOMShutdownWorkers`      | `"xpcom-shutdown-workers"`      | Same as parent. |
 | `XPCOMShutdownThreads`      | `"xpcom-shutdown-threads"`      | Same as parent. |
 | `XPCOMShutdownFinal`        | n/a                             | Same as parent. |
 | `CCPostLastCycleCollection` | n/a                             | Same as parent. |

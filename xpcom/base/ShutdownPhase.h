@@ -18,6 +18,7 @@ enum class ShutdownPhase {
   AppShutdownTelemetry,
   XPCOMWillShutdown,
   XPCOMShutdown,
+  XPCOMShutdownWorkers,
   XPCOMShutdownThreads,
   XPCOMShutdownFinal,
   CCPostLastCycleCollection,

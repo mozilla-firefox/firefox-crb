@@ -86,6 +86,7 @@ static ShutdownStep sShutdownSteps[] = {
     ShutdownStep(mozilla::ShutdownPhase::AppShutdownQM),
     ShutdownStep(mozilla::ShutdownPhase::XPCOMWillShutdown),
     ShutdownStep(mozilla::ShutdownPhase::XPCOMShutdown),
+    ShutdownStep(mozilla::ShutdownPhase::XPCOMShutdownWorkers),
     ShutdownStep(mozilla::ShutdownPhase::XPCOMShutdownThreads),
     ShutdownStep(mozilla::ShutdownPhase::XPCOMShutdownFinal),
     ShutdownStep(mozilla::ShutdownPhase::CCPostLastCycleCollection),

@@ -23,6 +23,7 @@ let KEYS = [
   "AppShutdownQM",
   "XPCOMWillShutdown",
   "XPCOMShutdown",
+  "XPCOMShutdownWorkers",
   "XPCOMShutdownThreads",
   "XPCOMShutdownFinal",
   "CCPostLastCycleCollection",

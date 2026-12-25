@@ -507,6 +507,8 @@ NS_InitMinimalXPCOM() {
 // The shutdown sequence for xpcom would be
 //
 // - Notify "xpcom-shutdown" for modules to release primary (root) references
+// - Notify "xpcom-shutdown-workers" for DOM workers to finish
+// - Shutdown graphics
 // - Shutdown XPCOM timers
 // - Notify "xpcom-shutdown-threads" for thread joins
 // - Shutdown the event queues
@@ -568,8 +570,12 @@ nsresult ShutdownXPCOM(nsIServiceManager* aServMgr) {
     mozilla::AppShutdown::AdvanceShutdownPhase(
         mozilla::ShutdownPhase::XPCOMShutdown, nullptr, do_QueryInterface(mgr));
 
+    mozilla::AppShutdown::AdvanceShutdownPhase(
+        mozilla::ShutdownPhase::XPCOMShutdownWorkers);
+
     // This must happen after the shutdown of media and widgets, which
-    // are triggered by the NS_XPCOM_SHUTDOWN_OBSERVER_ID notification.
+    // are triggered by the NS_XPCOM_SHUTDOWN_OBSERVER_ID notification, and of
+    // DOM workers, which can use graphics, e.g. OffscreenCanvas.
     gfxPlatform::ShutdownLayersIPC();
 
     mozilla::AppShutdown::AdvanceShutdownPhase(

@@ -19,6 +19,7 @@
 #include "js/friend/ErrorMessages.h"  // js::GetErrorMessage, JSMSG_*
 #include "jsfriendapi.h"
 #include "mozilla/AbstractThread.h"
+#include "mozilla/AppShutdown.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/CheckedInt.h"
@@ -1214,6 +1215,10 @@ RuntimeService* RuntimeService::GetOrCreateService() {
   AssertIsOnMainThread();
 
   if (!gRuntimeService) {
+    if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdownWorkers)) {
+      return nullptr;
+    }
+
     // The observer service now owns us until shutdown.
     gRuntimeService = new RuntimeService();
     if (NS_FAILED((*gRuntimeService).Init())) {
@@ -1570,7 +1575,7 @@ nsresult RuntimeService::Init() {
   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
   NS_ENSURE_TRUE(obs, NS_ERROR_FAILURE);
 
-  rv = obs->AddObserver(this, NS_XPCOM_SHUTDOWN_THREADS_OBSERVER_ID, false);
+  rv = obs->AddObserver(this, NS_XPCOM_SHUTDOWN_WORKERS_OBSERVER_ID, false);
   NS_ENSURE_SUCCESS(rv, rv);
 
   rv = obs->AddObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID, false);
@@ -1897,7 +1902,7 @@ void RuntimeService::Cleanup() {
               obs->RemoveObserver(this, NS_IOSERVICE_OFFLINE_STATUS_TOPIC))) {
         NS_WARNING("Failed to unregister for offline notification event!");
       }
-      obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_THREADS_OBSERVER_ID);
+      obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_WORKERS_OBSERVER_ID);
       obs->RemoveObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID);
       mObserved = false;
     }
@@ -2171,7 +2176,7 @@ RuntimeService::Observe(nsISupports* aSubject, const char* aTopic,
     Shutdown();
     return NS_OK;
   }
-  if (!strcmp(aTopic, NS_XPCOM_SHUTDOWN_THREADS_OBSERVER_ID)) {
+  if (!strcmp(aTopic, NS_XPCOM_SHUTDOWN_WORKERS_OBSERVER_ID)) {
     Cleanup();
     return NS_OK;
   }

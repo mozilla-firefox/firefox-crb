@@ -612,7 +612,7 @@ void WorkerMainThreadRunnable::Dispatch(WorkerPrivate* aWorkerPrivate,
   DebugOnly<nsresult> rv = aWorkerPrivate->DispatchToMainThread(this);
   MOZ_ASSERT(
       NS_SUCCEEDED(rv),
-      "Should only fail after xpcom-shutdown-threads and we're gone by then");
+      "Should only fail after xpcom-shutdown-workers and we're gone by then");
 
   bool success = NS_SUCCEEDED(syncLoop.Run());
 
