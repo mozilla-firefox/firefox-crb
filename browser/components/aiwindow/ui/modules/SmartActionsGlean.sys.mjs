@@ -16,6 +16,7 @@ const VISIBLE_PREF = "browser.smartwindow.actionsToolbar.visible";
  */
 
 const lazy = XPCOMUtils.declareLazy({
+  CryptoUtils: "moz-src:///services/crypto/modules/utils.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
   knownPage:
@@ -85,18 +86,22 @@ function errorType(error) {
  */
 function describeAction(action) {
   if (action.source == "model") {
+    const label = action.suggestion.label.trim().toLowerCase();
     return {
+      id: lazy.CryptoUtils.sha256(label).slice(0, 4),
       source: "model",
       type: action.suggestion.type,
     };
   }
   if (!action.source) {
     return {
+      id: action.l10nId,
       source: "suggest",
       type: "suggest",
     };
   }
   return {
+    id: action.l10nId,
     source: "local",
     type: action.type,
   };
@@ -134,6 +139,7 @@ export const SmartActionsGlean = {
       duration_ms: request.durationMs ?? 0,
       ...(result == "error" && { error_type: errorType(error) }),
       ...(request.flowId && { flow_id: request.flowId }),
+      page_kind: request.pageKind ?? "none",
       prompt_version: request.promptVersion ?? "",
       result,
       ...(request.skipped && { skip_reason: request.skipped }),
@@ -180,6 +186,8 @@ export const SmartActionsGlean = {
       cached: cached && described.some(({ source }) => source == "model"),
       count: actions.length,
       ...(flowId && { flow_id: flowId }),
+      ids: described.map(({ id }) => id).join(","),
+      page_kind: lazy.knownPage(win.gBrowser.selectedBrowser).kind,
       page_reads: lazy.knownPage(win.gBrowser.selectedBrowser).reads,
       sources: described.map(({ source }) => source).join(","),
       surface,
@@ -215,6 +223,7 @@ export const SmartActionsGlean = {
       ...action.telemetry,
       count: count ?? shown?.count,
       ...(input && { input }),
+      page_kind: lazy.knownPage(win.gBrowser.selectedBrowser).kind,
       position,
       ...(shown && { shown_ms: Math.round(ChromeUtils.now() - shown.at) }),
       surface,
