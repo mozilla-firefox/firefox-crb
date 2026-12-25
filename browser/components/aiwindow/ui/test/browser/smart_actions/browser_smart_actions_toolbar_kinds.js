@@ -493,6 +493,56 @@ describe("Smart actions toolbar local actions", () => {
     await SpecialPowers.popPrefEnv();
   });
 
+  describe("when a page declares a product after it loads", () => {
+    beforeEach(async () => {
+      // An address not seen before, which declares nothing with actions.
+      await loadInTab(
+        page.tab,
+        `${kindUrl("two-recipes")}&${crypto.randomUUID()}`
+      );
+      await readMetadata(page.tab);
+    });
+
+    async function declareLate() {
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        content.document.getElementById("declared").textContent =
+          JSON.stringify({ "@type": "Product", name: "Pan" });
+      });
+    }
+
+    it("adds the product's actions", async () => {
+      await declareLate();
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+    });
+
+    it("replaces the model's suggestion to watch the page", async () => {
+      const { respond } = await askForSuggestions(page);
+      respond(
+        JSON.stringify({
+          actions: [
+            { type: "watch", label: "Watch for a sale", detail: "A sale" },
+            { type: "chat", label: SUGGESTION },
+          ],
+        })
+      );
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).length == 2,
+        "Waiting for both suggestions"
+      );
+
+      await declareLate();
+
+      await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [SUGGESTION],
+        "Keeps only the suggestion the page's own actions don't cover"
+      );
+    });
+  });
+
   describe("when a site changes pages without loading them", () => {
     usePrefs([customPrompt("Declared:\n{page_metadata}")]);
 
