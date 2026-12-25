@@ -153,6 +153,7 @@ impl<'a> TestHarness<'a> {
         self.test_backdrop_cross_slice_move_together();
         self.test_backdrop_own_slice_compositor_surfaces();
         self.test_surface_downscale_partial_dirty();
+        self.test_underlay_rounded_clip();
 
         // Run manifest-based tests
         let manifest_path = PathBuf::from("invalidation/invalidation.list");
@@ -724,6 +725,42 @@ impl<'a> TestHarness<'a> {
             "{}: ensure a partial repaint of a scaled down surface matches a full repaint at {:?}: expected {:?}, got {:?}",
             prefix, probe, expected, actual,
         );
+    }
+
+    fn test_underlay_rounded_clip(&mut self) {
+        // HDR video stays an underlay without an opaque backdrop, so the
+        // compositor has to apply its rounded clip, or it shows through
+        // outside the mask of its cutout (bug 2108796).
+        self.wrench.renderer.take_frame_build_profiles();
+        let results = self.render_yaml("underlay_rounded_clip");
+        assert!(results.pc_debug.slices.len() > 1, "Ensure the video has a slice of its own");
+        let profiles = self.wrench.renderer.take_frame_build_profiles();
+        let underlays = profiles.last().expect("bug: no frame was built")
+            .iter()
+            .find(|counter| counter.name == "Compositor surface underlays")
+            .map_or(0, |counter| counter.value as u32);
+        assert_eq!(underlays, 1, "Ensure the video is promoted to an underlay");
+
+        // Just inside each corner of the video's bounds, outside the rounded clip.
+        for probe in [(55, 55), (344, 55), (55, 244), (344, 244)] {
+            self.assert_probe_matches(
+                "invalidation/underlay_rounded_clip.yaml",
+                "invalidation/underlay_rounded_clip_ref.yaml",
+                probe,
+                "a forced underlay over a non-opaque backdrop is clipped at its corners",
+            );
+        }
+
+        let probe = Some((100, 90));
+        let video = self.render_yaml_path_probe(
+            &PathBuf::from("invalidation/underlay_rounded_clip.yaml"),
+            probe,
+        ).probe_pixel.unwrap();
+        let empty = self.render_yaml_path_probe(
+            &PathBuf::from("invalidation/underlay_rounded_clip_ref.yaml"),
+            probe,
+        ).probe_pixel.unwrap();
+        assert_ne!(video, empty, "Ensure the video is drawn inside the clip");
     }
 
     /// Render a YAML file by name (relative to invalidation/), and return the
