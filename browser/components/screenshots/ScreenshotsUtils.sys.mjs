@@ -818,7 +818,7 @@ export var ScreenshotsUtils = {
       prevFocus.removeAttribute("refocused-by-panel");
       let focusedElement;
       try {
-        focusedElement = document.commandDispatcher.focusedElement;
+        focusedElement = document.defaultView.windowRoot.focusedElement;
         if (!focusedElement) {
           focusedElement = document.activeElement;
         }
@@ -836,7 +836,7 @@ export var ScreenshotsUtils = {
     // by a user action which resulted in focus moving
     let nowFocus;
     try {
-      nowFocus = document.commandDispatcher.focusedElement;
+      nowFocus = document.defaultView.windowRoot.focusedElement;
     } catch (e) {
       nowFocus = document.activeElement;
     }
@@ -850,7 +850,7 @@ export var ScreenshotsUtils = {
     if (prevFocus) {
       // Try to restore focus
       try {
-        if (document.commandDispatcher.focusedWindow != window) {
+        if (document.defaultView.windowRoot.focusedWindow != window) {
           // Focus has already been set to a different window
           return;
         }
@@ -941,7 +941,7 @@ export var ScreenshotsUtils = {
     let document = browser.ownerDocument;
     let focusedElement;
     try {
-      focusedElement = document.commandDispatcher.focusedElement;
+      focusedElement = document.defaultView.windowRoot.focusedElement;
       if (!focusedElement) {
         focusedElement = document.activeElement;
       }
