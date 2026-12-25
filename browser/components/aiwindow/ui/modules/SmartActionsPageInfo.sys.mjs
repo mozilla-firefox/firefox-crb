@@ -509,12 +509,14 @@ export function readStructuredMetadata(browser) {
  * from, since a page like a bot check can be replaced at the same URL. Its
  * actions can wait for the first read of a page, until wait resolves, and
  * read resolves to what the read found once it finishes, when it's settled. A
- * page of no kind that it rechecks is read again on its own.
+ * page of no kind that it rechecks is read again on its own, and reads counts
+ * every time.
  *
  * @type {WeakMap<MozBrowser, {
  *   info: PageInfo,
  *   key: string,
  *   read: PromiseWithResolvers<?StructuredMetadata>,
+ *   reads: number,
  *   rechecks: boolean,
  *   settled: boolean,
  *   wait: ?PromiseWithResolvers<void>,
@@ -562,6 +564,7 @@ async function readDeclaredInfo(browser, onDeclared) {
     info: known ?? { kind: null },
     key,
     read: Promise.withResolvers(),
+    reads: previous?.key == key ? previous.reads : 0,
     // A site can declare a page after showing it. Reading it for a request
     // meanwhile keeps rechecking.
     rechecks: previous?.key != key || previous.rechecks,
@@ -588,6 +591,7 @@ async function readDeclaredInfo(browser, onDeclared) {
   for (let retries = 0; ; retries++) {
     try {
       metadata = await readStructuredMetadata(browser);
+      entry.reads++;
       info = metadata && declaredInfo(metadata, page, declaredOn);
     } catch {
       metadata = null;
@@ -645,6 +649,7 @@ async function readDeclaredInfo(browser, onDeclared) {
     if (!isCurrent()) {
       return;
     }
+    entry.reads++;
     try {
       info = metadata && declaredInfo(metadata, page, declaredOn);
     } catch {
@@ -659,6 +664,15 @@ async function readDeclaredInfo(browser, onDeclared) {
     }
   }
   entry.rechecks = false;
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {number} How many times pageInfo has read the page.
+ */
+export function pageReads(browser) {
+  const entry = declaredInfos.get(browser);
+  return entry?.key == pageDocumentKey(browser) ? entry.reads : 0;
 }
 
 /**
