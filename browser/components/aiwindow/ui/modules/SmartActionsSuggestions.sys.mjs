@@ -32,6 +32,7 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
+ * @property {?string} [pageKind] - The page's kind when asked, if known.
  * @property {SentPrompt} [sent] - What the model was sent, page content
  *   included.
  * @property {?("rate_limited"|"sensitive")} [skipped] - Why the model wasn't
