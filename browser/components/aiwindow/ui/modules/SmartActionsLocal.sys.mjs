@@ -144,6 +144,7 @@ function journeyAction(browser, onChange) {
     label: journey.content.headline,
     previewIcons: entry.previewIcons,
     run: () => lazy.AIWindowUI.resumeJourneyInSidebar(win, journey),
+    telemetry: { tab_count: journey.content.previewTabs.length },
     type: "resume",
   };
 }
@@ -252,6 +253,7 @@ function groupAction(browser, info, pages, onChange) {
         group.label = label;
       }
     },
+    telemetry: { tab_count: tabs.length },
   };
 }
 
@@ -314,6 +316,7 @@ function compareAction(browser, info, pages, onChange) {
         ),
         "toolbar"
       ),
+    telemetry: { tab_count: count },
   };
 }
 
@@ -365,6 +368,7 @@ function backToResultsAction(browser) {
       browser.gotoIndex(index);
       browser.focus();
     },
+    telemetry: { pages_back: pages.indexOf(index) },
     type: "back_to_results",
   };
 }
