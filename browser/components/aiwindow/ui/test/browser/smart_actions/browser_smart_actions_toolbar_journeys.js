@@ -237,6 +237,27 @@ describe("Suggestions toolbar journeys", () => {
     );
   });
 
+  it("records the journey without its title", async () => {
+    Services.fog.testResetFOG();
+
+    await loadInTab(page.tab, JOURNEY_URL);
+
+    await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
+    const shown = recorded("actionsToolbarShown").find(({ types }) =>
+      types.includes("resume")
+    );
+    Assert.ok(shown, "The journey is recorded as shown");
+    Assert.equal(
+      shown.sources.split(",")[shown.types.split(",").indexOf("resume")],
+      "local",
+      "As a local action"
+    );
+    Assert.ok(
+      !JSON.stringify(shown).includes(RESUME_HEADLINE),
+      "The journey's title isn't recorded"
+    );
+  });
+
   it("resumes the journey in the sidebar", async () => {
     await loadInTab(page.tab, JOURNEY_URL);
     await waitForLocalActions(page.win, [[RESUME_ID, RESUME_ARGS]]);
@@ -418,6 +439,91 @@ describe("Suggestions toolbar journeys", () => {
         ),
         "The sidebar leaves the journey to the bar"
       );
+    });
+
+    describe("while page suggestions show in the sidebar", () => {
+      usePrefs([
+        ["browser.smartwindow.actionsToolbar.visible", false],
+        // Drops an answer an earlier test left for the page.
+        customPrompt("Suggest beside a journey for {url}"),
+      ]);
+      useTelemetry();
+
+      it("counts the sidebar's own journey starter in the toolbar's telemetry", async () => {
+        await loadInTab(page.tab, JOURNEY_URL);
+        page.engine
+          .captureRequest({ purpose: "chat" })
+          .then(({ respond }) => respond(chatActions("One", "Two", "Three")))
+          .catch(() => {});
+        await AIWindowUI.openSidebar(page.win);
+        onTestFinished(() => AIWindowUI.closeSidebar(page.win));
+        const aiWindow = await AIWindowUI.waitForAiWindow(
+          page.win.document.getElementById(AIWindowUI.BROWSER_ID)
+        );
+        await TestUtils.waitForCondition(
+          () =>
+            aiWindow.conversation.transientStarters?.some(
+              ({ type }) => type == "resume"
+            ),
+          "The sidebar offers its own journey starter"
+        );
+
+        const shown = await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarShown").find(
+              ({ types }) => types == "resume"
+            ),
+          "Waiting for the journey starter to be recorded"
+        );
+        Assert.deepEqual(
+          shown,
+          {
+            cached: "false",
+            count: "1",
+            page_reads: shown.page_reads,
+            sources: "local",
+            surface: "sidebar",
+            types: "resume",
+          },
+          "The journey starter is recorded as shown in the sidebar"
+        );
+        const chats = await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarShown").find(({ types }) =>
+              types.startsWith("chat")
+            ),
+          "Waiting for the chats to be recorded"
+        );
+        Assert.equal(chats.count, "2", "Only the ones it leaves room for");
+
+        [
+          ...aiWindow.shadowRoot
+            .querySelector("smartwindow-prompts")
+            .shadowRoot.querySelectorAll(".sw-prompt-button"),
+        ]
+          .find(button => button.ariaLabel == RESUME_HEADLINE)
+          .click();
+
+        const { shown_ms, ...click } = await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarClick").find(
+              ({ type }) => type == "resume"
+            ),
+          "Waiting for the click to be recorded"
+        );
+        Assert.greaterOrEqual(Number(shown_ms), 0, "How long it showed");
+        Assert.deepEqual(
+          click,
+          {
+            count: "1",
+            position: "1",
+            source: "local",
+            surface: "sidebar",
+            type: "resume",
+          },
+          "The journey starter's click is recorded as made in the sidebar"
+        );
+      });
     });
   });
 });
