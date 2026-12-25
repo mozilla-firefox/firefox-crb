@@ -4258,6 +4258,7 @@ option(
     moz_pkg_format,
     toolkit,
     enable_profile_use,
+    mozilla_official,
     "MOZ_PACKAGE_FAST_COMPRESSION",
     mac_bundle_name,
     moz_branding_directory,
@@ -4270,6 +4271,7 @@ def moz_package_extra_args(
     pkg_format,
     toolkit,
     profile_use,
+    official,
     fast_compression,
     macbundle_name,
     branding_dir,
@@ -4277,10 +4279,11 @@ def moz_package_extra_args(
     topsrcdir,
 ):
     args = []
-    # For non-shippable builds, we would rather finish the build sooner
-    # than have optimal compression.
+    # Official builds may be distributed, so their size matters most, unless
+    # they opt out. The localized repacks of shippable builds are official, but
+    # don't use a PGO profile.
     if pkg_format == "XZ":
-        if profile_use:
+        if profile_use or (official and not fast_compression):
             args.append("--strong-compression")
         elif fast_compression:
             args.append("--fast-compression")
