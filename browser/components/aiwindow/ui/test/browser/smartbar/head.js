@@ -132,22 +132,20 @@ async function clickAddTabsButton(browser) {
  * @param {string} [pickIcon] - Also pick the menu item with this icon.
  */
 async function openActionMenu(browser, pickIcon) {
-  await SpecialPowers.spawn(browser, [pickIcon], async icon => {
-    const inputCta = content.document
-      .querySelector("ai-window")
-      .smartbar.querySelector("input-cta");
-    const mozButton = inputCta.shadowRoot.querySelector("moz-button");
-    const chevronButton = await ContentTaskUtils.waitForCondition(
-      () => mozButton.shadowRoot?.querySelector("#chevron-button"),
-      "Wait for chevron button to be rendered"
-    );
-    const panelList = inputCta.shadowRoot.querySelector("panel-list");
-    chevronButton.click();
-    await ContentTaskUtils.waitForEvent(panelList, "shown");
-    if (icon) {
-      panelList.querySelector(`panel-item[icon="${icon}"]`).click();
-    }
-  });
+  const inputCta =
+    AIWindowUI.findAiWindow(browser).smartbar.querySelector("input-cta");
+  const mozButton = inputCta.shadowRoot.querySelector("moz-button");
+  const chevronButton = await TestUtils.waitForCondition(
+    () => mozButton.shadowRoot?.querySelector("#chevron-button"),
+    "Wait for chevron button to be rendered"
+  );
+  const panelList = await openPanelList(
+    inputCta.shadowRoot.querySelector("panel-list"),
+    () => chevronButton.click()
+  );
+  if (pickIcon) {
+    panelList.querySelector(`panel-item[icon="${pickIcon}"]`).click();
+  }
 }
 
 const TEST_PAGES =
@@ -410,6 +408,132 @@ async function getStubOpenSERPResult(browser) {
       called: content._stubOpenSERPCalled,
       terms: content._stubOpenSERPTerms,
       engineId: content._stubOpenSERPEngine,
+    };
+  });
+}
+
+/**
+ * Waits for the Smartbar to clear after a commit. Enter can be held until a
+ * pending query finishes, so the commit may land after `submitSmartbar`
+ * returns.
+ *
+ * @param {MozBrowser} browser - The browser showing the Smart Window page.
+ */
+async function waitForSmartbarCleared(browser) {
+  await SpecialPowers.spawn(browser, [], async () => {
+    const smartbar = content.document.querySelector("ai-window").smartbar;
+    await ContentTaskUtils.waitForCondition(
+      () => smartbar.value === "",
+      "Smartbar should be cleared after commit"
+    );
+  });
+}
+
+/**
+ * Reads the current smartbar input value directly from the sidebar.
+ *
+ * @param {Window} win
+ * @returns {string|null} The smartbar value, or null if sidebar is unavailable
+ */
+async function getSidebarInputValue(win) {
+  if (!AIWindowUI.isSidebarOpen(win)) {
+    return null;
+  }
+
+  const sidebarBrowser = win.document.getElementById(AIWindowUI.BROWSER_ID);
+  return SpecialPowers.spawn(sidebarBrowser, [], async () => {
+    const aiWindowEl = content.document.querySelector("ai-window");
+    await ContentTaskUtils.waitForCondition(
+      () => aiWindowEl.smartbar,
+      "Smartbar should be rendered"
+    );
+    const smartbar = aiWindowEl.smartbar;
+    return smartbar?.value ?? "";
+  });
+}
+
+/**
+ * Opens a conversation in the fullpage AI Window, then navigates away
+ * to trigger the sidebar to open.
+ *
+ * @param {Window} win
+ * @param {XULElement} browser - The tab's browser element
+ * @param {ChatConversation} conversation - The conversation to open
+ */
+async function navigateFromFullpage(win, browser, conversation) {
+  AIWindowUI.openInFullWindow(browser, conversation);
+
+  const loaded = BrowserTestUtils.browserLoaded(browser);
+  BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
+  await loaded;
+
+  await TestUtils.waitForCondition(
+    () => AIWindowUI.isSidebarOpen(win),
+    "Sidebar should open after navigating away with active conversation"
+  );
+}
+
+const SUPPORTED_REGIONS_PREF = "browser.smartwindow.agent.supportedRegions";
+
+/**
+ * Offers the /watch command in the file's tests, which needs a supported region
+ * and locale.
+ */
+function useWatchCommand() {
+  useFilePrefs([
+    ["browser.smartwindow.agent.enabled", true],
+    [SUPPORTED_REGIONS_PREF, JSON.stringify([["US", ["en-*"]]])],
+  ]);
+
+  add_setup(() => {
+    const originalRegion = Region.home;
+    Region._setHomeRegion("US", false);
+    registerCleanupFunction(() => {
+      Region._setHomeRegion(originalRegion, false);
+    });
+  });
+}
+
+/**
+ * Reads the command panel's groups
+ *
+ * @param {MozBrowser} browser
+ * @returns {Promise<Array>} panel groups
+ */
+async function getCommandGroups(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    const aiWindow = content.document.querySelector("ai-window");
+    const smartbar = aiWindow.smartbar;
+    const panelList = smartbar.querySelector("smartwindow-panel-list");
+    return panelList.groups;
+  });
+}
+
+/**
+ * Focuses the Smartbar editor and presses Enter.
+ *
+ * @param {MozBrowser} browser
+ * @param {object} [modifiers] - Modifier keys to hold, e.g. `{ shiftKey: true }`.
+ */
+async function pressEnterInSmartbar(browser, modifiers = {}) {
+  await SpecialPowers.spawn(browser, [modifiers], async keyModifiers => {
+    const smartbar = content.document.querySelector("ai-window").smartbar;
+    smartbar.inputField.view.focus();
+    EventUtils.synthesizeKey("KEY_Enter", keyModifiers, content);
+  });
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {Promise<{value: string, lines: number}>} The Smartbar's value and
+ *   the number of lines in its editor.
+ */
+async function getSmartbarState(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const smartbar = content.document.querySelector("ai-window").smartbar;
+    return {
+      value: smartbar.value,
+      lines: smartbar.inputField.view.state.doc.childCount,
     };
   });
 }

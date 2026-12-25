@@ -26,7 +26,7 @@ describe("closing the tab a sidebar chat was sent from", () => {
   it("aborts the sidebar generation", async () => {
     await typeInSmartbar(sidebarBrowser, "from sidebar");
     await submitSmartbar(sidebarBrowser);
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () => Chat.fetchWithHistory.called,
       "Wait for the sidebar chat turn"
     );

@@ -33,7 +33,7 @@ describe("SmartWindowFirstCharacterTelemetry", () => {
           await submitSmartbar(browser);
 
           const aiWindow = browser.contentDocument.querySelector("ai-window");
-          await TestUtils.waitForCondition(
+          await waitForBackgroundWork(
             () =>
               aiWindow.conversation.messages.some(message =>
                 message.tokens?.followup?.includes("next question")
@@ -47,11 +47,8 @@ describe("SmartWindowFirstCharacterTelemetry", () => {
           );
           visibleText.resolve();
 
-          await TestUtils.waitForCondition(
-            () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-            "Wait for the model response"
-          );
-          await TestUtils.waitForCondition(
+          await waitForModelResponses(1);
+          await waitForBackgroundWork(
             () => Glean.smartWindow.timeToFirstCharacter.testGetValue()?.length,
             "Wait for the first rendered character"
           );

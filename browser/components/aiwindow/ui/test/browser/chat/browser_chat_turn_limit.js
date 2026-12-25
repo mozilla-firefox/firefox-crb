@@ -106,7 +106,7 @@ describe("when a chat reaches its turn limit", () => {
       );
 
       respond("Answer 51");
-      await waitForSmartbarIdle(gSidebarBrowser);
+      await waitForChatTurn(gSidebarBrowser);
     });
   });
 });

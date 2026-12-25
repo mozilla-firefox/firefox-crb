@@ -82,14 +82,8 @@ async function runTurn(finishReason) {
         await typeInSmartbar(browser, "How do I set up my router?");
         await submitSmartbar(browser);
 
-        const [modelResponse] = await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue(),
-          "Wait for the model_response event"
-        );
-        await TestUtils.waitForCondition(
-          () => !aiWindow.isGenerating,
-          "Wait for the turn to end"
-        );
+        const [modelResponse] = await waitForModelResponses(1);
+        await waitForChatTurn(browser);
 
         const expectError = finishReason !== "stop";
         const aichatBrowser = await getAichatBrowser(browser);
@@ -223,10 +217,7 @@ async function assertRetryRegenerates(failure, serverOptions) {
 
         await typeInSmartbar(browser, "How do I set up my router?");
         await submitSmartbar(browser);
-        await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-          `Wait for the first attempt (${failure})`
-        );
+        await waitForModelResponses(1);
 
         await SpecialPowers.spawn(aichatBrowser, [], async () => {
           const contentEl = content.document.querySelector("ai-chat-content");
@@ -240,14 +231,8 @@ async function assertRetryRegenerates(failure, serverOptions) {
             .click();
         });
 
-        await TestUtils.waitForCondition(
-          () => Glean.smartWindow.modelResponse.testGetValue()?.length === 2,
-          "Wait for the retried attempt"
-        );
-        await TestUtils.waitForCondition(
-          () => !aiWindow.isGenerating && !aiWindow._isRetrying,
-          "Wait for the retry to end"
-        );
+        await waitForModelResponses(2);
+        await waitForChatTurn(browser);
 
         Assert.equal(chatRequests.length, 2, "Retry sent a second request");
         Assert.ok(
