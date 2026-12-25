@@ -106,7 +106,7 @@ class ContentCache {
       }
       mRect.SetEmpty();
     }
-    bool HasRects() const {
+    [[nodiscard]] bool HasRects() const {
       for (const auto& rect : mAnchorCharRects) {
         if (!rect.IsEmpty()) {
           return true;
@@ -120,28 +120,30 @@ class ContentCache {
       return !mRect.IsEmpty();
     }
 
-    bool IsCollapsed() const { return !mHasRange || mFocus == mAnchor; }
-    bool Reversed() const {
+    [[nodiscard]] bool IsCollapsed() const {
+      return !mHasRange || mFocus == mAnchor;
+    }
+    [[nodiscard]] bool Reversed() const {
       MOZ_ASSERT(mHasRange);
       return mFocus < mAnchor;
     }
-    uint32_t StartOffset() const {
+    [[nodiscard]] uint32_t StartOffset() const {
       MOZ_ASSERT(mHasRange);
       return Reversed() ? mFocus : mAnchor;
     }
-    uint32_t EndOffset() const {
+    [[nodiscard]] uint32_t EndOffset() const {
       MOZ_ASSERT(mHasRange);
       return Reversed() ? mAnchor : mFocus;
     }
-    uint32_t Length() const {
+    [[nodiscard]] uint32_t Length() const {
       MOZ_ASSERT(mHasRange);
       return Reversed() ? mAnchor - mFocus : mFocus - mAnchor;
     }
-    LayoutDeviceIntRect StartCharRect() const {
+    [[nodiscard]] LayoutDeviceIntRect StartCharRect() const {
       return Reversed() ? mFocusCharRects[eNextCharRect]
                         : mAnchorCharRects[eNextCharRect];
     }
-    LayoutDeviceIntRect EndCharRect() const {
+    [[nodiscard]] LayoutDeviceIntRect EndCharRect() const {
       return Reversed() ? mAnchorCharRects[eNextCharRect]
                         : mFocusCharRects[eNextCharRect];
     }
