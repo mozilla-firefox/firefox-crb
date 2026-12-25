@@ -34,7 +34,9 @@ async function clickLastAssistantFooterButton(
           lastOf('ai-chat-message[data-message-role="assistant"]')
             ?.shadowRoot?.querySelector(".message-assistant")
             ?.innerText.trim() === shownText,
-        "Waiting for the assistant message to show its text"
+        "Waiting for the assistant message to show its text",
+        100,
+        300
       );
       const find = () => lastOf("assistant-message-footer");
       await ContentTaskUtils.waitForMutationCondition(

@@ -1123,7 +1123,7 @@ async function typeLocalizedWatchCommand(locale, keywords, value) {
  * @param {string} text - Text expected in an assistant message body
  */
 async function waitForModelText(chat, text) {
-  await TestUtils.waitForCondition(
+  await waitForBackgroundWork(
     () =>
       chat.sidebarBrowser.contentDocument
         .querySelector("ai-window")

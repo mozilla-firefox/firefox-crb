@@ -4,10 +4,10 @@
 "use strict";
 
 describe("AITab ToolUI session restore", () => {
-  // Registered before useAITabToolUIWindow so the chat database is destroyed
-  // after its window closes.
+  // Registered before useAITabToolUIWindow so the chats are deleted after its
+  // window closes.
   afterEach(async () => {
-    await ChatStore.destroyDatabase();
+    await ChatStore.deleteAllConversations();
   });
 
   // The test closes its window and opens another.
@@ -39,22 +39,10 @@ describe("AITab ToolUI session restore", () => {
       () => context.win.document.getElementById("ai-window-browser"),
       "The restored tab should open the Smart Window sidebar"
     );
-    const chatBrowser = await getAichatBrowser(sidebarBrowser);
-    await SpecialPowers.spawn(chatBrowser, [], () =>
-      ContentTaskUtils.waitForCondition(
-        () =>
-          Array.from(
-            content.document
-              .querySelector("ai-chat-content")
-              ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
-          ).some(
-            el =>
-              el.wrappedJSObject.role === "user" &&
-              el.wrappedJSObject.message === "Create an AI tab"
-          ),
-        "The saved conversation's user message should be rendered"
-      )
-    );
+    await waitForChatMessage(sidebarBrowser, {
+      role: "user",
+      text: "Create an AI tab",
+    });
     const card = await readAITabCard(sidebarBrowser);
     Assert.ok(card, "The restored conversation should contain the AI-tab card");
   });
@@ -102,13 +90,11 @@ async function startSidebarAITabGeneration(sidebarBrowser, mockEngine) {
  */
 async function waitForPendingAITabPersisted(sidebarBrowser) {
   const conversationId = await getConversationId(sidebarBrowser);
-  await TestUtils.waitForCondition(async () => {
-    const savedConversation =
-      await ChatStore.findConversationById(conversationId);
-    return savedConversation?.messages.some(
+  await waitForSavedChat(conversationId, ({ messages }) =>
+    messages.some(
       message => message.toolUIData?.properties?.state === STATE_CHOOSE
-    );
-  }, "The pending AI-tab choices should be persisted before closing");
+    )
+  );
 }
 
 /**

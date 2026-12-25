@@ -19,12 +19,9 @@ describe("AITab ToolUI when reopening a chat", () => {
     await waitForAITabCardState(win.gBrowser.selectedBrowser, STATE_CHOOSE);
     const conversation = getChatConversation(win.gBrowser.selectedBrowser);
     [{ slug }] = await AITabStore.getAITabPagesByConvId(conversation.id);
-    await TestUtils.waitForCondition(async () => {
-      saved = await ChatStore.findConversationById(conversation.id);
-      return saved?.messages.some(
-        m => m.toolUIData?.properties?.state === STATE_CHOOSE
-      );
-    }, "The card is saved with the conversation");
+    saved = await waitForSavedChat(conversation.id, ({ messages }) =>
+      messages.some(m => m.toolUIData?.properties?.state === STATE_CHOOSE)
+    );
   });
 
   afterEach(async () => {

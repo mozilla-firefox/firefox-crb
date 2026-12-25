@@ -34,12 +34,7 @@ async function chatAndBrowseAway(win, mockEngine, url) {
   await typeInSmartbar(browser, "hello");
   await submitSmartbar(browser);
   await mockEngine.respondTo({ purpose: "chat", response: "Mock" });
-  await TestUtils.waitForCondition(
-    () =>
-      browser.contentDocument?.querySelector("ai-window")
-        ?.conversationMessageCount > 0,
-    "Wait for the chat to be answered"
-  );
+  await waitForChatTurn(browser);
   await promiseNavigateAndLoad(browser, url);
 }
 

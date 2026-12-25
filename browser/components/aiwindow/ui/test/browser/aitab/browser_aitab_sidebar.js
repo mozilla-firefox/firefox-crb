@@ -148,23 +148,11 @@ async function finishResponse(context) {
     purpose: "title-generation",
     response: "Updated Smart Page",
   });
-  await TestUtils.waitForCondition(
-    async () => !(await getSidebarSnapshot(context)).generating,
-    "The response finishes"
-  );
+  await waitForChatTurn(context.sidebarBrowser);
 }
 
 async function waitForChatMessages(context) {
-  const chatBrowser = await getAichatBrowser(context.sidebarBrowser);
-  await SpecialPowers.spawn(chatBrowser, [], () =>
-    ContentTaskUtils.waitForCondition(
-      () =>
-        content.document
-          .querySelector("ai-chat-content")
-          ?.shadowRoot?.querySelectorAll("ai-chat-message").length === 2,
-      "The sidebar displays both chat messages"
-    )
-  );
+  await waitForChatMessage(context.sidebarBrowser, { count: 2 });
 }
 
 async function reopenChatTab(context) {
@@ -172,11 +160,10 @@ async function reopenChatTab(context) {
   const tab = win.gBrowser.selectedTab;
   const conversationId = await getConversationId(context.sidebarBrowser);
 
-  await TestUtils.waitForCondition(async () => {
-    const conversation =
-      await AIWindow.chatStore.findConversationById(conversationId);
-    return conversation?.messageCount === 2;
-  }, "The submitted conversation is persisted");
+  await waitForSavedChat(
+    conversationId,
+    ({ messageCount }) => messageCount === 2
+  );
 
   await openEmptySmartPage(context);
   await TabStateFlusher.flush(tab.linkedBrowser);

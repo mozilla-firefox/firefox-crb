@@ -94,10 +94,7 @@ async function testTurnCompletion(turn, { useTool }) {
   );
   const completingAt = ChromeUtils.now();
   pending.respond({ text: "Done.", usage: { completion_tokens: 11 } });
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-    "The first turn completes"
-  );
+  await waitForModelResponses(1);
 
   const events = Glean.smartWindow.timeToTurnComplete.testGetValue();
   Assert.equal(events?.length, 1, "One first-turn event is recorded");
@@ -172,10 +169,7 @@ async function testTurnCompletion(turn, { useTool }) {
     purpose: "chat",
     response: "Retried.",
   });
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow.modelResponse.testGetValue()?.length === 2,
-    "The retry completes"
-  );
+  await waitForModelResponses(2);
   Assert.equal(
     Glean.smartWindow.timeToTurnComplete.testGetValue().length,
     1,
@@ -199,10 +193,7 @@ async function testTurnCompletion(turn, { useTool }) {
     text: "Another reply.",
     usage: { completion_tokens: 5 },
   });
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow.modelResponse.testGetValue()?.length === 3,
-    "The later turn completes"
-  );
+  await waitForModelResponses(3);
   Assert.equal(
     Glean.smartWindow.timeToTurnComplete.testGetValue().length,
     2,

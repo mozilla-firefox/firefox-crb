@@ -149,12 +149,11 @@ describe("Research card in a Smart Window chat", () => {
       const { conversation } =
         chat.sidebarBrowser.contentDocument.querySelector("ai-window");
 
-      const saved = await TestUtils.waitForCondition(async () => {
-        const stored = await ChatStore.findConversationById(conversation.id);
-        return stored?.messages.find(
+      const findCard = ({ messages }) =>
+        messages.find(
           message => message.toolUIData?.uiType === "ai-research-card"
         );
-      }, "Waiting for the research card to be saved");
+      const saved = findCard(await waitForSavedChat(conversation.id, findCard));
       Assert.equal(
         saved.toolUIData.properties.step,
         "started",

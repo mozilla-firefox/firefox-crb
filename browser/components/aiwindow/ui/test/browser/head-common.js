@@ -117,6 +117,22 @@ function getAichatBrowser(browser) {
   return AIWindowTestUtils.getAichatBrowser(browser);
 }
 
+function waitForBackgroundWork(condition, msg) {
+  return AIWindowTestUtils.waitForBackgroundWork(condition, msg);
+}
+
+function waitForToolResult(conversation, call) {
+  return AIWindowTestUtils.waitForToolResult(conversation, call);
+}
+
+function waitForSavedChat(conversationId, condition) {
+  return AIWindowTestUtils.waitForSavedChat(conversationId, condition);
+}
+
+function openPanelList(panelList, press) {
+  return AIWindowTestUtils.openPanelList(panelList, press);
+}
+
 function selectExplicitSmartbarAction(browser, action) {
   return AIWindowTestUtils.selectExplicitSmartbarAction(browser, action);
 }
@@ -407,6 +423,10 @@ add_setup(async function () {
     );
   });
 
+  // Creating the database takes seconds on a worker with a slow disk, which the
+  // first chat turn's waits would otherwise have to cover.
+  await ChatStore.ensureDatabase();
+
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.smartwindow.enabled", true],
@@ -619,6 +639,7 @@ function answerStarterRequests(engine, responseContent) {
     for (;;) {
       const { respond } = await engine.captureRequest({
         purpose: "convo-starters-sidebar",
+        timeout: Infinity,
       });
       starters.requestCount++;
       await starters.released;
@@ -899,14 +920,16 @@ function waitForChange(node, condition, msg) {
  * @param {string} name - The attribute's name.
  * @param {Function} condition - Returns a truthy value once done.
  * @param {string} msg - What is being waited for.
+ * @param {object} [options]
+ * @param {number} [options.timeout] - In milliseconds.
  * @returns {Promise<any>} The value `condition` returned.
  */
-function waitForAttribute(element, name, condition, msg) {
+function waitForAttribute(element, name, condition, msg, { timeout } = {}) {
   return BrowserTestUtils.waitForMutationCondition(
     element,
     { attributes: true, attributeFilter: [name] },
     condition,
-    { msg }
+    { msg, timeout }
   );
 }
 
@@ -971,27 +994,80 @@ function getChatConversation(browser) {
 }
 
 /**
- * Waits for the chat to render an assistant reply.
+ * Waits for the chat to render a message.
  *
  * @param {MozBrowser} browser - A Smart Window tab's browser, or its sidebar's.
- * @returns {Promise<{message: string}>} The reply's message.
+ * @param {object} [match] - Which messages count, any by default.
+ * @param {boolean} [match.complete] - Only finished replies.
+ * @param {number} [match.count] - How many such messages to wait for.
+ * @param {string} [match.role] - "user" or "assistant".
+ * @param {string} [match.text] - The whole message.
+ * @returns {Promise<{message: string}>} The last of those messages.
  */
-async function waitForAssistantReply(browser) {
+async function waitForChatMessage(
+  browser,
+  { complete = false, count = 1, role, text } = {}
+) {
   const aichatBrowser = await getAichatBrowser(browser);
-  return SpecialPowers.spawn(aichatBrowser, [], () =>
-    ContentTaskUtils.waitForCondition(() => {
-      const reply = Array.from(
-        content.document
-          .querySelector("ai-chat-content")
-          ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
-      ).find(
-        el =>
-          el.wrappedJSObject.role === "assistant" &&
-          el.shadowRoot?.querySelector(".message-assistant, .message-user")
-      );
-      return reply && { message: reply.wrappedJSObject.message };
-    }, "Wait for the assistant's reply to render")
+  return SpecialPowers.spawn(
+    aichatBrowser,
+    [{ complete, count, role, text }],
+    match =>
+      ContentTaskUtils.waitForCondition(
+        () => {
+          const found = Array.from(
+            content.document
+              .querySelector("ai-chat-content")
+              ?.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
+          ).filter(el => {
+            const message = el.wrappedJSObject;
+            return (
+              (!match.complete || message.complete) &&
+              (!match.role || message.role === match.role) &&
+              (match.text === undefined || message.message === match.text) &&
+              el.shadowRoot?.querySelector(".message-assistant, .message-user")
+            );
+          })[match.count - 1];
+          return found && { message: found.wrappedJSObject.message };
+        },
+        `Wait for the chat to render ${JSON.stringify(match)}`,
+        100,
+        300
+      )
   );
+}
+
+/**
+ * Waits for the chat turn shown in a browser to end. A turn ends once it is
+ * saved, which can take over 10 seconds on a worker with a slow disk. Call it
+ * after the model got the turn's request: a submit starts the turn later.
+ *
+ * @param {MozBrowser} browser - A Smart Window tab's browser, or its sidebar's.
+ */
+async function waitForChatTurn(browser) {
+  const aiWindow = AIWindowUI.findAiWindow(browser);
+  await waitForBackgroundWork(
+    () =>
+      aiWindow.conversation?.messageCount &&
+      !aiWindow.isGenerating &&
+      !aiWindow._isRetrying,
+    "Wait for the chat turn to end"
+  );
+  await waitForSmartbarIdle(browser);
+}
+
+/**
+ * Waits for `count` chat turns to record how they ended since Glean was last
+ * reset, for tests of telemetry or of turns that fail before a model request.
+ *
+ * @param {number} count
+ * @returns {Promise<object[]>} The model_response events.
+ */
+function waitForModelResponses(count) {
+  return waitForBackgroundWork(() => {
+    const events = Glean.smartWindow.modelResponse.testGetValue();
+    return events?.length >= count && events;
+  }, `Wait for ${count} model_response events`);
 }
 
 /**
@@ -1446,7 +1522,8 @@ async function assertSmartbarValue(browser, expectedValue, message) {
 }
 
 /**
- * Waits for the Smartbar to stop generating.
+ * Waits for the Smartbar to stop generating. To wait for a reply to finish, use
+ * `waitForChatTurn`.
  *
  * @param {MozBrowser} browser - A Smart Window tab's browser, or its sidebar's.
  * @param {string} [msg]
@@ -1461,7 +1538,8 @@ async function waitForSmartbarIdle(
     inputCta,
     "action",
     () => inputCta.getAttribute("action") !== "stop",
-    msg
+    msg,
+    { timeout: 30000 }
   );
 }
 
@@ -1535,16 +1613,7 @@ async function triggerGetOpenTabsToolCall({
     },
   });
 
-  return TestUtils.waitForCondition(
-    () =>
-      conversation.messages.find(
-        m =>
-          m.role === MESSAGE_ROLE.TOOL &&
-          m.content.name === GetOpenTabsTool.name &&
-          !m.content.body?.pending
-      ),
-    "A result for get_open_tabs should be returned in the conversation."
-  );
+  return waitForToolResult(conversation, { toolName: GetOpenTabsTool.name });
 }
 
 /**
@@ -1629,22 +1698,52 @@ async function typeInSmartbar(browser, text) {
       () => aiWindowElement.smartbar,
       "Wait for Smartbar to be rendered"
     );
+    const waitFor = async (condition, msg) => {
+      try {
+        await ContentTaskUtils.waitForCondition(condition, msg);
+      } catch (error) {
+        const focused = [];
+        for (
+          let el = content.document.activeElement;
+          el;
+          el = el.shadowRoot?.activeElement
+        ) {
+          focused.push(el.localName);
+        }
+        throw new Error(
+          `${error} ${JSON.stringify({
+            documentHasFocus: content.document.hasFocus(),
+            focused,
+            value: smartbar.value,
+          })}`
+        );
+      }
+    };
     info("typeInSmartbar: smartbar found, calling focus()");
-    smartbar.inputField.focus();
-    await ContentTaskUtils.waitForCondition(
-      () => smartbar.matches(":focus-within"),
-      "Wait for smartbar to receive focus"
-    );
+    // The page next to the sidebar can take focus back while it loads. The
+    // editor still matches :focus-within then, but the page gets the keys.
+    await waitFor(() => {
+      const { inputField } = smartbar;
+      if (content.document.hasFocus() && inputField.matches(":focus-within")) {
+        return true;
+      }
+      inputField.focus();
+      return false;
+    }, "Wait for smartbar to receive focus");
     info("typeInSmartbar: focus received, sending string");
     // The editor applies typed text from a mutation observer after sendString
     // returns, so wait for its input event before reading
     // lastQueryContextPromise.
-    const textApplied = ContentTaskUtils.waitForEvent(
-      smartbar.inputField,
-      "input"
+    let textApplied = false;
+    smartbar.inputField.addEventListener(
+      "input",
+      () => {
+        textApplied = true;
+      },
+      { once: true }
     );
     EventUtils.sendString(searchText, content);
-    await textApplied;
+    await waitFor(() => textApplied, "Wait for smartbar to apply the text");
     info("typeInSmartbar: string sent, awaiting lastQueryContextPromise");
     await smartbar.lastQueryContextPromise;
     info("typeInSmartbar: query complete");
@@ -1875,35 +1974,31 @@ async function addTabsInNewGroup(win, urls, group) {
  * @param {string} modelChoiceId - Model choice id to switch to
  */
 async function switchSmartbarModel(browser, modelChoiceId) {
-  return SpecialPowers.spawn(browser, [modelChoiceId], async choiceId => {
-    const aiWindowElement = content.document.querySelector("ai-window");
-    const smartbar = aiWindowElement.smartbar;
-    const modelSelect = smartbar.querySelector("input-model-select");
-    const triggerButton = modelSelect.shadowRoot.querySelector("moz-button");
-    const panelList = modelSelect.shadowRoot.querySelector("panel-list");
-    const shown = ContentTaskUtils.waitForEvent(panelList, "shown");
-    triggerButton.click();
-    await shown;
+  const aiWindow = AIWindowUI.findAiWindow(browser);
+  const modelSelect = aiWindow.smartbar.querySelector("input-model-select");
+  const panelList = await openPanelList(
+    modelSelect.shadowRoot.querySelector("panel-list"),
+    () => modelSelect.shadowRoot.querySelector("moz-button").click()
+  );
 
-    const { getModelDisplayOrder } = ChromeUtils.importESModule(
-      "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-    );
-    const modelKeys = ["0", ...getModelDisplayOrder()].filter(
-      id => id in modelSelect.availableModels
-    );
-    const index = modelKeys.indexOf(choiceId);
-    if (index === -1) {
-      throw new Error(`Model choice "${choiceId}" not available`);
-    }
-    const targetModelId = modelSelect.availableModels[choiceId].model;
-    panelList.querySelectorAll("button.model-item")[index].click();
+  const { getModelDisplayOrder } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+  );
+  const index = ["0", ...getModelDisplayOrder()]
+    .filter(id => id in modelSelect.availableModels)
+    .indexOf(modelChoiceId);
+  if (index === -1) {
+    throw new Error(`Model choice "${modelChoiceId}" not available`);
+  }
+  const targetModelId = modelSelect.availableModels[modelChoiceId].model;
+  panelList.querySelectorAll("button.model-item")[index].click();
 
-    await ContentTaskUtils.waitForMutationCondition(
-      aiWindowElement,
-      { attributes: true },
-      () => aiWindowElement.selectedModelId === targetModelId
-    );
-  });
+  await BrowserTestUtils.waitForMutationCondition(
+    aiWindow,
+    { attributes: true },
+    () => aiWindow.selectedModelId === targetModelId,
+    { msg: "The model is switched" }
+  );
 }
 
 /**

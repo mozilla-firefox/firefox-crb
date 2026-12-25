@@ -62,10 +62,7 @@ async function submitAITabPrompt(context, prompt, toolParams, title) {
       response: "The page has been updated.",
     });
   }
-  await waitForSmartbarIdle(
-    browser,
-    "The smartbar finishes processing the prompt"
-  );
+  await waitForChatTurn(browser);
 }
 
 async function createTestAITab(context, title) {

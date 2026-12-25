@@ -64,7 +64,9 @@ describe("get_page_content read failures", () => {
         response: "Page read",
       });
 
-      const rendered = await waitForAssistantReply(sidebarBrowser);
+      const rendered = await waitForChatMessage(sidebarBrowser, {
+        role: "assistant",
+      });
       Assert.equal(
         rendered.message,
         answer,
@@ -124,7 +126,9 @@ describe("get_page_content read failures", () => {
         response: "Page read",
       });
 
-      const rendered = await waitForAssistantReply(sidebarBrowser);
+      const rendered = await waitForChatMessage(sidebarBrowser, {
+        role: "assistant",
+      });
       Assert.equal(
         rendered.message,
         answer,
