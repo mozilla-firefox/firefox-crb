@@ -74,7 +74,10 @@ stage-jstests: make-stage-dir jsreftest-manifests
 jsreftest-manifests:
 	$(MAKE) -C $(DEPTH)/js/src/tests jsreftest-manifests
 
+# In automation, the automation-parallel target already generated the manifests.
+ifndef JSREFTEST_MANIFESTS_GENERATED
 package-tests-jsreftest: jsreftest-manifests
+endif
 
 ifdef OBJCOPY
 ifneq ($(OBJCOPY), :) # see build/autoconf/toolchain.m4:102 for why this is necessary
