@@ -3120,7 +3120,7 @@ bool XMLHttpRequestMainThread::CanSend(ErrorResult& aRv) {
   }
 
   // Backstop against late workers.
-  if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdownThreads)) {
+  if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdownWorkers)) {
     aRv.Throw(NS_ERROR_ILLEGAL_DURING_SHUTDOWN);
     return false;
   }

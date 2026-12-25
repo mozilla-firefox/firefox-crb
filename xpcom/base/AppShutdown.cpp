@@ -53,6 +53,7 @@ const char* sPhaseObserverKeys[] = {
     "profile-before-change-telemetry",  // AppShutdownTelemetry
     "xpcom-will-shutdown",              // XPCOMWillShutdown
     "xpcom-shutdown",                   // XPCOMShutdown
+    "xpcom-shutdown-workers",           // XPCOMShutdownWorkers
     "xpcom-shutdown-threads",           // XPCOMShutdownThreads
     nullptr,                            // XPCOMShutdownFinal
     nullptr                             // CCPostLastCycleCollection
@@ -70,6 +71,7 @@ const char* sPhaseReadableNames[] = {"NotInShutdown",
                                      "AppShutdownTelemetry",
                                      "XPCOMWillShutdown",
                                      "XPCOMShutdown",
+                                     "XPCOMShutdownWorkers",
                                      "XPCOMShutdownThreads",
                                      "XPCOMShutdownFinal",
                                      "CCPostLastCycleCollection"};

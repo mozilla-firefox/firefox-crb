@@ -108,7 +108,7 @@ TimeStamp IdlePeriodState::GetLocalIdleDeadline(
   // gets exhausted at shutdown time to prevent intermittently leaking
   // some runnables inside that queue and even worse potentially leaving
   // some important cleanup work unfinished.
-  if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdownThreads) ||
+  if (AppShutdown::IsInOrBeyond(ShutdownPhase::XPCOMShutdownWorkers) ||
       nsThreadManager::get().GetCurrentThread()->ShuttingDown()) {
     aShuttingDown = true;
     return TimeStamp::Now();

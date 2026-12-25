@@ -10,6 +10,12 @@
 #include "nscore.h"
 
 /**
+ * During this shutdown notification all DOM workers must finish. They can still
+ * use graphics, which shuts down right after it.
+ */
+#define NS_XPCOM_SHUTDOWN_WORKERS_OBSERVER_ID "xpcom-shutdown-workers"
+
+/**
  * During this shutdown notification all threads which run XPCOM code must
  * be joined.
  */

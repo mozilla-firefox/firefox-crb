@@ -235,7 +235,7 @@ NS_IMETHODIMP ProfileObserver::Observe(nsISupports*, const char* aTopic,
     // AppShutdownTelemetry, so the keystore stays available for all of those
     // late writes (including each connection's final WAL checkpoint) and only
     // then closes. The SQLite WAL checkpoint inside the keystore's own Drop
-    // still has two phases of headroom before LateWriteChecks activates at
+    // still has headroom before LateWriteChecks activates at
     // XPCOMShutdownThreads (default toolkit.shutdown.lateWriteChecksStage = 2).
     ShutdownEncryptionKeystore();
   }
