@@ -3081,8 +3081,11 @@ class MockedA11yUtils {
   }
 }
 
+let gRestoresWindowSize = false;
+
 /**
- * Ensures that the window size is within 50px of the given dimensions.
+ * Ensures that the window size is within 50px of the given dimensions. The size
+ * of the main window is restored at the end of the test file.
  *
  * @param {WindowProxy} win
  * @param {number} width
@@ -3096,6 +3099,14 @@ async function ensureWindowSize(win, width, height) {
     Math.abs(win.outerHeight - height) <= 1
   ) {
     return;
+  }
+
+  if (win === window && !gRestoresWindowSize) {
+    gRestoresWindowSize = true;
+    const { outerWidth, outerHeight } = win;
+    registerCleanupFunction(() =>
+      ensureWindowSize(win, outerWidth, outerHeight)
+    );
   }
 
   info(
