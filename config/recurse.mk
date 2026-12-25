@@ -85,6 +85,17 @@ ifdef MOZ_AUTOMATION
 ifeq (1,$(MOZ_AUTOMATION_BUILD_SYMBOLS))
 recurse_compile: $(syms_targets)
 endif
+
+# The packaging steps wait for the misc tier, and the misc tier for these
+# bundles. They only need the source tree, so generate them during compile.
+ifeq ($(MOZ_BUILD_APP),browser)
+ifdef NODEJS
+recurse_compile: \
+  browser/extensions/newtab/css/activity-stream.css \
+  browser/extensions/newtab/data/content/vendor.bundle.js \
+  $(NULL)
+endif
+endif
 endif
 
 # Create a separate rule that depends on every 'syms' target so that
