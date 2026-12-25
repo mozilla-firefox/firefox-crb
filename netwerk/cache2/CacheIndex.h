@@ -848,6 +848,10 @@ class CacheIndex final : public CacheFileIOListener, public nsIRunnable {
   static nsresult GetIterator(nsILoadContextInfo* aInfo, bool aAddNew,
                               CacheIndexIterator** _retval);
 
+  // Returns the records of all known entries with the given content type.
+  static nsTArray<RefPtr<CacheIndexRecordWrapper>> GetRecordsByContentType(
+      uint8_t aContentType);
+
   // Returns true if we _think_ that the index is up to date. I.e. the state is
   // READY or WRITING and mIndexNeedsUpdate as well as mShuttingDown is false.
   static nsresult IsUpToDate(bool* _retval);

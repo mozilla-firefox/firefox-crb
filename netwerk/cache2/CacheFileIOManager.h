@@ -351,6 +351,10 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   static nsresult EvictByContext(nsILoadContextInfo* aLoadContextInfo,
                                  bool aPinned, const nsAString& aOrigin,
                                  const nsAString& aBaseDomain = u""_ns);
+  // Dooms the entries on disk that list the compression dictionaries of
+  // origins, for all ports of aHost, or for all hosts if it's empty.  Opens
+  // requested after this call won't find them.
+  static nsresult EvictDictionaries(const nsACString& aHost);
 
   static nsresult InitIndexEntry(CacheFileHandle* aHandle,
                                  OriginAttrsHash aOriginAttrsHash,
@@ -433,6 +437,12 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   nsresult EvictByContextInternal(nsILoadContextInfo* aLoadContextInfo,
                                   bool aPinned, const nsAString& aOrigin,
                                   const nsAString& aBaseDomain = u""_ns);
+  void EvictDictionariesInternal(const nsCString& aHost);
+  void DoomDictionaries(const nsACString& aHost);
+  void DoomInactiveDictionaries(
+      const std::function<bool(const nsACString&, nsIFile*)>& aShouldDoom);
+  bool IsPendingDictionaryEviction(const nsACString& aKey, nsIFile* aFile);
+  void FinishPendingDictionaryEvictions();
 
   nsresult TrashDirectory(nsIFile* aFile);
   static void OnTrashTimer(nsITimer* aTimer, void* aClosure);
@@ -529,6 +539,13 @@ class CacheFileIOManager final : public nsITimerCallback, public nsINamed {
   nsCOMPtr<nsIDirectoryEnumerator> mTrashDirEnumerator;
   nsTArray<nsCString> mFailedTrashDirs;
   RefPtr<CacheFileContextEvictor> mContextEvictor;
+  // Evictions requested before the index knew about all entries.  They're
+  // applied to entries when they're opened, and to the rest once it does.
+  struct PendingDictionaryEviction {
+    nsCString mHost;
+    PRTime mTimeStamp;  // in milliseconds
+  };
+  nsTArray<PendingDictionaryEviction> mPendingDictionaryEvictions;
   TimeStamp mLastSmartSizeTime;
 #if defined(MOZ_CACHE_ASYNC_IO)
   using PendingItem = std::pair<RefPtr<nsIRunnable>, uint32_t>;

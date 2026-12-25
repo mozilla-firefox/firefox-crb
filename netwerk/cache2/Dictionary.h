@@ -394,6 +394,8 @@ class DictionaryCache final : public nsIObserver {
                                nsILoadContextInfo* aLoadContextInfo);
   // Remove an origin for the map key given (see DictionaryOrigin::mMapKey)
   void RemoveOrigin(const nsACString& aMapKey);
+  // Remove aOrigin, unless another one has replaced it
+  void RemoveOrigin(DictionaryOrigin* aOrigin);
 
   nsresult RemoveEntry(nsIURI* aURI, const nsACString& aKey,
                        nsILoadContextInfo* aLoadContextInfo);
