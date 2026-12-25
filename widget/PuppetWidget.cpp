@@ -761,6 +761,7 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
     return NS_ERROR_FAILURE;
   }
 
+  bool textChanged = false;
   if (aIMENotification.mTextChangeData.isSome()) {
     // FYI: text change notification is the first notification after
     //      a user operation changes the content.  So, we need to modify
@@ -768,6 +769,7 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
     if (NS_WARN_IF(!mContentCache.CacheText(this, &aIMENotification))) {
       return NS_ERROR_FAILURE;
     }
+    textChanged = mContentCache.TextChanged();
   }
   if (aIMENotification.mSelectionChangeData.isSome()) {
     // Note that selection change must be notified after text change if it
@@ -790,13 +792,20 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
     }
   }
 
+  // If only text changes are notified but the result is the same as the
+  // previous text, we don't need to notify the text change.
+  if (!textChanged && aIMENotification.mTextChangeData.isSome() &&
+      aIMENotification.mSelectionChangeData.isNothing() &&
+      !aIMENotification.mLayoutChanged) {
+    return NS_OK;
+  }
+
   // BrowserParent doesn't want the notification, we should send only the
   // content cache.
   if (!aIMENotification.mSelectionChangeData) {
     const bool noTextChangeNotification =
-        aIMENotification.mTextChangeData.isNothing() ||
-        !mIMENotificationRequestsOfParent.contains(
-            IMENotificationRequest::TextChange);
+        !textChanged || !mIMENotificationRequestsOfParent.contains(
+                            IMENotificationRequest::TextChange);
     const bool noLayoutChangeNotification =
         !aIMENotification.mLayoutChanged ||
         !mIMENotificationRequestsOfParent.contains(
