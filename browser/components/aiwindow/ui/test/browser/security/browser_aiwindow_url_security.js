@@ -230,7 +230,7 @@ describe("Link unfurling in a Smart Window chat", () => {
 
     // If #isSettingsURL throws on a null-parsed URL then getAssistantMessage()
     // never completes and no assistant message appears.
-    await waitForAssistantReply(browser);
+    await waitForChatMessage(browser, { role: "assistant" });
   });
 });
 

@@ -232,7 +232,7 @@ async function createFromCard(chat, schedule = null) {
  *   saved Fluent id and args, and the text the chat shows
  */
 async function readConfirmation(chat) {
-  const message = await TestUtils.waitForCondition(
+  const message = await waitForBackgroundWork(
     () =>
       chat.sidebarBrowser.contentDocument
         .querySelector("ai-window")
@@ -248,13 +248,18 @@ async function readConfirmation(chat) {
     async id => {
       const chatContent = content.document.querySelector("ai-chat-content");
       let shown = "";
-      await ContentTaskUtils.waitForCondition(() => {
-        const el = Array.from(
-          chatContent.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
-        ).find(m => m.wrappedJSObject.messageL10n?.id === id);
-        shown = el?.wrappedJSObject.localizedText ?? "";
-        return shown;
-      }, "Waiting for the confirmation to render");
+      await ContentTaskUtils.waitForCondition(
+        () => {
+          const el = Array.from(
+            chatContent.shadowRoot?.querySelectorAll("ai-chat-message") ?? []
+          ).find(m => m.wrappedJSObject.messageL10n?.id === id);
+          shown = el?.wrappedJSObject.localizedText ?? "";
+          return shown;
+        },
+        "Waiting for the confirmation to render",
+        100,
+        300
+      );
       return shown;
     }
   );

@@ -81,7 +81,7 @@ describe("run_search telemetry", () => {
         },
       ],
     });
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () => Glean.smartWindow.timeToFirstActionLog.testGetValue()?.length === 1,
       "The first pending action log is reported before the search handoff"
     );
@@ -130,12 +130,7 @@ describe("run_search telemetry", () => {
     const request = Glean.smartWindow.modelRequest
       .testGetValue()
       .find(({ extra }) => extra.chat_id === conversationId);
-    const sidebarWindow =
-      sidebarBrowser.contentDocument.querySelector("ai-window");
-    await TestUtils.waitForCondition(
-      () => !sidebarWindow.isGenerating,
-      "The sidebar finishes the first turn"
-    );
+    await waitForChatTurn(sidebarBrowser);
     Assert.equal(
       Glean.smartWindow.accumulatedTimeToFirstChunk.testGetValue(),
       undefined,

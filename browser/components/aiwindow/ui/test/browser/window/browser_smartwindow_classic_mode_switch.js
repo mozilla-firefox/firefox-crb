@@ -20,13 +20,7 @@ describe("Switching a Smart Window to Classic", () => {
       await typeInSmartbar(browser, "hello");
       await submitSmartbar(browser);
       await page.engine.respondTo({ purpose: "chat", response: "Mock" });
-      await SpecialPowers.spawn(browser, [], async () => {
-        const el = content.document.querySelector("ai-window");
-        await ContentTaskUtils.waitForCondition(
-          () => el.conversationMessageCount > 0,
-          "Wait for chat response before navigating"
-        );
-      });
+      await waitForChatTurn(browser);
       await promiseNavigateAndLoad(browser, "https://example.com/");
     });
 

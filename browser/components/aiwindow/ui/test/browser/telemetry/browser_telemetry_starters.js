@@ -97,7 +97,7 @@ describe("Smartbar and starter telemetry", () => {
         "resume",
         "Resume card click records starter_type resume"
       );
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => fetchWithHistory.calledOnce,
         "Should generate a response for the resume-activity conversation"
       );
@@ -205,7 +205,7 @@ describe("Smartbar and starter telemetry", () => {
         "followup",
         "Follow-up clicked event includes the starter type"
       );
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => mock.engine.engines.get("chat").runRequests.size,
         "Follow-up click should submit a new request"
       );

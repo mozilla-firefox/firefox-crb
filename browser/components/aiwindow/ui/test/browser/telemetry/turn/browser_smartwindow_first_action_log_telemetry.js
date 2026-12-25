@@ -99,11 +99,8 @@ async function assertFirstActionLogTelemetry({
   await typeInSmartbar(browser, "hello");
   await submitSmartbar(browser);
   await engineManager.respondTo({ purpose: "chat", response: "Hello." });
-  await TestUtils.waitForCondition(
-    () => Glean.smartWindow.modelResponse.testGetValue()?.length === 1,
-    "The text-only response completes"
-  );
-  await TestUtils.waitForCondition(
+  await waitForModelResponses(1);
+  await waitForBackgroundWork(
     () => Glean.smartWindow.timeToFirstCharacter.testGetValue()?.length === 1,
     "The text-only response records its first rendered character before the next turn"
   );
@@ -186,7 +183,7 @@ async function assertFirstActionLogTelemetry({
       ],
     });
 
-    await TestUtils.waitForCondition(
+    await waitForBackgroundWork(
       () =>
         Glean.smartWindow.timeToFirstActionLog.testGetValue()?.length ===
         index + 1,
@@ -245,7 +242,7 @@ async function assertFirstActionLogTelemetry({
     );
 
     if (index === 1) {
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () =>
           Glean.smartWindow.timeToFirstCharacter.testGetValue()?.length ===
           index + 2,
@@ -254,12 +251,8 @@ async function assertFirstActionLogTelemetry({
     }
 
     await engineManager.respondTo({ purpose: "chat", response: "Done." });
-    await TestUtils.waitForCondition(
-      () =>
-        Glean.smartWindow.modelResponse.testGetValue()?.length === index + 2,
-      "The tool response completes"
-    );
-    await TestUtils.waitForCondition(
+    await waitForModelResponses(index + 2);
+    await waitForBackgroundWork(
       () =>
         Glean.smartWindow.timeToFirstCharacter.testGetValue()?.length ===
         index + 2,

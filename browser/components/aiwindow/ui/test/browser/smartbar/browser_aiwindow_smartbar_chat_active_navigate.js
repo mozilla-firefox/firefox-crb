@@ -122,18 +122,7 @@ async function enterChatActiveState(browser, mockEngineManager) {
     response: "Hello from mock.",
   });
 
-  const aichatBrowser = await getAichatBrowser(browser);
-  await SpecialPowers.spawn(aichatBrowser, [], async () => {
-    const chatContent = await ContentTaskUtils.waitForCondition(
-      () => content.document.querySelector("ai-chat-content")?.shadowRoot,
-      "Wait for ai-chat-content"
-    );
-    await ContentTaskUtils.waitForMutationCondition(
-      chatContent,
-      { childList: true, subtree: true },
-      () => chatContent.querySelector("assistant-message-footer")
-    );
-  });
+  await waitForChatTurn(browser);
 
   const aiWindow = AIWindowUI.findAiWindow(browser);
   await waitForAttribute(
@@ -161,12 +150,5 @@ async function finishChatTurn(browser, mockEngineManager) {
     purpose: "chat",
     response: "Second response from mock.",
   });
-  const inputCta =
-    AIWindowUI.findAiWindow(browser).smartbar.querySelector("input-cta");
-  await waitForAttribute(
-    inputCta,
-    "action",
-    () => inputCta.getAttribute("action") != "stop",
-    "Smartbar should return to idle before teardown"
-  );
+  await waitForChatTurn(browser);
 }

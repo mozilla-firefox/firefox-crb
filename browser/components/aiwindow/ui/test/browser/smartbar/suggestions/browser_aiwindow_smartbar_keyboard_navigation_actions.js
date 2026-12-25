@@ -24,39 +24,26 @@ describe("Smartbar action button keyboard navigation", () => {
     });
 
     it("keeps the suggestions open while focus is in the input-cta dropdown", async () => {
-      const { viewOpenBeforeMove, viewOpenAfterMove } =
-        await SpecialPowers.spawn(browser, [], async () => {
-          const aiWindowElement = content.document.querySelector("ai-window");
-          const smartbar = await ContentTaskUtils.waitForCondition(
-            () => aiWindowElement.smartbar,
-            "Wait for Smartbar"
-          );
-          const inputCta = smartbar.querySelector("input-cta");
-          const mozButton = inputCta.shadowRoot.querySelector("moz-button");
-          const chevron = await ContentTaskUtils.waitForCondition(
-            () => mozButton.shadowRoot.querySelector("#chevron-button"),
-            "Wait for chevron button"
-          );
-          const panelList = inputCta.shadowRoot.querySelector("panel-list");
-          const panelShown = new Promise(resolve =>
-            panelList.addEventListener("shown", resolve, { once: true })
-          );
-          chevron.click();
-          await panelShown;
-          const isOpenBeforeMove = smartbar.hasAttribute("open");
+      const { smartbar } = page;
+      const inputCta = smartbar.querySelector("input-cta");
+      const mozButton = inputCta.shadowRoot.querySelector("moz-button");
+      const chevron = await TestUtils.waitForCondition(
+        () => mozButton.shadowRoot.querySelector("#chevron-button"),
+        "Wait for chevron button"
+      );
+      await openPanelList(inputCta.shadowRoot.querySelector("panel-list"), () =>
+        chevron.click()
+      );
+      const viewOpenBeforeMove = smartbar.hasAttribute("open");
 
-          inputCta.focus();
+      inputCta.focus();
 
-          // The Smartbar's blur handler closes the view synchronously.
-          await ContentTaskUtils.waitForCondition(
-            () => inputCta.matches(":focus-within"),
-            "Wait for focus to move into input-cta"
-          );
-          return {
-            viewOpenBeforeMove: isOpenBeforeMove,
-            viewOpenAfterMove: smartbar.hasAttribute("open"),
-          };
-        });
+      // The Smartbar's blur handler closes the view synchronously.
+      await TestUtils.waitForCondition(
+        () => inputCta.matches(":focus-within"),
+        "Wait for focus to move into input-cta"
+      );
+      const viewOpenAfterMove = smartbar.hasAttribute("open");
 
       ok(
         viewOpenBeforeMove,
