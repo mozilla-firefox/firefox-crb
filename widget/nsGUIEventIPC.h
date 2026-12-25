@@ -872,14 +872,15 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::widget::InputContextAction, mCause,
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::WritingMode, mWritingMode._0);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Selection, mRange,
-                                  mWritingMode, mAnchorCharRects,
-                                  mFocusCharRects, mRect);
+                                  mWritingMode);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::TextRectArray, mStart,
                                   mRects);
 
-DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Layout, mFirstCharRect,
-                                  mCaretRect, mTextRectArray,
+DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Layout,
+                                  mSelectionAnchorCharRects,
+                                  mSelectionFocusCharRects, mSelectedTextRect,
+                                  mFirstCharRect, mCaretRect, mTextRectArray,
                                   mLastCommitStringTextRectArray, mEditorRect);
 
 template <>
