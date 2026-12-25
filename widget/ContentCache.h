@@ -55,13 +55,8 @@ class ContentCache {
   enum { ePrevCharRect = 1, eNextCharRect = 0 };
 
   struct Selection final {
-    // Following values are offset in "flat text".
-    uint32_t mAnchor;
-    uint32_t mFocus;
-
+    Maybe<AnchorAndFocusOffsets<uint32_t>> mRange;
     WritingMode mWritingMode;
-
-    bool mHasRange;
 
     // Character rects at previous and next character of mAnchor and mFocus.
     // The reason why ContentCache needs to store each previous character of
@@ -74,25 +69,15 @@ class ContentCache {
     // Whole rect of selected text. This is empty if the selection is collapsed.
     LayoutDeviceIntRect mRect;
 
-    Selection() : mAnchor(UINT32_MAX), mFocus(UINT32_MAX), mHasRange(false) {
-      ClearRects();
-    };
-
+    Selection() = default;
     explicit Selection(
         const IMENotification::SelectionChangeData& aSelectionChangeData)
-        : mAnchor(UINT32_MAX),
-          mFocus(UINT32_MAX),
-          mWritingMode(aSelectionChangeData.GetWritingMode()),
-          mHasRange(aSelectionChangeData.HasRange()) {
-      if (mHasRange) {
-        mAnchor = aSelectionChangeData.AnchorOffset();
-        mFocus = aSelectionChangeData.FocusOffset();
-      }
-    }
+        : mRange(aSelectionChangeData.ToUint32AnchorAndFocusOffsets()),
+          mWritingMode(aSelectionChangeData.GetWritingMode()) {}
 
     [[nodiscard]] bool IsValidIn(const nsAString& aText) const {
-      return !mHasRange ||
-             (mAnchor <= aText.Length() && mFocus <= aText.Length());
+      return mRange.isNothing() || (mRange->AnchorOffset() <= aText.Length() &&
+                                    mRange->FocusOffset() <= aText.Length());
     }
 
     explicit Selection(const WidgetQueryContentEvent& aQuerySelectedTextEvent);
@@ -120,24 +105,31 @@ class ContentCache {
       return !mRect.IsEmpty();
     }
 
+    [[nodiscard]] bool HasRange() const { return mRange.isSome(); }
     [[nodiscard]] bool IsCollapsed() const {
-      return !mHasRange || mFocus == mAnchor;
+      return mRange.isNothing() || mRange->Collapsed();
     }
     [[nodiscard]] bool Reversed() const {
-      MOZ_ASSERT(mHasRange);
-      return mFocus < mAnchor;
+      MOZ_ASSERT(mRange.isSome());
+      return mRange->Reversed();
     }
     [[nodiscard]] uint32_t StartOffset() const {
-      MOZ_ASSERT(mHasRange);
-      return Reversed() ? mFocus : mAnchor;
+      MOZ_ASSERT(mRange.isSome());
+      return mRange->MinOffset();
     }
     [[nodiscard]] uint32_t EndOffset() const {
-      MOZ_ASSERT(mHasRange);
-      return Reversed() ? mAnchor : mFocus;
+      MOZ_ASSERT(mRange.isSome());
+      return mRange->MaxOffset();
     }
     [[nodiscard]] uint32_t Length() const {
-      MOZ_ASSERT(mHasRange);
-      return Reversed() ? mAnchor - mFocus : mFocus - mAnchor;
+      MOZ_ASSERT(mRange.isSome());
+      return mRange->Length();
+    }
+    [[nodiscard]] uint32_t StartOffsetOr(uint32_t aDefaultOffset) const {
+      return mRange.isSome() ? mRange->MinOffset() : aDefaultOffset;
+    }
+    [[nodiscard]] uint32_t EndOffsetOr(uint32_t aDefaultOffset) const {
+      return mRange.isSome() ? mRange->MaxOffset() : aDefaultOffset;
     }
     [[nodiscard]] LayoutDeviceIntRect StartCharRect() const {
       return Reversed() ? mFocusCharRects[eNextCharRect]
