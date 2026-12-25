@@ -4,6 +4,7 @@
 
 #include "CacheFileIOManager.h"
 
+#include <algorithm>
 #include <limits>
 
 #include "CacheFile.h"
@@ -1821,6 +1822,14 @@ nsresult CacheFileIOManager::OpenFileInternal(const SHA1Sum::Hash* aHash,
   bool exists, evictedAsPinned = false, evictedAsNonPinned = false;
   rv = file->Exists(&exists);
   NS_ENSURE_SUCCESS(rv, rv);
+
+  if (exists && IsPendingDictionaryEviction(aKey, file)) {
+    // Dooming it here could remove the dictionaries that are being added.
+    CacheIndex::RemoveEntry(aHash, aKey, false);
+    rv = file->Remove(false);
+    NS_ENSURE_SUCCESS(rv, rv);
+    exists = false;
+  }
 
   if (exists && mContextEvictor) {
     if (mContextEvictor->ContextsCount() == 0) {
@@ -3655,6 +3664,115 @@ nsresult CacheFileIOManager::EvictByContextInternal(
 }
 
 // static
+nsresult CacheFileIOManager::EvictDictionaries(const nsACString& aHost) {
+  LOG(("CacheFileIOManager::EvictDictionaries() [host=%s]",
+       PromiseFlatCString(aHost).get()));
+
+  RefPtr<CacheFileIOManager> ioMan = GetInstance();
+  if (!ioMan) {
+    // There's no disk cache, so nothing to evict.
+    return NS_OK;
+  }
+
+  nsCOMPtr<nsIRunnable> ev = NewRunnableMethod<nsCString>(
+      "net::CacheFileIOManager::EvictDictionariesInternal", ioMan,
+      &CacheFileIOManager::EvictDictionariesInternal, aHost);
+  return ioMan->mIOThread->DispatchAfterPendingOpens(ev);
+}
+
+void CacheFileIOManager::EvictDictionariesInternal(const nsCString& aHost) {
+  MOZ_ASSERT(mIOThread->IsCurrentThread());
+
+  if (mShuttingDown || !mCacheDirectory) {
+    return;
+  }
+
+  bool isUpToDate = false;
+  CacheIndex::IsUpToDate(&isUpToDate);
+  if (!isUpToDate) {
+    mPendingDictionaryEvictions.AppendElement(
+        PendingDictionaryEviction{aHost, PR_Now() / PR_USEC_PER_MSEC});
+  }
+
+  DoomDictionaries(aHost);
+}
+
+static bool IsDictionaryKeyForHost(const nsACString& aKey,
+                                   const nsACString& aHost) {
+  nsAutoCString idExtension, spec;
+  nsCOMPtr<nsILoadContextInfo> info =
+      CacheFileUtils::ParseKey(aKey, &idExtension, &spec);
+  if (!info || !idExtension.Equals(META_DICTIONARY_PREFIX)) {
+    return false;
+  }
+  if (aHost.IsEmpty()) {
+    return true;
+  }
+
+  nsCOMPtr<nsIURI> uri;
+  nsAutoCString host;
+  return NS_SUCCEEDED(NS_NewURI(getter_AddRefs(uri), spec)) &&
+         NS_SUCCEEDED(uri->GetHost(host)) && host.Equals(aHost);
+}
+
+void CacheFileIOManager::DoomDictionaries(const nsACString& aHost) {
+  // The index may not have the content type of active entries yet.
+  nsTArray<RefPtr<CacheFileHandle>> handles;
+  mHandles.GetActiveHandles(&handles);
+  for (const auto& handle : handles) {
+    if (IsDictionaryKeyForHost(handle->Key(), aHost)) {
+      DoomFileInternal(handle);
+    }
+  }
+
+  DoomInactiveDictionaries([&](const nsACString& aKey, nsIFile*) {
+    return IsDictionaryKeyForHost(aKey, aHost);
+  });
+}
+
+void CacheFileIOManager::DoomInactiveDictionaries(
+    const std::function<bool(const nsACString&, nsIFile*)>& aShouldDoom) {
+  for (const auto& record : CacheIndex::GetRecordsByContentType(
+           nsICacheEntry::CONTENT_TYPE_DICTIONARY)) {
+    const SHA1Sum::Hash* hash = &record->Get()->mHash;
+    RefPtr<CacheFileHandle> handle;
+    mHandles.GetHandle(hash, getter_AddRefs(handle));
+    if (handle) {
+      continue;
+    }
+
+    nsCOMPtr<nsIFile> file;
+    RefPtr<CacheFileMetadata> metadata = new CacheFileMetadata();
+    if (NS_SUCCEEDED(GetFile(hash, getter_AddRefs(file))) &&
+        NS_SUCCEEDED(metadata->SyncReadMetadata(file)) &&
+        aShouldDoom(metadata->GetKey(), file)) {
+      DoomFileByKeyInternal(hash);
+    }
+  }
+}
+
+bool CacheFileIOManager::IsPendingDictionaryEviction(const nsACString& aKey,
+                                                     nsIFile* aFile) {
+  PRTime lastModified;
+  return !mPendingDictionaryEvictions.IsEmpty() &&
+         NS_SUCCEEDED(aFile->GetLastModifiedTime(&lastModified)) &&
+         std::any_of(mPendingDictionaryEvictions.cbegin(),
+                     mPendingDictionaryEvictions.cend(),
+                     [&](const PendingDictionaryEviction& aEviction) {
+                       return lastModified <= aEviction.mTimeStamp &&
+                              IsDictionaryKeyForHost(aKey, aEviction.mHost);
+                     });
+}
+
+void CacheFileIOManager::FinishPendingDictionaryEvictions() {
+  // OpenFileInternal() has already checked the active ones.
+  DoomInactiveDictionaries([&](const nsACString& aKey, nsIFile* aFile) {
+    return IsPendingDictionaryEviction(aKey, aFile);
+  });
+  mPendingDictionaryEvictions.Clear();
+}
+
+// static
 nsresult CacheFileIOManager::CacheIndexStateChanged() {
   LOG(("CacheFileIOManager::CacheIndexStateChanged()"));
 
@@ -3685,6 +3803,14 @@ void CacheFileIOManager::CacheIndexStateChangedInternal() {
   if (mShuttingDown) {
     // ignore notification during shutdown
     return;
+  }
+
+  if (!mPendingDictionaryEvictions.IsEmpty()) {
+    bool isUpToDate = false;
+    CacheIndex::IsUpToDate(&isUpToDate);
+    if (isUpToDate) {
+      FinishPendingDictionaryEvictions();
+    }
   }
 
   if (!mContextEvictor) {

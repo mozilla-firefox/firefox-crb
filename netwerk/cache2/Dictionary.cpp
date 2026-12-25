@@ -1076,10 +1076,16 @@ NS_IMETHODIMP DictionaryOriginReader::OnCacheEntryAvailable(
 
   if (!aCacheEntry) {
     // Didn't have any dictionaries for this origin, and must have been readonly
+    RefPtr<DictionaryOriginReader> safety(this);
     for (auto& reader : mOrigin->mWaitingCacheRead) {
       (reader->mCallback)(true, nullptr);
     }
     mOrigin->mWaitingCacheRead.Clear();
+    // The entry may have been evicted after we found it in the index.  Forget
+    // the origin, so that AddEntry() creates a new entry for it.
+    if (mOrigin->IsEmpty()) {
+      mCache->RemoveOrigin(mOrigin);
+    }
     AUTO_PROFILER_TERMINATING_FLOW_MARKER(
         "DictionaryOriginReader::OnCacheEntryAvailable", NETWORK,
         Flow::FromPointer(this));
@@ -1301,6 +1307,11 @@ void DictionaryCache::Clear() {
 
   // This can be used to make the cache return to the state it has at
   // startup, especially useful for tests.
+  for (auto& origin : mDictionaryCache.Values()) {
+    // The entries reference the origin, which would keep its cache entry alive.
+    origin->mEntries.Clear();
+    origin->mPendingEntries.Clear();
+  }
   mDictionaryCache.Clear();
 }
 
@@ -1455,6 +1466,13 @@ void DictionaryCache::RemoveOriginForInternal(
 // Remove the entry for the map key given (see DictionaryOrigin::mMapKey)
 void DictionaryCache::RemoveOrigin(const nsACString& aMapKey) {
   mDictionaryCache.Remove(aMapKey);
+}
+
+void DictionaryCache::RemoveOrigin(DictionaryOrigin* aOrigin) {
+  if (auto origin = mDictionaryCache.Lookup(aOrigin->GetMapKey());
+      origin && origin.Data() == aOrigin) {
+    origin.Remove();
+  }
 }
 
 // Remove a dictionary if it exists for the key given.  Mainthread only.
@@ -1764,7 +1782,7 @@ already_AddRefed<DictionaryCacheEntry> DictionaryOrigin::AddEntry(
         oldEntry->CopyFrom(aDictEntry);
         // write the entry back if something changed
         // XXX Check if something changed
-        oldEntry->Write(mEntry);
+        Write(oldEntry);
 
         // We don't need to reference the entry
         return nullptr;
