@@ -72,8 +72,8 @@ void ContentCache::AssertIfInvalid() const {
   // Do not use `ToString` here to avoid to expose unexpected data with
   // changing the type or `operator<<()`.
   nsPrintfCString info(
-      "ContentCache={ mText=%s, mSelection=%s, mCaret=%s, mTextRectArray=%s, "
-      "mCompositionStart=%s }\n",
+      "ContentCache={ mText=%s, mSelection=%s, mCaret=%s, "
+      "mLayout.mTextRectArray=%s, mCompositionStart=%s }\n",
       // Don't expose mText.ref() value for protecting the user's privacy.
       mText.isNothing()
           ? "Nothing"
@@ -86,9 +86,11 @@ void ContentCache::AssertIfInvalid() const {
       mCaret.isNothing()
           ? "Nothing"
           : nsPrintfCString("{ mOffset=%u }", mCaret->mOffset).get(),
-      mTextRectArray.isNothing()
+      mLayout.MaybeTextRectArrayRef().isNothing()
           ? "Nothing"
-          : nsPrintfCString("{ Length()=%u }", mTextRectArray->Length()).get(),
+          : nsPrintfCString("{ Length()=%u }",
+                            mLayout.MaybeTextRectArrayRef()->Length())
+                .get(),
       mCompositionStart.isNothing()
           ? "Nothing"
           : nsPrintfCString("%u", mCompositionStart.value()).get());
@@ -111,11 +113,8 @@ void ContentCacheInChild::Clear() {
   mTextChanged = mText.isSome();
   mText.reset();
   mSelection.reset();
-  mFirstCharRect.SetEmpty();
   mCaret.reset();
-  mTextRectArray.reset();
-  mLastCommitStringTextRectArray.reset();
-  mEditorRect.SetEmpty();
+  mLayout.Clear();
 }
 
 void ContentCacheInChild::OnCompositionEvent(
@@ -298,10 +297,10 @@ bool ContentCacheInChild::CacheEditorRect(
         static_cast<void*>(this));
     return false;
   }
-  mEditorRect = queryEditorRectEvent.mReply->mRect;
+  mLayout.SetEditorRect(std::move(queryEditorRectEvent.mReply->mRect));
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
-              "{}   CacheEditorRect(), Succeeded, mEditorRect={}",
-              static_cast<void*>(this), mEditorRect);
+              "{}   CacheEditorRect(), Succeeded, mLayout.EditorRectRef()={}",
+              static_cast<void*>(this), mLayout.EditorRectRef());
   return true;
 }
 
@@ -390,7 +389,7 @@ bool ContentCacheInChild::CacheText(nsIWidget* aWidget,
   if (MOZ_UNLIKELY(mText.isNothing())) {
     mSelection.reset();
     mCaret.reset();
-    mTextRectArray.reset();
+    mLayout.ResetTextRectArray();
     AssertIfInvalid();
     return false;
   }
@@ -468,7 +467,6 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
     //      composition immediately, we should cache next character of current
     //      composition too.
     uint32_t length = textComposition->LastData().Length() + 1;
-    mTextRectArray.reset();
     RectArray rects;
     if (NS_WARN_IF(!QueryCharRectArray(aWidget, mCompositionStart.value(),
                                        length, rects))) {
@@ -476,28 +474,31 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
                   "{}   CacheTextRects(), FAILED, couldn't retrieve text rect "
                   "array of the composition string",
                   static_cast<void*>(this));
+      mLayout.ResetTextRectArray();
     } else {
-      mTextRectArray = Some(TextRectArray(mCompositionStart.value()));
-      mTextRectArray->mRects = std::move(rects);
+      mLayout.SetTextRectArray(mCompositionStart.value(), std::move(rects));
     }
   } else {
     mCompositionStart.reset();
-    mTextRectArray.reset();
+    mLayout.ResetTextRectArray();
   }
 
   if (mSelection.isSome()) {
-    // Set mSelection->mAnchorCharRects
-    // If we've already have the rect in mTextRectArray, save the query cost.
-    if (mSelection->HasRange() && mTextRectArray.isSome() &&
-        mTextRectArray->IsOffsetInRange(mSelection->mRange->AnchorOffset()) &&
+    // Set mSelection->mAnchorCharRects. If we've already have the rect in
+    // mLayout.mTextRectArray, save the query cost.
+    if (mSelection->HasRange() && mLayout.MaybeTextRectArrayRef().isSome() &&
+        mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(
+            mSelection->mRange->AnchorOffset()) &&
         (!mSelection->mRange->AnchorOffset() ||
-         mTextRectArray->IsOffsetInRange(mSelection->mRange->AnchorOffset() -
-                                         1))) {
+         mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(
+             mSelection->mRange->AnchorOffset() - 1))) {
       mSelection->mAnchorCharRects[eNextCharRect] =
-          mTextRectArray->GetRect(mSelection->mRange->AnchorOffset());
+          mLayout.MaybeTextRectArrayRef()->GetRect(
+              mSelection->mRange->AnchorOffset());
       if (mSelection->mRange->AnchorOffset()) {
         mSelection->mAnchorCharRects[ePrevCharRect] =
-            mTextRectArray->GetRect(mSelection->mRange->AnchorOffset() - 1);
+            mLayout.MaybeTextRectArrayRef()->GetRect(
+                mSelection->mRange->AnchorOffset() - 1);
       }
     }
     // Otherwise, get it from content even if there is no selection ranges.
@@ -538,19 +539,21 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
       mSelection->mFocusCharRects[0] = mSelection->mAnchorCharRects[0];
       mSelection->mFocusCharRects[1] = mSelection->mAnchorCharRects[1];
     }
-    // If the selection range is in mTextRectArray, save the query cost.
-    else if (mTextRectArray.isSome() &&
-             mTextRectArray->IsOffsetInRange(
+    // If the selection range is in mLayout.mTextRectArray, save the query cost.
+    else if (mLayout.MaybeTextRectArrayRef().isSome() &&
+             mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(
                  mSelection->mRange->FocusOffset()) &&
              (!mSelection->mRange->FocusOffset() ||
-              mTextRectArray->IsOffsetInRange(
+              mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(
                   mSelection->mRange->FocusOffset() - 1))) {
       MOZ_ASSERT(mSelection->HasRange());
       mSelection->mFocusCharRects[eNextCharRect] =
-          mTextRectArray->GetRect(mSelection->mRange->FocusOffset());
+          mLayout.MaybeTextRectArrayRef()->GetRect(
+              mSelection->mRange->FocusOffset());
       if (mSelection->mRange->FocusOffset()) {
         mSelection->mFocusCharRects[ePrevCharRect] =
-            mTextRectArray->GetRect(mSelection->mRange->FocusOffset() - 1);
+            mLayout.MaybeTextRectArrayRef()->GetRect(
+                mSelection->mRange->FocusOffset() - 1);
       }
     }
     // Otherwise, including no selection range cases, need to query the rects.
@@ -616,18 +619,19 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
   // rect for the last resort of suggesting position of IME UI.
   if (mSelection.isSome() && mSelection->HasRange() &&
       !mSelection->mRange->FocusOffset()) {
-    mFirstCharRect = mSelection->mFocusCharRects[eNextCharRect];
+    mLayout.SetFirstCharRect(mSelection->mFocusCharRects[eNextCharRect]);
   } else if (mSelection.isSome() && mSelection->HasRange() &&
              mSelection->mRange->FocusOffset() == 1) {
-    mFirstCharRect = mSelection->mFocusCharRects[ePrevCharRect];
+    mLayout.SetFirstCharRect(mSelection->mFocusCharRects[ePrevCharRect]);
   } else if (mSelection.isSome() && mSelection->HasRange() &&
              !mSelection->mRange->AnchorOffset()) {
-    mFirstCharRect = mSelection->mAnchorCharRects[eNextCharRect];
+    mLayout.SetFirstCharRect(mSelection->mAnchorCharRects[eNextCharRect]);
   } else if (mSelection.isSome() && mSelection->HasRange() &&
              mSelection->mRange->AnchorOffset() == 1) {
-    mFirstCharRect = mSelection->mFocusCharRects[ePrevCharRect];
-  } else if (mTextRectArray.isSome() && mTextRectArray->IsOffsetInRange(0u)) {
-    mFirstCharRect = mTextRectArray->GetRect(0u);
+    mLayout.SetFirstCharRect(mSelection->mFocusCharRects[ePrevCharRect]);
+  } else if (mLayout.MaybeTextRectArrayRef().isSome() &&
+             mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(0u)) {
+    mLayout.SetFirstCharRect(mLayout.MaybeTextRectArrayRef()->GetRect(0u));
   } else {
     LayoutDeviceIntRect charRect;
     if (MOZ_UNLIKELY(NS_WARN_IF(!QueryCharRect(aWidget, 0, charRect)))) {
@@ -635,9 +639,9 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
           sContentCacheLog, LogLevel::Error,
           "{}   CacheTextRects(), FAILED, couldn't retrieve first char rect",
           static_cast<void*>(this));
-      mFirstCharRect.SetEmpty();
+      mLayout.ResetFirstCharRect();
     } else {
-      mFirstCharRect = charRect;
+      mLayout.SetFirstCharRect(std::move(charRect));
     }
   }
 
@@ -647,14 +651,13 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
   // positioning their UI.
   if (mLastCommit.isSome()) {
     RectArray rects;
-    mLastCommitStringTextRectArray =
-        Some(TextRectArray(mLastCommit->StartOffset()));
     if (mLastCommit->Length() == 1 && mSelection.isSome() &&
         mSelection->HasRange() &&
         mSelection->mRange->AnchorOffset() - 1 == mLastCommit->StartOffset() &&
         !mSelection->mAnchorCharRects[ePrevCharRect].IsEmpty()) {
-      mLastCommitStringTextRectArray->mRects.AppendElement(
-          mSelection->mAnchorCharRects[ePrevCharRect]);
+      rects.AppendElement(mSelection->mAnchorCharRects[ePrevCharRect]);
+      mLayout.SetLastCommitStringTextRectArray(mLastCommit->StartOffset(),
+                                               std::move(rects));
     } else if (NS_WARN_IF(!QueryCharRectArray(aWidget,
                                               mLastCommit->StartOffset(),
                                               mLastCommit->Length(), rects))) {
@@ -662,26 +665,29 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
                   "{}   CacheTextRects(), FAILED, couldn't retrieve text rect "
                   "array of the last commit string",
                   static_cast<void*>(this));
-      mLastCommitStringTextRectArray.reset();
+      mLayout.ResetLastCommitStringTextRectArray();
       mLastCommit.reset();
     } else {
-      mLastCommitStringTextRectArray->mRects = std::move(rects);
+      mLayout.SetLastCommitStringTextRectArray(mLastCommit->StartOffset(),
+                                               std::move(rects));
     }
-    MOZ_ASSERT((mLastCommitStringTextRectArray.isSome()
-                    ? mLastCommitStringTextRectArray->mRects.Length()
-                    : 0) == (mLastCommit.isSome() ? mLastCommit->Length() : 0));
+    MOZ_ASSERT(
+        (mLayout.MaybeLastCommitStringTextRectArrayRef().isSome()
+             ? mLayout.MaybeLastCommitStringTextRectArrayRef()->mRects.Length()
+             : 0) == (mLastCommit.isSome() ? mLastCommit->Length() : 0));
   } else {
-    mLastCommitStringTextRectArray.reset();
+    mLayout.ResetLastCommitStringTextRectArray();
   }
 
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
               "{}   CacheTextRects(), Succeeded, "
-              "mText={}, mTextRectArray={}, mSelection={}, "
-              "mFirstCharRect={}, mLastCommitStringTextRectArray={}",
+              "mText={}, mSelection={}, mLayout={{ mFirstCharRect={}, "
+              "mTextRectArray={}, mLastCommitStringTextRectArray={} }}",
               static_cast<void*>(this),
               PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor),
-              mTextRectArray, mSelection, mFirstCharRect,
-              mLastCommitStringTextRectArray);
+              mSelection, mLayout.FirstCharRectRef(),
+              mLayout.MaybeTextRectArrayRef(),
+              mLayout.MaybeLastCommitStringTextRectArrayRef());
   AssertIfInvalid();
   return IsValid();
 }
@@ -733,10 +739,10 @@ bool ContentCacheInParent::IsValid() const {
   if (!ContentCache::IsValid()) {
     return false;
   }
-  // mTextRectArray stores character rects around composition string.
+  // mLayout.mTextRectArray stores character rects around composition string.
   // Note that even if we fail to collect the rects, we may keep storing
   // mCompositionStartInChild.
-  if (mTextRectArray.isSome()) {
+  if (mLayout.MaybeTextRectArrayRef().isSome()) {
     if (NS_WARN_IF(mCompositionStartInChild.isNothing())) {
       return false;
     }
@@ -750,22 +756,16 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
   if (aNotification && aNotification->mMessage == NOTIFY_IME_OF_BLUR) {
     mText.reset();
     mSelection.reset();
-    mFirstCharRect.SetEmpty();
     mCaret.reset();
-    mTextRectArray.reset();
-    mLastCommitStringTextRectArray.reset();
-    mEditorRect.SetEmpty();
+    mLayout.Clear();
   } else {
     if (aOther.mTextChanged) {
       mText = aOther.mText;
       // FYI: We don't manage mTextChanged in ContentCacheInParent.
     }
     mSelection = aOther.mSelection;
-    mFirstCharRect = aOther.mFirstCharRect;
     mCaret = aOther.mCaret;
-    mTextRectArray = aOther.mTextRectArray;
-    mLastCommitStringTextRectArray = aOther.mLastCommitStringTextRectArray;
-    mEditorRect = aOther.mEditorRect;
+    mLayout = aOther.mLayout;
   }
 
   // Only when there is one composition, the TextComposition instance in this
@@ -803,18 +803,19 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
     MOZ_LOG_FMT(
         sContentCacheLog, isValid ? LogLevel::Info : LogLevel::Error,
         "{}   AssignContent(aNotification={}), "
-        "{}, mText={}, mSelection={}, mFirstCharRect={}, "
-        "mCaret={}, mTextRectArray={}, WidgetHasComposition()={}, "
+        "{}, mText={}, mSelection={}, mCaret={}, WidgetHasComposition()={}, "
         "mHandlingCompositions.Length()={}, mCompositionStart={}, "
-        "mPendingCommitLength={}, mEditorRect={}, "
-        "mLastCommitStringTextRectArray={}",
+        "mPendingCommitLength={}, mLayout={{ mFirstCharRect={}, "
+        "mTextRectArray={}, mLastCommitStringTextRectArray={}, mEditorRect={} "
+        "}} ",
         static_cast<void*>(this), GetNotificationName(aNotification),
         isValid ? "Succeeded" : "FAILED",
         PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor),
-        mSelection, mFirstCharRect, mCaret, mTextRectArray,
-        WidgetHasComposition(), mHandlingCompositions.Length(),
-        mCompositionStart, mPendingCommitLength, mEditorRect,
-        mLastCommitStringTextRectArray);
+        mSelection, mCaret, WidgetHasComposition(),
+        mHandlingCompositions.Length(), mCompositionStart, mPendingCommitLength,
+        mLayout.FirstCharRectRef(), mLayout.MaybeTextRectArrayRef(),
+        mLayout.MaybeLastCommitStringTextRectArrayRef(),
+        mLayout.EditorRectRef());
   }
 }
 
@@ -1081,7 +1082,7 @@ bool ContentCacheInParent::HandleQueryContentEvent(
       //     perhaps, should return rect of the window instead.
       aEvent.EmplaceReply();
       aEvent.mReply->mFocusedWidget = aWidget;
-      aEvent.mReply->mRect = mEditorRect;
+      aEvent.mReply->mRect = mLayout.EditorRectRef();
       MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
                   "{}   HandleQueryContentEvent(), Succeeded, aEvent={{ "
                   "mMessage=eQueryEditorRect, mReply={} }}",
@@ -1111,16 +1112,17 @@ bool ContentCacheInParent::HandleQueryContentEvent(
 bool ContentCacheInParent::GetTextRect(uint32_t aOffset,
                                        bool aRoundToExistingOffset,
                                        LayoutDeviceIntRect& aTextRect) const {
-  MOZ_LOG_FMT(
-      sContentCacheLog, LogLevel::Info,
-      "{} GetTextRect(aOffset={}, aRoundToExistingOffset={}), "
-      "mTextRectArray={}, mSelection={}, mLastCommitStringTextRectArray={}",
-      static_cast<const void*>(this), aOffset, aRoundToExistingOffset,
-      mTextRectArray, mSelection, mLastCommitStringTextRectArray);
+  MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
+              "{} GetTextRect(aOffset={}, aRoundToExistingOffset={}), "
+              "mSelection={}, mLayout={{ mTextRectArray={}, "
+              "mLastCommitStringTextRectArray={} }}",
+              static_cast<const void*>(this), aOffset, aRoundToExistingOffset,
+              mSelection, mLayout.MaybeTextRectArrayRef(),
+              mLayout.MaybeLastCommitStringTextRectArrayRef());
 
   if (!aOffset) {
-    NS_WARNING_ASSERTION(!mFirstCharRect.IsEmpty(), "empty rect");
-    aTextRect = mFirstCharRect;
+    NS_WARNING_ASSERTION(!mLayout.FirstCharRectRef().IsEmpty(), "empty rect");
+    aTextRect = mLayout.FirstCharRectRef();
     return !aTextRect.IsEmpty();
   }
   if (mSelection.isSome() && mSelection->HasRange()) {
@@ -1152,14 +1154,17 @@ bool ContentCacheInParent::GetTextRect(uint32_t aOffset,
     }
   }
 
-  if (mTextRectArray.isSome() && mTextRectArray->IsOffsetInRange(aOffset)) {
-    aTextRect = mTextRectArray->GetRect(aOffset);
+  if (mLayout.MaybeTextRectArrayRef().isSome() &&
+      mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(aOffset)) {
+    aTextRect = mLayout.MaybeTextRectArrayRef()->GetRect(aOffset);
     return !aTextRect.IsEmpty();
   }
 
-  if (mLastCommitStringTextRectArray.isSome() &&
-      mLastCommitStringTextRectArray->IsOffsetInRange(aOffset)) {
-    aTextRect = mLastCommitStringTextRectArray->GetRect(aOffset);
+  if (mLayout.MaybeLastCommitStringTextRectArrayRef().isSome() &&
+      mLayout.MaybeLastCommitStringTextRectArrayRef()->IsOffsetInRange(
+          aOffset)) {
+    aTextRect =
+        mLayout.MaybeLastCommitStringTextRectArrayRef()->GetRect(aOffset);
     return !aTextRect.IsEmpty();
   }
 
@@ -1168,10 +1173,11 @@ bool ContentCacheInParent::GetTextRect(uint32_t aOffset,
     return false;
   }
 
-  if (mTextRectArray.isNothing() || !mTextRectArray->HasRects()) {
-    // If there are no rects in mTextRectArray, we should refer the start of
-    // the selection if there is because IME must query a char rect around it if
-    // there is no composition.
+  if (mLayout.MaybeTextRectArrayRef().isNothing() ||
+      !mLayout.MaybeTextRectArrayRef()->HasRects()) {
+    // If there are no rects in mLayout.mTextRectArray, we should refer the
+    // start of the selection if there is because IME must query a char rect
+    // around it if there is no composition.
     if (mSelection.isNothing()) {
       // Unfortunately, there is no data about text rect...
       aTextRect.SetEmpty();
@@ -1183,16 +1189,16 @@ bool ContentCacheInParent::GetTextRect(uint32_t aOffset,
 
   // Although we may have mLastCommitStringTextRectArray here and it must have
   // previous character rects at selection.  However, we should stop using it
-  // because it's stored really short time after commiting a composition.
-  // So, multiple query may return different rect and it may cause flickerling
+  // because it's stored really short time after committing a composition.
+  // So, multiple query may return different rect and it may cause flickering
   // the IME UI.
   uint32_t offset = aOffset;
-  if (offset < mTextRectArray->StartOffset()) {
-    offset = mTextRectArray->StartOffset();
+  if (offset < mLayout.MaybeTextRectArrayRef()->StartOffset()) {
+    offset = mLayout.MaybeTextRectArrayRef()->StartOffset();
   } else {
-    offset = mTextRectArray->EndOffset() - 1;
+    offset = mLayout.MaybeTextRectArrayRef()->EndOffset() - 1;
   }
-  aTextRect = mTextRectArray->GetRect(offset);
+  aTextRect = mLayout.MaybeTextRectArrayRef()->GetRect(offset);
   return !aTextRect.IsEmpty();
 }
 
@@ -1201,11 +1207,12 @@ bool ContentCacheInParent::GetUnionTextRects(
     LayoutDeviceIntRect& aUnionTextRect) const {
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
               "{} GetUnionTextRects(aOffset={}, aLength={}, "
-              "aRoundToExistingOffset={}), mTextRectArray={}, mSelection={}, "
-              "mLastCommitStringTextRectArray={}",
+              "aRoundToExistingOffset={}), mSelection={}, mLayout={{ "
+              "mTextRectArray={}, mLastCommitStringTextRectArray={} }}",
               static_cast<const void*>(this), aOffset, aLength,
-              aRoundToExistingOffset, mTextRectArray, mSelection,
-              mLastCommitStringTextRectArray);
+              aRoundToExistingOffset, mSelection,
+              mLayout.MaybeTextRectArrayRef(),
+              mLayout.MaybeLastCommitStringTextRectArrayRef());
 
   CheckedInt<uint32_t> endOffset = CheckedInt<uint32_t>(aOffset) + aLength;
   if (!endOffset.isValid()) {
@@ -1221,8 +1228,8 @@ bool ContentCacheInParent::GetUnionTextRects(
 
   if (aLength == 1) {
     if (!aOffset) {
-      NS_WARNING_ASSERTION(!mFirstCharRect.IsEmpty(), "empty rect");
-      aUnionTextRect = mFirstCharRect;
+      NS_WARNING_ASSERTION(!mLayout.FirstCharRectRef().IsEmpty(), "empty rect");
+      aUnionTextRect = mLayout.FirstCharRectRef();
       return !aUnionTextRect.IsEmpty();
     }
     if (mSelection.isSome() && mSelection->HasRange()) {
@@ -1267,36 +1274,39 @@ bool ContentCacheInParent::GetUnionTextRects(
   if (!aOffset && mSelection.isSome() && mSelection->HasRange() &&
       aOffset != mSelection->mRange->AnchorOffset() &&
       aOffset != mSelection->mRange->FocusOffset() &&
-      (mTextRectArray.isNothing() ||
-       !mTextRectArray->IsOffsetInRange(aOffset)) &&
-      (mLastCommitStringTextRectArray.isNothing() ||
-       !mLastCommitStringTextRectArray->IsOffsetInRange(aOffset))) {
+      (mLayout.MaybeTextRectArrayRef().isNothing() ||
+       !mLayout.MaybeTextRectArrayRef()->IsOffsetInRange(aOffset)) &&
+      (mLayout.MaybeLastCommitStringTextRectArrayRef().isNothing() ||
+       !mLayout.MaybeLastCommitStringTextRectArrayRef()->IsOffsetInRange(
+           aOffset))) {
     // The first character rect isn't cached.
     return false;
   }
 
-  // Use mLastCommitStringTextRectArray only when it overlaps with aOffset
-  // even if aROundToExistingOffset is true for avoiding flickerling IME UI.
-  // See the last comment in GetTextRect() for the detail.
-  if (mLastCommitStringTextRectArray.isSome() &&
-      mLastCommitStringTextRectArray->IsOverlappingWith(aOffset, aLength)) {
-    aUnionTextRect =
-        mLastCommitStringTextRectArray->GetUnionRectAsFarAsPossible(
-            aOffset, aLength, aRoundToExistingOffset);
+  // Use mLayout.mLastCommitStringTextRectArray only when it overlaps with
+  // aOffset even if aROundToExistingOffset is true for avoiding flickering IME
+  // UI. See the last comment in GetTextRect() for the detail.
+  if (mLayout.MaybeLastCommitStringTextRectArrayRef().isSome() &&
+      mLayout.MaybeLastCommitStringTextRectArrayRef()->IsOverlappingWith(
+          aOffset, aLength)) {
+    aUnionTextRect = mLayout.MaybeLastCommitStringTextRectArrayRef()
+                         ->GetUnionRectAsFarAsPossible(aOffset, aLength,
+                                                       aRoundToExistingOffset);
   } else {
     aUnionTextRect.SetEmpty();
   }
 
-  if (mTextRectArray.isSome() &&
-      ((aRoundToExistingOffset && mTextRectArray->HasRects()) ||
-       mTextRectArray->IsOverlappingWith(aOffset, aLength))) {
-    aUnionTextRect =
-        aUnionTextRect.Union(mTextRectArray->GetUnionRectAsFarAsPossible(
+  if (mLayout.MaybeTextRectArrayRef().isSome() &&
+      ((aRoundToExistingOffset &&
+        mLayout.MaybeTextRectArrayRef()->HasRects()) ||
+       mLayout.MaybeTextRectArrayRef()->IsOverlappingWith(aOffset, aLength))) {
+    aUnionTextRect = aUnionTextRect.Union(
+        mLayout.MaybeTextRectArrayRef()->GetUnionRectAsFarAsPossible(
             aOffset, aLength, aRoundToExistingOffset));
   }
 
   if (!aOffset) {
-    aUnionTextRect = aUnionTextRect.Union(mFirstCharRect);
+    aUnionTextRect = aUnionTextRect.Union(mLayout.FirstCharRectRef());
   }
   if (mSelection.isSome() && mSelection->HasRange()) {
     if (mSelection->mRange->IsAnchorOffsetIn(aOffset, endOffset.value())) {
@@ -1329,9 +1339,11 @@ bool ContentCacheInParent::GetCaretRect(uint32_t aOffset,
                                         LayoutDeviceIntRect& aCaretRect) const {
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
               "{} GetCaretRect(aOffset={}, aRoundToExistingOffset={}), "
-              "mCaret={}, mTextRectArray={}, mSelection={}, mFirstCharRect={}",
+              "mCaret={}, mSelection={}, mLayout={{ mFirstCharRect={}, "
+              "mTextRectArray={} }}",
               static_cast<const void*>(this), aOffset, aRoundToExistingOffset,
-              mCaret, mTextRectArray, mSelection, mFirstCharRect);
+              mCaret, mSelection, mLayout.FirstCharRectRef(),
+              mLayout.MaybeTextRectArrayRef());
 
   if (mCaret.isSome() && mCaret->mOffset == aOffset) {
     aCaretRect = mCaret->mRect;
@@ -1883,7 +1895,7 @@ void ContentCacheInParent::MaybeNotifyIME(
     nsIWidget& aWidget, const IMENotification& aNotification) {
   MOZ_ASSERT(aNotification.mMessage == NOTIFY_IME_OF_CONTENT_CHANGE ||
              aNotification.mMessage == NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED);
-  const IMENotification requestedNotification =
+  IMENotification requestedNotification =
       aNotification.GetRequestedNotification(
           aWidget.IMENotificationRequestsRef());
   if (requestedNotification.mMessage == NOTIFY_IME_OF_NOTHING) {
@@ -1891,12 +1903,23 @@ void ContentCacheInParent::MaybeNotifyIME(
   }
 
   if (!PendingEventsNeedingAck()) {
+    ClearChangedFlags();
     IMEStateManager::NotifyIME(requestedNotification, &aWidget,
                                &mBrowserParent);
     return;
   }
 
   if (requestedNotification.mMessage == NOTIFY_IME_OF_CONTENT_CHANGE) {
+    // If the layout is not actually changed, we should not notify IME of the
+    // layout change.
+    if (requestedNotification.mMessage == NOTIFY_IME_OF_CONTENT_CHANGE &&
+        !mLayout.Changed() && aNotification.mLayoutChanged) {
+      requestedNotification.mLayoutChanged = false;
+      if (requestedNotification.mTextChangeData.isNothing() &&
+          requestedNotification.mSelectionChangeData.isNothing()) {
+        return;
+      }
+    }
     mPendingContentChange.MergeWith(requestedNotification);
   } else {
     mPendingCompositionUpdate.MergeWith(requestedNotification);
@@ -1926,6 +1949,7 @@ void ContentCacheInParent::FlushPendingNotifications(nsIWidget* aWidget) {
     IMENotification notification(mPendingContentChange);
     if (!widget->Destroyed()) {
       mPendingContentChange.Clear();
+      ClearChangedFlags();
       IMEStateManager::NotifyIME(notification, widget, &mBrowserParent);
     }
   }
