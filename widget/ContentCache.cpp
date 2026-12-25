@@ -762,7 +762,9 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
       // FYI: We don't manage mTextChanged in ContentCacheInParent.
     }
     mSelection = aOther.mSelection;
-    mLayout = aOther.mLayout;
+    if (aOther.mLayout.Changed()) {
+      mLayout = aOther.mLayout;
+    }
   }
 
   // Only when there is one composition, the TextComposition instance in this
