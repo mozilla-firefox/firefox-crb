@@ -1443,15 +1443,27 @@ Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
 Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
     const LayoutDeviceIntPoint& aPoint,
     const QueryContentOptions& aOptions) const {
-  if (NS_WARN_IF(!mWidget)) [[unlikely]] {
+  return QueryCharacterAtPoint(mWidget, aPoint, aOptions);
+}
+
+Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
+    nsIWidget* aFocusedWidget, const LayoutDeviceIntPoint& aPoint) const {
+  return QueryCharacterAtPoint(aFocusedWidget, aPoint, QueryContentOptions());
+}
+
+Maybe<QueryContentResult> TextEventDispatcher::QueryCharacterAtPoint(
+    nsIWidget* aFocusedWidget, const LayoutDeviceIntPoint& aPoint,
+    const QueryContentOptions& aOptions) const {
+  if (NS_WARN_IF(!aFocusedWidget)) [[unlikely]] {
     return Nothing{};
   }
-  WidgetQueryContentEvent queryEvent(true, eQueryCharacterAtPoint, mWidget);
+  WidgetQueryContentEvent queryEvent(true, eQueryCharacterAtPoint,
+                                     aFocusedWidget);
   queryEvent.mRefPoint = aPoint;
   queryEvent.Init(aOptions);
-  // FYI: mWidget is grabbed by queryEvent so that it's safe to call
+  // FYI: aFocusedWidget is grabbed by queryEvent so that it's safe to call
   // DispatchEvent without a local strong pointer.
-  mWidget->DispatchEvent(&queryEvent);
+  aFocusedWidget->DispatchEvent(&queryEvent);
   if (queryEvent.Failed()) [[unlikely]] {
     return Nothing{};
   }

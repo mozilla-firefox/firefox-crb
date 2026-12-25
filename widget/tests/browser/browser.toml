@@ -27,6 +27,8 @@ skip-if = [
 
 ["browser_test_ContentCache.js"]
 
+["browser_test_ContentCacheViaTextEventDispatcher.js"]
+
 ["browser_test_InputContextURI.js"]
 
 ["browser_test_clipboard_contextmenu.js"]

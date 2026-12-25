@@ -3097,6 +3097,14 @@ function synthesizeCompositionChange(aEvent, aWindow = window, aCallback) {
   }
 }
 
+function _isPlainObject(aMaybeObject) {
+  return (
+    aMaybeObject !== null &&
+    typeof aMaybeObject === "object" &&
+    Object.getPrototypeOf(aMaybeObject) === Object.prototype
+  );
+}
+
 // Must be synchronized with nsIDOMWindowUtils.
 const QUERY_CONTENT_FLAG_SELECTION_NORMAL = 0x0000;
 const QUERY_CONTENT_FLAG_SELECTION_SPELLCHECK = 0x0002;
@@ -3110,6 +3118,7 @@ const QUERY_CONTENT_FLAG_SELECTION_URLSECONDARY = 0x0100;
 const QUERY_CONTENT_FLAG_SELECTION_URLSTRIKEOUT = 0x0200;
 
 const QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT = 0x0400;
+const QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER = 0x0800;
 
 const SELECTION_SET_FLAG_REVERSE = 0x0002;
 
@@ -3120,20 +3129,44 @@ const SELECTION_SET_FLAG_REVERSE = 0x0002;
  *                 selection root.
  * @param aLength  The length of getting text.  If the length is too long,
  *                 the extra length is ignored.
- * @param aIsRelative   Optional (If true, aOffset is relative to start of
- *                      composition if there is, or start of selection.)
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If relativeOffsetToInsertionPoint is true, aOffset is
+ *                 interpreted as an offset relative to the start of the
+ *                 selection or composition.
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQueryTextContent(aOffset, aLength, aIsRelative, aWindow) {
+function synthesizeQueryTextContent(
+  aOffset,
+  aLength,
+  aOptions = {},
+  aWindow = window
+) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    relativeOffsetToInsertionPoint: false,
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
   var utils = _getDOMWindowUtils(aWindow);
   if (!utils) {
     return null;
   }
   let flags = 0;
-  if (aIsRelative === true) {
+  if (options.relativeOffsetToInsertionPoint) {
     flags |= QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT;
+  }
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
   }
   return utils.sendQueryContentEvent(
     utils.QUERY_TEXT_CONTENT,
@@ -3148,18 +3181,32 @@ function synthesizeQueryTextContent(aOffset, aLength, aIsRelative, aWindow) {
 /**
  * Synthesize a query selected text event.
  *
- * @param aSelectionType    Optional, one of QUERY_CONTENT_FLAG_SELECTION_*.
- *                          If null, QUERY_CONTENT_FLAG_SELECTION_NORMAL will
- *                          be used.
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 selectionType must be one of QUERY_CONTENT_FLAG_SELECTION_*.
+ *                 This is default to QUERY_CONTENT_FLAG_SELECTION_NORMAL.
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQuerySelectedText(aSelectionType, aWindow) {
+function synthesizeQuerySelectedText(aOptions = {}, aWindow = window) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    selectionType: QUERY_CONTENT_FLAG_SELECTION_NORMAL,
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
   var utils = _getDOMWindowUtils(aWindow);
-  let flags = 0;
-  if (aSelectionType) {
-    flags |= aSelectionType;
+  let flags = options.selectionType;
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
   }
 
   return utils.sendQueryContentEvent(
@@ -3177,16 +3224,48 @@ function synthesizeQuerySelectedText(aSelectionType, aWindow) {
  *
  * @param aOffset  The caret offset.  0 means left side of the first character
  *                 in the selection root.
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If relativeOffsetToInsertionPoint is true, aOffset is
+ *                 interpreted as an offset relative to the start of the
+ *                 selection or composition.
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQueryCaretRect(aOffset, aWindow) {
+function synthesizeQueryCaretRect(aOffset, aOptions = {}, aWindow = window) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    relativeOffsetToInsertionPoint: false,
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
+  let flags = 0;
+  if (options.relativeOffsetToInsertionPoint) {
+    flags |= QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT;
+  }
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
+  }
   var utils = _getDOMWindowUtils(aWindow);
   if (!utils) {
     return null;
   }
-  return utils.sendQueryContentEvent(utils.QUERY_CARET_RECT, aOffset, 0, 0, 0);
+  return utils.sendQueryContentEvent(
+    utils.QUERY_CARET_RECT,
+    aOffset,
+    0,
+    0,
+    0,
+    flags
+  );
 }
 
 /**
@@ -3198,7 +3277,7 @@ function synthesizeQueryCaretRect(aOffset, aWindow) {
  *                 the extra length is ignored.
  * @param aReverse If true, the selection is from |aOffset + aLength| to
  *                 |aOffset|.  Otherwise, from |aOffset| to |aOffset + aLength|.
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aWindow  [optional default to current window.
  * @param aFlags   Additional eSetSelection event flags.
  * @return         True, if succeeded.  Otherwise false.
  */
@@ -3230,22 +3309,41 @@ async function synthesizeSelectionSet(
  *                 selection root.
  * @param aLength  The length of the text.  If the length is too long,
  *                 the extra length is ignored.
- * @param aIsRelative   Optional (If true, aOffset is relative to start of
- *                      composition if there is, or start of selection.)
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If relativeOffsetToInsertionPoint is true, aOffset is
+ *                 interpreted as an offset relative to the start of the
+ *                 selection or composition.
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQueryTextRect(aOffset, aLength, aIsRelative, aWindow) {
-  if (aIsRelative !== undefined && typeof aIsRelative !== "boolean") {
-    throw new Error(
-      "Maybe, you set Window object to the 3rd argument, but it should be a boolean value"
-    );
+function synthesizeQueryTextRect(
+  aOffset,
+  aLength,
+  aOptions = {},
+  aWindow = window
+) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
   }
+  const options = {
+    relativeOffsetToInsertionPoint: false,
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
   var utils = _getDOMWindowUtils(aWindow);
   let flags = 0;
-  if (aIsRelative === true) {
+  if (options.relativeOffsetToInsertionPoint) {
     flags |= QUERY_CONTENT_FLAG_OFFSET_RELATIVE_TO_INSERTION_POINT;
+  }
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
   }
   return utils.sendQueryContentEvent(
     utils.QUERY_TEXT_RECT,
@@ -3264,49 +3362,117 @@ function synthesizeQueryTextRect(aOffset, aLength, aIsRelative, aWindow) {
  *                 selection root.
  * @param aLength  The length of the text.  If the length is too long,
  *                 the extra length is ignored.
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQueryTextRectArray(aOffset, aLength, aWindow) {
+function synthesizeQueryTextRectArray(
+  aOffset,
+  aLength,
+  aOptions = {},
+  aWindow = window
+) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
+  let flags = 0;
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
+  }
   var utils = _getDOMWindowUtils(aWindow);
   return utils.sendQueryContentEvent(
     utils.QUERY_TEXT_RECT_ARRAY,
     aOffset,
     aLength,
     0,
-    0
+    0,
+    flags
   );
 }
 
 /**
  * Synthesize a query editor rect event.
  *
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeQueryEditorRect(aWindow) {
+function synthesizeQueryEditorRect(aOptions = {}, aWindow = window) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
+  let flags = 0;
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
+  }
   var utils = _getDOMWindowUtils(aWindow);
-  return utils.sendQueryContentEvent(utils.QUERY_EDITOR_RECT, 0, 0, 0, 0);
+  return utils.sendQueryContentEvent(
+    utils.QUERY_EDITOR_RECT,
+    0,
+    0,
+    0,
+    0,
+    flags
+  );
 }
 
 /**
  * Synthesize a character at point event.
  *
  * @param aX, aY   The offset in the client area of the DOM window.
- * @param aWindow  Optional (If null, current |window| will be used)
+ * @param aOptions [optional]
+ *                 If dispatchQueryContentEventDirectly is true, this always
+ *                 synthesizes the internal query event. Otherwise, it may use
+ *                 the ContentCache in TextEventDispatcher if available. The
+ *                 latter behavior is preferable when testing actual behavior.
+ *                 Setting this option to true is intended for unit tests of
+ *                 query content event dispatching.
+ * @param aWindow  [optional default to current window.
  * @return         An nsIQueryContentEventResult object.  If this failed,
  *                 the result might be null.
  */
-function synthesizeCharAtPoint(aX, aY, aWindow) {
+function synthesizeQueryCharAtPoint(aX, aY, aOptions = {}, aWindow = window) {
+  if (!_isPlainObject(aOptions)) {
+    throw new Error("aOptions must be a plain object");
+  }
+  const options = {
+    dispatchQueryContentEventDirectly: false,
+    ...aOptions,
+  };
+  let flags = 0;
+  if (!options.dispatchQueryContentEventDirectly) {
+    flags |= QUERY_CONTENT_FLAG_QUERY_USE_TEXT_EVENT_DISPATCHER;
+  }
   var utils = _getDOMWindowUtils(aWindow);
   return utils.sendQueryContentEvent(
     utils.QUERY_CHARACTER_AT_POINT,
     0,
     0,
     aX,
-    aY
+    aY,
+    flags
   );
 }
 
