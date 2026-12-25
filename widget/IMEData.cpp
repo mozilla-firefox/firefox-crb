@@ -229,6 +229,19 @@ template std::string format_as(const StartAndEndOffsets<uint32_t>&);
 template std::string format_as(const StartAndEndOffsets<LONG>&);
 #endif
 
+template <typename IntType>
+std::string format_as(
+    const AnchorAndFocusOffsets<IntType>& aAnchorAndFocusOffsets) {
+  return aAnchorAndFocusOffsets.Collapsed()
+             ? fmt::format("{{ mAnchorOffset=mFocusOffset={} }}",
+                           aAnchorAndFocusOffsets.mAnchorOffset)
+             : fmt::format("{{ mAnchorOffset={}, mFocusOffset={} }}",
+                           aAnchorAndFocusOffsets.mAnchorOffset,
+                           aAnchorAndFocusOffsets.mFocusOffset);
+}
+
+template std::string format_as(const AnchorAndFocusOffsets<uint32_t>&);
+
 namespace widget {
 
 std::ostream& operator<<(std::ostream& aStream, const IMEEnabled& aEnabled) {
