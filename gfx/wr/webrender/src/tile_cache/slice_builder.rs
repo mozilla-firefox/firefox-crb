@@ -484,7 +484,7 @@ fn find_scroll_root(
 /// Returns true if every non-zero corner radius has the same value. Native
 /// compositors such as CoreAnimation can only apply a single corner radius,
 /// selecting which corners it applies to.
-fn has_single_corner_radius(radius: &BorderRadius) -> bool {
+pub(super) fn has_single_corner_radius(radius: &BorderRadius) -> bool {
     let mut single = None;
     for corner in [radius.top_left, radius.top_right, radius.bottom_left, radius.bottom_right] {
         if corner.width > 0.0 || corner.height > 0.0 {

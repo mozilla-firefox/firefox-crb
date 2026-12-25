@@ -1075,7 +1075,7 @@ impl CompositeState {
                 resource_cache,
                 gpu_buffer,
                 deferred_resolves,
-                tile_cache.compositor_clip,
+                underlay.compositor_clip_index.or(tile_cache.compositor_clip),
             );
         }
 
