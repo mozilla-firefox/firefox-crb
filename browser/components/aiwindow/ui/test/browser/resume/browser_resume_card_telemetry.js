@@ -112,7 +112,7 @@ describe("Resume card telemetry", () => {
     useTelemetry();
 
     afterEach(async () => {
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => fetchWithHistory.calledOnce,
         "Wait for the resume flow to finish before the next test"
       );

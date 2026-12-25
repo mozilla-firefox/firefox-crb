@@ -82,7 +82,7 @@ describe("sidebar conversation starter prompts", () => {
       // they are answered switch back to tab 2 where starter prompts should
       // not display
       await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, firstTab);
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => starters.requestCount > requestCountBeforeSwitch,
         "Switching to tab 1 should request starter prompts"
       );
@@ -126,7 +126,7 @@ describe("sidebar conversation starter prompts", () => {
       starters.released = startersReleased;
       const requestCountBeforeNavigation = starters.requestCount;
       await navigateTo("https://example.org", smartWindow.win);
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => starters.requestCount > requestCountBeforeNavigation,
         "Prompts for the new page should be requested"
       );
@@ -187,14 +187,14 @@ describe("sidebar conversation starter prompts", () => {
 
       const requestCountBeforeSwitch = starters.requestCount;
       await BrowserTestUtils.switchTab(smartWindow.win.gBrowser, firstTab);
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => starters.requestCount > requestCountBeforeSwitch,
         "Switching to tab 1 should request starter prompts"
       );
       Assert.ok(aiWindow.isGenerating, "Tab 2's reply is still pending");
 
       respond("Hi");
-      await TestUtils.waitForCondition(
+      await waitForBackgroundWork(
         () => !aiWindow.isGenerating,
         "Tab 2's reply should finish"
       );
@@ -209,7 +209,7 @@ describe("sidebar conversation starter prompts", () => {
 
     afterEach(async () => {
       if (aiWindow) {
-        await TestUtils.waitForCondition(
+        await waitForBackgroundWork(
           () => !aiWindow.isGenerating,
           "Chat generation should finish before closing the window"
         );

@@ -197,7 +197,7 @@ async function mockResponseWithSearchBrowsingHistory(
  */
 async function waitForHistoryTelemetry(metric) {
   let events;
-  await TestUtils.waitForCondition(() => {
+  await waitForBackgroundWork(() => {
     events = Glean.smartWindow[metric].testGetValue();
     return events?.length;
   }, `Wait for ${metric} telemetry event`);

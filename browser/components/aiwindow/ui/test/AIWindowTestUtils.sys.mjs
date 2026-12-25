@@ -15,10 +15,13 @@ import { BrowserTestUtils } from "resource://testing-common/BrowserTestUtils.sys
 import { sinon } from "resource://testing-common/Sinon.sys.mjs";
 import { MLTestUtils } from "resource://testing-common/MLTestUtils.sys.mjs";
 
+import { AITabStore } from "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs";
 import { AIWindow } from "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs";
 import { AIWindowUI } from "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs";
 import { MESSAGE_ROLE } from "moz-src:///browser/components/aiwindow/ui/modules/ChatEnums.sys.mjs";
+import { ChatStore } from "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs";
 import { TestUtils } from "resource://testing-common/TestUtils.sys.mjs";
+import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { Chat } from "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs";
 import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs";
@@ -85,6 +88,19 @@ export async function newChatConversation() {
 
 const testContext = {};
 
+// Longer than a slow headless page extraction and the chat saves around it.
+const REQUEST_TIMEOUT_MS = 30000;
+
+// The harness stops a test that printed nothing for half its time limit. Logging
+// the state sooner than that explains the hang, and gives waits of up to 30
+// seconds the time to report theirs.
+const STUCK_SHARE_OF_LIMIT = 0.4;
+
+/** @type {Set<MockEngineManager>} The managers whose mocks are installed. */
+const gMockEngineManagers = new Set();
+/** @type {Set<MockSearchManager>} */
+const gMockSearchManagers = new Set();
+
 function context() {
   if (!testContext.scope) {
     throw new Error(
@@ -92,6 +108,36 @@ function context() {
     );
   }
   return testContext;
+}
+
+/**
+ * Logs the state once for each task that runs for long enough to be stuck.
+ *
+ * @param {object} scope - The global scope where tests are being run.
+ */
+function watchForStuckTasks(scope) {
+  const stuckAfterMs =
+    Services.prefs.getIntPref("testing.browserTestHarness.timeout", 45) *
+    1000 *
+    STUCK_SHARE_OF_LIMIT;
+  let task = null;
+  let startedAt = 0;
+  let logged = false;
+  let timer = 0;
+  const check = () => {
+    const current = scope.SimpleTest._currentTaskName;
+    if (current != task) {
+      task = current;
+      startedAt = Date.now();
+      logged = false;
+    } else if (task && !logged && Date.now() - startedAt > stuckAfterMs) {
+      logged = true;
+      AIWindowTestUtils.logState();
+    }
+    timer = setTimeout(check, 1000);
+  };
+  check();
+  scope.registerCleanupFunction(() => clearTimeout(timer));
 }
 
 /**
@@ -175,6 +221,10 @@ export class MockEngineManager {
    */
   #chatTurns = new Set();
   #cleanedUp = false;
+  /** @type {string[]} The purposes a test is waiting for a request with. */
+  #awaitedPurposes = [];
+  /** @type {Set<number>} Timers of the waits for a request. */
+  #requestTimers = new Set();
   /** @type {sinon.SinonStub} The `openAIEngine._createEngine` stub. */
   createEngine;
   /** @type {sinon.SinonStub} The `AuthProvider.getToken` stub. */
@@ -190,6 +240,7 @@ export class MockEngineManager {
    * Install the mocks.
    */
   constructor() {
+    gMockEngineManagers.add(this);
     const fetchWithHistory = this.#sandbox
       .stub(Chat, "fetchWithHistory")
       .callsFake(options => {
@@ -285,6 +336,58 @@ export class MockEngineManager {
   }
 
   /**
+   * @param {ModelFeature} purpose
+   * @param {number} [timeout]
+   * @returns {Promise<MockLLMEngine>} The engine, once it has a pending request.
+   */
+  async #waitForRequest(purpose, timeout = REQUEST_TIMEOUT_MS) {
+    this.#awaitedPurposes.push(purpose);
+    let timer = null;
+    try {
+      const engine = await this.#waitForEngine(purpose);
+      if (engine.runRequests.size) {
+        return engine;
+      }
+      const waits = [engine.waitForRunRequest()];
+      if (timeout != Infinity) {
+        const { promise, reject } = Promise.withResolvers();
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `No "${purpose}" request in ${timeout}ms: ${JSON.stringify(this.describeRequests())}`
+              )
+            ),
+          timeout
+        );
+        this.#requestTimers.add(timer);
+        waits.push(promise);
+      }
+      await Promise.race(waits);
+      return engine;
+    } finally {
+      clearTimeout(timer);
+      this.#requestTimers.delete(timer);
+      this.#awaitedPurposes.splice(this.#awaitedPurposes.indexOf(purpose), 1);
+    }
+  }
+
+  /**
+   * @returns {{awaited: string[], unanswered: object}} The purposes a test is
+   *   waiting for a request with, and the number of unanswered requests of each
+   *   purpose.
+   */
+  describeRequests() {
+    const unanswered = {};
+    for (const [purpose, engine] of this.engines) {
+      if (engine.runRequests.size) {
+        unanswered[purpose] = engine.runRequests.size;
+      }
+    }
+    return { awaited: [...this.#awaitedPurposes], unanswered };
+  }
+
+  /**
    * Provide the response for an engine. The engine purpose is the "purpose" provided
    * to the PipelineOptions when creating an engine. The MockedResponse can be
    * a simple string or the actual response values provided by the engine.
@@ -295,12 +398,10 @@ export class MockEngineManager {
    * @returns {void}
    */
   async respondTo({ purpose, response }) {
-    dump(`[MockEngineManager] Getting the engine with purpose "${purpose}"\n`);
-    const engine = await this.#waitForEngine(purpose);
     dump(
       `[MockEngineManager] Waiting for the run request for the engine with purpose "${purpose}"\n`
     );
-    await engine.waitForRunRequest();
+    const engine = await this.#waitForRequest(purpose);
     const [requestId] = engine.getNextRequest();
     if (typeof response === "string") {
       dump(
@@ -325,11 +426,13 @@ export class MockEngineManager {
    *
    * @param {object} options
    * @param {ModelFeature} options.purpose
+   * @param {number} [options.timeout] - Milliseconds to wait once the engine
+   *   exists. Pass Infinity to answer requests in the background, where the next
+   *   one may never come.
    * @returns {Promise<{request: object, respond: (response: MockedResponse) => void, reject: (error: Error) => void}>}
    */
-  async captureRequest({ purpose }) {
-    const engine = await this.#waitForEngine(purpose);
-    await engine.waitForRunRequest();
+  async captureRequest({ purpose, timeout }) {
+    const engine = await this.#waitForRequest(purpose, timeout);
     const [requestId, { request }] = engine.getNextRequest();
     return {
       request,
@@ -395,6 +498,8 @@ export class MockEngineManager {
    */
   cleanupMocks() {
     this.#cleanedUp = true;
+    gMockEngineManagers.delete(this);
+    this.#requestTimers.forEach(clearTimeout);
     const settled = this.#rejectAllRequests();
     this.#sandbox.restore();
     if (!testContext.scope) {
@@ -467,6 +572,7 @@ export class MockSearchManager {
   mock;
 
   constructor() {
+    gMockSearchManagers.add(this);
     this.mock = sinon
       .stub(ExaSearchProvider, "_fetch")
       .callsFake((url, options) => {
@@ -503,7 +609,9 @@ export class MockSearchManager {
   async captureRequest() {
     await TestUtils.waitForCondition(
       () => this.requests.length,
-      "Couldn't find a search endpoint request"
+      "Couldn't find a search endpoint request",
+      100,
+      200
     );
     const pendingRequest = this.requests[0];
     const settle = callback => {
@@ -556,6 +664,7 @@ export class MockSearchManager {
   }
 
   cleanupMocks() {
+    gMockSearchManagers.delete(this);
     this.mock.restore();
   }
 
@@ -728,7 +837,7 @@ export const AIWindowTestUtils = {
       purpose: "title-generation",
       response: "Mock search title",
     });
-    await TestUtils.waitForCondition(
+    await AIWindowTestUtils.waitForBackgroundWork(
       () => aiWindow.conversation.title === "Mock search title",
       "The generated title reaches the conversation"
     );
@@ -871,6 +980,7 @@ export const AIWindowTestUtils = {
     }
     testContext.scope = scope;
     testContext.window = win;
+    watchForStuckTasks(scope);
     scope.registerCleanupFunction(() => {
       delete testContext.scope;
       delete testContext.window;
@@ -1128,41 +1238,166 @@ export const AIWindowTestUtils = {
   },
 
   /**
+   * Waits for something that follows a save or a model request, which can take
+   * over 5 seconds on a worker with a slow disk.
+   *
+   * @param {Function} condition - Returns a truthy value, or a promise of one,
+   *   once done.
+   * @param {string} msg - What is being waited for.
+   * @returns {Promise<any>} The value `condition` returned.
+   */
+  waitForBackgroundWork(condition, msg) {
+    return TestUtils.waitForCondition(condition, msg, 100, 300);
+  },
+
+  /**
+   * Waits for a tool the model called to add its result to the conversation.
+   *
+   * @param {ChatConversation} conversation
+   * @param {object} call - Which call, by either or both.
+   * @param {string} [call.callId]
+   * @param {string} [call.toolName]
+   * @returns {Promise<ChatMessage>} The result's message.
+   */
+  waitForToolResult(conversation, { callId, toolName }) {
+    return AIWindowTestUtils.waitForBackgroundWork(
+      () =>
+        conversation.messages.find(
+          message =>
+            message.role === MESSAGE_ROLE.TOOL &&
+            (!callId || message.content.tool_call_id === callId) &&
+            (!toolName || message.content.name === toolName) &&
+            !message.content.body?.pending
+        ),
+      `Wait for the result of ${toolName ?? callId}`
+    );
+  },
+
+  /**
+   * Waits for a store to hold a conversation in the state a test needs. The end
+   * of a chat turn doesn't prove it, as production doesn't await every save.
+   *
+   * @param {string} conversationId
+   * @param {function(Conversation): any} condition - Returns a truthy value for
+   *   the saved conversation once done.
+   * @param {object} [options]
+   * @param {ChatStore|ConversationStore} [options.store]
+   * @returns {Promise<Conversation>} The saved conversation.
+   */
+  waitForSavedChat(conversationId, condition, { store = ChatStore } = {}) {
+    return AIWindowTestUtils.waitForBackgroundWork(async () => {
+      const saved = await store.findConversationById(conversationId);
+      return saved && condition(saved) && saved;
+    }, "Wait for the chat to be saved");
+  },
+
+  /**
+   * Deletes every stored AI tab page. Unlike destroyDatabase, it leaves the
+   * database open: creating it again can take seconds on a worker with a slow
+   * disk, which the next test's waits would have to cover.
+   */
+  async clearAITabStore() {
+    await AITabStore.ensureDatabase();
+    await AITabStore.connection.execute("DELETE FROM aitab_pages");
+  },
+
+  /**
+   * Logs what each window shows, what has focus and which model and search
+   * requests are pending. The log only prints it when the test fails.
+   */
+  logState() {
+    const { info } = context().scope;
+    const describePage = browser => {
+      const aiWindow = browser && AIWindowUI.findAiWindow(browser);
+      return (
+        aiWindow && {
+          generating: aiWindow.isGenerating,
+          messages: aiWindow.conversation?.messageCount,
+          input: aiWindow.smartbar?.value,
+        }
+      );
+    };
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const focused = [];
+      for (
+        let el = win.document.activeElement;
+        el;
+        el = el.shadowRoot?.activeElement ?? el.contentDocument?.activeElement
+      ) {
+        focused.push(el.id ? `${el.localName}#${el.id}` : el.localName);
+      }
+      info(
+        `State of a window: ${JSON.stringify({
+          url: win.gBrowser?.selectedBrowser.currentURI?.spec,
+          active: Services.focus.activeWindow == win,
+          focused,
+          page: describePage(win.gBrowser?.selectedBrowser),
+          sidebar:
+            AIWindowUI.isSidebarOpen(win) &&
+            describePage(win.document.getElementById(AIWindowUI.BROWSER_ID)),
+        })}`
+      );
+    }
+    info(
+      `State of the mocks: ${JSON.stringify({
+        models: Array.from(gMockEngineManagers, manager =>
+          manager.describeRequests()
+        ),
+        searches: Array.from(gMockSearchManagers, manager =>
+          manager.requests.map(({ request }) => request.options.body)
+        ),
+      })}`
+    );
+  },
+
+  /**
+   * Opens a panel-list in a parent-process page, again if it closes before the
+   * test can use it: a new window that resizes or loses focus hides it, and a
+   * panel-list hidden before it paints never sends "shown".
+   *
+   * @param {Element} panelList - A closed panel-list.
+   * @param {Function} press - Presses the button that opens it.
+   * @returns {Promise<Element>} The panel-list, once shown.
+   */
+  async openPanelList(panelList, press) {
+    const { info } = context().scope;
+    let event;
+    do {
+      const settled = new Promise(resolve => {
+        panelList.addEventListener("shown", resolve, { once: true });
+        panelList.addEventListener("hidden", resolve, { once: true });
+      });
+      if (!panelList.open) {
+        press();
+      }
+      event = await settled;
+      info(`openPanelList: ${event.type}, open: ${panelList.open}`);
+    } while (event.type != "shown" || !panelList.open);
+    return panelList;
+  },
+
+  /**
    * Select an explicit action from the smartbar CTA dropdown menu.
    *
    * @param {object} browser - The browser element
    * @param {string} action - The action to select
    */
   async selectExplicitSmartbarAction(browser, action) {
-    const { SpecialPowers } = context().window;
-    await SpecialPowers.spawn(browser, [action], async actionType => {
-      const aiWindow = content.document.querySelector("ai-window");
-      await ContentTaskUtils.waitForMutationCondition(
-        aiWindow.shadowRoot,
-        { childList: true, subtree: true },
-        () => aiWindow.smartbar
-      );
-      const smartbar = aiWindow.smartbar;
-      const inputCta = smartbar.querySelector("input-cta");
-      const mozButton = inputCta.shadowRoot.querySelector("moz-button");
-
-      await ContentTaskUtils.waitForMutationCondition(
-        mozButton.shadowRoot,
-        { childList: true, subtree: true },
-        () => mozButton.shadowRoot.querySelector("#chevron-button")
-      );
-      const chevronButton =
-        mozButton.shadowRoot.querySelector("#chevron-button");
-      const panelList = inputCta.shadowRoot.querySelector("panel-list");
-      const shownPromise = ContentTaskUtils.waitForEvent(panelList, "shown");
-      chevronButton.click();
-      await shownPromise;
-
-      const actionItem = panelList.querySelector(
-        `panel-item[icon="${actionType}"]`
-      );
-      actionItem.click();
-    });
+    const smartbar = await TestUtils.waitForCondition(
+      () => browser.contentDocument?.querySelector("ai-window")?.smartbar,
+      "Wait for the Smartbar"
+    );
+    const inputCta = smartbar.querySelector("input-cta");
+    const mozButton = inputCta.shadowRoot.querySelector("moz-button");
+    const chevronButton = await TestUtils.waitForCondition(
+      () => mozButton.shadowRoot?.querySelector("#chevron-button"),
+      "Wait for the chevron button"
+    );
+    const panelList = await AIWindowTestUtils.openPanelList(
+      inputCta.shadowRoot.querySelector("panel-list"),
+      () => chevronButton.click()
+    );
+    panelList.querySelector(`panel-item[icon="${action}"]`).click();
   },
 
   /**

@@ -131,7 +131,7 @@ async function requestAddMemory(page, prompt, memorySummary) {
   });
   const followUp = await page.engine.captureRequest({ purpose: "chat" });
   followUp.respond("Done.");
-  await waitForAssistantReply(page.browser);
+  await waitForChatMessage(page.browser, { role: "assistant" });
 
   const toolMessage = conversation.messages.find(
     m => m.role === MESSAGE_ROLE.TOOL && m.content.name === "add_memory"

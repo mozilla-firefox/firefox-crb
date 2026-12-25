@@ -18,10 +18,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
       purpose: "chat",
       response: "Hello from mock.",
     });
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length > 0,
-      "Wait for model_response event"
-    );
+    await waitForModelResponses(1);
 
     const submitEvents = Glean.smartWindow.chatSubmit.testGetValue();
     const requestEvents = Glean.smartWindow.modelRequest.testGetValue();
@@ -166,10 +163,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
       purpose: "chat",
       response: "Response.",
     });
-    await TestUtils.waitForCondition(
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length >= 1,
-      "Wait for conversation A model_response"
-    );
+    await waitForModelResponses(1);
 
     const chatSubmitsA = Glean.smartWindow.chatSubmit.testGetValue();
     const chatIdA = chatSubmitsA[0].extra.chat_id;
@@ -189,11 +183,6 @@ describe("SmartWindowRequestResponseTelemetry", () => {
 
     // -- Conversation B --
     await typeInSmartbar(browser, "conversation B");
-    const responseComplete = BrowserTestUtils.waitForMutationCondition(
-      aiWindowElement.renderRoot,
-      { attributes: true, subtree: true },
-      () => Glean.smartWindow.modelResponse.testGetValue()?.length === 2
-    );
     await submitSmartbar(browser);
     await TestUtils.waitForCondition(
       () => Glean.smartWindow.chatSubmit.testGetValue()?.length >= 2,
@@ -203,7 +192,7 @@ describe("SmartWindowRequestResponseTelemetry", () => {
       purpose: "chat",
       response: "Response.",
     });
-    await responseComplete;
+    await waitForModelResponses(2);
 
     const chatSubmits = Glean.smartWindow.chatSubmit.testGetValue();
     Assert.equal(chatSubmits.length, 2, "Two chat_submit events total");
