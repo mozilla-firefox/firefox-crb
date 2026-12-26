@@ -13,7 +13,7 @@
 pub mod slice_builder;
 
 use api::{AlphaType, BorderRadius, ClipMode, ColorF, ColorU, ColorDepth, DebugFlags, ImageKey, ImageRendering};
-use api::{PropertyBinding, PropertyBindingId, PrimitiveFlags, YuvFormat, YuvRangedColorSpace};
+use api::{ColorRange, PropertyBinding, PropertyBindingId, PrimitiveFlags, YuvFormat, YuvRangedColorSpace};
 use api::units::*;
 use crate::clip::{clamped_radius, ClipNodeId, ClipItemKind, ClipSpaceConversion, ClipChainInstance, ClipStore, intersect_rounded_rects};
 use crate::composite::{CompositorKind, CompositeState, CompositorSurfaceKind, ExternalSurfaceDescriptor};
@@ -32,7 +32,9 @@ use crate::picture::{SurfaceTextureDescriptor, clamp};
 use crate::picture_composite_mode::PictureCompositeMode;
 use crate::picture::{get_relative_scale_offset, PictureInstance};
 use crate::picture::MAX_COMPOSITOR_SURFACES_SIZE;
-use crate::prim_store::{ClipSnap, PrimitiveInstance, PrimitiveKind, PrimitiveScratchBuffer, PictureIndex};
+use crate::prim_store::{
+    ClipSnap, PrimitiveFrameScratch, PrimitiveInstance, PrimitiveKind, PrimitiveScratchBuffer, PictureIndex,
+};
 use crate::print_tree::{PrintTreePrinter, PrintTree};
 use crate::{profiler, render_backend::DlStores};
 use crate::profiler::TransactionProfile;
@@ -265,6 +267,19 @@ enum TileCull {
     Occluded,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TileColorMode {
+    Sdr,
+    ExtendedSrgb,
+    Linear,
+}
+
+impl TileColorMode {
+    fn uses_fp16(self) -> bool {
+        self != Self::Sdr
+    }
+}
+
 /// Information about a cached tile.
 pub struct Tile {
     /// The grid position of this tile within the picture cache
@@ -275,6 +290,7 @@ pub struct Tile {
     pub device_valid_rect: DeviceRect,
     /// Handle to the backing surface for this tile.
     pub surface: Option<TileSurface>,
+    color_mode: TileColorMode,
     /// If true, this tile intersects with the currently visible screen
     /// rect, and will be drawn.
     pub is_visible: bool,
@@ -304,6 +320,7 @@ impl Tile {
             device_tile_rect: DeviceRect::zero(),
             device_valid_rect: DeviceRect::zero(),
             surface: None,
+            color_mode: TileColorMode::Sdr,
             is_visible: false,
             is_occluded: false,
             id,
@@ -914,6 +931,8 @@ pub struct TileCacheInstance {
     /// The remaining number of YuvImage prims we will see this frame. Ordinary
     /// Image prims wait for these to be considered; DRM Image prims do not.
     pub yuv_images_remaining: usize,
+    /// Potential HDR blits, in this slice's space, collected during visibility.
+    hdr_video_coverage: FastHashMap<u32, PictureRect>,
     /// Per-YUV-primitive stability state retained across frames.
     yuv_surface_stability: FastHashMap<crate::intern::ItemUid, YuvSurfaceStability>,
     /// Persistent cache for computing and storing raster-space primitive corners.
@@ -1035,6 +1054,7 @@ impl TileCacheInstance {
             overlay_region: PictureRect::zero(),
             yuv_images_count: params.yuv_image_surface_count,
             yuv_images_remaining: 0,
+            hdr_video_coverage: FastHashMap::default(),
             yuv_surface_stability: FastHashMap::default(),
             corners_cache: CornersCache::new(),
             backdrop_capture_keys: FastHashMap::default(),
@@ -1142,6 +1162,100 @@ impl TileCacheInstance {
                 if let Some(reason) = reason {
                     tile.invalidate(None, reason);
                 }
+            }
+        }
+    }
+
+    /// Called after promotion and tile culling. Traverse the draw lists so
+    /// children of a culled picture don't select the HDR path.
+    pub fn has_visible_hdr_blit(
+        &self,
+        root: PictureIndex,
+        frame: &PrimitiveFrameScratch,
+        instances: &[PrimitiveInstance],
+    ) -> bool {
+        if self.hdr_video_coverage.is_empty() {
+            return false;
+        }
+
+        // A rasterized child picture is sampled into a single sub-slice of
+        // its parent. All draws within it inherit that destination.
+        let mut pictures = vec![(root, None)];
+        while let Some((picture, target)) = pictures.pop() {
+            for position in frame.picture_draw_range(picture) {
+                let index = frame.picture_draw(position);
+                let draw = frame.draw(index);
+                let sub_slice_index = match draw.state {
+                    DrawState::Visible { sub_slice_index, .. } => sub_slice_index,
+                    DrawState::PassThrough => {
+                        if let PrimitiveKind::Picture { pic_index, .. } =
+                            instances[draw.prim_instance_index.0 as usize].kind
+                        {
+                            pictures.push((pic_index, target));
+                        }
+                        continue;
+                    }
+                    DrawState::Culled | DrawState::Unset => continue,
+                };
+
+                if let PrimitiveKind::Picture { pic_index, .. } =
+                    instances[draw.prim_instance_index.0 as usize].kind
+                {
+                    pictures.push((pic_index, target.or(Some((
+                        sub_slice_index, draw.clip_chain.pic_coverage_rect,
+                    )))));
+                    continue;
+                }
+                if draw.compositor_surface_kind != CompositorSurfaceKind::Blit {
+                    continue;
+                }
+                let Some(&coverage) = self.hdr_video_coverage.get(&index.0) else {
+                    continue;
+                };
+                let (sub_slice_index, coverage) = match target {
+                    Some((index, clip)) => match coverage.intersection(&clip) {
+                        Some(rect) => (index, rect),
+                        None => continue,
+                    },
+                    None => (sub_slice_index, coverage),
+                };
+                let tiles = &self.sub_slices[sub_slice_index.as_usize()].tiles;
+                let (min, max) = self.get_tile_coords_for_rect(&coverage);
+                for y in min.y..max.y {
+                    for x in min.x..max.x {
+                        if tiles.get(&TileOffset::new(x, y)).is_some_and(|tile| {
+                            tile.is_visible &&
+                            matches!(tile.surface, Some(TileSurface::Texture { .. })) &&
+                            tile.cached_surface.current_descriptor.local_valid_rect.intersects(&coverage)
+                        }) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub fn update_tile_color_mode(&mut self, mode: TileColorMode, composite_state: &mut CompositeState) {
+        for sub_slice in &mut self.sub_slices {
+            for tile in sub_slice.tiles.values_mut() {
+                if !tile.is_visible || tile.color_mode == mode {
+                    continue;
+                }
+                let Some(TileSurface::Texture {
+                    descriptor: SurfaceTextureDescriptor::TextureCache { ref mut handle },
+                }) = tile.surface else {
+                    continue;
+                };
+                if tile.color_mode.uses_fp16() != mode.uses_fp16() {
+                    // The old allocation is left to the normal texture expiry
+                    // path. The dirty tile gets a backing texture of the new format.
+                    *handle = None;
+                }
+                tile.color_mode = mode;
+                tile.invalidate(None, InvalidationReason::ColorEncodingChanged);
+                composite_state.dirty_rects_are_valid = false;
             }
         }
     }
@@ -1351,6 +1465,7 @@ impl TileCacheInstance {
         self.local_rect = pic_rect;
         self.local_clip_rect = PictureRect::max_rect();
         self.deferred_dirty_tests.clear();
+        self.hdr_video_coverage.clear();
         self.mix_blend_pic_rects.clear();
         self.underlays.clear();
         self.overlay_region = PictureRect::zero();
@@ -1957,6 +2072,8 @@ impl TileCacheInstance {
                 color_space,
                 format,
                 channel_bit_depth: color_depth.bit_depth(),
+                is_hdr10: frame_context.config.hdr10_video_compositing &&
+                    flags.contains(PrimitiveFlags::HDR10_VIDEO),
             },
             api_keys,
             resource_cache,
@@ -2113,6 +2230,17 @@ impl TileCacheInstance {
         } else {
             None
         };
+
+        if matches!(dependency, ExternalSurfaceDependency::Yuv { is_hdr10: true, .. }) {
+            if external_image_id.is_none() || !composite_state.compositor_kind.allows_external_layers() {
+                return Err(Hdr10NeedsExternalLayer);
+            }
+            let local_rect: PictureRect = local_prim_rect.size().cast_unit().into();
+            let device_rect: DeviceRect = raster_to_device.map_rect(&local_rect);
+            if device_rect.round().try_cast::<i16>().is_none() {
+                return Err(SizeTooLarge);
+            }
+        }
 
         let compositor_transform_index = composite_state.register_transform(
             local_to_raster,
@@ -2680,6 +2808,8 @@ impl TileCacheInstance {
                 let prim_data = &dl_stores.yuv_images[handle];
 
                 let mut promotion_result: Result<CompositorSurfaceKind, SurfacePromotionFailure> = Ok(CompositorSurfaceKind::Blit);
+                let composite_hdr10 = frame_context.config.hdr10_video_compositing &&
+                    prim_data.common.flags.contains(PrimitiveFlags::HDR10_VIDEO);
                 if prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) {
                     // Note if this is one of the YuvImages we were considering for
                     // surface promotion. We only care for primitives that were added
@@ -2694,14 +2824,15 @@ impl TileCacheInstance {
                         key != ImageKey::DUMMY && resource_cache.get_image_properties(key)
                             .map_or(false, |properties| properties.descriptor.is_drm_source())
                     });
+                    let high_bit_depth = prim_data.kind.color_depth != ColorDepth::Color8;
+                    // HDR10 that WebRender can composite must pass the regular
+                    // stacking and effect checks, even when it can promote immediately.
                     let force_external_composition =
-                        prim_data.kind.color_depth != ColorDepth::Color8 || is_drm_source;
+                        is_drm_source || (high_bit_depth && !composite_hdr10);
 
-                    // HDR and DRM video should be promoted immediately rather than
-                    // spending the stability delay composited into content tiles.
                     let apply_stability_delay =
                         frame_context.config.enable_yuv_overlay_stability &&
-                        !force_external_composition;
+                        !high_bit_depth && !is_drm_source;
                     let allow_promotion = !apply_stability_delay || {
                         let stability = self.yuv_surface_stability
                             .entry(prim_uid)
@@ -2725,7 +2856,14 @@ impl TileCacheInstance {
                     let has_snapshot_plane = prim_data.kind.yuv_key.iter()
                         .any(|&key| resource_cache.is_snapshot_image(key));
 
-                    if has_snapshot_plane {
+                    // The D3D11 video processor takes studio-range PQ. Apply
+                    // this gate only when WebRender can decode PQ itself.
+                    if composite_hdr10 &&
+                        (!frame_context.config.supports_dcomp_hdr10_video ||
+                         prim_data.kind.color_range != ColorRange::Limited)
+                    {
+                        promotion_result = Err(Hdr10NeedsExternalLayer);
+                    } else if has_snapshot_plane {
                         promotion_result = Err(YuvImageSnapshotPlane);
                     } else if !allow_promotion {
                         promotion_result = Err(YuvImageNotStable);
@@ -2733,11 +2871,6 @@ impl TileCacheInstance {
                         // Prefer an overlay when its clipping, transform, and stacking
                         // requirements are met. Otherwise try an underlay, which can use
                         // a cutout in the content tiles to support masked video.
-                        // HDR and DRM video bypass selected promotion restrictions to
-                        // preserve external composition: HDR needs it for correct colors,
-                        // and DRM video should avoid being drawn into content tiles.
-                        // If neither attempt succeeds, draw the video with a blit into
-                        // content tiles, which may lose HDR color fidelity.
                         let promotion_attempts =
                             [CompositorSurfaceKind::Overlay, CompositorSurfaceKind::Underlay];
                         for kind in promotion_attempts {
@@ -2757,8 +2890,7 @@ impl TileCacheInstance {
                             if promotion_result.is_ok() {
                                 break;
                             }
-                            // Allow HDR and DRM video to use an overlay even when
-                            // the slice is atomic.
+                            // Keep forced external video on its legacy promotion path.
                             if let Err(SliceAtomic) = promotion_result {
                                 if force_external_composition {
                                     // Let's promote with the attempted kind.
@@ -2816,14 +2948,18 @@ impl TileCacheInstance {
                 // Store on the YUV primitive instance whether this is a promoted surface.
                 // This is used by the batching code to determine whether to draw the
                 // image to the content tiles, or just a transparent z-write.
-                    if let Ok(kind) = promotion_result {
+                if let Ok(kind) = promotion_result {
                     scratch.frame.draw_mut(draw_index).compositor_surface_kind = kind;
                     if kind == CompositorSurfaceKind::Overlay {
                         profile.inc(profiler::COMPOSITOR_SURFACE_OVERLAYS);
                         return DrawState::Culled;
                     }
 
-                    profile.inc(profiler::COMPOSITOR_SURFACE_UNDERLAYS);
+                    if kind == CompositorSurfaceKind::Underlay {
+                        profile.inc(profiler::COMPOSITOR_SURFACE_UNDERLAYS);
+                    } else if composite_hdr10 {
+                        profile.inc(profiler::COMPOSITOR_SURFACE_BLITS);
+                    }
                 } else {
                     // In Err case, we handle as a blit, and proceed.
                     self.report_promotion_failure(promotion_result, pic_coverage_rect, false);
@@ -2831,6 +2967,14 @@ impl TileCacheInstance {
                     if prim_data.common.flags.contains(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE) {
                         profile.inc(profiler::COMPOSITOR_SURFACE_BLITS);
                     }
+                }
+
+                if composite_hdr10 &&
+                    prim_data.kind.yuv_key[..prim_data.kind.format.get_plane_num()]
+                        .iter().all(|key| resource_cache.get_image_properties(*key).is_some()) &&
+                    crate::prepare::yuv_planes_sampler_kind(&prim_data.kind, resource_cache).is_some()
+                {
+                    self.hdr_video_coverage.insert(draw_index.0, pic_coverage_rect);
                 }
 
                 // Underlay with SliceFlags::IS_ATOMIC adds extra invalidation.
@@ -3289,16 +3433,14 @@ impl TileCacheInstance {
         });
 
         if !self.underlays.is_empty() && (!self.deferred_dirty_tests.is_empty() || !self.mix_blend_pic_rects.is_empty()) {
-            // True only for YUV surfaces with 8-bit channels and no DRM source
-            // flag on any valid plane. "non" applies only to DRM: RGB surfaces,
-            // higher-bit-depth YUV surfaces, and DRM YUV surfaces return false.
-            let is_non_drm_yuv_8bit = |desc: &ExternalSurfaceDescriptor| {
+            let can_blit_yuv = |desc: &ExternalSurfaceDescriptor| {
                 match desc.dependency {
                     ExternalSurfaceDependency::Yuv {
-                        channel_bit_depth: 8,
+                        channel_bit_depth,
+                        is_hdr10,
                         image_dependencies,
                         ..
-                    } => !image_dependencies.iter().any(|dep| {
+                    } if channel_bit_depth == 8 || is_hdr10 => !image_dependencies.iter().any(|dep| {
                         dep.key != ImageKey::DUMMY && resource_cache
                             .get_image_properties(dep.key)
                             .map_or(false, |properties| properties.descriptor.is_drm_source())
@@ -3319,19 +3461,13 @@ impl TileCacheInstance {
                     .any(|rect| rect.intersects(&desc.local_rect))
             };
 
-            // An underlay has already been chosen because overlay promotion failed.
-            // Draw non-DRM 8-bit YUV video into content tiles with a blit when it
-            // intersects a backdrop filter or mix-blend-mode, so those effects can
-            // sample the video. Otherwise keep the underlay.
-            // Keep DRM and higher-bit-depth YUV video as underlays even when they
-            // intersect these effects: DRM video should remain externally composited,
-            // and blitting HDR video into 8-bit content tiles can produce incorrect
-            // colors. RGB surfaces are not changed by this YUV-specific check.
+            // Blit supported YUV video into content tiles where backdrop filters
+            // and mix-blend-mode need to sample it.
             let (underlays, cancel_underlays): (Vec<_>, Vec<_>) =
                 self.underlays
                     .iter()
                     .partition(|desc| {
-                        !is_non_drm_yuv_8bit(desc) ||
+                        !can_blit_yuv(desc) ||
                         (!intersects_with_dirty_tests(desc) && !intersects_with_mix_blend(desc))
                     });
 
@@ -3621,6 +3757,7 @@ enum SurfacePromotionFailure {
     ImageWaitingOnYuvImage,
     YuvImageNotStable,
     YuvImageSnapshotPlane,
+    Hdr10NeedsExternalLayer,
     NotPremultipliedAlpha,
     OverlaySurfaceLimit,
     OverlayNeedsMask,
@@ -3644,6 +3781,7 @@ impl Display for SurfacePromotionFailure {
                 SurfacePromotionFailure::ImageWaitingOnYuvImage => "Image prim waiting for all YuvImage prims to be considered for promotion",
                 SurfacePromotionFailure::YuvImageNotStable => "YuvImage has not remained spatially stable long enough for surface promotion",
                 SurfacePromotionFailure::YuvImageSnapshotPlane => "YuvImage has a snapshot plane",
+                SurfacePromotionFailure::Hdr10NeedsExternalLayer => "HDR10 requires a DirectComposition video layer",
                 SurfacePromotionFailure::NotPremultipliedAlpha => "does not use premultiplied alpha",
                 SurfacePromotionFailure::OverlaySurfaceLimit => "hit the overlay surface limit",
                 SurfacePromotionFailure::OverlayNeedsMask => "overlay not allowed for prim with mask",

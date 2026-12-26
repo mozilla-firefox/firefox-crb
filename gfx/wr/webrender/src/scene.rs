@@ -337,6 +337,9 @@ pub struct BackdropChain {
 
 /// WebRender's internal representation of the scene.
 pub struct BuiltScene {
+    /// Scene-level gates. Visibility and promotion determine the frame's mode.
+    pub has_hdr10_video: bool,
+    pub supports_linear_hdr: bool,
     pub has_root_pipeline: bool,
     pub pipeline_epochs: FastHashMap<PipelineId, Epoch>,
     pub output_rect: DeviceIntRect,
@@ -369,6 +372,8 @@ pub struct BuiltScene {
 impl BuiltScene {
     pub fn empty() -> Self {
         BuiltScene {
+            has_hdr10_video: false,
+            supports_linear_hdr: false,
             has_root_pipeline: false,
             pipeline_epochs: FastHashMap::default(),
             output_rect: DeviceIntRect::zero(),
@@ -409,6 +414,10 @@ impl BuiltScene {
                 max_shared_surface_size: 2048,
                 enable_dithering: false,
                 enable_yuv_overlay_stability: false,
+                hdr10_video_compositing: false,
+                supports_dcomp_hdr10_video: false,
+                sdr_white_nits: 80.0,
+                tone_map_hdr: false,
             },
         }
     }

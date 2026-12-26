@@ -63,7 +63,7 @@ use api::debugger::{ShaderDiagnostic, ShaderFileInfo, ShaderListReply, ShaderRel
 #[cfg(feature = "debugger")]
 use api::debugger::{ShaderSourceReply, ShaderStage, ShaderVariantInfo};
 use crate::debug_colors;
-use crate::device::{DepthFunction, Device, DrawTarget, ExternalTexture, GpuFrameId, GraphicsApiInfo, UploadBufferPool};
+use crate::device::{ColorTransform, DepthFunction, Device, DrawTarget, ExternalTexture, GpuFrameId, GraphicsApiInfo, UploadBufferPool};
 use crate::device::{LoadOp, ReadTarget, RenderPassDescriptor, ShaderError, StoreOp, Texture, TextureFilter, TextureFlags, TextureSlot, Texel};
 use crate::device::query::{GpuSampler, GpuTimer};
 use crate::debug_item::DebugItem;
@@ -616,11 +616,14 @@ impl BlendMode {
         mode: MixBlendMode,
         advanced_blend: bool,
         coherent: bool,
+        extended_targets: bool,
     ) -> Option<BlendMode> {
         // If we emulate a mix-blend-mode via simple or dual-source blending,
         // care must be taken to output alpha As + Ad*(1-As) regardless of what
         // the RGB output is to comply with the mix-blend-mode spec.
         Some(match mode {
+            // Float targets don't clamp the sum, so it has to be done in a shader.
+            MixBlendMode::PlusLighter if extended_targets => return None,
             // If we have coherent advanced blend, just use that.
             _ if advanced_blend && coherent => BlendMode::Advanced(mode),
             // Screen can be implemented as Cs + Cd - Cs*Cd => Cs + Cd*(1-Cs)
@@ -826,6 +829,10 @@ pub struct Renderer {
     compositor_config: CompositorConfig,
     /// Swapchain surfaces used by the Layer compositor.
     layer_tree: layer_tree::LayerTree,
+    scrgb_composite_texture: Option<Texture>,
+    hdr10_video_compositing: bool,
+    sdr_white_nits: f32,
+    tone_map_hdr: bool,
     current_compositor_kind: CompositorKind,
     /// Limit external compositing to one visible SDR YUV tile per frame.
     limit_sdr_yuv_external_composites: bool,
@@ -891,6 +898,7 @@ pub enum RendererError {
     MaxTextureSize,
     SoftwareRasterizer,
     OutOfMemory,
+    SwapchainSurfaceCreationFailed(NativeSurfaceId),
 }
 
 /// Flatten a shader build failure into the per-line diagnostics the debugger
@@ -1746,12 +1754,15 @@ impl Renderer {
         // rects into the quad segment blocks that reference them.
         frame.gpu_buffer_f.apply_deferred_uv_copies();
 
-        self.draw_frame(
-            frame,
-            device_size,
-            buffer_age,
-            &mut results,
-        );
+        let device_size = match self.draw_frame(frame, device_size, buffer_age, &mut results) {
+            Ok(()) => device_size,
+            Err(error) => {
+                self.renderer_errors.push(error);
+                // Keep cleaning up the GPU frame, but skip debug surfaces and
+                // the compositor transaction for the incomplete layer tree.
+                None
+            }
+        };
 
         // TODO(nical): do this automatically by selecting counters in the wr profiler
         // Profile marker for the number of invalidated picture cache
@@ -2874,6 +2885,7 @@ impl Renderer {
         draw_target: DrawTarget,
         projection: &default::Transform3D<f32>,
         render_tasks: &RenderTaskGraph,
+        linear_hdr: bool,
         stats: &mut RendererStats,
     ) {
         tracy_rs::profile_scope!("draw_picture_cache_target");
@@ -2888,7 +2900,9 @@ impl Renderer {
         {
             let _timer = self.gpu_profiler.start_timer(GPU_TAG_SETUP_TARGET);
 
-            let clear_color = target.clear_color.map(|c| c.to_array());
+            let clear_color = target.clear_color.map(|color| {
+                composite::clear_color_for_target(color, linear_hdr)
+            });
             let scissor_rect = if self.device.get_capabilities().supports_render_target_partial_update
                 && (target.dirty_rect != target.valid_rect
                     || self.device.get_capabilities().prefers_clear_scissor)
@@ -2964,6 +2978,9 @@ impl Renderer {
             self.device.set_depth_write(false);
         }
 
+        if linear_hdr {
+            self.device.set_color_transform(ColorTransform::SrgbToLinear);
+        }
         match target.kind {
             PictureCacheTargetKind::Draw { ref alpha_batch_container } => {
                 self.draw_alpha_batch_container(
@@ -2977,6 +2994,9 @@ impl Renderer {
             }
         }
 
+        if linear_hdr {
+            self.device.set_color_transform(ColorTransform::Identity);
+        }
         self.device.end_render_pass(StoreOp::Discard);
     }
 
@@ -3132,9 +3152,9 @@ impl Renderer {
         let require_full_clear = !require_precise_clear
             && (full_clears_on_adreno || !favor_partial_updates);
 
-        let clear_color = target
-            .clear_color
-            .map(|color| color.to_array());
+        let clear_color = target.clear_color.map(|color| {
+            composite::clear_color_for_target(color, target.linear_color)
+        });
         let clear_depth = if target.needs_depth() {
             Some(1.0)
         } else {
@@ -3233,7 +3253,7 @@ impl Renderer {
             for (rect, color) in &target.clears {
                 self.device.clear_rect(
                     draw_target.to_framebuffer_rect(*rect),
-                    Some(color.to_array()),
+                    Some(composite::clear_color_for_target(*color, target.linear_color)),
                     None,
                 );
             }
@@ -3252,7 +3272,7 @@ impl Renderer {
                         rect.min.x, rect.min.y,
                         rect.max.x, rect.max.y,
                     ],
-                    color: color.to_array(),
+                    color: composite::clear_color_for_target(*color, target.linear_color),
                 })
             }
         }
@@ -3527,6 +3547,9 @@ impl Renderer {
             self.handle_svg_nodes(textures, filters, &projection, stats);
         }
 
+        if target.linear_color {
+            self.device.set_color_transform(ColorTransform::SrgbToLinear);
+        }
         for alpha_batch_container in &target.alpha_batch_containers {
             self.draw_alpha_batch_container(
                 alpha_batch_container,
@@ -3536,6 +3559,9 @@ impl Renderer {
                 render_tasks,
                 stats,
             );
+        }
+        if target.linear_color {
+            self.device.set_color_transform(ColorTransform::Identity);
         }
 
         self.handle_prims(
@@ -3779,7 +3805,7 @@ impl Renderer {
         device_size: Option<DeviceIntSize>,
         buffer_age: usize,
         results: &mut RenderResults,
-    ) {
+    ) -> Result<(), RendererError> {
         tracy_rs::profile_scope!("draw_frame");
 
         // These markers seem to crash a lot on Android, see bug 1559834
@@ -3788,7 +3814,7 @@ impl Renderer {
 
         if frame.passes.is_empty() {
             frame.has_been_rendered = true;
-            return;
+            return Ok(());
         }
 
         {
@@ -3967,6 +3993,7 @@ impl Renderer {
                         draw_target,
                         &projection,
                         &frame.render_tasks,
+                        frame.composite_state.linear_hdr,
                         &mut results.stats,
                     );
 
@@ -4016,7 +4043,7 @@ impl Renderer {
             );
         }
 
-        self.composite_frame(
+        let composite_result = self.composite_frame(
             frame,
             device_size,
             results,
@@ -4048,6 +4075,7 @@ impl Renderer {
             &mut self.gpu_buffer_texture_edges_too_large,
             &mut self.gpu_buffer_last_data_edges,
         );
+        composite_result
     }
 
     pub fn debug_renderer(&mut self) -> Option<&mut DebugRenderer> {
@@ -4156,6 +4184,9 @@ impl Renderer {
     pub fn deinit(mut self) {
         //Note: this is a fake frame, only needed because texture deletion is require to happen inside a frame
         self.device.begin_frame();
+        if let Some(texture) = self.scrgb_composite_texture.take() {
+            self.device.delete_texture(texture);
+        }
         // Destroy any swapchain surfaces owned by the Layer compositor. This must
         // happen before the native compositor is moved out of the config below.
         self.layer_tree.deinit(&mut self.compositor_config);
@@ -4469,7 +4500,7 @@ impl Renderer {
         {
             let mut png_data;
             let (data_ref, format) = match texture.get_format() {
-                ImageFormat::RGBAF32 => {
+                ImageFormat::RGBAF32 | ImageFormat::RGBAF16 => {
                     png_data = vec![0; (rect_size.width * rect_size.height * 4) as usize];
                     device.read_texture(texture, ImageFormat::RGBA8, &mut png_data);
                     (&png_data, ImageFormat::RGBA8)

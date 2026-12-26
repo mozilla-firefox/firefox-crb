@@ -138,6 +138,8 @@ class RenderCompositor {
   // Interface for wr::Compositor
   virtual void CompositorBeginFrame() {}
   virtual void CompositorEndFrame() {}
+  virtual bool TakeVideoOverlayFallbackRequest() { return false; }
+  virtual bool TakeDCompFrameRetryRequest() { return false; }
   virtual void Bind(wr::NativeTileId aId, wr::DeviceIntPoint* aOffset,
                     uint64_t* aSurfaceHandle, wr::DeviceIntRect aDirtyRect,
                     wr::DeviceIntRect aValidRect) {}
@@ -150,11 +152,16 @@ class RenderCompositor {
   virtual void UnmapTile() {}
   virtual void CreateSurface(wr::NativeSurfaceId aId,
                              wr::DeviceIntSize aTileSize, bool aIsOpaque) {}
-  virtual void CreateSwapChainSurface(wr::NativeSurfaceId aId,
-                                      wr::DeviceIntSize aSize, bool aIsOpaque,
-                                      bool aNeedsSyncDcompCommit) {}
+  // Without OS layers, the surface ID refers to the SDR window framebuffer.
+  virtual wr::SwapchainSurfaceCreationResult CreateSwapChainSurface(
+      wr::NativeSurfaceId aId, wr::DeviceIntSize aSize, bool aIsOpaque,
+      bool aNeedsSyncDcompCommit, bool aUseScRGB) {
+    return wr::SwapchainSurfaceCreationResult::Sdr;
+  }
   virtual void ResizeSwapChainSurface(wr::NativeSurfaceId aId,
                                       wr::DeviceIntSize aSize) {}
+  // The error to report when WebRender fails to render a frame.
+  virtual WebRenderError GetRenderError() { return WebRenderError::RENDER; }
   // Without OS layers, the only swapchain is the window and the dirty rects
   // are the region WebRender is about to render to.
   virtual void BindSwapChain(wr::NativeSurfaceId aId,
