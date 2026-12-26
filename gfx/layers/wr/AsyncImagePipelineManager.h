@@ -256,6 +256,7 @@ class AsyncImagePipelineManager final {
     nsTArray<wr::ImageKey> mKeys;
     wr::DisplayListBuilder mDLBuilder;
     bool mVideoOverlayDisabled = false;
+    bool mHDR10DCompFallback = false;
     uint64_t mPipelineGeneration = 0;
   };
 
