@@ -1,0 +1,18 @@
+# Grays of 0, 100, 203, 400 and 1000 nits, then BT.2020 red at 203 nits.
+root:
+  items:
+    - type: yuv-image
+      external: true
+      format: p010
+      hdr10-video: true
+      src-y: hdr10-gray-y.png
+      src-uv: hdr10-gray-uv.png
+      bounds: [10, 10, 160, 32]
+
+    - type: yuv-image
+      external: true
+      format: p010
+      hdr10-video: true
+      src-y: hdr10-red-y.png
+      src-uv: hdr10-red-uv.png
+      bounds: [180, 10, 32, 32]

@@ -814,6 +814,12 @@ void GPUProcessManager::NotifyWebRenderError(wr::WebRenderError aError) {
     gfxVars::SetUseWebRenderDCompositionTextureOverlayWin(false);
     return;
   }
+  if (aError == wr::WebRenderError::HDR_COMPOSITING) {
+    gfxVarsCollectUpdates collect;
+    gfxVars::SetWebRenderHdrCompositingFailed(true);
+    gfxVars::SetWebRenderOverlayHDR(false);
+    return;
+  }
   if (aError == wr::WebRenderError::SOFTWARE_D3D11) {
     if (!gfxVars::AllowSoftwareWebRenderD3D11()) {
       return;
@@ -838,7 +844,8 @@ void GPUProcessManager::NotifyWebRenderError(wr::WebRenderError aError) {
       aError == wr::WebRenderError::VIDEO_HW_OVERLAY ||
       aError == wr::WebRenderError::VIDEO_SW_OVERLAY ||
       aError == wr::WebRenderError::DCOMP_TEXTURE_OVERLAY ||
-      aError == wr::WebRenderError::SOFTWARE_D3D11) {
+      aError == wr::WebRenderError::SOFTWARE_D3D11 ||
+      aError == wr::WebRenderError::HDR_COMPOSITING) {
     MOZ_ASSERT_UNREACHABLE("unexpected to be called");
     return;
   }
