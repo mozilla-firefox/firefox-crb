@@ -86,14 +86,12 @@ void wr_compositor_create_external_surface(void* aCompositor,
   compositor->CreateExternalSurface(aId, aIsOpaque);
 }
 
-void wr_compositor_create_swapchain_surface(void* aCompositor,
-                                            wr::NativeSurfaceId aId,
-                                            wr::DeviceIntSize aSize,
-                                            bool aIsOpaque,
-                                            bool aNeedsSyncDcompCommit) {
+wr::SwapchainSurfaceCreationResult wr_compositor_create_swapchain_surface(
+    void* aCompositor, wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
+    bool aIsOpaque, bool aNeedsSyncDcompCommit, bool aUseScRGB) {
   RenderCompositor* compositor = static_cast<RenderCompositor*>(aCompositor);
-  compositor->CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                     aNeedsSyncDcompCommit);
+  return compositor->CreateSwapChainSurface(aId, aSize, aIsOpaque,
+                                            aNeedsSyncDcompCommit, aUseScRGB);
 }
 
 void wr_compositor_resize_swapchain(void* aCompositor, wr::NativeSurfaceId aId,
