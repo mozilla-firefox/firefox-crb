@@ -49,6 +49,12 @@ class HeadlessCompositorWidgetParent final : public PCompositorWidgetParent,
   mozilla::ipc::IPCResult RecvCleanupResources() override { return IPC_OK(); }
 #endif
 
+#ifdef MOZ_WIDGET_COCOA
+  mozilla::ipc::IPCResult RecvNotifyScreenHDRChanged(const bool&) override {
+    return IPC_OK();
+  }
+#endif
+
  private:
   ~HeadlessCompositorWidgetParent() override;
 

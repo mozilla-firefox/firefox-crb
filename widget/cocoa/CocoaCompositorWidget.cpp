@@ -29,6 +29,7 @@ void CocoaCompositorWidget::Init(CompositorWidgetInitData&& aInitData) {
       std::move((aInitData).get_CocoaCompositorWidgetInitData()));
   mClientSize = cocoaInitData.clientSize();
   mChildEndpoint = std::move(cocoaInitData.childEndpoint());
+  mIsScreenHDR = cocoaInitData.isScreenHDR();
 }
 
 mozilla::layers::NativeLayerRoot* CocoaCompositorWidget::GetNativeLayerRoot() {
