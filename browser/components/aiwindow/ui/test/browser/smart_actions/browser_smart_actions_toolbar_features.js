@@ -88,8 +88,14 @@ describe("Smart actions toolbar suggested features", () => {
 
     Assert.deepEqual(
       showCreateForm.firstCall?.args,
-      [page.win, { condition: "A new chapter is posted" }],
-      "Fills in the condition the model wrote"
+      [
+        page.win,
+        {
+          condition: "A new chapter is posted",
+          name: "Watch for new chapters",
+        },
+      ],
+      "Fills in the condition and name the model wrote"
     );
   });
 
