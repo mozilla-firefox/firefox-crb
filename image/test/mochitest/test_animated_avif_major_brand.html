@@ -1,0 +1,33 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Animated AVIFs are only treated as still images if their major brand is avif</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script>
+
+const MAJOR_BRAND_OFFSET = 8;
+
+add_task(async function test_major_brand() {
+  const response = await fetch("animated-avif.avif");
+  const data = await response.bytes();
+
+  for (const [brand, animated] of [
+    ["avis", true],
+    ["msf1", true],
+    ["mif1", true],
+    ["avif", false],
+  ]) {
+    data.set(new TextEncoder().encode(brand), MAJOR_BRAND_OFFSET);
+    const decoder = new ImageDecoder({ data, type: "image/avif" });
+    await decoder.tracks.ready;
+    is(decoder.tracks[0].animated, animated, `animated with major brand ${brand}`);
+    decoder.close();
+  }
+});
+
+</script>
+</body>
+</html>
