@@ -17,6 +17,8 @@ GetYCbCrToRGBDestFormatAndSize(const layers::PlanarYCbCrData& aData,
                                SurfaceFormat& aSuggestedFormat,
                                IntSize& aSuggestedSize);
 
+// If aData has alpha, it is only converted for a B8G8R8A8 destination of the same
+// size as the picture, and the result is premultiplied.
 nsresult
 ConvertYCbCrToRGB(const layers::PlanarYCbCrData& aData,
                   const SurfaceFormat& aDestFormat,
