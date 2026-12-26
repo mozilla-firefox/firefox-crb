@@ -45,6 +45,11 @@ class ContentCache {
 
   [[nodiscard]] bool TextChanged() const { return mTextChanged; }
 
+  void ClearChangedFlags() {
+    mTextChanged = false;
+    mLayout.ClearChangedFlag();
+  }
+
  protected:
   void AssertIfInvalid() const;
 
@@ -147,10 +152,6 @@ class ContentCache {
   };
   Maybe<Selection> mSelection;
 
-  // Stores first char rect because Yosemite's Japanese IME sometimes tries
-  // to query it.  If there is no text, this is caret rect.
-  LayoutDeviceIntRect mFirstCharRect;
-
   struct Caret final {
     uint32_t mOffset = 0u;
     LayoutDeviceIntRect mRect;
@@ -220,10 +221,133 @@ class ContentCache {
     friend struct IPC::ParamTraits<ContentCache::TextRectArray>;
     ALLOW_DEPRECATED_READPARAM
   };
-  Maybe<TextRectArray> mTextRectArray;
-  Maybe<TextRectArray> mLastCommitStringTextRectArray;
 
-  LayoutDeviceIntRect mEditorRect;
+  class Layout {
+   public:
+    void Clear() {
+      ResetFirstCharRect();
+      ResetTextRectArray();
+      ResetLastCommitStringTextRectArray();
+      ResetEditorRect();
+    }
+    [[nodiscard]] bool Changed() const { return mChanged; }
+    void ClearChangedFlag() { mChanged = false; }
+
+    /**
+     * This is NOT an equivalent of copy constructor and assignment operator.
+     * This treats the content layout is changed as aOther. So, the changed
+     * flag may be modified if aOther has some different data.
+     */
+    void ChangeTo(const Layout& aOther) {
+      SetFirstCharRect(aOther.mFirstCharRect);
+      SetTextRectArray(aOther.mTextRectArray);
+      SetLastCommitStringTextRectArray(aOther.mLastCommitStringTextRectArray);
+      SetEditorRect(aOther.mEditorRect);
+    }
+
+    const LayoutDeviceIntRect& FirstCharRectRef() const {
+      return mFirstCharRect;
+    }
+    const Maybe<TextRectArray>& MaybeTextRectArrayRef() const {
+      return mTextRectArray;
+    }
+    const Maybe<TextRectArray>& MaybeLastCommitStringTextRectArrayRef() const {
+      return mLastCommitStringTextRectArray;
+    }
+    const LayoutDeviceIntRect& EditorRectRef() const { return mEditorRect; }
+
+    void ResetFirstCharRect() {
+      mChanged = mChanged || !mFirstCharRect.IsEmpty();
+      mFirstCharRect.SetEmpty();
+    }
+    void ResetTextRectArray() {
+      mChanged = mChanged || mTextRectArray.isSome();
+      mTextRectArray.reset();
+    }
+    void ResetLastCommitStringTextRectArray() {
+      mChanged = mChanged || mLastCommitStringTextRectArray.isSome();
+      mLastCommitStringTextRectArray.reset();
+    }
+    void ResetEditorRect() {
+      mChanged = mChanged || !mEditorRect.IsEmpty();
+      mEditorRect.SetEmpty();
+    }
+
+    void SetFirstCharRect(const LayoutDeviceIntRect& aRect) {
+      LayoutDeviceIntRect rect(aRect);
+      SetFirstCharRect(std::move(rect));
+    }
+    void SetFirstCharRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mFirstCharRect != aRect;
+      mFirstCharRect = std::move(aRect);
+    }
+    void SetTextRectArray(uint32_t aStartOffset, RectArray&& aRects) {
+      if (mTextRectArray.isSome()) {
+        mChanged = mChanged || mTextRectArray->mStart != aStartOffset ||
+                   mTextRectArray->mRects != aRects;
+        mTextRectArray->mStart = aStartOffset;
+        mTextRectArray->mRects = std::move(aRects);
+        return;
+      }
+      mChanged = true;
+      mTextRectArray.emplace(aStartOffset);
+      mTextRectArray->mRects = std::move(aRects);
+    }
+    void SetLastCommitStringTextRectArray(uint32_t aStartOffset,
+                                          RectArray&& aRects) {
+      if (mLastCommitStringTextRectArray.isSome()) {
+        mChanged = mChanged ||
+                   mLastCommitStringTextRectArray->mStart != aStartOffset ||
+                   mLastCommitStringTextRectArray->mRects != aRects;
+        mLastCommitStringTextRectArray->mStart = aStartOffset;
+        mLastCommitStringTextRectArray->mRects = std::move(aRects);
+        return;
+      }
+      mChanged = true;
+      mLastCommitStringTextRectArray.emplace(aStartOffset);
+      mLastCommitStringTextRectArray->mRects = std::move(aRects);
+    }
+    void SetEditorRect(const LayoutDeviceIntRect& aRect) {
+      LayoutDeviceIntRect rect(aRect);
+      SetEditorRect(std::move(rect));
+    }
+    void SetEditorRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mEditorRect != aRect;
+      mEditorRect = std::move(aRect);
+    }
+
+   private:
+    void SetTextRectArray(const Maybe<TextRectArray>& aRects) {
+      if (aRects.isNothing()) {
+        ResetTextRectArray();
+        return;
+      }
+      RectArray rects(aRects->mRects);
+      SetTextRectArray(aRects->mStart, std::move(rects));
+    }
+    void SetLastCommitStringTextRectArray(const Maybe<TextRectArray>& aRects) {
+      if (aRects.isNothing()) {
+        ResetLastCommitStringTextRectArray();
+        return;
+      }
+      RectArray rects(aRects->mRects);
+      SetLastCommitStringTextRectArray(aRects->mStart, std::move(rects));
+    }
+
+    // Stores first char rect because Yosemite's Japanese IME sometimes tries
+    // to query it.  If there is no text, this is caret rect.
+    LayoutDeviceIntRect mFirstCharRect;
+
+    Maybe<TextRectArray> mTextRectArray;
+    Maybe<TextRectArray> mLastCommitStringTextRectArray;
+
+    LayoutDeviceIntRect mEditorRect;
+    bool mChanged = false;
+
+    friend struct IPC::ParamTraits<ContentCache::Layout>;
+    ALLOW_DEPRECATED_READPARAM
+  };
+  Layout mLayout;
 
   // This is set to true when mText is modified and reset when WriteParam copies
   // the data. This is available only when this is a ContentCacheInChild or a
@@ -235,6 +359,7 @@ class ContentCache {
   friend struct IPC::ParamTraits<ContentCache::Selection>;
   friend struct IPC::ParamTraits<ContentCache::Caret>;
   friend struct IPC::ParamTraits<ContentCache::TextRectArray>;
+  friend struct IPC::ParamTraits<ContentCache::Layout>;
   friend std::string format_as(const Selection&);
   friend std::string format_as(const Caret&);
   friend std::string format_as(const TextRectArray&);
