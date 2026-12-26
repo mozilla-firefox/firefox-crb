@@ -137,6 +137,8 @@ add_task(async function testWindowCreate() {
     },
   });
 
+  BrowserTestUtils.restoreWindowOnCleanup(registerCleanupFunction, window);
+
   let latestWindow;
   let windowListener = (window, topic) => {
     if (topic == "domwindowopened") {
