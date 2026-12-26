@@ -47,6 +47,7 @@ class NativeLayerRemoteMac final : public NativeLayer {
   void DiscardBackbuffers() override;
 
   bool IsOpaque() override;
+  void SetExtendedRange() override;
   bool IsDRM() { return mIsDRM; }
   bool IsHDR() { return mIsHDR; }
   void SetClipRect(const Maybe<gfx::IntRect>& aClipRect) override;
