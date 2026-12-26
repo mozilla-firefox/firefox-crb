@@ -170,10 +170,10 @@ describe("Smart actions toolbar menu", () => {
       "Suggest for {url}",
       "Has the prompt, since it isn't the default"
     );
-    Assert.deepEqual(
-      details.request.settings,
-      { skipPlaceholders: "page_text,page_anchors" },
-      "Says what the prompt left out when it was asked"
+    Assert.equal(
+      details.prefs.skipPlaceholders,
+      "page_text,page_anchors",
+      "Says what the prompt left out"
     );
     Assert.ok(
       details.request.answer.includes("Dropped as an unknown type"),
@@ -219,7 +219,9 @@ describe("Smart actions toolbar menu", () => {
     );
     const record = copied.requests.at(-1);
     Assert.equal(copied.template, "Suggest for {url}", "Has the template once");
+    Assert.equal(copied.systemTemplate, "", "Has no separate instructions");
     Assert.equal(record.values.url, second, "Has what filled it in");
+    Assert.equal(record.promptVersion, "", "Names a custom prompt's version");
     Assert.equal(typeof record.flowId, "string", "Joins its telemetry");
     Assert.equal(
       copied.parameters.response_format.json_schema.name,
@@ -227,7 +229,7 @@ describe("Smart actions toolbar menu", () => {
       "Has the answer's schema once"
     );
     Assert.deepEqual(
-      ["parameters", "template"].filter(key => key in record),
+      ["parameters", "systemTemplate", "template"].filter(key => key in record),
       [],
       "Doesn't repeat them for the request"
     );
@@ -656,9 +658,9 @@ describe("Smart actions toolbar menu", () => {
         "smart-actions-customize-search"
       );
 
-      const { content, respond } = await askForSuggestions(page);
-      Assert.ok(!content.includes("- search:"), "Leaves out search");
-      Assert.ok(content.includes("- chat:"), "Still asks for chats");
+      const { instructions, respond } = await askForSuggestions(page);
+      Assert.ok(!instructions.includes("- search:"), "Leaves out search");
+      Assert.ok(instructions.includes("- chat:"), "Still asks for chats");
       respond(
         JSON.stringify({
           actions: [
@@ -721,7 +723,7 @@ describe("Smart actions toolbar menu", () => {
       await choosePromptItem(menu, prompts, "[data-placeholder=time]");
       const { content } = await askForSuggestions(page);
 
-      Assert.ok(!content.includes("It's now"), "Leaves out the time");
+      Assert.ok(!content.includes("Now:"), "Leaves out the time");
       Assert.equal(
         Services.prefs.getStringPref(SKIP_PREF),
         "page_text,page_anchors,time"

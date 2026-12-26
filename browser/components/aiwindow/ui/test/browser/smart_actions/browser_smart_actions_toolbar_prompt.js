@@ -29,12 +29,12 @@ function actionsJSON(actions) {
 }
 
 /**
- * Sets the prompt, asks for suggestions and returns the user message the
- * model gets.
+ * Sets the prompt, asks for suggestions and returns the messages the model
+ * gets.
  *
  * @param {AIWindowTestPage} page
  * @param {?string} prompt - null for the default prompt.
- * @returns {Promise<{content: string, respond: Function}>}
+ * @returns {ReturnType<typeof askForSuggestions>}
  */
 async function capturePrompt(page, prompt) {
   await SpecialPowers.pushPrefEnv(
@@ -446,14 +446,49 @@ describe("Smart actions toolbar prompt", () => {
     );
   });
 
-  it("uses the default prompt for an empty override", async () => {
-    const { content } = await capturePrompt(page, "");
+  it("reads the page text for the default prompt", async () => {
+    const { content, instructions } = await capturePrompt(page, null);
     Assert.stringContains(
       content,
       "Simmer the beans with smoked paprika for an hour.",
       "The default prompt includes the page text"
     );
-    Assert.ok(!content.includes("{#"), "Resolves the sections inside jump");
+    Assert.ok(
+      !(instructions + content).includes("{#"),
+      "Resolves the sections inside jump"
+    );
+  });
+
+  it("sends the default instructions apart from the page's data", async () => {
+    const { content, instructions, request } = await capturePrompt(page, null);
+
+    Assert.deepEqual(
+      request.args.map(({ role }) => role),
+      ["system", "user"],
+      "Sends the instructions as the system message"
+    );
+    Assert.ok(
+      instructions.startsWith("Suggest up to 6 in "),
+      "The system message has the instructions"
+    );
+    for (const text of ["Chili recipe", RECIPE_URL, "Simmer", "#serving"]) {
+      Assert.stringContains(content, text, "The user message has the page");
+      Assert.ok(!instructions.includes(text), "The instructions don't");
+    }
+  });
+
+  it("sends a custom prompt whole in the user message", async () => {
+    const { content, request } = await capturePrompt(
+      page,
+      "Suggest {n} for {url}"
+    );
+
+    Assert.deepEqual(
+      request.args.map(({ role }) => role),
+      ["user"],
+      "Sends no system message"
+    );
+    Assert.equal(content, `Suggest 6 for ${RECIPE_URL}`, "Sends all of it");
   });
 
   it("offers jumps to the sections the page links to", async () => {
@@ -512,16 +547,13 @@ describe("Smart actions toolbar prompt", () => {
       const getText = sandbox.spy(PageExtractorParent.prototype, "getText");
       await loadInTab(page.tab, kindUrl("recipe"));
 
-      const { content } = await capturePrompt(page, null);
+      const { content, instructions } = await capturePrompt(page, null);
 
-      Assert.ok(!content.includes("<page>"), "Leaves out the page text");
-      Assert.ok(
-        !content.includes("Section links"),
-        "Leaves out the section links"
-      );
+      Assert.ok(!content.includes("Text:"), "Leaves out the page text");
+      Assert.ok(!content.includes("Links:"), "Leaves out the section links");
       Assert.ok(content.includes('"@type":"Recipe"'), "Has the metadata");
       Assert.ok(
-        !content.includes("- jump:"),
+        !instructions.includes("- jump:"),
         "Offers no jumps without a link or text to jump to"
       );
       Assert.ok(getText.notCalled, "Doesn't read the page text");
