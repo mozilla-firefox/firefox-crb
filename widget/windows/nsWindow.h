@@ -780,6 +780,7 @@ class nsWindow final : public nsIWidget {
   InputContext mInputContext;
 
   nsIntSize mLastSize = nsIntSize(0, 0);
+  HMONITOR mLastScRGBMonitor = nullptr;
   nsIntPoint mLastPoint;
   HWND mWnd = nullptr;
   HWND mTransitionWnd = nullptr;

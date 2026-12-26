@@ -4,6 +4,8 @@
 
 /// This shader renders YUV images in a color target.
 
+#define WR_HIGH_PRECISION_COLOR_SAMPLERS
+#define WR_QUAD_PATTERN_TRANSFORMS_COLOR
 #include ps_quad,yuv
 
 varying highp vec2 vUv_Y;
@@ -20,6 +22,7 @@ flat varying YUV_PRECISION mat3 vRgbFromDebiasedYcbcr;
 
 // YUV format. Packed in to vector to work around bug 1630356.
 flat varying mediump ivec2 vFormat;
+flat varying highp float vSdrWhiteNits;
 
 #ifdef SWGL_DRAW_SPAN
 flat varying mediump int vRescaleFactor;
@@ -34,6 +37,8 @@ struct YuvQuadData {
     YUV_PRECISION mat3 rgb_from_debiased_ycbcr;
     int format;
     int rescale_factor;
+    int is_hdr10;
+    highp float sdr_white_nits;
 };
 
 // See YuvPattern::build in src/pattern/yuv.rs.
@@ -50,6 +55,8 @@ YuvQuadData fetch_yuv_quad_data(int address) {
     yuv.format = int(d[2].w);
     yuv.rgb_from_debiased_ycbcr = mat3(e[0].xyz, e[1].xyz, e[2].xyz);
     yuv.rescale_factor = int(e[0].w);
+    yuv.is_hdr10 = int(e[1].w);
+    yuv.sdr_white_nits = e[2].w;
 
     return yuv;
 }
@@ -64,7 +71,8 @@ void pattern_vertex(PrimitiveInfo info) {
     vYcbcrBias = yuv.ycbcr_bias;
     vRgbFromDebiasedYcbcr = yuv.rgb_from_debiased_ycbcr;
 
-    vFormat.x = yuv.format;
+    vFormat = ivec2(yuv.format, yuv.is_hdr10);
+    vSdrWhiteNits = yuv.sdr_white_nits;
 
     // Normalized position within the primitive rect.
     RectWithEndpoint rect = info.pattern_rect;
@@ -105,6 +113,15 @@ vec4 pattern_fragment(vec4 color) {
         vUvBounds_V
     );
 
+    bool linear_output = uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR;
+    if (vFormat.y != 0) {
+        // Older frame captures left this GPU buffer slot at zero.
+        highp float white_nits = vSdrWhiteNits > 0.0 ? vSdrWhiteNits : 80.0;
+        highp vec3 linear = hdr10_to_linear(yuv_color.rgb, white_nits, vFormat.y == 2);
+        yuv_color.rgb = linear_output ? linear : encode_extended_srgb(linear);
+    } else if (linear_output) {
+        yuv_color.rgb = decode_extended_srgb(yuv_color.rgb);
+    }
     return color * yuv_color;
 }
 
