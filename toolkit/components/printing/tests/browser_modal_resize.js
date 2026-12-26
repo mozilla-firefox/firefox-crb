@@ -128,6 +128,7 @@ add_task(async function testResizing() {
     // decorations. On Linux a maximized window can also cause problems when
     // the window was maximized recently and the corresponding resize event is
     // still outstanding.
+    registerCleanupFunction(() => window.maximize());
     window.restore();
     // On Linux we would have to wait for the resize event here, but the
     // restored and maximized size can also be equal. Brute forcing a resize
