@@ -296,6 +296,10 @@ async function dragAndDrop(
   };
 
   if (destWindow != origWindow) {
+    // Moving the window below unmaximizes it.
+    if (origWindow == window && window.windowState == window.STATE_MAXIMIZED) {
+      registerCleanupFunction(() => window.maximize());
+    }
     // Make sure that both tab1 and tab2 are visible
     await SimpleTest.promiseFocus(origWindow);
     origWindow.moveTo(rect.left, rect.top + rect.height * 3);

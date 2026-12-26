@@ -317,6 +317,7 @@ add_task(async function test_notificationWindowMove() {
   }
 
   let screenX, screenY;
+  let { outerWidth, outerHeight } = window;
 
   await runPopupNotificationSecurityDelayTest({
     onSecurityDelayExpired: async () => {
@@ -338,8 +339,9 @@ add_task(async function test_notificationWindowMove() {
       await new Promise(resolve => setTimeout(resolve, 0));
     },
     cleanupFn: async () => {
-      // Reset window position
+      // Reset window position, and the size in case moving it unmaximized it.
       window.moveTo(screenX, screenY);
+      window.resizeTo(outerWidth, outerHeight);
     },
   });
 });
