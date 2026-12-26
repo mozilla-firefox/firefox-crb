@@ -10,6 +10,17 @@ const TEST_URI =
 
 const MINIMUM_MESSAGE_HEIGHT = 20;
 
+add_setup(function () {
+  const { outerWidth, outerHeight, windowState } = window;
+  registerCleanupFunction(() => {
+    if (windowState == window.STATE_MAXIMIZED) {
+      window.maximize();
+    } else {
+      window.resizeTo(outerWidth, outerHeight);
+    }
+  });
+});
+
 add_task(async function () {
   const hud = await openNewTabAndConsole(TEST_URI);
   const { ui } = hud;
