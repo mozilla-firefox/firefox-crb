@@ -152,29 +152,6 @@ class ContentCache {
   };
   Maybe<Selection> mSelection;
 
-  struct Caret final {
-    uint32_t mOffset = 0u;
-    LayoutDeviceIntRect mRect;
-
-    explicit Caret(uint32_t aOffset, LayoutDeviceIntRect aCaretRect)
-        : mOffset(aOffset), mRect(aCaretRect) {}
-
-    uint32_t Offset() const { return mOffset; }
-    bool HasRect() const { return !mRect.IsEmpty(); }
-
-    [[nodiscard]] bool IsValidIn(const nsAString& aText) const {
-      return mOffset <= aText.Length();
-    }
-
-   private:
-    // For ParamTraits<Caret>
-    Caret() = default;
-
-    friend struct IPC::ParamTraits<ContentCache::Caret>;
-    ALLOW_DEPRECATED_READPARAM
-  };
-  Maybe<Caret> mCaret;
-
   struct TextRectArray final {
     uint32_t mStart = 0u;
     RectArray mRects;
@@ -226,6 +203,7 @@ class ContentCache {
    public:
     void Clear() {
       ResetFirstCharRect();
+      ResetCaretRect();
       ResetTextRectArray();
       ResetLastCommitStringTextRectArray();
       ResetEditorRect();
@@ -240,6 +218,7 @@ class ContentCache {
      */
     void ChangeTo(const Layout& aOther) {
       SetFirstCharRect(aOther.mFirstCharRect);
+      SetCaretRect(aOther.mCaretRect);
       SetTextRectArray(aOther.mTextRectArray);
       SetLastCommitStringTextRectArray(aOther.mLastCommitStringTextRectArray);
       SetEditorRect(aOther.mEditorRect);
@@ -248,6 +227,7 @@ class ContentCache {
     const LayoutDeviceIntRect& FirstCharRectRef() const {
       return mFirstCharRect;
     }
+    const LayoutDeviceIntRect& CaretRectRef() const { return mCaretRect; }
     const Maybe<TextRectArray>& MaybeTextRectArrayRef() const {
       return mTextRectArray;
     }
@@ -259,6 +239,10 @@ class ContentCache {
     void ResetFirstCharRect() {
       mChanged = mChanged || !mFirstCharRect.IsEmpty();
       mFirstCharRect.SetEmpty();
+    }
+    void ResetCaretRect() {
+      mChanged = mChanged || !mCaretRect.IsEmpty();
+      mCaretRect.SetEmpty();
     }
     void ResetTextRectArray() {
       mChanged = mChanged || mTextRectArray.isSome();
@@ -280,6 +264,14 @@ class ContentCache {
     void SetFirstCharRect(LayoutDeviceIntRect&& aRect) {
       mChanged = mChanged || mFirstCharRect != aRect;
       mFirstCharRect = std::move(aRect);
+    }
+    void SetCaretRect(const LayoutDeviceIntRect& aRect) {
+      LayoutDeviceIntRect rect(aRect);
+      SetCaretRect(std::move(rect));
+    }
+    void SetCaretRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mCaretRect != aRect;
+      mCaretRect = std::move(aRect);
     }
     void SetTextRectArray(uint32_t aStartOffset, RectArray&& aRects) {
       if (mTextRectArray.isSome()) {
@@ -338,6 +330,9 @@ class ContentCache {
     // to query it.  If there is no text, this is caret rect.
     LayoutDeviceIntRect mFirstCharRect;
 
+    // The caret rect which must be at mSelection.StartOffset().
+    LayoutDeviceIntRect mCaretRect;
+
     Maybe<TextRectArray> mTextRectArray;
     Maybe<TextRectArray> mLastCommitStringTextRectArray;
 
@@ -357,11 +352,9 @@ class ContentCache {
   friend class ContentCacheInParent;
   friend struct IPC::ParamTraits<ContentCache>;
   friend struct IPC::ParamTraits<ContentCache::Selection>;
-  friend struct IPC::ParamTraits<ContentCache::Caret>;
   friend struct IPC::ParamTraits<ContentCache::TextRectArray>;
   friend struct IPC::ParamTraits<ContentCache::Layout>;
   friend std::string format_as(const Selection&);
-  friend std::string format_as(const Caret&);
   friend std::string format_as(const TextRectArray&);
 
   ALLOW_DEPRECATED_READPARAM
