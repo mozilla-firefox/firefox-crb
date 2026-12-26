@@ -10,7 +10,7 @@ use crate::composite::{
     CompositorInputLayer, CompositorSurfaceUsage, CompositorSurfaceTransform,
     CompositeRoundedCorner, NativeTileId, ResolvedExternalSurface,
     ResolvedExternalSurfaceColorData, ClipRadius, CompositeFeatures, CompositorKind, SwapchainMode, TileKind,
-    SCRGB_WHITE_NITS,
+    SCRGB_WHITE_NITS, WindowProperties,
 };
 use crate::frame_builder::Frame;
 use crate::render_api::ApiMsg;
@@ -664,6 +664,24 @@ impl Renderer {
     /// the only way that picture cache tiles get drawn. In future, the tiles
     /// will often be handed to the OS compositor, and this method will be
     /// rarely used.
+    /// Query the window and rebuild the frame if its output color changed.
+    pub(super) fn update_output_color(&mut self) -> WindowProperties {
+        let props = layer_tree::window_properties(
+            &self.compositor_config,
+            self.current_compositor_kind,
+            self.hdr10_video_extended_range,
+        );
+        let tone_map_hdr = !props.supports_scrgb_output;
+        if props.sdr_white_nits != self.sdr_white_nits || tone_map_hdr != self.tone_map_hdr {
+            self.sdr_white_nits = props.sdr_white_nits;
+            self.tone_map_hdr = tone_map_hdr;
+            let _ = self.api_tx.send(ApiMsg::SetOutputColorProperties(
+                self.backend_id, props.sdr_white_nits, tone_map_hdr,
+            ));
+        }
+        props
+    }
+
     fn composite_simple(
         &mut self,
         composite_state: &CompositeState,
@@ -683,15 +701,7 @@ impl Renderer {
         let layer_mode = layer_tree::layer_mode(self.current_compositor_kind);
         let allows_external_layers = self.current_compositor_kind.allows_external_layers();
 
-        let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
-        let tone_map_hdr = !props.supports_scrgb_output;
-        if props.sdr_white_nits != self.sdr_white_nits || tone_map_hdr != self.tone_map_hdr {
-            self.sdr_white_nits = props.sdr_white_nits;
-            self.tone_map_hdr = tone_map_hdr;
-            let _ = self.api_tx.send(ApiMsg::SetOutputColorProperties(
-                self.backend_id, props.sdr_white_nits, tone_map_hdr,
-            ));
-        }
+        let props = self.update_output_color();
         let window_is_opaque = props.is_opaque;
         let enable_screenshot = props.enable_screenshot;
 

@@ -135,6 +135,12 @@ bool RenderCompositorNative::ShouldUseNativeCompositor() {
   return gfx::gfxVars::UseWebRenderCompositor();
 }
 
+void RenderCompositorNative::GetWindowProperties(
+    WindowProperties* aProperties) {
+  RenderCompositor::GetWindowProperties(aProperties);
+  aProperties->supports_scrgb_output = mWidget->IsScreenHDR();
+}
+
 void RenderCompositorNative::GetCompositorCapabilities(
     CompositorCapabilities* aCaps) {
   RenderCompositor::GetCompositorCapabilities(aCaps);

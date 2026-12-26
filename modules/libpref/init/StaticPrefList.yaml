@@ -8937,8 +8937,8 @@
   mirror: once
 
 # Keep the HDR range of HDR10 video drawn into native compositor tiles, instead
-# of tone mapping it to SDR. Doesn't check whether the screen can display HDR.
-# Only used on macOS.
+# of tone mapping it to SDR, while the window is on a screen which can display
+# HDR. Only used on macOS.
 - name: gfx.webrender.hdr10-video-extended-range
   type: bool
   rust: true

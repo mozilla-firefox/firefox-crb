@@ -831,6 +831,7 @@ pub struct Renderer {
     layer_tree: layer_tree::LayerTree,
     scrgb_composite_texture: Option<Texture>,
     hdr10_video_compositing: bool,
+    hdr10_video_extended_range: bool,
     sdr_white_nits: f32,
     tone_map_hdr: bool,
     current_compositor_kind: CompositorKind,
@@ -1738,6 +1739,7 @@ impl Renderer {
             !layer_tree::window_properties(
                 &self.compositor_config,
                 self.current_compositor_kind,
+                false,
             ).enable_screenshot;
 
         external_image::update_deferred_resolves(
@@ -3920,6 +3922,12 @@ impl Renderer {
                     &mut **compositor,
                 );
             }
+        }
+
+        if device_size.is_some() && self.current_compositor_kind.uses_native_tiles() &&
+            self.hdr10_video_extended_range
+        {
+            self.update_output_color();
         }
 
         for (_pass_index, pass) in frame.passes.iter_mut().enumerate() {

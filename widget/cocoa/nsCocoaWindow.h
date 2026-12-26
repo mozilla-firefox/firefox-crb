@@ -13,6 +13,7 @@
 #include <queue>
 #include "ViewRegion.h"
 #include "mozView.h"
+#include "mozilla/Atomics.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/layers/NativeLayerRootRemoteMacChild.h"
 #include "mozilla/layers/NativeLayerRootRemoteMacParent.h"
@@ -412,6 +413,8 @@ class nsCocoaWindow final : public nsIWidget {
 
   CGFloat BackingScaleFactor() const;
   void BackingScaleFactorChanged();
+  bool IsScreenHDR() override { return mIsScreenHDR; }
+  void UpdateScreenHDR();
   double GetDefaultScaleInternal() override;
   int32_t RoundsWidgetCoordinatesTo() override;
 
@@ -714,6 +717,9 @@ class nsCocoaWindow final : public nsIWidget {
   bool mHasStartedNativeFullscreen;
   bool mIsWaitingForFullscreenVisibility = false;
 
+  bool ComputeScreenHDR() const;
+
+  mozilla::Atomic<bool> mIsScreenHDR{false};
   bool mModal = false;
   bool mIsAnimationSuppressed = false;
 

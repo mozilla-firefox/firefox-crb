@@ -589,7 +589,9 @@ pub fn create_webrender_instance(
     };
 
     let window_properties = super::layer_tree::window_properties(
-        &options.compositor_config, compositor_kind,
+        &options.compositor_config,
+        compositor_kind,
+        options.hdr10_video_extended_range,
     );
     let sdr_white_nits = window_properties.sdr_white_nits;
     let tone_map_hdr = !window_properties.supports_scrgb_output;
@@ -842,6 +844,7 @@ pub fn create_webrender_instance(
         compositor_config: options.compositor_config,
         scrgb_composite_texture: None,
         hdr10_video_compositing: options.hdr10_video_compositing,
+        hdr10_video_extended_range: options.hdr10_video_extended_range,
         sdr_white_nits,
         tone_map_hdr,
         layer_tree: LayerTree::new(),

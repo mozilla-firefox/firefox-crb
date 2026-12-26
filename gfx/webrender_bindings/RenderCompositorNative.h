@@ -45,6 +45,7 @@ class RenderCompositorNative : public RenderCompositor {
 
   bool ShouldUseNativeCompositor() override;
   void GetCompositorCapabilities(CompositorCapabilities* aCaps) override;
+  void GetWindowProperties(WindowProperties* aProperties) override;
 
   bool SurfaceOriginIsTopLeft() override { return true; }
 
