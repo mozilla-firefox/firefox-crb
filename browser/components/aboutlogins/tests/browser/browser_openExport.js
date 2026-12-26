@@ -19,6 +19,8 @@ add_setup(async function () {
     timePasswordChanged: new Date("2025-02-05").getTime(),
   });
   await Services.logins.addLoginAsync(exampleLogin);
+  // Events that an earlier test's page recorded can still be on their way.
+  await Services.fog.testFlushAllChildren();
   Services.fog.testResetFOG();
 
   MockFilePicker.init();
