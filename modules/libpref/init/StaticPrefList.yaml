@@ -8928,6 +8928,23 @@
 #endif
   mirror: always
 
+# Tone map HDR10 video to SDR when it can't be given its own compositor layer.
+# Only used on macOS.
+- name: gfx.webrender.hdr10-video-tone-mapping
+  type: bool
+  rust: true
+  value: true
+  mirror: once
+
+# Keep the HDR range of HDR10 video drawn into native compositor tiles, instead
+# of tone mapping it to SDR, while the window is on a screen which can display
+# HDR. Only used on macOS.
+- name: gfx.webrender.hdr10-video-extended-range
+  type: bool
+  rust: true
+  value: false
+  mirror: once
+
 #ifdef XP_WIN
 - name: gfx.webrender.dcomp-hdr-compositing
   type: bool

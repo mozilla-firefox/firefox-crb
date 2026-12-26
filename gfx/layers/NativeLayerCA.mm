@@ -1442,6 +1442,14 @@ void NativeLayerCA::NotifySurfaceReady() {
   });
 }
 
+void NativeLayerCA::SetExtendedRange() {
+  MutexAutoLock lock(mMutex);
+  MOZ_ASSERT(mSurfaceHandler);
+  mSurfaceHandler->SetExtendedRange();
+  mIsHDR = true;
+  ForAllRepresentations([&](Representation& r) { r.mMutatedIsHDR = true; });
+}
+
 void NativeLayerCA::DiscardBackbuffers() {
   MutexAutoLock lock(mMutex);
   MOZ_ASSERT(mSurfaceHandler);
@@ -1866,6 +1874,17 @@ bool NativeLayerCARepresentation::ApplyChanges(
       [mRoundedClipCALayer addSublayer:mContentCALayer];
     }
   }
+
+#ifdef XP_MACOSX
+  // Layers with FP16 content. Video layers are handled in EnqueueSurface.
+  if (mMutatedIsHDR && aIsHDR && !aSpecializeVideo && mContentCALayer) {
+    if (@available(macOS 26.0, *)) {
+      mContentCALayer.preferredDynamicRange = CADynamicRangeHigh;
+    } else if (@available(macOS 14.0, *)) {
+      mContentCALayer.wantsExtendedDynamicRangeContent = YES;
+    }
+  }
+#endif
 
   bool shouldTintOpaqueness = StaticPrefs::gfx_core_animation_tint_opaque();
   if (shouldTintOpaqueness && !mOpaquenessTintLayer) {

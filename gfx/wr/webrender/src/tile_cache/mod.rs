@@ -291,6 +291,8 @@ pub struct Tile {
     /// Handle to the backing surface for this tile.
     pub surface: Option<TileSurface>,
     color_mode: TileColorMode,
+    /// The format of the native compositor tile backing this tile.
+    pub extended_range: bool,
     /// If true, this tile intersects with the currently visible screen
     /// rect, and will be drawn.
     pub is_visible: bool,
@@ -321,6 +323,7 @@ impl Tile {
             device_valid_rect: DeviceRect::zero(),
             surface: None,
             color_mode: TileColorMode::Sdr,
+            extended_range: false,
             is_visible: false,
             is_occluded: false,
             id,
@@ -1256,6 +1259,34 @@ impl TileCacheInstance {
                 tile.color_mode = mode;
                 tile.invalidate(None, InvalidationReason::ColorEncodingChanged);
                 composite_state.dirty_rects_are_valid = false;
+            }
+        }
+    }
+
+    /// Destroys the native tiles whose format doesn't match `extended_range`, so
+    /// that they get allocated again.
+    pub fn update_native_tile_range(
+        &mut self,
+        extended_range: bool,
+        resource_cache: &mut ResourceCache,
+        composite_state: &mut CompositeState,
+    ) {
+        for sub_slice in &mut self.sub_slices {
+            for tile in sub_slice.tiles.values_mut() {
+                if !tile.is_visible || tile.extended_range == extended_range {
+                    continue;
+                }
+                tile.extended_range = extended_range;
+                let Some(TileSurface::Texture {
+                    descriptor: SurfaceTextureDescriptor::Native { ref mut id },
+                }) = tile.surface else {
+                    continue;
+                };
+                if let Some(id) = id.take() {
+                    resource_cache.destroy_compositor_tile(id);
+                    tile.invalidate(None, InvalidationReason::ColorEncodingChanged);
+                    composite_state.dirty_rects_are_valid = false;
+                }
             }
         }
     }
@@ -2353,7 +2384,7 @@ impl TileCacheInstance {
                                     x: 0,
                                     y: 0,
                                 };
-                                resource_cache.create_compositor_tile(tile_id);
+                                resource_cache.create_compositor_tile(tile_id, false);
 
                                 native_surface_id
                             }
@@ -2969,7 +3000,9 @@ impl TileCacheInstance {
                     }
                 }
 
-                if composite_hdr10 &&
+                let extended_hdr10 = frame_context.config.hdr10_video_extended_range &&
+                    prim_data.common.flags.contains(PrimitiveFlags::HDR10_VIDEO);
+                if (composite_hdr10 || extended_hdr10) &&
                     prim_data.kind.yuv_key[..prim_data.kind.format.get_plane_num()]
                         .iter().all(|key| resource_cache.get_image_properties(*key).is_some()) &&
                     crate::prepare::yuv_planes_sampler_kind(&prim_data.kind, resource_cache).is_some()
