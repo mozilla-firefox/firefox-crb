@@ -97,9 +97,53 @@ uniform bool u_mali_workaround_dummy;
         out vec4 oFragColor;
     #endif
 
-    // Write an output color in normal shaders.
-    void write_output(vec4 color) {
-        oFragColor = color;
+    // Keep these values in sync with device::ColorTransform.
+    #define COLOR_TRANSFORM_SRGB_TO_LINEAR 1
+    #define COLOR_TRANSFORM_LINEAR_TO_SRGB 2
+    #ifdef SWGL
+        #define uColorTransform 0
+    #else
+        uniform mediump int uColorTransform;
+    #endif
+
+    highp vec3 decode_extended_srgb(highp vec3 color) {
+        highp vec3 value = abs(color);
+        highp vec3 linear = mix(value / 12.92,
+            pow((value + 0.055) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), value));
+        return sign(color) * linear;
+    }
+
+    highp vec3 encode_extended_srgb(highp vec3 color) {
+        highp vec3 value = abs(color);
+        highp vec3 encoded = mix(value * 12.92,
+            1.055 * pow(value, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), value));
+        return sign(color) * encoded;
+    }
+
+    highp vec4 encode_premultiplied_linear(highp vec4 color) {
+        if (color.a > 0.0) {
+            color.rgb = encode_extended_srgb(color.rgb / vec3(color.a)) * vec3(color.a);
+        }
+        return color;
+    }
+
+    highp vec4 transform_output_color(highp vec4 color) {
+        #ifndef SWGL
+        if (uColorTransform == COLOR_TRANSFORM_LINEAR_TO_SRGB) {
+            return encode_premultiplied_linear(color);
+        }
+        if (uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR && color.a > 0.0) {
+            color.rgb = decode_extended_srgb(color.rgb / vec3(color.a)) * vec3(color.a);
+        }
+        #endif
+        return color;
+    }
+
+    // The target's blend unit receives premultiplied color in its working space.
+    void write_output(highp vec4 color) {
+        oFragColor = transform_output_color(color);
     }
 
     #define EPSILON                     0.0001
@@ -209,9 +253,15 @@ uniform bool u_mali_workaround_dummy;
 // Shared shader uniforms
 //======================================================================================
 #ifdef WR_FEATURE_TEXTURE_2D
+#ifdef WR_HIGH_PRECISION_COLOR_SAMPLERS
+uniform highp sampler2D sColor0;
+uniform highp sampler2D sColor1;
+uniform highp sampler2D sColor2;
+#else
 uniform sampler2D sColor0;
 uniform sampler2D sColor1;
 uniform sampler2D sColor2;
+#endif
 #elif defined WR_FEATURE_TEXTURE_RECT
 uniform sampler2DRect sColor0;
 uniform sampler2DRect sColor1;
