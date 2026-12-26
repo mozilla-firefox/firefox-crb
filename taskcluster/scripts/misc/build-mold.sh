@@ -21,15 +21,12 @@ export PKG_CONFIG_LIBDIR="$sysroot/usr/lib/x86_64-linux-gnu/pkgconfig:$sysroot/u
 
 cd $MOZ_FETCHES_DIR/mold
 
-# https://github.com/rui314/mold/issues/1762
-patch -p1 < $GECKO_PATH/taskcluster/scripts/misc/mold-icf-symtab.patch
-
 # Only build the backends for the architectures we target on Linux.
 cargo build \
   --locked \
   --verbose \
   --release \
-  --package mold-cli \
+  --package mold \
   --no-default-features \
   --features x86_64,i386,arm64 \
   --target x86_64-unknown-linux-gnu \

@@ -11,8 +11,6 @@ linux64-mold:
         max-run-time: 3600
     run:
         script: build-mold.sh
-        resources:
-            - taskcluster/scripts/misc/mold-icf-symtab.patch
         toolchain-artifact: public/build/mold.tar.zst
     fetches:
         fetch:
