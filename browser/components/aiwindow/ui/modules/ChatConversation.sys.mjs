@@ -268,6 +268,10 @@ export class ChatConversation extends Conversation {
     // Not persisted, only meaningful while the conversation is empty.
     this.transientStarters = null;
 
+    // transient: the URL transientStarters were shown for, without its
+    // fragment, which transientStarterUrl is ahead of while the next page's load.
+    this.transientStartersShownUrl = null;
+
     // transient: stores information about a cancelled confirmation dialog
     // that can be retried. Set when a website confirmation is auto-cancelled
     // due to a new user prompt. Not persisted.
