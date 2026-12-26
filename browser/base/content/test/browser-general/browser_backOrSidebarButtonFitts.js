@@ -69,6 +69,7 @@ add_task(async function () {
   // on whether sidebar.revamp is true and what OS we are using.
   let firstNavBarButton = navBarCustomizationTarget.childNodes[0].id;
 
+  let wasMaximized = window.windowState == window.STATE_MAXIMIZED;
   await maximizeWindow(window);
 
   // Find where the nav-bar is vertically.
@@ -83,5 +84,7 @@ add_task(async function () {
     await test_sidebar_button(xPixel, yPixel);
   }
 
-  window.restore();
+  if (!wasMaximized) {
+    window.restore();
+  }
 });

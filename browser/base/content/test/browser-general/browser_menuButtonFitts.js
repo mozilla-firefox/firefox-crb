@@ -31,6 +31,8 @@ add_task(async function test_clicking_hamburger_edge_fitts() {
     window.maximize();
     await maximizeDone;
     await resizeDone;
+  } else {
+    registerCleanupFunction(() => window.maximize());
   }
 
   is(window.windowState, window.STATE_MAXIMIZED, "should be maximized");

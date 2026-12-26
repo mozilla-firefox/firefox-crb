@@ -5,6 +5,11 @@
 
 const windowWidth = 768;
 
+add_setup(function () {
+  const { outerWidth, outerHeight } = window;
+  registerCleanupFunction(() => window.resizeTo(outerWidth, outerHeight));
+});
+
 add_task(async function test_window_resize() {
   await BrowserTestUtils.withNewTab(
     {
