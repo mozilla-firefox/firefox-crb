@@ -135,6 +135,12 @@ bool RenderCompositorNative::ShouldUseNativeCompositor() {
   return gfx::gfxVars::UseWebRenderCompositor();
 }
 
+void RenderCompositorNative::GetWindowProperties(
+    WindowProperties* aProperties) {
+  RenderCompositor::GetWindowProperties(aProperties);
+  aProperties->supports_hdr_output = mWidget->IsScreenHDR();
+}
+
 void RenderCompositorNative::GetCompositorCapabilities(
     CompositorCapabilities* aCaps) {
   RenderCompositor::GetCompositorCapabilities(aCaps);
@@ -431,6 +437,14 @@ void RenderCompositorNative::CreateTile(wr::NativeSurfaceId aId, int aX,
       surface.TileSize(), surface.mIsOpaque, mSurfacePoolHandle);
   surface.mNativeLayers.insert({TileKey(aX, aY), layer});
   mTotalTilePixelCount += gfx::IntRect({}, layer->GetSize()).Area();
+}
+
+void RenderCompositorNative::CreateExtendedRangeTile(wr::NativeSurfaceId aId,
+                                                     int aX, int aY) {
+  CreateTile(aId, aX, aY);
+  mSurfaces.find(aId)
+      ->second.mNativeLayers.at(TileKey(aX, aY))
+      ->SetExtendedRange();
 }
 
 void RenderCompositorNative::DestroyTile(wr::NativeSurfaceId aId, int aX,

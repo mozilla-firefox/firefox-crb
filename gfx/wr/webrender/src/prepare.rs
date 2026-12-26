@@ -49,7 +49,7 @@ use crate::prim_store::gradient::{decompose_axis_aligned_gradient, linear_gradie
 use crate::segment::EdgeMask;
 use api::units::*;
 use euclid::Scale;
-use crate::composite::CompositorSurfaceKind;
+use crate::composite::{CompositorSurfaceKind, OutputColor};
 use crate::command_buffer::{CommandBufferIndex, PrimitiveCommand};
 
 use crate::clip::{ClipDataStore, ClipNodeRange};
@@ -248,6 +248,28 @@ pub(crate) fn yuv_planes_sampler_kind(
         }
     }
     sampler_kind
+}
+
+/// The output an image is converted for, if it is HDR10 video that WebRender
+/// has to convert.
+fn hdr10_output(
+    frame_context: &FrameBuildingContext,
+    flags: PrimitiveFlags,
+) -> Option<OutputColor> {
+    let config = frame_context.fb_config;
+    if !flags.contains(PrimitiveFlags::HDR10_VIDEO) {
+        None
+    } else if config.hdr10_video_extended_range && frame_context.has_hdr_content {
+        // Native tiles encode SDR white as 1.0, so map the PQ reference white
+        // of 203 nits to it.
+        Some(OutputColor { sdr_white_nits: 203.0, tone_map_hdr: false })
+    } else if config.hdr10_video_tone_mapping {
+        Some(OutputColor { tone_map_hdr: true, ..config.output_color })
+    } else if frame_context.has_hdr_content || config.hdr10_video_extended_range {
+        Some(config.output_color)
+    } else {
+        None
+    }
 }
 
 fn prepare_prim_for_render(
@@ -710,9 +732,7 @@ fn prepare_prim_for_render(
                 format: yuv_image_data.format,
                 color_space: yuv_image_data.color_space.with_range(yuv_image_data.color_range),
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
-                hdr10: (frame_context.has_hdr_content &&
-                    common_data.flags.contains(PrimitiveFlags::HDR10_VIDEO))
-                    .then_some(frame_context.fb_config.output_color),
+                hdr10: hdr10_output(frame_context, common_data.flags),
                 sampler_kind,
             };
 

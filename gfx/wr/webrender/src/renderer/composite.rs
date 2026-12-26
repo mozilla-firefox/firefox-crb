@@ -10,7 +10,7 @@ use crate::composite::{
     CompositorInputLayer, CompositorSurfaceUsage, CompositorSurfaceTransform,
     CompositeRoundedCorner, NativeTileId, ResolvedExternalSurface,
     ResolvedExternalSurfaceColorData, ClipRadius, CompositeFeatures, CompositorKind, SwapchainMode, TileKind,
-    OutputColor, SCRGB_WHITE_NITS,
+    OutputColor, SCRGB_WHITE_NITS, WindowProperties,
 };
 use crate::frame_builder::Frame;
 use crate::render_api::ApiMsg;
@@ -723,6 +723,23 @@ impl Renderer {
         }
     }
 
+    /// Query the window and rebuild the frame if its output color changed.
+    pub(super) fn update_output_color(&mut self) -> WindowProperties {
+        let props = layer_tree::window_properties(
+            &self.compositor_config,
+            self.current_compositor_kind,
+            self.hdr10_video_extended_range,
+        );
+        let output_color = props.output_color();
+        if output_color != self.output_color {
+            self.output_color = output_color;
+            let _ = self.api_tx.send(ApiMsg::SetOutputColorProperties(
+                self.backend_id, output_color,
+            ));
+        }
+        props
+    }
+
     /// Composite picture cache tiles into the framebuffer. This is currently
     /// the only way that picture cache tiles get drawn. In future, the tiles
     /// will often be handed to the OS compositor, and this method will be
@@ -746,14 +763,7 @@ impl Renderer {
         let layer_mode = layer_tree::layer_mode(self.current_compositor_kind);
         let allows_external_layers = self.current_compositor_kind.allows_external_layers();
 
-        let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
-        let output_color = props.output_color();
-        if output_color != self.output_color {
-            self.output_color = output_color;
-            let _ = self.api_tx.send(ApiMsg::SetOutputColorProperties(
-                self.backend_id, output_color,
-            ));
-        }
+        let props = self.update_output_color();
         let window_is_opaque = props.is_opaque;
         let enable_screenshot = props.enable_screenshot;
 
