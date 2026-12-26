@@ -1,5 +1,11 @@
 "use strict";
 
+add_setup(function () {
+  if (window.windowState == window.STATE_MAXIMIZED) {
+    registerCleanupFunction(() => window.maximize());
+  }
+});
+
 add_task(async function () {
   function promiseWaitForFocus(window) {
     return new Promise(resolve => {
