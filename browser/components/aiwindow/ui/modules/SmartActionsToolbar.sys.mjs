@@ -9,6 +9,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   ACTION_TYPES,
+  actionLabel,
   suggestionTypes,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
 import {
@@ -484,21 +485,6 @@ function contextKey(browser) {
 }
 
 /**
- * @param {Document} doc
- * @param {ToolbarAction} action
- * @returns {Promise<string>} The button's label, even when the bar is hidden.
- */
-async function actionLabel(doc, action) {
-  if (action.label != null) {
-    return action.label;
-  }
-  const [message] = await doc.l10n.formatMessages([
-    { args: action.l10nArgs, id: action.l10nId },
-  ]);
-  return message.attributes.find(attribute => attribute.name == "label").value;
-}
-
-/**
  * @param {MozTabbrowserTab} tab - The tab whose page to ask about.
  * @param {AbortSignal} signal
  * @param {SuggestionRequest} request - Records what was sent and answered.
@@ -512,6 +498,10 @@ async function requestSuggestions(tab, signal, request) {
     : null;
   signal.throwIfAborted();
   const local = shownLocalActions(tab.linkedBrowser);
+  const info = lazy.showLocalActions
+    ? pageInfo(tab.linkedBrowser, redrawWindow)
+    : null;
+  request.pageKind = info?.kind;
   return lazy.generateFromPrompt(tab, {
     // Enough to refill the bar when an open sidebar takes its chats.
     count:
@@ -520,9 +510,7 @@ async function requestSuggestions(tab, signal, request) {
     getLocalLabels: () =>
       Promise.all(local.map(action => actionLabel(tab.ownerDocument, action))),
     metadata,
-    pageInfo: lazy.showLocalActions
-      ? pageInfo(tab.linkedBrowser, redrawWindow)
-      : null,
+    pageInfo: info,
     prompt: SmartActionsToolbar.prompt,
     request,
     signal,
@@ -591,8 +579,12 @@ function allocateSuggestions(browser, request) {
   const win = browser.documentGlobal;
   const local = shownLocalActions(browser);
   const types = suggestionTypes(win, turnedOffTypes());
+  // The model didn't know of these when the page declared its kind late.
+  const lateTypes = request?.pageKind ? [] : local.map(({ type }) => type);
   const suggestions =
-    request?.suggestions?.filter(({ type }) => types.includes(type)) ?? [];
+    request?.suggestions?.filter(
+      ({ type }) => types.includes(type) && !lateTypes.includes(type)
+    ) ?? [];
   if (!lazy.visible) {
     return { bar: [], local, sidebar: suggestions };
   }

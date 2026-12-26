@@ -54,6 +54,8 @@ MOZ_SRC_FILES += [
     "actors/AISmartBarParent.sys.mjs",
     "actors/AITabChild.sys.mjs",
     "actors/AITabParent.sys.mjs",
+    "actors/SmartActionsPageChild.sys.mjs",
+    "actors/SmartActionsPageParent.sys.mjs",
     "actors/SmartFormFillChild.sys.mjs",
     "actors/SmartFormFillParent.sys.mjs",
     "actors/SmartFormFillReviewChild.sys.mjs",
