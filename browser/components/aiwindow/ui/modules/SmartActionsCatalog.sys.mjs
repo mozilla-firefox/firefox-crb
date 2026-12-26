@@ -222,12 +222,20 @@ export function watchSuggestion(
     l10nId,
     label,
     popup: "dialog",
-    run: async () =>
-      lazy.MonitorPanel.showCreateForm(win, {
-        condition:
-          condition ??
-          (await win.document.l10n.formatValue(conditionId, l10nArgs)),
-      }),
+    async run() {
+      let name = label;
+      if (l10nId) {
+        const [button, text] = await win.document.l10n.formatMessages([
+          { args: l10nArgs, id: l10nId },
+          { args: l10nArgs, id: conditionId },
+        ]);
+        condition = text.value;
+        name = button.attributes.find(
+          attribute => attribute.name == "label"
+        ).value;
+      }
+      lazy.MonitorPanel.showCreateForm(win, { condition, name });
+    },
     type: "watch",
   };
 }

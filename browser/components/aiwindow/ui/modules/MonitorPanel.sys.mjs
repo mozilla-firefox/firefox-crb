@@ -40,6 +40,7 @@ const VIEW_TITLE_L10N_IDS = {
 /**
  * @typedef {object} CreateFormOptions
  * @property {string} [condition] - What the form suggests watching for.
+ * @property {string} [name] - What the form suggests calling the task.
  */
 
 /**
@@ -357,8 +358,12 @@ export const MonitorPanel = {
 
   // Switching to the create view while the list is already showing animates
   // the form sliding in.
-  _openCreateView(panel, win, { condition } = {}) {
-    panel._contents.agent = { url: this._watchableUrl(win), condition };
+  _openCreateView(panel, win, { condition, name } = {}) {
+    panel._contents.agent = {
+      condition,
+      monitorName: name,
+      url: this._watchableUrl(win),
+    };
     this._setView(panel, "create");
   },
 
