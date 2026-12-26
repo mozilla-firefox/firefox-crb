@@ -163,8 +163,10 @@ export class PageExtractorParent extends JSWindowActorParent {
    *
    * @see PageExtractorChild#getStructuredMetadata
    *
-   * @param {TraceId} [traceId] - Correlates this call with an enclosing
-   *   headless-extractor request's profiler markers.
+   * @param {Partial<TraceId>} [traceId] - Correlates this call with an
+   *   enclosing headless-extractor request's profiler markers. A caller that
+   *   reads every page someone visits, rather than the ones a feature is used
+   *   on, passes `{ recordTelemetry: false }`.
    * @returns {Promise<StructuredMetadata>} Rejects when extraction fails.
    */
   async getStructuredMetadata(traceId) {

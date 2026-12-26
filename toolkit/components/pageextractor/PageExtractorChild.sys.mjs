@@ -120,6 +120,12 @@ export class PageExtractorChild extends JSWindowActorChild {
     if (this.#isPageReady) {
       return;
     }
+    if (traceId?.recordTelemetry === false) {
+      // Not shared, or a read that records telemetry could join it and lose its
+      // own wait.
+      await this.waitForPageReady(traceId);
+      return;
+    }
     this.#pendingPageReady ??= this.waitForPageReady(traceId).finally(() => {
       this.#pendingPageReady = null;
     });
