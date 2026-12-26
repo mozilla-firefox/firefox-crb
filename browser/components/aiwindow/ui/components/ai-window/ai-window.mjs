@@ -359,6 +359,14 @@ export class AIWindow extends MozLitElement {
 
   #starters = [];
   #starterPromptsAbortController = null;
+
+  /**
+   * The URL each conversation's transientStarters were shown for, without its
+   * fragment. transientStarterUrl is ahead of it while the next page's load.
+   *
+   * @type {WeakMap<ChatConversation, string>}
+   */
+  #starterPages = new WeakMap();
   #resumeCardsAbortController = null;
   #smartbarReadyPromise;
   #resolveSmartbarReady;
@@ -1660,7 +1668,10 @@ export class AIWindow extends MozLitElement {
       this.#starterPromptsAbortController = null;
     }
     if (!abortController.signal.aborted) {
-      this.#renderStarterSlots(layout, sources, digestStarters);
+      const shown = this.#renderStarterSlots(layout, sources, digestStarters);
+      if (suggestionsMode) {
+        lazy.SmartActionsToolbar.recordSidebarShown(toolbarWin, shown);
+      }
     }
   }
 
@@ -1760,6 +1771,7 @@ export class AIWindow extends MozLitElement {
    * @param {StarterLayout} layout
    * @param {StarterSources} sources
    * @param {object[]} [digestStarters] - Shown before the slots.
+   * @returns {object[]} The starters shown.
    */
   #renderStarterSlots(layout, sources, digestStarters = []) {
     const { starters, settled } = lazy.fillStarterSlots(layout, sources);
@@ -1773,8 +1785,13 @@ export class AIWindow extends MozLitElement {
     ];
     if (settled) {
       this.#conversation.transientStarters = shown;
+      this.#starterPages.set(
+        this.#conversation,
+        this.#getCurrentTab()?.linkedBrowser.currentURI.specIgnoringRef
+      );
     }
     this.#renderStarterPrompts(shown, true, settled);
+    return this.#starters;
   }
 
   #hasValidHeadline({ content }) {
@@ -2915,6 +2932,11 @@ export class AIWindow extends MozLitElement {
       // The suggestions toolbar records its own clicks.
       if (!fromToolbar) {
         this.#recordQuickPromptClicked("resume");
+        if (pageTab) {
+          lazy.SmartActionsToolbar.recordSidebarJourney(this.#topChromeWindow, {
+            clicked: true,
+          });
+        }
       }
       if (this.#resumeActivityMemoriesEnabled) {
         try {
@@ -4064,6 +4086,19 @@ export class AIWindow extends MozLitElement {
           this.#getCurrentTab()
         );
       this.#renderStarterPrompts(conversation.transientStarters);
+    }
+    if (
+      this.mode === MODE.SIDEBAR &&
+      lazy.SmartActionsToolbar.suggestionsMode(this.#topChromeWindow)
+    ) {
+      const isForPage =
+        !conversation?.messageCount &&
+        this.#starterPages.get(conversation) ===
+          this.#getCurrentTab()?.linkedBrowser.currentURI.specIgnoringRef;
+      lazy.SmartActionsToolbar.recordSidebarShown(
+        this.#topChromeWindow,
+        (isForPage && conversation?.transientStarters) || []
+      );
     }
 
     this.#dispatchChromeEvent(
