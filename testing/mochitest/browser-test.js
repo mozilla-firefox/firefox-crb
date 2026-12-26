@@ -734,6 +734,100 @@ Tester.prototype = {
     }
   },
 
+  _getTopLevelElements() {
+    return [
+      ...document.documentElement.children,
+      ...(document.body?.children ?? []),
+    ];
+  },
+
+  // Elements a test leaves in the browser window can shrink or cover the page
+  // the next test files interact with. The browser adds popupsets, keysets and
+  // the like when they are first needed, so only report what takes up space.
+  async checkForLeftoverElements() {
+    if (AppConstants.MOZ_APP_NAME == "thunderbird") {
+      return;
+    }
+
+    this.currentTest.addResult(
+      new testMessage("checking for leftover elements")
+    );
+
+    let leftovers = [];
+    try {
+      await this.TestUtils.waitForCondition(() => {
+        leftovers = this._getTopLevelElements().filter(elt => {
+          if (
+            this._initialElements.has(elt) ||
+            !this.BrowserTestUtils.isVisible(elt)
+          ) {
+            return false;
+          }
+          let { width, height } = elt.getBoundingClientRect();
+          return width && height;
+        });
+        return !leftovers.length;
+      }, "waiting for elements added by the test to be removed");
+    } catch (e) {
+      if (!leftovers.length) {
+        this.currentTest.addResult(
+          new testResult({
+            name: "Failed to check for leftover elements: " + e,
+            allowFailure: this.currentTest.allowFailure,
+          })
+        );
+      }
+      for (let elt of leftovers.filter(e => e.isConnected)) {
+        this.currentTest.addResult(
+          new testResult({
+            name:
+              "test left an unexpected element in the browser window: " +
+              describeElement(elt),
+            allowFailure: this.currentTest.allowFailure,
+          })
+        );
+        elt.remove();
+      }
+    }
+  },
+
+  async checkWindowSize() {
+    if (AppConstants.MOZ_APP_NAME == "thunderbird") {
+      return;
+    }
+
+    this.currentTest.addResult(new testMessage("checking window size"));
+
+    let { BrowserTestUtils, TestUtils } = this;
+    let size = this._initialWindowSize;
+    try {
+      await TestUtils.waitForCondition(
+        () => BrowserTestUtils.hasWindowSize(window, size),
+        "waiting for the browser window to have its initial size"
+      );
+      if (BrowserTestUtils.getWindowSize(window).maximized == size.maximized) {
+        return;
+      }
+    } catch (e) {
+      this.currentTest.addResult(
+        new testResult({
+          name:
+            "test left the browser window at " +
+            `${window.outerWidth}x${window.outerHeight}` +
+            ` instead of ${size.width}x${size.height}`,
+          allowFailure: this.currentTest.allowFailure,
+        })
+      );
+    }
+
+    try {
+      await BrowserTestUtils.restoreWindowSize(window, size);
+    } catch (e) {
+      // Don't blame the next tests for a size they didn't set.
+      this._initialWindowSize = BrowserTestUtils.getWindowSize(window);
+    }
+  },
+
   checkWindowsState: function Tester_checkWindowsState() {
     let timedOut = this.currentTest && this.currentTest.timedOut;
     // eslint-disable-next-line no-nested-ternary
@@ -1396,6 +1490,8 @@ Tester.prototype = {
     if (!this.currentTest) {
       this.checkWindowsState();
       this._basePermissions = this._getAllPermissions();
+      this._initialElements = new WeakSet(this._getTopLevelElements());
+      this._initialWindowSize = this.BrowserTestUtils.getWindowSize(window);
     } else {
       this.PerTestCoverageUtils.afterTestSync();
 
@@ -1498,6 +1594,7 @@ Tester.prototype = {
       this.PromiseTestUtils.assertNoUncaughtRejections();
       this.PromiseTestUtils.assertNoMoreExpectedRejections();
       await this.checkForOpenPopups();
+      await this.checkForLeftoverElements();
 
       await this.ensureVsyncDisabled();
 
@@ -1525,6 +1622,9 @@ Tester.prototype = {
       await this.ensureNoNewRepeatingTimers();
 
       await new Promise(resolve => window.SpecialPowers.flushPrefEnv(resolve));
+
+      // After resetting prefs, since layout.css.devPixelsPerPx changes the size.
+      await this.checkWindowSize();
 
       await this.checkPreferencesAfterTest();
 
