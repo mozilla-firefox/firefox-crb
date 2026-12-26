@@ -216,7 +216,12 @@ export class openAIEngine {
     maxRetries = null,
   }) {
     const engine = new openAIEngine();
-    const engineId = `${DEFAULT_ENGINE_ID}-${feature}-${onDeviceOptions?.modelId ?? model}`;
+    let engineId = `${DEFAULT_ENGINE_ID}-${feature}-${onDeviceOptions?.modelId ?? model}`;
+    if (maxRetries !== null) {
+      // Asking for an id with other options replaces its engine, which fails
+      // the requests it's running.
+      engineId += `-retries-${maxRetries}`;
+    }
     engine.#engineId = engineId;
     engine.feature = feature;
     engine.model = model;
