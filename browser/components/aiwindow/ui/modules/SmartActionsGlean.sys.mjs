@@ -64,6 +64,10 @@ let settingSource = null;
  * @returns {string} The kind of failure, as memories generation records it.
  */
 function errorType(error) {
+  // PromptLoader's reason, for records Remote Settings doesn't have.
+  if (error?.clientReason) {
+    return "prompt_unavailable";
+  }
   if (lazy.openAIEngine.is429Error(error)) {
     return "rate_limited";
   }
