@@ -425,6 +425,7 @@ export class AITab {
     const result = await AITab.#generate(options, conversation);
 
     const completeExtra = {
+      how_initiated: howInitiated,
       is_success: !result.error,
       components_used: result.surface
         ? AITabSurface.componentsUsed(result.surface)
