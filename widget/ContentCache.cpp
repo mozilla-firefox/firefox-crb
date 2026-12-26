@@ -59,15 +59,6 @@ bool ContentCache::IsValid() const {
     }
   }
 
-  // mTextRectArray stores character rects around composition string.
-  // Note that even if we fail to collect the rects, we may keep storing
-  // mCompositionStart.
-  if (mTextRectArray.isSome()) {
-    if (NS_WARN_IF(mCompositionStart.isNothing())) {
-      return false;
-    }
-  }
-
   return true;
 }
 
@@ -117,6 +108,7 @@ void ContentCacheInChild::Clear() {
 
   mCompositionStart.reset();
   mLastCommit.reset();
+  mTextChanged = mText.isSome();
   mText.reset();
   mSelection.reset();
   mFirstCharRect.SetEmpty();
@@ -345,6 +337,7 @@ bool ContentCacheInChild::CacheText(nsIWidget* aWidget,
     MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
                 "{}   CacheText(), FAILED, couldn't retrieve whole text",
                 static_cast<void*>(this));
+    mTextChanged |= mText.isSome();
     mText.reset();
   }
   // ContentCache should store only editable content.  Therefore, if current
@@ -355,9 +348,16 @@ bool ContentCacheInChild::CacheText(nsIWidget* aWidget,
         sContentCacheLog, LogLevel::Error,
         "{}   CacheText(), FAILED, editable content had already been blurred",
         static_cast<void*>(this));
+    mTextChanged |= mText.isSome();
     mText.reset();
   } else {
-    mText = Some(nsString(queryTextContentEvent.mReply->DataRef()));
+    const auto& newText = queryTextContentEvent.mReply->DataRef();
+    // Here may be a hot path and both mText and newText have big text. So, we'd
+    // avoid to compare big text for the optimization even though we want to
+    // save allocating new big text at sending text and receiving the text in
+    // the parent process.
+    mTextChanged = true;
+    mText = Some(nsString(newText));
     MOZ_LOG_FMT(
         sContentCacheLog, LogLevel::Info,
         "{}   CacheText(), Succeeded, mText={}", static_cast<void*>(this),
@@ -729,18 +729,44 @@ ContentCacheInParent::ContentCacheInParent(BrowserParent& aBrowserParent)
       mPendingCommitLength(0),
       mIsChildIgnoringCompositionEvents(false) {}
 
+bool ContentCacheInParent::IsValid() const {
+  if (!ContentCache::IsValid()) {
+    return false;
+  }
+  // mTextRectArray stores character rects around composition string.
+  // Note that even if we fail to collect the rects, we may keep storing
+  // mCompositionStartInChild.
+  if (mTextRectArray.isSome()) {
+    if (NS_WARN_IF(mCompositionStartInChild.isNothing())) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void ContentCacheInParent::AssignContent(const ContentCache& aOther,
                                          nsIWidget* aWidget,
                                          const IMENotification* aNotification) {
-  MOZ_DIAGNOSTIC_ASSERT(aOther.IsValid());
-
-  mText = aOther.mText;
-  mSelection = aOther.mSelection;
-  mFirstCharRect = aOther.mFirstCharRect;
-  mCaret = aOther.mCaret;
-  mTextRectArray = aOther.mTextRectArray;
-  mLastCommitStringTextRectArray = aOther.mLastCommitStringTextRectArray;
-  mEditorRect = aOther.mEditorRect;
+  if (aNotification && aNotification->mMessage == NOTIFY_IME_OF_BLUR) {
+    mText.reset();
+    mSelection.reset();
+    mFirstCharRect.SetEmpty();
+    mCaret.reset();
+    mTextRectArray.reset();
+    mLastCommitStringTextRectArray.reset();
+    mEditorRect.SetEmpty();
+  } else {
+    if (aOther.mTextChanged) {
+      mText = aOther.mText;
+      // FYI: We don't manage mTextChanged in ContentCacheInParent.
+    }
+    mSelection = aOther.mSelection;
+    mFirstCharRect = aOther.mFirstCharRect;
+    mCaret = aOther.mCaret;
+    mTextRectArray = aOther.mTextRectArray;
+    mLastCommitStringTextRectArray = aOther.mLastCommitStringTextRectArray;
+    mEditorRect = aOther.mEditorRect;
+  }
 
   // Only when there is one composition, the TextComposition instance in this
   // process is managing the composition in the remote process.  Therefore,
@@ -772,24 +798,35 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
     }
   }
 
-  MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info,
-              "{}   AssignContent(aNotification={}), "
-              "Succeeded, mText={}, mSelection={}, mFirstCharRect={}, "
-              "mCaret={}, mTextRectArray={}, WidgetHasComposition()={}, "
-              "mHandlingCompositions.Length()={}, mCompositionStart={}, "
-              "mPendingCommitLength={}, mEditorRect={}, "
-              "mLastCommitStringTextRectArray={}",
-              static_cast<void*>(this), GetNotificationName(aNotification),
-              PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor),
-              mSelection, mFirstCharRect, mCaret, mTextRectArray,
-              WidgetHasComposition(), mHandlingCompositions.Length(),
-              mCompositionStart, mPendingCommitLength, mEditorRect,
-              mLastCommitStringTextRectArray);
+  if (MOZ_LOG_TEST(sContentCacheLog, LogLevel::Error)) [[unlikely]] {
+    const bool isValid = IsValid();
+    MOZ_LOG_FMT(
+        sContentCacheLog, isValid ? LogLevel::Info : LogLevel::Error,
+        "{}   AssignContent(aNotification={}), "
+        "{}, mText={}, mSelection={}, mFirstCharRect={}, "
+        "mCaret={}, mTextRectArray={}, WidgetHasComposition()={}, "
+        "mHandlingCompositions.Length()={}, mCompositionStart={}, "
+        "mPendingCommitLength={}, mEditorRect={}, "
+        "mLastCommitStringTextRectArray={}",
+        static_cast<void*>(this), GetNotificationName(aNotification),
+        isValid ? "Succeeded" : "FAILED",
+        PrintStringDetail(mText, PrintStringDetail::kMaxLengthForEditor),
+        mSelection, mFirstCharRect, mCaret, mTextRectArray,
+        WidgetHasComposition(), mHandlingCompositions.Length(),
+        mCompositionStart, mPendingCommitLength, mEditorRect,
+        mLastCommitStringTextRectArray);
+  }
 }
 
 bool ContentCacheInParent::HandleQueryContentEvent(
     WidgetQueryContentEvent& aEvent, nsIWidget* aWidget) const {
   MOZ_ASSERT(aWidget);
+  if (NS_WARN_IF(!IsValid())) [[unlikely]] {
+    MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
+                "{} HandleQueryContentEvent(), FAILED due to cache is invalid",
+                static_cast<const void*>(this));
+    return false;
+  }
 
   if (NS_WARN_IF(!aEvent.mInput.IsValidOffset())) {
     MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
