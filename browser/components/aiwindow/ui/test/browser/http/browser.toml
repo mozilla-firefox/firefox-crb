@@ -8,6 +8,8 @@ support-files = [
 
 ["browser_chat_http.js"]
 
+["browser_conversation_engine_options.js"]
+
 ["browser_conversation_idle_shutdown.js"]
 
 ["browser_smartwindow_first_character_telemetry.js"]
