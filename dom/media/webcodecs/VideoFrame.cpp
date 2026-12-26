@@ -2705,7 +2705,7 @@ VideoFrame::Resource::Resource(const Resource& aOther) = default;
 VideoFrame::Resource::~Resource() = default;
 
 VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
-  // Keep the alpha data in image for now until it's being rendered.
+  // Keep the alpha data in RGB images for now until it's being rendered.
   // TODO: The alpha will still be rendered if the format is unrecognized
   // since no additional flag keeping this request. Should spec address what
   // to do in this case?
@@ -2713,7 +2713,19 @@ VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
   if (format) {
     format->MakeOpaque();
   }
-  return Resource(mImage, std::move(format), mCodedSize, mPictureRect);
+
+  RefPtr<layers::Image> image = mImage;
+  if (layers::PlanarYCbCrImage* ycbcr = mImage->AsPlanarYCbCrImage();
+      ycbcr && ycbcr->GetData()->mAlpha) {
+    layers::PlanarYCbCrData data = *ycbcr->GetData();
+    data.mAlpha.reset();
+    auto opaque = MakeRefPtr<layers::RecyclingPlanarYCbCrImage>(
+        new layers::BufferRecycleBin());
+    if (NS_SUCCEEDED(opaque->CopyData(data))) {
+      image = std::move(opaque);
+    }
+  }
+  return Resource(image, std::move(format), mCodedSize, mPictureRect);
 }
 
 Maybe<VideoPixelFormat> VideoFrame::Resource::TryPixelFormat() const {
