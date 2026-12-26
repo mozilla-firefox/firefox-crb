@@ -79,6 +79,10 @@ pub struct FrameBuilderConfig {
     pub enable_yuv_overlay_stability: bool,
     #[cfg_attr(feature = "replay", serde(default))]
     pub hdr10_video_compositing: bool,
+    /// Tone map HDR10 video to SDR when WebRender draws it into content, for
+    /// compositors that can't output HDR.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub hdr10_video_tone_mapping: bool,
     #[cfg_attr(feature = "replay", serde(default))]
     pub supports_dcomp_hdr10_video: bool,
     #[cfg_attr(feature = "replay", serde(default = "crate::composite::default_sdr_white_nits"))]

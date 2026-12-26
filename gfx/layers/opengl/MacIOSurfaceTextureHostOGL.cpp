@@ -282,11 +282,14 @@ void MacIOSurfaceTextureHostOGL::PushDisplayItems(
         MOZ_ASSERT_UNREACHABLE("unexpected key length or plane count");
         return;
       }
+      const bool isHDR10 = GetFormat() == gfx::SurfaceFormat::P010 &&
+                           GetYUVColorSpace() == gfx::YUVColorSpace::BT2020 &&
+                           GetTransferFunction() == gfx::TransferFunction::PQ;
       aBuilder.PushP010Image(
           aBounds, aClip, true, aImageKeys[0], aImageKeys[1],
           wr::ColorDepth::Color10, wr::ToWrYuvColorSpace(GetYUVColorSpace()),
           wr::ToWrColorRange(GetColorRange()), aFilter, preferCompositorSurface,
-          /* aSupportsExternalCompositing */ true);
+          /* aSupportsExternalCompositing */ true, isHDR10);
       break;
     }
     case gfx::SurfaceFormat::NV16: {
