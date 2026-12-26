@@ -45,6 +45,7 @@ struct PictureTexture {
     texture_id: CacheTextureId,
     size: DeviceIntSize,
     is_allocated: bool,
+    format: ImageFormat,
     last_frame_used: FrameId,
 }
 
@@ -104,6 +105,7 @@ impl PictureTextures {
     pub fn update(
         &mut self,
         tile_size: DeviceIntSize,
+        format: ImageFormat,
         handle: &mut Option<PictureCacheTextureHandle>,
         next_texture_id: &mut CacheTextureId,
         pending_updates: &mut TextureUpdateList,
@@ -122,6 +124,7 @@ impl PictureTextures {
         if need_alloc {
             let new_handle = self.get_or_allocate_tile(
                 tile_size,
+                format,
                 next_texture_id,
                 pending_updates,
             );
@@ -135,6 +138,7 @@ impl PictureTextures {
     pub fn get_or_allocate_tile(
         &mut self,
         tile_size: DeviceIntSize,
+        format: ImageFormat,
         next_texture_id: &mut CacheTextureId,
         pending_updates: &mut TextureUpdateList,
     ) -> PictureCacheTextureHandle {
@@ -142,7 +146,7 @@ impl PictureTextures {
         self.allocated_texture_count += 1;
 
         for texture in &mut self.textures {
-            if texture.size == tile_size && !texture.is_allocated {
+            if texture.size == tile_size && texture.format == format && !texture.is_allocated {
                 // Found a target that's not currently in use which matches. Update
                 // the last_frame_used for GC purposes.
                 texture.is_allocated = true;
@@ -163,7 +167,7 @@ impl PictureTextures {
                 target: ImageBufferKind::Texture2D,
                 width: tile_size.width,
                 height: tile_size.height,
-                format: ImageFormat::RGBA8,
+                format,
                 filter: self.filter,
                 is_shared_cache: false,
                 has_depth: true,
@@ -175,6 +179,7 @@ impl PictureTextures {
             self.textures.push(PictureTexture {
                 texture_id,
                 is_allocated: true,
+                format,
                 size: tile_size,
                 last_frame_used: FrameId::INVALID,
             });
