@@ -59,6 +59,11 @@ fail-if = [
   "true",
 ]
 
+["browser_fail_leftover_element.js"]
+fail-if = ["true"]
+
+["browser_fail_leftover_element_next.js"]
+
 ["browser_fail_mouse_left_down.js"]
 fail-if = ["true"]
 
@@ -93,6 +98,11 @@ fail-if = ["true"]
 
 ["browser_fail_unexpectedTimeout.js"]
 disabled = "Disabled beacuse it takes too long (bug 1178959)"
+
+["browser_fail_window_size.js"]
+fail-if = ["true"]
+
+["browser_fail_window_size_next.js"]
 
 ["browser_getTestFile.js"]
 support-files = [
