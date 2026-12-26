@@ -875,13 +875,11 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Selection, mRange,
                                   mWritingMode, mAnchorCharRects,
                                   mFocusCharRects, mRect);
 
-DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Caret, mOffset, mRect);
-
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::TextRectArray, mStart,
                                   mRects);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Layout, mFirstCharRect,
-                                  mTextRectArray,
+                                  mCaretRect, mTextRectArray,
                                   mLastCommitStringTextRectArray, mEditorRect);
 
 template <>
@@ -895,7 +893,6 @@ struct ParamTraits<mozilla::ContentCache> {
       WriteParam(aWriter, aParam.mText);
     }
     WriteParam(aWriter, aParam.mSelection);
-    WriteParam(aWriter, aParam.mCaret);
     WriteParam(aWriter, aParam.mLayout);
 
     // Let's clear the change flag of text to avoid to send the same Text at
@@ -914,7 +911,6 @@ struct ParamTraits<mozilla::ContentCache> {
       }
     }
     return ReadParam(aReader, &aResult->mSelection) &&
-           ReadParam(aReader, &aResult->mCaret) &&
            ReadParam(aReader, &aResult->mLayout);
   }
 };
