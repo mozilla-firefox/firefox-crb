@@ -880,10 +880,46 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Caret, mOffset, mRect);
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::TextRectArray, mStart,
                                   mRects);
 
-DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache, mCompositionStart,
-                                  mText, mSelection, mFirstCharRect, mCaret,
-                                  mTextRectArray,
-                                  mLastCommitStringTextRectArray, mEditorRect);
+template <>
+struct ParamTraits<mozilla::ContentCache> {
+  using paramType = mozilla::ContentCache;
+
+  static void Write(MessageWriter* aWriter, const paramType& aParam) {
+    WriteParam(aWriter, aParam.mCompositionStart);
+    WriteParam(aWriter, aParam.mTextChanged);
+    if (aParam.mTextChanged) {
+      WriteParam(aWriter, aParam.mText);
+    }
+    WriteParam(aWriter, aParam.mSelection);
+    WriteParam(aWriter, aParam.mCaret);
+    WriteParam(aWriter, aParam.mFirstCharRect);
+    WriteParam(aWriter, aParam.mTextRectArray);
+    WriteParam(aWriter, aParam.mLastCommitStringTextRectArray);
+    WriteParam(aWriter, aParam.mEditorRect);
+
+    // Let's clear the change flag of text to avoid to send the same Text at
+    // every selection or layout change.
+    const_cast<mozilla::ContentCache&>(aParam).mTextChanged = false;
+  }
+
+  static bool Read(MessageReader* aReader, paramType* aResult) {
+    if (!ReadParam(aReader, &aResult->mCompositionStart) ||
+        !ReadParam(aReader, &aResult->mTextChanged)) [[unlikely]] {
+      return false;
+    }
+    if (aResult->mTextChanged) {
+      if (!ReadParam(aReader, &aResult->mText)) [[unlikely]] {
+        return false;
+      }
+    }
+    return ReadParam(aReader, &aResult->mSelection) &&
+           ReadParam(aReader, &aResult->mCaret) &&
+           ReadParam(aReader, &aResult->mFirstCharRect) &&
+           ReadParam(aReader, &aResult->mTextRectArray) &&
+           ReadParam(aReader, &aResult->mLastCommitStringTextRectArray) &&
+           ReadParam(aReader, &aResult->mEditorRect);
+  }
+};
 
 // InputData.h
 
