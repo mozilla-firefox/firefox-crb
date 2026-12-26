@@ -70,7 +70,7 @@ bool NativeLayerMacSurfaceHandler::NextSurface() {
   Maybe<SurfaceWithInvalidRegion> surf = GetUnusedSurfaceAndCleanUp();
   if (!surf) {
     CFTypeRefPtr<IOSurfaceRef> newSurf =
-        mSurfacePoolHandle->ObtainSurfaceFromPool(mSize);
+        mSurfacePoolHandle->ObtainSurfaceFromPool(mSize, mExtendedRange);
     MOZ_RELEASE_ASSERT(
         newSurf, "NextSurface IOSurfaceCreate failed to create the surface.");
     surf = Some(SurfaceWithInvalidRegion{newSurf, IntRect({}, mSize)});

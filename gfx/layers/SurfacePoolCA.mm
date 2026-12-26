@@ -123,7 +123,7 @@ uint64_t SurfacePoolCA::LockedPool::EstimateTotalMemory() {
 
   ForEachEntry([&](const SurfacePoolEntry& entry) {
     auto size = entry.mSize;
-    memBytes += size.width * 4 * size.height;
+    memBytes += size.width * (entry.mExtendedRange ? 8 : 4) * size.height;
     if (entry.mGLResources) {
       const auto& fb = *entry.mGLResources->mFramebuffer;
       if (const auto& buffer = fb.GetDepthAndStencilBuffer()) {
@@ -140,8 +140,9 @@ uint64_t SurfacePoolCA::LockedPool::EstimateTotalMemory() {
 }
 
 bool SurfacePoolCA::LockedPool::CanRecycleSurfaceForRequest(
-    const SurfacePoolEntry& aEntry, const IntSize& aSize, GLContext* aGL) {
-  if (aEntry.mSize != aSize) {
+    const SurfacePoolEntry& aEntry, const IntSize& aSize, GLContext* aGL,
+    bool aExtendedRange) {
+  if (aEntry.mSize != aSize || aEntry.mExtendedRange != aExtendedRange) {
     return false;
   }
   if (aEntry.mGLResources) {
@@ -151,15 +152,15 @@ bool SurfacePoolCA::LockedPool::CanRecycleSurfaceForRequest(
 }
 
 CFTypeRefPtr<IOSurfaceRef> SurfacePoolCA::LockedPool::ObtainSurfaceFromPool(
-    const IntSize& aSize, GLContext* aGL) {
+    const IntSize& aSize, GLContext* aGL, bool aExtendedRange) {
   // Do a linear scan through mAvailableEntries to find an eligible surface,
   // going from oldest to newest. The size of this array is limited, so the
   // linear scan is fast.
-  auto iterToRecycle =
-      std::find_if(mAvailableEntries.begin(), mAvailableEntries.end(),
-                   [&](const SurfacePoolEntry& aEntry) {
-                     return CanRecycleSurfaceForRequest(aEntry, aSize, aGL);
-                   });
+  auto iterToRecycle = std::find_if(
+      mAvailableEntries.begin(), mAvailableEntries.end(),
+      [&](const SurfacePoolEntry& aEntry) {
+        return CanRecycleSurfaceForRequest(aEntry, aSize, aGL, aExtendedRange);
+      });
   if (iterToRecycle != mAvailableEntries.end()) {
     CFTypeRefPtr<IOSurfaceRef> surface = iterToRecycle->mIOSurface;
     MOZ_RELEASE_ASSERT(surface.get(), "Available surfaces should be non-null.");
@@ -179,18 +180,24 @@ CFTypeRefPtr<IOSurfaceRef> SurfacePoolCA::LockedPool::ObtainSurfaceFromPool(
           IOSurfaceCreate((__bridge CFDictionaryRef) @{
             (__bridge NSString*)kIOSurfaceWidth : @(aSize.width),
             (__bridge NSString*)kIOSurfaceHeight : @(aSize.height),
+            (__bridge NSString*)kIOSurfacePixelFormat :
+                @(aExtendedRange ? kCVPixelFormatType_64RGBAHalf
+                                 : kCVPixelFormatType_32BGRA),
             (__bridge NSString*)
-            kIOSurfacePixelFormat : @(kCVPixelFormatType_32BGRA),
-            (__bridge NSString*)kIOSurfaceBytesPerElement : @(4),
+            kIOSurfaceBytesPerElement : @(aExtendedRange ? 8 : 4),
           }));
   if (surface) {
-    if (StaticPrefs::gfx_color_management_native_srgb()) {
+    if (aExtendedRange) {
+      IOSurfaceSetValue(surface.get(), CFSTR("IOSurfaceColorSpace"),
+                        kCGColorSpaceExtendedSRGB);
+    } else if (StaticPrefs::gfx_color_management_native_srgb()) {
       IOSurfaceSetValue(surface.get(), CFSTR("IOSurfaceColorSpace"),
                         kCGColorSpaceSRGB);
     }
     // Create a new entry in mInUseEntries.
     MutateEntryStorage("Create", aSize, [&]() {
-      mInUseEntries.insert({surface, SurfacePoolEntry{aSize, surface, {}}});
+      mInUseEntries.insert(
+          {surface, SurfacePoolEntry{aSize, surface, {}, aExtendedRange}});
     });
   }
   return surface;
@@ -423,8 +430,9 @@ void SurfacePoolHandleCA::OnEndFrame() {
 }
 
 CFTypeRefPtr<IOSurfaceRef> SurfacePoolHandleCA::ObtainSurfaceFromPool(
-    const IntSize& aSize) {
-  return mPoolWrapper->mPool->ObtainSurfaceFromPool(aSize, mPoolWrapper->mGL);
+    const IntSize& aSize, bool aExtendedRange) {
+  return mPoolWrapper->mPool->ObtainSurfaceFromPool(aSize, mPoolWrapper->mGL,
+                                                    aExtendedRange);
 }
 
 void SurfacePoolHandleCA::ReturnSurfaceToPool(
@@ -465,9 +473,9 @@ void SurfacePoolCA::DestroyGLResourcesForContext(GLContext* aGL) {
 }
 
 CFTypeRefPtr<IOSurfaceRef> SurfacePoolCA::ObtainSurfaceFromPool(
-    const IntSize& aSize, GLContext* aGL) {
+    const IntSize& aSize, GLContext* aGL, bool aExtendedRange) {
   auto pool = mPool.Lock();
-  return pool->ObtainSurfaceFromPool(aSize, aGL);
+  return pool->ObtainSurfaceFromPool(aSize, aGL, aExtendedRange);
 }
 
 void SurfacePoolCA::ReturnSurfaceToPool(CFTypeRefPtr<IOSurfaceRef> aSurface) {

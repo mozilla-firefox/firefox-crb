@@ -1321,6 +1321,8 @@ fn placeholder_frame_builder_config() -> FrameBuilderConfig {
         enable_dithering: false,
         enable_yuv_overlay_stability: false,
         hdr10_video_compositing: false,
+        hdr10_video_tone_mapping: false,
+        hdr10_video_extended_range: false,
         supports_dcomp_hdr10_video: false,
         sdr_white_nits: 80.0,
         tone_map_hdr: false,
@@ -1487,6 +1489,7 @@ extern "C" {
     fn wr_compositor_create_backdrop_surface(compositor: *mut c_void, id: NativeSurfaceId, color: ColorF);
     fn wr_compositor_destroy_surface(compositor: *mut c_void, id: NativeSurfaceId);
     fn wr_compositor_create_tile(compositor: *mut c_void, id: NativeSurfaceId, x: i32, y: i32);
+    fn wr_compositor_create_extended_range_tile(compositor: *mut c_void, id: NativeSurfaceId, x: i32, y: i32);
     fn wr_compositor_destroy_tile(compositor: *mut c_void, id: NativeSurfaceId, x: i32, y: i32);
     fn wr_compositor_attach_external_image(
         compositor: *mut c_void,
@@ -1583,6 +1586,12 @@ impl Compositor for WrCompositor {
     fn create_tile(&mut self, id: NativeTileId) {
         unsafe {
             wr_compositor_create_tile(self.0, id.surface_id, id.x, id.y);
+        }
+    }
+
+    fn create_extended_range_tile(&mut self, id: NativeTileId) {
+        unsafe {
+            wr_compositor_create_extended_range_tile(self.0, id.surface_id, id.x, id.y);
         }
     }
 
@@ -2004,6 +2013,15 @@ pub extern "C" fn wr_window_new(
         && matches!(&compositor_config, CompositorConfig::Layer { compositor }
             if compositor.get_window_properties().supports_fp16_compositing);
 
+    let hdr10_video_tone_mapping = cfg!(target_os = "macos")
+        && !software
+        && static_prefs::pref!("gfx.webrender.hdr10-video-tone-mapping");
+
+    let hdr10_video_extended_range = cfg!(target_os = "macos")
+        && !software
+        && matches!(compositor_config, CompositorConfig::Native { .. })
+        && static_prefs::pref!("gfx.webrender.hdr10-video-extended-range");
+
     let enable_shared_instance_buffer = static_prefs::pref!("gfx.webrender.shared-instance-buffer");
 
     let opts = WebRenderOptions {
@@ -2075,6 +2093,8 @@ pub extern "C" fn wr_window_new(
         enable_dithering,
         enable_yuv_overlay_stability,
         hdr10_video_compositing,
+        hdr10_video_tone_mapping,
+        hdr10_video_extended_range,
         limit_sdr_yuv_external_composites,
         enable_shared_instance_buffer,
         shader_warmup: !software && static_prefs::pref!("gfx.webrender.shader-warmup"),
