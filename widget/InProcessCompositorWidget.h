@@ -31,6 +31,7 @@ class InProcessCompositorWidget : public CompositorWidget {
   void CleanupWindowEffects() override;
   bool InitCompositor(layers::Compositor* aCompositor) override;
   LayoutDeviceIntSize GetClientSize() override;
+  bool IsScreenHDR() override;
   uint32_t GetGLFrameBufferFormat() override;
   void ObserveVsync(VsyncObserver* aObserver) override;
   uintptr_t GetWidgetKey() override;

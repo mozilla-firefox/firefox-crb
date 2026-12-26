@@ -39,5 +39,9 @@ void CompositorWidgetChild::NotifyClientSizeChanged(
   (void)SendNotifyClientSizeChanged(aClientSize);
 }
 
+void CompositorWidgetChild::NotifyScreenHDRChanged(bool aIsHDR) {
+  (void)SendNotifyScreenHDRChanged(aIsHDR);
+}
+
 }  // namespace widget
 }  // namespace mozilla
