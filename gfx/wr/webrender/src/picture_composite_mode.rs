@@ -523,6 +523,7 @@ pub fn prepare_composite_mode(
             mode,
             frame_context.fb_config.gpu_supports_advanced_blend,
             frame_context.fb_config.advanced_blend_is_coherent,
+            frame_context.has_hdr_content,
         ).is_none() => {
             let parent_surface = &frame_state.surfaces[parent_surface_index.0];
 
