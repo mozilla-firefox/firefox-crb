@@ -44,6 +44,7 @@ class ContentCache {
   [[nodiscard]] virtual bool IsValid() const;
 
   [[nodiscard]] bool TextChanged() const { return mTextChanged; }
+  [[nodiscard]] bool LayoutChanged() const { return mLayout.Changed(); }
 
   void ClearChangedFlags() {
     mTextChanged = false;
@@ -411,6 +412,7 @@ class ContentCache {
     LayoutDeviceIntRect mEditorRect;
     bool mChanged = false;
 
+    friend struct IPC::ParamTraits<ContentCache>;
     friend struct IPC::ParamTraits<ContentCache::Layout>;
     ALLOW_DEPRECATED_READPARAM
   };
