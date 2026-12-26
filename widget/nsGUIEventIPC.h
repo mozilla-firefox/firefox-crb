@@ -699,6 +699,21 @@ struct ParamTraits<mozilla::PreventSetSelection>
                                         mozilla::PreventSetSelection::No,
                                         mozilla::PreventSetSelection::Yes> {};
 
+template <typename IntType>
+struct ParamTraits<mozilla::AnchorAndFocusOffsets<IntType>> {
+  using paramType = mozilla::AnchorAndFocusOffsets<IntType>;
+
+  static void Write(MessageWriter* aWriter, const paramType& aParam) {
+    WriteParam(aWriter, aParam.mAnchorOffset);
+    WriteParam(aWriter, aParam.mFocusOffset);
+  }
+
+  static bool Read(MessageReader* aReader, paramType* aResult) {
+    return ReadParam(aReader, &aResult->mAnchorOffset) &&
+           ReadParam(aReader, &aResult->mFocusOffset);
+  }
+};
+
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::widget::NativeIMEContext,
                                   mRawNativeIMEContext, mOriginProcessID);
 
@@ -856,9 +871,9 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::widget::InputContextAction, mCause,
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::WritingMode, mWritingMode._0);
 
-DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Selection, mAnchor,
-                                  mFocus, mWritingMode, mHasRange,
-                                  mAnchorCharRects, mFocusCharRects, mRect);
+DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Selection, mRange,
+                                  mWritingMode, mAnchorCharRects,
+                                  mFocusCharRects, mRect);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Caret, mOffset, mRect);
 
