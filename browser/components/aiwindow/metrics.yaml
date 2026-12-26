@@ -3074,11 +3074,13 @@ smart_window:
       exist yet. Always followed by agentic_action_create_complete. chat_id
       and message_seq are only present for chat-originated creations and
       are provided by the front end.
-    bugs: &agentic_action_bugs
+    bugs: &agentic_action_create_bugs
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2046610
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2072399
-    data_reviews: &agentic_action_data_reviews
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072399
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104004
+    data_reviews: &agentic_action_create_data_reviews
+      - https://phabricator.services.mozilla.com/D327198
+      - https://phabricator.services.mozilla.com/D354278
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -3093,8 +3095,8 @@ smart_window:
         type: string
         description: >
           Surface the request came from: in_line_chat (chat card),
-          toolbar_panel, about_page (about:smartwindowtasks) or unknown.
-          Tests record test.
+          toolbar_panel, about_page (about:smartwindowtasks), suggestions_bar
+          (a watch the suggestions toolbar offered) or unknown. Tests record test.
       chat_id: *chat_id
       message_seq: *message_seq
       monitors: &agentic_action_monitors
@@ -3141,8 +3143,8 @@ smart_window:
       describe it; on failure the keys repeat the submitted values from
       agentic_action_create_submit. chat_id and message_seq are only present
       for chat-originated creations and are provided by the front end.
-    bugs: *agentic_action_bugs
-    data_reviews: *agentic_action_data_reviews
+    bugs: *agentic_action_create_bugs
+    data_reviews: *agentic_action_create_data_reviews
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -3205,8 +3207,11 @@ smart_window:
       resume records agentic_action_pause or agentic_action_resume instead.
       source, chat_id and message_seq are provided by the front end and stay
       unset until it passes them.
-    bugs: *agentic_action_bugs
-    data_reviews: *agentic_action_data_reviews
+    bugs: &agentic_action_bugs
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2046610
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072399
+    data_reviews: &agentic_action_data_reviews
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072399
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -4432,17 +4437,23 @@ smart_window:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2069132
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088273
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088277
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104004
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2104471
     data_reviews: &aitab_complete_data_reviews
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2069132
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088273
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2088277
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2104471
+      - https://phabricator.services.mozilla.com/D329071
+      - https://phabricator.services.mozilla.com/D344089
+      - https://phabricator.services.mozilla.com/D349191
+      - https://phabricator.services.mozilla.com/D351658
+      - https://phabricator.services.mozilla.com/D354278
     data_sensitivity:
       - interaction
     notification_emails: *emails
     expires: never
     extra_keys: &aitab_complete_extra_keys
+      how_initiated:
+        type: string
+        description: >
+          How it was requested, as in the event recorded when it started
       is_success:
         type: boolean
         description: >
