@@ -122,7 +122,7 @@ class StartAndEndOffsets {
 template <typename IntType>
 class AnchorAndFocusOffsets {
  public:
-  AnchorAndFocusOffsets() = delete;
+  AnchorAndFocusOffsets() = default;
   AnchorAndFocusOffsets(IntType aAnchorOffset, IntType aFocusOffset)
       : mAnchorOffset(aAnchorOffset), mFocusOffset(aFocusOffset) {}
 
@@ -146,6 +146,17 @@ class AnchorAndFocusOffsets {
   }
   [[nodiscard]] bool IsOffsetInRangeOrEndOffset(IntType aOffset) const {
     return aOffset >= MinOffset() && aOffset <= MaxOffset();
+  }
+
+  [[nodiscard]] bool IsAnchorOffsetIn(IntType aStartOffset,
+                                      IntType aEndOffset) const {
+    MOZ_ASSERT(aStartOffset <= aEndOffset);
+    return aStartOffset <= mAnchorOffset && mAnchorOffset < aEndOffset;
+  }
+  [[nodiscard]] bool IsFocusOffsetIn(IntType aStartOffset,
+                                     IntType aEndOffset) const {
+    MOZ_ASSERT(aStartOffset <= aEndOffset);
+    return aStartOffset <= mFocusOffset && mFocusOffset < aEndOffset;
   }
 
   void SetAnchorOffset(IntType aNewAnchorOffset) {
@@ -175,9 +186,11 @@ class AnchorAndFocusOffsets {
     return aStream << format_as(aAnchorAndFocusOffsets);
   }
 
+  friend struct IPC::ParamTraits<AnchorAndFocusOffsets<IntType>>;
+
  private:
-  IntType mAnchorOffset;
-  IntType mFocusOffset;
+  IntType mAnchorOffset = 0;
+  IntType mFocusOffset = 0;
 };
 
 // OffsetAndData class is designed for storing composition string and its
@@ -917,6 +930,14 @@ struct IMENotification final {
     OffsetAndData<uint32_t> ToUint32OffsetAndData() const {
       return OffsetAndData<uint32_t>(mOffset, mString,
                                      OffsetAndDataFor::SelectedString);
+    }
+    Maybe<AnchorAndFocusOffsets<uint32_t>> ToUint32AnchorAndFocusOffsets()
+        const {
+      if (!HasRange()) {
+        return Nothing{};
+      }
+      return Some(
+          AnchorAndFocusOffsets<uint32_t>(AnchorOffset(), FocusOffset()));
     }
   };
 
