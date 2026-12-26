@@ -93,6 +93,7 @@ describe("Smart actions toolbar suggested features", () => {
         {
           condition: "A new chapter is posted",
           name: "Watch for new chapters",
+          source: "suggestions_bar",
         },
       ],
       "Fills in the condition and name the model wrote"

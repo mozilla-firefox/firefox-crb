@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { SmartActionsToolbar } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs"
+);
+
 describe("Suggestions toolbar and the sidebar", () => {
   const page = useFeaturesWindow();
   const sandbox = useSandbox();
@@ -13,6 +17,7 @@ describe("Suggestions toolbar and the sidebar", () => {
 
   describe("while the bar shows", () => {
     usePrefs([customPrompt("Suggest {n} for {url}")]);
+    useTelemetry();
     const ANSWER = JSON.stringify({
       actions: [
         { type: "search", label: "cheaper grinders" },
@@ -93,6 +98,38 @@ describe("Suggestions toolbar and the sidebar", () => {
       );
     });
 
+    it("records chats asked for on this view as new", async () => {
+      await respondWithSuggestion(page);
+
+      await openSidebar(page.win);
+
+      const shown = await TestUtils.waitForCondition(
+        () =>
+          recorded("actionsToolbarShown").find(
+            ({ surface }) => surface == "sidebar"
+          ),
+        "Waiting for the chat to be recorded"
+      );
+      Assert.equal(shown.cached, "false", "It's from this view's request");
+    });
+
+    it("records the bar without the chats the sidebar takes", async () => {
+      await openAndAnswer(ANSWER);
+
+      await TestUtils.waitForCondition(
+        () => sidebarCounts().length,
+        "Waiting for the chats to be recorded"
+      );
+      Assert.deepEqual(
+        recorded("actionsToolbarShown")
+          .filter(({ surface }) => surface == "bar")
+          .map(({ types }) => types)
+          .filter(types => types.includes("chat")),
+        [],
+        "The bar never showed them"
+      );
+    });
+
     it("gives the chats back to the bar once the sidebar's chat starts", async () => {
       const { aiWindow } = await openAndAnswer(ANSWER);
 
@@ -109,6 +146,44 @@ describe("Suggestions toolbar and the sidebar", () => {
         suggestionLabels(page.win),
         ["cheaper grinders", "Compare prices", "Find reviews"],
         "The bar shows the first ones again"
+      );
+    });
+
+    it("gives the chats back when a chat starts before the sidebar's starters load", async () => {
+      const { respond } = await askForSuggestions(page);
+      respond(ANSWER);
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes("Compare prices"),
+        "Waiting for the bar's chats"
+      );
+      const loading = Promise.withResolvers();
+      onTestFinished(() => loading.resolve([]));
+      sandbox
+        .stub(SmartActionsToolbar, "startersForSidebar")
+        .returns(loading.promise);
+      await openSidebar(page.win);
+      await waitForToolbar(
+        page.win,
+        () => !suggestionLabels(page.win).includes("Compare prices"),
+        "Waiting for the bar to leave its chats to the sidebar"
+      );
+
+      const sidebar = page.win.document.getElementById(AIWindowUI.BROWSER_ID);
+      await typeInSmartbar(sidebar, "Hello");
+      await submitSmartbar(sidebar);
+      const chat = await page.engine.captureRequest({ purpose: "chat" });
+      chat.respond("Hi.");
+
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes("Compare prices"),
+        "Waiting for the chats in the bar again"
+      );
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        ["cheaper grinders", "Compare prices", "Find reviews"],
+        "The bar shows them, since the sidebar never did"
       );
     });
 
@@ -334,6 +409,7 @@ describe("Suggestions toolbar and the sidebar", () => {
       // The sidebar asks right away rather than after this.
       ["browser.smartwindow.actionsToolbar.visible", false],
     ]);
+    useTelemetry();
 
     it("asks again once a pause ends", async () => {
       const blockedUntil =
@@ -357,6 +433,31 @@ describe("Suggestions toolbar and the sidebar", () => {
         starters.some(({ text }) => text == "Compare prices"),
         "The sidebar shows the suggestion asked for after the pause"
       );
+    });
+
+    it("keeps the suggestions when jumping within the page", async () => {
+      const aiWindow = await openSidebar(page.win);
+      const { respond } = await page.engine.captureRequest({
+        purpose: "chat",
+      });
+      respond(chatActions("Compare prices"));
+      await waitForSettledStarters(aiWindow, ["Compare prices"]);
+      const load = sandbox.spy(aiWindow, "loadStarterPrompts");
+      const getStarters = sandbox.spy(
+        SmartActionsToolbar,
+        "startersForSidebar"
+      );
+
+      await SpecialPowers.spawn(page.tab.linkedBrowser, [], () => {
+        content.location.hash = "section";
+      });
+      await TestUtils.waitForCondition(
+        () => load.called,
+        "Waiting for the sidebar to follow the page"
+      );
+      await load.lastCall.returnValue;
+
+      Assert.ok(getStarters.notCalled, "It doesn't load them again");
     });
 
     it("shows the bar's suggestions in the sidebar", async () => {
@@ -452,6 +553,109 @@ describe("Suggestions toolbar and the sidebar", () => {
       );
     });
 
+    it("records opening the sidebar again as another view", async () => {
+      const sidebarShown = () =>
+        recorded("actionsToolbarShown").filter(
+          ({ surface }) => surface == "sidebar"
+        );
+      const aiWindow = await openSidebar(page.win);
+      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
+      respond(chatActions("Compare prices"));
+      await waitForSettledStarters(aiWindow);
+      await TestUtils.waitForCondition(
+        () => sidebarShown().length == 1,
+        "Waiting for the chat to be recorded"
+      );
+
+      AIWindowUI.closeSidebar(page.win);
+      await openSidebar(page.win);
+
+      const shown = await TestUtils.waitForCondition(
+        () => sidebarShown().length == 2 && sidebarShown(),
+        "Waiting for the chat to be recorded again"
+      );
+      Assert.deepEqual(
+        shown.map(({ same_page }) => same_page),
+        ["false", "false"],
+        "Each opening is a view"
+      );
+    });
+
+    it("records a tab's suggestions each time it's switched back to", async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.smartwindow.sidebar.openByDefault", true]],
+      });
+      onTestFinished(() => SpecialPowers.popPrefEnv());
+      const answer = async (...labels) => {
+        const { respond } = await page.engine.captureRequest({
+          purpose: "chat",
+        });
+        respond(chatActions(...labels));
+      };
+      const aiWindow = await openSidebar(page.win);
+      await answer("Compare prices", "Find reviews");
+      await TestUtils.waitForCondition(
+        () => sidebarCounts().join() == "2",
+        "Waiting for the first tab's chats"
+      );
+      const otherTab = await page.openTab(newPageUrl());
+      await answer("Summarize it");
+      await TestUtils.waitForCondition(
+        () => sidebarCounts().join() == "2,1",
+        "Waiting for the second tab's chat"
+      );
+
+      // The first time back loads them again, and later ones don't.
+      for (const [tab, counts] of [
+        [page.tab, "2,1,2"],
+        [otherTab, "2,1,2,1"],
+        [page.tab, "2,1,2,1,2"],
+      ]) {
+        await BrowserTestUtils.switchTab(page.win.gBrowser, tab);
+        await TestUtils.waitForCondition(
+          () => sidebarCounts().join() == counts,
+          `Waiting for the views to be ${counts}`
+        );
+      }
+      sidebarPrompt(aiWindow, "Find reviews").click();
+      await page.engine.captureRequest({ purpose: "chat" });
+      const click = await TestUtils.waitForCondition(
+        () => recorded("actionsToolbarClick")[0],
+        "Waiting for the click to be recorded"
+      );
+      Assert.equal(click.count, "2", "Counts the buttons it was clicked among");
+    });
+
+    it("doesn't record a tab's last suggestions for the page it moved to", async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.smartwindow.sidebar.openByDefault", true]],
+      });
+      onTestFinished(() => SpecialPowers.popPrefEnv());
+      await openSidebar(page.win);
+      const first = await page.engine.captureRequest({ purpose: "chat" });
+      first.respond(chatActions("Compare prices", "Find reviews"));
+      await TestUtils.waitForCondition(
+        () => sidebarCounts().join() == "2",
+        "Waiting for the first page's chats"
+      );
+      await page.openTab("about:blank");
+      await loadInTab(page.tab, newPageUrl());
+
+      await BrowserTestUtils.switchTab(page.win.gBrowser, page.tab);
+
+      const second = await page.engine.captureRequest({ purpose: "chat" });
+      second.respond(chatActions("Summarize it"));
+      await TestUtils.waitForCondition(
+        () => sidebarCounts().length > 1,
+        "Waiting for the second page's chat"
+      );
+      Assert.equal(
+        sidebarCounts().join(),
+        "2,1",
+        "Only the new page's chat is recorded for it"
+      );
+    });
+
     it("runs a suggestion picked in the sidebar", async () => {
       const aiWindow = await openSidebar(page.win);
       const suggestion = await page.engine.captureRequest({ purpose: "chat" });
@@ -467,6 +671,93 @@ describe("Suggestions toolbar and the sidebar", () => {
         JSON.stringify(request).includes("Compare prices"),
         "The suggestion is asked in a chat"
       );
+      const shown = recorded("actionsToolbarShown").at(-1);
+      const [{ flow_id }] = recorded("actionsToolbarRequest");
+      Assert.deepEqual(
+        shown,
+        {
+          cached: "false",
+          count: "1",
+          flow_id,
+          lengths: String("Compare prices".length),
+          same_page: "false",
+          sources: "model",
+          surface: "sidebar",
+          types: "chat",
+        },
+        "The suggestion is recorded as shown in the sidebar"
+      );
+      const [{ chat_id, shown_ms, ...click }] =
+        await TestUtils.waitForCondition(
+          () =>
+            recorded("actionsToolbarClick").length &&
+            recorded("actionsToolbarClick"),
+          "Waiting for the click to be recorded"
+        );
+      Assert.ok(chat_id, "The click has the chat it started");
+      Assert.greaterOrEqual(Number(shown_ms), 0, "How long it showed");
+      Assert.deepEqual(
+        click,
+        {
+          count: "1",
+          flow_id,
+          // Clicked from script, like a keyboard does.
+          input: "keyboard",
+          length: String("Compare prices".length),
+          position: "1",
+          repeated: "false",
+          source: "model",
+          surface: "sidebar",
+          type: "chat",
+        },
+        "The click is recorded as made in the sidebar"
+      );
+    });
+
+    it("doesn't record suggestions for a tab left before they came", async () => {
+      await openSidebar(page.win);
+      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
+      await page.openTab("about:blank");
+
+      respond(chatActions("Compare prices"));
+
+      await TestUtils.waitForCondition(
+        () => recorded("actionsToolbarRequest").length,
+        "Waiting for the answer"
+      );
+      await SmartActionsToolbar.startersForSidebar(page.win, page.tab);
+      Assert.deepEqual(
+        recorded("actionsToolbarShown").filter(
+          ({ surface }) => surface == "sidebar"
+        ),
+        [],
+        "The sidebar never showed them"
+      );
+    });
+
+    it("counts moving the suggestions to the bar as the same view", async () => {
+      const aiWindow = await openSidebar(page.win);
+      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
+      respond(
+        JSON.stringify({
+          actions: [{ type: "search", label: "cheaper alternatives" }],
+        })
+      );
+      await waitForSettledStarters(aiWindow);
+
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.smartwindow.actionsToolbar.visible", true]],
+      });
+      onTestFinished(() => SpecialPowers.popPrefEnv());
+
+      const shown = await TestUtils.waitForCondition(
+        () =>
+          recorded("actionsToolbarShown").find(
+            ({ surface }) => surface == "bar"
+          ),
+        "Waiting for the bar to be recorded"
+      );
+      Assert.equal(shown.cached, "false", "It's from this view's request");
     });
 
     it("runs a pending action only once", async () => {
@@ -664,6 +955,15 @@ function startersEngines(page) {
   return page.engine.createEngine
     .getCalls()
     .filter(call => call.args[0]?.purpose == "convo-starters-sidebar").length;
+}
+
+/**
+ * @returns {string[]} How many buttons each recorded view of the sidebar had.
+ */
+function sidebarCounts() {
+  return recorded("actionsToolbarShown")
+    .filter(({ surface }) => surface == "sidebar")
+    .map(({ count }) => count);
 }
 
 /**
