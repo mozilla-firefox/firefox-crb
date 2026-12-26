@@ -4,13 +4,16 @@ const testPage =
     "https://example.com"
   ) + "iframe_orientation.html";
 
+async function resizeWindow(width, height) {
+  let resized = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(width, height);
+  await resized;
+}
+
 async function runTest(width, height, expectedOrientation) {
   if (width && height) {
     info(`Running test with window size = [${width}, ${height}]`);
-    let { promise, resolve } = Promise.withResolvers();
-    window.onresize = () => resolve();
-    window.resizeTo(width, height);
-    await promise;
+    await resizeWindow(width, height);
   }
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, testPage);
   const [reference, iframes] = await SpecialPowers.spawn(
@@ -68,6 +71,8 @@ add_task(async () => {
   if (AppConstants.platform === "android") {
     await runTest();
   } else {
+    let { outerWidth, outerHeight } = window;
+    registerCleanupFunction(() => resizeWindow(outerWidth, outerHeight));
     await runTest(1000, 600, "landscape-primary");
     await runTest(400, 800, "portrait-primary");
   }
