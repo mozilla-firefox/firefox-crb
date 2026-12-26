@@ -216,9 +216,13 @@ const _ensureSizeMode = (win, expectedMode, change) => {
 
 /**
  * Given a window, this test helper resizes it so that the window takes most of
- * the available screen size (unless the window is already maximized).
+ * the available screen size (unless the window is already maximized). The main
+ * window is restored at the end of the test file.
  */
 const ensureMaximizedWindow = win => {
+  if (win === window) {
+    BrowserTestUtils.restoreWindowOnCleanup(registerCleanupFunction, window);
+  }
   return _ensureSizeMode(win, win.STATE_MAXIMIZED, () => win.maximize());
 };
 
