@@ -22,6 +22,10 @@ async function setup() {
   // Generate output so mozprocess knows we're still alive for the long session.
   SimpleTest.requestCompleteLog();
 
+  // The configurations can resize the window.
+  const { outerWidth, outerHeight } = window;
+  registerCleanupFunction(() => window.resizeTo(outerWidth, outerHeight));
+
   info("installing extension temporarily");
   let chromeURL = Services.io.newURI(EXTENSION_DIR);
   let dir = chromeRegistry
