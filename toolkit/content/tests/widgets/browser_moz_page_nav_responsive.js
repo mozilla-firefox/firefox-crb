@@ -52,6 +52,7 @@ add_task(async function testMozPageNavResponsive() {
   // Render the template and wait for all elements to update once.
   let renderTarget = document.createElement("div");
   document.body.append(renderTarget);
+  registerCleanupFunction(() => renderTarget.remove());
   render(template, renderTarget);
   await Promise.all(
     [...renderTarget.children].flatMap(pageNav =>
