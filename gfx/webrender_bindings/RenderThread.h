@@ -245,6 +245,13 @@ class RenderThread final {
 
   void HandleRenderTextureOps();
 
+  // Returns Nothing if the external image no longer exists, otherwise whether
+  // this call recorded the first HDR10 DComp failure for that texture.
+  Maybe<bool> MarkHDR10DCompFailure(
+      const wr::ExternalImageId& aExternalImageId);
+  bool HasHDR10DCompFailure(const wr::ExternalImageId& aExternalImageId);
+  void ScheduleHDR10DCompFallback();
+
   /// Can be called from any thread.
   RefPtr<RenderTextureHostUsageInfo> GetOrMergeUsageInfo(
       const wr::ExternalImageId& aExternalImageId,

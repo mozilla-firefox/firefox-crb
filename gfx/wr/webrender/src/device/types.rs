@@ -353,6 +353,15 @@ impl Drop for Texture {
     }
 }
 
+/// Fragment output color transform. Keep the discriminants in sync with shared.glsl.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorTransform {
+    #[default]
+    Identity = 0,
+    SrgbToLinear = 1,
+    LinearToSrgb = 2,
+}
+
 pub struct Program {
     /// Backend-defined identifier of the program.
     pub(super) id: u32,
@@ -360,6 +369,8 @@ pub struct Program {
     /// valid once the program is linked.
     pub(super) u_transform: i32,
     pub(super) u_texture_size: i32,
+    pub(super) u_color_transform: i32,
+    pub(super) color_transform: Cell<ColorTransform>,
     pub(super) source_info: ProgramSourceInfo,
     pub(super) is_initialized: bool,
 }
