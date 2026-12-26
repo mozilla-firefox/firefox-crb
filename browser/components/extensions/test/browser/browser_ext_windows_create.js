@@ -137,6 +137,10 @@ add_task(async function testWindowCreate() {
     },
   });
 
+  if (window.windowState == window.STATE_MAXIMIZED) {
+    registerCleanupFunction(() => window.maximize());
+  }
+
   let latestWindow;
   let windowListener = (window, topic) => {
     if (topic == "domwindowopened") {
