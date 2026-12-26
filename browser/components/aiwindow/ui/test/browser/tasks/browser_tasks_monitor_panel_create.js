@@ -136,6 +136,42 @@ describe("Monitor panel create view", () => {
     );
   });
 
+  it("creates the task in one click with the name showCreateForm is given", async () => {
+    const createMonitor = sandbox
+      .stub(MonitorAgent, "createMonitor")
+      .resolves("id-1");
+    const shown = BrowserTestUtils.waitForEvent(
+      win.document.getElementById("mainPopupSet"),
+      "popupshown"
+    );
+    MonitorPanel.showCreateForm(win, {
+      condition: "The price drops",
+      name: "Watch the price",
+    });
+    const contents = (await shown).target.querySelector("agent-monitor-panel");
+    const create = await TestUtils.waitForCondition(
+      () =>
+        contents.shadowRoot
+          .querySelector("agent-monitor-item")
+          ?.shadowRoot.querySelector(
+            '[data-l10n-id="smartwindow-tasks-form-create-button"]'
+          ),
+      "Waiting for the create button"
+    );
+
+    create.click();
+
+    await TestUtils.waitForCondition(
+      () => createMonitor.calledOnce,
+      "Waiting for the task to be created"
+    );
+    Assert.equal(
+      createMonitor.firstCall.args[0].pageTitle,
+      "Watch the price",
+      "The task has the name it was given"
+    );
+  });
+
   // The callout's primary button.
   it("opens from the OPEN_SMARTWINDOW_MONITOR_CREATE special message action", async () => {
     const showCreateForm = sandbox.stub(AIWindowUI, "showMonitorCreateForm");
