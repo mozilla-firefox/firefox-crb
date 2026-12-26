@@ -238,6 +238,157 @@ add_task(async function test_generateAITab_success() {
   }
 });
 
+/**
+ * Generate a page from one that declares JSON-LD.
+ *
+ * @param {object} jsonLd
+ * @param {string} text - The page's text.
+ * @param {object} [toolParams] - More generate_page arguments.
+ * @returns {Promise<{prompt: string, page: object}>} The user turn the model
+ *   received, and the stored page.
+ */
+async function generateFromJsonLd(jsonLd, text, toolParams) {
+  const mockEngine = new lazy.MockEngineManager();
+  const { url, cleanup: stopServing } = lazy.MLTestUtils.serveHTML().html`
+    <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+    <p>${text}</p>
+  `;
+  try {
+    const call = generatePage(mockEngine, await lazy.newChatConversation(), {
+      url_list: [url],
+      ...toolParams,
+    });
+    const { request, respond } = await mockEngine.captureRequest({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+    });
+    respond(JSON.stringify(GENERATED_SURFACE));
+    return {
+      prompt: request.args.find(({ role }) => role == "user").content,
+      page: await storedPage(await call),
+    };
+  } finally {
+    await mockEngine.cleanupMocks();
+    await stopServing();
+    await lazy.AITabStore.destroyDatabase();
+  }
+}
+
+add_task(async function test_generateAITab_includes_page_metadata() {
+  const { prompt, page } = await generateFromJsonLd(
+    { "@type": "Recipe", recipeIngredient: ["4 tomatoes", "1 onion"] },
+    "We use cookies to improve this site."
+  );
+
+  const textIndex = prompt.indexOf("We use cookies");
+  const metadataIndex = prompt.indexOf(
+    '{"@type":"Recipe","recipeIngredient":["4 tomatoes","1 onion"]}'
+  );
+  Assert.greater(textIndex, -1, "the page text reaches the model prompt");
+  Assert.greater(metadataIndex, textIndex, "the metadata follows the text");
+  Assert.ok(
+    !page.context.urlsUsed[0].extractedText.includes("4 tomatoes"),
+    "the metadata is not recorded as page text"
+  );
+});
+
+add_task(async function test_generateAITab_page_metadata_in_a_large_graph() {
+  const { prompt } = await generateFromJsonLd(
+    [
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: "Soup",
+        "@graph": [
+          { "@type": "WebSite", description: "w".repeat(5000) },
+          { "@type": "Recipe", recipeIngredient: ["4 tomatoes"] },
+        ],
+      },
+    ],
+    "We use cookies to improve this site."
+  );
+
+  Assert.ok(
+    prompt.includes(
+      '{"@type":"WebPage","name":"Soup"}\n' +
+        '{"@type":"Recipe","recipeIngredient":["4 tomatoes"]}'
+    ),
+    "the other items are sent although one in the graph is too long"
+  );
+  Assert.ok(!prompt.includes("wwww"), "the item that is too long is left out");
+});
+
+add_task(async function test_generateAITab_page_metadata_without_urls() {
+  const { prompt } = await generateFromJsonLd(
+    {
+      "@type": "Product",
+      "@id": "#product",
+      brand: { name: "Ada", logo: "/logo.png" },
+      description: "Warm. See https://example.com/care\nWash cold.",
+      image: { "@type": "ImageObject", contentUrl: "data:image/gif;base64,R0" },
+      isRelatedTo: ["https://example.com/hat", { "@id": "/scarf" }],
+      offers: {
+        availability: "https://schema.org/InStock",
+        price: 12,
+        url: "/sweater",
+      },
+      sku: "#12345",
+      thumbnailUrl: "/sweater.jpg",
+    },
+    "We use cookies to improve this site."
+  );
+
+  Assert.ok(
+    prompt.includes(
+      '{"@type":"Product","brand":{"name":"Ada"},"description":"Warm. See \\nWash cold.",' +
+        '"offers":{"availability":"InStock","price":12},"sku":"#12345"}'
+    ),
+    "the values are sent without the URLs, which the page couldn't link to"
+  );
+});
+
+add_task(async function test_generateAITab_page_metadata_over_budget() {
+  const { prompt } = await generateFromJsonLd(
+    [
+      { "@type": "Product", name: "First", description: "f".repeat(1500) },
+      { "@type": "Product", name: "Second", description: "s".repeat(1500) },
+    ],
+    "word ".repeat(2000),
+    // Leaves the page half of the budget.
+    { raw_content: "note ".repeat(5000) }
+  );
+
+  Assert.ok(
+    prompt.includes(
+      JSON.stringify({
+        "@type": "Product",
+        name: "First",
+        description: "f".repeat(1500),
+      })
+    ),
+    "what fits after the text is sent whole"
+  );
+  Assert.ok(!prompt.includes("Second"), "no part of the rest is sent");
+  Assert.ok(
+    prompt.includes("Some of the page's metadata was left out."),
+    "the model is told"
+  );
+});
+
+add_task(async function test_generateAITab_page_metadata_pref_off() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.aitab.pageMetadata.enabled", false]],
+  });
+
+  const { prompt } = await generateFromJsonLd(
+    { "@type": "Recipe", recipeIngredient: ["4 tomatoes", "1 onion"] },
+    "We use cookies to improve this site."
+  );
+
+  Assert.ok(prompt.includes("We use cookies"), "the page text is sent");
+  Assert.ok(!prompt.includes("4 tomatoes"), "the metadata is left out");
+  await SpecialPowers.popPrefEnv();
+});
+
 add_task(async function test_generateAITab_renders_environment_placeholders() {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -456,6 +607,37 @@ add_task(async function test_generateAITab_includes_page_image() {
       page.context.urlsUsed[0].imageUrl,
       IMAGE_URL,
       "the preview image URL is recorded on the urlsUsed entry"
+    );
+  } finally {
+    await mockEngine.cleanupMocks();
+    await stopServing();
+    await lazy.AITabStore.destroyDatabase();
+    await PlacesUtils.history.clear();
+  }
+});
+
+add_task(async function test_generateAITab_page_image_after_a_jump() {
+  const mockEngine = new lazy.MockEngineManager();
+  const { url, cleanup: stopServing } = servePage();
+  const previewImageURL = "https://example.com/lisbon-hero.jpg";
+  // The image is saved for the address the page loaded with. A jump within the
+  // page then visits another.
+  await lazy.PlacesTestUtils.addVisits([url, `${url}#prices`]);
+  await PlacesUtils.history.update({ url, previewImageURL });
+  try {
+    const call = generatePage(mockEngine, await lazy.newChatConversation(), {
+      url_list: [`${url}#prices`],
+    });
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: JSON.stringify(GENERATED_SURFACE),
+    });
+
+    const page = await storedPage(await call);
+    Assert.equal(
+      page.context.urlsUsed[0].imageUrl,
+      previewImageURL,
+      "the image is found by the address without its fragment"
     );
   } finally {
     await mockEngine.cleanupMocks();

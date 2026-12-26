@@ -23,15 +23,29 @@ const NAME = "get_page_content";
 export const MAX_PAGE_METADATA_CHARACTERS = 4000;
 
 /**
- * The chat's own choice of what to tell the model about a page's metadata:
- * its JSON-LD blocks, then its meta tags, each kept or left out whole.
+ * What the chat and Smart Pages tell the model about a page's metadata:
+ * its JSON-LD items, then its meta tags, each kept or left out whole.
  *
  * @param {StructuredMetadata} metadata - From the page, so untrusted.
+ * @param {number} [room] - Limits it further than MAX_PAGE_METADATA_CHARACTERS.
  * @returns {string | null} Null when there is nothing to tell.
  */
-function describePageMetadata({ metaTags, jsonLd, truncated }) {
+export function describePageMetadata(
+  { metaTags, jsonLd, truncated },
+  room = Infinity
+) {
   const entries = [
-    ...jsonLd.map(block => JSON.stringify(block)),
+    // Separately, so one large graph doesn't leave out everything in it.
+    ...jsonLd
+      .flat()
+      .flatMap(item => {
+        if (!item?.["@graph"]) {
+          return item;
+        }
+        const { "@graph": graph, ...own } = item;
+        return "@type" in own ? [own].concat(graph) : graph;
+      })
+      .map(item => JSON.stringify(item)),
     // One line each, so a value cannot pass for another entry or the notice.
     ...metaTags.map(
       ({ name, value }) => `${name}: ${value.replace(/\s+/g, " ")}`
@@ -41,24 +55,23 @@ function describePageMetadata({ metaTags, jsonLd, truncated }) {
     "Metadata the page declares about itself, which may be incomplete " +
     "or wrong:";
   const notice = "Some of the page's metadata was left out.";
+  const limit = Math.min(room, MAX_PAGE_METADATA_CHARACTERS);
+  const everything = [header, ...entries].join("\n");
+  if (entries.length && !truncated && everything.length <= limit) {
+    return everything;
+  }
   const lines = [];
   let length = header.length + 1 + notice.length;
-  let leftOut = truncated;
   for (const entry of entries) {
-    if (length + 1 + entry.length > MAX_PAGE_METADATA_CHARACTERS) {
-      leftOut = true;
-      continue;
+    if (length + 1 + entry.length <= limit) {
+      lines.push(entry);
+      length += 1 + entry.length;
     }
-    lines.push(entry);
-    length += 1 + entry.length;
   }
   if (!lines.length) {
     return null;
   }
-  if (leftOut) {
-    lines.push(notice);
-  }
-  return `${header}\n${lines.join("\n")}`;
+  return [header, ...lines, notice].join("\n");
 }
 
 /**

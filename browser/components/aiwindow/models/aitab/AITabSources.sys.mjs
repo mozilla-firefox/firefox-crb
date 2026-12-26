@@ -4,6 +4,7 @@
 
 /** @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs" */
 /** @import { Conversation } from "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs" */
+/** @import { JsonValue, StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts" */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
@@ -18,11 +19,18 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   ConversationStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs",
+  describePageMetadata:
+    "moz-src:///browser/components/aiwindow/models/tools/GetPageContentTool.sys.mjs",
   GetPageContent:
     "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
   getTabWithURL:
     "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs",
+  pageMetadataEnabled: {
+    pref: "browser.smartwindow.aitab.pageMetadata.enabled",
+  },
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  schemaOrgName:
+    "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "AITab",
@@ -38,6 +46,10 @@ export const MAX_AITAB_CONTEXT_TABS = 10;
 // Heading for the `rawContent` section, so the model can tell content handed to
 // it directly apart from text extracted from a fetched page.
 const RAW_CONTENT_HEADING = "## Provided content (not fetched from a URL)";
+
+// JSON-LD properties that hold URLs, which can be relative or data: ones.
+const URL_PROPERTIES =
+  /^(?:@context|@id|hasMap|image|logo|mainEntityOfPage|photo|sameAs|thumbnail)$|url$/i;
 
 const PAGE_NOT_EDITABLE_ERROR = "This page cannot be modified";
 
@@ -109,6 +121,64 @@ export class AITabSources {
   }
 
   /**
+   * Part of a page's metadata without the URLs in it. The chat hasn't seen
+   * them, so an item the model linked to one would be dropped from the page.
+   *
+   * @param {JsonValue} value
+   * @returns {JsonValue|undefined} Undefined when nothing else is left.
+   */
+  static #withoutUrls(value) {
+    if (typeof value == "string") {
+      // Some values are named by a schema.org URL, like an offer's
+      // availability.
+      return (
+        lazy.schemaOrgName(value).replace(URL_REGEX, "").trim() || undefined
+      );
+    }
+    if (!value || typeof value != "object") {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      const kept = value
+        .map(item => AITabSources.#withoutUrls(item))
+        .filter(item => item !== undefined);
+      return kept.length ? kept : undefined;
+    }
+    const kept = Object.entries(value)
+      .filter(([key]) => !URL_PROPERTIES.test(key))
+      .map(([key, item]) => [key, AITabSources.#withoutUrls(item)])
+      .filter(([, item]) => item !== undefined);
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  }
+
+  /**
+   * @param {StructuredMetadata|undefined} metadata
+   * @param {number} [room] - The characters left for it.
+   * @returns {string}
+   */
+  static #describeMetadata(metadata, room) {
+    if (!metadata) {
+      return "";
+    }
+    const { metaTags, jsonLd, truncated } = metadata;
+    return (
+      lazy.describePageMetadata(
+        {
+          metaTags: metaTags
+            .map(({ name, value }) => ({
+              name,
+              value: AITabSources.#withoutUrls(value),
+            }))
+            .filter(({ value }) => value),
+          jsonLd: AITabSources.#withoutUrls(jsonLd) ?? [],
+          truncated,
+        },
+        room
+      ) ?? ""
+    );
+  }
+
+  /**
    * Share `budget` among sections of the given lengths. A section shorter
    * than an even share keeps all of its text, and what it leaves over is
    * shared among the longer ones, so a short or unreadable page doesn't hold
@@ -136,9 +206,10 @@ export class AITabSources {
   }
 
   /**
-   * Read the material a surface is composed from: the readable text of each
-   * requested URL, plus any content handed over inline, laid out as the
-   * prompt's source sections and separated by PAGE_BREAK.
+   * Read the material a surface is composed from: the readable text and
+   * declared metadata of each requested URL, plus any content handed over
+   * inline, laid out as the prompt's source sections and separated by
+   * PAGE_BREAK.
    *
    * @param {object} options
    * @param {string[]} options.urls - URLs to read, in the requested order.
@@ -168,7 +239,11 @@ export class AITabSources {
     let contents = [];
     if (urls.length) {
       contents = await lazy.GetPageContent.getPageContent(
-        { url_list: urls, signal },
+        {
+          url_list: urls,
+          signal,
+          includeMetadata: lazy.pageMetadataEnabled,
+        },
         conversation
       );
 
@@ -203,11 +278,19 @@ export class AITabSources {
     // one per requested tab, plus one for inline content — so the model prompt
     // stays bounded no matter how many tabs are included. A modification can
     // bring neither, in which case there is nothing to budget.
+    // A page's metadata counts toward its share, but only gets what its text
+    // leaves of it.
     const texts = urls.map((url, index) => contents[index]?.content ?? "");
+    const textLengths = texts.map(text => AITabSources.#tokenizedLength(text));
     const budgets = AITabSources.shareBudget(
-      [...texts, ...(rawText ? [rawText] : [])].map(text =>
-        AITabSources.#tokenizedLength(text)
-      ),
+      [
+        ...textLengths.map(
+          (length, index) =>
+            length +
+            AITabSources.#describeMetadata(contents[index]?.metadata).length
+        ),
+        ...(rawText ? [AITabSources.#tokenizedLength(rawText)] : []),
+      ],
       sourceTextBudget
     );
 
@@ -242,7 +325,15 @@ export class AITabSources {
       if (imageUrl) {
         headLines.push(`Image: ${imageUrl}`);
       }
-      sourceParts.push(`${headLines.join("\n")}\n\n${budgetedText}`);
+      const metadata = AITabSources.#describeMetadata(
+        contents[index]?.metadata,
+        budgets[index] - textLengths[index]
+      );
+      sourceParts.push(
+        [headLines.join("\n"), budgetedText, metadata]
+          .filter(Boolean)
+          .join("\n\n")
+      );
     }
 
     if (signal?.aborted) {
@@ -360,11 +451,17 @@ export class AITabSources {
    */
   static async #getPageImage(url) {
     try {
-      const pageInfo = await lazy.PlacesUtils.history
-        .fetch(url, { includeMeta: true })
-        .catch(() => null);
-      // previewImageURL is a URL object when the page cached an og:image.
-      return pageInfo?.previewImageURL ? pageInfo.previewImageURL.href : "";
+      // A jump within the page changes its address after its image was saved.
+      for (const address of new Set([url, url.replace(/#.*/, "")])) {
+        const pageInfo = await lazy.PlacesUtils.history
+          .fetch(address, { includeMeta: true })
+          .catch(() => null);
+        // previewImageURL is a URL object when the page cached an og:image.
+        if (pageInfo?.previewImageURL) {
+          return pageInfo.previewImageURL.href;
+        }
+      }
+      return "";
     } catch (e) {
       lazy.console.debug("getPageImage failed", url, e);
       return "";
