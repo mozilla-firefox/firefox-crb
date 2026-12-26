@@ -144,3 +144,49 @@ add_task(async function basicGetAndPost() {
 
   await cleanupPlaces();
 });
+
+add_task(async function aliasIgnoredInEngineSearchMode() {
+  await SearchTestUtils.installSearchExtension({
+    name: "AliasedSearchModeEngine",
+    keyword: "we",
+    search_url: "https://s.example.com/search",
+  });
+
+  for (let historyInSearchMode of [false, true]) {
+    info(`Testing with historyInSearchMode = ${historyInSearchMode}`);
+    Services.prefs.setBoolPref(
+      "browser.urlbar.unifiedSearchButton.historyInSearchMode",
+      historyInSearchMode
+    );
+    let context = createContext("we are the champions", {
+      isPrivate: false,
+      searchMode: {
+        engineName: SUGGESTIONS_ENGINE_NAME,
+        isGeneralPurposeEngine: false,
+      },
+    });
+    await check_results({
+      context,
+      matches: [
+        makeSearchResult(context, {
+          engineName: SUGGESTIONS_ENGINE_NAME,
+          query: "we are the champions",
+          heuristic: true,
+          providerName: "UrlbarProviderHeuristicFallback",
+        }),
+        ...["foo", "bar"].map(s =>
+          makeSearchResult(context, {
+            engineName: SUGGESTIONS_ENGINE_NAME,
+            query: "we are the champions",
+            suggestion: `we are the champions ${s}`,
+          })
+        ),
+      ],
+    });
+  }
+
+  Services.prefs.clearUserPref(
+    "browser.urlbar.unifiedSearchButton.historyInSearchMode"
+  );
+  await cleanupPlaces();
+});

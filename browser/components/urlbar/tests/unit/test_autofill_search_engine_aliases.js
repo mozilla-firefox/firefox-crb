@@ -85,3 +85,50 @@ add_task(async function preserveCase() {
   });
   await cleanupPlaces();
 });
+
+// "@" aliases should not be listed or autofilled in engine search mode.
+add_task(async function noAliasesInEngineSearchMode() {
+  await SearchTestUtils.installSearchExtension({
+    name: "SearchModeEngine",
+    search_url: "https://s.example.com/search",
+  });
+  Services.prefs.setBoolPref(
+    "browser.urlbar.searchRestrictKeywords.featureGate",
+    true
+  );
+
+  for (let historyInSearchMode of [false, true]) {
+    Services.prefs.setBoolPref(
+      "browser.urlbar.unifiedSearchButton.historyInSearchMode",
+      historyInSearchMode
+    );
+    for (let search of ["@", TEST_ENGINE_ALIAS.substr(0, 5), "@hist"]) {
+      info(`Testing "${search}", historyInSearchMode = ${historyInSearchMode}`);
+      let context = createContext(search, {
+        isPrivate: false,
+        searchMode: {
+          engineName: "SearchModeEngine",
+          isGeneralPurposeEngine: false,
+        },
+      });
+      await check_results({
+        context,
+        matches: [
+          makeSearchResult(context, {
+            engineName: "SearchModeEngine",
+            query: search,
+            heuristic: true,
+            providerName: "UrlbarProviderHeuristicFallback",
+          }),
+        ],
+      });
+    }
+  }
+
+  Services.prefs.clearUserPref(
+    "browser.urlbar.unifiedSearchButton.historyInSearchMode"
+  );
+  Services.prefs.clearUserPref(
+    "browser.urlbar.searchRestrictKeywords.featureGate"
+  );
+});

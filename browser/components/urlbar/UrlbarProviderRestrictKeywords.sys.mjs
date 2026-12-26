@@ -43,10 +43,7 @@ export class UrlbarProviderRestrictKeywords extends UrlbarProvider {
       return false;
     }
 
-    return (
-      !queryContext.restrictInSearchMode() &&
-      queryContext.trimmedSearchString == "@"
-    );
+    return !queryContext.searchMode && queryContext.trimmedSearchString == "@";
   }
 
   /**
