@@ -33,6 +33,13 @@ GetYCbCrToRGBDestFormatAndSize(const layers::PlanarYCbCrData& aData,
                                SurfaceFormat& aSuggestedFormat,
                                IntSize& aSuggestedSize)
 {
+  if (aData.mAlpha) {
+    // Only ConvertYCbCrToRGB32 supports alpha, and it does not scale.
+    aSuggestedFormat = SurfaceFormat::B8G8R8A8;
+    aSuggestedSize = aData.mPictureRect.Size();
+    return;
+  }
+
   YUVType yuvtype = GetYUVType(aData);
 
   // 'prescale' is true if the scaling is to be done as part of the
@@ -307,6 +314,13 @@ nsresult ConvertYCbCrToRGB(const layers::PlanarYCbCrData& aData,
                            const SurfaceFormat& aDestFormat,
                            const IntSize& aDestSize, unsigned char* aDestBuffer,
                            int32_t aStride) {
+  if (aData.mAlpha && aDestFormat == SurfaceFormat::B8G8R8A8 &&
+      aDestSize == aData.mPictureRect.Size()) {
+    return ConvertYCbCrToRGB32(
+        aData, aDestFormat, aDestBuffer, aStride,
+        aData.mAlpha->mPremultiplied ? nullptr : libyuv::ARGBAttenuate);
+  }
+
   // ConvertYCbCrToRGB et al. assume the chroma planes are rounded up if the
   // luma plane is odd sized. Monochrome images have 0-sized CbCr planes
   YUVType yuvtype = GetYUVType(aData);

@@ -1133,7 +1133,7 @@ InitializeFrameWithResourceAndSize(nsIGlobalObject* aGlobal,
       VideoFrame::ValidateImage(image, ToInternalFormat(pixelFormat))
           .mapErr([](const MediaResult& aError) { return aError.Message(); }));
   const VideoFrame::Resource resource = aInit.mAlpha == AlphaOption::Discard
-                                            ? validated.CreateOpaque()
+                                            ? MOZ_TRY(validated.CreateOpaque())
                                             : validated;
 
   std::pair<Maybe<gfx::IntRect>, Maybe<gfx::IntSize>> init = MOZ_TRY(
@@ -1165,9 +1165,10 @@ InitializeFrameFromOtherFrame(nsIGlobalObject* aGlobal,
                               const VideoFrameInit& aInit) {
   MOZ_ASSERT(aGlobal);
 
-  const VideoFrame::Resource resource = aInit.mAlpha == AlphaOption::Discard
-                                            ? aData.mResource.CreateOpaque()
-                                            : aData.mResource;
+  const VideoFrame::Resource resource =
+      aInit.mAlpha == AlphaOption::Discard
+          ? MOZ_TRY(aData.mResource.CreateOpaque())
+          : aData.mResource;
 
   std::pair<Maybe<gfx::IntRect>, Maybe<gfx::IntSize>> init = MOZ_TRY(
       ValidateVideoFrameInit(aInit, resource.mFormat, resource.mCodedSize));
@@ -2704,8 +2705,9 @@ VideoFrame::Resource::Resource(const Resource& aOther) = default;
 
 VideoFrame::Resource::~Resource() = default;
 
-VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
-  // Keep the alpha data in image for now until it's being rendered.
+Result<VideoFrame::Resource, nsCString> VideoFrame::Resource::CreateOpaque()
+    const {
+  // Keep the alpha data in RGB images for now until it's being rendered.
   // TODO: The alpha will still be rendered if the format is unrecognized
   // since no additional flag keeping this request. Should spec address what
   // to do in this case?
@@ -2713,7 +2715,20 @@ VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
   if (format) {
     format->MakeOpaque();
   }
-  return Resource(mImage, std::move(format), mCodedSize, mPictureRect);
+
+  RefPtr<layers::Image> image = mImage;
+  if (layers::PlanarYCbCrImage* ycbcr = mImage->AsPlanarYCbCrImage();
+      ycbcr && ycbcr->GetData()->mAlpha) {
+    layers::PlanarYCbCrData data = *ycbcr->GetData();
+    data.mAlpha.reset();
+    auto opaque = MakeRefPtr<layers::RecyclingPlanarYCbCrImage>(
+        new layers::BufferRecycleBin());
+    if (NS_FAILED(opaque->CopyData(data))) {
+      return Err("Failed to copy the image without its alpha"_ns);
+    }
+    image = std::move(opaque);
+  }
+  return Resource(image, std::move(format), mCodedSize, mPictureRect);
 }
 
 Maybe<VideoPixelFormat> VideoFrame::Resource::TryPixelFormat() const {

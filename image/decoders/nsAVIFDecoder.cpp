@@ -1829,14 +1829,10 @@ nsAVIFDecoder::DecodeResult nsAVIFDecoder::DoDecodeInternal(
   }
 
   // Get suggested format and size. Note that GetYCbCrToRGBDestFormatAndSize
-  // force format to be B8G8R8X8 if it's not.
+  // forces the format to be B8G8R8A8 if there is alpha, and B8G8R8X8 if not.
   gfx::SurfaceFormat format = SurfaceFormat::OS_RGBX;
   gfx::GetYCbCrToRGBDestFormatAndSize(*decodedData, format, rgbSize);
-  if (mHasAlpha) {
-    // We would use libyuv to do the YCbCrA -> ARGB convertion, which only
-    // works for B8G8R8A8.
-    format = SurfaceFormat::B8G8R8A8;
-  }
+  MOZ_ASSERT(mHasAlpha == (format == SurfaceFormat::B8G8R8A8));
 
   const int bytesPerPixel = BytesPerPixel(format);
 

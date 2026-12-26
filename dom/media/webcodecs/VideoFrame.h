@@ -227,7 +227,7 @@ class VideoFrame final : public nsISupports,
     Resource(const Resource& aOther);
     ~Resource();
     Maybe<VideoPixelFormat> TryPixelFormat() const;
-    Resource CreateOpaque() const;
+    Result<Resource, nsCString> CreateOpaque() const;
     bool CopyPlaneInto(const Format::Plane& aPlane, const gfx::IntRect& aRect,
                        Span<uint8_t> aPlaneDest,
                        size_t aDestinationStride) const;
