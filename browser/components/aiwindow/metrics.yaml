@@ -4671,9 +4671,10 @@ smart_window:
       error_type:
         type: string
         description: >
-          Why it failed, for an error result: rate_limited, transient (a
-          network error, timeout or server error worth retrying),
-          server_rejected (another HTTP error) or firefox_internal
+          Why it failed, for an error result: prompt_unavailable (Remote
+          Settings has no prompt yet), rate_limited, transient (a network
+          error, timeout or server error worth retrying), server_rejected
+          (another HTTP error) or firefox_internal
       flow_id:
         type: string
         description: >
