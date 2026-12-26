@@ -206,6 +206,72 @@ add_task(function test_item_naming_the_address_a_site_changes_to() {
   }
 });
 
+add_task(function test_item_on_a_page_changing_to_its_canonical_address() {
+  const declaredOn = new Map();
+  const chili = metadata([{ "@type": "Recipe", name: "Chili" }]);
+  chili.canonicalUrl = PAGE;
+  const kindOn = page => declaredInfo(chili, page, declaredOn)?.kind;
+
+  Assert.equal(
+    kindOn("https://example.com/1234"),
+    "recipe",
+    "Reads the page at its short address"
+  );
+  Assert.equal(kindOn(PAGE), "recipe", "It's still about the page");
+  Assert.equal(
+    kindOn("https://example.com/stew"),
+    undefined,
+    "It's out of date on another page"
+  );
+});
+
+add_task(function test_item_with_the_home_page_as_canonical_address() {
+  const HOME = "https://example.com/";
+  const declaredOn = new Map();
+  const chili = metadata([{ "@type": "Recipe", name: "Chili" }]);
+  chili.canonicalUrl = HOME;
+  declaredInfo(chili, PAGE, declaredOn);
+
+  Assert.strictEqual(
+    declaredInfo(chili, HOME, declaredOn),
+    null,
+    "It's out of date on the home page"
+  );
+});
+
+add_task(function test_item_with_a_left_over_canonical_address() {
+  const declaredOn = new Map();
+  const chili = metadata([{ "@type": "Recipe", name: "Chili" }]);
+  const stew = metadata([{ "@type": "Recipe", name: "Stew" }]);
+  chili.canonicalUrl = PAGE;
+  stew.canonicalUrl = PAGE;
+  declaredInfo(chili, PAGE, declaredOn);
+  // It takes a second read for the next page to declare its item.
+  declaredInfo(chili, "https://example.com/stew", declaredOn);
+  declaredInfo(stew, "https://example.com/stew", declaredOn);
+
+  Assert.strictEqual(
+    declaredInfo(stew, PAGE, declaredOn),
+    null,
+    "The next page's item is out of date back on the first page"
+  );
+});
+
+add_task(
+  function test_open_graph_on_a_page_changing_to_its_canonical_address() {
+    const declaredOn = new Map();
+    const declared = metadata([], [{ name: "og:type", value: "product" }]);
+    declared.canonicalUrl = PAGE;
+    declaredInfo(declared, "https://example.com/1234", declaredOn);
+
+    Assert.equal(
+      declaredInfo(declared, PAGE, declaredOn)?.kind,
+      "product",
+      "The tags are still about the page"
+    );
+  }
+);
+
 add_task(function test_left_over_item_with_a_new_rating() {
   const declaredOn = new Map();
   const pan = { "@type": "Product", name: "Pan" };
