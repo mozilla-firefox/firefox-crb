@@ -890,11 +890,14 @@ struct ParamTraits<mozilla::ContentCache> {
   static void Write(MessageWriter* aWriter, const paramType& aParam) {
     WriteParam(aWriter, aParam.mCompositionStart);
     WriteParam(aWriter, aParam.mTextChanged);
+    WriteParam(aWriter, aParam.mLayout.Changed());
     if (aParam.mTextChanged) {
       WriteParam(aWriter, aParam.mText);
     }
     WriteParam(aWriter, aParam.mSelection);
-    WriteParam(aWriter, aParam.mLayout);
+    if (aParam.mLayout.Changed()) {
+      WriteParam(aWriter, aParam.mLayout);
+    }
 
     // Let's clear the change flag of text to avoid to send the same Text at
     // every selection or layout change.
@@ -903,7 +906,8 @@ struct ParamTraits<mozilla::ContentCache> {
 
   static bool Read(MessageReader* aReader, paramType* aResult) {
     if (!ReadParam(aReader, &aResult->mCompositionStart) ||
-        !ReadParam(aReader, &aResult->mTextChanged)) [[unlikely]] {
+        !ReadParam(aReader, &aResult->mTextChanged) ||
+        !ReadParam(aReader, &aResult->mLayout.mChanged)) [[unlikely]] {
       return false;
     }
     if (aResult->mTextChanged) {
@@ -911,8 +915,10 @@ struct ParamTraits<mozilla::ContentCache> {
         return false;
       }
     }
-    return ReadParam(aReader, &aResult->mSelection) &&
-           ReadParam(aReader, &aResult->mLayout);
+    if (!ReadParam(aReader, &aResult->mSelection)) [[unlikely]] {
+      return false;
+    }
+    return !aResult->mLayout.mChanged || ReadParam(aReader, &aResult->mLayout);
   }
 };
 
