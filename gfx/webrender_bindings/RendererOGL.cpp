@@ -17,9 +17,11 @@
 #include "mozilla/layers/LayersTypes.h"
 #include "mozilla/layers/ProfilerScreenshots.h"
 #include "mozilla/layers/SyncObject.h"
+#include "mozilla/layers/WebRenderBridgeParent.h"
 #include "mozilla/webrender/RenderCompositor.h"
 #include "mozilla/webrender/RenderTextureHost.h"
 #include "mozilla/widget/CompositorWidget.h"
+#include "nsThreadUtils.h"
 
 #ifdef MOZ_WIDGET_ANDROID
 #  include "mozilla/layers/AndroidHardwareBuffer.h"
@@ -275,7 +277,7 @@ RenderedFrameId RendererOGL::UpdateAndRender(
     if (needPostRenderCall) {
       mCompositor->GetWidget()->PostRender(&widgetContext);
     }
-    RenderThread::Get()->HandleWebRenderError(WebRenderError::RENDER);
+    RenderThread::Get()->HandleWebRenderError(mCompositor->GetRenderError());
     return RenderedFrameId();
   }
 
@@ -319,6 +321,18 @@ RenderedFrameId RendererOGL::UpdateAndRender(
     // might invalidate it.
     MaybeRecordFrame(mLastPipelineInfo);
     frameId = mCompositor->EndFrame(dirtyRects);
+    const bool dcompFrameRetry = mCompositor->TakeDCompFrameRetryRequest();
+    if (mCompositor->TakeVideoOverlayFallbackRequest()) {
+      mThread->ScheduleHDR10DCompFallback();
+    } else if (dcompFrameRetry) {
+      RefPtr<layers::CompositorBridgeParent> bridge = mBridge;
+      layers::CompositorThread()->Dispatch(NS_NewRunnableFunction(
+          "RendererOGL::ScheduleDCompFrameRetry", [bridge]() {
+            if (auto* wrBridge = bridge->GetWrBridge()) {
+              wrBridge->ScheduleForcedGenerateFrame(wr::RenderReasons::WIDGET);
+            }
+          }));
+    }
     MOZ_ASSERT(needPostRenderCall);
     mCompositor->GetWidget()->PostRender(&widgetContext);
   }

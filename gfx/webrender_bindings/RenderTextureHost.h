@@ -201,6 +201,11 @@ class RenderTextureHost {
   std::function<void()> mDestroyedCallback;
 
   friend class RenderTextureHostWrapper;
+  friend class RenderThread;
+
+  // Protected by RenderThread::mRenderTextureMapLock. Independent of the
+  // mergeable usage info used for overlay performance heuristics.
+  bool mHDR10DCompFailed = false;
 };
 
 }  // namespace wr
