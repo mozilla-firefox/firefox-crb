@@ -49,7 +49,7 @@ describe("Smart actions toolbar telemetry", () => {
         automatic: "false",
         duration_ms: request.duration_ms,
         flow_id: request.flow_id,
-        prompt_version: "",
+        prompt_version: "1.0",
         result: "suggested",
         suggestions: "1",
       },
@@ -247,6 +247,27 @@ describe("Smart actions toolbar telemetry", () => {
       request.error_type,
       "server_rejected",
       "An HTTP error not worth retrying is recorded as rejected"
+    );
+  });
+
+  it("records that Remote Settings had no prompt", async () => {
+    _setRemoteClientForTesting({
+      get: async () => MOCK_RS_RECORDS.filter(({ kind }) => kind != "module"),
+    });
+    onTestFinished(() =>
+      _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS })
+    );
+    await loadInTab(page.tab, newPageUrl());
+
+    (await waitForSuggestButton(page.win)).click();
+
+    await waitForSuggestButton(page.win, "smart-actions-suggest-error");
+    const request = recorded("actionsToolbarRequest").at(-1);
+    Assert.equal(request.result, "error", "The request failed");
+    Assert.equal(
+      request.error_type,
+      "prompt_unavailable",
+      "It's told apart from an error in Firefox"
     );
   });
 
