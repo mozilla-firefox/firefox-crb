@@ -182,6 +182,7 @@ describe("Smart actions toolbar local actions", () => {
           name: page.win.document.querySelector(
             `#${TOOLBAR_ID} moz-button[data-l10n-id="smart-actions-watch-live"]`
           ).label,
+          source: "suggestions_bar",
         },
       ],
       "Fills in what to watch for"
@@ -211,6 +212,7 @@ describe("Smart actions toolbar local actions", () => {
             { price: "$129" }
           ),
           name: "Watch for a drop below $129",
+          source: "suggestions_bar",
         },
       ],
       "Fills in the price to watch for, and names the task like the button"
