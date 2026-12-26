@@ -34,6 +34,7 @@ function cleanupAuthManager() {
 
 add_task(async function testAuthRequestsDisplayedSeparately() {
   cleanupAuthManager();
+  registerCleanupFunction(cleanupAuthManager);
 
   // Bug 2038321: At the moment devtools only displays distinct requests for
   // each authentication attempt when the following pref is true.

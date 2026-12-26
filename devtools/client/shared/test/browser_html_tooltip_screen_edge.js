@@ -30,12 +30,12 @@ add_task(async function () {
   const originalTop = win.screenTop;
   const originalLeft = win.screenLeft;
   const screenWidth = win.screen.width;
-  await moveWindowTo(win, screenWidth - win.outerWidth, originalTop);
-
   registerCleanupFunction(async () => {
     info(`Restore original window position. ${originalLeft}, ${originalTop}`);
     await moveWindowTo(win, originalLeft, originalTop);
   });
+  BrowserTestUtils.restoreWindowOnCleanup(registerCleanupFunction, window);
+  await moveWindowTo(win, screenWidth - win.outerWidth, originalTop);
 
   info("Create a doorhanger HTML tooltip with XULPanel");
   const tooltip = new HTMLTooltip(doc, {
