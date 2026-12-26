@@ -7171,19 +7171,28 @@ SurfaceFromElementResult nsLayoutUtils::SurfaceFromVideoFrame(
     RefPtr<DrawTarget>& aTarget, bool aOptimizeSourceSurface) {
   SurfaceFromElementResult result;
 
-  RefPtr<layers::Image> layersImage = aVideoFrame->GetImage();
+  IntSize codedSize = aVideoFrame->NativeCodedSize();
+  IntRect visibleRect = aVideoFrame->NativeVisibleRect();
+  IntSize displaySize = aVideoFrame->NativeDisplaySize();
+  IntRect codedRect(IntPoint(0, 0), codedSize);
+
+  const bool isUncroppedAndUnscaled =
+      visibleRect.IsEqualEdges(codedRect) && displaySize == codedSize;
+  // Cropping and scaling here use a DrawTarget, which needs premultiplied
+  // alpha.
+  const bool allowNonPremult = (aSurfaceFlags & SFE_ALLOW_NON_PREMULT) &&
+                               (isUncroppedAndUnscaled ||
+                                (aSurfaceFlags & SFE_ALLOW_UNCROPPED_UNSCALED));
+
+  auto [layersImage, alphaType] =
+      aVideoFrame->GetImageForRendering(allowNonPremult);
   if (!layersImage) {
     return result;
   }
 
-  IntSize codedSize = aVideoFrame->NativeCodedSize();
-  IntRect visibleRect = aVideoFrame->NativeVisibleRect();
-  IntSize displaySize = aVideoFrame->NativeDisplaySize();
-
   MOZ_ASSERT(layersImage->GetSize() == codedSize);
-  IntRect codedRect(IntPoint(0, 0), codedSize);
 
-  if (visibleRect.IsEqualEdges(codedRect) && displaySize == codedSize) {
+  if (isUncroppedAndUnscaled) {
     // The display and coded rects are identical, which means we can just use
     // the image as is.
     result.mLayersImage = std::move(layersImage);
@@ -7230,7 +7239,7 @@ SurfaceFromElementResult nsLayoutUtils::SurfaceFromVideoFrame(
     result.mIntrinsicSize = displaySize;
   }
 
-  result.mAlphaType = gfxAlphaType::Premult;
+  result.mAlphaType = alphaType;
   Nullable<VideoPixelFormat> format = aVideoFrame->GetFormat();
   if (!format.IsNull()) {
     switch (format.Value()) {

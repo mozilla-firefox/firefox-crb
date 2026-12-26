@@ -207,8 +207,10 @@ class NV12BufferReader final : public YUVBufferReaderBase {
  * The followings are helpers to create a VideoFrame from a given buffer
  */
 
+enum class AlphaConversion : uint8_t { None, Premultiply, DropAlpha };
+
 static Result<RefPtr<gfx::DataSourceSurface>, MediaResult> AllocateBGRASurface(
-    gfx::DataSourceSurface* aSurface) {
+    gfx::DataSourceSurface* aSurface, AlphaConversion aConversion) {
   MOZ_ASSERT(aSurface);
 
   // Memory allocation relies on CreateDataSourceSurfaceWithStride so we still
@@ -223,7 +225,10 @@ static Result<RefPtr<gfx::DataSourceSurface>, MediaResult> AllocateBGRASurface(
 
   RefPtr<gfx::DataSourceSurface> bgraSurface =
       gfx::Factory::CreateDataSourceSurfaceWithStride(
-          aSurface->GetSize(), gfx::SurfaceFormat::B8G8R8A8,
+          aSurface->GetSize(),
+          aConversion == AlphaConversion::DropAlpha
+              ? gfx::SurfaceFormat::B8G8R8X8
+              : gfx::SurfaceFormat::B8G8R8A8,
           surfaceMap.GetStride());
   if (!bgraSurface) {
     return Err(MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR,
@@ -237,16 +242,23 @@ static Result<RefPtr<gfx::DataSourceSurface>, MediaResult> AllocateBGRASurface(
                            "The allocated BGRA surface is not writable"_ns));
   }
 
-  gfx::SwizzleData(surfaceMap.GetData(), surfaceMap.GetStride(),
-                   aSurface->GetFormat(), bgraMap.GetData(),
-                   bgraMap.GetStride(), bgraSurface->GetFormat(),
-                   bgraSurface->GetSize());
+  const auto convert = aConversion == AlphaConversion::Premultiply
+                           ? gfx::PremultiplyData
+                           : gfx::SwizzleData;
+  if (!convert(surfaceMap.GetData(), surfaceMap.GetStride(),
+               aSurface->GetFormat(), bgraMap.GetData(), bgraMap.GetStride(),
+               bgraSurface->GetFormat(), bgraSurface->GetSize(),
+               gfx::SwizzleArch::eAny)) {
+    return Err(MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR,
+                           "Failed to convert into a BGRA surface"_ns));
+  }
 
   return bgraSurface;
 }
 
 static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromSourceSurface(
-    gfx::SourceSurface* aSource) {
+    gfx::SourceSurface* aSource,
+    AlphaConversion aConversion = AlphaConversion::None) {
   MOZ_ASSERT(aSource);
 
   if (aSource->GetSize().IsEmpty()) {
@@ -262,7 +274,7 @@ static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromSourceSurface(
 
   // Gecko favors BGRA so we convert surface into BGRA format first.
   RefPtr<gfx::DataSourceSurface> bgraSurface =
-      MOZ_TRY(AllocateBGRASurface(surface));
+      MOZ_TRY(AllocateBGRASurface(surface, aConversion));
 
   return RefPtr<layers::Image>(
       new layers::SourceSurfaceImage(bgraSurface.get()));
@@ -284,7 +296,7 @@ static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromRawData(
 
   // Gecko favors BGRA so we convert surface into BGRA format first.
   RefPtr<gfx::DataSourceSurface> bgraSurface =
-      MOZ_TRY(AllocateBGRASurface(surface));
+      MOZ_TRY(AllocateBGRASurface(surface, AlphaConversion::None));
   MOZ_ASSERT(bgraSurface);
 
   return RefPtr<layers::Image>(
@@ -1062,8 +1074,10 @@ static Result<RefPtr<VideoFrame>, MediaResult> CreateVideoFrameFromBuffer(
   // visible* is same as parsedRect here. The display{Width, Height} is
   // visible{Width, Height} if it's not set.
 
-  VideoFrame::Resource resource =
-      MOZ_TRY(VideoFrame::ValidateImage(data, Some(format)));
+  // The spec does not say whether RGB buffers are premultiplied:
+  // https://github.com/w3c/webcodecs/issues/972
+  VideoFrame::Resource resource = MOZ_TRY(VideoFrame::ValidateImage(
+      data, Some(format), VideoFrame::AlphaModel::Unpremultiplied));
   MOZ_ASSERT(resource.mCodedSize == codedSize);
   return MakeRefPtr<VideoFrame>(aGlobal, resource, parsedRect,
                                 displaySize ? *displaySize : parsedRect.Size(),
@@ -1318,7 +1332,8 @@ VideoFrameSerializedData::VideoFrameSerializedData(const VideoFrameData& aData)
 // to inspect. Only geometry is checked here.
 /* static */
 Result<VideoFrame::Resource, MediaResult> VideoFrame::ValidateImage(
-    const RefPtr<layers::Image>& aImage, Maybe<Format> aFormat) {
+    const RefPtr<layers::Image>& aImage, Maybe<Format> aFormat,
+    AlphaModel aAlphaModel) {
   if (!aImage) {
     return Err(MediaResult(NS_ERROR_INVALID_ARG, "No image"));
   }
@@ -1334,7 +1349,14 @@ Result<VideoFrame::Resource, MediaResult> VideoFrame::ValidateImage(
               .mapErr([](const nsCString& aError) {
                 return MediaResult(NS_ERROR_INVALID_ARG, aError);
               }));
-  return Resource(aImage, std::move(aFormat), *codedSize, pictureRect);
+  if (layers::PlanarYCbCrImage* ycbcr = aImage->AsPlanarYCbCrImage();
+      ycbcr && ycbcr->GetData()->mAlpha) {
+    aAlphaModel = ycbcr->GetData()->mAlpha->mPremultiplied
+                      ? AlphaModel::Premultiplied
+                      : AlphaModel::Unpremultiplied;
+  }
+  return Resource(aImage, std::move(aFormat), *codedSize, pictureRect,
+                  aAlphaModel, /* aAlphaDiscardNeeded */ false);
 }
 
 /* static */
@@ -2095,6 +2117,12 @@ already_AddRefed<layers::Image> VideoFrame::GetImage() const {
   return do_AddRef(mResource->mImage);
 }
 
+VideoFrame::RenderingImage VideoFrame::GetImageForRendering(
+    bool aAllowNonPremult) const {
+  return mResource ? mResource->GetImageForRendering(aAllowNonPremult)
+                   : RenderingImage();
+}
+
 void VideoFrame::TrackWebGPUExternalTexture(
     WeakPtr<webgpu::ExternalTexture> aExternalTexture) {
   mWebGPUExternalTextures.AppendElement(aExternalTexture);
@@ -2691,11 +2719,14 @@ bool VideoFrame::Format::IsYUV() const { return IsYUVFormat(mFormat); }
 
 VideoFrame::Resource::Resource(const RefPtr<layers::Image>& aImage,
                                Maybe<Format> aFormat, gfx::IntSize aCodedSize,
-                               gfx::IntRect aPictureRect)
+                               gfx::IntRect aPictureRect,
+                               AlphaModel aAlphaModel, bool aAlphaDiscardNeeded)
     : mImage(aImage),
       mFormat(std::move(aFormat)),
       mCodedSize(aCodedSize),
-      mPictureRect(aPictureRect) {
+      mPictureRect(aPictureRect),
+      mAlphaModel(aAlphaModel),
+      mAlphaDiscardNeeded(aAlphaDiscardNeeded) {
   MOZ_ASSERT(mImage);
   MOZ_ASSERT(!mCodedSize.IsEmpty());
 }
@@ -2705,10 +2736,11 @@ VideoFrame::Resource::Resource(const Resource& aOther) = default;
 VideoFrame::Resource::~Resource() = default;
 
 VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
-  // Keep the alpha data in RGB images for now until it's being rendered.
-  // TODO: The alpha will still be rendered if the format is unrecognized
-  // since no additional flag keeping this request. Should spec address what
-  // to do in this case?
+  // Keep the alpha data in RGB images until GetImageForRendering drops it.
+  const bool hasRGBAlpha =
+      mImage->GetFormat() == ImageFormat::MOZ2D_SURFACE &&
+      (!mFormat || mFormat->PixelFormat() == VideoPixelFormat::RGBA ||
+       mFormat->PixelFormat() == VideoPixelFormat::BGRA);
   Maybe<Format> format = mFormat;
   if (format) {
     format->MakeOpaque();
@@ -2725,7 +2757,44 @@ VideoFrame::Resource VideoFrame::Resource::CreateOpaque() const {
       image = std::move(opaque);
     }
   }
-  return Resource(image, std::move(format), mCodedSize, mPictureRect);
+  return Resource(image, std::move(format), mCodedSize, mPictureRect,
+                  mAlphaModel, mAlphaDiscardNeeded || hasRGBAlpha);
+}
+
+VideoFrame::RenderingImage VideoFrame::Resource::GetImageForRendering(
+    bool aAllowNonPremult) const {
+  // Only RGB images need a conversion. YCbCr images premultiply when they are
+  // converted to RGB.
+  const bool isUnpremultipliedRGB =
+      mAlphaModel == AlphaModel::Unpremultiplied && mFormat &&
+      (mFormat->PixelFormat() == VideoPixelFormat::RGBA ||
+       mFormat->PixelFormat() == VideoPixelFormat::BGRA);
+  if (!mAlphaDiscardNeeded) {
+    if (!isUnpremultipliedRGB) {
+      return {mImage, gfxAlphaType::Premult};
+    }
+    if (aAllowNonPremult) {
+      return {mImage, gfxAlphaType::NonPremult};
+    }
+  }
+
+  if (!mRenderingImage) {
+    RefPtr<gfx::SourceSurface> surface = mImage->GetAsSourceSurface();
+    if (NS_WARN_IF(!surface)) {
+      return {};
+    }
+    auto r = CreateImageFromSourceSurface(
+        surface, mAlphaDiscardNeeded ? AlphaConversion::DropAlpha
+                                     : AlphaConversion::Premultiply);
+    if (r.isErr()) {
+      LOGE("Failed to convert the alpha of an image: {}",
+           r.inspectErr().Description().get());
+      return {};
+    }
+    mRenderingImage = r.unwrap();
+  }
+  return {mRenderingImage,
+          mAlphaDiscardNeeded ? gfxAlphaType::Opaque : gfxAlphaType::Premult};
 }
 
 Maybe<VideoPixelFormat> VideoFrame::Resource::TryPixelFormat() const {

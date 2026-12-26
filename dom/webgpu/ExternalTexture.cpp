@@ -130,7 +130,10 @@ RefPtr<ExternalTextureSourceClient> ExternalTextureCache::GetOrCreateSource(
       image = aSource.GetAsHTMLVideoElement()->GetCurrentImage();
       break;
     case dom::OwningHTMLVideoElementOrVideoFrame::Type::eVideoFrame:
-      image = aSource.GetAsVideoFrame()->GetImage();
+      // This must be the image that SurfaceFromVideoFrame() returns below.
+      image = aSource.GetAsVideoFrame()
+                  ->GetImageForRendering(/* aAllowNonPremult */ true)
+                  .mImage;
       break;
   }
 
@@ -209,7 +212,8 @@ ExternalTextureSourceClient::Create(
   // (coded) size, intrinsic size, and crop rect fields for us. Passing
   // SFE_ALLOW_UNCROPPED_UNSCALED ensures it does not create a source surface,
   // as we are able to handle the cropping and scaling ourself.
-  const uint32_t flags = nsLayoutUtils::SFE_ALLOW_UNCROPPED_UNSCALED;
+  const uint32_t flags = nsLayoutUtils::SFE_ALLOW_UNCROPPED_UNSCALED |
+                         nsLayoutUtils::SFE_ALLOW_NON_PREMULT;
   SurfaceFromElementResult sfeResult;
   VideoRotation rotation;
   switch (aSource.GetType()) {
