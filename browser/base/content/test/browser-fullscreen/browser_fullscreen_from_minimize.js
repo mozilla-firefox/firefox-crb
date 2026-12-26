@@ -27,8 +27,10 @@ const restoreWindowToNormal = async () => {
 };
 
 add_task(async function () {
-  registerCleanupFunction(function () {
-    window.restore();
+  const { outerWidth, outerHeight } = window;
+  registerCleanupFunction(async function () {
+    await restoreWindowToNormal();
+    window.resizeTo(outerWidth, outerHeight);
   });
 
   // We reuse these variables to create new promises for each transition.
