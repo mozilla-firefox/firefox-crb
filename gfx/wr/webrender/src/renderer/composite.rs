@@ -3,26 +3,32 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use api::units::*;
-use api::{ColorF, ImageBufferKind, ImageRendering, PremultipliedColorF};
+use api::{ColorF, ImageBufferKind, ImageFormat, ImageRendering, PremultipliedColorF};
 use crate::batch::BatchTextures;
 use crate::composite::{
     CompositeState, CompositeSurfaceFormat, CompositeTileSurface,
     CompositorInputLayer, CompositorSurfaceUsage, CompositorSurfaceTransform,
     CompositeRoundedCorner, NativeTileId, ResolvedExternalSurface,
     ResolvedExternalSurfaceColorData, ClipRadius, CompositeFeatures, CompositorKind, SwapchainMode, TileKind,
+    OutputColor, SCRGB_WHITE_NITS,
 };
 use crate::frame_builder::Frame;
+use crate::render_api::ApiMsg;
 use crate::{CompositorInputConfig, PictureCacheDebugInfo, debug_colors};
 use api::{ClipMode, DebugFlags};
 use std::collections::HashSet;
 use std::mem;
 use crate::debug_item::DebugItem;
 use crate::segment::EdgeMask;
-use crate::device::{BlendMode, DrawTarget, LoadOp, RenderPassDescriptor, StoreOp};
+use crate::device::{
+    BlendMode, ColorTransform, DrawTarget, LoadOp, RenderPassDescriptor, StoreOp,
+    TextureFilter,
+};
 use crate::gpu_types::{CompositeInstance, ZBufferId};
-use crate::internal_types::{FastHashMap, TextureSource};
+use crate::internal_types::{FastHashMap, RenderTargetInfo, Swizzle, TextureSource};
+use crate::renderer::TextureSampler;
 use crate::picture::ResolvedSurfaceTexture;
-use super::RenderResults;
+use super::{RendererError, RenderResults};
 use crate::profiler::{self};
 use crate::rectangle_occlusion as occlusion;
 use crate::renderer::{
@@ -33,6 +39,44 @@ use crate::renderer::{FramebufferKind, Renderer, RendererStats, VertexArrayKind}
 use crate::segment::SegmentBuilder;
 use crate::tile_cache::TileId;
 use euclid::{Scale, Transform3D, default};
+
+/// The composite shader's encoding of the HDR10 conversion: zero for none,
+/// otherwise the SDR white level, negated to request tone mapping.
+fn hdr_white_param(hdr10: Option<OutputColor>) -> f32 {
+    match hdr10 {
+        None => 0.0,
+        Some(OutputColor { tone_map_hdr: false, sdr_white_nits }) => sdr_white_nits,
+        Some(OutputColor { tone_map_hdr: true, sdr_white_nits }) => -sdr_white_nits,
+    }
+}
+
+// Clear operations bypass the shader's color conversion.
+pub(super) fn clear_color_for_target(color: ColorF, linear: bool) -> [f32; 4] {
+    let [r, g, b, a] = color.to_array();
+    if !linear {
+        return [r, g, b, a];
+    }
+    if a <= 0.0 {
+        return [0.0; 4];
+    }
+    let decode = |component: f32| {
+        let straight = component / a;
+        let value = straight.abs();
+        let linear = if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        };
+        linear.copysign(straight) * a
+    };
+    [decode(r), decode(g), decode(b), a]
+}
+
+struct ExtendedColorPlan {
+    resolve_extended_color: bool,
+    request_scrgb: bool,
+    linear_output: bool,
+}
 
 #[derive(Debug, Copy, Clone)]
 pub(super) struct OcclusionItemKey {
@@ -179,6 +223,7 @@ impl Renderer {
                         color_space,
                         format,
                         channel_bit_depth,
+                        0.0,
                         uv_rects,
                         (false, false),
                         None,
@@ -260,6 +305,7 @@ impl Renderer {
         composite_state: &CompositeState,
         external_surfaces: &[ResolvedExternalSurface],
         projection: &default::Transform3D<f32>,
+        linear_output: bool,
         stats: &mut RendererStats,
     ) {
         let mut current_shader_params = (
@@ -269,6 +315,7 @@ impl Renderer {
             None,
         );
         let mut current_textures = BatchTextures::empty();
+        let mut current_color_transform = ColorTransform::Identity;
         let mut instances = Vec::new();
 
         for item in tiles_iter {
@@ -330,7 +377,9 @@ impl Renderer {
                     let surface = &external_surfaces[external_surface_index.0];
 
                     match surface.color_data {
-                        ResolvedExternalSurfaceColorData::Yuv{ ref planes, color_space, format, channel_bit_depth, .. } => {
+                        ResolvedExternalSurfaceColorData::Yuv {
+                            ref planes, color_space, format, channel_bit_depth, is_hdr10, ..
+                        } => {
                             let textures = BatchTextures::composite_yuv(
                                 planes[0].texture,
                                 planes[1].texture,
@@ -354,6 +403,7 @@ impl Renderer {
                                 color_space,
                                 format,
                                 channel_bit_depth,
+                                hdr_white_param(is_hdr10.then_some(composite_state.output_color)),
                                 uv_rects,
                                 flip,
                                 clip,
@@ -401,11 +451,21 @@ impl Renderer {
                 }
             };
 
-            // Flush batch if shader params or textures changed
+            // Solid tiles and external images are still encoded sRGB sources.
+            let linear_source = composite_state.linear_hdr &&
+                matches!(tile.surface, CompositeTileSurface::Texture { .. });
+            let color_transform = match (linear_source, linear_output) {
+                (true, false) => ColorTransform::LinearToSrgb,
+                (false, true) => ColorTransform::SrgbToLinear,
+                _ => ColorTransform::Identity,
+            };
+
             let flush_batch = !current_textures.is_compatible_with(&textures) ||
-                shader_params != current_shader_params;
+                shader_params != current_shader_params ||
+                color_transform != current_color_transform;
 
             if flush_batch && !instances.is_empty() {
+                self.device.set_color_transform(current_color_transform);
                 self.shaders
                     .borrow_mut()
                     .get_composite_shader(
@@ -431,6 +491,7 @@ impl Renderer {
             }
             current_shader_params = shader_params;
             current_textures = textures;
+            current_color_transform = color_transform;
 
             // Add instance to current batch
             instances.push(instance);
@@ -438,6 +499,7 @@ impl Renderer {
 
         // Flush the last batch
         if !instances.is_empty() {
+            self.device.set_color_transform(current_color_transform);
             self.shaders
                 .borrow_mut()
                 .get_composite_shader(
@@ -472,8 +534,9 @@ impl Renderer {
         results: &mut RenderResults,
         partial_present_mode: Option<PartialPresentMode>,
         layer: &SwapChainLayer,
+        linear_output: bool,
     ) {
-        let clear_color = clear_color.to_array();
+        let clear_color = clear_color_for_target(clear_color, linear_output);
 
         self.device.begin_render_pass(&RenderPassDescriptor {
             target: draw_target,
@@ -514,6 +577,7 @@ impl Renderer {
                 &composite_state,
                 &composite_state.external_surfaces,
                 projection,
+                linear_output,
                 &mut results.stats,
             );
             self.gpu_profiler.finish_sampler(opaque_sampler);
@@ -529,12 +593,134 @@ impl Renderer {
                 &composite_state,
                 &composite_state.external_surfaces,
                 projection,
+                linear_output,
                 &mut results.stats,
             );
             self.gpu_profiler.finish_sampler(transparent_sampler);
         }
 
+        self.device.set_color_transform(ColorTransform::Identity);
         self.device.end_render_pass(StoreOp::Store);
+    }
+
+    /// Resolve only after all SDR and extended-range content has blended.
+    fn composite_extended_color(
+        &mut self,
+        composite_state: &CompositeState,
+        output: DrawTarget,
+        clear_color: ColorF,
+        projection: &default::Transform3D<f32>,
+        results: &mut RenderResults,
+        layer: &SwapChainLayer,
+        use_scrgb: bool,
+        linear_output: bool,
+    ) {
+        let size = output.dimensions();
+        if self.scrgb_composite_texture.as_ref().is_some_and(|t| t.get_dimensions() != size) {
+            self.device.delete_texture(self.scrgb_composite_texture.take().unwrap());
+        }
+        if self.scrgb_composite_texture.is_none() {
+            self.scrgb_composite_texture = Some(self.device.create_texture(
+                ImageBufferKind::Texture2D, ImageFormat::RGBAF16, size.width, size.height,
+                TextureFilter::Nearest, Some(RenderTargetInfo { has_depth: false }),
+            ));
+        }
+
+        let target = DrawTarget::from_texture(self.scrgb_composite_texture.as_ref().unwrap(), false);
+        self.composite_pass(
+            composite_state, target, clear_color, projection, results, None, layer,
+            linear_output,
+        );
+
+        // The ANGLE swap chain is bound as the default framebuffer. Restore it
+        // before the native-surface pass queries GL_DRAW_FRAMEBUFFER_BINDING.
+        self.device.reset_state();
+        self.device.begin_render_pass(&RenderPassDescriptor {
+            target: output,
+            render_area: None,
+            color_load: LoadOp::DontCare,
+            depth_load: LoadOp::DontCare,
+        });
+        self.device.set_blend_mode(BlendMode::None);
+        if linear_output {
+            self.device.set_color_transform(ColorTransform::LinearToSrgb);
+        }
+        self.shaders.borrow_mut().get_composite_shader(
+            CompositeSurfaceFormat::ScrgbResolve, ImageBufferKind::Texture2D, CompositeFeatures::empty(),
+        ).bind(
+            &mut self.device, projection, None, &mut self.renderer_errors,
+            &mut self.profile, &mut self.command_log,
+        );
+
+        self.device.bind_texture(
+            TextureSampler::color(0), self.scrgb_composite_texture.as_ref().unwrap(), Swizzle::default(),
+        );
+        let rect = DeviceRect::from_size(size.to_f32());
+        // Use the white level from frame construction so cached content and
+        // the resolve agree even if the window's monitor changed in between.
+        let scrgb_scale = if use_scrgb {
+            composite_state.output_color.sdr_white_nits / SCRGB_WHITE_NITS
+        } else {
+            0.0
+        };
+        self.draw_instanced_batch(
+            &[CompositeInstance::new_hdr_resolve(rect, scrgb_scale)],
+            VertexArrayKind::Composite, &BatchTextures::empty(), &mut results.stats,
+        );
+        self.device.set_color_transform(ColorTransform::Identity);
+        self.device.end_render_pass(StoreOp::Store);
+    }
+
+    /// Decide whether content layers are composited through an FP16 texture.
+    fn plan_extended_color(
+        &self,
+        composite_state: &CompositeState,
+        input_layers: &[CompositorInputLayer],
+        occlusion: &occlusion::FrontToBackBuilder<OcclusionItemKey>,
+        tile_index_to_layer_index: &[Option<usize>],
+        frame_device_size: DeviceIntSize,
+        allow_scrgb: bool,
+    ) -> ExtendedColorPlan {
+        let is_content = |layer: &CompositorInputLayer| {
+            matches!(layer.usage, CompositorSurfaceUsage::Content)
+        };
+        // A previously promoted video may be sampled here, for example for an
+        // async screenshot. Only consider surfaces that survive occlusion.
+        let late_hdr_blit = occlusion.opaque_items().iter()
+            .chain(occlusion.alpha_items())
+            .any(|item| {
+                let index = item.key.tile_index;
+                if !tile_index_to_layer_index[index]
+                    .is_some_and(|layer| is_content(&input_layers[layer]))
+                {
+                    return false;
+                }
+                match composite_state.tiles[index].surface {
+                    CompositeTileSurface::ExternalSurface { external_surface_index } => matches!(
+                        composite_state.external_surfaces[external_surface_index.0].color_data,
+                        ResolvedExternalSurfaceColorData::Yuv { is_hdr10: true, .. }
+                    ),
+                    _ => false,
+                }
+            });
+        let has_hdr_content = composite_state.has_hdr_content.unwrap_or(self.hdr10_video_compositing) ||
+            late_hdr_blit;
+        let max_size = self.device.max_texture_size();
+        let resolve_extended_color = has_hdr_content &&
+            layer_tree::layer_mode(self.current_compositor_kind) == LayerMode::Swapchains &&
+            frame_device_size.width > 0 && frame_device_size.height > 0 &&
+            frame_device_size.width <= max_size && frame_device_size.height <= max_size &&
+            input_layers.iter().any(is_content);
+        let request_scrgb = resolve_extended_color && allow_scrgb &&
+            input_layers.iter().filter(|layer| is_content(layer)).all(|layer|
+                layer.offset == DeviceIntPoint::zero() && layer.clip_rect.size() == frame_device_size
+            );
+
+        ExtendedColorPlan {
+            resolve_extended_color,
+            request_scrgb,
+            linear_output: composite_state.linear_hdr || late_hdr_blit,
+        }
     }
 
     /// Composite picture cache tiles into the framebuffer. This is currently
@@ -550,7 +736,7 @@ impl Renderer {
         results: &mut RenderResults,
         partial_present_mode: Option<PartialPresentMode>,
         device_size: DeviceIntSize,
-    ) {
+    ) -> Result<(), RendererError> {
         let _gm = self.gpu_profiler.start_marker("framebuffer");
         let _timer = self.gpu_profiler.start_timer(GPU_TAG_COMPOSITE);
 
@@ -560,10 +746,16 @@ impl Renderer {
         let layer_mode = layer_tree::layer_mode(self.current_compositor_kind);
         let allows_external_layers = self.current_compositor_kind.allows_external_layers();
 
-        let (window_is_opaque, enable_screenshot) = {
-            let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
-            (props.is_opaque, props.enable_screenshot)
-        };
+        let props = layer_tree::window_properties(&self.compositor_config, self.current_compositor_kind);
+        let output_color = props.output_color();
+        if output_color != self.output_color {
+            self.output_color = output_color;
+            let _ = self.api_tx.send(ApiMsg::SetOutputColorProperties(
+                self.backend_id, output_color,
+            ));
+        }
+        let window_is_opaque = props.is_opaque;
+        let enable_screenshot = props.enable_screenshot;
 
         let mut input_layers: Vec<CompositorInputLayer> = Vec::new();
         let mut swapchain_layers = Vec::new();
@@ -995,16 +1187,28 @@ impl Renderer {
             }
         }
 
-        let mut full_render = self.debug_overlay_state.is_enabled;
-
-        // Start compositing if using OS compositor
-        {
-            let input = CompositorInputConfig {
-                enable_screenshot,
-                layers: &input_layers,
-            };
-            full_render |= self.layer_tree.begin_frame(&mut self.compositor_config, &input);
+        let ExtendedColorPlan { resolve_extended_color, request_scrgb, linear_output } =
+            self.plan_extended_color(
+                composite_state,
+                &input_layers,
+                &full_render_occlusion,
+                &tile_index_to_layer_index,
+                frame_device_size,
+                !enable_screenshot && props.supports_scrgb_output,
+            );
+        let input = CompositorInputConfig {
+            enable_screenshot,
+            use_scrgb: request_scrgb,
+            retain_content_on_resize: resolve_extended_color,
+            layers: &input_layers,
+        };
+        let tree_changed = self.layer_tree.begin_frame(&mut self.compositor_config, &input)?;
+        if !resolve_extended_color {
+            if let Some(texture) = self.scrgb_composite_texture.take() {
+                self.device.delete_texture(texture);
+            }
         }
+        let full_render = tree_changed || self.debug_overlay_state.is_enabled || resolve_extended_color;
 
         // Full render is requested when layer tree is updated.
         let mut partial_present_mode = if full_render {
@@ -1293,6 +1497,9 @@ impl Renderer {
                 }
             }
 
+            // Resolve according to the surface actually created for this layer.
+            let use_scrgb = request_scrgb && self.layer_tree.layer_uses_scrgb(layer_index);
+
             // Only use supplied clear color for first content layer we encounter
             let clear_color = content_clear_color.take().unwrap_or(ColorF::TRANSPARENT);
 
@@ -1339,15 +1546,17 @@ impl Renderer {
             // TODO(gwc): When supporting external attached swapchains, need to skip the composite pass here
 
             // Draw each compositing pass in to a swap chain
-            self.composite_pass(
-                composite_state,
-                draw_target,
-                clear_color,
-                projection,
-                results,
-                partial_present_mode,
-                swapchain_layer,
-            );
+            if resolve_extended_color {
+                self.composite_extended_color(
+                    composite_state, draw_target, clear_color, projection, results,
+                    swapchain_layer, use_scrgb, linear_output,
+                );
+            } else {
+                self.composite_pass(
+                    composite_state, draw_target, clear_color, projection, results,
+                    partial_present_mode, swapchain_layer, false,
+                );
+            }
 
             self.layer_tree.present_layer(&mut self.compositor_config, layer_index, dirty_rects);
         }
@@ -1372,6 +1581,7 @@ impl Renderer {
                 layer.rounded_clip_radii,
             );
         }
+        Ok(())
     }
 
     pub(super) fn composite_frame(
@@ -1380,7 +1590,7 @@ impl Renderer {
         device_size: Option<DeviceIntSize>,
         results: &mut RenderResults,
         present_mode: Option<PartialPresentMode>,
-    ) {
+    ) -> Result<(), RendererError> {
         tracy_rs::profile_scope!("main target");
         if let Some(device_size) = device_size {
             if let Some(history) = &mut self.command_log {
@@ -1428,7 +1638,7 @@ impl Renderer {
 
             // If we have a native OS compositor, then make use of that interface
             // to specify how to composite each of the picture cache surfaces.
-            match self.current_compositor_kind {
+            let result = match self.current_compositor_kind {
                 CompositorKind::Native { .. } => {
                     // We have already queued surfaces for early native composition by this point.
                     // All that is left is to finally update any external native surfaces that were
@@ -1437,6 +1647,7 @@ impl Renderer {
                         &frame.composite_state.external_surfaces,
                         results,
                     );
+                    Ok(())
                 }
                 CompositorKind::Draw { .. } | CompositorKind::Layer { .. } => {
                     self.composite_simple(
@@ -1447,15 +1658,16 @@ impl Renderer {
                         results,
                         present_mode,
                         device_size,
-                    );
+                    )
                 }
-            }
-            // Reset force_redraw. It was used in composite_simple() with layer compositor.
-            self.force_redraw = false;
+            };
+            self.force_redraw = result.is_err();
+            result
         } else {
             // Rendering a frame without presenting it will confuse the partial
             // present logic, so force a full present for the next frame.
             self.force_redraw = true;
+            Ok(())
         }
     }
 

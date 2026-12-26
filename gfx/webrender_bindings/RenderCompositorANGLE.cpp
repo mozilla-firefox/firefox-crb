@@ -11,9 +11,11 @@
 #include "GLContext.h"
 #include "GLContextEGL.h"
 #include "GLContextProvider.h"
+#include "mozilla/Logging.h"
 #include "mozilla/ProfilerMarkers.h"
 #include "mozilla/StaticPrefs_gfx.h"
 #include "mozilla/gfx/DeviceManagerDx.h"
+#include "mozilla/gfx/DisplayConfigWindows.h"
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/StackArray.h"
 #include "mozilla/gfx/gfxVars.h"
@@ -37,6 +39,7 @@
 namespace mozilla::wr {
 
 extern LazyLogModule gRenderThreadLog;
+static LazyLogModule sWrAngleHdrDiagnostics("WRHdrDiagnostics");
 #define LOG(...) MOZ_LOG(gRenderThreadLog, LogLevel::Debug, (__VA_ARGS__))
 
 /* static */
@@ -823,6 +826,14 @@ void RenderCompositorANGLE::CompositorEndFrame() {
   mDCLayerTree->CompositorEndFrame();
 }
 
+bool RenderCompositorANGLE::TakeVideoOverlayFallbackRequest() {
+  return mDCLayerTree && mDCLayerTree->TakeVideoOverlayFallbackRequest();
+}
+
+bool RenderCompositorANGLE::TakeDCompFrameRetryRequest() {
+  return mDCLayerTree && mDCLayerTree->TakeDCompFrameRetryRequest();
+}
+
 void RenderCompositorANGLE::BindSwapChain(wr::NativeSurfaceId aId,
                                           const wr::DeviceIntRect* aDirtyRects,
                                           size_t aNumDirtyRects) {
@@ -842,17 +853,27 @@ void RenderCompositorANGLE::PresentSwapChain(
   mDCLayerTree->PresentSwapChain(aId, aDirtyRects, aNumDirtyRects);
 }
 
-void RenderCompositorANGLE::CreateSwapChainSurface(wr::NativeSurfaceId aId,
-                                                   wr::DeviceIntSize aSize,
-                                                   bool aIsOpaque,
-                                                   bool aNeedsSyncDcompCommit) {
+wr::SwapchainSurfaceCreationResult
+RenderCompositorANGLE::CreateSwapChainSurface(wr::NativeSurfaceId aId,
+                                              wr::DeviceIntSize aSize,
+                                              bool aIsOpaque,
+                                              bool aNeedsSyncDcompCommit,
+                                              bool aUseScRGB) {
   if (!UseLayerCompositor()) {
-    RenderCompositor::CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                             aNeedsSyncDcompCommit);
-    return;
+    return RenderCompositor::CreateSwapChainSurface(
+        aId, aSize, aIsOpaque, aNeedsSyncDcompCommit, aUseScRGB);
   }
-  mDCLayerTree->CreateSwapChainSurface(aId, aSize, aIsOpaque,
-                                       aNeedsSyncDcompCommit);
+  auto result = mDCLayerTree->CreateSwapChainSurface(
+      aId, aSize, aIsOpaque, aNeedsSyncDcompCommit, aUseScRGB);
+  if (result == wr::SwapchainSurfaceCreationResult::Failed) {
+    mSwapChainSurfaceCreationFailed = true;
+  }
+  return result;
+}
+
+WebRenderError RenderCompositorANGLE::GetRenderError() {
+  return mSwapChainSurfaceCreationFailed ? WebRenderError::NEW_SURFACE
+                                         : WebRenderError::RENDER;
 }
 
 void RenderCompositorANGLE::ResizeSwapChainSurface(wr::NativeSurfaceId aId,
@@ -897,11 +918,83 @@ void RenderCompositorANGLE::AddSurface(
                            aRoundedClipRect, aClipRadius);
 }
 
+static Maybe<float> QueryMonitorSdrWhiteNits(HMONITOR aMonitor) {
+  MONITORINFOEXW info{};
+  info.cbSize = sizeof(info);
+  if (!aMonitor || !::GetMonitorInfoW(aMonitor, &info)) {
+    return Nothing();
+  }
+
+  const auto config = gfx::GetDisplayConfig();
+  if (!config) {
+    return Nothing();
+  }
+
+  for (const auto& path : config->mPaths) {
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName = {
+        .header = {.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                   .size = sizeof(DISPLAYCONFIG_SOURCE_DEVICE_NAME),
+                   .adapterId = path.sourceInfo.adapterId,
+                   .id = path.sourceInfo.id}};
+    if (::DisplayConfigGetDeviceInfo(&sourceName.header) != ERROR_SUCCESS ||
+        wcscmp(info.szDevice, sourceName.viewGdiDeviceName) != 0) {
+      continue;
+    }
+
+    DISPLAYCONFIG_SDR_WHITE_LEVEL whiteLevel = {
+        .header = {.type = DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                   .size = sizeof(DISPLAYCONFIG_SDR_WHITE_LEVEL),
+                   .adapterId = path.targetInfo.adapterId,
+                   .id = path.targetInfo.id}};
+    if (::DisplayConfigGetDeviceInfo(&whiteLevel.header) == ERROR_SUCCESS &&
+        whiteLevel.SDRWhiteLevel != 0) {
+      // Windows encodes 80 nits as 1000.
+      return Some(whiteLevel.SDRWhiteLevel * (80.0f / 1000.0f));
+    }
+  }
+  return Nothing();
+}
+
+float RenderCompositorANGLE::GetSdrWhiteNits(HMONITOR aMonitor) {
+  const TimeStamp now = TimeStamp::Now();
+  if (aMonitor == mSdrWhiteMonitor && !mSdrWhiteQueryTime.IsNull() &&
+      (now - mSdrWhiteQueryTime).ToSeconds() < 1.0) {
+    return mSdrWhiteNits;
+  }
+
+  const auto white = QueryMonitorSdrWhiteNits(aMonitor);
+  const float nits = white.valueOr(80.0f);
+  if (aMonitor != mSdrWhiteMonitor || mSdrWhiteQueryTime.IsNull() ||
+      nits != mSdrWhiteNits) {
+    MOZ_LOG(sWrAngleHdrDiagnostics, LogLevel::Info,
+            ("ScRGB SDR white: monitor=%p nits=%.2f from_display_config=%d",
+             static_cast<void*>(aMonitor), nits, white.isSome()));
+  }
+  mSdrWhiteMonitor = aMonitor;
+  mSdrWhiteQueryTime = now;
+  mSdrWhiteNits = nits;
+  return nits;
+}
+
 void RenderCompositorANGLE::GetWindowProperties(WindowProperties* aProperties) {
   aProperties->is_opaque = !ShouldUseAlpha();
   const bool enable_screenshot =
       mDCLayerTree && mDCLayerTree->GetAsyncScreenshotEnabled();
   aProperties->enable_screenshot = enable_screenshot;
+  const bool useLayerCompositor = UseLayerCompositor();
+  aProperties->supports_fp16_compositing =
+      useLayerCompositor && DCLayerTree::IsHDRCompositingEnabled() &&
+      mDCLayerTree->SupportsScRGBSwapChain();
+  aProperties->supports_dcomp_hdr10_video =
+      useLayerCompositor && DCLayerTree::SupportsHDR10VideoOverlay();
+  const HMONITOR monitor =
+      aProperties->supports_fp16_compositing && !enable_screenshot
+          ? ::MonitorFromWindow(GetCompositorHwnd(), MONITOR_DEFAULTTONEAREST)
+          : nullptr;
+  const bool monitorHDR =
+      monitor && gfx::DeviceManagerDx::Get()->MonitorHDREnabled(monitor);
+  aProperties->supports_scrgb_output = monitorHDR;
+  aProperties->sdr_white_nits = monitorHDR ? GetSdrWhiteNits(monitor) : 80.0f;
 }
 
 bool RenderCompositorANGLE::EnableAsyncScreenshot() {

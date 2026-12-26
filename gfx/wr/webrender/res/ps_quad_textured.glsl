@@ -5,6 +5,11 @@
 /// This shader renders solid colors or simple images in a color or alpha target.
 
 #define WR_QUAD_ROUNDED_CLIP
+// TEXTURED_SHADER_MODE_LINEAR_TEXTURE in src/pattern/mod.rs.
+#define WR_QUAD_LINEAR_TEXTURE_MODE 3
+#ifndef SWGL
+#define WR_HIGH_PRECISION_COLOR_SAMPLERS
+#endif
 
 #include ps_quad,sample_color0
 

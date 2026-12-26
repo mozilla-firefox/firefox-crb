@@ -1245,6 +1245,35 @@ void RenderThread::HandleRenderTextureOps() {
   }
 }
 
+Maybe<bool> RenderThread::MarkHDR10DCompFailure(
+    const wr::ExternalImageId& aExternalImageId) {
+  MOZ_ASSERT(IsInRenderThread());
+  MutexAutoLock lock(mRenderTextureMapLock);
+  auto it = mRenderTextures.find(aExternalImageId);
+  if (it == mRenderTextures.end()) {
+    return Nothing();
+  }
+  const bool firstFailure = !it->second->mHDR10DCompFailed;
+  it->second->mHDR10DCompFailed = true;
+  return Some(firstFailure);
+}
+
+bool RenderThread::HasHDR10DCompFailure(
+    const wr::ExternalImageId& aExternalImageId) {
+  MutexAutoLock lock(mRenderTextureMapLock);
+  auto it = mRenderTextures.find(aExternalImageId);
+  return it != mRenderTextures.end() && it->second->mHDR10DCompFailed;
+}
+
+void RenderThread::ScheduleHDR10DCompFallback() {
+  MOZ_ASSERT(IsInRenderThread());
+  // A single external image can be in use by more than one renderer.
+  for (const auto& entry : mRenderers) {
+    entry.second->GetCompositorBridge()->ScheduleRenderOnCompositorThread(
+        wr::RenderReasons::ASYNC_IMAGE);
+  }
+}
+
 RefPtr<RenderTextureHostUsageInfo> RenderThread::GetOrMergeUsageInfo(
     const wr::ExternalImageId& aExternalImageId,
     RefPtr<RenderTextureHostUsageInfo> aUsageInfo) {

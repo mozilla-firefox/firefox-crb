@@ -6,6 +6,9 @@
 
 flat varying mediump vec4 v_color;
 flat varying mediump vec3 v_mask_swizzle;
+#ifndef SWGL
+flat varying mediump int v_color_bitmap;
+#endif
 // Normalized bounds of the source image in the texture.
 flat varying highp vec4 v_uv_bounds;
 
@@ -230,6 +233,9 @@ void main() {
 
     write_clip(vi.raster_pos, clip_area, task);
 
+#ifndef SWGL
+    v_color_bitmap = int(color_mode == COLOR_MODE_COLOR_BITMAP);
+#endif
     switch (color_mode) {
         case COLOR_MODE_ALPHA:
             v_mask_swizzle = vec3(0.0, 1.0, 1.0);
@@ -292,7 +298,16 @@ Fragment text_fs(void) {
         mask *= float(all(greaterThanEqual(v_uv_clip, vec4(0.0))));
     #endif
 
+#ifndef SWGL
+    if (v_color_bitmap != 0) {
+        frag.color = transform_output_color(mask) * v_color;
+    } else {
+        // Transform the glyph color before applying its per-channel coverage.
+        frag.color = transform_output_color(v_color) * mask;
+    }
+#else
     frag.color = v_color * mask;
+#endif
 
     #if defined(WR_FEATURE_DUAL_SOURCE_BLENDING) && !defined(SWGL_BLEND)
         frag.blend = mask * v_mask_swizzle.x + mask.aaaa * v_mask_swizzle.y;
@@ -314,7 +329,7 @@ void main() {
         oFragColor = frag.color;
         oFragBlend = frag.blend * clip_mask;
     #else
-        write_output(frag.color);
+        oFragColor = frag.color;
     #endif
 }
 

@@ -787,6 +787,7 @@ enum class WebRenderError : int8_t {
   DCOMP_TEXTURE_OVERLAY,
   EXCESSIVE_RESETS,
   SOFTWARE_D3D11,
+  DCOMP_HDR,
 
   Sentinel /* this must be last for serialization purposes. */
 };
