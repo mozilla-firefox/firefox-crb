@@ -184,6 +184,24 @@ void write_uv_rect(
 
 #ifdef WR_FRAGMENT_SHADER
 
+// Decode ST 2084 absolute luminance and convert linear Rec.2020 to linear
+// Rec.709 in linear units relative to the display's SDR white.
+highp vec3 hdr10_to_linear(highp vec3 pq, highp float white_nits) {
+    const float m1 = 2610.0 / 16384.0;
+    const float m2 = 2523.0 / 32.0;
+    const float c1 = 3424.0 / 4096.0;
+    const float c2 = 2413.0 / 128.0;
+    const float c3 = 2392.0 / 128.0;
+    highp vec3 p = pow(clamp(pq, 0.0, 1.0), vec3(1.0 / m2));
+    highp vec3 rec2020 = pow(max(p - c1, vec3(0.0)) / (c2 - c3 * p), vec3(1.0 / m1));
+    const highp mat3 rec2020_to_rec709 = mat3(
+         1.660491, -0.124550, -0.018151,
+        -0.587641,  1.132900, -0.100579,
+        -0.072850, -0.008349,  1.118730
+    );
+    return (rec2020_to_rec709 * rec2020) * vec3(10000.0 / white_nits);
+}
+
 vec4 sample_yuv(
     int format,
     YUV_PRECISION vec3 ycbcr_bias,

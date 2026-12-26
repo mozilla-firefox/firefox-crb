@@ -187,6 +187,9 @@ pub struct PrimTask {
 #[cfg_attr(feature = "capture", derive(Serialize))]
 #[cfg_attr(feature = "replay", derive(Deserialize))]
 pub struct PictureTask {
+    /// Stores premultiplied linear RGB relative to the frame's SDR white.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub linear_color: bool,
     pub can_merge: bool,
     pub content_origin: DevicePoint,
     pub surface_spatial_node_index: SpatialNodeIndex,
@@ -327,6 +330,10 @@ pub enum RenderTaskKind {
 }
 
 impl RenderTaskKind {
+    pub fn stores_linear_color(&self) -> bool {
+        matches!(self, Self::Picture(picture) if picture.linear_color)
+    }
+
     pub fn is_a_rendering_operation(&self) -> bool {
         match self {
             &RenderTaskKind::Image(..) => false,
@@ -417,6 +424,7 @@ impl RenderTaskKind {
         render_task_sanity_check(&size);
 
         RenderTaskKind::Picture(PictureTask {
+            linear_color: false,
             content_origin,
             can_merge: !needs_scissor_rect,
             capture_clear_color: None,

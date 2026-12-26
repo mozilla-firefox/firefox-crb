@@ -6,11 +6,17 @@
 
 // -
 
+#include <algorithm>
+#include <cstring>
+#include <iterator>
+
 #include <d3d11.h>
 #include <d3d11_1.h>
 #include <d3d11_4.h>
 #include <d3dcompiler.h>
 #include <dcomp.h>
+#include <DirectXMath.h>
+#include <DirectXPackedVector.h>
 #include <dxgi1_2.h>
 
 // -
@@ -19,6 +25,7 @@
 #include "GLContextEGL.h"
 #include "WinUtils.h"
 #include "gfxWindowsPlatform.h"
+#include "mozilla/Logging.h"
 #include "mozilla/StaticPrefs_gfx.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/WindowsVersion.h"
@@ -44,6 +51,7 @@ namespace mozilla {
 namespace wr {
 
 extern LazyLogModule gRenderThreadLog;
+static LazyLogModule sWrHdrDiagnostics("WRHdrDiagnostics");
 #define LOG(...) MOZ_LOG(gRenderThreadLog, LogLevel::Debug, (__VA_ARGS__))
 
 #define LOG_H(msg, ...)                   \
@@ -527,11 +535,16 @@ void DCLayerTree::MaybeUpdateDebug() {
 }
 
 void DCLayerTree::MaybeCommit() {
-  if (!mPendingCommit) {
+  if (!mPendingCommit || mDeferScRGBVisuals || mLayerCommitNeedsRecovery) {
     return;
   }
-  mCompositionDevice->Commit();
-  mPendingCommit = false;
+  const HRESULT hr = mCompositionDevice->Commit();
+  mPendingCommit = FAILED(hr);
+  if (FAILED(hr) && UseLayerCompositor()) {
+    RecoverLayerCommit(hr);
+  } else if (SUCCEEDED(hr) && !UseLayerCompositor()) {
+    mRetiredCommittedSurfaces.clear();
+  }
 }
 
 void DCLayerTree::WaitForCommitCompletion() {
@@ -574,6 +587,8 @@ void DCLayerTree::DisableNativeCompositor() {
   MOZ_ASSERT(mCurrentLayers.empty());
 
   mUseLayerCompositor = false;
+  mDeferScRGBVisuals = false;
+  mLayerCommitNeedsRecovery = false;
   ReleaseNativeCompositorResources();
   mPrevLayers.clear();
   mRootVisual->RemoveAllVisuals();
@@ -645,6 +660,8 @@ bool DCLayerTree::MaybeUpdateDebugVisualRedrawRegions() {
 
 void DCLayerTree::CompositorBeginFrame() {
   mCurrentFrame++;
+  mDeferScRGBVisuals = false;
+  mLayerPlacementChanged = false;
   mUsedOverlayTypesInFrame = DCompOverlayTypes::NO_OVERLAY;
   if (mEnableAsyncScreenshotInNextFrame) {
     mEnableAsyncScreenshot = true;
@@ -652,34 +669,141 @@ void DCLayerTree::CompositorBeginFrame() {
   }
 }
 
-void DCLayerTree::CompositorEndFrame() {
-  auto start = TimeStamp::Now();
-  // Check if the visual tree of surfaces is the same as last frame.
-  const bool same = mPrevLayers == mCurrentLayers;
-
-  if (!same) {
-    // If not, we need to rebuild the visual tree.
-    mRootVisual->RemoveAllVisuals();
-  }
-
-  for (auto it = mCurrentLayers.begin(); it != mCurrentLayers.end(); ++it) {
-    auto surface_it = mDCSurfaces.find(*it);
-    MOZ_RELEASE_ASSERT(surface_it != mDCSurfaces.end());
-    const auto surface = surface_it->second.get();
-    if (!same) {
-      // WebRender adds surfaces back to front.
-      mRootVisual->AddVisual(surface->GetRootVisual(), false, nullptr);
+HRESULT DCLayerTree::ApplyLayerTree(
+    const std::vector<wr::NativeSurfaceId>& aLayers, bool aRestoreCommitted) {
+  const bool rebuild = aRestoreCommitted || aLayers != mPrevLayers;
+  if (rebuild) {
+    const HRESULT hr = mRootVisual->RemoveAllVisuals();
+    if (FAILED(hr)) {
+      return hr;
     }
   }
 
-  mPrevLayers.swap(mCurrentLayers);
-  mCurrentLayers.clear();
+  for (auto id : aLayers) {
+    auto it = mDCSurfaces.find(id);
+    const auto retired = mRetiredCommittedSurfaces.find(id);
+    if (it == mDCSurfaces.end() && retired == mRetiredCommittedSurfaces.end()) {
+      return E_UNEXPECTED;
+    }
+    auto* surface = it != mDCSurfaces.end() ? it->second.get()
+                                           : retired->second.get();
+    const bool retained =
+        std::find(mRetainedHDR10Layers.begin(), mRetainedHDR10Layers.end(),
+                  id) != mRetainedHDR10Layers.end();
+    const HRESULT state =
+        surface->ApplyVisualState(aRestoreCommitted || retained);
+    if (FAILED(state)) {
+      if (auto* swapChain = surface->AsDCSwapChain();
+          !aRestoreCommitted && !retained && swapChain &&
+          swapChain->HasUncommittedScRGBContent()) {
+        DeferScRGBVisual(state);
+      }
+      return state;
+    }
+    if (rebuild) {
+      // WebRender adds surfaces back to front.
+      const HRESULT hr =
+          mRootVisual->AddVisual(surface->GetRootVisual(), false, nullptr);
+      if (FAILED(hr)) {
+        return hr;
+      }
+    }
+  }
+  return S_OK;
+}
 
-  if (!same) {
-    mPendingCommit = true;
+HRESULT DCLayerTree::CommitLayerFrame(const Maybe<gfx::IntSize>& aClientSize) {
+  if (mLayerCommitNeedsRecovery) {
+    // Supersede any commands from the failed transaction before staging a
+    // replacement. Keep the committed resources alive throughout recovery.
+    const HRESULT hr = ApplyLayerTree(mPrevLayers, true);
+    if (FAILED(hr)) {
+      return hr;
+    }
   }
 
-  MaybeCommit();
+  if (!mPendingCommit && !mLayerCommitNeedsRecovery &&
+      mCurrentLayers == mPrevLayers) {
+    mPrevClientSize = aClientSize;
+    return S_OK;
+  }
+  HRESULT hr = ApplyLayerTree(mCurrentLayers, false);
+  if (FAILED(hr)) {
+    return hr;
+  }
+  hr = mCompositionDevice->Commit();
+  if (FAILED(hr)) {
+    return hr;
+  }
+
+  for (auto id : mCurrentLayers) {
+    if (std::find(mRetainedHDR10Layers.begin(), mRetainedHDR10Layers.end(),
+                  id) == mRetainedHDR10Layers.end()) {
+      GetSurface(id)->CommitVisualState();
+    }
+  }
+  mPrevLayers.swap(mCurrentLayers);
+  mPrevClientSize = aClientSize;
+  mRetiredCommittedSurfaces.clear();
+  mPendingCommit = false;
+  mLayerCommitNeedsRecovery = false;
+  return S_OK;
+}
+
+void DCLayerTree::RecoverLayerCommit(HRESULT aFailure) {
+  gfxCriticalNoteOnce << "DirectComposition layer commit failed: "
+                      << gfx::hexa(aFailure);
+  if (!mLayerCommitNeedsRecovery) {
+    mDCompFrameRetryRequested = true;
+  }
+  mLayerCommitNeedsRecovery = true;
+
+  // Another window may commit on the same device. Supersede the candidate
+  // commands now, before returning to the render thread's event loop.
+  const HRESULT restore = ApplyLayerTree(mPrevLayers, true);
+  if (FAILED(restore)) {
+    gfxCriticalNoteOnce << "DirectComposition layer tree restore failed: "
+                        << gfx::hexa(restore);
+    RenderThread::Get()->NotifyWebRenderError(WebRenderError::NEW_SURFACE);
+  }
+}
+
+void DCLayerTree::CompositorEndFrame() {
+  if (mDeferScRGBVisuals) {
+    mCurrentLayers.clear();
+    mRetainedHDR10Layers.clear();
+    return;
+  }
+
+  auto start = TimeStamp::Now();
+  RECT clientRect{};
+  Maybe<gfx::IntSize> clientSize;
+  if (::GetClientRect(mHwnd, &clientRect)) {
+    clientSize = Some(gfx::IntSize(clientRect.right - clientRect.left,
+                                  clientRect.bottom - clientRect.top));
+  }
+
+  // A retained HDR10 visual can stay only in the same window and layer stack
+  // in which its pixels were last presented.
+  if (!mRetainedHDR10Layers.empty() &&
+      (clientSize.isNothing() || clientSize != mPrevClientSize ||
+       mLayerPlacementChanged ||
+       mCurrentLayers != mPrevLayers)) {
+    mCurrentLayers.erase(
+        std::remove_if(mCurrentLayers.begin(), mCurrentLayers.end(),
+                       [&](wr::NativeSurfaceId aId) {
+                         return std::find(mRetainedHDR10Layers.begin(),
+                                          mRetainedHDR10Layers.end(),
+                                          aId) != mRetainedHDR10Layers.end();
+                       }),
+        mCurrentLayers.end());
+  }
+  const HRESULT hr = CommitLayerFrame(clientSize);
+  mCurrentLayers.clear();
+  mRetainedHDR10Layers.clear();
+  if (FAILED(hr)) {
+    RecoverLayerCommit(hr);
+  }
 
   auto end = TimeStamp::Now();
   mozilla::glean::gfx::composite_swap_time.AccumulateSingleSample(
@@ -747,24 +871,140 @@ void DCLayerTree::PresentSwapChain(wr::NativeSurfaceId aId,
   }
 }
 
-void DCLayerTree::CreateSwapChainSurface(wr::NativeSurfaceId aId,
-                                         wr::DeviceIntSize aSize,
-                                         bool aIsOpaque,
-                                         bool aNeedsSyncDcompCommit) {
+uint64_t DCLayerTree::UpdateScRGBOutput(HMONITOR aMonitor, bool aHDREnabled,
+                                      const gfx::IntSize& aClientSize) {
+  if (aMonitor != mScRGBMonitor || aHDREnabled != mScRGBMonitorHDR ||
+      aClientSize != mScRGBClientSize) {
+    mScRGBMonitor = aMonitor;
+    mScRGBMonitorHDR = aHDREnabled;
+    mScRGBClientSize = aClientSize;
+    mScRGBFirstPresentFailed = false;
+    ++mScRGBOutputGeneration;
+  }
+  return mScRGBOutputGeneration;
+}
+
+void DCLayerTree::DeferScRGBVisual(HRESULT aResult) {
+  mDeferScRGBVisuals = true;
+  if (aResult != DXGI_STATUS_OCCLUDED && !mScRGBFirstPresentFailed) {
+    mScRGBFirstPresentFailed = true;
+    mDCompFrameRetryRequested = true;
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("ScRGB first present failed: hr=0x%08x, retaining committed visuals",
+             unsigned(aResult)));
+  }
+}
+
+bool DCLayerTree::TakeDCompFrameRetryRequest() {
+  const bool requested = mDCompFrameRetryRequested;
+  mDCompFrameRetryRequested = false;
+  return requested;
+}
+
+bool DCLayerTree::SupportsScRGBSwapChain() {
+  if (mSupportsScRGBSwapChain.isNothing()) {
+    UINT formatSupport = 0;
+    constexpr UINT required = D3D11_FORMAT_SUPPORT_RENDER_TARGET |
+                              D3D11_FORMAT_SUPPORT_BLENDABLE;
+    const HRESULT hr = mDevice->CheckFormatSupport(
+        DXGI_FORMAT_R16G16B16A16_FLOAT, &formatSupport);
+    if (FAILED(hr) || (formatSupport & required) != required) {
+      MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+              ("ScRGB probe: CheckFormatSupport failed or missing required "
+               "flags, hr=0x%08x flags=0x%x required=0x%x",
+               unsigned(hr), formatSupport, required));
+      mSupportsScRGBSwapChain = Some(false);
+      return false;
+    }
+    // Check DXGI and the ANGLE pbuffer import together on the compositor device.
+    DCSwapChain probe(wr::DeviceIntSize{1, 1}, true, this, true);
+    const bool initialized = probe.Initialize();
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("ScRGB probe: DXGI/ANGLE swap chain initialized=%d", initialized));
+    mSupportsScRGBSwapChain = Some(initialized);
+  }
+  return mSupportsScRGBSwapChain.value();
+}
+
+bool DCLayerTree::SupportsHDR10VideoOverlay() {
+  return gfx::gfxVars::WebRenderOverlayHDR() && gfxPlatform::UseHDR();
+}
+
+bool DCLayerTree::CanFallBackHDR10ToWebRender(RenderTextureHost* aTexture) {
+  if (!mUseLayerCompositor || !aTexture || aTexture->IsFromDRMSource() ||
+      aTexture->GetFormat() != gfx::SurfaceFormat::P010 ||
+      !aTexture->AsRenderDXGITextureHost() ||
+      !StaticPrefs::gfx_webrender_dcomp_hdr_compositing_AtStartup()) {
+    return false;
+  }
+
+  const auto color = gfx::FromYUVRangedColorSpace(aTexture->GetYUVColorSpace());
+  return color.space == gfx::YUVColorSpace::BT2020 &&
+         color.transferFunction == gfx::TransferFunction::PQ &&
+         SupportsScRGBSwapChain();
+}
+
+bool DCLayerTree::FallBackHDR10ToWebRender(
+    RenderTextureHost* aTexture, wr::ExternalImageId aExternalImage,
+    const char* aStage, HRESULT aResult) {
+  if (!CanFallBackHDR10ToWebRender(aTexture) ||
+      mDevice->GetDeviceRemovedReason() != S_OK) {
+    return false;
+  }
+  const auto firstFailure =
+      RenderThread::Get()->MarkHDR10DCompFailure(aExternalImage);
+  if (firstFailure.isNothing()) {
+    return false;
+  }
+  if (firstFailure.ref()) {
+    mVideoOverlayFallbackRequested = true;
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("HDR10 P010 DComp fallback: stage=%s hr=0x%08x, "
+             "requesting WebRender Blit",
+             aStage, unsigned(aResult)));
+  }
+  return true;
+}
+
+bool DCLayerTree::TakeVideoOverlayFallbackRequest() {
+  const bool requested = mVideoOverlayFallbackRequested;
+  mVideoOverlayFallbackRequested = false;
+  return requested;
+}
+
+wr::SwapchainSurfaceCreationResult DCLayerTree::CreateSwapChainSurface(
+    wr::NativeSurfaceId aId, wr::DeviceIntSize aSize, bool aIsOpaque,
+    bool aNeedsSyncDcompCommit, bool aUseScRGB) {
   MOZ_ASSERT_IF(mEnableAsyncScreenshot, !aNeedsSyncDcompCommit);
 
   auto it = mDCSurfaces.find(aId);
   MOZ_RELEASE_ASSERT(it == mDCSurfaces.end());
 
+  MOZ_ASSERT_IF(mEnableAsyncScreenshot, mDCSurfaces.empty());
+
+  if (aUseScRGB) {
+    auto scRGB = std::make_unique<DCSwapChain>(aSize, aIsOpaque, this, true);
+    const bool initialized = scRGB->Initialize();
+    const bool injected =
+        initialized &&
+        StaticPrefs::gfx_webrender_debug_force_scrgb_creation_failure_AtStartup();
+    if (initialized && !injected) {
+      mDCSurfaces[aId] = std::move(scRGB);
+      return wr::SwapchainSurfaceCreationResult::ScRgb;
+    }
+
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("ScRGB swap chain creation failed: id=%" PRIu64
+             " size=%dx%d injected=%d, retrying with SDR",
+             wr::AsUint64(aId), aSize.width, aSize.height, injected));
+  }
+
   UniquePtr<DCSurface> surface;
+  const char* surfaceKind;
   if (UseDCLayerDCompositionTexture()) {
     surface =
         std::make_unique<DCLayerDCompositionTexture>(aSize, aIsOpaque, this);
-    if (!surface->Initialize()) {
-      gfxCriticalNote << "Failed to initialize DCLayerDCompositionTexture: "
-                      << wr::AsUint64(aId);
-      RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
-    }
+    surfaceKind = "DCLayerDCompositionTexture";
   } else if (
       !mEnableAsyncScreenshot &&
       (aNeedsSyncDcompCommit ||
@@ -772,23 +1012,27 @@ void DCLayerTree::CreateSwapChainSurface(wr::NativeSurfaceId aId,
            gfx_webrender_layer_compositor_force_composition_surface_AtStartup())) {
     surface =
         std::make_unique<DCLayerCompositionSurface>(aSize, aIsOpaque, this);
-    if (!surface->Initialize()) {
-      gfxCriticalNote << "Failed to initialize DCLayerSurface: "
-                      << wr::AsUint64(aId);
-      RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
-    }
+    surfaceKind = "DCLayerCompositionSurface";
   } else {
     surface = std::make_unique<DCSwapChain>(aSize, aIsOpaque, this);
-    if (!surface->Initialize()) {
-      gfxCriticalNote << "Failed to initialize DCSwapChain: "
-                      << wr::AsUint64(aId);
-      RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
-    }
+    surfaceKind = "DCSwapChain";
   }
 
-  MOZ_ASSERT_IF(mEnableAsyncScreenshot, mDCSurfaces.empty());
+  if (!surface->Initialize()) {
+    gfxCriticalNote << "Failed to initialize " << surfaceKind << ": "
+                    << wr::AsUint64(aId);
+    // Let RendererOGL report the render error after WebRender releases its
+    // external images and finishes the GPU frame.
+    return wr::SwapchainSurfaceCreationResult::Failed;
+  }
+  if (aUseScRGB) {
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("ScRGB fallback: SDR surface ready id=%" PRIu64 " kind=%s",
+             wr::AsUint64(aId), surfaceKind));
+  }
 
   mDCSurfaces[aId] = std::move(surface);
+  return wr::SwapchainSurfaceCreationResult::Sdr;
 }
 
 void DCLayerTree::ResizeSwapChainSurface(wr::NativeSurfaceId aId,
@@ -822,9 +1066,12 @@ void DCLayerTree::CreateExternalSurface(wr::NativeSurfaceId aId,
 void DCLayerTree::DestroySurface(NativeSurfaceId aId) {
   auto surface_it = mDCSurfaces.find(aId);
   MOZ_RELEASE_ASSERT(surface_it != mDCSurfaces.end());
-  auto surface = surface_it->second.get();
-
-  mRootVisual->RemoveVisual(surface->GetRootVisual());
+  auto& surface = surface_it->second;
+  if (std::find(mPrevLayers.begin(), mPrevLayers.end(), aId) !=
+      mPrevLayers.end()) {
+    // The next successful tree commit removes it from the root.
+    mRetiredCommittedSurfaces.emplace(aId, std::move(surface));
+  }
   mDCSurfaces.erase(surface_it);
 }
 
@@ -839,6 +1086,10 @@ void DCExternalSurfaceWrapper::AttachExternalImage(
     wr::ExternalImageId aExternalImage) {
   if (auto* surface = EnsureSurfaceForExternalImage(aExternalImage)) {
     surface->AttachExternalImage(aExternalImage);
+  } else {
+    auto* texture = RenderThread::Get()->GetRenderTexture(aExternalImage);
+    mDCLayerTree->FallBackHDR10ToWebRender(texture, aExternalImage, "attach",
+                                          E_FAIL);
   }
 }
 
@@ -1095,18 +1346,39 @@ DCSurface* DCExternalSurfaceWrapper::EnsureSurfaceForExternalImage(
   return mSurface.get();
 }
 
-void DCExternalSurfaceWrapper::PresentExternalSurface(gfx::Matrix& aTransform) {
-  MOZ_ASSERT(mSurface);
+bool DCExternalSurfaceWrapper::PresentExternalSurface(gfx::Matrix& aTransform) {
+  if (!mSurface) {
+    return false;
+  }
   if (auto* surface = mSurface->AsDCSurfaceVideo()) {
     if (surface->CalculateSwapChainSize(aTransform)) {
       surface->PresentVideo();
     }
+    return surface->IsWaitingForHDR10Frame();
   } else if (auto* surface = mSurface->AsDCSurfaceHandle()) {
     surface->PresentSurfaceHandle();
   } else if (auto* surface =
                  mSurface->AsDCSurfaceDCompositionTextureOverlay()) {
     surface->Present();
   }
+  return false;
+}
+
+HRESULT DCExternalSurfaceWrapper::ApplyVisualState(bool aUseCommittedState) {
+  if (mSurface) {
+    const HRESULT hr = mSurface->ApplyVisualState(aUseCommittedState);
+    if (FAILED(hr)) {
+      return hr;
+    }
+  }
+  return DCSurface::ApplyVisualState(aUseCommittedState);
+}
+
+void DCExternalSurfaceWrapper::CommitVisualState() {
+  if (mSurface) {
+    mSurface->CommitVisualState();
+  }
+  DCSurface::CommitVisualState();
 }
 
 template <typename T>
@@ -1128,55 +1400,32 @@ void DCLayerTree::AddSurface(wr::NativeSurfaceId aId,
   auto it = mDCSurfaces.find(aId);
   MOZ_RELEASE_ASSERT(it != mDCSurfaces.end());
   const auto surface = it->second.get();
-  const auto visual = surface->GetContentVisual();
-
+  if (auto* swapChain = surface->AsDCSwapChain();
+      swapChain && swapChain->AwaitsFirstScRGBPresent()) {
+    mDeferScRGBVisuals = true;
+    return;
+  }
   float sx = aTransform.scale.x;
   float sy = aTransform.scale.y;
   float tx = aTransform.offset.x;
   float ty = aTransform.offset.y;
   gfx::Matrix transform(sx, 0.0, 0.0, sy, tx, ty);
 
-  surface->PresentExternalSurface(transform);
-
-  if (UseLayerCompositor() &&
-      !surface->IsUpdated(aTransform, aClipRect, aImageRendering,
-                          aRoundedClipRect, aClipRadius)) {
-    mCurrentLayers.push_back(aId);
+  if (surface->PresentExternalSurface(transform)) {
+    if (surface->AsDCSurfaceVideo()->HasPresentedHDR10Frame() &&
+        surface->MatchesPlacement(aTransform, aClipRect, aImageRendering,
+                                  aRoundedClipRect, aClipRadius)) {
+      mCurrentLayers.push_back(aId);
+      mRetainedHDR10Layers.push_back(aId);
+    }
     return;
   }
 
-  mPendingCommit = true;
-
-  // The DirectComposition API applies clipping *before* any
-  // transforms/offset, whereas we want the clip applied after. Right now, we
-  // only support rectilinear transforms, and then we transform our clip into
-  // pre-transform coordinate space for it to be applied there.
-  // DirectComposition does have an option for pre-transform clipping, if you
-  // create an explicit IDCompositionEffectGroup object and set a 3D transform
-  // on that. I suspect that will perform worse though, so we should only do
-  // that for complex transforms (which are never provided right now).
-  MOZ_ASSERT(transform.IsRectilinear());
-  gfx::Rect clip = transform.Inverse().TransformBounds(gfx::Rect(
-      aClipRect.min.x, aClipRect.min.y, aClipRect.width(), aClipRect.height()));
-  // Set the clip rect - converting from world space to the pre-offset space
-  // that DC requires for rectangle clips.
-  visual->SetClip(D2DRect(clip));
-
-  // TODO: The input matrix is a 4x4, but we only support a 3x2 at
-  // the D3D API level (unless we QI to IDCompositionVisual3, which might
-  // not be available?).
-  // Should we assert here, or restrict at the WR API level.
-  visual->SetTransform(D2DMatrix(transform));
-
-  if (aImageRendering == wr::ImageRendering::Auto) {
-    visual->SetBitmapInterpolationMode(
-        DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR);
-  } else {
-    visual->SetBitmapInterpolationMode(
-        DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+  if (surface->StagePlacement(aTransform, transform, aClipRect,
+                              aImageRendering, aRoundedClipRect, aClipRadius)) {
+    mLayerPlacementChanged = true;
+    mPendingCommit = true;
   }
-
-  surface->SetClip(aRoundedClipRect, aClipRadius);
 
   mCurrentLayers.push_back(aId);
 }
@@ -1413,21 +1662,34 @@ DCSurface::DCSurface(bool aIsOpaque, DCLayerTree* aDCLayerTree)
 
 DCSurface::~DCSurface() = default;
 
-bool DCSurface::IsUpdated(const wr::CompositorSurfaceTransform& aTransform,
+bool DCSurface::MatchesPlacement(
+    const wr::CompositorSurfaceTransform& aTransform,
+    const wr::DeviceIntRect& aClipRect, wr::ImageRendering aImageRendering,
+    const wr::DeviceIntRect& aRoundedClipRect,
+    const wr::ClipRadius& aClipRadius) const {
+  return mCommittedPlacement.isSome() &&
+         mCommittedPlacement.ref().mTransform == aTransform &&
+         mCommittedPlacement.ref().mClipRect == aClipRect &&
+         mCommittedPlacement.ref().mImageRendering == aImageRendering &&
+         mCommittedPlacement.ref().mRoundedClipRect == aRoundedClipRect &&
+         mCommittedPlacement.ref().mClipRadius == aClipRadius;
+}
+
+bool DCSurface::StagePlacement(const wr::CompositorSurfaceTransform& aTransform,
+                          const gfx::Matrix& aVisualTransform,
                           const wr::DeviceIntRect& aClipRect,
-                          const wr::ImageRendering aImageRendering,
+                          wr::ImageRendering aImageRendering,
                           const wr::DeviceIntRect& aRoundedClipRect,
                           const wr::ClipRadius& aClipRadius) {
-  if (mDCSurfaceData.isSome() &&
-      mDCSurfaceData.ref().mTransform == aTransform &&
-      mDCSurfaceData.ref().mClipRect == aClipRect &&
-      mDCSurfaceData.ref().mImageRendering == aImageRendering &&
-      mDCSurfaceData.ref().mRoundedClipRect == aRoundedClipRect &&
-      mDCSurfaceData.ref().mClipRadius == aClipRadius) {
+  if (MatchesPlacement(aTransform, aClipRect, aImageRendering,
+                       aRoundedClipRect, aClipRadius) &&
+      mCommittedPlacement.ref().mVisualTransform.ExactlyEquals(aVisualTransform)) {
+    mPendingPlacement.reset();
     return false;
   }
-  mDCSurfaceData = Some(DCSurfaceData(aTransform, aClipRect, aImageRendering,
-                                      aRoundedClipRect, aClipRadius));
+  mPendingPlacement = Some(DCSurfaceData(aTransform, aVisualTransform, aClipRect,
+                                      aImageRendering, aRoundedClipRect,
+                                      aClipRadius));
   return true;
 }
 
@@ -1454,36 +1716,91 @@ bool DCSurface::Initialize() {
   return true;
 }
 
-void DCSurface::SetClip(wr::DeviceIntRect aClipRect,
-                        wr::ClipRadius aClipRadius) {
-  bool needsClip =
+HRESULT DCSurface::SetVisualContent(IUnknown* aContent) {
+  if (!mDCLayerTree->UseLayerCompositor()) {
+    return mContentVisual->SetContent(aContent);
+  }
+  if (mPendingContent != aContent) {
+    mPendingContent = aContent;
+    mDCLayerTree->SetPendingCommit();
+  }
+  return S_OK;
+}
+
+HRESULT DCSurface::ApplyVisualState(bool aUseCommittedState) {
+  if (aUseCommittedState || mPendingContent != mCommittedContent) {
+    const HRESULT hr = mContentVisual->SetContent(
+        aUseCommittedState ? mCommittedContent.get() : mPendingContent.get());
+    if (FAILED(hr)) {
+      return hr;
+    }
+  }
+  const auto& placement = aUseCommittedState ? mCommittedPlacement
+                                              : mPendingPlacement;
+  return placement.isSome() ? ApplyPlacement(placement.ref()) : S_OK;
+}
+
+void DCSurface::CommitVisualState() {
+  if (mPendingPlacement.isSome()) {
+    mCommittedPlacement = std::move(mPendingPlacement);
+    mPendingPlacement.reset();
+  }
+  mCommittedContent = mPendingContent;
+}
+
+HRESULT DCSurface::ApplyPlacement(const DCSurfaceData& aPlacement) {
+  const auto& transform = aPlacement.mVisualTransform;
+  const auto& clipRect = aPlacement.mClipRect;
+  MOZ_ASSERT(transform.IsRectilinear());
+  // DirectComposition clips in the visual's pre-transform coordinate space.
+  const auto clip = transform.Inverse().TransformBounds(gfx::Rect(
+      clipRect.min.x, clipRect.min.y, clipRect.width(), clipRect.height()));
+  for (HRESULT hr : {
+           mContentVisual->SetClip(D2DRect(clip)),
+           mContentVisual->SetTransform(D2DMatrix(transform)),
+           mContentVisual->SetBitmapInterpolationMode(
+               aPlacement.mImageRendering == wr::ImageRendering::Auto
+                   ? DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR
+                   : DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR),
+           SetClip(aPlacement.mRoundedClipRect, aPlacement.mClipRadius),
+       }) {
+    if (FAILED(hr)) {
+      return hr;
+    }
+  }
+  return S_OK;
+}
+
+HRESULT DCSurface::SetClip(wr::DeviceIntRect aClipRect,
+                           wr::ClipRadius aClipRadius) {
+  const bool needsClip =
       aClipRadius.top_left > 0.0f || aClipRadius.top_right > 0.0f ||
       aClipRadius.bottom_left > 0.0f || aClipRadius.bottom_right > 0.0f;
-
-  if (needsClip) {
-    mClip->SetLeft(aClipRect.min.x);
-    mClip->SetRight(aClipRect.max.x);
-    mClip->SetTop(aClipRect.min.y);
-    mClip->SetBottom(aClipRect.max.y);
-
-    mClip->SetTopLeftRadiusX(aClipRadius.top_left);
-    mClip->SetTopLeftRadiusY(aClipRadius.top_left);
-
-    mClip->SetTopRightRadiusX(aClipRadius.top_right);
-    mClip->SetTopRightRadiusY(aClipRadius.top_right);
-
-    mClip->SetBottomLeftRadiusX(aClipRadius.bottom_left);
-    mClip->SetBottomLeftRadiusY(aClipRadius.bottom_left);
-
-    mClip->SetBottomRightRadiusX(aClipRadius.bottom_right);
-    mClip->SetBottomRightRadiusY(aClipRadius.bottom_right);
-
-    mRootVisual->SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT);
-    mRootVisual->SetClip(mClip);
-  } else {
-    mRootVisual->SetBorderMode(DCOMPOSITION_BORDER_MODE_INHERIT);
-    mRootVisual->SetClip(nullptr);
+  if (!needsClip) {
+    const HRESULT hr = mRootVisual->SetBorderMode(DCOMPOSITION_BORDER_MODE_INHERIT);
+    return FAILED(hr) ? hr : mRootVisual->SetClip(nullptr);
   }
+
+  for (HRESULT hr : {
+           mClip->SetLeft(aClipRect.min.x),
+           mClip->SetRight(aClipRect.max.x),
+           mClip->SetTop(aClipRect.min.y),
+           mClip->SetBottom(aClipRect.max.y),
+           mClip->SetTopLeftRadiusX(aClipRadius.top_left),
+           mClip->SetTopLeftRadiusY(aClipRadius.top_left),
+           mClip->SetTopRightRadiusX(aClipRadius.top_right),
+           mClip->SetTopRightRadiusY(aClipRadius.top_right),
+           mClip->SetBottomLeftRadiusX(aClipRadius.bottom_left),
+           mClip->SetBottomLeftRadiusY(aClipRadius.bottom_left),
+           mClip->SetBottomRightRadiusX(aClipRadius.bottom_right),
+           mClip->SetBottomRightRadiusY(aClipRadius.bottom_right),
+           mRootVisual->SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT),
+       }) {
+    if (FAILED(hr)) {
+      return hr;
+    }
+  }
+  return mRootVisual->SetClip(mClip);
 }
 
 DCLayerDCompositionTexture::TextureHolder::TextureHolder(
@@ -1518,7 +1835,7 @@ bool DCLayerDCompositionTexture::Initialize() {
     RefPtr<IDCompositionDynamicTexture> dynamicTexture;
     HRESULT hr = dcomp5->CreateDynamicTexture(getter_AddRefs(dynamicTexture));
     if (SUCCEEDED(hr) && dynamicTexture) {
-      hr = mContentVisual->SetContent(dynamicTexture);
+      hr = SetVisualContent(dynamicTexture);
       if (SUCCEEDED(hr)) {
         mDCompositionDynamicTexture = dynamicTexture;
       } else {
@@ -1644,6 +1961,10 @@ DCLayerDCompositionTexture::GetNextTexture() {
   for (size_t i = 0; i < count; ++i) {
     auto holder = std::move(mAvailableTextureHolders.front());
     mAvailableTextureHolders.pop_front();
+    if (holder->mDCompositionTexture == mCommittedBackingTexture) {
+      mAvailableTextureHolders.push_back(std::move(holder));
+      continue;
+    }
     if (!holder->mHasBeenPresented) {
       return holder;
     }
@@ -1723,7 +2044,12 @@ void DCLayerDCompositionTexture::Present(const wr::DeviceIntRect* aDirtyRects,
     return;
   }
 
-  const bool firstPresent = !mPresentingTextureHolder;
+  mPendingTextureDamage.clear();
+  if (aNumDirtyRects && mPresentingTextureHolder &&
+      mPresentingTextureHolder->mDCompositionTexture ==
+          mCommittedBackingTexture) {
+    mPendingTextureDamage.assign(aDirtyRects, aDirtyRects + aNumDirtyRects);
+  }
   if (mPresentingTextureHolder) {
     mAvailableTextureHolders.push_back(std::move(mPresentingTextureHolder));
   }
@@ -1731,49 +2057,69 @@ void DCLayerDCompositionTexture::Present(const wr::DeviceIntRect* aDirtyRects,
   mPresentingTextureHolder->mHasBeenPresented = true;
   mDCLayerTree->GetGLContext()->fFlush();
 
-  if (mDCompositionDynamicTexture) {
+  if (!mDCompositionDynamicTexture) {
+    SetVisualContent(mPresentingTextureHolder->mDCompositionTexture);
+  }
+}
+
+HRESULT DCLayerDCompositionTexture::ApplyVisualState(bool aUseCommittedState) {
+  if (aUseCommittedState && mCommittedDynamicTexture) {
+    MOZ_ASSERT(mCommittedBackingTexture);
+    const HRESULT hr =
+        mCommittedDynamicTexture->SetTexture(mCommittedBackingTexture);
+    if (FAILED(hr)) {
+      return hr;
+    }
+  } else if (!aUseCommittedState && mDCompositionDynamicTexture &&
+             mPresentingTextureHolder &&
+             mPresentingTextureHolder->mDCompositionTexture !=
+                 mCommittedBackingTexture) {
     HRESULT hr;
-    const auto texture = mPresentingTextureHolder->mDCompositionTexture;
-    if (firstPresent || aNumDirtyRects == 0) {
-      // Empty dirty-rect input means full rendering in the layer compositor.
-      // The three-argument API with zero rects instead means no damage.
+    const auto& texture = mPresentingTextureHolder->mDCompositionTexture;
+    if (mPendingTextureDamage.empty() ||
+        mDCLayerTree->IsRecoveringLayerCommit()) {
+      // Damage from a discarded candidate may not be relative to the
+      // committed buffer. Publish the whole replacement in that case.
       hr = mDCompositionDynamicTexture->SetTexture(texture);
     } else {
-      StackArray<D2D_RECT_L, 1> rects(aNumDirtyRects);
+      StackArray<D2D_RECT_L, 1> rects(mPendingTextureDamage.size());
       size_t count = 0;
-      for (size_t i = 0; i < aNumDirtyRects; ++i) {
-        const auto& rect = aDirtyRects[i];
-        const int left = std::clamp(rect.min.x, 0, mSize.width);
-        const int top = std::clamp(rect.min.y, 0, mSize.height);
-        const int right = std::clamp(rect.max.x, 0, mSize.width);
-        const int bottom = std::clamp(rect.max.y, 0, mSize.height);
+      for (const auto& rect : mPendingTextureDamage) {
+        const int left = std::clamp((int)rect.min.x, 0, mSize.width);
+        const int top = std::clamp((int)rect.min.y, 0, mSize.height);
+        const int right = std::clamp((int)rect.max.x, 0, mSize.width);
+        const int bottom = std::clamp((int)rect.max.y, 0, mSize.height);
         if (left < right && top < bottom) {
           rects[count++] = D2D_RECT_L{left, top, right, bottom};
         }
       }
-      hr =
-          mDCompositionDynamicTexture->SetTexture(texture, rects.data(), count);
+      hr = mDCompositionDynamicTexture->SetTexture(texture, rects.data(), count);
     }
-    if (SUCCEEDED(hr)) {
-      // PresentSwapChain() schedules Commit() even if visual content is stable.
-      return;
+    if (FAILED(hr)) {
+      gfxCriticalNoteOnce << "Dynamic texture SetTexture failed: "
+                          << gfx::hexa(hr);
+      mDCompositionDynamicTexture = nullptr;
+      SetVisualContent(texture);
     }
-    gfxCriticalNoteOnce << "Dynamic texture SetTexture failed: "
-                        << gfx::hexa(hr);
-    mDCompositionDynamicTexture = nullptr;
   }
+  return DCSurface::ApplyVisualState(aUseCommittedState);
+}
 
-  // The copied buffer is complete, so fallback remains correct after partial
-  // drawing; only DWM's incremental damage optimization is lost.
-  mContentVisual->SetContent(mPresentingTextureHolder->mDCompositionTexture);
+void DCLayerDCompositionTexture::CommitVisualState() {
+  DCSurface::CommitVisualState();
+  if (mPresentingTextureHolder) {
+    mCommittedBackingTexture = mPresentingTextureHolder->mDCompositionTexture;
+    mCommittedDynamicTexture = mDCompositionDynamicTexture;
+  }
 }
 
 DCSwapChain::DCSwapChain(wr::DeviceIntSize aSize, bool aIsOpaque,
-                         DCLayerTree* aDCLayerTree)
+                         DCLayerTree* aDCLayerTree, bool aUseScRGB)
     : DCLayerSurface(aIsOpaque, aDCLayerTree),
       mSwapChainBufferCount(gfx::gfxVars::UseWebRenderTripleBufferingWin() ? 3
                                                                            : 2),
       mSize(aSize),
+      mUseScRGB(aUseScRGB),
       mEGLSurface(EGL_NO_SURFACE) {
   MOZ_ASSERT(mSwapChainBufferCount == 2 || mSwapChainBufferCount == 3);
 }
@@ -1794,7 +2140,9 @@ DCSwapChain::~DCSwapChain() {
 }
 
 bool DCSwapChain::Initialize() {
-  DCSurface::Initialize();
+  if (!DCSurface::Initialize()) {
+    return false;
+  }
 
   const auto gl = mDCLayerTree->GetGLContext();
   const auto& gle = gl::GLContextEGL::Cast(gl);
@@ -1803,21 +2151,27 @@ bool DCSwapChain::Initialize() {
   HRESULT hr;
   auto device = mDCLayerTree->GetDevice();
 
-  RefPtr<IDXGIDevice> dxgiDevice;
-  device->QueryInterface((IDXGIDevice**)getter_AddRefs(dxgiDevice));
+  const auto dxgiDevice = QI<IDXGIDevice>::From(device);
+  if (!dxgiDevice) {
+    return false;
+  }
+
+  RefPtr<IDXGIAdapter> adapter;
+  if (FAILED(dxgiDevice->GetAdapter(getter_AddRefs(adapter)))) {
+    return false;
+  }
 
   RefPtr<IDXGIFactory2> dxgiFactory;
-  {
-    RefPtr<IDXGIAdapter> adapter;
-    dxgiDevice->GetAdapter(getter_AddRefs(adapter));
-    adapter->GetParent(
-        IID_PPV_ARGS((IDXGIFactory2**)getter_AddRefs(dxgiFactory)));
+  if (FAILED(adapter->GetParent(
+          IID_PPV_ARGS((IDXGIFactory2**)getter_AddRefs(dxgiFactory))))) {
+    return false;
   }
 
   DXGI_SWAP_CHAIN_DESC1 desc{};
   desc.Width = mSize.width;
   desc.Height = mSize.height;
-  desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+  desc.Format = mUseScRGB ? DXGI_FORMAT_R16G16B16A16_FLOAT
+                          : DXGI_FORMAT_B8G8R8A8_UNORM;
   desc.SampleDesc.Count = 1;
   desc.SampleDesc.Quality = 0;
   desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -1840,24 +2194,34 @@ bool DCSwapChain::Initialize() {
                     << LayoutDeviceIntSize(mSize.width, mSize.height);
     return false;
   }
-  mContentVisual->SetContent(mSwapChain);
+  if (mUseScRGB) {
+    constexpr auto colorSpace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+    auto swapChain3 = QI<IDXGISwapChain3>::From(mSwapChain.get());
+    if (!swapChain3 || FAILED(swapChain3->SetColorSpace1(colorSpace))) {
+      return false;
+    }
+  }
+  if (!mUseScRGB) {
+    hr = SetVisualContent(mSwapChain);
+    if (FAILED(hr)) {
+      gfxCriticalNote << "SetContent(swap chain) failed: " << gfx::hexa(hr);
+      return false;
+    }
+  }
 
   RefPtr<ID3D11Texture2D> backBuffer;
   hr = mSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
                              (void**)getter_AddRefs(backBuffer));
-  if (hr == DXGI_ERROR_INVALID_CALL) {
-    // This happens on some GPUs/drivers when there's a TDR.
-    if (device->GetDeviceRemovedReason() != S_OK) {
-      gfxCriticalNote << "GetBuffer returned invalid call: " << gfx::hexa(hr)
-                      << " Size : "
-                      << LayoutDeviceIntSize(mSize.width, mSize.height);
-      return false;
-    }
+  if (FAILED(hr)) {
+    gfxCriticalNote << "GetBuffer failed: " << gfx::hexa(hr) << " Size : "
+                    << LayoutDeviceIntSize(mSize.width, mSize.height);
+    return false;
   }
 
   const EGLint pbuffer_attribs[]{LOCAL_EGL_WIDTH, mSize.width, LOCAL_EGL_HEIGHT,
                                  mSize.height, LOCAL_EGL_NONE};
   const auto buffer = reinterpret_cast<EGLClientBuffer>(backBuffer.get());
+  // ANGLE uses the D3D texture format for the pbuffer's color buffer.
   EGLConfig eglConfig = mDCLayerTree->GetEGLConfig();
 
   mEGLSurface = egl->fCreatePbufferFromClientBuffer(
@@ -1907,7 +2271,7 @@ bool DCSwapChain::Resize(wr::DeviceIntSize aSize) {
                    ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
                    : 0;
   hr = mSwapChain->ResizeBuffers(desc.BufferCount, aSize.width, aSize.height,
-                                 DXGI_FORMAT_B8G8R8A8_UNORM, flags);
+                                 DXGI_FORMAT_UNKNOWN, flags);
   if (FAILED(hr)) {
     gfxCriticalNote << "Failed to resize swap chain buffers: " << gfx::hexa(hr)
                     << " Size : "
@@ -1948,6 +2312,96 @@ bool DCSwapChain::Resize(wr::DeviceIntSize aSize) {
   return true;
 }
 
+static HRESULT LogScRGBBackBuffer(DCLayerTree* aLayerTree,
+                                 IDXGISwapChain1* aSwapChain,
+                                 uint32_t aPresentCount) {
+  RefPtr<ID3D11Texture2D> backBuffer;
+  HRESULT hr = aSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+                                     (void**)getter_AddRefs(backBuffer));
+  if (FAILED(hr)) {
+    return hr;
+  }
+
+  D3D11_TEXTURE2D_DESC desc{};
+  backBuffer->GetDesc(&desc);
+  if (desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT ||
+      desc.SampleDesc.Count != 1 || !desc.Width || !desc.Height) {
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("PrePresent unexpected buffer: dxgi_format=%u size=%ux%u samples=%u",
+             unsigned(desc.Format), desc.Width, desc.Height,
+             desc.SampleDesc.Count));
+    return E_UNEXPECTED;
+  }
+
+  // Coordinates for the two-band HDR10 test page, in back-buffer pixels.
+  struct Sample {
+    const char* mName;
+    UINT mX;
+    UINT mY;
+  };
+  const Sample samples[] = {
+      {"video-left", desc.Width / 4, desc.Height / 8},
+      {"video-right", desc.Width * 3 / 4, desc.Height / 8},
+      {"video-right-plus-white", desc.Width * 3 / 4, desc.Height * 3 / 8},
+      {"css-white", desc.Width / 4, desc.Height * 7 / 8},
+  };
+
+  D3D11_TEXTURE2D_DESC stagingDesc{};
+  stagingDesc.Width = static_cast<UINT>(std::size(samples));
+  stagingDesc.Height = 1;
+  stagingDesc.MipLevels = 1;
+  stagingDesc.ArraySize = 1;
+  stagingDesc.Format = desc.Format;
+  stagingDesc.SampleDesc.Count = 1;
+  stagingDesc.Usage = D3D11_USAGE_STAGING;
+  stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+
+  RefPtr<ID3D11Texture2D> staging;
+  hr = aLayerTree->GetDevice()->CreateTexture2D(&stagingDesc, nullptr,
+                                               getter_AddRefs(staging));
+  if (FAILED(hr)) {
+    return hr;
+  }
+
+  auto* gl = aLayerTree->GetGLContext();
+  if (!gl->IsCurrent()) {
+    return E_UNEXPECTED;
+  }
+  // Flush the ANGLE drawing before copying through its D3D11 device context.
+  gl->fFinish();
+  auto* ctx = aLayerTree->GetDeviceContext();
+  for (UINT i = 0; i < stagingDesc.Width; ++i) {
+    const auto& sample = samples[i];
+    const D3D11_BOX box{sample.mX, sample.mY, 0, sample.mX + 1,
+                        sample.mY + 1, 1};
+    ctx->CopySubresourceRegion(staging, 0, i, 0, 0, backBuffer, 0, &box);
+  }
+
+  D3D11_MAPPED_SUBRESOURCE mapped{};
+  hr = ctx->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
+  if (FAILED(hr)) {
+    return hr;
+  }
+
+  using DirectX::PackedVector::HALF;
+  using DirectX::PackedVector::XMConvertHalfToFloat;
+  const auto* row = static_cast<const uint8_t*>(mapped.pData);
+  for (UINT i = 0; i < stagingDesc.Width; ++i) {
+    const auto& sample = samples[i];
+    HALF rgba[4];
+    std::memcpy(rgba, row + i * sizeof(rgba), sizeof(rgba));
+    MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+            ("PrePresent FP16 scRGB swap_chain=%p present=%u sample=%s xy=%u,%u "
+             "rgba=(%.5f, %.5f, %.5f, %.5f)",
+             static_cast<void*>(aSwapChain), unsigned(aPresentCount),
+             sample.mName, sample.mX, sample.mY, XMConvertHalfToFloat(rgba[0]),
+             XMConvertHalfToFloat(rgba[1]), XMConvertHalfToFloat(rgba[2]),
+             XMConvertHalfToFloat(rgba[3])));
+  }
+  ctx->Unmap(staging, 0);
+  return S_OK;
+}
+
 void DCSwapChain::Present(const wr::DeviceIntRect* aDirtyRects,
                           size_t aNumDirtyRects) {
   MOZ_ASSERT_IF(aNumDirtyRects > 0, !mFirstPresent);
@@ -1956,6 +2410,20 @@ void DCSwapChain::Present(const wr::DeviceIntRect* aDirtyRects,
 
   if (!mSwapChain) {
     return;
+  }
+
+  if (mUseScRGB && MOZ_LOG_TEST(sWrHdrDiagnostics, LogLevel::Info)) {
+    // Mapping staging memory synchronizes with the GPU. Sample the first
+    // present and then every 60 presents while diagnostics are enabled.
+    const uint32_t count = mScRGBPresentCount++;
+    if (count % 60 == 0) {
+      const HRESULT readHr = LogScRGBBackBuffer(mDCLayerTree, mSwapChain, count);
+      if (FAILED(readHr)) {
+        MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+                ("PrePresent FP16 scRGB readback failed: present=%u hr=0x%08x",
+                 unsigned(count), unsigned(readHr)));
+      }
+    }
   }
 
   HRESULT hr = S_OK;
@@ -1998,11 +2466,14 @@ void DCSwapChain::Present(const wr::DeviceIntRect* aDirtyRects,
       }
     }
   } else {
-    mSwapChain->Present(0, flags);
+    hr = mSwapChain->Present(0, flags);
   }
 
   if (mFirstPresent) {
-    mFirstPresent = false;
+    if (mUseScRGB && hr != S_OK) {
+      mDCLayerTree->DeferScRGBVisual(hr);
+      return;
+    }
 
     // Wait for the GPU to finish executing its commands before
     // committing the DirectComposition tree, or else the swapchain
@@ -2013,14 +2484,29 @@ void DCSwapChain::Present(const wr::DeviceIntRect* aDirtyRects,
     MOZ_ASSERT(dxgiDevice2);
 
     HANDLE event = ::CreateEvent(nullptr, false, false, nullptr);
-    hr = dxgiDevice2->EnqueueSetEvent(event);
-    if (SUCCEEDED(hr)) {
-      DebugOnly<DWORD> result = ::WaitForSingleObject(event, INFINITE);
-      MOZ_ASSERT(result == WAIT_OBJECT_0);
-    } else {
-      gfxCriticalNoteOnce << "EnqueueSetEvent failed: " << gfx::hexa(hr);
+    hr = event && dxgiDevice2 ? dxgiDevice2->EnqueueSetEvent(event) : E_FAIL;
+    if (SUCCEEDED(hr) && ::WaitForSingleObject(event, INFINITE) != WAIT_OBJECT_0) {
+      hr = E_FAIL;
     }
-    ::CloseHandle(event);
+    if (event) {
+      ::CloseHandle(event);
+    }
+    if (mUseScRGB) {
+      if (SUCCEEDED(hr)) {
+        hr = SetVisualContent(mSwapChain);
+      }
+      if (FAILED(hr)) {
+        mDCLayerTree->DeferScRGBVisual(hr);
+        return;
+      }
+      mDCLayerTree->SetPendingCommit();
+      MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+              ("ScRGB visual ready for commit after first present: size=%dx%d",
+               mSize.width, mSize.height));
+    } else if (FAILED(hr)) {
+      gfxCriticalNoteOnce << "SDR first-present wait failed: " << gfx::hexa(hr);
+    }
+    mFirstPresent = false;
   }
 }
 
@@ -2151,7 +2637,7 @@ bool DCLayerCompositionSurface::Resize(wr::DeviceIntSize aSize) {
     return false;
   }
 
-  hr = mContentVisual->SetContent(surface);
+  hr = SetVisualContent(surface);
   if (FAILED(hr)) {
     gfxCriticalNote << "Failed to SetContent: " << gfx::hexa(hr);
     return false;
@@ -2168,13 +2654,13 @@ void DCLayerCompositionSurface::Present(const wr::DeviceIntRect* aDirtyRects,
   MOZ_ASSERT(mEGLSurface);
   MOZ_ASSERT(mCompositionSurface);
 
-  mDCSurfaceData = Nothing();
-
   if (!mCompositionSurface) {
     return;
   }
 
-  mCompositionSurface->EndDraw();
+  if (SUCCEEDED(mCompositionSurface->EndDraw())) {
+    mDCLayerTree->SetPendingCommit();
+  }
 
   if (!mEGLSurface) {
     return;
@@ -2252,7 +2738,7 @@ void DCSurfaceDCompositionTextureOverlay::Present() {
   //  XXX
   //  dcompTexture->SetColorSpace();
 
-  mContentVisual->SetContent(dcompTexture);
+  SetVisualContent(dcompTexture);
   mPrevRenderTextureHost = mRenderTextureHost;
   mDCLayerTree->SetPendingCommit();
 }
@@ -2266,6 +2752,10 @@ DCSurfaceVideo::DCSurfaceVideo(bool aIsOpaque, DCLayerTree* aDCLayerTree)
 
 DCSurfaceVideo::~DCSurfaceVideo() {
   ReleaseDecodeSwapChainResources();
+  ReleasePresentedHDR10SwapChain();
+  if (mCommittedHDR10Handle) {
+    ::CloseHandle(mCommittedHDR10Handle);
+  }
   MOZ_ASSERT(!mSwapChainSurfaceHandle);
 }
 
@@ -2288,14 +2778,14 @@ void DCSurfaceVideo::AttachExternalImage(wr::ExternalImageId aExternalImage) {
     gfxCriticalNoteOnce << "Failed to attach ExternalImage for extId:"
                         << AsUint64(aExternalImage);
     mRenderTextureHost = nullptr;
+    mExternalImage.reset();
     return;
   }
 
-  if (usageInfo) {
-    mRenderTextureHostUsageInfo = usageInfo;
-  }
+  mExternalImage = Some(aExternalImage);
+  mRenderTextureHostUsageInfo = usageInfo;
 
-  if (mPrevTexture == texture) {
+  if (mRenderTextureHost == texture) {
     return;
   }
 
@@ -2322,13 +2812,24 @@ void DCSurfaceVideo::AttachExternalImage(wr::ExternalImageId aExternalImage) {
        (texture->GetFormat() != gfx::SurfaceFormat::P016))) {
     gfxCriticalNote << "Unsupported RenderTexture for overlay: "
                     << gfx::hexa(texture);
+    mRenderTextureHost = nullptr;
+    mExternalImage.reset();
     return;
   }
 
   mRenderTextureHost = texture;
 }
 
+bool DCSurfaceVideo::FallBackHDR10ToWebRender(const char* aStage,
+                                             HRESULT aResult) {
+  return mExternalImage.isSome() &&
+         mDCLayerTree->FallBackHDR10ToWebRender(
+             mRenderTextureHost, mExternalImage.ref(), aStage, aResult);
+}
+
 bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
+  mManagedHDR10 = mDCLayerTree->CanFallBackHDR10ToWebRender(mRenderTextureHost);
+  mHDR10VideoReady = false;
   if (!mRenderTextureHost) {
     MOZ_ASSERT_UNREACHABLE("unexpected to be called");
     return false;
@@ -2339,11 +2840,32 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
                                : DCompOverlayTypes::HARDWARE_DECODED_VIDEO;
   mDCLayerTree->SetUsedOverlayTypeInFrame(overlayType);
 
+  if (mManagedHDR10) {
+    if (mExternalImage.isSome() &&
+        RenderThread::Get()->HasHDR10DCompFailure(mExternalImage.ref())) {
+      return false;
+    }
+    const bool injectFailure =
+        StaticPrefs::gfx_webrender_debug_force_hdr10_dcomp_video_failure();
+    if (injectFailure && FallBackHDR10ToWebRender("injected", E_FAIL)) {
+      return false;
+    }
+    const auto color =
+        gfx::FromYUVRangedColorSpace(mRenderTextureHost->GetYUVColorSpace());
+    if ((!DCLayerTree::SupportsHDR10VideoOverlay() ||
+         color.range != gfx::ColorRange::LIMITED) &&
+        FallBackHDR10ToWebRender("pq-overlay-unavailable", E_NOTIMPL)) {
+      return false;
+    }
+  }
+
   mVideoSize = mRenderTextureHost->AsRenderDXGITextureHost()->GetSize(0);
 
   // When RenderTextureHost, swapChainSize or VideoSwapChain are updated,
   // DCSurfaceVideo::PresentVideo() needs to be called.
-  bool needsToPresent = mPrevTexture != mRenderTextureHost;
+  bool needsToPresent =
+      mPrevTexture != mRenderTextureHost ||
+      (mManagedHDR10 && mVideoSwapChain != mPresentedHDR10SwapChain);
   gfx::IntSize swapChainSize = mVideoSize;
   gfx::Matrix transform = aTransform;
   const bool isDRM = mRenderTextureHost->IsFromDRMSource();
@@ -2378,6 +2900,7 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
 
   if (!mDCLayerTree->EnsureVideoProcessor(mVideoSize, swapChainSize)) {
     gfxCriticalNote << "EnsureVideoProcessor Failed";
+    FallBackHDR10ToWebRender("video-processor", E_FAIL);
     return false;
   }
 
@@ -2478,6 +3001,8 @@ bool DCSurfaceVideo::CalculateSwapChainSize(gfx::Matrix& aTransform) {
   mUseVpAutoHDR = useVpAutoHDR;
   mUseHDR = useHDR;
 
+  mHDR10VideoReady = mManagedHDR10 && !needsToPresent &&
+                     mPresentedHDR10SwapChain;
   return needsToPresent;
 }
 
@@ -2488,12 +3013,18 @@ void DCSurfaceVideo::PresentVideo() {
 
   if (!mVideoSwapChain) {
     gfxCriticalNote << "Failed to create VideoSwapChain";
+    if (FallBackHDR10ToWebRender("swap-chain", E_FAIL)) {
+      return;
+    }
     RenderThread::Get()->NotifyWebRenderError(
         wr::WebRenderError::VIDEO_OVERLAY);
     return;
   }
 
   if (!CallVideoProcessorBlt()) {
+    if (FallBackHDR10ToWebRender("video-blt", E_FAIL)) {
+      return;
+    }
     if (mUseVpAutoHDR && mVpAutoHDRFailed) {
       // Retry without AutoHDR on the next frame instead of disabling overlay.
       ReleaseDecodeSwapChainResources();
@@ -2530,6 +3061,7 @@ void DCSurfaceVideo::PresentVideo() {
       if (FAILED(hr) && hr != DXGI_STATUS_OCCLUDED) {
         gfxCriticalNoteOnce << "video Present failed during first present: "
                             << gfx::hexa(hr);
+        FallBackHDR10ToWebRender("first-present", hr);
         return;
       }
 
@@ -2575,10 +3107,43 @@ void DCSurfaceVideo::PresentVideo() {
   hr = mVideoSwapChain->Present(interval, flags);
   auto end = TimeStamp::Now();
 
-  if (FAILED(hr) && hr != DXGI_STATUS_OCCLUDED) {
-    gfxCriticalNoteOnce << "video Present failed: " << gfx::hexa(hr);
+  if (mManagedHDR10 && hr == S_OK) {
+    if (mPresentedHDR10SwapChain != mVideoSwapChain) {
+      const HRESULT attachResult = SetVisualContent(mVideoSwapChain);
+      if (FAILED(attachResult)) {
+        gfxCriticalNoteOnce << "SetContent(HDR10 video swap chain) failed: "
+                            << gfx::hexa(attachResult);
+        FallBackHDR10ToWebRender("set-content", attachResult);
+        return;
+      }
+      ReleasePresentedHDR10SwapChain();
+      mPresentedHDR10SwapChain = mVideoSwapChain;
+      mPresentedHDR10Handle = mSwapChainSurfaceHandle;
+      mDCLayerTree->SetPendingCommit();
+    }
+    mHDR10VideoReady = true;
   }
 
+  if (FAILED(hr) && hr != DXGI_STATUS_OCCLUDED) {
+    gfxCriticalNoteOnce << "video Present failed: " << gfx::hexa(hr);
+    if (FallBackHDR10ToWebRender("present", hr)) {
+      return;
+    }
+  } else if (hr == S_OK && mUseHDR && !mIsDRM &&
+             mSwapChainFormat == DXGI_FORMAT_R10G10B10A2_UNORM &&
+             StaticPrefs::gfx_webrender_dcomp_hdr_compositing_AtStartup()) {
+    const auto texture = mRenderTextureHost->AsRenderDXGITextureHost();
+    if (texture->GetFormat() == gfx::SurfaceFormat::P010 &&
+        texture->GetTransferFunction() == gfx::TransferFunction::PQ) {
+      MOZ_LOG(sWrHdrDiagnostics, LogLevel::Info,
+              ("HDR10 P010 DComp Present: format=RGB10A2 PQ size=%dx%d",
+               mSwapChainSize.width, mSwapChainSize.height));
+    }
+  }
+
+  if (mManagedHDR10 && !mHDR10VideoReady) {
+    return;
+  }
   mPrevTexture = mRenderTextureHost;
 
   // Disable video overlay if mVideoSwapChain->Present() is too slow. It drops
@@ -2691,13 +3256,18 @@ bool DCSurfaceVideo::CreateVideoSwapChain(DXGI_FORMAT aSwapChainFormat) {
   }
 
   mSwapChainFormat = aSwapChainFormat;
-  hr = mContentVisual->SetContent(mVideoSwapChain);
+  // Publish managed HDR10 content only after the replacement has presented.
+  if (mManagedHDR10) {
+    return true;
+  }
+  hr = SetVisualContent(mVideoSwapChain);
   if (FAILED(hr)) {
     gfxCriticalNoteOnce << "SetContent(video swap chain) failed: "
                         << gfx::hexa(hr);
     ReleaseDecodeSwapChainResources();
     return false;
   }
+  ReleasePresentedHDR10SwapChain();
   // Geometry can remain unchanged when the video swap chain is replaced.
   mDCLayerTree->SetPendingCommit();
   return true;
@@ -3824,16 +4394,36 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
     swapChainColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
   }
 
+  const bool preservePQ =
+      mDCLayerTree->CanFallBackHDR10ToWebRender(texture) &&
+      inputColorSpace == DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020 &&
+      outputColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+  if (preservePQ && mFirstPresent) {
+    auto enumerator1 =
+        QI<ID3D11VideoProcessorEnumerator1>::From(videoProcessorEnumerator);
+    if (enumerator1) {
+      BOOL supported = FALSE;
+      hr = enumerator1->CheckVideoProcessorFormatConversion(
+          DXGI_FORMAT_P010, inputColorSpace, mSwapChainFormat, outputColorSpace,
+          &supported);
+      if (SUCCEEDED(hr) && !supported) {
+        FallBackHDR10ToWebRender("pq-conversion-unsupported", E_NOTIMPL);
+        return false;
+      }
+    }
+  }
+
   hr = swapChain3->SetColorSpace1(swapChainColorSpace);
   if (FAILED(hr)) {
     gfxCriticalNoteOnce << "SetColorSpace1 failed: " << gfx::hexa(hr);
-    RenderThread::Get()->NotifyWebRenderError(
-        wr::WebRenderError::VIDEO_OVERLAY);
+    if (!FallBackHDR10ToWebRender("color-space", hr)) {
+      RenderThread::Get()->NotifyWebRenderError(
+          wr::WebRenderError::VIDEO_OVERLAY);
+    }
     return false;
   }
   videoContext1->VideoProcessorSetOutputColorSpace1(videoProcessor,
                                                     outputColorSpace);
-
   auto hdrMetadata =
       gfx::DeviceManagerDx::Get()->WindowHDRMetadata(mDCLayerTree->GetHwnd());
   RefPtr<ID3D11VideoContext2> videoContext2;
@@ -3845,7 +4435,11 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
     // VideoProcessorBlt implementation.  We'll still display as HDR if it was
     // PQ content but without the metadata being fed to VideoProcessorBlt, so it
     // may be too bright but at least it should work.
-    if (hdrMetadata.isNothing() || mFailedVideoProcessorBltYUVHLGToRGBPQ ||
+    // Keep the absolute PQ signal through the video processor for HDR10
+    // that can switch between a DComp video layer and WebRender. DWM handles
+    // the display mapping of the PQ-tagged video swap chain.
+    if (preservePQ || hdrMetadata.isNothing() ||
+        mFailedVideoProcessorBltYUVHLGToRGBPQ ||
         mFailedVideoProcessorBltYUVPQtoRGBPQ) {
       videoContext2->VideoProcessorSetOutputHDRMetaData(
           videoProcessor, DXGI_HDR_METADATA_TYPE_NONE, 0, NULL);
@@ -3858,14 +4452,14 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
 
   if (videoContext2) {
     const auto& streamHdrMetadata = texture->GetHDRMetadata();
-    if (streamHdrMetadata.isSome()) {
+    if (!preservePQ && streamHdrMetadata.isSome()) {
       DXGI_HDR_METADATA_HDR10 hdr10 = ToStreamHDR10Metadata(*streamHdrMetadata);
       videoContext2->VideoProcessorSetStreamHDRMetaData(
           videoProcessor, 0, DXGI_HDR_METADATA_TYPE_HDR10, sizeof(hdr10),
           &hdr10);
     } else {
-      // The processor is shared by surfaces; do not inherit another stream's
-      // mastering metadata when the current frame has none.
+      // The processor is shared by surfaces. Clear metadata when it must
+      // preserve PQ or when the current stream has no mastering metadata.
       videoContext2->VideoProcessorSetStreamHDRMetaData(
           videoProcessor, 0, DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
     }
@@ -3913,7 +4507,9 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
 
   if (outputColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 &&
       StaticPrefs::gfx_color_management_hdr_yuv_to_rgb_video_shader_always()) {
-    return ShaderBlt(sourceRect, outputColorSpace, destRect);
+    // The legacy shader reads a single texture, which may be a decoder array.
+    // Use WebRender's array-aware PQ sampling for managed HDR10.
+    return !preservePQ && ShaderBlt(sourceRect, outputColorSpace, destRect);
   }
 
   if (!mOutputView) {
@@ -3987,6 +4583,10 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
                                        &stream);
   if (hr == E_NOTIMPL &&
       outputColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) {
+    if (preservePQ) {
+      FallBackHDR10ToWebRender("pq-video-blt", hr);
+      return false;
+    }
     if (StaticPrefs::
             gfx_color_management_hdr_yuv_to_rgb_video_shader_fallback()) {
       return ShaderBlt(sourceRect, outputColorSpace, destRect);
@@ -4054,15 +4654,38 @@ bool DCSurfaceVideo::CallVideoProcessorBlt() {
   return true;
 }
 
+void DCSurfaceVideo::CommitVisualState() {
+  DCSurface::CommitVisualState();
+  const HANDLE committedHandle =
+      mPresentedHDR10SwapChain ? mPresentedHDR10Handle : nullptr;
+  if (mCommittedHDR10Handle && mCommittedHDR10Handle != committedHandle &&
+      mCommittedHDR10Handle != mSwapChainSurfaceHandle) {
+    ::CloseHandle(mCommittedHDR10Handle);
+  }
+  mCommittedHDR10Handle = committedHandle;
+}
+
+void DCSurfaceVideo::ReleasePresentedHDR10SwapChain() {
+  mPresentedHDR10SwapChain = nullptr;
+  if (mPresentedHDR10Handle &&
+      mPresentedHDR10Handle != mSwapChainSurfaceHandle &&
+      mPresentedHDR10Handle != mCommittedHDR10Handle) {
+    ::CloseHandle(mPresentedHDR10Handle);
+  }
+  mPresentedHDR10Handle = 0;
+}
+
 void DCSurfaceVideo::ReleaseDecodeSwapChainResources() {
   mOutputView = nullptr;
   mVideoSwapChain = nullptr;
   mDecodeSwapChain = nullptr;
   mDecodeResource = nullptr;
-  if (mSwapChainSurfaceHandle) {
+  if (mSwapChainSurfaceHandle &&
+      mSwapChainSurfaceHandle != mPresentedHDR10Handle &&
+      mSwapChainSurfaceHandle != mCommittedHDR10Handle) {
     ::CloseHandle(mSwapChainSurfaceHandle);
-    mSwapChainSurfaceHandle = 0;
   }
+  mSwapChainSurfaceHandle = 0;
   mUseVpAutoHDR = false;
   mUseHDR = false;
   mShaderBltVertexShader = nullptr;
@@ -4132,9 +4755,9 @@ void DCSurfaceHandle::PresentSurfaceHandle() {
   LOG_H("PresentSurfaceHandle");
   if (IDCompositionSurface* surface = EnsureSurface()) {
     LOG_H("Set surface %p to visual", surface);
-    mContentVisual->SetContent(surface);
+    SetVisualContent(surface);
   } else {
-    mContentVisual->SetContent(nullptr);
+    SetVisualContent(nullptr);
   }
 }
 

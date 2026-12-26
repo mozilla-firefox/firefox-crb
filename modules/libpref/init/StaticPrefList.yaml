@@ -8929,6 +8929,37 @@
   mirror: always
 
 #ifdef XP_WIN
+- name: gfx.webrender.dcomp-hdr-compositing
+  type: bool
+  value: true
+  mirror: once
+
+# Discard a successfully initialized scRGB surface before registering it.
+# The scRGB capability probe is still real.
+- name: gfx.webrender.debug.force-scrgb-creation-failure
+  type: bool
+  value: false
+  mirror: once
+
+# Fail presentation of HDR10 video layers that can fall back to WebRender.
+- name: gfx.webrender.debug.force-hdr10-dcomp-video-failure
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+# Read back pixels from SDR Content layers after the HDR resolve.
+- name: gfx.webrender.debug.sdr-fallback-readback
+  type: bool
+  value: false
+  mirror: once
+
+# Override the HDR monitor's SDR reference white for scRGB readback tests.
+# Zero uses the Windows setting. This does not enable HDR.
+- name: gfx.webrender.debug.sdr-white-nits
+  type: RelaxedAtomicUint32
+  value: 0
+  mirror: always
+
 - name: gfx.webrender.layer-compositor-force-composition-surface
   type: bool
   value: false

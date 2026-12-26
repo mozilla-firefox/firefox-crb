@@ -229,7 +229,7 @@ fn prepare_primitives(
 /// the selected shader variant, so such an image cannot be drawn. Also returns
 /// None if a plane is a snapshot, as YUV planes do not track the render task
 /// that produces it.
-fn yuv_planes_sampler_kind(
+pub(crate) fn yuv_planes_sampler_kind(
     yuv_image_data: &crate::prim_store::image::YuvImageData,
     resource_cache: &crate::resource_cache::ResourceCache,
 ) -> Option<ImageBufferKind> {
@@ -710,6 +710,9 @@ fn prepare_prim_for_render(
                 format: yuv_image_data.format,
                 color_space: yuv_image_data.color_space.with_range(yuv_image_data.color_range),
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
+                is_hdr10: frame_context.has_hdr_content &&
+                    common_data.flags.contains(PrimitiveFlags::HDR10_VIDEO),
+                sdr_white_nits: frame_context.fb_config.sdr_white_nits,
                 sampler_kind,
             };
 
@@ -729,6 +732,17 @@ fn prepare_prim_for_render(
                 frame_state,
                 scratch,
             );
+
+            if pattern.is_hdr10 &&
+                prim_info.compositor_surface_kind == CompositorSurfaceKind::Blit &&
+                planes[0] != RenderTaskId::INVALID && planes[1] != RenderTaskId::INVALID
+            {
+                info!(
+                    "HDR10 P010 path=Blit frame={:?} image_keys={:?}",
+                    frame_state.rg_builder.frame_id(),
+                    yuv_image_data.yuv_key,
+                );
+            }
 
             return;
         }

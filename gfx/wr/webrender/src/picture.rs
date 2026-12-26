@@ -788,6 +788,27 @@ impl PictureInstance {
                     &mut picture_scratch.extra_gpu_data,
                 );
 
+                // Only isolated source-over pictures sampled through the 2D
+                // image quad carry linear color. Keep filter inputs, snapshots
+                // and plane-split surfaces in their existing representation.
+                let supports_linear_color = match raster_config.composite_mode {
+                    PictureCompositeMode::Blit(reason) => !reason.intersects(
+                        BlitReason::BLEND_MODE | BlitReason::PRESERVE3D | BlitReason::SNAPSHOT,
+                    ),
+                    PictureCompositeMode::Filter(Filter::Opacity(..)) => true,
+                    _ => false,
+                };
+                if frame_context.linear_hdr && supports_linear_color &&
+                    self.snapshot.is_none() && !in_backdrop_chain &&
+                    matches!(self.context_3d, Picture3DContext::Out)
+                {
+                    let task = frame_state.rg_builder.get_task_mut(surface_descriptor.content_task_id());
+                    debug_assert!(matches!(task.location, RenderTaskLocation::Unallocated { .. }));
+                    if let RenderTaskKind::Picture(ref mut picture) = task.kind {
+                        picture.linear_color = true;
+                    }
+                }
+
                 picture_scratch.primary_render_task_id = render_tasks[0];
                 picture_scratch.secondary_render_task_id = render_tasks[1];
 
@@ -1917,6 +1938,11 @@ fn prepare_tiled_picture_surface(
 
                             frame_state.resource_cache.picture_textures.update(
                                 tile_cache.current_tile_size,
+                                if frame_context.has_hdr_content {
+                                    api::ImageFormat::RGBAF16
+                                } else {
+                                    api::ImageFormat::RGBA8
+                                },
                                 handle,
                                 &mut frame_state.resource_cache.texture_cache.next_id,
                                 &mut frame_state.resource_cache.texture_cache.pending_updates,

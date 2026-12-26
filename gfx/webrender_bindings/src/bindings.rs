@@ -45,7 +45,8 @@ use webrender::{
     MappableCompositor, MappedTileInfo, NativeSurfaceHandle, NativeSurfaceId, NativeSurfaceInfo, NativeTileId,
     PendingShadersToPrecache, PipelineInfo, ProfilerHooks, RecordedFrameHandle, RenderBackendHooks, Renderer,
     RendererStats, SWGLCompositeSurfaceInfo, SceneBuilderHooks, ShaderPrecacheFlags, Shaders, SharedShaders,
-    SwapchainMode, TextureCacheConfig, UploadMethod, WebRenderOptions, WindowProperties, WindowVisibility,
+    SwapchainMode, SwapchainSurfaceCreationResult, TextureCacheConfig, UploadMethod, WebRenderOptions,
+    WindowProperties, WindowVisibility,
     ONE_TIME_USAGE_HINT,
 };
 use wr_malloc_size_of::MallocSizeOfOps;
@@ -1321,6 +1322,9 @@ fn placeholder_frame_builder_config() -> FrameBuilderConfig {
         max_shared_surface_size: 4096,
         enable_dithering: false,
         enable_yuv_overlay_stability: false,
+        hdr10_video_compositing: false,
+        supports_dcomp_hdr10_video: false,
+        sdr_white_nits: 80.0,
     }
 }
 
@@ -1477,7 +1481,8 @@ extern "C" {
         size: DeviceIntSize,
         is_opaque: bool,
         needs_sync_dcomp_commit: bool,
-    );
+        use_scrgb: bool,
+    ) -> SwapchainSurfaceCreationResult;
     fn wr_compositor_resize_swapchain(compositor: *mut c_void, id: NativeSurfaceId, size: DeviceIntSize);
     fn wr_compositor_create_external_surface(compositor: *mut c_void, id: NativeSurfaceId, is_opaque: bool);
     fn wr_compositor_create_backdrop_surface(compositor: *mut c_void, id: NativeSurfaceId, color: ColorF);
@@ -1700,9 +1705,10 @@ impl Compositor for WrCompositor {
         size: DeviceIntSize,
         is_opaque: bool,
         needs_sync_commit: bool,
-    ) {
+        use_scrgb: bool,
+    ) -> SwapchainSurfaceCreationResult {
         unsafe {
-            wr_compositor_create_swapchain_surface(self.0, id, size, is_opaque, needs_sync_commit);
+            wr_compositor_create_swapchain_surface(self.0, id, size, is_opaque, needs_sync_commit, use_scrgb)
         }
     }
 
@@ -1994,6 +2000,12 @@ pub extern "C" fn wr_window_new(
     };
 
     let enable_yuv_overlay_stability = cfg!(target_os = "windows");
+    let hdr10_video_compositing = cfg!(target_os = "windows")
+        && !software
+        && !gl_context.is_null()
+        && unsafe { is_glcontext_angle(gl_context) }
+        && matches!(&compositor_config, CompositorConfig::Layer { compositor }
+            if compositor.get_window_properties().supports_fp16_compositing);
 
     let enable_shared_instance_buffer = static_prefs::pref!("gfx.webrender.shared-instance-buffer");
 
@@ -2065,6 +2077,7 @@ pub extern "C" fn wr_window_new(
         max_shared_surface_size,
         enable_dithering,
         enable_yuv_overlay_stability,
+        hdr10_video_compositing,
         limit_sdr_yuv_external_composites,
         enable_shared_instance_buffer,
         shader_warmup: !software && static_prefs::pref!("gfx.webrender.shader-warmup"),
@@ -3783,12 +3796,13 @@ pub extern "C" fn wr_dp_push_yuv_P010_image(
     image_rendering: ImageRendering,
     prefer_compositor_surface: bool,
     supports_external_compositing: bool,
+    is_hdr10: bool,
 ) {
     debug_assert!(unsafe { is_in_main_thread() || is_in_compositor_thread() });
 
     let space_and_clip = parent.to_webrender(state.pipeline_id);
 
-    let prim_info = CommonItemProperties {
+    let mut prim_info = CommonItemProperties {
         clip_rect: clip,
         clip_chain_id: space_and_clip.clip_chain_id,
         spatial_id: space_and_clip.spatial_id,
@@ -3798,6 +3812,8 @@ pub extern "C" fn wr_dp_push_yuv_P010_image(
             supports_external_compositing,
         ),
     };
+
+    prim_info.flags.set(PrimitiveFlags::HDR10_VIDEO, is_hdr10);
 
     state.frame_builder.dl_builder.push_yuv_image(
         &prim_info,

@@ -17,7 +17,7 @@ use crate::gpu_types::{PrimitiveHeaders, ZBufferIdGenerator};
 use crate::gpu_types::QuadSegment;
 use crate::internal_types::{FastHashMap, FastHashSet, PlaneSplitter, FrameStamp};
 use crate::invalidation::DirtyRegion;
-use crate::tile_cache::{max_surface_size_for_screen, SliceId, TileCacheInstance};
+use crate::tile_cache::{max_surface_size_for_screen, SliceId, TileCacheInstance, TileColorMode};
 use crate::picture::PictureInstance;
 use crate::picture::ResolvedSurfaceTexture;
 use crate::picture::{RasterConfig, PictureScratch};
@@ -77,6 +77,11 @@ pub struct FrameBuilderConfig {
     pub max_shared_surface_size: i32,
     pub enable_dithering: bool,
     pub enable_yuv_overlay_stability: bool,
+    pub hdr10_video_compositing: bool,
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub supports_dcomp_hdr10_video: bool,
+    #[cfg_attr(feature = "replay", serde(default = "crate::composite::default_sdr_white_nits"))]
+    pub sdr_white_nits: f32,
 }
 
 pub struct FrameScratchBuffer {
@@ -126,6 +131,8 @@ pub struct FrameBuildingContext<'a> {
     pub debug_flags: DebugFlags,
     pub debug_override: &'a SceneDebugOverride,
     pub fb_config: &'a FrameBuilderConfig,
+    pub linear_hdr: bool,
+    pub has_hdr_content: bool,
     pub root_spatial_node_index: SpatialNodeIndex,
     pub dl_stores: &'a DlStores,
 }
@@ -341,13 +348,15 @@ impl FrameBuilder {
             splitter.reset();
         }
 
-        let frame_context = FrameBuildingContext {
+        let mut frame_context = FrameBuildingContext {
             scene_properties,
             global_screen_device_rect,
             spatial_tree,
             debug_flags,
             debug_override,
             fb_config: &scene.config,
+            linear_hdr: false,
+            has_hdr_content: false,
             root_spatial_node_index,
             dl_stores,
         };
@@ -604,6 +613,37 @@ impl FrameBuilder {
                     frame_context.spatial_tree,
                 );
             }
+            if scene.has_hdr10_video {
+                frame_context.has_hdr_content = scene.tile_cache_pictures.iter().any(|&pic_index| {
+                    let pic = &scene.prim_store.pictures[pic_index.0 as usize];
+                    let Some(RasterConfig {
+                        composite_mode: PictureCompositeMode::TileCache { slice_id }, ..
+                    }) = pic.raster_config else {
+                        return false;
+                    };
+                    tile_caches[&slice_id].has_visible_hdr_blit(
+                        pic_index,
+                        &scratch.primitive.frame,
+                        &scene.prim_instances,
+                    )
+                });
+            }
+            frame_context.linear_hdr = frame_context.has_hdr_content && scene.supports_linear_hdr;
+            composite_state.linear_hdr = frame_context.linear_hdr;
+            composite_state.has_hdr_content = Some(frame_context.has_hdr_content);
+            if scene.config.hdr10_video_compositing {
+                let tile_mode = if frame_context.linear_hdr {
+                    TileColorMode::Linear
+                } else if frame_context.has_hdr_content {
+                    TileColorMode::ExtendedSrgb
+                } else {
+                    TileColorMode::Sdr
+                };
+                for tile_cache in tile_caches.values_mut() {
+                    tile_cache.update_tile_color_mode(tile_mode, composite_state);
+                }
+            }
+
             crate::tile_cache::update_cross_slice_backdrops(
                 &slice_ids,
                 tile_caches,
@@ -808,6 +848,7 @@ impl FrameBuilder {
             scene.config.max_depth_ids,
             dirty_rects_are_valid,
             scene.config.low_quality_pinch_zoom,
+            scene.config.sdr_white_nits,
             &frame_memory,
         );
 
@@ -851,6 +892,7 @@ impl FrameBuilder {
             &mut gpu_buffer_builder,
             &mut deferred_resolves,
             scene.config.max_shared_surface_size,
+            composite_state.has_hdr_content.unwrap_or(false),
             &frame_memory,
         );
 
@@ -1270,7 +1312,7 @@ pub fn build_render_pass(
 
     for sub_pass in &src_pass.sub_passes {
         match sub_pass.surface {
-            SubPassSurface::Dynamic { target_kind, texture_id, used_rect } => {
+            SubPassSurface::Dynamic { target_kind, texture_id, used_rect, linear_color } => {
                 match target_kind {
                     RenderTargetKind::Color => {
                         let mut target = RenderTarget::new(
@@ -1293,6 +1335,7 @@ pub fn build_render_pass(
                             );
                         }
 
+                        target.linear_color = linear_color;
                         pass.color.targets.push(target);
                     }
                     RenderTargetKind::Alpha => {

@@ -23,7 +23,7 @@ use crate::util::round_up_to_multiple;
 use crate::profiler;
 use log::Level;
 #[cfg(feature = "debugger")]
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::{
     borrow::Cow,
     cell::Cell,
@@ -1879,6 +1879,7 @@ impl GlDevice {
             ImageFormat::RG8 => (gl::RG, 2, gl::UNSIGNED_BYTE),
             ImageFormat::RG16 => (gl::RG, 4, gl::UNSIGNED_SHORT),
             ImageFormat::RGBAF32 => (gl::RGBA, 16, gl::FLOAT),
+            ImageFormat::RGBAF16 => (gl::RGBA, 8, gl::HALF_FLOAT),
             ImageFormat::RGBAI32 => (gl::RGBA_INTEGER, 16, gl::INT),
         };
 
@@ -2308,6 +2309,12 @@ impl GlDevice {
                 external: gl::RGBA,
                 read: gl::RGBA,
                 pixel_type: gl::FLOAT,
+            },
+            ImageFormat::RGBAF16 => FormatDesc {
+                internal: gl::RGBA16F,
+                external: gl::RGBA,
+                read: gl::RGBA,
+                pixel_type: gl::HALF_FLOAT,
             },
             ImageFormat::RGBAI32 => FormatDesc {
                 internal: gl::RGBA32I,
@@ -2807,6 +2814,7 @@ impl GpuBackend for GlDevice {
         program.is_initialized = true;
         program.u_transform = self.gl.get_uniform_location(program.id, "uTransform");
         program.u_texture_size = self.gl.get_uniform_location(program.id, "uTextureSize");
+        program.u_color_transform = self.gl.get_uniform_location(program.id, "uColorTransform");
 
         // Sampler uniforms can only be set on the current program.
         if self.bound_program != program.id {
@@ -2824,7 +2832,12 @@ impl GpuBackend for GlDevice {
         Ok(())
     }
 
-    fn bind_pipeline(&mut self, program: &Program, state: &RenderState) -> bool {
+    fn bind_pipeline(
+        &mut self,
+        program: &Program,
+        state: &RenderState,
+        color_transform: ColorTransform,
+    ) -> bool {
         debug_assert!(self.inside_frame);
         debug_assert!(program.is_initialized());
         if !program.is_initialized() {
@@ -2837,6 +2850,10 @@ impl GpuBackend for GlDevice {
             self.gl.use_program(program.id);
             self.bound_program = program.id;
             self.bound_program_name = program.source_info.full_name_cstr.clone();
+        }
+        if program.u_color_transform >= 0 && program.color_transform.get() != color_transform {
+            self.gl.uniform_1i(program.u_color_transform, color_transform as i32);
+            program.color_transform.set(color_transform);
         }
         true
     }
@@ -3141,6 +3158,8 @@ impl GpuBackend for GlDevice {
             id: pid,
             u_transform: 0,
             u_texture_size: 0,
+            u_color_transform: -1,
+            color_transform: Cell::new(ColorTransform::Identity),
             source_info,
             is_initialized: false,
         };
