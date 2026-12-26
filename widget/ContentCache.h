@@ -22,6 +22,7 @@ class nsIWidget;
 
 namespace mozilla {
 
+class ContentCacheInChild;
 class ContentCacheInParent;
 
 namespace dom {
@@ -354,6 +355,15 @@ class ContentCache {
       mChanged = mChanged || mEditorRect != aRect;
       mEditorRect = std::move(aRect);
     }
+
+    /**
+     * Called by ContentCacheInChild when it modifies mCompositionStart.
+     * NOTE: mCompositionStart is managed with layout data in
+     * ContentCacheInChild but it'll be handled as a kind of Selection in
+     * ContentCacheInParent. Therefore, Layout shouldn't own it.
+     */
+    void SetCompositionStart(ContentCacheInChild&, uint32_t aCompositionStart);
+    void ResetCompositionStart(ContentCacheInChild&);
 
    private:
     void SetSelectionAnchorCharRects(const LayoutDeviceIntRect (&aRects)[2]) {

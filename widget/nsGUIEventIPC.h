@@ -888,7 +888,6 @@ struct ParamTraits<mozilla::ContentCache> {
   using paramType = mozilla::ContentCache;
 
   static void Write(MessageWriter* aWriter, const paramType& aParam) {
-    WriteParam(aWriter, aParam.mCompositionStart);
     WriteParam(aWriter, aParam.mTextChanged);
     WriteParam(aWriter, aParam.mLayout.Changed());
     if (aParam.mTextChanged) {
@@ -896,6 +895,7 @@ struct ParamTraits<mozilla::ContentCache> {
     }
     WriteParam(aWriter, aParam.mSelection);
     if (aParam.mLayout.Changed()) {
+      WriteParam(aWriter, aParam.mCompositionStart);
       WriteParam(aWriter, aParam.mLayout);
     }
 
@@ -905,8 +905,7 @@ struct ParamTraits<mozilla::ContentCache> {
   }
 
   static bool Read(MessageReader* aReader, paramType* aResult) {
-    if (!ReadParam(aReader, &aResult->mCompositionStart) ||
-        !ReadParam(aReader, &aResult->mTextChanged) ||
+    if (!ReadParam(aReader, &aResult->mTextChanged) ||
         !ReadParam(aReader, &aResult->mLayout.mChanged)) [[unlikely]] {
       return false;
     }
@@ -918,7 +917,9 @@ struct ParamTraits<mozilla::ContentCache> {
     if (!ReadParam(aReader, &aResult->mSelection)) [[unlikely]] {
       return false;
     }
-    return !aResult->mLayout.mChanged || ReadParam(aReader, &aResult->mLayout);
+    return !aResult->mLayout.mChanged ||
+           (ReadParam(aReader, &aResult->mCompositionStart) &&
+            ReadParam(aReader, &aResult->mLayout));
   }
 };
 
