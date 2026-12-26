@@ -55,9 +55,6 @@ class MOZ_STACK_CLASS PrintStringDetail : public nsAutoCString {
 // StartAndEndOffsets represents a range in flat-text.
 template <typename IntType>
 class StartAndEndOffsets {
- protected:
-  static IntType MaxOffset() { return std::numeric_limits<IntType>::max(); }
-
  public:
   StartAndEndOffsets() = delete;
   explicit StartAndEndOffsets(IntType aStartOffset, IntType aEndOffset)
@@ -66,26 +63,31 @@ class StartAndEndOffsets {
     MOZ_ASSERT(aStartOffset <= mEndOffset);
   }
 
-  IntType StartOffset() const { return mStartOffset; }
-  IntType Length() const { return mEndOffset - mStartOffset; }
-  IntType EndOffset() const { return mEndOffset; }
+  [[nodiscard]] IntType StartOffset() const { return mStartOffset; }
+  [[nodiscard]] IntType Length() const { return mEndOffset - mStartOffset; }
+  [[nodiscard]] IntType EndOffset() const { return mEndOffset; }
 
-  bool IsOffsetInRange(IntType aOffset) const {
+  [[nodiscard]] bool IsOffsetInRange(IntType aOffset) const {
     return aOffset >= mStartOffset && aOffset < mEndOffset;
   }
-  bool IsOffsetInRangeOrEndOffset(IntType aOffset) const {
+  [[nodiscard]] bool IsOffsetInRangeOrEndOffset(IntType aOffset) const {
     return aOffset >= mStartOffset && aOffset <= mEndOffset;
   }
 
   void MoveTo(IntType aNewStartOffset) {
-    auto delta = static_cast<int64_t>(mStartOffset) - aNewStartOffset;
-    mStartOffset += delta;
-    mEndOffset += delta;
+    const IntType length = Length();
+    mStartOffset = aNewStartOffset;
+    CheckedInt<IntType> newEndOffset(aNewStartOffset);
+    newEndOffset += length;
+    mEndOffset = newEndOffset.isValid() ? newEndOffset.value()
+                                        : std::numeric_limits<IntType>::max();
   }
   void SetOffsetAndLength(IntType aNewOffset, IntType aNewLength) {
     mStartOffset = aNewOffset;
-    CheckedInt<IntType> endOffset(aNewOffset + aNewLength);
-    mEndOffset = endOffset.isValid() ? endOffset.value() : MaxOffset();
+    CheckedInt<IntType> endOffset(aNewOffset);
+    endOffset += aNewLength;
+    mEndOffset = endOffset.isValid() ? endOffset.value()
+                                     : std::numeric_limits<IntType>::max();
   }
   void SetEndOffset(IntType aEndOffset) {
     MOZ_ASSERT(mStartOffset <= aEndOffset);
@@ -97,8 +99,10 @@ class StartAndEndOffsets {
     mEndOffset = aStartOffset <= aEndOffset ? aEndOffset : aStartOffset;
   }
   void SetLength(IntType aNewLength) {
-    CheckedInt<IntType> endOffset(mStartOffset + aNewLength);
-    mEndOffset = endOffset.isValid() ? endOffset.value() : MaxOffset();
+    CheckedInt<IntType> endOffset(mStartOffset);
+    endOffset += aNewLength;
+    mEndOffset = endOffset.isValid() ? endOffset.value()
+                                     : std::numeric_limits<IntType>::max();
   }
 
   template <typename IntTypeInner>
@@ -112,6 +116,68 @@ class StartAndEndOffsets {
  private:
   IntType mStartOffset;
   IntType mEndOffset;
+};
+
+// Anchor and focus offsets in the flattened text.
+template <typename IntType>
+class AnchorAndFocusOffsets {
+ public:
+  AnchorAndFocusOffsets() = delete;
+  AnchorAndFocusOffsets(IntType aAnchorOffset, IntType aFocusOffset)
+      : mAnchorOffset(aAnchorOffset), mFocusOffset(aFocusOffset) {}
+
+  [[nodiscard]] IntType AnchorOffset() const { return mAnchorOffset; }
+  [[nodiscard]] IntType FocusOffset() const { return mFocusOffset; }
+  [[nodiscard]] bool Reversed() const { return mAnchorOffset > mFocusOffset; }
+  [[nodiscard]] IntType Length() const {
+    return Reversed() ? mAnchorOffset - mFocusOffset
+                      : mFocusOffset - mAnchorOffset;
+  }
+  [[nodiscard]] bool Collapsed() const { return mAnchorOffset == mFocusOffset; }
+  [[nodiscard]] IntType MinOffset() const {
+    return Reversed() ? mFocusOffset : mAnchorOffset;
+  }
+  [[nodiscard]] IntType MaxOffset() const {
+    return Reversed() ? mAnchorOffset : mFocusOffset;
+  }
+
+  [[nodiscard]] bool IsOffsetInRange(IntType aOffset) const {
+    return aOffset >= MinOffset() && aOffset < MaxOffset();
+  }
+  [[nodiscard]] bool IsOffsetInRangeOrEndOffset(IntType aOffset) const {
+    return aOffset >= MinOffset() && aOffset <= MaxOffset();
+  }
+
+  void SetAnchorOffset(IntType aNewAnchorOffset) {
+    mAnchorOffset = aNewAnchorOffset;
+  }
+  void SetFocusOffset(IntType aNewFocusOffset) {
+    mFocusOffset = aNewFocusOffset;
+  }
+  void SetAnchorAndFocusOffsets(IntType aAnchorOffset, IntType aFocusOffset) {
+    mAnchorOffset = aAnchorOffset;
+    mFocusOffset = aFocusOffset;
+  }
+
+  bool operator==(const AnchorAndFocusOffsets<IntType>& aOther) const {
+    return mAnchorOffset == aOther.mAnchorOffset &&
+           mFocusOffset == aOther.mFocusOffset;
+  }
+  bool operator!=(const AnchorAndFocusOffsets<IntType>& aOther) const {
+    return !(*this == aOther);
+  }
+
+  template <typename IntTypeInner>
+  friend std::string format_as(const AnchorAndFocusOffsets<IntTypeInner>&);
+  friend std::ostream& operator<<(
+      std::ostream& aStream,
+      const AnchorAndFocusOffsets<IntType>& aAnchorAndFocusOffsets) {
+    return aStream << format_as(aAnchorAndFocusOffsets);
+  }
+
+ private:
+  IntType mAnchorOffset;
+  IntType mFocusOffset;
 };
 
 // OffsetAndData class is designed for storing composition string and its
