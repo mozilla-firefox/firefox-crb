@@ -6,6 +6,7 @@
 #define mozilla_dom_VideoFrame_h
 
 #include "MediaResult.h"
+#include "gfxTypes.h"
 #include "js/TypeDecls.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Span.h"
@@ -75,9 +76,14 @@ class VideoFrame final : public nsISupports,
   class Format;
   class Resource;
 
-  // The only way to obtain a Resource.
+  // How the stored color samples relate to their alpha.
+  enum class AlphaModel : uint8_t { Unpremultiplied, Premultiplied };
+
+  // The only way to obtain a Resource. aAlphaModel describes an RGB image; a
+  // YCbCr image with an alpha plane carries its own.
   static Result<Resource, MediaResult> ValidateImage(
-      const RefPtr<layers::Image>& aImage, Maybe<Format> aFormat);
+      const RefPtr<layers::Image>& aImage, Maybe<Format> aFormat,
+      AlphaModel aAlphaModel = AlphaModel::Premultiplied);
 
   static Result<RefPtr<VideoFrame>, MediaResult> CreateFromImage(
       nsIGlobalObject* aParent, const RefPtr<layers::Image>& aImage,
@@ -188,7 +194,15 @@ class VideoFrame final : public nsISupports,
   }
   const gfx::IntSize& NativeDisplaySize() const { return mDisplaySize; }
   const gfx::IntRect& NativeVisibleRect() const { return mVisibleRect; }
+  // The original samples, for copying and encoding.
   already_AddRefed<layers::Image> GetImage() const;
+
+  struct RenderingImage {
+    RefPtr<layers::Image> mImage;
+    gfxAlphaType mAlphaType = gfxAlphaType::Premult;
+  };
+  // The image to draw. mAlphaType is only NonPremult if aAllowNonPremult.
+  RenderingImage GetImageForRendering(bool aAllowNonPremult) const;
 
   // Track a WebGPU ExternalTexture as being imported from this video frame.
   // This ensures it will be correctly expired when the video frame is closed.
@@ -228,6 +242,7 @@ class VideoFrame final : public nsISupports,
     ~Resource();
     Maybe<VideoPixelFormat> TryPixelFormat() const;
     Result<Resource, nsCString> CreateOpaque() const;
+    RenderingImage GetImageForRendering(bool aAllowNonPremult) const;
     bool CopyPlaneInto(const Format::Plane& aPlane, const gfx::IntRect& aRect,
                        Span<uint8_t> aPlaneDest,
                        size_t aDestinationStride) const;
@@ -236,11 +251,15 @@ class VideoFrame final : public nsISupports,
     const Maybe<Format> mFormat;
     const gfx::IntSize mCodedSize;
     const gfx::IntRect mPictureRect;
+    const AlphaModel mAlphaModel;
+    // mImage has alpha that `alpha: "discard"` asked to drop.
+    const bool mAlphaDiscardNeeded;
 
    private:
     friend class VideoFrame;
     Resource(const RefPtr<layers::Image>& aImage, Maybe<Format> aFormat,
-             gfx::IntSize aCodedSize, gfx::IntRect aPictureRect);
+             gfx::IntSize aCodedSize, gfx::IntRect aPictureRect,
+             AlphaModel aAlphaModel, bool aAlphaDiscardNeeded);
 
     // The image CopyPlaneInto reads: mImage, or for a YUV frame backed by a
     // remote texture its read-back planes, nullptr if that failed.
@@ -249,6 +268,9 @@ class VideoFrame final : public nsISupports,
     // Set by SourceImage. A copy keeps the planes its source read back.
     mutable RefPtr<layers::GPUVideoPlanes> mReadbackPlanes;
     mutable bool mReadbackAttempted = false;
+
+    // The premultiplied or opaque copy of mImage set by GetImageForRendering.
+    mutable RefPtr<layers::Image> mRenderingImage;
   };
 
  private:

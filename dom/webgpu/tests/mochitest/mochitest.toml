@@ -55,6 +55,10 @@ scheme = "https"
 
 ["test_error_scope.html"]
 
+["test_import_external_texture_video_frame.html"]
+# External textures default to enabled only on Windows and macOS.
+skip-if = ["os != 'win' && os != 'mac'"]
+
 ["test_insecure_context.html"]
 # This test checks that WebGPU is not available in insecure contexts.
 scheme = "http"
