@@ -254,6 +254,17 @@ interface GleanImpl {
 
   smartWindow: {
     accumulatedTimeToFirstChunk: GleanEventWithExtras<{ chat_id?: string, context_length?: string|number, context_message_count?: string|number, duration?: string|number, location?: string, message_seq?: string|number, model?: string, model_request_count?: string|number, output_tokens?: string|number, request_id?: string, tool_call_count?: string|number, turn_index?: string|number }>;
+    actionsToolbarBlockedActions: GleanStringList;
+    actionsToolbarBlockedKinds: GleanStringList;
+    actionsToolbarClick: GleanEventWithExtras<{ chat_id?: string, count?: string|number, flow_id?: string, input?: string, length?: string|number, pages_back?: string|number, position?: string|number, repeated?: string|boolean, scroll_percent?: string|number, scroll_px?: string|number, shown_ms?: string|number, source?: string, surface?: string, tab_count?: string|number, type?: string, where?: string }>;
+    actionsToolbarDisabledActions: GleanStringList;
+    actionsToolbarMenuCommand: GleanEventWithExtras<{ checked?: string|boolean, id?: string, menu?: string }>;
+    actionsToolbarMenuShown: GleanEventWithExtras<{ button?: string, experimental?: string|boolean, menu?: string }>;
+    actionsToolbarModelTypes: GleanStringList;
+    actionsToolbarRequest: GleanEventWithExtras<{ answered?: string|number, automatic?: string|boolean, duration_ms?: string|number, error_type?: string, flow_id?: string, prompt_version?: string, result?: string, skip_reason?: string, suggestions?: string|number }>;
+    actionsToolbarSettings: Record<"auto_suggest"|"continue_chat"|"enabled"|"experimental"|"experimental_menu"|"local_actions"|"move_chats_to_sidebar"|"open_search_in_tab"|"sidebar_menu"|"visible", GleanBoolean>;
+    actionsToolbarShown: GleanEventWithExtras<{ cached?: string|boolean, count?: string|number, cut_off?: string|number, flow_id?: string, lengths?: string, same_page?: string|boolean, sources?: string, surface?: string, types?: string }>;
+    actionsToolbarVisibility: GleanEventWithExtras<{ source?: string, visible?: string|boolean }>;
     addTabsClick: GleanEventWithExtras<{ chat_id?: string, location?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number }>;
     addTabsSelection: GleanEventWithExtras<{ chat_id?: string, location?: string, mention_type?: string, message_seq?: string|number, tabs_available?: string|number, tabs_preselected?: string|number, tabs_selected?: string|number }>;
     agentActiveActions: Record<"monitor", GleanQuantity>;
