@@ -4544,8 +4544,10 @@ smart_window:
     bugs: *actions_toolbar_bugs
     data_reviews: &actions_toolbar_event_data_reviews
       - https://phabricator.services.mozilla.com/D351794
+      - https://phabricator.services.mozilla.com/D355579
     data_sensitivity:
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -4560,6 +4562,10 @@ smart_window:
         description: >
           For a model's suggestion, the flow_id of the actions_toolbar_request
           that got it
+      id:
+        type: string
+        description: >
+          The button's id, as in actions_toolbar_shown's ids
       input:
         type: string
         description: >
@@ -4571,6 +4577,11 @@ smart_window:
         description: >
           For a model's suggestion, the number of characters in its label,
           which a chat, search, Smart Page or watch enters for the user
+      page_kind: &actions_toolbar_page_kind
+        type: string
+        description: >
+          What the page declares it is, like recipe, product or event, or
+          none, also when it hasn't been read
       pages_back:
         type: quantity
         unit: page
@@ -4663,6 +4674,7 @@ smart_window:
     data_reviews: *actions_toolbar_event_data_reviews
     data_sensitivity:
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -4688,6 +4700,7 @@ smart_window:
           Joins the firefox.ai.runtime engine_run event of the request, which
           has its model, tokens, HTTP status and outcome. A skipped request
           has none
+      page_kind: *actions_toolbar_page_kind
       prompt_version:
         type: string
         description: >
@@ -4771,6 +4784,7 @@ smart_window:
     data_reviews: *actions_toolbar_event_data_reviews
     data_sensitivity:
       - interaction
+      - stored_content
     notification_emails: *emails
     expires: never
     extra_keys:
@@ -4781,6 +4795,15 @@ smart_window:
           view of the page, rather than a new request
       count: *actions_toolbar_count
       flow_id: *actions_toolbar_flow_id
+      ids:
+        type: string
+        description: >
+          Comma-separated id of each button in order: its Fluent id for an
+          action found on the device or the button asking for suggestions,
+          and for a model's suggestion the first 4 hex digits of the SHA-256
+          of its label, trimmed and lowercased, so common suggestions can be
+          counted without their text
+      page_kind: *actions_toolbar_page_kind
       page_reads:
         type: quantity
         unit: count

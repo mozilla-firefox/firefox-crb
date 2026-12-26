@@ -607,6 +607,8 @@ describe("Suggestions toolbar and the sidebar", () => {
           cached: "false",
           count: "1",
           flow_id,
+          ids: "1af8",
+          page_kind: "none",
           page_reads: shown.page_reads,
           same_page: "false",
           sources: "model",
@@ -629,9 +631,11 @@ describe("Suggestions toolbar and the sidebar", () => {
         {
           count: "1",
           flow_id,
+          id: "1af8",
           // Clicked from script, like a keyboard does.
           input: "keyboard",
           length: String("Compare prices".length),
+          page_kind: "none",
           position: "1",
           repeated: "false",
           source: "model",

@@ -480,6 +480,8 @@ describe("Suggestions toolbar journeys", () => {
           {
             cached: "false",
             count: "1",
+            ids: RESUME_ID,
+            page_kind: "none",
             page_reads: shown.page_reads,
             same_page: shown.same_page,
             sources: "local",
@@ -522,6 +524,8 @@ describe("Suggestions toolbar journeys", () => {
           click,
           {
             count: "1",
+            id: RESUME_ID,
+            page_kind: "none",
             position: "1",
             source: "local",
             surface: "sidebar",
