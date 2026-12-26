@@ -880,6 +880,10 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Caret, mOffset, mRect);
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::TextRectArray, mStart,
                                   mRects);
 
+DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::ContentCache::Layout, mFirstCharRect,
+                                  mTextRectArray,
+                                  mLastCommitStringTextRectArray, mEditorRect);
+
 template <>
 struct ParamTraits<mozilla::ContentCache> {
   using paramType = mozilla::ContentCache;
@@ -892,14 +896,11 @@ struct ParamTraits<mozilla::ContentCache> {
     }
     WriteParam(aWriter, aParam.mSelection);
     WriteParam(aWriter, aParam.mCaret);
-    WriteParam(aWriter, aParam.mFirstCharRect);
-    WriteParam(aWriter, aParam.mTextRectArray);
-    WriteParam(aWriter, aParam.mLastCommitStringTextRectArray);
-    WriteParam(aWriter, aParam.mEditorRect);
+    WriteParam(aWriter, aParam.mLayout);
 
     // Let's clear the change flag of text to avoid to send the same Text at
     // every selection or layout change.
-    const_cast<mozilla::ContentCache&>(aParam).mTextChanged = false;
+    const_cast<mozilla::ContentCache&>(aParam).ClearChangedFlags();
   }
 
   static bool Read(MessageReader* aReader, paramType* aResult) {
@@ -914,10 +915,7 @@ struct ParamTraits<mozilla::ContentCache> {
     }
     return ReadParam(aReader, &aResult->mSelection) &&
            ReadParam(aReader, &aResult->mCaret) &&
-           ReadParam(aReader, &aResult->mFirstCharRect) &&
-           ReadParam(aReader, &aResult->mTextRectArray) &&
-           ReadParam(aReader, &aResult->mLastCommitStringTextRectArray) &&
-           ReadParam(aReader, &aResult->mEditorRect);
+           ReadParam(aReader, &aResult->mLayout);
   }
 };
 
