@@ -1001,7 +1001,17 @@ uint32_t HTMLVideoElement::RequestVideoFrameCallback(
   if (!hasPending && HasPendingCallbacks()) {
     NotifyDecoderActivityChanges();
   }
+  MaybeScheduleVideoFrameCallbacks();
   return handle;
+}
+
+void HTMLVideoElement::MaybeScheduleVideoFrameCallbacks() {
+  // MediaDecoder only invalidates us when it updates the playback position,
+  // which can be less often than it presents new frames.
+  if (mDecoder && HasVideo() && HasPendingCallbacks() &&
+      IsPotentiallyPlaying()) {
+    OwnerDoc()->ScheduleVideoFrameCallbacks(this);
+  }
 }
 
 void HTMLVideoElement::CancelVideoFrameCallback(uint32_t aHandle) {

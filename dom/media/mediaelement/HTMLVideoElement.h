@@ -252,6 +252,9 @@ class HTMLVideoElement final : public HTMLMediaElement {
     return mVideoFrameRequestManager;
   }
   void FinishedVideoFrameRequestCallbacks();
+  // Checks for a new frame on the next refresh if there are pending callbacks
+  // and a decoder is playing.
+  void MaybeScheduleVideoFrameCallbacks();
 
  private:
   static void MapAttributesIntoRule(MappedDeclarationsBuilder&);
