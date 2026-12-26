@@ -492,6 +492,9 @@ struct Document {
     /// cache slice configuration having changed when a new scene is swapped in.
     dirty_rects_are_valid: bool,
 
+    /// White level used to rasterize the previous frame's cached tiles.
+    last_output_color: Option<(f32, bool)>,
+
     profile: TransactionProfile,
     frame_stats: Option<FullFrameStats>,
 
@@ -535,6 +538,7 @@ impl Document {
             loaded_scene: Scene::new(),
             prev_composite_descriptor: CompositeDescriptor::empty(),
             dirty_rects_are_valid: true,
+            last_output_color: None,
             profile: TransactionProfile::new(),
             rg_builder: RenderTaskGraphBuilder::new(),
             frame_stats: None,
@@ -622,6 +626,8 @@ impl Document {
         dl_stores: &DlStores,
         debug_flags: DebugFlags,
         tile_caches: &mut FastHashMap<SliceId, Box<TileCacheInstance>>,
+        sdr_white_nits: f32,
+        tone_map_hdr: bool,
         frame_stats: Option<FullFrameStats>,
         present: bool,
         render_reasons: RenderReasons,
@@ -634,6 +640,15 @@ impl Document {
 
         assert!(self.stamp.frame_id() != FrameId::INVALID,
                 "First frame increment must happen before build_frame()");
+
+        // Extended-sRGB tiles contain PQ values relative to the SDR white used
+        // when they were drawn, which also depend on whether PQ was tone mapped.
+        self.scene.config.sdr_white_nits = sdr_white_nits;
+        self.scene.config.tone_map_hdr = tone_map_hdr;
+        let output_color = (sdr_white_nits, tone_map_hdr);
+        let output_changed = self.last_output_color.is_some_and(|last| last != output_color);
+        let force_invalidation = self.scene.config.force_invalidation;
+        self.scene.config.force_invalidation |= output_changed;
 
         let frame = {
             let frame = self.frame_builder.build(
@@ -663,6 +678,8 @@ impl Document {
             frame
         };
 
+        self.last_output_color = Some(output_color);
+        self.scene.config.force_invalidation = force_invalidation;
         self.frame_is_valid = true;
         self.dirty_rects_are_valid = true;
 
@@ -1606,6 +1623,30 @@ impl RenderBackend {
             ApiMsg::ReportMemory(tx) => {
                 self.report_memory(tx);
             }
+            ApiMsg::SetOutputColorProperties(backend_id, sdr_white_nits, tone_map_hdr) => {
+                if let Some(win) = self.windows.get_mut(&backend_id) {
+                    win.frame_config.sdr_white_nits = sdr_white_nits;
+                    win.frame_config.tone_map_hdr = tone_map_hdr;
+
+                    for document_id in self.documents_for_window(backend_id) {
+                        self.documents.get_mut(&document_id).unwrap().frame_is_valid = false;
+                        self.update_document(
+                            document_id,
+                            Vec::new(),
+                            Vec::new(),
+                            Vec::new(),
+                            true,
+                            true,
+                            false,
+                            RenderReasons::empty(),
+                            None,
+                            true,
+                            frame_counter,
+                            None,
+                        );
+                    }
+                }
+            }
             ApiMsg::DebugCommand(backend_id, option) => {
                 let msg = match option {
                     DebugCommand::SetPictureTileSize(tile_size) => {
@@ -2193,6 +2234,8 @@ impl RenderBackend {
                     &self.dl_stores,
                     win.debug_flags,
                     &mut win.tile_caches,
+                    win.frame_config.sdr_white_nits,
+                    win.frame_config.tone_map_hdr,
                     frame_stats,
                     present,
                     render_reasons,
@@ -2422,6 +2465,8 @@ impl RenderBackend {
                     &self.dl_stores,
                     win.debug_flags,
                     &mut win.tile_caches,
+                    win.frame_config.sdr_white_nits,
+                    win.frame_config.tone_map_hdr,
                     None,
                     true,
                     RenderReasons::empty(),
@@ -2689,6 +2734,7 @@ impl RenderBackend {
                         loaded_scene: scene.clone(),
                         prev_composite_descriptor: CompositeDescriptor::empty(),
                         dirty_rects_are_valid: false,
+                        last_output_color: None,
                         profile: TransactionProfile::new(),
                         rg_builder: RenderTaskGraphBuilder::new(),
                         frame_stats: None,
