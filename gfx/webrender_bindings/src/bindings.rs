@@ -1321,6 +1321,7 @@ fn placeholder_frame_builder_config() -> FrameBuilderConfig {
         enable_dithering: false,
         enable_yuv_overlay_stability: false,
         hdr10_video_compositing: false,
+        hdr10_video_tone_mapping: false,
         supports_dcomp_hdr10_video: false,
         sdr_white_nits: 80.0,
         tone_map_hdr: false,
@@ -2004,6 +2005,10 @@ pub extern "C" fn wr_window_new(
         && matches!(&compositor_config, CompositorConfig::Layer { compositor }
             if compositor.get_window_properties().supports_fp16_compositing);
 
+    let hdr10_video_tone_mapping = cfg!(target_os = "macos")
+        && !software
+        && static_prefs::pref!("gfx.webrender.hdr10-video-tone-mapping");
+
     let enable_shared_instance_buffer = static_prefs::pref!("gfx.webrender.shared-instance-buffer");
 
     let opts = WebRenderOptions {
@@ -2075,6 +2080,7 @@ pub extern "C" fn wr_window_new(
         enable_dithering,
         enable_yuv_overlay_stability,
         hdr10_video_compositing,
+        hdr10_video_tone_mapping,
         limit_sdr_yuv_external_composites,
         enable_shared_instance_buffer,
         shader_warmup: !software && static_prefs::pref!("gfx.webrender.shader-warmup"),
