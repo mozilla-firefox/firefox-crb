@@ -41,7 +41,7 @@ void main(void) {
 
 void main(void) {
     float coverage = path_tile_coverage(vUv, vTileData.xy, vTileData.z, vTileData.w);
-    oFragColor = vColor * coverage;
+    write_output(vColor * coverage);
 }
 
 #ifdef SWGL_DRAW_SPAN

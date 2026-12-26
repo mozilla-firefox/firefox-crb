@@ -203,6 +203,14 @@ vec4 pattern_fragment(vec4 base_color) {
     vec4 cb = texture(sColor0, backdrop_uv);
     vec4 cs = texture(sColor1, src_uv);
 
+    // Only used when the targets don't clamp the sum of a blend equation.
+    if ((v_op.x & 0xFF) == MIX_BLEND_PLUS_LIGHTER) {
+        vec4 sum = min(cs + cb, vec4(1.0));
+        // This is blended over the backdrop, so output what results in `sum`.
+        float a = cb.a < 1.0 ? clamp((sum.a - cb.a) / (1.0 - cb.a), 0.0, 1.0) : 0.0;
+        return base_color * vec4(sum.rgb - (1.0 - a) * cb.rgb, a);
+    }
+
     // The mix-blend-mode functions assume no premultiplied alpha.
     if (cb.a != 0.0) {
         cb.rgb /= cb.a;
@@ -277,10 +285,9 @@ vec4 pattern_fragment(vec4 base_color) {
             break;
         case MIX_BLEND_SCREEN:
         case MIX_BLEND_EXCLUSION:
-        case MIX_BLEND_PLUS_LIGHTER:
             // This should be unreachable, since we implement
-            // MixBlendMode::screen, MixBlendMode::exclusion and
-            // MixBlendMode::PlusLighter using glBlendFuncseparate.
+            // MixBlendMode::screen and MixBlendMode::exclusion using
+            // glBlendFuncseparate.
             break;
         default:
             break;

@@ -77,6 +77,7 @@ fn gl_format_desc(format: ImageFormat) -> GlFormatDesc {
         ImageFormat::BGRA8 => unreachable!("BGRA8 is uploaded through the RGBA8 layout, see add_image"),
         ImageFormat::RGBA8 => (gl::RGBA8, gl::RGBA, gl::UNSIGNED_BYTE),
         ImageFormat::RGBAF32 => (gl::RGBA32F, gl::RGBA, gl::FLOAT),
+        ImageFormat::RGBAF16 => (gl::RGBA16F, gl::RGBA, gl::HALF_FLOAT),
         ImageFormat::RGBAI32 => (gl::RGBA32I, gl::RGBA_INTEGER, gl::INT),
         ImageFormat::RG8 => (gl::RG8, gl::RG, gl::UNSIGNED_BYTE),
         ImageFormat::RG16 => (gl::RG16, gl::RG, gl::UNSIGNED_SHORT),
@@ -336,6 +337,7 @@ fn is_image_opaque(format: ImageFormat, bytes: &[u8]) -> bool {
         ImageFormat::R8 => false,
         ImageFormat::R16 => false,
         ImageFormat::RGBAF32 |
+        ImageFormat::RGBAF16 |
         ImageFormat::RGBAI32 => unreachable!(),
     }
 }
@@ -1428,7 +1430,11 @@ impl YamlFrameReader {
         info: &mut CommonItemProperties,
     ) {
         // TODO(gw): Support other YUV color spaces.
-        let color_space = YuvColorSpace::Rec709;
+        let color_space = if info.flags.contains(PrimitiveFlags::HDR10_VIDEO) {
+            YuvColorSpace::Rec2020
+        } else {
+            YuvColorSpace::Rec709
+        };
         let color_range = ColorRange::Limited;
 
         let yuv_data = match item["format"].as_str().expect("no format supplied") {
@@ -1788,6 +1794,7 @@ impl YamlFrameReader {
                 ("checkerboard-background", PrimitiveFlags::CHECKERBOARD_BACKGROUND),
                 ("antialiased", PrimitiveFlags::ANTIALISED),
                 ("rasterized-for-rect", PrimitiveFlags::RASTERIZED_FOR_RECT),
+                ("hdr10-video", PrimitiveFlags::HDR10_VIDEO),
             ] {
                 if let Some(value) = item[key].as_bool() {
                     flags.set(flag, value);
