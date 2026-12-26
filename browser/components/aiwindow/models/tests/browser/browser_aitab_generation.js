@@ -315,6 +315,11 @@ add_task(async function test_generateAITab_telemetry_success() {
     );
 
     const [complete] = Glean.smartWindow.aitabCreateComplete.testGetValue();
+    Assert.equal(
+      complete.extra.how_initiated,
+      "tab_group",
+      "aitab_create_complete says how it was requested too"
+    );
     Assert.equal(complete.extra.is_success, "true", "is_success is true");
     Assert.ok(!("error" in complete.extra), "no error on success");
     Assert.deepEqual(
