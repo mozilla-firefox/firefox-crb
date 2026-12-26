@@ -2,8 +2,13 @@
    http://creativecommons.org/publicdomain/zero/1.0/ */
 
 add_task(async function () {
+  const wasMaximized = window.windowState == window.STATE_MAXIMIZED;
   registerCleanupFunction(function () {
-    window.restore();
+    if (wasMaximized) {
+      window.maximize();
+    } else {
+      window.restore();
+    }
   });
   function isActive() {
     return gBrowser.selectedTab.linkedBrowser.docShellIsActive;
