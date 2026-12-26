@@ -1,5 +1,9 @@
 "use strict";
 
+add_setup(function () {
+  BrowserTestUtils.restoreWindowOnCleanup(registerCleanupFunction, window);
+});
+
 add_task(async function () {
   function promiseWaitForFocus(window) {
     return new Promise(resolve => {
