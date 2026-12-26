@@ -871,8 +871,12 @@ var GMPProvider = {
     for (let aPlugin of GMP_PLUGINS) {
       let plugin = {
         id: aPlugin.id,
-        name: lazy.addonsBundle.formatValueSync(aPlugin.name),
-        description: lazy.addonsBundle.formatValueSync(aPlugin.description),
+        get name() {
+          return lazy.addonsBundle.formatValueSync(aPlugin.name);
+        },
+        get description() {
+          return lazy.addonsBundle.formatValueSync(aPlugin.description);
+        },
         libName: aPlugin.libName,
         homepageURL: aPlugin.homepageURL,
         optionsURL: aPlugin.optionsURL,
