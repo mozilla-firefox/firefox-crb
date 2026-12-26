@@ -231,6 +231,14 @@ void NativeLayerRemoteMac::NotifySurfaceReady() {
   mSnapshotLayer.mMutatedFrontSurface = true;
 }
 
+void NativeLayerRemoteMac::SetExtendedRange() {
+  MOZ_ASSERT(mSurfaceHandler);
+  mSurfaceHandler->SetExtendedRange();
+  // Sent to the parent process along with each surface.
+  mIsHDR = true;
+  mSnapshotLayer.mMutatedIsHDR = true;
+}
+
 void NativeLayerRemoteMac::DiscardBackbuffers() {
   MOZ_ASSERT(mSurfaceHandler);
   mSurfaceHandler->DiscardBackbuffers();
