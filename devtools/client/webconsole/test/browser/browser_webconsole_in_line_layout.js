@@ -10,6 +10,10 @@ const TEST_URI =
 
 const MINIMUM_MESSAGE_HEIGHT = 20;
 
+add_setup(function () {
+  BrowserTestUtils.restoreWindowOnCleanup(registerCleanupFunction, window);
+});
+
 add_task(async function () {
   const hud = await openNewTabAndConsole(TEST_URI);
   const { ui } = hud;

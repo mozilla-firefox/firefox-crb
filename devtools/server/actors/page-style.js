@@ -57,10 +57,6 @@ loader.lazyRequireGetter(
   true
 );
 
-loader.lazyGetter(this, "PSEUDO_ELEMENTS", () => {
-  return InspectorUtils.getCSSPseudoElementNames();
-});
-
 const NORMAL_FONT_WEIGHT = 400;
 const BOLD_FONT_WEIGHT = 700;
 
@@ -778,7 +774,7 @@ class PageStyleActor extends Actor {
     // element (e.g. `::before`, `::picker(select)`, `::highlight(custom)`), and the
     // value is the "short" version (e.g. resspectively `::before`, `::picker`, `::highlight`).
     const relevantPseudoElements = new Map();
-    for (const readPseudo of PSEUDO_ELEMENTS) {
+    for (const readPseudo of InspectorUtils.getCSSPseudoElementNames()) {
       if (!this.#pseudoIsRelevant(rawNode, readPseudo, isInherited)) {
         continue;
       }
