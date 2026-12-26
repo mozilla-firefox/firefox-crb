@@ -25,6 +25,8 @@ describe("Smart actions toolbar telemetry", () => {
       {
         cached: "false",
         count: "1",
+        ids: "smart-actions-suggest",
+        page_kind: "none",
         page_reads: suggest.page_reads,
         same_page: "false",
         sources: "suggest",
@@ -34,6 +36,12 @@ describe("Smart actions toolbar telemetry", () => {
       "The button asking for suggestions is recorded"
     );
     const suggestion = shown.find(({ sources }) => sources == "model");
+    Assert.equal(
+      suggestion.ids,
+      // SUBSTR(TO_HEX(SHA256(LOWER(TRIM(label)))), 1, 4) in BigQuery.
+      "30f1",
+      "A suggestion is recorded by the start of its label's SHA-256"
+    );
     Assert.equal(suggestion.types, "chat", "The suggestion's type");
     Assert.equal(suggestion.cached, "false", "A new request's suggestion");
     Assert.equal(suggestion.same_page, "true", "It replaces the button");
@@ -49,6 +57,7 @@ describe("Smart actions toolbar telemetry", () => {
         automatic: "false",
         duration_ms: request.duration_ms,
         flow_id: request.flow_id,
+        page_kind: "none",
         prompt_version: "1.0",
         result: "suggested",
         suggestions: "1",
@@ -86,8 +95,10 @@ describe("Smart actions toolbar telemetry", () => {
       [
         {
           count: "1",
+          id: "smart-actions-suggest",
           // Clicked from script, like a keyboard does.
           input: "keyboard",
+          page_kind: "none",
           position: "1",
           source: "suggest",
           surface: "bar",
@@ -97,7 +108,9 @@ describe("Smart actions toolbar telemetry", () => {
           chat_id: chatId,
           count: "1",
           flow_id: request.flow_id,
+          id: suggestion.ids,
           input: "pointer",
+          page_kind: "none",
           position: "1",
           repeated: "false",
           source: "model",
@@ -124,6 +137,8 @@ describe("Smart actions toolbar telemetry", () => {
         cached: "true",
         count: "1",
         flow_id: recorded("actionsToolbarRequest")[0].flow_id,
+        ids: "30f1",
+        page_kind: "none",
         page_reads: shown.page_reads,
         same_page: "false",
         sources: "model",
@@ -193,6 +208,8 @@ describe("Smart actions toolbar telemetry", () => {
       {
         cached: "false",
         count: "2",
+        ids: "smart-actions-watch-event,smart-actions-suggest",
+        page_kind: "event",
         page_reads: "1",
         same_page: "false",
         sources: "local,suggest",
@@ -201,6 +218,11 @@ describe("Smart actions toolbar telemetry", () => {
       },
       "The watch is recorded as found on the device"
     );
+
+    await respondWithSuggestion(page);
+
+    const [request] = recorded("actionsToolbarRequest");
+    Assert.equal(request.page_kind, "event", "The kind the model got");
   });
 
   it("records that a page declared its product late", async () => {
@@ -221,6 +243,7 @@ describe("Smart actions toolbar telemetry", () => {
     await waitForLocalActions(page.win, ["smart-actions-watch-product"]);
     const shown = recorded("actionsToolbarShown").at(-1);
     Assert.stringContains(shown.types, "watch", "The product's watch showed");
+    Assert.equal(shown.page_kind, "product", "The kind it declared");
     Assert.greater(Number(shown.page_reads), 1, "It took more than one read");
   });
 
@@ -540,6 +563,7 @@ describe("Smart actions toolbar telemetry", () => {
         {
           automatic: "true",
           duration_ms: "0",
+          page_kind: "none",
           prompt_version: "",
           result: "skipped",
           skip_reason: "sensitive",
