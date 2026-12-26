@@ -73,10 +73,14 @@ void ImageBitmapRenderingContext::TransferFromImageBitmap(
   ResetBitmap();
 
   if (aImageBitmap) {
-    mImage = aImageBitmap->TransferAsImage();
-
-    if (!mImage) {
+    if (aImageBitmap->IsClosed()) {
       aRv.ThrowInvalidStateError("The input ImageBitmap has been detached");
+      return;
+    }
+
+    mImage = aImageBitmap->TransferAsImage();
+    if (!mImage) {
+      aRv.ThrowInvalidStateError("Failed to get the ImageBitmap pixels");
       return;
     }
 
