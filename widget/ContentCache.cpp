@@ -53,7 +53,7 @@ bool ContentCache::IsValid() const {
     // mCaret depends on mSelection.
     if (mCaret.isSome() &&
         (NS_WARN_IF(mSelection.isNothing()) ||
-         NS_WARN_IF(!mSelection->mHasRange) ||
+         NS_WARN_IF(!mSelection->HasRange()) ||
          NS_WARN_IF(mSelection->StartOffset() != mCaret->Offset()))) {
       return false;
     }
@@ -89,8 +89,8 @@ void ContentCache::AssertIfInvalid() const {
           : nsPrintfCString("{ Length()=%zu }", mText->Length()).get(),
       mSelection.isNothing()
           ? "Nothing"
-          : nsPrintfCString("{ mAnchor=%u, mFocus=%u }", mSelection->mAnchor,
-                            mSelection->mFocus)
+          : nsPrintfCString("{ mRange=%s }",
+                            ToString(mSelection->mRange).c_str())
                 .get(),
       mCaret.isNothing()
           ? "Nothing"
@@ -249,8 +249,8 @@ bool ContentCacheInChild::CacheCaret(nsIWidget* aWidget,
               static_cast<void*>(this), static_cast<void*>(aWidget),
               GetNotificationName(aNotification));
 
-  if (mSelection->mHasRange) {
-    // XXX Should be mSelection.mFocus?
+  if (mSelection->HasRange()) {
+    // XXX Should be mSelection->mRange->FocusOffset()?
     const uint32_t offset = mSelection->StartOffset();
 
     WidgetQueryContentEvent queryCaretRectEvent(true, eQueryCaretRect, aWidget);
@@ -488,25 +488,28 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
   if (mSelection.isSome()) {
     // Set mSelection->mAnchorCharRects
     // If we've already have the rect in mTextRectArray, save the query cost.
-    if (mSelection->mHasRange && mTextRectArray.isSome() &&
-        mTextRectArray->IsOffsetInRange(mSelection->mAnchor) &&
-        (!mSelection->mAnchor ||
-         mTextRectArray->IsOffsetInRange(mSelection->mAnchor - 1))) {
+    if (mSelection->HasRange() && mTextRectArray.isSome() &&
+        mTextRectArray->IsOffsetInRange(mSelection->mRange->AnchorOffset()) &&
+        (!mSelection->mRange->AnchorOffset() ||
+         mTextRectArray->IsOffsetInRange(mSelection->mRange->AnchorOffset() -
+                                         1))) {
       mSelection->mAnchorCharRects[eNextCharRect] =
-          mTextRectArray->GetRect(mSelection->mAnchor);
-      if (mSelection->mAnchor) {
+          mTextRectArray->GetRect(mSelection->mRange->AnchorOffset());
+      if (mSelection->mRange->AnchorOffset()) {
         mSelection->mAnchorCharRects[ePrevCharRect] =
-            mTextRectArray->GetRect(mSelection->mAnchor - 1);
+            mTextRectArray->GetRect(mSelection->mRange->AnchorOffset() - 1);
       }
     }
     // Otherwise, get it from content even if there is no selection ranges.
     else {
       RectArray rects;
-      const uint32_t startOffset = mSelection->mHasRange && mSelection->mAnchor
-                                       ? mSelection->mAnchor - 1u
-                                       : 0u;
+      const uint32_t startOffset =
+          mSelection->HasRange() && mSelection->mRange->AnchorOffset()
+              ? mSelection->mRange->AnchorOffset() - 1u
+              : 0u;
       const uint32_t length =
-          mSelection->mHasRange && mSelection->mAnchor ? 2u : 1u;
+          mSelection->HasRange() && mSelection->mRange->AnchorOffset() ? 2u
+                                                                       : 1u;
       if (NS_WARN_IF(
               !QueryCharRectArray(aWidget, startOffset, length, rects))) {
         MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
@@ -537,24 +540,27 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
     }
     // If the selection range is in mTextRectArray, save the query cost.
     else if (mTextRectArray.isSome() &&
-             mTextRectArray->IsOffsetInRange(mSelection->mFocus) &&
-             (!mSelection->mFocus ||
-              mTextRectArray->IsOffsetInRange(mSelection->mFocus - 1))) {
-      MOZ_ASSERT(mSelection->mHasRange);
+             mTextRectArray->IsOffsetInRange(
+                 mSelection->mRange->FocusOffset()) &&
+             (!mSelection->mRange->FocusOffset() ||
+              mTextRectArray->IsOffsetInRange(
+                  mSelection->mRange->FocusOffset() - 1))) {
+      MOZ_ASSERT(mSelection->HasRange());
       mSelection->mFocusCharRects[eNextCharRect] =
-          mTextRectArray->GetRect(mSelection->mFocus);
-      if (mSelection->mFocus) {
+          mTextRectArray->GetRect(mSelection->mRange->FocusOffset());
+      if (mSelection->mRange->FocusOffset()) {
         mSelection->mFocusCharRects[ePrevCharRect] =
-            mTextRectArray->GetRect(mSelection->mFocus - 1);
+            mTextRectArray->GetRect(mSelection->mRange->FocusOffset() - 1);
       }
     }
     // Otherwise, including no selection range cases, need to query the rects.
     else {
-      MOZ_ASSERT(mSelection->mHasRange);
+      MOZ_ASSERT(mSelection->HasRange());
       RectArray rects;
-      const uint32_t startOffset =
-          mSelection->mFocus ? mSelection->mFocus - 1u : 0u;
-      const uint32_t length = mSelection->mFocus ? 2u : 1u;
+      const uint32_t startOffset = mSelection->mRange->FocusOffset()
+                                       ? mSelection->mRange->FocusOffset() - 1u
+                                       : 0u;
+      const uint32_t length = mSelection->mRange->FocusOffset() ? 2u : 1u;
       if (NS_WARN_IF(
               !QueryCharRectArray(aWidget, startOffset, length, rects))) {
         MOZ_LOG_FMT(sContentCacheLog, LogLevel::Error,
@@ -586,7 +592,7 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
   // text rect.  Note that the result cannot be computed from first character
   // rect and last character rect of the selection because they both may be in
   // middle of different line.
-  if (mSelection.isSome() && mSelection->mHasRange &&
+  if (mSelection.isSome() && mSelection->HasRange() &&
       !mSelection->IsCollapsed()) {
     WidgetQueryContentEvent queryTextRectEvent(true, eQueryTextRect, aWidget);
     queryTextRectEvent.InitForQueryTextRect(mSelection->StartOffset(),
@@ -608,16 +614,17 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
 
   // Even if there is no selection range, we should have the first character
   // rect for the last resort of suggesting position of IME UI.
-  if (mSelection.isSome() && mSelection->mHasRange && !mSelection->mFocus) {
+  if (mSelection.isSome() && mSelection->HasRange() &&
+      !mSelection->mRange->FocusOffset()) {
     mFirstCharRect = mSelection->mFocusCharRects[eNextCharRect];
-  } else if (mSelection.isSome() && mSelection->mHasRange &&
-             mSelection->mFocus == 1) {
+  } else if (mSelection.isSome() && mSelection->HasRange() &&
+             mSelection->mRange->FocusOffset() == 1) {
     mFirstCharRect = mSelection->mFocusCharRects[ePrevCharRect];
-  } else if (mSelection.isSome() && mSelection->mHasRange &&
-             !mSelection->mAnchor) {
+  } else if (mSelection.isSome() && mSelection->HasRange() &&
+             !mSelection->mRange->AnchorOffset()) {
     mFirstCharRect = mSelection->mAnchorCharRects[eNextCharRect];
-  } else if (mSelection.isSome() && mSelection->mHasRange &&
-             mSelection->mAnchor == 1) {
+  } else if (mSelection.isSome() && mSelection->HasRange() &&
+             mSelection->mRange->AnchorOffset() == 1) {
     mFirstCharRect = mSelection->mFocusCharRects[ePrevCharRect];
   } else if (mTextRectArray.isSome() && mTextRectArray->IsOffsetInRange(0u)) {
     mFirstCharRect = mTextRectArray->GetRect(0u);
@@ -643,8 +650,8 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
     mLastCommitStringTextRectArray =
         Some(TextRectArray(mLastCommit->StartOffset()));
     if (mLastCommit->Length() == 1 && mSelection.isSome() &&
-        mSelection->mHasRange &&
-        mSelection->mAnchor - 1 == mLastCommit->StartOffset() &&
+        mSelection->HasRange() &&
+        mSelection->mRange->AnchorOffset() - 1 == mLastCommit->StartOffset() &&
         !mSelection->mAnchorCharRects[ePrevCharRect].IsEmpty()) {
       mLastCommitStringTextRectArray->mRects.AppendElement(
           mSelection->mAnchorCharRects[ePrevCharRect]);
@@ -696,8 +703,8 @@ bool ContentCacheInChild::SetSelection(
   if (mLastCommit.isSome()) {
     // Forget last commit string range if selection is not collapsed
     // at end of the last commit string.
-    if (!mSelection->mHasRange || !mSelection->IsCollapsed() ||
-        mSelection->mAnchor != mLastCommit->EndOffset()) {
+    if (!mSelection->HasRange() || !mSelection->IsCollapsed() ||
+        mSelection->mRange->AnchorOffset() != mLastCommit->EndOffset()) {
       MOZ_LOG_FMT(sContentCacheLog, LogLevel::Debug,
                   "{}   SetSelection(), forgetting last commit composition "
                   "data (mSelection={}, mLastCommit={})",
@@ -758,7 +765,7 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
         mPendingCommitLength = 0;
       }
     } else if (mCompositionStart.isSome() && mSelection.isSome() &&
-               mSelection->mHasRange &&
+               mSelection->HasRange() &&
                mCompositionStart.value() != mSelection->StartOffset()) {
       mCompositionStart = Some(mSelection->StartOffset());
       mPendingCommitLength = 0;
@@ -831,7 +838,7 @@ bool ContentCacheInParent::HandleQueryContentEvent(
           "{} HandleQueryContentEvent(), FAILED due to mSelection is Nothing",
           static_cast<const void*>(this));
       return false;
-    } else if (NS_WARN_IF(!mSelection->mHasRange)) {
+    } else if (NS_WARN_IF(!mSelection->HasRange())) {
       MOZ_LOG_FMT(
           sContentCacheLog, LogLevel::Error,
           "{} HandleQueryContentEvent(), FAILED due to there is no "
@@ -874,7 +881,7 @@ bool ContentCacheInParent::HandleQueryContentEvent(
       MOZ_DIAGNOSTIC_ASSERT(mSelection->IsValidIn(*mText));
       aEvent.EmplaceReply();
       aEvent.mReply->mFocusedWidget = aWidget;
-      if (mSelection->mHasRange) {
+      if (mSelection->HasRange()) {
         if (MOZ_LIKELY(mText.isSome())) {
           aEvent.mReply->mOffsetAndData.emplace(
               mSelection->StartOffset(),
@@ -1079,26 +1086,28 @@ bool ContentCacheInParent::GetTextRect(uint32_t aOffset,
     aTextRect = mFirstCharRect;
     return !aTextRect.IsEmpty();
   }
-  if (mSelection.isSome() && mSelection->mHasRange) {
-    if (aOffset == mSelection->mAnchor) {
+  if (mSelection.isSome() && mSelection->HasRange()) {
+    if (aOffset == mSelection->mRange->AnchorOffset()) {
       NS_WARNING_ASSERTION(
           !mSelection->mAnchorCharRects[eNextCharRect].IsEmpty(), "empty rect");
       aTextRect = mSelection->mAnchorCharRects[eNextCharRect];
       return !aTextRect.IsEmpty();
     }
-    if (mSelection->mAnchor && aOffset == mSelection->mAnchor - 1) {
+    if (mSelection->mRange->AnchorOffset() &&
+        aOffset == mSelection->mRange->AnchorOffset() - 1) {
       NS_WARNING_ASSERTION(
           !mSelection->mAnchorCharRects[ePrevCharRect].IsEmpty(), "empty rect");
       aTextRect = mSelection->mAnchorCharRects[ePrevCharRect];
       return !aTextRect.IsEmpty();
     }
-    if (aOffset == mSelection->mFocus) {
+    if (aOffset == mSelection->mRange->FocusOffset()) {
       NS_WARNING_ASSERTION(
           !mSelection->mFocusCharRects[eNextCharRect].IsEmpty(), "empty rect");
       aTextRect = mSelection->mFocusCharRects[eNextCharRect];
       return !aTextRect.IsEmpty();
     }
-    if (mSelection->mFocus && aOffset == mSelection->mFocus - 1) {
+    if (mSelection->mRange->FocusOffset() &&
+        aOffset == mSelection->mRange->FocusOffset() - 1) {
       NS_WARNING_ASSERTION(
           !mSelection->mFocusCharRects[ePrevCharRect].IsEmpty(), "empty rect");
       aTextRect = mSelection->mFocusCharRects[ePrevCharRect];
@@ -1179,29 +1188,31 @@ bool ContentCacheInParent::GetUnionTextRects(
       aUnionTextRect = mFirstCharRect;
       return !aUnionTextRect.IsEmpty();
     }
-    if (mSelection.isSome() && mSelection->mHasRange) {
-      if (aOffset == mSelection->mAnchor) {
+    if (mSelection.isSome() && mSelection->HasRange()) {
+      if (aOffset == mSelection->mRange->AnchorOffset()) {
         NS_WARNING_ASSERTION(
             !mSelection->mAnchorCharRects[eNextCharRect].IsEmpty(),
             "empty rect");
         aUnionTextRect = mSelection->mAnchorCharRects[eNextCharRect];
         return !aUnionTextRect.IsEmpty();
       }
-      if (mSelection->mAnchor && aOffset == mSelection->mAnchor - 1) {
+      if (mSelection->mRange->AnchorOffset() &&
+          aOffset == mSelection->mRange->AnchorOffset() - 1) {
         NS_WARNING_ASSERTION(
             !mSelection->mAnchorCharRects[ePrevCharRect].IsEmpty(),
             "empty rect");
         aUnionTextRect = mSelection->mAnchorCharRects[ePrevCharRect];
         return !aUnionTextRect.IsEmpty();
       }
-      if (aOffset == mSelection->mFocus) {
+      if (aOffset == mSelection->mRange->FocusOffset()) {
         NS_WARNING_ASSERTION(
             !mSelection->mFocusCharRects[eNextCharRect].IsEmpty(),
             "empty rect");
         aUnionTextRect = mSelection->mFocusCharRects[eNextCharRect];
         return !aUnionTextRect.IsEmpty();
       }
-      if (mSelection->mFocus && aOffset == mSelection->mFocus - 1) {
+      if (mSelection->mRange->FocusOffset() &&
+          aOffset == mSelection->mRange->FocusOffset() - 1) {
         NS_WARNING_ASSERTION(
             !mSelection->mFocusCharRects[ePrevCharRect].IsEmpty(),
             "empty rect");
@@ -1216,8 +1227,9 @@ bool ContentCacheInParent::GetUnionTextRects(
   // since the first character rect is important and the others are not so
   // in most cases.
 
-  if (!aOffset && mSelection.isSome() && mSelection->mHasRange &&
-      aOffset != mSelection->mAnchor && aOffset != mSelection->mFocus &&
+  if (!aOffset && mSelection.isSome() && mSelection->HasRange() &&
+      aOffset != mSelection->mRange->AnchorOffset() &&
+      aOffset != mSelection->mRange->FocusOffset() &&
       (mTextRectArray.isNothing() ||
        !mTextRectArray->IsOffsetInRange(aOffset)) &&
       (mLastCommitStringTextRectArray.isNothing() ||
@@ -1249,24 +1261,24 @@ bool ContentCacheInParent::GetUnionTextRects(
   if (!aOffset) {
     aUnionTextRect = aUnionTextRect.Union(mFirstCharRect);
   }
-  if (mSelection.isSome() && mSelection->mHasRange) {
-    if (aOffset <= mSelection->mAnchor &&
-        mSelection->mAnchor < endOffset.value()) {
+  if (mSelection.isSome() && mSelection->HasRange()) {
+    if (mSelection->mRange->IsAnchorOffsetIn(aOffset, endOffset.value())) {
       aUnionTextRect =
           aUnionTextRect.Union(mSelection->mAnchorCharRects[eNextCharRect]);
     }
-    if (mSelection->mAnchor && aOffset <= mSelection->mAnchor - 1 &&
-        mSelection->mAnchor - 1 < endOffset.value()) {
+    if (mSelection->mRange->AnchorOffset() &&
+        aOffset <= mSelection->mRange->AnchorOffset() - 1 &&
+        mSelection->mRange->AnchorOffset() - 1 < endOffset.value()) {
       aUnionTextRect =
           aUnionTextRect.Union(mSelection->mAnchorCharRects[ePrevCharRect]);
     }
-    if (aOffset <= mSelection->mFocus &&
-        mSelection->mFocus < endOffset.value()) {
+    if (mSelection->mRange->IsFocusOffsetIn(aOffset, endOffset.value())) {
       aUnionTextRect =
           aUnionTextRect.Union(mSelection->mFocusCharRects[eNextCharRect]);
     }
-    if (mSelection->mFocus && aOffset <= mSelection->mFocus - 1 &&
-        mSelection->mFocus - 1 < endOffset.value()) {
+    if (mSelection->mRange->FocusOffset() &&
+        aOffset <= mSelection->mRange->FocusOffset() - 1 &&
+        mSelection->mRange->FocusOffset() - 1 < endOffset.value()) {
       aUnionTextRect =
           aUnionTextRect.Union(mSelection->mFocusCharRects[ePrevCharRect]);
     }
@@ -1350,9 +1362,8 @@ bool ContentCacheInParent::OnCompositionEvent(
       // around it must make sense.
       mCompositionStart = mCompositionStartInChild;
     } else {
-      mCompositionStart = Some(mSelection.isSome() && mSelection->mHasRange
-                                   ? mSelection->StartOffset()
-                                   : 0u);
+      mCompositionStart =
+          mSelection.isSome() ? Some(mSelection->StartOffsetOr(0u)) : Some(0u);
     }
     MOZ_ASSERT(aCompositionEvent.mMessage == eCompositionStart);
     mHandlingCompositions.AppendElement(
@@ -1999,33 +2010,23 @@ void ContentCacheInParent::AppendEventMessageLog(nsACString& aLog) const {
 
 ContentCache::Selection::Selection(
     const WidgetQueryContentEvent& aQuerySelectedTextEvent)
-    : mAnchor(UINT32_MAX),
-      mFocus(UINT32_MAX),
-      mWritingMode(aQuerySelectedTextEvent.mReply->WritingModeRef()),
-      mHasRange(aQuerySelectedTextEvent.mReply->mOffsetAndData.isSome()) {
+    : mWritingMode(aQuerySelectedTextEvent.mReply->WritingModeRef()) {
   MOZ_ASSERT(aQuerySelectedTextEvent.mMessage == eQuerySelectedText);
   MOZ_ASSERT(aQuerySelectedTextEvent.Succeeded());
-  if (mHasRange) {
-    mAnchor = aQuerySelectedTextEvent.mReply->AnchorOffset();
-    mFocus = aQuerySelectedTextEvent.mReply->FocusOffset();
+  if (aQuerySelectedTextEvent.mReply->mOffsetAndData.isSome()) {
+    mRange.emplace(aQuerySelectedTextEvent.mReply->AnchorOffset(),
+                   aQuerySelectedTextEvent.mReply->FocusOffset());
   }
 }
 
 std::string format_as(const ContentCache::Selection& aSelection) {
-  std::string result = "{ ";
-  if (aSelection.mHasRange) {
-    result +=
-        fmt::format("{}, mWritingMode={}, ",
-                    aSelection.IsCollapsed()
-                        ? fmt::format("mAnchor=mFocus={}", aSelection.mAnchor)
-                        : fmt::format("mAnchor={}, mFocus={}",
-                                      aSelection.mAnchor, aSelection.mFocus),
-                    aSelection.mWritingMode);
-  } else {
-    result += "HasRange()=false, ";
+  if (!aSelection.HasRange()) {
+    return "{ HasRange()=false }";
   }
+  std::string result = fmt::format("{{ mRange={}, mWritingMode={}, ",
+                                   aSelection.mRange, aSelection.mWritingMode);
   if (aSelection.HasRects()) {
-    if (aSelection.mAnchor > 0) {
+    if (aSelection.mRange->AnchorOffset() > 0) {
       result +=
           fmt::format("mAnchorCharRects[ePrevCharRect]={}, ",
                       aSelection.mAnchorCharRects[ContentCache::ePrevCharRect]);
@@ -2033,29 +2034,26 @@ std::string format_as(const ContentCache::Selection& aSelection) {
     result +=
         fmt::format("mAnchorCharRects[eNextCharRect]={}",
                     aSelection.mAnchorCharRects[ContentCache::eNextCharRect]);
-    if (aSelection.mFocus > 0) {
+    if (aSelection.mRange->FocusOffset() > 0) {
       result +=
           fmt::format("mFocusCharRects[ePrevCharRect]={}, ",
                       aSelection.mFocusCharRects[ContentCache::ePrevCharRect]);
     }
     result +=
-        fmt::format("mFocusCharRects[eNextCharRect]={}, mRect={}",
+        fmt::format("mFocusCharRects[eNextCharRect]={}, mRect={}, ",
                     aSelection.mFocusCharRects[ContentCache::eNextCharRect],
                     aSelection.mRect);
-    if (aSelection.mHasRange) {
-      result += ", ";
-    }
+  } else {
+    result += "HasRects()=false, ";
   }
-  if (aSelection.mHasRange) {
-    result += fmt::format(
-        "Reversed()={}, {}, Length()={}", aSelection.Reversed(),
-        aSelection.IsCollapsed()
-            ? fmt::format("StartOffset()=EndOffset()={}",
-                          aSelection.StartOffset())
-            : fmt::format("StartOffset()={}, EndOffset()={}",
-                          aSelection.StartOffset(), aSelection.EndOffset()),
-        aSelection.Length());
-  }
+  result += fmt::format(
+      "Reversed()={}, {}, Length()={}", aSelection.Reversed(),
+      aSelection.IsCollapsed()
+          ? fmt::format("StartOffset()=EndOffset()={}",
+                        aSelection.StartOffset())
+          : fmt::format("StartOffset()={}, EndOffset()={}",
+                        aSelection.StartOffset(), aSelection.EndOffset()),
+      aSelection.Length());
   return result;
 }
 
