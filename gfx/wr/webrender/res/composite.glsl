@@ -9,6 +9,7 @@
 // video on GLES devices without GL_OES_EGL_image_external_essl3 support.
 // This means we cannot use textureSize(), int inputs/outputs, etc.
 
+#define WR_HIGH_PRECISION_COLOR_SAMPLERS
 #include shared
 
 #ifdef WR_FEATURE_YUV
@@ -27,6 +28,7 @@ flat varying YUV_PRECISION vec3 vYcbcrBias;
 flat varying YUV_PRECISION mat3 vRgbFromDebiasedYcbcr;
 // YUV format. Packed in to vector to avoid bug 1630356.
 flat varying mediump ivec2 vYuvFormat;
+flat varying highp float vHdrWhiteNits;
 
 #ifdef SWGL_DRAW_SPAN
 flat varying mediump int vRescaleFactor;
@@ -46,6 +48,10 @@ flat varying highp vec4 vUVBounds;
 #ifdef WR_FEATURE_TEXTURE_EXTERNAL_ESSL1
 uniform mediump vec2 uTextureSize;
 #endif
+#endif
+
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+flat varying highp float vScRGBScale;
 #endif
 
 #ifdef WR_VERTEX_SHADER
@@ -120,6 +126,7 @@ void main(void) {
     vRgbFromDebiasedYcbcr = mat_info.rgb_from_debiased_ycbrc;
 
     vYuvFormat.x = prim.yuv_format;
+    vHdrWhiteNits = aParams.x;
 
     write_uv_rect(
         aUvRect0.xy,
@@ -167,6 +174,9 @@ void main(void) {
     }
 
     vUv = uv;
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+    vScRGBScale = aParams.x;
+#endif
 #ifndef WR_FEATURE_FAST_PATH
     vUVBounds = uvBounds;
     // Pass through color
@@ -195,7 +205,7 @@ float sd_round_box(in vec2 pos, in vec2 half_box_size, in vec4 radii) {
 
 void main(void) {
 #ifdef WR_FEATURE_YUV
-    vec4 color = sample_yuv(
+    highp vec4 color = sample_yuv(
         vYuvFormat.x,
         vYcbcrBias,
         vRgbFromDebiasedYcbcr,
@@ -206,6 +216,13 @@ void main(void) {
         vUVBounds_u,
         vUVBounds_v
     );
+    bool hdr = vHdrWhiteNits != 0.0;
+    if (hdr) {
+        highp vec3 linear = hdr10_to_linear(
+            color.rgb, abs(vHdrWhiteNits), vHdrWhiteNits < 0.0);
+        color.rgb = uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR
+            ? linear : encode_extended_srgb(linear);
+    }
 #else
     // The color is just the texture sample modulated by a supplied color.
     // In the fast path we avoid clamping the UV coordinates and modulating by the color.
@@ -242,7 +259,37 @@ void main(void) {
 #endif
 #endif
 
+#ifdef WR_FEATURE_SCRGB_RESOLVE
+    // scRGB uses linear units of 80 nits, and expects premultiplied RGB.
+    bool linear_input = uColorTransform == COLOR_TRANSFORM_LINEAR_TO_SRGB;
+    if (vScRGBScale > 0.0 && linear_input) {
+        color.rgb *= vec3(vScRGBScale);
+    } else if (color.a > 0.0) {
+        highp vec3 straight = color.rgb / vec3(color.a);
+        if (vScRGBScale > 0.0) {
+            color.rgb = decode_extended_srgb(straight) * vec3(vScRGBScale * color.a);
+        } else {
+            if (linear_input) {
+                straight = encode_extended_srgb(straight);
+            }
+            // Compress over-range colors together for the SDR surface.
+            highp vec3 rgb = max(straight, vec3(0.0));
+            color.rgb = rgb / vec3(max(1.0, max(rgb.r, max(rgb.g, rgb.b)))) * vec3(color.a);
+        }
+    } else {
+        color.rgb = vec3(0.0);
+    }
+    oFragColor = color;
+#else
+#ifdef WR_FEATURE_YUV
+    // The PQ sample is already in the destination color representation.
+    if (hdr) {
+        oFragColor = color;
+        return;
+    }
+#endif
     write_output(color);
+#endif
 }
 
 #ifdef SWGL_DRAW_SPAN
@@ -257,6 +304,9 @@ void swgl_drawSpanRGBA8() {
 #endif      // WR_FEATURE_FAST_PATH
 
 #ifdef WR_FEATURE_YUV
+    if (vHdrWhiteNits != 0.0) {
+        return;
+    }
     if (vYuvFormat.x == YUV_FORMAT_PLANAR) {
         swgl_commitTextureLinearYUV(sColor0, vUV_y, vUVBounds_y,
                                     sColor1, vUV_u, vUVBounds_u,

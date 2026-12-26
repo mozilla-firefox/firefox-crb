@@ -109,6 +109,8 @@ pub enum InvalidationReason {
     SurfaceContentChanged,
     // Cancel underlay
     CancelUnderlay,
+    /// The tile's SDR, extended-sRGB or linear color encoding changed.
+    ColorEncodingChanged,
 }
 
 /// The result of a primitive dependency comparison. Size is a u8

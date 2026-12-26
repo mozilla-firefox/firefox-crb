@@ -184,6 +184,49 @@ void write_uv_rect(
 
 #ifdef WR_FRAGMENT_SHADER
 
+// Gain that maps PQ video to an SDR output, for a value relative to the 203 nits
+// PQ reference white. This is the default curve of Chromium (Skia's reference
+// white tone mapping operator), assuming a 1000 nits peak: white maps to 0.5 and
+// the peak to 1.0, joined by a quadratic Bezier.
+highp float hdr_to_sdr_gain(highp float x) {
+    const highp float peak = 1000.0 / 203.0;
+    if (x <= 1.0) {
+        return 0.5;
+    }
+    if (x >= peak) {
+        return 1.0 / x;
+    }
+    // Control points are (1, 0.5), (1.65, 0.825) and (peak, 1).
+    const highp float ax = peak - 2.3;
+    const highp float bx = 1.3;
+    highp float t = (sqrt(bx * bx + 4.0 * ax * (x - 1.0)) - bx) / (2.0 * ax);
+    return (0.5 + t * (0.65 - 0.15 * t)) / x;
+}
+
+// Decode ST 2084 absolute luminance and convert linear Rec.2020 to linear
+// Rec.709 in linear units relative to the display's SDR white.
+highp vec3 hdr10_to_linear(highp vec3 pq, highp float white_nits, bool tone_map) {
+    const float m1 = 2610.0 / 16384.0;
+    const float m2 = 2523.0 / 32.0;
+    const float c1 = 3424.0 / 4096.0;
+    const float c2 = 2413.0 / 128.0;
+    const float c3 = 2392.0 / 128.0;
+    highp vec3 p = pow(clamp(pq, 0.0, 1.0), vec3(1.0 / m2));
+    highp vec3 rec2020 = pow(max(p - c1, vec3(0.0)) / (c2 - c3 * p), vec3(1.0 / m1));
+    const highp mat3 rec2020_to_rec709 = mat3(
+         1.660491, -0.124550, -0.018151,
+        -0.587641,  1.132900, -0.100579,
+        -0.072850, -0.008349,  1.118730
+    );
+    if (tone_map) {
+        // Scale all channels by the gain of the largest one to keep the hue.
+        rec2020 *= vec3(10000.0 / 203.0);
+        rec2020 *= vec3(hdr_to_sdr_gain(max(rec2020.r, max(rec2020.g, rec2020.b))));
+        return rec2020_to_rec709 * rec2020;
+    }
+    return (rec2020_to_rec709 * rec2020) * vec3(10000.0 / white_nits);
+}
+
 vec4 sample_yuv(
     int format,
     YUV_PRECISION vec3 ycbcr_bias,
