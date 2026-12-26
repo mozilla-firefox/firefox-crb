@@ -782,6 +782,7 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
       return NS_OK;
     }
   }
+  bool layoutChanged = false;
   if (aIMENotification.mLayoutChanged) {
     if (NS_WARN_IF(!mContentCache.CacheEditorRect(this, &aIMENotification))) {
       return NS_ERROR_FAILURE;
@@ -790,13 +791,14 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
             !mContentCache.CacheCaretAndTextRects(this, &aIMENotification))) {
       return NS_ERROR_FAILURE;
     }
+    layoutChanged = mContentCache.LayoutChanged();
   }
 
-  // If only text changes are notified but the result is the same as the
-  // previous text, we don't need to notify the text change.
-  if (!textChanged && aIMENotification.mTextChangeData.isSome() &&
-      aIMENotification.mSelectionChangeData.isNothing() &&
-      !aIMENotification.mLayoutChanged) {
+  // If nothing has changed actually since we sent the last content change
+  // notification (or focus change notification), we don't need to notify parent
+  // process of this notification nor current content.
+  if (!textChanged && !layoutChanged &&
+      aIMENotification.mSelectionChangeData.isNothing()) {
     return NS_OK;
   }
 
@@ -807,9 +809,8 @@ nsresult PuppetWidget::NotifyIMEOfContentChange(
         !textChanged || !mIMENotificationRequestsOfParent.contains(
                             IMENotificationRequest::TextChange);
     const bool noLayoutChangeNotification =
-        !aIMENotification.mLayoutChanged ||
-        !mIMENotificationRequestsOfParent.contains(
-            IMENotificationRequest::LayoutChange);
+        !layoutChanged || !mIMENotificationRequestsOfParent.contains(
+                              IMENotificationRequest::LayoutChange);
     if (noTextChangeNotification && noLayoutChangeNotification) {
       mBrowserChild->SendUpdateContentCache(mContentCache);
       return NS_OK;
