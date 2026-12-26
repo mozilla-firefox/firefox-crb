@@ -41,7 +41,9 @@ class ContentCache {
 
   ContentCache() = default;
 
-  [[nodiscard]] bool IsValid() const;
+  [[nodiscard]] virtual bool IsValid() const;
+
+  [[nodiscard]] bool TextChanged() const { return mTextChanged; }
 
  protected:
   void AssertIfInvalid() const;
@@ -223,6 +225,11 @@ class ContentCache {
 
   LayoutDeviceIntRect mEditorRect;
 
+  // This is set to true when mText is modified and reset when WriteParam copies
+  // the data. This is available only when this is a ContentCacheInChild or a
+  // received copy in BrowserParent.
+  bool mTextChanged = false;
+
   friend class ContentCacheInParent;
   friend struct IPC::ParamTraits<ContentCache>;
   friend struct IPC::ParamTraits<ContentCache::Selection>;
@@ -301,6 +308,8 @@ class ContentCacheInParent final : public ContentCache {
  public:
   ContentCacheInParent() = delete;
   explicit ContentCacheInParent(dom::BrowserParent& aBrowserParent);
+
+  [[nodiscard]] virtual bool IsValid() const final;
 
   /**
    * AssignContent() is called when BrowserParent receives ContentCache from
