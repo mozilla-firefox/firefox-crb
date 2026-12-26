@@ -220,6 +220,7 @@ describe("Smart actions toolbar menu", () => {
     const record = copied.requests.at(-1);
     Assert.equal(copied.template, "Suggest for {url}", "Has the template once");
     Assert.equal(record.values.url, second, "Has what filled it in");
+    Assert.equal(typeof record.flowId, "string", "Joins its telemetry");
     Assert.equal(
       copied.parameters.response_format.json_schema.name,
       "SmartActions",
