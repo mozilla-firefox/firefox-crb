@@ -26,6 +26,7 @@ class SourceBuffer;
 enum class DecoderType : uint8_t;
 enum class SurfaceFlags : uint8_t;
 struct DecodeFramesResult;
+struct DecodedFrame;
 struct DecodeFrameCountResult;
 struct DecodeMetadataResult;
 }  // namespace image
@@ -143,6 +144,10 @@ class ImageDecoder final : public nsISupports,
   void OnDecodeFramesSuccess(const image::DecodeFramesResult& aResult);
   void OnDecodeFramesFailed(const nsresult& aErr);
 
+  void RequestPartialFrame();
+  void OnPartialFrameSuccess(const image::DecodedFrame& aFrame);
+  void OnPartialFrameFailed();
+
   nsCOMPtr<nsIGlobalObject> mParent;
   RefPtr<media::ShutdownWatcher> mShutdownWatcher;
   RefPtr<ImageTrackList> mTracks;
@@ -156,6 +161,7 @@ class ImageDecoder final : public nsISupports,
   bool mComplete = false;
   bool mHasFrameCount = false;
   bool mHasFramePending = false;
+  bool mHasPartialFramePending = false;
   bool mTypeNotSupported = false;
   bool mClosed = false;
 };
