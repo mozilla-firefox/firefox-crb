@@ -138,6 +138,7 @@ pub struct WebRenderOptions {
     pub enable_yuv_overlay_stability: bool,
     pub hdr10_video_compositing: bool,
     pub hdr10_video_tone_mapping: bool,
+    pub hdr10_video_extended_range: bool,
     /// Promote only the largest visible 8-bit YUV image to external compositing.
     /// Higher bit depths and RGB images retain their existing behavior.
     pub limit_sdr_yuv_external_composites: bool,
@@ -262,6 +263,7 @@ impl Default for WebRenderOptions {
             enable_yuv_overlay_stability: false,
             hdr10_video_compositing: false,
             hdr10_video_tone_mapping: false,
+            hdr10_video_extended_range: false,
             limit_sdr_yuv_external_composites: false,
             debug_flags: DebugFlags::empty(),
             max_recorded_profiles: 0,
@@ -616,6 +618,7 @@ pub fn create_webrender_instance(
         enable_yuv_overlay_stability: options.enable_yuv_overlay_stability,
         hdr10_video_compositing: options.hdr10_video_compositing,
         hdr10_video_tone_mapping: options.hdr10_video_tone_mapping,
+        hdr10_video_extended_range: options.hdr10_video_extended_range,
         supports_dcomp_hdr10_video: window_properties.supports_dcomp_hdr10_video,
         sdr_white_nits,
         tone_map_hdr,

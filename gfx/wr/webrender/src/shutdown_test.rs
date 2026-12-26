@@ -88,6 +88,7 @@ fn test_frame_config() -> FrameBuilderConfig {
         enable_yuv_overlay_stability: false,
         hdr10_video_compositing: false,
         hdr10_video_tone_mapping: false,
+        hdr10_video_extended_range: false,
         supports_dcomp_hdr10_video: false,
         sdr_white_nits: 80.0,
         tone_map_hdr: false,
