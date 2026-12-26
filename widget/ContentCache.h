@@ -59,22 +59,9 @@ class ContentCache {
   // Start offset of the composition string.
   Maybe<uint32_t> mCompositionStart;
 
-  enum { ePrevCharRect = 1, eNextCharRect = 0 };
-
   struct Selection final {
     Maybe<AnchorAndFocusOffsets<uint32_t>> mRange;
     WritingMode mWritingMode;
-
-    // Character rects at previous and next character of mAnchor and mFocus.
-    // The reason why ContentCache needs to store each previous character of
-    // them is IME may query character rect of the last character of a line
-    // when caret is at the end of the line.
-    // Note that use ePrevCharRect and eNextCharRect for accessing each item.
-    LayoutDeviceIntRect mAnchorCharRects[2];
-    LayoutDeviceIntRect mFocusCharRects[2];
-
-    // Whole rect of selected text. This is empty if the selection is collapsed.
-    LayoutDeviceIntRect mRect;
 
     Selection() = default;
     explicit Selection(
@@ -88,32 +75,6 @@ class ContentCache {
     }
 
     explicit Selection(const WidgetQueryContentEvent& aQuerySelectedTextEvent);
-
-    void ClearRects() {
-      for (auto& rect : mAnchorCharRects) {
-        rect.SetEmpty();
-      }
-      for (auto& rect : mFocusCharRects) {
-        rect.SetEmpty();
-      }
-      mRect.SetEmpty();
-    }
-    [[nodiscard]] bool HasRects() const {
-      if (!HasRange()) {
-        return false;
-      }
-      for (const auto& rect : mAnchorCharRects) {
-        if (!rect.IsEmpty()) {
-          return true;
-        }
-      }
-      for (const auto& rect : mFocusCharRects) {
-        if (!rect.IsEmpty()) {
-          return true;
-        }
-      }
-      return !mRect.IsEmpty();
-    }
 
     [[nodiscard]] bool HasRange() const { return mRange.isSome(); }
     [[nodiscard]] bool IsCollapsed() const {
@@ -141,16 +102,30 @@ class ContentCache {
     [[nodiscard]] uint32_t EndOffsetOr(uint32_t aDefaultOffset) const {
       return mRange.isSome() ? mRange->MaxOffset() : aDefaultOffset;
     }
-    [[nodiscard]] LayoutDeviceIntRect StartCharRect() const {
-      return Reversed() ? mFocusCharRects[eNextCharRect]
-                        : mAnchorCharRects[eNextCharRect];
-    }
-    [[nodiscard]] LayoutDeviceIntRect EndCharRect() const {
-      return Reversed() ? mAnchorCharRects[eNextCharRect]
-                        : mFocusCharRects[eNextCharRect];
-    }
   };
   Maybe<Selection> mSelection;
+
+  [[nodiscard]] const LayoutDeviceIntRect& SelectionStartCharRectRef() const {
+    MOZ_ASSERT(mSelection.isSome());
+    return mSelection->Reversed() ? mLayout.SelectionFocusCharRectRef()
+                                  : mLayout.SelectionAnchorCharRectRef();
+  }
+  [[nodiscard]] const LayoutDeviceIntRect& SelectionStartPrevCharRectRef()
+      const {
+    MOZ_ASSERT(mSelection.isSome());
+    return mSelection->Reversed() ? mLayout.SelectionFocusPrevCharRectRef()
+                                  : mLayout.SelectionAnchorPrevCharRectRef();
+  }
+  [[nodiscard]] const LayoutDeviceIntRect& SelectionEndCharRectRef() const {
+    MOZ_ASSERT(mSelection.isSome());
+    return mSelection->Reversed() ? mLayout.SelectionAnchorCharRectRef()
+                                  : mLayout.SelectionFocusCharRectRef();
+  }
+  [[nodiscard]] const LayoutDeviceIntRect& SelectionEndPrevCharRectRef() const {
+    MOZ_ASSERT(mSelection.isSome());
+    return mSelection->Reversed() ? mLayout.SelectionAnchorPrevCharRectRef()
+                                  : mLayout.SelectionFocusPrevCharRectRef();
+  }
 
   struct TextRectArray final {
     uint32_t mStart = 0u;
@@ -200,13 +175,24 @@ class ContentCache {
   };
 
   class Layout {
+   private:
+    enum { ePrevCharRect = 1, eNextCharRect = 0 };
+
    public:
     void Clear() {
       ResetFirstCharRect();
-      ResetCaretRect();
+      ResetSelectionRects();
       ResetTextRectArray();
       ResetLastCommitStringTextRectArray();
       ResetEditorRect();
+    }
+    void ResetSelectionRects() {
+      ResetCaretRect();
+      ResetSelectionAnchorPrevCharRect();
+      ResetSelectionAnchorCharRect();
+      ResetSelectionFocusPrevCharRect();
+      ResetSelectionFocusCharRect();
+      ResetSelectedTextRect();
     }
     [[nodiscard]] bool Changed() const { return mChanged; }
     void ClearChangedFlag() { mChanged = false; }
@@ -219,11 +205,29 @@ class ContentCache {
     void ChangeTo(const Layout& aOther) {
       SetFirstCharRect(aOther.mFirstCharRect);
       SetCaretRect(aOther.mCaretRect);
+      SetSelectionAnchorCharRects(aOther.mSelectionAnchorCharRects);
+      SetSelectionFocusCharRects(aOther.mSelectionFocusCharRects);
+      SetSelectedTextRect(aOther.mSelectedTextRect);
       SetTextRectArray(aOther.mTextRectArray);
       SetLastCommitStringTextRectArray(aOther.mLastCommitStringTextRectArray);
       SetEditorRect(aOther.mEditorRect);
     }
 
+    const LayoutDeviceIntRect& SelectionAnchorCharRectRef() const {
+      return mSelectionAnchorCharRects[eNextCharRect];
+    }
+    const LayoutDeviceIntRect& SelectionAnchorPrevCharRectRef() const {
+      return mSelectionAnchorCharRects[ePrevCharRect];
+    }
+    const LayoutDeviceIntRect& SelectionFocusCharRectRef() const {
+      return mSelectionFocusCharRects[eNextCharRect];
+    }
+    const LayoutDeviceIntRect& SelectionFocusPrevCharRectRef() const {
+      return mSelectionFocusCharRects[ePrevCharRect];
+    }
+    const LayoutDeviceIntRect& SelectedTextRectRef() const {
+      return mSelectedTextRect;
+    }
     const LayoutDeviceIntRect& FirstCharRectRef() const {
       return mFirstCharRect;
     }
@@ -236,6 +240,28 @@ class ContentCache {
     }
     const LayoutDeviceIntRect& EditorRectRef() const { return mEditorRect; }
 
+    void ResetSelectionAnchorCharRect() {
+      mChanged =
+          mChanged || !mSelectionAnchorCharRects[eNextCharRect].IsEmpty();
+      mSelectionAnchorCharRects[eNextCharRect].SetEmpty();
+    }
+    void ResetSelectionAnchorPrevCharRect() {
+      mChanged =
+          mChanged || !mSelectionAnchorCharRects[ePrevCharRect].IsEmpty();
+      mSelectionAnchorCharRects[ePrevCharRect].SetEmpty();
+    }
+    void ResetSelectionFocusCharRect() {
+      mChanged = mChanged || !mSelectionFocusCharRects[eNextCharRect].IsEmpty();
+      mSelectionFocusCharRects[eNextCharRect].SetEmpty();
+    }
+    void ResetSelectionFocusPrevCharRect() {
+      mChanged = mChanged || !mSelectionFocusCharRects[ePrevCharRect].IsEmpty();
+      mSelectionFocusCharRects[ePrevCharRect].SetEmpty();
+    }
+    void ResetSelectedTextRect() {
+      mChanged = mChanged || !mSelectedTextRect.IsEmpty();
+      mSelectedTextRect.SetEmpty();
+    }
     void ResetFirstCharRect() {
       mChanged = mChanged || !mFirstCharRect.IsEmpty();
       mFirstCharRect.SetEmpty();
@@ -257,6 +283,29 @@ class ContentCache {
       mEditorRect.SetEmpty();
     }
 
+    void SetFocusCharRectsFromAnchorCharRects() {
+      SetSelectionFocusCharRects(mSelectionAnchorCharRects);
+    }
+    void SetSelectionAnchorCharRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mSelectionAnchorCharRects[eNextCharRect] != aRect;
+      mSelectionAnchorCharRects[eNextCharRect] = std::move(aRect);
+    }
+    void SetSelectionAnchorPrevCharRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mSelectionAnchorCharRects[ePrevCharRect] != aRect;
+      mSelectionAnchorCharRects[ePrevCharRect] = std::move(aRect);
+    }
+    void SetSelectionFocusCharRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mSelectionFocusCharRects[eNextCharRect] != aRect;
+      mSelectionFocusCharRects[eNextCharRect] = std::move(aRect);
+    }
+    void SetSelectionFocusPrevCharRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mSelectionFocusCharRects[ePrevCharRect] != aRect;
+      mSelectionFocusCharRects[ePrevCharRect] = std::move(aRect);
+    }
+    void SetSelectedTextRect(LayoutDeviceIntRect&& aRect) {
+      mChanged = mChanged || mSelectedTextRect != aRect;
+      mSelectedTextRect = std::move(aRect);
+    }
     void SetFirstCharRect(const LayoutDeviceIntRect& aRect) {
       LayoutDeviceIntRect rect(aRect);
       SetFirstCharRect(std::move(rect));
@@ -309,6 +358,21 @@ class ContentCache {
     }
 
    private:
+    void SetSelectionAnchorCharRects(const LayoutDeviceIntRect (&aRects)[2]) {
+      mChanged = mChanged || mSelectionAnchorCharRects[0] != aRects[0] ||
+                 mSelectionAnchorCharRects[1] != aRects[1];
+      std::copy(std::begin(aRects), std::end(aRects),
+                std::begin(mSelectionAnchorCharRects));
+    }
+    void SetSelectionFocusCharRects(const LayoutDeviceIntRect (&aRects)[2]) {
+      mChanged = mChanged || mSelectionFocusCharRects[0] != aRects[0] ||
+                 mSelectionFocusCharRects[1] != aRects[1];
+      std::copy(std::begin(aRects), std::end(aRects),
+                std::begin(mSelectionFocusCharRects));
+    }
+    void SetSelectedTextRect(const LayoutDeviceIntRect& aRect) {
+      SetSelectedTextRect(LayoutDeviceIntRect(aRect));
+    }
     void SetTextRectArray(const Maybe<TextRectArray>& aRects) {
       if (aRects.isNothing()) {
         ResetTextRectArray();
@@ -325,6 +389,17 @@ class ContentCache {
       RectArray rects(aRects->mRects);
       SetLastCommitStringTextRectArray(aRects->mStart, std::move(rects));
     }
+
+    // Character rects at previous and next character of anchor and focus of
+    // mSelection. The reason why ContentCache needs to store each previous
+    // character of them is IME may query character rect of the last character
+    // of a line when caret is at the end of the line. Note that use
+    // ePrevCharRect and eNextCharRect for accessing each item.
+    LayoutDeviceIntRect mSelectionAnchorCharRects[2];
+    LayoutDeviceIntRect mSelectionFocusCharRects[2];
+
+    // Whole rect of selected text. This is empty if the selection is collapsed.
+    LayoutDeviceIntRect mSelectedTextRect;
 
     // Stores first char rect because Yosemite's Japanese IME sometimes tries
     // to query it.  If there is no text, this is caret rect.
