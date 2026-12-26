@@ -195,13 +195,7 @@ add_task(async function test_newtab_message_in_background_tab() {
       );
     });
 
-    await withTestMessage(sandbox, gTestNewTabMessage, async stub => {
-      // Other triggers fire for the selected tab, which isn't a newtab page.
-      stub.callsFake(async ({ triggerId, returnAll } = {}) => {
-        let messages =
-          triggerId === "newtabMessageCheck" ? [gTestNewTabMessage] : [];
-        return returnAll ? messages : (messages[0] ?? null);
-      });
+    await withTestMessage(sandbox, gTestNewTabMessage, async () => {
       await ASRouter.sendTriggerMessage({
         browser: tab.linkedBrowser,
         id: "newtabMessageCheck",

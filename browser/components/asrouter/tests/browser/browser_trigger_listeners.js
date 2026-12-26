@@ -78,8 +78,10 @@ async function test_formAutofillTrigger() {
   // Saving credit cards for autofill currently fails for some hardware
   // configurations, so mock the event instead of really adding a card.
   notifyCreditCardSaved();
-  await sleepMs(1);
-  Assert.ok(handlerStub.called, "Called after event");
+  await TestUtils.waitForCondition(
+    () => handlerStub.called,
+    "Waiting for the trigger to fire after the event"
+  );
 
   // Test that the trigger doesn't fire when the credit card manager is open.
   handlerStub.resetHistory();

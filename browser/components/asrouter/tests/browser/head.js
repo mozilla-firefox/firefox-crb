@@ -24,6 +24,24 @@ const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
 
+const { SpecialPowersForProcess } = ChromeUtils.importESModule(
+  "resource://testing-common/SpecialPowersProcessActor.sys.mjs"
+);
+
+// Collect the about:newtab documents these tests leave behind, as newtab's own
+// head.js does (bug 2086163). They pile up over repeated runs until 32-bit
+// builds run out of memory and slow builds time out waiting for vsync.
+registerCleanupFunction(async () => {
+  for (let domProcess of ChromeUtils.getAllDOMProcesses()) {
+    if (domProcess.remoteType === "privilegedabout") {
+      await new SpecialPowersForProcess(this, domProcess).spawn([], () => {
+        Cu.forceShrinkingGC();
+        Cu.forceCC();
+      });
+    }
+  }
+});
+
 const BROWSER_GLUE =
   Cc["@mozilla.org/browser/browserglue;1"].getService().wrappedJSObject;
 
@@ -148,24 +166,33 @@ const clickCTA = async doc => {
  * message is made available via the ASRouter system.
  *
  * This function stubs:
- *  - `ASRouter.handleMessageRequest` to resolve the provided message.
+ *  - `ASRouter.handleMessageRequest` to resolve the provided message for its own
+ *    trigger. Other triggers, such as `messagesLoaded` during startup, can fire
+ *    for a tab that can't show it.
  *  - `ASRouter.messagesEnabledInAutomation` to consider the message enabled for automation.
  *  - `ASRouter.getMessageById` to return the provided message when queried by its ID.
  *
- * After the provided task function `taskFn` is executed, it restores all the stubs.
+ * After the provided task function `taskFn` finishes or throws, it restores all the stubs.
  *
  * @param {SinonSandbox} sandbox - The Sinon sandbox used to create the stubs and ensure cleanup.
  * @param {object} message - The message object to be used in the stubs and passed for testing.
  * @param {function} taskFn - The function to be executed with the stubs in place.
  */
 async function withTestMessage(sandbox, message, taskFn) {
+  await ASRouter.waitForInitialized;
+
   let handleMessageRequestStub = sandbox.stub(ASRouter, "handleMessageRequest");
-  handleMessageRequestStub.callsFake(async ({ template, returnAll } = {}) => {
-    if (!template || template === message.template) {
-      return returnAll ? [message] : message;
+  handleMessageRequestStub.callsFake(
+    async ({ template, triggerId, returnAll } = {}) => {
+      if (
+        (!template || template === message.template) &&
+        (!triggerId || triggerId === message.trigger?.id)
+      ) {
+        return returnAll ? [message] : message;
+      }
+      return returnAll ? [] : null;
     }
-    return returnAll ? [] : null;
-  });
+  );
 
   let messagesEnabledInAutomationStub = sandbox.stub(
     ASRouter,
@@ -176,9 +203,11 @@ async function withTestMessage(sandbox, message, taskFn) {
   let getMessageByIdStub = sandbox.stub(ASRouter, "getMessageById");
   getMessageByIdStub.withArgs(message.id).returns(message);
 
-  await taskFn(handleMessageRequestStub);
-
-  handleMessageRequestStub.restore();
-  messagesEnabledInAutomationStub.restore();
-  getMessageByIdStub.restore();
+  try {
+    await taskFn(handleMessageRequestStub);
+  } finally {
+    handleMessageRequestStub.restore();
+    messagesEnabledInAutomationStub.restore();
+    getMessageByIdStub.restore();
+  }
 }
