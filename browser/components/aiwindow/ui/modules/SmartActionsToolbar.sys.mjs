@@ -512,6 +512,10 @@ async function requestSuggestions(tab, signal, request) {
     : null;
   signal.throwIfAborted();
   const local = shownLocalActions(tab.linkedBrowser);
+  const info = lazy.showLocalActions
+    ? pageInfo(tab.linkedBrowser, redrawWindow)
+    : null;
+  request.pageKind = info?.kind;
   return lazy.generateFromPrompt(tab, {
     // Enough to refill the bar when an open sidebar takes its chats.
     count:
@@ -520,9 +524,7 @@ async function requestSuggestions(tab, signal, request) {
     getLocalLabels: () =>
       Promise.all(local.map(action => actionLabel(tab.ownerDocument, action))),
     metadata,
-    pageInfo: lazy.showLocalActions
-      ? pageInfo(tab.linkedBrowser, redrawWindow)
-      : null,
+    pageInfo: info,
     prompt: SmartActionsToolbar.prompt,
     request,
     signal,
@@ -591,8 +593,12 @@ function allocateSuggestions(browser, request) {
   const win = browser.documentGlobal;
   const local = shownLocalActions(browser);
   const types = suggestionTypes(win, turnedOffTypes());
+  // The model didn't know of these when the page declared its kind late.
+  const lateTypes = request?.pageKind ? [] : local.map(({ type }) => type);
   const suggestions =
-    request?.suggestions?.filter(({ type }) => types.includes(type)) ?? [];
+    request?.suggestions?.filter(
+      ({ type }) => types.includes(type) && !lateTypes.includes(type)
+    ) ?? [];
   if (!lazy.visible) {
     return { bar: [], local, sidebar: suggestions };
   }
