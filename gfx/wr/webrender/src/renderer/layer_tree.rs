@@ -6,8 +6,10 @@ use api::ImageRendering;
 use api::units::{DeviceIntRect, DeviceIntSize};
 use crate::composite::{
     ClipRadius, Compositor, CompositorConfig, CompositorInputConfig, CompositorKind,
-    CompositorSurfaceTransform, CompositorSurfaceUsage, NativeSurfaceId, WindowProperties,
+    CompositorSurfaceTransform, CompositorSurfaceUsage, NativeSurfaceId,
+    SwapchainSurfaceCreationResult, WindowProperties,
 };
+use super::RendererError;
 use std::mem;
 
 const FRAME_COUNT_BEFORE_DISABLING_SYNC_COMMIT: u32 = 60;
@@ -47,6 +49,10 @@ struct TreeLayer {
     size: DeviceIntSize,
     is_opaque: bool,
     frames_since_used: usize,
+    // A failed scRGB allocation can be reused as SDR at the same size.
+    requested_scrgb: bool,
+    scrgb_output_generation: u64,
+    use_scrgb: bool,
     usage: CompositorSurfaceUsage,
 }
 
@@ -71,13 +77,23 @@ impl LayerTree {
         }
     }
 
-    fn reuse_same_tree(&mut self, compositor: &mut dyn Compositor, input: &CompositorInputConfig) -> bool {
+    fn reuse_same_tree(
+        &mut self,
+        compositor: &mut dyn Compositor,
+        input: &CompositorInputConfig,
+    ) -> bool {
         if input.layers.len() != self.visual_tree.len() {
             return false;
         }
 
         for (request, layer) in input.layers.iter().zip(self.visual_tree.iter()) {
-            if layer.is_opaque != request.is_opaque || !layer.usage.matches(&request.usage) {
+            let requested_scrgb = input.use_scrgb &&
+                matches!(request.usage, CompositorSurfaceUsage::Content);
+            if layer.is_opaque != request.is_opaque ||
+                layer.requested_scrgb != requested_scrgb ||
+                (requested_scrgb && layer.scrgb_output_generation != input.scrgb_output_generation) ||
+                !layer.usage.matches(&request.usage)
+            {
                 return false;
             }
 
@@ -125,8 +141,12 @@ impl LayerTree {
         count > 1
     }
 
-    /// Returns true if the tree changed and a full render is required.
-    fn begin_swapchain_frame(&mut self, compositor: &mut dyn Compositor, input: &CompositorInputConfig) -> bool {
+    /// Returns whether the tree changed and a full render is required.
+    fn begin_swapchain_frame(
+        &mut self,
+        compositor: &mut dyn Compositor,
+        input: &CompositorInputConfig,
+    ) -> Result<bool, RendererError> {
         let mut destroy_all_layers = false;
         if self.enable_screenshot != input.enable_screenshot {
             if input.enable_screenshot {
@@ -186,19 +206,46 @@ impl LayerTree {
         let reuse = self.reuse_same_tree(compositor, input);
         if reuse {
             // Do not request full render.
-            return false;
+            return Ok(false);
         }
 
         self.surface_pool.append(&mut self.visual_tree);
         assert!(self.visual_tree.is_empty());
 
+        if input.use_scrgb {
+            // Retry on output changes, including failed scRGB requests
+            // backed by an SDR surface. Never reuse an obsolete candidate.
+            self.surface_pool.retain(|layer| {
+                let keep = !layer.requested_scrgb ||
+                    (layer.scrgb_output_generation == input.scrgb_output_generation &&
+                     input.layers.iter().any(|request| {
+                         matches!(request.usage, CompositorSurfaceUsage::Content) &&
+                             request.clip_rect.size() == layer.size
+                     }));
+                if !keep {
+                    compositor.destroy_surface(layer.id);
+                }
+                keep
+            });
+        }
+
         for request in input.layers {
             let size = request.clip_rect.size();
+            let requested_scrgb = input.use_scrgb &&
+                matches!(request.usage, CompositorSurfaceUsage::Content);
 
+            let keep_committed_size = requested_scrgb ||
+                (input.retain_content_on_resize &&
+                 matches!(request.usage, CompositorSurfaceUsage::Content));
             let existing_index = self
                 .surface_pool
                 .iter()
-                .position(|layer| layer.is_opaque == request.is_opaque && layer.usage.matches(&request.usage));
+                .position(|layer| {
+                    layer.is_opaque == request.is_opaque &&
+                        layer.requested_scrgb == requested_scrgb &&
+                        (!keep_committed_size || layer.size == size) &&
+                        layer.usage.matches(&request.usage)
+                });
 
             let mut layer = match existing_index {
                 Some(existing_index) => {
@@ -215,25 +262,38 @@ impl LayerTree {
                     let id = NativeSurfaceId(self.next_surface_id);
                     self.next_surface_id += 1;
 
-                    match request.usage {
+                    let is_scrgb = match request.usage {
                         CompositorSurfaceUsage::Content | CompositorSurfaceUsage::DebugOverlay => {
-                            compositor.create_swapchain_surface(
+                            match compositor.create_swapchain_surface(
                                 id,
                                 size,
                                 request.is_opaque,
                                 needs_sync_dcomp_commit,
-                            );
+                                requested_scrgb,
+                            ) {
+                                SwapchainSurfaceCreationResult::ScRgb => true,
+                                SwapchainSurfaceCreationResult::Sdr => false,
+                                SwapchainSurfaceCreationResult::Failed => {
+                                    // Keep successfully created surfaces owned by the
+                                    // pool. No layer of this frame has been bound yet.
+                                    self.surface_pool.append(&mut self.visual_tree);
+                                    return Err(RendererError::SwapchainSurfaceCreationFailed(id));
+                                }
+                            }
                         },
                         CompositorSurfaceUsage::External { .. } => {
                             compositor.create_external_surface(id, request.is_opaque);
+                            false
                         },
-                    }
-
+                    };
                     TreeLayer {
                         id,
                         size,
                         is_opaque: request.is_opaque,
                         frames_since_used: 0,
+                        requested_scrgb,
+                        scrgb_output_generation: input.scrgb_output_generation,
+                        use_scrgb: is_scrgb,
                         usage: request.usage,
                     }
                 },
@@ -259,7 +319,7 @@ impl LayerTree {
         }
 
         // Request full render.
-        true
+        Ok(true)
     }
 
     fn bind_swapchain(&mut self, compositor: &mut dyn Compositor, index: usize, dirty_rects: &[DeviceIntRect]) {
@@ -326,11 +386,19 @@ impl LayerTree {
         self.visual_tree.clear();
     }
 
-    pub fn begin_frame(&mut self, config: &mut CompositorConfig, input: &CompositorInputConfig) -> bool {
+    pub fn begin_frame(
+        &mut self,
+        config: &mut CompositorConfig,
+        input: &CompositorInputConfig,
+    ) -> Result<bool, RendererError> {
         match config {
             CompositorConfig::Layer { ref mut compositor } => self.begin_swapchain_frame(&mut **compositor, input),
-            CompositorConfig::Draw { .. } | CompositorConfig::Native { .. } => false,
+            CompositorConfig::Draw { .. } | CompositorConfig::Native { .. } => Ok(false),
         }
+    }
+
+    pub fn layer_uses_scrgb(&self, index: usize) -> bool {
+        self.visual_tree[index].use_scrgb
     }
 
     pub fn bind_layer(&mut self, config: &mut CompositorConfig, index: usize, dirty_rects: &[DeviceIntRect]) {
@@ -419,11 +487,12 @@ mod tests {
 
     struct MockCompositor {
         calls: Vec<Call>,
+        fail_swapchain_id: Option<NativeSurfaceId>,
     }
 
     impl MockCompositor {
         fn new() -> Self {
-            MockCompositor { calls: Vec::new() }
+            MockCompositor { calls: Vec::new(), fail_swapchain_id: None }
         }
     }
 
@@ -510,13 +579,19 @@ mod tests {
             size: DeviceIntSize,
             is_opaque: bool,
             needs_sync_commit: bool,
-        ) {
+            _use_scrgb: bool,
+        ) -> SwapchainSurfaceCreationResult {
             self.calls.push(Call::CreateSwapchain {
                 id: id.0,
                 size,
                 is_opaque,
                 sync: needs_sync_commit,
             });
+            if self.fail_swapchain_id == Some(id) {
+                SwapchainSurfaceCreationResult::Failed
+            } else {
+                SwapchainSurfaceCreationResult::Sdr
+            }
         }
 
         fn resize_swapchain(&mut self, id: NativeSurfaceId, size: DeviceIntSize) {
@@ -587,6 +662,9 @@ mod tests {
     fn input(layers: &[CompositorInputLayer], enable_screenshot: bool) -> CompositorInputConfig<'_> {
         CompositorInputConfig {
             enable_screenshot,
+            use_scrgb: false,
+            scrgb_output_generation: 0,
+            retain_content_on_resize: false,
             layers,
         }
     }
@@ -597,7 +675,7 @@ mod tests {
         layers: &[CompositorInputLayer],
     ) -> bool {
         let config = input(layers, false);
-        tree.begin_swapchain_frame(compositor, &config)
+        tree.begin_swapchain_frame(compositor, &config).unwrap()
     }
 
     #[test]
@@ -795,7 +873,7 @@ mod tests {
         compositor.calls.clear();
         let layers = [content_layer(100, 100)];
         let config = input(&layers, true);
-        assert!(tree.begin_swapchain_frame(&mut compositor, &config));
+        assert!(tree.begin_swapchain_frame(&mut compositor, &config).unwrap());
 
         assert_eq!(
             compositor.calls,
@@ -820,7 +898,32 @@ mod tests {
 
         let layers = [content_layer(100, 100), external_layer(1, 10)];
         let config = input(&layers, true);
-        tree.begin_swapchain_frame(&mut compositor, &config);
+        tree.begin_swapchain_frame(&mut compositor, &config).unwrap();
+    }
+
+    #[test]
+    fn failed_surface_creation_leaves_no_incomplete_visual_tree() {
+        let mut tree = LayerTree::new();
+        let mut compositor = MockCompositor::new();
+        compositor.fail_swapchain_id = Some(NativeSurfaceId(2));
+        let layers = [content_layer(100, 100), external_layer(1, 10), content_layer(100, 100)];
+        let config = input(&layers, false);
+
+        assert!(matches!(
+            tree.begin_swapchain_frame(&mut compositor, &config),
+            Err(RendererError::SwapchainSurfaceCreationFailed(NativeSurfaceId(2)))
+        ));
+        assert!(tree.visual_tree.is_empty());
+        assert_eq!(
+            tree.surface_pool.iter().map(|layer| layer.id.0).collect::<Vec<_>>(),
+            vec![0, 1],
+        );
+
+        assert!(tree.begin_swapchain_frame(&mut compositor, &config).unwrap());
+        assert_eq!(
+            tree.visual_tree.iter().map(|layer| layer.id.0).collect::<Vec<_>>(),
+            vec![0, 1, 3],
+        );
     }
 
     #[test]

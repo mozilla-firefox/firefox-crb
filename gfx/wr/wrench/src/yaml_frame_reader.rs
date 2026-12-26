@@ -77,6 +77,7 @@ fn gl_format_desc(format: ImageFormat) -> GlFormatDesc {
         ImageFormat::BGRA8 => unreachable!("BGRA8 is uploaded through the RGBA8 layout, see add_image"),
         ImageFormat::RGBA8 => (gl::RGBA8, gl::RGBA, gl::UNSIGNED_BYTE),
         ImageFormat::RGBAF32 => (gl::RGBA32F, gl::RGBA, gl::FLOAT),
+        ImageFormat::RGBAF16 => (gl::RGBA16F, gl::RGBA, gl::HALF_FLOAT),
         ImageFormat::RGBAI32 => (gl::RGBA32I, gl::RGBA_INTEGER, gl::INT),
         ImageFormat::RG8 => (gl::RG8, gl::RG, gl::UNSIGNED_BYTE),
         ImageFormat::RG16 => (gl::RG16, gl::RG, gl::UNSIGNED_SHORT),
@@ -336,6 +337,7 @@ fn is_image_opaque(format: ImageFormat, bytes: &[u8]) -> bool {
         ImageFormat::R8 => false,
         ImageFormat::R16 => false,
         ImageFormat::RGBAF32 |
+        ImageFormat::RGBAF16 |
         ImageFormat::RGBAI32 => unreachable!(),
     }
 }
