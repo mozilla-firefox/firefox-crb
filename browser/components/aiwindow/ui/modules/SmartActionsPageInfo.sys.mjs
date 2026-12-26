@@ -25,7 +25,8 @@ const lazy = XPCOMUtils.declareLazy({
   StructuredMetadataReader:
     "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs",
   // How many times to read again a page that still declares the one before,
-  // as a site that changes pages without loading them can.
+  // as a site that changes pages without loading them can. Each one doubles
+  // how long to watch for what a page of no kind declares later.
   readRetries: { pref: "browser.smartwindow.actionsToolbar.pageInfoRetries" },
   // How long a page's actions wait at most for its first read, and between
   // reads of a page that still declares the one before.
@@ -259,7 +260,8 @@ function itemPaths(reader, item) {
 }
 
 /**
- * @param {object} declared - An item or the meta tags.
+ * @param {?object|string} declared - An item, the meta tags or the canonical
+ *   address.
  * @returns {string} What tells it from others, the same after its price,
  *   stock or ratings change.
  */
@@ -384,10 +386,11 @@ function pageVariants(reader, item, pageUrls) {
  * @param {StructuredMetadata} metadata - From the page, so untrusted.
  * @param {string} page - The page's URL without its fragment, from the parent
  *   rather than from what the page says.
- * @param {Map<string, string>} [declaredOn] - The path each item and the meta
- *   tags were first declared on in this document, by identity, updated here.
- *   The same ones on another path are left over from the page before, unless
- *   the item or a variant, like another color, gives this page's address.
+ * @param {Map<string, string[]>} [declaredOn] - The paths of the page each
+ *   item, the meta tags and the canonical address were first declared on in
+ *   this document, by identity, updated here. The same ones on another path
+ *   are left over from the page before, unless the item or a variant, like
+ *   another color, gives this page's address.
  * @returns {?PageInfo} What the page declares it is about. Only a single
  *   top-level item of a kind counts. This excludes product variants, a trip's
  *   days, a paywall's subscription and lists of several items of one kind.
@@ -401,14 +404,28 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
     .filter(Boolean);
   const path = pagePath(URL.parse(page));
   const isLeftover = declared =>
-    (declaredOn.get(identity(declared)) ?? path) != path;
+    !(declaredOn.get(identity(declared)) ?? [path]).includes(path);
+  // A site can change to the page's canonical address after declaring it. Some
+  // give all their pages the home page's.
+  const paths = isLeftover(metadata.canonicalUrl)
+    ? [path]
+    : [path, ...pageUrls.slice(1).map(pagePath).filter(Boolean)];
+  const remember = declared => {
+    const id = identity(declared);
+    if (!declaredOn.get(id)?.includes(path)) {
+      declaredOn.set(id, paths);
+    }
+  };
+  if (!isLeftover(metadata.canonicalUrl)) {
+    remember(metadata.canonicalUrl);
+  }
   const isHere = item =>
     [item, ...reader.objects(item.hasVariant)].some(entry =>
       itemPaths(reader, entry).includes(path)
     );
   const oldTags = isLeftover(metadata.metaTags);
   if (!oldTags) {
-    declaredOn.set(identity(metadata.metaTags), path);
+    remember(metadata.metaTags);
   }
   let outOfDate = false;
   for (const [kind, { types, facts }] of Object.entries(KINDS)) {
@@ -423,7 +440,7 @@ export function declaredInfo(metadata, page, declaredOn = new Map()) {
       return !another;
     });
     if (items.length == 1) {
-      declaredOn.set(identity(items[0]), path);
+      remember(items[0]);
       const hasVariant = pageVariants(reader, items[0], pageUrls);
       return { kind, ...facts?.(reader, { ...items[0], hasVariant }, page) };
     }
@@ -507,12 +524,10 @@ export function readStructuredMetadata(browser) {
 const declaredInfos = new WeakMap();
 
 /**
- * The path each item and the meta tags were first declared on, by document, and
- * the page the document last showed. See declaredInfo.
+ * Where each document first declared things. See declaredInfo.
  *
  * @type {WeakMap<MozBrowser, {
- *   declaredOn: Map<string, string>,
- *   page: string,
+ *   declaredOn: Map<string, string[]>,
  *   windowId: number,
  * }>}
  */
@@ -540,20 +555,17 @@ async function readDeclaredInfo(browser, onDeclared) {
   }
   const windowId = browser.innerWindowID;
   const last = documentItems.get(browser);
-  const sameDocument = last?.windowId == windowId;
-  const declaredOn = sameDocument ? last.declaredOn : new Map();
-  documentItems.set(browser, { declaredOn, page, windowId });
+  const declaredOn = last?.windowId == windowId ? last.declaredOn : new Map();
+  documentItems.set(browser, { declaredOn, windowId });
   const previous = declaredInfos.get(browser);
   const known = recent.get(page);
   const entry = {
     info: known ?? { kind: null },
     key,
     read: Promise.withResolvers(),
-    // A site that changes pages without loading them can declare the new one
-    // later. Reading it for a request meanwhile keeps rechecking.
-    rechecks:
-      sameDocument &&
-      (last.page != page || (previous?.key == key && previous.rechecks)),
+    // A site can declare a page after showing it. Reading it for a request
+    // meanwhile keeps rechecking.
+    rechecks: previous?.key != key || previous.rechecks,
     settled: false,
     wait: known ? null : Promise.withResolvers(),
   };
@@ -598,7 +610,9 @@ async function readDeclaredInfo(browser, onDeclared) {
   // The model doesn't get what another page declares either.
   const ownTags =
     metadata &&
-    declaredOn.get(identity(metadata.metaTags)) == pagePath(URL.parse(page));
+    declaredOn
+      .get(identity(metadata.metaTags))
+      .includes(pagePath(URL.parse(page)));
   entry.read.resolve(
     metadata && !info
       ? { ...metadata, jsonLd: [], metaTags: ownTags ? metadata.metaTags : [] }
@@ -616,15 +630,14 @@ async function readDeclaredInfo(browser, onDeclared) {
     }
   }
   onDeclared(browser);
-  for (
-    let retries = 0;
-    entry.rechecks && !entry.info.kind && retries < lazy.readRetries;
-    retries++
-  ) {
-    await new Promise(resolveRetry =>
-      lazy.setTimeout(resolveRetry, lazy.readWaitMs * 2 ** retries)
-    );
-    metadata = isCurrent() ? await readStructuredMetadata(browser) : null;
+  const watchUntil =
+    ChromeUtils.now() + lazy.readWaitMs * (2 ** lazy.readRetries - 1);
+  let declared = lazy.readRetries > 0;
+  while (declared && entry.rechecks && !entry.info.kind) {
+    // Watching before reading, so nothing it declares in between is missed.
+    const left = watchUntil - ChromeUtils.now();
+    const more = left > 0 && declaresMore(browser, left);
+    metadata = await readStructuredMetadata(browser);
     if (!isCurrent()) {
       return;
     }
@@ -639,9 +652,37 @@ async function readDeclaredInfo(browser, onDeclared) {
       entry.read.resolve(metadata);
       recent.set(page, info);
       onDeclared(browser);
+      break;
+    }
+    declared = await more;
+    if (declared && isCurrent()) {
+      // Sites add several of these in a row. The window's own timer doesn't
+      // keep it alive once it closes.
+      await new Promise(resolveWait =>
+        browser.documentGlobal.setTimeout(resolveWait, lazy.readWaitMs)
+      );
+    }
+    if (!isCurrent()) {
+      return;
     }
   }
   entry.rechecks = false;
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @param {number} ms - How long to watch the page at most.
+ * @returns {Promise<boolean>} Whether it adds or changes what it declares.
+ */
+async function declaresMore(browser, ms) {
+  try {
+    return await browser.browsingContext.currentWindowGlobal
+      .getActor("SmartActionsPage")
+      .declaresMore(ms);
+  } catch {
+    // The page went away.
+    return false;
+  }
 }
 
 /**
