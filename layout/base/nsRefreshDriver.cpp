@@ -2135,6 +2135,7 @@ void nsRefreshDriver::RunVideoFrameCallbacks(
       // change, it will not populate metadata and will return false.
       if (!videoElm->WillFireVideoFrameCallbacks(aNowTime, nextTickHint,
                                                  metadata)) {
+        videoElm->MaybeScheduleVideoFrameCallbacks();
         continue;
       }
 
