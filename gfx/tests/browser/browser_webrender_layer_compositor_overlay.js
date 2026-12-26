@@ -58,6 +58,7 @@ add_task(async function test_webrender_layer_compositor_overlay() {
 
     const ctx = canvas2d.getContext("2d");
     document.body.appendChild(canvas2d);
+    registerCleanupFunction(() => canvas2d.remove());
 
     var flags =
       ctx.DRAWWINDOW_DRAW_CARET |
