@@ -106,12 +106,12 @@ void ContentCacheInChild::Clear() {
   MOZ_LOG_FMT(sContentCacheLog, LogLevel::Info, "{} Clear()",
               static_cast<void*>(this));
 
-  mCompositionStart.reset();
   mLastCommit.reset();
   mTextChanged = mText.isSome();
   mText.reset();
   mSelection.reset();
   mLayout.Clear();
+  mLayout.ResetCompositionStart(*this);
 }
 
 void ContentCacheInChild::OnCompositionEvent(
@@ -460,7 +460,8 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
   if (textComposition) {
     // mCompositionStart may be updated by some composition event handlers.
     // So, let's update it with the latest information.
-    mCompositionStart = Some(textComposition->NativeOffsetOfStartComposition());
+    mLayout.SetCompositionStart(
+        *this, textComposition->NativeOffsetOfStartComposition());
     // Note that TextComposition::String() may not be modified here because
     // it's modified after all edit action listeners are performed but this
     // is called while some of them are performed.
@@ -480,7 +481,7 @@ bool ContentCacheInChild::CacheTextRects(nsIWidget* aWidget,
       mLayout.SetTextRectArray(mCompositionStart.value(), std::move(rects));
     }
   } else {
-    mCompositionStart.reset();
+    mLayout.ResetCompositionStart(*this);
     mLayout.ResetTextRectArray();
   }
 
@@ -789,7 +790,12 @@ void ContentCacheInParent::AssignContent(const ContentCache& aOther,
   // we should modify mCompositionStart with the latest information in the
   // remote process because now we have the information around the composition
   // string.
-  mCompositionStartInChild = aOther.mCompositionStart;
+  if (aNotification && aNotification->mMessage == NOTIFY_IME_OF_BLUR) {
+    // XXX Shouldn't we reset mCompositionStart too at blur?
+    mCompositionStartInChild.reset();
+  } else if (aOther.mLayout.Changed()) {
+    mCompositionStartInChild = aOther.mCompositionStart;
+  }
   if (WidgetHasComposition() || HasPendingCommit()) {
     if (mCompositionStartInChild.isSome()) {
       if (mCompositionStart.valueOr(UINT32_MAX) !=
@@ -2083,6 +2089,27 @@ void ContentCacheInParent::AppendEventMessageLog(nsACString& aLog) const {
 }
 
 #endif  // #if MOZ_DIAGNOSTIC_ASSERT_ENABLED
+
+/*****************************************************************************
+ * mozilla::ContentCache::Layout
+ *****************************************************************************/
+
+void ContentCache::Layout::SetCompositionStart(
+    ContentCacheInChild& aContentCacheInChild, uint32_t aCompositionStart) {
+  MOZ_ASSERT(&aContentCacheInChild.mLayout == this);
+  ContentCache& contentCache = static_cast<ContentCache&>(aContentCacheInChild);
+  mChanged = mChanged || contentCache.mCompositionStart.isNothing() ||
+             contentCache.mCompositionStart.value() != aCompositionStart;
+  contentCache.mCompositionStart = Some(aCompositionStart);
+}
+
+void ContentCache::Layout::ResetCompositionStart(
+    ContentCacheInChild& aContentCacheInChild) {
+  MOZ_ASSERT(&aContentCacheInChild.mLayout == this);
+  ContentCache& contentCache = static_cast<ContentCache&>(aContentCacheInChild);
+  mChanged = mChanged || contentCache.mCompositionStart.isSome();
+  contentCache.mCompositionStart.reset();
+}
 
 /*****************************************************************************
  * mozilla::ContentCache::Selection
