@@ -1987,7 +1987,7 @@ fn prepare_tiled_picture_surface(
                                     y: tile.tile_offset.y,
                                 };
 
-                                frame_state.resource_cache.create_compositor_tile(tile_id);
+                                frame_state.resource_cache.create_compositor_tile(tile_id, tile.extended_range);
 
                                 *id = Some(tile_id);
                             }

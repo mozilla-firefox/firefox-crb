@@ -977,6 +977,12 @@ class nsIWidget : public nsSupportsWeakReference {
   }
 
   /**
+   * Whether the screen which the widget is on can display HDR content. Called
+   * on the render thread when there is no GPU process.
+   */
+  virtual bool IsScreenHDR() { return false; }
+
+  /**
    * Set the native background color for this widget.
    *
    * Deprecated. Currently only implemented for iOS. (See bug 1901896.)
