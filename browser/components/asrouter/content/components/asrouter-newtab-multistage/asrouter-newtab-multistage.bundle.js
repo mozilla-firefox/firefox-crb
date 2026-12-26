@@ -7717,7 +7717,6 @@ window.mountMultistageMessage = function mountMultistageMessage(container, props
   // "skipped" (secondary button clicked)
   // "expired" (dismissed without either)
   const completionStatus = {};
-  let currentScreenId = null;
   let dismissSent = false;
   const sendTelemetry = data => window.ASRouterMessage({
     type: "AS_ROUTER_TELEMETRY_USER_EVENT",
@@ -7741,15 +7740,27 @@ window.mountMultistageMessage = function mountMultistageMessage(container, props
       }
     }
   };
-  const trackTelemetry = data => {
-    if (data.event === "IMPRESSION") {
-      currentScreenId = data.event_context?.screen_id ?? null;
-    } else if (data.event === "CLICK_BUTTON" && currentScreenId in completionStatus) {
-      if (data.event_context?.source === "primary_button") {
-        completionStatus[currentScreenId] = "completed";
-      } else if (data.event_context?.source === "secondary_button") {
-        completionStatus[currentScreenId] = "skipped";
-      }
+  const trackClick = ({
+    event,
+    event_context,
+    message_id
+  }) => {
+    const outcome = {
+      primary_button: "completed",
+      secondary_button: "skipped"
+    }[event_context?.source];
+    if (event !== "CLICK_BUTTON" || !outcome) {
+      return;
+    }
+    // A card can be clicked before its IMPRESSION event, which waits for
+    // targeting, so get the screen from the click's own message id:
+    // `<message id>_<screen index>_<screen id>`.
+    const screenId = message_id.slice(`${config.id}_`.length).replace(/^\d+_/, "");
+    const card = config.screens.find(({
+      id
+    }) => id === screenId);
+    if (card?.content?.primary_button) {
+      completionStatus[screenId] = outcome;
     }
   };
   const sendDismissTelemetry = () => {
@@ -7795,7 +7806,7 @@ window.mountMultistageMessage = function mountMultistageMessage(container, props
       });
     },
     AWSendEventTelemetry: data => {
-      trackTelemetry(data);
+      trackClick(data);
       if (data.event !== "IMPRESSION" || document.visibilityState === "visible") {
         sendTelemetry(data);
       } else {

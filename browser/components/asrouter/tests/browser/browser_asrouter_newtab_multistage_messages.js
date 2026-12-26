@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { ASRouterScreenUtils } = ChromeUtils.importESModule(
+  "resource:///modules/asrouter/ASRouterScreenUtils.sys.mjs"
+);
+
 const { AboutWelcomeTelemetry } = ChromeUtils.importESModule(
   "resource:///modules/aboutwelcome/AboutWelcomeTelemetry.sys.mjs"
 );
@@ -405,13 +409,32 @@ add_task(async function test_dismiss_button_telemetry() {
 });
 
 /**
- * Tests that a card stack auto-dismissing on its last card records a single
- * DISMISS telemetry event carrying the resolution reason and the completion
- * status of each shown card.
+ * Clicks through a card stack until it auto-dismisses on its last card, then
+ * checks that it recorded a single DISMISS telemetry event carrying the
+ * resolution reason and the completion status of each shown card.
+ *
+ * @param {object} options
+ * @param {boolean} options.clickBeforeImpression
+ *   Whether to hold each card's targeting, and so its IMPRESSION event, until
+ *   the card is clicked, or to wait for that event before clicking.
  */
-add_task(async function test_card_stack_auto_dismiss_telemetry() {
+async function checkCardStackDismissTelemetry({ clickBeforeImpression }) {
   let sandbox = sinon.createSandbox();
-  sandbox.spy(AboutWelcomeTelemetry.prototype, "submitGleanPingForPing");
+  const spy = sandbox.spy(
+    AboutWelcomeTelemetry.prototype,
+    "submitGleanPingForPing"
+  );
+
+  // One per clicked card. Each holds the targeting evaluation for its card.
+  const clicks = clickBeforeImpression
+    ? [Promise.withResolvers(), Promise.withResolvers()]
+    : [];
+  const evaluateStub = sandbox
+    .stub(ASRouterScreenUtils, "evaluateTargetingAndRemoveScreens")
+    .callsFake(async screens => {
+      await clicks[evaluateStub.callCount - 1]?.promise;
+      return evaluateStub.wrappedMethod.call(ASRouterScreenUtils, screens);
+    });
 
   const makeCard = (id, targeting) => ({
     id,
@@ -453,31 +476,43 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
     },
   };
 
+  const clickCard = async (index, id, button) => {
+    if (!clickBeforeImpression) {
+      await TestUtils.waitForCondition(
+        () =>
+          spy.calledWithMatch({
+            event: "IMPRESSION",
+            message_id: sinon.match(`${TEST_MESSAGE_ID}_${index}_${id}`),
+          }),
+        `Waiting for the ${id} IMPRESSION telemetry event`
+      );
+    }
+    await SpecialPowers.spawn(
+      gBrowser.selectedBrowser,
+      [`.screen.${id} ${button}`],
+      async selector => {
+        const element = await ContentTaskUtils.waitForCondition(
+          () =>
+            Cu.waiveXrays(
+              content.document.querySelector(
+                ".asrouter-multistage-message-wrapper"
+              )
+            )?.shadowRoot?.querySelector(selector),
+          `Waiting for ${selector}`
+        );
+        element.click();
+      }
+    );
+    clicks[index]?.resolve();
+  };
+
   await withTestMessage(sandbox, cardStackMessage, async () => {
     await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
 
+    await clickCard(0, "CARD_1", "button.primary");
+    await clickCard(1, "CARD_2", "button.secondary");
+
     await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async () => {
-      const wrapper = await ContentTaskUtils.waitForCondition(() => {
-        return content.document.querySelector(
-          ".asrouter-multistage-message-wrapper"
-        );
-      }, "Waiting for .asrouter-multistage-message-wrapper");
-
-      const shadow = await ContentTaskUtils.waitForCondition(() => {
-        let root = Cu.waiveXrays(wrapper).shadowRoot;
-        return root?.querySelector(".multistage-newtab-wrapper") && root;
-      }, "Waiting for React bundle to mount in shadow root");
-
-      const waitForCard = (id, selector = "") =>
-        ContentTaskUtils.waitForCondition(
-          () => shadow.querySelector(`.screen.${id} ${selector}`.trim()),
-          `Waiting for ${id} ${selector}`
-        );
-
-      (await waitForCard("CARD_1", "button.primary")).click();
-      (await waitForCard("CARD_2", "button.secondary")).click();
-      await waitForCard("CARD_LAST");
-
       await ContentTaskUtils.waitForCondition(() => {
         return !content.document.querySelector(
           ".asrouter-multistage-message-wrapper"
@@ -486,7 +521,6 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
     });
   });
 
-  const spy = AboutWelcomeTelemetry.prototype.submitGleanPingForPing;
   const dismissPings = () =>
     spy
       .getCalls()
@@ -528,4 +562,25 @@ add_task(async function test_card_stack_auto_dismiss_telemetry() {
   );
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
   sandbox.restore();
+}
+
+add_task(async function test_card_stack_auto_dismiss_telemetry() {
+  await checkCardStackDismissTelemetry({ clickBeforeImpression: false });
 });
+
+add_task(
+  {
+    /**
+     * @backward-compat { version 164 }
+     *
+     * The newtab train-hop jobs run this test against Beta and Release, which
+     * credit a click to the last card that recorded an impression until
+     * Firefox 164. Remove this once 164 reaches Release.
+     */
+    skip_if: () =>
+      Services.vc.compare(AppConstants.MOZ_APP_VERSION, "164.0a1") < 0,
+  },
+  async function test_card_stack_click_before_impression() {
+    await checkCardStackDismissTelemetry({ clickBeforeImpression: true });
+  }
+);
