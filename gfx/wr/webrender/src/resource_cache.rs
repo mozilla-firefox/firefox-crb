@@ -1842,11 +1842,13 @@ impl ResourceCache {
     pub fn create_compositor_tile(
         &mut self,
         id: NativeTileId,
+        extended_range: bool,
     ) {
         self.pending_native_surface_updates.push(
             NativeSurfaceOperation {
                 details: NativeSurfaceOperationDetails::CreateTile {
                     id,
+                    extended_range,
                 },
             }
         );

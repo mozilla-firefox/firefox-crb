@@ -69,6 +69,8 @@ class RenderCompositorNative : public RenderCompositor {
                              wr::ColorF aColor) override;
   void DestroySurface(NativeSurfaceId aId) override;
   void CreateTile(wr::NativeSurfaceId aId, int32_t aX, int32_t aY) override;
+  void CreateExtendedRangeTile(wr::NativeSurfaceId aId, int32_t aX,
+                               int32_t aY) override;
   void DestroyTile(wr::NativeSurfaceId aId, int32_t aX, int32_t aY) override;
   void AttachExternalImage(wr::NativeSurfaceId aId,
                            wr::ExternalImageId aExternalImage) override;

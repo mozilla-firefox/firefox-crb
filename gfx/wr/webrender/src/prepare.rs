@@ -706,6 +706,10 @@ fn prepare_prim_for_render(
             );
 
             let tone_mapping_only = frame_context.fb_config.hdr10_video_tone_mapping;
+            // Native tiles encode SDR white as 1.0, so map the PQ reference
+            // white of 203 nits to it.
+            let extended_range = frame_context.fb_config.hdr10_video_extended_range &&
+                frame_context.has_hdr_content;
             let pattern = YuvPattern {
                 planes,
                 format: yuv_image_data.format,
@@ -713,8 +717,13 @@ fn prepare_prim_for_render(
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
                 is_hdr10: (frame_context.has_hdr_content || tone_mapping_only) &&
                     common_data.flags.contains(PrimitiveFlags::HDR10_VIDEO),
-                sdr_white_nits: frame_context.fb_config.sdr_white_nits,
-                tone_map_hdr: frame_context.fb_config.tone_map_hdr || tone_mapping_only,
+                sdr_white_nits: if extended_range {
+                    203.0
+                } else {
+                    frame_context.fb_config.sdr_white_nits
+                },
+                tone_map_hdr: !extended_range &&
+                    (frame_context.fb_config.tone_map_hdr || tone_mapping_only),
                 sampler_kind,
             };
 

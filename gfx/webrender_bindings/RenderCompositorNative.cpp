@@ -433,6 +433,14 @@ void RenderCompositorNative::CreateTile(wr::NativeSurfaceId aId, int aX,
   mTotalTilePixelCount += gfx::IntRect({}, layer->GetSize()).Area();
 }
 
+void RenderCompositorNative::CreateExtendedRangeTile(wr::NativeSurfaceId aId,
+                                                     int aX, int aY) {
+  CreateTile(aId, aX, aY);
+  mSurfaces.find(aId)
+      ->second.mNativeLayers.at(TileKey(aX, aY))
+      ->SetExtendedRange();
+}
+
 void RenderCompositorNative::DestroyTile(wr::NativeSurfaceId aId, int aX,
                                          int aY) {
   auto surfaceCursor = mSurfaces.find(aId);

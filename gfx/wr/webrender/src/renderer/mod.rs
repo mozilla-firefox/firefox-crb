@@ -3685,8 +3685,12 @@ impl Renderer {
                             debug_assert!(_existed, "bug: removing unknown surface");
                             compositor.destroy_surface(id);
                         }
-                        NativeSurfaceOperationDetails::CreateTile { id } => {
-                            compositor.create_tile(id);
+                        NativeSurfaceOperationDetails::CreateTile { id, extended_range } => {
+                            if extended_range {
+                                compositor.create_extended_range_tile(id);
+                            } else {
+                                compositor.create_tile(id);
+                            }
                         }
                         NativeSurfaceOperationDetails::DestroyTile { id } => {
                             compositor.destroy_tile(id);
