@@ -12,6 +12,7 @@
 // clang-format on
 
 #include <deque>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/UniquePtr.h"
+#include "mozilla/gfx/Matrix.h"
 #include "mozilla/layers/OverlayInfo.h"
 #include "mozilla/webrender/WebRenderTypes.h"
 
@@ -158,8 +160,9 @@ class DCLayerTree {
   // Interface for wr::Compositor
   void CompositorBeginFrame();
   void CompositorEndFrame();
-  void CreateSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
-                              bool aIsOpaque, bool aNeedsSyncDcompCommit);
+  wr::SwapchainSurfaceCreationResult CreateSwapChainSurface(
+      wr::NativeSurfaceId aId, wr::DeviceIntSize aSize, bool aIsOpaque,
+      bool aNeedsSyncDcompCommit, bool aUseScRGB);
   void ResizeSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize);
   void CreateExternalSurface(wr::NativeSurfaceId aId, bool aIsOpaque);
   void DestroySurface(NativeSurfaceId aId);
@@ -180,6 +183,16 @@ class DCLayerTree {
 
   gl::GLContext* GetGLContext() const { return mGL; }
   EGLConfig GetEGLConfig() const { return mEGLConfig; }
+  static bool IsHDRCompositingEnabled();
+  static bool SupportsHDR10VideoOverlay();
+  bool SupportsScRGBSwapChain();
+  void HandleScRGBPresentFailure(HRESULT aResult);
+  bool TakeDCompFrameRetryRequest();
+  bool UsesHDR10DCompPath(RenderTextureHost* aTexture);
+  bool FallBackHDR10ToWebRender(RenderTextureHost* aTexture,
+                                wr::ExternalImageId aExternalImage,
+                                const char* aStage, HRESULT aResult);
+  bool TakeVideoOverlayFallbackRequest();
   ID3D11Device* GetDevice() const { return mDevice; }
   ID3D11DeviceContext* GetDeviceContext() const { return mCtx; }
   IDCompositionDevice2* GetCompositionDevice() const {
@@ -233,10 +246,14 @@ class DCLayerTree {
   bool mUseLayerCompositor = false;
   bool mEnableAsyncScreenshot = false;
   bool mEnableAsyncScreenshotInNextFrame = false;
+  bool mVideoOverlayFallbackRequested = false;
   int mAsyncScreenshotLastFrameUsed = 0;
 
   RefPtr<gl::GLContext> mGL;
   EGLConfig mEGLConfig;
+  Maybe<bool> mSupportsScRGBSwapChain;
+  bool mDCompFrameRetryRequested = false;
+  bool mKeepPreviousFrame = false;
 
   RefPtr<ID3D11Device> mDevice;
   RefPtr<ID3D11DeviceContext> mCtx;
@@ -277,6 +294,19 @@ class DCLayerTree {
 
   // A list of layer IDs as they are added to the visual tree this frame.
   std::vector<wr::NativeSurfaceId> mCurrentLayers;
+  std::vector<wr::NativeSurfaceId> mRetainedHDR10Layers;
+  bool mLayerPlacementChanged = false;
+  bool IsRetainedLayer(wr::NativeSurfaceId aId) const;
+  void TryRetainHDR10Layer(wr::NativeSurfaceId aId, DCSurface* aSurface,
+                           const wr::CompositorSurfaceTransform& aTransform,
+                           const wr::DeviceIntRect& aClipRect,
+                           wr::ImageRendering aImageRendering,
+                           const wr::DeviceIntRect& aRoundedClipRect,
+                           const wr::ClipRadius& aClipRadius);
+  void DropStaleRetainedLayers(const Maybe<gfx::IntSize>& aClientSize);
+  void HandleCommitFailure(HRESULT aResult);
+  void DisableHDRCompositing();
+  Maybe<gfx::IntSize> mPrevClientSize;
 
   // The previous frame's list of layer IDs in visual order.
   std::vector<wr::NativeSurfaceId> mPrevLayers;
@@ -314,6 +344,9 @@ class DCLayerTree {
   static StaticAutoPtr<GpuOverlayInfo> sGpuOverlayInfo;
 };
 
+// Closes the handle when the last reference goes away.
+using SharedHandle = std::shared_ptr<void>;
+
 /**
  Represents a single picture cache slice.
  */
@@ -332,8 +365,9 @@ class DCSurface {
   virtual void AttachExternalImage(wr::ExternalImageId aExternalImage) {
     MOZ_RELEASE_ASSERT(true, "Not support attaching external image");
   }
-  virtual void PresentExternalSurface(gfx::Matrix& aTransform) {
-    MOZ_RELEASE_ASSERT(true, "Not support presenting external surface");
+  enum class PresentResult { Ready, WaitingForHDR10Frame };
+  virtual PresentResult PresentExternalSurface(gfx::Matrix& aTransform) {
+    return PresentResult::Ready;
   }
 
   virtual DCSurfaceVideo* AsDCSurfaceVideo() { return nullptr; }
@@ -348,7 +382,13 @@ class DCSurface {
     return nullptr;
   }
 
+  bool MatchesPlacement(const wr::CompositorSurfaceTransform& aTransform,
+                        const wr::DeviceIntRect& aClipRect,
+                        wr::ImageRendering aImageRendering,
+                        const wr::DeviceIntRect& aRoundedClipRect,
+                        const wr::ClipRadius& aClipRadius) const;
   bool IsUpdated(const wr::CompositorSurfaceTransform& aTransform,
+                 const gfx::Matrix& aVisualTransform,
                  const wr::DeviceIntRect& aClipRect,
                  const wr::ImageRendering aImageRendering,
                  const wr::DeviceIntRect& aRoundedClipRect,
@@ -359,17 +399,20 @@ class DCSurface {
 
   struct DCSurfaceData {
     DCSurfaceData(const wr::CompositorSurfaceTransform& aTransform,
+                  const gfx::Matrix& aVisualTransform,
                   const wr::DeviceIntRect& aClipRect,
                   const wr::ImageRendering aImageRendering,
                   const wr::DeviceIntRect& aRoundedClipRect,
                   const wr::ClipRadius& aClipRadius)
         : mTransform(aTransform),
+          mVisualTransform(aVisualTransform),
           mClipRect(aClipRect),
           mImageRendering(aImageRendering),
           mRoundedClipRect(aRoundedClipRect),
           mClipRadius(aClipRadius) {}
 
     wr::CompositorSurfaceTransform mTransform;
+    gfx::Matrix mVisualTransform;
     wr::DeviceIntRect mClipRect;
     wr::ImageRendering mImageRendering;
     wr::DeviceIntRect mRoundedClipRect;
@@ -461,7 +504,7 @@ class DCLayerDCompositionTexture : public DCLayerSurface {
 class DCSwapChain : public DCLayerSurface {
  public:
   DCSwapChain(wr::DeviceIntSize aSize, bool aIsOpaque,
-              DCLayerTree* aDCLayerTree);
+              DCLayerTree* aDCLayerTree, bool aUseScRGB = false);
   virtual ~DCSwapChain();
 
   bool Initialize() override;
@@ -473,11 +516,13 @@ class DCSwapChain : public DCLayerSurface {
                size_t aNumDirtyRects) override;
 
   DCSwapChain* AsDCSwapChain() override { return this; }
+  bool AwaitsFirstScRGBPresent() const { return mUseScRGB && mFirstPresent; }
 
   const int mSwapChainBufferCount;
 
  private:
   wr::DeviceIntSize mSize;
+  const bool mUseScRGB;
   RefPtr<IDXGISwapChain1> mSwapChain;
   EGLSurface mEGLSurface;
   bool mFirstPresent = true;
@@ -515,7 +560,7 @@ class DCExternalSurfaceWrapper : public DCSurface {
 
   void AttachExternalImage(wr::ExternalImageId aExternalImage) override;
 
-  void PresentExternalSurface(gfx::Matrix& aTransform) override;
+  PresentResult PresentExternalSurface(gfx::Matrix& aTransform) override;
 
   DCSurfaceVideo* AsDCSurfaceVideo() override {
     return mSurface ? mSurface->AsDCSurfaceVideo() : nullptr;
@@ -567,6 +612,10 @@ class DCSurfaceVideo : public DCSurface {
   void AttachExternalImage(wr::ExternalImageId aExternalImage) override;
   bool CalculateSwapChainSize(gfx::Matrix& aTransform);
   void PresentVideo();
+  bool IsWaitingForHDR10Frame() const {
+    return mUsesHDR10DCompPath && !mHDR10VideoReady;
+  }
+  bool HasPresentedHDR10Frame() const { return !!mPresentedHDR10SwapChain; }
   void OnCompositorEndFrame(int aFrameId, uint32_t aDurationMs);
 
   DCSurfaceVideo* AsDCSurfaceVideo() override { return this; }
@@ -578,16 +627,23 @@ class DCSurfaceVideo : public DCSurface {
                                  bool aUseRGBA16F);
   bool CreateVideoSwapChain(DXGI_FORMAT aFormat);
   bool CallVideoProcessorBlt();
+  bool FallBackHDR10ToWebRender(const char* aStage, HRESULT aResult);
   bool ShaderBltSetup();
   bool ShaderBlt(const RECT& sourceRect, DXGI_COLOR_SPACE_TYPE outputColorSpace,
                  const RECT& destRect);
   void ReleaseDecodeSwapChainResources();
+  void ReleasePresentedHDR10SwapChain();
 
   RefPtr<ID3D11VideoProcessorOutputView> mOutputView;
   RefPtr<IDXGIResource> mDecodeResource;
   RefPtr<IDXGISwapChain1> mVideoSwapChain;
+  RefPtr<IDXGISwapChain1> mPresentedHDR10SwapChain;
+  // When a replacement is staged, retain the handle of the displayed chain.
+  SharedHandle mPresentedHDR10Handle;
+  bool mUsesHDR10DCompPath = false;
+  bool mHDR10VideoReady = false;
   RefPtr<IDXGIDecodeSwapChain> mDecodeSwapChain;
-  HANDLE mSwapChainSurfaceHandle = 0;
+  SharedHandle mSwapChainSurfaceHandle;
   gfx::IntSize mVideoSize;
   gfx::IntSize mSwapChainSize;
   DXGI_FORMAT mSwapChainFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -599,6 +655,7 @@ class DCSurfaceVideo : public DCSurface {
   bool mFailedVideoProcessorBltYUVPQtoRGBPQ = false;
   RefPtr<RenderTextureHost> mRenderTextureHost;
   RefPtr<RenderTextureHost> mPrevTexture;
+  Maybe<wr::ExternalImageId> mExternalImage;
   RefPtr<RenderTextureHostUsageInfo> mRenderTextureHostUsageInfo;
   bool mFirstPresent = true;
   const UINT mSwapChainBufferCount;

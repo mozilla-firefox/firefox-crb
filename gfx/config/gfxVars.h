@@ -141,6 +141,7 @@ class MOZ_STACK_CLASS gfxVarsCollectUpdates;
   _(AllowGLNorm16Textures, bool, false)                            \
   _(WebRenderLayerCompositorDCompTexture, bool, false)             \
   _(WebRenderOverlayHDR, bool, false)                              \
+  _(WebRenderHdrCompositingFailed, bool, false)                    \
   _(UseWebRenderDCompositionTextureOverlayWin, bool, false)        \
   _(VideoHDR, bool, false)                                         \
   _(AdapterVendorID, nsCString, nsCString())                       \
