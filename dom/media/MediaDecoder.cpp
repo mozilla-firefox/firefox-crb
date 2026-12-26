@@ -1160,6 +1160,9 @@ void MediaDecoder::SetElementVisibility(bool aIsOwnerInvisible,
   mIsOwnerConnected = aIsOwnerConnected;
   mIsOwnerInBackground = aIsOwnerInBackground;
   mHasOwnerPendingCallbacks = aHasOwnerPendingCallbacks;
+  if (mVideoFrameContainer) {
+    mVideoFrameContainer->SetNotifyNewFrames(aHasOwnerPendingCallbacks);
+  }
   mTelemetryProbesReporter->OnVisibilityChanged(OwnerVisibility());
   UpdateVideoDecodeMode();
 }

@@ -226,6 +226,10 @@ void HTMLVideoElement::Invalidate(ImageSizeChanged aImageSizeChanged,
     }
   }
 
+  NotifyNewVideoFrames();
+}
+
+void HTMLVideoElement::NotifyNewVideoFrames() {
   if (mVideoFrameRequestManager.IsEmpty()) {
     return;
   }

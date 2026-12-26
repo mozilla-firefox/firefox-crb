@@ -1018,6 +1018,8 @@ skip-if = [
 
 ["test_videoDocumentTitle.html"]
 
+["test_video_frame_callback_rate.html"]
+
 ["test_video_gzip_encoding.html"]
 
 ["test_video_in_audio_element.html"]

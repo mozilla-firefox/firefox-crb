@@ -9,6 +9,7 @@
 #include "MediaSegment.h"
 #include "VideoSegment.h"
 #include "gfxPoint.h"
+#include "mozilla/Atomics.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/TimeStamp.h"
 #include "nsCOMPtr.h"
@@ -92,6 +93,9 @@ class VideoFrameContainer {
   void InvalidateWithFlags(uint32_t aFlags);
   ImageContainer* GetImageContainer();
   void ForgetElement() { mOwner = nullptr; }
+  // Whether to call MediaDecoderOwner::NotifyNewVideoFrames() on the main
+  // thread each time new frames are set.
+  void SetNotifyNewFrames(bool aNotify) { mNotifyNewFrames = aNotify; }
 
   uint32_t GetDroppedImageCount() {
     MutexAutoLock lock(mMutex);
@@ -157,6 +161,8 @@ class VideoFrameContainer {
   Maybe<PendingPrincipalHandle> mPendingPrincipalHandle MOZ_GUARDED_BY(mMutex);
 
   const RefPtr<AbstractThread> mMainThread;
+
+  Atomic<bool> mNotifyNewFrames{false};
 
   // True when Android GL implementation support only 8-bit texture.
   const bool mSupportsOnly8BitImage;

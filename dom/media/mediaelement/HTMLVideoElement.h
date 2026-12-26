@@ -48,6 +48,7 @@ class HTMLVideoElement final : public HTMLMediaElement {
                   const Maybe<nsIntSize>& aNewIntrinsicSize,
                   const Maybe<VideoRotation>& aNewRotation,
                   ForceInvalidate aForceInvalidate) override;
+  void NotifyNewVideoFrames() override;
 
   bool IsVideo() const override { return true; }
 

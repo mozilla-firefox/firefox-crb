@@ -220,6 +220,15 @@ void VideoFrameContainer::SetCurrentFramesLocked(
           }
         }));
   }
+
+  if (mNotifyNewFrames && !aImages.IsEmpty()) {
+    mMainThread->Dispatch(NS_NewRunnableFunction(
+        "VideoFrameContainer::NotifyNewVideoFrames", [self = RefPtr(this)]() {
+          if (self->mOwner) {
+            self->mOwner->NotifyNewVideoFrames();
+          }
+        }));
+  }
 }
 
 void VideoFrameContainer::ClearFutureFrames(TimeStamp aNow) {

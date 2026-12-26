@@ -1,0 +1,66 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>requestVideoFrameCallback is called for consecutive frames of a 60 fps video</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<video id="video" muted></video>
+<script>
+// Slow machines may miss many frames, so only require some of the callbacks to
+// be for consecutive frames before the video ends.
+const MIN_CONSECUTIVE = 30;
+const MAX_CONSECUTIVE_STEP = 1.5 / 60;
+
+async function checkConsecutiveFrames() {
+  const video = document.getElementById("video");
+  let callbacks = 0;
+  let consecutive = 0;
+  const done = new Promise(resolve => {
+    let lastMediaTime = -1;
+    function onFrame(_, { mediaTime }) {
+      callbacks++;
+      ok(mediaTime > lastMediaTime, `${mediaTime} is after ${lastMediaTime}`);
+      if (mediaTime - lastMediaTime < MAX_CONSECUTIVE_STEP) {
+        consecutive++;
+      }
+      lastMediaTime = mediaTime;
+      if (consecutive >= MIN_CONSECUTIVE) {
+        resolve();
+        return;
+      }
+      video.requestVideoFrameCallback(onFrame);
+    }
+    video.requestVideoFrameCallback(onFrame);
+    video.addEventListener("ended", resolve, { once: true });
+  });
+
+  video.src = "sync.webm";
+  await video.play();
+  await done;
+  video.pause();
+  ok(
+    consecutive >= MIN_CONSECUTIVE,
+    `${consecutive} of ${callbacks} callbacks were for consecutive frames`
+  );
+}
+
+add_task(checkConsecutiveFrames);
+
+add_task(async function withAnimationFrameCallbacks() {
+  let animationFrames = 0;
+  let handle = requestAnimationFrame(function onAnimationFrame() {
+    animationFrames++;
+    handle = requestAnimationFrame(onAnimationFrame);
+  });
+  await checkConsecutiveFrames();
+  cancelAnimationFrame(handle);
+  ok(
+    animationFrames >= MIN_CONSECUTIVE,
+    `${animationFrames} animation frame callbacks were called`
+  );
+});
+</script>
+</body>
+</html>

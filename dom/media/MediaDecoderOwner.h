@@ -174,6 +174,10 @@ class MediaDecoderOwner {
                           const Maybe<VideoRotation>& aNewRotation,
                           ForceInvalidate aForceInvalidate) {}
 
+  // Called after new frames were set on our VideoFrameContainer, if enabled by
+  // VideoFrameContainer::SetNotifyNewFrames().
+  virtual void NotifyNewVideoFrames() {}
+
   // Called after the MediaStream we're playing rendered a frame to aContainer
   // with a different principalHandle than the previous frame.
   virtual void PrincipalHandleChangedForVideoFrameContainer(
