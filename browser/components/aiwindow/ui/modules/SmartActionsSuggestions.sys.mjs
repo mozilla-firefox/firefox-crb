@@ -29,6 +29,8 @@ import { readStructuredMetadata } from "moz-src:///browser/components/aiwindow/u
  * @property {number} [durationMs] - How long reading the page and asking
  *   took.
  * @property {string} [error] - Why the request failed.
+ * @property {string} [flowId] - Joins the request to its
+ *   firefox_ai_runtime engine_run telemetry.
  * @property {boolean} loading - Whether it's still waiting to be sent or for
  *   the answer.
  * @property {?string} [model] - The model asked.
@@ -250,7 +252,14 @@ const PROMPT_VALUES = {
         anchors.add(url.hash);
       }
     }
-    return [...anchors].slice(0, limit).join("\n");
+    if (!anchors.size) {
+      return "";
+    }
+    // Fails when the page was left, so the rest isn't read from the next one.
+    const found = await tab.linkedBrowser.browsingContext.currentWindowGlobal
+      .getActor("SmartActionsPage")
+      .keepFound([...anchors]);
+    return found.slice(0, limit).join("\n");
   },
   page_metadata: async (tab, limit, _readPage, read, info) => {
     const metadata = read ?? (await readStructuredMetadata(tab.linkedBrowser));
@@ -417,7 +426,9 @@ export async function generateFromPrompt(
   }
   signal.throwIfAborted();
   // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
+  request.flowId = crypto.randomUUID();
   const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT, {
+    flowId: request.flowId,
     maxRetries: 0,
   });
   request.model = conversation.engine.model;

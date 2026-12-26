@@ -509,12 +509,14 @@ export function readStructuredMetadata(browser) {
  * from, since a page like a bot check can be replaced at the same URL. Its
  * actions can wait for the first read of a page, until wait resolves, and
  * read resolves to what the read found once it finishes, when it's settled. A
- * page of no kind that it rechecks is read again on its own.
+ * page of no kind that it rechecks is read again on its own, and reads counts
+ * every time.
  *
  * @type {WeakMap<MozBrowser, {
  *   info: PageInfo,
  *   key: string,
  *   read: PromiseWithResolvers<?StructuredMetadata>,
+ *   reads: number,
  *   rechecks: boolean,
  *   settled: boolean,
  *   wait: ?PromiseWithResolvers<void>,
@@ -562,6 +564,7 @@ async function readDeclaredInfo(browser, onDeclared) {
     info: known ?? { kind: null },
     key,
     read: Promise.withResolvers(),
+    reads: previous?.key == key ? previous.reads : 0,
     // A site can declare a page after showing it. Reading it for a request
     // meanwhile keeps rechecking.
     rechecks: previous?.key != key || previous.rechecks,
@@ -588,6 +591,7 @@ async function readDeclaredInfo(browser, onDeclared) {
   for (let retries = 0; ; retries++) {
     try {
       metadata = await readStructuredMetadata(browser);
+      entry.reads++;
       info = metadata && declaredInfo(metadata, page, declaredOn);
     } catch {
       metadata = null;
@@ -645,6 +649,7 @@ async function readDeclaredInfo(browser, onDeclared) {
     if (!isCurrent()) {
       return;
     }
+    entry.reads++;
     try {
       info = metadata && declaredInfo(metadata, page, declaredOn);
     } catch {
@@ -659,6 +664,32 @@ async function readDeclaredInfo(browser, onDeclared) {
     }
   }
   entry.rechecks = false;
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @returns {{kind: string, reads: number}} The page's kind or "none", and how
+ *   many times it has been read, without reading it.
+ */
+export function knownPage(browser) {
+  const entry = declaredInfos.get(browser);
+  if (entry?.key != pageDocumentKey(browser)) {
+    return { kind: "none", reads: 0 };
+  }
+  const { kind } = withUrlKind(browser, entry.info);
+  return { kind: kind ?? "none", reads: entry.reads };
+}
+
+/**
+ * @param {MozBrowser} browser
+ * @param {PageInfo} info - What the page declares.
+ * @returns {PageInfo} The kind known from the URL takes precedence.
+ */
+function withUrlKind(browser, info) {
+  return lazy.AgentPageDetector.isProductURL(browser.currentURI) &&
+    info.kind != "product"
+    ? { kind: "product" }
+    : info;
 }
 
 /**
@@ -708,8 +739,5 @@ export function pageInfo(browser, onDeclared) {
   if (declaredInfos.get(browser)?.key != pageDocumentKey(browser)) {
     readDeclaredInfo(browser, onDeclared);
   }
-  const { info } = declaredInfos.get(browser);
-  return lazy.AgentPageDetector.isProductURL(uri) && info.kind != "product"
-    ? { kind: "product" }
-    : info;
+  return withUrlKind(browser, declaredInfos.get(browser).info);
 }

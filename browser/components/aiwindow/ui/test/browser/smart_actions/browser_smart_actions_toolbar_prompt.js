@@ -293,8 +293,8 @@ describe("Smart actions toolbar prompt", () => {
     );
     Assert.equal(
       content,
-      "Sections:\n#serving",
-      "The prompt lists the links the page has to its own sections"
+      "Sections:\n#serving\n#%C3%A9",
+      "The prompt lists the links the page has to sections that are on it"
     );
     respond(
       actionsJSON([
@@ -461,7 +461,11 @@ describe("Smart actions toolbar prompt", () => {
       page,
       "{#can_jump}Jump to {page_anchors}{/can_jump}"
     );
-    Assert.equal(content, "Jump to #serving", "Offers the section link");
+    Assert.equal(
+      content,
+      "Jump to #serving\n#%C3%A9",
+      "Offers the section links"
+    );
   });
 
   it("doesn't offer jumps without a link or text to jump to", async () => {
