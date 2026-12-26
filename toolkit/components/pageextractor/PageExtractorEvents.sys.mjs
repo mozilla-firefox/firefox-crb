@@ -107,6 +107,8 @@ function formatOptions(options) {
  * @property {string} flowId - The flow the trace belongs to, recorded as
  *   `page_extractor.phase`'s `flow_id`. One flow can span several traces,
  *   so this is the coarser of the two.
+ * @property {boolean} [recordTelemetry] - False when its phases skip
+ *   `page_extractor.phase`.
  */
 
 // Counts traces so each gets its own profiler track: concurrent calls don't
@@ -183,9 +185,9 @@ function bucketToPowerOfTwo(count) {
 
 /**
  * Accumulates data for one PageExtractor instrumentation event. `finish()`
- * always records a `page_extractor.phase` Glean event, and a profiler
- * marker only while profiling; both are keyed by a `TraceId` so parent- and
- * content-process records describe the same request.
+ * records a `page_extractor.phase` Glean event, unless its trace says not to,
+ * and a profiler marker only while profiling; both are keyed by a `TraceId` so
+ * parent- and content-process records describe the same request.
  *
  * `PageExtractorEvent.trace()` is the entry point for the common case of
  * measuring one task from start to finish. The constructor and `finish()`
@@ -269,8 +271,8 @@ export class PageExtractorEvent {
   /**
    * @param {PageExtractorPhase} phase - A `PageExtractorEvent.Phase` member.
    * @param {object} data
-   * @param {TraceId} [data.traceId] - The trace to record this phase under.
-   *   Starts a trace of its own when omitted.
+   * @param {Partial<TraceId>} [data.traceId] - The trace to record this phase
+   *   under. Starts a trace of its own when omitted or without an `id`.
    * @param {string} [data.process]
    * @param {string} [data.strategy]
    * @param {number} [data.innerWindowId]
@@ -290,7 +292,9 @@ export class PageExtractorEvent {
     this.#startTime = ChromeUtils.now();
     this.#innerWindowId = data.innerWindowId;
     this.#options = data.options;
-    this.#traceId = data.traceId ?? PageExtractorEvent.nextTraceId();
+    this.#traceId = data.traceId?.id
+      ? data.traceId
+      : { ...PageExtractorEvent.nextTraceId(), ...data.traceId };
     this.#data = {
       type: "PageExtractor",
       process: data.process,
@@ -347,8 +351,10 @@ export class PageExtractorEvent {
 
     // Recorded before the profiler-active check: Glean is the permanent
     // record, the profiler marker isn't.
-    Glean.pageExtractor.phase.record(gleanPayload);
-    scheduleSubmission();
+    if (this.#traceId.recordTelemetry !== false) {
+      Glean.pageExtractor.phase.record(gleanPayload);
+      scheduleSubmission();
+    }
 
     if (!Services.profiler.IsActive()) {
       return;
