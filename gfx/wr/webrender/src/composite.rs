@@ -202,6 +202,7 @@ pub enum ExternalSurfaceDependency {
         format: YuvFormat,
         channel_bit_depth: u32,
         is_hdr10: bool,
+        hdr_peak_nits: u16,
     },
     Rgb {
         image_dependency: ImageDependency,
@@ -300,6 +301,8 @@ pub enum ResolvedExternalSurfaceColorData {
         channel_bit_depth: u32,
         #[cfg_attr(feature = "replay", serde(default))]
         is_hdr10: bool,
+        #[cfg_attr(feature = "replay", serde(default))]
+        hdr_peak_nits: u16,
         // Exempts DRM video from the SDR YUV external-composite limit.
         is_drm_source: bool,
     },
@@ -1304,7 +1307,7 @@ impl CompositeState {
         });
 
         match external_surface.dependency {
-            ExternalSurfaceDependency::Yuv { color_space, format, channel_bit_depth, is_hdr10, .. } => {
+            ExternalSurfaceDependency::Yuv { color_space, format, channel_bit_depth, is_hdr10, hdr_peak_nits, .. } => {
                 let is_drm_source = image_dependencies.iter().take(required_plane_count).any(|dep| {
                     resource_cache.get_image_properties(dep.key)
                         .map_or(false, |properties| properties.descriptor.is_drm_source())
@@ -1318,6 +1321,7 @@ impl CompositeState {
                         format,
                         channel_bit_depth,
                         is_hdr10,
+                        hdr_peak_nits,
                         is_drm_source,
                     },
                     image_buffer_kind,
@@ -1477,11 +1481,22 @@ pub struct NativeSurfaceInfo {
 pub(crate) const SCRGB_WHITE_NITS: f32 = 80.0;
 /// The reference white of PQ content.
 const PQ_WHITE_NITS: f32 = 203.0;
+/// Peak assumed for PQ content without metadata.
+const DEFAULT_PQ_PEAK_NITS: f32 = 1000.0;
 /// Headroom of an output with no known limit, enough for any PQ content.
 pub(crate) const MAX_HDR_HEADROOM: f32 = 6.0;
 
 fn default_sdr_white_nits() -> f32 {
     SCRGB_WHITE_NITS
+}
+
+/// How far above the PQ reference white the content goes, in stops.
+pub(crate) fn pq_peak_headroom(peak_nits: u16) -> f32 {
+    let nits = match peak_nits {
+        0 => DEFAULT_PQ_PEAK_NITS,
+        nits => nits as f32,
+    };
+    (nits / PQ_WHITE_NITS).log2().clamp(0.0, MAX_HDR_HEADROOM)
 }
 
 /// The output that HDR10 video drawn by WebRender is converted for.

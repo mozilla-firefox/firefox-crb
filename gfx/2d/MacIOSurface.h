@@ -168,6 +168,7 @@ class MacIOSurface final
   void SetTransferFunction(mozilla::gfx::TransferFunction) const;
 
   ColorSpace2 mColorPrimaries = ColorSpace2::UNKNOWN;
+  mozilla::Maybe<mozilla::gfx::HDRMetadata> mHDRMetadata;
 
  private:
   CFTypeRefPtr<IOSurfaceRef> mIOSurfaceRef;

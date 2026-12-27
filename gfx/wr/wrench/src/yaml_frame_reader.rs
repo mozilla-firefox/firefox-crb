@@ -1512,7 +1512,7 @@ impl YamlFrameReader {
             LayoutSize::new(bounds[2], bounds[3]),
         );
 
-        dl.push_yuv_image(
+        dl.push_yuv_image_with_hdr_peak(
             info,
             bounds,
             yuv_data,
@@ -1520,6 +1520,7 @@ impl YamlFrameReader {
             color_space,
             color_range,
             ImageRendering::Auto,
+            item["hdr10-peak-nits"].as_i64().unwrap_or(0) as u16,
         );
     }
 

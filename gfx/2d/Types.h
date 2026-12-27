@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <bit>
 #include <iosfwd>  // for ostream
 #include <optional>
@@ -652,6 +653,18 @@ struct HDRMetadata {
   bool operator==(const HDRMetadata&) const = default;
   bool IsValid() const {
     return mSmpte2086.isSome() || mContentLightLevel.isSome();
+  }
+  // In cd/m^2, preferring the content's light level to the mastering display's.
+  // Zero if unknown.
+  uint16_t PeakLuminance() const {
+    if (mContentLightLevel && mContentLightLevel->maxContentLightLevel) {
+      return mContentLightLevel->maxContentLightLevel;
+    }
+    if (mSmpte2086) {
+      return static_cast<uint16_t>(
+          std::clamp(mSmpte2086->maxLuminance, 0.0f, 65535.0f));
+    }
+    return 0;
   }
 };
 

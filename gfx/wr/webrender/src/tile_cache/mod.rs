@@ -2072,6 +2072,7 @@ impl TileCacheInstance {
         color_space: YuvRangedColorSpace,
         format: YuvFormat,
         surface_kind: CompositorSurfaceKind,
+        hdr_peak_nits: u16,
     ) -> Result<CompositorSurfaceKind, SurfacePromotionFailure> {
         for &key in api_keys {
             if key != ImageKey::DUMMY {
@@ -2105,6 +2106,7 @@ impl TileCacheInstance {
                 channel_bit_depth: color_depth.bit_depth(),
                 is_hdr10: frame_context.config.hdr10_video_compositing &&
                     flags.contains(PrimitiveFlags::HDR10_VIDEO),
+                hdr_peak_nits,
             },
             api_keys,
             resource_cache,
@@ -2972,6 +2974,7 @@ impl TileCacheInstance {
                             prim_data.kind.color_space.with_range(prim_data.kind.color_range),
                             prim_data.kind.format,
                             kind,
+                            prim_data.kind.hdr_peak_nits,
                         );
                     }
                 }

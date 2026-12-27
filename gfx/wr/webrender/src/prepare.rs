@@ -733,6 +733,7 @@ fn prepare_prim_for_render(
                 color_space: yuv_image_data.color_space.with_range(yuv_image_data.color_range),
                 channel_bit_depth: yuv_image_data.color_depth.bit_depth(),
                 hdr10: hdr10_output(frame_context, common_data.flags),
+                hdr_peak_nits: yuv_image_data.hdr_peak_nits,
                 sampler_kind,
             };
 
