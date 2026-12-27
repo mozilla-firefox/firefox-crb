@@ -509,6 +509,7 @@ Download.prototype = {
 
           // Disallow download if parental controls service restricts it.
           if (
+            !this.saver.isExternal &&
             await lazy.DownloadIntegration.shouldBlockForParentalControls(this)
           ) {
             throw new DownloadError({ becauseBlockedByParentalControls: true });
@@ -2357,6 +2358,9 @@ DownloadSaver.prototype = {
   getSignatureInfo() {
     throw new Error("Not implemented.");
   },
+
+  // Whether this is an external download.
+  isExternal: false,
 }; // DownloadSaver
 
 /**
@@ -2380,6 +2384,9 @@ DownloadSaver.fromSerializable = function (aSerializable) {
       break;
     case "legacy":
       saver = DownloadLegacySaver.fromSerializable(serializable);
+      break;
+    case "external":
+      saver = DownloadExternalSaver.fromSerializable(serializable);
       break;
     default:
       throw new Error("Unrecoginzed download saver type.");
@@ -3464,3 +3471,73 @@ Object.setPrototypeOf(DownloadLegacySaver.prototype, DownloadSaver.prototype);
 DownloadLegacySaver.fromSerializable = function () {
   return new DownloadLegacySaver();
 };
+
+/**
+ * Saver object for a file that is written to the target path by some other
+ * component, like when saving a document as PDF. The download succeeds or
+ * fails when the promise passed to the constructor settles, and it can't be
+ * restarted. Canceling the download calls the abort function passed to the
+ * constructor, which must make the promise settle. The data is not fetched from the download source, so the file is
+ * not marked as coming from it.
+ */
+export class DownloadExternalSaver extends DownloadSaver {
+  #executed = false;
+
+  constructor() {
+    super();
+  }
+
+  get isExternal() {
+    return false;
+  }
+
+  /**
+   * Returns a new DownloadExternalSaver object. The promise can only be
+   * provided when creating a new object in memory, so a deserialized download
+   * of this type fails if restarted.
+   */
+  static fromSerializable(_aSerializable) {
+    return new DownloadExternalSaver();
+  }
+
+  /** Implements "DownloadSaver.execute". */
+  async execute() {
+    if (!this.#executed) {
+      throw new DownloadError({
+        message: "External download can't be restarted.",
+      });
+    }
+    this.#executed = true;
+    this.addToHistory();
+  }
+
+  /** Implements "DownloadSaver.cancel". */
+  cancel() {
+    // Not cancelable.
+  }
+
+  /** Implements "DownloadSaver.removeData". */
+  removeData(_canRemoveFinalTarget) {
+    // We don't want to remove the target file.
+  }
+
+  /** Implements "DownloadSaver.toSerializable". */
+  toSerializable() {
+    return "external";
+  }
+
+  /** Implements "DownloadSaver.getSha256Hash". */
+  getSha256Hash() {
+    return null;
+  }
+
+  /** Implements "DownloadSaver.getSignatureInfo". */
+  getSignatureInfo() {
+    return null;
+  }
+
+  /** Implements "DownloadSaver.getRedirects". */
+  getRedirects() {
+    return null;
+  }
+}
