@@ -289,7 +289,10 @@ void MacIOSurfaceTextureHostOGL::PushDisplayItems(
           aBounds, aClip, true, aImageKeys[0], aImageKeys[1],
           wr::ColorDepth::Color10, wr::ToWrYuvColorSpace(GetYUVColorSpace()),
           wr::ToWrColorRange(GetColorRange()), aFilter, preferCompositorSurface,
-          /* aSupportsExternalCompositing */ true, isHDR10);
+          /* aSupportsExternalCompositing */ true, isHDR10,
+          mDescriptor.hdrMetadata()
+              ? mDescriptor.hdrMetadata()->PeakLuminance()
+              : 0);
       break;
     }
     case gfx::SurfaceFormat::NV16: {

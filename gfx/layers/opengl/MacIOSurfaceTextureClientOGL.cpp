@@ -55,6 +55,7 @@ bool MacIOSurfaceTextureData::Serialize(SurfaceDescriptor& aOutDescriptor) {
   aOutDescriptor = SurfaceDescriptorMacIOSurface(
       mSurface->GetIOSurfaceID(), !mSurface->HasAlpha(),
       mSurface->GetYUVColorSpace(), mSurface->GetTransferFunction(),
+      mSurface->mHDRMetadata,
       /* fencesHolderId */ Nothing());
   return true;
 }

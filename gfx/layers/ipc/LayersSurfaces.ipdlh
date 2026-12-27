@@ -75,6 +75,7 @@ namespace layers {
   bool isOpaque;
   YUVColorSpace yUVColorSpace;
   TransferFunction transferFunction;
+  HDRMetadata? hdrMetadata;
   CompositeProcessFencesHolderId? fencesHolderId;
 };
 

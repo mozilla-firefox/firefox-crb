@@ -184,11 +184,11 @@ void write_uv_rect(
 
 #ifdef WR_FRAGMENT_SHADER
 
-// Gain for a value x relative to the 203 nits PQ reference white, assuming a
-// 1000 nits peak: `white` up to the reference white, then a quadratic Bezier
-// that maps the peak to `max_output`.
-highp float tone_map_curve(highp float x, highp float white, highp float max_output) {
-    const highp float peak = 1000.0 / 203.0;
+// Gain for a value x relative to the 203 nits PQ reference white: `white` up to
+// the reference white, then a quadratic Bezier that maps `peak` to `max_output`.
+highp float tone_map_curve(
+    highp float x, highp float peak, highp float white, highp float max_output
+) {
     if (x <= 1.0) {
         return white;
     }
@@ -205,27 +205,37 @@ highp float tone_map_curve(highp float x, highp float white, highp float max_out
     return (white + t * (by + t * ay)) / x;
 }
 
-// Gain that fits PQ video in an output with `headroom` stops above the reference
-// white. This is the default curve of Chromium (Skia's reference white tone
-// mapping operator), which interpolates between the gains for an SDR output, for
-// one with `mid_headroom` and for one showing the peak unchanged.
-highp float hdr_tone_map_gain(highp float x, highp float headroom) {
-    const highp float peak_headroom = 2.300448; // log2(1000 / 203)
-    const highp float mid_headroom = 1.415037; // log2(8 / 3)
+// Gain that fits PQ video peaking `peak_headroom` stops above the reference white
+// in an output with `headroom` stops. This is the default curve of Chromium
+// (Skia's reference white tone mapping operator), which interpolates between the
+// gains for an SDR output, for one with `mid_headroom` and for one showing the
+// peak unchanged.
+highp float hdr_tone_map_gain(
+    highp float x, highp float headroom, highp float peak_headroom
+) {
     if (headroom >= peak_headroom) {
         return 1.0;
     }
-    highp float mid_gain = tone_map_curve(x, 1.0, 8.0 / 3.0);
+    // Content below 1000 nits is compressed less.
+    highp float ratio = min(peak_headroom / 2.300448, 1.0); // log2(1000 / 203)
+    highp float mid_headroom = 1.415037 * ratio; // log2(8 / 3)
+    highp float peak = exp2(peak_headroom);
+    highp float mid_gain = tone_map_curve(x, peak, 1.0, exp2(mid_headroom));
     if (headroom >= mid_headroom) {
         return pow(mid_gain, (peak_headroom - headroom) / (peak_headroom - mid_headroom));
     }
-    highp float sdr_gain = tone_map_curve(x, 0.5, 1.0);
+    highp float sdr_gain = tone_map_curve(x, peak, 1.0 - 0.5 * ratio, 1.0);
     return sdr_gain * pow(mid_gain / sdr_gain, headroom / mid_headroom);
 }
 
 // Decode ST 2084 absolute luminance and convert linear Rec.2020 to linear
 // Rec.709 in linear units relative to `white_nits`, tone mapped to `headroom`.
-highp vec3 hdr10_to_linear(highp vec3 pq, highp float white_nits, highp float headroom) {
+highp vec3 hdr10_to_linear(
+    highp vec3 pq,
+    highp float white_nits,
+    highp float headroom,
+    highp float peak_headroom
+) {
     const float m1 = 2610.0 / 16384.0;
     const float m2 = 2523.0 / 32.0;
     const float c1 = 3424.0 / 4096.0;
@@ -240,7 +250,8 @@ highp vec3 hdr10_to_linear(highp vec3 pq, highp float white_nits, highp float he
     );
     // Scale all channels by the gain of the largest one to keep the hue.
     rec2020 = rec2020 * vec3(10000.0 / 203.0);
-    rec2020 = rec2020 * vec3(hdr_tone_map_gain(max(rec2020.r, max(rec2020.g, rec2020.b)), headroom));
+    highp float max_rgb = max(rec2020.r, max(rec2020.g, rec2020.b));
+    rec2020 = rec2020 * vec3(hdr_tone_map_gain(max_rgb, headroom, peak_headroom));
     return (rec2020_to_rec709 * rec2020) * vec3(203.0 / white_nits);
 }
 

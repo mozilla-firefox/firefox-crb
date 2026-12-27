@@ -136,6 +136,8 @@ pub struct YuvImage {
     pub color_space: YuvColorSpace,
     pub color_range: ColorRange,
     pub image_rendering: ImageRendering,
+    /// Peak luminance of HDR10 content, or zero if unknown.
+    pub hdr_peak_nits: u16,
 }
 
 pub type YuvImagePrimKey = PrimKey<YuvImage>;

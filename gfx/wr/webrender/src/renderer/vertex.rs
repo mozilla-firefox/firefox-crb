@@ -130,7 +130,7 @@ pub mod desc {
             VertexAttribute::f32x4("aUvRect1"),
             VertexAttribute::f32x4("aUvRect2"),
             VertexAttribute::f32x2("aFlip"),
-            VertexAttribute::f32("aHdrHeadroom"),
+            VertexAttribute::f32x2("aHdrHeadroom"),
             VertexAttribute::f32x4("aDeviceRoundedClipRect"),
             VertexAttribute::f32x4("aDeviceRoundedClipRadii"),
         ],

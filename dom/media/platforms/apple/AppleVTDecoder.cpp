@@ -681,6 +681,7 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
                          MacIOSurface::AllowAlpha::Yes);
     macSurface->SetYUVColorSpace(mColorSpace);
     macSurface->mColorPrimaries = mColorPrimaries;
+    macSurface->mHDRMetadata = mHDRMetadata;
 
     RefPtr<layers::Image> image = new layers::MacIOSurfaceImage(macSurface);
 
