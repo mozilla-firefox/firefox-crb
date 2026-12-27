@@ -137,6 +137,8 @@ pub struct WebRenderOptions {
     /// their picture-space coverage rect has remained stable for several frames.
     pub enable_yuv_overlay_stability: bool,
     pub hdr10_video_compositing: bool,
+    pub hdr10_video_tone_mapping: bool,
+    pub hdr10_video_extended_range: bool,
     /// Promote only the largest visible 8-bit YUV image to external compositing.
     /// Higher bit depths and RGB images retain their existing behavior.
     pub limit_sdr_yuv_external_composites: bool,
@@ -260,6 +262,8 @@ impl Default for WebRenderOptions {
             enable_dithering: false,
             enable_yuv_overlay_stability: false,
             hdr10_video_compositing: false,
+            hdr10_video_tone_mapping: false,
+            hdr10_video_extended_range: false,
             limit_sdr_yuv_external_composites: false,
             debug_flags: DebugFlags::empty(),
             max_recorded_profiles: 0,
@@ -585,7 +589,9 @@ pub fn create_webrender_instance(
     };
 
     let window_properties = super::layer_tree::window_properties(
-        &options.compositor_config, compositor_kind,
+        &options.compositor_config,
+        compositor_kind,
+        options.hdr10_video_extended_range,
     );
     let output_color = window_properties.output_color();
 
@@ -612,6 +618,8 @@ pub fn create_webrender_instance(
         enable_dithering: options.enable_dithering,
         enable_yuv_overlay_stability: options.enable_yuv_overlay_stability,
         hdr10_video_compositing: options.hdr10_video_compositing,
+        hdr10_video_tone_mapping: options.hdr10_video_tone_mapping,
+        hdr10_video_extended_range: options.hdr10_video_extended_range,
         supports_hdr10_video_overlay: window_properties.supports_hdr10_video_overlay,
         output_color,
     };
@@ -834,6 +842,7 @@ pub fn create_webrender_instance(
         compositor_config: options.compositor_config,
         scrgb_composite_texture: None,
         hdr10_video_compositing: options.hdr10_video_compositing,
+        hdr10_video_extended_range: options.hdr10_video_extended_range,
         output_color,
         layer_tree: LayerTree::new(),
         current_compositor_kind: compositor_kind,
