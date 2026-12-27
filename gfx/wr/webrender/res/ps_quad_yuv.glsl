@@ -4,6 +4,8 @@
 
 /// This shader renders YUV images in a color target.
 
+#define WR_HIGH_PRECISION_COLOR_SAMPLERS
+#define WR_QUAD_PATTERN_TRANSFORMS_COLOR
 #include ps_quad,yuv
 
 varying highp vec2 vUv_Y;
@@ -19,6 +21,8 @@ flat varying YUV_PRECISION vec3 vYcbcrBias;
 flat varying YUV_PRECISION mat3 vRgbFromDebiasedYcbcr;
 
 // YUV format. Packed in to vector to work around bug 1630356.
+// y is 0 unless the video is HDR10, then -1 to tone map it, or the SDR white in
+// 1/16 nits. Packed to stay within 16 varying vectors.
 flat varying mediump ivec2 vFormat;
 
 #ifdef SWGL_DRAW_SPAN
@@ -34,6 +38,8 @@ struct YuvQuadData {
     YUV_PRECISION mat3 rgb_from_debiased_ycbcr;
     int format;
     int rescale_factor;
+    int is_hdr10;
+    highp float sdr_white_nits;
 };
 
 // See YuvPattern::build in src/pattern/yuv.rs.
@@ -50,6 +56,8 @@ YuvQuadData fetch_yuv_quad_data(int address) {
     yuv.format = int(d[2].w);
     yuv.rgb_from_debiased_ycbcr = mat3(e[0].xyz, e[1].xyz, e[2].xyz);
     yuv.rescale_factor = int(e[0].w);
+    yuv.is_hdr10 = int(e[1].w);
+    yuv.sdr_white_nits = e[2].w;
 
     return yuv;
 }
@@ -64,7 +72,15 @@ void pattern_vertex(PrimitiveInfo info) {
     vYcbcrBias = yuv.ycbcr_bias;
     vRgbFromDebiasedYcbcr = yuv.rgb_from_debiased_ycbcr;
 
-    vFormat.x = yuv.format;
+    int hdr10 = 0;
+    if (yuv.is_hdr10 == 2) {
+        hdr10 = -1;
+    } else if (yuv.is_hdr10 == 1) {
+        // Older frame captures left this GPU buffer slot at zero.
+        highp float white_nits = yuv.sdr_white_nits > 0.0 ? yuv.sdr_white_nits : 80.0;
+        hdr10 = int(min(white_nits, 2000.0) * 16.0 + 0.5);
+    }
+    vFormat = ivec2(yuv.format, hdr10);
 
     // Normalized position within the primitive rect.
     RectWithEndpoint rect = info.pattern_rect;
@@ -105,6 +121,15 @@ vec4 pattern_fragment(vec4 color) {
         vUvBounds_V
     );
 
+    bool linear_output = uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR;
+    if (vFormat.y != 0) {
+        // The white is unused when tone mapping.
+        highp float white_nits = float(vFormat.y) / 16.0;
+        highp vec3 linear = hdr10_to_linear(yuv_color.rgb, white_nits, vFormat.y < 0);
+        yuv_color.rgb = linear_output ? linear : encode_extended_srgb(linear);
+    } else if (linear_output) {
+        yuv_color.rgb = decode_extended_srgb(yuv_color.rgb);
+    }
     return color * yuv_color;
 }
 

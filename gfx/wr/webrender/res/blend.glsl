@@ -144,6 +144,9 @@ vec4 ComponentTransfer(vec4 colora, vec4 vfuncs, highp int table_address) {
     highp int offset = 0;
     highp int k;
 
+    // Extended range input would index past the end of the lookup tables.
+    colora = clamp(colora, 0.0, 1.0);
+
     vec4 texel;
 
     // Dynamically indexing a vector is buggy on some platforms, so use a temporary array
