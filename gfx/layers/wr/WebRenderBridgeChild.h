@@ -74,8 +74,7 @@ class WebRenderBridgeChild final : public PWebRenderBridgeChild,
   // KnowsCompositor
   RefPtr<TextureForwarder> GetTextureForwarder() override;
   LayersIPCActor* GetLayersIPCActor() override;
-  void SyncWithCompositor(
-      const Maybe<uint64_t>& aWindowID = Nothing()) override;
+  void SyncWithCompositor(ImageContainer* aContainer = nullptr) override;
 
   void AddPipelineIdForCompositable(const wr::PipelineId& aPipelineId,
                                     const CompositableHandle& aHandle,

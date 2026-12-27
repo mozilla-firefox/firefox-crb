@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta name="timeout" content="long">
+<title>Reading back a placeholder canvas while a worker draws to it</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script id="myWorker" type="text/worker">
+self.onmessage = function(e) {
+    const ctx = e.data.getContext('2d');
+    function draw() {
+        ctx.fillStyle = '#0f0';
+        ctx.fillRect(0, 0, 100, 50);
+    }
+    draw();
+    setInterval(draw, 16);
+    requestAnimationFrame(() => requestAnimationFrame(() => self.postMessage('')));
+};
+</script>
+<script>
+function makeWorker(script) {
+    const blob = new Blob([script]);
+    return new Worker(URL.createObjectURL(blob));
+}
+
+for (let i = 1; i <= 4; i++) {
+    promise_test(async t => {
+        const placeholder = document.createElement('canvas');
+        placeholder.width = 100;
+        placeholder.height = 50;
+        document.body.append(placeholder);
+        const worker = makeWorker(document.getElementById('myWorker').textContent);
+        t.add_cleanup(() => { worker.terminate(); placeholder.remove(); });
+        const offscreen = placeholder.transferControlToOffscreen();
+        const drawing = new Promise(resolve => worker.onmessage = resolve);
+        worker.postMessage(offscreen, [offscreen]);
+        await drawing;
+
+        const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+        for (let frame = 0; frame < 60; frame++) {
+            await new Promise(requestAnimationFrame);
+            ctx.clearRect(0, 0, 100, 50);
+            ctx.drawImage(placeholder, 0, 0);
+            assert_array_equals(ctx.getImageData(50, 25, 1, 1).data, [0, 255, 0, 255], `frame ${frame}`);
+        }
+    }, `Test that a placeholder canvas can be read back repeatedly while a worker draws to it (${i})`);
+}
+</script>
