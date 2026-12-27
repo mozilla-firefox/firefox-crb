@@ -369,9 +369,10 @@ GMPInstallManager.prototype = {
       log.info("Failed to force addons: " + err);
     }
 
-    // Now let's check the addons that we are configured to override to go
-    // directly to the Chromium component update service.
-    await this.adjustForChromiumUpdateService(addons);
+    // Now let's check the addons that we are forced to update directly from the
+    // Chromium component update service, since it decides the version. For the
+    // others, installAddon asks the service for its preferred URL.
+    await this.adjustForChromiumUpdateService(addons, /* forcedOnly */ true);
 
     this._deferred.resolve({ addons });
     delete this._deferred;
@@ -387,8 +388,10 @@ GMPInstallManager.prototype = {
    *
    * @param addons
    *        Array of GMPAddon to potentially adjust.
+   * @param {boolean} forcedOnly
+   *        Only adjust forced addons, where the service decides the version.
    */
-  async adjustForChromiumUpdateService(addons) {
+  async adjustForChromiumUpdateService(addons, forcedOnly) {
     let log = getScopedLogger("GMPInstallManager.checkForAddons");
     for (let gmpAddon of addons) {
       try {
@@ -402,7 +405,7 @@ GMPInstallManager.prototype = {
           false,
           gmpAddon.id
         );
-        if (!allowed && !forced) {
+        if (!forced && (forcedOnly || !allowed)) {
           continue;
         }
 
@@ -507,12 +510,16 @@ GMPInstallManager.prototype = {
    *           type: A string to represent the type of error
    *                 downloaderr, verifyerr or previouserrorencountered
    */
-  installAddon(gmpAddon) {
+  async installAddon(gmpAddon) {
     if (this._deferred) {
       let log = getScopedLogger("GMPInstallManager.installAddon");
       log.error("previous error encountered");
       return Promise.reject({ type: "previouserrorencountered" });
     }
+    await this.adjustForChromiumUpdateService(
+      [gmpAddon],
+      /* forcedOnly */ false
+    );
     this.gmpDownloader = new GMPDownloader(gmpAddon);
     return this.gmpDownloader.start();
   },
