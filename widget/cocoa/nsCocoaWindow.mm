@@ -30,6 +30,7 @@
 #include "mozilla/layers/IAPZCTreeManager.h"
 #include "mozilla/layers/NativeLayerCA.h"
 #include "mozilla/layers/SurfacePool.h"
+#include "mozilla/webrender/WebRenderTypes.h"
 #include "mozilla/widget/CompositorWidget.h"
 #include "nsAppRunner.h"
 #include "nsAppShell.h"
@@ -1191,8 +1192,9 @@ void nsCocoaWindow::GetCompositorWidgetInitData(
   }
 
   auto deviceIntRect = GetClientBounds();
+  mIsScreenHDR = ComputeScreenHDR();
   *aInitData = mozilla::widget::CocoaCompositorWidgetInitData(
-      deviceIntRect.Size(), std::move(childEndpoint));
+      deviceIntRect.Size(), std::move(childEndpoint), bool(mIsScreenHDR));
 
   mNativeLayerRootRemoteMacParent = std::move(nativeLayerRemoteParent);
 }
@@ -5665,6 +5667,10 @@ void nsCocoaWindow::DestroyNativeWindow() {
   // We want to unhook the delegate here because we don't want events
   // sent to it after this object has been destroyed.
   mWindow.delegate = nil;
+  [NSNotificationCenter.defaultCenter
+      removeObserver:mDelegate
+                name:NSApplicationDidChangeScreenParametersNotification
+              object:nil];
 
   // Closing the window will also release it.
   MOZ_ASSERT(mWindow.releasedWhenClosed);
@@ -5934,6 +5940,11 @@ nsresult nsCocoaWindow::CreateNativeWindow(const NSRect& aRect,
   // setup our notification delegate. Note that setDelegate: does NOT retain.
   mDelegate = [[WindowDelegate alloc] initWithGeckoWindow:this];
   mWindow.delegate = mDelegate;
+  [NSNotificationCenter.defaultCenter
+      addObserver:mDelegate
+         selector:@selector(screenParametersDidChange:)
+             name:NSApplicationDidChangeScreenParametersNotification
+           object:nil];
 
   // Make sure that the content rect we gave has been honored.
   NSRect wantedFrame = [mWindow frameRectForChildViewRect:contentRect];
@@ -7737,6 +7748,31 @@ void nsCocoaWindow::BackingScaleFactorChanged() {
   }
 }
 
+bool nsCocoaWindow::ComputeScreenHDR() const {
+  if (!gfxPlatform::UseHDR()) {
+    return false;
+  }
+  if (StaticPrefs::gfx_color_management_hdr_force_enabled()) {
+    return true;
+  }
+  NSScreen* screen = mWindow.screen ?: NSScreen.mainScreen;
+  return screen && ScreenHelperCocoa::IsHDRScreen(screen);
+}
+
+void nsCocoaWindow::UpdateScreenHDR() {
+  bool isHDR = ComputeScreenHDR();
+  if (mIsScreenHDR.exchange(isHDR) == isHDR) {
+    return;
+  }
+
+  if (mCompositorWidgetDelegate) {
+    mCompositorWidgetDelegate->NotifyScreenHDRChanged(isHDR);
+  }
+  if (mCompositorBridgeChild) {
+    mCompositorBridgeChild->SendForcePresent(wr::RenderReasons::WIDGET);
+  }
+}
+
 int32_t nsCocoaWindow::RoundsWidgetCoordinatesTo() {
   if (BackingScaleFactor() == 2.0) {
     return 2;
@@ -8661,6 +8697,13 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
   // if the scale factor did in fact not change.
   mGeckoWindow->BackingScaleFactorChanged();
   mGeckoWindow->ReportMoveEvent();
+  mGeckoWindow->UpdateScreenHDR();
+}
+
+- (void)screenParametersDidChange:(NSNotification*)aNotification {
+  if (!mGeckoWindow) return;
+
+  mGeckoWindow->UpdateScreenHDR();
 }
 
 - (void)windowWillEnterFullScreen:(NSNotification*)notification {

@@ -49,6 +49,8 @@ class NativeLayerMacSurfaceHandler {
 
   gfx::IntSize Size() { return mSize; }
 
+  void SetExtendedRange() { mExtendedRange = true; }
+
   // Returns the "display rect", in content coordinates, of the current front
   // surface. This rect acts as an extra clip and prevents invalid content from
   // getting to the screen. The display rect starts out empty before the first
@@ -161,6 +163,7 @@ class NativeLayerMacSurfaceHandler {
   gfx::IntSize mSize;
   gfx::IntRect mDisplayRect;
   bool mSurfaceIsFlipped = false;
+  bool mExtendedRange = false;
 
 #ifdef NIGHTLY_BUILD
   // Track the consistency of our caller's API usage. Layers that are drawn

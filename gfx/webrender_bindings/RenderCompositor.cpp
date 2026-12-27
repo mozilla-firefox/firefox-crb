@@ -113,6 +113,13 @@ void wr_compositor_create_tile(void* aCompositor, wr::NativeSurfaceId aId,
   compositor->CreateTile(aId, aX, aY);
 }
 
+void wr_compositor_create_extended_range_tile(void* aCompositor,
+                                              wr::NativeSurfaceId aId,
+                                              int32_t aX, int32_t aY) {
+  RenderCompositor* compositor = static_cast<RenderCompositor*>(aCompositor);
+  compositor->CreateExtendedRangeTile(aId, aX, aY);
+}
+
 void wr_compositor_destroy_tile(void* aCompositor, wr::NativeSurfaceId aId,
                                 int32_t aX, int32_t aY) {
   RenderCompositor* compositor = static_cast<RenderCompositor*>(aCompositor);
