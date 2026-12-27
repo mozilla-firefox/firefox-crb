@@ -96,9 +96,7 @@ add_task(async function queryWaitsForEngineStore() {
 });
 
 // A query cancelled while it's held back must not be dispatched once the store
-// is ready. Only the held-back query is affected: a cancel says nothing about
-// the results of a query already running, which the view cancels for reasons of
-// its own.
+// is ready.
 add_task(async function cancelWhileWaitingForEngineStore() {
   let win = await BrowserTestUtils.openNewBrowserWindow();
   let { engineStore } = win.gURLBar.controller;

@@ -87,12 +87,12 @@ export class UrlbarChildController {
   #queryId = 0;
 
   /**
-   * Whether the query identified by `#queryId` was cancelled. Only meaningful
-   * while it's held back waiting for the engine store; a cancel can't be taken
-   * as a statement about in-flight results, since the view cancels for reasons
-   * of its own (freezing the list, closing on a stale query's completion).
+   * Whether the query identified by `#queryId` was cancelled without the parent
+   * having reported it yet. One still held back waiting for the engine store is
+   * then never dispatched, and results already on their way over the message
+   * path don't reach the listeners.
    */
-  #queryCancelled = false;
+  #cancelPending = false;
 
   /**
    * The content-side engagement-telemetry collector, created lazily on the
@@ -223,7 +223,7 @@ export class UrlbarChildController {
 
   /**
    * Hands a notification to the listeners, dropping the results and the end of
-   * a query they have moved on from.
+   * a query they have moved on from, and the results of one they cancelled.
    *
    * @param {string} notification
    *   The notification, one of `UrlbarShared.NOTIFICATIONS`.
@@ -245,6 +245,23 @@ export class UrlbarChildController {
       params[0].id < this.#queryId
     ) {
       return;
+    }
+    if (this.#cancelPending && params[0]?.id == this.#queryId) {
+      switch (notification) {
+        case UrlbarShared.NOTIFICATIONS.QUERY_FIRST_RESULT:
+        case UrlbarShared.NOTIFICATIONS.QUERY_RESULTS:
+          // These would reopen a view that closed.
+          return;
+        case UrlbarShared.NOTIFICATIONS.QUERY_CANCELLED:
+          this.#cancelPending = false;
+          break;
+        case UrlbarShared.NOTIFICATIONS.QUERY_FINISHED:
+          // The query finished before the cancel reached the parent, which then
+          // doesn't report it as cancelled. Do that here, or the view would
+          // take the dropped results to mean that there were none.
+          this.notify(UrlbarShared.NOTIFICATIONS.QUERY_CANCELLED, ...params);
+          break;
+      }
     }
     // When the first results arrive, pre-warm a connection to the heuristic
     // result.
@@ -288,7 +305,7 @@ export class UrlbarChildController {
    */
   startQuery(queryContext) {
     this.#queryId = queryContext.id;
-    this.#queryCancelled = false;
+    this.#cancelPending = false;
 
     if (this.engineStore.initialized || this.engineStore.failed) {
       return this.#dispatchQuery(queryContext);
@@ -301,7 +318,7 @@ export class UrlbarChildController {
     this.#input.eventBufferer.queryStarting(queryContext);
 
     return this.#engineStoreReady().then(() =>
-      this.#queryId == queryContext.id && !this.#queryCancelled
+      this.#queryId == queryContext.id && !this.#cancelPending
         ? this.#dispatchQuery(queryContext)
         : queryContext
     );
@@ -345,8 +362,7 @@ export class UrlbarChildController {
   }
 
   cancelQuery() {
-    // A query still waiting for the engine store must not be dispatched at all.
-    this.#queryCancelled = true;
+    this.#cancelPending = true;
     return this.#parentController.cancelQuery();
   }
 

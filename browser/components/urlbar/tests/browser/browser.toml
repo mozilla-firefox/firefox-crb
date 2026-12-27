@@ -39,6 +39,8 @@ support-files = [
   "searchSuggestionEngine.sjs",
 ]
 
+["browser_cancelledQueryNotifications.js"]
+
 ["browser_canonizeURL.js"]
 https_first_disabled = true
 support-files = [
