@@ -488,7 +488,10 @@ add_task(
     // should happen.
     try {
       let addons = structuredClone(defaultAddons);
-      await installManager.adjustForChromiumUpdateService(addons);
+      await installManager.adjustForChromiumUpdateService(
+        addons,
+        /* forcedOnly */ false
+      );
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
       Assert.equal(addons[0].version, "4.10.1000.0");
@@ -500,13 +503,31 @@ add_task(
 
     setPluginKey(GMPPrefs.KEY_PLUGIN_ALLOW_CHROMIUM_UPDATE, true);
 
+    // Allowed but not forced, should not contact the service if forcedOnly.
+    {
+      let addons = structuredClone(defaultAddons);
+      let myRequest = new mockRequest(200, "");
+      myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
+      await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ true
+        )
+      );
+      Assert.ok(!myRequest._url, "Should not contact the service");
+      Assert.equal(addons[0].URL, "http://default/path");
+    }
+
     // Different URL for same version, should prefer new URL.
     try {
       let addons = structuredClone(defaultAddons);
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ false
+        )
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1000.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 1);
@@ -524,7 +545,10 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path4.10.1000.0";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ false
+        )
       );
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
@@ -541,7 +565,10 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1100.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ false
+        )
       );
       Assert.equal(addons[0].URL, "http://default/path");
       Assert.equal(addons[0].mirrorURLs.length, 0);
@@ -562,7 +589,10 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1000.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ false
+        )
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1000.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 2);
@@ -583,7 +613,10 @@ add_task(
       let myRequest = new mockRequest(200, "");
       myRequest.responseURL = "http://new/path_4.10.1100.0/bin";
       await GMPInstallManagerTestUtils.overrideServiceRequest(myRequest, () =>
-        installManager.adjustForChromiumUpdateService(addons)
+        installManager.adjustForChromiumUpdateService(
+          addons,
+          /* forcedOnly */ true
+        )
       );
       Assert.equal(addons[0].URL, "http://new/path_4.10.1100.0/bin");
       Assert.equal(addons[0].mirrorURLs.length, 0);
