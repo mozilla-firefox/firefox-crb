@@ -168,6 +168,18 @@ static StaticMutex sImageBridgeSingletonLock MOZ_UNANNOTATED;
 static StaticRefPtr<ImageBridgeChild> sImageBridgeChildSingleton;
 static StaticRefPtr<nsIThread> sImageBridgeChildThread;
 
+static void EnsureImageBridgeChildThread() {
+  if (sImageBridgeChildThread) {
+    return;
+  }
+
+  nsCOMPtr<nsIThread> thread;
+  nsresult rv = NS_NewNamedThread("ImageBridgeChld", getter_AddRefs(thread));
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv),
+                     "Failed to start ImageBridgeChild thread!");
+  sImageBridgeChildThread = thread.forget();
+}
+
 // dispatched function
 void ImageBridgeChild::ShutdownStep1(SynchronousTask* aTask) {
   AutoCompleteTask complete(aTask);
@@ -227,8 +239,9 @@ void ImageBridgeChild::CreateImageClientSync(SynchronousTask* aTask,
   *result = CreateImageClientNow(aType, aImageContainer);
 }
 
-ImageBridgeChild::ImageBridgeChild(uint32_t aNamespace)
-    : mNamespace(aNamespace),
+ImageBridgeChild::ImageBridgeChild(uint32_t aNamespace, uint64_t aProcessToken)
+    : mProcessToken(aProcessToken),
+      mNamespace(aNamespace),
       mCanSend(false),
       mDestroyed(false),
       mFwdTransactionCounter(this),
@@ -479,13 +492,7 @@ bool ImageBridgeChild::InitForContent(Endpoint<PImageBridgeChild>&& aEndpoint,
 
   gfxPlatform::GetPlatform();
 
-  if (!sImageBridgeChildThread) {
-    nsCOMPtr<nsIThread> thread;
-    nsresult rv = NS_NewNamedThread("ImageBridgeChld", getter_AddRefs(thread));
-    MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv),
-                       "Failed to start ImageBridgeChild thread!");
-    sImageBridgeChildThread = thread.forget();
-  }
+  EnsureImageBridgeChildThread();
 
   RefPtr<ImageBridgeChild> child = new ImageBridgeChild(aNamespace);
 
@@ -549,6 +556,13 @@ void ImageBridgeChild::ShutDown() {
 }
 
 /* static */
+bool ImageBridgeChild::IsInitialized(uint64_t aProcessToken) {
+  MOZ_RELEASE_ASSERT(NS_IsMainThread());
+  RefPtr<ImageBridgeChild> child = GetSingleton();
+  return child && child->mProcessToken == aProcessToken;
+}
+
+/* static */
 void ImageBridgeChild::ShutdownSingleton() {
   MOZ_RELEASE_ASSERT(NS_IsMainThread());
 
@@ -584,19 +598,15 @@ void ImageBridgeChild::WillShutdown() {
   }
 }
 
-void ImageBridgeChild::InitSameProcess(uint32_t aNamespace) {
+void ImageBridgeChild::InitSameProcess(uint32_t aNamespace,
+                                       uint64_t aProcessToken) {
   NS_ASSERTION(NS_IsMainThread(), "Should be on the main Thread!");
 
-  MOZ_RELEASE_ASSERT(!sImageBridgeChildSingleton);
-  MOZ_RELEASE_ASSERT(!sImageBridgeChildThread);
+  ShutdownSingleton();
+  EnsureImageBridgeChildThread();
 
-  nsCOMPtr<nsIThread> thread;
-  nsresult rv = NS_NewNamedThread("ImageBridgeChld", getter_AddRefs(thread));
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv),
-                     "Failed to start ImageBridgeChild thread!");
-  sImageBridgeChildThread = thread.forget();
-
-  RefPtr<ImageBridgeChild> child = new ImageBridgeChild(aNamespace);
+  RefPtr<ImageBridgeChild> child =
+      new ImageBridgeChild(aNamespace, aProcessToken);
   RefPtr<ImageBridgeParent> parent =
       ImageBridgeParent::CreateSameProcess(aNamespace);
 
@@ -614,18 +624,14 @@ void ImageBridgeChild::InitSameProcess(uint32_t aNamespace) {
 
 /* static */
 void ImageBridgeChild::InitWithGPUProcess(
-    Endpoint<PImageBridgeChild>&& aEndpoint, uint32_t aNamespace) {
+    Endpoint<PImageBridgeChild>&& aEndpoint, uint32_t aNamespace,
+    uint64_t aProcessToken) {
   MOZ_RELEASE_ASSERT(NS_IsMainThread());
-  MOZ_RELEASE_ASSERT(!sImageBridgeChildSingleton);
-  MOZ_RELEASE_ASSERT(!sImageBridgeChildThread);
+  ShutdownSingleton();
+  EnsureImageBridgeChildThread();
 
-  nsCOMPtr<nsIThread> thread;
-  nsresult rv = NS_NewNamedThread("ImageBridgeChld", getter_AddRefs(thread));
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv),
-                     "Failed to start ImageBridgeChild thread!");
-  sImageBridgeChildThread = thread.forget();
-
-  RefPtr<ImageBridgeChild> child = new ImageBridgeChild(aNamespace);
+  RefPtr<ImageBridgeChild> child =
+      new ImageBridgeChild(aNamespace, aProcessToken);
 
   child->GetThread()->Dispatch(NS_NewRunnableFunction(
       "layers::ImageBridgeChild::Bind",
