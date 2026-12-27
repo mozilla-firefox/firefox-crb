@@ -8,6 +8,7 @@
 #include "mozilla/layers/CompositableClient.h"
 #include "mozilla/layers/CompositorBridgeChild.h"
 #include "mozilla/layers/CompositorManagerChild.h"
+#include "mozilla/layers/ImageBridgeChild.h"
 #include "mozilla/layers/ImageDataSerializer.h"
 #include "mozilla/layers/IpcResourceUpdateQueue.h"
 #include "mozilla/layers/PTextureChild.h"
@@ -370,7 +371,11 @@ void WebRenderBridgeChild::SyncWithCompositor(ImageContainer* aContainer) {
   if (!IPCOpen()) {
     return;
   }
-  SendSyncWithCompositor();
+
+  RefPtr<ImageBridgeChild> imageBridge = ImageBridgeChild::GetSingleton();
+  if (imageBridge && SendSyncWithCompositor()) {
+    imageBridge->SyncWithCompositor(Nothing());
+  }
 }
 
 void WebRenderBridgeChild::Connect(CompositableClient* aCompositable,
