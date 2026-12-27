@@ -188,7 +188,8 @@ impl Compositor for WrCompositor {
         size: webrender::api::units::DeviceIntSize,
         is_opaque: bool,
         _needs_sync_commit: bool,
-    ) {
+        _use_scrgb: bool,
+    ) -> webrender::SwapchainSurfaceCreationResult {
         let mut layer = WrLayer::empty();
 
         layer.width = size.width;
@@ -247,6 +248,7 @@ impl Compositor for WrCompositor {
         layer.surface = surface;
 
         self.layers.insert(id, layer);
+        webrender::SwapchainSurfaceCreationResult::Sdr
     }
 
     fn resize_swapchain(&mut self, _id: NativeSurfaceId, _size: webrender::api::units::DeviceIntSize) {
@@ -323,6 +325,7 @@ impl Compositor for WrCompositor {
         WindowProperties {
             is_opaque: true,
             enable_screenshot: false,
+            ..Default::default()
         }
     }
 }

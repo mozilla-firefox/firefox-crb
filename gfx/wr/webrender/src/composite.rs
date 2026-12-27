@@ -114,6 +114,7 @@ pub enum CompositeTileSurface {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum CompositeSurfaceFormat {
     Rgba,
+    ScrgbResolve,
     Yuv,
 }
 
@@ -198,6 +199,7 @@ pub enum ExternalSurfaceDependency {
         color_space: YuvRangedColorSpace,
         format: YuvFormat,
         channel_bit_depth: u32,
+        is_hdr10: bool,
     },
     Rgb {
         image_dependency: ImageDependency,
@@ -294,6 +296,8 @@ pub enum ResolvedExternalSurfaceColorData {
         color_space: YuvRangedColorSpace,
         format: YuvFormat,
         channel_bit_depth: u32,
+        #[cfg_attr(feature = "replay", serde(default))]
+        is_hdr10: bool,
         // Exempts DRM video from the SDR YUV external-composite limit.
         is_drm_source: bool,
     },
@@ -415,6 +419,15 @@ impl Default for CompositorKind {
             max_partial_present_rects: 0,
         }
     }
+}
+
+/// The outcome of creating a surface for the Layer compositor.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwapchainSurfaceCreationResult {
+    Failed,
+    Sdr,
+    ScRgb,
 }
 
 /// The kind of swapchains a Layer compositor provides.
@@ -725,6 +738,16 @@ pub struct CompositeState {
     pub clips: FrameVec<CompositorClip>,
     /// Set to true when any tile is rasterized (has is_valid = false)
     pub did_rasterize_any_tile: bool,
+    /// Whether the picture cache tiles use SDR-white-relative linear RGB.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub linear_hdr: bool,
+    /// Whether this frame draws visible PQ video into WebRender content.
+    /// Old captures leave this unset and use the renderer's HDR setting.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub has_hdr_content: Option<bool>,
+    /// Output color used to build the extended-color content in this frame.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub output_color: OutputColor,
 }
 
 impl CompositeState {
@@ -735,6 +758,7 @@ impl CompositeState {
         max_depth_ids: i32,
         dirty_rects_are_valid: bool,
         low_quality_pinch_zoom: bool,
+        output_color: OutputColor,
         memory: &FrameMemory,
     ) -> Self {
         // Since CompositorClipIndex is NonZeroUSize, we need to
@@ -758,6 +782,9 @@ impl CompositeState {
             low_quality_pinch_zoom,
             clips,
             did_rasterize_any_tile: false,
+            output_color,
+            linear_hdr: false,
+            has_hdr_content: Some(false),
         }
     }
 
@@ -1275,7 +1302,7 @@ impl CompositeState {
         });
 
         match external_surface.dependency {
-            ExternalSurfaceDependency::Yuv{ color_space, format, channel_bit_depth, .. } => {
+            ExternalSurfaceDependency::Yuv { color_space, format, channel_bit_depth, is_hdr10, .. } => {
                 let is_drm_source = image_dependencies.iter().take(required_plane_count).any(|dep| {
                     resource_cache.get_image_properties(dep.key)
                         .map_or(false, |properties| properties.descriptor.is_drm_source())
@@ -1288,8 +1315,9 @@ impl CompositeState {
                         color_space,
                         format,
                         channel_bit_depth,
+                        is_hdr10,
                         is_drm_source,
-                        },
+                    },
                     image_buffer_kind,
                     update_params,
                     external_image_id: external_surface.external_image_id,
@@ -1444,11 +1472,48 @@ pub struct NativeSurfaceInfo {
     pub handle: NativeSurfaceHandle,
 }
 
+pub(crate) const SCRGB_WHITE_NITS: f32 = 80.0;
+
+fn default_sdr_white_nits() -> f32 {
+    SCRGB_WHITE_NITS
+}
+
+/// The output that HDR10 video drawn by WebRender is converted for.
+#[derive(Debug, Copy, Clone, PartialEq)]
+#[cfg_attr(feature = "capture", derive(Serialize))]
+#[cfg_attr(feature = "replay", derive(Deserialize))]
+pub struct OutputColor {
+    pub sdr_white_nits: f32,
+    pub tone_map_hdr: bool,
+}
+
+impl Default for OutputColor {
+    fn default() -> Self {
+        OutputColor {
+            sdr_white_nits: default_sdr_white_nits(),
+            tone_map_hdr: false,
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct WindowProperties {
     pub is_opaque: bool,
     pub enable_screenshot: bool,
+    pub supports_hdr_output: bool,
+    pub supports_fp16_compositing: bool,
+    pub supports_hdr10_video_overlay: bool,
+    pub sdr_white_nits: f32,
+}
+
+impl WindowProperties {
+    pub fn output_color(&self) -> OutputColor {
+        OutputColor {
+            sdr_white_nits: self.sdr_white_nits,
+            tone_map_hdr: !self.supports_hdr_output,
+        }
+    }
 }
 
 impl Default for WindowProperties {
@@ -1456,6 +1521,10 @@ impl Default for WindowProperties {
         WindowProperties {
             is_opaque: true,
             enable_screenshot: true,
+            supports_hdr_output: false,
+            supports_fp16_compositing: false,
+            supports_hdr10_video_overlay: false,
+            sdr_white_nits: default_sdr_white_nits(),
         }
     }
 }
@@ -1675,14 +1744,16 @@ pub trait Compositor {
     fn get_window_visibility(&self) -> WindowVisibility;
 
     /// Create a swapchain surface that WebRender composites into between
-    /// bind_swapchain and present_swapchain.
+    /// bind_swapchain and present_swapchain. On failure, the compositor
+    /// leaves the surface ID unregistered.
     fn create_swapchain_surface(
         &mut self,
         _id: NativeSurfaceId,
         _size: DeviceIntSize,
         _is_opaque: bool,
         _needs_sync_commit: bool,
-    ) {
+        _use_scrgb: bool,
+    ) -> SwapchainSurfaceCreationResult {
         unimplemented!("create_swapchain_surface");
     }
 
@@ -1738,6 +1809,9 @@ pub struct CompositorInputLayer {
 #[derive(Debug)]
 pub struct CompositorInputConfig<'a> {
     pub enable_screenshot: bool,
+    /// Request scRGB for Content layers. External and debug layers use their own formats.
+    pub use_scrgb: bool,
+    pub retain_content_on_resize: bool,
     /// Layers are indexed front to back; surfaces are added to the visual tree
     /// back to front.
     pub layers: &'a [CompositorInputLayer],

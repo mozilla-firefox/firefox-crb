@@ -17,7 +17,10 @@ use crate::command_buffer::{CommandBufferIndex, PrimitiveCommand, QuadFlags};
 use crate::frame_builder::FrameBuildingState;
 use crate::gpu_types::{PrimitiveInstanceData, QuadHeader, QuadInstance, QuadPrimitive, QuadRoundedClip, QuadSegment, ZBufferId};
 use crate::internal_types::TextureSource;
-use crate::pattern::{Pattern, PatternBuilder, PatternBuilderState, PatternKind, PatternShaderInput, TEXTURED_SHADER_MODE_COLOR};
+use crate::pattern::{
+    Pattern, PatternBuilder, PatternBuilderState, PatternKind, PatternShaderInput,
+    TEXTURED_SHADER_MODE_COLOR, TEXTURED_SHADER_MODE_LINEAR_TEXTURE, TEXTURED_SHADER_MODE_TEXTURE,
+};
 use crate::prim_store::{NinePatchDescriptor, PrimitiveScratchBuffer};
 use crate::quad_clip::{QuadClip, QuadClipShape, QuadClipStack, QuadMaskTile};
 use crate::render_task::{RenderTask, RenderTaskAddress, RenderTaskKind};
@@ -290,13 +293,24 @@ pub fn prepare_quad(
     frame_state: &mut FrameBuildingState,
     scratch: &mut PrimitiveScratchBuffer,
 ) {
-    let pattern = pattern_builder.build(
+    let mut pattern = pattern_builder.build(
         &desc.pattern_rect,
         &mut PatternBuilderState {
             frame_gpu_data: frame_state.frame_gpu_data,
             transforms: frame_state.transforms,
         },
     );
+
+    if pattern.kind == PatternKind::ColorOrTexture &&
+        pattern.shader_input.0 == TEXTURED_SHADER_MODE_TEXTURE
+    {
+        let task_id = pattern.texture_input.task_id();
+        if task_id != RenderTaskId::INVALID &&
+            frame_state.rg_builder.get_task(task_id).kind.stores_linear_color()
+        {
+            pattern.shader_input.0 = TEXTURED_SHADER_MODE_LINEAR_TEXTURE;
+        }
+    }
 
     let rounded_clip_zero_radius_only = frame_state.quad_rounded_clip_zero_radius_only;
     let strategy = match cache_key {

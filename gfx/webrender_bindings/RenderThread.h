@@ -245,6 +245,13 @@ class RenderThread final {
 
   void HandleRenderTextureOps();
 
+  // Returns Nothing if the external image no longer exists, otherwise whether
+  // this call recorded the first HDR10 overlay failure for that texture.
+  Maybe<bool> MarkHDR10OverlayFailure(
+      const wr::ExternalImageId& aExternalImageId);
+  bool HasHDR10OverlayFailure(const wr::ExternalImageId& aExternalImageId);
+  void ScheduleHDR10OverlayFallback();
+
   /// Can be called from any thread.
   RefPtr<RenderTextureHostUsageInfo> GetOrMergeUsageInfo(
       const wr::ExternalImageId& aExternalImageId,
