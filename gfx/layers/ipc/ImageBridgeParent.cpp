@@ -21,6 +21,7 @@
 #include "mozilla/layers/BufferTexture.h"
 #include "mozilla/layers/CompositableTransactionParent.h"
 #include "mozilla/layers/Compositor.h"
+#include "mozilla/layers/CompositorManagerParent.h"
 #include "mozilla/layers/LayerTreeLog.h"
 #include "mozilla/layers/LayersMessages.h"  // for EditReply
 #include "mozilla/layers/PImageBridgeParent.h"
@@ -152,6 +153,8 @@ void ImageBridgeParent::ActorDestroy(ActorDestroyReason aWhy) {
 
   mWindowSync = nullptr;
   mWindowSyncWaiter.RejectIfExists(NS_ERROR_ABORT, __func__);
+  mCompositorManager = nullptr;
+  mPendingCanvasManagers.Clear();
   if (mRemoteTextureTxnScheduler) {
     mRemoteTextureTxnScheduler = nullptr;
   }
@@ -321,6 +324,28 @@ void ImageBridgeParent::SetWindowSync(
     mWindowSync = std::move(aPromise);
   } else {
     aPromise->ChainTo(mWindowSyncWaiter.Steal(), __func__);
+  }
+}
+
+mozilla::ipc::IPCResult ImageBridgeParent::RecvInitCanvasManager(
+    Endpoint<PCanvasManagerParent>&& aEndpoint) {
+  if (!mCompositorManager) {
+    mPendingCanvasManagers.AppendElement(std::move(aEndpoint));
+    return IPC_OK();
+  }
+
+  if (mCompositorManager->CanSend()) {
+    return mCompositorManager->RecvInitCanvasManager(std::move(aEndpoint));
+  }
+  return IPC_OK();
+}
+
+void ImageBridgeParent::SetCompositorManager(
+    CompositorManagerParent* aManager) {
+  MOZ_ASSERT(CompositorThreadHolder::IsInCompositorThread());
+  mCompositorManager = aManager;
+  for (auto& endpoint : std::exchange(mPendingCanvasManagers, {})) {
+    RecvInitCanvasManager(std::move(endpoint));
   }
 }
 

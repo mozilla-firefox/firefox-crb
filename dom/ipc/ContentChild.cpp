@@ -1673,7 +1673,12 @@ mozilla::ipc::IPCResult ContentChild::RecvReinitRendering(
 
   nsTArray<RefPtr<BrowserChild>> tabs = BrowserChild::GetAll();
 
-  // Re-establish singleton bridges to the compositor.
+  // Re-establish singleton bridges to the compositor. CompositorManagerChild
+  // restores the canvases, which needs ImageBridgeChild on DOM workers.
+  if (!ImageBridgeChild::ReinitForContent(std::move(aImageBridge),
+                                          imageBridgeNamespace)) {
+    return GetResultForRenderingInitFailure(aImageBridge.OtherChildID());
+  }
   if (!CompositorManagerChild::Init(std::move(aCompositor),
                                     compositorManagerNamespace)) {
     return GetResultForRenderingInitFailure(aCompositor.OtherChildID());
@@ -1681,10 +1686,6 @@ mozilla::ipc::IPCResult ContentChild::RecvReinitRendering(
   if (!CompositorManagerChild::CreateContentCompositorBridge(
           compositorBridgeNamespace)) {
     return GetResultForRenderingInitFailure(aCompositor.OtherChildID());
-  }
-  if (!ImageBridgeChild::ReinitForContent(std::move(aImageBridge),
-                                          imageBridgeNamespace)) {
-    return GetResultForRenderingInitFailure(aImageBridge.OtherChildID());
   }
   if (!gfx::VRManagerChild::InitForContent(std::move(aVRBridge),
                                            vrManagerNamespace)) {

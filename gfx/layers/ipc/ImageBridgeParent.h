@@ -24,6 +24,7 @@ class Shmem;
 
 namespace layers {
 
+class CompositorManagerParent;
 struct ImageCompositeNotificationInfo;
 class RemoteTextureTxnScheduler;
 
@@ -89,6 +90,8 @@ class ImageBridgeParent final : public PImageBridgeParent,
   mozilla::ipc::IPCResult RecvSyncWithCompositor(
       const Maybe<CompositableHandle>& aHandle,
       SyncWithCompositorResolver&& aResolve);
+  mozilla::ipc::IPCResult RecvInitCanvasManager(
+      Endpoint<PCanvasManagerParent>&& aEndpoint);
 
   PMediaSystemResourceManagerParent* AllocPMediaSystemResourceManagerParent();
   bool DeallocPMediaSystemResourceManagerParent(
@@ -114,6 +117,9 @@ class ImageBridgeParent final : public PImageBridgeParent,
   // Provides the result for the SyncWithCompositor request which has no
   // compositable. The caller only waits for one at a time.
   void SetWindowSync(RefPtr<GenericNonExclusivePromise>&& aPromise);
+
+  // Called once the CompositorManagerParent for the same process is bound.
+  void SetCompositorManager(CompositorManagerParent* aManager);
 
   static bool NotifyImageComposites(
       nsTArray<ImageCompositeNotificationInfo>& aNotifications);
@@ -150,6 +156,11 @@ class ImageBridgeParent final : public PImageBridgeParent,
   RefPtr<CompositorThreadHolder> mCompositorThreadHolder;
 
   RefPtr<RemoteTextureTxnScheduler> mRemoteTextureTxnScheduler;
+
+  RefPtr<CompositorManagerParent> mCompositorManager;
+
+  // Requests received before we have mCompositorManager.
+  nsTArray<Endpoint<PCanvasManagerParent>> mPendingCanvasManagers;
 
   // PWebRenderBridge starts a window sync, but we are what replies once it has
   // completed. The two requests may be received in either order, so at most one
