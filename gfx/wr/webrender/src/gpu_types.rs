@@ -262,6 +262,9 @@ pub struct CompositeInstance {
     // Whether to flip the x and y axis respectively, where 0.0 is no-flip and 1.0 is flip.
     flip: (f32, f32),
 
+    // Headroom to tone map HDR10 YUV to
+    hdr_headroom: f32,
+
     // Optional rounded rect clip to apply during compositing
     rounded_clip_rect: DeviceRect,
     rounded_clip_radii: [f32; 4],
@@ -289,6 +292,7 @@ impl CompositeInstance {
             yuv_channel_bit_depth: 0.0,
             uv_rects: [uv, uv, uv],
             flip: (flip.0.into(), flip.1.into()),
+            hdr_headroom: 0.0,
             rounded_clip_rect,
             rounded_clip_radii,
         }
@@ -325,6 +329,7 @@ impl CompositeInstance {
             yuv_channel_bit_depth: 0.0,
             uv_rects: [uv_rect, uv_rect, uv_rect],
             flip: (flip.0.into(), flip.1.into()),
+            hdr_headroom: 0.0,
             rounded_clip_rect,
             rounded_clip_radii,
         }
@@ -336,7 +341,7 @@ impl CompositeInstance {
         yuv_color_space: YuvRangedColorSpace,
         yuv_format: YuvFormat,
         yuv_channel_bit_depth: u32,
-        hdr_white_nits: f32,
+        (hdr_white_nits, hdr_headroom): (f32, f32),
         uv_rects: [TexelRect; 3],
         flip: (bool, bool),
         clip: Option<&CompositorClip>,
@@ -350,6 +355,7 @@ impl CompositeInstance {
             color: PremultipliedColorF::WHITE,
             // YUV instances use this slot for the PQ decode reference white.
             scrgb_scale: hdr_white_nits,
+            hdr_headroom,
             color_space_or_uv_type: pack_as_float(yuv_color_space as u32),
             yuv_format: pack_as_float(yuv_format as u32),
             yuv_channel_bit_depth: pack_as_float(yuv_channel_bit_depth),
