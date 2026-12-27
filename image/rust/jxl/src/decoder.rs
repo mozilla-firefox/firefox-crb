@@ -30,6 +30,7 @@ pub struct BasicInfo {
     pub alpha_premultiplied: bool,
     pub is_animated: bool,
     pub num_loops: u32,
+    pub uses_original_profile: bool,
 }
 
 #[derive(Debug)]
@@ -250,6 +251,7 @@ impl JxlApiDecoder {
             alpha_premultiplied: alpha_channel.is_some_and(|ec| ec.alpha_associated),
             is_animated,
             num_loops,
+            uses_original_profile: basic_info.uses_original_profile,
         })
     }
 
