@@ -212,6 +212,8 @@ pub enum ImageFormat {
     RGBAI32 = 7,
     /// Four channels, byte storage.
     RGBA8 = 8,
+    /// Four channels, IEEE half-float storage.
+    RGBAF16 = 9,
 }
 
 impl ImageFormat {
@@ -222,6 +224,7 @@ impl ImageFormat {
             ImageFormat::R16 => 2,
             ImageFormat::BGRA8 => 4,
             ImageFormat::RGBAF32 => 16,
+            ImageFormat::RGBAF16 => 8,
             ImageFormat::RG8 => 2,
             ImageFormat::RG16 => 4,
             ImageFormat::RGBAI32 => 16,
