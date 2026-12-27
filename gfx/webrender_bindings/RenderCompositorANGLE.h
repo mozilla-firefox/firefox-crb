@@ -9,6 +9,7 @@
 
 #include "GLTypes.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/webrender/RenderCompositor.h"
 #include "mozilla/webrender/RenderThread.h"
 
@@ -87,6 +88,8 @@ class RenderCompositorANGLE final : public RenderCompositor {
   // Interface for wr::Compositor
   void CompositorBeginFrame() override;
   void CompositorEndFrame() override;
+  bool TakeVideoOverlayFallbackRequest() override;
+  bool TakeDCompFrameRetryRequest() override;
   void BindSwapChain(wr::NativeSurfaceId aId,
                      const wr::DeviceIntRect* aDirtyRects,
                      size_t aNumDirtyRects) override;
@@ -97,11 +100,12 @@ class RenderCompositorANGLE final : public RenderCompositor {
   void DestroySurface(NativeSurfaceId aId) override;
   void AttachExternalImage(wr::NativeSurfaceId aId,
                            wr::ExternalImageId aExternalImage) override;
-  void CreateSwapChainSurface(wr::NativeSurfaceId aId, wr::DeviceIntSize aSize,
-                              bool aIsOpaque,
-                              bool aNeedsSyncDcompCommit) override;
+  wr::SwapchainSurfaceCreationResult CreateSwapChainSurface(
+      wr::NativeSurfaceId aId, wr::DeviceIntSize aSize, bool aIsOpaque,
+      bool aNeedsSyncDcompCommit, bool aUseScRGB) override;
   void ResizeSwapChainSurface(wr::NativeSurfaceId aId,
                               wr::DeviceIntSize aSize) override;
+  WebRenderError GetRenderError() override;
   void AddSurface(wr::NativeSurfaceId aId,
                   const wr::CompositorSurfaceTransform& aTransform,
                   wr::DeviceIntRect aClipRect,
@@ -142,6 +146,7 @@ class RenderCompositorANGLE final : public RenderCompositor {
   void ReleaseNativeCompositorResources();
   HWND GetCompositorHwnd();
   bool ShouldUseAlpha() const;
+  float GetSdrWhiteNits(HMONITOR aMonitor);
 
   RefPtr<IDXGIDevice> DXGIDevice();
   RefPtr<IDXGIFactory> DXGIFactory();
@@ -159,6 +164,9 @@ class RenderCompositorANGLE final : public RenderCompositor {
   RefPtr<IDXGISwapChain1> mSwapChain1;
 
   UniquePtr<DCLayerTree> mDCLayerTree;
+  HMONITOR mSdrWhiteMonitor = nullptr;
+  TimeStamp mSdrWhiteQueryTime;
+  float mSdrWhiteNits = 80.0f;
 
   std::queue<std::pair<RenderedFrameId, RefPtr<ID3D11Query>>>
       mWaitForPresentQueries;
@@ -171,6 +179,7 @@ class RenderCompositorANGLE final : public RenderCompositor {
   bool mFirstPresent = true;
   // Wether we're currently using alpha.
   bool mSwapChainUsingAlpha = false;
+  bool mSwapChainSurfaceCreationFailed = false;
   RefPtr<layers::FenceD3D11> mFence;
 };
 

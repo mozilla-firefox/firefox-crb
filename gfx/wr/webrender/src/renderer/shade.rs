@@ -1403,6 +1403,7 @@ pub struct CompositorShaders {
     // A faster set of rgba composite shaders that do not support UV clamping
     // or color modulation.
     rgba_fast_path: Vec<Option<ShaderHandle>>,
+    scrgb_resolve: ShaderHandle,
     // The same set of composite shaders but with WR_FEATURE_YUV added.
     yuv_clip: Vec<Option<ShaderHandle>>,
     yuv_fast: Vec<Option<ShaderHandle>>,
@@ -1500,7 +1501,15 @@ impl CompositorShaders {
             fast_path_features.clear();
         }
 
+        let scrgb_resolve = loader.create_shader(
+            ShaderKind::Composite,
+            "composite",
+            &["FAST_PATH", "SCRGB_RESOLVE", "TEXTURE_2D"],
+            &shader_list,
+        )?;
+
         Ok(CompositorShaders {
+            scrgb_resolve,
             rgba,
             rgba_fast_path,
             yuv_clip,
@@ -1515,6 +1524,7 @@ impl CompositorShaders {
         features: CompositeFeatures,
     ) -> ShaderHandle {
         match format {
+            CompositeSurfaceFormat::ScrgbResolve => self.scrgb_resolve,
             CompositeSurfaceFormat::Rgba => {
                 if features.contains(CompositeFeatures::NO_UV_CLAMP)
                     && features.contains(CompositeFeatures::NO_COLOR_MODULATION)
