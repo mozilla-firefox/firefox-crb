@@ -3674,6 +3674,9 @@ pref("browser.pageextractor.idleCallbackTimeoutMs", 2000);
 // after loading.
 pref("browser.pageextractor.hiddenSettledMs", 2000);
 
+pref("browser.pageextractor.readerMinMainLength", 500);
+pref("browser.pageextractor.readerMinMainPercent", 10);
+
 // When a user cancels this number of authentication dialogs coming from
 // a single web page in a row, all following authentication dialogs will
 // be blocked (automatically canceled) for that page. The counter resets

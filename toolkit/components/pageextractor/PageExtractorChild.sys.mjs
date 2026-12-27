@@ -59,7 +59,64 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.pageextractor.hiddenSettledMs",
     default: 2000,
   },
+  /**
+   * How many characters, without spaces, a main element needs to be compared
+   * with what reader mode keeps. A shorter one can be a title or a placeholder.
+   */
+  readerMinMainLength: {
+    pref: "browser.pageextractor.readerMinMainLength",
+  },
+  /**
+   * How much of a page's main element reader mode has to keep, in percent of
+   * its text, for its result to be used.
+   */
+  readerMinMainPercent: {
+    pref: "browser.pageextractor.readerMinMainPercent",
+  },
 });
+
+/**
+ * Finds the page's main element when reader mode left it out, for example when
+ * it kept a cookie notice or a sign-up form instead.
+ *
+ * @param {Document} document
+ * @param {HTMLElement} readerBody - What reader mode kept.
+ * @returns {HTMLElement | null} Null when reader mode's result can be used.
+ */
+function findLeftOutMain(document, readerBody) {
+  const removeSpaces = text => text.replace(/\s+/g, "");
+  let leftOut = null;
+  for (const main of document.querySelectorAll("main, [role=main]")) {
+    // Not an HTML element when it has no innerText.
+    const visibleText = removeSpaces(main.innerText ?? "");
+    if (
+      visibleText.length < lazy.readerMinMainLength ||
+      !main.checkVisibility()
+    ) {
+      continue;
+    }
+    // Reader mode can also keep text that the page has collapsed.
+    const allText = removeSpaces(main.textContent);
+    let missing = (visibleText.length * lazy.readerMinMainPercent) / 100;
+    const counted = new Set();
+    const walker = readerBody.ownerDocument.createTreeWalker(
+      readerBody,
+      NodeFilter.SHOW_TEXT
+    );
+    while (missing > 0 && walker.nextNode()) {
+      const text = removeSpaces(walker.currentNode.nodeValue);
+      if (!counted.has(text) && allText.includes(text)) {
+        counted.add(text);
+        missing -= text.length;
+      }
+    }
+    if (missing <= 0) {
+      return null;
+    }
+    leftOut ??= main;
+  }
+  return leftOut;
+}
 
 /**
  * Extract a variety of content from pages for use in a smart window.
@@ -616,19 +673,25 @@ export class PageExtractorChild extends JSWindowActorChild {
               }
             );
             if (readerModeDocument) {
-              strategy = "reader";
-              event.addData({ strategy });
               lazy.console.log("Document is readerable");
-              document = await this.#trace(
+              const readerDocument = await this.#trace(
                 lazy.Phase.readerOutputParse,
-                { traceId: event.traceId, strategy },
+                { traceId: event.traceId, strategy: "reader" },
                 () =>
                   new DOMParser().parseFromString(
                     readerModeDocument.content,
                     "text/html"
                   )
               );
-              rootNode = document.body;
+              rootNode = findLeftOutMain(document, readerDocument.body);
+              if (rootNode) {
+                lazy.console.log("Reader mode left out the main element");
+              } else {
+                strategy = "reader";
+                event.addData({ strategy });
+                document = readerDocument;
+                rootNode = document.body;
+              }
             } else {
               lazy.console.log(
                 "Document is not readerable, boilerplate will not be removed"
