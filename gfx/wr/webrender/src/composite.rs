@@ -74,6 +74,8 @@ pub enum NativeSurfaceOperationDetails {
     },
     CreateTile {
         id: NativeTileId,
+        #[cfg_attr(feature = "replay", serde(default))]
+        extended_range: bool,
     },
     DestroyTile {
         id: NativeTileId,
@@ -1642,6 +1644,15 @@ pub trait Compositor {
         &mut self,
         id: NativeTileId,
     );
+
+    /// Create a tile that keeps color values above SDR white, encoded as
+    /// extended sRGB. Only used if `hdr10_video_extended_range` is enabled.
+    fn create_extended_range_tile(
+        &mut self,
+        id: NativeTileId,
+    ) {
+        self.create_tile(id);
+    }
 
     /// Destroy an existing compositor tile.
     fn destroy_tile(

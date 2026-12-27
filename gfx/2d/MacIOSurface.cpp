@@ -328,6 +328,8 @@ mozilla::gfx::SurfaceFormat MacIOSurface::SurfaceFormatForPixelFormat(
       return (aAllowAlpha == AllowAlpha::Yes)
                  ? mozilla::gfx::SurfaceFormat::B8G8R8A8
                  : mozilla::gfx::SurfaceFormat::B8G8R8X8;
+    case kCVPixelFormatType_64RGBAHalf:
+      return mozilla::gfx::SurfaceFormat::R16G16B16A16F;
     default:
       MOZ_ASSERT_UNREACHABLE("Unknown format");
       return mozilla::gfx::SurfaceFormat::B8G8R8A8;
@@ -670,6 +672,15 @@ bool MacIOSurface::BindTexImage(mozilla::gl::GLContext* aGL, size_t aPlane,
       if (aOutReadFormat) {
         *aOutReadFormat = HasAlpha() ? mozilla::gfx::SurfaceFormat::R8G8B8A8
                                      : mozilla::gfx::SurfaceFormat::R8G8B8X8;
+      }
+      break;
+
+    case kCVPixelFormatType_64RGBAHalf:
+      MOZ_ASSERT(aPlane == 0);
+      internalFormat = format = LOCAL_GL_RGBA;
+      type = LOCAL_GL_HALF_FLOAT;
+      if (aOutReadFormat) {
+        *aOutReadFormat = mozilla::gfx::SurfaceFormat::R16G16B16A16F;
       }
       break;
 
