@@ -177,7 +177,12 @@ pub trait GpuBackend {
     ) -> Result<(), ShaderError>;
 
     /// Makes `program` and `state` current for subsequent draws.
-    fn bind_pipeline(&mut self, program: &Program, state: &RenderState) -> bool;
+    fn bind_pipeline(
+        &mut self,
+        program: &Program,
+        state: &RenderState,
+        color_transform: ColorTransform,
+    ) -> bool;
 
     fn create_texture(
         &mut self,
@@ -498,6 +503,7 @@ pub struct Device {
     /// Render state requested through the `set_*` methods, applied together
     /// with the program on the next `bind_program`.
     pending_state: RenderState,
+    color_transform: ColorTransform,
     /// Whether a pipeline has been bound since the last render state change,
     /// which draws require so that a backend always sees the state and the
     /// program together.
@@ -527,12 +533,14 @@ impl Device {
         Device {
             backend,
             pending_state: RenderState::default(),
+            color_transform: ColorTransform::Identity,
             #[cfg(debug_assertions)]
             pipeline_bound: false,
         }
     }
 
     pub fn begin_frame(&mut self) -> GpuFrameId {
+        self.color_transform = ColorTransform::Identity;
         #[cfg(debug_assertions)]
         {
             self.pipeline_bound = false;
@@ -586,6 +594,11 @@ impl Device {
         self.state_changed();
     }
 
+    pub(crate) fn set_color_transform(&mut self, transform: ColorTransform) {
+        self.color_transform = transform;
+        self.state_changed();
+    }
+
     /// Binds `program` together with the render state requested through the
     /// `set_*` methods.
     pub fn bind_program(&mut self, program: &Program) -> bool {
@@ -593,7 +606,7 @@ impl Device {
         {
             self.pipeline_bound = true;
         }
-        self.backend.bind_pipeline(program, &self.pending_state)
+        self.backend.bind_pipeline(program, &self.pending_state, self.color_transform)
     }
 
     fn check_pipeline(&self) {

@@ -150,6 +150,8 @@ impl PassId {
 struct Surface {
     /// Whether this is a color or alpha render target
     kind: RenderTargetKind,
+    #[cfg_attr(feature = "replay", serde(default))]
+    linear_color: bool,
     /// Allocator for this surface texture
     allocator: GuillotineAllocator,
     /// The lifetime group of this surface: only tasks with a matching
@@ -168,9 +170,12 @@ impl Surface {
         &mut self,
         size: DeviceIntSize,
         kind: RenderTargetKind,
+        linear_color: bool,
         lifetime_group: PassId,
     ) -> Option<DeviceIntPoint> {
-        if self.kind == kind && self.lifetime_group == lifetime_group {
+        if self.kind == kind && self.linear_color == linear_color &&
+            self.lifetime_group == lifetime_group
+        {
             self.allocator
                 .allocate(&size)
                 .map(|(_slice, origin)| origin)
@@ -192,6 +197,8 @@ pub enum SubPassSurface {
         texture_id: CacheTextureId,
         /// Color / alpha render target
         target_kind: RenderTargetKind,
+        #[cfg_attr(feature = "replay", serde(default))]
+        linear_color: bool,
         /// The rectangle occupied by tasks in this surface. Used as a clear
         /// optimization on some GPUs.
         used_rect: DeviceIntRect,
@@ -411,6 +418,7 @@ impl RenderTaskGraphBuilder {
         gpu_buffers: &mut GpuBufferBuilder,
         deferred_resolves: &mut FrameVec<DeferredResolve>,
         max_shared_surface_size: i32,
+        use_extended_color_targets: bool,
         memory: &FrameMemory,
     ) -> RenderTaskGraph {
         // Copy the render tasks over to the immutable graph output
@@ -548,6 +556,7 @@ impl RenderTaskGraphBuilder {
 
                         let mut location = None;
                         let kind = task.kind.target_kind();
+                        let linear_color = task.kind.stores_linear_color();
 
                         let can_use_shared_surface =
                             task.kind.can_use_shared_surface();
@@ -562,7 +571,7 @@ impl RenderTaskGraphBuilder {
                                 }
                                 if let SubPassSurface::Dynamic { texture_id, ref mut used_rect, .. } = sub_pass.surface {
                                     let surface = self.active_surfaces.get_mut(&texture_id).unwrap();
-                                    if let Some(p) = surface.alloc_rect(size, kind, task.free_after) {
+                                    if let Some(p) = surface.alloc_rect(size, kind, linear_color, task.free_after) {
                                         surface.pending_frees += 1;
                                         location = Some((texture_id, p));
                                         *used_rect = used_rect.union(&DeviceIntRect::from_origin_and_size(p, size));
@@ -605,6 +614,7 @@ impl RenderTaskGraphBuilder {
                             }
 
                             let format = match kind {
+                                RenderTargetKind::Color if use_extended_color_targets || linear_color => ImageFormat::RGBAF16,
                                 RenderTargetKind::Color => ImageFormat::RGBA8,
                                 RenderTargetKind::Alpha => ImageFormat::R8,
                             };
@@ -618,6 +628,7 @@ impl RenderTaskGraphBuilder {
                             // Allocate metadata we need about this surface while it's active
                             let mut surface = Surface {
                                 kind,
+                                linear_color,
                                 allocator: GuillotineAllocator::new(Some(surface_size)),
                                 lifetime_group: task.free_after,
                                 pending_frees: 1,
@@ -627,6 +638,7 @@ impl RenderTaskGraphBuilder {
                             let p = surface.alloc_rect(
                                 size,
                                 kind,
+                                linear_color,
                                 task.free_after,
                             ).expect("bug: alloc must succeed!");
 
@@ -652,6 +664,7 @@ impl RenderTaskGraphBuilder {
                                 surface: SubPassSurface::Dynamic {
                                     texture_id,
                                     target_kind: kind,
+                                    linear_color,
                                     used_rect: DeviceIntRect::from_origin_and_size(p, size),
                                 },
                                 task_ids,
@@ -1271,7 +1284,7 @@ impl RenderTaskGraphBuilder {
             i32: GpuBufferBuilderI::new(&frame_memory, 0, FrameId::first()),
             edges: PathEdgeBufferBuilder::new(&frame_memory, 0),
         };
-        let g = self.end_frame(&mut rc, &mut gpu_buffers, &mut frame_memory.new_vec(), 2048, &frame_memory);
+        let g = self.end_frame(&mut rc, &mut gpu_buffers, &mut frame_memory.new_vec(), 2048, false, &frame_memory);
         g.print();
 
         assert_eq!(g.passes.len(), pass_count);

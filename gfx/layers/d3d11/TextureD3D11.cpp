@@ -1273,12 +1273,17 @@ void DXGITextureHostD3D11::PushDisplayItems(
         MOZ_ASSERT_UNREACHABLE("unexpected key length");
         return;
       }
+      const bool isHDR10 =
+          GetFormat() == gfx::SurfaceFormat::P010 &&
+          mDescriptor.colorSpace() == gfx::ColorSpace2::BT2020 &&
+          mDescriptor.transferFunction() == gfx::TransferFunction::PQ &&
+          !(mFlags & TextureFlags::DRM_SOURCE);
       aBuilder.PushP010Image(
           aBounds, aClip, true, aImageKeys[0], aImageKeys[1],
           wr::ColorDepth::Color16,
           wr::ToWrYuvColorSpace(ToYUVColorSpace(mDescriptor.colorSpace())),
           wr::ToWrColorRange(mDescriptor.colorRange()), aFilter,
-          preferCompositorSurface, preferExternalCompositing);
+          preferCompositorSurface, preferExternalCompositing, isHDR10);
       break;
     }
     case gfx::SurfaceFormat::NV12: {
