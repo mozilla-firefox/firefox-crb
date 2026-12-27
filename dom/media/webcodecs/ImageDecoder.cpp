@@ -316,7 +316,7 @@ MessageProcessedResult ImageDecoder::ProcessSelectTrackMessage(
   // 1.1. Assign selectedIndex to [[internal selected track index]].
   // 1.2. Remove all entries from [[progressive frame generations]].
   //
-  // At this time, progressive images and multi-track images are not supported.
+  // At this time, multi-track images are not supported.
   return MessageProcessedResult::Processed;
 }
 
@@ -342,6 +342,7 @@ void ImageDecoder::CheckOutstandingDecodes() {
   AutoTArray<OutstandingDecode, 4> rejectedRange;
   AutoTArray<OutstandingDecode, 4> rejectedState;
   uint32_t minFrameIndex = UINT32_MAX;
+  bool wantsPartialFrame = false;
 
   // 3. Remove promise from [[pending decode promises]].
   for (uint32_t i = 0; i < mOutstandingDecodes.Length();) {
@@ -384,6 +385,9 @@ void ImageDecoder::CheckOutstandingDecodes() {
                   fmt::ptr(this), frameIndex);
       if (frameCount > frameIndex) {
         minFrameIndex = std::min(minFrameIndex, frameIndex);
+        wantsPartialFrame |= !decode.mCompleteFramesOnly &&
+                             frameIndex == decodedFrameCount &&
+                             !track->Animated();
       }
       ++i;
     } else {
@@ -408,7 +412,6 @@ void ImageDecoder::CheckOutstandingDecodes() {
       } else {
         MOZ_ASSERT_UNREACHABLE("Should have frame if not closed");
       }
-      // TODO(aosmond): progressive images
       result.mComplete = true;
       i.mPromise->MaybeResolve(result);
     } else {
@@ -430,6 +433,11 @@ void ImageDecoder::CheckOutstandingDecodes() {
     } else {
       i.mPromise->MaybeRejectWithAbortError("Closed decoder"_ns);
     }
+  }
+
+  // This may call us again if we already have a partial frame.
+  if (wantsPartialFrame) {
+    RequestPartialFrame();
   }
 }
 
@@ -1064,6 +1072,7 @@ void ImageDecoder::OnDecodeFramesSuccess(
     return;
   }
 
+  mUnusedPartialFrame = nullptr;
   track->OnDecodeFramesSuccess(aResult);
 
   CheckOutstandingDecodes();
@@ -1083,6 +1092,85 @@ void ImageDecoder::OnDecodeFramesFailed(const nsresult& aErr) {
                 fmt::ptr(this), i.mFrameIndex);
     i.mPromise->MaybeRejectWithRangeError("No more frames available"_ns);
   }
+}
+
+void ImageDecoder::RequestPartialFrame() {
+  if (!mDecoder || mHasPartialFramePending) {
+    return;
+  }
+
+  mHasPartialFramePending = true;
+
+  if (auto frame = std::move(mUnusedPartialFrame)) {
+    OnPartialFrameSuccess(*frame);
+    return;
+  }
+
+  mDecoder->DecodePartialFrame()->Then(
+      GetCurrentSerialEventTarget(), __func__,
+      [self = RefPtr{this}](const image::DecodedFrame& aFrame) {
+        self->OnPartialFrameSuccess(aFrame);
+      },
+      [self = RefPtr{this}](const nsresult& aErr) {
+        self->OnPartialFrameFailed();
+      });
+}
+
+void ImageDecoder::OnPartialFrameSuccess(const image::DecodedFrame& aFrame) {
+  // 10.2.5. Decode Progressive Frame (with frameIndex and promise)
+  //
+  // The final full-detail output is handled by OnDecodeFramesSuccess. The
+  // decoder tracks the [[progressive frame generations]] for us.
+  MOZ_ASSERT(mHasPartialFramePending);
+  mHasPartialFramePending = false;
+
+  if (mClosed || !mTracks) {
+    return;
+  }
+
+  ImageTrack* track = mTracks->GetDefaultTrack();
+  if (NS_WARN_IF(!track)) {
+    MOZ_ASSERT_UNREACHABLE("Must have default track!");
+    return;
+  }
+
+  // Each decode must have more detail than the last, so only resolve one.
+  const uint32_t frameIndex = track->DecodedFrameCount();
+  bool used = false;
+  for (uint32_t i = 0; i < mOutstandingDecodes.Length(); ++i) {
+    const auto& decode = mOutstandingDecodes[i];
+    if (decode.mCompleteFramesOnly || decode.mFrameIndex != frameIndex) {
+      continue;
+    }
+
+    used = true;
+    if (RefPtr<VideoFrame> frame = track->CreateNextFrame(aFrame)) {
+      MOZ_LOG_FMT(gWebCodecsLog, LogLevel::Debug,
+                  "ImageDecoder {} OnPartialFrameSuccess -- resolved index {}",
+                  fmt::ptr(this), frameIndex);
+      RefPtr<Promise> promise = decode.mPromise;
+      mOutstandingDecodes.RemoveElementAt(i);
+
+      ImageDecodeResult result;
+      result.mImage = std::move(frame);
+      result.mComplete = false;
+      promise->MaybeResolve(result);
+    }
+    break;
+  }
+
+  if (!used) {
+    mUnusedPartialFrame = std::make_unique<image::DecodedFrame>(aFrame);
+  }
+
+  CheckOutstandingDecodes();
+}
+
+void ImageDecoder::OnPartialFrameFailed() {
+  MOZ_ASSERT(mHasPartialFramePending);
+  mHasPartialFramePending = false;
+
+  CheckOutstandingDecodes();
 }
 
 void ImageDecoder::ResetWithoutRef(const MediaResult& aResult) {
@@ -1156,6 +1244,7 @@ already_AddRefed<ImageDecoderReadRequest> ImageDecoder::CloseCommon(
 
   mSourceBuffer = nullptr;
   mDecoder = nullptr;
+  mUnusedPartialFrame = nullptr;
   mType = u""_ns;
 
   // 4. Remove all entries from [[ImageTrackList]].
