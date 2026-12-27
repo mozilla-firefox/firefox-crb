@@ -35,11 +35,12 @@ describe("Smartbar suggestions view with a chat", () => {
   });
 
   it("commits Enter in chat mode as chat", async () => {
-    // Typing a plain question puts the smartbar in "chat" mode. Pressing Enter
-    // should commit as chat, not navigate.
+    // With the smartbar locked in "chat" mode, pressing Enter should commit as
+    // chat, not navigate.
     await promiseSmartbarSuggestionsOpen(browser, () =>
       typeInSmartbar(browser, "what is the capital of france")
     );
+    await selectExplicitSmartbarAction(browser, "chat");
     await waitForSmartbarAction(browser, "chat");
     await stubLoadURL(browser);
 

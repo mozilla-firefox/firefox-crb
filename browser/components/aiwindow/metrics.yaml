@@ -38,8 +38,9 @@ smart_window:
         type: string
         description: >
           What was the detected intent for the request: navigate, search, chat, or action.
-          When the smartWindow feature's smartbarIntent variable pins search or chat,
-          non-navigate requests report the pinned value rather than the classifier's.
+          URL-like input reports navigate and input with a mention reports chat, whichever
+          action runs. Anything else reports the smart bar's default: chat with attached
+          tabs, in the sidebar and during a chat, search otherwise and in the urlbar.
       length: &length
         type: quantity
         unit: characters

@@ -168,6 +168,49 @@ describe("Smartbar context chips in the full page", () => {
     );
   });
 
+  it("defaults to chat until the attached tab is removed", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await waitForSmartbarAction(browser, "search");
+
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    smartbar.removeContextMention(chipContainer.websites[0].url);
+    await waitForSmartbarAction(browser, "search");
+  });
+
+  it("asks about a tab attached after typing", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    const aiWindow = browser.contentDocument.querySelector("ai-window");
+    await stubOpenSERP(browser);
+    await typeInSmartbar(browser, "summarize this");
+    await waitForSmartbarAction(browser, "search");
+    await addFirstPanelTab(smartbar);
+    await waitForSmartbarAction(browser, "chat");
+
+    await submitSmartbar(browser, { action: null });
+
+    await waitForAttribute(
+      aiWindow,
+      "class",
+      () => aiWindow.classList.contains("chat-active"),
+      "Enter starts a chat"
+    );
+    Assert.ok(
+      !browser.contentWindow._stubOpenSERPCalled,
+      "Enter does not search with a tab attached"
+    );
+  });
+
+  it("still navigates to a URL with a tab attached", async () => {
+    const browser = win.gBrowser.selectedBrowser;
+    await addFirstPanelTab(smartbar);
+
+    await typeInSmartbar(browser, "example.com");
+
+    await waitForSmartbarAction(browser, "navigate");
+  });
+
   it("adds no chip for an inline @mention", async () => {
     const browser = win.gBrowser.selectedBrowser;
 
