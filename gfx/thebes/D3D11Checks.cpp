@@ -255,8 +255,12 @@ static bool DoesTextureSharingWorkInternal(ID3D11Device* device,
   }
 
   RefPtr<IDXGIKeyedMutex> sourceSharedMutex;
-  texture->QueryInterface(__uuidof(IDXGIKeyedMutex),
-                          (void**)getter_AddRefs(sourceSharedMutex));
+  if (FAILED(
+          texture->QueryInterface(__uuidof(IDXGIKeyedMutex),
+                                  (void**)getter_AddRefs(sourceSharedMutex)))) {
+    gfxCriticalNote << "DoesD3D11TextureSharingWork_GetSourceMutexFailure";
+    return false;
+  }
   if (FAILED(sourceSharedMutex->AcquireSync(0, 30 * 1000))) {
     gfxCriticalError() << "DoesD3D11TextureSharingWork_SourceMutexTimeout";
     // only wait for 30 seconds
