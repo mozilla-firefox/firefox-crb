@@ -3,11 +3,9 @@
 
 "use strict";
 
-// End-to-end performance coverage for the Smart Window intent classifier: the
-// prompt is typed into the real smartbar, so the classifier engine is created
-// and run by the production urlbar provider, and the reported span is
-// user-perceived: from the last keystroke until the smartbar shows the
-// detected intent.
+// Performance coverage for the Smart Window intent classifier. The smartbar
+// pins search on New Tab and chat in the sidebar without running it (bug
+// 2106954), so this calls the classifier directly.
 //
 // Both models getIntentModelInfoForLocale() can pick are measured; the en-fr
 // one serves users whose home region is FR.
@@ -15,6 +13,9 @@
 // Parsed by the mozperftest static parser (vendored esprima, ES2017): no
 // optional chaining, nullish coalescing, or object spread.
 
+const { IntentClassifier } = ChromeUtils.importESModule(
+  "resource://testing-common/IntentClassifier.sys.mjs"
+);
 const { MLPerfTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/MLPerfTestUtils.sys.mjs"
 );
@@ -25,12 +26,8 @@ const { Region } = ChromeUtils.importESModule(
 MLPerfTestUtils.init(this);
 
 const INTENT_LATENCY = "intent-latency";
-const INTENT_TIMEOUT_MS = 30000;
 
-// Chat-leaning and not on the forced-chat allowlist, so the model decides. A
-// failed classification falls back to "search", which the scenario rejects.
-// UrlbarProviderAiChat reuses the last intent for a related query (see
-// stringsAreUnrelated), so samples alternate between two unrelated prompts.
+// Chat-leaning and not on the forced-chat allowlist, so the model decides.
 const PROMPTS = [
   "how do i convince my landlord to fix the boiler",
   "help me plan a surprise birthday party for my grandmother",
@@ -214,72 +211,15 @@ const perfMetadata = {
 requestLongerTimeout(30);
 
 /**
- * Types a prompt into the smartbar and waits for it to show the detected
- * intent.
+ * Classifies a chat prompt.
  *
- * @param {MozBrowser} browser - The browser hosting ai-window.
  * @returns {Promise<Record<string, number>>} The feature measurements.
  */
-async function classifyOnce(browser) {
+async function classifyOnce() {
   const prompt = PROMPTS[promptIndex++ % PROMPTS.length];
-  const { latency, intent } = await SpecialPowers.spawn(
-    browser,
-    [prompt, INTENT_TIMEOUT_MS],
-    async (text, timeoutMs) => {
-      const aiWindow = content.document.querySelector("ai-window");
-      const bar = await ContentTaskUtils.waitForCondition(() => {
-        const el = aiWindow.smartbar;
-        return el && el.inputField && el;
-      }, "Wait for the smartbar");
-
-      bar.clearSmartbarInput();
-      bar.value = text.slice(0, -1);
-      bar.inputField.focus();
-
-      // lastQueryContextPromise is not yet this prompt's query when sendString
-      // returns, so wait for its results. The smartbar updates the detected
-      // intent once no heuristic provider is pending.
-      let listener;
-      const intentShown = new Promise(resolve => {
-        listener = {
-          onQueryResults(queryContext) {
-            if (
-              queryContext.searchString === text &&
-              !queryContext.pendingHeuristicProviders.size
-            ) {
-              resolve();
-            }
-          },
-        };
-        bar.controller.addListener(listener);
-      });
-
-      const start = content.performance.now();
-      EventUtils.sendString(text.slice(-1), content);
-      // Fail fast if the results never arrive, instead of hanging until the
-      // file-level timeout.
-      let timer;
-      try {
-        await Promise.race([
-          intentShown,
-          new Promise((resolve, reject) => {
-            timer = content.setTimeout(
-              () => reject(new Error("Timed out waiting for the intent")),
-              timeoutMs
-            );
-          }),
-        ]);
-      } finally {
-        content.clearTimeout(timer);
-        bar.controller.removeListener(listener);
-      }
-      const end = content.performance.now();
-
-      const detected = bar.detectedIntent;
-      bar.clearSmartbarInput();
-      return { latency: end - start, intent: detected };
-    }
-  );
+  const start = performance.now();
+  const intent = await IntentClassifier.getPromptIntent(prompt);
+  const latency = performance.now() - start;
 
   Assert.equal(intent, "chat", "The intent classifier detected a chat prompt");
 
@@ -300,25 +240,16 @@ add_setup(async function () {
 });
 
 add_task(async function test_smartwindow_intent_perf() {
-  const win = await AIWindowTestUtils.openReadyAIWindow();
+  for (const model of MODELS) {
+    Region._setHomeRegion(model.region, false);
 
-  try {
-    const browser = win.gBrowser.selectedBrowser;
-    await AIWindowTestUtils.getAichatBrowser(browser);
-
-    for (const model of MODELS) {
-      Region._setHomeRegion(model.region, false);
-
-      await MLPerfTestUtils.runPerfScenario({
-        metricPrefix: `SMART-INTENT-${model.name}`,
-        scenario: () => classifyOnce(browser),
-        engines: [{ featureId: model.featureId }],
-        coldIterations: 5,
-        warmIterations: 5,
-        memoryIterations: 3,
-      });
-    }
-  } finally {
-    await BrowserTestUtils.closeWindow(win);
+    await MLPerfTestUtils.runPerfScenario({
+      metricPrefix: `SMART-INTENT-${model.name}`,
+      scenario: classifyOnce,
+      engines: [{ featureId: model.featureId }],
+      coldIterations: 5,
+      warmIterations: 5,
+      memoryIterations: 3,
+    });
   }
 });
