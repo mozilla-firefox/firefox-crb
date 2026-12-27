@@ -59,8 +59,8 @@ HARNESS_TIMEOUT = 30
 # itself on Linux/macOS), before giving up and letting postCheck SIGKILL it.
 TIMEOUT_MINIDUMP_WAIT = 30
 TBPL_RETRY = 4  # defined in mozharness
-# 0xc007001a, seen when CreateProcess fails on MSIX test workers.
-MSIX_LAUNCH_WINERROR = -1073283046
+# 0xc007001a and 0xc0070057, seen when CreateProcess fails on MSIX test workers.
+MSIX_LAUNCH_WINERRORS = (-1073283046, -1073282985)
 
 # Based on recent benchmarking on highcpu pools, this value gives the best
 # balance between runtime and memory usage
@@ -1195,7 +1195,7 @@ class XPCShellTestThread(Thread):
                 # errors, like a missing binary, are real failures.
                 if (
                     isinstance(e, PermissionError)
-                    or getattr(e, "winerror", None) == MSIX_LAUNCH_WINERROR
+                    or getattr(e, "winerror", None) in MSIX_LAUNCH_WINERRORS
                 ):
                     self.infra = True
                     self.retry = False
@@ -1438,6 +1438,7 @@ class XPCShellTests:
         """Initializes node status and logger."""
         self.log = log
         self.harness_timeout = HARNESS_TIMEOUT
+        self.launchFailed = False
         self.nodeProc = {}
         self.http3Server = None
         self.mozHttp2Server = None
@@ -2620,6 +2621,9 @@ class XPCShellTests:
                     # passCount after each step.
                     failCount = self.failCount
                     status = step()
+                    if self.launchFailed:
+                        finalResult = "FAILED!"
+                        break
                     if self.failCount > failCount and not self.runFailures:
                         stepResults[descr] = "FAIL"
                         finalResult = "FAILED!"
@@ -2638,6 +2642,8 @@ class XPCShellTests:
                 self.log.info("::: Test verification %s" % finalResult)
                 self.log.info(":::")
                 self.log.group_end(name=test_group)
+                if self.launchFailed:
+                    break
 
         self.shutdownNode()
         self.shutdownHttp3Server()
@@ -2839,6 +2845,7 @@ class XPCShellTests:
                 self.log.info("%s could not be cleaned up." % directory)
 
         if infra_failure:
+            self.launchFailed = True
             # mozharness only marks the task for retry when it sees "INFRA-ERROR";
             # outside automation nothing retries, so the launch failure is a failure.
             in_automation = os.environ.get("MOZ_AUTOMATION") == "1"

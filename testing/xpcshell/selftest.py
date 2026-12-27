@@ -1355,6 +1355,36 @@ add_test({
         self.assertEqual(1, self.x.failCount)
         self.assertNotInLog("will retry")
 
+    def testVerifyLaunchFailure(self):
+        """
+        Check that --verify stops and asks for an infra retry when Windows can't
+        launch xpcshell for one of its runs.
+        """
+        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
+        self.writeManifest(["test_basic.js"])
+
+        threads = []
+
+        class FailedLaunchThread(XPCShellTestThread):
+            def launchProcess(self, *args, **kwargs):
+                threads.append(self)
+                if len(threads) > 1:
+                    return super().launchProcess(*args, **kwargs)
+                error = OSError("Windows Error 0xc0070057")
+                error.winerror = -1073282985
+                raise error
+
+        in_automation = os.environ.get("MOZ_AUTOMATION") == "1"
+        self.assertTestResult(
+            TBPL_RETRY if in_automation else False,
+            verify=True,
+            testClass=FailedLaunchThread,
+        )
+        self.assertEqual(1, len(threads))
+        self.assertInLog("INFRA-ERROR" if in_automation else "TEST-UNEXPECTED-FAIL")
+        self.assertInLog("Test verification FAILED!")
+        self.assertNotInLog(": Pass")
+
     def testVerifyAfterFailingTest(self):
         """
         Check that --verify judges each step of a test by its own runs, rather
