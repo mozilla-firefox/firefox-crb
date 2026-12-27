@@ -179,6 +179,11 @@ class RenderCompositor {
                                      wr::ColorF aColor) {}
   virtual void DestroySurface(NativeSurfaceId aId) {}
   virtual void CreateTile(wr::NativeSurfaceId, int32_t aX, int32_t aY) {}
+  // A tile that keeps color values above SDR white.
+  virtual void CreateExtendedRangeTile(wr::NativeSurfaceId aId, int32_t aX,
+                                       int32_t aY) {
+    CreateTile(aId, aX, aY);
+  }
   virtual void DestroyTile(wr::NativeSurfaceId, int32_t aX, int32_t aY) {}
   virtual void AttachExternalImage(wr::NativeSurfaceId aId,
                                    wr::ExternalImageId aExternalImage) {}

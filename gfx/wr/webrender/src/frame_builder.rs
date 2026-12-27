@@ -79,6 +79,14 @@ pub struct FrameBuilderConfig {
     pub enable_yuv_overlay_stability: bool,
     #[cfg_attr(feature = "replay", serde(default))]
     pub hdr10_video_compositing: bool,
+    /// Tone map HDR10 video to SDR when WebRender draws it into content, for
+    /// compositors that can't output HDR.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub hdr10_video_tone_mapping: bool,
+    /// Preserve the range of HDR10 video in the tiles of a native compositor,
+    /// which are then allocated as FP16.
+    #[cfg_attr(feature = "replay", serde(default))]
+    pub hdr10_video_extended_range: bool,
     #[cfg_attr(feature = "replay", serde(default))]
     pub supports_hdr10_video_overlay: bool,
     #[cfg_attr(feature = "replay", serde(default))]
@@ -614,7 +622,12 @@ impl FrameBuilder {
                     frame_context.spatial_tree,
                 );
             }
-            if scene.has_hdr10_video {
+            let extended_native_tiles = scene.config.hdr10_video_extended_range &&
+                !scene.config.output_color.tone_map_hdr &&
+                composite_state.compositor_kind.uses_native_tiles();
+            if scene.has_hdr10_video &&
+                (scene.config.hdr10_video_compositing || extended_native_tiles)
+            {
                 frame_context.has_hdr_content = scene.tile_cache_pictures.iter().any(|&pic_index| {
                     let pic = &scene.prim_store.pictures[pic_index.0 as usize];
                     let Some(RasterConfig {
@@ -642,6 +655,16 @@ impl FrameBuilder {
                 };
                 for tile_cache in tile_caches.values_mut() {
                     tile_cache.update_tile_color_mode(tile_mode, composite_state);
+                }
+            }
+
+            if scene.config.hdr10_video_extended_range {
+                for tile_cache in tile_caches.values_mut() {
+                    tile_cache.update_native_tile_range(
+                        frame_context.has_hdr_content,
+                        resource_cache,
+                        composite_state,
+                    );
                 }
             }
 

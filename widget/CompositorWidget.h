@@ -51,6 +51,8 @@ class CompositorWidgetDelegate {
   virtual void NotifyClientSizeChanged(const LayoutDeviceIntSize& aClientSize) {
   }
 
+  virtual void NotifyScreenHDRChanged(bool aIsHDR) {}
+
   virtual PlatformCompositorWidgetDelegate* AsPlatformSpecificDelegate() {
     return nullptr;
   }
@@ -193,6 +195,11 @@ class CompositorWidget {
    * Return the size of the drawable area of the widget.
    */
   virtual LayoutDeviceIntSize GetClientSize() = 0;
+
+  /**
+   * Whether the screen which the widget is on can display HDR content.
+   */
+  virtual bool IsScreenHDR() { return false; }
 
   /**
    * Return the internal format of the default framebuffer for this
