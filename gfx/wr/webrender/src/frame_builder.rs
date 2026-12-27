@@ -623,7 +623,7 @@ impl FrameBuilder {
                 );
             }
             let extended_native_tiles = scene.config.hdr10_video_extended_range &&
-                !scene.config.output_color.tone_map_hdr &&
+                scene.config.output_color.hdr_headroom.is_some() &&
                 composite_state.compositor_kind.uses_native_tiles();
             if scene.has_hdr10_video &&
                 (scene.config.hdr10_video_compositing || extended_native_tiles)

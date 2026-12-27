@@ -65,6 +65,7 @@ PER_INSTANCE attribute vec4 aDeviceClipRect;
 PER_INSTANCE attribute vec4 aColor;
 PER_INSTANCE attribute vec4 aParams;
 PER_INSTANCE attribute vec2 aFlip;
+PER_INSTANCE attribute float aHdrHeadroom;
 
 #ifndef WR_FEATURE_FAST_PATH
 PER_INSTANCE attribute vec4 aDeviceRoundedClipRect;
@@ -128,7 +129,7 @@ void main(void) {
     vRgbFromDebiasedYcbcr = mat_info.rgb_from_debiased_ycbrc;
 
     vYuvFormat.x = prim.yuv_format;
-    vHdrWhiteNits = vec2(aParams.x, 0.0);
+    vHdrWhiteNits = vec2(aParams.x, aHdrHeadroom);
 
     write_uv_rect(
         aUvRect0.xy,
@@ -221,7 +222,7 @@ void main(void) {
     bool hdr = vHdrWhiteNits.x != 0.0;
     if (hdr) {
         highp vec3 linear = hdr10_to_linear(
-            color.rgb, abs(vHdrWhiteNits.x), vHdrWhiteNits.x < 0.0);
+            color.rgb, vHdrWhiteNits.x, vHdrWhiteNits.y);
         color.rgb = uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR
             ? linear : encode_extended_srgb(linear);
     }

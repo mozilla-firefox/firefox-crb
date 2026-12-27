@@ -1475,6 +1475,10 @@ pub struct NativeSurfaceInfo {
 }
 
 pub(crate) const SCRGB_WHITE_NITS: f32 = 80.0;
+/// The reference white of PQ content.
+const PQ_WHITE_NITS: f32 = 203.0;
+/// Headroom of an output with no known limit, enough for any PQ content.
+pub(crate) const MAX_HDR_HEADROOM: f32 = 6.0;
 
 fn default_sdr_white_nits() -> f32 {
     SCRGB_WHITE_NITS
@@ -1486,14 +1490,26 @@ fn default_sdr_white_nits() -> f32 {
 #[cfg_attr(feature = "replay", derive(Deserialize))]
 pub struct OutputColor {
     pub sdr_white_nits: f32,
-    pub tone_map_hdr: bool,
+    /// How far above the PQ reference white an HDR output can go, in stops.
+    /// None for an SDR output.
+    pub hdr_headroom: Option<f32>,
+}
+
+impl OutputColor {
+    /// The nits that map to 1.0 and the headroom to tone map PQ content to.
+    pub(crate) fn pq_shader_params(&self) -> (f32, f32) {
+        match self.hdr_headroom {
+            Some(headroom) => (self.sdr_white_nits, headroom),
+            None => (PQ_WHITE_NITS, 0.0),
+        }
+    }
 }
 
 impl Default for OutputColor {
     fn default() -> Self {
         OutputColor {
             sdr_white_nits: default_sdr_white_nits(),
-            tone_map_hdr: false,
+            hdr_headroom: Some(MAX_HDR_HEADROOM),
         }
     }
 }
@@ -1507,13 +1523,20 @@ pub struct WindowProperties {
     pub supports_fp16_compositing: bool,
     pub supports_hdr10_video_overlay: bool,
     pub sdr_white_nits: f32,
+    /// The peak luminance of the HDR output, or zero if unknown.
+    pub max_output_nits: f32,
 }
 
 impl WindowProperties {
     pub fn output_color(&self) -> OutputColor {
+        let headroom = if self.max_output_nits > 0.0 {
+            (self.max_output_nits / PQ_WHITE_NITS).log2().clamp(0.0, MAX_HDR_HEADROOM)
+        } else {
+            MAX_HDR_HEADROOM
+        };
         OutputColor {
             sdr_white_nits: self.sdr_white_nits,
-            tone_map_hdr: !self.supports_hdr_output,
+            hdr_headroom: self.supports_hdr_output.then_some(headroom),
         }
     }
 }
@@ -1527,6 +1550,7 @@ impl Default for WindowProperties {
             supports_fp16_compositing: false,
             supports_hdr10_video_overlay: false,
             sdr_white_nits: default_sdr_white_nits(),
+            max_output_nits: 0.0,
         }
     }
 }
