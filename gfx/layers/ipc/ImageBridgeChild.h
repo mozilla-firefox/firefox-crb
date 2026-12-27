@@ -175,7 +175,8 @@ class ImageBridgeChild final : public PImageBridgeChild,
   void SyncWithCompositor(ImageContainer* aContainer = nullptr) override;
 
   /**
-   * Blocks until the compositor has flushed the windows displaying aHandle.
+   * Blocks until the compositor has flushed the windows displaying aHandle, or
+   * if there is none, the window which just requested it over PWebRenderBridge.
    * If we are on a DOM worker, the main thread may be blocked waiting for us,
    * e.g. for a snapshot of an OffscreenCanvas, so this must not depend on it.
    */
