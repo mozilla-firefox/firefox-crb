@@ -605,6 +605,7 @@ pub struct YuvImageData {
     pub color_space: YuvColorSpace,
     pub color_range: ColorRange,
     pub image_rendering: ImageRendering,
+    pub hdr_peak_nits: u16,
 }
 
 impl From<YuvImage> for YuvImageData {
@@ -616,6 +617,7 @@ impl From<YuvImage> for YuvImageData {
             color_space: image.color_space,
             color_range: image.color_range,
             image_rendering: image.image_rendering,
+            hdr_peak_nits: image.hdr_peak_nits,
         }
     }
 }

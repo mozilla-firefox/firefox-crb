@@ -20,7 +20,7 @@ parent:
   async __delete__();
 
   async NotifyClientSizeChanged(LayoutDeviceIntSize aClientSize);
-  async NotifyScreenHDRChanged(bool aIsHDR);
+  async NotifyScreenHDRHeadroomChanged(float aHeadroom);
 
 child:
   async ObserveVsync();

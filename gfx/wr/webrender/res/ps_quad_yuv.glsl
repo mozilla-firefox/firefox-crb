@@ -21,9 +21,10 @@ flat varying YUV_PRECISION vec3 vYcbcrBias;
 flat varying YUV_PRECISION mat3 vRgbFromDebiasedYcbcr;
 
 // YUV format. Packed in to vector to work around bug 1630356.
-// y is 0 unless the video is HDR10, then -1 to tone map it, or the SDR white in
-// 1/16 nits. Packed to stay within 16 varying vectors.
-flat varying mediump ivec2 vFormat;
+// y is 0 unless the video is HDR10, then the output white in 1/16 nits. z and w
+// are the headroom of the output and of the video in 1/4096 stops. Packed to stay
+// within 16 varying vectors.
+flat varying mediump ivec4 vFormat;
 
 #ifdef SWGL_DRAW_SPAN
 flat varying mediump int vRescaleFactor;
@@ -38,8 +39,9 @@ struct YuvQuadData {
     YUV_PRECISION mat3 rgb_from_debiased_ycbcr;
     int format;
     int rescale_factor;
-    int is_hdr10;
-    highp float sdr_white_nits;
+    highp float hdr_headroom;
+    highp float hdr_white_nits;
+    highp float hdr_peak_headroom;
 };
 
 // See YuvPattern::build in src/pattern/yuv.rs.
@@ -56,8 +58,9 @@ YuvQuadData fetch_yuv_quad_data(int address) {
     yuv.format = int(d[2].w);
     yuv.rgb_from_debiased_ycbcr = mat3(e[0].xyz, e[1].xyz, e[2].xyz);
     yuv.rescale_factor = int(e[0].w);
-    yuv.is_hdr10 = int(e[1].w);
-    yuv.sdr_white_nits = e[2].w;
+    yuv.hdr_headroom = e[1].w;
+    yuv.hdr_white_nits = e[2].w;
+    yuv.hdr_peak_headroom = fetch_from_gpu_buffer_1f(address + 6).x;
 
     return yuv;
 }
@@ -72,15 +75,11 @@ void pattern_vertex(PrimitiveInfo info) {
     vYcbcrBias = yuv.ycbcr_bias;
     vRgbFromDebiasedYcbcr = yuv.rgb_from_debiased_ycbcr;
 
-    int hdr10 = 0;
-    if (yuv.is_hdr10 == 2) {
-        hdr10 = -1;
-    } else if (yuv.is_hdr10 == 1) {
-        // Older frame captures left this GPU buffer slot at zero.
-        highp float white_nits = yuv.sdr_white_nits > 0.0 ? yuv.sdr_white_nits : 80.0;
-        hdr10 = int(min(white_nits, 2000.0) * 16.0 + 0.5);
-    }
-    vFormat = ivec2(yuv.format, hdr10);
+    // glsl-to-cxx has no ivec4 constructor.
+    vFormat.x = yuv.format;
+    vFormat.y = int(min(yuv.hdr_white_nits, 2000.0) * 16.0 + 0.5);
+    vFormat.z = int(yuv.hdr_headroom * 4096.0 + 0.5);
+    vFormat.w = int(yuv.hdr_peak_headroom * 4096.0 + 0.5);
 
     // Normalized position within the primitive rect.
     RectWithEndpoint rect = info.pattern_rect;
@@ -123,9 +122,11 @@ vec4 pattern_fragment(vec4 color) {
 
     bool linear_output = uColorTransform == COLOR_TRANSFORM_SRGB_TO_LINEAR;
     if (vFormat.y != 0) {
-        // The white is unused when tone mapping.
         highp float white_nits = float(vFormat.y) / 16.0;
-        highp vec3 linear = hdr10_to_linear(yuv_color.rgb, white_nits, vFormat.y < 0);
+        highp float headroom = float(vFormat.z) / 4096.0;
+        highp float peak_headroom = float(vFormat.w) / 4096.0;
+        highp vec3 linear = hdr10_to_linear(
+            yuv_color.rgb, white_nits, headroom, peak_headroom);
         yuv_color.rgb = linear_output ? linear : encode_extended_srgb(linear);
     } else if (linear_output) {
         yuv_color.rgb = decode_extended_srgb(yuv_color.rgb);

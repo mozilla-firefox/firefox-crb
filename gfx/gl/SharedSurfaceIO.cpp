@@ -190,7 +190,8 @@ SharedSurface_IOSurface::ToSurfaceDescriptor() {
   const bool isOpaque = false;  // RGBA
   return Some(layers::SurfaceDescriptorMacIOSurface(
       mIOSurf->GetIOSurfaceID(), isOpaque, mIOSurf->GetYUVColorSpace(),
-      mIOSurf->GetTransferFunction(), mFencesHolderId));
+      mIOSurf->GetTransferFunction(), /* hdrMetadata */ Nothing(),
+      mFencesHolderId));
 }
 
 }  // namespace gl

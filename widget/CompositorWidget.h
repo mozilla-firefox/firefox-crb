@@ -51,7 +51,7 @@ class CompositorWidgetDelegate {
   virtual void NotifyClientSizeChanged(const LayoutDeviceIntSize& aClientSize) {
   }
 
-  virtual void NotifyScreenHDRChanged(bool aIsHDR) {}
+  virtual void NotifyScreenHDRHeadroomChanged(float aHeadroom) {}
 
   virtual PlatformCompositorWidgetDelegate* AsPlatformSpecificDelegate() {
     return nullptr;
@@ -197,9 +197,9 @@ class CompositorWidget {
   virtual LayoutDeviceIntSize GetClientSize() = 0;
 
   /**
-   * Whether the screen which the widget is on can display HDR content.
+   * See nsIWidget::ScreenHDRHeadroom.
    */
-  virtual bool IsScreenHDR() { return false; }
+  virtual float ScreenHDRHeadroom() { return 0.0f; }
 
   /**
    * Return the internal format of the default framebuffer for this

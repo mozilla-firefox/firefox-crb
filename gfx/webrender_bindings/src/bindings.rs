@@ -3812,6 +3812,7 @@ pub extern "C" fn wr_dp_push_yuv_P010_image(
     prefer_compositor_surface: bool,
     supports_external_compositing: bool,
     is_hdr10: bool,
+    hdr_peak_nits: u16,
 ) {
     debug_assert!(unsafe { is_in_main_thread() || is_in_compositor_thread() });
 
@@ -3830,7 +3831,7 @@ pub extern "C" fn wr_dp_push_yuv_P010_image(
 
     prim_info.flags.set(PrimitiveFlags::HDR10_VIDEO, is_hdr10);
 
-    state.frame_builder.dl_builder.push_yuv_image(
+    state.frame_builder.dl_builder.push_yuv_image_with_hdr_peak(
         &prim_info,
         bounds,
         YuvData::P010(image_key_0, image_key_1),
@@ -3838,6 +3839,7 @@ pub extern "C" fn wr_dp_push_yuv_P010_image(
         color_space,
         color_range,
         image_rendering,
+        hdr_peak_nits,
     );
 }
 

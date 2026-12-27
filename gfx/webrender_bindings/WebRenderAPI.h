@@ -816,7 +816,7 @@ class DisplayListBuilder final {
                      wr::WrColorRange aColorRange, wr::ImageRendering aFilter,
                      bool aPreferCompositorSurface = false,
                      bool aSupportsExternalCompositing = false,
-                     bool aIsHDR10 = false);
+                     bool aIsHDR10 = false, uint16_t aHDRPeakNits = 0);
 
   void PushNV16Image(const wr::LayoutRect& aBounds, const wr::LayoutRect& aClip,
                      bool aIsBackfaceVisible, wr::ImageKey aImageChannel0,

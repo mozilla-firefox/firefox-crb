@@ -10,7 +10,7 @@ use crate::composite::{
     CompositorInputLayer, CompositorSurfaceUsage, CompositorSurfaceTransform,
     CompositeRoundedCorner, NativeTileId, ResolvedExternalSurface,
     ResolvedExternalSurfaceColorData, ClipRadius, CompositeFeatures, CompositorKind, SwapchainMode, TileKind,
-    OutputColor, SCRGB_WHITE_NITS, WindowProperties,
+    SCRGB_WHITE_NITS, WindowProperties, pq_peak_headroom,
 };
 use crate::frame_builder::Frame;
 use crate::render_api::ApiMsg;
@@ -39,16 +39,6 @@ use crate::renderer::{FramebufferKind, Renderer, RendererStats, VertexArrayKind}
 use crate::segment::SegmentBuilder;
 use crate::tile_cache::TileId;
 use euclid::{Scale, Transform3D, default};
-
-/// The composite shader's encoding of the HDR10 conversion: zero for none,
-/// otherwise the SDR white level, negated to request tone mapping.
-fn hdr_white_param(hdr10: Option<OutputColor>) -> f32 {
-    match hdr10 {
-        None => 0.0,
-        Some(OutputColor { tone_map_hdr: false, sdr_white_nits }) => sdr_white_nits,
-        Some(OutputColor { tone_map_hdr: true, sdr_white_nits }) => -sdr_white_nits,
-    }
-}
 
 // Clear operations bypass the shader's color conversion.
 pub(super) fn clear_color_for_target(color: ColorF, linear: bool) -> [f32; 4] {
@@ -223,7 +213,7 @@ impl Renderer {
                         color_space,
                         format,
                         channel_bit_depth,
-                        0.0,
+                        [0.0; 3],
                         uv_rects,
                         (false, false),
                         None,
@@ -378,7 +368,7 @@ impl Renderer {
 
                     match surface.color_data {
                         ResolvedExternalSurfaceColorData::Yuv {
-                            ref planes, color_space, format, channel_bit_depth, is_hdr10, ..
+                            ref planes, color_space, format, channel_bit_depth, is_hdr10, hdr_peak_nits, ..
                         } => {
                             let textures = BatchTextures::composite_yuv(
                                 planes[0].texture,
@@ -403,7 +393,13 @@ impl Renderer {
                                 color_space,
                                 format,
                                 channel_bit_depth,
-                                hdr_white_param(is_hdr10.then_some(composite_state.output_color)),
+                                if is_hdr10 {
+                                    let (white, headroom) =
+                                        composite_state.output_color.pq_shader_params();
+                                    [white, headroom, pq_peak_headroom(hdr_peak_nits)]
+                                } else {
+                                    [0.0; 3]
+                                },
                                 uv_rects,
                                 flip,
                                 clip,

@@ -46,9 +46,10 @@ mozilla::ipc::IPCResult CompositorWidgetParent::RecvNotifyClientSizeChanged(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult CompositorWidgetParent::RecvNotifyScreenHDRChanged(
-    const bool& aIsHDR) {
-  NotifyScreenHDRChanged(aIsHDR);
+mozilla::ipc::IPCResult
+CompositorWidgetParent::RecvNotifyScreenHDRHeadroomChanged(
+    const float& aHeadroom) {
+  NotifyScreenHDRHeadroomChanged(aHeadroom);
   return IPC_OK();
 }
 
